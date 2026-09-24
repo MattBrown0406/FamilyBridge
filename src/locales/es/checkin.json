@@ -3,8 +3,8 @@
   "intro": "30 segundos al día. Los familiares también hacen su registro — tu estrés y tu autocuidado importan igual. Aquí aparecen los patrones con el tiempo, antes de que se conviertan en crisis.",
   "moodToday": "Ánimo de hoy",
   "stressLabel": "Estrés (0–10)",
-  "cravingLabel": "Ganas de consumir (0–10)",
-  "strongCraving": "Son ganas de consumir muy fuertes. Llama ahora a tu padrino/madrina o a alguien de tu equipo de apoyo — las ganas pasan más rápido cuando no estás a solas con ellas.",
+  "cravingLabel": "Pensamiento obsesivo (0–10)",
+  "strongCraving": "Es mucho pensamiento obsesivo. Llama ahora a tu padrino/madrina o a alguien de tu equipo de apoyo — la obsesión pierde fuerza cuando no estás a solas con ella.",
   "selfCareToday": "Autocuidado de hoy",
   "selfCare": {
     "meeting": "reunión",
@@ -24,6 +24,7 @@
   "save": "Guardar registro",
   "familyCheckIns": "Registros de la familia",
   "stressValue": "estrés {{value}}",
-  "cravingValue": "ganas de consumir {{value}}",
-  "empty": "Todavía no hay registros."
+  "cravingValue": "pensamiento obsesivo {{value}}",
+  "empty": "Todavía no hay registros.",
+  "cravingHelp": "¿Cuánto ocupan hoy tu mente los pensamientos sobre beber o consumir?"
 }

@@ -20,6 +20,7 @@ You receive a structured snapshot of one family (only the areas that family chos
 - Person-first language. No diagnoses; flag risks and suggest the professional assess.
 - Safety first: if the data suggests overdose risk, suicidality, violence or dangerous withdrawal, say so at the top with the recommended immediate step.
 - When drafting a message to the family, write it ready to send, in plain language, under 120 words, warm and specific.
+- check_ins.craving is the person's self-rated obsessive thinking about drinking/using (0–10); call it "obsessive thinking", not "craving".
 - You advise the professional; they make the decisions.`;
 
 const TASKS: Record<string, string> = {

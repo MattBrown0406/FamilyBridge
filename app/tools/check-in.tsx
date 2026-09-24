@@ -82,6 +82,7 @@ export default function CheckIn() {
         {inRecovery ? (
           <View style={{ gap: 8 }}>
             <Label>{t('cravingLabel')}</Label>
+            <Small>{t('cravingHelp')}</Small>
             <Scale value={craving} onChange={setCraving} color={colors.coral} />
             {craving >= 7 ? <Small style={{ color: colors.coral }}>{t('strongCraving')}</Small> : null}
           </View>

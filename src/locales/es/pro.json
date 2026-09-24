@@ -48,7 +48,7 @@
   "signals": {
     "medsLow": "Tomó el medicamento {{pct}}% de los últimos 7 días",
     "medsSlipping": "El medicamento se está descuidando — {{pct}}% de los últimos 7 días",
-    "highCraving": "Reportó ganas de consumir de {{level}}/10 en los últimos 3 días",
+    "highCraving": "Pensamiento obsesivo de {{level}}/10 en los últimos 3 días",
     "noCheckIn": "Sin registro diario desde hace {{days}}+ días",
     "meetingsBehind": "{{done}} de {{goal}} reuniones esta semana",
     "awaitingReply": "Esperando tu respuesta desde hace {{hours}} h",
@@ -94,7 +94,7 @@
     "meds": "Medicamentos (7 días)",
     "align": "Alineados",
     "mood": "Ánimo promedio",
-    "craving": "Ganas (máx.)",
+    "craving": "Pensamiento obsesivo",
     "money": "Dinero este mes"
   },
   "notShared": "No compartido",
@@ -118,7 +118,7 @@
     "win": "{{name}}: {{text}}",
     "held": "Límite sostenido: “{{rule}}”",
     "notHeld": "Límite no sostenido: “{{rule}}”",
-    "checkin": "{{name}} hizo su registro diario — ánimo {{mood}}/5, ganas de consumir {{craving}}",
+    "checkin": "{{name}} hizo su registro diario — ánimo {{mood}}/5, pensamiento obsesivo {{craving}}/10",
     "task": "{{name}} completó “{{title}}”"
   },
   "guidanceTitle": "Orienta al Coach IA de la familia",

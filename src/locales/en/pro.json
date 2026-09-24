@@ -48,7 +48,7 @@
   "signals": {
     "medsLow": "Medication taken {{pct}}% of the last 7 days",
     "medsSlipping": "Medication slipping — {{pct}}% of the last 7 days",
-    "highCraving": "Craving reported at {{level}}/10 in the last 3 days",
+    "highCraving": "Obsessive thinking at {{level}}/10 in the last 3 days",
     "noCheckIn": "No daily check-in for {{days}}+ days",
     "meetingsBehind": "{{done}} of {{goal}} meetings this week",
     "awaitingReply": "Waiting {{hours}}h for your reply",
@@ -94,7 +94,7 @@
     "meds": "Meds (7 days)",
     "align": "On the same page",
     "mood": "Avg mood",
-    "craving": "Peak craving",
+    "craving": "Obsessive thinking",
     "money": "Money this month"
   },
   "notShared": "Not shared",
@@ -118,7 +118,7 @@
     "win": "{{name}}: {{text}}",
     "held": "Boundary held: “{{rule}}”",
     "notHeld": "Boundary not held: “{{rule}}”",
-    "checkin": "{{name}} checked in — mood {{mood}}/5, craving {{craving}}",
+    "checkin": "{{name}} checked in — mood {{mood}}/5, obsessive thinking {{craving}}/10",
     "task": "{{name}} completed “{{title}}”"
   },
   "guidanceTitle": "Coach the family's AI",

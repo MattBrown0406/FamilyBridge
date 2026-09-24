@@ -3,8 +3,8 @@
   "intro": "30 seconds a day. Family members check in too — your stress and self-care matter just as much. Patterns over time show up here before they become crises.",
   "moodToday": "Mood today",
   "stressLabel": "Stress (0–10)",
-  "cravingLabel": "Cravings (0–10)",
-  "strongCraving": "That's a strong craving. Call your sponsor or someone on your care team now — cravings pass faster when you're not alone with them.",
+  "cravingLabel": "Obsessive thinking (0–10)",
+  "strongCraving": "That's a lot of obsessive thinking. Call your sponsor or someone on your care team now — the obsession loses power when you're not alone with it.",
   "selfCareToday": "Self-care today",
   "selfCare": {
     "meeting": "meeting",
@@ -24,6 +24,7 @@
   "save": "Save check-in",
   "familyCheckIns": "Family check-ins",
   "stressValue": "stress {{value}}",
-  "cravingValue": "craving {{value}}",
-  "empty": "No check-ins yet."
+  "cravingValue": "obsessive thinking {{value}}",
+  "empty": "No check-ins yet.",
+  "cravingHelp": "How much are thoughts about drinking or using taking over your mind today?"
 }
