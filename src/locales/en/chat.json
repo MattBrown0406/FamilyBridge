@@ -20,5 +20,7 @@
     },
     "message": "{{name}} asked for a pause — {{window}}. Nobody is in trouble. We'll come back to it calmly.",
     "messageTopic": "{{name}} asked for a pause on \"{{topic}}\" — {{window}}. Nobody is in trouble. We'll come back to it calmly."
-  }
+  },
+  "visibleTo": "Visible to {{names}}, who can also reply here.",
+  "professional": "Professional"
 }

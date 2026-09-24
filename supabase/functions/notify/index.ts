@@ -10,7 +10,7 @@ const CORS = {
 };
 const APPROVER_ROLES = ['parent', 'spouse', 'grandparent'];
 
-type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed';
+type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string }
 
 Deno.serve(async (req) => {
@@ -41,7 +41,7 @@ Deno.serve(async (req) => {
   // Everything is scoped to a family the caller actually belongs to.
   // Messages, tasks and crisis sessions are announced by the database (so they fire even if the sender's
   // phone drops). App requests for these (older builds) are acknowledged but not sent twice.
-  const workspace = event === 'care_message' || event === 'care_task' || event === 'crisis_started' || event === 'handoff_request' || event === 'handoff_accepted' || event === 'care_completed';
+  const workspace = event === 'care_message' || event === 'care_task' || event === 'crisis_started' || event === 'handoff_request' || event === 'handoff_accepted' || event === 'care_completed' || event === 'pro_chat';
   if (workspace && !internal) return json({ sent: 0, note: 'sent by server' });
   if (!workspace && internal) return json({ error: 'unsupported' }, 400);
   const { data: callerRows } = userId ? await admin.from('family_members').select('id, family_id, name, role, status, user_id').eq('user_id', userId) : { data: [] };
@@ -123,6 +123,16 @@ Deno.serve(async (req) => {
       else set([`New family: ${fam?.name ?? 'A family'}`, `${fam?.name ?? 'A family'} accepted the handoff from ${h.from_org_name} to ${h.to_org_name}. Their history is in their family file.`],
           [`Nueva familia: ${fam?.name ?? 'Una familia'}`, `${fam?.name ?? 'Una familia'} aceptó la transferencia de ${h.from_org_name} a ${h.to_org_name}. Su historial está en su expediente.`]);
     }
+  } else if (event === 'pro_chat') {
+    const row = await load('chat_messages');
+    if (!row || !row.sender_staff_id) return json({ error: 'not found' }, 404);
+    familyId = row.family_id;
+    const { data: st } = await admin.from('org_staff').select('name, user_id, organizations(name, brand_name)').eq('id', row.sender_staff_id).single();
+    const org = Array.isArray(st?.organizations) ? st?.organizations[0] : st?.organizations;
+    senderUserId = st?.user_id ?? null;
+    recipients = (await membersOf(familyId!)).filter((m) => m.status === 'active');
+    const who = `${st?.name ?? 'Your professional'} (${org?.brand_name ?? org?.name ?? ''})`;
+    set([`${who} · Family chat`, row.text], [`${who} · Chat familiar`, row.text]);
   } else if (event === 'care_completed') {
     const { data: link } = await admin.from('family_links').select('family_id, org_id, end_note, ended_by').eq('id', id).maybeSingle();
     if (!link || link.ended_by !== 'practice') return json({ error: 'not found' }, 404);

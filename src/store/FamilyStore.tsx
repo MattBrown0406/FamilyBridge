@@ -167,7 +167,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         if (raw) {
           const parsed = JSON.parse(raw) as FamilyState;
           // Demos saved before drug tests / insights / white label existed start fresh so the new features have sample data.
-          if (parsed?.version === 1 && Array.isArray(parsed.drugTests) && parsed.care?.handoffs?.length) setBoth(parsed);
+          if (parsed?.version === 1 && Array.isArray(parsed.drugTests) && parsed.care?.handoffs?.length && parsed.chat.some((m) => m.senderStaffId)) setBoth(parsed);
         }
         go('demo');
       } else {

@@ -20,5 +20,7 @@
     },
     "message": "{{name}} pidió una pausa — {{window}}. Nadie está en problemas. Lo retomaremos con calma.",
     "messageTopic": "{{name}} pidió una pausa sobre \"{{topic}}\" — {{window}}. Nadie está en problemas. Lo retomaremos con calma."
-  }
+  },
+  "visibleTo": "Visible para {{names}}, que también puede responder aquí.",
+  "professional": "Profesional"
 }

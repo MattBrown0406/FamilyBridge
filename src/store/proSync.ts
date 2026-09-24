@@ -121,6 +121,14 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
     for (const [id, x] of before) if (x.loggedByStaffId === next.meId && !nowIds.has(id)) ops.push(sb.from('drug_tests').delete().eq('id', id));
   }
 
+  // Posts in a family's chat (only families that share chat; the server checks).
+  for (const c of next.cases) {
+    const before = new Set((prevCases.get(c.link.id)?.family.chat ?? []).map((m) => m.id));
+    for (const m of c.family.chat)
+      if (!before.has(m.id) && m.senderStaffId === next.meId)
+        ops.push(sb.from('chat_messages').insert({ id: m.id, family_id: c.link.familyId, sender_staff_id: next.meId, kind: 'message', text: m.text, reply_to: m.replyTo ?? null }));
+  }
+
   const prevLinks = new Map(prev.cases.map((c) => [c.link.id, c.link]));
   for (const c of next.cases) {
     const old = prevLinks.get(c.link.id);

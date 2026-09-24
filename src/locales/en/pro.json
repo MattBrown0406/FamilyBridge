@@ -91,6 +91,7 @@
   },
   "fileTabs": {
     "overview": "Overview",
+    "chat": "Family chat",
     "insights": "Insights",
     "tests": "Tests",
     "plan": "Plan",
@@ -380,5 +381,18 @@
     "capacity": "Accepting counts toward your plan's family limit.",
     "already": "This family already has an invitation or is already your client.",
     "send": "Send invitation"
+  },
+  "chat": {
+    "notShared": "This family hasn't shared their family chat with your practice. A parent or partner can turn on “Family chat” in Our Professionals.",
+    "intro": "The {{family}} family chat. Everyone in the family sees what you post here — tap a message to reply to it.",
+    "empty": "No messages yet.",
+    "otherPractice": "Another professional",
+    "lovedOne": "in recovery",
+    "tapToReply": "Reply to this message",
+    "replyingTo": "Replying to {{name}}",
+    "placeholder": "Write to the family…",
+    "visibleNote": "Posted as you, labeled with your practice. The respect filter applies.",
+    "post": "Post",
+    "blocked": "That message would be blocked by the family respect filter. Try rewording it."
   }
 }

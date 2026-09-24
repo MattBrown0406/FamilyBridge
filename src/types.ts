@@ -89,6 +89,11 @@ export interface ChatMessage {
   text: string;
   at: string;
   kind?: 'message' | 'pause' | 'win';
+  /** Set when a professional (who the family shares chat with) posted it. */
+  senderStaffId?: string;
+  orgId?: string;
+  /** The message this one replies to (shown as a quote). */
+  replyTo?: string;
 }
 
 export type BoundaryCategory = 'money' | 'home' | 'substances' | 'communication' | 'safety' | 'treatment';

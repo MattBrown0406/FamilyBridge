@@ -1,0 +1,138 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Pressable, Text, TextInput, View } from 'react-native';
+import { Avatar, Button, Intro, Row, Small } from '@/components/ui';
+import { dayKey, fmtDay, fmtTime } from '@/lib/dates';
+import { uid } from '@/lib/id';
+import { moderate } from '@/lib/moderation';
+import { useFamily } from '@/store/FamilyStore';
+import { usePro } from '@/store/ProStore';
+import type { CaseRow } from '@/store/useCaseload';
+import { colors, radius, space } from '@/theme';
+import type { ChatMessage } from '@/types';
+
+/** A practice observing a family's own chat (when shared) — and replying in it, clearly labeled. */
+export function ProChat({ row }: { row: CaseRow }) {
+  const { t } = useTranslation('pro');
+  const { mode } = useFamily();
+  const { pro, update, refresh, staffName } = usePro();
+  const [text, setText] = useState('');
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [warn, setWarn] = useState<string | null>(null);
+  const f = row.c.family;
+  const shared = row.c.link.scopes.chat;
+
+  // Family chat isn't pushed to practices in real time; refresh while this tab is open.
+  useEffect(() => {
+    if (mode !== 'pro' || !shared) return;
+    const id = setInterval(() => void refresh(), 20000);
+    return () => clearInterval(id);
+  }, [mode, shared, refresh]);
+
+  if (!pro) return null;
+  if (!shared) return <Intro icon="lock-closed">{t('chat.notShared')}</Intro>;
+
+  const messages = [...f.chat].sort((a, b) => a.at.localeCompare(b.at));
+  const member = (id: string) => f.members.find((m) => m.id === id);
+  const label = (m: ChatMessage) =>
+    m.senderStaffId ? (m.senderStaffId === pro.meId ? t('common:you') : staffName(m.senderStaffId) || t('chat.otherPractice')) : member(m.memberId)?.name ?? '';
+
+  const send = () => {
+    const body = text.trim();
+    if (!body) return;
+    if (moderate(body).level === 'block') return setWarn(t('chat.blocked'));
+    const msg: ChatMessage = { id: uid(), memberId: 'system', senderStaffId: pro.meId, orgId: pro.org.id, text: body, at: new Date().toISOString(), kind: 'message', replyTo: replyTo?.id };
+    update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === row.c.link.id ? { ...c, family: { ...c.family, chat: [...c.family.chat, msg] } } : c)) }));
+    setText('');
+    setReplyTo(null);
+    setWarn(null);
+  };
+
+  return (
+    <View style={{ gap: space(3) }}>
+      <Small>{t('chat.intro', { family: f.familyName })}</Small>
+      {messages.length === 0 ? <Small>{t('chat.empty')}</Small> : null}
+      {messages.map((m, i) => {
+        const prev = messages[i - 1];
+        const day = !prev || dayKey(new Date(prev.at)) !== dayKey(new Date(m.at));
+        const dayLabel = day ? <Text style={{ textAlign: 'center', color: colors.muted, fontSize: 12, fontWeight: '700', marginTop: space(2) }}>{fmtDay(dayKey(new Date(m.at)))}</Text> : null;
+        if (!m.senderStaffId && m.memberId === 'system')
+          return (
+            <View key={m.id}>
+              {dayLabel}
+              <Row style={{ backgroundColor: colors.plumSoft, borderRadius: radius.sm, padding: 8, gap: 6 }}>
+                <Ionicons name="hand-left" size={14} color={colors.plum} />
+                <Small style={{ flex: 1, color: colors.plum }}>{m.text}</Small>
+              </Row>
+            </View>
+          );
+        const mine = m.senderStaffId === pro.meId;
+        const who = member(m.memberId);
+        const quoted = m.replyTo ? f.chat.find((x) => x.id === m.replyTo) : undefined;
+        return (
+          <View key={m.id}>
+            {dayLabel}
+            <Pressable onPress={() => setReplyTo(m)} accessibilityRole="button" accessibilityHint={t('chat.tapToReply')}>
+              <Row style={{ alignItems: 'flex-end', flexDirection: mine ? 'row-reverse' : 'row' }}>
+                {!mine ? (
+                  m.senderStaffId ? (
+                    <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.bridgeDeep, alignItems: 'center', justifyContent: 'center' }}>
+                      <Ionicons name="briefcase" size={14} color="#fff" />
+                    </View>
+                  ) : (
+                    <Avatar member={who} size={28} />
+                  )
+                ) : null}
+                <View style={{ maxWidth: '80%', gap: 2, alignItems: mine ? 'flex-end' : 'flex-start' }}>
+                  <Small style={{ fontWeight: '700', color: m.senderStaffId ? colors.bridgeDeep : who?.color }}>
+                    {label(m)}
+                    {who?.role === 'recovery' ? ` · ${t('chat.lovedOne')}` : ''}
+                  </Small>
+                  <View style={{ backgroundColor: mine ? colors.bridgeDeep : m.senderStaffId ? colors.bridgeSoft : colors.card, borderRadius: 16, borderWidth: mine ? 0 : 1, borderColor: colors.line, paddingHorizontal: 12, paddingVertical: 8 }}>
+                    {quoted ? (
+                      <View style={{ borderLeftWidth: 3, borderLeftColor: mine ? '#ffffff88' : colors.line, paddingLeft: 8, marginBottom: 6 }}>
+                        <Small numberOfLines={2} style={{ color: mine ? '#fff' : colors.ink }}>
+                          {label(quoted)}: {quoted.text}
+                        </Small>
+                      </View>
+                    ) : null}
+                    <Text style={{ color: mine ? '#fff' : colors.ink, fontSize: 15, lineHeight: 20 }}>{m.text}</Text>
+                  </View>
+                  <Small style={{ fontSize: 11 }}>{fmtTime(m.at)}</Small>
+                </View>
+              </Row>
+            </Pressable>
+          </View>
+        );
+      })}
+
+      <View style={{ gap: space(2), backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, padding: space(3) }}>
+        {replyTo ? (
+          <Row style={{ backgroundColor: colors.bg, borderRadius: radius.sm, padding: 8 }}>
+            <Ionicons name="return-down-forward" size={14} color={colors.muted} />
+            <Small numberOfLines={1} style={{ flex: 1, color: colors.ink }}>
+              {t('chat.replyingTo', { name: label(replyTo) })}: {replyTo.text}
+            </Small>
+            <Pressable onPress={() => setReplyTo(null)} accessibilityLabel={t('common:actions.cancel')} hitSlop={8}>
+              <Ionicons name="close" size={16} color={colors.muted} />
+            </Pressable>
+          </Row>
+        ) : null}
+        <TextInput
+          value={text}
+          onChangeText={setText}
+          multiline
+          placeholder={t('chat.placeholder')}
+          placeholderTextColor="#9AA5B1"
+          style={{ minHeight: 60, fontSize: 15, color: colors.ink, textAlignVertical: 'top' }}
+        />
+        {warn ? <Small style={{ color: colors.coral }}>{warn}</Small> : null}
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Small style={{ flex: 1 }}>{t('chat.visibleNote')}</Small>
+          <Button small icon="send" title={t('chat.post')} disabled={!text.trim()} onPress={send} />
+        </Row>
+      </View>
+    </View>
+  );
+}

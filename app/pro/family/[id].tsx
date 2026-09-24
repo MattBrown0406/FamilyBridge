@@ -8,6 +8,7 @@ import { Segmented } from '@/components/care/Segmented';
 import { StatusPill } from '@/components/care/StatusPill';
 import { TaskList } from '@/components/care/TaskList';
 import { InviteToPractice } from '@/components/pro/InviteToPractice';
+import { ProChat } from '@/components/pro/ProChat';
 import { ProInsights } from '@/components/pro/ProInsights';
 import { ProJourney } from '@/components/pro/ProJourney';
 import { ProTests } from '@/components/pro/ProTests';
@@ -23,7 +24,7 @@ import { useCaseload, type CaseRow } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
 import { SCOPES, type CareSession, type Scope } from '@/types';
 
-const TABS = ['overview', 'insights', 'journey', 'tests', 'plan', 'tasks', 'messages', 'notes', 'sessions'] as const;
+const TABS = ['overview', 'chat', 'insights', 'journey', 'tests', 'plan', 'tasks', 'messages', 'notes', 'sessions'] as const;
 type Tab = (typeof TABS)[number];
 const DUE = ['none', 'today', 'tomorrow', 'in3', 'week'] as const;
 const DUE_OFFSET: Record<(typeof DUE)[number], number | null> = { none: null, today: 0, tomorrow: 1, in3: 3, week: 7 };
@@ -92,6 +93,7 @@ export default function FamilyFile() {
       />
 
       {tab === 'overview' ? <Overview row={row} /> : null}
+      {tab === 'chat' ? <ProChat row={row} /> : null}
       {tab === 'insights' ? <ProInsights row={row} /> : null}
       {tab === 'journey' ? <ProJourney row={row} /> : null}
       {tab === 'tests' ? <ProTests row={row} /> : null}

@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, Share, Text, View } from 'react-native';
+import { Image, Platform, Share, Text, View } from 'react-native';
 import { AdminEntry } from '@/components/admin/AdminEntry';
+import { useBrand } from '@/components/BrandProvider';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { BrandingCard } from '@/components/pro/BrandingCard';
 import { PlanCard } from '@/components/pro/PlanCard';
@@ -44,6 +45,7 @@ export default function Practice() {
   const { mode, signOut, leaveDemo, isAdmin } = useFamily();
   const { pro, me, approveStaff, resetDemo } = usePro();
   const { rows } = useCaseload();
+  const brand = useBrand();
   const [err, setErr] = useState<string | null>(null);
   if (!pro) return null;
   const owner = me?.role === 'owner';
@@ -52,12 +54,16 @@ export default function Practice() {
 
   return (
     <Screen>
-      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
-        <View style={{ width: 52, height: 52, borderRadius: radius.md, backgroundColor: colors.bridgeDeep, alignItems: 'center', justifyContent: 'center' }}>
-          <Ionicons name="business" size={26} color="#fff" />
-        </View>
+      <Card tint={brand ? colors.bridgeSoft : undefined} style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
+        {brand?.logoUrl ? (
+          <Image source={{ uri: brand.logoUrl }} accessibilityLabel={brand.name} resizeMode="contain" style={{ width: 52, height: 52, borderRadius: radius.md }} />
+        ) : (
+          <View style={{ width: 52, height: 52, borderRadius: radius.md, backgroundColor: colors.bridgeDeep, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="business" size={26} color="#fff" />
+          </View>
+        )}
         <View style={{ flex: 1 }}>
-          <H2>{pro.org.name}</H2>
+          <H2 style={{ color: colors.bridgeDeep }}>{brand?.name ?? pro.org.name}</H2>
           <Small>
             {t(`kinds.${pro.org.kind}`)} · {t('familiesCount', { count: pro.cases.length })}
           </Small>

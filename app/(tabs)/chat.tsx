@@ -26,6 +26,31 @@ export default function Chat() {
   const [pauseFor, setPauseFor] = useState<(typeof PAUSE_WINDOWS)[number]>('24h');
   const list = useRef<FlatList<ChatMessage>>(null);
   const messages = [...state.chat].sort((a, b) => a.at.localeCompare(b.at));
+  const care = state.care;
+  // Practices the family shares its chat with can read and post here — everyone should know.
+  const watchers = (care?.links ?? [])
+    .filter((l) => l.status === 'active' && (!l.expiresAt || new Date(l.expiresAt).getTime() > Date.now()) && l.scopes.chat)
+    .map((l) => care?.orgs.find((o) => o.id === l.orgId))
+    .filter(Boolean)
+    .map((o) => o!.brandName || o!.name);
+  const staffLabel = (m: ChatMessage) => {
+    const st = care?.staff.find((s) => s.id === m.senderStaffId);
+    const org = care?.orgs.find((o) => o.id === (m.orgId ?? st?.orgId));
+    return [st?.name, org?.brandName || org?.name].filter(Boolean).join(' · ') || t('professional');
+  };
+  const quoteOf = (id?: string) => {
+    const q = id ? state.chat.find((m) => m.id === id) : undefined;
+    if (!q) return null;
+    const who = q.senderStaffId ? staffLabel(q) : member(q.memberId)?.name ?? '';
+    return (
+      <View style={styles.quote}>
+        <Small numberOfLines={2} style={{ color: colors.ink }}>
+          <Text style={{ fontWeight: '700' }}>{who}: </Text>
+          {q.text}
+        </Small>
+      </View>
+    );
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => list.current?.scrollToEnd({ animated: false }), 50);
@@ -68,7 +93,10 @@ export default function Chat() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={headerHeight}>
       <View style={[styles.guard, { backgroundColor: colors.bridgeSoft }]}>
         <Ionicons name="shield-checkmark" size={14} color={colors.bridge} />
-        <Small style={{ flex: 1, color: colors.bridgeDeep }}>{t('filterBanner')}</Small>
+        <Small style={{ flex: 1, color: colors.bridgeDeep }}>
+          {t('filterBanner')}
+          {watchers.length ? ` ${t('visibleTo', { names: watchers.join(', ') })}` : ''}
+        </Small>
       </View>
       <FlatList
         ref={list}
@@ -79,6 +107,26 @@ export default function Chat() {
           const prev = messages[index - 1];
           const showDay = !prev || dayKey(new Date(prev.at)) !== dayKey(new Date(item.at));
           const dayLabel = showDay ? <Text style={styles.day}>{fmtDay(dayKey(new Date(item.at)))}</Text> : null;
+          if (item.senderStaffId) {
+            return (
+              <View>
+                {dayLabel}
+                <View style={styles.msgRow}>
+                  <View style={[styles.proAvatar, { backgroundColor: colors.bridgeDeep }]}>
+                    <Ionicons name="briefcase" size={14} color="#fff" />
+                  </View>
+                  <View style={{ maxWidth: '78%', gap: 2 }}>
+                    <Small style={{ fontWeight: '700', color: colors.bridgeDeep }}>{staffLabel(item)}</Small>
+                    <View style={[styles.bubble, styles.theirs, { backgroundColor: colors.bridgeSoft, borderColor: colors.bridge }]}>
+                      {quoteOf(item.replyTo)}
+                      <Text style={{ color: colors.ink, fontSize: 15, lineHeight: 20 }}>{item.text}</Text>
+                    </View>
+                    <Small style={{ fontSize: 11 }}>{fmtTime(item.at)}</Small>
+                  </View>
+                </View>
+              </View>
+            );
+          }
           if (item.memberId === 'system') {
             return (
               <View>
@@ -159,6 +207,8 @@ export default function Chat() {
 }
 
 const styles = StyleSheet.create({
+  quote: { borderLeftWidth: 3, borderLeftColor: colors.line, paddingLeft: 8, marginBottom: 6 },
+  proAvatar: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   guard: { flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: space(4), paddingVertical: 8, backgroundColor: colors.bridgeSoft },
   listContent: { padding: space(4), gap: space(3), width: '100%', maxWidth: 760, alignSelf: 'center' },
   day: { textAlign: 'center', color: colors.muted, fontSize: 12, fontWeight: '700', marginVertical: space(2) },

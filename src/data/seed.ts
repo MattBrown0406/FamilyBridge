@@ -71,7 +71,8 @@ export function seedFamily(now: Date = new Date()): FamilyState {
     doseLogs,
     chat: [
       { id: uid(), memberId: mike, text: 'Jordan — 90 days last week. Proud of you, bud.', at: at(-4, 19, 2) },
-      { id: uid(), memberId: jordan, text: 'Thanks dad. Honestly didn\'t think I\'d get here.', at: at(-4, 19, 20) },
+      { id: 'demo-chat-jordan-90', memberId: jordan, text: 'Thanks dad. Honestly didn\'t think I\'d get here.', at: at(-4, 19, 20) },
+      { id: uid(), memberId: 'system', senderStaffId: DEMO_STAFF.rachel, orgId: DEMO_ORG_ID, replyTo: 'demo-chat-jordan-90', text: 'Jordan, you did the work to get here. Mike — that message was exactly the kind of short, warm encouragement we talked about. 👏', at: at(-4, 20, 5) },
       { id: uid(), memberId: dana, text: 'Family session is Thursday at 7. Sam, can you join on Zoom?', at: at(-1, 12, 40) },
       { id: uid(), memberId: sam, text: 'Yep I\'ll be there', at: at(-1, 13, 5) },
     ],
@@ -221,7 +222,7 @@ function seedCare(familyId: string, m: { jordan: string; dana: string; mike: str
       scopes: { money: true, meetings: true, appointments: true, meds: true, plan: true, checkins: true, tests: true, chat: false },
     }, {
       id: 'demo-link-carter', familyId, orgId, status: 'active', leadStaffId: DEMO_STAFF.rachel, createdAt: at(-60, 10),
-      scopes: { money: true, meetings: true, appointments: true, meds: true, plan: true, checkins: true, tests: true, chat: false },
+      scopes: { money: true, meetings: true, appointments: true, meds: true, plan: true, checkins: true, tests: true, chat: true },
       guidance: 'We are using CRAFT with this family. Encourage positive reinforcement for sober behavior, calm natural consequences, and no ultimatums. Dana is working on stepping back from monitoring; support her self-care. Mike tends to lecture — suggest short, warm check-ins instead.',
     }],
     handoffs: [

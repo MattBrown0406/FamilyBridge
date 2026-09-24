@@ -91,6 +91,7 @@
   },
   "fileTabs": {
     "overview": "Resumen",
+    "chat": "Chat familiar",
     "insights": "Insights",
     "tests": "Pruebas",
     "plan": "Plan",
@@ -380,5 +381,18 @@
     "capacity": "Aceptar cuenta para el límite de familias de tu plan.",
     "already": "Esta familia ya tiene una invitación o ya es tu cliente.",
     "send": "Enviar invitación"
+  },
+  "chat": {
+    "notShared": "Esta familia no ha compartido su chat familiar con tu práctica. Un padre, madre o pareja puede activar “Chat familiar” en Nuestros profesionales.",
+    "intro": "El chat de la familia {{family}}. Todos en la familia ven lo que publiques aquí; toca un mensaje para responderlo.",
+    "empty": "Aún no hay mensajes.",
+    "otherPractice": "Otro profesional",
+    "lovedOne": "en recuperación",
+    "tapToReply": "Responder a este mensaje",
+    "replyingTo": "Respondiendo a {{name}}",
+    "placeholder": "Escribe a la familia…",
+    "visibleNote": "Se publica con tu nombre y el de tu práctica. Se aplica el filtro de respeto.",
+    "post": "Publicar",
+    "blocked": "Ese mensaje sería bloqueado por el filtro de respeto de la familia. Intenta reformularlo."
   }
 }

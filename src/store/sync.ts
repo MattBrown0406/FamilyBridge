@@ -56,8 +56,8 @@ const doseLogs: Spec<DoseLog> = {
 const chat: Spec<ChatMessage> = {
   table: 'chat_messages',
   key: (x) => x.id,
-  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId === 'system' ? null : x.memberId, kind: x.kind ?? 'message', text: x.text }),
-  fromRow: (r) => ({ id: r.id, memberId: r.member_id ?? 'system', kind: r.kind, text: r.text, at: ts(r.at)! }),
+  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId === 'system' ? null : x.memberId, kind: x.kind ?? 'message', text: x.text, reply_to: x.replyTo ?? null }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id ?? 'system', kind: r.kind, text: r.text, at: ts(r.at)!, senderStaffId: opt(r.sender_staff_id), orgId: opt(r.org_id), replyTo: opt(r.reply_to) }),
   insertOnly: true,
 };
 const boundaries: Spec<Boundary> = {

@@ -127,7 +127,7 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
   if (!loved) lines.push('The loved one is not in the app; their words appear only through family conversation logs.');
   const guidance = ((links.data ?? []) as Row[]).filter((l) => !l.expires_at || new Date(l.expires_at) > new Date()).map((l) => l.guidance).join('\n');
   if (guidance) lines.push(`Their professional's guidance (stay consistent with it):\n${guidance.slice(0, 1500)}`);
-  lines.push(`Family chat (last 30 days, oldest first):\n${chatRows.map((c) => `[${d(c.at)}] ${who(c.member_id)}${c.kind === 'pause' ? ' (asked for a pause)' : ''}: ${String(c.text).slice(0, 400)}`).join('\n') || '(none)'}`);
+  lines.push(`Family chat (last 30 days, oldest first):\n${chatRows.map((c) => `[${d(c.at)}] ${c.sender_staff_id ? 'Their professional' : who(c.member_id)}${c.kind === 'pause' ? ' (asked for a pause)' : ''}: ${String(c.text).slice(0, 400)}`).join('\n') || '(none)'}`);
   lines.push(`Conversation logs — helpers' notes on talks with the loved one:\n${convoRows.map((v) => `[${v.day}] ${who(v.member_id)} via ${v.channel}; loved one seemed ${v.their_mood}${v.help_mentioned ? '; HELP/TREATMENT WAS MENTIONED' : ''}${v.source === 'live_coach' ? ' (Live Coaching debrief)' : ''}: ${String(v.summary).slice(0, 700)}`).join('\n') || '(none)'}`);
   lines.push(`Boundaries (agreed):\n${((bounds.data ?? []) as Row[]).map((b) => {
     const recent = ((b.log ?? []) as Row[]).filter((l) => l.day >= sinceDay);

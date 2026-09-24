@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import type { IconName } from '@/components/ui';
+import { useBrand } from '@/components/BrandProvider';
 import { useCaseload } from '@/store/useCaseload';
 import { colors } from '@/theme';
 
@@ -12,6 +13,7 @@ const icon = (off: IconName, on: IconName) => ({
 export default function ProTabs() {
   const { t } = useTranslation('pro');
   const { awaiting } = useCaseload();
+  useBrand(); // redraw the tab bar in the practice's colors when its branding changes
   return (
     <Tabs
       screenOptions={{
