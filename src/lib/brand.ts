@@ -46,12 +46,8 @@ export function logoUrl(path: string | undefined, supabaseUrl = process.env.EXPO
   return supabaseUrl ? `${supabaseUrl}/storage/v1/object/public/branding/${path}` : undefined;
 }
 
-/** White label is on with the add-on, or included in the Organization plan. */
-export const whiteLabelActive = (o: Pick<Organization, 'whiteLabelUntil' | 'plan' | 'planUntil'>, now = Date.now()) =>
-  (!!o.whiteLabelUntil && new Date(o.whiteLabelUntil).getTime() > now) || (o.plan === 'organization' && !!o.planUntil && new Date(o.planUntil).getTime() > now);
-
-export function brandFor(o: Organization, now = Date.now()): Brand | null {
-  if (!whiteLabelActive(o, now) || o.isCrisisLine) return null;
+/** White label is included for every practice: its brand shows once it sets a logo or color. */
+export function brandFor(o: Organization): Brand | null {
   const logo = logoUrl(o.brandLogoPath);
   if (!isHex(o.brandPrimary) && !logo) return null;
   const pal = brandPalette(isHex(o.brandPrimary) ? o.brandPrimary : '#1F6F78');
@@ -69,7 +65,7 @@ export function familyBrand(care: FamilyCare | undefined, now = Date.now()): Bra
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   for (const l of links) {
     const org = care.orgs.find((o) => o.id === l.orgId);
-    const b = org && brandFor(org, now);
+    const b = org && brandFor(org);
     if (b) return b;
   }
   return null;

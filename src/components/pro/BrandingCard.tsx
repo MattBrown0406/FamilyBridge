@@ -4,8 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 import { Body, Button, Card, Field, Label, Pill, Row, Section, Small } from '@/components/ui';
-import { brandPalette, isHex, logoUrl, whiteLabelActive } from '@/lib/brand';
-import { dayKey, fmtDay } from '@/lib/dates';
+import { brandPalette, isHex, logoUrl } from '@/lib/brand';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
@@ -58,9 +57,6 @@ export function BrandingCard() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   if (!org) return null;
   const live = mode === 'pro';
-  const active = whiteLabelActive(org);
-  // Either the white-label add-on or the Organization plan (which includes it).
-  const activeUntil = org.whiteLabelUntil && new Date(org.whiteLabelUntil).getTime() > Date.now() ? org.whiteLabelUntil : org.planUntil;
   const adjusted = brandPalette(primary).primary !== primary.toUpperCase();
 
   const pickColor = (c: string) => {
@@ -106,7 +102,7 @@ export function BrandingCard() {
       } else {
         update((s) => ({ ...s, org: { ...s.org, ...patch } }));
       }
-      setMsg({ ok: true, text: active ? t('brand.savedLive') : t('brand.savedInactive') });
+      setMsg({ ok: true, text: t('brand.savedLive') });
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : t('brand.failed') });
     } finally {
@@ -120,17 +116,7 @@ export function BrandingCard() {
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <Body style={{ flex: 1 }}>{t('brand.body')}</Body>
         </Row>
-        {active ? (
-          <Pill text={t('brand.active', { date: fmtDay(dayKey(new Date(activeUntil!))) })} color={colors.sage} icon="checkmark-circle" />
-        ) : (
-          <Card tint={colors.sunriseSoft} style={{ gap: 4 }}>
-            <Body style={{ fontWeight: '700' }}>{t('brand.inactiveTitle')}</Body>
-            <Small style={{ color: colors.ink }}>{t('brand.inactiveBody')}</Small>
-            <Text selectable style={{ color: colors.bridgeDeep, fontWeight: '700' }}>
-              matt@freedominterventions.com
-            </Text>
-          </Card>
-        )}
+        <Pill text={t('brand.included')} color={colors.sage} icon="checkmark-circle" />
 
         <Preview name={name.trim() || org.name} logo={logoUrl(logoPath)} primary={primary} />
 

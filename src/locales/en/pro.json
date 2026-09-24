@@ -290,9 +290,6 @@
   "brand": {
     "title": "White label",
     "body": "Families connected to your practice see your name, logo and colors throughout their app — with a small “with FamilyBridge”.",
-    "active": "On for your families · through {{date}}",
-    "inactiveTitle": "White label isn't on yet",
-    "inactiveBody": "It's part of the White Label plan. Set up your branding and preview it here — families will see it as soon as the plan is turned on. To get started, email:",
     "previewHero": "JORDAN'S RECOVERY",
     "previewButton": "Log a result",
     "previewChip": "Selected",
@@ -308,9 +305,9 @@
     "hex": "Or enter a hex color",
     "adjusted": "We'll use {{color}} — slightly darker, so white text on it stays easy to read.",
     "save": "Save branding",
-    "savedLive": "Saved. Families will see it next time they open the app.",
-    "savedInactive": "Saved. Families will see it once White Label is turned on.",
-    "failed": "Couldn't save. Try again."
+    "savedLive": "Saved. Families connected to you will see it next time they open the app.",
+    "failed": "Couldn't save. Try again.",
+    "included": "Included with every plan"
   },
   "journey": {
     "refer": "Refer to next provider",
@@ -367,7 +364,7 @@
     "trialBody": "The free trial covers up to 3 families. A paid plan also includes Family Plus for every family you work with.",
     "renews": "${{price}}/month · through {{date}}",
     "upgrade": "Need more families?",
-    "tiers": "Solo $149/mo (15 families) · Practice $399/mo (50) · Organization $1,499/mo (unlimited + white label). Email:"
+    "tiers": "Solo $149/mo (15 families) · Practice $399/mo (50) · Organization $1,499/mo (unlimited). White label is included with every plan. Email:"
   },
   "invite": {
     "sosTitle": "24-hour SOS session",

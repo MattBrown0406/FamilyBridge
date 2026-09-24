@@ -290,9 +290,6 @@
   "brand": {
     "title": "Marca blanca",
     "body": "Las familias conectadas a tu práctica ven tu nombre, logo y colores en toda su app, con un pequeño “con FamilyBridge”.",
-    "active": "Activa para tus familias · hasta {{date}}",
-    "inactiveTitle": "La marca blanca aún no está activa",
-    "inactiveBody": "Es parte del plan Marca Blanca. Configura tu marca y previsualízala aquí; las familias la verán en cuanto se active el plan. Para empezar, escribe a:",
     "previewHero": "RECUPERACIÓN DE JORDAN",
     "previewButton": "Registrar resultado",
     "previewChip": "Seleccionado",
@@ -308,9 +305,9 @@
     "hex": "O escribe un color hex",
     "adjusted": "Usaremos {{color}}, un poco más oscuro, para que el texto blanco se lea bien.",
     "save": "Guardar marca",
-    "savedLive": "Guardado. Las familias lo verán la próxima vez que abran la app.",
-    "savedInactive": "Guardado. Las familias lo verán cuando se active Marca Blanca.",
-    "failed": "No se pudo guardar. Inténtalo de nuevo."
+    "savedLive": "Guardado. Las familias conectadas contigo lo verán la próxima vez que abran la app.",
+    "failed": "No se pudo guardar. Inténtalo de nuevo.",
+    "included": "Incluida en todos los planes"
   },
   "journey": {
     "refer": "Referir al siguiente proveedor",
@@ -367,7 +364,7 @@
     "trialBody": "La prueba gratis cubre hasta 3 familias. Un plan de pago también incluye Family Plus para cada familia con la que trabajas.",
     "renews": "${{price}}/mes · hasta {{date}}",
     "upgrade": "¿Necesitas más familias?",
-    "tiers": "Solo $149/mes (15 familias) · Práctica $399/mes (50) · Organización $1,499/mes (ilimitadas + marca blanca). Escribe a:"
+    "tiers": "Solo $149/mes (15 familias) · Práctica $399/mes (50) · Organización $1,499/mes (ilimitadas). La marca blanca está incluida en todos los planes. Escribe a:"
   },
   "invite": {
     "sosTitle": "Sesión SOS de 24 horas",

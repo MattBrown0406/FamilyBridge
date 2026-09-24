@@ -144,7 +144,6 @@ function Practices({ q }: { q: string }) {
               <Pill text={t(`pro:kinds.${p.kind}`)} color={colors.muted} />
               {p.isCrisisLine ? <Pill text={t('crisisLine')} color={colors.coral} icon="medkit" /> : null}
               {p.plan && p.plan !== 'none' && p.planUntil && new Date(p.planUntil).getTime() > Date.now() ? <Pill text={t(`plans.${p.plan}`)} color={colors.sage} icon="card" /> : null}
-              {p.whiteLabelUntil && new Date(p.whiteLabelUntil).getTime() > Date.now() ? <Pill text={t('whiteLabel')} color={colors.bridge} icon="color-palette" /> : null}
               <Pill text={t('staffCount', { count: p.staff })} color={colors.bridge} icon="people" />
               {p.pending ? <Pill text={t('pendingCount', { count: p.pending })} color={colors.sunrise} icon="hourglass" /> : null}
               <Pill text={t('familiesCount', { count: p.families })} color={colors.plum} icon="home" />

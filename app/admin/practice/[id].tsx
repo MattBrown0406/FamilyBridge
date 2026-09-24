@@ -31,7 +31,6 @@ export default function AdminPractice() {
     }
   };
   if (!p) return <Screen>{error ? <Small style={{ color: colors.coral }}>{error}</Small> : <ActivityIndicator color={colors.ink} />}</Screen>;
-  const wl = !!p.whiteLabelUntil && new Date(p.whiteLabelUntil).getTime() > Date.now();
   const planOn = !!p.plan && p.plan !== 'none' && !!p.planUntil && new Date(p.planUntil).getTime() > Date.now();
 
   return (
@@ -74,18 +73,6 @@ export default function AdminPractice() {
         <Chips options={PLANS} value={planOn ? (p.plan as (typeof PLANS)[number]) : 'none'} onChange={(v) => act(() => api.run({ action: 'practice.plan', id: p.id, plan: v, until: v === 'none' ? null : oneYearFrom(new Date(planOn && p.plan === v ? p.planUntil! : Date.now())) }))} labels={Object.fromEntries(PLANS.map((x) => [x, t(`plans.${x}`)]))} />
         {planOn ? <Button small kind="secondary" icon="add" title={t('planExtend')} onPress={() => act(() => api.run({ action: 'practice.plan', id: p.id, plan: p.plan!, until: oneYearFrom(new Date(p.planUntil!)) }))} /> : null}
         <Small>{t('planNote')}</Small>
-      </Card>
-
-      <Card tint={wl ? colors.bridgeSoft : undefined} style={{ gap: 8 }}>
-        <Row style={{ alignItems: 'flex-start' }}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Body style={{ fontWeight: '800' }}>{t('whiteLabelToggle')}</Body>
-            <Small style={{ color: colors.ink }}>{wl ? t('whiteLabelOn', { date: fmtDay(p.whiteLabelUntil!.slice(0, 10)) }) : t('whiteLabelBody')}</Small>
-          </View>
-          <Switch accessibilityLabel={t('whiteLabelToggle')} value={wl} onValueChange={(v) => act(() => api.run({ action: 'practice.whiteLabel', id: p.id, until: v ? oneYearFrom(new Date()) : null }))} />
-        </Row>
-        {wl ? <Button small kind="secondary" icon="add" title={t('whiteLabelExtend')} onPress={() => act(() => api.run({ action: 'practice.whiteLabel', id: p.id, until: oneYearFrom(new Date(p.whiteLabelUntil!)) }))} /> : null}
-        <Small>{p.brandPrimary || p.brandLogoPath ? t('whiteLabelBranded', { name: p.brandName || p.name }) : t('whiteLabelNoBrand')}</Small>
       </Card>
 
       <Section title={t('staff')}>
