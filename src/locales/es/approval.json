@@ -1,0 +1,14 @@
+{
+  "waitingTitle": "Esperando aprobación",
+  "waitingBody": "Pediste unirte a {{family}}. Un padre, madre o pareja de la familia tiene que aprobarte — ya les avisamos. Esta pantalla se abrirá sola en cuanto lo hagan.",
+  "yourFamily": "tu familia",
+  "whyApproval": "¿Por qué este paso extra? Aquí se toman decisiones de dinero y hay información de salud privada, así que la familia confirma quién es cada persona antes de que entre.",
+  "checkAgain": "Revisar de nuevo",
+  "signOut": "Cerrar sesión",
+  "sectionTitle": "Esperando para unirse · {{count}}",
+  "wantsToJoinAs": "Quiere unirse como {{role}} · {{relation}}",
+  "approve": "Aprobar",
+  "decline": "Rechazar",
+  "onlyParents": "Un padre, madre o pareja tiene que aprobar esto.",
+  "checkRole": "Asegúrate de conocer a esta persona y de que su rol sea correcto — los roles no se pueden cambiar después."
+}

@@ -3,6 +3,9 @@ import type { RealtimeChannel, Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { seedFamily } from '@/data/seed';
 import { dayKey } from '@/lib/dates';
+import { notifyFamily } from '@/lib/notify';
+import { configurePurchases, logOutPurchases } from '@/lib/purchases';
+import { registerForPush, unregisterPush } from '@/lib/push';
 import { supabase } from '@/lib/supabase';
 import { findMyFamily, loadFamily, pushDiff, subscribeFamily, type LocalPart } from '@/store/sync';
 import type { FamilyState, Member, Role } from '@/types';
@@ -16,9 +19,10 @@ const localKey = (uid: string) => `familybridge:local:${uid}`;
  * signedOut – show welcome (sign in / sign up / demo)
  * demo      – local-only demo family on this device
  * noFamily  – signed in, needs to create or join a family
+ * pending   – joined with a code, waiting for a parent/partner to approve
  * synced    – signed in, live family data from Supabase
  */
-export type Mode = 'loading' | 'signedOut' | 'demo' | 'noFamily' | 'synced';
+export type Mode = 'loading' | 'signedOut' | 'demo' | 'noFamily' | 'pending' | 'synced';
 
 export interface JoinInfo {
   name: string;
@@ -33,6 +37,10 @@ interface Store {
   me: Member;
   session: Session | null;
   syncError: string | null;
+  /** Family name shown on the "waiting for approval" screen. */
+  pendingFamilyName: string | null;
+  refresh: () => Promise<void>;
+  approveMember: (memberId: string, approve: boolean) => Promise<string | null>;
   update: (fn: (s: FamilyState) => FamilyState) => void;
   member: (id: string) => Member | undefined;
   reset: (next?: FamilyState) => void;
@@ -54,6 +62,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<Mode>('loading');
   const [session, setSession] = useState<Session | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [pendingFamilyName, setPendingFamilyName] = useState<string | null>(null);
   const stateRef = useRef(state);
   const modeRef = useRef<Mode>('loading');
   const channel = useRef<RealtimeChannel | null>(null);
@@ -79,16 +88,24 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (!supabase) return;
       const uid = s.user.id;
       try {
-        const familyId = await findMyFamily(supabase, uid);
-        if (!familyId) {
+        const membership = await findMyFamily(supabase, uid);
+        if (!membership) {
           go('noFamily');
           return;
         }
+        if (membership.status === 'pending') {
+          setPendingFamilyName(membership.familyName ?? null);
+          go('pending');
+          return;
+        }
+        const familyId = membership.familyId;
         const rawLocal = await AsyncStorage.getItem(localKey(uid)).catch(() => null);
         const local: LocalPart = rawLocal ? JSON.parse(rawLocal) : { coach: [], chatBlockedCount: 0 };
         setBoth(await loadFamily(supabase, familyId, uid, local));
         setSyncError(null);
         go('synced');
+        registerForPush(uid).catch(() => {});
+        configurePurchases(uid).catch(() => {});
         if (!channel.current) {
           channel.current = subscribeFamily(supabase, familyId, () => {
             if (reloadTimer.current) clearTimeout(reloadTimer.current);
@@ -161,7 +178,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (modeRef.current !== 'synced' || !supabase) return;
       const sb = supabase;
       pending.current = pending.current.then(async () => {
-        const errors = await pushDiff(sb, prev, next).catch((e: Error) => [e.message]);
+        const { errors, events } = await pushDiff(sb, prev, next).catch((e: Error) => ({ errors: [e.message], events: [] }));
+        events.forEach((e) => notifyFamily(e.event, e.id));
         if (errors.length) {
           setSyncError(errors[0]);
           // Server is the source of truth: reload to undo anything it rejected.
@@ -225,6 +243,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     stopRealtime();
+    await unregisterPush();
+    await logOutPurchases();
     await supabase?.auth.signOut();
     setSession(null);
     go('signedOut');
@@ -247,7 +267,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     async (code: string, you: JoinInfo) => {
       if (!supabase || !session) return 'Please sign in first.';
       const { error } = await supabase.rpc('join_family', { p_code: code.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
-      if (error) return error.message.includes('invalid invite') ? "That code didn't match a family. Double-check it with whoever invited you." : error.message;
+      if (error) return error.message.includes('invalid invite') ? 'invalid-code' : error.message;
+      const mine = await findMyFamily(supabase, session.user.id).catch(() => null);
+      if (mine?.status === 'pending') notifyFamily('member_pending', mine.memberId);
       go('loading');
       await loadSynced(session);
       return null;
@@ -255,15 +277,30 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     [go, loadSynced, session],
   );
 
+  const refresh = useCallback(async () => {
+    if (session) await loadSynced(session);
+  }, [loadSynced, session]);
+
+  const approveMember = useCallback(
+    async (memberId: string, approve: boolean) => {
+      if (!supabase || !session) return 'Please sign in first.';
+      const { error } = await supabase.rpc('approve_member', { p_member: memberId, p_approve: approve });
+      if (error) return error.message;
+      await loadSynced(session);
+      return null;
+    },
+    [loadSynced, session],
+  );
+
   const value = useMemo<Store>(() => {
     const byId = new Map(state.members.map((m) => [m.id, m]));
     const me = byId.get(state.currentMemberId) ?? state.members[0];
     return {
-      state, mode, ready: mode !== 'loading', me, session, syncError,
-      update, reset, member: (id) => byId.get(id),
+      state, mode, ready: mode !== 'loading', me, session, syncError, pendingFamilyName,
+      update, reset, member: (id) => byId.get(id), refresh, approveMember,
       startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily,
     };
-  }, [state, mode, session, syncError, update, reset, startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily]);
+  }, [state, mode, session, syncError, pendingFamilyName, update, reset, refresh, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

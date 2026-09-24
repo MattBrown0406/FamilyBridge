@@ -1,3 +1,5 @@
+import i18n from '@/i18n';
+
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export function dayKey(d: Date = new Date()): string {
@@ -37,37 +39,36 @@ export function isThisMonth(iso: string, now: Date = new Date()): boolean {
   return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const locale = () => (i18n.language === 'es' ? 'es-US' : 'en-US');
 
 export function fmtDay(day: string): string {
-  const d = parseDay(day);
-  return `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  return parseDay(day).toLocaleDateString(locale(), { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 export function fmtTime(iso: string): string {
-  const d = new Date(iso);
-  const h = d.getHours();
-  return `${h % 12 || 12}:${pad(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`;
+  return new Date(iso).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
 }
 
 export function fmtClock(hhmm: string): string {
   const [h, m] = hhmm.split(':').map(Number);
-  return `${h % 12 || 12}:${pad(m)} ${h < 12 ? 'AM' : 'PM'}`;
+  const d = new Date();
+  d.setHours(h, m, 0, 0);
+  return d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
 }
 
 export function fmtWhen(iso: string, now: Date = new Date()): string {
   const diff = daysBetween(now, new Date(iso));
-  const label = diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : diff === -1 ? 'Yesterday' : fmtDay(dayKey(new Date(iso)));
-  return `${label} · ${fmtTime(iso)}`;
+  const label =
+    diff === 0 ? i18n.t('common:time.today') : diff === 1 ? i18n.t('common:time.tomorrow') : diff === -1 ? i18n.t('common:time.yesterday') : fmtDay(dayKey(new Date(iso)));
+  return i18n.t('common:time.at', { day: label, time: fmtTime(iso) });
 }
 
 export function relTime(iso: string, now: Date = new Date()): string {
   const mins = Math.round((now.getTime() - new Date(iso).getTime()) / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 1) return i18n.t('common:time.justNow');
+  if (mins < 60) return i18n.t('common:time.minutesAgo', { count: mins });
   const hrs = Math.round(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
+  if (hrs < 24) return i18n.t('common:time.hoursAgo', { count: hrs });
   return fmtDay(dayKey(new Date(iso)));
 }
 

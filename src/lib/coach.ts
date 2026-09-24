@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import { supabase } from '@/lib/supabase';
 import type { CoachMessage } from '@/types';
 
@@ -21,6 +22,7 @@ export async function askCoach(history: CoachMessage[], context: string): Promis
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, apikey: ANON! },
     body: JSON.stringify({
       context,
+      language: i18n.language === 'es' ? 'es' : 'en',
       messages: history.map((m) => ({ role: m.from === 'me' ? 'user' : 'assistant', content: m.text })),
     }),
   });

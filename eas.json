@@ -1,0 +1,9 @@
+{
+  "cli": { "version": ">= 21.0.2", "appVersionSource": "remote", "requireCommit": true },
+  "build": {
+    "development": { "developmentClient": false, "distribution": "internal", "ios": { "simulator": true } },
+    "preview": { "distribution": "internal" },
+    "production": { "distribution": "store", "autoIncrement": true, "environment": "production" }
+  },
+  "submit": { "production": { "ios": {} } }
+}

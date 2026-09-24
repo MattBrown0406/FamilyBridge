@@ -1,0 +1,11 @@
+{
+  "appName": "FamilyBridge",
+  "actions": { "save": "Guardar", "cancel": "Cancelar", "add": "Agregar", "edit": "Editar", "close": "Cerrar", "delete": "Eliminar", "back": "Atrás", "done": "Listo", "tryAgain": "Intentar de nuevo", "seeAll": "Ver todo", "share": "Compartir", "send": "Enviar", "remove": "Quitar", "oneMoment": "Un momento…" },
+  "roles": { "recovery": "En recuperación", "parent": "Padre / madre", "spouse": "Cónyuge / pareja", "sibling": "Hermano/a", "child": "Hijo/a adulto/a", "grandparent": "Abuelo/a", "professional": "Profesional" },
+  "time": { "justNow": "ahora mismo", "minutesAgo": "hace {{count}} min", "hoursAgo": "hace {{count}} h", "today": "Hoy", "tomorrow": "Mañana", "yesterday": "Ayer", "at": "{{day}} · {{time}}" },
+  "header": { "sos": "SOS", "getHelp": "Busca ayuda ahora", "viewingAs": "Viendo como {{name}}. Cambiar de familiar" },
+  "tabs": { "today": "Hoy", "plan": "Nuestro plan", "chat": "Chat familiar", "coach": "Coach IA", "tools": "Herramientas" },
+  "syncError": "No se pudo guardar un cambio: {{message}}",
+  "noAccount": "Sin cuenta",
+  "you": "Tú"
+}

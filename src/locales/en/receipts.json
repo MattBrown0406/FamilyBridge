@@ -1,0 +1,10 @@
+{
+  "takePhoto": "Take photo of receipt",
+  "choosePhoto": "Attach receipt photo",
+  "confirmNoPhoto": "Confirm without photo",
+  "uploading": "Uploading…",
+  "uploadFailed": "Couldn't upload the photo. Check your connection and try again.",
+  "photoAttached": "Receipt attached",
+  "confirmedNoPhoto": "Payment confirmed",
+  "openPhoto": "Open receipt photo"
+}

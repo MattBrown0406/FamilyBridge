@@ -29,6 +29,11 @@ export default function Today() {
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
   const todos: Todo[] = [];
+  if (isApprover(me) || !state.members.some((m) => isApprover(m) && m.userId)) {
+    for (const p of state.pendingMembers ?? []) {
+      todos.push({ key: `join-${p.id}`, icon: 'person-add', color: colors.sunrise, title: `${p.name} wants to join`, sub: 'Approve or decline in Family Members', href: '/tools/family' });
+    }
+  }
   for (const req of state.financeRequests) {
     if (req.status === 'pending' && isApprover(me) && req.requesterId !== me.id && !req.votes[me.id]) {
       todos.push({ key: req.id, icon: 'wallet', color: colors.sunrise, title: `${member(req.requesterId)?.name ?? 'Someone'} requested ${money(req.amount)}`, sub: req.purpose, href: '/tools/finances' });

@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { Switch, View } from 'react-native';
+import { ReceiptAttach } from '@/components/ReceiptAttach';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
 import { money, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
@@ -134,13 +135,7 @@ export default function Finances() {
             <Small>
               {r.purpose} · {member(r.requesterId)?.name} · {relTime(r.createdAt)}
             </Small>
-            {r.status === 'approved' && rules.requireReceipt ? (
-              r.receiptConfirmed ? (
-                <Pill text="Receipt confirmed" color={colors.sage} icon="receipt" />
-              ) : (
-                <Button small kind="secondary" icon="receipt" title="Confirm receipt / proof of payment" onPress={() => confirmReceipt(r.id)} />
-              )
-            ) : null}
+            {r.status === 'approved' && rules.requireReceipt ? <ReceiptAttach request={r} /> : null}
           </Card>
         ))}
       </Section>

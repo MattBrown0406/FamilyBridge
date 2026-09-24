@@ -22,8 +22,8 @@ interface Spec<T> {
 const finance: Spec<FinanceRequest> = {
   table: 'finance_requests',
   key: (x) => x.id,
-  toRow: (x, f) => ({ id: x.id, family_id: f, requester_id: x.requesterId, amount: x.amount, purpose: x.purpose, category: x.category, pay_to: x.payTo, status: x.status, votes: x.votes, receipt_confirmed: x.receiptConfirmed }),
-  fromRow: (r) => ({ id: r.id, requesterId: r.requester_id, amount: Number(r.amount), purpose: r.purpose, category: r.category, payTo: r.pay_to, status: r.status, votes: r.votes ?? {}, receiptConfirmed: r.receipt_confirmed, createdAt: ts(r.created_at)!, decidedAt: ts(r.decided_at) }),
+  toRow: (x, f) => ({ id: x.id, family_id: f, requester_id: x.requesterId, amount: x.amount, purpose: x.purpose, category: x.category, pay_to: x.payTo, status: x.status, votes: x.votes, receipt_confirmed: x.receiptConfirmed, receipt_path: x.receiptPath ?? null }),
+  fromRow: (r) => ({ id: r.id, requesterId: r.requester_id, amount: Number(r.amount), purpose: r.purpose, category: r.category, payTo: r.pay_to, status: r.status, votes: r.votes ?? {}, receiptConfirmed: r.receipt_confirmed, receiptPath: opt(r.receipt_path), createdAt: ts(r.created_at)!, decidedAt: ts(r.decided_at) }),
 };
 const meetings: Spec<MeetingLog> = {
   table: 'meeting_logs',
@@ -98,28 +98,46 @@ const careTeam: Spec<CareContact> = {
 const COLLECTIONS = { financeRequests: finance, meetings, appointments, medications, doseLogs, chat, boundaries, goals, agenda, wins, checkIns, careTeam } as const;
 type CollKey = keyof typeof COLLECTIONS;
 const KEYS = Object.keys(COLLECTIONS) as CollKey[];
-export const SYNCED_TABLES = ['families', 'family_members', ...KEYS.map((k) => COLLECTIONS[k].table)];
+export const SYNCED_TABLES = ['families', 'family_members', 'family_subscriptions', ...KEYS.map((k) => COLLECTIONS[k].table)];
+
+/** Family events that trigger a push notification to the rest of the family (see functions/notify). */
+export type NotifyEvent = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed';
 
 /** Local-only parts of state that never go to the server. */
 export type LocalPart = Pick<FamilyState, 'coach' | 'chatBlockedCount'>;
 
-export async function findMyFamily(sb: SupabaseClient, userId: string): Promise<string | null> {
-  const { data, error } = await sb.from('family_members').select('family_id').eq('user_id', userId).order('created_at').limit(1);
+export interface Membership {
+  familyId: string;
+  memberId: string;
+  status: 'active' | 'pending';
+  familyName?: string;
+}
+
+export async function findMyFamily(sb: SupabaseClient, userId: string): Promise<Membership | null> {
+  const { data, error } = await sb.from('family_members').select('id, family_id, status, families(name)').eq('user_id', userId).order('created_at').limit(1);
   if (error) throw error;
-  return data?.[0]?.family_id ?? null;
+  const r = data?.[0] as Row | undefined;
+  if (!r) return null;
+  const fam = Array.isArray(r.families) ? r.families[0] : r.families;
+  return { familyId: r.family_id, memberId: r.id, status: r.status, familyName: fam?.name };
 }
 
 export async function loadFamily(sb: SupabaseClient, familyId: string, userId: string, local: LocalPart): Promise<FamilyState> {
-  const [fam, mem, ...rest] = await Promise.all([
+  const [fam, mem, sub, ...rest] = await Promise.all([
     sb.from('families').select('*').eq('id', familyId).single(),
     sb.from('family_members').select('*').eq('family_id', familyId).order('created_at'),
+    sb.from('family_subscriptions').select('active_until').eq('family_id', familyId).maybeSingle(),
     ...KEYS.map((k) => sb.from(COLLECTIONS[k].table).select('*').eq('family_id', familyId)),
   ]);
   if (fam.error) throw fam.error;
   if (mem.error) throw mem.error;
   const f = fam.data as Row;
-  const memberRows = (mem.data ?? []) as Row[];
-  const members: Member[] = memberRows.map((r) => ({ id: r.id, name: r.name, role: r.role, relation: r.relation, color: r.color, userId: opt(r.user_id) }));
+  const allRows = (mem.data ?? []) as Row[];
+  const toMember = (r: Row): Member => ({ id: r.id, name: r.name, role: r.role, relation: r.relation, color: r.color, userId: opt(r.user_id), status: r.status });
+  const memberRows = allRows.filter((r) => r.status !== 'pending');
+  const members: Member[] = memberRows.map(toMember);
+  const pendingMembers = allRows.filter((r) => r.status === 'pending').map(toMember);
+  const activeUntil = (sub.data as Row | null)?.active_until;
   const me = memberRows.find((r) => r.user_id === userId);
   const collections = {} as Record<CollKey, unknown[]>;
   KEYS.forEach((k, i) => {
@@ -135,6 +153,8 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     currentMemberId: me?.id ?? members[0]?.id ?? '',
     recoveryStartDay: f.recovery_start_day ?? new Date().toISOString().slice(0, 10),
     members,
+    pendingMembers,
+    premium: !!activeUntil && new Date(activeUntil).getTime() > Date.now(),
     financeRules: f.finance_rules,
     meetingGoals: Object.fromEntries(memberRows.map((r) => [r.id, r.meeting_goal ?? 0])),
     relapsePlan: f.relapse_plan,
@@ -146,11 +166,28 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Write every difference between two states to the server. Returns error messages (empty = all saved). */
-export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: FamilyState): Promise<string[]> {
+function eventsFor(k: CollKey, old: unknown, x: unknown): NotifyEvent | null {
+  const o = old as Row | undefined;
+  const n = x as Row;
+  if (k === 'financeRequests') return !o ? 'finance_request' : !same(o.votes, n.votes) ? 'finance_vote' : null;
+  if (k === 'chat') return !o && n.kind === 'pause' ? 'pause' : null;
+  if (k === 'appointments') return o && o.status !== 'missed' && n.status === 'missed' ? 'appointment_missed' : null;
+  if (k === 'wins') return !o ? 'win' : null;
+  if (k === 'boundaries') return !o ? 'boundary_proposed' : null;
+  return null;
+}
+
+export interface PushResult {
+  errors: string[];
+  events: { event: NotifyEvent; id: string }[];
+}
+
+/** Write every difference between two states to the server. */
+export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: FamilyState): Promise<PushResult> {
   const fid = next.familyId;
-  if (!fid) return [];
+  if (!fid) return { errors: [], events: [] };
   const ops: PromiseLike<{ error: { message: string } | null }>[] = [];
+  const events: { event: NotifyEvent; id: string }[] = [];
 
   const famPatch: Row = {};
   if (prev.familyName !== next.familyName) famPatch.name = next.familyName;
@@ -178,6 +215,8 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
     const after = new Map(b.map((x) => [spec.key(x), x]));
     for (const [key, x] of after) {
       const old = before.get(key);
+      const ev = eventsFor(k, old, x);
+      if (ev) events.push({ event: ev, id: key });
       if (!old) ops.push(sb.from(spec.table).insert(spec.toRow(x, fid)));
       else if (!spec.insertOnly && !same(spec.toRow(old, fid), spec.toRow(x, fid))) {
         const { id, family_id, ...patch } = spec.toRow(x, fid);
@@ -194,7 +233,8 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
   }
 
   const results = await Promise.all(ops);
-  return results.map((r) => r.error?.message).filter((m): m is string => !!m);
+  const errors = results.map((r) => r.error?.message).filter((m): m is string => !!m);
+  return { errors, events: errors.length ? [] : events };
 }
 
 export function subscribeFamily(sb: SupabaseClient, familyId: string, onChange: () => void): RealtimeChannel {

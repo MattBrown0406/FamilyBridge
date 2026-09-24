@@ -1,0 +1,91 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getLocales } from 'expo-localization';
+import i18n from 'i18next';
+import { initReactI18next } from 'react-i18next';
+import en_common from '@/locales/en/common.json';
+import es_common from '@/locales/es/common.json';
+import en_auth from '@/locales/en/auth.json';
+import es_auth from '@/locales/es/auth.json';
+import en_approval from '@/locales/en/approval.json';
+import es_approval from '@/locales/es/approval.json';
+import en_today from '@/locales/en/today.json';
+import es_today from '@/locales/es/today.json';
+import en_chat from '@/locales/en/chat.json';
+import es_chat from '@/locales/es/chat.json';
+import en_coach from '@/locales/en/coach.json';
+import es_coach from '@/locales/es/coach.json';
+import en_plan from '@/locales/en/plan.json';
+import es_plan from '@/locales/es/plan.json';
+import en_tools from '@/locales/en/tools.json';
+import es_tools from '@/locales/es/tools.json';
+import en_finances from '@/locales/en/finances.json';
+import es_finances from '@/locales/es/finances.json';
+import en_meetings from '@/locales/en/meetings.json';
+import es_meetings from '@/locales/es/meetings.json';
+import en_appointments from '@/locales/en/appointments.json';
+import es_appointments from '@/locales/es/appointments.json';
+import en_medications from '@/locales/en/medications.json';
+import es_medications from '@/locales/es/medications.json';
+import en_boundaries from '@/locales/en/boundaries.json';
+import es_boundaries from '@/locales/es/boundaries.json';
+import en_goals from '@/locales/en/goals.json';
+import es_goals from '@/locales/es/goals.json';
+import en_relapse from '@/locales/en/relapse.json';
+import es_relapse from '@/locales/es/relapse.json';
+import en_familyMeeting from '@/locales/en/familyMeeting.json';
+import es_familyMeeting from '@/locales/es/familyMeeting.json';
+import en_wins from '@/locales/en/wins.json';
+import es_wins from '@/locales/es/wins.json';
+import en_checkin from '@/locales/en/checkin.json';
+import es_checkin from '@/locales/es/checkin.json';
+import en_care from '@/locales/en/care.json';
+import es_care from '@/locales/es/care.json';
+import en_crisis from '@/locales/en/crisis.json';
+import es_crisis from '@/locales/es/crisis.json';
+import en_family from '@/locales/en/family.json';
+import es_family from '@/locales/es/family.json';
+import en_subscription from '@/locales/en/subscription.json';
+import es_subscription from '@/locales/es/subscription.json';
+import en_moderation from '@/locales/en/moderation.json';
+import es_moderation from '@/locales/es/moderation.json';
+import en_reminders from '@/locales/en/reminders.json';
+import es_reminders from '@/locales/es/reminders.json';
+import en_receipts from '@/locales/en/receipts.json';
+import es_receipts from '@/locales/es/receipts.json';
+
+export type Language = 'en' | 'es';
+export const LANGUAGES: { code: Language; label: string }[] = [
+  { code: 'en', label: 'English' },
+  { code: 'es', label: 'Español' },
+];
+export const NAMESPACES = ['common', 'auth', 'approval', 'today', 'chat', 'coach', 'plan', 'tools', 'finances', 'meetings', 'appointments', 'medications', 'boundaries', 'goals', 'relapse', 'familyMeeting', 'wins', 'checkin', 'care', 'crisis', 'family', 'subscription', 'moderation', 'reminders', 'receipts'] as const;
+const KEY = 'familybridge:language';
+
+const device = getLocales()[0]?.languageCode?.startsWith('es') ? 'es' : 'en';
+
+// Resources are bundled, so init is synchronous and the first render is already translated.
+i18n.use(initReactI18next).init({
+  resources: {
+    en: { common: en_common, auth: en_auth, approval: en_approval, today: en_today, chat: en_chat, coach: en_coach, plan: en_plan, tools: en_tools, finances: en_finances, meetings: en_meetings, appointments: en_appointments, medications: en_medications, boundaries: en_boundaries, goals: en_goals, relapse: en_relapse, familyMeeting: en_familyMeeting, wins: en_wins, checkin: en_checkin, care: en_care, crisis: en_crisis, family: en_family, subscription: en_subscription, moderation: en_moderation, reminders: en_reminders, receipts: en_receipts },
+    es: { common: es_common, auth: es_auth, approval: es_approval, today: es_today, chat: es_chat, coach: es_coach, plan: es_plan, tools: es_tools, finances: es_finances, meetings: es_meetings, appointments: es_appointments, medications: es_medications, boundaries: es_boundaries, goals: es_goals, relapse: es_relapse, familyMeeting: es_familyMeeting, wins: es_wins, checkin: es_checkin, care: es_care, crisis: es_crisis, family: es_family, subscription: es_subscription, moderation: es_moderation, reminders: es_reminders, receipts: es_receipts },
+  },
+  lng: device,
+  fallbackLng: 'en',
+  ns: [...NAMESPACES],
+  defaultNS: 'common',
+  interpolation: { escapeValue: false },
+  initAsync: false,
+});
+
+AsyncStorage.getItem(KEY)
+  .then((v) => {
+    if ((v === 'en' || v === 'es') && v !== i18n.language) i18n.changeLanguage(v);
+  })
+  .catch(() => {});
+
+export async function setLanguage(lang: Language): Promise<void> {
+  await i18n.changeLanguage(lang);
+  await AsyncStorage.setItem(KEY, lang).catch(() => {});
+}
+
+export default i18n;

@@ -1,0 +1,10 @@
+{
+  "takePhoto": "Tomar foto del recibo",
+  "choosePhoto": "Adjuntar foto del recibo",
+  "confirmNoPhoto": "Confirmar sin foto",
+  "uploading": "Subiendo…",
+  "uploadFailed": "No se pudo subir la foto. Revisa tu conexión e inténtalo de nuevo.",
+  "photoAttached": "Recibo adjunto",
+  "confirmedNoPhoto": "Pago confirmado",
+  "openPhoto": "Abrir foto del recibo"
+}

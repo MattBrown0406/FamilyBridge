@@ -1,0 +1,14 @@
+{
+  "waitingTitle": "Waiting for approval",
+  "waitingBody": "You asked to join {{family}}. A parent or partner in the family needs to approve you — we've let them know. This screen opens automatically once they do.",
+  "yourFamily": "your family",
+  "whyApproval": "Why the extra step? Money decisions and private health information live here, so the family confirms who each person is before they get in.",
+  "checkAgain": "Check again",
+  "signOut": "Sign out",
+  "sectionTitle": "Waiting to join · {{count}}",
+  "wantsToJoinAs": "Wants to join as {{role}} · {{relation}}",
+  "approve": "Approve",
+  "decline": "Decline",
+  "onlyParents": "A parent or partner needs to approve this.",
+  "checkRole": "Make sure you know this person and their role is right — roles can't be changed later."
+}

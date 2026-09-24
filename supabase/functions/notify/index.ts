@@ -1,0 +1,122 @@
+// Sends push notifications for family events. The client says WHAT happened (event + row id);
+// the message and recipients are built here from the real row, so it can't be used to spam text.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const APPROVER_ROLES = ['parent', 'spouse', 'grandparent'];
+
+type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed';
+interface Member { id: string; user_id: string | null; name: string; role: string; status: string }
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  const auth = req.headers.get('Authorization') ?? '';
+  const url = Deno.env.get('SUPABASE_URL')!;
+  const asUser = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } });
+  const { data: u } = await asUser.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
+  if (!u?.user) return json({ error: 'unauthorized' }, 401);
+  const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+
+  let body: { event?: Event; id?: string };
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: 'bad json' }, 400);
+  }
+  const { event, id } = body;
+  if (!event || !id) return json({ error: 'event and id required' }, 400);
+
+  // Everything is scoped to a family the caller actually belongs to.
+  const { data: callerRows } = await admin.from('family_members').select('id, family_id, name, role, status, user_id').eq('user_id', u.user.id);
+  const caller = (callerRows ?? []) as (Member & { family_id: string })[];
+
+  const load = async (table: string) => {
+    const { data } = await admin.from(table).select('*').eq('id', id).maybeSingle();
+    return data as Record<string, any> | null;
+  };
+  const membersOf = async (fid: string) => {
+    const { data } = await admin.from('family_members').select('id, user_id, name, role, status').eq('family_id', fid);
+    return (data ?? []) as Member[];
+  };
+  const activeIn = (fid: string) => caller.find((c) => c.family_id === fid && c.status === 'active');
+
+  let familyId: string | undefined;
+  let recipients: Member[] = [];
+  const copy: Record<'en' | 'es', { title: string; message: string }> = { en: { title: 'FamilyBridge', message: '' }, es: { title: 'FamilyBridge', message: '' } };
+  const set = (en: [string, string], es: [string, string]) => {
+    copy.en = { title: en[0], message: en[1] };
+    copy.es = { title: es[0], message: es[1] };
+  };
+
+  if (event === 'member_pending') {
+    const me = caller.find((c) => c.id === id && c.status === 'pending');
+    if (!me) return json({ error: 'not found' }, 404);
+    familyId = me.family_id;
+    const all = (await membersOf(familyId)).filter((m) => m.status === 'active');
+    const approvers = all.filter((m) => APPROVER_ROLES.includes(m.role));
+    recipients = approvers.length ? approvers : all;
+    set(['Someone wants to join', `${me.name} asked to join your family. Open FamilyBridge to approve.`], ['Alguien quiere unirse', `${me.name} pidió unirse a tu familia. Abre FamilyBridge para aprobar.`]);
+  } else {
+    const table = { finance_request: 'finance_requests', finance_vote: 'finance_requests', pause: 'chat_messages', appointment_missed: 'appointments', win: 'wins', boundary_proposed: 'boundaries' }[event];
+    if (!table) return json({ error: 'unknown event' }, 400);
+    const row = await load(table);
+    if (!row) return json({ error: 'not found' }, 404);
+    familyId = row.family_id;
+    const me = activeIn(familyId!);
+    if (!me) return json({ error: 'forbidden' }, 403);
+    const all = (await membersOf(familyId!)).filter((m) => m.status === 'active' && m.id !== me.id);
+    const name = (mid: string) => all.find((m) => m.id === mid)?.name ?? me.name;
+
+    if (event === 'finance_request') {
+      recipients = all.filter((m) => APPROVER_ROLES.includes(m.role) && m.id !== row.requester_id);
+      const amt = `$${Number(row.amount).toFixed(0)}`;
+      set(['Money request', `${name(row.requester_id)} requested ${amt} — ${row.purpose}. Your vote is needed.`], ['Solicitud de dinero', `${name(row.requester_id)} pidió ${amt} — ${row.purpose}. Se necesita tu voto.`]);
+    } else if (event === 'finance_vote') {
+      if (row.status === 'pending') return json({ sent: 0 });
+      recipients = all.filter((m) => m.id === row.requester_id);
+      const amt = `$${Number(row.amount).toFixed(0)}`;
+      if (row.status === 'approved') set(['Request approved', `Your ${amt} request for ${row.purpose} was approved.`], ['Solicitud aprobada', `Tu solicitud de ${amt} para ${row.purpose} fue aprobada.`]);
+      else set(['Request declined', `Your ${amt} request for ${row.purpose} was declined.`], ['Solicitud rechazada', `Tu solicitud de ${amt} para ${row.purpose} fue rechazada.`]);
+    } else if (event === 'pause') {
+      if (row.kind !== 'pause') return json({ sent: 0 });
+      recipients = all;
+      set(['Pause requested', row.text], ['Se pidió una pausa', row.text]);
+    } else if (event === 'appointment_missed') {
+      if (row.status !== 'missed') return json({ sent: 0 });
+      recipients = all;
+      set(['Missed appointment', `${name(row.member_id)} missed ${row.title}. A good moment for a calm check-in.`], ['Cita perdida', `${name(row.member_id)} faltó a ${row.title}. Buen momento para hablar con calma.`]);
+    } else if (event === 'win') {
+      recipients = all;
+      set([`${name(row.member_id)} shared a win 🎉`, row.text], [`${name(row.member_id)} compartió un logro 🎉`, row.text]);
+    } else if (event === 'boundary_proposed') {
+      recipients = all;
+      set(['New boundary proposed', `If ${row.if_text}, then ${row.then_text}. Do you agree?`], ['Nuevo límite propuesto', `Si ${row.if_text}, entonces ${row.then_text}. ¿Estás de acuerdo?`]);
+    }
+  }
+
+  const userIds = recipients.map((m) => m.user_id).filter((x): x is string => !!x && x !== u.user.id);
+  if (!userIds.length) return json({ sent: 0 });
+  const { data: tokens } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
+  const rows = (tokens ?? []) as { token: string; locale: 'en' | 'es' }[];
+  const list = rows.map((t) => t.token);
+  if (!list.length) return json({ sent: 0 });
+
+  const res = await fetch('https://exp.host/--/api/v2/push/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(rows.map((r) => ({ to: r.token, title: copy[r.locale === 'es' ? 'es' : 'en'].title, body: copy[r.locale === 'es' ? 'es' : 'en'].message.slice(0, 180), sound: 'default', data: { event, id } }))),
+  });
+  // Drop tokens Expo says are dead.
+  const out = await res.json().catch(() => ({}));
+  const dead = (out?.data ?? []).map((r: any, i: number) => (r?.details?.error === 'DeviceNotRegistered' ? list[i] : null)).filter(Boolean);
+  if (dead.length) await admin.from('push_tokens').delete().in('token', dead);
+  return json({ sent: list.length - dead.length });
+});
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+}

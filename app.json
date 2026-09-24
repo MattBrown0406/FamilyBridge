@@ -6,9 +6,45 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-    "ios": { "bundleIdentifier": "com.freedominterventions.familybridge", "supportsTablet": true },
-    "web": { "bundler": "metro", "output": "single" },
-    "plugins": ["expo-router"],
-    "experiments": { "typedRoutes": false }
+    "ios": {
+      "bundleIdentifier": "com.freedominterventions.familybridge",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "FamilyBridge uses the camera to photograph receipts for family money requests.",
+        "NSPhotoLibraryUsageDescription": "FamilyBridge lets you attach a receipt photo to a family money request.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-localization",
+      [
+        "expo-notifications",
+        {
+          "color": "#1F6F78"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "FamilyBridge lets you attach a receipt photo to a family money request.",
+          "cameraPermission": "FamilyBridge uses the camera to photograph receipts for family money requests."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    },
+    "owner": "mattbrown0406s-organization",
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "8c51c466-c87b-4cef-bdf3-c7d92eebf660"
+      }
+    }
   }
 }

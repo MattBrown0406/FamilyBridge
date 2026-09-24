@@ -36,6 +36,7 @@ Safety and limits (always follow):
 interface Incoming {
   messages: { role: 'user' | 'assistant'; content: string }[];
   context?: string;
+  language?: 'en' | 'es';
 }
 
 Deno.serve(async (req) => {
@@ -49,9 +50,9 @@ Deno.serve(async (req) => {
   });
   const { data: userData } = await supabase.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
   if (!userData?.user) return json({ error: 'Please sign in to use the coach.' }, 401);
-  const { data: allowed, error: usageError } = await supabase.rpc('bump_coach_usage', { p_limit: 60 });
+  const { data: allowed, error: usageError } = await supabase.rpc('bump_coach_usage');
   if (usageError) console.error('usage check failed', usageError.message);
-  if (allowed === false) return json({ error: "You've reached today's coach limit. It resets tomorrow." }, 429);
+  if (allowed === false) return json({ error: "You've reached today's coach limit. It resets tomorrow — or upgrade your family plan for more." }, 429);
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'The coach is not configured yet.' }, 503);
 
   let body: Incoming;
@@ -71,6 +72,9 @@ Deno.serve(async (req) => {
   // Family context rides in the first user turn (after the cached system prompt) so the prefix stays stable.
   if (body.context) {
     history[0] = { role: 'user', content: `[About my family: ${body.context.slice(0, 1500)}]\n\n${history[0].content}` };
+  }
+  if (body.language === 'es') {
+    history[0] = { role: 'user', content: `[Responde siempre en español, usando "tú".]\n\n${history[0].content}` };
   }
 
   try {

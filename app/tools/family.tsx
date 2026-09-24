@@ -1,6 +1,8 @@
 import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Platform, Pressable, Share, View } from 'react-native';
+import { LanguagePicker } from '@/components/LanguagePicker';
+import { PendingApprovals } from '@/components/PendingApprovals';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
@@ -69,6 +71,7 @@ export default function Family() {
           Demo mode: tap a person to see FamilyBridge through their eyes. With a real account, each person signs in on their own phone.
         </Intro>
       )}
+      <PendingApprovals />
       <Section title={state.familyName}>
         {state.members.map((m) => (
           <Pressable key={m.id} onPress={() => switchTo(m.id)}>
@@ -84,6 +87,19 @@ export default function Family() {
         ))}
       </Section>
       <Button title={synced ? 'Add someone without a phone' : 'Add a family member'} kind={synced ? 'secondary' : 'primary'} icon="person-add" onPress={() => setOpen(true)} />
+
+      <Section title="Language · Idioma">
+        <LanguagePicker />
+      </Section>
+
+      <Section title="FamilyBridge Plus">
+        <Pressable onPress={() => router.push('/tools/subscription')}>
+          <Card tint={colors.sunriseSoft} style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
+            <Pill text={state.premium ? 'Active' : 'Free'} color={state.premium ? colors.sage : colors.sunrise} icon="star" />
+            <Body style={{ flex: 1 }}>{state.premium ? 'Your family has Plus.' : 'More AI Coach for the whole family.'}</Body>
+          </Card>
+        </Pressable>
+      </Section>
 
       <Section title="Recovery date">
         <Card style={{ gap: 8 }}>

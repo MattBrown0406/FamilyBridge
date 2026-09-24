@@ -8,6 +8,7 @@ export interface Member {
   color: string;
   /** Set when this person has their own account; placeholder members (e.g. a young child) have none. */
   userId?: string;
+  status?: 'active' | 'pending';
 }
 
 export type PayMethod = 'vendor' | 'reimburse' | 'cash';
@@ -24,6 +25,8 @@ export interface FinanceRequest {
   status: RequestStatus;
   votes: Record<string, Vote>;
   receiptConfirmed: boolean;
+  /** Storage path (synced) or local file URI (demo) of the receipt photo. */
+  receiptPath?: string;
   createdAt: string;
   decidedAt?: string;
 }
@@ -163,6 +166,10 @@ export interface FamilyState {
   version: 1;
   familyId?: string;
   inviteCode?: string;
+  /** People who joined with the code and are waiting for a parent/partner to approve them. */
+  pendingMembers?: Member[];
+  /** True while any family member has an active subscription. */
+  premium?: boolean;
   familyName: string;
   currentMemberId: string;
   recoveryStartDay: string;

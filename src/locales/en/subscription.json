@@ -1,0 +1,24 @@
+{
+  "title": "FamilyBridge Plus",
+  "headline": "FamilyBridge Plus",
+  "subhead": "One subscription covers everyone in your family.",
+  "active": "Your family has FamilyBridge Plus. Thank you for supporting FamilyBridge.",
+  "benefits": {
+    "coach": { "title": "6× more AI Coach", "body": "60 questions a day for each person, instead of 10." },
+    "family": { "title": "Covers the whole family", "body": "When one person subscribes, everyone in the family gets Plus." },
+    "support": { "title": "Keeps FamilyBridge growing", "body": "Every accountability tool stays free for every family. Plus funds the AI and new tools." }
+  },
+  "subscribe": "Subscribe",
+  "restore": "Restore purchases",
+  "thanks": "Welcome to Plus! It may take a minute to unlock for everyone.",
+  "pending": "Your purchase is processing. It will unlock shortly.",
+  "failed": "The purchase didn't go through. You haven't been charged.",
+  "restored": "Purchases restored.",
+  "nothingToRestore": "No previous purchases found for this account.",
+  "demo": "Create an account to subscribe. Demo mode is free and local to this device.",
+  "webOnly": "Subscriptions are available in the FamilyBridge iPhone app.",
+  "comingSoon": "Subscriptions are coming soon. Everything else is free to use today.",
+  "legal": "Payment is charged to your Apple ID. Subscriptions renew automatically unless cancelled at least 24 hours before the end of the period. Manage or cancel anytime in your App Store settings.",
+  "terms": "Terms of Use",
+  "manage": "Manage subscription"
+}

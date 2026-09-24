@@ -415,3 +415,9 @@ enabled = true
 
 [functions.coach]
 verify_jwt = false
+
+[functions.notify]
+verify_jwt = false
+
+[functions.revenuecat-webhook]
+verify_jwt = false
