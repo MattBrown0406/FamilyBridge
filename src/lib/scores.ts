@@ -82,13 +82,7 @@ export function pct(n: number | null): string {
 export const APPROVER_ROLES = ['parent', 'spouse', 'grandparent'] as const;
 export const isApprover = (m: Member) => (APPROVER_ROLES as readonly string[]).includes(m.role);
 
-const MILESTONES = [1, 7, 14, 30, 60, 90, 120, 180, 270, 365, 545, 730, 1095, 1825];
-
-export function milestone(daysSober: number): { next: number; prev: number } {
-  const next = MILESTONES.find((m) => m > daysSober) ?? Math.ceil((daysSober + 1) / 365) * 365;
-  const prev = [...MILESTONES].reverse().find((m) => m <= daysSober) ?? 0;
-  return { next, prev };
-}
+export { milestone } from './milestone';
 
 /** Meds whose owner has opted in to sharing are visible to family; your own are always visible. */
 export function visibleMeds(s: FamilyState, viewerId: string) {

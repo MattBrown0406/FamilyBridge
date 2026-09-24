@@ -75,3 +75,11 @@ test('unanswered urgent SOS message is high priority', () => {
   ]);
   assert.ok(!answered.some((x) => x.key === 'urgentMessage'));
 });
+
+import { milestone } from '../src/lib/milestone';
+test('milestone counts to whole years', () => {
+  assert.deepEqual(milestone(0), { prev: 0, next: 365 });
+  assert.deepEqual(milestone(94), { prev: 0, next: 365 });
+  assert.deepEqual(milestone(365), { prev: 365, next: 730 });
+  assert.deepEqual(milestone(800), { prev: 730, next: 1095 });
+});
