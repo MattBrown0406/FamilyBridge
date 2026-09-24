@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { Avatar, Body, Button, Card, H2, type IconName, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
 import { addDays, dayKey, daysBetween, fmtDay, fmtWhen, money, parseDay, relTime } from '@/lib/dates';
 import { isApprover, milestone, moneyThisMonth, pct, recoveryMember, unityScore, visibleMeds } from '@/lib/scores';
@@ -18,6 +19,7 @@ interface Todo {
 }
 
 export default function Today() {
+  const { t } = useTranslation('today');
   const { state, me, member } = useFamily();
   const now = new Date();
   const today = dayKey(now);
@@ -26,43 +28,43 @@ export default function Today() {
   const { next, prev } = milestone(sober);
   const unity = unityScore(state, now);
   const hour = now.getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const greeting = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
 
   const todos: Todo[] = [];
   if (isApprover(me) || !state.members.some((m) => isApprover(m) && m.userId)) {
     for (const p of state.pendingMembers ?? []) {
-      todos.push({ key: `join-${p.id}`, icon: 'person-add', color: colors.sunrise, title: `${p.name} wants to join`, sub: 'Approve or decline in Family Members', href: '/tools/family' });
+      todos.push({ key: `join-${p.id}`, icon: 'person-add', color: colors.sunrise, title: t('todo.wantsToJoin', { name: p.name }), sub: t('todo.wantsToJoinSub'), href: '/tools/family' });
     }
   }
   for (const req of state.financeRequests) {
     if (req.status === 'pending' && isApprover(me) && req.requesterId !== me.id && !req.votes[me.id]) {
-      todos.push({ key: req.id, icon: 'wallet', color: colors.sunrise, title: `${member(req.requesterId)?.name ?? 'Someone'} requested ${money(req.amount)}`, sub: req.purpose, href: '/tools/finances' });
+      todos.push({ key: req.id, icon: 'wallet', color: colors.sunrise, title: t('todo.moneyRequested', { name: member(req.requesterId)?.name ?? t('todo.someone'), amount: money(req.amount) }), sub: req.purpose, href: '/tools/finances' });
     }
   }
   for (const b of state.boundaries) {
     if (me.role !== 'professional' && !b.agreements[me.id]) {
-      todos.push({ key: b.id, icon: 'shield-checkmark', color: colors.plum, title: 'New boundary needs your answer', sub: `If ${b.ifText}…`, href: '/tools/boundaries' });
+      todos.push({ key: b.id, icon: 'shield-checkmark', color: colors.plum, title: t('todo.boundary'), sub: t('todo.boundarySub', { ifText: b.ifText }), href: '/tools/boundaries' });
     }
   }
   for (const a of state.appointments) {
-    const t = new Date(a.at);
-    if (a.memberId === me.id && a.status === 'upcoming' && t < now) {
-      todos.push({ key: a.id, icon: 'calendar', color: colors.coral, title: `Check in: ${a.title}`, sub: `Did you make it? ${fmtWhen(a.at)}`, href: '/tools/appointments' });
-    } else if (a.memberId === me.id && a.status === 'upcoming' && dayKey(t) === today) {
+    const when = new Date(a.at);
+    if (a.memberId === me.id && a.status === 'upcoming' && when < now) {
+      todos.push({ key: a.id, icon: 'calendar', color: colors.coral, title: t('todo.apptCheckIn', { title: a.title }), sub: t('todo.apptCheckInSub', { when: fmtWhen(a.at) }), href: '/tools/appointments' });
+    } else if (a.memberId === me.id && a.status === 'upcoming' && dayKey(when) === today) {
       todos.push({ key: a.id, icon: 'calendar-outline', color: colors.bridge, title: a.title, sub: `${fmtWhen(a.at)} · ${a.provider}`, href: '/tools/appointments' });
     }
   }
   for (const med of state.medications.filter((m) => m.memberId === me.id)) {
-    const missing = med.times.filter((t) => !state.doseLogs.some((l) => l.medId === med.id && l.day === today && l.time === t));
-    if (missing.length) todos.push({ key: med.id, icon: 'medical', color: colors.sage, title: `${med.name} ${med.dose}`, sub: `${missing.length} dose${missing.length > 1 ? 's' : ''} left today`, href: '/tools/medications' });
+    const missing = med.times.filter((tm) => !state.doseLogs.some((l) => l.medId === med.id && l.day === today && l.time === tm));
+    if (missing.length) todos.push({ key: med.id, icon: 'medical', color: colors.sage, title: `${med.name} ${med.dose}`, sub: t('todo.dosesLeft', { count: missing.length }), href: '/tools/medications' });
   }
   for (const med of visibleMeds(state, me.id)) {
     if (med.refillDate && parseDay(med.refillDate) <= addDays(now, 5)) {
-      todos.push({ key: `refill-${med.id}`, icon: 'refresh-circle', color: colors.sunrise, title: `${med.name} refill due`, sub: `${member(med.memberId)?.name}'s refill · ${fmtDay(med.refillDate)}`, href: '/tools/medications' });
+      todos.push({ key: `refill-${med.id}`, icon: 'refresh-circle', color: colors.sunrise, title: t('todo.refillDue', { med: med.name }), sub: t('todo.refillSub', { name: member(med.memberId)?.name, day: fmtDay(med.refillDate) }), href: '/tools/medications' });
     }
   }
   if (me.role !== 'professional' && !state.checkIns.some((c) => c.memberId === me.id && c.day === today)) {
-    todos.push({ key: 'checkin', icon: 'heart', color: colors.coral, title: 'Daily check-in', sub: 'How are you doing today? 30 seconds.', href: '/tools/check-in' });
+    todos.push({ key: 'checkin', icon: 'heart', color: colors.coral, title: t('todo.checkin'), sub: t('todo.checkinSub'), href: '/tools/check-in' });
   }
 
   const spent = moneyThisMonth(state, now);
@@ -73,19 +75,17 @@ export default function Today() {
     <Screen>
       <View style={{ gap: 2 }}>
         <Small>{state.familyName}</Small>
-        <Text style={styles.greeting}>
-          {greeting}, {me.name}
-        </Text>
+        <Text style={styles.greeting}>{t(`greeting.${greeting}`, { name: me.name })}</Text>
       </View>
 
       {r ? (
         <LinearGradient colors={[colors.bridgeDeep, colors.bridge]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
           <Row style={{ justifyContent: 'space-between' }}>
             <View>
-              <Text style={styles.heroLabel}>{r.name.toUpperCase()}'S RECOVERY</Text>
+              <Text style={styles.heroLabel}>{t('hero.label', { name: r.name.toUpperCase() })}</Text>
               <Row style={{ alignItems: 'flex-end', gap: 8 }}>
                 <Text style={styles.heroNum}>{sober}</Text>
-                <Text style={styles.heroUnit}>days</Text>
+                <Text style={styles.heroUnit}>{t('hero.days', { count: sober })}</Text>
               </Row>
             </View>
             <View style={styles.bridgeIcon}>
@@ -94,9 +94,7 @@ export default function Today() {
           </Row>
           <View style={{ gap: 6, marginTop: space(3) }}>
             <Progress value={(sober - prev) / (next - prev)} color={colors.sunrise} height={6} />
-            <Text style={styles.heroSub}>
-              {next - sober} days to the {next}-day milestone
-            </Text>
+            <Text style={styles.heroSub}>{t('hero.toMilestone', { count: next - sober, next })}</Text>
           </View>
         </LinearGradient>
       ) : null}
@@ -104,8 +102,8 @@ export default function Today() {
       <Card>
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <View style={{ flex: 1, gap: 2 }}>
-            <Label>Family unity score</Label>
-            <Small>How the whole family is following through this week.</Small>
+            <Label>{t('unity.title')}</Label>
+            <Small>{t('unity.sub')}</Small>
           </View>
           <Text style={[styles.score, { color: unity.score >= 75 ? colors.sage : unity.score >= 50 ? colors.sunrise : colors.coral }]}>{unity.score}</Text>
         </Row>
@@ -113,7 +111,7 @@ export default function Today() {
           {unity.parts.map((p) => (
             <View key={p.key} style={{ gap: 4 }}>
               <Row style={{ justifyContent: 'space-between' }}>
-                <Small style={{ color: colors.ink }}>{p.label}</Small>
+                <Small style={{ color: colors.ink }}>{t(`unity.${p.key}`)}</Small>
                 <Small style={{ fontWeight: '700', color: colors.ink }}>{pct(p.value)}</Small>
               </Row>
               <Progress value={p.value ?? 0} />
@@ -122,24 +120,24 @@ export default function Today() {
         </View>
       </Card>
 
-      <Section title={`For you today · ${todos.length}`}>
+      <Section title={t('forYou', { n: todos.length })}>
         {todos.length === 0 ? (
           <Card tint={colors.sageSoft}>
             <Row>
               <Ionicons name="checkmark-circle" size={22} color={colors.sage} />
-              <Body>You're all caught up. Nice work showing up.</Body>
+              <Body>{t('caughtUp')}</Body>
             </Row>
           </Card>
         ) : (
-          todos.map((t) => (
-            <Pressable key={t.key} onPress={() => router.push(t.href)}>
+          todos.map((todo) => (
+            <Pressable key={todo.key} onPress={() => router.push(todo.href)}>
               <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
-                <View style={[styles.todoIcon, { backgroundColor: `${t.color}1F` }]}>
-                  <Ionicons name={t.icon} size={19} color={t.color} />
+                <View style={[styles.todoIcon, { backgroundColor: `${todo.color}1F` }]}>
+                  <Ionicons name={todo.icon} size={19} color={todo.color} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <H2 style={{ fontSize: 15 }}>{t.title}</H2>
-                  <Small>{t.sub}</Small>
+                  <H2 style={{ fontSize: 15 }}>{todo.title}</H2>
+                  <Small>{todo.sub}</Small>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={colors.muted} />
               </Card>
@@ -148,17 +146,17 @@ export default function Today() {
         )}
       </Section>
 
-      <Section title="Quick actions">
+      <Section title={t('quick.title')}>
         <View style={styles.quick}>
           {(
             [
-              ['people', 'Log a meeting', '/tools/meetings', colors.bridge],
-              ['trophy', 'Share a win', '/tools/wins', colors.sunrise],
-              ['hand-left', 'Ask for a pause', '/(tabs)/chat', colors.plum],
-              ['wallet', 'Money request', '/tools/finances', colors.sage],
+              ['people', t('quick.logMeeting'), '/tools/meetings', colors.bridge],
+              ['trophy', t('quick.shareWin'), '/tools/wins', colors.sunrise],
+              ['hand-left', t('quick.askPause'), '/(tabs)/chat', colors.plum],
+              ['wallet', t('quick.moneyRequest'), '/tools/finances', colors.sage],
             ] as [IconName, string, Href, string][]
           ).map(([icon, label, href, color]) => (
-            <Pressable key={label} onPress={() => router.push(href)} style={({ pressed }) => [styles.quickBtn, { opacity: pressed ? 0.7 : 1 }]}>
+            <Pressable key={href as string} onPress={() => router.push(href)} style={({ pressed }) => [styles.quickBtn, { opacity: pressed ? 0.7 : 1 }]}>
               <Ionicons name={icon} size={22} color={color} />
               <Text style={styles.quickText}>{label}</Text>
             </Pressable>
@@ -166,13 +164,13 @@ export default function Today() {
         </View>
       </Section>
 
-      <Section title="This month's money">
+      <Section title={t('money.title')}>
         <Card>
           <Row style={{ justifyContent: 'space-between' }}>
             <Body>
-              <Text style={{ fontWeight: '800' }}>{money(spent)}</Text> of {money(cap)} agreed limit
+              <Text style={{ fontWeight: '800' }}>{money(spent)}</Text> {t('money.ofLimit', { cap: money(cap) })}
             </Body>
-            {state.financeRules.noCash ? <Pill text="No cash" icon="ban" color={colors.coral} /> : null}
+            {state.financeRules.noCash ? <Pill text={t('money.noCash')} icon="ban" color={colors.coral} /> : null}
           </Row>
           <View style={{ marginTop: space(2) }}>
             <Progress value={cap ? spent / cap : 0} color={spent > cap ? colors.coral : colors.sage} />
@@ -181,14 +179,14 @@ export default function Today() {
       </Section>
 
       {latestWin ? (
-        <Section title="Latest win" action={<Button small kind="ghost" title="See all" onPress={() => router.push('/tools/wins')} />}>
+        <Section title={t('latestWin.title')} action={<Button small kind="ghost" title={t('common:actions.seeAll')} onPress={() => router.push('/tools/wins')} />}>
           <Card tint={colors.sunriseSoft}>
             <Row style={{ alignItems: 'flex-start' }}>
               <Avatar member={member(latestWin.memberId)} />
               <View style={{ flex: 1, gap: 2 }}>
                 <Body>{latestWin.text}</Body>
                 <Small>
-                  {member(latestWin.memberId)?.name} · {relTime(latestWin.at)} · {latestWin.cheers.length} cheers
+                  {member(latestWin.memberId)?.name} · {relTime(latestWin.at)} · {t('latestWin.cheers', { count: latestWin.cheers.length })}
                 </Small>
               </View>
             </Row>

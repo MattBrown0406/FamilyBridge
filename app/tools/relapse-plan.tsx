@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Body, Button, Card, Field, H2, IconButton, Intro, Row, Screen, Section, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
@@ -9,6 +10,7 @@ import { colors, space } from '@/theme';
 import type { RelapsePlan } from '@/types';
 
 export default function RelapsePlanScreen() {
+  const { t } = useTranslation('relapse');
   const { state, update } = useFamily();
   const plan = state.relapsePlan;
   const [sign, setSign] = useState('');
@@ -20,13 +22,13 @@ export default function RelapsePlanScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Relapse Response Plan' }} />
+      <Stack.Screen options={{ title: t('title') }} />
       <Intro icon="git-branch" color={colors.coral}>
-        Relapse is common and it's information, not the end. Deciding now — while everyone is calm — what you'll each do means no panic, no blame and a faster return to recovery.
+        {t('intro')}
       </Intro>
-      {plan.updatedAt ? <Small>Last updated {relTime(plan.updatedAt)}</Small> : null}
+      {plan.updatedAt ? <Small>{t('lastUpdated', { time: relTime(plan.updatedAt) })}</Small> : null}
 
-      <Section title="Early warning signs we watch for">
+      <Section title={t('warningSigns')}>
         <Card style={{ gap: 10 }}>
           {plan.warningSigns.map((w, i) => (
             <Row key={i} style={{ justifyContent: 'space-between' }}>
@@ -34,19 +36,19 @@ export default function RelapsePlanScreen() {
                 <Ionicons name="eye" size={16} color={colors.sunrise} />
                 <Body style={{ flex: 1 }}>{w}</Body>
               </Row>
-              <IconButton icon="close" color={colors.muted} label="Remove" onPress={() => set((p) => ({ ...p, warningSigns: p.warningSigns.filter((_, j) => j !== i) }))} />
+              <IconButton icon="close" color={colors.muted} label={t('common:actions.remove')} onPress={() => set((p) => ({ ...p, warningSigns: p.warningSigns.filter((_, j) => j !== i) }))} />
             </Row>
           ))}
           <Row>
             <View style={{ flex: 1 }}>
-              <Field value={sign} onChangeText={setSign} placeholder="Add a warning sign" />
+              <Field value={sign} onChangeText={setSign} placeholder={t('addSignPlaceholder')} />
             </View>
-            <Button small title="Add" onPress={() => { if (sign.trim()) set((p) => ({ ...p, warningSigns: [...p.warningSigns, sign.trim()] })); setSign(''); }} />
+            <Button small title={t('common:actions.add')} onPress={() => { if (sign.trim()) set((p) => ({ ...p, warningSigns: [...p.warningSigns, sign.trim()] })); setSign(''); }} />
           </Row>
         </Card>
       </Section>
 
-      <Section title="If it happens — who does what">
+      <Section title={t('whoDoesWhat')}>
         {plan.steps.map((st, i) => (
           <Card key={i} style={{ flexDirection: 'row', gap: space(3), alignItems: 'flex-start' }}>
             <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.coral, alignItems: 'center', justifyContent: 'center' }}>
@@ -56,17 +58,17 @@ export default function RelapsePlanScreen() {
               <H2 style={{ fontSize: 15 }}>{st.who}</H2>
               <Body>{st.action}</Body>
             </View>
-            <IconButton icon="close" color={colors.muted} label="Remove step" onPress={() => set((p) => ({ ...p, steps: p.steps.filter((_, j) => j !== i) }))} />
+            <IconButton icon="close" color={colors.muted} label={t('removeStep')} onPress={() => set((p) => ({ ...p, steps: p.steps.filter((_, j) => j !== i) }))} />
           </Card>
         ))}
         <Card style={{ gap: 8 }}>
-          <Field value={who} onChangeText={setWho} placeholder="Who (e.g. Mom, Jordan, Family)" />
-          <Field value={action} onChangeText={setAction} placeholder="Does what" />
-          <Button small title="Add step" onPress={() => { if (who.trim() && action.trim()) set((p) => ({ ...p, steps: [...p.steps, { who: who.trim(), action: action.trim() }] })); setWho(''); setAction(''); }} />
+          <Field value={who} onChangeText={setWho} placeholder={t('whoPlaceholder')} />
+          <Field value={action} onChangeText={setAction} placeholder={t('actionPlaceholder')} />
+          <Button small title={t('addStep')} onPress={() => { if (who.trim() && action.trim()) set((p) => ({ ...p, steps: [...p.steps, { who: who.trim(), action: action.trim() }] })); setWho(''); setAction(''); }} />
         </Card>
       </Section>
 
-      <Section title="What we agree NOT to do">
+      <Section title={t('notDo')}>
         <Card style={{ gap: 10 }}>
           {plan.whatWeWillNotDo.map((w, i) => (
             <Row key={i} style={{ justifyContent: 'space-between' }}>
@@ -74,14 +76,14 @@ export default function RelapsePlanScreen() {
                 <Ionicons name="close-circle" size={16} color={colors.coral} />
                 <Body style={{ flex: 1 }}>{w}</Body>
               </Row>
-              <IconButton icon="close" color={colors.muted} label="Remove" onPress={() => set((p) => ({ ...p, whatWeWillNotDo: p.whatWeWillNotDo.filter((_, j) => j !== i) }))} />
+              <IconButton icon="close" color={colors.muted} label={t('common:actions.remove')} onPress={() => set((p) => ({ ...p, whatWeWillNotDo: p.whatWeWillNotDo.filter((_, j) => j !== i) }))} />
             </Row>
           ))}
           <Row>
             <View style={{ flex: 1 }}>
-              <Field value={wont} onChangeText={setWont} placeholder="e.g. Give cash" />
+              <Field value={wont} onChangeText={setWont} placeholder={t('notDoPlaceholder')} />
             </View>
-            <Button small title="Add" onPress={() => { if (wont.trim()) set((p) => ({ ...p, whatWeWillNotDo: [...p.whatWeWillNotDo, wont.trim()] })); setWont(''); }} />
+            <Button small title={t('common:actions.add')} onPress={() => { if (wont.trim()) set((p) => ({ ...p, whatWeWillNotDo: [...p.whatWeWillNotDo, wont.trim()] })); setWont(''); }} />
           </Row>
         </Card>
       </Section>

@@ -1,1 +1,20 @@
-{}
+{
+  "filterBanner": "Filtro de respeto activado · los insultos, groserías, amenazas y etiquetas que avergüenzan no se envían.",
+  "placeholder": "Escríbele a tu familia…",
+  "check": {
+    "blocked": "Este mensaje no se envió",
+    "nudge": "¿Quieres suavizarlo antes de enviarlo?",
+    "reword": "Ayúdame a decirlo de otra forma",
+    "sendAnyway": "Enviar de todos modos"
+  },
+  "pause": {
+    "title": "Pedir una pausa",
+    "explainer": "Una pausa es un acuerdo familiar: cuando una conversación se calienta, cualquiera puede pedir un tiempo fuera — sin tener que explicar nada — y todos aceptan retomarla más tarde.",
+    "topicLabel": "¿Sobre qué tema? (opcional)",
+    "topicPlaceholder": "p. ej., el carro, el fin de semana pasado",
+    "post": "Publicar la pausa para la familia",
+    "windows": { "1h": "1 hora", "tonight": "Esta noche", "24h": "24 horas" },
+    "message": "{{name}} pidió una pausa — {{window}}. Nadie está en problemas. Lo retomaremos con calma.",
+    "messageTopic": "{{name}} pidió una pausa sobre \"{{topic}}\" — {{window}}. Nadie está en problemas. Lo retomaremos con calma."
+  }
+}

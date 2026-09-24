@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 import { Avatar, Body, Button, Card, Field, Intro, Row, Screen, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
@@ -10,16 +11,17 @@ import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
 export default function Wins() {
+  const { t } = useTranslation('wins');
   const { state, me, member, update } = useFamily();
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
   const wins = [...state.wins].sort((a, b) => b.at.localeCompare(a.at));
 
   const share = () => {
-    const t = text.trim();
-    if (!t) return;
-    if (moderate(t).level === 'block') return setErr('Let\'s keep the wins wall kind — try rewording that.');
-    update((s) => ({ ...s, wins: [{ id: uid(), memberId: me.id, text: t, at: new Date().toISOString(), cheers: [] }, ...s.wins] }));
+    const body = text.trim();
+    if (!body) return;
+    if (moderate(body).level === 'block') return setErr(t('blocked'));
+    update((s) => ({ ...s, wins: [{ id: uid(), memberId: me.id, text: body, at: new Date().toISOString(), cheers: [] }, ...s.wins] }));
     setText('');
     setErr('');
   };
@@ -28,14 +30,14 @@ export default function Wins() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Wins Wall' }} />
+      <Stack.Screen options={{ title: t('title') }} />
       <Intro icon="trophy" color={colors.sunrise}>
-        Addiction trains families to only notice what's going wrong. Catch each other doing something right — every person, every size of win.
+        {t('intro')}
       </Intro>
       <Card style={{ gap: space(2) }}>
-        <Field value={text} onChangeText={(t) => { setText(t); setErr(''); }} placeholder="Share a win — yours or someone else's" multiline />
+        <Field value={text} onChangeText={(v) => { setText(v); setErr(''); }} placeholder={t('placeholder')} multiline />
         {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
-        <Button title="Post win" icon="sparkles" onPress={share} disabled={!text.trim()} />
+        <Button title={t('post')} icon="sparkles" onPress={share} disabled={!text.trim()} />
       </Card>
       {wins.map((w) => {
         const p = member(w.memberId);
@@ -54,7 +56,7 @@ export default function Wins() {
             <Pressable onPress={() => cheer(w.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: mine ? colors.sunrise : colors.sunriseSoft, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 }}>
               <Ionicons name="heart" size={15} color={mine ? '#fff' : colors.sunrise} />
               <Text style={{ fontWeight: '800', color: mine ? '#fff' : colors.sunrise }}>
-                {w.cheers.length} · {w.cheers.map((c) => member(c)?.name).filter(Boolean).join(', ') || 'Cheer'}
+                {w.cheers.length} · {w.cheers.map((c) => member(c)?.name).filter(Boolean).join(', ') || t('cheer')}
               </Text>
             </Pressable>
           </Card>

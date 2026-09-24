@@ -1,1 +1,62 @@
-{}
+{
+  "groups": {
+    "accountability": "Responsabilidad",
+    "samePage": "Ponerse de acuerdo",
+    "wellbeing": "Bienestar y conexión",
+    "safety": "Seguridad y apoyo"
+  },
+  "items": {
+    "finances": {
+      "title": "Dinero y solicitudes",
+      "blurb": "Solicitudes, votos, recibos, límite mensual"
+    },
+    "meetings": {
+      "title": "Registro de reuniones",
+      "blurb": "AA, NA, SMART, Al-Anon: todos registran"
+    },
+    "appointments": {
+      "title": "Citas",
+      "blurb": "Terapia, psiquiatría, IOP, pruebas de drogas"
+    },
+    "medications": {
+      "title": "Medicamentos",
+      "blurb": "Dosis diarias, cumplimiento, avisos de resurtido"
+    },
+    "boundaries": {
+      "title": "Acuerdo familiar",
+      "blurb": "Límites que todos aprueban"
+    },
+    "goals": {
+      "title": "Metas compartidas",
+      "blurb": "Metas personales y familiares, paso a paso"
+    },
+    "relapse": {
+      "title": "Plan ante una recaída",
+      "blurb": "Señales de alerta y quién hace qué"
+    },
+    "meeting": {
+      "title": "Reunión familiar",
+      "blurb": "Agenda semanal a la que todos pueden sumar"
+    },
+    "checkin": {
+      "title": "Registro diario",
+      "blurb": "Ánimo, estrés, antojos, autocuidado"
+    },
+    "wins": {
+      "title": "Muro de logros",
+      "blurb": "Celebra el progreso, grande o pequeño"
+    },
+    "care": {
+      "title": "Equipo de apoyo",
+      "blurb": "Terapeutas, padrino o madrina, contactos del programa"
+    },
+    "crisis": {
+      "title": "Crisis y seguridad",
+      "blurb": "911, 988, pasos con Narcan, SAMHSA"
+    },
+    "family": {
+      "title": "Miembros de la familia",
+      "blurb": "Quién está en tu círculo y cambiar de vista"
+    }
+  }
+}

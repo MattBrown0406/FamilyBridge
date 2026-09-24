@@ -15,6 +15,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space, type } from '@/theme';
 import type { Member } from '@/types';
@@ -204,14 +205,15 @@ export function MemberPicker({ value, onChange, includeProfessionals = false, on
 }
 
 export function Sheet({ visible, onClose, title, children }: { visible: boolean; onClose: () => void; title: string; children: ReactNode }) {
+  const { t } = useTranslation();
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.sheetBackdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('common:actions.close')} />
         <View style={s.sheet}>
           <View style={s.sheetHead}>
             <H2>{title}</H2>
-            <IconButton icon="close" onPress={onClose} label="Close" color={colors.muted} />
+            <IconButton icon="close" onPress={onClose} label={t('common:actions.close')} color={colors.muted} />
           </View>
           <ScrollView contentContainerStyle={{ gap: space(4), paddingBottom: space(8) }} keyboardShouldPersistTaps="handled">
             {children}

@@ -1,1 +1,14 @@
-{}
+{
+  "title": "Plan ante una recaída",
+  "intro": "Las recaídas son comunes y son información, no el final. Decidir ahora — mientras todos están tranquilos — lo que hará cada uno significa nada de pánico, nada de culpas y un regreso más rápido a la recuperación.",
+  "lastUpdated": "Última actualización: {{time}}",
+  "warningSigns": "Señales de alerta temprana que vigilamos",
+  "addSignPlaceholder": "Agrega una señal de alerta",
+  "whoDoesWhat": "Si pasa — quién hace qué",
+  "removeStep": "Quitar paso",
+  "whoPlaceholder": "Quién (p. ej., Mamá, Jordan, Familia)",
+  "actionPlaceholder": "Hace qué",
+  "addStep": "Agregar paso",
+  "notDo": "Lo que acordamos NO hacer",
+  "notDoPlaceholder": "p. ej., Dar efectivo"
+}

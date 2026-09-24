@@ -7,10 +7,14 @@
  */
 export type ModerationLevel = 'ok' | 'nudge' | 'block';
 
+/** Stable reason keys — the UI renders them via t(`moderation:reasons.${key}`). */
+export type ModerationReason = 'threat' | 'contempt' | 'insult' | 'stigma' | 'profanity' | 'shouting' | 'absolute' | 'exclamation';
+
 export interface ModerationResult {
   level: ModerationLevel;
-  reasons: string[];
-  suggestion?: string;
+  reasons: ModerationReason[];
+  /** When set, the UI should show the rewrite tip (t('moderation:suggestion')). */
+  suggestion?: 'iStatement';
 }
 
 const LEET: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', $: 's', '!': 'i' };
@@ -44,26 +48,27 @@ export function moderate(text: string): ModerationResult {
   const raw = text.trim();
   if (!raw) return { level: 'ok', reasons: [] };
   const t = normalize(raw);
-  const block: string[] = [];
-  const nudge: string[] = [];
+  const block: ModerationReason[] = [];
+  const nudge: ModerationReason[] = [];
 
-  if (THREAT.test(t)) block.push('Sounds like a threat or talk of harm');
-  if (CONTEMPT.test(t)) block.push('Contempt or rejection');
-  if (INSULT.test(t)) block.push('Name-calling or a personal attack');
-  if (STIGMA.test(t)) block.push('Stigmatizing label ("junkie", "drunk", etc.)');
-  if (PROFANITY.test(t)) block.push('Profanity');
+  if (THREAT.test(t)) block.push('threat');
+  if (CONTEMPT.test(t)) block.push('contempt');
+  if (INSULT.test(t)) block.push('insult');
+  if (STIGMA.test(t)) block.push('stigma');
+  if (PROFANITY.test(t)) block.push('profanity');
 
   const letters = raw.replace(/[^A-Za-z]/g, '');
   const upper = raw.replace(/[^A-Z]/g, '');
-  if (letters.length >= 12 && upper.length / letters.length > 0.7) nudge.push('ALL CAPS reads as shouting');
-  if (ABSOLUTE.test(t)) nudge.push('"You always / you never" tends to start a fight');
-  if ((raw.match(/!/g) ?? []).length >= 4) nudge.push('Lots of exclamation points can feel like yelling');
+  if (letters.length >= 12 && upper.length / letters.length > 0.7) nudge.push('shouting');
+  if (ABSOLUTE.test(t)) nudge.push('absolute');
+  if ((raw.match(/!/g) ?? []).length >= 4) nudge.push('exclamation');
 
   if (block.length) return { level: 'block', reasons: block, suggestion: suggestRewrite() };
   if (nudge.length) return { level: 'nudge', reasons: nudge, suggestion: suggestRewrite() };
   return { level: 'ok', reasons: [] };
 }
 
-export function suggestRewrite(): string {
-  return 'Try an I-statement: "I feel ___ when ___. What I need is ___."';
+/** Returns the suggestion key; display text lives in the `moderation` locale namespace. */
+export function suggestRewrite(): 'iStatement' {
+  return 'iStatement';
 }

@@ -1,1 +1,47 @@
-{}
+{
+  "title": "Dinero y solicitudes",
+  "intro": "El dinero es uno de los lugares donde más fácil se esconde la adicción. Las solicitudes llegan a toda la familia, los padres deciden juntos y cada dólar tiene un propósito y un recibo.",
+  "categories": { "rent": "Renta", "transport": "Transporte", "phone": "Teléfono", "food": "Comida", "medical": "Médico", "legal": "Legal", "other": "Otro" },
+  "pay": { "vendor": "Pagar directo al proveedor", "reimburse": "Reembolso con recibo", "cash": "Efectivo" },
+  "flags": { "cash": "Solicitud en efectivo — el acuerdo familiar dice: nada de efectivo", "overLimit": "Superaría el límite mensual de {{limit}}" },
+  "stats": {
+    "thisMonth": "Este mes",
+    "ofLimit": "de {{limit}} de límite",
+    "awaitingVote": "Esperando votación",
+    "approvalsNeeded_one": "Se necesita {{count}} aprobación",
+    "approvalsNeeded_other": "Se necesitan {{count}} aprobaciones"
+  },
+  "newRequest": "Nueva solicitud",
+  "moneyRules": "Reglas del dinero",
+  "needsDecision": "Necesita una decisión",
+  "empty": { "title": "Nada pendiente", "body": "Las nuevas solicitudes aparecerán aquí para que los padres voten." },
+  "vote": {
+    "yes": "Sí",
+    "no": "No",
+    "approve": "Aprobar",
+    "youApproved": "Aprobaste",
+    "decline": "Rechazar",
+    "youDeclined": "Rechazaste",
+    "waiting": "Esperando a que la familia decida.",
+    "onlyParents": "Solo los padres o parejas votan sobre el dinero."
+  },
+  "history": "Historial",
+  "status": { "approved": "Aprobada", "declined": "Rechazada" },
+  "sheet": {
+    "title": "Nueva solicitud de dinero",
+    "whoAsking": "¿Quién lo pide?",
+    "amount": "Monto",
+    "purpose": "¿Para qué es?",
+    "purposePlaceholder": "Sé específico — p. ej., factura del teléfono, junio",
+    "category": "Categoría",
+    "howPaid": "¿Cómo se pagará?",
+    "noCashWarning": "Ojo: tu familia acordó no usar efectivo. Pagarle directo al proveedor mantiene a todos seguros.",
+    "send": "Enviar a la familia"
+  },
+  "rules": {
+    "monthlyLimit": "Límite mensual ($)",
+    "approvalsNeeded": "Aprobaciones necesarias",
+    "noCash": "Sin efectivo — pagar directo a los proveedores",
+    "requireReceipt": "Recibo obligatorio en cada pago"
+  }
+}

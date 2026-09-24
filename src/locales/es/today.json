@@ -1,1 +1,57 @@
-{}
+{
+  "greeting": {
+    "morning": "Buenos días, {{name}}",
+    "afternoon": "Buenas tardes, {{name}}",
+    "evening": "Buenas noches, {{name}}"
+  },
+  "hero": {
+    "label": "RECUPERACIÓN DE {{name}}",
+    "days_one": "día",
+    "days_other": "días",
+    "toMilestone_one": "Falta {{count}} día para el hito de {{next}} días",
+    "toMilestone_other": "Faltan {{count}} días para el hito de {{next}} días"
+  },
+  "unity": {
+    "title": "Puntaje de unidad familiar",
+    "sub": "Cómo está cumpliendo toda la familia esta semana.",
+    "meetings": "Metas de reuniones",
+    "appts": "Citas cumplidas",
+    "meds": "Medicación al día",
+    "align": "De acuerdo en familia"
+  },
+  "forYou": "Para ti hoy · {{n}}",
+  "caughtUp": "Estás al día. Bien hecho por estar presente.",
+  "todo": {
+    "wantsToJoin": "{{name}} quiere unirse",
+    "wantsToJoinSub": "Aprueba o rechaza en Miembros de la familia",
+    "someone": "Alguien",
+    "moneyRequested": "{{name}} pidió {{amount}}",
+    "boundary": "Un nuevo límite necesita tu respuesta",
+    "boundarySub": "Si {{ifText}}…",
+    "apptCheckIn": "Confirma: {{title}}",
+    "apptCheckInSub": "¿Pudiste ir? {{when}}",
+    "dosesLeft_one": "Te queda {{count}} dosis hoy",
+    "dosesLeft_other": "Te quedan {{count}} dosis hoy",
+    "refillDue": "Toca resurtir {{med}}",
+    "refillSub": "Resurtido de {{name}} · {{day}}",
+    "checkin": "Registro diario",
+    "checkinSub": "¿Cómo estás hoy? 30 segundos."
+  },
+  "quick": {
+    "title": "Acciones rápidas",
+    "logMeeting": "Registrar una reunión",
+    "shareWin": "Compartir un logro",
+    "askPause": "Pedir una pausa",
+    "moneyRequest": "Solicitud de dinero"
+  },
+  "money": {
+    "title": "El dinero de este mes",
+    "ofLimit": "de {{cap}} de límite acordado",
+    "noCash": "Sin efectivo"
+  },
+  "latestWin": {
+    "title": "Último logro",
+    "cheers_one": "{{count}} aplauso",
+    "cheers_other": "{{count}} aplausos"
+  }
+}

@@ -1,1 +1,18 @@
-{}
+{
+  "title": "Shared Goals",
+  "intro": "Everyone in the family is working on something — not just the person in recovery. Shared goals turn \"fix him\" into \"we're all growing.\"",
+  "addGoal": "Add a goal",
+  "ownerGoal": "{{name}}'s goal",
+  "familyGoal": "Whole-family goal",
+  "why": "Why: {{why}}",
+  "newGoal": "New goal",
+  "personal": "Personal",
+  "wholeFamily": "Whole family",
+  "whose": "Whose goal?",
+  "goalLabel": "Goal",
+  "goalPlaceholder": "e.g. 30 days of Al-Anon",
+  "whyLabel": "Why it matters",
+  "stepsLabel": "Steps (one per line)",
+  "stepsPlaceholder": "Find a meeting\nGo 3 times\nGet a sponsor",
+  "saveGoal": "Save goal"
+}

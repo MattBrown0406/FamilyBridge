@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, Switch, Text, View } from 'react-native';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, daysBetween, fmtClock, parseDay } from '@/lib/dates';
@@ -10,19 +11,20 @@ import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { Medication } from '@/types';
 
-const SCHEDULES = ['Morning', 'Evening', 'Morning + evening', 'Bedtime'] as const;
-const SCHEDULE_TIMES: Record<(typeof SCHEDULES)[number], string[]> = { Morning: ['08:00'], Evening: ['18:00'], 'Morning + evening': ['08:00', '20:00'], Bedtime: ['22:00'] };
-const DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const SCHEDULES = ['morning', 'evening', 'morningEvening', 'bedtime'] as const;
+const SCHEDULE_TIMES: Record<(typeof SCHEDULES)[number], string[]> = { morning: ['08:00'], evening: ['18:00'], morningEvening: ['08:00', '20:00'], bedtime: ['22:00'] };
 
 export default function Medications() {
+  const { t } = useTranslation('medications');
   const { state, me, mode, member, update } = useFamily();
+  const SCHEDULE_LABEL = Object.fromEntries(SCHEDULES.map((k) => [k, t(`schedules.${k}`)])) as Record<(typeof SCHEDULES)[number], string>;
   const managed = mode === 'synced' ? state.members.filter((m) => m.id === me.id || !m.userId).map((m) => m.id) : undefined;
   const [open, setOpen] = useState(false);
   const [who, setWho] = useState(me.role === 'recovery' || mode === 'synced' ? me.id : recoveryMember(state)?.id ?? me.id);
   const [name, setName] = useState('');
   const [dose, setDose] = useState('');
   const [purpose, setPurpose] = useState('');
-  const [sched, setSched] = useState<(typeof SCHEDULES)[number]>('Morning');
+  const [sched, setSched] = useState<(typeof SCHEDULES)[number]>('morning');
   const [refillIn, setRefillIn] = useState('30');
   const [share, setShare] = useState(true);
   const today = dayKey();
@@ -55,20 +57,20 @@ export default function Medications() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Medications' }} />
+      <Stack.Screen options={{ title: t('title') }} />
       <Intro icon="medical" color={colors.plum}>
-        Psychiatric meds only work when they're taken consistently — and stopping suddenly can raise relapse risk. Check off each dose; family sees progress only if you choose to share.
+        {t('intro')}
       </Intro>
-      <Button title="Add medication" icon="add" onPress={() => setOpen(true)} />
+      <Button title={t('add')} icon="add" onPress={() => setOpen(true)} />
 
-      {meds.length === 0 ? <Empty icon="medical-outline" title="No medications yet" body="Add prescriptions to track doses and refills." /> : null}
+      {meds.length === 0 ? <Empty icon="medical-outline" title={t('empty.title')} body={t('empty.body')} /> : null}
 
       {owners.map((ownerId) => {
         const owner = member(ownerId);
         const rate = medAdherence(state, ownerId);
         const isMine = ownerId === me.id || (mode === 'synced' && !member(ownerId)?.userId);
         return (
-          <Section key={ownerId} title={isMine ? 'My medications' : `${owner?.name}'s medications`} action={<Pill text={`7-day: ${pct(rate)}`} color={rate !== null && rate >= 0.85 ? colors.sage : colors.sunrise} />}>
+          <Section key={ownerId} title={isMine ? t('mine') : t('theirs', { name: owner?.name })} action={<Pill text={t('sevenDay', { rate: pct(rate) })} color={rate !== null && rate >= 0.85 ? colors.sage : colors.sunrise} />}>
             {meds
               .filter((m) => m.memberId === ownerId)
               .map((med) => {
@@ -85,23 +87,23 @@ export default function Medications() {
                           <Small>{med.purpose}</Small>
                         </View>
                       </Row>
-                      {refillDays !== null ? <Pill text={refillDays <= 0 ? 'Refill now' : `Refill in ${refillDays}d`} color={refillDays <= 5 ? colors.coral : colors.muted} icon="refresh" /> : null}
+                      {refillDays !== null ? <Pill text={refillDays <= 0 ? t('refill.now') : t('refill.inDays', { count: refillDays })} color={refillDays <= 5 ? colors.coral : colors.muted} icon="refresh" /> : null}
                     </Row>
 
                     <View style={{ gap: 6 }}>
-                      <Label>Today</Label>
+                      <Label>{t('today')}</Label>
                       <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-                        {med.times.map((t) => {
-                          const on = taken(med, today, t);
+                        {med.times.map((tm) => {
+                          const on = taken(med, today, tm);
                           return (
                             <Pressable
-                              key={t}
+                              key={tm}
                               disabled={!isMine}
-                              onPress={() => toggleDose(med, t)}
+                              onPress={() => toggleDose(med, tm)}
                               style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: on ? colors.sage : colors.bg, borderWidth: 1, borderColor: on ? colors.sage : colors.line }}
                             >
                               <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={on ? '#fff' : colors.muted} />
-                              <Text style={{ fontWeight: '700', color: on ? '#fff' : colors.ink }}>{on ? `Taken · ${fmtClock(t)}` : isMine ? `Take ${fmtClock(t)} dose` : `${fmtClock(t)} · not yet`}</Text>
+                              <Text style={{ fontWeight: '700', color: on ? '#fff' : colors.ink }}>{on ? t('dose.taken', { time: fmtClock(tm) }) : isMine ? t('dose.take', { time: fmtClock(tm) }) : t('dose.notYet', { time: fmtClock(tm) })}</Text>
                             </Pressable>
                           );
                         })}
@@ -109,18 +111,18 @@ export default function Medications() {
                     </View>
 
                     <View style={{ gap: 6 }}>
-                      <Label>Last 7 days</Label>
+                      <Label>{t('last7')}</Label>
                       <Row style={{ gap: 6 }}>
                         {Array.from({ length: 7 }, (_, i) => {
                           const d = addDays(new Date(), i - 6);
                           const day = dayKey(d);
-                          const all = med.times.every((t) => taken(med, day, t));
-                          const some = med.times.some((t) => taken(med, day, t));
+                          const all = med.times.every((tm) => taken(med, day, tm));
+                          const some = med.times.some((tm) => taken(med, day, tm));
                           const isToday = day === today;
                           return (
                             <View key={day} style={{ alignItems: 'center', gap: 4, flex: 1 }}>
                               <View style={{ width: '100%', maxWidth: 36, aspectRatio: 1, borderRadius: 8, backgroundColor: all ? colors.sage : some ? colors.sunrise : isToday ? colors.bg : colors.coralSoft, borderWidth: isToday ? 1.5 : 0, borderColor: colors.line }} />
-                              <Small style={{ fontSize: 11 }}>{DOW[d.getDay()]}</Small>
+                              <Small style={{ fontSize: 11 }}>{t(`dow.${d.getDay()}`)}</Small>
                             </View>
                           );
                         })}
@@ -131,9 +133,9 @@ export default function Medications() {
                       <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
                         <Row style={{ gap: 8 }}>
                           <Switch value={med.shareWithFamily} onValueChange={(v) => setShareFor(med.id, v)} />
-                          <Small style={{ color: colors.ink }}>Share with family</Small>
+                          <Small style={{ color: colors.ink }}>{t('shareWithFamily')}</Small>
                         </Row>
-                        {refillDays !== null && refillDays <= 5 ? <Button small kind="secondary" title="Picked up refill" onPress={() => markRefilled(med.id)} /> : null}
+                        {refillDays !== null && refillDays <= 5 ? <Button small kind="secondary" title={t('refill.pickedUp')} onPress={() => markRefilled(med.id)} /> : null}
                       </Row>
                     ) : null}
                   </Card>
@@ -145,23 +147,23 @@ export default function Medications() {
 
       <Card tint={colors.sunriseSoft} style={{ flexDirection: 'row', gap: 10 }}>
         <Ionicons name="information-circle" size={18} color={colors.sunrise} />
-        <Small style={{ flex: 1, color: colors.ink }}>Never start, stop or change a dose without talking to the prescriber. Missed a dose? Ask the pharmacist what to do rather than doubling up.</Small>
+        <Small style={{ flex: 1, color: colors.ink }}>{t('disclaimer')}</Small>
       </Card>
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title="Add medication">
-        <Label>Whose medication?</Label>
+      <Sheet visible={open} onClose={() => setOpen(false)} title={t('add')}>
+        <Label>{t('sheet.whose')}</Label>
         <MemberPicker value={who} onChange={setWho} only={managed} />
-        <Field label="Medication" value={name} onChangeText={setName} placeholder="e.g. Sertraline" />
-        <Field label="Dose" value={dose} onChangeText={setDose} placeholder="e.g. 50 mg" />
-        <Field label="What it's for (optional)" value={purpose} onChangeText={setPurpose} placeholder="e.g. anxiety" />
-        <Label>Schedule</Label>
-        <Chips options={SCHEDULES} value={sched} onChange={setSched} />
-        <Field label="Refill due in (days)" value={refillIn} onChangeText={setRefillIn} keyboardType="number-pad" />
+        <Field label={t('sheet.name')} value={name} onChangeText={setName} placeholder={t('sheet.namePlaceholder')} />
+        <Field label={t('sheet.dose')} value={dose} onChangeText={setDose} placeholder={t('sheet.dosePlaceholder')} />
+        <Field label={t('sheet.purpose')} value={purpose} onChangeText={setPurpose} placeholder={t('sheet.purposePlaceholder')} />
+        <Label>{t('sheet.schedule')}</Label>
+        <Chips options={SCHEDULES} value={sched} onChange={setSched} labels={SCHEDULE_LABEL} />
+        <Field label={t('sheet.refillIn')} value={refillIn} onChangeText={setRefillIn} keyboardType="number-pad" />
         <Row style={{ justifyContent: 'space-between' }}>
-          <Body>Share progress with family</Body>
+          <Body>{t('sheet.shareProgress')}</Body>
           <Switch value={share} onValueChange={setShare} />
         </Row>
-        <Button title="Save" onPress={save} disabled={!name.trim()} />
+        <Button title={t('common:actions.save')} onPress={save} disabled={!name.trim()} />
       </Sheet>
     </Screen>
   );

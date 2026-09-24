@@ -3,11 +3,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import { Button, Card, Field, Small } from '@/components/ui';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 
 export default function Welcome() {
+  const { t } = useTranslation('auth');
   const { signIn, signUp, startDemo } = useFamily();
   const [tab, setTab] = useState<'signup' | 'signin'>('signup');
   const [email, setEmail] = useState('');
@@ -30,25 +32,25 @@ export default function Welcome() {
           <View style={styles.logo}>
             <Ionicons name="trail-sign" size={34} color={colors.bridgeDeep} />
           </View>
-          <Text style={styles.title}>FamilyBridge</Text>
-          <Text style={styles.tag}>Recovery is a family journey.{'\n'}Get on the same page — and stay there.</Text>
+          <Text style={styles.title}>{t('common:appName')}</Text>
+          <Text style={styles.tag}>{t('welcome.tagline')}</Text>
 
           <Card style={styles.card}>
             <View style={styles.tabs}>
-              {(['signup', 'signin'] as const).map((t) => (
-                <Text key={t} onPress={() => { setTab(t); setMsg(null); }} style={[styles.tab, tab === t && styles.tabOn]}>
-                  {t === 'signup' ? 'Create account' : 'Sign in'}
+              {(['signup', 'signin'] as const).map((k) => (
+                <Text key={k} onPress={() => { setTab(k); setMsg(null); }} style={[styles.tab, tab === k && styles.tabOn]}>
+                  {k === 'signup' ? t('welcome.createAccount') : t('welcome.signIn')}
                 </Text>
               ))}
             </View>
-            <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" textContentType="emailAddress" />
-            <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete={tab === 'signup' ? 'new-password' : 'current-password'} textContentType={tab === 'signup' ? 'newPassword' : 'password'} placeholder={tab === 'signup' ? 'At least 8 characters' : undefined} onSubmitEditing={submit} />
+            <Field label={t('welcome.email')} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" textContentType="emailAddress" />
+            <Field label={t('welcome.password')} value={password} onChangeText={setPassword} secureTextEntry autoComplete={tab === 'signup' ? 'new-password' : 'current-password'} textContentType={tab === 'signup' ? 'newPassword' : 'password'} placeholder={tab === 'signup' ? t('welcome.passwordHint') : undefined} onSubmitEditing={submit} />
             {msg ? <Small style={{ color: colors.coral }}>{msg}</Small> : null}
-            <Button title={busy ? 'One moment…' : tab === 'signup' ? 'Create account' : 'Sign in'} onPress={submit} disabled={busy || !email.includes('@') || password.length < (tab === 'signup' ? 8 : 1)} />
+            <Button title={busy ? t('common:actions.oneMoment') : tab === 'signup' ? t('welcome.createAccount') : t('welcome.signIn')} onPress={submit} disabled={busy || !email.includes('@') || password.length < (tab === 'signup' ? 8 : 1)} />
           </Card>
 
-          <Button title="Explore with a demo family" kind="secondary" icon="eye" onPress={startDemo} style={{ marginTop: space(4), alignSelf: 'center' }} />
-          <Text style={styles.foot}>If someone is in danger, call 911. Call or text 988 for crisis support.</Text>
+          <Button title={t('welcome.demo')} kind="secondary" icon="eye" onPress={startDemo} style={{ marginTop: space(4), alignSelf: 'center' }} />
+          <Text style={styles.foot}>{t('welcome.crisisFoot')}</Text>
         </ScrollView>
       </SafeAreaView>
     </LinearGradient>

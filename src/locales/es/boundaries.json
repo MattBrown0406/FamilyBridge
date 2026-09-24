@@ -1,1 +1,47 @@
-{}
+{
+  "title": "Acuerdo familiar",
+  "intro": {
+    "before": "Un límite es lo que ",
+    "bold": "yo",
+    "after": " haré — no una forma de controlar a otra persona. Cuando todos se ponen de acuerdo con anticipación, nadie puede poner a unos contra otros y cumplir se vuelve más fácil."
+  },
+  "alignment": "Alineación familiar",
+  "propose": "Proponer un límite",
+  "ourBoundaries": "Nuestros límites · {{n}}",
+  "categories": {
+    "money": "dinero",
+    "home": "hogar",
+    "substances": "sustancias",
+    "communication": "comunicación",
+    "safety": "seguridad",
+    "treatment": "tratamiento"
+  },
+  "proposedBy": "Propuesto por {{name}}",
+  "ifWord": "Si ",
+  "thenWord": "entonces ",
+  "iAgree": "Estoy de acuerdo",
+  "agree": "De acuerdo",
+  "discuss": "Hablémoslo",
+  "followThrough_one": "Seguimiento: lo cumplimos {{held}} de {{count}} vez que se presentó",
+  "followThrough_other": "Seguimiento: lo cumplimos {{held}} de {{count}} veces que se presentó",
+  "heldIt": "Se presentó — lo cumplimos",
+  "didntHold": "No lo cumplimos",
+  "agendaItem": "Hablar sobre: \"Si {{if}}, entonces {{then}}\"",
+  "startFromTemplate": "Empieza con una plantilla",
+  "templateLine": "Si {{if}}, entonces {{then}}.",
+  "templates": {
+    "money": { "if": "me piden dinero", "then": "pagaré la cuenta directamente o diré que no — nunca en efectivo" },
+    "substances": { "if": "alguien llega a casa bajo los efectos de alguna sustancia", "then": "esa persona pasará la noche en otro lugar y hablaremos mañana" },
+    "communication": { "if": "me gritan o me insultan", "then": "me retiraré de la conversación y volveré cuando estemos en calma" },
+    "treatment": { "if": "se deja de seguir el tratamiento (faltar al IOP, a terapia o a los medicamentos)", "then": "haremos una reunión familiar dentro de 48 horas" },
+    "home": { "if": "no se respeta la hora de llegada y no hubo llamada", "then": "se suspende el uso del carro por una semana" },
+    "safety": { "if": "me preocupa una sobredosis", "then": "usaré Narcan y llamaré al 911 — sin dudarlo" }
+  },
+  "category": "Categoría",
+  "ifLabel": "Si…",
+  "ifPlaceholder": "la situación",
+  "thenLabel": "Entonces yo / nosotros…",
+  "thenPlaceholder": "lo que harás (algo que tú controlas)",
+  "tip": "Consejo: pon solo límites que estés listo/a para cumplir cada vez. Las consecuencias inconsistentes enseñan que presionar funciona.",
+  "sendForAgreement": "Enviar a la familia para acordarlo"
+}

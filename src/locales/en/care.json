@@ -1,1 +1,13 @@
-{}
+{
+  "title": "Care Team",
+  "intro": "Everyone who supports your family's recovery, in one place — so in a hard moment nobody is hunting for a number.",
+  "addContact": "Add contact",
+  "forMember": "for {{name}}",
+  "callName": "Call {{name}}",
+  "fields": {
+    "name": "Name",
+    "role": "Role",
+    "rolePlaceholder": "Therapist, sponsor, case manager…",
+    "phone": "Phone"
+  }
+}

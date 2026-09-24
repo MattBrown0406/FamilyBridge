@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Linking, View } from 'react-native';
 import { Avatar, Body, Button, Card, Field, H2, IconButton, Intro, Row, Screen, Sheet, Small } from '@/components/ui';
 import { uid } from '@/lib/id';
@@ -7,6 +8,7 @@ import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
 export default function CareTeam() {
+  const { t } = useTranslation('care');
   const { state, member, update } = useFamily();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
@@ -24,11 +26,11 @@ export default function CareTeam() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Care Team' }} />
+      <Stack.Screen options={{ title: t('title') }} />
       <Intro icon="call" color={colors.bridge}>
-        Everyone who supports your family's recovery, in one place — so in a hard moment nobody is hunting for a number.
+        {t('intro')}
       </Intro>
-      <Button title="Add contact" icon="add" onPress={() => setOpen(true)} />
+      <Button title={t('addContact')} icon="add" onPress={() => setOpen(true)} />
       {state.careTeam.map((c) => (
         <Card key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
           <Avatar member={{ id: c.id, name: c.name, role: 'professional', relation: c.role, color: colors.bridge }} />
@@ -36,22 +38,22 @@ export default function CareTeam() {
             <H2 style={{ fontSize: 15 }}>{c.name}</H2>
             <Small>
               {c.role}
-              {c.forMemberId ? ` · for ${member(c.forMemberId)?.name}` : ''}
+              {c.forMemberId ? ` · ${t('forMember', { name: member(c.forMemberId)?.name })}` : ''}
             </Small>
           </View>
           {c.phone ? (
             <>
               <Body style={{ color: colors.muted }}>{c.phone}</Body>
-              <IconButton icon="call" label={`Call ${c.name}`} onPress={() => Linking.openURL(`tel:${c.phone}`)} />
+              <IconButton icon="call" label={t('callName', { name: c.name })} onPress={() => Linking.openURL(`tel:${c.phone}`)} />
             </>
           ) : null}
         </Card>
       ))}
-      <Sheet visible={open} onClose={() => setOpen(false)} title="Add contact">
-        <Field label="Name" value={name} onChangeText={setName} />
-        <Field label="Role" value={role} onChangeText={setRole} placeholder="Therapist, sponsor, case manager…" />
-        <Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-        <Button title="Save" onPress={save} disabled={!name.trim()} />
+      <Sheet visible={open} onClose={() => setOpen(false)} title={t('addContact')}>
+        <Field label={t('fields.name')} value={name} onChangeText={setName} />
+        <Field label={t('fields.role')} value={role} onChangeText={setRole} placeholder={t('fields.rolePlaceholder')} />
+        <Field label={t('fields.phone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+        <Button title={t('common:actions.save')} onPress={save} disabled={!name.trim()} />
       </Sheet>
     </Screen>
   );

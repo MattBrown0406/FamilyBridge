@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { ReceiptAttach } from '@/components/ReceiptAttach';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
@@ -12,10 +13,12 @@ import type { FinanceRequest, PayMethod } from '@/types';
 
 const CATS = ['rent', 'transport', 'phone', 'food', 'medical', 'legal', 'other'] as const;
 const PAY: readonly PayMethod[] = ['vendor', 'reimburse', 'cash'];
-const PAY_LABEL: Record<PayMethod, string> = { vendor: 'Pay vendor directly', reimburse: 'Reimburse w/ receipt', cash: 'Cash' };
 
 export default function Finances() {
+  const { t } = useTranslation('finances');
   const { state, me, member, update } = useFamily();
+  const PAY_LABEL = Object.fromEntries(PAY.map((p) => [p, t(`pay.${p}`)])) as Record<PayMethod, string>;
+  const CAT_LABEL = Object.fromEntries(CATS.map((c) => [c, t(`categories.${c}`)])) as Record<(typeof CATS)[number], string>;
   const rules = state.financeRules;
   const [open, setOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -58,31 +61,31 @@ export default function Finances() {
 
   const ruleFlags = (r: FinanceRequest) => {
     const flags: string[] = [];
-    if (r.payTo === 'cash' && rules.noCash) flags.push('Cash request — your agreement says no cash');
-    if (spent + r.amount > rules.monthlyCap) flags.push(`Would go over the ${money(rules.monthlyCap)} monthly limit`);
+    if (r.payTo === 'cash' && rules.noCash) flags.push(t('flags.cash'));
+    if (spent + r.amount > rules.monthlyCap) flags.push(t('flags.overLimit', { limit: money(rules.monthlyCap) }));
     return flags;
   };
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Money & Requests' }} />
+      <Stack.Screen options={{ title: t('title') }} />
       <Intro icon="wallet" color={colors.sage}>
-        Money is one of the easiest places for addiction to hide. Requests go to the whole family, parents decide together, and every dollar has a purpose and a receipt.
+        {t('intro')}
       </Intro>
 
       <Row style={{ flexWrap: 'wrap' }}>
-        <Stat label="This month" value={money(spent)} sub={`of ${money(rules.monthlyCap)} limit`} color={spent > rules.monthlyCap ? colors.coral : colors.sage} icon="stats-chart" />
-        <Stat label="Awaiting vote" value={`${pending.length}`} sub={`${rules.approvalsNeeded} approvals needed`} color={colors.sunrise} icon="hourglass" />
+        <Stat label={t('stats.thisMonth')} value={money(spent)} sub={t('stats.ofLimit', { limit: money(rules.monthlyCap) })} color={spent > rules.monthlyCap ? colors.coral : colors.sage} icon="stats-chart" />
+        <Stat label={t('stats.awaitingVote')} value={`${pending.length}`} sub={t('stats.approvalsNeeded', { count: rules.approvalsNeeded })} color={colors.sunrise} icon="hourglass" />
       </Row>
       <Progress value={rules.monthlyCap ? spent / rules.monthlyCap : 0} color={spent > rules.monthlyCap ? colors.coral : colors.sage} />
 
       <Row style={{ flexWrap: 'wrap' }}>
-        <Button title="New request" icon="add" onPress={() => setOpen(true)} style={{ flex: 1 }} />
-        <Button title="Money rules" icon="options" kind="secondary" onPress={() => setRulesOpen(true)} style={{ flex: 1 }} />
+        <Button title={t('newRequest')} icon="add" onPress={() => setOpen(true)} style={{ flex: 1 }} />
+        <Button title={t('moneyRules')} icon="options" kind="secondary" onPress={() => setRulesOpen(true)} style={{ flex: 1 }} />
       </Row>
 
-      <Section title="Needs a decision">
-        {pending.length === 0 ? <Empty icon="checkmark-done" title="Nothing pending" body="New requests will show up here for parents to vote on." /> : null}
+      <Section title={t('needsDecision')}>
+        {pending.length === 0 ? <Empty icon="checkmark-done" title={t('empty.title')} body={t('empty.body')} /> : null}
         {pending.map((r) => {
           const who = member(r.requesterId);
           const canVote = isApprover(me) && r.requesterId !== me.id;
@@ -107,30 +110,30 @@ export default function Finances() {
               ))}
               <Row style={{ flexWrap: 'wrap', gap: 6 }}>
                 {approvers.filter((a) => a.id !== r.requesterId).map((a) => (
-                  <Pill key={a.id} text={`${a.name}: ${r.votes[a.id] === 'yes' ? 'Yes' : r.votes[a.id] === 'no' ? 'No' : '…'}`} color={r.votes[a.id] === 'yes' ? colors.sage : r.votes[a.id] === 'no' ? colors.coral : colors.muted} />
+                  <Pill key={a.id} text={`${a.name}: ${r.votes[a.id] === 'yes' ? t('vote.yes') : r.votes[a.id] === 'no' ? t('vote.no') : '…'}`} color={r.votes[a.id] === 'yes' ? colors.sage : r.votes[a.id] === 'no' ? colors.coral : colors.muted} />
                 ))}
               </Row>
               {canVote ? (
                 <Row>
-                  <Button small kind="success" icon="checkmark" title={r.votes[me.id] === 'yes' ? 'You approved' : 'Approve'} onPress={() => vote(r.id, 'yes')} />
-                  <Button small kind="danger" icon="close" title={r.votes[me.id] === 'no' ? 'You declined' : 'Decline'} onPress={() => vote(r.id, 'no')} />
+                  <Button small kind="success" icon="checkmark" title={r.votes[me.id] === 'yes' ? t('vote.youApproved') : t('vote.approve')} onPress={() => vote(r.id, 'yes')} />
+                  <Button small kind="danger" icon="close" title={r.votes[me.id] === 'no' ? t('vote.youDeclined') : t('vote.decline')} onPress={() => vote(r.id, 'no')} />
                 </Row>
               ) : (
-                <Small>{r.requesterId === me.id ? 'Waiting on the family to decide.' : 'Only parents/partners vote on money.'}</Small>
+                <Small>{r.requesterId === me.id ? t('vote.waiting') : t('vote.onlyParents')}</Small>
               )}
             </Card>
           );
         })}
       </Section>
 
-      <Section title="History">
+      <Section title={t('history')}>
         {history.map((r) => (
           <Card key={r.id} style={{ gap: 6 }}>
             <Row style={{ justifyContent: 'space-between' }}>
               <Body style={{ fontWeight: '700' }}>
-                {money(r.amount)} · {r.category}
+                {money(r.amount)} · {CAT_LABEL[r.category] ?? r.category}
               </Body>
-              <Pill text={r.status === 'approved' ? 'Approved' : 'Declined'} color={r.status === 'approved' ? colors.sage : colors.coral} />
+              <Pill text={r.status === 'approved' ? t('status.approved') : t('status.declined')} color={r.status === 'approved' ? colors.sage : colors.coral} />
             </Row>
             <Small>
               {r.purpose} · {member(r.requesterId)?.name} · {relTime(r.createdAt)}
@@ -140,28 +143,28 @@ export default function Finances() {
         ))}
       </Section>
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title="New money request">
-        <Label>Who is asking?</Label>
+      <Sheet visible={open} onClose={() => setOpen(false)} title={t('sheet.title')}>
+        <Label>{t('sheet.whoAsking')}</Label>
         <MemberPicker value={requester} onChange={setRequester} />
-        <Field label="Amount" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="$0" />
-        <Field label="What is it for?" value={purpose} onChangeText={setPurpose} placeholder="Be specific — e.g. phone bill, June" />
-        <Label>Category</Label>
-        <Chips options={CATS} value={cat} onChange={setCat} />
-        <Label>How will it be paid?</Label>
+        <Field label={t('sheet.amount')} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="$0" />
+        <Field label={t('sheet.purpose')} value={purpose} onChangeText={setPurpose} placeholder={t('sheet.purposePlaceholder')} />
+        <Label>{t('sheet.category')}</Label>
+        <Chips options={CATS} value={cat} onChange={setCat} labels={CAT_LABEL} />
+        <Label>{t('sheet.howPaid')}</Label>
         <Chips options={PAY} value={pay} onChange={setPay} labels={PAY_LABEL} />
-        {pay === 'cash' && rules.noCash ? <Small style={{ color: colors.coral }}>Heads up: your family agreed to no cash. Paying the vendor directly keeps everyone safe.</Small> : null}
-        <Button title="Send to family" onPress={submit} disabled={!amount || !purpose.trim()} />
+        {pay === 'cash' && rules.noCash ? <Small style={{ color: colors.coral }}>{t('sheet.noCashWarning')}</Small> : null}
+        <Button title={t('sheet.send')} onPress={submit} disabled={!amount || !purpose.trim()} />
       </Sheet>
 
-      <Sheet visible={rulesOpen} onClose={() => setRulesOpen(false)} title="Money rules">
-        <Field label="Monthly limit ($)" value={String(rules.monthlyCap)} keyboardType="number-pad" onChangeText={(t) => update((s) => ({ ...s, financeRules: { ...s.financeRules, monthlyCap: Number(t.replace(/\D/g, '')) || 0 } }))} />
-        <Field label="Approvals needed" value={String(rules.approvalsNeeded)} keyboardType="number-pad" onChangeText={(t) => update((s) => ({ ...s, financeRules: { ...s.financeRules, approvalsNeeded: Math.max(1, Number(t.replace(/\D/g, '')) || 1) } }))} />
+      <Sheet visible={rulesOpen} onClose={() => setRulesOpen(false)} title={t('moneyRules')}>
+        <Field label={t('rules.monthlyLimit')} value={String(rules.monthlyCap)} keyboardType="number-pad" onChangeText={(v) => update((s) => ({ ...s, financeRules: { ...s.financeRules, monthlyCap: Number(v.replace(/\D/g, '')) || 0 } }))} />
+        <Field label={t('rules.approvalsNeeded')} value={String(rules.approvalsNeeded)} keyboardType="number-pad" onChangeText={(v) => update((s) => ({ ...s, financeRules: { ...s.financeRules, approvalsNeeded: Math.max(1, Number(v.replace(/\D/g, '')) || 1) } }))} />
         <Row style={{ justifyContent: 'space-between' }}>
-          <Body>No cash — pay vendors directly</Body>
+          <Body>{t('rules.noCash')}</Body>
           <Switch value={rules.noCash} onValueChange={(v) => update((s) => ({ ...s, financeRules: { ...s.financeRules, noCash: v } }))} />
         </Row>
         <Row style={{ justifyContent: 'space-between' }}>
-          <Body>Receipt required for every payment</Body>
+          <Body>{t('rules.requireReceipt')}</Body>
           <Switch value={rules.requireReceipt} onValueChange={(v) => update((s) => ({ ...s, financeRules: { ...s.financeRules, requireReceipt: v } }))} />
         </Row>
       </Sheet>

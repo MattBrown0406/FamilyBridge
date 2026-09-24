@@ -1,1 +1,29 @@
-{}
+{
+  "title": "Daily Check-in",
+  "intro": "30 seconds a day. Family members check in too — your stress and self-care matter just as much. Patterns over time show up here before they become crises.",
+  "moodToday": "Mood today",
+  "stressLabel": "Stress (0–10)",
+  "cravingLabel": "Cravings (0–10)",
+  "strongCraving": "That's a strong craving. Call your sponsor or someone on your care team now — cravings pass faster when you're not alone with them.",
+  "selfCareToday": "Self-care today",
+  "selfCare": {
+    "meeting": "meeting",
+    "exercise": "exercise",
+    "walk": "walk",
+    "sleep": "sleep 7h+",
+    "ateWell": "ate well",
+    "talked": "talked to someone",
+    "prayer": "prayer / meditation",
+    "therapy": "therapy",
+    "outside": "time outside",
+    "hobby": "hobby"
+  },
+  "noteLabel": "Anything on your mind? (private to family)",
+  "saved": "Saved ✓",
+  "update": "Update check-in",
+  "save": "Save check-in",
+  "familyCheckIns": "Family check-ins",
+  "stressValue": "stress {{value}}",
+  "cravingValue": "craving {{value}}",
+  "empty": "No check-ins yet."
+}

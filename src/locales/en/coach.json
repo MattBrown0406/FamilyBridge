@@ -1,1 +1,35 @@
-{}
+{
+  "coachName": "Coach",
+  "rewordPrompt": "Help me say this in a calmer way that still gets my point across: \"{{text}}\"",
+  "demoUnavailable": "The Coach is available once you create a FamilyBridge account (Tools → Family Members → Leave demo). If this is urgent, tap SOS at the top for crisis lines.",
+  "notConnected": "I'm not connected yet. If this is urgent, tap SOS at the top for crisis lines.",
+  "error": "Sorry — I couldn't answer just now ({{message}}). Please try again.",
+  "networkError": "network error",
+  "crisis": {
+    "title": "If someone is in danger right now, don't wait on an app.",
+    "body": "Call 911 · Call or text 988 · Use Narcan for a suspected opioid overdose.",
+    "open": "Open crisis options"
+  },
+  "empty": {
+    "title": "Ask the FamilyBridge Coach",
+    "subtitle": "Private, judgment-free guidance on addiction, alcoholism, mental health, treatment, insurance, communication and boundaries — 24/7.",
+    "startWithTopic": "Start with a topic"
+  },
+  "topics": {
+    "communication": { "label": "Communication", "q": "How do I talk to my loved one about their drinking or drug use without it turning into a fight?" },
+    "boundaries": { "label": "Boundaries", "q": "What's the difference between a boundary and an ultimatum? Help me write one I can actually keep." },
+    "enabling": { "label": "Enabling", "q": "How do I know if I am helping or enabling? Give me real examples." },
+    "treatment": { "label": "Treatment options", "q": "Explain the levels of care — detox, residential, PHP, IOP, sober living — and how to choose." },
+    "insurance": { "label": "Insurance", "q": "How do I find out what our insurance covers for addiction treatment, and what do I do if they deny it?" },
+    "mentalHealth": { "label": "Mental health", "q": "My loved one has depression and an alcohol problem. How do these affect each other and what should treatment look like?" },
+    "relapse": { "label": "Relapse", "q": "I think my loved one relapsed. What should I do in the next 24 hours?" },
+    "mat": { "label": "Medication (MAT)", "q": "What are medications for addiction treatment like naltrexone and buprenorphine, and are they \"trading one drug for another\"?" },
+    "selfCare": { "label": "Taking care of me", "q": "I'm exhausted and anxious all the time. How do I take care of myself while someone I love is in addiction?" },
+    "kids": { "label": "Talking to kids", "q": "How do I explain a family member's addiction to my children in an age-appropriate way?" }
+  },
+  "thinking": "Coach is thinking…",
+  "newConversation": "New conversation",
+  "disclaimer": "The Coach offers education and support, not medical, legal or insurance advice. Never change medication without the prescriber.",
+  "placeholder": "Ask anything…",
+  "ask": "Ask"
+}

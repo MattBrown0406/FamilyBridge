@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { dayKey } from '@/lib/dates';
@@ -13,16 +14,12 @@ import type { Boundary, BoundaryCategory } from '@/types';
 const CATS: readonly BoundaryCategory[] = ['money', 'home', 'substances', 'communication', 'safety', 'treatment'];
 const CAT_ICON: Record<BoundaryCategory, React.ComponentProps<typeof Ionicons>['name']> = { money: 'wallet', home: 'home', substances: 'wine', communication: 'chatbubbles', safety: 'shield', treatment: 'medkit' };
 
-const TEMPLATES: { cat: BoundaryCategory; if: string; then: string }[] = [
-  { cat: 'money', if: 'I am asked for money', then: 'I will pay the bill directly or say no — never cash' },
-  { cat: 'substances', if: 'someone comes home under the influence', then: 'they will stay elsewhere tonight and we will talk tomorrow' },
-  { cat: 'communication', if: 'I am yelled at or called names', then: 'I will leave the conversation and come back when we are calm' },
-  { cat: 'treatment', if: 'treatment stops being followed (skipping IOP, therapy, meds)', then: 'we will hold a family meeting within 48 hours' },
-  { cat: 'home', if: 'curfew is missed without a call', then: 'car privileges pause for a week' },
-  { cat: 'safety', if: 'I am worried about an overdose', then: 'I will use Narcan and call 911 — no hesitation' },
-];
+// Template text lives in the boundaries namespace (templates.<cat>.if / .then) so it is
+// copied into the user's boundary in their own language.
+const TEMPLATES: readonly BoundaryCategory[] = ['money', 'substances', 'communication', 'treatment', 'home', 'safety'];
 
 export default function Boundaries() {
+  const { t } = useTranslation('boundaries');
   const { state, me, member, update } = useFamily();
   const [open, setOpen] = useState(false);
   const [cat, setCat] = useState<BoundaryCategory>('communication');
@@ -40,7 +37,7 @@ export default function Boundaries() {
         boundaries: s.boundaries.map((x) => (x.id === b.id ? { ...x, agreements: { ...x.agreements, [me.id]: a } } : x)),
         agenda:
           a === 'discuss' && !alreadyOnAgenda
-            ? [...s.agenda, { id: uid(), text: `Talk through: "If ${b.ifText}, then ${b.thenText}"`, addedBy: me.id, done: false, source: 'boundary' as const }]
+            ? [...s.agenda, { id: uid(), text: t('agendaItem', { if: b.ifText, then: b.thenText }), addedBy: me.id, done: false, source: 'boundary' as const }]
             : s.agenda,
       };
     });
@@ -59,22 +56,22 @@ export default function Boundaries() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Family Agreement' }} />
+      <Stack.Screen options={{ title: t('title') }} />
       <Intro icon="shield-checkmark" color={colors.plum}>
-        A boundary is what <Body style={{ fontWeight: '800' }}>I</Body> will do — not a way to control someone else. When everyone agrees ahead of time, nobody gets played against each other and follow-through gets easier.
+        {t('intro.before')}<Body style={{ fontWeight: '800' }}>{t('intro.bold')}</Body>{t('intro.after')}
       </Intro>
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>
-          <Label>Family alignment</Label>
+          <Label>{t('alignment')}</Label>
           <H2 style={{ color: colors.plum }}>{pct(align)}</H2>
         </Row>
         <View style={{ marginTop: space(2) }}>
           <Progress value={align ?? 0} color={colors.plum} />
         </View>
       </Card>
-      <Button title="Propose a boundary" icon="add" onPress={() => setOpen(true)} />
+      <Button title={t('propose')} icon="add" onPress={() => setOpen(true)} />
 
-      <Section title={`Our boundaries · ${state.boundaries.length}`}>
+      <Section title={t('ourBoundaries', { n: state.boundaries.length })}>
         {state.boundaries.map((b) => {
           const owner = member(b.ownerId);
           const mine = b.agreements[me.id];
@@ -82,13 +79,13 @@ export default function Boundaries() {
           return (
             <Card key={b.id} style={{ gap: space(3) }}>
               <Row style={{ justifyContent: 'space-between' }}>
-                <Pill text={b.category} icon={CAT_ICON[b.category]} color={colors.plum} />
-                <Small>Proposed by {owner?.name}</Small>
+                <Pill text={t(`categories.${b.category}`)} icon={CAT_ICON[b.category]} color={colors.plum} />
+                <Small>{t('proposedBy', { name: owner?.name })}</Small>
               </Row>
               <Body style={{ fontSize: 16, lineHeight: 23 }}>
-                <Body style={{ fontWeight: '800', color: colors.plum }}>If </Body>
+                <Body style={{ fontWeight: '800', color: colors.plum }}>{t('ifWord')}</Body>
                 {b.ifText}
-                <Body style={{ fontWeight: '800', color: colors.plum }}>{'\n'}then </Body>
+                <Body style={{ fontWeight: '800', color: colors.plum }}>{'\n'}{t('thenWord')}</Body>
                 {b.thenText}.
               </Body>
               <Row style={{ flexWrap: 'wrap', gap: 6 }}>
@@ -104,20 +101,18 @@ export default function Boundaries() {
               </Row>
               {canAnswer ? (
                 <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-                  <Button small kind={mine === 'agree' ? 'success' : 'secondary'} icon="checkmark" title={mine === 'agree' ? 'I agree' : 'Agree'} onPress={() => answer(b, 'agree')} />
-                  <Button small kind={mine === 'discuss' ? 'danger' : 'secondary'} icon="chatbubbles" title="Let's discuss" onPress={() => answer(b, 'discuss')} />
+                  <Button small kind={mine === 'agree' ? 'success' : 'secondary'} icon="checkmark" title={mine === 'agree' ? t('iAgree') : t('agree')} onPress={() => answer(b, 'agree')} />
+                  <Button small kind={mine === 'discuss' ? 'danger' : 'secondary'} icon="chatbubbles" title={t('discuss')} onPress={() => answer(b, 'discuss')} />
                 </Row>
               ) : null}
               <View style={{ borderTopWidth: 1, borderTopColor: colors.line, paddingTop: space(3), gap: 8 }}>
-                <Small>
-                  Follow-through log: held {held} of {b.log.length} time{b.log.length === 1 ? '' : 's'} it came up
-                </Small>
+                <Small>{t('followThrough', { held, count: b.log.length })}</Small>
                 <Row style={{ gap: 8, flexWrap: 'wrap' }}>
                   <Pressable onPress={() => log(b, true)}>
-                    <Pill text="It came up — we held it" icon="thumbs-up" color={colors.sage} />
+                    <Pill text={t('heldIt')} icon="thumbs-up" color={colors.sage} />
                   </Pressable>
                   <Pressable onPress={() => log(b, false)}>
-                    <Pill text="We didn't hold it" icon="refresh" color={colors.coral} />
+                    <Pill text={t('didntHold')} icon="refresh" color={colors.coral} />
                   </Pressable>
                 </Row>
               </View>
@@ -126,25 +121,25 @@ export default function Boundaries() {
         })}
       </Section>
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title="Propose a boundary">
-        <Label>Start from a template</Label>
+      <Sheet visible={open} onClose={() => setOpen(false)} title={t('propose')}>
+        <Label>{t('startFromTemplate')}</Label>
         <View style={{ gap: 8 }}>
-          {TEMPLATES.map((t) => (
-            <Pressable key={t.if} onPress={() => { setCat(t.cat); setIf(t.if); setThen(t.then); }}>
+          {TEMPLATES.map((c) => (
+            <Pressable key={c} onPress={() => { setCat(c); setIf(t(`templates.${c}.if`)); setThen(t(`templates.${c}.then`)); }}>
               <Card style={{ padding: space(3) }}>
                 <Small style={{ color: colors.ink }}>
-                  If {t.if}, then {t.then}.
+                  {t('templateLine', { if: t(`templates.${c}.if`), then: t(`templates.${c}.then`) })}
                 </Small>
               </Card>
             </Pressable>
           ))}
         </View>
-        <Label>Category</Label>
-        <Chips options={CATS} value={cat} onChange={setCat} />
-        <Field label="If…" value={ifText} onChangeText={setIf} placeholder="the situation" />
-        <Field label="Then I / we will…" value={thenText} onChangeText={setThen} placeholder="what you will do (something you control)" />
-        <Small>Tip: only set boundaries you are ready to follow through on every time. Inconsistent consequences teach that pushing works.</Small>
-        <Button title="Send to family for agreement" onPress={save} disabled={!ifText.trim() || !thenText.trim()} />
+        <Label>{t('category')}</Label>
+        <Chips options={CATS} value={cat} onChange={setCat} labels={Object.fromEntries(CATS.map((c) => [c, t(`categories.${c}`)]))} />
+        <Field label={t('ifLabel')} value={ifText} onChangeText={setIf} placeholder={t('ifPlaceholder')} />
+        <Field label={t('thenLabel')} value={thenText} onChangeText={setThen} placeholder={t('thenPlaceholder')} />
+        <Small>{t('tip')}</Small>
+        <Button title={t('sendForAgreement')} onPress={save} disabled={!ifText.trim() || !thenText.trim()} />
       </Sheet>
     </Screen>
   );

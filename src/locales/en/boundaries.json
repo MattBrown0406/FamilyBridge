@@ -1,1 +1,47 @@
-{}
+{
+  "title": "Family Agreement",
+  "intro": {
+    "before": "A boundary is what ",
+    "bold": "I",
+    "after": " will do — not a way to control someone else. When everyone agrees ahead of time, nobody gets played against each other and follow-through gets easier."
+  },
+  "alignment": "Family alignment",
+  "propose": "Propose a boundary",
+  "ourBoundaries": "Our boundaries · {{n}}",
+  "categories": {
+    "money": "money",
+    "home": "home",
+    "substances": "substances",
+    "communication": "communication",
+    "safety": "safety",
+    "treatment": "treatment"
+  },
+  "proposedBy": "Proposed by {{name}}",
+  "ifWord": "If ",
+  "thenWord": "then ",
+  "iAgree": "I agree",
+  "agree": "Agree",
+  "discuss": "Let's discuss",
+  "followThrough_one": "Follow-through log: held {{held}} of {{count}} time it came up",
+  "followThrough_other": "Follow-through log: held {{held}} of {{count}} times it came up",
+  "heldIt": "It came up — we held it",
+  "didntHold": "We didn't hold it",
+  "agendaItem": "Talk through: \"If {{if}}, then {{then}}\"",
+  "startFromTemplate": "Start from a template",
+  "templateLine": "If {{if}}, then {{then}}.",
+  "templates": {
+    "money": { "if": "I am asked for money", "then": "I will pay the bill directly or say no — never cash" },
+    "substances": { "if": "someone comes home under the influence", "then": "they will stay elsewhere tonight and we will talk tomorrow" },
+    "communication": { "if": "I am yelled at or called names", "then": "I will leave the conversation and come back when we are calm" },
+    "treatment": { "if": "treatment stops being followed (skipping IOP, therapy, meds)", "then": "we will hold a family meeting within 48 hours" },
+    "home": { "if": "curfew is missed without a call", "then": "car privileges pause for a week" },
+    "safety": { "if": "I am worried about an overdose", "then": "I will use Narcan and call 911 — no hesitation" }
+  },
+  "category": "Category",
+  "ifLabel": "If…",
+  "ifPlaceholder": "the situation",
+  "thenLabel": "Then I / we will…",
+  "thenPlaceholder": "what you will do (something you control)",
+  "tip": "Tip: only set boundaries you are ready to follow through on every time. Inconsistent consequences teach that pushing works.",
+  "sendForAgreement": "Send to family for agreement"
+}

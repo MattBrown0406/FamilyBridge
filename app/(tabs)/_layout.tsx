@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { HeaderMe } from '@/components/HeaderMe';
 import { colors } from '@/theme';
 import type { IconName } from '@/components/ui';
@@ -9,6 +10,7 @@ const tab = (icon: IconName, iconOn: IconName) => ({
 });
 
 export default function TabsLayout() {
+  const { t } = useTranslation();
   return (
     <Tabs
       screenOptions={{
@@ -23,11 +25,11 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: colors.bg },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Today', headerTitle: 'FamilyBridge', ...tab('sunny-outline', 'sunny') }} />
-      <Tabs.Screen name="plan" options={{ title: 'Our Plan', ...tab('git-network-outline', 'git-network') }} />
-      <Tabs.Screen name="chat" options={{ title: 'Family Chat', ...tab('chatbubbles-outline', 'chatbubbles') }} />
-      <Tabs.Screen name="coach" options={{ title: 'AI Coach', ...tab('sparkles-outline', 'sparkles') }} />
-      <Tabs.Screen name="tools" options={{ title: 'Tools', ...tab('grid-outline', 'grid') }} />
+      <Tabs.Screen name="index" options={{ title: t('common:tabs.today'), headerTitle: t('common:appName'), ...tab('sunny-outline', 'sunny') }} />
+      <Tabs.Screen name="plan" options={{ title: t('common:tabs.plan'), ...tab('git-network-outline', 'git-network') }} />
+      <Tabs.Screen name="chat" options={{ title: t('common:tabs.chat'), ...tab('chatbubbles-outline', 'chatbubbles') }} />
+      <Tabs.Screen name="coach" options={{ title: t('common:tabs.coach'), ...tab('sparkles-outline', 'sparkles') }} />
+      <Tabs.Screen name="tools" options={{ title: t('common:tabs.tools'), ...tab('grid-outline', 'grid') }} />
     </Tabs>
   );
 }

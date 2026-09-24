@@ -1,1 +1,14 @@
-{}
+{
+  "intro": "Recovery works best when the whole family is pulling in the same direction. This is your shared plan — everyone sees it, everyone has a say.",
+  "samePage": {
+    "title": "On the same page",
+    "sub": "Share of boundaries every family member agrees with"
+  },
+  "needsConversation": "Needs a conversation",
+  "notEveryoneAgrees": "Not everyone agrees yet",
+  "ifThen": "If {{ifText}}, then {{thenText}}.",
+  "nextMeeting": "Next family meeting",
+  "agendaItems_one": "{{count}} agenda item",
+  "agendaItems_other": "{{count}} agenda items",
+  "ourPlan": "Our plan"
+}

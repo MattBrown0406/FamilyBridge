@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Avatar, Body, Button, Chips, Field, Row, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay, fmtTime } from '@/lib/dates';
@@ -10,21 +11,22 @@ import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { ChatMessage } from '@/types';
 
-const PAUSE_WINDOWS = ['1 hour', 'Tonight', '24 hours'] as const;
+const PAUSE_WINDOWS = ['1h', 'tonight', '24h'] as const;
 
 export default function Chat() {
+  const { t } = useTranslation('chat');
   const { state, me, member, update } = useFamily();
   const [text, setText] = useState('');
   const [check, setCheck] = useState<ModerationResult | null>(null);
   const [pauseOpen, setPauseOpen] = useState(false);
   const [pauseTopic, setPauseTopic] = useState('');
-  const [pauseFor, setPauseFor] = useState<(typeof PAUSE_WINDOWS)[number]>('24 hours');
+  const [pauseFor, setPauseFor] = useState<(typeof PAUSE_WINDOWS)[number]>('24h');
   const list = useRef<FlatList<ChatMessage>>(null);
   const messages = [...state.chat].sort((a, b) => a.at.localeCompare(b.at));
 
   useEffect(() => {
-    const t = setTimeout(() => list.current?.scrollToEnd({ animated: false }), 50);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => list.current?.scrollToEnd({ animated: false }), 50);
+    return () => clearTimeout(timer);
   }, [messages.length]);
 
   const post = (msg: Omit<ChatMessage, 'id' | 'at'>) =>
@@ -53,7 +55,7 @@ export default function Chat() {
     post({
       memberId: 'system',
       kind: 'pause',
-      text: `${me.name} asked for a pause${topic ? ` on "${topic}"` : ''} — ${pauseFor.toLowerCase()}. Nobody is in trouble. We'll come back to it calmly.`,
+      text: t(topic ? 'pause.messageTopic' : 'pause.message', { name: me.name, topic, window: t(`pause.windows.${pauseFor}`).toLowerCase() }),
     });
     setPauseOpen(false);
     setPauseTopic('');
@@ -63,7 +65,7 @@ export default function Chat() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
       <View style={styles.guard}>
         <Ionicons name="shield-checkmark" size={14} color={colors.bridge} />
-        <Small style={{ flex: 1, color: colors.bridgeDeep }}>Respect filter on · insults, profanity, threats and shaming labels won't send.</Small>
+        <Small style={{ flex: 1, color: colors.bridgeDeep }}>{t('filterBanner')}</Small>
       </View>
       <FlatList
         ref={list}
@@ -110,46 +112,44 @@ export default function Chat() {
           <Row style={{ alignItems: 'flex-start' }}>
             <Ionicons name={check.level === 'block' ? 'hand-left' : 'alert-circle'} size={20} color={check.level === 'block' ? colors.coral : colors.sunrise} />
             <View style={{ flex: 1, gap: 4 }}>
-              <Body style={{ fontWeight: '700' }}>{check.level === 'block' ? "This message wasn't sent" : 'Want to soften this before sending?'}</Body>
+              <Body style={{ fontWeight: '700' }}>{check.level === 'block' ? t('check.blocked') : t('check.nudge')}</Body>
               {check.reasons.map((r) => (
-                <Small key={r}>• {r}</Small>
+                <Small key={r}>• {t(`moderation:reasons.${r}`)}</Small>
               ))}
-              <Small style={{ color: colors.ink, marginTop: 2 }}>{check.suggestion}</Small>
+              {check.suggestion ? <Small style={{ color: colors.ink, marginTop: 2 }}>{t(`moderation:suggestions.${check.suggestion}`)}</Small> : null}
             </View>
           </Row>
           <Row style={{ flexWrap: 'wrap', marginTop: space(2), gap: 8 }}>
-            <Button small kind="secondary" icon="sparkles" title="Help me reword it" onPress={() => { router.push({ pathname: '/(tabs)/coach', params: { reword: text } }); setText(''); setCheck(null); }} />
-            {check.level === 'nudge' ? <Button small kind="ghost" title="Send anyway" onPress={() => send(true)} /> : null}
-            <Button small kind="ghost" title="Edit" onPress={() => setCheck(null)} />
+            <Button small kind="secondary" icon="sparkles" title={t('check.reword')} onPress={() => { router.push({ pathname: '/(tabs)/coach', params: { reword: text } }); setText(''); setCheck(null); }} />
+            {check.level === 'nudge' ? <Button small kind="ghost" title={t('check.sendAnyway')} onPress={() => send(true)} /> : null}
+            <Button small kind="ghost" title={t('common:actions.edit')} onPress={() => setCheck(null)} />
           </Row>
         </View>
       ) : null}
 
       <View style={styles.composer}>
-        <Pressable accessibilityLabel="Ask for a pause" onPress={() => setPauseOpen(true)} style={styles.pauseBtn}>
+        <Pressable accessibilityLabel={t('pause.title')} onPress={() => setPauseOpen(true)} style={styles.pauseBtn}>
           <Ionicons name="hand-left-outline" size={20} color={colors.plum} />
         </Pressable>
         <TextInput
           value={text}
-          onChangeText={(t) => { setText(t); if (check) setCheck(null); }}
-          placeholder="Message your family…"
+          onChangeText={(v) => { setText(v); if (check) setCheck(null); }}
+          placeholder={t('placeholder')}
           placeholderTextColor="#9AA5B1"
           style={styles.input}
           multiline
           onSubmitEditing={() => send()}
         />
-        <Pressable accessibilityLabel="Send" onPress={() => send()} style={[styles.sendBtn, !text.trim() && { opacity: 0.4 }]} disabled={!text.trim()}>
+        <Pressable accessibilityLabel={t('common:actions.send')} onPress={() => send()} style={[styles.sendBtn, !text.trim() && { opacity: 0.4 }]} disabled={!text.trim()}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
       </View>
 
-      <Sheet visible={pauseOpen} onClose={() => setPauseOpen(false)} title="Ask for a pause">
-        <Body>
-          A pause is a family agreement: when a conversation gets heated, anyone can call a time-out — no explanation needed — and everyone agrees to come back to it later.
-        </Body>
-        <Field label="What topic? (optional)" value={pauseTopic} onChangeText={setPauseTopic} placeholder="e.g. the car, last weekend" />
-        <Chips options={PAUSE_WINDOWS} value={pauseFor} onChange={setPauseFor} />
-        <Button title="Post pause to family" icon="hand-left" onPress={askPause} />
+      <Sheet visible={pauseOpen} onClose={() => setPauseOpen(false)} title={t('pause.title')}>
+        <Body>{t('pause.explainer')}</Body>
+        <Field label={t('pause.topicLabel')} value={pauseTopic} onChangeText={setPauseTopic} placeholder={t('pause.topicPlaceholder')} />
+        <Chips options={PAUSE_WINDOWS} value={pauseFor} onChange={setPauseFor} labels={{ '1h': t('pause.windows.1h'), tonight: t('pause.windows.tonight'), '24h': t('pause.windows.24h') }} />
+        <Button title={t('pause.post')} icon="hand-left" onPress={askPause} />
       </Sheet>
     </KeyboardAvoidingView>
   );

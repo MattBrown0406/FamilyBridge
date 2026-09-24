@@ -1,1 +1,34 @@
-{}
+{
+  "title": "Medications",
+  "intro": "Psychiatric meds only work when they're taken consistently — and stopping suddenly can raise relapse risk. Check off each dose; family sees progress only if you choose to share.",
+  "add": "Add medication",
+  "empty": { "title": "No medications yet", "body": "Add prescriptions to track doses and refills." },
+  "mine": "My medications",
+  "theirs": "{{name}}'s medications",
+  "sevenDay": "7-day: {{rate}}",
+  "refill": {
+    "now": "Refill now",
+    "inDays_one": "Refill in {{count}}d",
+    "inDays_other": "Refill in {{count}}d",
+    "pickedUp": "Picked up refill"
+  },
+  "today": "Today",
+  "dose": { "taken": "Taken · {{time}}", "take": "Take {{time}} dose", "notYet": "{{time}} · not yet" },
+  "last7": "Last 7 days",
+  "dow": { "0": "S", "1": "M", "2": "T", "3": "W", "4": "T", "5": "F", "6": "S" },
+  "shareWithFamily": "Share with family",
+  "disclaimer": "Never start, stop or change a dose without talking to the prescriber. Missed a dose? Ask the pharmacist what to do rather than doubling up.",
+  "schedules": { "morning": "Morning", "evening": "Evening", "morningEvening": "Morning + evening", "bedtime": "Bedtime" },
+  "sheet": {
+    "whose": "Whose medication?",
+    "name": "Medication",
+    "namePlaceholder": "e.g. Sertraline",
+    "dose": "Dose",
+    "dosePlaceholder": "e.g. 50 mg",
+    "purpose": "What it's for (optional)",
+    "purposePlaceholder": "e.g. anxiety",
+    "schedule": "Schedule",
+    "refillIn": "Refill due in (days)",
+    "shareProgress": "Share progress with family"
+  }
+}

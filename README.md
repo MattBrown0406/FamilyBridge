@@ -50,7 +50,30 @@ First launch shows **Create account / Sign in / Explore with a demo family**.
 - Auth: email confirmation is **off** (instant sign-up) because the built-in Supabase mailer is rate-limited.
   Before public launch, add custom SMTP and turn confirmations back on in `supabase/config.toml`.
 
-## Still to build
+## Also built in
 
-Push notifications (money votes, missed appointments, pause requests), receipt photo upload,
-member approval when someone joins with the code, RevenueCat subscriptions, Spanish i18n, EAS/TestFlight build.
+- **Member approval:** joining with the invite code puts you in "waiting for approval"; a parent/partner
+  approves or declines (Family Members screen + Today to-do). Pending people see no family data.
+- **Receipt photos:** on approved money requests (camera or library) → private `receipts` bucket, family-only.
+- **Push notifications** (`functions/notify`, per-device language): join requests, money requests + decisions,
+  pause requests, missed appointments, wins, new boundaries. **On-device reminders** for your own med times and
+  1 hour before your appointments.
+- **FamilyBridge Plus** (RevenueCat): one subscriber covers the family; AI Coach 10/day free → 60/day with Plus.
+- **English + Spanish** (i18next, `src/locales/{en,es}`), follows the phone's language; switch in Family Members.
+  Spanish is a draft for review (tú register, "coach", "registro diario").
+
+## Launch checklist (things only you can do)
+
+1. **AI Coach key:** `npx supabase@2.109.1 secrets set ANTHROPIC_API_KEY=... --project-ref iqyjgieixvctpcfhugvn`
+2. **App Store Connect:** create the app record for bundle id `com.freedominterventions.familybridge`.
+3. **First build:** `npx eas-cli build -p ios --profile production` (it will ask for your Apple login to create
+   certificates), then `npx eas-cli submit -p ios`. Supabase URL/key are already set as EAS env vars.
+4. **Push:** EAS sets up the APNs key during the first build if you let it — say yes.
+5. **RevenueCat (when you want to charge):** create the app in RevenueCat, an entitlement named `family_plus`,
+   an offering with your App Store subscription products, then:
+   - add `EXPO_PUBLIC_REVENUECAT_IOS_KEY` as an EAS env var (public SDK key),
+   - Integrations → Webhooks → URL `https://iqyjgieixvctpcfhugvn.supabase.co/functions/v1/revenuecat-webhook`,
+     Authorization header = `REVENUECAT_WEBHOOK_SECRET` from `.env.local`.
+   Until then the Plus screen says "coming soon" and everything else is free.
+6. **Email:** add custom SMTP in Supabase and turn email confirmations back on before a public launch.
+7. **Review the Spanish** in `src/locales/es/`.

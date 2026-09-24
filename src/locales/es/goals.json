@@ -1,1 +1,18 @@
-{}
+{
+  "title": "Metas compartidas",
+  "intro": "Todos en la familia están trabajando en algo — no solo la persona en recuperación. Las metas compartidas convierten \"hay que arreglarlo a él\" en \"todos estamos creciendo\".",
+  "addGoal": "Agregar una meta",
+  "ownerGoal": "Meta de {{name}}",
+  "familyGoal": "Meta de toda la familia",
+  "why": "Por qué: {{why}}",
+  "newGoal": "Nueva meta",
+  "personal": "Personal",
+  "wholeFamily": "Toda la familia",
+  "whose": "¿De quién es la meta?",
+  "goalLabel": "Meta",
+  "goalPlaceholder": "p. ej., 30 días de Al-Anon",
+  "whyLabel": "Por qué es importante",
+  "stepsLabel": "Pasos (uno por línea)",
+  "stepsPlaceholder": "Buscar una reunión\nIr 3 veces\nConseguir un padrino o madrina",
+  "saveGoal": "Guardar meta"
+}

@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Body, Button, Card, H2, Label, Row, Small } from '@/components/ui';
 import { askCoach, coachConfigured, looksLikeCrisis } from '@/lib/coach';
@@ -11,20 +12,21 @@ import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { CoachMessage } from '@/types';
 
-const TOPICS: { label: string; icon: React.ComponentProps<typeof Ionicons>['name']; q: string }[] = [
-  { label: 'Communication', icon: 'chatbubble-ellipses', q: 'How do I talk to my loved one about their drinking or drug use without it turning into a fight?' },
-  { label: 'Boundaries', icon: 'shield-checkmark', q: "What's the difference between a boundary and an ultimatum? Help me write one I can actually keep." },
-  { label: 'Enabling', icon: 'swap-horizontal', q: 'How do I know if I am helping or enabling? Give me real examples.' },
-  { label: 'Treatment options', icon: 'medkit', q: 'Explain the levels of care — detox, residential, PHP, IOP, sober living — and how to choose.' },
-  { label: 'Insurance', icon: 'document-text', q: 'How do I find out what our insurance covers for addiction treatment, and what do I do if they deny it?' },
-  { label: 'Mental health', icon: 'happy', q: 'My loved one has depression and an alcohol problem. How do these affect each other and what should treatment look like?' },
-  { label: 'Relapse', icon: 'refresh', q: 'I think my loved one relapsed. What should I do in the next 24 hours?' },
-  { label: 'Medication (MAT)', icon: 'medical', q: 'What are medications for addiction treatment like naltrexone and buprenorphine, and are they "trading one drug for another"?' },
-  { label: 'Taking care of me', icon: 'heart', q: "I'm exhausted and anxious all the time. How do I take care of myself while someone I love is in addiction?" },
-  { label: 'Talking to kids', icon: 'people', q: 'How do I explain a family member\'s addiction to my children in an age-appropriate way?' },
+const TOPICS: { id: string; icon: React.ComponentProps<typeof Ionicons>['name'] }[] = [
+  { id: 'communication', icon: 'chatbubble-ellipses' },
+  { id: 'boundaries', icon: 'shield-checkmark' },
+  { id: 'enabling', icon: 'swap-horizontal' },
+  { id: 'treatment', icon: 'medkit' },
+  { id: 'insurance', icon: 'document-text' },
+  { id: 'mentalHealth', icon: 'happy' },
+  { id: 'relapse', icon: 'refresh' },
+  { id: 'mat', icon: 'medical' },
+  { id: 'selfCare', icon: 'heart' },
+  { id: 'kids', icon: 'people' },
 ];
 
 export default function Coach() {
+  const { t } = useTranslation('coach');
   const { state, me, mode, update } = useFamily();
   const params = useLocalSearchParams<{ reword?: string }>();
   const [text, setText] = useState('');
@@ -35,7 +37,7 @@ export default function Coach() {
 
   useEffect(() => {
     if (params.reword) {
-      setText(`Help me say this in a calmer way that still gets my point across: "${params.reword}"`);
+      setText(t('rewordPrompt', { text: params.reword }));
       router.setParams({ reword: undefined });
     }
   }, [params.reword]);
@@ -63,7 +65,7 @@ export default function Coach() {
     const mine = push({ from: 'me', text: body });
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     if (!coachConfigured || mode !== 'synced') {
-      push({ from: 'coach', text: mode === 'demo' ? "The Coach is available once you create a FamilyBridge account (Tools → Family Members → Leave demo). If this is urgent, tap SOS at the top for crisis lines." : "I'm not connected yet. If this is urgent, tap SOS at the top for crisis lines." });
+      push({ from: 'coach', text: mode === 'demo' ? t('demoUnavailable') : t('notConnected') });
       return;
     }
     setBusy(true);
@@ -71,7 +73,7 @@ export default function Coach() {
       const reply = await askCoach([...state.coach, mine], context);
       push({ from: 'coach', text: reply });
     } catch (e) {
-      push({ from: 'coach', text: `Sorry — I couldn't answer just now (${e instanceof Error ? e.message : 'network error'}). Please try again.` });
+      push({ from: 'coach', text: t('error', { message: e instanceof Error ? e.message : t('networkError') }) });
     } finally {
       setBusy(false);
       setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
@@ -86,9 +88,9 @@ export default function Coach() {
             <Row style={{ alignItems: 'flex-start' }}>
               <Ionicons name="warning" size={20} color={colors.coral} />
               <View style={{ flex: 1, gap: 6 }}>
-                <Body style={{ fontWeight: '800', color: colors.coral }}>If someone is in danger right now, don't wait on an app.</Body>
-                <Small style={{ color: colors.ink }}>Call 911 · Call or text 988 · Use Narcan for a suspected opioid overdose.</Small>
-                <Button small kind="danger" icon="call" title="Open crisis options" onPress={() => router.push('/tools/crisis')} />
+                <Body style={{ fontWeight: '800', color: colors.coral }}>{t('crisis.title')}</Body>
+                <Small style={{ color: colors.ink }}>{t('crisis.body')}</Small>
+                <Button small kind="danger" icon="call" title={t('crisis.open')} onPress={() => router.push('/tools/crisis')} />
               </View>
             </Row>
           </Card>
@@ -100,17 +102,17 @@ export default function Coach() {
               <View style={styles.orb}>
                 <Ionicons name="sparkles" size={28} color="#fff" />
               </View>
-              <H2 style={{ fontSize: 20 }}>Ask the FamilyBridge Coach</H2>
+              <H2 style={{ fontSize: 20 }}>{t('empty.title')}</H2>
               <Small style={{ textAlign: 'center', maxWidth: 440 }}>
-                Private, judgment-free guidance on addiction, alcoholism, mental health, treatment, insurance, communication and boundaries — 24/7.
+                {t('empty.subtitle')}
               </Small>
             </View>
-            <Label>Start with a topic</Label>
+            <Label>{t('empty.startWithTopic')}</Label>
             <View style={styles.topics}>
-              {TOPICS.map((t) => (
-                <Pressable key={t.label} onPress={() => send(t.q)} style={({ pressed }) => [styles.topic, { opacity: pressed ? 0.7 : 1 }]}>
-                  <Ionicons name={t.icon} size={18} color={colors.bridge} />
-                  <Text style={styles.topicText}>{t.label}</Text>
+              {TOPICS.map((topic) => (
+                <Pressable key={topic.id} onPress={() => send(t(`topics.${topic.id}.q`))} style={({ pressed }) => [styles.topic, { opacity: pressed ? 0.7 : 1 }]}>
+                  <Ionicons name={topic.icon} size={18} color={colors.bridge} />
+                  <Text style={styles.topicText}>{t(`topics.${topic.id}.label`)}</Text>
                 </Pressable>
               ))}
             </View>
@@ -121,7 +123,7 @@ export default function Coach() {
               {m.from === 'coach' ? (
                 <Row style={{ gap: 6, marginBottom: 4 }}>
                   <Ionicons name="sparkles" size={13} color={colors.bridge} />
-                  <Text style={{ fontSize: 12, fontWeight: '800', color: colors.bridge }}>Coach</Text>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: colors.bridge }}>{t('coachName')}</Text>
                 </Row>
               ) : null}
               <Text style={{ color: m.from === 'me' ? '#fff' : colors.ink, fontSize: 15, lineHeight: 22 }}>{m.text}</Text>
@@ -131,19 +133,19 @@ export default function Coach() {
         {busy ? (
           <Row style={{ paddingLeft: space(2) }}>
             <ActivityIndicator color={colors.bridge} />
-            <Small>Coach is thinking…</Small>
+            <Small>{t('thinking')}</Small>
           </Row>
         ) : null}
         {state.coach.length > 0 ? (
-          <Button small kind="ghost" icon="refresh" title="New conversation" onPress={() => { update((s) => ({ ...s, coach: [] })); setCrisis(false); }} />
+          <Button small kind="ghost" icon="refresh" title={t('newConversation')} onPress={() => { update((s) => ({ ...s, coach: [] })); setCrisis(false); }} />
         ) : null}
         <Small style={{ textAlign: 'center', fontSize: 11 }}>
-          The Coach offers education and support, not medical, legal or insurance advice. Never change medication without the prescriber.
+          {t('disclaimer')}
         </Small>
       </ScrollView>
       <View style={styles.composer}>
-        <TextInput value={text} onChangeText={setText} placeholder="Ask anything…" placeholderTextColor="#9AA5B1" style={styles.input} multiline />
-        <Pressable accessibilityLabel="Ask" onPress={() => send()} disabled={!text.trim() || busy} style={[styles.sendBtn, (!text.trim() || busy) && { opacity: 0.4 }]}>
+        <TextInput value={text} onChangeText={setText} placeholder={t('placeholder')} placeholderTextColor="#9AA5B1" style={styles.input} multiline />
+        <Pressable accessibilityLabel={t('ask')} onPress={() => send()} disabled={!text.trim() || busy} style={[styles.sendBtn, (!text.trim() || busy) && { opacity: 0.4 }]}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
       </View>

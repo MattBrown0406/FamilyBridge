@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { addDays, fmtWhen } from '@/lib/dates';
@@ -8,18 +9,14 @@ import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
-const FORMAT = [
-  ['Check-in round', 'Each person: one word for how you feel + one win this week. No cross-talk.'],
-  ['Review the plan', 'Meetings, appointments, meds, money — facts only, no blame.'],
-  ['Agenda items', 'One topic at a time. Use I-statements. Anyone can call a pause.'],
-  ['Appreciations', 'End with one thing you appreciate about someone in the room.'],
-] as const;
-const WHEN = ['In 2 days', 'In 3 days', 'Next week'] as const;
+const FORMAT = ['checkin', 'review', 'agenda', 'appreciations'] as const;
+const WHEN = ['in2', 'in3', 'nextWeek'] as const;
 
 export default function FamilyMeeting() {
+  const { t } = useTranslation('familyMeeting');
   const { state, me, member, update } = useFamily();
   const [text, setText] = useState('');
-  const [when, setWhen] = useState<(typeof WHEN)[number]>('Next week');
+  const [when, setWhen] = useState<(typeof WHEN)[number]>('nextWeek');
   const open = state.agenda.filter((a) => !a.done);
   const done = state.agenda.filter((a) => a.done);
 
@@ -37,18 +34,18 @@ export default function FamilyMeeting() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Family Meeting' }} />
+      <Stack.Screen options={{ title: t('title') }} />
       <Intro icon="people-circle" color={colors.bridge}>
-        A short, structured weekly meeting keeps small things from becoming big things. Anyone can add to the agenda all week — so nobody has to ambush anyone.
+        {t('intro')}
       </Intro>
       <Card tint={colors.bridgeSoft} style={{ gap: space(2) }}>
-        <Label>Next meeting</Label>
-        <H2>{state.nextFamilyMeeting ? fmtWhen(state.nextFamilyMeeting) : 'Not scheduled'}</H2>
-        <Chips options={WHEN} value={when} onChange={setWhen} />
-        <Button small kind="secondary" icon="calendar" title="Set for 7 PM" onPress={schedule} />
+        <Label>{t('nextMeeting')}</Label>
+        <H2>{state.nextFamilyMeeting ? fmtWhen(state.nextFamilyMeeting) : t('notScheduled')}</H2>
+        <Chips options={WHEN} value={when} onChange={setWhen} labels={Object.fromEntries(WHEN.map((w) => [w, t(`when.${w}`)]))} />
+        <Button small kind="secondary" icon="calendar" title={t('setFor7')} onPress={schedule} />
       </Card>
 
-      <Section title={`Agenda · ${open.length}`}>
+      <Section title={t('agendaTitle', { n: open.length })}>
         {open.map((a) => (
           <Pressable key={a.id} onPress={() => toggle(a.id)}>
             <Card style={{ flexDirection: 'row', gap: space(3), alignItems: 'center' }}>
@@ -58,7 +55,7 @@ export default function FamilyMeeting() {
                 <Row style={{ gap: 6 }}>
                   <Avatar member={member(a.addedBy)} size={18} />
                   <Small>{member(a.addedBy)?.name}</Small>
-                  {a.source === 'boundary' ? <Pill text="From Family Agreement" color={colors.plum} /> : null}
+                  {a.source === 'boundary' ? <Pill text={t('fromAgreement')} color={colors.plum} /> : null}
                 </Row>
               </View>
             </Card>
@@ -66,20 +63,20 @@ export default function FamilyMeeting() {
         ))}
         <Row>
           <View style={{ flex: 1 }}>
-            <Field value={text} onChangeText={setText} placeholder="Add something to talk about" onSubmitEditing={add} />
+            <Field value={text} onChangeText={setText} placeholder={t('addPlaceholder')} onSubmitEditing={add} />
           </View>
-          <Button small title="Add" onPress={add} />
+          <Button small title={t('common:actions.add')} onPress={add} />
         </Row>
-        {done.length ? <Small>{done.length} item{done.length === 1 ? '' : 's'} already talked through</Small> : null}
+        {done.length ? <Small>{t('doneCount', { count: done.length })}</Small> : null}
       </Section>
 
-      <Section title="Meeting format (20–30 min)">
-        {FORMAT.map(([t, d], i) => (
-          <Card key={t} style={{ flexDirection: 'row', gap: space(3) }}>
+      <Section title={t('formatTitle')}>
+        {FORMAT.map((f, i) => (
+          <Card key={f} style={{ flexDirection: 'row', gap: space(3) }}>
             <H2 style={{ color: colors.bridge }}>{i + 1}</H2>
             <View style={{ flex: 1 }}>
-              <H2 style={{ fontSize: 15 }}>{t}</H2>
-              <Small>{d}</Small>
+              <H2 style={{ fontSize: 15 }}>{t(`format.${f}.title`)}</H2>
+              <Small>{t(`format.${f}.desc`)}</Small>
             </View>
           </Card>
         ))}

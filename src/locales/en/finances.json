@@ -1,1 +1,47 @@
-{}
+{
+  "title": "Money & Requests",
+  "intro": "Money is one of the easiest places for addiction to hide. Requests go to the whole family, parents decide together, and every dollar has a purpose and a receipt.",
+  "categories": { "rent": "Rent", "transport": "Transport", "phone": "Phone", "food": "Food", "medical": "Medical", "legal": "Legal", "other": "Other" },
+  "pay": { "vendor": "Pay vendor directly", "reimburse": "Reimburse w/ receipt", "cash": "Cash" },
+  "flags": { "cash": "Cash request — your agreement says no cash", "overLimit": "Would go over the {{limit}} monthly limit" },
+  "stats": {
+    "thisMonth": "This month",
+    "ofLimit": "of {{limit}} limit",
+    "awaitingVote": "Awaiting vote",
+    "approvalsNeeded_one": "{{count}} approval needed",
+    "approvalsNeeded_other": "{{count}} approvals needed"
+  },
+  "newRequest": "New request",
+  "moneyRules": "Money rules",
+  "needsDecision": "Needs a decision",
+  "empty": { "title": "Nothing pending", "body": "New requests will show up here for parents to vote on." },
+  "vote": {
+    "yes": "Yes",
+    "no": "No",
+    "approve": "Approve",
+    "youApproved": "You approved",
+    "decline": "Decline",
+    "youDeclined": "You declined",
+    "waiting": "Waiting on the family to decide.",
+    "onlyParents": "Only parents/partners vote on money."
+  },
+  "history": "History",
+  "status": { "approved": "Approved", "declined": "Declined" },
+  "sheet": {
+    "title": "New money request",
+    "whoAsking": "Who is asking?",
+    "amount": "Amount",
+    "purpose": "What is it for?",
+    "purposePlaceholder": "Be specific — e.g. phone bill, June",
+    "category": "Category",
+    "howPaid": "How will it be paid?",
+    "noCashWarning": "Heads up: your family agreed to no cash. Paying the vendor directly keeps everyone safe.",
+    "send": "Send to family"
+  },
+  "rules": {
+    "monthlyLimit": "Monthly limit ($)",
+    "approvalsNeeded": "Approvals needed",
+    "noCash": "No cash — pay vendors directly",
+    "requireReceipt": "Receipt required for every payment"
+  }
+}

@@ -1,1 +1,31 @@
-{}
+{
+  "title": "Get help now",
+  "lines": {
+    "call911": { "title": "Call 911", "sub": "Overdose, not breathing, violence, seizure" },
+    "call988": { "title": "Call or text 988", "sub": "Suicide & Crisis Lifeline — 24/7" },
+    "samhsa": { "title": "SAMHSA Helpline", "sub": "1-800-662-4357 · free treatment referrals, 24/7" },
+    "dv": { "title": "Domestic Violence Hotline", "sub": "1-800-799-7233 · or text START to 88788" }
+  },
+  "overdose": {
+    "title": "Suspected opioid overdose",
+    "signs": "Signs: won't wake up, slow or no breathing, blue/gray lips or fingertips, pinpoint pupils, gurgling.",
+    "steps": {
+      "check": "Check for response: shout their name, rub knuckles hard on the breastbone.",
+      "call": "Call 911. Say \"someone is not breathing.\"",
+      "naloxone": "Give naloxone (Narcan): one spray in one nostril.",
+      "breathing": "Start rescue breathing if you know how; otherwise put them on their side (recovery position).",
+      "secondDose": "If no response in 2–3 minutes, give a second dose in the other nostril.",
+      "stay": "Stay with them. Naloxone wears off — an overdose can return."
+    },
+    "goodSamaritan": "Good Samaritan laws in most states protect people who call 911 for an overdose."
+  },
+  "withdrawal": {
+    "title": "Alcohol or benzo withdrawal",
+    "body": "Stopping heavy drinking or benzodiazepines suddenly can cause seizures and can be life-threatening. Shaking, sweating, confusion or hallucinations = get medical help. Call 911 for a seizure."
+  },
+  "self": {
+    "title": "If you're the one struggling",
+    "label": "You are not a burden",
+    "body": "Call or text 988 anytime. You can also call your sponsor or anyone on your Care Team. Reaching out is part of recovery, not a failure of it."
+  }
+}

@@ -1,1 +1,30 @@
-{}
+{
+  "title": "Registro de reuniones",
+  "intro": "La recuperación es un proyecto de toda la familia. Tu ser querido va a sus reuniones — y los familiares van a las suyas (Al-Anon, Nar-Anon, CRAFT). Cada quien se pone una meta semanal.",
+  "logMeeting": "Anotar una reunión",
+  "weeklyGoals": "Metas de esta semana",
+  "progress_one": "{{done}} de {{count}} esta semana",
+  "progress_other": "{{done}} de {{count}} esta semana",
+  "recent": "Reuniones recientes",
+  "types": {
+    "AA": "AA",
+    "NA": "NA",
+    "SMART": "SMART",
+    "Celebrate Recovery": "Celebrate Recovery",
+    "Al-Anon": "Al-Anon",
+    "Nar-Anon": "Nar-Anon",
+    "CRAFT group": "Grupo CRAFT",
+    "Other": "Otro"
+  },
+  "verify": { "self": "Autorreportado", "sponsor": "Confirmado por el padrino", "photo": "Foto / hoja firmada", "location": "Registro de ubicación" },
+  "when": { "today": "Hoy", "yesterday": "Ayer", "twoDaysAgo": "Hace 2 días" },
+  "sheet": {
+    "whoWent": "¿Quién fue?",
+    "type": "Tipo de reunión",
+    "name": "Nombre de la reunión (opcional)",
+    "namePlaceholder": "p. ej., Grupo Serenidad del Amanecer",
+    "when": "Cuándo",
+    "verification": "Verificación",
+    "takeaway": "Algo que me llevé (opcional)"
+  }
+}

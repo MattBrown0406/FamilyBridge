@@ -17,7 +17,8 @@
     },
     "web": {
       "bundler": "metro",
-      "output": "single"
+      "output": "single",
+      "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-router",
@@ -34,7 +35,16 @@
           "photosPermission": "FamilyBridge lets you attach a receipt photo to a family money request.",
           "cameraPermission": "FamilyBridge uses the camera to photograph receipts for family money requests."
         }
-      ]
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "backgroundColor": "#134A51"
+        }
+      ],
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": false
@@ -45,6 +55,7 @@
       "eas": {
         "projectId": "8c51c466-c87b-4cef-bdf3-c7d92eebf660"
       }
-    }
+    },
+    "icon": "./assets/icon.png"
   }
 }

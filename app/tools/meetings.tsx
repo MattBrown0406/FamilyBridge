@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay } from '@/lib/dates';
@@ -11,17 +12,20 @@ import type { MeetingType, Verification } from '@/types';
 
 const TYPES: readonly MeetingType[] = ['AA', 'NA', 'SMART', 'Celebrate Recovery', 'Al-Anon', 'Nar-Anon', 'CRAFT group', 'Other'];
 const VERIFY: readonly Verification[] = ['self', 'sponsor', 'photo', 'location'];
-const VERIFY_LABEL: Record<Verification, string> = { self: 'Self-reported', sponsor: 'Sponsor confirmed', photo: 'Photo / signed slip', location: 'Location check-in' };
-const WHEN = ['Today', 'Yesterday', '2 days ago'] as const;
+const WHEN = ['today', 'yesterday', 'twoDaysAgo'] as const;
 
 export default function Meetings() {
+  const { t } = useTranslation('meetings');
   const { state, me, member, update } = useFamily();
+  const TYPE_LABEL = Object.fromEntries(TYPES.map((k) => [k, t(`types.${k}`)])) as Record<MeetingType, string>;
+  const VERIFY_LABEL = Object.fromEntries(VERIFY.map((v) => [v, t(`verify.${v}`)])) as Record<Verification, string>;
+  const WHEN_LABEL = Object.fromEntries(WHEN.map((w) => [w, t(`when.${w}`)])) as Record<(typeof WHEN)[number], string>;
   const [open, setOpen] = useState(false);
   const [who, setWho] = useState(me.role === 'professional' ? familyMembers(state)[0]?.id ?? me.id : me.id);
   const [kind, setKind] = useState<MeetingType>(me.role === 'recovery' ? 'AA' : 'Al-Anon');
   const [name, setName] = useState('');
   const [verification, setVerification] = useState<Verification>('self');
-  const [when, setWhen] = useState<(typeof WHEN)[number]>('Today');
+  const [when, setWhen] = useState<(typeof WHEN)[number]>('today');
   const [takeaway, setTakeaway] = useState('');
   const people = familyMembers(state);
   const logs = [...state.meetings].sort((a, b) => b.date.localeCompare(a.date));
@@ -39,13 +43,13 @@ export default function Meetings() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Meeting Tracker' }} />
+      <Stack.Screen options={{ title: t('title') }} />
       <Intro icon="people" color={colors.bridge}>
-        Recovery is a family project. Your loved one goes to their meetings — and family members go to theirs (Al-Anon, Nar-Anon, CRAFT). Everyone sets a weekly goal.
+        {t('intro')}
       </Intro>
-      <Button title="Log a meeting" icon="add" onPress={() => setOpen(true)} />
+      <Button title={t('logMeeting')} icon="add" onPress={() => setOpen(true)} />
 
-      <Section title="This week's goals">
+      <Section title={t('weeklyGoals')}>
         {people.map((p) => {
           const goal = state.meetingGoals[p.id] ?? 0;
           const done = meetingsThisWeek(state, p.id);
@@ -56,9 +60,7 @@ export default function Meetings() {
                   <Avatar member={p} />
                   <View>
                     <H2 style={{ fontSize: 15 }}>{p.name}</H2>
-                    <Small>
-                      {done} of {goal} this week
-                    </Small>
+                    <Small>{t('progress', { done, count: goal })}</Small>
                   </View>
                 </Row>
                 <Row style={{ gap: 4 }}>
@@ -72,7 +74,7 @@ export default function Meetings() {
         })}
       </Section>
 
-      <Section title="Recent meetings">
+      <Section title={t('recent')}>
         {logs.map((m) => {
           const p = member(m.memberId);
           return (
@@ -82,7 +84,7 @@ export default function Meetings() {
                   <Avatar member={p} size={28} />
                   <Body style={{ fontWeight: '700' }}>{m.name}</Body>
                 </Row>
-                <Pill text={m.type} color={p?.color} />
+                <Pill text={TYPE_LABEL[m.type] ?? m.type} color={p?.color} />
               </Row>
               <Row style={{ flexWrap: 'wrap', gap: 6 }}>
                 <Small>
@@ -96,18 +98,18 @@ export default function Meetings() {
         })}
       </Section>
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title="Log a meeting">
-        <Label>Who went?</Label>
+      <Sheet visible={open} onClose={() => setOpen(false)} title={t('logMeeting')}>
+        <Label>{t('sheet.whoWent')}</Label>
         <MemberPicker value={who} onChange={setWho} />
-        <Label>Meeting type</Label>
-        <Chips options={TYPES} value={kind} onChange={setKind} />
-        <Field label="Meeting name (optional)" value={name} onChangeText={setName} placeholder="e.g. Sunrise Serenity Group" />
-        <Label>When</Label>
-        <Chips options={WHEN} value={when} onChange={setWhen} />
-        <Label>Verification</Label>
+        <Label>{t('sheet.type')}</Label>
+        <Chips options={TYPES} value={kind} onChange={setKind} labels={TYPE_LABEL} />
+        <Field label={t('sheet.name')} value={name} onChangeText={setName} placeholder={t('sheet.namePlaceholder')} />
+        <Label>{t('sheet.when')}</Label>
+        <Chips options={WHEN} value={when} onChange={setWhen} labels={WHEN_LABEL} />
+        <Label>{t('sheet.verification')}</Label>
         <Chips options={VERIFY} value={verification} onChange={setVerification} labels={VERIFY_LABEL} />
-        <Field label="One thing I took away (optional)" value={takeaway} onChangeText={setTakeaway} multiline />
-        <Button title="Save" onPress={save} />
+        <Field label={t('sheet.takeaway')} value={takeaway} onChangeText={setTakeaway} multiline />
+        <Button title={t('common:actions.save')} onPress={save} />
       </Sheet>
     </Screen>
   );

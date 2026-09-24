@@ -1,1 +1,35 @@
-{}
+{
+  "title": "Appointments",
+  "intro": "Keep therapy, psychiatry, program and medical appointments in one place. After each one, check in so the family knows it happened — no interrogation needed.",
+  "kinds": { "therapy": "Therapy", "psychiatry": "Psychiatry", "medical": "Medical", "family-therapy": "Family therapy", "IOP": "IOP / program", "drug-test": "Drug test", "sponsor": "Sponsor" },
+  "days": { "today": "Today", "tomorrow": "Tomorrow", "in2": "In 2 days", "in3": "In 3 days", "nextWeek": "Next week" },
+  "status": { "upcoming": "upcoming", "attended": "attended", "missed": "missed", "rescheduled": "rescheduled" },
+  "note": "Note: {{note}}",
+  "checkIn": {
+    "went": "I went",
+    "rescheduled": "Rescheduled",
+    "missed": "Missed it",
+    "waiting": "Waiting for {{name}} to check in."
+  },
+  "stats": { "kept": "Kept (30 days)", "rateFor": "{{name}}'s rate" },
+  "add": "Add appointment",
+  "needsCheckIn": "Needs check-in",
+  "upcoming": "Upcoming",
+  "history": "History",
+  "empty": { "title": "Nothing scheduled", "body": "Add therapy, psychiatry, IOP or drug-test appointments." },
+  "sheet": {
+    "for": "For",
+    "type": "Type",
+    "title": "Title (optional)",
+    "provider": "Provider / location",
+    "providerPlaceholder": "e.g. Dr. Alvarez",
+    "day": "Day",
+    "time": "Time"
+  },
+  "attended": {
+    "title": "Nice — you made it",
+    "body": "Anything you want the family to know? (Optional — share only what you're comfortable with.)",
+    "placeholder": "e.g. Good session. Talking about sleep next time.",
+    "confirm": "Check in"
+  }
+}

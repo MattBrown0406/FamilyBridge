@@ -1,1 +1,14 @@
-{}
+{
+  "title": "Relapse Response Plan",
+  "intro": "Relapse is common and it's information, not the end. Deciding now — while everyone is calm — what you'll each do means no panic, no blame and a faster return to recovery.",
+  "lastUpdated": "Last updated {{time}}",
+  "warningSigns": "Early warning signs we watch for",
+  "addSignPlaceholder": "Add a warning sign",
+  "whoDoesWhat": "If it happens — who does what",
+  "removeStep": "Remove step",
+  "whoPlaceholder": "Who (e.g. Mom, Jordan, Family)",
+  "actionPlaceholder": "Does what",
+  "addStep": "Add step",
+  "notDo": "What we agree NOT to do",
+  "notDoPlaceholder": "e.g. Give cash"
+}

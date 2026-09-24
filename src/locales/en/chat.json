@@ -1,1 +1,20 @@
-{}
+{
+  "filterBanner": "Respect filter on · insults, profanity, threats and shaming labels won't send.",
+  "placeholder": "Message your family…",
+  "check": {
+    "blocked": "This message wasn't sent",
+    "nudge": "Want to soften this before sending?",
+    "reword": "Help me reword it",
+    "sendAnyway": "Send anyway"
+  },
+  "pause": {
+    "title": "Ask for a pause",
+    "explainer": "A pause is a family agreement: when a conversation gets heated, anyone can call a time-out — no explanation needed — and everyone agrees to come back to it later.",
+    "topicLabel": "What topic? (optional)",
+    "topicPlaceholder": "e.g. the car, last weekend",
+    "post": "Post pause to family",
+    "windows": { "1h": "1 hour", "tonight": "Tonight", "24h": "24 hours" },
+    "message": "{{name}} asked for a pause — {{window}}. Nobody is in trouble. We'll come back to it calmly.",
+    "messageTopic": "{{name}} asked for a pause on \"{{topic}}\" — {{window}}. Nobody is in trouble. We'll come back to it calmly."
+  }
+}

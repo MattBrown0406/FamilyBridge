@@ -1,1 +1,20 @@
-{}
+{
+  "title": "Reunión familiar",
+  "intro": "Una reunión semanal corta y con estructura evita que las cosas pequeñas se vuelvan grandes. Cualquiera puede agregar temas a la agenda durante la semana — así nadie tiene que tomar a nadie por sorpresa.",
+  "nextMeeting": "Próxima reunión",
+  "notScheduled": "Sin programar",
+  "when": { "in2": "En 2 días", "in3": "En 3 días", "nextWeek": "La próxima semana" },
+  "setFor7": "Programar a las 7 p. m.",
+  "agendaTitle": "Agenda · {{n}}",
+  "fromAgreement": "Del Acuerdo familiar",
+  "addPlaceholder": "Agrega un tema para conversar",
+  "doneCount_one": "{{count}} tema ya conversado",
+  "doneCount_other": "{{count}} temas ya conversados",
+  "formatTitle": "Formato de la reunión (20–30 min)",
+  "format": {
+    "checkin": { "title": "Ronda de apertura", "desc": "Cada persona: una palabra sobre cómo se siente + un logro de esta semana. Sin interrumpir ni responder a los demás." },
+    "review": { "title": "Revisar el plan", "desc": "Reuniones, citas, medicamentos, dinero — solo hechos, sin culpas." },
+    "agenda": { "title": "Temas de la agenda", "desc": "Un tema a la vez. Habla en primera persona (\"yo siento…\"). Cualquiera puede pedir una pausa." },
+    "appreciations": { "title": "Agradecimientos", "desc": "Termina con algo que aprecias de alguien presente." }
+  }
+}

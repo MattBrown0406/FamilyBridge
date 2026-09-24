@@ -1,1 +1,13 @@
-{}
+{
+  "title": "Equipo de apoyo",
+  "intro": "Todas las personas que apoyan la recuperación de tu familia, en un solo lugar — para que en un momento difícil nadie ande buscando un número.",
+  "addContact": "Agregar contacto",
+  "forMember": "para {{name}}",
+  "callName": "Llamar a {{name}}",
+  "fields": {
+    "name": "Nombre",
+    "role": "Función",
+    "rolePlaceholder": "Terapeuta, padrino/madrina, administrador/a de caso…",
+    "phone": "Teléfono"
+  }
+}

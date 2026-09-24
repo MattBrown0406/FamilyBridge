@@ -1,1 +1,35 @@
-{}
+{
+  "title": "Citas",
+  "intro": "Ten las citas de terapia, psiquiatría, programa y médicas en un solo lugar. Después de cada una, confirma tu asistencia para que la familia sepa que fuiste — sin interrogatorios.",
+  "kinds": { "therapy": "Terapia", "psychiatry": "Psiquiatría", "medical": "Médica", "family-therapy": "Terapia familiar", "IOP": "IOP / programa", "drug-test": "Prueba de drogas", "sponsor": "Padrino" },
+  "days": { "today": "Hoy", "tomorrow": "Mañana", "in2": "En 2 días", "in3": "En 3 días", "nextWeek": "La próxima semana" },
+  "status": { "upcoming": "próxima", "attended": "asistió", "missed": "faltó", "rescheduled": "reprogramada" },
+  "note": "Nota: {{note}}",
+  "checkIn": {
+    "went": "Sí fui",
+    "rescheduled": "Se reprogramó",
+    "missed": "No fui",
+    "waiting": "Esperando a que {{name}} confirme su asistencia."
+  },
+  "stats": { "kept": "Cumplidas (30 días)", "rateFor": "Asistencia de {{name}}" },
+  "add": "Agregar cita",
+  "needsCheckIn": "Falta confirmar asistencia",
+  "upcoming": "Próximas",
+  "history": "Historial",
+  "empty": { "title": "Nada programado", "body": "Agrega citas de terapia, psiquiatría, IOP o pruebas de drogas." },
+  "sheet": {
+    "for": "Para",
+    "type": "Tipo",
+    "title": "Título (opcional)",
+    "provider": "Profesional / lugar",
+    "providerPlaceholder": "p. ej., Dra. Álvarez",
+    "day": "Día",
+    "time": "Hora"
+  },
+  "attended": {
+    "title": "Qué bien — fuiste",
+    "body": "¿Algo que quieras que la familia sepa? (Opcional — comparte solo lo que te haga sentir cómodo.)",
+    "placeholder": "p. ej., Buena sesión. La próxima vez hablaremos del sueño.",
+    "confirm": "Confirmar asistencia"
+  }
+}

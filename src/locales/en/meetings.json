@@ -1,1 +1,30 @@
-{}
+{
+  "title": "Meeting Tracker",
+  "intro": "Recovery is a family project. Your loved one goes to their meetings — and family members go to theirs (Al-Anon, Nar-Anon, CRAFT). Everyone sets a weekly goal.",
+  "logMeeting": "Log a meeting",
+  "weeklyGoals": "This week's goals",
+  "progress_one": "{{done}} of {{count}} this week",
+  "progress_other": "{{done}} of {{count}} this week",
+  "recent": "Recent meetings",
+  "types": {
+    "AA": "AA",
+    "NA": "NA",
+    "SMART": "SMART",
+    "Celebrate Recovery": "Celebrate Recovery",
+    "Al-Anon": "Al-Anon",
+    "Nar-Anon": "Nar-Anon",
+    "CRAFT group": "CRAFT group",
+    "Other": "Other"
+  },
+  "verify": { "self": "Self-reported", "sponsor": "Sponsor confirmed", "photo": "Photo / signed slip", "location": "Location check-in" },
+  "when": { "today": "Today", "yesterday": "Yesterday", "twoDaysAgo": "2 days ago" },
+  "sheet": {
+    "whoWent": "Who went?",
+    "type": "Meeting type",
+    "name": "Meeting name (optional)",
+    "namePlaceholder": "e.g. Sunrise Serenity Group",
+    "when": "When",
+    "verification": "Verification",
+    "takeaway": "One thing I took away (optional)"
+  }
+}

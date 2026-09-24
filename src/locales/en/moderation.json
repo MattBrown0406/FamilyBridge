@@ -1,1 +1,15 @@
-{}
+{
+  "reasons": {
+    "threat": "Sounds like a threat or talk of harm",
+    "contempt": "Contempt or rejection",
+    "insult": "Name-calling or a personal attack",
+    "stigma": "Stigmatizing label (\"junkie\", \"drunk\", etc.)",
+    "profanity": "Profanity",
+    "shouting": "ALL CAPS reads as shouting",
+    "absolute": "\"You always / you never\" tends to start a fight",
+    "exclamation": "Lots of exclamation points can feel like yelling"
+  },
+  "suggestions": {
+    "iStatement": "Try an I-statement: \"I feel ___ when ___. What I need is ___.\""
+  }
+}

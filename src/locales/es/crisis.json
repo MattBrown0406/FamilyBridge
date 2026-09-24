@@ -1,1 +1,31 @@
-{}
+{
+  "title": "Obtén ayuda ahora",
+  "lines": {
+    "call911": { "title": "Llama al 911", "sub": "Sobredosis, no respira, violencia, convulsiones" },
+    "call988": { "title": "Llama o envía un texto al 988", "sub": "Línea de Prevención del Suicidio y Crisis — 24/7 · Oprime 2 para español" },
+    "samhsa": { "title": "Línea de ayuda de SAMHSA", "sub": "1-800-662-4357 · referencias gratuitas a tratamiento, 24/7" },
+    "dv": { "title": "Línea Nacional contra la Violencia Doméstica", "sub": "1-800-799-7233 · o envía START al 88788" }
+  },
+  "overdose": {
+    "title": "Posible sobredosis de opioides",
+    "signs": "Señales: no se despierta, respira lento o no respira, labios o puntas de los dedos azules/grises, pupilas muy pequeñas (como puntos), ruidos como gorgoteo.",
+    "steps": {
+      "check": "Revisa si responde: grita su nombre y frota con fuerza los nudillos sobre el esternón.",
+      "call": "Llama al 911. Di: \"alguien no está respirando\".",
+      "naloxone": "Dale naloxona (Narcan): un disparo en una fosa nasal.",
+      "breathing": "Empieza la respiración de rescate si sabes hacerla; si no, acuesta a la persona de lado (posición de recuperación).",
+      "secondDose": "Si no responde en 2–3 minutos, dale una segunda dosis en la otra fosa nasal.",
+      "stay": "Quédate con la persona. El efecto de la naloxona se pasa — la sobredosis puede volver."
+    },
+    "goodSamaritan": "En la mayoría de los estados, las leyes del Buen Samaritano protegen a quien llama al 911 por una sobredosis."
+  },
+  "withdrawal": {
+    "title": "Abstinencia de alcohol o benzodiacepinas",
+    "body": "Dejar de golpe el consumo fuerte de alcohol o de benzodiacepinas puede causar convulsiones y poner en riesgo la vida. Temblores, sudoración, confusión o alucinaciones = busca ayuda médica. Llama al 911 si hay convulsiones."
+  },
+  "self": {
+    "title": "Si eres tú quien está pasando por un momento difícil",
+    "label": "No eres una carga",
+    "body": "Llama o envía un texto al 988 cuando quieras. También puedes llamar a tu padrino/madrina o a cualquier persona de tu Equipo de apoyo. Pedir ayuda es parte de la recuperación, no un fracaso."
+  }
+}

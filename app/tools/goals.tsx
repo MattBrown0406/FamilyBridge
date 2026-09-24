@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { Avatar, Body, Button, Card, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Sheet, Small } from '@/components/ui';
 import { uid } from '@/lib/id';
@@ -8,6 +9,7 @@ import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
 export default function Goals() {
+  const { t } = useTranslation('goals');
   const { state, me, member, update } = useFamily();
   const [open, setOpen] = useState(false);
   const [owner, setOwner] = useState<string>(me.id);
@@ -31,11 +33,11 @@ export default function Goals() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Shared Goals' }} />
+      <Stack.Screen options={{ title: t('title') }} />
       <Intro icon="flag" color={colors.sunrise}>
-        Everyone in the family is working on something — not just the person in recovery. Shared goals turn "fix him" into "we're all growing."
+        {t('intro')}
       </Intro>
-      <Button title="Add a goal" icon="add" onPress={() => setOpen(true)} />
+      <Button title={t('addGoal')} icon="add" onPress={() => setOpen(true)} />
       {state.goals.map((g) => {
         const done = g.steps.filter((s) => s.done).length;
         const who = g.ownerId === 'family' ? undefined : member(g.ownerId);
@@ -45,11 +47,11 @@ export default function Goals() {
               {who ? <Avatar member={who} /> : <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.sunriseSoft, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="people" size={18} color={colors.sunrise} /></View>}
               <View style={{ flex: 1, gap: 2 }}>
                 <H2>{g.title}</H2>
-                <Small>{who ? `${who.name}'s goal` : 'Whole-family goal'}</Small>
+                <Small>{who ? t('ownerGoal', { name: who.name }) : t('familyGoal')}</Small>
               </View>
               <Pill text={`${done}/${g.steps.length}`} color={colors.sunrise} />
             </Row>
-            {g.why ? <Body style={{ color: colors.muted, fontStyle: 'italic' }}>Why: {g.why}</Body> : null}
+            {g.why ? <Body style={{ color: colors.muted, fontStyle: 'italic' }}>{t('why', { why: g.why })}</Body> : null}
             <Progress value={g.steps.length ? done / g.steps.length : 0} color={colors.sunrise} />
             {g.steps.map((st, i) => (
               <Pressable key={i} onPress={() => toggle(g.id, i)} style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
@@ -60,21 +62,21 @@ export default function Goals() {
           </Card>
         );
       })}
-      <Sheet visible={open} onClose={() => setOpen(false)} title="New goal">
+      <Sheet visible={open} onClose={() => setOpen(false)} title={t('newGoal')}>
         <Row style={{ gap: 8 }}>
-          <Button small kind={!family ? 'primary' : 'secondary'} title="Personal" onPress={() => setFamily(false)} />
-          <Button small kind={family ? 'primary' : 'secondary'} title="Whole family" onPress={() => setFamily(true)} />
+          <Button small kind={!family ? 'primary' : 'secondary'} title={t('personal')} onPress={() => setFamily(false)} />
+          <Button small kind={family ? 'primary' : 'secondary'} title={t('wholeFamily')} onPress={() => setFamily(true)} />
         </Row>
         {!family ? (
           <>
-            <Label>Whose goal?</Label>
+            <Label>{t('whose')}</Label>
             <MemberPicker value={owner} onChange={setOwner} />
           </>
         ) : null}
-        <Field label="Goal" value={title} onChangeText={setTitle} placeholder="e.g. 30 days of Al-Anon" />
-        <Field label="Why it matters" value={why} onChangeText={setWhy} multiline />
-        <Field label="Steps (one per line)" value={steps} onChangeText={setSteps} multiline placeholder={'Find a meeting\nGo 3 times\nGet a sponsor'} />
-        <Button title="Save goal" onPress={save} disabled={!title.trim()} />
+        <Field label={t('goalLabel')} value={title} onChangeText={setTitle} placeholder={t('goalPlaceholder')} />
+        <Field label={t('whyLabel')} value={why} onChangeText={setWhy} multiline />
+        <Field label={t('stepsLabel')} value={steps} onChangeText={setSteps} multiline placeholder={t('stepsPlaceholder')} />
+        <Button title={t('saveGoal')} onPress={save} disabled={!title.trim()} />
       </Sheet>
     </Screen>
   );

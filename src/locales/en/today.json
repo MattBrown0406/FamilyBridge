@@ -1,1 +1,57 @@
-{}
+{
+  "greeting": {
+    "morning": "Good morning, {{name}}",
+    "afternoon": "Good afternoon, {{name}}",
+    "evening": "Good evening, {{name}}"
+  },
+  "hero": {
+    "label": "{{name}}'S RECOVERY",
+    "days_one": "day",
+    "days_other": "days",
+    "toMilestone_one": "{{count}} day to the {{next}}-day milestone",
+    "toMilestone_other": "{{count}} days to the {{next}}-day milestone"
+  },
+  "unity": {
+    "title": "Family unity score",
+    "sub": "How the whole family is following through this week.",
+    "meetings": "Meeting goals",
+    "appts": "Appointments kept",
+    "meds": "Medication on track",
+    "align": "On the same page"
+  },
+  "forYou": "For you today · {{n}}",
+  "caughtUp": "You're all caught up. Nice work showing up.",
+  "todo": {
+    "wantsToJoin": "{{name}} wants to join",
+    "wantsToJoinSub": "Approve or decline in Family Members",
+    "someone": "Someone",
+    "moneyRequested": "{{name}} requested {{amount}}",
+    "boundary": "New boundary needs your answer",
+    "boundarySub": "If {{ifText}}…",
+    "apptCheckIn": "Check in: {{title}}",
+    "apptCheckInSub": "Did you make it? {{when}}",
+    "dosesLeft_one": "{{count}} dose left today",
+    "dosesLeft_other": "{{count}} doses left today",
+    "refillDue": "{{med}} refill due",
+    "refillSub": "{{name}}'s refill · {{day}}",
+    "checkin": "Daily check-in",
+    "checkinSub": "How are you doing today? 30 seconds."
+  },
+  "quick": {
+    "title": "Quick actions",
+    "logMeeting": "Log a meeting",
+    "shareWin": "Share a win",
+    "askPause": "Ask for a pause",
+    "moneyRequest": "Money request"
+  },
+  "money": {
+    "title": "This month's money",
+    "ofLimit": "of {{cap}} agreed limit",
+    "noCash": "No cash"
+  },
+  "latestWin": {
+    "title": "Latest win",
+    "cheers_one": "{{count}} cheer",
+    "cheers_other": "{{count}} cheers"
+  }
+}

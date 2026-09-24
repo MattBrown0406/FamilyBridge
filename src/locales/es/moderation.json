@@ -1,1 +1,15 @@
-{}
+{
+  "reasons": {
+    "threat": "Suena a amenaza o a querer hacer daño",
+    "contempt": "Desprecio o rechazo",
+    "insult": "Insultos o un ataque personal",
+    "stigma": "Etiqueta que estigmatiza (\"drogadicto\", \"borracho\", etc.)",
+    "profanity": "Groserías",
+    "shouting": "TODO EN MAYÚSCULAS se lee como gritar",
+    "absolute": "\"Tú siempre / tú nunca\" suele empezar una pelea",
+    "exclamation": "Muchos signos de exclamación pueden sentirse como gritos"
+  },
+  "suggestions": {
+    "iStatement": "Prueba hablar desde el \"yo\": \"Me siento ___ cuando ___. Lo que necesito es ___.\""
+  }
+}

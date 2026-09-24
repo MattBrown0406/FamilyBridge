@@ -1,1 +1,65 @@
-{}
+{
+  "coachName": "Coach",
+  "rewordPrompt": "Ayúdame a decir esto de una forma más calmada que igual deje claro mi punto: \"{{text}}\"",
+  "demoUnavailable": "El coach está disponible cuando creas una cuenta de FamilyBridge (Herramientas → Miembros de la familia → Salir de la demostración). Si es urgente, toca SOS arriba para ver las líneas de crisis.",
+  "notConnected": "Todavía no estoy conectado. Si es urgente, toca SOS arriba para ver las líneas de crisis.",
+  "error": "Lo siento — no pude responder en este momento ({{message}}). Por favor, inténtalo de nuevo.",
+  "networkError": "error de red",
+  "crisis": {
+    "title": "Si alguien está en peligro ahora mismo, no esperes a una app.",
+    "body": "Llama al 911 · Llama o envía un mensaje de texto al 988 · Usa Narcan si sospechas una sobredosis de opioides.",
+    "open": "Ver opciones de crisis"
+  },
+  "empty": {
+    "title": "Pregúntale al Coach de FamilyBridge",
+    "subtitle": "Orientación privada y sin juicios sobre adicciones, alcoholismo, salud mental, tratamiento, seguros, comunicación y límites — 24/7.",
+    "startWithTopic": "Empieza con un tema"
+  },
+  "topics": {
+    "communication": {
+      "label": "Comunicación",
+      "q": "¿Cómo hablo con mi ser querido sobre su consumo de alcohol o drogas sin que termine en una pelea?"
+    },
+    "boundaries": {
+      "label": "Límites",
+      "q": "¿Cuál es la diferencia entre un límite y un ultimátum? Ayúdame a escribir uno que de verdad pueda cumplir."
+    },
+    "enabling": {
+      "label": "Facilitar el consumo",
+      "q": "¿Cómo sé si estoy ayudando o facilitando el consumo? Dame ejemplos reales."
+    },
+    "treatment": {
+      "label": "Opciones de tratamiento",
+      "q": "Explícame los niveles de atención — desintoxicación, tratamiento residencial, hospitalización parcial (PHP), programa intensivo ambulatorio (IOP), vivienda sobria — y cómo elegir."
+    },
+    "insurance": {
+      "label": "Seguro médico",
+      "q": "¿Cómo averiguo qué cubre nuestro seguro para el tratamiento de adicciones, y qué hago si lo niegan?"
+    },
+    "mentalHealth": {
+      "label": "Salud mental",
+      "q": "Mi ser querido tiene depresión y un problema con el alcohol. ¿Cómo se afectan entre sí y cómo debería ser el tratamiento?"
+    },
+    "relapse": {
+      "label": "Recaída",
+      "q": "Creo que mi ser querido tuvo una recaída. ¿Qué debo hacer en las próximas 24 horas?"
+    },
+    "mat": {
+      "label": "Medicamentos (MAT)",
+      "q": "¿Qué son los medicamentos para tratar la adicción, como la naltrexona y la buprenorfina, y es cierto que son \"cambiar una droga por otra\"?"
+    },
+    "selfCare": {
+      "label": "Cuidarme a mí",
+      "q": "Estoy agotado/a y con ansiedad todo el tiempo. ¿Cómo me cuido mientras alguien que quiero vive una adicción?"
+    },
+    "kids": {
+      "label": "Hablar con los niños",
+      "q": "¿Cómo les explico la adicción de un familiar a mis hijos de una forma adecuada para su edad?"
+    }
+  },
+  "thinking": "El coach está pensando…",
+  "newConversation": "Nueva conversación",
+  "disclaimer": "El coach ofrece información y apoyo, no consejos médicos, legales ni de seguros. Nunca cambies un medicamento sin hablar con quien lo recetó.",
+  "placeholder": "Pregunta lo que quieras…",
+  "ask": "Preguntar"
+}

@@ -1,1 +1,20 @@
-{}
+{
+  "title": "Family Meeting",
+  "intro": "A short, structured weekly meeting keeps small things from becoming big things. Anyone can add to the agenda all week — so nobody has to ambush anyone.",
+  "nextMeeting": "Next meeting",
+  "notScheduled": "Not scheduled",
+  "when": { "in2": "In 2 days", "in3": "In 3 days", "nextWeek": "Next week" },
+  "setFor7": "Set for 7 PM",
+  "agendaTitle": "Agenda · {{n}}",
+  "fromAgreement": "From Family Agreement",
+  "addPlaceholder": "Add something to talk about",
+  "doneCount_one": "{{count}} item already talked through",
+  "doneCount_other": "{{count}} items already talked through",
+  "formatTitle": "Meeting format (20–30 min)",
+  "format": {
+    "checkin": { "title": "Check-in round", "desc": "Each person: one word for how you feel + one win this week. No cross-talk." },
+    "review": { "title": "Review the plan", "desc": "Meetings, appointments, meds, money — facts only, no blame." },
+    "agenda": { "title": "Agenda items", "desc": "One topic at a time. Use I-statements. Anyone can call a pause." },
+    "appreciations": { "title": "Appreciations", "desc": "End with one thing you appreciate about someone in the room." }
+  }
+}

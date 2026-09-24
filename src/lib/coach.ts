@@ -8,9 +8,10 @@ const ANON = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 export const coachConfigured = Boolean(URL_BASE && ANON);
 
 const CRISIS = /\b(overdos\w*|od'?d|not breathing|unresponsive|blue lips|suicid\w*|kill (myself|himself|herself|themselves)|end (my|his|her|their) life|want to die|self.?harm|cutting (myself|himself|herself)|seizure|dt'?s|delirium tremens|he hit me|she hit me|hitting me|threatened to kill|gun)\b/i;
+const CRISIS_ES = /\b(sobredosis|no respira|no reacciona|inconsciente|labios azules|suicid\w*|matarme|quitarme la vida|quiero morir(me)?|no quiero vivir|hacerme daño|cortarme|convulsi\w*|me peg(ó|a)|amenaz(ó|a) con matar|pistola|arma)\b/i;
 
 export function looksLikeCrisis(text: string): boolean {
-  return CRISIS.test(text);
+  return CRISIS.test(text) || CRISIS_ES.test(text.normalize('NFC'));
 }
 
 export async function askCoach(history: CoachMessage[], context: string): Promise<string> {

@@ -1,1 +1,14 @@
-{}
+{
+  "intro": "La recuperación funciona mejor cuando toda la familia rema en la misma dirección. Este es su plan compartido: todos lo ven y todos opinan.",
+  "samePage": {
+    "title": "De acuerdo en familia",
+    "sub": "Porcentaje de límites con los que todos en la familia están de acuerdo"
+  },
+  "needsConversation": "Hace falta conversarlo",
+  "notEveryoneAgrees": "Aún no todos están de acuerdo",
+  "ifThen": "Si {{ifText}}, entonces {{thenText}}.",
+  "nextMeeting": "Próxima reunión familiar",
+  "agendaItems_one": "{{count}} tema en la agenda",
+  "agendaItems_other": "{{count}} temas en la agenda",
+  "ourPlan": "Nuestro plan"
+}
