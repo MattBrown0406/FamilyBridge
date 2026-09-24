@@ -80,8 +80,9 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
     if (!opts.insertOnly) for (const x of a) if (!after.has(x.id)) ops.push(sb.from(table).delete().eq('id', x.id));
   };
 
-  diff(prev.tasks, next.tasks, 'care_tasks', taskTo, { onInsert: 'care_task' });
-  diff(prev.messages, next.messages, 'care_messages', messageTo, { insertOnly: true, onInsert: 'care_message' });
+  // New tasks and messages are announced by database triggers, not from the phone.
+  diff(prev.tasks, next.tasks, 'care_tasks', taskTo);
+  diff(prev.messages, next.messages, 'care_messages', messageTo, { insertOnly: true });
   diff(prev.sessions, next.sessions, 'care_sessions', sessionTo);
   diff(prev.notes, next.notes, 'pro_notes', noteTo);
 

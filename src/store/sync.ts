@@ -284,8 +284,8 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
   const beforeMsgs = new Set((prev.care?.messages ?? []).map((m) => m.id));
   for (const m of next.care?.messages ?? []) {
     if (!beforeMsgs.has(m.id)) {
+      // The database announces new messages itself (alert_care_message trigger).
       ops.push(sb.from('care_messages').insert(messageTo(m)));
-      events.push({ event: 'care_message', id: m.id });
     }
   }
 

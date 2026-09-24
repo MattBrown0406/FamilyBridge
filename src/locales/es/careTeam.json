@@ -116,6 +116,6 @@
   "urgent": "Urgente",
   "crisisBanner_one": "Sesión de crisis de 24 horas · queda {{count}} hora",
   "crisisBanner_other": "Sesión de crisis de 24 horas · quedan {{count}} horas",
-  "crisisBannerBody": "Solo mensajes — no ven nada más a menos que decidas compartirlo (Privacidad). Si alguien está en peligro, llama al 911.",
+  "crisisBannerBody": "Solo mensajes — no ven nada más a menos que decidas compartirlo (Privacidad). Esta conversación se guarda para el cuidado de tu familia. Si alguien está en peligro, llama al 911.",
   "crisisEmpty": "Cuéntale lo que está pasando, con tus propias palabras. Te responderá aquí."
 }

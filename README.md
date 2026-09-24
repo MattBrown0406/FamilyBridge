@@ -97,6 +97,17 @@ First launch shows **Create account / Sign in / Explore with a demo family**.
 - To go live: App Store Connect → the app → In-App Purchases → **Consumable**, product ID above, price $349.99/$350;
   RevenueCat → add the product, create an offering with identifier **`crisis`** containing one package for it.
 
+## Server-side alerts and crisis session reports
+
+- New care messages, tasks and crisis sessions are announced by **database triggers** (`alert_from_db` → pg_net →
+  `notify`), so alerts fire even if the sender's phone drops. Urgent SOS messages and new crisis sessions also
+  **email** the practice's staff (Resend).
+- Every 10 minutes (`pg_cron` job `crisis-close`) ended crisis sessions get a **report**: full transcript + a Claude
+  Sonnet 5 summary, stored in `crisis_session_reports` and emailed to `app_config.crisis_report_email`
+  (default matt@freedominterventions.com). Unsent emails are retried.
+- Secrets: `RESEND_API_KEY` (and optional `EMAIL_FROM`) as function secrets; `INTERNAL_HOOK_SECRET` is in function
+  secrets, Vault (`fb_internal_secret`, `fb_project_url`) and `.env.local`.
+
 ## Launch checklist (things only you can do)
 
 1. **AI Coach + professional assistant key (one secret powers both):** `npx supabase@2.109.1 secrets set ANTHROPIC_API_KEY=... --project-ref iqyjgieixvctpcfhugvn`

@@ -1,0 +1,102 @@
+// Runs every 10 minutes (pg_cron → call_edge). For each ended 24-hour crisis session:
+// build the full transcript, summarize it (Claude Sonnet 5), store a crisis_session_reports row,
+// and email it to the crisis report address. Unsent emails are retried on later runs.
+import Anthropic from 'npm:@anthropic-ai/sdk';
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { esc, sendEmail } from '../_shared/email.ts';
+
+type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+const SUMMARY_SYSTEM = `You write the post-session report for a certified interventionist after a 24-hour crisis messaging session with a family affected by addiction.
+
+Write for the interventionist (a professional), in plain, concise English, using these headings:
+1. Situation — what was happening and who was involved.
+2. Risk flags — overdose, suicidality, violence, withdrawal, children at risk, or "None identified". Quote the relevant line and time for any flag.
+3. What was advised — the key guidance the interventionist gave.
+4. Commitments — what the family agreed to do, and anything the interventionist promised.
+5. Recommended follow-up — concrete next steps and timing.
+
+Ground everything in the transcript; do not invent facts. Person-first language. Under 300 words.`;
+
+Deno.serve(async (req) => {
+  const secret = Deno.env.get('INTERNAL_HOOK_SECRET');
+  if (!secret || req.headers.get('x-internal-secret') !== secret) return new Response('unauthorized', { status: 401 });
+  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  const { data: cfg } = await db.from('app_config').select('value').eq('key', 'crisis_report_email').maybeSingle();
+  const reportTo = typeof cfg?.value === 'string' ? cfg.value : 'matt@freedominterventions.com';
+  const results: string[] = [];
+
+  // 1) New reports for sessions that have ended.
+  const { data: done } = await db.from('crisis_sessions').select('id, family_id, link_id, started_at, ends_at, started_by, source').lt('ends_at', new Date().toISOString()).order('ends_at').limit(20);
+  const { data: existing } = await db.from('crisis_session_reports').select('session_id').in('session_id', (done ?? []).map((s: Row) => s.id).concat(['00000000-0000-0000-0000-000000000000']));
+  const have = new Set((existing ?? []).map((r: Row) => r.session_id));
+
+  for (const s of (done ?? []).filter((x: Row) => !have.has(x.id))) {
+    const { data: link } = await db.from('family_links').select('org_id').eq('id', s.link_id).maybeSingle();
+    const orgId = link?.org_id ?? null;
+    const { data: fam } = await db.from('families').select('name').eq('id', s.family_id).single();
+    const { data: members } = await db.from('family_members').select('id, name, relation').eq('family_id', s.family_id);
+    const { data: staff } = orgId ? await db.from('org_staff').select('id, name').eq('org_id', orgId) : { data: [] };
+    const end = new Date(new Date(s.ends_at).getTime() + 5 * 60e3).toISOString();
+    const { data: msgs } = orgId
+      ? await db.from('care_messages').select('at, text, urgent, sender_member_id, sender_staff_id').eq('family_id', s.family_id).eq('org_id', orgId).gte('at', s.started_at).lte('at', end).order('at')
+      : { data: [] };
+    const nameOf = (m: Row) =>
+      m.sender_staff_id
+        ? `${(staff ?? []).find((x: Row) => x.id === m.sender_staff_id)?.name ?? 'Interventionist'} (interventionist)`
+        : (() => { const f = (members ?? []).find((x: Row) => x.id === m.sender_member_id); return f ? `${f.name} (${f.relation || 'family'})` : 'Family member'; })();
+    const transcript = (msgs ?? []).map((m: Row) => ({ at: m.at, from: nameOf(m), text: m.text, urgent: !!m.urgent }));
+
+    let summary = 'No messages were exchanged during this session.';
+    if (transcript.length && Deno.env.get('ANTHROPIC_API_KEY')) {
+      try {
+        const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
+        const lines = transcript.map((t) => `[${t.at}] ${t.from}${t.urgent ? ' [URGENT]' : ''}: ${t.text}`).join('\n');
+        const r = await client.messages.create({
+          model: 'claude-sonnet-5',
+          max_tokens: 16000,
+          thinking: { type: 'adaptive' },
+          output_config: { effort: 'medium' },
+          system: [{ type: 'text', text: SUMMARY_SYSTEM, cache_control: { type: 'ephemeral' } }],
+          messages: [{ role: 'user', content: `Family: ${fam?.name ?? 'Unknown'}\nSession: ${s.started_at} to ${s.ends_at}\n\nTranscript:\n${lines.slice(0, 150000)}` }],
+        });
+        if (r.stop_reason !== 'refusal') {
+          summary = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('\n').trim() || summary;
+        } else summary = 'Summary unavailable — please read the transcript below.';
+      } catch (e) {
+        console.error('summary failed', e);
+        summary = 'Summary unavailable — please read the transcript below.';
+      }
+    }
+
+    const { error } = await db.from('crisis_session_reports').insert({
+      session_id: s.id, family_id: s.family_id, org_id: orgId, started_at: s.started_at, ended_at: s.ends_at,
+      message_count: transcript.length, summary, transcript,
+    });
+    results.push(error ? `report ${s.id}: ${error.message}` : `report ${s.id}: saved (${transcript.length} messages)`);
+  }
+
+  // 2) Email any report that hasn't been sent yet (new ones, and retries).
+  const { data: unsent } = await db.from('crisis_session_reports').select('*, families(name)').is('emailed_at', null).order('created_at').limit(20);
+  for (const r of unsent ?? []) {
+    const fam = (Array.isArray(r.families) ? r.families[0] : r.families)?.name ?? 'A family';
+    const when = (iso: string) => new Date(iso).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', dateStyle: 'medium', timeStyle: 'short' });
+    const subject = `Crisis session report — ${fam} — ${when(r.started_at)}`;
+    const rowsHtml = (r.transcript as Row[]).map((t) =>
+      `<tr><td style="padding:6px 10px;color:#667384;white-space:nowrap;vertical-align:top">${esc(when(t.at))}</td><td style="padding:6px 10px;vertical-align:top"><strong>${esc(t.from)}</strong>${t.urgent ? ' <span style="color:#D2574A">URGENT</span>' : ''}<br>${esc(t.text).replace(/\n/g, '<br>')}</td></tr>`,
+    ).join('');
+    const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#1B2A38;max-width:720px">
+      <h2 style="margin:0 0 4px">Crisis session report — ${esc(fam)}</h2>
+      <p style="margin:0 0 16px;color:#667384">${esc(when(r.started_at))} → ${esc(when(r.ended_at))} (Pacific) · ${r.message_count} messages</p>
+      <h3>Summary</h3><div style="white-space:pre-wrap;line-height:1.5">${esc(r.summary ?? '')}</div>
+      <h3 style="margin-top:24px">Full transcript</h3>
+      <table style="border-collapse:collapse;width:100%;font-size:14px">${rowsHtml || '<tr><td>No messages.</td></tr>'}</table>
+      <p style="color:#667384;font-size:12px;margin-top:24px">Stored in FamilyBridge (crisis_session_reports ${r.id}). Contains sensitive health information.</p></div>`;
+    const text = `Crisis session report — ${fam}\n${when(r.started_at)} → ${when(r.ended_at)} (Pacific) · ${r.message_count} messages\n\nSUMMARY\n${r.summary ?? ''}\n\nFULL TRANSCRIPT\n${(r.transcript as Row[]).map((t) => `[${when(t.at)}] ${t.from}${t.urgent ? ' [URGENT]' : ''}: ${t.text}`).join('\n') || 'No messages.'}`;
+    const sent = await sendEmail(reportTo, subject, html, text);
+    await db.from('crisis_session_reports').update(sent.ok ? { emailed_at: new Date().toISOString(), emailed_to: reportTo, email_error: null } : { email_error: sent.error }).eq('id', r.id);
+    results.push(`email ${r.id}: ${sent.ok ? 'sent' : sent.error}`);
+  }
+
+  return new Response(JSON.stringify({ ok: true, results }), { headers: { 'Content-Type': 'application/json' } });
+});

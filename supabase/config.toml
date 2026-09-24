@@ -427,3 +427,6 @@ verify_jwt = false
 
 [functions.admin]
 verify_jwt = false
+
+[functions.crisis-close]
+verify_jwt = false

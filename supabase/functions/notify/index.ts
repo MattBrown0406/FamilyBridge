@@ -1,6 +1,7 @@
 // Sends push notifications for family events. The client says WHAT happened (event + row id);
 // the message and recipients are built here from the real row, so it can't be used to spam text.
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { esc, sendEmail } from '../_shared/email.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -14,12 +15,19 @@ interface Member { id: string; user_id: string | null; name: string; role: strin
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
-  const auth = req.headers.get('Authorization') ?? '';
   const url = Deno.env.get('SUPABASE_URL')!;
-  const asUser = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } });
-  const { data: u } = await asUser.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
-  if (!u?.user) return json({ error: 'unauthorized' }, 401);
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  // Called by the database itself (triggers) with a shared secret, or by the app with a user token.
+  const internalSecret = Deno.env.get('INTERNAL_HOOK_SECRET');
+  const internal = !!internalSecret && req.headers.get('x-internal-secret') === internalSecret;
+  let userId: string | null = null;
+  if (!internal) {
+    const auth = req.headers.get('Authorization') ?? '';
+    const asUser = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } });
+    const { data: u } = await asUser.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
+    if (!u?.user) return json({ error: 'unauthorized' }, 401);
+    userId = u.user.id;
+  }
 
   let body: { event?: Event; id?: string };
   try {
@@ -31,7 +39,12 @@ Deno.serve(async (req) => {
   if (!event || !id) return json({ error: 'event and id required' }, 400);
 
   // Everything is scoped to a family the caller actually belongs to.
-  const { data: callerRows } = await admin.from('family_members').select('id, family_id, name, role, status, user_id').eq('user_id', u.user.id);
+  // Messages, tasks and crisis sessions are announced by the database (so they fire even if the sender's
+  // phone drops). App requests for these (older builds) are acknowledged but not sent twice.
+  const workspace = event === 'care_message' || event === 'care_task' || event === 'crisis_started';
+  if (workspace && !internal) return json({ sent: 0, note: 'sent by server' });
+  if (!workspace && internal) return json({ error: 'unsupported' }, 400);
+  const { data: callerRows } = userId ? await admin.from('family_members').select('id, family_id, name, role, status, user_id').eq('user_id', userId) : { data: [] };
   const caller = (callerRows ?? []) as (Member & { family_id: string })[];
 
   const load = async (table: string) => {
@@ -52,44 +65,73 @@ Deno.serve(async (req) => {
     copy.es = { title: es[0], message: es[1] };
   };
 
+  let senderUserId: string | null = userId;
+  let emailTo: string[] = [];
+  const staffOf = async (orgId: string) => {
+    const { data } = await admin.from('org_staff').select('id, user_id, name').eq('org_id', orgId).eq('status', 'active');
+    return (data ?? []) as { id: string; user_id: string | null; name: string }[];
+  };
+  const emailsOf = async (userIds: (string | null)[]) => {
+    const out: string[] = [];
+    for (const uid of userIds) {
+      if (!uid) continue;
+      const { data } = await admin.auth.admin.getUserById(uid);
+      if (data?.user?.email) out.push(data.user.email);
+    }
+    return out;
+  };
+  const asRecipients = (staff: { id: string; user_id: string | null; name: string }[]) =>
+    staff.map((st) => ({ id: st.id, user_id: st.user_id, name: st.name, role: 'professional', status: 'active' }));
+
   if (event === 'crisis_started') {
-    // A family started a 24-hour crisis session: alert everyone staffing the crisis line immediately.
-    const { data: link } = await admin.from('family_links').select('family_id, org_id, kind, expires_at').eq('id', id).maybeSingle();
+    // A family started a 24-hour crisis session: push + email everyone staffing the crisis line.
+    const { data: link } = await admin.from('family_links').select('family_id, org_id, kind, connected_by').eq('id', id).maybeSingle();
     if (!link || link.kind !== 'crisis') return json({ error: 'not found' }, 404);
     familyId = link.family_id;
-    const me = activeIn(familyId!);
-    if (!me) return json({ error: 'forbidden' }, 403);
     const { data: fam } = await admin.from('families').select('name').eq('id', familyId).single();
-    const { data: staffRows } = await admin.from('org_staff').select('id, user_id, name').eq('org_id', link.org_id).eq('status', 'active');
-    recipients = (staffRows ?? []).map((st: { id: string; user_id: string | null; name: string }) => ({ id: st.id, user_id: st.user_id, name: st.name, role: 'professional', status: 'active' }));
-    set([`🚨 Crisis session — ${fam?.name ?? 'A family'}`, `${me.name} started a 24-hour crisis session and is waiting for you.`], [`🚨 Sesión de crisis — ${fam?.name ?? 'Una familia'}`, `${me.name} inició una sesión de crisis de 24 horas y te está esperando.`]);
+    const { data: starter } = await admin.from('family_members').select('name, user_id').eq('id', link.connected_by).maybeSingle();
+    senderUserId = starter?.user_id ?? null;
+    const staff = await staffOf(link.org_id);
+    recipients = asRecipients(staff);
+    emailTo = await emailsOf(staff.map((st) => st.user_id));
+    const who = starter?.name ?? 'Someone';
+    set([`🚨 Crisis session — ${fam?.name ?? 'A family'}`, `${who} started a 24-hour crisis session and is waiting for you.`], [`🚨 Sesión de crisis — ${fam?.name ?? 'Una familia'}`, `${who} inició una sesión de crisis de 24 horas y te está esperando.`]);
   } else if (event === 'care_message' || event === 'care_task') {
-    // Professional ↔ family workspace. Verify the caller is on the sending side of this row.
     const row = await load(event === 'care_message' ? 'care_messages' : 'care_tasks');
     if (!row) return json({ error: 'not found' }, 404);
     familyId = row.family_id;
     const { data: org } = await admin.from('organizations').select('name').eq('id', row.org_id).single();
-    const { data: staffRows } = await admin.from('org_staff').select('id, user_id, name, status').eq('org_id', row.org_id).eq('status', 'active');
-    const staff = (staffRows ?? []) as { id: string; user_id: string | null; name: string }[];
-    const callerStaff = staff.find((st) => st.user_id === u.user.id);
+    const { data: fam } = await admin.from('families').select('name').eq('id', familyId).single();
+    const staff = await staffOf(row.org_id);
     const family = (await membersOf(familyId!)).filter((m) => m.status === 'active');
     const practice = org?.name ?? 'Your care team';
     if (event === 'care_message' && row.sender_member_id) {
-      const me = activeIn(familyId!);
-      if (!me || me.id !== row.sender_member_id) return json({ error: 'forbidden' }, 403);
-      recipients = staff.map((st) => ({ id: st.id, user_id: st.user_id, name: st.name, role: 'professional', status: 'active' }));
-      const { data: fam } = await admin.from('families').select('name').eq('id', familyId).single();
-      if (row.urgent) set([`🚨 URGENT — ${fam?.name ?? me.name}`, `${me.name}: ${row.text}`], [`🚨 URGENTE — ${fam?.name ?? me.name}`, `${me.name}: ${row.text}`]);
-      else set([`${me.name} (${practice})`, row.text], [`${me.name} (${practice})`, row.text]);
+      const sender = family.find((m) => m.id === row.sender_member_id);
+      senderUserId = sender?.user_id ?? null;
+      const who = sender?.name ?? 'Family';
+      recipients = asRecipients(staff);
+      if (row.urgent) {
+        set([`🚨 URGENT — ${fam?.name ?? who}`, `${who}: ${row.text}`], [`🚨 URGENTE — ${fam?.name ?? who}`, `${who}: ${row.text}`]);
+        emailTo = await emailsOf(staff.map((st) => st.user_id));
+      } else {
+        set([`${who} (${practice})`, row.text], [`${who} (${practice})`, row.text]);
+      }
     } else {
-      if (!callerStaff) return json({ error: 'forbidden' }, 403);
+      const author = staff.find((st) => st.id === (row.sender_staff_id ?? row.created_by_staff_id));
+      senderUserId = author?.user_id ?? null;
       if (event === 'care_message') {
         recipients = family;
-        set([`${practice} · ${callerStaff.name}`, row.text], [`${practice} · ${callerStaff.name}`, row.text]);
+        set([`${practice} · ${author?.name ?? ''}`, row.text], [`${practice} · ${author?.name ?? ''}`, row.text]);
       } else {
         recipients = row.assigned_member_id ? family.filter((m) => m.id === row.assigned_member_id) : family;
         set([`New task from ${practice}`, row.title], [`Nueva tarea de ${practice}`, row.title]);
       }
+    }
+    if (emailTo.length) {
+      const subject = copy.en.title;
+      const appNote = 'Open FamilyBridge to reply.';
+      await sendEmail(emailTo, subject, `<p><strong>${esc(copy.en.title)}</strong></p><p>${esc(copy.en.message)}</p><p style="color:#667384">${appNote}</p>`, `${copy.en.title}\n\n${copy.en.message}\n\n${appNote}`);
+      emailTo = [];
     }
   } else if (event === 'member_pending') {
     const me = caller.find((c) => c.id === id && c.status === 'pending');
@@ -137,7 +179,11 @@ Deno.serve(async (req) => {
     }
   }
 
-  const userIds = recipients.map((m) => m.user_id).filter((x): x is string => !!x && x !== u.user.id);
+  if (emailTo.length) {
+    const appNote = 'Open FamilyBridge to reply. If anyone is in danger, the family has been shown 911 and 988.';
+    await sendEmail(emailTo, copy.en.title, `<p><strong>${esc(copy.en.title)}</strong></p><p>${esc(copy.en.message)}</p><p style="color:#667384">${appNote}</p>`, `${copy.en.title}\n\n${copy.en.message}\n\n${appNote}`);
+  }
+  const userIds = recipients.map((m) => m.user_id).filter((x): x is string => !!x && x !== senderUserId);
   if (!userIds.length) return json({ sent: 0 });
   const { data: tokens } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
   const rows = (tokens ?? []) as { token: string; locale: 'en' | 'es' }[];

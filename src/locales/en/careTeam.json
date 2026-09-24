@@ -116,6 +116,6 @@
   "urgent": "Urgent",
   "crisisBanner_one": "24-hour crisis session · {{count}} hour left",
   "crisisBanner_other": "24-hour crisis session · {{count}} hours left",
-  "crisisBannerBody": "Messages only — they can't see anything else unless you choose to share it (Privacy). If anyone is in danger, call 911.",
+  "crisisBannerBody": "Messages only — they can't see anything else unless you choose to share it (Privacy). This conversation is saved for your family's care. If anyone is in danger, call 911.",
   "crisisEmpty": "Tell him what's happening, in your own words. He'll reply here."
 }

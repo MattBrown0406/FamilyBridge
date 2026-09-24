@@ -3,7 +3,6 @@ import { uid } from '@/lib/id';
 import { isApprover } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
 import { DEFAULT_SCOPES, isLinkLive } from '@/store/careMap';
-import { notifyFamily } from '@/lib/notify';
 import { buyCrisisSession, getCrisisPackage } from '@/lib/purchases';
 import { useFamily } from '@/store/FamilyStore';
 import type { CareTask, FamilyCare, Organization, Scopes } from '@/types';
@@ -142,7 +141,6 @@ export function useCare() {
         const m = error.message;
         return { error: m.includes('purchase required') ? 'purchase-required' : m.includes('plus required') ? 'plus-required' : m.includes('not configured') ? 'not-configured' : m };
       }
-      notifyFamily('crisis_started', linkId as string);
       await refresh();
       const { data: link } = await supabase.from('family_links').select('org_id').eq('id', linkId as string).single();
       return { orgId: link?.org_id };
