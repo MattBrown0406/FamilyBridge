@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { isLinkLive } from '@/store/careMap';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
+import { useHeaderHeight } from '@react-navigation/elements';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Body, Button, Card, H2, Label, Pill, Row, Small } from '@/components/ui';
@@ -27,6 +28,8 @@ const TOPICS: { id: string; icon: React.ComponentProps<typeof Ionicons>['name'] 
 ];
 
 export default function Coach() {
+  // Measured, so the composer clears the keyboard on every iPhone (incl. Dynamic Island).
+  const headerHeight = useHeaderHeight();
   const { t } = useTranslation('coach');
   const { state, me, mode, update } = useFamily();
   const params = useLocalSearchParams<{ reword?: string }>();
@@ -82,7 +85,7 @@ export default function Coach() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={headerHeight}>
       <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {crisis ? (
           <Card tint={colors.coralSoft}>

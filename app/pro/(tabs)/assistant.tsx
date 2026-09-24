@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
+import { useHeaderHeight } from '@react-navigation/elements';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, Card, Chips, H2, Label, Row, Small } from '@/components/ui';
@@ -15,6 +16,8 @@ import { colors, radius, space } from '@/theme';
 const TASKS: AssistantTask[] = ['summary', 'draft_message', 'next_steps', 'session_prep'];
 
 export default function Assistant() {
+  // Measured, so the composer clears the keyboard on every iPhone (incl. Dynamic Island).
+  const headerHeight = useHeaderHeight();
   const { t } = useTranslation('pro');
   const params = useLocalSearchParams<{ family?: string; task?: AssistantTask }>();
   const { mode } = useFamily();
@@ -64,7 +67,7 @@ export default function Assistant() {
   }, [params.family, params.task, row]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={headerHeight}>
       <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Label>{t('pickFamily')}</Label>
         <Chips options={rows.map((r) => r.c.link.familyId)} value={familyId} onChange={setFamilyId} labels={Object.fromEntries(rows.map((r) => [r.c.link.familyId, r.c.family.familyName.replace(/^The /, '')]))} />

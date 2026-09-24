@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { syncReminders } from '@/lib/reminders';
 import { FamilyProvider, useFamily } from '@/store/FamilyStore';
@@ -71,6 +72,7 @@ function Gate() {
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
+      <KeyboardProvider>
       <FamilyProvider>
         <ProProvider>
         <StatusBar style="dark" />
@@ -95,6 +97,7 @@ export default function RootLayout() {
         <Gate />
         </ProProvider>
       </FamilyProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }

@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
+import { useHeaderHeight } from '@react-navigation/elements';
 import { useTranslation } from 'react-i18next';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Avatar, Body, Button, Chips, Field, Row, Sheet, Small } from '@/components/ui';
@@ -14,6 +15,8 @@ import type { ChatMessage } from '@/types';
 const PAUSE_WINDOWS = ['1h', 'tonight', '24h'] as const;
 
 export default function Chat() {
+  // Measured, so the composer clears the keyboard on every iPhone (incl. Dynamic Island).
+  const headerHeight = useHeaderHeight();
   const { t } = useTranslation('chat');
   const { state, me, member, update } = useFamily();
   const [text, setText] = useState('');
@@ -62,7 +65,7 @@ export default function Chat() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={headerHeight}>
       <View style={styles.guard}>
         <Ionicons name="shield-checkmark" size={14} color={colors.bridge} />
         <Small style={{ flex: 1, color: colors.bridgeDeep }}>{t('filterBanner')}</Small>

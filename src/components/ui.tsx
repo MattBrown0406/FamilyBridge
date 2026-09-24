@@ -5,7 +5,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -16,6 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space, type } from '@/theme';
 import type { Member } from '@/types';
@@ -27,9 +27,9 @@ export function Screen({ children, scroll = true, pad = true }: { children: Reac
   return (
     <SafeAreaView style={s.screen} edges={['left', 'right']}>
       {scroll ? (
-        <ScrollView contentContainerStyle={s.scrollContent} keyboardShouldPersistTaps="handled">
+        <KeyboardAwareScrollView contentContainerStyle={s.scrollContent} keyboardShouldPersistTaps="handled" bottomOffset={24}>
           <View style={s.maxWidth}>{body}</View>
-        </ScrollView>
+        </KeyboardAwareScrollView>
       ) : (
         <View style={[s.maxWidth, { flex: 1 }]}>{body}</View>
       )}
@@ -219,9 +219,9 @@ export function Sheet({ visible, onClose, title, children }: { visible: boolean;
             <H2>{title}</H2>
             <IconButton icon="close" onPress={onClose} label={t('common:actions.close')} color={colors.muted} />
           </View>
-          <ScrollView contentContainerStyle={{ gap: space(4), paddingBottom: space(8) }} keyboardShouldPersistTaps="handled">
+          <KeyboardAwareScrollView contentContainerStyle={{ gap: space(4), paddingBottom: space(8) }} keyboardShouldPersistTaps="handled" bottomOffset={24}>
             {children}
-          </ScrollView>
+          </KeyboardAwareScrollView>
         </View>
       </KeyboardAvoidingView>
     </Modal>
