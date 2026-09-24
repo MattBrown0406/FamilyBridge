@@ -91,20 +91,17 @@ Deno.serve(async (req) => {
   const lang = language === 'es' ? '\n\nRespond in Spanish (tú).' : '';
 
   try {
-    const response = await client.beta.messages.create({
-      model: 'claude-opus-5',
+    const response = await client.messages.create({
+      model: 'claude-sonnet-5',
       max_tokens: 16000,
       thinking: { type: 'adaptive' },
       output_config: { effort: 'medium' },
-      betas: ['server-side-fallback-2026-07-01'],
-      // deno-lint-ignore no-explicit-any
-      ...({ fallbacks: 'default' } as any),
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: `Family snapshot (JSON, last 21 days):\n${JSON.stringify(snapshot).slice(0, 60000)}\n\nRequest: ${ask}${lang}` }],
     });
     if (response.stop_reason === 'refusal') return json({ reply: 'I can’t help with that request.' });
     const reply = response.content
-      .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
+      .filter((b): b is Anthropic.TextBlock => b.type === 'text')
       .map((b) => b.text)
       .join('\n')
       .trim();
