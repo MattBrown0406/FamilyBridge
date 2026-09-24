@@ -139,7 +139,7 @@ function Overview({ row: r }: { row: CaseRow }) {
       f.wins.forEach((w) => items.push({ at: w.at, icon: 'trophy', color: colors.sunrise, text: t('act.win', { name: memberName(w.memberId), text: w.text }) }));
       f.boundaries.forEach((b) => b.log.forEach((l) => items.push({ at: `${l.day}T18:00:00.000Z`, icon: l.held ? 'shield-checkmark' : 'shield-outline', color: l.held ? colors.sage : colors.coral, text: t(l.held ? 'act.held' : 'act.notHeld', { rule: b.ifText }) })));
     }
-    if (s.checkins) f.checkIns.forEach((c) => items.push({ at: `${c.day}T21:00:00.000Z`, icon: 'heart', color: (c.craving ?? 0) >= 7 ? colors.coral : colors.plum, text: t('act.checkin', { name: memberName(c.memberId), mood: c.mood, craving: c.craving ?? '—' }) }));
+    if (s.checkins) f.checkIns.forEach((c) => items.push({ at: `${c.day}T21:00:00.000Z`, icon: 'heart', color: (c.craving ?? 0) >= 7 ? colors.coral : colors.plum, text: c.craving === undefined ? t('act.checkinMood', { name: memberName(c.memberId), mood: c.mood }) : t('act.checkin', { name: memberName(c.memberId), mood: c.mood, craving: c.craving }) }));
     r.tasks.filter((x) => x.doneAt).forEach((x) => items.push({ at: x.doneAt!, icon: 'checkbox', color: colors.sage, text: t('act.task', { name: memberName(x.doneByMemberId), title: x.title }) }));
     return items.filter((i) => new Date(i.at).getTime() >= since).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 14);
   }, [r]); // eslint-disable-line react-hooks/exhaustive-deps

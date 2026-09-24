@@ -119,7 +119,8 @@
     "held": "Límite sostenido: “{{rule}}”",
     "notHeld": "Límite no sostenido: “{{rule}}”",
     "checkin": "{{name}} hizo su registro diario — ánimo {{mood}}/5, pensamiento obsesivo {{craving}}/10",
-    "task": "{{name}} completó “{{title}}”"
+    "task": "{{name}} completó “{{title}}”",
+    "checkinMood": "{{name}} hizo su registro diario — ánimo {{mood}}/5"
   },
   "guidanceTitle": "Orienta al Coach IA de la familia",
   "guidanceBody": "Tu enfoque, en palabras sencillas. El Coach IA de FamilyBridge lo sigue cada vez que alguien de esta familia hace una pregunta.",

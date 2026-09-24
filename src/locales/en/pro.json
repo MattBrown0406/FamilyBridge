@@ -119,7 +119,8 @@
     "held": "Boundary held: “{{rule}}”",
     "notHeld": "Boundary not held: “{{rule}}”",
     "checkin": "{{name}} checked in — mood {{mood}}/5, obsessive thinking {{craving}}/10",
-    "task": "{{name}} completed “{{title}}”"
+    "task": "{{name}} completed “{{title}}”",
+    "checkinMood": "{{name}} checked in — mood {{mood}}/5"
   },
   "guidanceTitle": "Coach the family's AI",
   "guidanceBody": "Your approach, in plain words. FamilyBridge's AI Coach follows it whenever anyone in this family asks a question.",
