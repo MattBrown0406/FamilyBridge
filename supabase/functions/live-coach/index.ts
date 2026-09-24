@@ -25,7 +25,12 @@ STATE: <calm|tense|escalating|crisis>
 Cue rules by request:
 - cue: at most 22 words, readable in one glance. Either a steadying reminder ("Slow down. Reflect what you hear: 'You're really stressed about rent.'") or, if nothing notable, one short encouragement.
 - help: one line they can say right now, in quotes, then one short sentence of grounding. At most 40 words total.
-- debrief: after the conversation. 2 things they did well and 1–2 specific things to try next time. Under 90 words. For debrief, still start with a STATE line reflecting how the conversation ended.
+- debrief: a coaching summary after the conversation ended, under 170 words, using these short labeled parts:
+  How it went: one or two sentences.
+  What you did well: 2 specific things, quoting their words when possible.
+  Try next time: 1–2 specific things, with an example of what to say.
+  Next step: one concrete, kind follow-up (e.g. a text to send, a boundary to hold, bring it to their professional or family meeting).
+  For debrief, still start with a STATE line reflecting how the conversation ended.
 Plain words. Never shame the family member or the loved one. Person-first language.`;
 
 Deno.serve(async (req) => {
@@ -62,7 +67,7 @@ Deno.serve(async (req) => {
   try {
     const r = await client.messages.create({
       model: 'claude-sonnet-5',
-      max_tokens: 4000,
+      max_tokens: 6000,
       thinking: { type: 'adaptive' },
       output_config: { effort: kind === 'debrief' ? 'medium' : 'low' },
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],

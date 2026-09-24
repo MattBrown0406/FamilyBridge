@@ -34,8 +34,8 @@
   "showTranscript": "Ver lo que está escuchando",
   "hideTranscript": "Ocultar transcripción",
   "nothingYet": "Todavía no se escucha nada.",
-  "debriefTitle": "Cómo te fue",
-  "debriefLoading": "Preparando tu resumen…",
+  "debriefTitle": "Tu resumen de coaching",
+  "debriefLoading": "Escribiendo tu resumen de coaching…",
   "noDebrief": "Sin resumen — no se escuchó nada.",
   "again": "Empezar otra",
   "privacy": "No se graba ni se guarda nada. La voz se convierte en texto en este teléfono y solo se envían las últimas palabras para el coaching.",
@@ -49,7 +49,7 @@
   "sampleRunning": "Conversación de ejemplo",
   "sampleTag": "Ejemplo — no es una sugerencia en vivo",
   "sampleHelp": "Di: \"Te quiero, y no te voy a dar efectivo. Mañana llamo contigo al casero.\" Luego respira.",
-  "sampleDebrief": "Sostuviste el límite del efectivo sin discutir y ofreciste ayuda real. La próxima vez, intenta reflejar primero el miedo — \"Te da miedo perder tu lugar\" — antes de repetir el límite. (Ejemplo)",
+  "sampleDebrief": "Cómo te fue: tensa al principio, más tranquila al final.\nQué hiciste bien: sostuviste el límite del efectivo sin discutir y ofreciste ayuda real — llamar juntos al casero.\nIntenta la próxima vez: refleja primero el miedo — \"Te da miedo perder tu lugar\" — antes de repetir el límite.\nSiguiente paso: escríbele mañana temprano para acordar la hora de la llamada al casero. (Ejemplo)",
   "entry": {
     "liveTitle": "Coach en vivo",
     "liveSub": "Durante una llamada o en persona",
@@ -63,5 +63,13 @@
     "defaultQuestion": "¿Cómo debería responder a esto?",
     "hint": "Las capturas se leen para el coaching y no se guardan.",
     "placeholder": "¿Con qué quieres ayuda? (opcional)"
-  }
+  },
+  "askTitle": "¿Quieres un resumen de coaching de esta conversación?",
+  "askBody": "Recibirás cómo te fue, qué hiciste bien, qué intentar la próxima vez y un siguiente paso.",
+  "askYes": "Sí, dame coaching",
+  "askNo": "No, gracias",
+  "saveToCoach": "Guardar en mi Coach IA",
+  "savedDone": "Guardado en tu Coach IA",
+  "savedPrompt": "Resumen de coaching de mi conversación con {{who}}",
+  "privacySummary": "La conversación en sí no se guarda. Solo se conserva este resumen, y solo si lo guardas — en este teléfono."
 }

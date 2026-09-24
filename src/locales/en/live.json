@@ -34,9 +34,9 @@
   "showTranscript": "Show what it's hearing",
   "hideTranscript": "Hide transcript",
   "nothingYet": "Nothing heard yet.",
-  "debriefTitle": "How it went",
-  "debriefLoading": "Putting together your debrief…",
-  "noDebrief": "No debrief — nothing was heard.",
+  "debriefTitle": "Your coaching summary",
+  "debriefLoading": "Writing your coaching summary…",
+  "noDebrief": "No summary — nothing was heard.",
   "again": "Start another",
   "privacy": "Nothing is recorded or saved. Speech is turned into text on this phone and only the latest words are sent for coaching.",
   "errors": {
@@ -49,7 +49,7 @@
   "sampleRunning": "Sample conversation",
   "sampleTag": "Sample — not a live suggestion",
   "sampleHelp": "Say: \"I love you, and I'm not giving cash. I'll call the landlord with you tomorrow.\" Then breathe.",
-  "sampleDebrief": "You held the boundary on cash without arguing and offered real help instead. Next time, try reflecting the fear first — \"You're scared about losing your place\" — before restating the boundary. (Sample)",
+  "sampleDebrief": "How it went: tense at first, calmer by the end.\nWhat you did well: you held the cash boundary without arguing, and you offered real help — calling the landlord together.\nTry next time: reflect the fear first — \"You're scared about losing your place\" — before restating the boundary.\nNext step: text tomorrow morning to set a time for the landlord call. (Sample)",
   "entry": {
     "liveTitle": "Coach me live",
     "liveSub": "During a call or face-to-face talk",
@@ -63,5 +63,13 @@
     "defaultQuestion": "How should I respond to this?",
     "hint": "Screenshots are read for coaching and not saved.",
     "placeholder": "What do you want help with? (optional)"
-  }
+  },
+  "askTitle": "Would you like a coaching summary of this conversation?",
+  "askBody": "You'll get how it went, what you did well, what to try next time, and one next step.",
+  "askYes": "Yes, coach me",
+  "askNo": "No thanks",
+  "saveToCoach": "Save to my AI Coach",
+  "savedDone": "Saved to your AI Coach",
+  "savedPrompt": "Coaching summary of my conversation with {{who}}",
+  "privacySummary": "The conversation itself isn't saved. Only this summary is kept, and only if you save it — on this phone."
 }

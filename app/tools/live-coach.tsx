@@ -11,6 +11,7 @@ import { looksLikeCrisis } from '@/lib/coach';
 import { askLive, DEMO_SCRIPT, type LiveCue, type LiveState } from '@/lib/liveCoach';
 import { familyMembers } from '@/lib/scores';
 import i18n from '@/i18n';
+import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 
@@ -30,9 +31,10 @@ function KeepAwake() {
 
 export default function LiveCoach() {
   const { t } = useTranslation('live');
-  const { state, me, mode } = useFamily();
+  const { state, me, mode, update } = useFamily();
   const live = mode === 'synced';
-  const [phase, setPhase] = useState<'setup' | 'listening' | 'done'>('setup');
+  const [phase, setPhase] = useState<'setup' | 'listening' | 'ask' | 'done'>('setup');
+  const [saved, setSaved] = useState(false);
   const [setting, setSetting] = useState<Setting>('in_person');
   const people = familyMembers(state).filter((m) => m.id !== me.id);
   const [talkingTo, setTalkingTo] = useState<string>(people.find((p) => p.role === 'recovery')?.id ?? 'other');
@@ -183,19 +185,50 @@ export default function LiveCoach() {
     });
   };
 
-  const stop = async () => {
+  // Ending: stop listening, then ask whether they want a coaching summary.
+  const stop = () => {
     listening.current = false;
     try {
       ExpoSpeechRecognitionModule.stop();
     } catch {
       /* not running */
     }
+    setSaved(false);
+    setPhase('ask');
+  };
+
+  const clearWords = () => {
+    committed.current = '';
+    interim.current = '';
+    setTranscript('');
+  };
+
+  const wantSummary = async () => {
     setPhase('done');
-    if (sample) {
-      setDebrief({ state: 'calm', cue: t('sampleDebrief') });
-    } else if (live && fullText()) {
-      await request('debrief');
-    }
+    if (sample) setDebrief({ state: 'calm', cue: t('sampleDebrief') });
+    else if (live && fullText()) await request('debrief');
+    // The conversation text isn't needed once the summary exists.
+    clearWords();
+  };
+
+  const noSummary = () => {
+    clearWords();
+    setDebrief(null);
+    setPhase('setup');
+  };
+
+  const saveToCoach = () => {
+    if (!debrief) return;
+    const now = new Date().toISOString();
+    update((s) => ({
+      ...s,
+      coach: [
+        ...s.coach,
+        { id: uid(), from: 'me', text: t('savedPrompt', { who: talkingToName }), at: now },
+        { id: uid(), from: 'coach', text: debrief.cue, at: now },
+      ],
+    }));
+    setSaved(true);
   };
 
   useEffect(() => {
@@ -325,6 +358,19 @@ export default function LiveCoach() {
         </View>
       ) : null}
 
+      {phase === 'ask' ? (
+        <View style={{ gap: space(4) }}>
+          <Card tint={colors.plumSoft} style={{ gap: space(3), alignItems: 'center', paddingVertical: space(6) }}>
+            <Ionicons name="sparkles" size={30} color={colors.plum} />
+            <H2 style={{ textAlign: 'center' }}>{t('askTitle')}</H2>
+            <Small style={{ textAlign: 'center', color: colors.ink }}>{t('askBody')}</Small>
+            <Button icon="checkmark-circle" title={t('askYes')} onPress={wantSummary} style={{ alignSelf: 'stretch' }} />
+            <Button kind="ghost" title={t('askNo')} onPress={noSummary} />
+          </Card>
+          <Small>{t('privacy')}</Small>
+        </View>
+      ) : null}
+
       {phase === 'done' ? (
         <View style={{ gap: space(3) }}>
           <H2>{t('debriefTitle')}</H2>
@@ -334,15 +380,18 @@ export default function LiveCoach() {
               <Small>{t('debriefLoading')}</Small>
             </Row>
           ) : debrief ? (
-            <Card tint={colors.sageSoft}>
+            <Card tint={colors.sageSoft} style={{ gap: space(2) }}>
               <Body style={{ lineHeight: 23 }}>{debrief.cue}</Body>
-              {sample ? <Small style={{ marginTop: 6 }}>{t('sampleTag')}</Small> : null}
+              {sample ? <Small>{t('sampleTag')}</Small> : null}
             </Card>
           ) : (
             <Small>{error ?? t('noDebrief')}</Small>
           )}
-          <Small>{t('privacy')}</Small>
-          <Button icon="refresh" title={t('again')} onPress={() => setPhase('setup')} />
+          {debrief && !sample ? (
+            <Button kind={saved ? 'success' : 'secondary'} icon={saved ? 'checkmark' : 'bookmark'} title={saved ? t('savedDone') : t('saveToCoach')} disabled={saved} onPress={saveToCoach} />
+          ) : null}
+          <Small>{t('privacySummary')}</Small>
+          <Button icon="refresh" title={t('again')} onPress={() => { setDebrief(null); setPhase('setup'); }} />
           <Button kind="ghost" title={t('common:actions.done')} onPress={() => router.back()} />
         </View>
       ) : null}
