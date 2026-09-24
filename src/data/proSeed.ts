@@ -3,13 +3,15 @@ import { uid } from '@/lib/id';
 import { DEMO_ORG_ID, DEMO_STAFF, seedFamily } from '@/data/seed';
 import type { CareMessage, CareSession, CareTask, FamilyState, ProCase, ProNote, ProState, Scopes } from '@/types';
 
-const ALL: Scopes = { money: true, meetings: true, appointments: true, meds: true, plan: true, checkins: true, chat: false };
+const ALL: Scopes = { money: true, meetings: true, appointments: true, meds: true, plan: true, checkins: true, tests: true, chat: false };
 
 interface Profile {
   familyName: string;
   lovedOne: [string, string]; // name, relation
   parent: [string, string];
   daysSober: number;
+  /** Substance found on a recent program drug test. */
+  positiveTest?: string;
   adherence: number; // 0..1 over last 7 days
   craving: number;
   lastCheckInDaysAgo: number;
@@ -68,6 +70,11 @@ function makeFamily(p: Profile, now: Date): { family: FamilyState; ids: { loved:
     wins: p.win ? [{ id: uid(), memberId: loved, text: p.win, at: at(-1, 19), cheers: [parent] }] : [],
     checkIns: p.lastCheckInDaysAgo >= 0 ? [{ id: uid(), memberId: loved, day: dayKey(addDays(now, -p.lastCheckInDaysAgo)), mood: p.craving >= 7 ? 2 : 4, stress: p.craving >= 7 ? 8 : 3, craving: p.craving, selfCare: ['meeting'] }] : [],
     careTeam: [],
+    drugTests: p.positiveTest
+      ? [{ id: uid(), memberId: loved, day: dayKey(addDays(now, -2)), kind: 'urine', source: 'program', result: 'positive', substances: [p.positiveTest], observed: true, createdAt: at(-2, 10) }]
+      : [{ id: uid(), memberId: loved, day: dayKey(addDays(now, -5)), kind: 'urine', source: 'program', result: 'negative', substances: [], observed: true, createdAt: at(-5, 10) }],
+    letters: [],
+    conversations: [],
     coach: [],
   };
   return { family: f, ids: { loved, parent } };
@@ -88,8 +95,9 @@ export function seedPractice(now: Date = new Date()): ProState {
   // The Carters: the same family as the family-side demo.
   const carter = seedFamily(now);
   const care = carter.care!;
-  const carterLink = { ...care.links[0] };
-  cases.push({ link: carterLink, family: { ...carter, care: undefined, members: carter.members.map((m) => ({ ...m, userId: 'x' })) } });
+  // In the practice demo the Carters also share chat (so Family Insights show) and Dana shared her letter.
+  const carterLink = { ...care.links[0], scopes: { ...care.links[0].scopes, chat: true } };
+  cases.push({ link: carterLink, family: { ...carter, care: undefined, letters: carter.letters.map((l) => ({ ...l, sharePro: true })), members: carter.members.map((m) => ({ ...m, userId: 'x' })) } });
   tasks.push(...care.tasks);
   messages.push(...care.messages);
   sessions.push(...care.sessions);
@@ -97,7 +105,7 @@ export function seedPractice(now: Date = new Date()): ProState {
 
   const profiles: (Profile & { guidance: string; msgs?: [('family' | 'pro'), string, number][]; task?: [string, number]; note?: string })[] = [
     {
-      familyName: 'The Nguyen Family', lovedOne: ['Danny', 'Son'], parent: ['Linh', 'Mom'], daysSober: 23, adherence: 3 / 7, craving: 8, lastCheckInDaysAgo: 0,
+      familyName: 'The Nguyen Family', lovedOne: ['Danny', 'Son'], parent: ['Linh', 'Mom'], daysSober: 23, positiveTest: 'fentanyl', adherence: 3 / 7, craving: 8, lastCheckInDaysAgo: 0,
       meetingsThisWeek: 1, meetingGoal: 5, missedAppt: 'IOP group', lead: DEMO_STAFF.rachel,
       guidance: 'Early recovery — keep messages short and warm. Linh is frightened; help her separate worry from action.',
       msgs: [['family', 'Danny didn\'t go to IOP last night and slept all day. I don\'t know what to do.', 7]],

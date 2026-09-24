@@ -160,7 +160,7 @@ export function useCare() {
       const expiresAt = live0?.expiresAt ?? new Date(Date.now() + 24 * 3600e3).toISOString();
       const existing = c.links.find((l) => l.orgId === DEMO_CRISIS_ORG.id);
       const link = { id: existing?.id ?? uid(), familyId: s.familyId ?? 'demo', orgId: DEMO_CRISIS_ORG.id, status: 'active' as const, kind: 'crisis' as const, expiresAt, guidance: '', createdAt: new Date().toISOString(),
-        scopes: { money: false, meetings: false, appointments: false, meds: false, plan: false, checkins: false, chat: false } };
+        scopes: { money: false, meetings: false, appointments: false, meds: false, tests: false, plan: false, checkins: false, chat: false } };
       return {
         ...s,
         care: {

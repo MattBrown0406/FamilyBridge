@@ -119,6 +119,23 @@ First launch shows **Create account / Sign in / Explore with a demo family**.
   replies. Images are not stored.
 - iPhone can't let any app use the microphone during an active call on the same phone — the UI says so.
 
+## Family Insights (FIIS)
+
+The `insights` function reads the family's last 30 days — family chat, conversation notes (logged by helpers or saved from Live Coaching), check-ins, boundaries held/not held, goals, money requests, appointments, drug tests and meetings — and returns structured coaching (Claude Sonnet 5, JSON schema output):
+- **Readiness window** (closed / opening / open) with quoted evidence, the move and the timing; stage of change.
+- **Messengers**: who the loved one is most likely to listen to right now, ranked with evidence.
+- **Coaching per helper**: what's working, "you said → try instead" rewrites, and a next line to say.
+- **Drift** from agreed boundaries/goals, family patterns, next 72 hours; a safety line (911/988) when needed.
+
+Runs on demand (helpers only — never the person in recovery, who also can't read insights or notes) and daily at 22:00 UTC via pg_cron for families with new activity, pushing "a window may be opening" to helpers when it changes. Shown on Today, in Tools → Family Insights, in the AI Coach's context, and to professionals only when the family shares Family chat. The family chat banner tells everyone the coach reads the chat.
+
+## Drug tests, aftercare import, intervention letters, lab partners
+
+- **Drug Tests** (`drug_tests`, sharing scope `tests`): home/lab/program results; only whoever logged a result can change it; professionals can log program screens. Scan a lab report (photo/PDF) → `doc-ai` reads it → family confirms. Positive/missed/dilute tests raise Caseload signals.
+- **Aftercare Plan**: photo/PDF/pasted discharge plan → `doc-ai` extracts appointments, meds, goals, meeting goal, warning signs, contacts, safety cautions → family checks what to add. The document isn't stored.
+- **Intervention Letters** (`intervention_letters`): private drafts with AI feedback (tone, strengths, line-by-line rewrites, missing parts); share with family helpers and/or the professional. The person in recovery can never read them.
+- **Lab partners**: families register kit codes; the lab POSTs results to `lab-results` and they appear lab-verified and locked. See [docs/LAB_INTEGRATION.md](docs/LAB_INTEGRATION.md).
+
 ## Launch checklist (things only you can do)
 
 1. **AI Coach + professional assistant key (one secret powers both):** `npx supabase@2.109.1 secrets set ANTHROPIC_API_KEY=... --project-ref iqyjgieixvctpcfhugvn`

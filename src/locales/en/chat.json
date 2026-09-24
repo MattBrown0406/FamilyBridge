@@ -1,5 +1,5 @@
 {
-  "filterBanner": "Respect filter on · insults, profanity, threats and shaming labels won't send.",
+  "filterBanner": "Respect filter on · insults, profanity, threats and shaming labels won't send. Your family's AI coach also reads this chat to coach family members.",
   "placeholder": "Message your family…",
   "check": {
     "blocked": "This message wasn't sent",
@@ -13,7 +13,11 @@
     "topicLabel": "What topic? (optional)",
     "topicPlaceholder": "e.g. the car, last weekend",
     "post": "Post pause to family",
-    "windows": { "1h": "1 hour", "tonight": "Tonight", "24h": "24 hours" },
+    "windows": {
+      "1h": "1 hour",
+      "tonight": "Tonight",
+      "24h": "24 hours"
+    },
     "message": "{{name}} asked for a pause — {{window}}. Nobody is in trouble. We'll come back to it calmly.",
     "messageTopic": "{{name}} asked for a pause on \"{{topic}}\" — {{window}}. Nobody is in trouble. We'll come back to it calmly."
   }

@@ -1,0 +1,233 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Stack } from 'expo-router';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ActivityIndicator, Pressable, Switch, View } from 'react-native';
+import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
+import { relTime } from '@/lib/dates';
+import { readDocument } from '@/lib/docAi';
+import { uid } from '@/lib/id';
+import { recoveryMember } from '@/lib/scores';
+import { useFamily } from '@/store/FamilyStore';
+import { colors, space } from '@/theme';
+import type { InterventionLetter, LetterFeedback, LetterSection } from '@/types';
+
+const SECTIONS: LetterSection[] = ['love', 'memories', 'impact', 'noBlame', 'ask', 'bottomLine'];
+const TONE_COLOR = { loving: colors.sage, mixed: colors.sunrise, harsh: colors.coral };
+
+export default function Letters() {
+  const { t } = useTranslation('letters');
+  const { state, me, member, mode, update } = useFamily();
+  const live = mode === 'synced';
+  const loved = recoveryMember(state);
+  const [editing, setEditing] = useState<InterventionLetter | null>(null);
+  const [guide, setGuide] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [saved, setSaved] = useState(false);
+
+  if (me.role === 'recovery') {
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: t('title') }} />
+        <Empty icon="mail-outline" title={t('notForYou.title')} body={t('notForYou.body')} />
+      </Screen>
+    );
+  }
+
+  const letters = state.letters ?? [];
+  const mine = letters.filter((l) => l.authorId === me.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const shared = letters.filter((l) => l.authorId !== me.id);
+
+  const startNew = () => {
+    setEditing({ id: uid(), authorId: me.id, recipient: loved?.name ?? '', body: '', status: 'draft', shareFamily: false, sharePro: false, updatedAt: new Date().toISOString() });
+    setErr('');
+    setSaved(false);
+    setGuide(true);
+  };
+
+  const save = (l: InterventionLetter) => {
+    const next = { ...l, updatedAt: new Date().toISOString() };
+    update((s) => ({ ...s, letters: (s.letters ?? []).some((x) => x.id === l.id) ? (s.letters ?? []).map((x) => (x.id === l.id ? next : x)) : [...(s.letters ?? []), next] }));
+    setEditing(next);
+    setSaved(true);
+  };
+
+  const feedback = async () => {
+    if (!editing) return;
+    setBusy(true);
+    setErr('');
+    try {
+      const f = await readDocument('letter', { text: editing.body, recipient: editing.recipient }, !live);
+      save({ ...editing, feedback: { ...f, at: new Date().toISOString() } });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : t('failed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const useSuggestion = (quote: string, suggestion: string) => {
+    if (!editing || !editing.body.includes(quote)) return;
+    setEditing({ ...editing, body: editing.body.replace(quote, suggestion) });
+    setSaved(false);
+  };
+
+  const remove = (id: string) => {
+    update((s) => ({ ...s, letters: (s.letters ?? []).filter((x) => x.id !== id) }));
+    setEditing(null);
+  };
+
+  const words = editing ? editing.body.trim().split(/\s+/).filter(Boolean).length : 0;
+
+  if (editing) {
+    const f: LetterFeedback | undefined = editing.feedback;
+    const set = (patch: Partial<InterventionLetter>) => {
+      setEditing({ ...editing, ...patch });
+      setSaved(false);
+    };
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: t('editTitle') }} />
+        <Field label={t('to')} value={editing.recipient} onChangeText={(v) => set({ recipient: v.slice(0, 80) })} placeholder={t('toPlaceholder')} />
+        <Pressable onPress={() => setGuide((g) => !g)} accessibilityRole="button">
+          <Row>
+            <Ionicons name={guide ? 'chevron-down' : 'chevron-forward'} size={16} color={colors.bridge} />
+            <Body style={{ color: colors.bridge, fontWeight: '700' }}>{t('guide.toggle')}</Body>
+          </Row>
+        </Pressable>
+        {guide ? (
+          <Card tint={colors.bridgeSoft} style={{ gap: space(2) }}>
+            {SECTIONS.map((s, i) => (
+              <View key={s} style={{ gap: 2 }}>
+                <Body style={{ fontWeight: '700' }}>
+                  {i + 1}. {t(`guide.${s}.title`)}
+                </Body>
+                <Small style={{ color: colors.ink }}>{t(`guide.${s}.body`)}</Small>
+              </View>
+            ))}
+          </Card>
+        ) : null}
+        <Field value={editing.body} onChangeText={(v) => set({ body: v })} multiline placeholder={t('bodyPlaceholder')} style={{ minHeight: 260 }} />
+        <Small>{t('words', { count: words, minutes: Math.max(1, Math.round(words / 130)) })}</Small>
+
+        {busy ? (
+          <Card style={{ alignItems: 'center', gap: space(2) }}>
+            <ActivityIndicator color={colors.bridge} />
+            <Small>{t('reading')}</Small>
+          </Card>
+        ) : (
+          <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+            <Button title={t('getFeedback')} icon="sparkles" disabled={words < 8} onPress={feedback} style={{ flexGrow: 1 }} />
+            <Button kind={saved ? 'success' : 'secondary'} icon={saved ? 'checkmark' : 'save'} title={saved ? t('saved') : t('save')} onPress={() => save(editing)} style={{ flexGrow: 1 }} />
+          </Row>
+        )}
+        {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+        {!live ? <Small>{t('demo')}</Small> : null}
+
+        {f ? (
+          <Section title={t('fb.title')}>
+            <Card style={{ gap: space(2) }}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Pill text={t(`fb.tone.${f.tone}`)} color={TONE_COLOR[f.tone]} />
+                <Small>{t('fb.readTime', { minutes: f.readMinutes })}</Small>
+              </Row>
+              <Body>{f.overall}</Body>
+            </Card>
+            {f.strengths.length ? (
+              <Card tint={colors.sageSoft} style={{ gap: space(1) }}>
+                <Label style={{ color: colors.sage }}>{t('fb.strengths')}</Label>
+                {f.strengths.map((s) => (
+                  <Body key={s}>✓ {s}</Body>
+                ))}
+              </Card>
+            ) : null}
+            {f.concerns.map((c) => (
+              <Card key={c.quote} style={{ gap: space(1.5) }}>
+                <Label style={{ color: colors.coral }}>{c.issue}</Label>
+                <Body style={{ textDecorationLine: 'line-through', color: colors.muted }}>“{c.quote}”</Body>
+                <Body>→ “{c.suggestion}”</Body>
+                {editing.body.includes(c.quote) ? <Button small kind="secondary" icon="swap-horizontal" title={t('fb.use')} onPress={() => useSuggestion(c.quote, c.suggestion)} /> : <Small>{t('fb.used')}</Small>}
+              </Card>
+            ))}
+            {f.missing.length ? (
+              <Card tint={colors.sunriseSoft} style={{ gap: space(1) }}>
+                <Label style={{ color: colors.sunrise }}>{t('fb.missing')}</Label>
+                {f.missing.map((m) => (
+                  <Body key={m}>
+                    • {t(`guide.${m}.title`)} — <Small style={{ color: colors.ink }}>{t(`guide.${m}.body`)}</Small>
+                  </Body>
+                ))}
+              </Card>
+            ) : null}
+          </Section>
+        ) : null}
+
+        <Section title={t('share.title')}>
+          <Card style={{ gap: space(3) }}>
+            <Row>
+              <View style={{ flex: 1 }}>
+                <Body>{t('share.family')}</Body>
+                <Small>{t('share.familyHint', { name: loved?.name ?? t('share.lovedOne') })}</Small>
+              </View>
+              <Switch value={editing.shareFamily} onValueChange={(v) => save({ ...editing, shareFamily: v })} />
+            </Row>
+            <Row>
+              <View style={{ flex: 1 }}>
+                <Body>{t('share.pro')}</Body>
+                <Small>{t('share.proHint')}</Small>
+              </View>
+              <Switch value={editing.sharePro} onValueChange={(v) => save({ ...editing, sharePro: v })} />
+            </Row>
+            <Row>
+              <View style={{ flex: 1 }}>
+                <Body>{t('share.ready')}</Body>
+                <Small>{t('share.readyHint')}</Small>
+              </View>
+              <Switch value={editing.status === 'ready'} onValueChange={(v) => save({ ...editing, status: v ? 'ready' : 'draft' })} />
+            </Row>
+          </Card>
+        </Section>
+        <Button kind="ghost" title={t('back')} onPress={() => setEditing(null)} />
+        {letters.some((x) => x.id === editing.id) ? <Button kind="danger" small icon="trash-outline" title={t('delete')} onPress={() => remove(editing.id)} /> : null}
+      </Screen>
+    );
+  }
+
+  const row = (l: InterventionLetter, own: boolean) => {
+    const a = member(l.authorId);
+    return (
+      <Pressable key={l.id} onPress={own ? () => { setEditing(l); setSaved(true); setErr(''); setGuide(false); } : undefined}>
+        <Card style={{ gap: space(1.5) }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Row style={{ flex: 1 }}>
+              <Avatar member={a} size={28} />
+              <View style={{ flex: 1 }}>
+                <H2 style={{ fontSize: 15 }}>{t('toName', { name: l.recipient || t('share.lovedOne') })}</H2>
+                <Small>{own ? relTime(l.updatedAt) : t('from', { name: a?.name ?? '' })}</Small>
+              </View>
+            </Row>
+            <Pill text={t(`status.${l.status}`)} color={l.status === 'ready' ? colors.sage : colors.muted} />
+          </Row>
+          <Small numberOfLines={own ? 2 : undefined} style={{ color: colors.ink }}>
+            {l.body}
+          </Small>
+          {l.feedback ? <Pill text={t(`fb.tone.${l.feedback.tone}`)} color={TONE_COLOR[l.feedback.tone]} icon="sparkles" /> : null}
+        </Card>
+      </Pressable>
+    );
+  };
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: t('title') }} />
+      <Intro icon="mail" color={colors.plum}>
+        {t('intro')}
+      </Intro>
+      <Button title={t('new')} icon="create" onPress={startNew} />
+      <Section title={t('mine')}>{mine.length ? mine.map((l) => row(l, true)) : <Empty icon="mail-outline" title={t('empty.title')} body={t('empty.body')} />}</Section>
+      {shared.length ? <Section title={t('shared')}>{shared.map((l) => row(l, false))}</Section> : null}
+      <Small>{t('privacy')}</Small>
+    </Screen>
+  );
+}

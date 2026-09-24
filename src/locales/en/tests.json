@@ -1,0 +1,76 @@
+{
+  "title": "Drug Tests",
+  "intro": "One honest record of test results — home cups, lab reports and program screens. Results are facts, not verdicts: a negative streak is worth celebrating, and a positive is information to respond to calmly, with your plan.",
+  "stats": {
+    "streak": "Negative streak",
+    "streakSub": "in a row",
+    "last": "Last test",
+    "none": "No tests yet",
+    "month": "Last 30 days",
+    "monthSub": "tests logged"
+  },
+  "add": "Log a result",
+  "history": "Results",
+  "privacy": "Only your family and professionals you share “Drug tests” with can see these. Only the person who logged a result can change it; lab results can't be changed by anyone in the family.",
+  "empty": {
+    "title": "No results yet",
+    "body": "Log a home test, snap a lab report, or ask your program to add their screens."
+  },
+  "kinds": { "urine": "Urine", "saliva": "Saliva", "breath": "Breath", "hair": "Hair", "blood": "Blood", "patch": "Sweat patch" },
+  "sources": { "home": "Home test", "lab": "Lab", "program": "Program screen" },
+  "results": { "negative": "Negative", "positive": "Positive", "dilute": "Dilute/invalid", "missed": "Missed", "refused": "Refused", "pending": "Pending" },
+  "substances": {
+    "alcohol": "Alcohol", "amphetamines": "Amphetamines", "methamphetamine": "Methamphetamine", "benzodiazepines": "Benzodiazepines", "buprenorphine": "Buprenorphine",
+    "cocaine": "Cocaine", "fentanyl": "Fentanyl", "marijuana": "Marijuana (THC)", "methadone": "Methadone", "opiates": "Opiates", "oxycodone": "Oxycodone", "kratom": "Kratom", "other": "Other"
+  },
+  "card": {
+    "title": "{{kind}} · {{day}}",
+    "observed": "observed",
+    "unobserved": "not observed",
+    "positiveFor": "Positive for: {{list}}",
+    "report": "Report"
+  },
+  "by": {
+    "member": "Logged by {{name}}",
+    "professional": "Logged by your professional",
+    "program": "From the program",
+    "lab": "Lab-verified · {{lab}}",
+    "partnerLab": "partner lab"
+  },
+  "sheet": {
+    "who": "Who was tested",
+    "day": "Date",
+    "kind": "Type of test",
+    "source": "Where",
+    "result": "Result",
+    "substances": "Positive for",
+    "missedHint": "A missed or refused test is treated like a positive in most programs. Talk about it at your next family meeting — calmly.",
+    "observed": "Observed collection",
+    "observedHint": "Someone watched the sample being given.",
+    "note": "Note (optional)",
+    "notePlaceholder": "e.g. 12-panel cup, confirmed by lab"
+  },
+  "scan": {
+    "button": "Scan a lab report",
+    "title": "Scan a lab report",
+    "body": "Take a photo of a lab report or test cup, or choose a PDF from a patient portal. AI reads it and fills in the result for you to check.",
+    "readingTitle": "AI reading — please check",
+    "check": "Check every field below before saving. The AI can misread a photo.",
+    "unreadable": "That doesn't look like a drug test report. Try a clearer photo.",
+    "failed": "Couldn't read that. Try again.",
+    "demo": "Demo: shows a sample reading."
+  },
+  "kits": {
+    "title": "Lab kits",
+    "register": "Register a kit",
+    "body": "Enter the code printed on the kit before you send it. When the lab finishes testing, the result appears here automatically — lab-verified and locked.",
+    "code": "Kit code",
+    "save": "Register kit",
+    "kit": "Kit {{code}}",
+    "empty": "Using a {{lab}} kit? Register its code before mailing it, and the result will show up here.",
+    "badCode": "Enter the code exactly as it's printed on the kit.",
+    "duplicate": "That kit is already registered.",
+    "failed": "Couldn't register the kit. Try again.",
+    "status": { "registered": "Registered", "collected": "Collected", "received": "At the lab", "resulted": "Result ready", "rejected": "Rejected by lab" }
+  }
+}

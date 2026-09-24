@@ -1,0 +1,47 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ActivityIndicator, Platform, View } from 'react-native';
+import { Button, Card, Field, Row, Small } from '@/components/ui';
+import { pickFiles, pickPhotos, type DocFile } from '@/lib/docAi';
+import { colors, space } from '@/theme';
+
+/** Photo / library / PDF / paste — the ways a family can hand a document to the AI. */
+export function DocSource({ onFiles, onText, busy, allowText = true }: { onFiles: (f: DocFile[]) => void; onText?: (t: string) => void; busy: boolean; allowText?: boolean }) {
+  const { t } = useTranslation('aftercare');
+  const [pasting, setPasting] = useState(false);
+  const [text, setText] = useState('');
+  const [err, setErr] = useState('');
+  const run = async (fn: () => Promise<DocFile[]>) => {
+    setErr('');
+    try {
+      const f = await fn();
+      if (f.length) onFiles(f);
+    } catch (e) {
+      setErr(e instanceof Error && e.message === 'too-big' ? t('source.tooBig') : t('source.failed'));
+    }
+  };
+  if (busy)
+    return (
+      <Card style={{ alignItems: 'center', gap: space(2), paddingVertical: space(6) }}>
+        <ActivityIndicator color={colors.bridge} />
+        <Small>{t('source.reading')}</Small>
+      </Card>
+    );
+  return (
+    <View style={{ gap: space(2) }}>
+      <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+        {Platform.OS !== 'web' ? <Button small icon="camera" title={t('source.camera')} onPress={() => run(() => pickPhotos(true))} /> : null}
+        <Button small kind="secondary" icon="images" title={t('source.photos')} onPress={() => run(() => pickPhotos(false))} />
+        <Button small kind="secondary" icon="document-attach" title={t('source.pdf')} onPress={() => run(pickFiles)} />
+        {allowText && onText ? <Button small kind="ghost" icon="clipboard" title={t('source.paste')} onPress={() => setPasting((p) => !p)} /> : null}
+      </Row>
+      {pasting && onText ? (
+        <View style={{ gap: space(2) }}>
+          <Field value={text} onChangeText={setText} multiline placeholder={t('source.pastePlaceholder')} style={{ minHeight: 120 }} />
+          <Button small title={t('source.read')} disabled={text.trim().length < 20} onPress={() => onText(text.trim())} />
+        </View>
+      ) : null}
+      {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+    </View>
+  );
+}

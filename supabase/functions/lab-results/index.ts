@@ -1,0 +1,75 @@
+// Partner labs send kit status and final results here (one POST per update, or a batch).
+// Auth: the lab's own key in the x-lab-key header (only its sha256 is stored in lab_partners).
+// The result lands in the family's Drug Tests as a lab-verified result nobody in the family can edit.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { parseLabPayload } from '../_shared/labs.ts';
+
+async function sha256(s: string) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
+  const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  const key = req.headers.get('x-lab-key') ?? '';
+  if (key.length < 24) return json({ error: 'unauthorized' }, 401);
+  const { data: lab } = await admin.from('lab_partners').select('id, name, slug, active').eq('key_hash', await sha256(key)).maybeSingle();
+  if (!lab || !lab.active) return json({ error: 'unauthorized' }, 401);
+
+  const payload = await req.json().catch(() => null);
+  if (!payload) return json({ error: 'bad json' }, 400);
+  const results = parseLabPayload(lab.slug, payload).slice(0, 200);
+  const out: { kit_code: string; ok: boolean; error?: string }[] = [];
+
+  for (const r of results) {
+    if (!r.kitCode) { out.push({ kit_code: '', ok: false, error: 'missing kit_code' }); continue; }
+    const { data: kit } = await admin.from('lab_kits').select('*').eq('lab_id', lab.id).eq('kit_code', r.kitCode).maybeSingle();
+    if (!kit) { out.push({ kit_code: r.kitCode, ok: false, error: 'unknown kit (not registered in FamilyBridge)' }); continue; }
+
+    let testId: string | null = kit.test_id;
+    if (r.status === 'resulted' && r.result && r.result !== 'pending') {
+      const row = {
+        family_id: kit.family_id, member_id: kit.member_id, lab_id: lab.id, external_ref: r.kitCode,
+        day: r.collectedOn ?? new Date().toISOString().slice(0, 10), kind: r.kind ?? 'saliva', source: 'lab',
+        result: r.result, substances: r.substances ?? [], observed: r.observed ?? false, note: r.note ?? null, report_url: r.reportUrl ?? null,
+      };
+      // Corrections from the lab update the same result.
+      const { data: t, error } = testId
+        ? await admin.from('drug_tests').update({ day: row.day, kind: row.kind, result: row.result, substances: row.substances, observed: row.observed, note: row.note }).eq('id', testId).select('id').single()
+        : await admin.from('drug_tests').insert(row).select('id').single();
+      if (error) { out.push({ kit_code: r.kitCode, ok: false, error: error.message }); continue; }
+      const first = !testId;
+      testId = t.id;
+      if (first) await notifyFamily(admin, kit.family_id, kit.member_id, t.id);
+    }
+    await admin.from('lab_kits').update({ status: r.status, status_at: new Date().toISOString(), test_id: testId }).eq('id', kit.id);
+    out.push({ kit_code: r.kitCode, ok: true });
+  }
+  return json({ lab: lab.name, processed: out.length, results: out }, out.every((o) => o.ok) ? 200 : 207);
+});
+
+// "A lab result is ready" — the result itself is only shown in the app.
+async function notifyFamily(admin: ReturnType<typeof createClient>, familyId: string, memberId: string, testId: string) {
+  const { data: members } = await admin.from('family_members').select('id, user_id, name, role').eq('family_id', familyId).eq('status', 'active');
+  const who = (members ?? []).find((m: { id: string }) => m.id === memberId)?.name ?? '';
+  const userIds = (members ?? []).map((m: { user_id: string | null }) => m.user_id).filter(Boolean);
+  if (!userIds.length) return;
+  const { data: tokens } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
+  if (!tokens?.length) return;
+  await fetch('https://exp.host/--/api/v2/push/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(tokens.map((r: { token: string; locale: string }) => ({
+      to: r.token,
+      title: r.locale === 'es' ? 'Resultado de laboratorio listo' : 'Lab result ready',
+      body: r.locale === 'es' ? `El resultado de la prueba de ${who} está en Pruebas de drogas.` : `${who}'s test result is in Drug Tests.`,
+      sound: 'default',
+      data: { event: 'lab_result', id: testId },
+    }))),
+  }).catch(() => {});
+}
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+}

@@ -7,6 +7,10 @@ import type { CareMessage, CareTask, FamilyState, Scopes } from '../types';
  */
 export type SignalLevel = 'high' | 'medium' | 'info';
 export type SignalKey =
+  | 'positiveTest'
+  | 'testMissed'
+  | 'testDilute'
+  | 'windowOpen'
   | 'missedAppointment'
   | 'medsLow'
   | 'medsSlipping'
@@ -49,6 +53,22 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
   if (scopes.appointments) {
     const missed = s.appointments.filter((a) => a.status === 'missed' && new Date(a.at).getTime() >= since(7));
     if (missed.length) out.push({ key: 'missedAppointment', level: 'high', params: { count: missed.length, title: missed[0].title } });
+  }
+
+  if (scopes.tests && r) {
+    const recent = (s.drugTests ?? []).filter((x) => x.memberId === r.id && parseDay(x.day).getTime() >= since(14));
+    const pos = recent.filter((x) => x.result === 'positive');
+    if (pos.length) out.push({ key: 'positiveTest', level: 'high', params: { count: pos.length, substances: [...new Set(pos.flatMap((x) => x.substances))].join(', ') } });
+    const missed = recent.filter((x) => x.result === 'missed' || x.result === 'refused');
+    if (missed.length) out.push({ key: 'testMissed', level: 'high', params: { count: missed.length } });
+    const dilute = recent.filter((x) => x.result === 'dilute');
+    if (dilute.length) out.push({ key: 'testDilute', level: 'medium', params: { count: dilute.length } });
+  }
+
+  // Family Insights (only present when the family shares chat): a readiness window is actionable now.
+  const insight = s.insights?.[0];
+  if (insight && t - new Date(insight.createdAt).getTime() < 3 * DAY && insight.data.window.state !== 'closed') {
+    out.push({ key: 'windowOpen', level: insight.data.window.state === 'open' ? 'high' : 'medium', params: { context: insight.data.window.state } });
   }
 
   if (scopes.meds && r) {

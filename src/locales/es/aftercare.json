@@ -1,0 +1,49 @@
+{
+  "title": "Plan de cuidado posterior",
+  "intro": "¿Sale de tratamiento? Toma foto o sube el plan de alta / cuidado posterior y la IA lo convierte en las citas, medicamentos, metas y señales de alerta de recaída de tu familia. Tú eliges qué agregar.",
+  "step1": "Agrega el plan",
+  "demo": "Demo: muestra un plan de ejemplo.",
+  "unreadable": "Eso no parece un plan de cuidado posterior. Intenta con una foto más clara u otra página.",
+  "failed": "No se pudo leer. Inténtalo de nuevo.",
+  "summary": "Lo que dice el plan",
+  "check": "Desmarca lo que esté mal. Después puedes editar todo.",
+  "cautions": "Notas de seguridad importantes",
+  "forWho": "¿De quién es este plan?",
+  "sections": {
+    "appointments": "Citas",
+    "meds": "Medicamentos",
+    "meetings": "Reuniones",
+    "goals": "Metas",
+    "warning": "Señales de alerta de recaída",
+    "contacts": "Contactos del equipo de cuidado"
+  },
+  "noDate": "aún sin fecha",
+  "undatedNote": "Las citas sin fecha se convierten en una meta “Organizar el cuidado posterior” para que nada se pase.",
+  "meetingGoal_one": "Meta semanal de reuniones: {{count}}",
+  "meetingGoal_other": "Meta semanal de reuniones: {{count}}",
+  "apply_one": "Agregar {{count}} elemento a nuestro plan",
+  "apply_other": "Agregar {{count}} elementos a nuestro plan",
+  "startOver": "Empezar de nuevo",
+  "setupGoal": "Organizar el cuidado posterior",
+  "setupWhy": "Del plan de alta: agenda estas citas para que las primeras semanas estén cubiertas.",
+  "done": {
+    "title_one": "Se agregó {{count}} elemento a tu plan",
+    "title_other": "Se agregaron {{count}} elementos a tu plan",
+    "body": "Ahora toda la familia puede verlo y los recordatorios funcionan como con cualquier otro elemento.",
+    "appointments": "Citas",
+    "goals": "Metas",
+    "meds": "Medicamentos"
+  },
+  "privacy": "El documento se lee una sola vez para crear tu plan y no se guarda.",
+  "source": {
+    "camera": "Tomar foto",
+    "photos": "Fotos",
+    "pdf": "PDF / archivo",
+    "paste": "Pegar texto",
+    "pastePlaceholder": "Pega aquí el texto del plan",
+    "read": "Leer esto",
+    "reading": "Leyendo el documento… puede tardar hasta un minuto.",
+    "tooBig": "Ese archivo es muy grande (máximo 5 MB). Prueba con menos páginas.",
+    "failed": "No se pudo abrir ese archivo."
+  }
+}

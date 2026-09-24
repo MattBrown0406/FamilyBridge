@@ -64,7 +64,15 @@
     "boundaryNotHeld_other": "No se sostuvieron límites {{count}} veces esta semana",
     "pauseRequested_one": "Alguien pidió una pausa en el chat familiar",
     "pauseRequested_other": "Se pidieron {{count}} pausas en el chat familiar",
-    "urgentMessage": "Mensaje urgente (SOS) — esperando respuesta hace {{hours}} h"
+    "urgentMessage": "Mensaje urgente (SOS) — esperando respuesta hace {{hours}} h",
+    "positiveTest_one": "Prueba de drogas positiva en las últimas 2 semanas ({{substances}})",
+    "positiveTest_other": "{{count}} pruebas de drogas positivas en las últimas 2 semanas ({{substances}})",
+    "testMissed_one": "No se hizo o rechazó una prueba de drogas",
+    "testMissed_other": "No se hizo o rechazó {{count}} pruebas de drogas",
+    "testDilute_one": "Prueba diluida/inválida: considera repetirla",
+    "testDilute_other": "{{count}} pruebas diluidas/inválidas: considera repetirlas",
+    "windowOpen_open": "Family Insights: hay una ventana de disposición abierta; revisa la pestaña Insights",
+    "windowOpen_opening": "Family Insights: puede estar abriéndose una ventana de disposición"
   },
   "file": "Expediente familiar",
   "notLinked": "Esta familia no está conectada a tu consulta (o se desconectó).",
@@ -76,12 +84,15 @@
     "meetings": "Reuniones",
     "appointments": "Citas",
     "meds": "Medicamentos",
+    "tests": "Pruebas",
     "plan": "Plan",
     "checkins": "Registros",
     "chat": "Chat familiar"
   },
   "fileTabs": {
     "overview": "Resumen",
+    "insights": "Insights",
+    "tests": "Pruebas",
     "plan": "Plan",
     "tasks": "Tareas",
     "messages": "Mensajes",
@@ -262,5 +273,15 @@
   "sessionInPast": "Elige una fecha y hora futuras.",
   "scheduleAt": "Agendar · {{when}}",
   "crisisPill_one": "Sesión de crisis · queda {{count}} h",
-  "crisisPill_other": "Sesión de crisis · quedan {{count}} h"
+  "crisisPill_other": "Sesión de crisis · quedan {{count}} h",
+  "testsNotShared": "Esta familia no ha compartido las pruebas de drogas con tu práctica.",
+  "logProgramTest": "Registrar una prueba de {{name}}",
+  "programTestNote": "La familia verá tu resultado como registrado por tu práctica, y solo tu práctica puede cambiarlo.",
+  "saveResult": "Guardar resultado",
+  "yourPractice": "tu práctica",
+  "insightsNotShared": "Family Insights incluye el chat de la familia, así que solo los verás si la familia comparte el chat familiar con tu práctica.",
+  "insightsNone": "Aún no hay Family Insights. Se crean cuando la familia los pide, o automáticamente cada noche cuando hay actividad nueva.",
+  "lettersTitle": "Cartas de intervención compartidas contigo",
+  "lettersNone": "Aún no hay cartas compartidas. Los familiares pueden compartir una carta contigo desde Cartas de intervención.",
+  "letterFrom": "{{from}} → {{to}}"
 }

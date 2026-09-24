@@ -1,0 +1,76 @@
+{
+  "title": "Pruebas de drogas",
+  "intro": "Un registro honesto de resultados: pruebas caseras, informes de laboratorio y pruebas del programa. Los resultados son datos, no veredictos: una racha de negativos merece celebrarse, y un positivo es información para responder con calma, siguiendo su plan.",
+  "stats": {
+    "streak": "Racha negativa",
+    "streakSub": "seguidas",
+    "last": "Última prueba",
+    "none": "Aún no hay pruebas",
+    "month": "Últimos 30 días",
+    "monthSub": "pruebas registradas"
+  },
+  "add": "Registrar un resultado",
+  "history": "Resultados",
+  "privacy": "Solo tu familia y los profesionales con quienes compartes “Pruebas de drogas” pueden verlas. Solo quien registró un resultado puede cambiarlo; nadie de la familia puede cambiar los resultados de laboratorio.",
+  "empty": {
+    "title": "Aún no hay resultados",
+    "body": "Registra una prueba casera, toma foto de un informe de laboratorio o pide a tu programa que agregue sus pruebas."
+  },
+  "kinds": { "urine": "Orina", "saliva": "Saliva", "breath": "Aliento", "hair": "Cabello", "blood": "Sangre", "patch": "Parche de sudor" },
+  "sources": { "home": "Prueba casera", "lab": "Laboratorio", "program": "Prueba del programa" },
+  "results": { "negative": "Negativo", "positive": "Positivo", "dilute": "Diluida/inválida", "missed": "No se hizo", "refused": "Se negó", "pending": "Pendiente" },
+  "substances": {
+    "alcohol": "Alcohol", "amphetamines": "Anfetaminas", "methamphetamine": "Metanfetamina", "benzodiazepines": "Benzodiacepinas", "buprenorphine": "Buprenorfina",
+    "cocaine": "Cocaína", "fentanyl": "Fentanilo", "marijuana": "Marihuana (THC)", "methadone": "Metadona", "opiates": "Opiáceos", "oxycodone": "Oxicodona", "kratom": "Kratom", "other": "Otra"
+  },
+  "card": {
+    "title": "{{kind}} · {{day}}",
+    "observed": "observada",
+    "unobserved": "no observada",
+    "positiveFor": "Positivo para: {{list}}",
+    "report": "Informe"
+  },
+  "by": {
+    "member": "Registrado por {{name}}",
+    "professional": "Registrado por tu profesional",
+    "program": "Del programa",
+    "lab": "Verificado por laboratorio · {{lab}}",
+    "partnerLab": "laboratorio asociado"
+  },
+  "sheet": {
+    "who": "A quién se le hizo la prueba",
+    "day": "Fecha",
+    "kind": "Tipo de prueba",
+    "source": "Dónde",
+    "result": "Resultado",
+    "substances": "Positivo para",
+    "missedHint": "En la mayoría de los programas, una prueba no hecha o rechazada se trata como positiva. Hablen de ello en la próxima reunión familiar, con calma.",
+    "observed": "Toma de muestra observada",
+    "observedHint": "Alguien vio cómo se dio la muestra.",
+    "note": "Nota (opcional)",
+    "notePlaceholder": "p. ej. vaso de 12 paneles, confirmado por laboratorio"
+  },
+  "scan": {
+    "button": "Escanear informe de laboratorio",
+    "title": "Escanear un informe de laboratorio",
+    "body": "Toma una foto de un informe de laboratorio o de un vaso de prueba, o elige un PDF del portal del paciente. La IA lo lee y llena el resultado para que lo revises.",
+    "readingTitle": "Lectura de la IA — revísala",
+    "check": "Revisa cada campo antes de guardar. La IA puede leer mal una foto.",
+    "unreadable": "Eso no parece un informe de prueba de drogas. Intenta con una foto más clara.",
+    "failed": "No se pudo leer. Inténtalo de nuevo.",
+    "demo": "Demo: muestra una lectura de ejemplo."
+  },
+  "kits": {
+    "title": "Kits de laboratorio",
+    "register": "Registrar un kit",
+    "body": "Escribe el código impreso en el kit antes de enviarlo. Cuando el laboratorio termine, el resultado aparecerá aquí automáticamente: verificado y bloqueado.",
+    "code": "Código del kit",
+    "save": "Registrar kit",
+    "kit": "Kit {{code}}",
+    "empty": "¿Usas un kit de {{lab}}? Registra su código antes de enviarlo y el resultado aparecerá aquí.",
+    "badCode": "Escribe el código tal como está impreso en el kit.",
+    "duplicate": "Ese kit ya está registrado.",
+    "failed": "No se pudo registrar el kit. Inténtalo de nuevo.",
+    "status": { "registered": "Registrado", "collected": "Muestra tomada", "received": "En el laboratorio", "resulted": "Resultado listo", "rejected": "Rechazado por el laboratorio" }
+  }
+}

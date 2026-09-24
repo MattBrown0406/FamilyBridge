@@ -1,0 +1,101 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Switch, View } from 'react-native';
+import { Body, Button, Card, Chips, Field, H2, Intro, Label, MultiChips, Pill, Row, Section, Sheet, Small } from '@/components/ui';
+import { addDays, dayKey, fmtDay } from '@/lib/dates';
+import { negativeStreak, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
+import { uid } from '@/lib/id';
+import { usePro } from '@/store/ProStore';
+import type { CaseRow } from '@/store/useCaseload';
+import { colors, space } from '@/theme';
+import type { DrugTest, TestKind, TestResult } from '@/types';
+
+const KINDS: readonly TestKind[] = ['urine', 'saliva', 'breath', 'hair', 'blood', 'patch'];
+const RESULTS: readonly TestResult[] = ['negative', 'positive', 'dilute', 'missed', 'refused', 'pending'];
+
+/** A practice's view of a family's drug tests, and logging its own program screens. */
+export function ProTests({ row }: { row: CaseRow }) {
+  const { t } = useTranslation('tests');
+  const { t: tp } = useTranslation('pro');
+  const { pro, update, staffName } = usePro();
+  const f = row.c.family;
+  const lo = row.lovedOne;
+  const [open, setOpen] = useState(false);
+  const [day, setDay] = useState(dayKey());
+  const [kind, setKind] = useState<TestKind>('urine');
+  const [result, setResult] = useState<TestResult>('negative');
+  const [subs, setSubs] = useState<string[]>([]);
+  const [observed, setObserved] = useState(true);
+  const [note, setNote] = useState('');
+
+  if (!row.c.link.scopes.tests) return <Intro icon="lock-closed">{tp('testsNotShared')}</Intro>;
+  const tests = [...(f.drugTests ?? [])].sort((a, b) => b.day.localeCompare(a.day));
+  const days = [0, 1, 2, 3, 4, 5, 6].map((n) => dayKey(addDays(new Date(), -n)));
+  const who = (x: DrugTest) =>
+    x.labId ? t('by.lab', { lab: t('by.partnerLab') }) : x.loggedByStaffId ? staffName(x.loggedByStaffId) || tp('yourPractice') : t('by.member', { name: f.members.find((m) => m.id === x.loggedByMemberId)?.name ?? '' });
+
+  const save = () => {
+    if (!lo || !pro) return;
+    const x: DrugTest = { id: uid(), memberId: lo.id, day, kind, source: 'program', result, substances: result === 'positive' ? subs : [], observed, note: note.trim() || undefined, loggedByStaffId: pro.meId, createdAt: new Date().toISOString() };
+    update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === row.c.link.id ? { ...c, family: { ...c.family, drugTests: [...(c.family.drugTests ?? []), x] } } : c)) }));
+    setOpen(false);
+    setSubs([]);
+    setNote('');
+    setResult('negative');
+  };
+
+  return (
+    <View style={{ gap: space(4) }}>
+      <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+        <Pill text={t('stats.streak') + `: ${negativeStreak(tests.filter((x) => x.memberId === lo?.id))}`} color={colors.sage} icon="checkmark-done" />
+        <Pill text={t('stats.month') + `: ${tests.filter((x) => x.day >= dayKey(addDays(new Date(), -30))).length}`} color={colors.bridge} icon="calendar" />
+      </Row>
+      {lo ? <Button title={tp('logProgramTest', { name: lo.name })} icon="add" onPress={() => setOpen(true)} /> : null}
+      {(f.labKits ?? []).filter((k) => k.status !== 'resulted').map((k) => (
+        <Card key={k.id} style={{ gap: 2 }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Body>{t('kits.kit', { code: k.kitCode })}</Body>
+            <Pill text={t(`kits.status.${k.status}`)} color={colors.bridge} />
+          </Row>
+        </Card>
+      ))}
+      <Section title={t('history')}>
+        {tests.length === 0 ? <Small>{t('empty.body')}</Small> : null}
+        {tests.map((x) => (
+          <Card key={x.id} style={{ gap: space(1.5) }}>
+            <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <View style={{ flex: 1 }}>
+                <H2 style={{ fontSize: 15 }}>{t('card.title', { kind: t(`kinds.${x.kind}`), day: fmtDay(x.day) })}</H2>
+                <Small>
+                  {t(`sources.${x.source}`)} · {x.observed ? t('card.observed') : t('card.unobserved')} · {who(x)}
+                </Small>
+              </View>
+              <Pill text={t(`results.${x.result}`)} color={RESULT_COLOR[x.result]} icon={x.labId ? 'shield-checkmark' : undefined} />
+            </Row>
+            {x.substances.length ? <Small style={{ color: colors.coral }}>{t('card.positiveFor', { list: x.substances.map((s) => t(`substances.${s}`)).join(', ') })}</Small> : null}
+            {x.note ? <Small style={{ color: colors.ink }}>{x.note}</Small> : null}
+          </Card>
+        ))}
+      </Section>
+
+      <Sheet visible={open} onClose={() => setOpen(false)} title={tp('logProgramTest', { name: lo?.name ?? '' })}>
+        <Label>{t('sheet.day')}</Label>
+        <Chips options={days} value={day} onChange={setDay} labels={Object.fromEntries(days.map((d) => [d, fmtDay(d)]))} />
+        <Label>{t('sheet.kind')}</Label>
+        <Chips options={KINDS} value={kind} onChange={setKind} labels={Object.fromEntries(KINDS.map((k) => [k, t(`kinds.${k}`)]))} />
+        <Label>{t('sheet.result')}</Label>
+        <Chips options={RESULTS} value={result} onChange={setResult} labels={Object.fromEntries(RESULTS.map((k) => [k, t(`results.${k}`)]))} />
+        {result === 'positive' ? (
+          <MultiChips options={SUBSTANCES} values={subs} onToggle={(v) => setSubs((xs) => (xs.includes(v) ? xs.filter((y) => y !== v) : [...xs, v]))} labels={Object.fromEntries(SUBSTANCES.map((k) => [k, t(`substances.${k}`)]))} />
+        ) : null}
+        <Row>
+          <Body style={{ flex: 1 }}>{t('sheet.observed')}</Body>
+          <Switch value={observed} onValueChange={setObserved} />
+        </Row>
+        <Field label={t('sheet.note')} value={note} onChangeText={setNote} />
+        <Small>{tp('programTestNote')}</Small>
+        <Button title={tp('saveResult')} onPress={save} />
+      </Sheet>
+    </View>
+  );
+}

@@ -16,7 +16,7 @@
     },
     "appointments": {
       "title": "Appointments",
-      "blurb": "Therapy, psychiatry, IOP, drug tests"
+      "blurb": "Therapy, psychiatry, IOP, sponsor"
     },
     "medications": {
       "title": "Medications",
@@ -65,6 +65,22 @@
     "liveCoach": {
       "title": "Live Coaching",
       "blurb": "Real-time help during a call, a talk, or a text"
+    },
+    "tests": {
+      "title": "Drug Tests",
+      "blurb": "Home, lab and program results — scan a lab report"
+    },
+    "insights": {
+      "title": "Family Insights",
+      "blurb": "AI coaching, readiness windows, who they'll hear"
+    },
+    "aftercare": {
+      "title": "Aftercare Plan",
+      "blurb": "Turn a discharge plan into your family's plan"
+    },
+    "letters": {
+      "title": "Intervention Letters",
+      "blurb": "Write your letter with kind, honest AI feedback"
     }
   }
 }

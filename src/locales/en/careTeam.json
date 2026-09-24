@@ -39,11 +39,15 @@
     },
     "appointments": {
       "title": "Appointments",
-      "body": "Therapy, psychiatry, IOP and drug-test check-ins"
+      "body": "Therapy, psychiatry, IOP and other appointment check-ins"
     },
     "meds": {
       "title": "Medications",
       "body": "Only medications the owner already shares with family"
+    },
+    "tests": {
+      "title": "Drug tests",
+      "body": "Test results, including lab results — and lets them log program screens"
     },
     "plan": {
       "title": "Our plan",
@@ -55,7 +59,7 @@
     },
     "chat": {
       "title": "Family chat",
-      "body": "Your private family conversation (off unless you choose)"
+      "body": "Your private family conversation, conversation notes and Family Insights (off unless you choose)"
     }
   },
   "pastTitle": "Disconnected",

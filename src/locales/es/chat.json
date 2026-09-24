@@ -1,5 +1,5 @@
 {
-  "filterBanner": "Filtro de respeto activado · los insultos, groserías, amenazas y etiquetas que avergüenzan no se envían.",
+  "filterBanner": "Filtro de respeto activado · los insultos, groserías, amenazas y etiquetas que avergüenzan no se envían. El coach de IA de tu familia también lee este chat para orientar a los familiares.",
   "placeholder": "Escríbele a tu familia…",
   "check": {
     "blocked": "Este mensaje no se envió",
@@ -13,7 +13,11 @@
     "topicLabel": "¿Sobre qué tema? (opcional)",
     "topicPlaceholder": "p. ej., el carro, el fin de semana pasado",
     "post": "Publicar la pausa para la familia",
-    "windows": { "1h": "1 hora", "tonight": "Esta noche", "24h": "24 horas" },
+    "windows": {
+      "1h": "1 hora",
+      "tonight": "Esta noche",
+      "24h": "24 horas"
+    },
     "message": "{{name}} pidió una pausa — {{window}}. Nadie está en problemas. Lo retomaremos con calma.",
     "messageTopic": "{{name}} pidió una pausa sobre \"{{topic}}\" — {{window}}. Nadie está en problemas. Lo retomaremos con calma."
   }

@@ -64,7 +64,15 @@
     "boundaryNotHeld_other": "Boundaries weren't held {{count}} times this week",
     "pauseRequested_one": "Someone asked for a pause in family chat",
     "pauseRequested_other": "{{count}} pauses asked for in family chat",
-    "urgentMessage": "Urgent SOS message — waiting {{hours}}h for a reply"
+    "urgentMessage": "Urgent SOS message — waiting {{hours}}h for a reply",
+    "positiveTest_one": "Positive drug test in the last 2 weeks ({{substances}})",
+    "positiveTest_other": "{{count}} positive drug tests in the last 2 weeks ({{substances}})",
+    "testMissed_one": "Missed or refused a drug test",
+    "testMissed_other": "Missed or refused {{count}} drug tests",
+    "testDilute_one": "Dilute/invalid drug test — consider a retest",
+    "testDilute_other": "{{count}} dilute/invalid drug tests — consider a retest",
+    "windowOpen_open": "Family Insights: a readiness window is open — check the Insights tab",
+    "windowOpen_opening": "Family Insights: a readiness window may be opening"
   },
   "file": "Family file",
   "notLinked": "This family isn't connected to your practice (or they disconnected).",
@@ -76,12 +84,15 @@
     "meetings": "Meetings",
     "appointments": "Appointments",
     "meds": "Meds",
+    "tests": "Drug tests",
     "plan": "Plan",
     "checkins": "Check-ins",
     "chat": "Family chat"
   },
   "fileTabs": {
     "overview": "Overview",
+    "insights": "Insights",
+    "tests": "Tests",
     "plan": "Plan",
     "tasks": "Tasks",
     "messages": "Messages",
@@ -262,5 +273,15 @@
   "sessionInPast": "Pick a time in the future.",
   "scheduleAt": "Schedule · {{when}}",
   "crisisPill_one": "Crisis session · {{count}}h left",
-  "crisisPill_other": "Crisis session · {{count}}h left"
+  "crisisPill_other": "Crisis session · {{count}}h left",
+  "testsNotShared": "This family hasn't shared drug tests with your practice.",
+  "logProgramTest": "Log a test for {{name}}",
+  "programTestNote": "Your result is shown to the family as logged by your practice, and only your practice can change it.",
+  "saveResult": "Save result",
+  "yourPractice": "your practice",
+  "insightsNotShared": "Family Insights include the family's chat, so you'll see them only if the family shares Family chat with your practice.",
+  "insightsNone": "No Family Insights yet. They're created when the family asks, or automatically each evening when there's new activity.",
+  "lettersTitle": "Intervention letters shared with you",
+  "lettersNone": "No letters shared yet. Family members can share a letter with you from Intervention Letters.",
+  "letterFrom": "{{from}} → {{to}}"
 }

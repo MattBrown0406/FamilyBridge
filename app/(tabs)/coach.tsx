@@ -63,6 +63,14 @@ export default function Coach() {
     r && r.id !== me.id ? `My family member in recovery is ${r.relation.toLowerCase()}, ${daysBetween(parseDay(state.recoveryStartDay), new Date())} days into recovery.` : null,
     r && r.id === me.id ? `I am the one in recovery, ${daysBetween(parseDay(state.recoveryStartDay), new Date())} days in.` : null,
     `Our family: ${state.members.filter((m) => m.role !== 'professional').map((m) => m.relation).join(', ')}.`,
+    // Keep the Coach consistent with the latest Family Insights (helpers only; never shown to the person in recovery).
+    me.role !== 'recovery' && state.insights?.[0]
+      ? (() => {
+          const d = state.insights![0].data;
+          const mine = d.coaching.find((c) => c.memberId === me.id);
+          return `Latest Family Insights: ${d.headline} Readiness window: ${d.window.state}. ${mine ? `Coaching for me: ${mine.working} Suggested next line: "${mine.nextLine}"` : ''}`;
+        })()
+      : null,
   ]
     .filter(Boolean)
     .join(' ');

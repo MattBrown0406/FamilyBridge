@@ -58,6 +58,43 @@ function CareTeamCard() {
   );
 }
 
+/** FIIS on the dashboard: the readiness window, today's headline and this person's next line. */
+function InsightsCard() {
+  const { t } = useTranslation('insights');
+  const { state, me } = useFamily();
+  if (me.role === 'recovery') return null;
+  const loved = recoveryMember(state);
+  const name = loved?.name ?? t('lovedOne');
+  const d = state.insights?.[0]?.data;
+  const tone = !d ? colors.plum : d.window.state === 'open' ? colors.sage : d.window.state === 'opening' ? colors.sunrise : colors.plum;
+  const mine = d?.coaching.find((c) => c.memberId === me.id);
+  const top = d?.messengers[0]?.memberId === me.id;
+  return (
+    <Pressable onPress={() => router.push('/tools/insights')} accessibilityRole="button">
+      <Card tint={`${tone}10`} style={{ gap: space(2.5), borderColor: `${tone}55` }}>
+        <Row>
+          <Ionicons name="sparkles" size={18} color={tone} />
+          <Text style={{ flex: 1, fontWeight: '800', color: colors.ink }}>{t('title')}</Text>
+          {d ? <Pill text={t(`window.headline.${d.window.state}`)} color={tone} /> : null}
+        </Row>
+        {d?.safety ? <Body style={{ color: colors.coral, fontWeight: '700' }}>{d.safety}</Body> : null}
+        <Body>{d ? d.headline : t('today.empty', { name })}</Body>
+        {top ? <Pill text={t('messengers.you')} color={colors.sage} icon="star" /> : null}
+        {mine ? (
+          <View style={{ backgroundColor: colors.card, borderRadius: 12, padding: space(3), gap: 2 }}>
+            <Small style={{ fontWeight: '700', color: colors.bridgeDeep }}>{t('coaching.next')}</Small>
+            <Small style={{ color: colors.ink }}>“{mine.nextLine}”</Small>
+          </View>
+        ) : null}
+        <Row style={{ justifyContent: 'flex-end' }}>
+          <Small style={{ color: tone, fontWeight: '700' }}>{t('today.open')}</Small>
+          <Ionicons name="chevron-forward" size={14} color={tone} />
+        </Row>
+      </Card>
+    </Pressable>
+  );
+}
+
 export default function Today() {
   const { t } = useTranslation('today');
   const { state, me, member } = useFamily();
@@ -138,6 +175,8 @@ export default function Today() {
           </View>
         </LinearGradient>
       ) : null}
+
+      <InsightsCard />
 
       <Card>
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>

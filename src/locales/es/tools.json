@@ -16,7 +16,7 @@
     },
     "appointments": {
       "title": "Citas",
-      "blurb": "Terapia, psiquiatría, IOP, pruebas de drogas"
+      "blurb": "Terapia, psiquiatría, IOP, padrino/madrina"
     },
     "medications": {
       "title": "Medicamentos",
@@ -65,6 +65,22 @@
     "liveCoach": {
       "title": "Coach en vivo",
       "blurb": "Ayuda en tiempo real en una llamada, charla o mensaje"
+    },
+    "tests": {
+      "title": "Pruebas de drogas",
+      "blurb": "Resultados caseros, de laboratorio y del programa; escanea un informe"
+    },
+    "insights": {
+      "title": "Family Insights",
+      "blurb": "Orientación de IA, ventanas de disposición, a quién escuchará"
+    },
+    "aftercare": {
+      "title": "Plan de cuidado posterior",
+      "blurb": "Convierte un plan de alta en el plan de tu familia"
+    },
+    "letters": {
+      "title": "Cartas de intervención",
+      "blurb": "Escribe tu carta con comentarios amables y honestos de la IA"
     }
   }
 }

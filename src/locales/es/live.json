@@ -71,5 +71,7 @@
   "saveToCoach": "Guardar en mi Coach IA",
   "savedDone": "Guardado en tu Coach IA",
   "savedPrompt": "Resumen de coaching de mi conversación con {{who}}",
-  "privacySummary": "La conversación en sí no se guarda. Solo se conserva este resumen, y solo si lo guardas — en este teléfono."
+  "privacySummary": "La conversación en sí no se guarda. Solo se conserva este resumen, y solo si lo guardas — en este teléfono.",
+  "logToInsights": "Agregar a Family Insights",
+  "loggedDone": "Agregado a Family Insights"
 }

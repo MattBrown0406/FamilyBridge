@@ -5,8 +5,8 @@ import { dayKey, addDays } from '../src/lib/dayKeys';
 import type { CareMessage, FamilyState, Scopes } from '../src/types';
 
 const NOW = new Date(2026, 8, 25, 12); // Friday
-const ALL: Scopes = { money: true, meetings: true, appointments: true, meds: true, plan: true, checkins: true, chat: true };
-const NONE: Scopes = { money: false, meetings: false, appointments: false, meds: false, plan: false, checkins: false, chat: false };
+const ALL: Scopes = { money: true, meetings: true, appointments: true, meds: true, tests: true, plan: true, checkins: true, chat: true };
+const NONE: Scopes = { money: false, meetings: false, appointments: false, meds: false, tests: false, plan: false, checkins: false, chat: false };
 
 function family(over: Partial<FamilyState> = {}): FamilyState {
   const base: FamilyState = {
@@ -18,7 +18,7 @@ function family(over: Partial<FamilyState> = {}): FamilyState {
     doseLogs: [1, 2, 3, 4, 5, 6, 7].map((i) => ({ medId: 'med', day: dayKey(addDays(NOW, -i)), time: '08:00', takenAt: '' })),
     chat: [], chatBlockedCount: 0, boundaries: [], goals: [], relapsePlan: { warningSigns: [], steps: [], whatWeWillNotDo: [] },
     agenda: [], wins: [], checkIns: [{ id: 'c', memberId: 'j', day: dayKey(addDays(NOW, -1)), mood: 4, stress: 2, craving: 1, selfCare: [] }],
-    careTeam: [], coach: [],
+    careTeam: [], drugTests: [], letters: [], conversations: [], coach: [],
   };
   return { ...base, ...over };
 }
@@ -82,4 +82,21 @@ test('milestone counts to whole years', () => {
   assert.deepEqual(milestone(94), { prev: 0, next: 365 });
   assert.deepEqual(milestone(365), { prev: 365, next: 730 });
   assert.deepEqual(milestone(800), { prev: 730, next: 1095 });
+});
+
+test('a positive drug test in the last two weeks is red', () => {
+  const f = family({ drugTests: [{ id: 't', memberId: 'j', day: dayKey(addDays(NOW, -3)), kind: 'urine', source: 'program', result: 'positive', substances: ['fentanyl'], observed: true, createdAt: '' }] });
+  const s = run(f);
+  assert.equal(caseStatus(s), 'red');
+  assert.equal(s[0].key, 'positiveTest');
+  assert.equal(s[0].params?.substances, 'fentanyl');
+  assert.ok(!run(f, { ...ALL, tests: false }).some((x) => x.key === 'positiveTest'), 'hidden without the tests scope');
+});
+
+test('an old positive test or a negative one does not flag', () => {
+  const f = family({ drugTests: [
+    { id: 'a', memberId: 'j', day: dayKey(addDays(NOW, -20)), kind: 'urine', source: 'lab', result: 'positive', substances: ['cocaine'], observed: true, createdAt: '' },
+    { id: 'b', memberId: 'j', day: dayKey(addDays(NOW, -2)), kind: 'urine', source: 'lab', result: 'negative', substances: [], observed: true, createdAt: '' },
+  ] });
+  assert.equal(caseStatus(run(f)), 'green');
 });

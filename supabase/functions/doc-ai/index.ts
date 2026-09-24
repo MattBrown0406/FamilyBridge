@@ -1,0 +1,138 @@
+// Document AI: reads a lab report, imports an aftercare/discharge plan, or gives feedback on an
+// intervention letter. Returns structured JSON the app shows for the family to review — nothing
+// is saved here, and nothing is added to the family's plan until they confirm it in the app.
+import Anthropic from 'npm:@anthropic-ai/sdk';
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+type Mode = 'lab' | 'aftercare' | 'letter';
+type Upload = { media_type: string; data: string };
+
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const str = { type: 'string' } as const;
+const nstr = { type: ['string', 'null'] } as const;
+const strs = { type: 'array', items: str } as const;
+const obj = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+
+const SUBSTANCES = ['alcohol', 'amphetamines', 'methamphetamine', 'benzodiazepines', 'buprenorphine', 'cocaine', 'fentanyl', 'marijuana', 'methadone', 'opiates', 'oxycodone', 'kratom', 'other'];
+
+const SCHEMAS: Record<Mode, Record<string, unknown>> = {
+  lab: obj({
+    readable: { type: 'boolean' },
+    day: nstr,
+    kind: { type: 'string', enum: ['urine', 'saliva', 'breath', 'hair', 'blood', 'patch', 'unknown'] },
+    result: { type: 'string', enum: ['negative', 'positive', 'dilute', 'pending', 'unknown'] },
+    substances: { type: 'array', items: { type: 'string', enum: SUBSTANCES } },
+    prescribedNote: nstr,
+    lab: nstr,
+    summary: str,
+  }),
+  aftercare: obj({
+    readable: { type: 'boolean' },
+    summary: str,
+    appointments: {
+      type: 'array',
+      items: obj({
+        kind: { type: 'string', enum: ['therapy', 'psychiatry', 'medical', 'family-therapy', 'IOP', 'drug-test', 'sponsor'] },
+        title: str,
+        provider: str,
+        date: nstr,
+        time: nstr,
+        repeats: nstr,
+      }),
+    },
+    medications: { type: 'array', items: obj({ name: str, dose: str, purpose: str, times: strs }) },
+    meetingsPerWeek: { type: ['integer', 'null'] },
+    meetingTypes: strs,
+    goals: { type: 'array', items: obj({ title: str, why: str, steps: strs }) },
+    warningSigns: strs,
+    contacts: { type: 'array', items: obj({ name: str, role: str, phone: nstr }) },
+    cautions: strs,
+  }),
+  letter: obj({
+    overall: str,
+    tone: { type: 'string', enum: ['loving', 'mixed', 'harsh'] },
+    strengths: strs,
+    concerns: { type: 'array', items: obj({ quote: str, issue: str, suggestion: str }) },
+    missing: { type: 'array', items: { type: 'string', enum: ['love', 'memories', 'impact', 'noBlame', 'ask', 'bottomLine'] } },
+    readMinutes: { type: 'number' },
+  }),
+};
+
+const SYSTEM: Record<Mode, string> = {
+  lab: `You read drug-test lab reports and home test-cup photos for FamilyBridge, an app that helps families support a loved one in recovery. Extract exactly what the document shows. Never guess: if a field isn't visible, use null (or "unknown" for kind/result). "day" is the collection date as YYYY-MM-DD. A result is "positive" if any non-prescribed substance is positive; "dilute" if the specimen is flagged dilute/invalid; "pending" if results aren't final. If the report notes a substance is prescribed/expected (e.g. buprenorphine for MAT), explain it in prescribedNote and don't treat it alone as positive. "summary" is one or two plain sentences for a worried parent, with no judgment. If the image isn't a drug test, set readable=false.`,
+  aftercare: `You turn a treatment program's discharge / aftercare / continuing-care plan into a family's accountability plan for FamilyBridge. Extract only what the document says — never invent appointments, doses or phone numbers. Dates as YYYY-MM-DD and times as HH:MM (24h) only when the document states them; otherwise null. "repeats" describes recurrence in a few words (e.g. "weekly on Tuesdays") or null. Medication "times" are HH:MM daily dose times if stated, else a best reading of the instructions (e.g. "twice daily" → ["08:00","20:00"]). Goals come from the plan's recommendations (e.g. "Attend 90 meetings in 90 days", "Find a sponsor"), each with 1–4 concrete steps. warningSigns are relapse warning signs / triggers the plan lists. cautions are important safety notes (e.g. overdose risk after abstinence, naloxone) — keep them short. "summary" is 2–3 sentences in plain words. If the document isn't a care plan, set readable=false and leave the lists empty.`,
+  letter: `You are an experienced, compassionate intervention coach reviewing a family member's intervention letter — the letter they will read aloud to their loved one who struggles with addiction, to invite them to accept help today. Strong letters: open with love and specific good memories; describe specific, factual moments when the addiction hurt (using "I" statements about how it felt, not accusations); avoid labels (addict, junkie, drunk), blame, sarcasm, "you always/never", ultimatums in anger and rehashing every past wrong; make a clear, loving ask to accept the help that's arranged today; and, if the family has agreed on one, state a calm bottom line (what the writer will do differently if help is refused — about their own actions, not a threat). Aim for 2–4 minutes read aloud.
+
+Review honestly and kindly. "overall" is 2 sentences. "strengths" are 2–4 specific things that work, quoting briefly. "concerns" are up to 5 specific passages to change: "quote" is the exact short phrase from the letter, "issue" names the problem in a few words, "suggestion" is a rewritten line in the writer's voice. "missing" lists which parts the letter lacks. "readMinutes" estimates reading-aloud time. Don't rewrite the whole letter. If the letter contains a threat of violence or self-harm, say so first in "overall".`,
+};
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  const auth = req.headers.get('Authorization') ?? '';
+  const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } });
+  const { data: u } = await sb.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
+  if (!u?.user) return json({ error: 'Please sign in first.' }, 401);
+
+  const body = (await req.json().catch(() => ({}))) as { mode?: string; files?: Upload[]; text?: string; recipient?: string; language?: string };
+  const mode: Mode | null = body.mode === 'lab' || body.mode === 'aftercare' || body.mode === 'letter' ? body.mode : null;
+  if (!mode) return json({ error: 'Unknown request.' }, 400);
+
+  const files = (body.files ?? [])
+    .filter((f) => typeof f?.data === 'string' && f.data.length < 7_000_000 && (IMAGE_TYPES.includes(f.media_type) || f.media_type === 'application/pdf'))
+    .slice(0, 5);
+  const text = String(body.text ?? '').trim().slice(0, mode === 'letter' ? 20000 : 30000);
+  if (mode === 'letter' && text.length < 40) return json({ error: 'Write a little more first.' }, 400);
+  if (mode !== 'letter' && !files.length && !text) return json({ error: 'Add a photo, a PDF, or paste the text.' }, 400);
+
+  const { data: allowed } = await sb.rpc('bump_coach_usage');
+  if (allowed === false) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429);
+  if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'AI is not configured yet.' }, 503);
+
+  const today = new Date().toISOString().slice(0, 10);
+  const lang = body.language === 'es' ? 'Write every free-text field in Spanish (tú). Keep enum values and dates exactly as specified.' : '';
+  const intro =
+    mode === 'letter'
+      ? `Today is ${today}. ${lang}\nThe letter is to: ${String(body.recipient ?? 'their loved one').slice(0, 60)}.\n\nLetter:\n"""${text}"""`
+      : `Today is ${today}. ${lang}\n${text ? `Pasted text:\n"""${text}"""` : 'Read the attached document.'}`;
+
+  const content: Anthropic.ContentBlockParam[] = [
+    ...files.map((f) =>
+      f.media_type === 'application/pdf'
+        ? ({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: f.data } } as const)
+        : ({ type: 'image', source: { type: 'base64', media_type: f.media_type as 'image/jpeg', data: f.data } } as const),
+    ),
+    { type: 'text', text: intro },
+  ];
+
+  try {
+    const r = await client.messages.create({
+      model: 'claude-sonnet-5',
+      max_tokens: 16000,
+      thinking: { type: 'adaptive' },
+      output_config: { effort: mode === 'lab' ? 'low' : 'medium', format: { type: 'json_schema', schema: SCHEMAS[mode] } },
+      system: [{ type: 'text', text: SYSTEM[mode], cache_control: { type: 'ephemeral' } }],
+      messages: [{ role: 'user', content }],
+    });
+    if (r.stop_reason === 'refusal') return json({ error: "The AI couldn't help with this one." }, 422);
+    if (r.stop_reason === 'max_tokens') return json({ error: 'That document is too long. Try fewer pages.' }, 422);
+    const out = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('');
+    return json({ result: JSON.parse(out) });
+  } catch (error) {
+    if (error instanceof Anthropic.RateLimitError) return json({ error: 'The AI is busy. Try again in a moment.' }, 429);
+    if (error instanceof Anthropic.BadRequestError) return json({ error: "That file couldn't be read. Try a clearer photo or a smaller PDF." }, 400);
+    if (error instanceof Anthropic.APIError) console.error('doc-ai error', error.status, error.message);
+    console.error('doc-ai error', error instanceof Anthropic.APIError ? error.status : error);
+    return json({ error: 'AI is unavailable right now.' }, 502);
+  }
+});
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+}

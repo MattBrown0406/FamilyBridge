@@ -6,7 +6,7 @@ import { colors, space } from '@/theme';
 import { SCOPES, type Scope, type Scopes } from '@/types';
 
 export const SCOPE_ICON: Record<Scope, React.ComponentProps<typeof Ionicons>['name']> = {
-  money: 'wallet', meetings: 'people', appointments: 'calendar', meds: 'medical', plan: 'shield-checkmark', checkins: 'heart', chat: 'chatbubbles',
+  money: 'wallet', meetings: 'people', appointments: 'calendar', meds: 'medical', tests: 'flask', plan: 'shield-checkmark', checkins: 'heart', chat: 'chatbubbles',
 };
 
 /** What a practice may see. Each row says in plain words what sharing means. */

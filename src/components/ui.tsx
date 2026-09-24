@@ -153,6 +153,21 @@ export function Chips<T extends string>({ options, value, onChange, labels }: { 
   );
 }
 
+export function MultiChips<T extends string>({ options, values, onToggle, labels }: { options: readonly T[]; values: readonly T[]; onToggle: (v: T) => void; labels?: Partial<Record<T, string>> }) {
+  return (
+    <View style={s.chips}>
+      {options.map((o) => {
+        const on = values.includes(o);
+        return (
+          <Pressable key={o} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => onToggle(o)} style={[s.chip, on && s.chipOn]}>
+            <Text style={[s.chipText, on && { color: '#fff' }]}>{labels?.[o] ?? o}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export function Field({ label, ...props }: TextInputProps & { label?: string }) {
   return (
     <View style={{ gap: space(1.5) }}>

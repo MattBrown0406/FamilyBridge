@@ -86,6 +86,21 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
   diff(prev.sessions, next.sessions, 'care_sessions', sessionTo);
   diff(prev.notes, next.notes, 'pro_notes', noteTo);
 
+  // Drug tests a professional logs on a family (RLS: only families that share "tests").
+  const prevCases = new Map(prev.cases.map((c) => [c.link.id, c]));
+  for (const c of next.cases) {
+    const before = new Map((prevCases.get(c.link.id)?.family.drugTests ?? []).filter((x) => x.loggedByStaffId).map((x) => [x.id, x]));
+    const mine = c.family.drugTests.filter((x) => x.loggedByStaffId === next.meId);
+    for (const x of mine) {
+      const row = { member_id: x.memberId, day: x.day, kind: x.kind, source: x.source, result: x.result, substances: x.substances, observed: x.observed, note: x.note ?? null };
+      const old = before.get(x.id);
+      if (!old) ops.push(sb.from('drug_tests').insert({ id: x.id, family_id: c.link.familyId, logged_by_staff: next.meId, ...row }));
+      else if (JSON.stringify(old) !== JSON.stringify(x)) ops.push(sb.from('drug_tests').update(row).eq('id', x.id));
+    }
+    const nowIds = new Set(c.family.drugTests.map((x) => x.id));
+    for (const [id, x] of before) if (x.loggedByStaffId === next.meId && !nowIds.has(id)) ops.push(sb.from('drug_tests').delete().eq('id', id));
+  }
+
   const prevLinks = new Map(prev.cases.map((c) => [c.link.id, c.link]));
   for (const c of next.cases) {
     const old = prevLinks.get(c.link.id);

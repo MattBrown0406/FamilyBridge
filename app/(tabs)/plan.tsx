@@ -84,6 +84,7 @@ export default function Plan() {
         <ToolTile tool={tool('goals')} badge={`${state.goals.length}`} />
         <ToolTile tool={tool('relapse')} />
         <ToolTile tool={tool('meeting')} badge={openAgenda ? `${openAgenda}` : undefined} />
+        <ToolTile tool={tool('aftercare')} />
       </Section>
     </Screen>
   );

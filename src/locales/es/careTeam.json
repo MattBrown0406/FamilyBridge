@@ -39,11 +39,15 @@
     },
     "appointments": {
       "title": "Citas",
-      "body": "Terapia, psiquiatría, IOP y controles de pruebas de drogas"
+      "body": "Registro de asistencia a terapia, psiquiatría, IOP y otras citas"
     },
     "meds": {
       "title": "Medicamentos",
       "body": "Solo los medicamentos que su dueño ya comparte con la familia"
+    },
+    "tests": {
+      "title": "Pruebas de drogas",
+      "body": "Resultados de pruebas, incluidos los de laboratorio, y les permite registrar pruebas del programa"
     },
     "plan": {
       "title": "Nuestro plan",
@@ -55,7 +59,7 @@
     },
     "chat": {
       "title": "Chat familiar",
-      "body": "Tu conversación familiar privada (desactivada a menos que tú lo elijas)"
+      "body": "Su conversación familiar privada, las notas de conversaciones y Family Insights (desactivado a menos que lo elijas)"
     }
   },
   "pastTitle": "Desconectados",

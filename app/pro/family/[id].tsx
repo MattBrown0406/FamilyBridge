@@ -7,6 +7,8 @@ import { SCOPE_ICON } from '@/components/care/ScopeToggles';
 import { Segmented } from '@/components/care/Segmented';
 import { StatusPill } from '@/components/care/StatusPill';
 import { TaskList } from '@/components/care/TaskList';
+import { ProInsights } from '@/components/pro/ProInsights';
+import { ProTests } from '@/components/pro/ProTests';
 import { Thread } from '@/components/care/Thread';
 import { DateTimeField } from '@/components/DateTimeField';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
@@ -19,7 +21,7 @@ import { useCaseload, type CaseRow } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
 import { SCOPES, type CareSession, type Scope } from '@/types';
 
-const TABS = ['overview', 'plan', 'tasks', 'messages', 'notes', 'sessions'] as const;
+const TABS = ['overview', 'insights', 'tests', 'plan', 'tasks', 'messages', 'notes', 'sessions'] as const;
 type Tab = (typeof TABS)[number];
 const DUE = ['none', 'today', 'tomorrow', 'in3', 'week'] as const;
 const DUE_OFFSET: Record<(typeof DUE)[number], number | null> = { none: null, today: 0, tomorrow: 1, in3: 3, week: 7 };
@@ -82,10 +84,12 @@ export default function FamilyFile() {
         value={tab}
         onChange={setTab}
         labels={Object.fromEntries(TABS.map((x) => [x, t(`fileTabs.${x}`)])) as Record<Tab, string>}
-        badges={{ messages: row.awaitingSince ? 1 : 0, tasks: row.overdue }}
+        badges={{ messages: row.awaitingSince ? 1 : 0, tasks: row.overdue, insights: row.signals.some((x) => x.key === 'windowOpen') ? 1 : 0, tests: row.signals.filter((x) => x.key === 'positiveTest' || x.key === 'testMissed').length }}
       />
 
       {tab === 'overview' ? <Overview row={row} /> : null}
+      {tab === 'insights' ? <ProInsights row={row} /> : null}
+      {tab === 'tests' ? <ProTests row={row} /> : null}
       {tab === 'plan' ? <Plan row={row} /> : null}
       {tab === 'tasks' ? <Tasks row={row} /> : null}
       {tab === 'messages' ? (

@@ -1,0 +1,60 @@
+{
+  "title": "Intervention Letters",
+  "editTitle": "Your letter",
+  "intro": "An intervention letter is read aloud to your loved one to invite them to accept help today. Write it here, get kind, honest AI feedback, and share it with your family and interventionist when you're ready.",
+  "new": "Write a letter",
+  "mine": "My letters",
+  "shared": "Shared with me",
+  "empty": {
+    "title": "No letters yet",
+    "body": "Start with love and one good memory. You don't have to get it right the first time."
+  },
+  "privacy": "Your letter is private until you share it. The person in recovery never sees letters in the app.",
+  "notForYou": {
+    "title": "Letters are for family helpers",
+    "body": "This tool is for family members writing to someone they love."
+  },
+  "to": "To",
+  "toPlaceholder": "e.g. Jordan",
+  "toName": "To {{name}}",
+  "from": "From {{name}}",
+  "bodyPlaceholder": "Dear …",
+  "words": "{{count}} words · about {{minutes}} min to read aloud",
+  "getFeedback": "Get AI feedback",
+  "reading": "Reading your letter…",
+  "save": "Save",
+  "saved": "Saved",
+  "back": "Back to letters",
+  "delete": "Delete letter",
+  "failed": "Couldn't get feedback. Try again.",
+  "demo": "Demo: sample feedback.",
+  "status": { "draft": "Draft", "ready": "Ready" },
+  "guide": {
+    "toggle": "How to write it (6 parts)",
+    "love": { "title": "Open with love", "body": "Say plainly that you love them and why you're here." },
+    "memories": { "title": "A good memory", "body": "One or two specific moments that remind them who they are to you." },
+    "impact": { "title": "What you've seen", "body": "Specific moments when the addiction hurt, told with “I felt…”, not “You always…”." },
+    "noBlame": { "title": "No labels or blame", "body": "Leave out words like addict or drunk, sarcasm, and old arguments." },
+    "ask": { "title": "The ask", "body": "A clear, loving request: “Will you accept the help that's ready for you today?”" },
+    "bottomLine": { "title": "Your bottom line", "body": "Only if your family agreed on one: what you will do differently if they say no. About your actions, not a threat." }
+  },
+  "fb": {
+    "title": "AI feedback",
+    "tone": { "loving": "Loving tone", "mixed": "Mixed tone", "harsh": "Harsh tone" },
+    "readTime": "~{{minutes}} min aloud",
+    "strengths": "What's working",
+    "missing": "Consider adding",
+    "use": "Use this wording",
+    "used": "Updated in your letter"
+  },
+  "share": {
+    "title": "Sharing",
+    "family": "Share with family",
+    "familyHint": "Other family helpers can read it. {{name}} never can.",
+    "lovedOne": "your loved one",
+    "pro": "Share with our professional",
+    "proHint": "Your interventionist or coach can read it and help.",
+    "ready": "Ready to read",
+    "readyHint": "Mark it final so your team knows."
+  }
+}

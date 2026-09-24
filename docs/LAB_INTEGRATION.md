@@ -1,0 +1,61 @@
+# FamilyBridge lab integration
+
+FamilyBridge families can order oral-fluid (saliva) or urine kits from a partner lab. The family registers
+the kit's code in the app before mailing it; when the lab has a status update or a final result it sends it to
+FamilyBridge, and the result appears in the family's **Drug Tests** as a *lab-verified* result that nobody in the
+family can edit. Families and their professionals get a push notification ("Lab result ready").
+
+## What the lab needs from us
+
+| | |
+|---|---|
+| Endpoint | `POST https://iqyjgieixvctpcfhugvn.supabase.co/functions/v1/lab-results` |
+| Auth | Header `x-lab-key: <secret key we issue to the lab>` (at least 24 characters; we store only its SHA-256) |
+| Body | JSON, one result or `{ "results": [ ... ] }` (up to 200 per call) |
+| Response | `200` all processed · `207` some kits rejected (see `results[].error`) · `401` bad/inactive key |
+
+### Result format (FamilyBridge standard)
+
+```json
+{
+  "kit_code": "SK-204817",
+  "status": "resulted",
+  "specimen": "saliva",
+  "collected_at": "2026-09-22T15:00:00Z",
+  "observed": true,
+  "analytes": [
+    { "name": "THC", "result": "negative" },
+    { "name": "Fentanyl", "result": "positive" },
+    { "name": "Buprenorphine", "result": "positive", "prescribed": true }
+  ],
+  "result": "positive",
+  "report_url": "https://portal.lab.example/reports/123",
+  "note": "Confirmed by LC-MS/MS"
+}
+```
+
+- `status`: `collected` · `received` · `resulted` · `rejected`. Only `resulted` creates a test result; the others update the kit's status the family sees.
+- `result` (optional): `negative` · `positive` · `dilute` · `pending`. If omitted it is derived from `analytes` (any non-prescribed positive ⇒ positive).
+- `analytes[].name`: common names or abbreviations (THC, AMP, mAMP, BZO, COC, BUP, MTD, OPI, OXY, FYL, EtG…). Anything unknown is recorded as "other".
+- Sending `resulted` again for the same kit **updates** the same result (corrections, confirmations).
+- `report_url` must be `https://`; families can open it from the result (the lab's portal handles its own login).
+
+If the lab already has its own webhook/JSON format, we add an adapter in `supabase/functions/_shared/labs.ts`
+(`parseLabPayload`) — nothing else changes. HL7/SFTP or polling their portal API can be added the same way.
+
+## Turning a lab on (admin)
+
+1. Generate the lab's key and give it to them over a secure channel: `openssl rand -hex 32`
+2. Create the partner (SQL editor is fine for this one-off data row, or ask Claude):
+   ```sql
+   insert into lab_partners (name, slug, key_hash, active, kit_kinds)
+   values ('Acme Toxicology', 'acme', encode(sha256('<the key>'::bytea), 'hex'), true, '{saliva}');
+   ```
+3. The **Lab kits** section appears in every family's Drug Tests as soon as a lab is `active`.
+4. To pause a lab: `update lab_partners set active = false where slug = 'acme';` (its key stops working immediately).
+
+## Privacy & HIPAA notes for the agreement
+
+- Results are visible only to the family (and professionals the family shares "Drug tests" with) — enforced by row-level security.
+- Before going live with a lab, confirm with the lab and counsel whether a BAA is needed, what consent the tested person gives
+  (the tested person should consent to results being shared with their family in the app), and data retention.

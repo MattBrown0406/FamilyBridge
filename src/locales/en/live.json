@@ -71,5 +71,7 @@
   "saveToCoach": "Save to my AI Coach",
   "savedDone": "Saved to your AI Coach",
   "savedPrompt": "Coaching summary of my conversation with {{who}}",
-  "privacySummary": "The conversation itself isn't saved. Only this summary is kept, and only if you save it — on this phone."
+  "privacySummary": "The conversation itself isn't saved. Only this summary is kept, and only if you save it — on this phone.",
+  "logToInsights": "Add to Family Insights",
+  "loggedDone": "Added to Family Insights"
 }

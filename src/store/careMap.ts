@@ -5,7 +5,7 @@ type Row = Record<string, any>;
 const ts = (v: string | null | undefined) => (v ? new Date(v).toISOString() : undefined);
 const opt = <T,>(v: T | null | undefined): T | undefined => (v === null ? undefined : v);
 
-export const DEFAULT_SCOPES: Scopes = { money: true, meetings: true, appointments: true, meds: true, plan: true, checkins: true, chat: false };
+export const DEFAULT_SCOPES: Scopes = { money: true, meetings: true, appointments: true, meds: true, tests: true, plan: true, checkins: true, chat: false };
 
 export const orgFrom = (r: Row): Organization => ({ id: r.id, name: r.name, kind: r.kind, connectCode: opt(r.connect_code), staffCode: opt(r.staff_code), isCrisisLine: !!r.is_crisis_line });
 export const staffFrom = (r: Row): Staff => ({ id: r.id, orgId: r.org_id, name: r.name, title: r.title ?? '', role: r.role, status: r.status, userId: opt(r.user_id) });

@@ -2,8 +2,8 @@ import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { accessFrom, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
 import type {
   FamilyCare,
-  AgendaItem, Appointment, CareContact, ChatMessage, CheckIn, DoseLog, FamilyState, FinanceRequest,
-  Goal, Boundary, MeetingLog, Medication, Member, Win,
+  AgendaItem, Appointment, CareContact, ChatMessage, CheckIn, ConversationLog, DoseLog, DrugTest, FamilyInsight, FamilyState, FinanceRequest,
+  Goal, Boundary, InterventionLetter, MeetingLog, Medication, Member, Win,
 } from '@/types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -97,11 +97,30 @@ const careTeam: Spec<CareContact> = {
   fromRow: (r) => ({ id: r.id, name: r.name, role: r.role, phone: opt(r.phone), forMemberId: opt(r.for_member_id) }),
 };
 
-const COLLECTIONS = { financeRequests: finance, meetings, appointments, medications, doseLogs, chat, boundaries, goals, agenda, wins, checkIns, careTeam } as const;
+const drugTests: Spec<DrugTest> = {
+  table: 'drug_tests',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, day: x.day, kind: x.kind, source: x.source, result: x.result, substances: x.substances, observed: x.observed, note: x.note ?? null, logged_by_member: x.loggedByMemberId ?? null, logged_by_staff: x.loggedByStaffId ?? null }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, day: r.day, kind: r.kind, source: r.source, result: r.result, substances: r.substances ?? [], observed: r.observed, note: opt(r.note), loggedByMemberId: opt(r.logged_by_member), loggedByStaffId: opt(r.logged_by_staff), labId: opt(r.lab_id), reportUrl: opt(r.report_url), createdAt: ts(r.created_at)! }),
+};
+const letters: Spec<InterventionLetter> = {
+  table: 'intervention_letters',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, author_id: x.authorId, recipient: x.recipient, body: x.body, status: x.status, share_family: x.shareFamily, share_pro: x.sharePro, feedback: x.feedback ?? null }),
+  fromRow: (r) => ({ id: r.id, authorId: r.author_id, recipient: r.recipient, body: r.body, status: r.status, shareFamily: r.share_family, sharePro: r.share_pro, feedback: opt(r.feedback), updatedAt: ts(r.updated_at)! }),
+};
+const conversations: Spec<ConversationLog> = {
+  table: 'conversation_logs',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, day: x.day, channel: x.channel, their_mood: x.theirMood, help_mentioned: x.helpMentioned, summary: x.summary, source: x.source }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, day: r.day, channel: r.channel, theirMood: r.their_mood, helpMentioned: r.help_mentioned, summary: r.summary, source: r.source }),
+};
+
+const COLLECTIONS = { financeRequests: finance, meetings, appointments, medications, doseLogs, chat, boundaries, goals, agenda, wins, checkIns, careTeam, drugTests, letters, conversations } as const;
 type CollKey = keyof typeof COLLECTIONS;
 const KEYS = Object.keys(COLLECTIONS) as CollKey[];
 export const SYNCED_TABLES = [
-  'families', 'family_members', 'family_subscriptions', 'family_links', 'care_tasks', 'care_messages', 'care_sessions', 'access_log',
+  'families', 'family_members', 'family_subscriptions', 'family_links', 'care_tasks', 'care_messages', 'care_sessions', 'access_log', 'family_insights', 'lab_kits',
   ...KEYS.map((k) => COLLECTIONS[k].table),
 ];
 
@@ -165,10 +184,14 @@ export async function findMyFamily(sb: SupabaseClient, userId: string): Promise<
 
 export async function loadFamily(sb: SupabaseClient, familyId: string, userId: string, local: LocalPart, opts: { care?: boolean } = { care: true }): Promise<FamilyState> {
   const carePromise = opts.care ? loadCare(sb, familyId).catch(() => undefined) : Promise.resolve(undefined);
-  const [fam, mem, sub, ...rest] = await Promise.all([
+  const [fam, mem, sub, ins, labs, kits, ...rest] = await Promise.all([
     sb.from('families').select('*').eq('id', familyId).single(),
     sb.from('family_members').select('*').eq('family_id', familyId).order('created_at'),
     sb.from('family_subscriptions').select('active_until').eq('family_id', familyId).maybeSingle(),
+    // Readable by family helpers (never the person in recovery) and by professionals the family shares chat with.
+    sb.from('family_insights').select('id, created_at, trigger, data').eq('family_id', familyId).order('created_at', { ascending: false }).limit(5),
+    sb.rpc('active_labs'),
+    sb.from('lab_kits').select('*').eq('family_id', familyId).order('created_at', { ascending: false }),
     ...KEYS.map((k) => sb.from(COLLECTIONS[k].table).select('*').eq('family_id', familyId)),
   ]);
   if (fam.error) throw fam.error;
@@ -202,10 +225,15 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     relapsePlan: f.relapse_plan,
     nextFamilyMeeting: ts(f.next_family_meeting),
     ...(collections as unknown as Pick<FamilyState, CollKey>),
+    insights: ((ins.data ?? []) as Row[]).map(insightFrom),
+    labs: ((labs.data ?? []) as Row[]).map((l) => ({ id: l.id, name: l.name, kitKinds: l.kit_kinds ?? [] })),
+    labKits: ((kits.data ?? []) as Row[]).map((k) => ({ id: k.id, memberId: k.member_id, labId: k.lab_id, kitCode: k.kit_code, status: k.status, statusAt: ts(k.status_at)!, testId: opt(k.test_id), registeredBy: opt(k.registered_by) })),
     care: await carePromise,
     ...local,
   };
 }
+
+export const insightFrom = (r: Row): FamilyInsight => ({ id: r.id, createdAt: ts(r.created_at)!, trigger: r.trigger, data: r.data });
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 

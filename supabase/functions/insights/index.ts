@@ -1,0 +1,204 @@
+// Family Insights (FIIS): reads the family's recent communication and accountability data and
+// coaches each helper on how to communicate so their loved one is more likely to accept help —
+// including readiness "windows" and who the loved one is most likely to listen to.
+// Called by the app (a family helper, never the person in recovery) or daily by pg_cron.
+import Anthropic from 'npm:@anthropic-ai/sdk';
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
+
+const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
+
+const str = { type: 'string' } as const;
+const strs = { type: 'array', items: str } as const;
+const obj = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+const SCHEMA = obj({
+  headline: str,
+  safety: { type: ['string', 'null'] },
+  stage: { type: 'string', enum: ['precontemplation', 'contemplation', 'preparation', 'action', 'maintenance', 'unknown'] },
+  window: obj({
+    state: { type: 'string', enum: ['closed', 'opening', 'open'] },
+    confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
+    why: str,
+    signals: { type: 'array', items: obj({ quote: str, source: str, meaning: str }) },
+    move: str,
+    timing: str,
+  }),
+  messengers: { type: 'array', items: obj({ member: str, why: str }) },
+  coaching: { type: 'array', items: obj({ member: str, working: str, shifts: { type: 'array', items: obj({ said: str, instead: str }) }, nextLine: str }) },
+  drift: { type: 'array', items: obj({ area: { type: 'string', enum: ['boundary', 'goal', 'money', 'appointments', 'tests', 'meetings', 'meds', 'communication'] }, title: str, detail: str, severity: { type: 'string', enum: ['low', 'medium', 'high'] }, member: { type: ['string', 'null'] } }) },
+  patterns: strs,
+  nextSteps: strs,
+});
+
+const SYSTEM = `You are the FamilyBridge Family Insights engine — an experienced interventionist and CRAFT (Community Reinforcement and Family Training) coach. You read a family's recent in-app communication and accountability data and coach the FAMILY HELPERS (never the loved one) on how to communicate so their loved one who struggles with substance use becomes more willing to accept help.
+
+Principles: positive communication (short, specific, "I" statements, understanding statements, offering help), reinforcing sober behavior, allowing natural consequences, not enabling (cash, rescuing, covering), consistency across family members, no lectures/labels/threats in anger, self-care for helpers. Readiness follows stages of change.
+
+WINDOWS OF OPPORTUNITY — moments when the loved one is more likely to accept help. Look for: expressed remorse or shame, admitting a problem ("I can't keep doing this"), asking about treatment or help, fear after a consequence (arrest, job loss, health scare, positive test, overdose of a friend), exhaustion, reaching out after a crisis, softer tone than usual, a boundary held calmly that they then respect. Windows close fast (hours to a few days). Rate "open" only with concrete recent evidence; "opening" when signs are emerging; otherwise "closed". Quote the evidence exactly and name the source (e.g. "Family chat, Sep 21", "Mom's conversation log", "Check-in"). Say what to do (the move) and when (timing), e.g. "Today, in person, when he's sober — ask: 'Would you be willing to talk with Dr. Chen tomorrow if I set it up?'" Treatment should be ready to go before the ask.
+
+MESSENGERS — who the loved one is most likely to listen to, based on the evidence: who they reply to warmly, confide in, ask for help, respond calmly to, and who is not currently in conflict with them or enabling them. Rank up to 3 using the member codes given (e.g. "M2"); only include helpers the loved one is actually likely to hear right now (leave out anyone currently triggering defensiveness — cover them in coaching instead). Explain briefly with evidence. If there's too little evidence, say so in "why".
+
+COACHING — for each family helper with any communication in the data (member codes), name what's working (specific), and up to 3 "shifts": an exact short quote of something they said ("said") and a better version in their own voice ("instead"). If a helper has no messages, give one practical tip. "nextLine" is one thing they could say or text next.
+
+DRIFT — where the family is sliding from what it agreed: boundaries not held (logged), money given against the agreement, goals stalled, missed appointments or tests, positive tests, meetings below goal, mixed messages between helpers. Be factual and kind; name the member code when it's one person.
+
+"patterns": 1–3 family-level patterns (e.g. "Mom and Dad give different answers about money"). "nextSteps": exactly 3 concrete actions for the next 72 hours. "headline": one warm, specific sentence summarizing the most important thing right now.
+
+SAFETY: if anything suggests overdose, suicide risk, violence or a child at risk, put a short instruction in "safety" (call 911 / 988) and let it drive the headline. Otherwise null.
+
+Rules: base everything on the data — never invent quotes or events. Write for worried, tired family members: plain, warm, direct, never shaming anyone, person-first language. This is coaching, not a diagnosis or a prediction; keep confidence honest.`;
+
+type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  const url = Deno.env.get('SUPABASE_URL')!;
+  const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  const body = (await req.json().catch(() => ({}))) as { familyId?: string; language?: string; trigger?: string };
+  const secret = Deno.env.get('INTERNAL_HOOK_SECRET');
+  const internal = !!secret && req.headers.get('x-internal-secret') === secret;
+  if (!body.familyId) return json({ error: 'familyId required' }, 400);
+  if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'AI is not configured yet.' }, 503);
+
+  if (internal) {
+    // Daily run: answer the database right away and do the work in the background.
+    EdgeRuntime.waitUntil(generate(admin, body.familyId, 'daily', 'en').catch((e) => console.error('insights daily', e)));
+    return json({ accepted: true }, 202);
+  }
+
+  const auth = req.headers.get('Authorization') ?? '';
+  const asUser = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } });
+  const { data: u } = await asUser.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
+  if (!u?.user) return json({ error: 'Please sign in first.' }, 401);
+  const { data: me } = await admin.from('family_members').select('role, status').eq('family_id', body.familyId).eq('user_id', u.user.id).maybeSingle();
+  if (!me || me.status !== 'active' || me.role === 'recovery') return json({ error: 'Family Insights are for family helpers.' }, 403);
+  const { data: allowed } = await asUser.rpc('bump_coach_usage');
+  if (allowed === false) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429);
+
+  try {
+    const row = await generate(admin, body.familyId, 'manual', body.language === 'es' ? 'es' : 'en');
+    return json({ insight: row });
+  } catch (error) {
+    if (error instanceof Anthropic.RateLimitError) return json({ error: 'The AI is busy. Try again in a moment.' }, 429);
+    if (error instanceof Error && error.message === 'not enough') return json({ error: 'not_enough' }, 422);
+    console.error('insights error', error instanceof Anthropic.APIError ? `${error.status} ${error.message}` : error);
+    return json({ error: 'Insights are unavailable right now.' }, 502);
+  }
+});
+
+async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 'daily', lang: 'en' | 'es') {
+  const since = new Date(Date.now() - 30 * 86400_000);
+  const sinceDay = since.toISOString().slice(0, 10);
+  const q = (t: string) => admin.from(t).select('*').eq('family_id', fid);
+  const [fam, mem, chat, convos, bounds, goals, checks, money, appts, tests, meets, links, prev] = await Promise.all([
+    admin.from('families').select('name, recovery_start_day, finance_rules').eq('id', fid).single(),
+    q('family_members').eq('status', 'active').order('created_at'),
+    q('chat_messages').gte('at', since.toISOString()).order('at', { ascending: false }).limit(250),
+    q('conversation_logs').gte('day', sinceDay).order('day', { ascending: false }).limit(60),
+    q('boundaries'),
+    q('goals'),
+    q('check_ins').gte('day', sinceDay).order('day', { ascending: false }).limit(60),
+    q('finance_requests').gte('created_at', since.toISOString()),
+    q('appointments').gte('at', since.toISOString()),
+    q('drug_tests').gte('day', sinceDay),
+    q('meeting_logs').gte('date', sinceDay),
+    q('family_links').eq('status', 'active').neq('guidance', ''),
+    q('family_insights').order('created_at', { ascending: false }).limit(1),
+  ]);
+  const members = (mem.data ?? []) as Row[];
+  const code = new Map(members.map((m, i) => [m.id, `M${i + 1}`]));
+  const byCode = new Map(members.map((m, i) => [`M${i + 1}`, m]));
+  const who = (id: string | null) => (id && code.get(id) ? `${code.get(id)} ${members.find((m) => m.id === id)?.name}` : 'System');
+  const loved = members.find((m) => m.role === 'recovery');
+  const d = (iso: string) => String(iso).slice(0, 10);
+
+  const chatRows = ((chat.data ?? []) as Row[]).reverse();
+  const convoRows = (convos.data ?? []) as Row[];
+  if (chatRows.length + convoRows.length < 2 && !(checks.data ?? []).length) throw new Error('not enough');
+
+  const lines: string[] = [];
+  lines.push(`Family: ${fam.data?.name}. Today: ${new Date().toISOString().slice(0, 10)}.`);
+  lines.push(`Members:\n${members.map((m) => `${code.get(m.id)} ${m.name} — ${m.role === 'recovery' ? 'THE LOVED ONE (person struggling with substance use)' : `${m.relation || m.role}`}${m.user_id ? '' : ' (no app account)'}`).join('\n')}`);
+  if (!loved) lines.push('The loved one is not in the app; their words appear only through family conversation logs.');
+  const guidance = ((links.data ?? []) as Row[]).filter((l) => !l.expires_at || new Date(l.expires_at) > new Date()).map((l) => l.guidance).join('\n');
+  if (guidance) lines.push(`Their professional's guidance (stay consistent with it):\n${guidance.slice(0, 1500)}`);
+  lines.push(`Family chat (last 30 days, oldest first):\n${chatRows.map((c) => `[${d(c.at)}] ${who(c.member_id)}${c.kind === 'pause' ? ' (asked for a pause)' : ''}: ${String(c.text).slice(0, 400)}`).join('\n') || '(none)'}`);
+  lines.push(`Conversation logs — helpers' notes on talks with the loved one:\n${convoRows.map((v) => `[${v.day}] ${who(v.member_id)} via ${v.channel}; loved one seemed ${v.their_mood}${v.help_mentioned ? '; HELP/TREATMENT WAS MENTIONED' : ''}${v.source === 'live_coach' ? ' (Live Coaching debrief)' : ''}: ${String(v.summary).slice(0, 700)}`).join('\n') || '(none)'}`);
+  lines.push(`Boundaries (agreed):\n${((bounds.data ?? []) as Row[]).map((b) => {
+    const recent = ((b.log ?? []) as Row[]).filter((l) => l.day >= sinceDay);
+    const broken = recent.filter((l) => !l.held);
+    return `- ${who(b.owner_id)}: If ${b.if_text}, then ${b.then_text}. Held ${recent.length - broken.length}/${recent.length} times this month${broken.length ? `; not held: ${broken.map((l) => `${l.day}${l.note ? ` (${l.note})` : ''}`).join(', ')}` : ''}`;
+  }).join('\n') || '(none)'}`);
+  lines.push(`Goals:\n${((goals.data ?? []) as Row[]).map((g) => { const s = (g.steps ?? []) as Row[]; return `- ${g.owner_id ? who(g.owner_id) : 'Family'}: ${g.title} — ${s.filter((x) => x.done).length}/${s.length} steps${g.due_day ? `, due ${g.due_day}` : ''}`; }).join('\n') || '(none)'}`);
+  lines.push(`Check-ins (mood 1–5, stress/obsessive thinking 0–10):\n${((checks.data ?? []) as Row[]).map((k) => `[${k.day}] ${who(k.member_id)} mood ${k.mood}, stress ${k.stress}${k.craving != null ? `, obsessive thinking ${k.craving}` : ''}${k.note ? `: ${String(k.note).slice(0, 200)}` : ''}`).join('\n') || '(none)'}`);
+  const rules = fam.data?.finance_rules ?? {};
+  lines.push(`Money agreement: monthly cap $${rules.monthlyCap ?? '?'}, ${rules.noCash ? 'no cash' : 'cash allowed'}. Requests:\n${((money.data ?? []) as Row[]).map((f) => `[${d(f.created_at)}] ${who(f.requester_id)} $${f.amount} for ${f.purpose} (${f.pay_to}) — ${f.status}`).join('\n') || '(none)'}`);
+  lines.push(`Appointments:\n${((appts.data ?? []) as Row[]).map((a) => `[${d(a.at)}] ${who(a.member_id)} ${a.kind} — ${a.status}`).join('\n') || '(none)'}`);
+  lines.push(`Drug tests:\n${((tests.data ?? []) as Row[]).map((t) => `[${t.day}] ${who(t.member_id)} ${t.kind} ${t.result}${t.substances?.length ? ` (${t.substances.join(', ')})` : ''}${t.observed ? ', observed' : ''}`).join('\n') || '(none)'}`);
+  const meetCount = new Map<string, number>();
+  for (const m of (meets.data ?? []) as Row[]) meetCount.set(m.member_id, (meetCount.get(m.member_id) ?? 0) + 1);
+  lines.push(`Meetings this month: ${members.map((m) => `${code.get(m.id)} ${meetCount.get(m.id) ?? 0} (weekly goal ${m.meeting_goal ?? 0})`).join(', ')}`);
+  const last = (prev.data ?? [])[0] as Row | undefined;
+  if (last) lines.push(`Previous insight (${d(last.created_at)}): window ${last.window_state}. Headline: ${last.data?.headline ?? ''}`);
+  if (lang === 'es') lines.push('Write every free-text field in Spanish (tú). Keep enum values, member codes and exact quotes as they are.');
+
+  const r = await client.messages.create({
+    model: 'claude-sonnet-5',
+    max_tokens: 16000,
+    thinking: { type: 'adaptive' },
+    output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },
+    system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
+    messages: [{ role: 'user', content: lines.join('\n\n') }],
+  });
+  if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') throw new Error(`stop: ${r.stop_reason}`);
+  const out = JSON.parse(r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join(''));
+
+  // Member codes → real member ids (unknown codes are dropped).
+  const mid = (c: string | null) => (c ? byCode.get(c.trim().split(/\s/)[0])?.id ?? null : null);
+  const data = {
+    ...out,
+    messengers: (out.messengers ?? []).map((m: Row) => ({ memberId: mid(m.member), why: m.why })).filter((m: Row) => m.memberId && m.memberId !== loved?.id),
+    coaching: (out.coaching ?? []).map((c: Row) => ({ memberId: mid(c.member), working: c.working, shifts: c.shifts, nextLine: c.nextLine })).filter((c: Row) => c.memberId && c.memberId !== loved?.id),
+    drift: (out.drift ?? []).map((x: Row) => ({ ...x, member: undefined, memberId: mid(x.member) })),
+    language: lang,
+  };
+  const { data: row, error } = await admin.from('family_insights').insert({ family_id: fid, trigger, window_state: data.window.state, data }).select().single();
+  if (error) throw error;
+
+  // Heads-up when a window starts to open (or safety), at most once every 3 days unless it's safety.
+  const wasOpen = last && last.window_state !== 'closed' && Date.now() - new Date(last.created_at).getTime() < 3 * 86400_000;
+  if (data.safety || (data.window.state !== 'closed' && !wasOpen)) {
+    const first = data.messengers[0] ? members.find((m) => m.id === data.messengers[0].memberId)?.name : undefined;
+    const name = loved?.name ?? '';
+    await push(admin, members.filter((m) => m.role !== 'recovery' && m.user_id).map((m) => m.user_id), row.id, {
+      en: data.safety
+        ? { title: 'Family Insights: safety check', body: 'Something in recent messages may need attention now. Open FamilyBridge.' }
+        : { title: data.window.state === 'open' ? `A window may be open with ${name}` : `A window may be opening with ${name}`, body: `${first ? `${first} may be the best person to reach out. ` : ''}Open Family Insights for what to say.` },
+      es: data.safety
+        ? { title: 'Family Insights: revisa esto', body: 'Algo en los mensajes recientes puede necesitar atención ahora. Abre FamilyBridge.' }
+        : { title: data.window.state === 'open' ? `Puede haber una ventana abierta con ${name}` : `Puede estar abriéndose una ventana con ${name}`, body: `${first ? `${first} puede ser la mejor persona para acercarse. ` : ''}Abre Family Insights para saber qué decir.` },
+    });
+  }
+  return row;
+}
+
+async function push(admin: SupabaseClient, userIds: string[], id: string, copy: Record<'en' | 'es', { title: string; body: string }>) {
+  if (!userIds.length) return;
+  const { data } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
+  const rows = (data ?? []) as { token: string; locale: string }[];
+  if (!rows.length) return;
+  await fetch('https://exp.host/--/api/v2/push/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(rows.map((r) => ({ to: r.token, ...copy[r.locale === 'es' ? 'es' : 'en'], sound: 'default', data: { event: 'insight', id } }))),
+  }).catch((e) => console.error('push', e));
+}
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+}

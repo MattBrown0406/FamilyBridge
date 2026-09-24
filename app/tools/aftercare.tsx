@@ -1,0 +1,162 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router, Stack } from 'expo-router';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Pressable, View } from 'react-native';
+import { DocSource } from '@/components/docs/DocSource';
+import { Body, Button, Card, H2, Intro, Label, MemberPicker, Row, Screen, Section, Small } from '@/components/ui';
+import { fmtWhen } from '@/lib/dates';
+import { readDocument, type AftercareReading, type DocFile } from '@/lib/docAi';
+import { applyAftercare, HHMM, type Pick } from '@/lib/aftercare';
+import { recoveryMember } from '@/lib/scores';
+import { useFamily } from '@/store/FamilyStore';
+import { colors, space } from '@/theme';
+
+function CheckRow({ on, onPress, title, sub }: { on: boolean; onPress: () => void; title: string; sub?: string }) {
+  return (
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={onPress} style={{ flexDirection: 'row', gap: space(3), alignItems: 'flex-start', paddingVertical: space(1.5) }}>
+      <Ionicons name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? colors.bridge : colors.muted} />
+      <View style={{ flex: 1 }}>
+        <Body>{title}</Body>
+        {sub ? <Small>{sub}</Small> : null}
+      </View>
+    </Pressable>
+  );
+}
+
+export default function Aftercare() {
+  const { t } = useTranslation('aftercare');
+  const { state, me, mode, update } = useFamily();
+  const live = mode === 'synced';
+  const [forId, setForId] = useState(recoveryMember(state)?.id ?? me.id);
+  const [plan, setPlan] = useState<AftercareReading | null>(null);
+  const [pick, setPick] = useState<Pick>({});
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [added, setAdded] = useState<number | null>(null);
+
+  const read = async (input: { files?: DocFile[]; text?: string }) => {
+    setBusy(true);
+    setErr('');
+    try {
+      const out = await readDocument('aftercare', input, !live);
+      if (!out.readable) return setErr(t('unreadable'));
+      const all: Pick = { meet: out.meetingsPerWeek != null };
+      out.appointments.forEach((_, i) => (all[`a${i}`] = true));
+      out.medications.forEach((_, i) => (all[`m${i}`] = true));
+      out.goals.forEach((_, i) => (all[`g${i}`] = true));
+      out.warningSigns.forEach((_, i) => (all[`w${i}`] = true));
+      out.contacts.forEach((c, i) => (all[`c${i}`] = !/^tbd$/i.test(c.name)));
+      setPick(all);
+      setPlan(out);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : t('failed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggle = (k: string) => setPick((p) => ({ ...p, [k]: !p[k] }));
+  const count = Object.values(pick).filter(Boolean).length;
+
+  const apply = () => {
+    if (!plan) return;
+    update((s) => applyAftercare(s, plan, pick, forId, { setup: t('setupGoal'), setupWhy: t('setupWhy') }));
+    setAdded(count);
+    setPlan(null);
+  };
+
+  const when = (a: AftercareReading['appointments'][number]) => {
+    if (!a.date) return [a.provider, a.repeats ?? t('noDate')].filter(Boolean).join(' · ');
+    const d = new Date(`${a.date}T${a.time && HHMM.test(a.time) ? a.time : '09:00'}:00`);
+    return [a.provider, fmtWhen(d.toISOString()), a.repeats].filter(Boolean).join(' · ');
+  };
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: t('title') }} />
+      <Intro icon="document-text" color={colors.bridge}>
+        {t('intro')}
+      </Intro>
+
+      {added !== null ? (
+        <Card tint={colors.sageSoft} style={{ gap: space(2) }}>
+          <Row>
+            <Ionicons name="checkmark-circle" size={22} color={colors.sage} />
+            <H2 style={{ flex: 1 }}>{t('done.title', { count: added })}</H2>
+          </Row>
+          <Body>{t('done.body')}</Body>
+          <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+            <Button small kind="secondary" icon="calendar" title={t('done.appointments')} onPress={() => router.push('/tools/appointments')} />
+            <Button small kind="secondary" icon="flag" title={t('done.goals')} onPress={() => router.push('/tools/goals')} />
+            <Button small kind="secondary" icon="medical" title={t('done.meds')} onPress={() => router.push('/tools/medications')} />
+          </Row>
+        </Card>
+      ) : null}
+
+      {!plan ? (
+        <Section title={t('step1')}>
+          <DocSource busy={busy} onFiles={(files) => read({ files })} onText={(text) => read({ text })} />
+          {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+          {!live ? <Small>{t('demo')}</Small> : null}
+        </Section>
+      ) : (
+        <>
+          <Card tint={colors.bridgeSoft} style={{ gap: space(1.5) }}>
+            <Label>{t('summary')}</Label>
+            <Body>{plan.summary}</Body>
+            <Small>{t('check')}</Small>
+          </Card>
+          {plan.cautions.length ? (
+            <Card tint={colors.coralSoft} style={{ gap: space(1) }}>
+              <Label style={{ color: colors.coral }}>{t('cautions')}</Label>
+              {plan.cautions.map((c) => (
+                <Body key={c}>• {c}</Body>
+              ))}
+            </Card>
+          ) : null}
+          <Label>{t('forWho')}</Label>
+          <MemberPicker value={forId} onChange={setForId} />
+
+          {plan.appointments.length ? (
+            <Section title={t('sections.appointments')}>
+              <Card>{plan.appointments.map((a, i) => <CheckRow key={`a${i}`} on={!!pick[`a${i}`]} onPress={() => toggle(`a${i}`)} title={a.title} sub={when(a)} />)}</Card>
+              {plan.appointments.some((a) => !a.date) ? <Small>{t('undatedNote')}</Small> : null}
+            </Section>
+          ) : null}
+          {plan.medications.length ? (
+            <Section title={t('sections.meds')}>
+              <Card>{plan.medications.map((m, i) => <CheckRow key={`m${i}`} on={!!pick[`m${i}`]} onPress={() => toggle(`m${i}`)} title={`${m.name} ${m.dose}`.trim()} sub={[m.purpose, m.times.join(', ')].filter(Boolean).join(' · ')} />)}</Card>
+            </Section>
+          ) : null}
+          {plan.meetingsPerWeek ? (
+            <Section title={t('sections.meetings')}>
+              <Card>
+                <CheckRow on={!!pick.meet} onPress={() => toggle('meet')} title={t('meetingGoal', { count: plan.meetingsPerWeek })} sub={plan.meetingTypes.join(', ')} />
+              </Card>
+            </Section>
+          ) : null}
+          {plan.goals.length ? (
+            <Section title={t('sections.goals')}>
+              <Card>{plan.goals.map((g, i) => <CheckRow key={`g${i}`} on={!!pick[`g${i}`]} onPress={() => toggle(`g${i}`)} title={g.title} sub={g.steps.join(' → ')} />)}</Card>
+            </Section>
+          ) : null}
+          {plan.warningSigns.length ? (
+            <Section title={t('sections.warning')}>
+              <Card>{plan.warningSigns.map((w, i) => <CheckRow key={`w${i}`} on={!!pick[`w${i}`]} onPress={() => toggle(`w${i}`)} title={w} />)}</Card>
+            </Section>
+          ) : null}
+          {plan.contacts.length ? (
+            <Section title={t('sections.contacts')}>
+              <Card>{plan.contacts.map((c, i) => <CheckRow key={`c${i}`} on={!!pick[`c${i}`]} onPress={() => toggle(`c${i}`)} title={c.name} sub={[c.role, c.phone].filter(Boolean).join(' · ')} />)}</Card>
+            </Section>
+          ) : null}
+
+          <Button title={t('apply', { count })} icon="add-circle" disabled={!count} onPress={apply} />
+          <Button kind="ghost" title={t('startOver')} onPress={() => setPlan(null)} />
+        </>
+      )}
+      <Small>{t('privacy')}</Small>
+    </Screen>
+  );
+}

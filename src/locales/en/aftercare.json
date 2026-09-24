@@ -1,0 +1,49 @@
+{
+  "title": "Aftercare Plan",
+  "intro": "Leaving treatment? Photograph or upload the discharge / aftercare plan and AI turns it into your family's appointments, medications, goals and relapse warning signs — you choose what to add.",
+  "step1": "Add the plan",
+  "demo": "Demo: shows a sample plan.",
+  "unreadable": "That doesn't look like an aftercare plan. Try a clearer photo or a different page.",
+  "failed": "Couldn't read that. Try again.",
+  "summary": "What the plan says",
+  "check": "Uncheck anything that's wrong. You can edit everything afterwards.",
+  "cautions": "Important safety notes",
+  "forWho": "Whose plan is this?",
+  "sections": {
+    "appointments": "Appointments",
+    "meds": "Medications",
+    "meetings": "Meetings",
+    "goals": "Goals",
+    "warning": "Relapse warning signs",
+    "contacts": "Care team contacts"
+  },
+  "noDate": "no date yet",
+  "undatedNote": "Appointments without a date become a “Set up aftercare” goal so nothing slips.",
+  "meetingGoal_one": "Weekly meeting goal: {{count}}",
+  "meetingGoal_other": "Weekly meeting goal: {{count}}",
+  "apply_one": "Add {{count}} item to our plan",
+  "apply_other": "Add {{count}} items to our plan",
+  "startOver": "Start over",
+  "setupGoal": "Set up aftercare",
+  "setupWhy": "From the discharge plan — book these so the first weeks are covered.",
+  "done": {
+    "title_one": "Added {{count}} item to your plan",
+    "title_other": "Added {{count}} items to your plan",
+    "body": "Everyone in the family can now see it, and reminders work like any other item.",
+    "appointments": "Appointments",
+    "goals": "Goals",
+    "meds": "Medications"
+  },
+  "privacy": "The document is read once to build your plan and isn't stored.",
+  "source": {
+    "camera": "Take photo",
+    "photos": "Photos",
+    "pdf": "PDF / file",
+    "paste": "Paste text",
+    "pastePlaceholder": "Paste the plan text here",
+    "read": "Read this",
+    "reading": "Reading the document… this can take up to a minute.",
+    "tooBig": "That file is too large (5 MB max). Try fewer pages.",
+    "failed": "Couldn't open that file."
+  }
+}

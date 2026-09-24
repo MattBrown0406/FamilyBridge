@@ -118,6 +118,77 @@ export function seedFamily(now: Date = new Date()): FamilyState {
       { id: uid(), name: 'Tom (sponsor)', role: 'AA sponsor', phone: '555-0110', forMemberId: jordan },
       { id: uid(), name: 'Pathways IOP', role: 'Treatment program', phone: '555-0100', forMemberId: jordan },
     ],
+    drugTests: [
+      { id: uid(), memberId: jordan, day: d(-3), kind: 'urine', source: 'program', result: 'negative', substances: [], observed: true, note: 'Random UA at Pathways', createdAt: at(-3, 10) },
+      { id: uid(), memberId: jordan, day: d(-10), kind: 'saliva', source: 'lab', result: 'negative', substances: [], observed: true, labId: 'demo-lab', note: '10-panel oral fluid · final', createdAt: at(-8, 10) },
+      { id: uid(), memberId: jordan, day: d(-17), kind: 'saliva', source: 'home', result: 'negative', substances: [], observed: true, loggedByMemberId: dana, createdAt: at(-17, 20) },
+      { id: uid(), memberId: jordan, day: d(-24), kind: 'urine', source: 'program', result: 'dilute', substances: [], observed: false, note: 'Retested next day — negative', createdAt: at(-24, 10) },
+    ],
+    letters: [
+      {
+        id: uid(),
+        authorId: dana,
+        recipient: 'Jordan',
+        body: "Jordan, I love you more than anything. I still remember you at six, teaching Sam to ride her bike and running next to her the whole way.\n\nWhen you were using, I stopped sleeping. The night you didn't come home in March, I sat by the window until 4 a.m. I was so scared I would get a call.\n\nYou always lie to me and I'm tired of it.\n\nI'm asking you to go to Pathways today. Everything is ready.",
+        status: 'draft',
+        shareFamily: false,
+        sharePro: false,
+        updatedAt: at(-2, 21),
+        feedback: {
+          overall: 'This letter is full of love and a vivid, specific memory — that will land. One line slips into blame and could make Jordan defensive right when you want him listening.',
+          tone: 'mixed',
+          strengths: ['Opens with love and a specific memory ("teaching Sam to ride her bike")', 'Describes a real moment with an "I" statement ("I sat by the window until 4 a.m.")', 'Makes a clear, loving ask with help already arranged'],
+          concerns: [{ quote: "You always lie to me and I'm tired of it.", issue: '"Always" + blame', suggestion: 'When I didn\'t know what was true, I felt alone and scared.' }],
+          missing: ['bottomLine'],
+          readMinutes: 1.5,
+          at: at(-2, 21, 5),
+        },
+      },
+    ],
+    conversations: [
+      { id: uid(), memberId: sam, day: d(-1), channel: 'in_person', theirMood: 'receptive', helpMentioned: true, summary: 'Walked the dog with Jordan. He said work has been stressful and an old friend (Tyler) keeps texting him. He said maybe he should tell Kim about it. I just listened.', source: 'manual' },
+      { id: uid(), memberId: mike, day: d(-2), channel: 'phone', theirMood: 'defensive', helpMentioned: false, summary: 'Asked if he was still going to meetings every day. He got short with me and said "I\'m handling it, dad."', source: 'manual' },
+    ],
+    labs: [{ id: 'demo-lab', name: 'Partner Lab (sample)', kitKinds: ['saliva'] }],
+    labKits: [{ id: uid(), memberId: jordan, labId: 'demo-lab', kitCode: 'SK-204817', status: 'received', statusAt: at(-1, 15), registeredBy: dana }],
+    insights: [
+      {
+        id: 'demo-insight-1',
+        createdAt: at(0, 7, 30),
+        trigger: 'daily',
+        data: {
+          headline: 'Jordan is opening up to Sam about stress and an old using friend — a good moment to gently encourage him to bring it to Kim this week.',
+          safety: null,
+          stage: 'maintenance',
+          window: {
+            state: 'opening',
+            confidence: 'medium',
+            why: 'Jordan named a real risk (an old friend texting) and floated getting support himself. That is a window to reinforce, not to push.',
+            signals: [
+              { quote: 'He said maybe he should tell Kim about it.', source: "Sam's conversation log, yesterday", meaning: 'He is considering asking for help on his own — the best kind of readiness.' },
+              { quote: 'an old friend (Tyler) keeps texting him', source: "Sam's conversation log, yesterday", meaning: 'A known relapse risk he is willing to talk about.' },
+            ],
+            move: 'Sam follows up casually: "I\'m really glad you told me about Tyler. Want me to sit with you while you text Kim?" Dana and Mike reinforce anything he does — without asking about it first.',
+            timing: 'In the next day or two, before his Thursday therapy.',
+          },
+          messengers: [
+            { memberId: sam, why: 'Jordan confides in Sam ("I just listened") — she is his safest, least-pressured connection right now.' },
+            { memberId: dana, why: 'Jordan responds well to Dana when she keeps it short and warm.' },
+          ],
+          coaching: [
+            { memberId: dana, working: 'You held the cash boundary calmly and brought up the family session without pressure.', shifts: [], nextLine: 'I noticed how hard you\'re working. Anything I can take off your plate this week?' },
+            { memberId: mike, working: '"Proud of you, bud" landed — Jordan answered warmly right away.', shifts: [{ said: 'Are you still going to meetings every day?', instead: "I saw you made it to Tuesday's Big Book study — that's great." }], nextLine: 'Want to grab breakfast Saturday? My treat, no agenda.' },
+            { memberId: sam, working: 'You listened without fixing — and he opened up about Tyler. That\'s exactly right.', shifts: [], nextLine: "I'm really glad you told me. Want me to sit with you while you text Kim?" },
+          ],
+          drift: [
+            { area: 'goal', title: '"Stop checking location" is stalled', detail: 'One step done out of two for over a week. Worth bringing to your own therapy session Thursday.', severity: 'low', memberId: dana },
+            { area: 'communication', title: 'Questions that feel like checking up', detail: 'Direct "are you still…" questions got a defensive reply. Reinforcing what he did works better.', severity: 'medium', memberId: mike },
+          ],
+          patterns: ['Jordan opens up to people who listen without asking for proof.', 'The family is consistent on money — keep that going.'],
+          nextSteps: ['Sam checks in with Jordan casually in the next 48 hours.', 'Mike swaps one check-up question for one specific compliment this week.', 'Bring "old friends texting" to Thursday\'s family session agenda.'],
+        },
+      },
+    ],
     coach: [],
     care: seedCare(familyKey, { jordan, dana, mike }, d, at),
   };
@@ -137,7 +208,7 @@ function seedCare(familyId: string, m: { jordan: string; dana: string; mike: str
     ],
     links: [{
       id: 'demo-link-carter', familyId, orgId, status: 'active', leadStaffId: DEMO_STAFF.rachel, createdAt: at(-60, 10),
-      scopes: { money: true, meetings: true, appointments: true, meds: true, plan: true, checkins: true, chat: false },
+      scopes: { money: true, meetings: true, appointments: true, meds: true, plan: true, checkins: true, tests: true, chat: false },
       guidance: 'We are using CRAFT with this family. Encourage positive reinforcement for sober behavior, calm natural consequences, and no ultimatums. Dana is working on stepping back from monitoring; support her self-care. Mike tends to lecture — suggest short, warm check-ins instead.',
     }],
     tasks: [
@@ -191,6 +262,10 @@ export function emptyFamily(familyName: string, you: { name: string; role: Famil
     wins: [],
     checkIns: [],
     careTeam: [],
+    drugTests: [],
+    letters: [],
+    conversations: [],
+    insights: [],
     coach: [],
   };
 }

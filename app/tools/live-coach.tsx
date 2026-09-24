@@ -11,6 +11,7 @@ import { looksLikeCrisis } from '@/lib/coach';
 import { askLive, DEMO_SCRIPT, type LiveCue, type LiveState } from '@/lib/liveCoach';
 import { familyMembers } from '@/lib/scores';
 import i18n from '@/i18n';
+import { dayKey } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -35,6 +36,7 @@ export default function LiveCoach() {
   const live = mode === 'synced';
   const [phase, setPhase] = useState<'setup' | 'listening' | 'ask' | 'done'>('setup');
   const [saved, setSaved] = useState(false);
+  const [logged, setLogged] = useState(false);
   const [setting, setSetting] = useState<Setting>('in_person');
   const people = familyMembers(state).filter((m) => m.id !== me.id);
   const [talkingTo, setTalkingTo] = useState<string>(people.find((p) => p.role === 'recovery')?.id ?? 'other');
@@ -194,6 +196,7 @@ export default function LiveCoach() {
       /* not running */
     }
     setSaved(false);
+    setLogged(false);
     setPhase('ask');
   };
 
@@ -215,6 +218,19 @@ export default function LiveCoach() {
     clearWords();
     setDebrief(null);
     setPhase('setup');
+  };
+
+  // A conversation with the loved one becomes a note for Family Insights (the helper chooses).
+  const lovedId = people.find((p) => p.role === 'recovery')?.id;
+  const canLog = me.role !== 'recovery' && !!lovedId && talkingTo === lovedId;
+  const logToInsights = () => {
+    if (!debrief) return;
+    const mood = debrief.state === 'calm' ? 'calm' : debrief.state === 'tense' ? 'defensive' : 'angry';
+    update((s) => ({
+      ...s,
+      conversations: [{ id: uid(), memberId: me.id, day: dayKey(), channel: setting === 'phone' ? 'phone' : 'in_person', theirMood: mood, helpMentioned: false, summary: debrief.cue.slice(0, 4000), source: 'live_coach' }, ...(s.conversations ?? [])],
+    }));
+    setLogged(true);
   };
 
   const saveToCoach = () => {
@@ -390,6 +406,7 @@ export default function LiveCoach() {
           {debrief && !sample ? (
             <Button kind={saved ? 'success' : 'secondary'} icon={saved ? 'checkmark' : 'bookmark'} title={saved ? t('savedDone') : t('saveToCoach')} disabled={saved} onPress={saveToCoach} />
           ) : null}
+          {canLog ? <Button kind={logged ? 'success' : 'secondary'} icon={logged ? 'checkmark' : 'sparkles'} title={logged ? t('loggedDone') : t('logToInsights')} disabled={logged} onPress={logToInsights} /> : null}
           <Small>{t('privacySummary')}</Small>
           <Button icon="refresh" title={t('again')} onPress={() => { setDebrief(null); setPhase('setup'); }} />
           <Button kind="ghost" title={t('common:actions.done')} onPress={() => router.back()} />

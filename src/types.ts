@@ -162,6 +162,99 @@ export interface CoachMessage {
   at: string;
 }
 
+export type TestKind = 'urine' | 'saliva' | 'breath' | 'hair' | 'blood' | 'patch';
+export type TestSource = 'home' | 'lab' | 'program';
+export type TestResult = 'negative' | 'positive' | 'dilute' | 'missed' | 'refused' | 'pending';
+
+export interface DrugTest {
+  id: string;
+  memberId: string;
+  day: string;
+  kind: TestKind;
+  source: TestSource;
+  result: TestResult;
+  substances: string[];
+  observed: boolean;
+  note?: string;
+  loggedByMemberId?: string;
+  loggedByStaffId?: string;
+  /** Set when a partner lab sent this result (lab-verified; nobody in the family can edit it). */
+  labId?: string;
+  reportUrl?: string;
+  createdAt: string;
+}
+
+export interface LabPartner {
+  id: string;
+  name: string;
+  kitKinds: string[];
+}
+
+export interface LabKit {
+  id: string;
+  memberId: string;
+  labId: string;
+  kitCode: string;
+  status: 'registered' | 'collected' | 'received' | 'resulted' | 'rejected';
+  statusAt: string;
+  testId?: string;
+  registeredBy?: string;
+}
+
+export type LetterSection = 'love' | 'memories' | 'impact' | 'noBlame' | 'ask' | 'bottomLine';
+export interface LetterFeedback {
+  overall: string;
+  tone: 'loving' | 'mixed' | 'harsh';
+  strengths: string[];
+  concerns: { quote: string; issue: string; suggestion: string }[];
+  missing: LetterSection[];
+  readMinutes: number;
+  at?: string;
+}
+
+export interface InterventionLetter {
+  id: string;
+  authorId: string;
+  recipient: string;
+  body: string;
+  status: 'draft' | 'ready';
+  shareFamily: boolean;
+  sharePro: boolean;
+  feedback?: LetterFeedback;
+  updatedAt: string;
+}
+
+export type LovedOneMood = 'calm' | 'receptive' | 'remorseful' | 'defensive' | 'angry' | 'intoxicated' | 'withdrawn';
+export interface ConversationLog {
+  id: string;
+  memberId: string;
+  day: string;
+  channel: 'in_person' | 'phone' | 'text' | 'other';
+  theirMood: LovedOneMood;
+  helpMentioned: boolean;
+  summary: string;
+  source: 'manual' | 'live_coach';
+}
+
+export type WindowState = 'closed' | 'opening' | 'open';
+export interface InsightData {
+  headline: string;
+  safety: string | null;
+  stage: 'precontemplation' | 'contemplation' | 'preparation' | 'action' | 'maintenance' | 'unknown';
+  window: { state: WindowState; confidence: 'low' | 'medium' | 'high'; why: string; signals: { quote: string; source: string; meaning: string }[]; move: string; timing: string };
+  messengers: { memberId: string; why: string }[];
+  coaching: { memberId: string; working: string; shifts: { said: string; instead: string }[]; nextLine: string }[];
+  drift: { area: string; title: string; detail: string; severity: 'low' | 'medium' | 'high'; memberId: string | null }[];
+  patterns: string[];
+  nextSteps: string[];
+}
+export interface FamilyInsight {
+  id: string;
+  createdAt: string;
+  trigger: 'manual' | 'daily';
+  data: InsightData;
+}
+
 export interface FamilyState {
   version: 1;
   familyId?: string;
@@ -193,14 +286,22 @@ export interface FamilyState {
   wins: Win[];
   checkIns: CheckIn[];
   careTeam: CareContact[];
+  drugTests: DrugTest[];
+  letters: InterventionLetter[];
+  conversations: ConversationLog[];
+  /** Partner labs that are live, and this family's registered test kits. */
+  labs?: LabPartner[];
+  labKits?: LabKit[];
+  /** Newest first; written by the server (Family Insights). */
+  insights?: FamilyInsight[];
   coach: CoachMessage[];
 }
 
 /* ---------- Professional layer ---------- */
 
 export type OrgKind = 'treatment_center' | 'interventionist' | 'therapist' | 'coach' | 'sober_living' | 'other';
-export type Scope = 'money' | 'meetings' | 'appointments' | 'meds' | 'plan' | 'checkins' | 'chat';
-export const SCOPES: Scope[] = ['money', 'meetings', 'appointments', 'meds', 'plan', 'checkins', 'chat'];
+export type Scope = 'money' | 'meetings' | 'appointments' | 'meds' | 'tests' | 'plan' | 'checkins' | 'chat';
+export const SCOPES: Scope[] = ['money', 'meetings', 'appointments', 'meds', 'tests', 'plan', 'checkins', 'chat'];
 export type Scopes = Record<Scope, boolean>;
 
 export interface Organization {

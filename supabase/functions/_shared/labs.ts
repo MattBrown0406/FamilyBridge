@@ -1,0 +1,54 @@
+// Lab adapters: turn each partner lab's result payload into one common shape.
+// When a lab's real format is known, add a case here — nothing else needs to change.
+
+export interface LabResult {
+  kitCode: string;
+  status: 'collected' | 'received' | 'resulted' | 'rejected';
+  collectedOn?: string; // YYYY-MM-DD
+  kind?: 'saliva' | 'urine' | 'hair' | 'blood';
+  result?: 'negative' | 'positive' | 'dilute' | 'pending';
+  substances?: string[];
+  observed?: boolean;
+  reportUrl?: string;
+  note?: string;
+}
+
+const KNOWN = ['alcohol', 'amphetamines', 'methamphetamine', 'benzodiazepines', 'buprenorphine', 'cocaine', 'fentanyl', 'marijuana', 'methadone', 'opiates', 'oxycodone', 'kratom'];
+const ALIASES: Record<string, string> = { thc: 'marijuana', cannabinoids: 'marijuana', amp: 'amphetamines', mamp: 'methamphetamine', bzo: 'benzodiazepines', coc: 'cocaine', bup: 'buprenorphine', mtd: 'methadone', opi: 'opiates', oxy: 'oxycodone', fyl: 'fentanyl', etg: 'alcohol', etoh: 'alcohol' };
+
+export function substanceName(raw: string): string {
+  const k = raw.trim().toLowerCase();
+  if (ALIASES[k]) return ALIASES[k];
+  return KNOWN.find((s) => k.includes(s)) ?? 'other';
+}
+
+type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** FamilyBridge's own documented format (what we give a lab that has no format of its own). */
+function generic(p: Json): LabResult[] {
+  const items = Array.isArray(p.results) ? p.results : [p];
+  return items.map((r: Json) => {
+    const analytes = Array.isArray(r.analytes) ? (r.analytes as Json[]) : [];
+    const positives = analytes.filter((a) => String(a.result).toLowerCase() === 'positive' && !a.prescribed).map((a) => substanceName(String(a.name)));
+    const overall = String(r.result ?? (positives.length ? 'positive' : analytes.length ? 'negative' : 'pending')).toLowerCase();
+    return {
+      kitCode: String(r.kit_code ?? r.specimen_id ?? '').toUpperCase().trim(),
+      status: (['collected', 'received', 'resulted', 'rejected'].includes(r.status) ? r.status : 'resulted') as LabResult['status'],
+      collectedOn: r.collected_at ? String(r.collected_at).slice(0, 10) : undefined,
+      kind: ['saliva', 'urine', 'hair', 'blood'].includes(r.specimen) ? r.specimen : undefined,
+      result: (['negative', 'positive', 'dilute', 'pending'].includes(overall) ? overall : 'pending') as LabResult['result'],
+      substances: [...new Set(positives)] as string[],
+      observed: r.observed === undefined ? undefined : !!r.observed,
+      reportUrl: typeof r.report_url === 'string' && r.report_url.startsWith('https://') ? r.report_url : undefined,
+      note: typeof r.note === 'string' ? r.note.slice(0, 500) : undefined,
+    };
+  });
+}
+
+export function parseLabPayload(slug: string, payload: Json): LabResult[] {
+  switch (slug) {
+    // case 'acme-labs': return acme(payload);
+    default:
+      return generic(payload);
+  }
+}

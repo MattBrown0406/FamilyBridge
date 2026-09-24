@@ -1,0 +1,98 @@
+{
+  "title": "Family Insights",
+  "intro": "Your family's AI coach reads recent chat, conversation notes, check-ins and your agreements, then coaches each of you on how to talk with {{name}} — and watches for a window when {{name}} may be ready to accept help.",
+  "lovedOne": "your loved one",
+  "you": "(you)",
+  "notForYou": {
+    "title": "For family helpers",
+    "body": "Family Insights coach family members on how they communicate."
+  },
+  "first": {
+    "title": "Get your first insights",
+    "body": "The more your family uses chat and logs conversations with {{name}}, the sharper this gets. Insights also refresh automatically every evening when there's something new."
+  },
+  "notEnough": "There isn't enough to go on yet. Log a conversation or use the family chat for a few days, then try again.",
+  "failed": "Couldn't update insights. Try again.",
+  "analyzing": "Reading the last 30 days… this can take up to a minute.",
+  "refresh": "Update insights now",
+  "updated": "Updated {{when}}",
+  "safety": "Safety first",
+  "stage": {
+    "precontemplation": "Not ready yet",
+    "contemplation": "Thinking about it",
+    "preparation": "Getting ready",
+    "action": "Taking action",
+    "maintenance": "Staying the course",
+    "unknown": "Too early to tell"
+  },
+  "confidence": {
+    "low": "low",
+    "medium": "medium",
+    "high": "high"
+  },
+  "window": {
+    "title": "Window with {{name}}",
+    "closed": "Closed",
+    "opening": "Opening",
+    "open": "Open",
+    "headline": {
+      "closed": "Not right now — build connection",
+      "opening": "A window may be opening",
+      "open": "A window is open — act gently, soon"
+    },
+    "confidence": "Confidence: {{level}}",
+    "move": "The move"
+  },
+  "messengers": {
+    "title": "Who {{name}} will hear",
+    "you": "You may be the best person right now"
+  },
+  "coaching": {
+    "forYou": "Coaching for you",
+    "family": "Coaching for the family",
+    "working": "What's working",
+    "next": "Try saying next",
+    "none": "Nothing specific for you this time. Keep doing what you're doing — and log your next conversation."
+  },
+  "more": "Show all",
+  "less": "Show less",
+  "drift": "Where we're drifting",
+  "severity": {
+    "low": "Low",
+    "medium": "Watch",
+    "high": "Act now"
+  },
+  "next": "Next 72 hours",
+  "logs": {
+    "title": "Conversation notes",
+    "add": "Log a conversation",
+    "why": "A quick note after you talk with {{name}} is the best signal the coach has — especially if {{name}} isn't in the app.",
+    "how": "How did you talk?",
+    "mood": "How did {{name}} seem?",
+    "help": "Help or treatment came up",
+    "helpHint": "Even a hint — “maybe I need to talk to someone”.",
+    "what": "What happened?",
+    "placeholder": "What was said, how it felt, anything that stood out",
+    "helpMentioned": "Help mentioned"
+  },
+  "channels": {
+    "in_person": "In person",
+    "phone": "Phone",
+    "text": "Text",
+    "other": "Other"
+  },
+  "moods": {
+    "calm": "Calm",
+    "receptive": "Open",
+    "remorseful": "Remorseful",
+    "defensive": "Defensive",
+    "angry": "Angry",
+    "intoxicated": "Under the influence",
+    "withdrawn": "Withdrawn"
+  },
+  "privacy": "Insights use your family chat, conversation notes, check-ins, tests and agreements from the last 30 days. {{name}} never sees insights or notes. This is coaching, not a diagnosis — trust what you know, and in an emergency call 911.",
+  "today": {
+    "empty": "Get coaching on how to talk with {{name}} — and a heads-up when {{name}} may be ready to accept help.",
+    "open": "Open insights"
+  }
+}
