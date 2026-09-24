@@ -1,0 +1,255 @@
+// FamilyBridge admin portal API. Account management only — never returns families' private content
+// (chat, money, meds, check-ins). Every request re-checks that the caller is an app admin, and every
+// change is written to admin_audit.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const ROLES = ['recovery', 'parent', 'spouse', 'sibling', 'child', 'grandparent', 'professional'];
+const CONFIG_KEYS = ['crisis_requires_plus'];
+
+type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  const auth = req.headers.get('Authorization') ?? '';
+  const url = Deno.env.get('SUPABASE_URL')!;
+  const asUser = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } });
+  const { data: u } = await asUser.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
+  if (!u?.user) return json({ error: 'Please sign in.' }, 401);
+  const db = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  const { data: adminRow } = await db.from('app_admins').select('user_id, email').eq('user_id', u.user.id).maybeSingle();
+  if (!adminRow) return json({ error: 'Admins only.' }, 403);
+
+  const body = (await req.json().catch(() => ({}))) as Row;
+  const { action } = body;
+  const audit = (act: string, targetType: string, targetId: string | null, detail: Row = {}) =>
+    db.from('admin_audit').insert({ admin_user_id: u.user!.id, admin_email: adminRow.email, action: act, target_type: targetType, target_id: targetId, detail });
+  const fail = (e: { message: string } | null) => (e ? json({ error: e.message }, 400) : null);
+
+  // Emails live in auth.users; fetch them for a set of user ids.
+  const emailsFor = async (ids: string[]) => {
+    const out: Record<string, { email: string; banned: boolean }> = {};
+    await Promise.all([...new Set(ids.filter(Boolean))].map(async (id) => {
+      const { data } = await db.auth.admin.getUserById(id);
+      if (data?.user) out[id] = { email: data.user.email ?? '', banned: !!(data.user as Row).banned_until && new Date((data.user as Row).banned_until) > new Date() };
+    }));
+    return out;
+  };
+
+  try {
+    switch (action) {
+      case 'overview': {
+        const count = async (t: string, f?: (q: Row) => Row) => {
+          let q: Row = db.from(t).select('*', { count: 'exact', head: true });
+          if (f) q = f(q);
+          return (await q).count ?? 0;
+        };
+        const { data: users } = await db.auth.admin.listUsers({ page: 1, perPage: 1 });
+        const { data: cfg } = await db.from('app_config').select('key, value');
+        return json({
+          accounts: (users as Row)?.total ?? null,
+          families: await count('families'),
+          practices: await count('organizations'),
+          pendingMembers: await count('family_members', (q) => q.eq('status', 'pending')),
+          pendingStaff: await count('org_staff', (q) => q.eq('status', 'pending')),
+          activeCrisis: await count('family_links', (q) => q.eq('kind', 'crisis').eq('status', 'active').gt('expires_at', new Date().toISOString())),
+          premiumFamilies: await count('family_subscriptions', (q) => q.gt('active_until', new Date().toISOString())),
+          crisisLines: await count('organizations', (q) => q.eq('is_crisis_line', true)),
+          config: Object.fromEntries((cfg ?? []).map((r: Row) => [r.key, r.value])),
+        });
+      }
+
+      case 'families': {
+        let q = db.from('families').select('id, name, created_at, family_members(id, status), family_links(status, kind, expires_at, organizations(name)), family_subscriptions(active_until)').order('created_at', { ascending: false }).limit(200);
+        if (body.q) q = q.ilike('name', `%${body.q}%`);
+        const { data, error } = await q;
+        if (error) return fail(error);
+        const now = Date.now();
+        return json((data ?? []).map((f: Row) => ({
+          id: f.id, name: f.name, createdAt: f.created_at,
+          members: f.family_members.filter((m: Row) => m.status === 'active').length,
+          pending: f.family_members.filter((m: Row) => m.status === 'pending').length,
+          practices: f.family_links.filter((l: Row) => l.status === 'active' && (!l.expires_at || new Date(l.expires_at).getTime() > now)).map((l: Row) => l.organizations?.name).filter(Boolean),
+          premium: (Array.isArray(f.family_subscriptions) ? f.family_subscriptions : [f.family_subscriptions]).some((s: Row) => s && new Date(s.active_until).getTime() > now),
+        })));
+      }
+
+      case 'family': {
+        const { data: f, error } = await db.from('families').select('id, name, invite_code, created_at, recovery_start_day').eq('id', body.id).single();
+        if (error) return fail(error);
+        const { data: members } = await db.from('family_members').select('id, name, role, relation, status, user_id, created_at').eq('family_id', body.id).order('created_at');
+        const { data: links } = await db.from('family_links').select('id, org_id, kind, status, expires_at, scopes, created_at, organizations(name)').eq('family_id', body.id);
+        const emails = await emailsFor((members ?? []).map((m: Row) => m.user_id));
+        return json({
+          id: f.id, name: f.name, inviteCode: f.invite_code, createdAt: f.created_at, recoveryStartDay: f.recovery_start_day,
+          members: (members ?? []).map((m: Row) => ({ id: m.id, name: m.name, role: m.role, relation: m.relation, status: m.status, userId: m.user_id, email: emails[m.user_id]?.email ?? null, banned: emails[m.user_id]?.banned ?? false })),
+          links: (links ?? []).map((l: Row) => ({ id: l.id, orgId: l.org_id, orgName: l.organizations?.name, kind: l.kind, status: l.status, expiresAt: l.expires_at, scopes: l.scopes, createdAt: l.created_at })),
+        });
+      }
+
+      case 'practices': {
+        let q = db.from('organizations').select('id, name, kind, is_crisis_line, created_at, org_staff(id, status), family_links(status, expires_at)').order('created_at', { ascending: false }).limit(200);
+        if (body.q) q = q.ilike('name', `%${body.q}%`);
+        const { data, error } = await q;
+        if (error) return fail(error);
+        const now = Date.now();
+        return json((data ?? []).map((o: Row) => ({
+          id: o.id, name: o.name, kind: o.kind, isCrisisLine: o.is_crisis_line, createdAt: o.created_at,
+          staff: o.org_staff.filter((s: Row) => s.status === 'active').length,
+          pending: o.org_staff.filter((s: Row) => s.status === 'pending').length,
+          families: o.family_links.filter((l: Row) => l.status === 'active' && (!l.expires_at || new Date(l.expires_at).getTime() > now)).length,
+        })));
+      }
+
+      case 'practice': {
+        const { data: o, error } = await db.from('organizations').select('*').eq('id', body.id).single();
+        if (error) return fail(error);
+        const { data: staff } = await db.from('org_staff').select('id, name, title, role, status, user_id, created_at').eq('org_id', body.id).order('created_at');
+        const { data: links } = await db.from('family_links').select('id, family_id, kind, status, expires_at, created_at, families(name)').eq('org_id', body.id).order('created_at', { ascending: false });
+        const emails = await emailsFor((staff ?? []).map((s: Row) => s.user_id));
+        return json({
+          id: o.id, name: o.name, kind: o.kind, isCrisisLine: o.is_crisis_line, connectCode: o.connect_code, staffCode: o.staff_code, createdAt: o.created_at,
+          staff: (staff ?? []).map((s: Row) => ({ id: s.id, name: s.name, title: s.title, role: s.role, status: s.status, userId: s.user_id, email: emails[s.user_id]?.email ?? null, banned: emails[s.user_id]?.banned ?? false })),
+          families: (links ?? []).map((l: Row) => ({ linkId: l.id, familyId: l.family_id, name: l.families?.name, kind: l.kind, status: l.status, expiresAt: l.expires_at, createdAt: l.created_at })),
+        });
+      }
+
+      case 'accounts': {
+        const needle = String(body.q ?? '').trim().toLowerCase();
+        const all: Row[] = [];
+        for (let page = 1; page <= 20; page++) {
+          const { data, error } = await db.auth.admin.listUsers({ page, perPage: 200 });
+          if (error) return fail(error);
+          all.push(...data.users);
+          if (data.users.length < 200) break;
+        }
+        const users = all.filter((x) => !needle || (x.email ?? '').toLowerCase().includes(needle)).slice(0, 100);
+        const ids = users.map((x) => x.id);
+        const [{ data: fm }, { data: st }, { data: ad }] = await Promise.all([
+          db.from('family_members').select('user_id, status, role, families(id, name)').in('user_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']),
+          db.from('org_staff').select('user_id, status, role, organizations(id, name)').in('user_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']),
+          db.from('app_admins').select('user_id'),
+        ]);
+        const admins = new Set((ad ?? []).map((a: Row) => a.user_id));
+        return json(users.map((x: Row) => ({
+          id: x.id, email: x.email, createdAt: x.created_at, lastSignIn: x.last_sign_in_at,
+          banned: !!x.banned_until && new Date(x.banned_until) > new Date(),
+          isAdmin: admins.has(x.id),
+          families: (fm ?? []).filter((m: Row) => m.user_id === x.id).map((m: Row) => ({ id: m.families?.id, name: m.families?.name, role: m.role, status: m.status })),
+          practices: (st ?? []).filter((s: Row) => s.user_id === x.id).map((s: Row) => ({ id: s.organizations?.id, name: s.organizations?.name, role: s.role, status: s.status })),
+        })));
+      }
+
+      case 'audit': {
+        const { data, error } = await db.from('admin_audit').select('*').order('at', { ascending: false }).limit(Math.min(Number(body.limit) || 100, 500));
+        if (error) return fail(error);
+        return json((data ?? []).map((r: Row) => ({ id: r.id, adminEmail: r.admin_email, action: r.action, targetType: r.target_type, targetId: r.target_id, detail: r.detail, at: r.at })));
+      }
+
+      // ---- Changes (all audited) ----
+      case 'member.update': {
+        if (body.role && !ROLES.includes(body.role)) return json({ error: 'Unknown role' }, 400);
+        if (body.status && !['active', 'pending'].includes(body.status)) return json({ error: 'Unknown status' }, 400);
+        const { error } = await db.rpc('admin_set_member', { p_member: body.id, p_status: body.status ?? null, p_role: body.role ?? null });
+        if (error) return fail(error);
+        await audit('member.update', 'family_member', body.id, { status: body.status, role: body.role });
+        return json({ ok: true });
+      }
+      case 'member.remove': {
+        const { data: m } = await db.from('family_members').select('name, family_id').eq('id', body.id).single();
+        const { error } = await db.from('family_members').delete().eq('id', body.id);
+        if (error) return fail(error);
+        await audit('member.remove', 'family_member', body.id, m ?? {});
+        return json({ ok: true });
+      }
+      case 'family.delete': {
+        const { data: f } = await db.from('families').select('name').eq('id', body.id).single();
+        if (!f || body.confirm !== f.name) return json({ error: 'Type the family name exactly to confirm.' }, 400);
+        const { error } = await db.from('families').delete().eq('id', body.id);
+        if (error) return fail(error);
+        await audit('family.delete', 'family', body.id, { name: f.name });
+        return json({ ok: true });
+      }
+      case 'staff.update': {
+        if (body.role && !['owner', 'staff'].includes(body.role)) return json({ error: 'Unknown role' }, 400);
+        if (body.status && !['active', 'pending'].includes(body.status)) return json({ error: 'Unknown status' }, 400);
+        const { error } = await db.rpc('admin_set_staff', { p_staff: body.id, p_status: body.status ?? null, p_role: body.role ?? null });
+        if (error) return fail(error);
+        await audit('staff.update', 'staff', body.id, { status: body.status, role: body.role });
+        return json({ ok: true });
+      }
+      case 'staff.remove': {
+        const { data: s } = await db.from('org_staff').select('name, org_id').eq('id', body.id).single();
+        const { error } = await db.from('org_staff').delete().eq('id', body.id);
+        if (error) return fail(error);
+        await audit('staff.remove', 'staff', body.id, s ?? {});
+        return json({ ok: true });
+      }
+      case 'practice.crisisLine': {
+        const { error } = await db.from('organizations').update({ is_crisis_line: !!body.value }).eq('id', body.id);
+        if (error) return fail(error);
+        await audit('practice.crisisLine', 'practice', body.id, { value: !!body.value });
+        return json({ ok: true });
+      }
+      case 'practice.regenerateCodes': {
+        const { error } = await db.rpc('admin_regenerate_codes', { p_org: body.id });
+        if (error) return fail(error);
+        await audit('practice.regenerateCodes', 'practice', body.id);
+        return json({ ok: true });
+      }
+      case 'practice.delete': {
+        const { data: o } = await db.from('organizations').select('name').eq('id', body.id).single();
+        if (!o || body.confirm !== o.name) return json({ error: 'Type the practice name exactly to confirm.' }, 400);
+        const { error } = await db.from('organizations').delete().eq('id', body.id);
+        if (error) return fail(error);
+        await audit('practice.delete', 'practice', body.id, { name: o.name });
+        return json({ ok: true });
+      }
+      case 'config.set': {
+        if (!CONFIG_KEYS.includes(body.key)) return json({ error: 'Unknown setting' }, 400);
+        const { error } = await db.from('app_config').upsert({ key: body.key, value: body.value });
+        if (error) return fail(error);
+        await audit('config.set', 'config', body.key, { value: body.value });
+        return json({ ok: true });
+      }
+      case 'account.ban':
+      case 'account.unban': {
+        if (body.id === u.user.id) return json({ error: "You can't disable your own account." }, 400);
+        const { error } = await db.auth.admin.updateUserById(body.id, { ban_duration: action === 'account.ban' ? '876000h' : 'none' });
+        if (error) return fail(error);
+        await audit(action, 'account', body.id);
+        return json({ ok: true });
+      }
+      case 'account.resetPassword': {
+        const { data } = await db.auth.admin.getUserById(body.id);
+        if (!data?.user?.email) return json({ error: 'No email on this account.' }, 400);
+        const { error } = await db.auth.resetPasswordForEmail(data.user.email);
+        if (error) return fail(error);
+        await audit('account.resetPassword', 'account', body.id, { email: data.user.email });
+        return json({ ok: true });
+      }
+      case 'account.delete': {
+        if (body.id === u.user.id) return json({ error: "You can't delete your own account here." }, 400);
+        const { data } = await db.auth.admin.getUserById(body.id);
+        if (!data?.user || body.confirm !== data.user.email) return json({ error: 'Type the email exactly to confirm.' }, 400);
+        const { error } = await db.auth.admin.deleteUser(body.id);
+        if (error) return fail(error);
+        await audit('account.delete', 'account', body.id, { email: data.user.email });
+        return json({ ok: true });
+      }
+      default:
+        return json({ error: 'Unknown action' }, 400);
+    }
+  } catch (e) {
+    console.error('admin error', e);
+    return json({ error: e instanceof Error ? e.message : 'Something went wrong.' }, 500);
+  }
+});
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+}

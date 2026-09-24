@@ -2,6 +2,7 @@ import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Platform, Pressable, Share, View } from 'react-native';
+import { AdminEntry } from '@/components/admin/AdminEntry';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { PendingApprovals } from '@/components/PendingApprovals';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
@@ -15,7 +16,7 @@ const ROLES: readonly Role[] = ['recovery', 'parent', 'spouse', 'sibling', 'chil
 
 export default function Family() {
   const { t } = useTranslation('family');
-  const { state, me, mode, update, reset, signOut, leaveDemo } = useFamily();
+  const { state, me, mode, update, reset, signOut, leaveDemo, isAdmin } = useFamily();
   const roleLabel = (r: Role) => t(`common:roles.${r}`);
   const synced = mode === 'synced';
   const [open, setOpen] = useState(false);
@@ -111,6 +112,8 @@ export default function Family() {
           <Button small kind="secondary" title={t('startToday')} onPress={() => update((s) => ({ ...s, recoveryStartDay: dayKey() }))} />
         </Card>
       </Section>
+
+      {isAdmin ? <AdminEntry /> : null}
 
       {synced ? (
         <Button title={t('signOut')} kind="ghost" icon="log-out-outline" onPress={signOut} />

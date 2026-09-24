@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Share, Text, View } from 'react-native';
+import { AdminEntry } from '@/components/admin/AdminEntry';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { Avatar, Body, Button, Card, H2, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { useFamily } from '@/store/FamilyStore';
@@ -38,7 +39,7 @@ function CodeCard({ label, code, body, share }: { label: string; code: string; b
 
 export default function Practice() {
   const { t } = useTranslation('pro');
-  const { mode, signOut, leaveDemo } = useFamily();
+  const { mode, signOut, leaveDemo, isAdmin } = useFamily();
   const { pro, me, approveStaff, resetDemo } = usePro();
   const { rows } = useCaseload();
   const [err, setErr] = useState<string | null>(null);
@@ -116,6 +117,8 @@ export default function Practice() {
           );
         })}
       </Section>
+
+      {isAdmin ? <AdminEntry /> : null}
 
       <Section title={t('languageTitle')}>
         <LanguagePicker />

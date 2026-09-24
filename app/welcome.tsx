@@ -56,6 +56,7 @@ export default function Welcome() {
           <Row style={{ flexWrap: 'wrap', justifyContent: 'center', gap: 10 }}>
             <Button title={t('pro:welcome.demoFamily')} kind="secondary" icon="home" onPress={() => startDemo('family')} />
             <Button title={t('pro:welcome.demoPro')} kind="secondary" icon="briefcase" onPress={() => startDemo('pro')} />
+            {process.env.EXPO_PUBLIC_DEMO_ONLY === '1' ? <Button title={t('pro:welcome.demoAdmin')} kind="secondary" icon="shield-half" onPress={() => startDemo('admin')} /> : null}
           </Row>
           <Text style={styles.foot}>{t('welcome.crisisFoot')}</Text>
         </ScrollView>

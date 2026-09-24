@@ -13,7 +13,7 @@ import { colors } from '@/theme';
 
 /** Sends people to the right place for their state: welcome → onboarding → the app. */
 function Gate() {
-  const { mode, syncError, state, me } = useFamily();
+  const { mode, syncError, state, me, isAdmin } = useFamily();
   const { t } = useTranslation();
   const segments = useSegments();
   const seg = segments as string[];
@@ -21,13 +21,23 @@ function Gate() {
 
   useEffect(() => {
     if (mode === 'loading') return;
+    // Admins can open the portal from any signed-in state; the admin demo lives there.
+    if (at === 'admin' && (isAdmin || mode === 'adminDemo')) return;
+    if (mode === 'adminDemo') {
+      router.replace('/admin');
+      return;
+    }
+    if (mode === 'noFamily' && isAdmin && at !== 'onboarding') {
+      router.replace('/admin');
+      return;
+    }
     if (mode === 'signedOut' && at !== 'welcome') router.replace('/welcome');
     else if (mode === 'noFamily' && at !== 'onboarding') router.replace('/onboarding');
     else if (mode === 'pending' && at !== 'pending') router.replace('/pending');
     else if (mode === 'proPending' && !(at === 'pro' && seg[1] === 'pending')) router.replace('/pro/pending');
     else if ((mode === 'pro' || mode === 'proDemo') && (at !== 'pro' || seg[1] === 'pending')) router.replace('/pro');
     else if ((mode === 'demo' || mode === 'synced') && (at === 'welcome' || at === 'onboarding' || at === 'pending' || at === 'pro')) router.replace('/');
-  }, [mode, at, segments]);
+  }, [mode, at, segments, isAdmin]);
 
   // Real accounts only: remind this person about their own doses and appointments.
   useEffect(() => {
@@ -79,6 +89,7 @@ export default function RootLayout() {
           <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="pending" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="pro" options={{ headerShown: false, animation: 'fade' }} />
+          <Stack.Screen name="admin" options={{ headerShown: false }} />
           <Stack.Screen name="tools/crisis" options={{ presentation: 'modal' }} />
         </Stack>
         <Gate />

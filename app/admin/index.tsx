@@ -1,0 +1,261 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Stack, router } from 'expo-router';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ActivityIndicator, Pressable, Switch, Text, View } from 'react-native';
+import { DangerConfirm } from '@/components/admin/DangerConfirm';
+import { useAdminApi, useAdminQuery } from '@/components/admin/useAdmin';
+import { Segmented } from '@/components/care/Segmented';
+import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Small } from '@/components/ui';
+import { fmtDay, dayKey, relTime } from '@/lib/dates';
+import type { AdminAccount } from '@/lib/adminApi';
+import { useFamily } from '@/store/FamilyStore';
+import { colors, radius, space } from '@/theme';
+
+const SECTIONS = ['overview', 'families', 'practices', 'accounts', 'settings', 'activity'] as const;
+type Section = (typeof SECTIONS)[number];
+
+export default function AdminHome() {
+  const { t } = useTranslation('admin');
+  const { mode, signOut, leaveDemo } = useFamily();
+  const [section, setSection] = useState<Section>('overview');
+  const [q, setQ] = useState('');
+  const back = mode === 'pro' ? '/pro' : mode === 'synced' ? '/' : null;
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: t('title') }} />
+      <Intro icon="shield-half" color={colors.ink}>
+        {t('privacyNote')}
+      </Intro>
+      <Segmented options={SECTIONS} value={section} onChange={(s) => { setSection(s); setQ(''); }} labels={Object.fromEntries(SECTIONS.map((s) => [s, t(`sections.${s}`)])) as Record<Section, string>} />
+      {section === 'families' || section === 'practices' || section === 'accounts' ? (
+        <Field value={q} onChangeText={setQ} placeholder={t(`search.${section}`)} autoCapitalize="none" />
+      ) : null}
+
+      {section === 'overview' ? <Overview go={setSection} /> : null}
+      {section === 'families' ? <Families q={q} /> : null}
+      {section === 'practices' ? <Practices q={q} /> : null}
+      {section === 'accounts' ? <Accounts q={q} /> : null}
+      {section === 'settings' ? <Settings /> : null}
+      {section === 'activity' ? <Activity /> : null}
+
+      <View style={{ marginTop: space(6), gap: 8 }}>
+        {back ? <Button kind="secondary" icon="arrow-back" title={mode === 'pro' ? t('backToPractice') : t('backToFamily')} onPress={() => router.replace(back)} /> : null}
+        {mode === 'noFamily' ? <Button kind="secondary" icon="add" title={t('setUpOwn')} onPress={() => router.push('/onboarding')} /> : null}
+        {mode === 'adminDemo' ? <Button kind="ghost" icon="log-out-outline" title={t('leaveDemo')} onPress={leaveDemo} /> : <Button kind="ghost" icon="log-out-outline" title={t('signOut')} onPress={signOut} />}
+      </View>
+    </Screen>
+  );
+}
+
+function Loading({ error, reload }: { error: string | null; reload: () => void }) {
+  const { t } = useTranslation('admin');
+  return error ? (
+    <Card tint={colors.coralSoft} style={{ gap: 8 }}>
+      <Small style={{ color: colors.ink }}>{error}</Small>
+      <Button small kind="secondary" title={t('common:actions.tryAgain')} onPress={reload} />
+    </Card>
+  ) : (
+    <ActivityIndicator color={colors.ink} style={{ marginTop: space(6) }} />
+  );
+}
+
+function Overview({ go }: { go: (s: Section) => void }) {
+  const { t } = useTranslation('admin');
+  const { data, error, reload } = useAdminQuery((api) => api.overview(), []);
+  if (!data) return <Loading error={error} reload={reload} />;
+  const tiles: [string, number | null, Section, string?][] = [
+    ['accounts', data.accounts, 'accounts'],
+    ['families', data.families, 'families'],
+    ['practices', data.practices, 'practices'],
+    ['pendingMembers', data.pendingMembers, 'families', data.pendingMembers ? colors.sunrise : undefined],
+    ['pendingStaff', data.pendingStaff, 'practices', data.pendingStaff ? colors.sunrise : undefined],
+    ['activeCrisis', data.activeCrisis, 'practices', data.activeCrisis ? colors.coral : undefined],
+    ['premiumFamilies', data.premiumFamilies, 'families'],
+  ];
+  return (
+    <View style={{ gap: space(3) }}>
+      {data.crisisLines === 0 ? (
+        <Card tint={colors.sunriseSoft} style={{ gap: 6 }}>
+          <Row>
+            <Ionicons name="warning" size={18} color={colors.sunrise} />
+            <Body style={{ flex: 1, fontWeight: '800' }}>{t('noCrisisLine')}</Body>
+          </Row>
+          <Small style={{ color: colors.ink }}>{t('noCrisisLineBody')}</Small>
+          <Button small kind="secondary" title={t('sections.practices')} onPress={() => go('practices')} />
+        </Card>
+      ) : null}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2.5) }}>
+        {tiles.map(([k, n, target, color]) => (
+          <Pressable key={k} onPress={() => go(target)} style={{ flexGrow: 1, flexBasis: '30%', minWidth: 100, backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: color ?? colors.line, padding: space(3), gap: 2 }}>
+            <Text style={{ fontSize: 24, fontWeight: '900', color: color ?? colors.ink, fontVariant: ['tabular-nums'] }}>{n ?? '—'}</Text>
+            <Small style={{ fontSize: 12, fontWeight: '700' }}>{t(`overview.${k}`)}</Small>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function Families({ q }: { q: string }) {
+  const { t } = useTranslation('admin');
+  const { data, error, reload } = useAdminQuery((api) => api.families(q.trim() || undefined), [q]);
+  if (!data) return <Loading error={error} reload={reload} />;
+  if (!data.length) return <Empty icon="home-outline" title={t('empty.families')} body={q ? t('empty.search') : t('empty.familiesBody')} />;
+  return (
+    <View style={{ gap: space(2.5) }}>
+      {data.map((f) => (
+        <Pressable key={f.id} onPress={() => router.push({ pathname: '/admin/family/[id]', params: { id: f.id } })}>
+          <Card style={{ gap: 6 }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <H2 style={{ fontSize: 16, flex: 1 }}>{f.name}</H2>
+              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            </Row>
+            <Row style={{ flexWrap: 'wrap', gap: 6 }}>
+              <Pill text={t('membersCount', { count: f.members })} color={colors.bridge} icon="people" />
+              {f.pending ? <Pill text={t('pendingCount', { count: f.pending })} color={colors.sunrise} icon="hourglass" /> : null}
+              {f.premium ? <Pill text="Plus" color={colors.sage} icon="star" /> : null}
+              {f.practices.map((p) => <Pill key={p} text={p} color={colors.plum} icon="briefcase" />)}
+            </Row>
+            <Small>{t('created', { day: fmtDay(dayKey(new Date(f.createdAt))) })}</Small>
+          </Card>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function Practices({ q }: { q: string }) {
+  const { t } = useTranslation('admin');
+  const { data, error, reload } = useAdminQuery((api) => api.practices(q.trim() || undefined), [q]);
+  if (!data) return <Loading error={error} reload={reload} />;
+  if (!data.length) return <Empty icon="business-outline" title={t('empty.practices')} body={q ? t('empty.search') : t('empty.practicesBody')} />;
+  return (
+    <View style={{ gap: space(2.5) }}>
+      {data.map((p) => (
+        <Pressable key={p.id} onPress={() => router.push({ pathname: '/admin/practice/[id]', params: { id: p.id } })}>
+          <Card style={{ gap: 6 }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <H2 style={{ fontSize: 16, flex: 1 }}>{p.name}</H2>
+              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            </Row>
+            <Row style={{ flexWrap: 'wrap', gap: 6 }}>
+              <Pill text={t(`pro:kinds.${p.kind}`)} color={colors.muted} />
+              {p.isCrisisLine ? <Pill text={t('crisisLine')} color={colors.coral} icon="medkit" /> : null}
+              <Pill text={t('staffCount', { count: p.staff })} color={colors.bridge} icon="people" />
+              {p.pending ? <Pill text={t('pendingCount', { count: p.pending })} color={colors.sunrise} icon="hourglass" /> : null}
+              <Pill text={t('familiesCount', { count: p.families })} color={colors.plum} icon="home" />
+            </Row>
+          </Card>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function AccountRow({ a, onChanged }: { a: AdminAccount; onChanged: () => void }) {
+  const { t } = useTranslation('admin');
+  const api = useAdminApi();
+  const [open, setOpen] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const run = async (fn: () => Promise<void>, done: string) => {
+    setMsg(null);
+    try {
+      await fn();
+      setMsg(done);
+      onChanged();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    }
+  };
+  return (
+    <Card style={{ gap: 8, borderColor: a.banned ? colors.coral : colors.line }}>
+      <Pressable onPress={() => setOpen(!open)}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Body style={{ fontWeight: '800' }}>{a.email}</Body>
+            <Small>{a.lastSignIn ? t('lastSeen', { when: relTime(a.lastSignIn) }) : t('neverSignedIn')}</Small>
+          </View>
+          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+        </Row>
+      </Pressable>
+      <Row style={{ flexWrap: 'wrap', gap: 6 }}>
+        {a.isAdmin ? <Pill text={t('admin')} color={colors.ink} icon="shield-half" /> : null}
+        {a.banned ? <Pill text={t('disabled')} color={colors.coral} icon="ban" /> : null}
+        {a.families.map((f) => <Pill key={`f${f.id}`} text={`${f.name} · ${t(`common:roles.${f.role}`)}${f.status === 'pending' ? ` · ${t('pending')}` : ''}`} color={colors.bridge} icon="home" />)}
+        {a.practices.map((p) => <Pill key={`p${p.id}`} text={`${p.name} · ${t(`roleStaff.${p.role}`)}${p.status === 'pending' ? ` · ${t('pending')}` : ''}`} color={colors.plum} icon="briefcase" />)}
+        {!a.families.length && !a.practices.length ? <Pill text={t('noMembership')} color={colors.muted} /> : null}
+      </Row>
+      {open ? (
+        <View style={{ gap: 8 }}>
+          <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+            {a.banned ? (
+              <Button small kind="success" icon="checkmark-circle" title={t('enable')} onPress={() => run(() => api.run({ action: 'account.unban', id: a.id }), t('enabled'))} />
+            ) : (
+              <Button small kind="secondary" icon="ban" title={t('disable')} onPress={() => run(() => api.run({ action: 'account.ban', id: a.id }), t('disabledDone'))} />
+            )}
+            <Button small kind="secondary" icon="key" title={t('resetPassword')} onPress={() => run(() => api.run({ action: 'account.resetPassword', id: a.id }), t('resetSent', { email: a.email }))} />
+          </Row>
+          <DangerConfirm label={t('deleteAccount')} expected={a.email} body={t('deleteAccountBody')} onConfirm={async (typed) => { await api.run({ action: 'account.delete', id: a.id, confirm: typed }); onChanged(); }} />
+        </View>
+      ) : null}
+      {msg ? <Small style={{ color: colors.ink }}>{msg}</Small> : null}
+    </Card>
+  );
+}
+
+function Accounts({ q }: { q: string }) {
+  const { t } = useTranslation('admin');
+  const { data, error, reload } = useAdminQuery((api) => api.accounts(q.trim() || undefined), [q]);
+  if (!data) return <Loading error={error} reload={reload} />;
+  if (!data.length) return <Empty icon="person-outline" title={t('empty.accounts')} body={t('empty.search')} />;
+  return (
+    <View style={{ gap: space(2.5) }}>
+      <Small>{t('accountsIntro')}</Small>
+      {data.map((a) => <AccountRow key={a.id} a={a} onChanged={reload} />)}
+    </View>
+  );
+}
+
+function Settings() {
+  const { t } = useTranslation('admin');
+  const { data, error, reload, api } = useAdminQuery((a) => a.overview(), []);
+  if (!data) return <Loading error={error} reload={reload} />;
+  const requiresPlus = data.config.crisis_requires_plus === true;
+  return (
+    <Card style={{ gap: space(2) }}>
+      <Row style={{ alignItems: 'flex-start' }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Body style={{ fontWeight: '800' }}>{t('settings.crisisPlus')}</Body>
+          <Small>{t('settings.crisisPlusBody')}</Small>
+        </View>
+        <Switch accessibilityLabel={t('settings.crisisPlus')} value={requiresPlus} onValueChange={async (v) => { await api.run({ action: 'config.set', key: 'crisis_requires_plus', value: v }); reload(); }} />
+      </Row>
+    </Card>
+  );
+}
+
+function Activity() {
+  const { t } = useTranslation('admin');
+  const { data, error, reload } = useAdminQuery((api) => api.audit(), []);
+  if (!data) return <Loading error={error} reload={reload} />;
+  if (!data.length) return <Empty icon="list-outline" title={t('empty.activity')} body={t('empty.activityBody')} />;
+  return (
+    <View style={{ gap: 8 }}>
+      <Small>{t('activityIntro')}</Small>
+      {data.map((r) => (
+        <Card key={r.id} style={{ gap: 2, padding: space(3) }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Body style={{ fontWeight: '700', flex: 1 }}>{t(`actions.${r.action}`, { defaultValue: r.action })}</Body>
+            <Small>{relTime(r.at)}</Small>
+          </Row>
+          <Small>
+            {r.adminEmail}
+            {r.detail && Object.keys(r.detail).length ? ` · ${Object.entries(r.detail).filter(([k]) => k !== 'id').map(([k, v]) => `${k}: ${String(v)}`).join(', ')}` : ''}
+          </Small>
+        </Card>
+      ))}
+    </View>
+  );
+}

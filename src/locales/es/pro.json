@@ -238,7 +238,8 @@
   "welcome": {
     "demoLabel": "Explora la demostración",
     "demoFamily": "Como familia",
-    "demoPro": "Como profesional"
+    "demoPro": "Como profesional",
+    "demoAdmin": "Como administrador"
   },
   "onboarding": {
     "forPros": "Para profesionales",

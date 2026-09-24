@@ -25,8 +25,9 @@ const localKey = (uid: string) => `familybridge:local:${uid}`;
  * pro       – signed in as practice staff (Professional Hub)
  * proPending – joined a practice, waiting for the owner to approve
  * proDemo   – local-only Professional Hub demo
+ * adminDemo – local-only admin portal demo
  */
-export type Mode = 'loading' | 'signedOut' | 'demo' | 'noFamily' | 'pending' | 'synced' | 'pro' | 'proPending' | 'proDemo';
+export type Mode = 'loading' | 'signedOut' | 'demo' | 'noFamily' | 'pending' | 'synced' | 'pro' | 'proPending' | 'proDemo' | 'adminDemo';
 
 export interface JoinInfo {
   name: string;
@@ -41,6 +42,8 @@ interface Store {
   me: Member;
   session: Session | null;
   syncError: string | null;
+  /** FamilyBridge app administrator (checked on the server). */
+  isAdmin: boolean;
   /** Family name shown on the "waiting for approval" screen. */
   pendingFamilyName: string | null;
   refresh: () => Promise<void>;
@@ -48,7 +51,7 @@ interface Store {
   update: (fn: (s: FamilyState) => FamilyState) => void;
   member: (id: string) => Member | undefined;
   reset: (next?: FamilyState) => void;
-  startDemo: (kind?: 'family' | 'pro') => void;
+  startDemo: (kind?: 'family' | 'pro' | 'admin') => void;
   createOrg: (name: string, kind: string, you: { name: string; title: string }) => Promise<string | null>;
   joinOrg: (code: string, you: { name: string; title: string }) => Promise<string | null>;
   leaveDemo: () => void;
@@ -69,6 +72,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [pendingFamilyName, setPendingFamilyName] = useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const stateRef = useRef(state);
   const modeRef = useRef<Mode>('loading');
   const channel = useRef<RealtimeChannel | null>(null);
@@ -93,6 +97,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     async (s: Session) => {
       if (!supabase) return;
       const uid = s.user.id;
+      supabase.rpc('is_app_admin').then(({ data }) => setIsAdmin(data === true), () => setIsAdmin(false));
       try {
         const staff = await findMyStaff(supabase, uid);
         if (staff) {
@@ -155,6 +160,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         await loadSynced(s);
       } else if (savedMode === 'proDemo') {
         go('proDemo');
+      } else if (savedMode === 'adminDemo') {
+        go('adminDemo');
       } else if (savedMode === 'demo') {
         const raw = await AsyncStorage.getItem(DEMO_KEY).catch(() => null);
         if (raw) {
@@ -212,7 +219,12 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
 
   const reset = useCallback((next?: FamilyState) => setBoth(next ?? seedFamily()), [setBoth]);
 
-  const startDemo = useCallback((kind: 'family' | 'pro' = 'family') => {
+  const startDemo = useCallback((kind: 'family' | 'pro' | 'admin' = 'family') => {
+    if (kind === 'admin') {
+      AsyncStorage.setItem(MODE_KEY, 'adminDemo').catch(() => {});
+      go('adminDemo');
+      return;
+    }
     if (kind === 'pro') {
       AsyncStorage.setItem(MODE_KEY, 'proDemo').catch(() => {});
       go('proDemo');
@@ -269,6 +281,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     await logOutPurchases();
     await supabase?.auth.signOut();
     setSession(null);
+    setIsAdmin(false);
     go('signedOut');
   }, [go, stopRealtime]);
 
@@ -342,11 +355,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     const byId = new Map(state.members.map((m) => [m.id, m]));
     const me = byId.get(state.currentMemberId) ?? state.members[0];
     return {
-      state, mode, ready: mode !== 'loading', me, session, syncError, pendingFamilyName,
+      state, mode, ready: mode !== 'loading', me, session, syncError, isAdmin, pendingFamilyName,
       update, reset, member: (id) => byId.get(id), refresh, approveMember,
       startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily, createOrg, joinOrg,
     };
-  }, [state, mode, session, syncError, pendingFamilyName, update, reset, refresh, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily, createOrg, joinOrg]);
+  }, [state, mode, session, syncError, isAdmin, pendingFamilyName, update, reset, refresh, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily, createOrg, joinOrg]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
