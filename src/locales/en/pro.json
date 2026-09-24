@@ -159,12 +159,6 @@
   "notePlaceholder": "Clinical impressions, patterns, things to follow up…",
   "addNote": "Add note",
   "scheduleTitle": "Schedule a session",
-  "when": {
-    "tomorrow": "Tomorrow",
-    "in2": "In 2 days",
-    "in3": "In 3 days",
-    "week": "Next week"
-  },
   "schedule": "Schedule",
   "sessionStatus": {
     "upcoming": "Upcoming",
@@ -261,5 +255,7 @@
     "createPractice": "Create my practice",
     "joinPractice": "Ask to join",
     "invalidStaffCode": "That staff code didn't match a practice. Check it with your practice owner."
-  }
+  },
+  "sessionInPast": "Pick a time in the future.",
+  "scheduleAt": "Schedule · {{when}}"
 }

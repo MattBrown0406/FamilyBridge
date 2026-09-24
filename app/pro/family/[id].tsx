@@ -8,6 +8,7 @@ import { Segmented } from '@/components/care/Segmented';
 import { StatusPill } from '@/components/care/StatusPill';
 import { TaskList } from '@/components/care/TaskList';
 import { Thread } from '@/components/care/Thread';
+import { DateTimeField } from '@/components/DateTimeField';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay, fmtWhen, isThisMonth, money, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
@@ -22,9 +23,12 @@ const TABS = ['overview', 'plan', 'tasks', 'messages', 'notes', 'sessions'] as c
 type Tab = (typeof TABS)[number];
 const DUE = ['none', 'today', 'tomorrow', 'in3', 'week'] as const;
 const DUE_OFFSET: Record<(typeof DUE)[number], number | null> = { none: null, today: 0, tomorrow: 1, in3: 3, week: 7 };
-const WHEN = ['tomorrow', 'in2', 'in3', 'week'] as const;
-const WHEN_OFFSET: Record<(typeof WHEN)[number], number> = { tomorrow: 1, in2: 2, in3: 3, week: 7 };
-const HOURS = ['10', '13', '16', '19'] as const;
+/** Suggested default: tomorrow at 7 PM. */
+const defaultSessionTime = () => {
+  const d = addDays(new Date(), 1);
+  d.setHours(19, 0, 0, 0);
+  return d;
+};
 
 export default function FamilyFile() {
   const { t } = useTranslation('pro');
@@ -382,25 +386,24 @@ function Notes({ familyId }: { familyId: string }) {
 function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSession[] }) {
   const { t } = useTranslation('pro');
   const { update, staffName } = usePro();
-  const [when, setWhen] = useState<(typeof WHEN)[number]>('in3');
-  const [hour, setHour] = useState<(typeof HOURS)[number]>('19');
+  const [when, setWhen] = useState<Date>(defaultSessionTime);
   const [recapFor, setRecapFor] = useState<string | null>(null);
   const [recap, setRecap] = useState('');
   const now = Date.now();
+  const inPast = when.getTime() <= now;
   const setSession = (sid: string, patch: Partial<CareSession>) => update((s) => ({ ...s, sessions: s.sessions.map((x) => (x.id === sid ? { ...x, ...patch } : x)) }));
   const schedule = () => {
-    const d = addDays(new Date(), WHEN_OFFSET[when]);
-    d.setHours(Number(hour), 0, 0, 0);
-    update((s) => ({ ...s, sessions: [...s.sessions, { id: uid(), familyId, orgId: s.org.id, staffId: s.meId, at: d.toISOString(), kind: 'family_session', status: 'upcoming' }] }));
+    if (inPast) return;
+    update((s) => ({ ...s, sessions: [...s.sessions, { id: uid(), familyId, orgId: s.org.id, staffId: s.meId, at: when.toISOString(), kind: 'family_session', status: 'upcoming' }] }));
+    setWhen(defaultSessionTime());
   };
-  const hourLabel = (h: string) => new Date(2026, 0, 1, Number(h)).toLocaleTimeString([], { hour: 'numeric' });
   return (
     <View style={{ gap: space(3) }}>
       <Card style={{ gap: space(2.5) }}>
         <Label>{t('scheduleTitle')}</Label>
-        <Chips options={WHEN} value={when} onChange={setWhen} labels={Object.fromEntries(WHEN.map((w) => [w, t(`when.${w}`)])) as Record<(typeof WHEN)[number], string>} />
-        <Chips options={HOURS} value={hour} onChange={setHour} labels={Object.fromEntries(HOURS.map((h) => [h, hourLabel(h)])) as Record<(typeof HOURS)[number], string>} />
-        <Button small icon="calendar" title={t('schedule')} onPress={schedule} />
+        <DateTimeField value={when} onChange={setWhen} minimumDate={new Date()} />
+        {inPast ? <Small style={{ color: colors.coral }}>{t('sessionInPast')}</Small> : null}
+        <Button small icon="calendar" title={t('scheduleAt', { when: fmtWhen(when.toISOString()) })} disabled={inPast} onPress={schedule} />
       </Card>
       {[...sessions].reverse().map((s) => {
         const past = new Date(s.at).getTime() < now;

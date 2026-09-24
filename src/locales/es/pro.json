@@ -159,12 +159,6 @@
   "notePlaceholder": "Impresiones clínicas, patrones, temas para dar seguimiento…",
   "addNote": "Agregar nota",
   "scheduleTitle": "Programar una sesión",
-  "when": {
-    "tomorrow": "Mañana",
-    "in2": "En 2 días",
-    "in3": "En 3 días",
-    "week": "La próxima semana"
-  },
   "schedule": "Programar",
   "sessionStatus": {
     "upcoming": "Próxima",
@@ -261,5 +255,7 @@
     "createPractice": "Crear mi consulta",
     "joinPractice": "Pedir unirme",
     "invalidStaffCode": "Ese código de equipo no coincide con ninguna consulta. Verifícalo con la persona titular de tu consulta."
-  }
+  },
+  "sessionInPast": "Elige una fecha y hora futuras.",
+  "scheduleAt": "Agendar · {{when}}"
 }
