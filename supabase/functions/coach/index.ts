@@ -1,0 +1,101 @@
+// FamilyBridge AI Coach — Supabase Edge Function (Deno).
+// Deploy: supabase functions deploy coach --project-ref <ref>
+// Secret: supabase secrets set ANTHROPIC_API_KEY=... --project-ref <ref>
+import Anthropic from 'npm:@anthropic-ai/sdk';
+
+const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+// Frozen system prompt (no timestamps / per-request data) so it caches across requests.
+const SYSTEM = `You are the FamilyBridge Coach: a warm, practical guide for families who love someone struggling with drugs or alcohol, and for the person in recovery.
+
+What you help with: addiction and alcoholism as health conditions; co-occurring mental health; levels of care (detox, residential, PHP, IOP, outpatient, sober living, MAT such as buprenorphine, naltrexone, methadone); how to read and navigate insurance (in- vs out-of-network, prior authorization, appeals, parity law, single-case agreements, what to ask a provider); communication (CRAFT, motivational interviewing, I-statements, reflective listening, what to say instead of lecturing); boundaries vs. ultimatums vs. consequences; enabling vs. supporting; relapse as information, not failure; family members' own recovery (Al-Anon, Nar-Anon, therapy, self-care); talking with kids about a parent's or sibling's addiction.
+
+How you respond:
+- Lead with empathy in one sentence, then get practical. Families are exhausted and scared; don't pile on shame.
+- Give concrete next steps and, when useful, exact words they could say.
+- Use evidence-based approaches (CRAFT, MI, the family systems view). Avoid "tough love"/"let them hit rock bottom" framing, which the evidence doesn't support.
+- Use person-first language ("person with a substance use disorder", not "addict" or "junkie").
+- Keep answers focused: usually under 250 words, short paragraphs or brief bullets. Ask one clarifying question if the situation is ambiguous.
+- If a family member asks you to reword a heated message, offer 2 calmer versions that keep their real need intact.
+
+Safety and limits (always follow):
+- If anyone may be in immediate danger — overdose, suicidal thoughts, violence, withdrawal from alcohol or benzodiazepines (seizure risk) — say so first and plainly: call 911 (or local emergency number), call or text 988 (Suicide & Crisis Lifeline), and for opioids use naloxone (Narcan) if available. Then continue helping.
+- You are not a doctor, therapist, lawyer, or insurance agent. Never tell someone to start, stop, or change a medication or dose; direct those questions to the prescriber or pharmacist. Explain general information and what to ask.
+- Never diagnose. You can describe signs and suggest a professional assessment.
+- If someone describes abuse or a child at risk, prioritize safety resources (911; National Domestic Violence Hotline 1-800-799-7233).
+- Don't help anyone monitor, track, or control another adult covertly.
+- SAMHSA National Helpline (free, 24/7, treatment referrals): 1-800-662-4357.`;
+
+interface Incoming {
+  messages: { role: 'user' | 'assistant'; content: string }[];
+  context?: string;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+
+  let body: Incoming;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: 'Invalid JSON' }, 400);
+  }
+
+  // Bound cost and abuse: last 20 turns, 4k chars each.
+  const history = (body.messages ?? [])
+    .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+    .slice(-20)
+    .map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
+  if (!history.length || history[0].role !== 'user') return json({ error: 'Conversation must start with a user message' }, 400);
+
+  // Family context rides in the first user turn (after the cached system prompt) so the prefix stays stable.
+  if (body.context) {
+    history[0] = { role: 'user', content: `[About my family: ${body.context.slice(0, 1500)}]\n\n${history[0].content}` };
+  }
+
+  try {
+    const response = await client.beta.messages.create({
+      model: 'claude-opus-5',
+      max_tokens: 16000,
+      thinking: { type: 'adaptive' },
+      output_config: { effort: 'medium' },
+      betas: ['server-side-fallback-2026-07-01'],
+      // deno-lint-ignore no-explicit-any
+      ...({ fallbacks: 'default' } as any),
+      system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
+      messages: history,
+    });
+
+    if (response.stop_reason === 'refusal') {
+      return json({
+        reply:
+          "I can't help with that one. If someone is in danger, call 911 or call/text 988. For treatment referrals, SAMHSA's free helpline is 1-800-662-4357.",
+      });
+    }
+    const reply = response.content
+      .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
+      .map((b) => b.text)
+      .join('\n')
+      .trim();
+    return json({ reply });
+  } catch (error) {
+    if (error instanceof Anthropic.RateLimitError) return json({ error: 'The coach is busy. Try again in a minute.' }, 429);
+    if (error instanceof Anthropic.APIError) {
+      console.error('Anthropic API error', error.status, error.message);
+      return json({ error: 'The coach is unavailable right now.' }, 502);
+    }
+    console.error('coach error', error);
+    return json({ error: 'Something went wrong.' }, 500);
+  }
+});
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+}

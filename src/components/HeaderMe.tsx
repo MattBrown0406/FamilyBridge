@@ -1,0 +1,24 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { Pressable, Text, View } from 'react-native';
+import { Avatar } from '@/components/ui';
+import { useFamily } from '@/store/FamilyStore';
+import { colors } from '@/theme';
+
+/** Header actions: crisis shortcut + who you're viewing as (tap to switch). */
+export function HeaderMe() {
+  const { me } = useFamily();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginRight: 14 }}>
+      <Pressable accessibilityLabel="Get help now" onPress={() => router.push('/tools/crisis')} hitSlop={8}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.coralSoft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 }}>
+          <Ionicons name="medkit" size={14} color={colors.coral} />
+          <Text style={{ color: colors.coral, fontWeight: '800', fontSize: 12 }}>SOS</Text>
+        </View>
+      </Pressable>
+      <Pressable accessibilityLabel={`Viewing as ${me.name}. Switch family member`} onPress={() => router.push('/tools/family')} hitSlop={8}>
+        <Avatar member={me} size={30} />
+      </Pressable>
+    </View>
+  );
+}

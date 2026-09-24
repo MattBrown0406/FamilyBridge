@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "FamilyBridge",
+    "slug": "familybridge",
+    "scheme": "familybridge",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": { "bundleIdentifier": "com.freedominterventions.familybridge", "supportsTablet": true },
+    "web": { "bundler": "metro", "output": "static" },
+    "plugins": ["expo-router"],
+    "experiments": { "typedRoutes": false }
+  }
+}

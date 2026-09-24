@@ -1,0 +1,113 @@
+import { Stack } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { Avatar, Body, Button, Card, Field, H2, Intro, Label, Row, Screen, Section, Small } from '@/components/ui';
+import { dayKey, fmtDay } from '@/lib/dates';
+import { uid } from '@/lib/id';
+import { useFamily } from '@/store/FamilyStore';
+import { colors, radius, space } from '@/theme';
+
+const MOODS = ['😞', '😕', '😐', '🙂', '😄'];
+const SELF_CARE = ['meeting', 'exercise', 'walk', 'sleep 7h+', 'ate well', 'talked to someone', 'prayer / meditation', 'therapy', 'time outside', 'hobby'];
+
+function Scale({ value, onChange, max = 10, color }: { value: number; onChange: (n: number) => void; max?: number; color: string }) {
+  return (
+    <Row style={{ gap: 4, flexWrap: 'wrap' }}>
+      {Array.from({ length: max + 1 }, (_, n) => (
+        <Pressable key={n} onPress={() => onChange(n)} style={{ width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: n === value ? color : colors.card, borderWidth: 1, borderColor: n === value ? color : colors.line }}>
+          <Text style={{ fontWeight: '700', color: n === value ? '#fff' : colors.ink }}>{n}</Text>
+        </Pressable>
+      ))}
+    </Row>
+  );
+}
+
+export default function CheckIn() {
+  const { state, me, member, update } = useFamily();
+  const today = dayKey();
+  const existing = state.checkIns.find((c) => c.memberId === me.id && c.day === today);
+  const [mood, setMood] = useState(existing?.mood ?? 3);
+  const [stress, setStress] = useState(existing?.stress ?? 3);
+  const [craving, setCraving] = useState(existing?.craving ?? 0);
+  const [care, setCare] = useState<string[]>(existing?.selfCare ?? []);
+  const [note, setNote] = useState(existing?.note ?? '');
+  const [saved, setSaved] = useState(false);
+  const inRecovery = me.role === 'recovery';
+
+  const save = () => {
+    const entry = { id: existing?.id ?? uid(), memberId: me.id, day: today, mood, stress, craving: inRecovery ? craving : undefined, selfCare: care, note: note.trim() || undefined };
+    update((s) => ({ ...s, checkIns: [...s.checkIns.filter((c) => !(c.memberId === me.id && c.day === today)), entry] }));
+    setSaved(true);
+  };
+
+  const recent = [...state.checkIns].sort((a, b) => b.day.localeCompare(a.day)).slice(0, 8);
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: 'Daily Check-in' }} />
+      <Intro icon="heart" color={colors.coral}>
+        30 seconds a day. Family members check in too — your stress and self-care matter just as much. Patterns over time show up here before they become crises.
+      </Intro>
+      <Card style={{ gap: space(4) }}>
+        <View style={{ gap: 8 }}>
+          <Label>Mood today</Label>
+          <Row style={{ gap: 8 }}>
+            {MOODS.map((m, i) => (
+              <Pressable key={m} onPress={() => setMood(i + 1)} style={{ padding: 8, borderRadius: radius.md, backgroundColor: mood === i + 1 ? colors.sunriseSoft : 'transparent', borderWidth: 1.5, borderColor: mood === i + 1 ? colors.sunrise : 'transparent' }}>
+                <Text style={{ fontSize: 30 }}>{m}</Text>
+              </Pressable>
+            ))}
+          </Row>
+        </View>
+        <View style={{ gap: 8 }}>
+          <Label>Stress (0–10)</Label>
+          <Scale value={stress} onChange={setStress} color={colors.sunrise} />
+        </View>
+        {inRecovery ? (
+          <View style={{ gap: 8 }}>
+            <Label>Cravings (0–10)</Label>
+            <Scale value={craving} onChange={setCraving} color={colors.coral} />
+            {craving >= 7 ? <Small style={{ color: colors.coral }}>That's a strong craving. Call your sponsor or someone on your care team now — cravings pass faster when you're not alone with them.</Small> : null}
+          </View>
+        ) : null}
+        <View style={{ gap: 8 }}>
+          <Label>Self-care today</Label>
+          <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+            {SELF_CARE.map((c) => {
+              const on = care.includes(c);
+              return (
+                <Pressable key={c} onPress={() => setCare(on ? care.filter((x) => x !== c) : [...care, c])} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: on ? colors.sage : colors.card, borderWidth: 1, borderColor: on ? colors.sage : colors.line }}>
+                  <Text style={{ fontWeight: '600', color: on ? '#fff' : colors.ink, fontSize: 13 }}>{c}</Text>
+                </Pressable>
+              );
+            })}
+          </Row>
+        </View>
+        <Field label="Anything on your mind? (private to family)" value={note} onChangeText={setNote} multiline />
+        <Button title={saved ? 'Saved ✓' : existing ? 'Update check-in' : 'Save check-in'} onPress={save} kind={saved ? 'success' : 'primary'} />
+      </Card>
+
+      <Section title="Family check-ins">
+        {recent.map((c) => {
+          const p = member(c.memberId);
+          return (
+            <Card key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
+              <Avatar member={p} />
+              <View style={{ flex: 1 }}>
+                <H2 style={{ fontSize: 15 }}>
+                  {p?.name} {MOODS[c.mood - 1]}
+                </H2>
+                <Small>
+                  {fmtDay(c.day)} · stress {c.stress}
+                  {c.craving !== undefined ? ` · craving ${c.craving}` : ''}
+                  {c.selfCare.length ? ` · ${c.selfCare.join(', ')}` : ''}
+                </Small>
+              </View>
+            </Card>
+          );
+        })}
+        {!recent.length ? <Body>No check-ins yet.</Body> : null}
+      </Section>
+    </Screen>
+  );
+}

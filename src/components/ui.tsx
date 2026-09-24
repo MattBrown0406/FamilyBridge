@@ -1,0 +1,273 @@
+import { Ionicons } from '@expo/vector-icons';
+import type { ComponentProps, ReactNode } from 'react';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type StyleProp,
+  type TextInputProps,
+  type ViewStyle,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFamily } from '@/store/FamilyStore';
+import { colors, radius, space, type } from '@/theme';
+import type { Member } from '@/types';
+
+export type IconName = ComponentProps<typeof Ionicons>['name'];
+
+export function Screen({ children, scroll = true, pad = true }: { children: ReactNode; scroll?: boolean; pad?: boolean }) {
+  const body = pad ? <View style={s.pad}>{children}</View> : children;
+  return (
+    <SafeAreaView style={s.screen} edges={['left', 'right']}>
+      {scroll ? (
+        <ScrollView contentContainerStyle={s.scrollContent} keyboardShouldPersistTaps="handled">
+          <View style={s.maxWidth}>{body}</View>
+        </ScrollView>
+      ) : (
+        <View style={[s.maxWidth, { flex: 1 }]}>{body}</View>
+      )}
+    </SafeAreaView>
+  );
+}
+
+export function Card({ children, style, tint }: { children: ReactNode; style?: StyleProp<ViewStyle>; tint?: string }) {
+  return <View style={[s.card, tint ? { backgroundColor: tint, borderColor: 'transparent' } : null, style]}>{children}</View>;
+}
+
+export function H1({ children }: { children: ReactNode }) {
+  return <Text style={type.h1}>{children}</Text>;
+}
+export function H2({ children, style }: { children: ReactNode; style?: object }) {
+  return <Text style={[type.h2, style]}>{children}</Text>;
+}
+export function Body({ children, style, numberOfLines }: { children: ReactNode; style?: object; numberOfLines?: number }) {
+  return (
+    <Text style={[type.body, style]} numberOfLines={numberOfLines}>
+      {children}
+    </Text>
+  );
+}
+export function Small({ children, style }: { children: ReactNode; style?: object }) {
+  return <Text style={[type.small, style]}>{children}</Text>;
+}
+export function Label({ children, style }: { children: ReactNode; style?: object }) {
+  return <Text style={[type.label, style]}>{children}</Text>;
+}
+
+export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <View style={{ marginTop: space(6) }}>
+      <View style={s.sectionHead}>
+        <Label>{title}</Label>
+        {action}
+      </View>
+      <View style={{ gap: space(3) }}>{children}</View>
+    </View>
+  );
+}
+
+type BtnKind = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success';
+export function Button({
+  title,
+  onPress,
+  kind = 'primary',
+  icon,
+  small,
+  disabled,
+  style,
+}: {
+  title: string;
+  onPress: () => void;
+  kind?: BtnKind;
+  icon?: IconName;
+  small?: boolean;
+  disabled?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const palette: Record<BtnKind, { bg: string; fg: string; border?: string }> = {
+    primary: { bg: colors.bridge, fg: '#fff' },
+    secondary: { bg: colors.card, fg: colors.bridgeDeep, border: colors.line },
+    ghost: { bg: 'transparent', fg: colors.bridge },
+    danger: { bg: colors.coralSoft, fg: colors.coral },
+    success: { bg: colors.sageSoft, fg: colors.sage },
+  };
+  const p = palette[kind];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [
+        s.btn,
+        small && s.btnSmall,
+        { backgroundColor: p.bg, borderColor: p.border ?? 'transparent', opacity: disabled ? 0.4 : pressed ? 0.8 : 1 },
+        style,
+      ]}
+    >
+      {icon ? <Ionicons name={icon} size={small ? 15 : 18} color={p.fg} /> : null}
+      <Text style={[s.btnText, small && { fontSize: 13 }, { color: p.fg }]}>{title}</Text>
+    </Pressable>
+  );
+}
+
+export function IconButton({ icon, onPress, color = colors.bridge, label }: { icon: IconName; onPress: () => void; color?: string; label: string }) {
+  return (
+    <Pressable accessibilityLabel={label} onPress={onPress} hitSlop={10} style={({ pressed }) => [s.iconBtn, { opacity: pressed ? 0.6 : 1 }]}>
+      <Ionicons name={icon} size={22} color={color} />
+    </Pressable>
+  );
+}
+
+export function Pill({ text, color = colors.bridge, bg, icon }: { text: string; color?: string; bg?: string; icon?: IconName }) {
+  return (
+    <View style={[s.pill, { backgroundColor: bg ?? `${color}1A` }]}>
+      {icon ? <Ionicons name={icon} size={12} color={color} /> : null}
+      <Text style={[s.pillText, { color }]}>{text}</Text>
+    </View>
+  );
+}
+
+export function Chips<T extends string>({ options, value, onChange, labels }: { options: readonly T[]; value: T; onChange: (v: T) => void; labels?: Partial<Record<T, string>> }) {
+  return (
+    <View style={s.chips}>
+      {options.map((o) => {
+        const on = o === value;
+        return (
+          <Pressable key={o} onPress={() => onChange(o)} style={[s.chip, on && s.chipOn]}>
+            <Text style={[s.chipText, on && { color: '#fff' }]}>{labels?.[o] ?? o}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function Field({ label, ...props }: TextInputProps & { label?: string }) {
+  return (
+    <View style={{ gap: space(1.5) }}>
+      {label ? <Label>{label}</Label> : null}
+      <TextInput placeholderTextColor="#9AA5B1" {...props} style={[s.input, props.multiline && { minHeight: 80, textAlignVertical: 'top' }, props.style]} />
+    </View>
+  );
+}
+
+export function Avatar({ member, size = 34 }: { member?: Member; size?: number }) {
+  const initial = member?.name?.[0]?.toUpperCase() ?? '?';
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: member?.color ?? colors.muted, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ color: '#fff', fontWeight: '800', fontSize: size * 0.42 }}>{initial}</Text>
+    </View>
+  );
+}
+
+export function Progress({ value, color = colors.bridge, height = 8 }: { value: number; color?: string; height?: number }) {
+  const v = Math.max(0, Math.min(1, value));
+  return (
+    <View style={{ height, borderRadius: height, backgroundColor: colors.line, overflow: 'hidden' }}>
+      <View style={{ width: `${v * 100}%`, height: '100%', backgroundColor: color, borderRadius: height }} />
+    </View>
+  );
+}
+
+export function Empty({ icon, title, body }: { icon: IconName; title: string; body: string }) {
+  return (
+    <Card style={{ alignItems: 'center', paddingVertical: space(8), gap: space(2) }}>
+      <Ionicons name={icon} size={30} color={colors.muted} />
+      <H2>{title}</H2>
+      <Small style={{ textAlign: 'center' }}>{body}</Small>
+    </Card>
+  );
+}
+
+export function MemberPicker({ value, onChange, includeProfessionals = false, only }: { value: string; onChange: (id: string) => void; includeProfessionals?: boolean; only?: string[] }) {
+  const { state } = useFamily();
+  const list = state.members.filter((m) => (includeProfessionals || m.role !== 'professional') && (!only || only.includes(m.id)));
+  return (
+    <View style={s.chips}>
+      {list.map((m) => {
+        const on = m.id === value;
+        return (
+          <Pressable key={m.id} onPress={() => onChange(m.id)} style={[s.memberChip, on && { borderColor: m.color, backgroundColor: `${m.color}14` }]}>
+            <Avatar member={m} size={22} />
+            <Text style={[s.chipText, on && { color: m.color }]}>{m.name}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function Sheet({ visible, onClose, title, children }: { visible: boolean; onClose: () => void; title: string; children: ReactNode }) {
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.sheetBackdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <View style={s.sheet}>
+          <View style={s.sheetHead}>
+            <H2>{title}</H2>
+            <IconButton icon="close" onPress={onClose} label="Close" color={colors.muted} />
+          </View>
+          <ScrollView contentContainerStyle={{ gap: space(4), paddingBottom: space(8) }} keyboardShouldPersistTaps="handled">
+            {children}
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+export function Stat({ label, value, sub, color = colors.bridge, icon }: { label: string; value: string; sub?: string; color?: string; icon?: IconName }) {
+  return (
+    <Card style={{ flex: 1, minWidth: 140, gap: space(1) }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        {icon ? <Ionicons name={icon} size={15} color={color} /> : null}
+        <Label>{label}</Label>
+      </View>
+      <Text style={{ fontSize: 26, fontWeight: '800', color }}>{value}</Text>
+      {sub ? <Small>{sub}</Small> : null}
+    </Card>
+  );
+}
+
+export function Row({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <View style={[{ flexDirection: 'row', alignItems: 'center', gap: space(3) }, style]}>{children}</View>;
+}
+
+export function Intro({ icon, color = colors.bridge, children }: { icon: IconName; color?: string; children: ReactNode }) {
+  return (
+    <Card tint={`${color}12`} style={{ flexDirection: 'row', gap: space(3), alignItems: 'flex-start' }}>
+      <Ionicons name={icon} size={20} color={color} style={{ marginTop: 1 }} />
+      <Body style={{ flex: 1, color: colors.ink }}>{children}</Body>
+    </Card>
+  );
+}
+
+const s = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  scrollContent: { paddingBottom: space(16) },
+  maxWidth: { width: '100%', maxWidth: 760, alignSelf: 'center' },
+  pad: { padding: space(4), gap: space(3) },
+  card: { backgroundColor: colors.card, borderRadius: radius.md, padding: space(4), borderWidth: 1, borderColor: colors.line },
+  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: space(2) },
+  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 13, paddingHorizontal: 18, borderRadius: radius.pill, borderWidth: 1 },
+  btnSmall: { paddingVertical: 7, paddingHorizontal: 12 },
+  btnText: { fontSize: 15, fontWeight: '700' },
+  iconBtn: { padding: 4 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 3, borderRadius: radius.pill, alignSelf: 'flex-start' },
+  pillText: { fontSize: 12, fontWeight: '700' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
+  chipOn: { backgroundColor: colors.bridge, borderColor: colors.bridge },
+  chipText: { fontSize: 13, fontWeight: '600', color: colors.ink },
+  memberChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 5, paddingRight: 12, paddingVertical: 5, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.card },
+  input: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, paddingHorizontal: 12, paddingVertical: 11, fontSize: 15, color: colors.ink },
+  sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,25,35,0.45)' },
+  sheet: { backgroundColor: colors.bg, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: space(5), maxHeight: '90%', width: '100%', maxWidth: 760, alignSelf: 'center' },
+  sheetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: space(4) },
+});
