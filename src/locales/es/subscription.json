@@ -4,9 +4,18 @@
   "subhead": "Una sola suscripción cubre a toda tu familia.",
   "active": "Tu familia tiene FamilyBridge Plus. Gracias por apoyar a FamilyBridge.",
   "benefits": {
-    "coach": { "title": "6 veces más Coach IA", "body": "60 preguntas al día por persona, en lugar de 10." },
-    "family": { "title": "Cubre a toda la familia", "body": "Cuando una persona se suscribe, todos en la familia obtienen Plus." },
-    "support": { "title": "Ayuda a que FamilyBridge crezca", "body": "Todas las herramientas de responsabilidad siguen siendo gratis para todas las familias. Plus financia la IA y nuevas herramientas." }
+    "coach": {
+      "title": "6 veces más Coach IA",
+      "body": "60 preguntas al día por persona, en lugar de 10."
+    },
+    "family": {
+      "title": "Cubre a toda la familia",
+      "body": "Cuando una persona se suscribe, todos en la familia obtienen Plus."
+    },
+    "support": {
+      "title": "Ayuda a que FamilyBridge crezca",
+      "body": "Todas las herramientas de responsabilidad siguen siendo gratis para todas las familias. Plus financia la IA y nuevas herramientas."
+    }
   },
   "subscribe": "Suscribirme",
   "restore": "Restaurar compras",
@@ -20,5 +29,7 @@
   "comingSoon": "Las suscripciones llegarán pronto. Todo lo demás ya se puede usar gratis.",
   "legal": "El pago se carga a tu Apple ID. Las suscripciones se renuevan automáticamente a menos que se cancelen al menos 24 horas antes del final del período. Adminístrala o cancélala cuando quieras en los ajustes de tu App Store.",
   "terms": "Términos de uso",
-  "manage": "Administrar suscripción"
+  "manage": "Administrar suscripción",
+  "sponsored": "Family Plus está incluido por {{org}} mientras trabajen con ellos. No tienes que pagar nada.",
+  "sponsoredEnding": "Family Plus lo incluía {{org}} y termina el {{date}}. Suscríbete para conservar todo: $19.99 al mes para toda tu familia."
 }

@@ -15,7 +15,8 @@
     "therapist": "Therapist",
     "coach": "Recovery coach",
     "sober_living": "Sober living",
-    "other": "Professional"
+    "other": "Professional",
+    "outpatient": "Outpatient / IOP"
   },
   "connect": {
     "title": "Connect a professional",
@@ -26,7 +27,8 @@
     "chooseWhat": "Choose what they can see. Family chat is private unless you turn it on.",
     "alwaysShared": "Messages, tasks and session recaps with this practice are always shared with them. Their private notes are never shown to you, and every time they open your family's file, you'll see it in the access log.",
     "confirm": "Connect {{name}}",
-    "askParent": "Connecting a professional is a family decision — a parent or partner can do it from their FamilyBridge."
+    "askParent": "Connecting a professional is a family decision — a parent or partner can do it from their FamilyBridge.",
+    "capacity": "This practice is at its family limit right now. Let them know, and try again later."
   },
   "scopes": {
     "money": {
@@ -121,5 +123,30 @@
   "crisisBanner_one": "24-hour crisis session · {{count}} hour left",
   "crisisBanner_other": "24-hour crisis session · {{count}} hours left",
   "crisisBannerBody": "Messages only — they can't see anything else unless you choose to share it (Privacy). This conversation is saved for your family's care. If anyone is in danger, call 911.",
-  "crisisEmpty": "Tell him what's happening, in your own words. He'll reply here."
+  "crisisEmpty": "Tell him what's happening, in your own words. He'll reply here.",
+  "handoff": {
+    "label": "Recommended next step",
+    "title": "{{from}} recommends {{to}}",
+    "reviewCta": "Review the handoff and choose what to share →",
+    "waitingParent": "A parent or partner can approve this handoff.",
+    "noteFrom": "Note from {{from}}",
+    "historyYes": "Your family's history — sessions, tasks and messages with {{from}} and earlier providers — will go with you to {{to}}.",
+    "historyNo": "{{to}} will start fresh, without earlier providers' history.",
+    "notesYes": "{{from}}'s clinical notes will be shared too.",
+    "fromSteps": "{{from}} will step back once you accept.",
+    "fromStays": "{{from}} will stay involved too.",
+    "chooseWhat": "Choose what {{to}} can see (you can change this anytime):",
+    "accept": "Accept handoff",
+    "decline": "Not now",
+    "capacity": "{{name}} is at its family limit right now. Let them know, and try again later."
+  },
+  "journey": {
+    "title": "Our care journey",
+    "body": "Every provider your family has worked with. Your history stays with your family.",
+    "current": "Current",
+    "completed": "Completed",
+    "handedOff": "Handed off",
+    "disconnected": "Disconnected",
+    "now": "now"
+  }
 }

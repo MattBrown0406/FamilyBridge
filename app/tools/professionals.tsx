@@ -4,6 +4,8 @@ import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
+import { CareJourney } from '@/components/care/CareJourney';
+import { HandoffReview } from '@/components/care/HandoffReview';
 import { ScopeToggles } from '@/components/care/ScopeToggles';
 import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
@@ -20,7 +22,6 @@ export default function Professionals() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const active = care.links.filter((l) => isLinkLive(l));
-  const past = care.links.filter((l) => !isLinkLive(l));
   const org = (id: string) => care.orgs.find((o) => o.id === id);
   const now = Date.now();
 
@@ -38,7 +39,7 @@ export default function Professionals() {
     setBusy(true);
     const e = await connect(code, scopes, found);
     setBusy(false);
-    if (e) setErr(e);
+    if (e) setErr(e.includes('capacity') ? t('connect.capacity') : e);
     else {
       setFound(null);
       setCode('');
@@ -51,6 +52,10 @@ export default function Professionals() {
       <Intro icon="briefcase" color={colors.bridge}>
         {t('intro')}
       </Intro>
+
+      {(care.handoffs ?? []).filter((h) => h.status === 'pending').map((h) => (
+        <HandoffReview key={h.id} h={h} />
+      ))}
 
       {active.length === 0 ? <Empty icon="briefcase-outline" title={t('emptyTitle')} body={t('emptyBody')} /> : null}
       {active.map((l) => {
@@ -118,11 +123,10 @@ export default function Professionals() {
         </Card>
       </Section>
 
-      {past.length ? (
-        <Section title={t('pastTitle')}>
-          {past.map((l) => (
-            <Small key={l.id}>{t('disconnectedFrom', { name: org(l.orgId)?.name ?? '' })}</Small>
-          ))}
+      {care.links.some((l) => (l.kind ?? 'ongoing') === 'ongoing') ? (
+        <Section title={t('journey.title')}>
+          <Small>{t('journey.body')}</Small>
+          <CareJourney care={care} />
         </Section>
       ) : null}
     </Screen>

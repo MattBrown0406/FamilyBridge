@@ -28,6 +28,7 @@ const TASKS: Record<string, string> = {
   draft_message: 'Draft a short, warm check-in message from me to this family that reflects what is happening this week.',
   next_steps: 'Suggest concrete next steps for me as their professional, including tasks I could assign and topics for our next session.',
   session_prep: 'Prepare me for our next family session: a short agenda, questions to ask each person, and anything to follow up on.',
+  handoff: 'Write a handoff note for the next provider taking over this family\'s care (e.g. treatment → sober living/IOP). Cover: where they are in recovery, what has worked, current risks and warning signs, family dynamics and who the loved one listens to, medications and tests, boundaries in place, and 3 recommendations for the next provider. Plain, professional, under 250 words. Don\'t include anything from my private notes unless it is clinically necessary.',
 };
 
 Deno.serve(async (req) => {
@@ -63,7 +64,7 @@ Deno.serve(async (req) => {
     q('check_ins', 'member_id, day, mood, stress, craving, self_care').gte('day', sinceDay),
     q('care_tasks', 'title, assigned_member_id, due_day, done_at').eq('org_id', link.org_id),
     q('care_messages', 'sender_member_id, sender_staff_id, text, at').eq('org_id', link.org_id).gte('at', since),
-    q('care_sessions', 'at, status, summary').eq('org_id', link.org_id),
+    q('care_sessions', 'at, status, summary, org_id').order('at'),
     q('pro_notes', 'body, created_at').eq('org_id', link.org_id).order('created_at', { ascending: false }).limit(10),
   ]);
 

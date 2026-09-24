@@ -145,5 +145,16 @@
   "whiteLabelExtend": "Extend one year",
   "whiteLabelBranded": "Branding set up: {{name}}.",
   "whiteLabelNoBrand": "The practice hasn't set a logo or color yet (Practice tab → White label).",
-  "whiteLabel": "White label"
+  "whiteLabel": "White label",
+  "planTitle": "Plan",
+  "planOn": "{{plan}} · through {{date}}",
+  "planOff": "Free trial (up to 3 families).",
+  "planExtend": "Extend one year",
+  "planNote": "Choosing a plan grants one year. Paid plans include Family Plus for the practice's families; Organization includes white label.",
+  "plans": {
+    "none": "Trial",
+    "solo": "Solo · $149",
+    "practice": "Practice · $399",
+    "organization": "Organization · $1,499"
+  }
 }

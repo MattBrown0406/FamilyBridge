@@ -5,6 +5,7 @@ import { Platform, Share, Text, View } from 'react-native';
 import { AdminEntry } from '@/components/admin/AdminEntry';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { BrandingCard } from '@/components/pro/BrandingCard';
+import { PlanCard } from '@/components/pro/PlanCard';
 import { Avatar, Body, Button, Card, H2, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
@@ -67,6 +68,8 @@ export default function Practice() {
         <CodeCard label={t('connectCodeLabel')} code={pro.org.connectCode} body={t('connectCodeBody')} share={t('connectShare', { name: pro.org.name, code: pro.org.connectCode })} />
       ) : null}
       {owner && pro.org.staffCode ? <CodeCard label={t('staffCodeLabel')} code={pro.org.staffCode} body={t('staffCodeBody')} share={t('staffShare', { name: pro.org.name, code: pro.org.staffCode })} /> : null}
+
+      <PlanCard />
 
       {owner ? <BrandingCard /> : null}
 

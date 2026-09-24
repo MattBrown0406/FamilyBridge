@@ -145,5 +145,16 @@
   "whiteLabelExtend": "Extender un año",
   "whiteLabelBranded": "Marca configurada: {{name}}.",
   "whiteLabelNoBrand": "La práctica aún no ha puesto logo ni color (pestaña Práctica → Marca blanca).",
-  "whiteLabel": "Marca blanca"
+  "whiteLabel": "Marca blanca",
+  "planTitle": "Plan",
+  "planOn": "{{plan}} · hasta {{date}}",
+  "planOff": "Prueba gratis (hasta 3 familias).",
+  "planExtend": "Extender un año",
+  "planNote": "Elegir un plan otorga un año. Los planes de pago incluyen Family Plus para las familias de la práctica; Organización incluye marca blanca.",
+  "plans": {
+    "none": "Prueba",
+    "solo": "Solo · $149",
+    "practice": "Práctica · $399",
+    "organization": "Organización · $1,499"
+  }
 }

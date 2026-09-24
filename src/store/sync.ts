@@ -1,5 +1,5 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import { accessFrom, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
+import { accessFrom, handoffFrom, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
 import type {
   FamilyCare,
   AgendaItem, Appointment, CareContact, ChatMessage, CheckIn, ConversationLog, DoseLog, DrugTest, FamilyInsight, FamilyState, FinanceRequest,
@@ -120,7 +120,7 @@ const COLLECTIONS = { financeRequests: finance, meetings, appointments, medicati
 type CollKey = keyof typeof COLLECTIONS;
 const KEYS = Object.keys(COLLECTIONS) as CollKey[];
 export const SYNCED_TABLES = [
-  'families', 'family_members', 'family_subscriptions', 'family_links', 'care_tasks', 'care_messages', 'care_sessions', 'access_log', 'family_insights', 'lab_kits',
+  'families', 'family_members', 'family_subscriptions', 'family_links', 'care_handoffs', 'care_tasks', 'care_messages', 'care_sessions', 'access_log', 'family_insights', 'lab_kits',
   ...KEYS.map((k) => COLLECTIONS[k].table),
 ];
 
@@ -144,13 +144,14 @@ export async function loadCare(sb: SupabaseClient, familyId: string): Promise<Fa
   const links = (linkRows ?? []).map(linkFrom);
   const orgIds = [...new Set(links.map((l) => l.orgId))];
   if (!orgIds.length) return { links: [], orgs: [], staff: [], tasks: [], messages: [], sessions: [], access: [] };
-  const [orgs, staff, tasks, messages, sessions, access] = await Promise.all([
-    sb.from('organizations').select('id, name, kind, is_crisis_line, brand_name, brand_logo_path, brand_primary, brand_accent, white_label_until').in('id', orgIds),
+  const [orgs, staff, tasks, messages, sessions, access, handoffs] = await Promise.all([
+    sb.from('organizations').select('id, name, kind, is_crisis_line, brand_name, brand_logo_path, brand_primary, brand_accent, white_label_until, plan, plan_until').in('id', orgIds),
     sb.from('org_staff').select('id, org_id, name, title, role, status').in('org_id', orgIds).eq('status', 'active'),
     sb.from('care_tasks').select('*').eq('family_id', familyId),
     sb.from('care_messages').select('*').eq('family_id', familyId).order('at'),
     sb.from('care_sessions').select('*').eq('family_id', familyId).order('at'),
     sb.from('access_log').select('*').eq('family_id', familyId).order('at', { ascending: false }).limit(50),
+    sb.from('care_handoffs').select('*').eq('family_id', familyId).order('created_at', { ascending: false }),
   ]);
   return {
     links,
@@ -160,6 +161,7 @@ export async function loadCare(sb: SupabaseClient, familyId: string): Promise<Fa
     messages: (messages.data ?? []).map(messageFrom),
     sessions: (sessions.data ?? []).map(sessionFrom),
     access: (access.data ?? []).map(accessFrom),
+    handoffs: (handoffs.data ?? []).map(handoffFrom),
   };
 }
 
@@ -187,7 +189,8 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
   const [fam, mem, sub, ins, labs, kits, ...rest] = await Promise.all([
     sb.from('families').select('*').eq('id', familyId).single(),
     sb.from('family_members').select('*').eq('family_id', familyId).order('created_at'),
-    sb.from('family_subscriptions').select('active_until').eq('family_id', familyId).maybeSingle(),
+    // Own subscription, or Family Plus included by a practice (see family_plan_status).
+    sb.rpc('family_plan_status', { p_family: familyId }),
     // Readable by family helpers (never the person in recovery) and by professionals the family shares chat with.
     sb.from('family_insights').select('id, created_at, trigger, data').eq('family_id', familyId).order('created_at', { ascending: false }).limit(5),
     sb.rpc('active_labs'),
@@ -202,7 +205,9 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
   const memberRows = allRows.filter((r) => r.status !== 'pending');
   const members: Member[] = memberRows.map(toMember);
   const pendingMembers = allRows.filter((r) => r.status === 'pending').map(toMember);
-  const activeUntil = (sub.data as Row | null)?.active_until;
+  const plan = (sub.data ?? {}) as Row;
+  const planStatus = { ownUntil: ts(plan.own_until), sponsorOrg: opt(plan.sponsor_org), sponsorUntil: ts(plan.sponsor_until) };
+  const future = (v?: string) => !!v && new Date(v).getTime() > Date.now();
   const me = memberRows.find((r) => r.user_id === userId);
   const collections = {} as Record<CollKey, unknown[]>;
   KEYS.forEach((k, i) => {
@@ -219,7 +224,8 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     recoveryStartDay: f.recovery_start_day ?? new Date().toISOString().slice(0, 10),
     members,
     pendingMembers,
-    premium: !!activeUntil && new Date(activeUntil).getTime() > Date.now(),
+    premium: future(planStatus.ownUntil) || future(planStatus.sponsorUntil),
+    plan: planStatus,
     financeRules: f.finance_rules,
     meetingGoals: Object.fromEntries(memberRows.map((r) => [r.id, r.meeting_goal ?? 0])),
     relapsePlan: f.relapse_plan,

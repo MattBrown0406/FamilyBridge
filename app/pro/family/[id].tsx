@@ -8,6 +8,7 @@ import { Segmented } from '@/components/care/Segmented';
 import { StatusPill } from '@/components/care/StatusPill';
 import { TaskList } from '@/components/care/TaskList';
 import { ProInsights } from '@/components/pro/ProInsights';
+import { ProJourney } from '@/components/pro/ProJourney';
 import { ProTests } from '@/components/pro/ProTests';
 import { Thread } from '@/components/care/Thread';
 import { DateTimeField } from '@/components/DateTimeField';
@@ -21,7 +22,7 @@ import { useCaseload, type CaseRow } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
 import { SCOPES, type CareSession, type Scope } from '@/types';
 
-const TABS = ['overview', 'insights', 'tests', 'plan', 'tasks', 'messages', 'notes', 'sessions'] as const;
+const TABS = ['overview', 'insights', 'journey', 'tests', 'plan', 'tasks', 'messages', 'notes', 'sessions'] as const;
 type Tab = (typeof TABS)[number];
 const DUE = ['none', 'today', 'tomorrow', 'in3', 'week'] as const;
 const DUE_OFFSET: Record<(typeof DUE)[number], number | null> = { none: null, today: 0, tomorrow: 1, in3: 3, week: 7 };
@@ -89,6 +90,7 @@ export default function FamilyFile() {
 
       {tab === 'overview' ? <Overview row={row} /> : null}
       {tab === 'insights' ? <ProInsights row={row} /> : null}
+      {tab === 'journey' ? <ProJourney row={row} /> : null}
       {tab === 'tests' ? <ProTests row={row} /> : null}
       {tab === 'plan' ? <Plan row={row} /> : null}
       {tab === 'tasks' ? <Tasks row={row} /> : null}
@@ -189,7 +191,7 @@ function Overview({ row: r }: { row: CaseRow }) {
           <H2 style={{ fontSize: 15, flex: 1 }}>{t('aiTitle')}</H2>
         </Row>
         <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-          {(['summary', 'draft_message', 'next_steps', 'session_prep'] as const).map((task) => (
+          {(['summary', 'draft_message', 'next_steps', 'session_prep', 'handoff'] as const).map((task) => (
             <Button key={task} small kind="secondary" title={t(`aiTasks.${task}`)} onPress={() => router.push({ pathname: '/pro/assistant', params: { family: r.c.link.familyId, task } })} />
           ))}
         </Row>

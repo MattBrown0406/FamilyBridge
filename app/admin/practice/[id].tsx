@@ -4,9 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Switch, Text, View } from 'react-native';
 import { DangerConfirm } from '@/components/admin/DangerConfirm';
 import { useAdminQuery } from '@/components/admin/useAdmin';
-import { Avatar, Body, Button, Card, H2, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, Chips, H2, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { dayKey, fmtDay, fmtWhen } from '@/lib/dates';
 import { colors, space } from '@/theme';
+
+const PLANS = ['none', 'solo', 'practice', 'organization'] as const;
 
 const oneYearFrom = (d: Date) => {
   const x = new Date(Math.max(d.getTime(), Date.now()));
@@ -30,6 +32,7 @@ export default function AdminPractice() {
   };
   if (!p) return <Screen>{error ? <Small style={{ color: colors.coral }}>{error}</Small> : <ActivityIndicator color={colors.ink} />}</Screen>;
   const wl = !!p.whiteLabelUntil && new Date(p.whiteLabelUntil).getTime() > Date.now();
+  const planOn = !!p.plan && p.plan !== 'none' && !!p.planUntil && new Date(p.planUntil).getTime() > Date.now();
 
   return (
     <Screen>
@@ -61,6 +64,16 @@ export default function AdminPractice() {
           </View>
           <Switch accessibilityLabel={t('crisisLineToggle')} value={p.isCrisisLine} onValueChange={(v) => act(() => api.run({ action: 'practice.crisisLine', id: p.id, value: v }))} />
         </Row>
+      </Card>
+
+      <Card style={{ gap: 8 }}>
+        <Body style={{ fontWeight: '800' }}>{t('planTitle')}</Body>
+        <Small style={{ color: colors.ink }}>
+          {planOn ? t('planOn', { plan: t(`plans.${p.plan}`), date: fmtDay(p.planUntil!.slice(0, 10)) }) : t('planOff')}
+        </Small>
+        <Chips options={PLANS} value={planOn ? (p.plan as (typeof PLANS)[number]) : 'none'} onChange={(v) => act(() => api.run({ action: 'practice.plan', id: p.id, plan: v, until: v === 'none' ? null : oneYearFrom(new Date(planOn && p.plan === v ? p.planUntil! : Date.now())) }))} labels={Object.fromEntries(PLANS.map((x) => [x, t(`plans.${x}`)]))} />
+        {planOn ? <Button small kind="secondary" icon="add" title={t('planExtend')} onPress={() => act(() => api.run({ action: 'practice.plan', id: p.id, plan: p.plan!, until: oneYearFrom(new Date(p.planUntil!)) }))} /> : null}
+        <Small>{t('planNote')}</Small>
       </Card>
 
       <Card tint={wl ? colors.bridgeSoft : undefined} style={{ gap: 8 }}>

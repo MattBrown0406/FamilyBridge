@@ -1,0 +1,43 @@
+import { useTranslation } from 'react-i18next';
+import { Text, View } from 'react-native';
+import { Body, Card, Label, Pill, Progress, Row, Small } from '@/components/ui';
+import { dayKey, fmtDay } from '@/lib/dates';
+import { usePro } from '@/store/ProStore';
+import { colors, space } from '@/theme';
+import { PLAN_LIMITS, PLAN_PRICES, type PracticePlan } from '@/types';
+
+/** The practice's plan, how many families it covers, and that those families get Family Plus included. */
+export function PlanCard() {
+  const { t } = useTranslation('pro');
+  const { pro } = usePro();
+  if (!pro) return null;
+  const active = !!pro.org.planUntil && new Date(pro.org.planUntil).getTime() > Date.now();
+  const plan: PracticePlan = active ? pro.org.plan ?? 'none' : 'none';
+  const limit = PLAN_LIMITS[plan];
+  const used = pro.cases.filter((c) => (c.link.kind ?? 'ongoing') === 'ongoing').length;
+  const full = limit !== null && used >= limit;
+  return (
+    <Card style={{ gap: space(2.5) }}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Label>{t('plan.title')}</Label>
+        <Pill text={plan === 'none' ? t('plan.trial') : t(`plan.names.${plan}`)} color={plan === 'none' ? colors.sunrise : colors.sage} />
+      </Row>
+      <Row style={{ alignItems: 'flex-end', gap: 6 }}>
+        <Text style={{ fontSize: 26, fontWeight: '900', color: full ? colors.coral : colors.ink, fontVariant: ['tabular-nums'] }}>{used}</Text>
+        <Small style={{ marginBottom: 4 }}>{limit === null ? t('plan.unlimited') : t('plan.ofLimit', { limit })}</Small>
+      </Row>
+      {limit !== null ? <Progress value={used / limit} color={full ? colors.coral : colors.bridge} height={6} /> : null}
+      {plan !== 'none' ? <Small style={{ color: colors.ink }}>{t('plan.includesPlus')}</Small> : <Small style={{ color: colors.ink }}>{t('plan.trialBody')}</Small>}
+      {active && plan !== 'none' ? <Small>{t('plan.renews', { price: PLAN_PRICES[plan as Exclude<PracticePlan, 'none'>].toLocaleString('en-US'), date: fmtDay(dayKey(new Date(pro.org.planUntil!))) })}</Small> : null}
+      {full || plan === 'none' ? (
+        <View style={{ gap: 2 }}>
+          <Body style={{ fontWeight: '700' }}>{t('plan.upgrade')}</Body>
+          <Small>{t('plan.tiers')}</Small>
+          <Text selectable style={{ color: colors.bridgeDeep, fontWeight: '700' }}>
+            matt@freedominterventions.com
+          </Text>
+        </View>
+      ) : null}
+    </Card>
+  );
+}

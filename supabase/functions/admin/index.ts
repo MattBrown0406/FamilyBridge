@@ -102,13 +102,13 @@ Deno.serve(async (req) => {
       }
 
       case 'practices': {
-        let q = db.from('organizations').select('id, name, kind, is_crisis_line, white_label_until, created_at, org_staff(id, status), family_links(status, expires_at)').order('created_at', { ascending: false }).limit(200);
+        let q = db.from('organizations').select('id, name, kind, is_crisis_line, white_label_until, plan, plan_until, created_at, org_staff(id, status), family_links(status, expires_at)').order('created_at', { ascending: false }).limit(200);
         if (body.q) q = q.ilike('name', `%${body.q}%`);
         const { data, error } = await q;
         if (error) return fail(error);
         const now = Date.now();
         return json((data ?? []).map((o: Row) => ({
-          id: o.id, name: o.name, kind: o.kind, isCrisisLine: o.is_crisis_line, whiteLabelUntil: o.white_label_until, createdAt: o.created_at,
+          id: o.id, name: o.name, kind: o.kind, isCrisisLine: o.is_crisis_line, whiteLabelUntil: o.white_label_until, plan: o.plan, planUntil: o.plan_until, createdAt: o.created_at,
           staff: o.org_staff.filter((s: Row) => s.status === 'active').length,
           pending: o.org_staff.filter((s: Row) => s.status === 'pending').length,
           families: o.family_links.filter((l: Row) => l.status === 'active' && (!l.expires_at || new Date(l.expires_at).getTime() > now)).length,
@@ -122,7 +122,7 @@ Deno.serve(async (req) => {
         const { data: links } = await db.from('family_links').select('id, family_id, kind, status, expires_at, created_at, families(name)').eq('org_id', body.id).order('created_at', { ascending: false });
         const emails = await emailsFor((staff ?? []).map((s: Row) => s.user_id));
         return json({
-          id: o.id, name: o.name, kind: o.kind, isCrisisLine: o.is_crisis_line, whiteLabelUntil: o.white_label_until, brandName: o.brand_name, brandPrimary: o.brand_primary, brandLogoPath: o.brand_logo_path, connectCode: o.connect_code, staffCode: o.staff_code, createdAt: o.created_at,
+          id: o.id, name: o.name, kind: o.kind, isCrisisLine: o.is_crisis_line, whiteLabelUntil: o.white_label_until, plan: o.plan, planUntil: o.plan_until, brandName: o.brand_name, brandPrimary: o.brand_primary, brandLogoPath: o.brand_logo_path, connectCode: o.connect_code, staffCode: o.staff_code, createdAt: o.created_at,
           staff: (staff ?? []).map((s: Row) => ({ id: s.id, name: s.name, title: s.title, role: s.role, status: s.status, userId: s.user_id, email: emails[s.user_id]?.email ?? null, banned: emails[s.user_id]?.banned ?? false })),
           families: (links ?? []).map((l: Row) => ({ linkId: l.id, familyId: l.family_id, name: l.families?.name, kind: l.kind, status: l.status, expiresAt: l.expires_at, createdAt: l.created_at })),
         });
@@ -203,6 +203,17 @@ Deno.serve(async (req) => {
         const { error } = await db.from('organizations').update({ is_crisis_line: !!body.value }).eq('id', body.id);
         if (error) return fail(error);
         await audit('practice.crisisLine', 'practice', body.id, { value: !!body.value });
+        return json({ ok: true });
+      }
+      case 'practice.plan': {
+        // plan: none | solo | practice | organization; until = ISO date (null with plan 'none').
+        const plan = ['none', 'solo', 'practice', 'organization'].includes(body.plan) ? body.plan : null;
+        if (!plan) return json({ error: 'bad plan' }, 400);
+        const until = plan === 'none' || !body.until ? null : new Date(body.until);
+        if (until && isNaN(until.getTime())) return json({ error: 'bad date' }, 400);
+        const { error } = await db.from('organizations').update({ plan, plan_until: until ? until.toISOString() : null }).eq('id', body.id);
+        if (error) return fail(error);
+        await audit('practice.plan', 'practice', body.id, { plan, until: until?.toISOString() ?? null });
         return json({ ok: true });
       }
       case 'practice.whiteLabel': {

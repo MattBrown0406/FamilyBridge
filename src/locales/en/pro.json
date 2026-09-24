@@ -97,7 +97,8 @@
     "tasks": "Tasks",
     "messages": "Messages",
     "notes": "Notes",
-    "sessions": "Sessions"
+    "sessions": "Sessions",
+    "journey": "Journey"
   },
   "attentionTitle": "This week at a glance",
   "metrics": {
@@ -115,7 +116,8 @@
     "summary": "Weekly summary",
     "draft_message": "Draft a check-in",
     "next_steps": "Suggest next steps",
-    "session_prep": "Prep my next session"
+    "session_prep": "Prep my next session",
+    "handoff": "Handoff note"
   },
   "activityTitle": "Recent activity (14 days)",
   "activityNone": "No shared activity in the last two weeks.",
@@ -211,7 +213,8 @@
     "therapist": "Therapist",
     "coach": "Recovery coach",
     "sober_living": "Sober living",
-    "other": "Other"
+    "other": "Other",
+    "outpatient": "Outpatient / IOP"
   },
   "familiesCount_one": "{{count}} family",
   "familiesCount_other": "{{count}} families",
@@ -308,5 +311,62 @@
     "savedLive": "Saved. Families will see it next time they open the app.",
     "savedInactive": "Saved. Families will see it once White Label is turned on.",
     "failed": "Couldn't save. Try again."
+  },
+  "journey": {
+    "refer": "Refer to next provider",
+    "complete": "Complete care",
+    "referredBy": "Referred by {{from}} · {{date}}",
+    "historyIncluded": "Their earlier care history is below.",
+    "historyNotIncluded": "The family chose to start fresh — no earlier history.",
+    "sent": "Handoffs you sent",
+    "status": {
+      "pending": "Waiting for family",
+      "accepted": "Accepted",
+      "declined": "Declined",
+      "cancelled": "Cancelled"
+    },
+    "cancel": "Cancel handoff",
+    "earlierCare": "Earlier care",
+    "noHistory": "No earlier providers' history for this family.",
+    "earlierPractice": "Earlier provider",
+    "earlierTasks": "Earlier tasks",
+    "sharedNotes": "Notes shared with you",
+    "earlierMessages": "{{count}} earlier messages with previous providers are part of this family's history.",
+    "referBody": "Hand this family on to the next provider — a treatment center, sober living, IOP or therapist. The family approves it and chooses what the new provider can see.",
+    "theirCode": "The other practice's family connect code",
+    "demoCodes": "Demo: try PATHWAYS or SERENITY.",
+    "notYourself": "That's your own practice's code.",
+    "note": "Handoff note",
+    "notePlaceholder": "Where they are, what's worked, risks, who the loved one listens to, recommendations…",
+    "draftWithAi": "Draft the note with the AI Assistant",
+    "includeHistory": "Send care history",
+    "includeHistoryBody": "Sessions, tasks and messages — yours and earlier providers'.",
+    "includeNotes": "Include my private notes",
+    "includeNotesBody": "Only if clinically useful. Off by default.",
+    "stay": "Stay involved",
+    "stayBody": "Keep working with the family alongside the new provider. Turn off to step back once they accept.",
+    "familyApproves": "The family gets a notification and must approve before anything is shared.",
+    "send": "Send handoff",
+    "alreadyPending": "There's already a handoff waiting for this practice.",
+    "completeBody": "Use this when the family steps down from your care — graduation, discharge or moving on to independent living. Their history stays with the family; Family Plus stays on for 14 days, then they can continue on their own subscription.",
+    "completeNote": "A note to the family (optional)",
+    "completePlaceholder": "e.g. Congratulations on 6 months — we're proud of you.",
+    "completeConfirm": "Complete care"
+  },
+  "plan": {
+    "title": "Your plan",
+    "trial": "Free trial",
+    "names": {
+      "solo": "Solo",
+      "practice": "Practice",
+      "organization": "Organization"
+    },
+    "unlimited": "families · unlimited",
+    "ofLimit": "of {{limit}} families",
+    "includesPlus": "Families you work with get Family Plus included — and keep it for 14 days after you complete their care.",
+    "trialBody": "The free trial covers up to 3 families. A paid plan also includes Family Plus for every family you work with.",
+    "renews": "${{price}}/month · through {{date}}",
+    "upgrade": "Need more families?",
+    "tiers": "Solo $149/mo (15 families) · Practice $399/mo (50) · Organization $1,499/mo (unlimited + white label). Email:"
   }
 }

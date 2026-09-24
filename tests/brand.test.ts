@@ -35,3 +35,10 @@ test('the longest-connected white-label practice wins; SOS sessions and revoked 
   assert.equal(familyBrand(care([b], [link('b', '2026-03-01', { kind: 'crisis' })]), NOW), null);
   assert.equal(familyBrand(care([b], [link('b', '2026-03-01', { status: 'revoked' })]), NOW), null);
 });
+
+test('the Organization plan includes white label', () => {
+  const o = org('a', { brandPrimary: '#2B4C8C', plan: 'organization', planUntil: future });
+  assert.equal(familyBrand(care([o], [link('a', '2026-01-01')]), NOW)?.orgId, 'a');
+  const solo = org('a', { brandPrimary: '#2B4C8C', plan: 'solo', planUntil: future });
+  assert.equal(familyBrand(care([solo], [link('a', '2026-01-01')]), NOW), null);
+});

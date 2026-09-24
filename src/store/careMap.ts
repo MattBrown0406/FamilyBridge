@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { AccessEntry, CareMessage, CareSession, CareTask, FamilyLink, Organization, ProNote, Scopes, Staff } from '@/types';
+import type { AccessEntry, CareHandoff, CareMessage, HistoryGrant, CareSession, CareTask, FamilyLink, Organization, ProNote, Scopes, Staff } from '@/types';
 
 type Row = Record<string, any>;
 const ts = (v: string | null | undefined) => (v ? new Date(v).toISOString() : undefined);
@@ -10,11 +10,18 @@ export const DEFAULT_SCOPES: Scopes = { money: true, meetings: true, appointment
 export const orgFrom = (r: Row): Organization => ({
   id: r.id, name: r.name, kind: r.kind, connectCode: opt(r.connect_code), staffCode: opt(r.staff_code), isCrisisLine: !!r.is_crisis_line,
   brandName: opt(r.brand_name), brandLogoPath: opt(r.brand_logo_path), brandPrimary: opt(r.brand_primary), brandAccent: opt(r.brand_accent), whiteLabelUntil: ts(r.white_label_until),
+  plan: r.plan ?? undefined, planUntil: ts(r.plan_until),
 });
+export const handoffFrom = (r: Row): CareHandoff => ({
+  id: r.id, familyId: r.family_id, fromOrgId: opt(r.from_org), toOrgId: r.to_org, fromOrgName: r.from_org_name, toOrgName: r.to_org_name, toOrgKind: r.to_org_kind,
+  note: r.note ?? '', includeHistory: r.include_history, includeNotes: r.include_notes, endMyCare: r.end_my_care, status: r.status, decidedAt: ts(r.decided_at), createdAt: ts(r.created_at)!,
+});
+export const grantFrom = (r: Row): HistoryGrant => ({ familyId: r.family_id, orgId: r.org_id, sourceOrgId: r.source_org, sourceOrgName: r.source_org_name, includeNotes: r.include_notes, grantedAt: ts(r.granted_at)! });
 export const staffFrom = (r: Row): Staff => ({ id: r.id, orgId: r.org_id, name: r.name, title: r.title ?? '', role: r.role, status: r.status, userId: opt(r.user_id) });
 export const linkFrom = (r: Row): FamilyLink => ({
   id: r.id, familyId: r.family_id, orgId: r.org_id, status: r.status, scopes: { ...DEFAULT_SCOPES, ...(r.scopes ?? {}) },
   leadStaffId: opt(r.lead_staff_id), guidance: r.guidance ?? '', createdAt: ts(r.created_at)!, kind: r.kind ?? 'ongoing', expiresAt: ts(r.expires_at),
+  revokedAt: ts(r.revoked_at), endedBy: opt(r.ended_by), endNote: opt(r.end_note),
 });
 
 /** Active, and (for 24-hour crisis sessions) not yet expired. */

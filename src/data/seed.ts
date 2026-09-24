@@ -191,29 +191,51 @@ export function seedFamily(now: Date = new Date()): FamilyState {
       },
     ],
     coach: [],
+    premium: true,
+    plan: { sponsorOrg: 'Harbor Recovery', sponsorUntil: '2099-01-01T00:00:00.000Z' },
     care: seedCare(familyKey, { jordan, dana, mike }, d, at),
   };
 }
 
 export const DEMO_ORG_ID = 'demo-org-harbor';
 /** The demo practice is on the white-label plan, so the family demo shows its brand. */
-export const DEMO_BRAND = { brandName: 'Harbor Recovery', brandLogoPath: DEMO_LOGO, brandPrimary: '#2B4C8C', brandAccent: '#8FC1E8', whiteLabelUntil: '2099-01-01T00:00:00.000Z' };
+export const DEMO_BRAND = { brandName: 'Harbor Recovery', brandLogoPath: DEMO_LOGO, brandPrimary: '#2B4C8C', brandAccent: '#8FC1E8', plan: 'organization' as const, planUntil: '2099-01-01T00:00:00.000Z' };
 export const DEMO_STAFF = { rachel: 'demo-staff-rachel', marcus: 'demo-staff-marcus', priya: 'demo-staff-priya' };
 
 /** The Carters' connected practice (fictional), shared by the family demo and the professional demo. */
 function seedCare(familyId: string, m: { jordan: string; dana: string; mike: string }, d: (n: number) => string, at: (n: number, h: number, mm?: number) => string): FamilyCare {
   const orgId = DEMO_ORG_ID;
   return {
-    orgs: [{ id: orgId, name: 'Harbor Recovery Partners', kind: 'interventionist', ...DEMO_BRAND }],
+    orgs: [
+      { id: orgId, name: 'Harbor Recovery Partners', kind: 'interventionist', ...DEMO_BRAND },
+      { id: 'demo-org-summit', name: 'Summit Treatment Center', kind: 'treatment_center' },
+    ],
     staff: [
       { id: DEMO_STAFF.rachel, orgId, name: 'Rachel M.', title: 'Family recovery coach', role: 'owner', status: 'active' },
       { id: DEMO_STAFF.marcus, orgId, name: 'Marcus T.', title: 'Family therapist', role: 'staff', status: 'active' },
     ],
     links: [{
+      // The journey so far: 30 days of residential treatment, then Harbor took over.
+      id: 'demo-link-summit', familyId, orgId: 'demo-org-summit', status: 'revoked', createdAt: at(-96, 10), revokedAt: at(-62, 12), endedBy: 'practice',
+      endNote: 'Jordan completed 30 days of residential treatment. So proud of this family.', kind: 'ongoing', guidance: '',
+      scopes: { money: true, meetings: true, appointments: true, meds: true, plan: true, checkins: true, tests: true, chat: false },
+    }, {
       id: 'demo-link-carter', familyId, orgId, status: 'active', leadStaffId: DEMO_STAFF.rachel, createdAt: at(-60, 10),
       scopes: { money: true, meetings: true, appointments: true, meds: true, plan: true, checkins: true, tests: true, chat: false },
       guidance: 'We are using CRAFT with this family. Encourage positive reinforcement for sober behavior, calm natural consequences, and no ultimatums. Dana is working on stepping back from monitoring; support her self-care. Mike tends to lecture — suggest short, warm check-ins instead.',
     }],
+    handoffs: [
+      {
+        id: 'demo-handoff-1', familyId, fromOrgId: 'demo-org-summit', toOrgId: orgId, fromOrgName: 'Summit Treatment Center', toOrgName: 'Harbor Recovery', toOrgKind: 'interventionist',
+        note: 'Jordan is discharging after 30 days. Recommend weekly family coaching, IOP 3x/week and sober living. Mom is ready to step back from monitoring; Dad benefits from structure.',
+        includeHistory: true, includeNotes: false, endMyCare: true, status: 'accepted', decidedAt: at(-62, 12), createdAt: at(-63, 9),
+      },
+      {
+        id: 'demo-handoff-2', familyId, fromOrgId: orgId, toOrgId: 'demo-org-pathways', fromOrgName: 'Harbor Recovery', toOrgName: 'Pathways Outpatient', toOrgKind: 'outpatient',
+        note: 'Jordan is ready to step down from IOP to weekly outpatient therapy with Pathways. We will stay involved for family coaching through the transition.',
+        includeHistory: true, includeNotes: false, endMyCare: false, status: 'pending', createdAt: at(-1, 16),
+      },
+    ],
     tasks: [
       { id: 'demo-task-1', familyId, orgId, assignedMemberId: m.dana, title: 'Go to two Al-Anon meetings this week', dueDay: d(3), createdByStaffId: DEMO_STAFF.rachel, createdAt: at(-4, 9) },
       { id: 'demo-task-2', familyId, orgId, assignedMemberId: m.mike, title: 'Practice one 5-minute check-in with Jordan — listen, no advice', dueDay: d(-1), createdByStaffId: DEMO_STAFF.rachel, createdAt: at(-6, 9) },
@@ -270,5 +292,7 @@ export function emptyFamily(familyName: string, you: { name: string; role: Famil
     conversations: [],
     insights: [],
     coach: [],
+    premium: false,
+    plan: undefined,
   };
 }

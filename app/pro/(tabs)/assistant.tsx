@@ -13,7 +13,7 @@ import { usePro } from '@/store/ProStore';
 import { useCaseload } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
 
-const TASKS: AssistantTask[] = ['summary', 'draft_message', 'next_steps', 'session_prep'];
+const TASKS: AssistantTask[] = ['summary', 'draft_message', 'next_steps', 'session_prep', 'handoff'];
 
 export default function Assistant() {
   // Measured, so the composer clears the keyboard on every iPhone (incl. Dynamic Island).

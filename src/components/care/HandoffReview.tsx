@@ -1,0 +1,92 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Pressable, View } from 'react-native';
+import { ScopeToggles } from '@/components/care/ScopeToggles';
+import { Body, Button, Card, H2, Label, Row, Small } from '@/components/ui';
+import { useCare } from '@/store/useCare';
+import { colors, radius, space } from '@/theme';
+import type { CareHandoff } from '@/types';
+
+/** A practice recommends continuing care with another practice; a parent/partner decides and chooses what to share. */
+export function HandoffReview({ h, compact }: { h: CareHandoff; compact?: boolean }) {
+  const { t } = useTranslation('careTeam');
+  const { care, canDecide, decideHandoff, defaultScopes } = useCare();
+  const from = care.links.find((l) => l.orgId === h.fromOrgId);
+  const [scopes, setScopes] = useState(from?.scopes ?? defaultScopes);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const decide = async (accept: boolean) => {
+    setBusy(true);
+    setErr(null);
+    const e = await decideHandoff(h, accept, scopes);
+    setBusy(false);
+    if (e) setErr(e.includes('capacity') ? t('handoff.capacity', { name: h.toOrgName }) : e);
+  };
+
+  const header = (
+    <Row style={{ alignItems: 'flex-start' }}>
+      <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: colors.bridgeSoft, alignItems: 'center', justifyContent: 'center' }}>
+        <Ionicons name="swap-horizontal" size={20} color={colors.bridgeDeep} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Label>{t('handoff.label')}</Label>
+        <H2 style={{ fontSize: 16 }}>{t('handoff.title', { from: h.fromOrgName, to: h.toOrgName })}</H2>
+        <Small>{t(`kinds.${h.toOrgKind}`)}</Small>
+      </View>
+    </Row>
+  );
+
+  if (compact)
+    return (
+      <Pressable onPress={() => router.push('/tools/professionals')} accessibilityRole="button">
+        <Card tint={colors.bridgeSoft} style={{ gap: space(2), borderColor: colors.bridge }}>
+          {header}
+          <Small style={{ color: colors.ink }}>{canDecide ? t('handoff.reviewCta') : t('handoff.waitingParent')}</Small>
+        </Card>
+      </Pressable>
+    );
+
+  return (
+    <Card style={{ gap: space(3), borderColor: colors.bridge }}>
+      {header}
+      {h.note ? (
+        <View style={{ backgroundColor: colors.bg, borderRadius: radius.md, padding: space(3), gap: 4 }}>
+          <Small style={{ fontWeight: '700', color: colors.ink }}>{t('handoff.noteFrom', { from: h.fromOrgName })}</Small>
+          <Body>{h.note}</Body>
+        </View>
+      ) : null}
+      <View style={{ gap: 6 }}>
+        <Row style={{ alignItems: 'flex-start' }}>
+          <Ionicons name="time" size={16} color={colors.bridge} style={{ marginTop: 2 }} />
+          <Small style={{ flex: 1, color: colors.ink }}>{h.includeHistory ? t('handoff.historyYes', { from: h.fromOrgName, to: h.toOrgName }) : t('handoff.historyNo', { to: h.toOrgName })}</Small>
+        </Row>
+        {h.includeHistory && h.includeNotes ? (
+          <Row style={{ alignItems: 'flex-start' }}>
+            <Ionicons name="document-lock" size={16} color={colors.bridge} style={{ marginTop: 2 }} />
+            <Small style={{ flex: 1, color: colors.ink }}>{t('handoff.notesYes', { from: h.fromOrgName })}</Small>
+          </Row>
+        ) : null}
+        <Row style={{ alignItems: 'flex-start' }}>
+          <Ionicons name={h.endMyCare ? 'log-out' : 'people'} size={16} color={colors.bridge} style={{ marginTop: 2 }} />
+          <Small style={{ flex: 1, color: colors.ink }}>{h.endMyCare ? t('handoff.fromSteps', { from: h.fromOrgName }) : t('handoff.fromStays', { from: h.fromOrgName })}</Small>
+        </Row>
+      </View>
+      {canDecide ? (
+        <>
+          <Body>{t('handoff.chooseWhat', { to: h.toOrgName })}</Body>
+          <ScopeToggles value={scopes} onChange={setScopes} />
+          <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+            <Button title={busy ? t('common:actions.oneMoment') : t('handoff.accept')} icon="checkmark" disabled={busy} onPress={() => decide(true)} />
+            <Button kind="ghost" title={t('handoff.decline')} disabled={busy} onPress={() => decide(false)} />
+          </Row>
+        </>
+      ) : (
+        <Small>{t('handoff.waitingParent')}</Small>
+      )}
+      {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+    </Card>
+  );
+}

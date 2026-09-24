@@ -1,5 +1,5 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import { accessFrom, isLinkLive, linkFrom, messageFrom, messageTo, noteFrom, noteTo, orgFrom, sessionFrom, sessionTo, staffFrom, taskFrom, taskTo } from '@/store/careMap';
+import { accessFrom, grantFrom, handoffFrom, isLinkLive, linkFrom, messageFrom, messageTo, noteFrom, noteTo, orgFrom, sessionFrom, sessionTo, staffFrom, taskFrom, taskTo } from '@/store/careMap';
 import { loadFamily, type NotifyEvent } from '@/store/sync';
 import type { ProState } from '@/types';
 
@@ -42,6 +42,18 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
   );
   const activeFamilies = new Set(linkList.map((l) => l.familyId));
   const mine = <T extends { familyId: string }>(xs: T[]) => xs.filter((x) => activeFamilies.has(x.familyId));
+  // Handoffs this practice sent or received, and earlier practices' history it inherited (RLS decides what's readable).
+  const famIds = [...activeFamilies];
+  const [handoffs, grants, hTasks, hMsgs, hSessions, hNotes] = famIds.length
+    ? await Promise.all([
+        sb.from('care_handoffs').select('*').or(`from_org.eq.${orgId},to_org.eq.${orgId}`).order('created_at', { ascending: false }),
+        sb.from('care_history_access').select('*').eq('org_id', orgId),
+        sb.from('care_tasks').select('*').in('family_id', famIds).neq('org_id', orgId),
+        sb.from('care_messages').select('*').in('family_id', famIds).neq('org_id', orgId).order('at'),
+        sb.from('care_sessions').select('*').in('family_id', famIds).neq('org_id', orgId).order('at'),
+        sb.from('pro_notes').select('*').in('family_id', famIds).neq('org_id', orgId).order('created_at', { ascending: false }),
+      ])
+    : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }, { data: [] }, { data: [] }];
   return {
     version: 1,
     org: orgFrom(org.data),
@@ -54,6 +66,14 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
     notes: mine((notes.data ?? []).map(noteFrom)),
     access: (access.data ?? []).map(accessFrom),
     assistant: local.assistant,
+    handoffs: (handoffs.data ?? []).map(handoffFrom),
+    history: {
+      grants: (grants.data ?? []).map(grantFrom),
+      tasks: (hTasks.data ?? []).map(taskFrom),
+      messages: (hMsgs.data ?? []).map(messageFrom),
+      sessions: (hSessions.data ?? []).map(sessionFrom),
+      notes: (hNotes.data ?? []).map(noteFrom),
+    },
   };
 }
 
@@ -116,7 +136,7 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
 
 export function subscribePractice(sb: SupabaseClient, orgId: string, onChange: () => void): RealtimeChannel {
   let ch = sb.channel(`org:${orgId}`);
-  for (const table of ['family_links', 'care_tasks', 'care_messages', 'care_sessions', 'org_staff']) {
+  for (const table of ['family_links', 'care_tasks', 'care_messages', 'care_sessions', 'org_staff', 'care_history_access']) {
     ch = ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `org_id=eq.${orgId}` }, onChange);
   }
   return ch.subscribe();

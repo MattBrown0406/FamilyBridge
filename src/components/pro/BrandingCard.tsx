@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 import { Body, Button, Card, Field, Label, Pill, Row, Section, Small } from '@/components/ui';
 import { brandPalette, isHex, logoUrl, whiteLabelActive } from '@/lib/brand';
-import { fmtDay } from '@/lib/dates';
+import { dayKey, fmtDay } from '@/lib/dates';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
@@ -59,6 +59,8 @@ export function BrandingCard() {
   if (!org) return null;
   const live = mode === 'pro';
   const active = whiteLabelActive(org);
+  // Either the white-label add-on or the Organization plan (which includes it).
+  const activeUntil = org.whiteLabelUntil && new Date(org.whiteLabelUntil).getTime() > Date.now() ? org.whiteLabelUntil : org.planUntil;
   const adjusted = brandPalette(primary).primary !== primary.toUpperCase();
 
   const pickColor = (c: string) => {
@@ -119,7 +121,7 @@ export function BrandingCard() {
           <Body style={{ flex: 1 }}>{t('brand.body')}</Body>
         </Row>
         {active ? (
-          <Pill text={t('brand.active', { date: fmtDay(org.whiteLabelUntil!.slice(0, 10)) })} color={colors.sage} icon="checkmark-circle" />
+          <Pill text={t('brand.active', { date: fmtDay(dayKey(new Date(activeUntil!))) })} color={colors.sage} icon="checkmark-circle" />
         ) : (
           <Card tint={colors.sunriseSoft} style={{ gap: 4 }}>
             <Body style={{ fontWeight: '700' }}>{t('brand.inactiveTitle')}</Body>

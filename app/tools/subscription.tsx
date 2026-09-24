@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Linking, Platform, View } from 'react-native';
 import type { PurchasesPackage } from 'react-native-purchases';
 import { Body, Button, Card, H1, H2, Intro, Row, Screen, Small } from '@/components/ui';
+import { dayKey, fmtDay } from '@/lib/dates';
 import { buy, getPackages, purchasesAvailable, restore } from '@/lib/purchases';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -14,6 +15,11 @@ const BENEFITS = ['coach', 'family', 'support'] as const;
 export default function Subscription() {
   const { t } = useTranslation('subscription');
   const { state, mode, refresh } = useFamily();
+  const future = (v?: string) => !!v && new Date(v).getTime() > Date.now();
+  // Family Plus is either the family's own subscription or included by a practice they work with.
+  const sponsored = future(state.plan?.sponsorUntil);
+  const ownActive = future(state.plan?.ownUntil) || (!!state.premium && !sponsored);
+  const sponsorEndsSoon = sponsored && new Date(state.plan!.sponsorUntil!).getTime() - Date.now() < 15 * 864e5;
   const [pkgs, setPkgs] = useState<PurchasesPackage[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -63,9 +69,13 @@ export default function Subscription() {
         <Small style={{ textAlign: 'center', maxWidth: 420 }}>{t('subhead')}</Small>
       </View>
 
-      {state.premium ? (
+      {ownActive ? (
         <Intro icon="checkmark-circle" color={colors.sage}>
           {t('active')}
+        </Intro>
+      ) : sponsored ? (
+        <Intro icon="gift" color={colors.sage}>
+          {sponsorEndsSoon ? t('sponsoredEnding', { org: state.plan?.sponsorOrg, date: fmtDay(dayKey(new Date(state.plan!.sponsorUntil!))) }) : t('sponsored', { org: state.plan?.sponsorOrg })}
         </Intro>
       ) : null}
 
@@ -81,7 +91,7 @@ export default function Subscription() {
         ))}
       </Card>
 
-      {!state.premium ? (
+      {!ownActive && (!sponsored || sponsorEndsSoon) ? (
         mode === 'demo' ? (
           <Intro icon="information-circle">{t('demo')}</Intro>
         ) : !storeReady ? (

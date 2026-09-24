@@ -96,7 +96,8 @@ export function seedPractice(now: Date = new Date()): ProState {
   const carter = seedFamily(now);
   const care = carter.care!;
   // In the practice demo the Carters also share chat (so Family Insights show) and Dana shared her letter.
-  const carterLink = { ...care.links[0], scopes: { ...care.links[0].scopes, chat: true } };
+  const harbor = care.links.find((l) => l.orgId === DEMO_ORG_ID)!;
+  const carterLink = { ...harbor, scopes: { ...harbor.scopes, chat: true } };
   cases.push({ link: carterLink, family: { ...carter, care: undefined, letters: carter.letters.map((l) => ({ ...l, sharePro: true })), members: carter.members.map((m) => ({ ...m, userId: 'x' })) } });
   tasks.push(...care.tasks);
   messages.push(...care.messages);
@@ -164,5 +165,20 @@ export function seedPractice(now: Date = new Date()): ProState {
     notes,
     access: [],
     assistant: [],
+    // The Carters came to Harbor from Summit Treatment Center, with their history.
+    handoffs: (care.handoffs ?? []).filter((h) => h.toOrgId === orgId || h.fromOrgId === orgId),
+    history: {
+      grants: [{ familyId: carter.familyId!, orgId, sourceOrgId: 'demo-org-summit', sourceOrgName: 'Summit Treatment Center', includeNotes: false, grantedAt: h(62 * 24) }],
+      sessions: [
+        { id: uid(), familyId: carter.familyId!, orgId: 'demo-org-summit', at: h(63 * 24), kind: 'discharge', status: 'attended', summary: 'Discharge planning with the family. Jordan completed 30 days residential; step-down to IOP 3x/week and sober living. Naltrexone started.' },
+        { id: uid(), familyId: carter.familyId!, orgId: 'demo-org-summit', at: h(80 * 24), kind: 'family_session', status: 'attended', summary: 'Family weekend. Dana and Mike practiced I-statements; Jordan shared his relapse triggers (old friends, cash on hand).' },
+      ],
+      tasks: [
+        { id: uid(), familyId: carter.familyId!, orgId: 'demo-org-summit', title: 'Remove alcohol from the house before discharge', createdAt: h(70 * 24), doneAt: h(64 * 24) },
+        { id: uid(), familyId: carter.familyId!, orgId: 'demo-org-summit', title: 'Set up a sober living interview', createdAt: h(70 * 24), doneAt: h(65 * 24) },
+      ],
+      messages: [],
+      notes: [],
+    },
   };
 }

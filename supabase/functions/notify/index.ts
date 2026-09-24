@@ -10,7 +10,7 @@ const CORS = {
 };
 const APPROVER_ROLES = ['parent', 'spouse', 'grandparent'];
 
-type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started';
+type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string }
 
 Deno.serve(async (req) => {
@@ -41,7 +41,7 @@ Deno.serve(async (req) => {
   // Everything is scoped to a family the caller actually belongs to.
   // Messages, tasks and crisis sessions are announced by the database (so they fire even if the sender's
   // phone drops). App requests for these (older builds) are acknowledged but not sent twice.
-  const workspace = event === 'care_message' || event === 'care_task' || event === 'crisis_started';
+  const workspace = event === 'care_message' || event === 'care_task' || event === 'crisis_started' || event === 'handoff_request' || event === 'handoff_accepted' || event === 'care_completed';
   if (workspace && !internal) return json({ sent: 0, note: 'sent by server' });
   if (!workspace && internal) return json({ error: 'unsupported' }, 400);
   const { data: callerRows } = userId ? await admin.from('family_members').select('id, family_id, name, role, status, user_id').eq('user_id', userId) : { data: [] };
@@ -96,6 +96,36 @@ Deno.serve(async (req) => {
     emailTo = await emailsOf(staff.map((st) => st.user_id));
     const who = starter?.name ?? 'Someone';
     set([`🚨 Crisis session — ${fam?.name ?? 'A family'}`, `${who} started a 24-hour crisis session and is waiting for you.`], [`🚨 Sesión de crisis — ${fam?.name ?? 'Una familia'}`, `${who} inició una sesión de crisis de 24 horas y te está esperando.`]);
+  } else if (event === 'handoff_request' || event === 'handoff_accepted') {
+    const { data: h } = await admin.from('care_handoffs').select('*').eq('id', id).maybeSingle();
+    if (!h) return json({ error: 'not found' }, 404);
+    familyId = h.family_id;
+    const { data: fam } = await admin.from('families').select('name').eq('id', familyId).single();
+    senderUserId = null;
+    if (event === 'handoff_request') {
+      const all = (await membersOf(familyId!)).filter((m) => m.status === 'active');
+      const approvers = all.filter((m) => APPROVER_ROLES.includes(m.role));
+      recipients = approvers.length ? approvers : all.filter((m) => m.role !== 'recovery');
+      set([`${h.from_org_name} recommends ${h.to_org_name}`, `Review the handoff and choose what to share. Open FamilyBridge to approve.`],
+          [`${h.from_org_name} recomienda ${h.to_org_name}`, `Revisa la transferencia y elige qué compartir. Abre FamilyBridge para aprobar.`]);
+    } else {
+      const staffTo = await staffOf(h.to_org);
+      const staffFrom = h.from_org ? await staffOf(h.from_org) : [];
+      recipients = asRecipients([...staffTo, ...staffFrom]);
+      emailTo = await emailsOf(staffTo.map((st) => st.user_id));
+      set([`New family: ${fam?.name ?? 'A family'}`, `${fam?.name ?? 'A family'} accepted the handoff from ${h.from_org_name} to ${h.to_org_name}. Their history is in their family file.`],
+          [`Nueva familia: ${fam?.name ?? 'Una familia'}`, `${fam?.name ?? 'Una familia'} aceptó la transferencia de ${h.from_org_name} a ${h.to_org_name}. Su historial está en su expediente.`]);
+    }
+  } else if (event === 'care_completed') {
+    const { data: link } = await admin.from('family_links').select('family_id, org_id, end_note, ended_by').eq('id', id).maybeSingle();
+    if (!link || link.ended_by !== 'practice') return json({ error: 'not found' }, 404);
+    familyId = link.family_id;
+    const { data: org } = await admin.from('organizations').select('name, brand_name').eq('id', link.org_id).single();
+    const name = org?.brand_name ?? org?.name ?? 'Your care team';
+    recipients = (await membersOf(familyId!)).filter((m) => m.status === 'active');
+    senderUserId = null;
+    set([`${name} completed their part of your care 🎉`, link.end_note || 'Your history stays with your family in FamilyBridge.'],
+        [`${name} completó su parte de tu cuidado 🎉`, link.end_note || 'Tu historial sigue con tu familia en FamilyBridge.']);
   } else if (event === 'care_message' || event === 'care_task') {
     const row = await load(event === 'care_message' ? 'care_messages' : 'care_tasks');
     if (!row) return json({ error: 'not found' }, 404);

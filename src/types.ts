@@ -261,8 +261,9 @@ export interface FamilyState {
   inviteCode?: string;
   /** People who joined with the code and are waiting for a parent/partner to approve them. */
   pendingMembers?: Member[];
-  /** True while any family member has an active subscription. */
+  /** True while the family has Family Plus (its own subscription or included by a practice). */
   premium?: boolean;
+  plan?: FamilyPlanStatus;
   /** Connected professionals, their tasks, messages and sessions. */
   care?: FamilyCare;
   familyName: string;
@@ -299,7 +300,7 @@ export interface FamilyState {
 
 /* ---------- Professional layer ---------- */
 
-export type OrgKind = 'treatment_center' | 'interventionist' | 'therapist' | 'coach' | 'sober_living' | 'other';
+export type OrgKind = 'treatment_center' | 'interventionist' | 'therapist' | 'coach' | 'sober_living' | 'outpatient' | 'other';
 export type Scope = 'money' | 'meetings' | 'appointments' | 'meds' | 'tests' | 'plan' | 'checkins' | 'chat';
 export const SCOPES: Scope[] = ['money', 'meetings', 'appointments', 'meds', 'tests', 'plan', 'checkins', 'chat'];
 export type Scopes = Record<Scope, boolean>;
@@ -318,6 +319,49 @@ export interface Organization {
   brandPrimary?: string;
   brandAccent?: string;
   whiteLabelUntil?: string;
+  /** Practice plan (billed outside the app, set by an admin). */
+  plan?: PracticePlan;
+  planUntil?: string;
+}
+
+export type PracticePlan = 'none' | 'solo' | 'practice' | 'organization';
+/** Families a plan covers (null = unlimited). 'none' is a 3-family trial. */
+export const PLAN_LIMITS: Record<PracticePlan, number | null> = { none: 3, solo: 15, practice: 50, organization: null };
+export const PLAN_PRICES: Record<Exclude<PracticePlan, 'none'>, number> = { solo: 149, practice: 399, organization: 1499 };
+
+/** One practice referring a family to the next (e.g. intervention → treatment → sober living). */
+export interface CareHandoff {
+  id: string;
+  familyId: string;
+  fromOrgId?: string;
+  toOrgId: string;
+  fromOrgName: string;
+  toOrgName: string;
+  toOrgKind: OrgKind;
+  note: string;
+  includeHistory: boolean;
+  includeNotes: boolean;
+  endMyCare: boolean;
+  status: 'pending' | 'accepted' | 'declined' | 'cancelled';
+  decidedAt?: string;
+  createdAt: string;
+}
+
+/** A practice may read an earlier practice's care history for this family. */
+export interface HistoryGrant {
+  familyId: string;
+  orgId: string;
+  sourceOrgId: string;
+  sourceOrgName: string;
+  includeNotes: boolean;
+  grantedAt: string;
+}
+
+/** Who pays for Family Plus: the family, or a practice that includes it. */
+export interface FamilyPlanStatus {
+  ownUntil?: string;
+  sponsorOrg?: string;
+  sponsorUntil?: string;
 }
 
 export interface Staff {
@@ -344,6 +388,10 @@ export interface FamilyLink {
   /** 'crisis' = a 24-hour SOS session with the FamilyBridge crisis line. */
   kind?: 'ongoing' | 'crisis';
   expiresAt?: string;
+  revokedAt?: string;
+  /** Why the link ended: the family disconnected, the practice completed care, or it was handed off. */
+  endedBy?: 'family' | 'practice' | 'handoff';
+  endNote?: string;
 }
 
 export interface CareTask {
@@ -411,6 +459,7 @@ export interface FamilyCare {
   messages: CareMessage[];
   sessions: CareSession[];
   access: AccessEntry[];
+  handoffs?: CareHandoff[];
   /** Offline demo only: the family's SOS allowance (live data comes from crisis_line_status). */
   demoAllowance?: { includedUsed: boolean; credits: number };
 }
@@ -441,4 +490,7 @@ export interface ProState {
   notes: ProNote[];
   access: AccessEntry[];
   assistant: ProAssistantMessage[];
+  handoffs?: CareHandoff[];
+  /** Earlier practices' care history this practice inherited through handoffs (read-only). */
+  history?: { grants: HistoryGrant[]; tasks: CareTask[]; messages: CareMessage[]; sessions: CareSession[]; notes: ProNote[] };
 }

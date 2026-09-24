@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { DEFAULT_SCOPES, isLinkLive } from '@/store/careMap';
 import { buyCrisisSession, getCrisisPackage } from '@/lib/purchases';
 import { useFamily } from '@/store/FamilyStore';
-import type { CareTask, FamilyCare, Organization, Scopes } from '@/types';
+import type { CareHandoff, CareTask, FamilyCare, Organization, Scopes } from '@/types';
 
 const EMPTY: FamilyCare = { links: [], orgs: [], staff: [], tasks: [], messages: [], sessions: [], access: [] };
 
@@ -91,6 +91,31 @@ export function useCare() {
         return null;
       }
       update((s) => ({ ...s, care: { ...(s.care ?? EMPTY), links: (s.care ?? EMPTY).links.map((l) => (l.id === linkId ? { ...l, status: 'revoked' as const } : l)) } }));
+      return null;
+    },
+    [synced, refresh, update],
+  );
+
+  /** A parent/partner accepts (choosing what the new practice may see) or declines a handoff. */
+  const decideHandoff = useCallback(
+    async (h: CareHandoff, accept: boolean, scopes: Scopes): Promise<string | null> => {
+      if (synced && supabase) {
+        const { error } = await supabase.rpc('decide_handoff', { p_handoff: h.id, p_accept: accept, p_scopes: accept ? scopes : null });
+        if (error) return error.message;
+        await refresh();
+        return null;
+      }
+      update((s) => {
+        const c = s.care ?? EMPTY;
+        const now = new Date().toISOString();
+        const handoffs = (c.handoffs ?? []).map((x) => (x.id === h.id ? { ...x, status: accept ? ('accepted' as const) : ('declined' as const), decidedAt: now } : x));
+        if (!accept) return { ...s, care: { ...c, handoffs } };
+        const links = c.links
+          .map((l) => (h.endMyCare && l.orgId === h.fromOrgId && l.status === 'active' ? { ...l, status: 'revoked' as const, revokedAt: now, endedBy: 'handoff' as const } : l))
+          .concat(c.links.some((l) => l.orgId === h.toOrgId && l.status === 'active') ? [] : [{ id: uid(), familyId: s.familyId ?? 'demo', orgId: h.toOrgId, status: 'active' as const, scopes, guidance: '', createdAt: now, kind: 'ongoing' as const }]);
+        const orgs = c.orgs.some((o) => o.id === h.toOrgId) ? c.orgs : [...c.orgs, { id: h.toOrgId, name: h.toOrgName, kind: h.toOrgKind }];
+        return { ...s, care: { ...c, handoffs, links, orgs } };
+      });
       return null;
     },
     [synced, refresh, update],
@@ -215,5 +240,5 @@ export function useCare() {
     [update, me.id],
   );
 
-  return { care, canDecide, previewOrg, connect, setScopes, disconnect, sendMessage, toggleTask, canToggleTask, defaultScopes: DEFAULT_SCOPES, crisisStatus, startCrisis, sendUrgent, buyExtraSession };
+  return { care, canDecide, previewOrg, connect, setScopes, disconnect, decideHandoff, sendMessage, toggleTask, canToggleTask, defaultScopes: DEFAULT_SCOPES, crisisStatus, startCrisis, sendUrgent, buyExtraSession };
 }

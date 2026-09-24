@@ -46,7 +46,9 @@ export function logoUrl(path: string | undefined, supabaseUrl = process.env.EXPO
   return supabaseUrl ? `${supabaseUrl}/storage/v1/object/public/branding/${path}` : undefined;
 }
 
-export const whiteLabelActive = (o: Pick<Organization, 'whiteLabelUntil'>, now = Date.now()) => !!o.whiteLabelUntil && new Date(o.whiteLabelUntil).getTime() > now;
+/** White label is on with the add-on, or included in the Organization plan. */
+export const whiteLabelActive = (o: Pick<Organization, 'whiteLabelUntil' | 'plan' | 'planUntil'>, now = Date.now()) =>
+  (!!o.whiteLabelUntil && new Date(o.whiteLabelUntil).getTime() > now) || (o.plan === 'organization' && !!o.planUntil && new Date(o.planUntil).getTime() > now);
 
 export function brandFor(o: Organization, now = Date.now()): Brand | null {
   if (!whiteLabelActive(o, now) || o.isCrisisLine) return null;

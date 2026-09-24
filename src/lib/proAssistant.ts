@@ -1,7 +1,7 @@
 import i18n from '@/i18n';
 import { supabase } from '@/lib/supabase';
 
-export type AssistantTask = 'summary' | 'draft_message' | 'next_steps' | 'session_prep';
+export type AssistantTask = 'summary' | 'draft_message' | 'next_steps' | 'session_prep' | 'handoff';
 
 export async function askProAssistant(familyId: string, task: AssistantTask | null, question?: string): Promise<string> {
   if (!supabase) throw new Error('not-configured');

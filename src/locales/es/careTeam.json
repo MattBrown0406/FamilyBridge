@@ -15,7 +15,8 @@
     "therapist": "Terapeuta",
     "coach": "Coach de recuperación",
     "sober_living": "Sober living",
-    "other": "Profesional"
+    "other": "Profesional",
+    "outpatient": "Ambulatorio / IOP"
   },
   "connect": {
     "title": "Conectar a un profesional",
@@ -26,7 +27,8 @@
     "chooseWhat": "Elige qué pueden ver. El chat familiar es privado a menos que lo actives.",
     "alwaysShared": "Los mensajes, las tareas y los resúmenes de sesión con esta consulta siempre se comparten con ellos. Nunca verás sus notas privadas, y cada vez que abran el expediente de tu familia, lo verás en el registro de accesos.",
     "confirm": "Conectar a {{name}}",
-    "askParent": "Conectar a un profesional es una decisión familiar — un padre, una madre o una pareja puede hacerlo desde su FamilyBridge."
+    "askParent": "Conectar a un profesional es una decisión familiar — un padre, una madre o una pareja puede hacerlo desde su FamilyBridge.",
+    "capacity": "Esta práctica llegó a su límite de familias por ahora. Avísales e inténtalo más tarde."
   },
   "scopes": {
     "money": {
@@ -121,5 +123,30 @@
   "crisisBanner_one": "Sesión de crisis de 24 horas · queda {{count}} hora",
   "crisisBanner_other": "Sesión de crisis de 24 horas · quedan {{count}} horas",
   "crisisBannerBody": "Solo mensajes — no ven nada más a menos que decidas compartirlo (Privacidad). Esta conversación se guarda para el cuidado de tu familia. Si alguien está en peligro, llama al 911.",
-  "crisisEmpty": "Cuéntale lo que está pasando, con tus propias palabras. Te responderá aquí."
+  "crisisEmpty": "Cuéntale lo que está pasando, con tus propias palabras. Te responderá aquí.",
+  "handoff": {
+    "label": "Siguiente paso recomendado",
+    "title": "{{from}} recomienda {{to}}",
+    "reviewCta": "Revisa la transferencia y elige qué compartir →",
+    "waitingParent": "Un padre, madre o pareja puede aprobar esta transferencia.",
+    "noteFrom": "Nota de {{from}}",
+    "historyYes": "El historial de tu familia —sesiones, tareas y mensajes con {{from}} y proveedores anteriores— irá contigo a {{to}}.",
+    "historyNo": "{{to}} empezará desde cero, sin el historial de proveedores anteriores.",
+    "notesYes": "También se compartirán las notas clínicas de {{from}}.",
+    "fromSteps": "{{from}} se retirará cuando aceptes.",
+    "fromStays": "{{from}} seguirá participando también.",
+    "chooseWhat": "Elige qué puede ver {{to}} (puedes cambiarlo cuando quieras):",
+    "accept": "Aceptar transferencia",
+    "decline": "Ahora no",
+    "capacity": "{{name}} llegó a su límite de familias por ahora. Avísales e inténtalo más tarde."
+  },
+  "journey": {
+    "title": "Nuestro camino de cuidado",
+    "body": "Cada proveedor con el que ha trabajado tu familia. Tu historial se queda con tu familia.",
+    "current": "Actual",
+    "completed": "Completado",
+    "handedOff": "Transferido",
+    "disconnected": "Desconectado",
+    "now": "ahora"
+  }
 }

@@ -10,7 +10,7 @@ import { colors, radius, space } from '@/theme';
 import type { Role } from '@/types';
 
 const ROLES: readonly Role[] = ['parent', 'spouse', 'sibling', 'child', 'grandparent', 'recovery'];
-const ORG_KINDS = ['interventionist', 'treatment_center', 'therapist', 'coach', 'sober_living', 'other'] as const;
+const ORG_KINDS = ['interventionist', 'treatment_center', 'outpatient', 'sober_living', 'therapist', 'coach', 'other'] as const;
 
 export default function Onboarding() {
   const { t } = useTranslation('auth');

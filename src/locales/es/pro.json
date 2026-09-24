@@ -97,7 +97,8 @@
     "tasks": "Tareas",
     "messages": "Mensajes",
     "notes": "Notas",
-    "sessions": "Sesiones"
+    "sessions": "Sesiones",
+    "journey": "Camino"
   },
   "attentionTitle": "Esta semana de un vistazo",
   "metrics": {
@@ -115,7 +116,8 @@
     "summary": "Resumen semanal",
     "draft_message": "Redactar mensaje",
     "next_steps": "Sugerir próximos pasos",
-    "session_prep": "Preparar mi próxima sesión"
+    "session_prep": "Preparar mi próxima sesión",
+    "handoff": "Nota de transferencia"
   },
   "activityTitle": "Actividad reciente (14 días)",
   "activityNone": "No hay actividad compartida en las últimas dos semanas.",
@@ -211,7 +213,8 @@
     "therapist": "Terapeuta",
     "coach": "Coach de recuperación",
     "sober_living": "Sober living",
-    "other": "Otro"
+    "other": "Otro",
+    "outpatient": "Ambulatorio / IOP"
   },
   "familiesCount_one": "{{count}} familia",
   "familiesCount_other": "{{count}} familias",
@@ -308,5 +311,62 @@
     "savedLive": "Guardado. Las familias lo verán la próxima vez que abran la app.",
     "savedInactive": "Guardado. Las familias lo verán cuando se active Marca Blanca.",
     "failed": "No se pudo guardar. Inténtalo de nuevo."
+  },
+  "journey": {
+    "refer": "Referir al siguiente proveedor",
+    "complete": "Completar el cuidado",
+    "referredBy": "Referida por {{from}} · {{date}}",
+    "historyIncluded": "Su historial de cuidado anterior está abajo.",
+    "historyNotIncluded": "La familia eligió empezar desde cero, sin historial anterior.",
+    "sent": "Transferencias que enviaste",
+    "status": {
+      "pending": "Esperando a la familia",
+      "accepted": "Aceptada",
+      "declined": "Rechazada",
+      "cancelled": "Cancelada"
+    },
+    "cancel": "Cancelar transferencia",
+    "earlierCare": "Cuidado anterior",
+    "noHistory": "No hay historial de proveedores anteriores para esta familia.",
+    "earlierPractice": "Proveedor anterior",
+    "earlierTasks": "Tareas anteriores",
+    "sharedNotes": "Notas compartidas contigo",
+    "earlierMessages": "{{count}} mensajes con proveedores anteriores forman parte del historial de esta familia.",
+    "referBody": "Transfiere a esta familia al siguiente proveedor: un centro de tratamiento, vivienda sobria, IOP o terapeuta. La familia lo aprueba y elige qué puede ver el nuevo proveedor.",
+    "theirCode": "El código de conexión familiar de la otra práctica",
+    "demoCodes": "Demo: prueba PATHWAYS o SERENITY.",
+    "notYourself": "Ese es el código de tu propia práctica.",
+    "note": "Nota de transferencia",
+    "notePlaceholder": "Dónde están, qué ha funcionado, riesgos, a quién escucha su ser querido, recomendaciones…",
+    "draftWithAi": "Redactar la nota con el Asistente de IA",
+    "includeHistory": "Enviar historial de cuidado",
+    "includeHistoryBody": "Sesiones, tareas y mensajes, tuyos y de proveedores anteriores.",
+    "includeNotes": "Incluir mis notas privadas",
+    "includeNotesBody": "Solo si es clínicamente útil. Desactivado por defecto.",
+    "stay": "Seguir participando",
+    "stayBody": "Sigue trabajando con la familia junto al nuevo proveedor. Desactívalo para retirarte cuando acepten.",
+    "familyApproves": "La familia recibe una notificación y debe aprobarla antes de que se comparta nada.",
+    "send": "Enviar transferencia",
+    "alreadyPending": "Ya hay una transferencia esperando para esta práctica.",
+    "completeBody": "Úsalo cuando la familia termine su etapa contigo: graduación, alta o paso a una vida independiente. Su historial se queda con la familia; Family Plus sigue activo 14 días y después pueden continuar con su propia suscripción.",
+    "completeNote": "Un mensaje para la familia (opcional)",
+    "completePlaceholder": "p. ej. Felicidades por 6 meses, estamos orgullosos de ustedes.",
+    "completeConfirm": "Completar el cuidado"
+  },
+  "plan": {
+    "title": "Tu plan",
+    "trial": "Prueba gratis",
+    "names": {
+      "solo": "Solo",
+      "practice": "Práctica",
+      "organization": "Organización"
+    },
+    "unlimited": "familias · ilimitadas",
+    "ofLimit": "de {{limit}} familias",
+    "includesPlus": "Las familias con las que trabajas tienen Family Plus incluido, y lo conservan 14 días después de completar su cuidado.",
+    "trialBody": "La prueba gratis cubre hasta 3 familias. Un plan de pago también incluye Family Plus para cada familia con la que trabajas.",
+    "renews": "${{price}}/mes · hasta {{date}}",
+    "upgrade": "¿Necesitas más familias?",
+    "tiers": "Solo $149/mes (15 familias) · Práctica $399/mes (50) · Organización $1,499/mes (ilimitadas + marca blanca). Escribe a:"
   }
 }
