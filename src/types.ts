@@ -345,6 +345,8 @@ export interface CareHandoff {
   status: 'pending' | 'accepted' | 'declined' | 'cancelled';
   decidedAt?: string;
   createdAt: string;
+  /** 'invite' = a practice (e.g. after an SOS session) inviting the family to continue as clients. */
+  kind?: 'handoff' | 'invite';
 }
 
 /** A practice may read an earlier practice's care history for this family. */

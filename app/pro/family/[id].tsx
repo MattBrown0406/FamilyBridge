@@ -7,6 +7,7 @@ import { SCOPE_ICON } from '@/components/care/ScopeToggles';
 import { Segmented } from '@/components/care/Segmented';
 import { StatusPill } from '@/components/care/StatusPill';
 import { TaskList } from '@/components/care/TaskList';
+import { InviteToPractice } from '@/components/pro/InviteToPractice';
 import { ProInsights } from '@/components/pro/ProInsights';
 import { ProJourney } from '@/components/pro/ProJourney';
 import { ProTests } from '@/components/pro/ProTests';
@@ -79,6 +80,8 @@ export default function FamilyFile() {
           </Row>
         </View>
       </Card>
+
+      <InviteToPractice row={row} />
 
       <Segmented
         options={TABS}

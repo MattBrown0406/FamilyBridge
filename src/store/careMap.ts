@@ -14,7 +14,7 @@ export const orgFrom = (r: Row): Organization => ({
 });
 export const handoffFrom = (r: Row): CareHandoff => ({
   id: r.id, familyId: r.family_id, fromOrgId: opt(r.from_org), toOrgId: r.to_org, fromOrgName: r.from_org_name, toOrgName: r.to_org_name, toOrgKind: r.to_org_kind,
-  note: r.note ?? '', includeHistory: r.include_history, includeNotes: r.include_notes, endMyCare: r.end_my_care, status: r.status, decidedAt: ts(r.decided_at), createdAt: ts(r.created_at)!,
+  note: r.note ?? '', includeHistory: r.include_history, includeNotes: r.include_notes, endMyCare: r.end_my_care, status: r.status, decidedAt: ts(r.decided_at), createdAt: ts(r.created_at)!, kind: r.kind ?? 'handoff',
 });
 export const grantFrom = (r: Row): HistoryGrant => ({ familyId: r.family_id, orgId: r.org_id, sourceOrgId: r.source_org, sourceOrgName: r.source_org_name, includeNotes: r.include_notes, grantedAt: ts(r.granted_at)! });
 export const staffFrom = (r: Row): Staff => ({ id: r.id, orgId: r.org_id, name: r.name, title: r.title ?? '', role: r.role, status: r.status, userId: opt(r.user_id) });

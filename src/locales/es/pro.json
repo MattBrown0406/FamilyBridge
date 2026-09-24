@@ -368,5 +368,20 @@
     "renews": "${{price}}/mes · hasta {{date}}",
     "upgrade": "¿Necesitas más familias?",
     "tiers": "Solo $149/mes (15 familias) · Práctica $399/mes (50) · Organización $1,499/mes (ilimitadas + marca blanca). Escribe a:"
+  },
+  "invite": {
+    "sosTitle": "Sesión SOS de 24 horas",
+    "hoursLeft_one": "Queda {{count}} hora",
+    "hoursLeft_other": "Quedan {{count}} horas",
+    "sosBody": "Esta familia te contactó por SOS. Solo ves los mensajes y el acceso termina cuando termina la sesión. Invítalos a continuar como familia en seguimiento.",
+    "button": "Invitar a ser cliente",
+    "pending": "Invitación enviada: esperando que un padre, madre o pareja la acepte.",
+    "sheetBody": "La familia recibe una invitación de un toque. Si un padre, madre o pareja acepta, siguen conectados después de las 24 horas y eligen qué compartir contigo.",
+    "note": "Mensaje con la invitación",
+    "defaultNote": "Me encantaría seguir trabajando con tu familia después de hoy. Si lo desean, toquen Seguir conectados y organizaremos los siguientes pasos.",
+    "billing": "El cobro de tus servicios se hace fuera de FamilyBridge; a la familia se le indica que los costos se acuerdan directamente contigo.",
+    "capacity": "Aceptar cuenta para el límite de familias de tu plan.",
+    "already": "Esta familia ya tiene una invitación o ya es tu cliente.",
+    "send": "Enviar invitación"
   }
 }

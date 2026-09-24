@@ -368,5 +368,20 @@
     "renews": "${{price}}/month · through {{date}}",
     "upgrade": "Need more families?",
     "tiers": "Solo $149/mo (15 families) · Practice $399/mo (50) · Organization $1,499/mo (unlimited + white label). Email:"
+  },
+  "invite": {
+    "sosTitle": "24-hour SOS session",
+    "hoursLeft_one": "{{count}} hour left",
+    "hoursLeft_other": "{{count}} hours left",
+    "sosBody": "This family reached you through SOS. You only see messages, and access ends when the session does. Invite them to continue as an ongoing family.",
+    "button": "Invite to become a client",
+    "pending": "Invitation sent — waiting for a parent or partner to accept.",
+    "sheetBody": "The family gets a one-tap invitation. If a parent or partner accepts, they stay connected after the 24 hours and choose what to share with you.",
+    "note": "Message with the invitation",
+    "defaultNote": "I'd be glad to keep working with your family beyond today. If you'd like that, tap Stay connected and we'll set up next steps.",
+    "billing": "Billing for your services happens outside FamilyBridge — the family is told fees are arranged directly with you.",
+    "capacity": "Accepting counts toward your plan's family limit.",
+    "already": "This family already has an invitation or is already your client.",
+    "send": "Send invitation"
   }
 }

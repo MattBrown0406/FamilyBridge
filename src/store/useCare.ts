@@ -112,6 +112,8 @@ export function useCare() {
         if (!accept) return { ...s, care: { ...c, handoffs } };
         const links = c.links
           .map((l) => (h.endMyCare && l.orgId === h.fromOrgId && l.status === 'active' ? { ...l, status: 'revoked' as const, revokedAt: now, endedBy: 'handoff' as const } : l))
+          // An existing connection (e.g. a 24-hour SOS session) becomes ongoing.
+          .map((l) => (l.orgId === h.toOrgId && l.status === 'active' ? { ...l, kind: 'ongoing' as const, expiresAt: undefined, scopes } : l))
           .concat(c.links.some((l) => l.orgId === h.toOrgId && l.status === 'active') ? [] : [{ id: uid(), familyId: s.familyId ?? 'demo', orgId: h.toOrgId, status: 'active' as const, scopes, guidance: '', createdAt: now, kind: 'ongoing' as const }]);
         const orgs = c.orgs.some((o) => o.id === h.toOrgId) ? c.orgs : [...c.orgs, { id: h.toOrgId, name: h.toOrgName, kind: h.toOrgKind }];
         return { ...s, care: { ...c, handoffs, links, orgs } };

@@ -106,14 +106,21 @@ Deno.serve(async (req) => {
       const all = (await membersOf(familyId!)).filter((m) => m.status === 'active');
       const approvers = all.filter((m) => APPROVER_ROLES.includes(m.role));
       recipients = approvers.length ? approvers : all.filter((m) => m.role !== 'recovery');
-      set([`${h.from_org_name} recommends ${h.to_org_name}`, `Review the handoff and choose what to share. Open FamilyBridge to approve.`],
-          [`${h.from_org_name} recomienda ${h.to_org_name}`, `Revisa la transferencia y elige qué compartir. Abre FamilyBridge para aprobar.`]);
+      if (h.kind === 'invite')
+        set([`${h.to_org_name} invited you to keep working together`, `Accept to stay connected after your SOS session. Open FamilyBridge to respond.`],
+            [`${h.to_org_name} te invitó a seguir trabajando juntos`, `Acepta para seguir conectados después de tu sesión SOS. Abre FamilyBridge para responder.`]);
+      else
+        set([`${h.from_org_name} recommends ${h.to_org_name}`, `Review the handoff and choose what to share. Open FamilyBridge to approve.`],
+            [`${h.from_org_name} recomienda ${h.to_org_name}`, `Revisa la transferencia y elige qué compartir. Abre FamilyBridge para aprobar.`]);
     } else {
       const staffTo = await staffOf(h.to_org);
       const staffFrom = h.from_org ? await staffOf(h.from_org) : [];
       recipients = asRecipients([...staffTo, ...staffFrom]);
       emailTo = await emailsOf(staffTo.map((st) => st.user_id));
-      set([`New family: ${fam?.name ?? 'A family'}`, `${fam?.name ?? 'A family'} accepted the handoff from ${h.from_org_name} to ${h.to_org_name}. Their history is in their family file.`],
+      if (h.kind === 'invite')
+        set([`New client: ${fam?.name ?? 'A family'}`, `${fam?.name ?? 'A family'} accepted your invitation and is now an ongoing family in your caseload.`],
+            [`Nuevo cliente: ${fam?.name ?? 'Una familia'}`, `${fam?.name ?? 'Una familia'} aceptó tu invitación y ya es una familia de tu cartera.`]);
+      else set([`New family: ${fam?.name ?? 'A family'}`, `${fam?.name ?? 'A family'} accepted the handoff from ${h.from_org_name} to ${h.to_org_name}. Their history is in their family file.`],
           [`Nueva familia: ${fam?.name ?? 'Una familia'}`, `${fam?.name ?? 'Una familia'} aceptó la transferencia de ${h.from_org_name} a ${h.to_org_name}. Su historial está en su expediente.`]);
     }
   } else if (event === 'care_completed') {

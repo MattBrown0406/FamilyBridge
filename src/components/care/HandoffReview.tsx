@@ -13,8 +13,10 @@ import type { CareHandoff } from '@/types';
 export function HandoffReview({ h, compact }: { h: CareHandoff; compact?: boolean }) {
   const { t } = useTranslation('careTeam');
   const { care, canDecide, decideHandoff, defaultScopes } = useCare();
+  const invite = h.kind === 'invite';
   const from = care.links.find((l) => l.orgId === h.fromOrgId);
-  const [scopes, setScopes] = useState(from?.scopes ?? defaultScopes);
+  // An SOS session shares nothing, so an invitation starts from the usual defaults.
+  const [scopes, setScopes] = useState(!invite && from?.scopes ? from.scopes : defaultScopes);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -32,8 +34,8 @@ export function HandoffReview({ h, compact }: { h: CareHandoff; compact?: boolea
         <Ionicons name="swap-horizontal" size={20} color={colors.bridgeDeep} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <Label>{t('handoff.label')}</Label>
-        <H2 style={{ fontSize: 16 }}>{t('handoff.title', { from: h.fromOrgName, to: h.toOrgName })}</H2>
+        <Label>{invite ? t('invite.label') : t('handoff.label')}</Label>
+        <H2 style={{ fontSize: 16 }}>{invite ? t('invite.title', { org: h.toOrgName }) : t('handoff.title', { from: h.fromOrgName, to: h.toOrgName })}</H2>
         <Small>{t(`kinds.${h.toOrgKind}`)}</Small>
       </View>
     </Row>
@@ -58,6 +60,18 @@ export function HandoffReview({ h, compact }: { h: CareHandoff; compact?: boolea
           <Body>{h.note}</Body>
         </View>
       ) : null}
+      {invite ? (
+        <View style={{ gap: 6 }}>
+          <Row style={{ alignItems: 'flex-start' }}>
+            <Ionicons name="link" size={16} color={colors.bridge} style={{ marginTop: 2 }} />
+            <Small style={{ flex: 1, color: colors.ink }}>{t('invite.body', { org: h.toOrgName })}</Small>
+          </Row>
+          <Row style={{ alignItems: 'flex-start' }}>
+            <Ionicons name="receipt" size={16} color={colors.bridge} style={{ marginTop: 2 }} />
+            <Small style={{ flex: 1, color: colors.ink }}>{t('invite.fees', { org: h.toOrgName })}</Small>
+          </Row>
+        </View>
+      ) : (
       <View style={{ gap: 6 }}>
         <Row style={{ alignItems: 'flex-start' }}>
           <Ionicons name="time" size={16} color={colors.bridge} style={{ marginTop: 2 }} />
@@ -74,12 +88,13 @@ export function HandoffReview({ h, compact }: { h: CareHandoff; compact?: boolea
           <Small style={{ flex: 1, color: colors.ink }}>{h.endMyCare ? t('handoff.fromSteps', { from: h.fromOrgName }) : t('handoff.fromStays', { from: h.fromOrgName })}</Small>
         </Row>
       </View>
+      )}
       {canDecide ? (
         <>
           <Body>{t('handoff.chooseWhat', { to: h.toOrgName })}</Body>
           <ScopeToggles value={scopes} onChange={setScopes} />
           <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-            <Button title={busy ? t('common:actions.oneMoment') : t('handoff.accept')} icon="checkmark" disabled={busy} onPress={() => decide(true)} />
+            <Button title={busy ? t('common:actions.oneMoment') : invite ? t('invite.accept') : t('handoff.accept')} icon="checkmark" disabled={busy} onPress={() => decide(true)} />
             <Button kind="ghost" title={t('handoff.decline')} disabled={busy} onPress={() => decide(false)} />
           </Row>
         </>

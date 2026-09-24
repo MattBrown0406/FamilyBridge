@@ -148,5 +148,12 @@
     "handedOff": "Transferido",
     "disconnected": "Desconectado",
     "now": "ahora"
+  },
+  "invite": {
+    "label": "Invitación",
+    "title": "{{org}} te invitó a seguir trabajando juntos",
+    "body": "Acepta para seguir conectados con {{org}} después de tu sesión SOS, como familia en seguimiento, con mensajes, tareas y sesiones. Tú eliges qué pueden ver y puedes cambiarlo cuando quieras.",
+    "fees": "Cualquier costo por los servicios de {{org}} se acuerda directamente con ellos, no a través de FamilyBridge.",
+    "accept": "Seguir conectados"
   }
 }

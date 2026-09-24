@@ -149,6 +149,18 @@ export function seedPractice(now: Date = new Date()): ProState {
     sessions.push({ id: uid(), familyId: family.familyId!, orgId, staffId: p.lead, at: when.toISOString(), kind: 'family_session', status: 'upcoming' });
   }
 
+  // A family that reached the practice through a 24-hour SOS session (messages only).
+  {
+    const { family, ids } = makeFamily({ familyName: 'The Ortiz Family', lovedOne: ['Luis', 'Son'], parent: ['Elena', 'Mom'], daysSober: 0, adherence: 0, craving: 0, lastCheckInDaysAgo: -1, meetingsThisWeek: 0, meetingGoal: 0, lead: DEMO_STAFF.rachel }, now);
+    family.familyId = 'demo-family-ortiz';
+    const none = { money: false, meetings: false, appointments: false, meds: false, tests: false, plan: false, checkins: false, chat: false };
+    cases.push({ link: { ...link(family.familyId, DEMO_STAFF.rachel, none, '', 0), kind: 'crisis', expiresAt: new Date(now.getTime() + 18 * 3600e3).toISOString() }, family });
+    messages.push(
+      { id: uid(), familyId: 'demo-family-ortiz', orgId, senderMemberId: ids.parent, text: 'My son came home high again and I found pills in his room. I don\'t know what to do. Please help.', at: h(6), urgent: true },
+      { id: uid(), familyId: 'demo-family-ortiz', orgId, senderStaffId: DEMO_STAFF.rachel, text: 'I\'m here, Elena. Is Luis safe right now? Let\'s make a plan for tonight together.', at: h(5.5) },
+    );
+  }
+
   return {
     version: 1,
     org: { id: orgId, name: 'Harbor Recovery Partners', kind: 'interventionist', connectCode: 'HARBOR24', staffCode: 'STAFF-7Q2', ...DEMO_BRAND },

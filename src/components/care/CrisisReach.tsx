@@ -6,6 +6,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Row, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { getCrisisPackage } from '@/lib/purchases';
+import { HandoffReview } from '@/components/care/HandoffReview';
 import { isLinkLive } from '@/store/careMap';
 import type { CrisisLineStatus } from '@/store/useCare';
 import { useCare } from '@/store/useCare';
@@ -111,6 +112,9 @@ export function CrisisReach() {
         </Row>
         <Small style={{ color: colors.ink }}>{t('sos.sessionOpenBody')}</Small>
         <Button icon="chatbubbles" title={t('sos.openConversation')} onPress={() => openThread(crisis.orgId)} />
+        {(care.handoffs ?? []).filter((h) => h.kind === 'invite' && h.status === 'pending' && h.toOrgId === crisis.orgId).map((h) => (
+          <HandoffReview key={h.id} h={h} />
+        ))}
       </Card>
     );
   }

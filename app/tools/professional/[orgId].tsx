@@ -12,6 +12,7 @@ import { Avatar, Body, Button, Card, H2, Intro, Label, Pill, Row, Screen, Sectio
 import { fmtWhen, relTime } from '@/lib/dates';
 import { medianReplyHours } from '@/lib/signals';
 import { useFamily } from '@/store/FamilyStore';
+import { HandoffReview } from '@/components/care/HandoffReview';
 import { useCare } from '@/store/useCare';
 import { colors, space } from '@/theme';
 
@@ -51,6 +52,9 @@ export default function ProfessionalDetail() {
   return (
     <Screen>
       <Stack.Screen options={{ title: org.name }} />
+      {(care.handoffs ?? []).filter((h) => h.kind === 'invite' && h.status === 'pending' && h.toOrgId === org.id).map((h) => (
+        <HandoffReview key={h.id} h={h} />
+      ))}
       <Card style={{ gap: space(2) }}>
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ flex: 1 }}>
