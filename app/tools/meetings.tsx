@@ -80,9 +80,9 @@ export default function Meetings() {
           return (
             <Card key={m.id} style={{ gap: 6 }}>
               <Row style={{ justifyContent: 'space-between' }}>
-                <Row>
+                <Row style={{ flex: 1 }}>
                   <Avatar member={p} size={28} />
-                  <Body style={{ fontWeight: '700' }}>{m.name}</Body>
+                  <Body style={{ fontWeight: '700', flex: 1 }}>{m.name}</Body>
                 </Row>
                 <Pill text={TYPE_LABEL[m.type] ?? m.type} color={p?.color} />
               </Row>

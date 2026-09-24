@@ -27,7 +27,7 @@ export default function Plan() {
 
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>
-          <View style={{ gap: 2 }}>
+          <View style={{ gap: 2, flex: 1 }}>
             <Label>{t('samePage.title')}</Label>
             <Small>{t('samePage.sub')}</Small>
           </View>
