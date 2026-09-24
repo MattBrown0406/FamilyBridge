@@ -45,7 +45,14 @@
         }
       ],
       "expo-font",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "FamilyBridge listens only while you use Live Coaching, to give you real-time suggestions during a hard conversation. Audio is never recorded or saved.",
+          "speechRecognitionPermission": "FamilyBridge turns speech into text on your iPhone during Live Coaching so it can suggest what to say. Nothing is recorded or stored."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false

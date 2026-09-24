@@ -4,9 +4,10 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Body, Button, Card, H2, Label, Pill, Row, Small } from '@/components/ui';
-import { askCoach, coachConfigured, looksLikeCrisis } from '@/lib/coach';
+import * as ImagePicker from 'expo-image-picker';
+import { askCoach, coachConfigured, looksLikeCrisis, type CoachImage } from '@/lib/coach';
 import { daysBetween, parseDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { recoveryMember } from '@/lib/scores';
@@ -35,6 +36,17 @@ export default function Coach() {
   const params = useLocalSearchParams<{ reword?: string }>();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [shots, setShots] = useState<(CoachImage & { uri: string })[]>([]);
+
+  // Screenshots of texts or emails (up to 3) sent with the next question.
+  const pickShots = async () => {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 3, quality: 0.6, base64: true }).catch(() => null);
+    if (!r || r.canceled) return;
+    const picked = r.assets
+      .filter((a) => a.base64)
+      .map((a) => ({ uri: a.uri, data: a.base64 as string, media_type: (a.mimeType === 'image/png' ? 'image/png' : 'image/jpeg') as CoachImage['media_type'] }));
+    setShots((prev) => [...prev, ...picked].slice(0, 3));
+  };
   const [crisis, setCrisis] = useState(false);
   const scroll = useRef<ScrollView>(null);
   const r = recoveryMember(state);
@@ -62,11 +74,14 @@ export default function Coach() {
   };
 
   const send = async (q = text) => {
-    const body = q.trim();
+    const attached = shots;
+    const body = q.trim() || (attached.length ? t('live:shots.defaultQuestion') : '');
     if (!body || busy) return;
     setText('');
+    setShots([]);
     if (looksLikeCrisis(body)) setCrisis(true);
-    const mine = push({ from: 'me', text: body });
+    // Only a note about the screenshots is kept in history; the images themselves aren't stored.
+    const mine = push({ from: 'me', text: attached.length ? `📎 ${t('live:shots.attached', { count: attached.length })}\n${body}` : body });
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     if (!coachConfigured || mode !== 'synced') {
       push({ from: 'coach', text: mode === 'demo' ? t('demoUnavailable') : t('notConnected') });
@@ -74,7 +89,7 @@ export default function Coach() {
     }
     setBusy(true);
     try {
-      const reply = await askCoach([...state.coach, mine], context);
+      const reply = await askCoach([...state.coach, mine], context, attached.map(({ media_type, data }) => ({ media_type, data })));
       push({ from: 'coach', text: reply });
     } catch (e) {
       push({ from: 'coach', text: t('error', { message: e instanceof Error ? e.message : t('networkError') }) });
@@ -107,6 +122,18 @@ export default function Coach() {
             text={t('careTeam:coachFollows', { name: state.care?.orgs.find((o) => o.id === state.care?.links.find((l) => isLinkLive(l) && l.guidance)?.orgId)?.name ?? '' })}
           />
         ) : null}
+        <View style={styles.modes}>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/tools/live-coach')} style={({ pressed }) => [styles.mode, { opacity: pressed ? 0.8 : 1 }]}>
+            <Ionicons name="ear" size={22} color={colors.plum} />
+            <Text style={styles.modeTitle}>{t('live:entry.liveTitle')}</Text>
+            <Text style={styles.modeSub}>{t('live:entry.liveSub')}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={pickShots} style={({ pressed }) => [styles.mode, { opacity: pressed ? 0.8 : 1 }]}>
+            <Ionicons name="images" size={22} color={colors.bridge} />
+            <Text style={styles.modeTitle}>{t('live:entry.shotTitle')}</Text>
+            <Text style={styles.modeSub}>{t('live:entry.shotSub')}</Text>
+          </Pressable>
+        </View>
         {state.coach.length === 0 ? (
           <View style={{ gap: space(4) }}>
             <View style={{ alignItems: 'center', gap: space(2), paddingVertical: space(4) }}>
@@ -154,9 +181,25 @@ export default function Coach() {
           {t('disclaimer')}
         </Small>
       </ScrollView>
+      {shots.length ? (
+        <View style={styles.shotsRow}>
+          {shots.map((sh, i) => (
+            <View key={sh.uri}>
+              <Image source={{ uri: sh.uri }} style={styles.shot} />
+              <Pressable accessibilityLabel={t('common:actions.remove')} onPress={() => setShots((prev) => prev.filter((_, j) => j !== i))} style={styles.shotX}>
+                <Ionicons name="close" size={14} color="#fff" />
+              </Pressable>
+            </View>
+          ))}
+          <Small style={{ flex: 1 }}>{t('live:shots.hint')}</Small>
+        </View>
+      ) : null}
       <View style={styles.composer}>
-        <TextInput value={text} onChangeText={setText} placeholder={t('placeholder')} placeholderTextColor="#9AA5B1" style={styles.input} multiline />
-        <Pressable accessibilityLabel={t('ask')} onPress={() => send()} disabled={!text.trim() || busy} style={[styles.sendBtn, (!text.trim() || busy) && { opacity: 0.4 }]}>
+        <Pressable accessibilityLabel={t('live:shots.attach')} onPress={pickShots} disabled={busy} style={styles.attachBtn}>
+          <Ionicons name="image-outline" size={22} color={colors.bridge} />
+        </Pressable>
+        <TextInput value={text} onChangeText={setText} placeholder={shots.length ? t('live:shots.placeholder') : t('placeholder')} placeholderTextColor="#9AA5B1" style={styles.input} multiline />
+        <Pressable accessibilityLabel={t('ask')} onPress={() => send()} disabled={(!text.trim() && !shots.length) || busy} style={[styles.sendBtn, ((!text.trim() && !shots.length) || busy) && { opacity: 0.4 }]}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
       </View>
@@ -165,6 +208,14 @@ export default function Coach() {
 }
 
 const styles = StyleSheet.create({
+  modes: { flexDirection: 'row', gap: 10 },
+  mode: { flex: 1, backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, padding: space(3.5), gap: 4 },
+  modeTitle: { fontWeight: '800', color: colors.ink, fontSize: 14 },
+  modeSub: { color: colors.muted, fontSize: 12, lineHeight: 16 },
+  shotsRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: space(3), paddingTop: space(2), backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.line },
+  shot: { width: 52, height: 52, borderRadius: 8, backgroundColor: colors.line },
+  shotX: { position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
+  attachBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.bridgeSoft, alignItems: 'center', justifyContent: 'center' },
   content: { padding: space(4), gap: space(3), width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: space(8) },
   orb: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.bridge, alignItems: 'center', justifyContent: 'center' },
   topics: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },

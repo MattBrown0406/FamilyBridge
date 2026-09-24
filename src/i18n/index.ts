@@ -58,13 +58,15 @@ import en_careTeam from '@/locales/en/careTeam.json';
 import es_careTeam from '@/locales/es/careTeam.json';
 import en_admin from '@/locales/en/admin.json';
 import es_admin from '@/locales/es/admin.json';
+import en_live from '@/locales/en/live.json';
+import es_live from '@/locales/es/live.json';
 
 export type Language = 'en' | 'es';
 export const LANGUAGES: { code: Language; label: string }[] = [
   { code: 'en', label: 'English' },
   { code: 'es', label: 'Español' },
 ];
-export const NAMESPACES = ['common', 'auth', 'approval', 'today', 'chat', 'coach', 'plan', 'tools', 'finances', 'meetings', 'appointments', 'medications', 'boundaries', 'goals', 'relapse', 'familyMeeting', 'wins', 'checkin', 'care', 'crisis', 'family', 'subscription', 'moderation', 'reminders', 'receipts', 'pro', 'careTeam', 'admin'] as const;
+export const NAMESPACES = ['common', 'auth', 'approval', 'today', 'chat', 'coach', 'plan', 'tools', 'finances', 'meetings', 'appointments', 'medications', 'boundaries', 'goals', 'relapse', 'familyMeeting', 'wins', 'checkin', 'care', 'crisis', 'family', 'subscription', 'moderation', 'reminders', 'receipts', 'pro', 'careTeam', 'admin', 'live'] as const;
 const KEY = 'familybridge:language';
 
 const device = getLocales()[0]?.languageCode?.startsWith('es') ? 'es' : 'en';
@@ -72,8 +74,8 @@ const device = getLocales()[0]?.languageCode?.startsWith('es') ? 'es' : 'en';
 // Resources are bundled, so init is synchronous and the first render is already translated.
 i18n.use(initReactI18next).init({
   resources: {
-    en: { common: en_common, auth: en_auth, approval: en_approval, today: en_today, chat: en_chat, coach: en_coach, plan: en_plan, tools: en_tools, finances: en_finances, meetings: en_meetings, appointments: en_appointments, medications: en_medications, boundaries: en_boundaries, goals: en_goals, relapse: en_relapse, familyMeeting: en_familyMeeting, wins: en_wins, checkin: en_checkin, care: en_care, crisis: en_crisis, family: en_family, subscription: en_subscription, moderation: en_moderation, reminders: en_reminders, receipts: en_receipts, pro: en_pro, careTeam: en_careTeam, admin: en_admin },
-    es: { common: es_common, auth: es_auth, approval: es_approval, today: es_today, chat: es_chat, coach: es_coach, plan: es_plan, tools: es_tools, finances: es_finances, meetings: es_meetings, appointments: es_appointments, medications: es_medications, boundaries: es_boundaries, goals: es_goals, relapse: es_relapse, familyMeeting: es_familyMeeting, wins: es_wins, checkin: es_checkin, care: es_care, crisis: es_crisis, family: es_family, subscription: es_subscription, moderation: es_moderation, reminders: es_reminders, receipts: es_receipts, pro: es_pro, careTeam: es_careTeam, admin: es_admin },
+    en: { common: en_common, auth: en_auth, approval: en_approval, today: en_today, chat: en_chat, coach: en_coach, plan: en_plan, tools: en_tools, finances: en_finances, meetings: en_meetings, appointments: en_appointments, medications: en_medications, boundaries: en_boundaries, goals: en_goals, relapse: en_relapse, familyMeeting: en_familyMeeting, wins: en_wins, checkin: en_checkin, care: en_care, crisis: en_crisis, family: en_family, subscription: en_subscription, moderation: en_moderation, reminders: en_reminders, receipts: en_receipts, pro: en_pro, careTeam: en_careTeam, admin: en_admin, live: en_live },
+    es: { common: es_common, auth: es_auth, approval: es_approval, today: es_today, chat: es_chat, coach: es_coach, plan: es_plan, tools: es_tools, finances: es_finances, meetings: es_meetings, appointments: es_appointments, medications: es_medications, boundaries: es_boundaries, goals: es_goals, relapse: es_relapse, familyMeeting: es_familyMeeting, wins: es_wins, checkin: es_checkin, care: es_care, crisis: es_crisis, family: es_family, subscription: es_subscription, moderation: es_moderation, reminders: es_reminders, receipts: es_receipts, pro: es_pro, careTeam: es_careTeam, admin: es_admin, live: es_live },
   },
   lng: device,
   fallbackLng: 'en',

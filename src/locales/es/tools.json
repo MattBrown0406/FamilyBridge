@@ -61,6 +61,10 @@
     "professionals": {
       "title": "Nuestros profesionales",
       "blurb": "Tu terapeuta, coach o programa — mensajes, tareas, sesiones"
+    },
+    "liveCoach": {
+      "title": "Coach en vivo",
+      "blurb": "Ayuda en tiempo real en una llamada, charla o mensaje"
     }
   }
 }

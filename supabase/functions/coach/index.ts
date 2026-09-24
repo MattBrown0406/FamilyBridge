@@ -37,6 +37,8 @@ interface Incoming {
   messages: { role: 'user' | 'assistant'; content: string }[];
   context?: string;
   language?: 'en' | 'es';
+  /** Screenshots of texts/emails attached to the latest question (base64 JPEG/PNG). */
+  images?: { media_type: 'image/jpeg' | 'image/png'; data: string }[];
 }
 
 Deno.serve(async (req) => {
@@ -91,6 +93,23 @@ Deno.serve(async (req) => {
     history[0] = { role: 'user', content: `[Responde siempre en español, usando "tú".]\n\n${history[0].content}` };
   }
 
+  // Screenshots go on the latest question as image blocks.
+  const images = (body.images ?? []).filter((im) => (im.media_type === 'image/jpeg' || im.media_type === 'image/png') && typeof im.data === 'string' && im.data.length < 6_000_000).slice(0, 3);
+  const apiMessages: Anthropic.MessageParam[] = history.map((m, i) =>
+    i === history.length - 1 && images.length && m.role === 'user'
+      ? {
+          role: 'user',
+          content: [
+            ...images.map((im) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: im.media_type, data: im.data } })),
+            {
+              type: 'text' as const,
+              text: `${m.content}\n\n[The user attached ${images.length} screenshot(s) of a text or email conversation. Read them carefully: who said what, the tone, any manipulation, money pressure, guilt, threats or safety concerns. Then: 1) briefly name what is happening and how it may be landing, 2) offer 2–3 short replies they could send (in quotes), 3) say what to avoid. If anything suggests immediate danger, say so first.]`,
+            },
+          ],
+        }
+      : { role: m.role, content: m.content },
+  );
+
   try {
     const response = await client.messages.create({
       model: 'claude-sonnet-5',
@@ -98,7 +117,7 @@ Deno.serve(async (req) => {
       thinking: { type: 'adaptive' },
       output_config: { effort: 'medium' },
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
-      messages: history,
+      messages: apiMessages,
     });
 
     if (response.stop_reason === 'refusal') {

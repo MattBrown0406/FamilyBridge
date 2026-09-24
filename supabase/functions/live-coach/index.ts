@@ -1,0 +1,84 @@
+// Live Coaching: the phone transcribes a conversation on-device and sends the recent text here.
+// We return a glanceable cue (or a suggested line, or an end-of-call debrief). Nothing is stored.
+import Anthropic from 'npm:@anthropic-ai/sdk';
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+const SYSTEM = `You are FamilyBridge Live Coach. A family member affected by a loved one's addiction is in a hard conversation right now (a phone call on speaker, or in person). Their phone transcribes the conversation; you see the most recent part. The transcript mixes both speakers without labels and may contain speech-recognition errors — infer who is speaking from context and don't nitpick wording.
+
+Your job: help the family member stay calm, kind and boundaried in real time. Use CRAFT and motivational-interviewing principles: listen, reflect, validate feelings, reinforce sober behavior, hold boundaries without ultimatums, don't lecture, don't argue about the past, don't give cash, step away if it turns abusive.
+
+Watch for: escalation, yelling, name-calling, manipulation, guilt-tripping, money pressure, threats, blame, and signs the loved one is intoxicated or unsafe.
+
+SAFETY FIRST: if anything suggests immediate danger — overdose, not breathing, suicidal statements, violence, threats with a weapon, driving intoxicated, a child at risk — the state is "crisis" and the cue tells them to call 911 (or 988 for suicide risk) now.
+
+Always answer in exactly this format and nothing else:
+STATE: <calm|tense|escalating|crisis>
+<the cue>
+
+Cue rules by request:
+- cue: at most 22 words, readable in one glance. Either a steadying reminder ("Slow down. Reflect what you hear: 'You're really stressed about rent.'") or, if nothing notable, one short encouragement.
+- help: one line they can say right now, in quotes, then one short sentence of grounding. At most 40 words total.
+- debrief: after the conversation. 2 things they did well and 1–2 specific things to try next time. Under 90 words. For debrief, still start with a STATE line reflecting how the conversation ended.
+Plain words. Never shame the family member or the loved one. Person-first language.`;
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  const auth = req.headers.get('Authorization') ?? '';
+  const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } });
+  const { data: u } = await sb.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
+  if (!u?.user) return json({ error: 'Please sign in to use Live Coaching.' }, 401);
+
+  const body = (await req.json().catch(() => ({}))) as { kind?: string; transcript?: string; setting?: string; talkingTo?: string; language?: string };
+  const kind = body.kind === 'help' || body.kind === 'debrief' ? body.kind : 'cue';
+  const transcript = String(body.transcript ?? '').trim().slice(-3500);
+  if (!transcript) return json({ error: 'Nothing heard yet.' }, 400);
+
+  const { data: allowed } = await sb.rpc('bump_live_usage');
+  if (allowed === false) return json({ error: "You've reached today's Live Coaching limit. It resets tomorrow." }, 429);
+  if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'Live Coaching is not configured yet.' }, 503);
+
+  // Stay consistent with any professional working with this family.
+  const { data: links } = await sb.from('family_links').select('guidance, expires_at').eq('status', 'active').neq('guidance', '');
+  const guidance = (links ?? []).filter((l: { expires_at: string | null }) => !l.expires_at || new Date(l.expires_at) > new Date()).map((l: { guidance: string }) => l.guidance).join('\n').slice(0, 1500);
+
+  const setting = body.setting === 'in_person' ? 'in person, in the same room' : 'a phone call on speaker';
+  const who = body.talkingTo ? `They are talking with: ${String(body.talkingTo).slice(0, 60)}.` : '';
+  const lang = body.language === 'es' ? 'Write the cue in Spanish (tú). Keep the "STATE:" line in English.' : '';
+  const prompt = [
+    `Request: ${kind}`,
+    `Setting: ${setting}. ${who}`,
+    guidance ? `The family's professional's guidance (stay consistent with it):\n${guidance}` : '',
+    lang,
+    `Most recent conversation (unlabeled speakers):\n"""${transcript}"""`,
+  ].filter(Boolean).join('\n\n');
+
+  try {
+    const r = await client.messages.create({
+      model: 'claude-sonnet-5',
+      max_tokens: 4000,
+      thinking: { type: 'adaptive' },
+      output_config: { effort: kind === 'debrief' ? 'medium' : 'low' },
+      system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
+      messages: [{ role: 'user', content: prompt }],
+    });
+    if (r.stop_reason === 'refusal') return json({ state: 'tense', cue: 'Take a breath. You can pause the conversation and come back to it.' });
+    const text = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('\n').trim();
+    const m = text.match(/^STATE:\s*(calm|tense|escalating|crisis)\s*\n?([\s\S]*)$/i);
+    return json({ state: (m?.[1] ?? 'calm').toLowerCase(), cue: (m?.[2] ?? text).trim() });
+  } catch (error) {
+    if (error instanceof Anthropic.RateLimitError) return json({ error: 'Live Coaching is busy. Try again in a moment.' }, 429);
+    console.error('live-coach error', error instanceof Anthropic.APIError ? error.status : error);
+    return json({ error: 'Live Coaching is unavailable right now.' }, 502);
+  }
+});
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+}

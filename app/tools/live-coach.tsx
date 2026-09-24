@@ -1,0 +1,363 @@
+import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Stack, router } from 'expo-router';
+import { useKeepAwake } from 'expo-keep-awake';
+import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Body, Button, Card, Chips, H2, Intro, Label, Row, Screen, Small } from '@/components/ui';
+import { looksLikeCrisis } from '@/lib/coach';
+import { askLive, DEMO_SCRIPT, type LiveCue, type LiveState } from '@/lib/liveCoach';
+import { familyMembers } from '@/lib/scores';
+import i18n from '@/i18n';
+import { useFamily } from '@/store/FamilyStore';
+import { colors, radius, space } from '@/theme';
+
+const CONSENT_KEY = 'familybridge:liveConsent';
+const SETTINGS = ['phone', 'in_person'] as const;
+type Setting = (typeof SETTINGS)[number];
+const STATE_COLOR: Record<LiveState, string> = { calm: colors.sage, tense: colors.sunrise, escalating: colors.coral, crisis: '#B42318' };
+const STATE_ICON: Record<LiveState, React.ComponentProps<typeof Ionicons>['name']> = { calm: 'leaf', tense: 'pulse', escalating: 'warning', crisis: 'alert-circle' };
+/** Ask for a new cue after this many new words, but not more often than every 15s. */
+const WORDS_PER_CUE = 18;
+const MIN_GAP_MS = 15000;
+
+function KeepAwake() {
+  useKeepAwake();
+  return null;
+}
+
+export default function LiveCoach() {
+  const { t } = useTranslation('live');
+  const { state, me, mode } = useFamily();
+  const live = mode === 'synced';
+  const [phase, setPhase] = useState<'setup' | 'listening' | 'done'>('setup');
+  const [setting, setSetting] = useState<Setting>('in_person');
+  const people = familyMembers(state).filter((m) => m.id !== me.id);
+  const [talkingTo, setTalkingTo] = useState<string>(people.find((p) => p.role === 'recovery')?.id ?? 'other');
+  const [consent, setConsent] = useState(false);
+  const [consentLoaded, setConsentLoaded] = useState(false);
+  const [cue, setCue] = useState<LiveCue | null>(null);
+  const [debrief, setDebrief] = useState<LiveCue | null>(null);
+  const [busy, setBusy] = useState<'cue' | 'help' | 'debrief' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [showTranscript, setShowTranscript] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [sample, setSample] = useState(false);
+  const [localCrisis, setLocalCrisis] = useState(false);
+
+  const committed = useRef('');
+  const interim = useRef('');
+  const [transcript, setTranscript] = useState('');
+  const listening = useRef(false);
+  const lastCueWords = useRef(0);
+  const lastCueAt = useRef(0);
+  const inFlight = useRef(false);
+  const startedAt = useRef(0);
+
+  useEffect(() => {
+    AsyncStorage.getItem(CONSENT_KEY)
+      .then((v) => setConsent(v === 'yes'))
+      .catch(() => {})
+      .finally(() => setConsentLoaded(true));
+  }, []);
+
+  const talkingToName = talkingTo === 'other' ? t('someoneElse') : people.find((p) => p.id === talkingTo)?.relation ?? '';
+  const fullText = () => `${committed.current} ${interim.current}`.trim();
+  const wordCount = (s: string) => (s ? s.split(/\s+/).length : 0);
+
+  const request = useCallback(
+    async (kind: 'cue' | 'help' | 'debrief') => {
+      const text = fullText();
+      if (!text || (kind === 'cue' && inFlight.current)) return;
+      inFlight.current = true;
+      setBusy(kind);
+      setError(null);
+      try {
+        const r = await askLive(kind, text, setting, talkingToName);
+        if (kind === 'debrief') setDebrief(r);
+        else setCue(r);
+        lastCueWords.current = wordCount(text);
+        lastCueAt.current = Date.now();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        inFlight.current = false;
+        setBusy(null);
+      }
+    },
+    [setting, talkingToName],
+  );
+
+  const onText = useCallback(() => {
+    const text = fullText();
+    setTranscript(text);
+    if (looksLikeCrisis(text)) setLocalCrisis(true);
+    if (!live || sample) return;
+    const newWords = wordCount(text) - lastCueWords.current;
+    if (newWords >= WORDS_PER_CUE && Date.now() - lastCueAt.current >= MIN_GAP_MS) request('cue');
+  }, [live, sample, request]);
+
+  // Speech recognition events (native + web).
+  useSpeechRecognitionEvent('result', (e) => {
+    const best = e.results[0]?.transcript ?? '';
+    if (e.isFinal) {
+      committed.current = `${committed.current} ${best}`.trim();
+      interim.current = '';
+    } else {
+      interim.current = best;
+    }
+    onText();
+  });
+  useSpeechRecognitionEvent('end', () => {
+    // iOS/Android can end a recognition task after a pause; keep listening until the user taps Stop.
+    if (listening.current) startRecognizer();
+  });
+  useSpeechRecognitionEvent('error', (e) => {
+    if (e.error === 'no-speech' || e.error === 'aborted') return;
+    const msg = e.error === 'not-allowed' ? t('errors.permission') : e.error === 'audio-capture' || e.error === 'busy' ? t('errors.micBusy') : e.error === 'service-not-allowed' || e.error === 'language-not-supported' ? t('errors.unavailable') : e.message;
+    setError(msg);
+  });
+
+  const startRecognizer = () => {
+    try {
+      ExpoSpeechRecognitionModule.start({
+        lang: i18n.language === 'es' ? 'es-US' : 'en-US',
+        interimResults: true,
+        continuous: true,
+        addsPunctuation: true,
+        requiresOnDeviceRecognition: Platform.OS !== 'web' && ExpoSpeechRecognitionModule.supportsOnDeviceRecognition(),
+        iosCategory: { category: 'playAndRecord', categoryOptions: ['defaultToSpeaker', 'allowBluetooth'], mode: 'measurement' },
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const reset = () => {
+    committed.current = '';
+    interim.current = '';
+    lastCueWords.current = 0;
+    lastCueAt.current = 0;
+    setTranscript('');
+    setCue(null);
+    setDebrief(null);
+    setError(null);
+    setLocalCrisis(false);
+    setElapsed(0);
+    startedAt.current = Date.now();
+  };
+
+  const start = async () => {
+    reset();
+    setSample(false);
+    if (!consent) return;
+    const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync().catch(() => null);
+    if (!perm?.granted) {
+      setError(t('errors.permission'));
+      return;
+    }
+    if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
+      setError(t('errors.unavailable'));
+      return;
+    }
+    listening.current = true;
+    setPhase('listening');
+    startRecognizer();
+  };
+
+  // Offline demo: play a scripted conversation with sample cues.
+  const startSample = () => {
+    reset();
+    setSample(true);
+    setPhase('listening');
+    listening.current = true;
+    DEMO_SCRIPT.forEach((step, i) => {
+      setTimeout(() => {
+        if (!listening.current) return;
+        committed.current = `${committed.current} ${step.line}`.trim();
+        onText();
+        if (step.cue) setCue(step.cue);
+      }, 1800 * (i + 1));
+    });
+  };
+
+  const stop = async () => {
+    listening.current = false;
+    try {
+      ExpoSpeechRecognitionModule.stop();
+    } catch {
+      /* not running */
+    }
+    setPhase('done');
+    if (sample) {
+      setDebrief({ state: 'calm', cue: t('sampleDebrief') });
+    } else if (live && fullText()) {
+      await request('debrief');
+    }
+  };
+
+  useEffect(() => {
+    if (phase !== 'listening') return;
+    const id = setInterval(() => setElapsed(Math.floor((Date.now() - startedAt.current) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [phase]);
+
+  useEffect(
+    () => () => {
+      listening.current = false;
+      try {
+        ExpoSpeechRecognitionModule.abort();
+      } catch {
+        /* not running */
+      }
+    },
+    [],
+  );
+
+  const shown = localCrisis ? { state: 'crisis' as LiveState, cue: t('crisisCue') } : cue;
+  const mmss = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: t('title') }} />
+      {phase === 'listening' ? <KeepAwake /> : null}
+
+      {phase === 'setup' ? (
+        <View style={{ gap: space(4) }}>
+          <Intro icon="ear" color={colors.plum}>
+            {t('intro')}
+          </Intro>
+          <Card style={{ gap: space(3) }}>
+            <Label>{t('whereLabel')}</Label>
+            <Chips options={SETTINGS} value={setting} onChange={setSetting} labels={{ phone: t('setting.phone'), in_person: t('setting.in_person') }} />
+            <Small style={{ color: colors.ink }}>{setting === 'phone' ? t('settingHelp.phone') : t('settingHelp.in_person')}</Small>
+            <Label>{t('whoLabel')}</Label>
+            <Chips
+              options={[...people.map((p) => p.id), 'other']}
+              value={talkingTo}
+              onChange={setTalkingTo}
+              labels={{ ...Object.fromEntries(people.map((p) => [p.id, p.name])), other: t('someoneElse') }}
+            />
+          </Card>
+
+          {consentLoaded && !consent ? (
+            <Card tint={colors.sunriseSoft} style={{ gap: space(2) }}>
+              <Row style={{ alignItems: 'flex-start' }}>
+                <Ionicons name="information-circle" size={20} color={colors.sunrise} />
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Body style={{ fontWeight: '800' }}>{t('consent.title')}</Body>
+                  <Small style={{ color: colors.ink }}>{t('consent.body')}</Small>
+                </View>
+              </Row>
+              <Button
+                small
+                kind="secondary"
+                icon="checkmark-circle"
+                title={t('consent.agree')}
+                onPress={() => {
+                  setConsent(true);
+                  AsyncStorage.setItem(CONSENT_KEY, 'yes').catch(() => {});
+                }}
+              />
+            </Card>
+          ) : null}
+
+          {live ? (
+            <Button icon="mic" title={t('start')} disabled={!consent} onPress={start} />
+          ) : (
+            <Card style={{ gap: space(2) }}>
+              <Small style={{ color: colors.ink }}>{t('demoNote')}</Small>
+              <Button icon="play" title={t('trySample')} onPress={startSample} />
+            </Card>
+          )}
+          {error ? <Small style={{ color: colors.coral }}>{error}</Small> : null}
+          <Small>{t('privacy')}</Small>
+        </View>
+      ) : null}
+
+      {phase === 'listening' ? (
+        <View style={{ gap: space(3) }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Row style={{ gap: 8 }}>
+              <View style={styles.dot} />
+              <Text style={styles.listening}>{sample ? t('sampleRunning') : t('listening')}</Text>
+            </Row>
+            <Text style={styles.timer}>{mmss}</Text>
+          </Row>
+
+          <View style={[styles.cueCard, { backgroundColor: shown ? STATE_COLOR[shown.state] : colors.bridgeDeep }]}>
+            <Row style={{ gap: 8 }}>
+              <Ionicons name={shown ? STATE_ICON[shown.state] : 'ear'} size={20} color="#fff" />
+              <Text style={styles.stateLabel}>{shown ? t(`state.${shown.state}`) : t('state.waiting')}</Text>
+              {busy === 'cue' ? <ActivityIndicator color="#fff" size="small" /> : null}
+            </Row>
+            <Text style={styles.cueText}>{shown ? shown.cue : t('waitingCue')}</Text>
+            {sample && cue ? <Text style={styles.sampleTag}>{t('sampleTag')}</Text> : null}
+          </View>
+
+          {shown?.state === 'crisis' ? (
+            <Row style={{ gap: 8, flexWrap: 'wrap' }}>
+              <Button kind="danger" icon="call" title="911" onPress={() => Linking.openURL('tel:911')} />
+              <Button kind="danger" icon="chatbubble-ellipses" title="988" onPress={() => Linking.openURL('tel:988')} />
+              <Button kind="ghost" title={t('openSos')} onPress={() => router.push('/tools/crisis')} />
+            </Row>
+          ) : null}
+
+          <Pressable accessibilityRole="button" onPress={() => (live && !sample ? request('help') : setCue({ state: 'tense', cue: t('sampleHelp') }))} disabled={busy === 'help'} style={({ pressed }) => [styles.helpBtn, { opacity: pressed || busy === 'help' ? 0.7 : 1 }]}>
+            {busy === 'help' ? <ActivityIndicator color={colors.plum} /> : <Ionicons name="hand-left" size={22} color={colors.plum} />}
+            <Text style={styles.helpText}>{t('help')}</Text>
+          </Pressable>
+
+          {error ? <Small style={{ color: colors.coral }}>{error}</Small> : null}
+
+          <Pressable onPress={() => setShowTranscript(!showTranscript)}>
+            <Small style={{ color: colors.bridge, fontWeight: '700' }}>{showTranscript ? t('hideTranscript') : t('showTranscript')}</Small>
+          </Pressable>
+          {showTranscript ? (
+            <Card>
+              <Small style={{ color: colors.ink }}>{transcript || t('nothingYet')}</Small>
+            </Card>
+          ) : null}
+
+          <Button kind="secondary" icon="stop-circle" title={t('stop')} onPress={stop} />
+        </View>
+      ) : null}
+
+      {phase === 'done' ? (
+        <View style={{ gap: space(3) }}>
+          <H2>{t('debriefTitle')}</H2>
+          {busy === 'debrief' ? (
+            <Row>
+              <ActivityIndicator color={colors.bridge} />
+              <Small>{t('debriefLoading')}</Small>
+            </Row>
+          ) : debrief ? (
+            <Card tint={colors.sageSoft}>
+              <Body style={{ lineHeight: 23 }}>{debrief.cue}</Body>
+              {sample ? <Small style={{ marginTop: 6 }}>{t('sampleTag')}</Small> : null}
+            </Card>
+          ) : (
+            <Small>{error ?? t('noDebrief')}</Small>
+          )}
+          <Small>{t('privacy')}</Small>
+          <Button icon="refresh" title={t('again')} onPress={() => setPhase('setup')} />
+          <Button kind="ghost" title={t('common:actions.done')} onPress={() => router.back()} />
+        </View>
+      ) : null}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.coral },
+  listening: { fontWeight: '800', color: colors.ink },
+  timer: { fontVariant: ['tabular-nums'], color: colors.muted, fontWeight: '700' },
+  cueCard: { borderRadius: radius.lg, padding: space(5), gap: space(3), minHeight: 180, justifyContent: 'center' },
+  stateLabel: { color: '#fff', fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase', fontSize: 13, flex: 1 },
+  cueText: { color: '#fff', fontSize: 22, fontWeight: '800', lineHeight: 30 },
+  sampleTag: { color: 'rgba(255,255,255,0.8)', fontSize: 12, fontWeight: '700' },
+  helpBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: colors.plumSoft, borderRadius: radius.lg, paddingVertical: space(5) },
+  helpText: { fontSize: 18, fontWeight: '800', color: colors.plum },
+});

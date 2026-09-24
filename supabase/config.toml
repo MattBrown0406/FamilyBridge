@@ -430,3 +430,6 @@ verify_jwt = false
 
 [functions.crisis-close]
 verify_jwt = false
+
+[functions.live-coach]
+verify_jwt = false

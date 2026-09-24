@@ -14,7 +14,12 @@ export function looksLikeCrisis(text: string): boolean {
   return CRISIS.test(text) || CRISIS_ES.test(text.normalize('NFC'));
 }
 
-export async function askCoach(history: CoachMessage[], context: string): Promise<string> {
+export interface CoachImage {
+  media_type: 'image/jpeg' | 'image/png';
+  data: string;
+}
+
+export async function askCoach(history: CoachMessage[], context: string, images: CoachImage[] = []): Promise<string> {
   if (!coachConfigured || !supabase) throw new Error('not-configured');
   const token = (await supabase.auth.getSession()).data.session?.access_token;
   if (!token) throw new Error('sign-in-required');
@@ -25,6 +30,7 @@ export async function askCoach(history: CoachMessage[], context: string): Promis
       context,
       language: i18n.language === 'es' ? 'es' : 'en',
       messages: history.map((m) => ({ role: m.from === 'me' ? 'user' : 'assistant', content: m.text })),
+      images,
     }),
   });
   const data = (await res.json().catch(() => ({}))) as { reply?: string; error?: string };

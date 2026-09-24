@@ -108,6 +108,17 @@ First launch shows **Create account / Sign in / Explore with a demo family**.
 - Secrets: `RESEND_API_KEY` (and optional `EMAIL_FROM`) as function secrets; `INTERNAL_HOOK_SECRET` is in function
   secrets, Vault (`fb_internal_secret`, `fb_project_url`) and `.env.local`.
 
+## Live Coaching and screenshot coaching
+
+- **Live Coaching** (`app/tools/live-coach.tsx`, `functions/live-coach`): on-device speech-to-text
+  (`expo-speech-recognition` 3.1.3, pinned for SDK 54) during an in-person talk or a call on speaker on another phone.
+  Every ~18 new words (max every 15s) the latest ~3,500 characters go to Claude Sonnet 5 (low effort, ~2–3s) for a
+  state (calm/tense/escalating/crisis) + a glanceable cue; "Help me say something" and an end-of-conversation debrief.
+  Follows the family's professional guidance. No audio or transcript is stored. 150 cues/person/day.
+- **Screenshot coaching**: attach up to 3 screenshots of texts/emails in the AI Coach; Claude reads them and suggests
+  replies. Images are not stored.
+- iPhone can't let any app use the microphone during an active call on the same phone — the UI says so.
+
 ## Launch checklist (things only you can do)
 
 1. **AI Coach + professional assistant key (one secret powers both):** `npx supabase@2.109.1 secrets set ANTHROPIC_API_KEY=... --project-ref iqyjgieixvctpcfhugvn`

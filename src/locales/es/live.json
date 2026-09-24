@@ -1,0 +1,67 @@
+{
+  "title": "Coach en vivo",
+  "intro": "Recibe sugerencias en tiempo real durante una conversación difícil. Pon tu teléfono donde pueda escuchar y míralo cuando necesites ayuda. Toca \"Ayúdame a responder\" cuando quieras.",
+  "whereLabel": "¿Dónde es la conversación?",
+  "setting": {
+    "phone": "Llamada en altavoz",
+    "in_person": "En persona, en el mismo lugar"
+  },
+  "settingHelp": {
+    "phone": "Contesta la llamada en altavoz en OTRO teléfono o en un fijo, y pon este teléfono al lado. El iPhone no permite que ninguna app escuche mientras hay una llamada en este mismo teléfono.",
+    "in_person": "Pon este teléfono boca arriba entre ustedes. Escucha a los dos — no hace falta sostenerlo."
+  },
+  "whoLabel": "¿Con quién hablas?",
+  "someoneElse": "Otra persona",
+  "consent": {
+    "title": "Antes de empezar",
+    "body": "En algunos estados, todas las personas de una conversación deben estar de acuerdo antes de que se escuche o transcriba. Usa el Coach en vivo solo cuando la otra persona lo sepa. No se graba nada: la voz se convierte en texto en este teléfono, solo se envían las últimas palabras para el coaching y no se guarda audio ni transcripción.",
+    "agree": "Entiendo — la otra persona lo sabrá"
+  },
+  "start": "Empezar a escuchar",
+  "listening": "Escuchando",
+  "stop": "Terminar la conversación",
+  "state": {
+    "waiting": "Escuchando",
+    "calm": "Tranquila",
+    "tense": "Tensa",
+    "escalating": "Subiendo de tono",
+    "crisis": "Primero la seguridad"
+  },
+  "waitingCue": "Habla con normalidad. Las sugerencias aparecen aquí durante la conversación.",
+  "crisisCue": "Esto puede ser una emergencia. Si alguien está en peligro, llama al 911 ahora. Si hay pensamientos de suicidio, llama o escribe al 988.",
+  "help": "Ayúdame a responder",
+  "openSos": "Abrir SOS",
+  "showTranscript": "Ver lo que está escuchando",
+  "hideTranscript": "Ocultar transcripción",
+  "nothingYet": "Todavía no se escucha nada.",
+  "debriefTitle": "Cómo te fue",
+  "debriefLoading": "Preparando tu resumen…",
+  "noDebrief": "Sin resumen — no se escuchó nada.",
+  "again": "Empezar otra",
+  "privacy": "No se graba ni se guarda nada. La voz se convierte en texto en este teléfono y solo se envían las últimas palabras para el coaching.",
+  "errors": {
+    "permission": "FamilyBridge necesita acceso al micrófono y al reconocimiento de voz. Actívalos en Ajustes → FamilyBridge.",
+    "micBusy": "El micrófono está ocupado — normalmente porque hay una llamada activa en este iPhone. Contesta la llamada en otro teléfono en altavoz e inténtalo de nuevo.",
+    "unavailable": "El reconocimiento de voz no está disponible en este dispositivo ahora."
+  },
+  "demoNote": "Escuchar en vivo requiere una cuenta de FamilyBridge en tu teléfono. Puedes ver una conversación de ejemplo para ver cómo funciona.",
+  "trySample": "Ver una conversación de ejemplo",
+  "sampleRunning": "Conversación de ejemplo",
+  "sampleTag": "Ejemplo — no es una sugerencia en vivo",
+  "sampleHelp": "Di: \"Te quiero, y no te voy a dar efectivo. Mañana llamo contigo al casero.\" Luego respira.",
+  "sampleDebrief": "Sostuviste el límite del efectivo sin discutir y ofreciste ayuda real. La próxima vez, intenta reflejar primero el miedo — \"Te da miedo perder tu lugar\" — antes de repetir el límite. (Ejemplo)",
+  "entry": {
+    "liveTitle": "Coach en vivo",
+    "liveSub": "Durante una llamada o en persona",
+    "shotTitle": "Ayuda con un mensaje",
+    "shotSub": "Sube capturas de textos o correos"
+  },
+  "shots": {
+    "attach": "Adjuntar capturas",
+    "attached_one": "{{count}} captura",
+    "attached_other": "{{count}} capturas",
+    "defaultQuestion": "¿Cómo debería responder a esto?",
+    "hint": "Las capturas se leen para el coaching y no se guardan.",
+    "placeholder": "¿Con qué quieres ayuda? (opcional)"
+  }
+}

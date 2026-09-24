@@ -1,0 +1,67 @@
+{
+  "title": "Live Coaching",
+  "intro": "Get real-time suggestions during a hard conversation. Put your phone where it can hear, and glance at it when you need help. Tap \"Help me say something\" any time.",
+  "whereLabel": "Where is the conversation?",
+  "setting": {
+    "phone": "Phone call on speaker",
+    "in_person": "In person, same room"
+  },
+  "settingHelp": {
+    "phone": "Take the call on speaker on ANOTHER phone or a landline, and set this phone next to it. iPhone doesn't allow any app to listen while a call is on this same phone.",
+    "in_person": "Put this phone face-up between you. It hears both of you — no need to hold it."
+  },
+  "whoLabel": "Who are you talking with?",
+  "someoneElse": "Someone else",
+  "consent": {
+    "title": "Before you start",
+    "body": "Some states require everyone in a conversation to agree before it's listened to or transcribed. Only use Live Coaching when the other person knows. Nothing is recorded: speech becomes text on this phone, only the latest words are sent for coaching, and no audio or transcript is saved.",
+    "agree": "I understand — the other person will know"
+  },
+  "start": "Start listening",
+  "listening": "Listening",
+  "stop": "End conversation",
+  "state": {
+    "waiting": "Listening",
+    "calm": "Calm",
+    "tense": "Tense",
+    "escalating": "Escalating",
+    "crisis": "Safety first"
+  },
+  "waitingCue": "Talk normally. Suggestions appear here as the conversation goes.",
+  "crisisCue": "This sounds like it may be an emergency. If anyone is in danger, call 911 now. For thoughts of suicide, call or text 988.",
+  "help": "Help me say something",
+  "openSos": "Open SOS",
+  "showTranscript": "Show what it's hearing",
+  "hideTranscript": "Hide transcript",
+  "nothingYet": "Nothing heard yet.",
+  "debriefTitle": "How it went",
+  "debriefLoading": "Putting together your debrief…",
+  "noDebrief": "No debrief — nothing was heard.",
+  "again": "Start another",
+  "privacy": "Nothing is recorded or saved. Speech is turned into text on this phone and only the latest words are sent for coaching.",
+  "errors": {
+    "permission": "FamilyBridge needs microphone and speech-recognition access. Turn them on in Settings → FamilyBridge.",
+    "micBusy": "The microphone is busy — usually because a phone call is active on this iPhone. Take the call on another phone on speaker and try again.",
+    "unavailable": "Speech recognition isn't available on this device right now."
+  },
+  "demoNote": "Live listening needs a FamilyBridge account on your phone. You can watch a sample conversation to see how it works.",
+  "trySample": "Watch a sample conversation",
+  "sampleRunning": "Sample conversation",
+  "sampleTag": "Sample — not a live suggestion",
+  "sampleHelp": "Say: \"I love you, and I'm not giving cash. I'll call the landlord with you tomorrow.\" Then breathe.",
+  "sampleDebrief": "You held the boundary on cash without arguing and offered real help instead. Next time, try reflecting the fear first — \"You're scared about losing your place\" — before restating the boundary. (Sample)",
+  "entry": {
+    "liveTitle": "Coach me live",
+    "liveSub": "During a call or face-to-face talk",
+    "shotTitle": "Coach me on a text",
+    "shotSub": "Upload screenshots of texts or emails"
+  },
+  "shots": {
+    "attach": "Attach screenshots",
+    "attached_one": "{{count}} screenshot",
+    "attached_other": "{{count}} screenshots",
+    "defaultQuestion": "How should I respond to this?",
+    "hint": "Screenshots are read for coaching and not saved.",
+    "placeholder": "What do you want help with? (optional)"
+  }
+}
