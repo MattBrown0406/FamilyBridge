@@ -17,7 +17,8 @@ export interface AdminOverview {
 export interface AdminFamilyRow { id: string; name: string; createdAt: string; members: number; pending: number; practices: string[]; premium: boolean }
 export interface AdminMember { id: string; name: string; role: Role; relation: string; status: 'active' | 'pending'; userId: string | null; email: string | null; banned: boolean }
 export interface AdminLink { id: string; orgId: string; orgName?: string; kind: 'ongoing' | 'crisis'; status: 'active' | 'revoked'; expiresAt: string | null; createdAt: string }
-export interface AdminFamily { id: string; name: string; inviteCode: string; createdAt: string; recoveryStartDay: string | null; members: AdminMember[]; links: AdminLink[] }
+export interface AdminCrisis { includedRemaining: number; credits: number; sessions: { startedAt: string; endsAt: string; source: 'included' | 'purchased' }[] }
+export interface AdminFamily { id: string; name: string; inviteCode: string; createdAt: string; recoveryStartDay: string | null; members: AdminMember[]; links: AdminLink[]; crisis?: AdminCrisis }
 export interface AdminPracticeRow { id: string; name: string; kind: string; isCrisisLine: boolean; createdAt: string; staff: number; pending: number; families: number }
 export interface AdminStaff { id: string; name: string; title: string; role: 'owner' | 'staff'; status: 'active' | 'pending'; userId: string | null; email: string | null; banned: boolean }
 export interface AdminPractice {
@@ -42,6 +43,7 @@ export type AdminAction =
   | { action: 'practice.regenerateCodes'; id: string }
   | { action: 'practice.delete'; id: string; confirm: string }
   | { action: 'config.set'; key: 'crisis_requires_plus'; value: boolean }
+  | { action: 'crisis.grantCredit'; id: string }
   | { action: 'account.ban' | 'account.unban' | 'account.resetPassword'; id: string }
   | { action: 'account.delete'; id: string; confirm: string };
 
@@ -103,6 +105,7 @@ function buildDemo() {
       return { id: m.id, name: m.name, role: m.role, relation: m.relation, status: 'active' as const, userId: acct.id, email, banned: false };
     }),
     links: [{ id: c.link.id, orgId: practice.org.id, orgName: practice.org.name, kind: 'ongoing' as const, status: 'active' as const, expiresAt: null, createdAt: c.link.createdAt }],
+    crisis: { includedRemaining: 1, credits: 0, sessions: [] },
   }));
   // A family waiting on approval, to show that flow.
   families.find((f) => f.id === carter.familyId)?.members.push({ id: 'demo-pending-uncle', name: 'Ray', role: 'sibling', relation: 'Uncle', status: 'pending', userId: 'acct-ray', email: 'ray@carter.example.com', banned: false });
@@ -198,6 +201,7 @@ export const demoAdmin: AdminApi = {
         break;
       }
       case 'config.set': d.config[a.key] = a.value; break;
+      case 'crisis.grantCredit': { const f = d.families.find((x) => x.id === a.id); if (f?.crisis) f.crisis.credits += 1; break; }
       case 'account.ban': case 'account.unban': {
         if (a.id === 'acct-you') throw new Error("You can't disable your own account.");
         const acct = d.accounts.find((x) => x.id === a.id);

@@ -4,6 +4,7 @@ import { isApprover } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
 import { DEFAULT_SCOPES, isLinkLive } from '@/store/careMap';
 import { notifyFamily } from '@/lib/notify';
+import { buyCrisisSession, getCrisisPackage } from '@/lib/purchases';
 import { useFamily } from '@/store/FamilyStore';
 import type { CareTask, FamilyCare, Organization, Scopes } from '@/types';
 
@@ -22,6 +23,11 @@ export interface CrisisLineStatus {
   configured: boolean;
   requiresPlus: boolean;
   premium: boolean;
+  /** 1 if this billing cycle's included session hasn't been used yet. */
+  includedRemaining: number;
+  /** Purchased (or admin-granted) sessions not yet used. */
+  credits: number;
+  cycleEndsAt?: string;
 }
 
 /** Family-side actions for working with professionals. Consent changes go through server RPCs. */
@@ -117,25 +123,43 @@ export function useCare() {
   const canToggleTask = (x: CareTask) => !x.assignedMemberId || x.assignedMemberId === me.id;
 
   const crisisStatus = useCallback(async (): Promise<CrisisLineStatus> => {
-    if (!synced || !supabase || !state.familyId) return { configured: true, requiresPlus: false, premium: !!state.premium };
+    if (!synced || !supabase || !state.familyId) {
+      const a = state.care?.demoAllowance ?? { includedUsed: false, credits: 0 };
+      const end = new Date();
+      end.setMonth(end.getMonth() + 1, 1);
+      return { configured: true, requiresPlus: false, premium: !!state.premium, includedRemaining: a.includedUsed ? 0 : 1, credits: a.credits, cycleEndsAt: end.toISOString() };
+    }
     const { data } = await supabase.rpc('crisis_line_status', { p_family: state.familyId });
-    const d = (data ?? {}) as { configured?: boolean; requires_plus?: boolean; premium?: boolean };
-    return { configured: !!d.configured, requiresPlus: !!d.requires_plus, premium: !!d.premium };
-  }, [synced, state.familyId, state.premium]);
+    const d = (data ?? {}) as { configured?: boolean; requires_plus?: boolean; premium?: boolean; included_remaining?: number; credits?: number; cycle_ends_at?: string };
+    return { configured: !!d.configured, requiresPlus: !!d.requires_plus, premium: !!d.premium, includedRemaining: d.included_remaining ?? 0, credits: d.credits ?? 0, cycleEndsAt: d.cycle_ends_at };
+  }, [synced, state.familyId, state.premium, state.care?.demoAllowance]);
 
   /** Start (or reopen) a 24-hour messaging session with the crisis line. Returns the crisis org id. */
   const startCrisis = useCallback(async (): Promise<{ orgId?: string; error?: string }> => {
     if (synced && supabase && state.familyId) {
       const { data: linkId, error } = await supabase.rpc('start_crisis_session', { p_family: state.familyId });
-      if (error) return { error: error.message.includes('plus required') ? 'plus-required' : error.message.includes('not configured') ? 'not-configured' : error.message };
+      if (error) {
+        const m = error.message;
+        return { error: m.includes('purchase required') ? 'purchase-required' : m.includes('plus required') ? 'plus-required' : m.includes('not configured') ? 'not-configured' : m };
+      }
       notifyFamily('crisis_started', linkId as string);
       await refresh();
       const { data: link } = await supabase.from('family_links').select('org_id').eq('id', linkId as string).single();
       return { orgId: link?.org_id };
     }
+    // Demo: same allowance rules as the server (included first, then purchased credits).
+    // Decided inside the updater so it always sees the latest state (e.g. right after a purchase).
+    let blocked = false;
     update((s) => {
       const c = s.care ?? EMPTY;
-      const expiresAt = new Date(Date.now() + 24 * 3600e3).toISOString();
+      const live0 = c.links.find((l) => l.orgId === DEMO_CRISIS_ORG.id && isLinkLive(l));
+      const a = c.demoAllowance ?? { includedUsed: false, credits: 0 };
+      if (!live0 && a.includedUsed && a.credits < 1) {
+        blocked = true;
+        return s;
+      }
+      const nextAllowance = live0 ? a : a.includedUsed ? { ...a, credits: a.credits - 1 } : { ...a, includedUsed: true };
+      const expiresAt = live0?.expiresAt ?? new Date(Date.now() + 24 * 3600e3).toISOString();
       const existing = c.links.find((l) => l.orgId === DEMO_CRISIS_ORG.id);
       const link = { id: existing?.id ?? uid(), familyId: s.familyId ?? 'demo', orgId: DEMO_CRISIS_ORG.id, status: 'active' as const, kind: 'crisis' as const, expiresAt, guidance: '', createdAt: new Date().toISOString(),
         scopes: { money: false, meetings: false, appointments: false, meds: false, plan: false, checkins: false, chat: false } };
@@ -143,14 +167,46 @@ export function useCare() {
         ...s,
         care: {
           ...c,
-          links: existing && isLinkLive(existing) ? c.links : [...c.links.filter((l) => l.orgId !== DEMO_CRISIS_ORG.id), link],
+          links: live0 ? c.links : [...c.links.filter((l) => l.orgId !== DEMO_CRISIS_ORG.id), link],
           orgs: c.orgs.some((o) => o.id === DEMO_CRISIS_ORG.id) ? c.orgs : [...c.orgs, DEMO_CRISIS_ORG],
           staff: c.staff.some((x) => x.id === DEMO_FOUNDER.id) ? c.staff : [...c.staff, DEMO_FOUNDER],
+          demoAllowance: nextAllowance,
         },
       };
     });
+    if (blocked) return { error: 'purchase-required' };
     return { orgId: DEMO_CRISIS_ORG.id };
   }, [synced, state.familyId, refresh, update]);
+
+  /**
+   * Buy one extra 24-hour session, then wait for the server to record the credit
+   * (RevenueCat → webhook). Returns 'ok' | 'cancelled' | 'pending' | 'unavailable' | error message.
+   */
+  const buyExtraSession = useCallback(async (): Promise<string> => {
+    if (!synced) {
+      update((s) => {
+        const c = s.care ?? EMPTY;
+        const a = c.demoAllowance ?? { includedUsed: true, credits: 0 };
+        return { ...s, care: { ...c, demoAllowance: { ...a, credits: a.credits + 1 } } };
+      });
+      return 'ok';
+    }
+    const pkg = await getCrisisPackage();
+    if (!pkg) return 'unavailable';
+    const before = (await crisisStatus()).credits;
+    let bought: boolean;
+    try {
+      bought = await buyCrisisSession(pkg);
+    } catch (e) {
+      return e instanceof Error ? e.message : 'error';
+    }
+    if (!bought) return 'cancelled';
+    for (let i = 0; i < 15; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      if ((await crisisStatus()).credits > before) return 'ok';
+    }
+    return 'pending';
+  }, [synced, update, crisisStatus]);
 
   const sendUrgent = useCallback(
     (orgId: string, text: string) =>
@@ -161,5 +217,5 @@ export function useCare() {
     [update, me.id],
   );
 
-  return { care, canDecide, previewOrg, connect, setScopes, disconnect, sendMessage, toggleTask, canToggleTask, defaultScopes: DEFAULT_SCOPES, crisisStatus, startCrisis, sendUrgent };
+  return { care, canDecide, previewOrg, connect, setScopes, disconnect, sendMessage, toggleTask, canToggleTask, defaultScopes: DEFAULT_SCOPES, crisisStatus, startCrisis, sendUrgent, buyExtraSession };
 }

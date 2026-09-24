@@ -87,6 +87,16 @@ First launch shows **Create account / Sign in / Explore with a demo family**.
 - Make it a Plus benefit once subscriptions are live:
   `update app_config set value = 'true' where key = 'crisis_requires_plus';`
 
+## SOS session allowance and extra-session purchase
+
+- One **included** 24-hour SOS session per family per billing cycle (subscription period if Plus; otherwise the
+  calendar month). Enforced in `start_crisis_session`; history in `crisis_sessions`.
+- Extra sessions are a **consumable in-app purchase** (`com.freedominterventions.familybridge.crisis24h`, $350).
+  RevenueCat → `revenuecat-webhook` inserts one `crisis_credits` row per store transaction (replay-safe);
+  a refund removes an unused credit. Admins can give a free session (Admin → family → SOS sessions).
+- To go live: App Store Connect → the app → In-App Purchases → **Consumable**, product ID above, price $349.99/$350;
+  RevenueCat → add the product, create an offering with identifier **`crisis`** containing one package for it.
+
 ## Launch checklist (things only you can do)
 
 1. **AI Coach + professional assistant key (one secret powers both):** `npx supabase@2.109.1 secrets set ANTHROPIC_API_KEY=... --project-ref iqyjgieixvctpcfhugvn`

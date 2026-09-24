@@ -72,6 +72,21 @@ export default function AdminFamily() {
         </Small>
       </Card>
       <Section title={t('members')}>{f.members.map(memberCard)}</Section>
+      {f.crisis ? (
+        <Section title={t('crisis.title')}>
+          <Card style={{ gap: 6 }}>
+            <Row style={{ flexWrap: 'wrap', gap: 6 }}>
+              <Pill text={f.crisis.includedRemaining ? t('crisis.includedAvailable') : t('crisis.includedUsed')} color={f.crisis.includedRemaining ? colors.sage : colors.muted} icon="medkit" />
+              <Pill text={t('crisis.credits', { count: f.crisis.credits })} color={f.crisis.credits ? colors.plum : colors.muted} icon="ticket" />
+            </Row>
+            {f.crisis.sessions.map((x) => (
+              <Small key={x.startedAt}>{t(`crisis.session_${x.source}`, { when: fmtWhen(x.startedAt) })}</Small>
+            ))}
+            <Button small kind="secondary" icon="gift" title={t('crisis.grant')} onPress={() => act(() => api.run({ action: 'crisis.grantCredit', id: f.id }))} />
+            <Small>{t('crisis.grantNote')}</Small>
+          </Card>
+        </Section>
+      ) : null}
       <Section title={t('connectedPractices')}>
         {f.links.length === 0 ? <Small>{t('noneConnected')}</Small> : null}
         {f.links.map((l) => (

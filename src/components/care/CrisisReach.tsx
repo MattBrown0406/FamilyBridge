@@ -1,10 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Row, Small } from '@/components/ui';
+import { dayKey, fmtDay } from '@/lib/dates';
+import { getCrisisPackage } from '@/lib/purchases';
 import { isLinkLive } from '@/store/careMap';
+import type { CrisisLineStatus } from '@/store/useCare';
 import { useCare } from '@/store/useCare';
 import { colors, space } from '@/theme';
 
@@ -17,12 +20,24 @@ const openThread = (orgId: string) => router.push({ pathname: '/tools/profession
  */
 export function CrisisReach() {
   const { t } = useTranslation('crisis');
-  const { care, sendUrgent, crisisStatus, startCrisis } = useCare();
+  const { care, sendUrgent, crisisStatus, startCrisis, buyExtraSession } = useCare();
   const [composeFor, setComposeFor] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<'plus' | 'notConfigured' | 'error' | null>(null);
+  const [note, setNote] = useState<'plus' | 'notConfigured' | 'error' | 'unavailable' | 'pending' | null>(null);
+  const [status, setStatus] = useState<CrisisLineStatus | null>(null);
+  const [price, setPrice] = useState<string | null>(null);
+
+  // Know up front whether this family has its included session (or a purchased one) left.
+  useEffect(() => {
+    let live = true;
+    crisisStatus().then((st) => live && setStatus(st)).catch(() => {});
+    getCrisisPackage().then((p) => live && p && setPrice(p.product.priceString)).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [crisisStatus]);
 
   const live = care.links.filter((l) => isLinkLive(l));
   const ongoing = live.filter((l) => l.kind !== 'crisis');
@@ -104,18 +119,37 @@ export function CrisisReach() {
   const begin = async () => {
     setBusy(true);
     setNote(null);
-    const status = await crisisStatus();
-    if (!status.configured) {
+    const st = await crisisStatus();
+    setStatus(st);
+    if (!st.configured) {
       setNote('notConfigured');
-    } else if (status.requiresPlus && !status.premium) {
+    } else if (st.requiresPlus && !st.premium) {
       setNote('plus');
     } else {
       const r = await startCrisis();
       if (r.orgId) openThread(r.orgId);
+      else if (r.error === 'purchase-required') setStatus({ ...st, includedRemaining: 0, credits: 0 });
       else setNote(r.error === 'plus-required' ? 'plus' : r.error === 'not-configured' ? 'notConfigured' : 'error');
     }
     setBusy(false);
   };
+
+  const buyAndStart = async () => {
+    setBusy(true);
+    setNote(null);
+    const r = await buyExtraSession();
+    if (r === 'ok') {
+      await begin();
+      return;
+    }
+    setBusy(false);
+    if (r === 'unavailable') setNote('unavailable');
+    else if (r === 'pending') setNote('pending');
+    else if (r !== 'cancelled') setNote('error');
+  };
+
+  const needsPurchase = !!status && status.configured && status.includedRemaining < 1 && status.credits < 1;
+  const renews = status?.cycleEndsAt ? fmtDay(dayKey(new Date(status.cycleEndsAt))) : null;
 
   return (
     <Card tint={colors.plumSoft} style={styles.card}>
@@ -124,7 +158,22 @@ export function CrisisReach() {
         <Text style={styles.title}>{t('sos.founderTitle')}</Text>
       </Row>
       <Body>{t('sos.founderBody')}</Body>
-      <Button icon="chatbubbles" title={busy ? t('common:actions.oneMoment') : t('sos.founderButton')} disabled={busy} onPress={begin} />
+      {needsPurchase ? (
+        <View style={{ gap: space(2) }}>
+          <Small style={{ color: colors.ink }}>{renews ? t('sos.usedIncluded', { date: renews }) : t('sos.usedIncludedNoDate')}</Small>
+          <Button icon="card" title={busy ? t('common:actions.oneMoment') : t('sos.buyButton', { price: price ?? '$350' })} disabled={busy} onPress={buyAndStart} />
+          <Small>{t('sos.buyFine')}</Small>
+        </View>
+      ) : (
+        <View style={{ gap: space(2) }}>
+          <Button icon="chatbubbles" title={busy ? t('common:actions.oneMoment') : t('sos.founderButton')} disabled={busy} onPress={begin} />
+          {status && status.includedRemaining < 1 && status.credits > 0 ? (
+            <Small style={{ color: colors.ink }}>{t('sos.usesCredit', { count: status.credits })}</Small>
+          ) : (
+            <Small style={{ color: colors.ink }}>{t('sos.includedNote')}</Small>
+          )}
+        </View>
+      )}
       {note === 'plus' ? (
         <View style={{ gap: 6 }}>
           <Small style={{ color: colors.ink }}>{t('sos.plusNeeded')}</Small>
@@ -132,6 +181,8 @@ export function CrisisReach() {
         </View>
       ) : null}
       {note === 'notConfigured' ? <Small style={{ color: colors.coral }}>{t('sos.notConfigured')}</Small> : null}
+      {note === 'unavailable' ? <Small style={{ color: colors.coral }}>{t('sos.purchaseUnavailable')}</Small> : null}
+      {note === 'pending' ? <Small style={{ color: colors.ink }}>{t('sos.purchasePending')}</Small> : null}
       {note === 'error' ? <Small style={{ color: colors.coral }}>{t('sos.error')}</Small> : null}
       <Small>{t('sos.founderFine')}</Small>
     </Card>

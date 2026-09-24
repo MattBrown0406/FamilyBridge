@@ -84,7 +84,17 @@ Deno.serve(async (req) => {
         const { data: members } = await db.from('family_members').select('id, name, role, relation, status, user_id, created_at').eq('family_id', body.id).order('created_at');
         const { data: links } = await db.from('family_links').select('id, org_id, kind, status, expires_at, scopes, created_at, organizations(name)').eq('family_id', body.id);
         const emails = await emailsFor((members ?? []).map((m: Row) => m.user_id));
+        const { data: sub } = await db.from('family_subscriptions').select('period_start, active_until').eq('family_id', body.id).gt('active_until', new Date().toISOString()).maybeSingle();
+        const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString();
+        const cycleStart = sub?.period_start ?? monthStart;
+        const { data: sessions } = await db.from('crisis_sessions').select('started_at, ends_at, source').eq('family_id', body.id).order('started_at', { ascending: false }).limit(20);
+        const { count: credits } = await db.from('crisis_credits').select('*', { count: 'exact', head: true }).eq('family_id', body.id).is('used_at', null).is('refunded_at', null);
         return json({
+          crisis: {
+            includedRemaining: (sessions ?? []).some((x: Row) => x.source === 'included' && x.started_at >= cycleStart) ? 0 : 1,
+            credits: credits ?? 0,
+            sessions: (sessions ?? []).map((x: Row) => ({ startedAt: x.started_at, endsAt: x.ends_at, source: x.source })),
+          },
           id: f.id, name: f.name, inviteCode: f.invite_code, createdAt: f.created_at, recoveryStartDay: f.recovery_start_day,
           members: (members ?? []).map((m: Row) => ({ id: m.id, name: m.name, role: m.role, relation: m.relation, status: m.status, userId: m.user_id, email: emails[m.user_id]?.email ?? null, banned: emails[m.user_id]?.banned ?? false })),
           links: (links ?? []).map((l: Row) => ({ id: l.id, orgId: l.org_id, orgName: l.organizations?.name, kind: l.kind, status: l.status, expiresAt: l.expires_at, scopes: l.scopes, createdAt: l.created_at })),
@@ -207,6 +217,12 @@ Deno.serve(async (req) => {
         const { error } = await db.from('organizations').delete().eq('id', body.id);
         if (error) return fail(error);
         await audit('practice.delete', 'practice', body.id, { name: o.name });
+        return json({ ok: true });
+      }
+      case 'crisis.grantCredit': {
+        const { error } = await db.from('crisis_credits').insert({ family_id: body.id, source: 'admin' });
+        if (error) return fail(error);
+        await audit('crisis.grantCredit', 'family', body.id);
         return json({ ok: true });
       }
       case 'config.set': {

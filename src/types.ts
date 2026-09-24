@@ -304,6 +304,8 @@ export interface FamilyCare {
   messages: CareMessage[];
   sessions: CareSession[];
   access: AccessEntry[];
+  /** Offline demo only: the family's SOS allowance (live data comes from crisis_line_status). */
+  demoAllowance?: { includedUsed: boolean; credits: number };
 }
 
 export interface ProCase {

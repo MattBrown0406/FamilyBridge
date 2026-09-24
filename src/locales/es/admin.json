@@ -87,7 +87,8 @@
     "account.ban": "Cuenta desactivada",
     "account.unban": "Cuenta reactivada",
     "account.resetPassword": "Restablecimiento enviado",
-    "account.delete": "Cuenta eliminada"
+    "account.delete": "Cuenta eliminada",
+    "crisis.grantCredit": "Sesión SOS regalada"
   },
   "backToPractice": "Volver a mi consulta",
   "backToFamily": "Volver a mi familia",
@@ -126,5 +127,16 @@
   "connectedFamilies_other": "Familias conectadas · {{count}}",
   "openFamily": "Abrir familia",
   "deletePractice": "Eliminar consulta",
-  "deletePracticeBody": "Elimina esta consulta, su equipo, tareas, notas y conexiones con familias. Las familias conservan sus propios datos. No se puede deshacer."
+  "deletePracticeBody": "Elimina esta consulta, su equipo, tareas, notas y conexiones con familias. Las familias conservan sus propios datos. No se puede deshacer.",
+  "crisis": {
+    "title": "Sesiones SOS",
+    "includedAvailable": "Sesión incluida disponible en este ciclo",
+    "includedUsed": "Sesión incluida ya usada en este ciclo",
+    "credits_one": "{{count}} sesión pagada",
+    "credits_other": "{{count}} sesiones pagadas",
+    "session_included": "Sesión incluida · {{when}}",
+    "session_purchased": "Sesión pagada · {{when}}",
+    "grant": "Regalar una sesión",
+    "grantNote": "Agrega una sesión extra de 24 horas a la cuenta de esta familia (queda registrado en Actividad)."
+  }
 }

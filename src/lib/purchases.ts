@@ -57,3 +57,27 @@ export async function logOutPurchases(): Promise<void> {
   }
   configuredFor = null;
 }
+
+/** RevenueCat offering that holds the extra 24-hour SOS session (a consumable). */
+export const CRISIS_OFFERING = 'crisis';
+
+export async function getCrisisPackage(): Promise<PurchasesPackage | null> {
+  if (!KEY) return null;
+  try {
+    const offerings = await Purchases.getOfferings();
+    return offerings.all[CRISIS_OFFERING]?.availablePackages[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Buy one extra session. Resolves true once the store transaction completes (the server grants the credit via webhook). */
+export async function buyCrisisSession(pkg: PurchasesPackage): Promise<boolean> {
+  try {
+    await Purchases.purchasePackage(pkg);
+    return true;
+  } catch (e) {
+    if ((e as { userCancelled?: boolean })?.userCancelled) return false;
+    throw e;
+  }
+}

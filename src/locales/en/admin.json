@@ -87,7 +87,8 @@
     "account.ban": "Account disabled",
     "account.unban": "Account re-enabled",
     "account.resetPassword": "Password reset sent",
-    "account.delete": "Account deleted"
+    "account.delete": "Account deleted",
+    "crisis.grantCredit": "Free SOS session given"
   },
   "backToPractice": "Back to my practice",
   "backToFamily": "Back to my family",
@@ -126,5 +127,16 @@
   "connectedFamilies_other": "Connected families · {{count}}",
   "openFamily": "Open family",
   "deletePractice": "Delete practice",
-  "deletePracticeBody": "Deletes this practice, its staff list, tasks, notes and connections to families. Families keep their own data. This can't be undone."
+  "deletePracticeBody": "Deletes this practice, its staff list, tasks, notes and connections to families. Families keep their own data. This can't be undone.",
+  "crisis": {
+    "title": "SOS sessions",
+    "includedAvailable": "Included session available this cycle",
+    "includedUsed": "Included session used this cycle",
+    "credits_one": "{{count}} paid session",
+    "credits_other": "{{count}} paid sessions",
+    "session_included": "Included session · {{when}}",
+    "session_purchased": "Paid session · {{when}}",
+    "grant": "Give a free session",
+    "grantNote": "Adds one extra 24-hour session to this family's account (logged in Activity)."
+  }
 }
