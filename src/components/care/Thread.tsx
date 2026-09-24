@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Small } from '@/components/ui';
+import { Pill, Row, Small } from '@/components/ui';
 import { fmtTime, relTime } from '@/lib/dates';
 import { moderate } from '@/lib/moderation';
 import { colors, radius, space } from '@/theme';
@@ -45,7 +45,10 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty }:
         const mine = mineIs === 'pro' ? !!m.senderStaffId : !!m.senderMemberId;
         return (
           <View key={m.id} style={{ alignItems: mine ? 'flex-end' : 'flex-start', gap: 2 }}>
-            <Small style={{ fontWeight: '700', fontSize: 12 }}>{nameOf(m)}</Small>
+            <Row style={{ gap: 6 }}>
+              <Small style={{ fontWeight: '700', fontSize: 12 }}>{nameOf(m)}</Small>
+              {m.urgent ? <Pill text={t('urgent')} color={colors.coral} icon="alert-circle" /> : null}
+            </Row>
             <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
               <Text style={{ color: mine ? '#fff' : colors.ink, fontSize: 15, lineHeight: 21 }}>{m.text}</Text>
             </View>

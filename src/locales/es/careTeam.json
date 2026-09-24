@@ -112,5 +112,10 @@
   "newFrom": "Nuevo de {{name}}",
   "yourTasks_one": "{{count}} tarea para ti",
   "yourTasks_other": "{{count}} tareas para ti",
-  "coachFollows": "Siguiendo la orientación de {{name}}"
+  "coachFollows": "Siguiendo la orientación de {{name}}",
+  "urgent": "Urgente",
+  "crisisBanner_one": "Sesión de crisis de 24 horas · queda {{count}} hora",
+  "crisisBanner_other": "Sesión de crisis de 24 horas · quedan {{count}} horas",
+  "crisisBannerBody": "Solo mensajes — no ven nada más a menos que decidas compartirlo (Privacidad). Si alguien está en peligro, llama al 911.",
+  "crisisEmpty": "Cuéntale lo que está pasando, con tus propias palabras. Te responderá aquí."
 }

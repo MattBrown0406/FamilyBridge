@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { isLinkLive } from '@/store/careMap';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -23,7 +24,7 @@ function CareTeamCard() {
   const { t } = useTranslation('careTeam');
   const { me } = useFamily();
   const { care, canToggleTask } = useCare();
-  const links = care.links.filter((l) => l.status === 'active');
+  const links = care.links.filter((l) => isLinkLive(l));
   if (!links.length) return null;
   const now = Date.now();
   const next = care.sessions.filter((s) => s.status === 'upcoming' && new Date(s.at).getTime() > now).sort((a, b) => a.at.localeCompare(b.at))[0];

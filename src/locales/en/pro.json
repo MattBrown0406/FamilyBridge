@@ -63,7 +63,8 @@
     "boundaryNotHeld_one": "A boundary wasn't held this week",
     "boundaryNotHeld_other": "Boundaries weren't held {{count}} times this week",
     "pauseRequested_one": "Someone asked for a pause in family chat",
-    "pauseRequested_other": "{{count}} pauses asked for in family chat"
+    "pauseRequested_other": "{{count}} pauses asked for in family chat",
+    "urgentMessage": "Urgent SOS message — waiting {{hours}}h for a reply"
   },
   "file": "Family file",
   "notLinked": "This family isn't connected to your practice (or they disconnected).",
@@ -258,5 +259,7 @@
     "invalidStaffCode": "That staff code didn't match a practice. Check it with your practice owner."
   },
   "sessionInPast": "Pick a time in the future.",
-  "scheduleAt": "Schedule · {{when}}"
+  "scheduleAt": "Schedule · {{when}}",
+  "crisisPill_one": "Crisis session · {{count}}h left",
+  "crisisPill_other": "Crisis session · {{count}}h left"
 }

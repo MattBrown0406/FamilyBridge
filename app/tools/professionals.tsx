@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { isLinkLive } from '@/store/careMap';
 import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,8 +19,8 @@ export default function Professionals() {
   const [scopes, setScopes] = useState<Scopes>(defaultScopes);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const active = care.links.filter((l) => l.status === 'active');
-  const past = care.links.filter((l) => l.status === 'revoked');
+  const active = care.links.filter((l) => isLinkLive(l));
+  const past = care.links.filter((l) => !isLinkLive(l));
   const org = (id: string) => care.orgs.find((o) => o.id === id);
   const now = Date.now();
 

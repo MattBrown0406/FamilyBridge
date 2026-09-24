@@ -27,7 +27,12 @@ export function CaseCard({ row }: { row: CaseRow }) {
               {row.lovedOne ? t('lovedOneDays', { name: row.lovedOne.name, count: row.daysSober }) : t('noLovedOne')}
             </Small>
           </View>
-          {waitingH !== null ? <Pill text={t('waitingHours', { count: waitingH })} color={waitingH >= 24 ? colors.coral : colors.sunrise} icon="mail-unread" /> : null}
+          <View style={{ alignItems: 'flex-end', gap: 4 }}>
+            {row.c.link.kind === 'crisis' && row.c.link.expiresAt ? (
+              <Pill text={t('crisisPill', { count: Math.max(1, Math.ceil((new Date(row.c.link.expiresAt).getTime() - Date.now()) / 3600e3)) })} color={colors.coral} icon="time" />
+            ) : null}
+            {waitingH !== null ? <Pill text={t('waitingHours', { count: waitingH })} color={waitingH >= 24 ? colors.coral : colors.sunrise} icon="mail-unread" /> : null}
+          </View>
         </Row>
         {top.length ? (
           <View style={{ gap: 4 }}>

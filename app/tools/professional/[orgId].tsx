@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { isLinkLive } from '@/store/careMap';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,6 +17,8 @@ import { colors, space } from '@/theme';
 
 const TABS = ['messages', 'tasks', 'sessions', 'privacy'] as const;
 type Tab = (typeof TABS)[number];
+/** A 24-hour crisis session is a conversation, not an ongoing care relationship. */
+const CRISIS_TABS: readonly Tab[] = ['messages', 'privacy'];
 
 export default function ProfessionalDetail() {
   const { t } = useTranslation('careTeam');
@@ -25,7 +28,7 @@ export default function ProfessionalDetail() {
   const [tab, setTab] = useState<Tab>('messages');
   const [confirmOff, setConfirmOff] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const link = care.links.find((l) => l.orgId === orgId && l.status === 'active');
+  const link = care.links.find((l) => l.orgId === orgId && isLinkLive(l));
   const org = care.orgs.find((o) => o.id === orgId);
   const staffName = (id?: string) => care.staff.find((s) => s.id === id)?.name ?? org?.name ?? '';
   const messages = care.messages.filter((m) => m.orgId === orgId);
@@ -59,10 +62,20 @@ export default function ProfessionalDetail() {
           </View>
           <Pill text={t('connected')} color={colors.sage} icon="link" />
         </Row>
-        <Small>{reply === null ? t('replyUnknown') : t('replyTime', { hours: Math.max(1, Math.round(reply)) })}</Small>
+        {link.kind === 'crisis' ? null : <Small>{reply === null ? t('replyUnknown') : t('replyTime', { hours: Math.max(1, Math.round(reply)) })}</Small>}
       </Card>
 
-      <Segmented options={TABS} value={tab} onChange={setTab} labels={{ messages: t('tabs.messages'), tasks: t('tabs.tasks'), sessions: t('tabs.sessions'), privacy: t('tabs.privacy') }} badges={{ tasks: myOpen }} />
+      {link.kind === 'crisis' ? (
+        <Card tint={colors.plumSoft} style={{ gap: 4 }}>
+          <Row>
+            <Ionicons name="time" size={18} color={colors.plum} />
+            <Body style={{ flex: 1, fontWeight: '800' }}>{t('crisisBanner', { count: Math.max(1, Math.ceil((new Date(link.expiresAt ?? 0).getTime() - Date.now()) / 3600e3)) })}</Body>
+          </Row>
+          <Small style={{ color: colors.ink }}>{t('crisisBannerBody')}</Small>
+        </Card>
+      ) : null}
+
+      <Segmented options={link.kind === 'crisis' ? CRISIS_TABS : TABS} value={tab} onChange={setTab} labels={{ messages: t('tabs.messages'), tasks: t('tabs.tasks'), sessions: t('tabs.sessions'), privacy: t('tabs.privacy') }} badges={{ tasks: myOpen }} />
 
       {tab === 'messages' ? (
         <Thread
@@ -71,7 +84,7 @@ export default function ProfessionalDetail() {
           nameOf={(m) => (m.senderStaffId ? staffName(m.senderStaffId) : m.senderMemberId === me.id ? t('common:you') : member(m.senderMemberId ?? '')?.name ?? '')}
           onSend={(text) => sendMessage(org.id, text)}
           placeholder={t('messagePlaceholder', { name: org.name })}
-          empty={t('noMessages')}
+          empty={link.kind === 'crisis' ? t('crisisEmpty') : t('noMessages')}
         />
       ) : null}
 

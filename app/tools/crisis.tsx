@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Linking, Pressable, Text, View } from 'react-native';
+import { CrisisReach } from '@/components/care/CrisisReach';
 import { Body, Card, H2, Label, Screen, Section, Small } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
 
@@ -31,6 +32,8 @@ export default function Crisis() {
           </View>
         </Pressable>
       ))}
+
+      <CrisisReach />
 
       <Section title={t('overdose.title')}>
         <Card style={{ gap: 10 }}>

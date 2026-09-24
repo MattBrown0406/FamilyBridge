@@ -7,12 +7,15 @@ const opt = <T,>(v: T | null | undefined): T | undefined => (v === null ? undefi
 
 export const DEFAULT_SCOPES: Scopes = { money: true, meetings: true, appointments: true, meds: true, plan: true, checkins: true, chat: false };
 
-export const orgFrom = (r: Row): Organization => ({ id: r.id, name: r.name, kind: r.kind, connectCode: opt(r.connect_code), staffCode: opt(r.staff_code) });
+export const orgFrom = (r: Row): Organization => ({ id: r.id, name: r.name, kind: r.kind, connectCode: opt(r.connect_code), staffCode: opt(r.staff_code), isCrisisLine: !!r.is_crisis_line });
 export const staffFrom = (r: Row): Staff => ({ id: r.id, orgId: r.org_id, name: r.name, title: r.title ?? '', role: r.role, status: r.status, userId: opt(r.user_id) });
 export const linkFrom = (r: Row): FamilyLink => ({
   id: r.id, familyId: r.family_id, orgId: r.org_id, status: r.status, scopes: { ...DEFAULT_SCOPES, ...(r.scopes ?? {}) },
-  leadStaffId: opt(r.lead_staff_id), guidance: r.guidance ?? '', createdAt: ts(r.created_at)!,
+  leadStaffId: opt(r.lead_staff_id), guidance: r.guidance ?? '', createdAt: ts(r.created_at)!, kind: r.kind ?? 'ongoing', expiresAt: ts(r.expires_at),
 });
+
+/** Active, and (for 24-hour crisis sessions) not yet expired. */
+export const isLinkLive = (l: FamilyLink, now = Date.now()) => l.status === 'active' && (!l.expiresAt || new Date(l.expiresAt).getTime() > now);
 
 export const taskFrom = (r: Row): CareTask => ({
   id: r.id, familyId: r.family_id, orgId: r.org_id, assignedMemberId: opt(r.assigned_member_id), title: r.title, detail: opt(r.detail),
@@ -24,10 +27,10 @@ export const taskTo = (x: CareTask): Row => ({
 });
 
 export const messageFrom = (r: Row): CareMessage => ({
-  id: r.id, familyId: r.family_id, orgId: r.org_id, senderMemberId: opt(r.sender_member_id), senderStaffId: opt(r.sender_staff_id), text: r.text, at: ts(r.at)!,
+  id: r.id, familyId: r.family_id, orgId: r.org_id, senderMemberId: opt(r.sender_member_id), senderStaffId: opt(r.sender_staff_id), text: r.text, at: ts(r.at)!, urgent: !!r.urgent,
 });
 export const messageTo = (x: CareMessage): Row => ({
-  id: x.id, family_id: x.familyId, org_id: x.orgId, sender_member_id: x.senderMemberId ?? null, sender_staff_id: x.senderStaffId ?? null, text: x.text,
+  id: x.id, family_id: x.familyId, org_id: x.orgId, sender_member_id: x.senderMemberId ?? null, sender_staff_id: x.senderStaffId ?? null, text: x.text, urgent: !!x.urgent,
 });
 
 export const sessionFrom = (r: Row): CareSession => ({

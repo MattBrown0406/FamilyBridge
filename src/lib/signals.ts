@@ -18,6 +18,7 @@ export type SignalKey =
   | 'pauseRequested'
   | 'overdueTask'
   | 'awaitingReply'
+  | 'urgentMessage'
   | 'winShared';
 
 export interface Signal {
@@ -107,8 +108,11 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
   const overdue = tasks.filter((k) => k.orgId === orgId && !k.doneAt && k.dueDay && k.dueDay < today);
   if (overdue.length) out.push({ key: 'overdueTask', level: 'medium', params: { count: overdue.length } });
 
-  const wait = awaitingReplySince(messages.filter((m) => m.orgId === orgId));
-  if (wait !== null && t - wait > 12 * 3600e3) out.push({ key: 'awaitingReply', level: 'medium', params: { hours: Math.floor((t - wait) / 3600e3) } });
+  const thread = messages.filter((m) => m.orgId === orgId);
+  const wait = awaitingReplySince(thread);
+  const urgentWaiting = wait !== null && thread.some((m) => m.urgent && !m.senderStaffId && new Date(m.at).getTime() >= wait);
+  if (urgentWaiting) out.push({ key: 'urgentMessage', level: 'high', params: { hours: Math.floor((t - (wait as number)) / 3600e3) } });
+  else if (wait !== null && t - wait > 12 * 3600e3) out.push({ key: 'awaitingReply', level: 'medium', params: { hours: Math.floor((t - wait) / 3600e3) } });
 
   const order: Record<SignalLevel, number> = { high: 0, medium: 1, info: 2 };
   return out.sort((a, b) => order[a.level] - order[b.level]);

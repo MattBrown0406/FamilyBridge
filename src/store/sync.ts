@@ -115,7 +115,8 @@ export type NotifyEvent =
   | 'win'
   | 'boundary_proposed'
   | 'care_message'
-  | 'care_task';
+  | 'care_task'
+  | 'crisis_started';
 
 /** The family's side of its professional relationships (links, practices, shared workspace). */
 export async function loadCare(sb: SupabaseClient, familyId: string): Promise<FamilyCare> {
@@ -125,7 +126,7 @@ export async function loadCare(sb: SupabaseClient, familyId: string): Promise<Fa
   const orgIds = [...new Set(links.map((l) => l.orgId))];
   if (!orgIds.length) return { links: [], orgs: [], staff: [], tasks: [], messages: [], sessions: [], access: [] };
   const [orgs, staff, tasks, messages, sessions, access] = await Promise.all([
-    sb.from('organizations').select('id, name, kind').in('id', orgIds),
+    sb.from('organizations').select('id, name, kind, is_crisis_line').in('id', orgIds),
     sb.from('org_staff').select('id, org_id, name, title, role, status').in('org_id', orgIds).eq('status', 'active'),
     sb.from('care_tasks').select('*').eq('family_id', familyId),
     sb.from('care_messages').select('*').eq('family_id', familyId).order('at'),

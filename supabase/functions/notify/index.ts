@@ -9,7 +9,7 @@ const CORS = {
 };
 const APPROVER_ROLES = ['parent', 'spouse', 'grandparent'];
 
-type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task';
+type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string }
 
 Deno.serve(async (req) => {
@@ -52,7 +52,18 @@ Deno.serve(async (req) => {
     copy.es = { title: es[0], message: es[1] };
   };
 
-  if (event === 'care_message' || event === 'care_task') {
+  if (event === 'crisis_started') {
+    // A family started a 24-hour crisis session: alert everyone staffing the crisis line immediately.
+    const { data: link } = await admin.from('family_links').select('family_id, org_id, kind, expires_at').eq('id', id).maybeSingle();
+    if (!link || link.kind !== 'crisis') return json({ error: 'not found' }, 404);
+    familyId = link.family_id;
+    const me = activeIn(familyId!);
+    if (!me) return json({ error: 'forbidden' }, 403);
+    const { data: fam } = await admin.from('families').select('name').eq('id', familyId).single();
+    const { data: staffRows } = await admin.from('org_staff').select('id, user_id, name').eq('org_id', link.org_id).eq('status', 'active');
+    recipients = (staffRows ?? []).map((st: { id: string; user_id: string | null; name: string }) => ({ id: st.id, user_id: st.user_id, name: st.name, role: 'professional', status: 'active' }));
+    set([`🚨 Crisis session — ${fam?.name ?? 'A family'}`, `${me.name} started a 24-hour crisis session and is waiting for you.`], [`🚨 Sesión de crisis — ${fam?.name ?? 'Una familia'}`, `${me.name} inició una sesión de crisis de 24 horas y te está esperando.`]);
+  } else if (event === 'care_message' || event === 'care_task') {
     // Professional ↔ family workspace. Verify the caller is on the sending side of this row.
     const row = await load(event === 'care_message' ? 'care_messages' : 'care_tasks');
     if (!row) return json({ error: 'not found' }, 404);
@@ -67,7 +78,9 @@ Deno.serve(async (req) => {
       const me = activeIn(familyId!);
       if (!me || me.id !== row.sender_member_id) return json({ error: 'forbidden' }, 403);
       recipients = staff.map((st) => ({ id: st.id, user_id: st.user_id, name: st.name, role: 'professional', status: 'active' }));
-      set([`${me.name} (${practice})`, row.text], [`${me.name} (${practice})`, row.text]);
+      const { data: fam } = await admin.from('families').select('name').eq('id', familyId).single();
+      if (row.urgent) set([`🚨 URGENT — ${fam?.name ?? me.name}`, `${me.name}: ${row.text}`], [`🚨 URGENTE — ${fam?.name ?? me.name}`, `${me.name}: ${row.text}`]);
+      else set([`${me.name} (${practice})`, row.text], [`${me.name} (${practice})`, row.text]);
     } else {
       if (!callerStaff) return json({ error: 'forbidden' }, 403);
       if (event === 'care_message') {

@@ -76,6 +76,17 @@ First launch shows **Create account / Sign in / Explore with a demo family**.
 - **Accountability both ways:** tasks only families can check off (server records who), reply-time medians visible to
   both sides, an access log families can read, session recaps shared with the family, private notes never shared.
 
+## SOS: human help from inside the app
+
+- **Families with a professional:** SOS → "Message <lead> now" sends an *urgent* message (urgent push to the whole
+  practice; the family jumps to red at the top of the caseload until someone replies).
+- **Families without one:** SOS → "Talk to a certified interventionist" starts a **24-hour messaging session** with
+  FamilyBridge's crisis line (the founder). Messages only by default; access ends automatically after 24 hours.
+- Setup: create your crisis practice in the app, then mark it as the crisis line:
+  `update organizations set is_crisis_line = true where name = 'FamilyBridge Crisis Support';`
+- Make it a Plus benefit once subscriptions are live:
+  `update app_config set value = 'true' where key = 'crisis_requires_plus';`
+
 ## Launch checklist (things only you can do)
 
 1. **AI Coach + professional assistant key (one secret powers both):** `npx supabase@2.109.1 secrets set ANTHROPIC_API_KEY=... --project-ref iqyjgieixvctpcfhugvn`

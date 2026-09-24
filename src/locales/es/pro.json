@@ -63,7 +63,8 @@
     "boundaryNotHeld_one": "No se sostuvo un límite esta semana",
     "boundaryNotHeld_other": "No se sostuvieron límites {{count}} veces esta semana",
     "pauseRequested_one": "Alguien pidió una pausa en el chat familiar",
-    "pauseRequested_other": "Se pidieron {{count}} pausas en el chat familiar"
+    "pauseRequested_other": "Se pidieron {{count}} pausas en el chat familiar",
+    "urgentMessage": "Mensaje urgente (SOS) — esperando respuesta hace {{hours}} h"
   },
   "file": "Expediente familiar",
   "notLinked": "Esta familia no está conectada a tu consulta (o se desconectó).",
@@ -258,5 +259,7 @@
     "invalidStaffCode": "Ese código de equipo no coincide con ninguna consulta. Verifícalo con la persona titular de tu consulta."
   },
   "sessionInPast": "Elige una fecha y hora futuras.",
-  "scheduleAt": "Agendar · {{when}}"
+  "scheduleAt": "Agendar · {{when}}",
+  "crisisPill_one": "Sesión de crisis · queda {{count}} h",
+  "crisisPill_other": "Sesión de crisis · quedan {{count}} h"
 }

@@ -209,6 +209,8 @@ export interface Organization {
   kind: OrgKind;
   connectCode?: string;
   staffCode?: string;
+  /** FamilyBridge's own crisis line (the founder's account). */
+  isCrisisLine?: boolean;
 }
 
 export interface Staff {
@@ -232,6 +234,9 @@ export interface FamilyLink {
   /** Professional's guidance that the family's AI Coach follows. */
   guidance: string;
   createdAt: string;
+  /** 'crisis' = a 24-hour SOS session with the FamilyBridge crisis line. */
+  kind?: 'ongoing' | 'crisis';
+  expiresAt?: string;
 }
 
 export interface CareTask {
@@ -256,6 +261,8 @@ export interface CareMessage {
   senderStaffId?: string;
   text: string;
   at: string;
+  /** Sent from the SOS screen. */
+  urgent?: boolean;
 }
 
 export type SessionStatus = 'upcoming' | 'attended' | 'missed' | 'cancelled';

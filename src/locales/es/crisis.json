@@ -1,10 +1,22 @@
 {
   "title": "Obtén ayuda ahora",
   "lines": {
-    "call911": { "title": "Llama al 911", "sub": "Sobredosis, no respira, violencia, convulsiones" },
-    "call988": { "title": "Llama o envía un texto al 988", "sub": "Línea de Prevención del Suicidio y Crisis — 24/7 · Oprime 2 para español" },
-    "samhsa": { "title": "Línea de ayuda de SAMHSA", "sub": "1-800-662-4357 · referencias gratuitas a tratamiento, 24/7" },
-    "dv": { "title": "Línea Nacional contra la Violencia Doméstica", "sub": "1-800-799-7233 · o envía START al 88788" }
+    "call911": {
+      "title": "Llama al 911",
+      "sub": "Sobredosis, no respira, violencia, convulsiones"
+    },
+    "call988": {
+      "title": "Llama o envía un texto al 988",
+      "sub": "Línea de Prevención del Suicidio y Crisis — 24/7 · Oprime 2 para español"
+    },
+    "samhsa": {
+      "title": "Línea de ayuda de SAMHSA",
+      "sub": "1-800-662-4357 · referencias gratuitas a tratamiento, 24/7"
+    },
+    "dv": {
+      "title": "Línea Nacional contra la Violencia Doméstica",
+      "sub": "1-800-799-7233 · o envía START al 88788"
+    }
   },
   "overdose": {
     "title": "Posible sobredosis de opioides",
@@ -27,5 +39,26 @@
     "title": "Si eres tú quien está pasando por un momento difícil",
     "label": "No eres una carga",
     "body": "Llama o envía un texto al 988 cuando quieras. También puedes llamar a tu padrino/madrina o a cualquier persona de tu Equipo de apoyo. Pedir ayuda es parte de la recuperación, no un fracaso."
+  },
+  "sos": {
+    "careTeamTitle": "Contacta ahora a tu equipo de atención",
+    "messageLead": "Escríbele ahora a {{name}}",
+    "messageLabel": "Mensaje urgente",
+    "urgentDefault": "Estamos en crisis y necesitamos ayuda ahora mismo.",
+    "sendUrgent": "Enviar mensaje urgente",
+    "sent": "Enviado. Avisamos a {{name}} que es urgente.",
+    "openConversation": "Abrir la conversación",
+    "careTeamNote": "Los mensajes urgentes le llegan a todo el equipo de {{name}}. Si alguien está en peligro, llama primero al 911.",
+    "sessionOpen_one": "Tu sesión de 24 horas está abierta · queda {{count}} hora",
+    "sessionOpen_other": "Tu sesión de 24 horas está abierta · quedan {{count}} horas",
+    "sessionOpenBody": "Sigue la conversación — tus mensajes le llegan directamente al intervencionista.",
+    "founderTitle": "Habla con un intervencionista certificado",
+    "founderBody": "FamilyBridge fue creada por un intervencionista certificado. Tu suscripción incluye una sesión de mensajes de 24 horas con él para ayudar a tu familia a encontrar una salida a esta crisis.",
+    "founderButton": "Iniciar mi sesión de 24 horas",
+    "founderFine": "Es mensajería, no un servicio de emergencia. Si alguien está en peligro, llama al 911.",
+    "plusNeeded": "La sesión de 24 horas está incluida en FamilyBridge Plus.",
+    "seePlus": "Ver FamilyBridge Plus",
+    "notConfigured": "La mensajería de crisis todavía no está disponible. Usa las líneas de arriba o llama a SAMHSA para encontrar apoyo.",
+    "error": "No se pudo iniciar la sesión. Revisa tu conexión e inténtalo de nuevo, o usa las líneas de arriba."
   }
 }

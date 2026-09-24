@@ -1,5 +1,5 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import { accessFrom, linkFrom, messageFrom, messageTo, noteFrom, noteTo, orgFrom, sessionFrom, sessionTo, staffFrom, taskFrom, taskTo } from '@/store/careMap';
+import { accessFrom, isLinkLive, linkFrom, messageFrom, messageTo, noteFrom, noteTo, orgFrom, sessionFrom, sessionTo, staffFrom, taskFrom, taskTo } from '@/store/careMap';
 import { loadFamily, type NotifyEvent } from '@/store/sync';
 import type { ProState } from '@/types';
 
@@ -33,7 +33,7 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
     sb.from('access_log').select('*').eq('org_id', orgId).order('at', { ascending: false }).limit(200),
   ]);
   if (org.error) throw org.error;
-  const linkList = (links.data ?? []).map(linkFrom);
+  const linkList = (links.data ?? []).map(linkFrom).filter((l) => isLinkLive(l));
   const cases = await Promise.all(
     linkList.map(async (link) => ({
       link,

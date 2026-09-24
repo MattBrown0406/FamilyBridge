@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { isLinkLive } from '@/store/careMap';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -96,11 +97,11 @@ export default function Coach() {
           </Card>
         ) : null}
 
-        {(state.care?.links ?? []).some((l) => l.status === 'active' && l.guidance) ? (
+        {(state.care?.links ?? []).some((l) => isLinkLive(l) && l.guidance) ? (
           <Pill
             icon="briefcase"
             color={colors.plum}
-            text={t('careTeam:coachFollows', { name: state.care?.orgs.find((o) => o.id === state.care?.links.find((l) => l.status === 'active' && l.guidance)?.orgId)?.name ?? '' })}
+            text={t('careTeam:coachFollows', { name: state.care?.orgs.find((o) => o.id === state.care?.links.find((l) => isLinkLive(l) && l.guidance)?.orgId)?.name ?? '' })}
           />
         ) : null}
         {state.coach.length === 0 ? (

@@ -63,3 +63,15 @@ test('reply accountability', () => {
   assert.equal(awaitingReplySince(thread), new Date(h(20)).getTime());
   assert.ok(run(family(), ALL, thread).some((x) => x.key === 'awaitingReply'));
 });
+
+test('unanswered urgent SOS message is high priority', () => {
+  const at = new Date(NOW.getTime() - 3600e3).toISOString();
+  const s = run(family(), ALL, [{ id: 'u', familyId: 'f', orgId: 'o', senderMemberId: 'mom', text: 'help', at, urgent: true }]);
+  assert.equal(caseStatus(s), 'red');
+  assert.ok(s.some((x) => x.key === 'urgentMessage'));
+  const answered = run(family(), ALL, [
+    { id: 'u', familyId: 'f', orgId: 'o', senderMemberId: 'mom', text: 'help', at, urgent: true },
+    { id: 'r', familyId: 'f', orgId: 'o', senderStaffId: 's', text: 'here', at: NOW.toISOString() },
+  ]);
+  assert.ok(!answered.some((x) => x.key === 'urgentMessage'));
+});

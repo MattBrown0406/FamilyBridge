@@ -1,10 +1,22 @@
 {
   "title": "Get help now",
   "lines": {
-    "call911": { "title": "Call 911", "sub": "Overdose, not breathing, violence, seizure" },
-    "call988": { "title": "Call or text 988", "sub": "Suicide & Crisis Lifeline — 24/7" },
-    "samhsa": { "title": "SAMHSA Helpline", "sub": "1-800-662-4357 · free treatment referrals, 24/7" },
-    "dv": { "title": "Domestic Violence Hotline", "sub": "1-800-799-7233 · or text START to 88788" }
+    "call911": {
+      "title": "Call 911",
+      "sub": "Overdose, not breathing, violence, seizure"
+    },
+    "call988": {
+      "title": "Call or text 988",
+      "sub": "Suicide & Crisis Lifeline — 24/7"
+    },
+    "samhsa": {
+      "title": "SAMHSA Helpline",
+      "sub": "1-800-662-4357 · free treatment referrals, 24/7"
+    },
+    "dv": {
+      "title": "Domestic Violence Hotline",
+      "sub": "1-800-799-7233 · or text START to 88788"
+    }
   },
   "overdose": {
     "title": "Suspected opioid overdose",
@@ -27,5 +39,26 @@
     "title": "If you're the one struggling",
     "label": "You are not a burden",
     "body": "Call or text 988 anytime. You can also call your sponsor or anyone on your Care Team. Reaching out is part of recovery, not a failure of it."
+  },
+  "sos": {
+    "careTeamTitle": "Reach your care team now",
+    "messageLead": "Message {{name}} now",
+    "messageLabel": "Urgent message",
+    "urgentDefault": "We're in a crisis and need help right now.",
+    "sendUrgent": "Send urgent message",
+    "sent": "Sent. {{name}} was notified that this is urgent.",
+    "openConversation": "Open the conversation",
+    "careTeamNote": "Urgent messages alert everyone at {{name}}. If anyone is in danger, call 911 first.",
+    "sessionOpen_one": "Your 24-hour session is open · {{count}} hour left",
+    "sessionOpen_other": "Your 24-hour session is open · {{count}} hours left",
+    "sessionOpenBody": "Keep the conversation going — your messages go straight to the interventionist.",
+    "founderTitle": "Talk to a certified interventionist",
+    "founderBody": "FamilyBridge was created by a certified interventionist. Your subscription includes a 24-hour messaging session with him to help your family find a way through this crisis.",
+    "founderButton": "Start my 24-hour session",
+    "founderFine": "Messaging, not an emergency service. If anyone is in danger, call 911.",
+    "plusNeeded": "The 24-hour session is included with FamilyBridge Plus.",
+    "seePlus": "See FamilyBridge Plus",
+    "notConfigured": "Crisis messaging isn't available yet. Please use the lines above, or call SAMHSA for help finding support.",
+    "error": "Couldn't start the session. Check your connection and try again, or use the lines above."
   }
 }
