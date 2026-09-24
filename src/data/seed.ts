@@ -1,6 +1,6 @@
 import { addDays, dayKey } from '@/lib/dates';
 import { uid } from '@/lib/id';
-import type { FamilyState } from '@/types';
+import type { FamilyCare, FamilyState } from '@/types';
 
 /** A realistic demo family so every tool has something to show on first launch. */
 export function seedFamily(now: Date = new Date()): FamilyState {
@@ -10,11 +10,11 @@ export function seedFamily(now: Date = new Date()): FamilyState {
     x.setHours(h, m, 0, 0);
     return x.toISOString();
   };
+  const familyKey = 'demo-family-carter';
   const jordan = uid();
   const dana = uid();
   const mike = uid();
   const sam = uid();
-  const counselor = uid();
   const family = [jordan, dana, mike, sam];
 
   const allAgree = (except?: string) =>
@@ -31,6 +31,7 @@ export function seedFamily(now: Date = new Date()): FamilyState {
 
   return {
     version: 1,
+    familyId: familyKey,
     familyName: 'The Carter Family',
     currentMemberId: dana,
     recoveryStartDay: d(-94),
@@ -39,7 +40,6 @@ export function seedFamily(now: Date = new Date()): FamilyState {
       { id: dana, name: 'Dana', role: 'parent', relation: 'Mom', color: '#EE9B4A' },
       { id: mike, name: 'Mike', role: 'parent', relation: 'Dad', color: '#3E6FB0' },
       { id: sam, name: 'Sam', role: 'sibling', relation: 'Sister', color: '#7A5C99' },
-      { id: counselor, name: 'Rachel M.', role: 'professional', relation: 'Family recovery coach', color: '#5E9E6E' },
     ],
     financeRules: { monthlyCap: 600, noCash: true, requireReceipt: true, approvalsNeeded: 2 },
     financeRequests: [
@@ -119,6 +119,51 @@ export function seedFamily(now: Date = new Date()): FamilyState {
       { id: uid(), name: 'Pathways IOP', role: 'Treatment program', phone: '555-0100', forMemberId: jordan },
     ],
     coach: [],
+    care: seedCare(familyKey, { jordan, dana, mike }, d, at),
+  };
+}
+
+export const DEMO_ORG_ID = 'demo-org-harbor';
+export const DEMO_STAFF = { rachel: 'demo-staff-rachel', marcus: 'demo-staff-marcus', priya: 'demo-staff-priya' };
+
+/** The Carters' connected practice (fictional), shared by the family demo and the professional demo. */
+function seedCare(familyId: string, m: { jordan: string; dana: string; mike: string }, d: (n: number) => string, at: (n: number, h: number, mm?: number) => string): FamilyCare {
+  const orgId = DEMO_ORG_ID;
+  return {
+    orgs: [{ id: orgId, name: 'Harbor Recovery Partners', kind: 'interventionist' }],
+    staff: [
+      { id: DEMO_STAFF.rachel, orgId, name: 'Rachel M.', title: 'Family recovery coach', role: 'owner', status: 'active' },
+      { id: DEMO_STAFF.marcus, orgId, name: 'Marcus T.', title: 'Family therapist', role: 'staff', status: 'active' },
+    ],
+    links: [{
+      id: 'demo-link-carter', familyId, orgId, status: 'active', leadStaffId: DEMO_STAFF.rachel, createdAt: at(-60, 10),
+      scopes: { money: true, meetings: true, appointments: true, meds: true, plan: true, checkins: true, chat: false },
+      guidance: 'We are using CRAFT with this family. Encourage positive reinforcement for sober behavior, calm natural consequences, and no ultimatums. Dana is working on stepping back from monitoring; support her self-care. Mike tends to lecture — suggest short, warm check-ins instead.',
+    }],
+    tasks: [
+      { id: 'demo-task-1', familyId, orgId, assignedMemberId: m.dana, title: 'Go to two Al-Anon meetings this week', dueDay: d(3), createdByStaffId: DEMO_STAFF.rachel, createdAt: at(-4, 9) },
+      { id: 'demo-task-2', familyId, orgId, assignedMemberId: m.mike, title: 'Practice one 5-minute check-in with Jordan — listen, no advice', dueDay: d(-1), createdByStaffId: DEMO_STAFF.rachel, createdAt: at(-6, 9) },
+      { id: 'demo-task-3', familyId, orgId, assignedMemberId: m.jordan, title: 'Finish relapse-prevention worksheet, section 2', dueDay: d(5), createdByStaffId: DEMO_STAFF.marcus, createdAt: at(-2, 15) },
+      { id: 'demo-task-4', familyId, orgId, title: 'Hold your weekly family meeting', detail: 'Use the 4-step format in the app. 30 minutes max.', dueDay: d(-3), createdByStaffId: DEMO_STAFF.rachel, createdAt: at(-9, 9), doneAt: at(-3, 20), doneByMemberId: m.dana },
+    ],
+    messages: [
+      { id: 'demo-cm-1', familyId, orgId, senderStaffId: DEMO_STAFF.rachel, text: 'Great work holding the line on the cash request last week. That consistency matters more than any single conversation.', at: at(-13, 10) },
+      { id: 'demo-cm-2', familyId, orgId, senderMemberId: m.dana, text: 'Thank you. It was hard. Mike and I are more on the same page now.', at: at(-13, 19) },
+      { id: 'demo-cm-2b', familyId, orgId, senderStaffId: DEMO_STAFF.rachel, text: 'That shows. Proud of you both — see you at the next session.', at: at(-12, 8, 40) },
+      { id: 'demo-cm-3', familyId, orgId, senderStaffId: DEMO_STAFF.rachel, text: 'Ahead of Thursday: Sam still wants to talk about the "pause if yelling" boundary — let\'s give her the floor first.', at: at(-1, 9, 30) },
+      { id: 'demo-cm-4', familyId, orgId, senderMemberId: m.dana, text: 'Will do. Should we bring up Jordan\'s birthday plans too?', at: at(-1, 12) },
+      { id: 'demo-cm-5', familyId, orgId, senderStaffId: DEMO_STAFF.rachel, text: 'Yes — sober celebration ideas are a great, positive topic. Keep it short.', at: at(-1, 14, 10) },
+    ],
+    sessions: [
+      { id: 'demo-s-1', familyId, orgId, staffId: DEMO_STAFF.marcus, at: at(-12, 19), kind: 'family_session', status: 'attended', summary: 'Worked on I-statements. Everyone practiced one. Next: agree on the "pause" boundary.' },
+      { id: 'demo-s-2', familyId, orgId, staffId: DEMO_STAFF.rachel, at: at(-5, 19), kind: 'family_session', status: 'attended', summary: 'Celebrated 90 days. Mike shared how hard it is not to lecture. Homework: 5-minute listening check-ins.' },
+      { id: 'demo-s-3', familyId, orgId, staffId: DEMO_STAFF.rachel, at: at(3, 19), kind: 'family_session', status: 'upcoming' },
+    ],
+    access: [
+      { id: 'demo-a-1', familyId, orgId, staffId: DEMO_STAFF.rachel, action: 'viewed_overview', at: at(-1, 9, 20) },
+      { id: 'demo-a-2', familyId, orgId, staffId: DEMO_STAFF.marcus, action: 'viewed_plan', at: at(-2, 14, 50) },
+      { id: 'demo-a-3', familyId, orgId, staffId: DEMO_STAFF.rachel, action: 'viewed_overview', at: at(-5, 17) },
+    ],
   };
 }
 

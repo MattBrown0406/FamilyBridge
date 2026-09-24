@@ -1,0 +1,65 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { awaitingReplySince, caseStatus, computeSignals, medianReplyHours } from '../src/lib/signals';
+import { dayKey, addDays } from '../src/lib/dayKeys';
+import type { CareMessage, FamilyState, Scopes } from '../src/types';
+
+const NOW = new Date(2026, 8, 25, 12); // Friday
+const ALL: Scopes = { money: true, meetings: true, appointments: true, meds: true, plan: true, checkins: true, chat: true };
+const NONE: Scopes = { money: false, meetings: false, appointments: false, meds: false, plan: false, checkins: false, chat: false };
+
+function family(over: Partial<FamilyState> = {}): FamilyState {
+  const base: FamilyState = {
+    version: 1, familyName: 'Test', currentMemberId: 'mom', recoveryStartDay: '2026-06-01',
+    members: [{ id: 'j', name: 'J', role: 'recovery', relation: 'Son', color: '#000' }, { id: 'mom', name: 'M', role: 'parent', relation: 'Mom', color: '#000' }],
+    financeRules: { monthlyCap: 500, noCash: true, requireReceipt: true, approvalsNeeded: 1 }, financeRequests: [],
+    meetingGoals: { j: 4 }, meetings: [0, 1, 2, 3].map((i) => ({ id: `m${i}`, memberId: 'j', type: 'AA' as const, name: 'x', date: dayKey(addDays(NOW, -(i % 4))), verification: 'self' as const })),
+    appointments: [], medications: [{ id: 'med', memberId: 'j', name: 'X', dose: '', purpose: '', times: ['08:00'], shareWithFamily: true }],
+    doseLogs: [1, 2, 3, 4, 5, 6, 7].map((i) => ({ medId: 'med', day: dayKey(addDays(NOW, -i)), time: '08:00', takenAt: '' })),
+    chat: [], chatBlockedCount: 0, boundaries: [], goals: [], relapsePlan: { warningSigns: [], steps: [], whatWeWillNotDo: [] },
+    agenda: [], wins: [], checkIns: [{ id: 'c', memberId: 'j', day: dayKey(addDays(NOW, -1)), mood: 4, stress: 2, craving: 1, selfCare: [] }],
+    careTeam: [], coach: [],
+  };
+  return { ...base, ...over };
+}
+const run = (f: FamilyState, scopes = ALL, messages: CareMessage[] = []) => computeSignals({ family: f, scopes, tasks: [], messages, orgId: 'o', now: NOW });
+
+test('a family doing well is green', () => {
+  const s = run(family());
+  assert.equal(caseStatus(s), 'green', JSON.stringify(s));
+});
+
+test('missed appointment and high craving are red', () => {
+  const s = run(family({
+    appointments: [{ id: 'a', memberId: 'j', kind: 'IOP', title: 'IOP', provider: '', at: addDays(NOW, -2).toISOString(), status: 'missed' }],
+    checkIns: [{ id: 'c', memberId: 'j', day: dayKey(addDays(NOW, -1)), mood: 2, stress: 8, craving: 9, selfCare: [] }],
+  }));
+  assert.equal(caseStatus(s), 'red');
+  assert.ok(s.some((x) => x.key === 'missedAppointment'));
+  assert.ok(s.some((x) => x.key === 'highCraving'));
+});
+
+test('med adherence thresholds', () => {
+  const four = family({ doseLogs: [1, 2, 3, 4].map((i) => ({ medId: 'med', day: dayKey(addDays(NOW, -i)), time: '08:00', takenAt: '' })) });
+  assert.ok(run(four).some((x) => x.key === 'medsLow'));
+  const six = family({ doseLogs: [1, 2, 3, 4, 5].map((i) => ({ medId: 'med', day: dayKey(addDays(NOW, -i)), time: '08:00', takenAt: '' })) });
+  assert.ok(run(six).some((x) => x.key === 'medsSlipping'));
+});
+
+test('signals respect what the family chose to share', () => {
+  const risky = family({ checkIns: [], appointments: [{ id: 'a', memberId: 'j', kind: 'IOP', title: 'IOP', provider: '', at: addDays(NOW, -1).toISOString(), status: 'missed' }] });
+  assert.deepEqual(run(risky, NONE), []);
+});
+
+test('reply accountability', () => {
+  const h = (n: number) => new Date(NOW.getTime() - n * 3600e3).toISOString();
+  const thread: CareMessage[] = [
+    { id: '1', familyId: 'f', orgId: 'o', senderMemberId: 'mom', text: 'a', at: h(40) },
+    { id: '2', familyId: 'f', orgId: 'o', senderStaffId: 's', text: 'b', at: h(36) },
+    { id: '3', familyId: 'f', orgId: 'o', senderMemberId: 'mom', text: 'c', at: h(20) },
+    { id: '4', familyId: 'f', orgId: 'o', senderMemberId: 'mom', text: 'd', at: h(18) },
+  ];
+  assert.equal(medianReplyHours(thread), 4);
+  assert.equal(awaitingReplySince(thread), new Date(h(20)).getTime());
+  assert.ok(run(family(), ALL, thread).some((x) => x.key === 'awaitingReply'));
+});

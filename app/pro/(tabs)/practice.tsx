@@ -1,0 +1,135 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Platform, Share, Text, View } from 'react-native';
+import { LanguagePicker } from '@/components/LanguagePicker';
+import { Avatar, Body, Button, Card, H2, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
+import { useFamily } from '@/store/FamilyStore';
+import { usePro } from '@/store/ProStore';
+import { staffStats, useCaseload } from '@/store/useCaseload';
+import { colors, radius, space } from '@/theme';
+
+function CodeCard({ label, code, body, share }: { label: string; code: string; body: string; share: string }) {
+  const { t } = useTranslation('pro');
+  const [copied, setCopied] = useState(false);
+  const doShare = async () => {
+    if (Platform.OS === 'web') {
+      try {
+        await navigator.clipboard.writeText(share);
+        setCopied(true);
+      } catch {
+        setCopied(false);
+      }
+    } else {
+      Share.share({ message: share }).catch(() => {});
+    }
+  };
+  return (
+    <Card style={{ gap: space(2) }}>
+      <Label>{label}</Label>
+      <Text selectable style={{ fontSize: 28, fontWeight: '900', letterSpacing: 4, color: colors.bridgeDeep, fontVariant: ['tabular-nums'] }}>
+        {code}
+      </Text>
+      <Small>{body}</Small>
+      <Button small kind="secondary" icon={copied ? 'checkmark' : 'share-outline'} title={copied ? t('copied') : t('shareCode')} onPress={doShare} />
+    </Card>
+  );
+}
+
+export default function Practice() {
+  const { t } = useTranslation('pro');
+  const { mode, signOut, leaveDemo } = useFamily();
+  const { pro, me, approveStaff, resetDemo } = usePro();
+  const { rows } = useCaseload();
+  const [err, setErr] = useState<string | null>(null);
+  if (!pro) return null;
+  const owner = me?.role === 'owner';
+  const active = pro.staff.filter((s) => s.status === 'active');
+  const pending = pro.staff.filter((s) => s.status === 'pending');
+
+  return (
+    <Screen>
+      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
+        <View style={{ width: 52, height: 52, borderRadius: radius.md, backgroundColor: colors.bridgeDeep, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="business" size={26} color="#fff" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <H2>{pro.org.name}</H2>
+          <Small>
+            {t(`kinds.${pro.org.kind}`)} · {t('familiesCount', { count: pro.cases.length })}
+          </Small>
+        </View>
+      </Card>
+
+      {pro.org.connectCode ? (
+        <CodeCard label={t('connectCodeLabel')} code={pro.org.connectCode} body={t('connectCodeBody')} share={t('connectShare', { name: pro.org.name, code: pro.org.connectCode })} />
+      ) : null}
+      {owner && pro.org.staffCode ? <CodeCard label={t('staffCodeLabel')} code={pro.org.staffCode} body={t('staffCodeBody')} share={t('staffShare', { name: pro.org.name, code: pro.org.staffCode })} /> : null}
+
+      {owner && pending.length ? (
+        <Section title={t('pendingStaff', { count: pending.length })}>
+          {pending.map((s) => (
+            <Card key={s.id} tint={colors.sunriseSoft} style={{ gap: space(2) }}>
+              <Row>
+                <Avatar member={{ id: s.id, name: s.name, role: 'professional', relation: '', color: colors.sunrise }} />
+                <View style={{ flex: 1 }}>
+                  <Body style={{ fontWeight: '800' }}>{s.name}</Body>
+                  <Small>{s.title}</Small>
+                </View>
+              </Row>
+              <Small>{t('approveStaffNote')}</Small>
+              <Row style={{ gap: 8 }}>
+                <Button small kind="success" icon="checkmark" title={t('approve')} onPress={async () => setErr(await approveStaff(s.id, true))} />
+                <Button small kind="danger" icon="close" title={t('decline')} onPress={async () => setErr(await approveStaff(s.id, false))} />
+              </Row>
+            </Card>
+          ))}
+        </Section>
+      ) : null}
+
+      <Section title={t('teamTitle')}>
+        <Small>{t('teamIntro')}</Small>
+        {active.map((s) => {
+          const st = staffStats(rows, s.id);
+          return (
+            <Card key={s.id} style={{ gap: space(2) }}>
+              <Row>
+                <Avatar member={{ id: s.id, name: s.name, role: 'professional', relation: '', color: colors.bridgeDeep }} />
+                <View style={{ flex: 1 }}>
+                  <Body style={{ fontWeight: '800' }}>
+                    {s.name}
+                    {s.id === pro.meId ? ` (${t('common:you')})` : ''}
+                  </Body>
+                  <Small>
+                    {s.title}
+                    {s.role === 'owner' ? ` · ${t('owner')}` : ''}
+                  </Small>
+                </View>
+              </Row>
+              <Row style={{ flexWrap: 'wrap', gap: 6 }}>
+                <Pill text={t('statFamilies', { count: st.families })} color={colors.bridge} icon="people" />
+                <Pill text={st.medianReply === null ? t('statReplyNone') : t('statReply', { hours: Math.max(1, Math.round(st.medianReply)) })} color={st.medianReply !== null && st.medianReply > 24 ? colors.coral : colors.sage} icon="time" />
+                {st.awaiting ? <Pill text={t('statAwaiting', { count: st.awaiting })} color={colors.sunrise} icon="mail-unread" /> : null}
+                {st.overdue ? <Pill text={t('statOverdue', { count: st.overdue })} color={colors.coral} icon="alert-circle" /> : null}
+              </Row>
+            </Card>
+          );
+        })}
+      </Section>
+
+      <Section title={t('languageTitle')}>
+        <LanguagePicker />
+      </Section>
+
+      {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+      {mode === 'proDemo' ? (
+        <>
+          <Button kind="ghost" icon="refresh" title={t('resetDemo')} onPress={resetDemo} />
+          <Button kind="ghost" icon="log-out-outline" title={t('leaveDemo')} onPress={leaveDemo} />
+        </>
+      ) : (
+        <Button kind="ghost" icon="log-out-outline" title={t('signOut')} onPress={signOut} />
+      )}
+    </Screen>
+  );
+}

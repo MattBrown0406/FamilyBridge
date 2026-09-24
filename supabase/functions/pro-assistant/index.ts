@@ -1,0 +1,124 @@
+// AI assistant for professionals. Reads a family's data with the professional's own login,
+// so row-level security limits it to exactly what the family agreed to share.
+import Anthropic from 'npm:@anthropic-ai/sdk';
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+const SYSTEM = `You are the FamilyBridge assistant for addiction and family-recovery professionals: interventionists, therapists, family recovery coaches, treatment centers and sober living operators.
+
+You receive a structured snapshot of one family (only the areas that family chose to share) and a request from the professional. Help them understand the family quickly and coach well.
+
+- Be concise and clinical-adjacent but warm. Use short sections and bullets. Lead with what matters most.
+- Ground every observation in the data provided. Name dates and numbers. Never invent facts; if data is missing or not shared, say so.
+- Favor evidence-based family approaches (CRAFT, motivational interviewing, family systems). Avoid "tough love" and ultimatums.
+- Person-first language. No diagnoses; flag risks and suggest the professional assess.
+- Safety first: if the data suggests overdose risk, suicidality, violence or dangerous withdrawal, say so at the top with the recommended immediate step.
+- When drafting a message to the family, write it ready to send, in plain language, under 120 words, warm and specific.
+- You advise the professional; they make the decisions.`;
+
+const TASKS: Record<string, string> = {
+  summary: 'Write a weekly summary of this family: overall trajectory, what is going well, risks to watch, and 2–3 priorities for this week.',
+  draft_message: 'Draft a short, warm check-in message from me to this family that reflects what is happening this week.',
+  next_steps: 'Suggest concrete next steps for me as their professional, including tasks I could assign and topics for our next session.',
+  session_prep: 'Prepare me for our next family session: a short agenda, questions to ask each person, and anything to follow up on.',
+};
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  const auth = req.headers.get('Authorization') ?? '';
+  const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } });
+  const { data: u } = await sb.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
+  if (!u?.user) return json({ error: 'Please sign in.' }, 401);
+
+  const body = await req.json().catch(() => ({}));
+  const { family_id, task, question, language } = body as { family_id?: string; task?: string; question?: string; language?: string };
+  if (!family_id) return json({ error: 'family_id required' }, 400);
+  const { data: link } = await sb.from('family_links').select('org_id, scopes, guidance, organizations(name)').eq('family_id', family_id).eq('status', 'active').maybeSingle();
+  if (!link) return json({ error: 'This family has not connected with your practice.' }, 403);
+  const { data: allowed } = await sb.rpc('bump_pro_usage');
+  if (allowed === false) return json({ error: "You've reached today's assistant limit." }, 429);
+  if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'The assistant is not configured yet.' }, 503);
+
+  const since = new Date(Date.now() - 21 * 864e5).toISOString();
+  const sinceDay = since.slice(0, 10);
+  const q = (t: string, cols = '*') => sb.from(t).select(cols).eq('family_id', family_id);
+  const [fam, members, money, meetings, appts, meds, doses, boundaries, goals, wins, checkins, tasks, msgs, sessions, notes] = await Promise.all([
+    sb.from('families').select('name, recovery_start_day, relapse_plan, finance_rules').eq('id', family_id).single(),
+    q('family_members', 'id, name, role, relation'),
+    q('finance_requests', 'amount, purpose, pay_to, status, created_at').gte('created_at', since),
+    q('meeting_logs', 'member_id, type, date, verification').gte('date', sinceDay),
+    q('appointments', 'member_id, kind, title, at, status').gte('at', since),
+    q('medications', 'id, member_id, name, dose, times, refill_date'),
+    q('dose_logs', 'med_id, day, time').gte('day', sinceDay),
+    q('boundaries', 'category, if_text, then_text, agreements, log'),
+    q('goals', 'title, owner_id, steps'),
+    q('wins', 'member_id, text, at').gte('at', since),
+    q('check_ins', 'member_id, day, mood, stress, craving, self_care').gte('day', sinceDay),
+    q('care_tasks', 'title, assigned_member_id, due_day, done_at').eq('org_id', link.org_id),
+    q('care_messages', 'sender_member_id, sender_staff_id, text, at').eq('org_id', link.org_id).gte('at', since),
+    q('care_sessions', 'at, status, summary').eq('org_id', link.org_id),
+    q('pro_notes', 'body, created_at').eq('org_id', link.org_id).order('created_at', { ascending: false }).limit(10),
+  ]);
+
+  const snapshot = {
+    today: new Date().toISOString().slice(0, 10),
+    family: fam.data,
+    shared_areas: link.scopes,
+    our_guidance_to_their_ai_coach: link.guidance,
+    members: members.data,
+    money_requests: money.data,
+    meetings: meetings.data,
+    appointments: appts.data,
+    medications: meds.data,
+    doses_logged: doses.data,
+    boundaries: boundaries.data,
+    goals: goals.data,
+    wins: wins.data,
+    check_ins: checkins.data,
+    our_tasks: tasks.data,
+    messages_with_us: msgs.data,
+    sessions: sessions.data,
+    our_private_notes: notes.data,
+  };
+  const ask = question?.trim() ? question.trim().slice(0, 2000) : TASKS[task ?? 'summary'] ?? TASKS.summary;
+  const lang = language === 'es' ? '\n\nRespond in Spanish (tú).' : '';
+
+  try {
+    const response = await client.beta.messages.create({
+      model: 'claude-opus-5',
+      max_tokens: 16000,
+      thinking: { type: 'adaptive' },
+      output_config: { effort: 'medium' },
+      betas: ['server-side-fallback-2026-07-01'],
+      // deno-lint-ignore no-explicit-any
+      ...({ fallbacks: 'default' } as any),
+      system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
+      messages: [{ role: 'user', content: `Family snapshot (JSON, last 21 days):\n${JSON.stringify(snapshot).slice(0, 60000)}\n\nRequest: ${ask}${lang}` }],
+    });
+    if (response.stop_reason === 'refusal') return json({ reply: 'I can’t help with that request.' });
+    const reply = response.content
+      .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
+      .map((b) => b.text)
+      .join('\n')
+      .trim();
+    return json({ reply });
+  } catch (error) {
+    if (error instanceof Anthropic.RateLimitError) return json({ error: 'The assistant is busy. Try again in a minute.' }, 429);
+    if (error instanceof Anthropic.APIError) {
+      console.error('Anthropic API error', error.status, error.message);
+      return json({ error: 'The assistant is unavailable right now.' }, 502);
+    }
+    console.error('pro-assistant error', error);
+    return json({ error: 'Something went wrong.' }, 500);
+  }
+});
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+}

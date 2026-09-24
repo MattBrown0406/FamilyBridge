@@ -1,0 +1,61 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
+import { Pressable, View } from 'react-native';
+import { Body, Card, Pill, Row, Small } from '@/components/ui';
+import { dayKey, fmtDay, relTime } from '@/lib/dates';
+import { colors, space } from '@/theme';
+import type { CareTask } from '@/types';
+
+/** Tasks a professional assigned. `canToggle` decides who may check a task off. */
+export function TaskList({ tasks, assigneeName, doneByName, canToggle, onToggle, onDelete, empty }: {
+  tasks: CareTask[];
+  assigneeName: (t: CareTask) => string;
+  doneByName: (t: CareTask) => string;
+  canToggle: (t: CareTask) => boolean;
+  onToggle: (t: CareTask) => void;
+  onDelete?: (t: CareTask) => void;
+  empty: string;
+}) {
+  const { t } = useTranslation('careTeam');
+  const today = dayKey();
+  const open = tasks.filter((x) => !x.doneAt).sort((a, b) => (a.dueDay ?? '9999').localeCompare(b.dueDay ?? '9999'));
+  const done = tasks.filter((x) => x.doneAt).sort((a, b) => (b.doneAt ?? '').localeCompare(a.doneAt ?? ''));
+  if (!tasks.length) return <Small style={{ textAlign: 'center', paddingVertical: space(4) }}>{empty}</Small>;
+
+  const row = (x: CareTask) => {
+    const overdue = !x.doneAt && x.dueDay && x.dueDay < today;
+    const toggle = canToggle(x);
+    return (
+      <Card key={x.id} style={{ flexDirection: 'row', gap: space(3), alignItems: 'flex-start', borderColor: overdue ? colors.coral : colors.line }}>
+        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!x.doneAt, disabled: !toggle }} disabled={!toggle} onPress={() => onToggle(x)} hitSlop={8}>
+          <Ionicons name={x.doneAt ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={x.doneAt ? colors.sage : toggle ? colors.bridge : colors.line} />
+        </Pressable>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Body style={[{ fontWeight: '700' }, x.doneAt ? { color: colors.muted, textDecorationLine: 'line-through' } : null]}>{x.title}</Body>
+          {x.detail ? <Small>{x.detail}</Small> : null}
+          <Row style={{ flexWrap: 'wrap', gap: 6 }}>
+            <Pill text={assigneeName(x)} color={colors.bridge} icon="person" />
+            {x.doneAt ? (
+              <Small>{t('doneBy', { name: doneByName(x), when: relTime(x.doneAt) })}</Small>
+            ) : x.dueDay ? (
+              <Pill text={overdue ? t('overdue', { day: fmtDay(x.dueDay) }) : t('due', { day: fmtDay(x.dueDay) })} color={overdue ? colors.coral : colors.muted} icon="time" />
+            ) : null}
+          </Row>
+        </View>
+        {onDelete && !x.doneAt ? (
+          <Pressable accessibilityLabel={t('common:actions.delete')} onPress={() => onDelete(x)} hitSlop={8}>
+            <Ionicons name="trash-outline" size={18} color={colors.muted} />
+          </Pressable>
+        ) : null}
+      </Card>
+    );
+  };
+
+  return (
+    <View style={{ gap: space(2.5) }}>
+      {open.map(row)}
+      {done.length ? <Small style={{ marginTop: space(2) }}>{t('completed', { count: done.length })}</Small> : null}
+      {done.map(row)}
+    </View>
+  );
+}

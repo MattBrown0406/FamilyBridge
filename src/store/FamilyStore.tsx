@@ -7,6 +7,7 @@ import { notifyFamily } from '@/lib/notify';
 import { configurePurchases, logOutPurchases } from '@/lib/purchases';
 import { registerForPush, unregisterPush } from '@/lib/push';
 import { supabase } from '@/lib/supabase';
+import { findMyStaff } from '@/store/proSync';
 import { findMyFamily, loadFamily, pushDiff, subscribeFamily, type LocalPart } from '@/store/sync';
 import type { FamilyState, Member, Role } from '@/types';
 
@@ -21,8 +22,11 @@ const localKey = (uid: string) => `familybridge:local:${uid}`;
  * noFamily  – signed in, needs to create or join a family
  * pending   – joined with a code, waiting for a parent/partner to approve
  * synced    – signed in, live family data from Supabase
+ * pro       – signed in as practice staff (Professional Hub)
+ * proPending – joined a practice, waiting for the owner to approve
+ * proDemo   – local-only Professional Hub demo
  */
-export type Mode = 'loading' | 'signedOut' | 'demo' | 'noFamily' | 'pending' | 'synced';
+export type Mode = 'loading' | 'signedOut' | 'demo' | 'noFamily' | 'pending' | 'synced' | 'pro' | 'proPending' | 'proDemo';
 
 export interface JoinInfo {
   name: string;
@@ -44,7 +48,9 @@ interface Store {
   update: (fn: (s: FamilyState) => FamilyState) => void;
   member: (id: string) => Member | undefined;
   reset: (next?: FamilyState) => void;
-  startDemo: () => void;
+  startDemo: (kind?: 'family' | 'pro') => void;
+  createOrg: (name: string, kind: string, you: { name: string; title: string }) => Promise<string | null>;
+  joinOrg: (code: string, you: { name: string; title: string }) => Promise<string | null>;
   leaveDemo: () => void;
   signIn: (email: string, password: string) => Promise<string | null>;
   signUp: (email: string, password: string) => Promise<string | null>;
@@ -88,6 +94,15 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (!supabase) return;
       const uid = s.user.id;
       try {
+        const staff = await findMyStaff(supabase, uid);
+        if (staff) {
+          setPendingFamilyName(staff.orgName ?? null);
+          go(staff.status === 'active' ? 'pro' : 'proPending');
+          if (staff.status === 'active') {
+            registerForPush(uid).catch(() => {});
+          }
+          return;
+        }
         const membership = await findMyFamily(supabase, uid);
         if (!membership) {
           go('noFamily');
@@ -138,7 +153,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (s) {
         setSession(s);
         await loadSynced(s);
-      } else if (savedMode === 'demo' || !supabase) {
+      } else if (savedMode === 'proDemo') {
+        go('proDemo');
+      } else if (savedMode === 'demo') {
         const raw = await AsyncStorage.getItem(DEMO_KEY).catch(() => null);
         if (raw) {
           const parsed = JSON.parse(raw) as FamilyState;
@@ -195,7 +212,12 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
 
   const reset = useCallback((next?: FamilyState) => setBoth(next ?? seedFamily()), [setBoth]);
 
-  const startDemo = useCallback(() => {
+  const startDemo = useCallback((kind: 'family' | 'pro' = 'family') => {
+    if (kind === 'pro') {
+      AsyncStorage.setItem(MODE_KEY, 'proDemo').catch(() => {});
+      go('proDemo');
+      return;
+    }
     AsyncStorage.setItem(MODE_KEY, 'demo').catch(() => {});
     AsyncStorage.getItem(DEMO_KEY)
       .then((raw) => {
@@ -208,7 +230,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
 
   const leaveDemo = useCallback(() => {
     AsyncStorage.removeItem(MODE_KEY).catch(() => {});
-    go(supabase ? 'signedOut' : 'demo');
+    go('signedOut');
   }, [go]);
 
   const signIn = useCallback(
@@ -277,6 +299,30 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     [go, loadSynced, session],
   );
 
+  const createOrg = useCallback(
+    async (name: string, kind: string, you: { name: string; title: string }) => {
+      if (!supabase || !session) return 'Please sign in first.';
+      const { error } = await supabase.rpc('create_org', { p_name: name.trim(), p_kind: kind, p_staff_name: you.name.trim(), p_title: you.title.trim() });
+      if (error) return error.message;
+      go('loading');
+      await loadSynced(session);
+      return null;
+    },
+    [go, loadSynced, session],
+  );
+
+  const joinOrg = useCallback(
+    async (code: string, you: { name: string; title: string }) => {
+      if (!supabase || !session) return 'Please sign in first.';
+      const { error } = await supabase.rpc('join_org', { p_code: code.trim(), p_staff_name: you.name.trim(), p_title: you.title.trim() });
+      if (error) return error.message.includes('invalid staff code') ? 'invalid-code' : error.message;
+      go('loading');
+      await loadSynced(session);
+      return null;
+    },
+    [go, loadSynced, session],
+  );
+
   const refresh = useCallback(async () => {
     if (session) await loadSynced(session);
   }, [loadSynced, session]);
@@ -298,9 +344,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     return {
       state, mode, ready: mode !== 'loading', me, session, syncError, pendingFamilyName,
       update, reset, member: (id) => byId.get(id), refresh, approveMember,
-      startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily,
+      startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily, createOrg, joinOrg,
     };
-  }, [state, mode, session, syncError, pendingFamilyName, update, reset, refresh, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily]);
+  }, [state, mode, session, syncError, pendingFamilyName, update, reset, refresh, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily, createOrg, joinOrg]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

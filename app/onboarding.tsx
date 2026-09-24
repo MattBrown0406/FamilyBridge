@@ -9,11 +9,12 @@ import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { Role } from '@/types';
 
-const ROLES: readonly Role[] = ['parent', 'spouse', 'sibling', 'child', 'grandparent', 'recovery', 'professional'];
+const ROLES: readonly Role[] = ['parent', 'spouse', 'sibling', 'child', 'grandparent', 'recovery'];
+const ORG_KINDS = ['interventionist', 'treatment_center', 'therapist', 'coach', 'sober_living', 'other'] as const;
 
 export default function Onboarding() {
   const { t } = useTranslation('auth');
-  const { createFamily, joinFamily, signOut, syncError } = useFamily();
+  const { createFamily, joinFamily, createOrg, joinOrg, signOut, syncError } = useFamily();
   const ROLE_LABEL: Record<Role, string> = {
     recovery: t('onboarding.roleRecovery'),
     parent: t('common:roles.parent'),
@@ -23,7 +24,10 @@ export default function Onboarding() {
     grandparent: t('common:roles.grandparent'),
     professional: t('common:roles.professional'),
   };
-  const [path, setPath] = useState<'create' | 'join' | null>(null);
+  const [path, setPath] = useState<'create' | 'join' | 'practice' | 'staff' | null>(null);
+  const [orgName, setOrgName] = useState('');
+  const [orgKind, setOrgKind] = useState<(typeof ORG_KINDS)[number]>('interventionist');
+  const [title, setTitle] = useState('');
   const [familyName, setFamilyName] = useState('');
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -39,12 +43,17 @@ export default function Onboarding() {
     const you = { name, role, relation: relation.trim() || ROLE_LABEL[role] };
     const n = Number(days);
     const start = days.trim() && n >= 0 ? dayKey(addDays(new Date(), -n)) : undefined;
-    const e = path === 'create' ? await createFamily(familyName, you, start) : await joinFamily(code, you);
+    const pro = { name, title };
+    const e =
+      path === 'create' ? await createFamily(familyName, you, start)
+      : path === 'join' ? await joinFamily(code, you)
+      : path === 'practice' ? await createOrg(orgName, orgKind, pro)
+      : await joinOrg(code, pro);
     setBusy(false);
     if (e) setErr(e === 'invalid-code' ? t('onboarding.invalidCode') : e);
   };
 
-  const valid = name.trim() && (path === 'create' ? familyName.trim() : code.trim().length >= 6);
+  const valid = name.trim() && (path === 'create' ? familyName.trim() : path === 'practice' ? orgName.trim() : code.trim().length >= 6);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -71,9 +80,43 @@ export default function Onboarding() {
               </Card>
             </Pressable>
           ))}
+          <Label style={{ marginTop: space(2) }}>{t('pro:onboarding.forPros')}</Label>
+          {([
+            ['practice', 'business', t('pro:onboarding.practiceTitle'), t('pro:onboarding.practiceSub')],
+            ['staff', 'id-card', t('pro:onboarding.staffTitle'), t('pro:onboarding.staffSub')],
+          ] as const).map(([k, icon, ttl, sub]) => (
+            <Pressable key={k} onPress={() => setPath(k)}>
+              <Card style={[styles.choice, path === k && { borderColor: colors.bridgeDeep, borderWidth: 2 }]}>
+                <View style={[styles.choiceIcon, { backgroundColor: colors.plumSoft }]}>
+                  <Ionicons name={icon} size={22} color={colors.plum} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.choiceTitle}>{ttl}</Text>
+                  <Small>{sub}</Small>
+                </View>
+                <Ionicons name={path === k ? 'radio-button-on' : 'radio-button-off'} size={22} color={path === k ? colors.bridgeDeep : colors.muted} />
+              </Card>
+            </Pressable>
+          ))}
         </View>
 
-        {path ? (
+        {path === 'practice' || path === 'staff' ? (
+          <Card style={{ gap: space(3.5) }}>
+            {path === 'practice' ? (
+              <>
+                <Field label={t('pro:onboarding.orgName')} value={orgName} onChangeText={setOrgName} placeholder={t('pro:onboarding.orgNamePlaceholder')} />
+                <Label>{t('pro:onboarding.orgKind')}</Label>
+                <Chips options={ORG_KINDS} value={orgKind} onChange={setOrgKind} labels={Object.fromEntries(ORG_KINDS.map((k) => [k, t(`pro:kinds.${k}`)])) as Record<(typeof ORG_KINDS)[number], string>} />
+              </>
+            ) : (
+              <Field label={t('pro:onboarding.staffCode')} value={code} onChangeText={(v) => setCode(v.toUpperCase())} autoCapitalize="characters" placeholder={t('pro:onboarding.staffCodePlaceholder')} />
+            )}
+            <Field label={t('pro:onboarding.yourName')} value={name} onChangeText={setName} />
+            <Field label={t('pro:onboarding.yourTitle')} value={title} onChangeText={setTitle} placeholder={t('pro:onboarding.titlePlaceholder')} />
+            {err ? <Small style={{ color: colors.coral }}>{err === 'invalid-code' ? t('pro:onboarding.invalidStaffCode') : err}</Small> : null}
+            <Button title={busy ? t('common:actions.oneMoment') : path === 'practice' ? t('pro:onboarding.createPractice') : t('pro:onboarding.joinPractice')} onPress={go} disabled={busy || !valid} />
+          </Card>
+        ) : path ? (
           <Card style={{ gap: space(3.5) }}>
             {path === 'create' ? (
               <Field label={t('onboarding.familyName')} value={familyName} onChangeText={setFamilyName} placeholder={t('onboarding.familyNamePlaceholder')} />

@@ -1,0 +1,169 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { View } from 'react-native';
+import { Segmented } from '@/components/care/Segmented';
+import { ScopeToggles } from '@/components/care/ScopeToggles';
+import { TaskList } from '@/components/care/TaskList';
+import { Thread } from '@/components/care/Thread';
+import { Avatar, Body, Button, Card, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
+import { fmtWhen, relTime } from '@/lib/dates';
+import { medianReplyHours } from '@/lib/signals';
+import { useFamily } from '@/store/FamilyStore';
+import { useCare } from '@/store/useCare';
+import { colors, space } from '@/theme';
+
+const TABS = ['messages', 'tasks', 'sessions', 'privacy'] as const;
+type Tab = (typeof TABS)[number];
+
+export default function ProfessionalDetail() {
+  const { t } = useTranslation('careTeam');
+  const { orgId } = useLocalSearchParams<{ orgId: string }>();
+  const { member, me } = useFamily();
+  const { care, canDecide, sendMessage, toggleTask, canToggleTask, setScopes, disconnect } = useCare();
+  const [tab, setTab] = useState<Tab>('messages');
+  const [confirmOff, setConfirmOff] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const link = care.links.find((l) => l.orgId === orgId && l.status === 'active');
+  const org = care.orgs.find((o) => o.id === orgId);
+  const staffName = (id?: string) => care.staff.find((s) => s.id === id)?.name ?? org?.name ?? '';
+  const messages = care.messages.filter((m) => m.orgId === orgId);
+  const tasks = care.tasks.filter((x) => x.orgId === orgId);
+  const sessions = care.sessions.filter((s) => s.orgId === orgId).sort((a, b) => b.at.localeCompare(a.at));
+  const access = care.access.filter((a) => a.orgId === orgId);
+  const reply = medianReplyHours(messages);
+  const myOpen = tasks.filter((x) => !x.doneAt && canToggleTask(x)).length;
+
+  if (!link || !org) {
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: t('title') }} />
+        <Intro icon="unlink">{t('notConnected')}</Intro>
+        <Button title={t('common:actions.back')} onPress={() => router.back()} />
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: org.name }} />
+      <Card style={{ gap: space(2) }}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <View style={{ flex: 1 }}>
+            <H2>{org.name}</H2>
+            <Small>
+              {t(`kinds.${org.kind}`)}
+              {link.leadStaffId ? ` · ${t('leadBy', { name: staffName(link.leadStaffId) })}` : ''}
+            </Small>
+          </View>
+          <Pill text={t('connected')} color={colors.sage} icon="link" />
+        </Row>
+        <Small>{reply === null ? t('replyUnknown') : t('replyTime', { hours: Math.max(1, Math.round(reply)) })}</Small>
+      </Card>
+
+      <Segmented options={TABS} value={tab} onChange={setTab} labels={{ messages: t('tabs.messages'), tasks: t('tabs.tasks'), sessions: t('tabs.sessions'), privacy: t('tabs.privacy') }} badges={{ tasks: myOpen }} />
+
+      {tab === 'messages' ? (
+        <Thread
+          messages={messages}
+          mineIs="family"
+          nameOf={(m) => (m.senderStaffId ? staffName(m.senderStaffId) : m.senderMemberId === me.id ? t('common:you') : member(m.senderMemberId ?? '')?.name ?? '')}
+          onSend={(text) => sendMessage(org.id, text)}
+          placeholder={t('messagePlaceholder', { name: org.name })}
+          empty={t('noMessages')}
+        />
+      ) : null}
+
+      {tab === 'tasks' ? (
+        <TaskList
+          tasks={tasks}
+          assigneeName={(x) => (x.assignedMemberId ? (x.assignedMemberId === me.id ? t('common:you') : member(x.assignedMemberId)?.name ?? '') : t('wholeFamily'))}
+          doneByName={(x) => member(x.doneByMemberId ?? '')?.name ?? ''}
+          canToggle={canToggleTask}
+          onToggle={toggleTask}
+          empty={t('noTasks')}
+        />
+      ) : null}
+
+      {tab === 'sessions' ? (
+        <View style={{ gap: space(3) }}>
+          {sessions.length === 0 ? <Small style={{ textAlign: 'center' }}>{t('noSessions')}</Small> : null}
+          {sessions.map((s) => (
+            <Card key={s.id} style={{ gap: 6 }}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Body style={{ fontWeight: '700' }}>{fmtWhen(s.at)}</Body>
+                <Pill text={t(`sessionStatus.${s.status}`)} color={s.status === 'attended' ? colors.sage : s.status === 'missed' ? colors.coral : colors.bridge} />
+              </Row>
+              <Small>{t('with', { name: staffName(s.staffId) })}</Small>
+              {s.summary ? (
+                <View style={{ backgroundColor: colors.bg, borderRadius: 10, padding: space(3) }}>
+                  <Label>{t('recap')}</Label>
+                  <Body style={{ marginTop: 4 }}>{s.summary}</Body>
+                </View>
+              ) : null}
+            </Card>
+          ))}
+        </View>
+      ) : null}
+
+      {tab === 'privacy' ? (
+        <View style={{ gap: space(4) }}>
+          <Card style={{ gap: space(3) }}>
+            <H2>{t('whatTheySee', { name: org.name })}</H2>
+            {!canDecide ? <Small>{t('onlyParentsChange')}</Small> : null}
+            <ScopeToggles
+              value={link.scopes}
+              disabled={!canDecide}
+              onChange={async (s) => {
+                const e = await setScopes(link.id, s);
+                setErr(e);
+              }}
+            />
+            <Small>{t('connect.alwaysShared')}</Small>
+          </Card>
+
+          <Card tint={colors.plumSoft} style={{ gap: space(2) }}>
+            <Row>
+              <Ionicons name="sparkles" size={18} color={colors.plum} />
+              <H2 style={{ fontSize: 15, flex: 1 }}>{t('guidanceTitle')}</H2>
+            </Row>
+            <Small style={{ color: colors.ink }}>{link.guidance ? t('guidanceIntro', { name: org.name }) : t('guidanceNone', { name: org.name })}</Small>
+            {link.guidance ? <Body style={{ fontStyle: 'italic' }}>“{link.guidance}”</Body> : null}
+          </Card>
+
+          <Section title={t('accessTitle')}>
+            <Small>{t('accessIntro')}</Small>
+            {access.length === 0 ? <Small>{t('accessNone')}</Small> : null}
+            {access.slice(0, 15).map((a) => (
+              <Row key={a.id}>
+                <Avatar member={{ id: a.id, name: staffName(a.staffId), role: 'professional', relation: '', color: colors.bridge }} size={26} />
+                <Small style={{ flex: 1, color: colors.ink }}>{t(`access.${a.action}`, { name: staffName(a.staffId), defaultValue: t('access.viewed', { name: staffName(a.staffId) }) })}</Small>
+                <Small>{relTime(a.at)}</Small>
+              </Row>
+            ))}
+          </Section>
+
+          {canDecide ? (
+            confirmOff ? (
+              <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
+                <Body>{t('disconnectConfirm', { name: org.name })}</Body>
+                <Row style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <Button kind="danger" icon="unlink" title={t('disconnect')} onPress={async () => {
+                    const e = await disconnect(link.id);
+                    if (e) setErr(e);
+                    else router.back();
+                  }} />
+                  <Button kind="ghost" title={t('common:actions.cancel')} onPress={() => setConfirmOff(false)} />
+                </Row>
+              </Card>
+            ) : (
+              <Button kind="ghost" icon="unlink" title={t('disconnect')} onPress={() => setConfirmOff(true)} />
+            )
+          ) : null}
+          {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+        </View>
+      ) : null}
+    </Screen>
+  );
+}

@@ -1,0 +1,435 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Pressable, Text, TextInput, View } from 'react-native';
+import { SCOPE_ICON } from '@/components/care/ScopeToggles';
+import { Segmented } from '@/components/care/Segmented';
+import { StatusPill } from '@/components/care/StatusPill';
+import { TaskList } from '@/components/care/TaskList';
+import { Thread } from '@/components/care/Thread';
+import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
+import { addDays, dayKey, fmtDay, fmtWhen, isThisMonth, money, relTime } from '@/lib/dates';
+import { uid } from '@/lib/id';
+import { apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
+import { medianReplyHours } from '@/lib/signals';
+import { usePro } from '@/store/ProStore';
+import { useCaseload, type CaseRow } from '@/store/useCaseload';
+import { colors, radius, space } from '@/theme';
+import { SCOPES, type CareSession, type Scope } from '@/types';
+
+const TABS = ['overview', 'plan', 'tasks', 'messages', 'notes', 'sessions'] as const;
+type Tab = (typeof TABS)[number];
+const DUE = ['none', 'today', 'tomorrow', 'in3', 'week'] as const;
+const DUE_OFFSET: Record<(typeof DUE)[number], number | null> = { none: null, today: 0, tomorrow: 1, in3: 3, week: 7 };
+const WHEN = ['tomorrow', 'in2', 'in3', 'week'] as const;
+const WHEN_OFFSET: Record<(typeof WHEN)[number], number> = { tomorrow: 1, in2: 2, in3: 3, week: 7 };
+const HOURS = ['10', '13', '16', '19'] as const;
+
+export default function FamilyFile() {
+  const { t } = useTranslation('pro');
+  const { id, tab: initialTab } = useLocalSearchParams<{ id: string; tab?: Tab }>();
+  const { pro, update, staffName, logView } = usePro();
+  const { rows } = useCaseload();
+  const row = rows.find((r) => r.c.link.familyId === id);
+  const [tab, setTab] = useState<Tab>((initialTab as Tab) ?? 'overview');
+
+  useEffect(() => {
+    if (row && tab !== 'notes') logView(row.c.link.familyId, `viewed_${tab}`);
+  }, [row?.c.link.familyId, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!pro || !row) {
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: t('file') }} />
+        <Intro icon="unlink">{t('notLinked')}</Intro>
+      </Screen>
+    );
+  }
+  const f = row.c.family;
+  const link = row.c.link;
+  const people = familyMembers(f);
+  const memberName = (mid?: string) => f.members.find((m) => m.id === mid)?.name ?? '';
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: t('file') }} />
+      <Card style={{ gap: space(3) }}>
+        <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <H2 style={{ fontSize: 19 }}>{f.familyName}</H2>
+            <Small>{row.lovedOne ? t('lovedOneDays', { name: row.lovedOne.name, count: row.daysSober }) : t('noLovedOne')}</Small>
+            <Small>{t('leadLine', { name: staffName(link.leadStaffId) || t('unassigned') })}</Small>
+          </View>
+          <StatusPill status={row.status} />
+        </Row>
+        <View style={{ gap: 6 }}>
+          <Label>{t('sharing')}</Label>
+          <Row style={{ flexWrap: 'wrap', gap: 6 }}>
+            {SCOPES.map((s) => (
+              <Pill key={s} text={t(`scopeShort.${s}`)} icon={link.scopes[s] ? SCOPE_ICON[s] : 'lock-closed'} color={link.scopes[s] ? colors.bridge : colors.muted} />
+            ))}
+          </Row>
+        </View>
+      </Card>
+
+      <Segmented
+        options={TABS}
+        value={tab}
+        onChange={setTab}
+        labels={Object.fromEntries(TABS.map((x) => [x, t(`fileTabs.${x}`)])) as Record<Tab, string>}
+        badges={{ messages: row.awaitingSince ? 1 : 0, tasks: row.overdue }}
+      />
+
+      {tab === 'overview' ? <Overview row={row} /> : null}
+      {tab === 'plan' ? <Plan row={row} /> : null}
+      {tab === 'tasks' ? <Tasks row={row} /> : null}
+      {tab === 'messages' ? (
+        <View style={{ gap: space(3) }}>
+          <Small>{(() => { const h = medianReplyHours(row.messages); return h === null ? t('replyNone') : t('replyStat', { hours: Math.max(1, Math.round(h)) }); })()}</Small>
+          <Thread
+            messages={row.messages}
+            mineIs="pro"
+            nameOf={(m) => (m.senderStaffId ? (m.senderStaffId === pro.meId ? t('common:you') : staffName(m.senderStaffId)) : memberName(m.senderMemberId))}
+            onSend={(text) => update((s) => ({ ...s, messages: [...s.messages, { id: uid(), familyId: link.familyId, orgId: s.org.id, senderStaffId: s.meId, text, at: new Date().toISOString() }] }))}
+            placeholder={t('messagePlaceholder', { family: f.familyName })}
+            empty={t('noMessages')}
+          />
+        </View>
+      ) : null}
+      {tab === 'notes' ? <Notes familyId={link.familyId} /> : null}
+      {tab === 'sessions' ? <Sessions familyId={link.familyId} sessions={row.sessions} /> : null}
+    </Screen>
+  );
+}
+
+function Overview({ row: r }: { row: CaseRow }) {
+  const { t } = useTranslation('pro');
+  const { pro, update, staffName } = usePro();
+  const f = r.c.family;
+  const people = familyMembers(f);
+  const memberName = (mid?: string) => f.members.find((m) => m.id === mid)?.name ?? '';
+  const s = r.c.link.scopes;
+  const lo = r.lovedOne;
+  const recentCheckins = f.checkIns.filter((c) => lo && c.memberId === lo.id).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 7);
+  const moodAvg = recentCheckins.length ? recentCheckins.reduce((n, c) => n + c.mood, 0) / recentCheckins.length : null;
+  const cravingPeak = recentCheckins.length ? Math.max(...recentCheckins.map((c) => c.craving ?? 0)) : null;
+  const spent = f.financeRequests.filter((x) => x.status === 'approved' && isThisMonth(x.decidedAt ?? x.createdAt)).reduce((n, x) => n + x.amount, 0);
+  const tiles: { key: string; scope: Scope; value: string; bar?: number | null }[] = [
+    { key: 'meetings', scope: 'meetings', value: lo ? `${meetingsThisWeek(f, lo.id)}/${f.meetingGoals[lo.id] ?? 0}` : '—', bar: lo && f.meetingGoals[lo.id] ? meetingsThisWeek(f, lo.id) / f.meetingGoals[lo.id] : null },
+    { key: 'appts', scope: 'appointments', value: pct(apptAttendance(f)), bar: apptAttendance(f) },
+    { key: 'meds', scope: 'meds', value: lo ? pct(medAdherence(f, lo.id)) : '—', bar: lo ? medAdherence(f, lo.id) : null },
+    { key: 'align', scope: 'plan', value: pct(boundaryAlignment(f)), bar: boundaryAlignment(f) },
+    { key: 'mood', scope: 'checkins', value: moodAvg === null ? '—' : `${moodAvg.toFixed(1)}/5`, bar: moodAvg === null ? null : moodAvg / 5 },
+    { key: 'craving', scope: 'checkins', value: cravingPeak === null ? '—' : `${cravingPeak}/10`, bar: cravingPeak === null ? null : cravingPeak / 10 },
+    { key: 'money', scope: 'money', value: money(spent), bar: f.financeRules.monthlyCap ? spent / f.financeRules.monthlyCap : null },
+  ];
+
+  const activity = useMemo(() => {
+    const since = addDays(new Date(), -14).getTime();
+    const items: { at: string; icon: React.ComponentProps<typeof Ionicons>['name']; color: string; text: string }[] = [];
+    if (s.meetings) f.meetings.forEach((m) => items.push({ at: `${m.date}T20:00:00.000Z`, icon: 'people', color: colors.bridge, text: t('act.meeting', { name: memberName(m.memberId), type: m.type }) }));
+    if (s.appointments) f.appointments.filter((a) => a.status !== 'upcoming').forEach((a) => items.push({ at: a.at, icon: 'calendar', color: a.status === 'missed' ? colors.coral : colors.sage, text: t(`act.appt_${a.status}`, { name: memberName(a.memberId), title: a.title }) }));
+    if (s.money) f.financeRequests.forEach((x) => items.push({ at: x.createdAt, icon: 'wallet', color: x.payTo === 'cash' ? colors.coral : colors.sage, text: t(`act.money_${x.status}`, { name: memberName(x.requesterId), amount: money(x.amount), purpose: x.purpose }) }));
+    if (s.plan) {
+      f.wins.forEach((w) => items.push({ at: w.at, icon: 'trophy', color: colors.sunrise, text: t('act.win', { name: memberName(w.memberId), text: w.text }) }));
+      f.boundaries.forEach((b) => b.log.forEach((l) => items.push({ at: `${l.day}T18:00:00.000Z`, icon: l.held ? 'shield-checkmark' : 'shield-outline', color: l.held ? colors.sage : colors.coral, text: t(l.held ? 'act.held' : 'act.notHeld', { rule: b.ifText }) })));
+    }
+    if (s.checkins) f.checkIns.forEach((c) => items.push({ at: `${c.day}T21:00:00.000Z`, icon: 'heart', color: (c.craving ?? 0) >= 7 ? colors.coral : colors.plum, text: t('act.checkin', { name: memberName(c.memberId), mood: c.mood, craving: c.craving ?? '—' }) }));
+    r.tasks.filter((x) => x.doneAt).forEach((x) => items.push({ at: x.doneAt!, icon: 'checkbox', color: colors.sage, text: t('act.task', { name: memberName(x.doneByMemberId), title: x.title }) }));
+    return items.filter((i) => new Date(i.at).getTime() >= since).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 14);
+  }, [r]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <View style={{ gap: space(4) }}>
+      <Card style={{ gap: space(2.5) }}>
+        <H2 style={{ fontSize: 15 }}>{t('attentionTitle')}</H2>
+        {r.signals.length === 0 ? <Small>{t('onTrackLine')}</Small> : null}
+        {r.signals.map((x) => (
+          <Row key={x.key} style={{ alignItems: 'flex-start' }}>
+            <Ionicons name={x.level === 'high' ? 'alert-circle' : x.level === 'medium' ? 'eye' : 'sparkles'} size={17} color={x.level === 'high' ? colors.coral : x.level === 'medium' ? colors.sunrise : colors.sage} />
+            <Body style={{ flex: 1 }}>{t(`signals.${x.key}`, x.params)}</Body>
+          </Row>
+        ))}
+      </Card>
+
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2.5) }}>
+        {tiles.map((tile) => {
+          const shared = s[tile.scope];
+          return (
+            <View key={tile.key} style={{ flexGrow: 1, flexBasis: '30%', minWidth: 104, backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, padding: space(3), gap: 4 }}>
+              <Small style={{ fontSize: 11, fontWeight: '700' }}>{t(`metrics.${tile.key}`)}</Small>
+              {shared ? (
+                <>
+                  <Text style={{ fontSize: 20, fontWeight: '800', color: colors.ink, fontVariant: ['tabular-nums'] }}>{tile.value}</Text>
+                  {tile.bar !== null && tile.bar !== undefined ? <Progress value={tile.bar} height={5} color={tile.key === 'craving' && (tile.bar ?? 0) >= 0.7 ? colors.coral : colors.bridge} /> : null}
+                </>
+              ) : (
+                <Row style={{ gap: 4 }}>
+                  <Ionicons name="lock-closed" size={13} color={colors.muted} />
+                  <Small>{t('notShared')}</Small>
+                </Row>
+              )}
+            </View>
+          );
+        })}
+      </View>
+
+      <Card tint={colors.plumSoft} style={{ gap: space(2.5) }}>
+        <Row>
+          <Ionicons name="sparkles" size={18} color={colors.plum} />
+          <H2 style={{ fontSize: 15, flex: 1 }}>{t('aiTitle')}</H2>
+        </Row>
+        <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+          {(['summary', 'draft_message', 'next_steps', 'session_prep'] as const).map((task) => (
+            <Button key={task} small kind="secondary" title={t(`aiTasks.${task}`)} onPress={() => router.push({ pathname: '/pro/assistant', params: { family: r.c.link.familyId, task } })} />
+          ))}
+        </Row>
+      </Card>
+
+      <Section title={t('activityTitle')}>
+        {activity.length === 0 ? <Small>{t('activityNone')}</Small> : null}
+        {activity.map((a, i) => (
+          <Row key={i} style={{ alignItems: 'flex-start' }}>
+            <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: `${a.color}1C`, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name={a.icon} size={14} color={a.color} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Small style={{ color: colors.ink }}>{a.text}</Small>
+              <Small style={{ fontSize: 11 }}>{fmtDay(dayKey(new Date(a.at)))}</Small>
+            </View>
+          </Row>
+        ))}
+      </Section>
+    </View>
+  );
+}
+
+function Plan({ row: r }: { row: CaseRow }) {
+  const { t } = useTranslation('pro');
+  const { pro, update, staffName } = usePro();
+  const f = r.c.family;
+  const people = familyMembers(f);
+  const memberName = (mid?: string) => f.members.find((m) => m.id === mid)?.name ?? '';
+  const [draft, setDraft] = useState(r.c.link.guidance);
+  const [saved, setSaved] = useState(false);
+  const staff = pro!.staff.filter((x) => x.status === 'active');
+  const setLink = (patch: Partial<typeof r.c.link>) =>
+    update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === r.c.link.id ? { ...c, link: { ...c.link, ...patch } } : c)) }));
+  return (
+    <View style={{ gap: space(4) }}>
+      <Card tint={colors.plumSoft} style={{ gap: space(2.5) }}>
+        <Row>
+          <Ionicons name="sparkles" size={18} color={colors.plum} />
+          <H2 style={{ fontSize: 15, flex: 1 }}>{t('guidanceTitle')}</H2>
+        </Row>
+        <Small style={{ color: colors.ink }}>{t('guidanceBody')}</Small>
+        <TextInput
+          value={draft}
+          onChangeText={(v) => {
+            setDraft(v);
+            setSaved(false);
+          }}
+          multiline
+          placeholder={t('guidancePlaceholder')}
+          placeholderTextColor="#9AA5B1"
+          style={{ minHeight: 110, backgroundColor: colors.card, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line, padding: 12, fontSize: 15, color: colors.ink, textAlignVertical: 'top' }}
+        />
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Small>{t('guidanceVisible')}</Small>
+          <Button small title={saved ? t('saved') : t('common:actions.save')} kind={saved ? 'success' : 'primary'} disabled={draft === r.c.link.guidance && !saved} onPress={() => { setLink({ guidance: draft.trim() }); setSaved(true); }} />
+        </Row>
+      </Card>
+
+      <Card style={{ gap: space(2) }}>
+        <Label>{t('leadTitle')}</Label>
+        <Chips options={staff.map((x) => x.id)} value={r.c.link.leadStaffId ?? ''} onChange={(v) => setLink({ leadStaffId: v })} labels={Object.fromEntries(staff.map((x) => [x.id, x.name]))} />
+      </Card>
+
+      {!r.c.link.scopes.plan ? (
+        <Intro icon="lock-closed">{t('planNotShared')}</Intro>
+      ) : (
+        <>
+          <Section title={t('boundariesTitle', { count: f.boundaries.length })}>
+            {f.boundaries.map((b) => {
+              const agree = people.filter((p) => b.agreements[p.id] === 'agree').length;
+              const held = b.log.filter((l) => l.held).length;
+              return (
+                <Card key={b.id} style={{ gap: 6 }}>
+                  <Body>
+                    <Text style={{ fontWeight: '800', color: colors.plum }}>{t('if')} </Text>
+                    {b.ifText}, <Text style={{ fontWeight: '800', color: colors.plum }}>{t('then')} </Text>
+                    {b.thenText}.
+                  </Body>
+                  <Row style={{ flexWrap: 'wrap', gap: 6 }}>
+                    <Pill text={t('agreeCount', { agree, total: people.length })} color={agree === people.length ? colors.sage : colors.sunrise} icon="people" />
+                    {b.log.length ? <Pill text={t('heldCount', { held, total: b.log.length })} color={held === b.log.length ? colors.sage : colors.coral} icon="shield-checkmark" /> : null}
+                  </Row>
+                </Card>
+              );
+            })}
+          </Section>
+          <Section title={t('goalsTitle')}>
+            {f.goals.map((g) => {
+              const done = g.steps.filter((x) => x.done).length;
+              return (
+                <Card key={g.id} style={{ gap: 6 }}>
+                  <Row style={{ justifyContent: 'space-between' }}>
+                    <Body style={{ fontWeight: '700', flex: 1 }}>{g.title}</Body>
+                    <Small>{g.ownerId === 'family' ? t('wholeFamily') : memberName(g.ownerId)}</Small>
+                  </Row>
+                  <Progress value={g.steps.length ? done / g.steps.length : 0} color={colors.sunrise} />
+                </Card>
+              );
+            })}
+          </Section>
+          <Section title={t('relapseTitle')}>
+            <Card style={{ gap: 4 }}>
+              {f.relapsePlan.warningSigns.length === 0 ? <Small>{t('relapseNone')}</Small> : null}
+              {f.relapsePlan.warningSigns.map((w) => (
+                <Small key={w} style={{ color: colors.ink }}>
+                  • {w}
+                </Small>
+              ))}
+            </Card>
+          </Section>
+        </>
+      )}
+    </View>
+  );
+}
+
+function Tasks({ row: r }: { row: CaseRow }) {
+  const { t } = useTranslation('pro');
+  const { pro, update, staffName } = usePro();
+  const f = r.c.family;
+  const people = familyMembers(f);
+  const memberName = (mid?: string) => f.members.find((m) => m.id === mid)?.name ?? '';
+  const ppl = people;
+  const nameOf = memberName;
+  const [title, setTitle] = useState('');
+  const [who, setWho] = useState<string>('family');
+  const [due, setDue] = useState<(typeof DUE)[number]>('in3');
+  const add = () => {
+    if (!title.trim()) return;
+    const off = DUE_OFFSET[due];
+    update((s) => ({
+      ...s,
+      tasks: [...s.tasks, { id: uid(), familyId: r.c.link.familyId, orgId: s.org.id, assignedMemberId: who === 'family' ? undefined : who, title: title.trim(), dueDay: off === null ? undefined : dayKey(addDays(new Date(), off)), createdByStaffId: s.meId, createdAt: new Date().toISOString() }],
+    }));
+    setTitle('');
+  };
+  return (
+    <View style={{ gap: space(4) }}>
+      <Card style={{ gap: space(3) }}>
+        <Field label={t('newTask')} value={title} onChangeText={setTitle} placeholder={t('taskPlaceholder')} />
+        <Label>{t('assignTo')}</Label>
+        <Chips options={['family', ...ppl.map((p) => p.id)]} value={who} onChange={setWho} labels={{ family: t('wholeFamily'), ...Object.fromEntries(ppl.map((p) => [p.id, p.name])) }} />
+        <Label>{t('dueLabel')}</Label>
+        <Chips options={DUE} value={due} onChange={setDue} labels={Object.fromEntries(DUE.map((d) => [d, t(`dueOptions.${d}`)])) as Record<(typeof DUE)[number], string>} />
+        <Button title={t('assign')} icon="add" disabled={!title.trim()} onPress={add} />
+      </Card>
+      <TaskList
+        tasks={r.tasks}
+        assigneeName={(x) => (x.assignedMemberId ? nameOf(x.assignedMemberId) : t('wholeFamily'))}
+        doneByName={(x) => nameOf(x.doneByMemberId)}
+        canToggle={() => false}
+        onToggle={() => {}}
+        onDelete={(x) => update((s) => ({ ...s, tasks: s.tasks.filter((k) => k.id !== x.id) }))}
+        empty={t('noTasks')}
+      />
+      <Small>{t('tasksAccountability')}</Small>
+    </View>
+  );
+}
+
+function Notes({ familyId }: { familyId: string }) {
+  const { t } = useTranslation('pro');
+  const { pro, update, staffName } = usePro();
+  const [body, setBody] = useState('');
+  const notes = pro!.notes.filter((n) => n.familyId === familyId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return (
+    <View style={{ gap: space(3) }}>
+      <Intro icon="lock-closed" color={colors.muted}>
+        {t('notesPrivate')}
+      </Intro>
+      <Card style={{ gap: space(2) }}>
+        <TextInput value={body} onChangeText={setBody} multiline placeholder={t('notePlaceholder')} placeholderTextColor="#9AA5B1" style={{ minHeight: 80, fontSize: 15, color: colors.ink, textAlignVertical: 'top' }} />
+        <Button small title={t('addNote')} disabled={!body.trim()} onPress={() => {
+          update((s) => ({ ...s, notes: [{ id: uid(), familyId, orgId: s.org.id, authorStaffId: s.meId, body: body.trim(), createdAt: new Date().toISOString() }, ...s.notes] }));
+          setBody('');
+        }} />
+      </Card>
+      {notes.map((n) => (
+        <Card key={n.id} style={{ gap: 4 }}>
+          <Body>{n.body}</Body>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Small>
+              {staffName(n.authorStaffId)} · {relTime(n.createdAt)}
+            </Small>
+            {n.authorStaffId === pro!.meId ? (
+              <Pressable accessibilityLabel={t('common:actions.delete')} onPress={() => update((s) => ({ ...s, notes: s.notes.filter((x) => x.id !== n.id) }))}>
+                <Ionicons name="trash-outline" size={16} color={colors.muted} />
+              </Pressable>
+            ) : null}
+          </Row>
+        </Card>
+      ))}
+    </View>
+  );
+}
+
+function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSession[] }) {
+  const { t } = useTranslation('pro');
+  const { update, staffName } = usePro();
+  const [when, setWhen] = useState<(typeof WHEN)[number]>('in3');
+  const [hour, setHour] = useState<(typeof HOURS)[number]>('19');
+  const [recapFor, setRecapFor] = useState<string | null>(null);
+  const [recap, setRecap] = useState('');
+  const now = Date.now();
+  const setSession = (sid: string, patch: Partial<CareSession>) => update((s) => ({ ...s, sessions: s.sessions.map((x) => (x.id === sid ? { ...x, ...patch } : x)) }));
+  const schedule = () => {
+    const d = addDays(new Date(), WHEN_OFFSET[when]);
+    d.setHours(Number(hour), 0, 0, 0);
+    update((s) => ({ ...s, sessions: [...s.sessions, { id: uid(), familyId, orgId: s.org.id, staffId: s.meId, at: d.toISOString(), kind: 'family_session', status: 'upcoming' }] }));
+  };
+  const hourLabel = (h: string) => new Date(2026, 0, 1, Number(h)).toLocaleTimeString([], { hour: 'numeric' });
+  return (
+    <View style={{ gap: space(3) }}>
+      <Card style={{ gap: space(2.5) }}>
+        <Label>{t('scheduleTitle')}</Label>
+        <Chips options={WHEN} value={when} onChange={setWhen} labels={Object.fromEntries(WHEN.map((w) => [w, t(`when.${w}`)])) as Record<(typeof WHEN)[number], string>} />
+        <Chips options={HOURS} value={hour} onChange={setHour} labels={Object.fromEntries(HOURS.map((h) => [h, hourLabel(h)])) as Record<(typeof HOURS)[number], string>} />
+        <Button small icon="calendar" title={t('schedule')} onPress={schedule} />
+      </Card>
+      {[...sessions].reverse().map((s) => {
+        const past = new Date(s.at).getTime() < now;
+        return (
+          <Card key={s.id} style={{ gap: 6 }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Body style={{ fontWeight: '700' }}>{fmtWhen(s.at)}</Body>
+              <Pill text={t(`sessionStatus.${s.status}`)} color={s.status === 'attended' ? colors.sage : s.status === 'missed' ? colors.coral : colors.bridge} />
+            </Row>
+            <Small>{staffName(s.staffId)}</Small>
+            {s.summary ? <Body style={{ color: colors.muted }}>{s.summary}</Body> : null}
+            {s.status === 'upcoming' && past ? (
+              <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+                <Button small kind="success" title={t('markAttended')} onPress={() => { setSession(s.id, { status: 'attended' }); setRecapFor(s.id); setRecap(''); }} />
+                <Button small kind="danger" title={t('markMissed')} onPress={() => setSession(s.id, { status: 'missed' })} />
+              </Row>
+            ) : null}
+            {s.status === 'upcoming' && !past ? <Button small kind="ghost" title={t('cancelSession')} onPress={() => setSession(s.id, { status: 'cancelled' })} /> : null}
+            {s.status === 'attended' && !s.summary && recapFor !== s.id ? <Button small kind="secondary" icon="create" title={t('addRecap')} onPress={() => { setRecapFor(s.id); setRecap(''); }} /> : null}
+            {recapFor === s.id ? (
+              <View style={{ gap: 6 }}>
+                <Field value={recap} onChangeText={setRecap} multiline placeholder={t('recapPlaceholder')} />
+                <Small>{t('recapShared')}</Small>
+                <Button small title={t('common:actions.save')} disabled={!recap.trim()} onPress={() => { setSession(s.id, { summary: recap.trim() }); setRecapFor(null); }} />
+              </View>
+            ) : null}
+          </Card>
+        );
+      })}
+    </View>
+  );
+}

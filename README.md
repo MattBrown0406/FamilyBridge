@@ -62,9 +62,23 @@ First launch shows **Create account / Sign in / Explore with a demo family**.
 - **English + Spanish** (i18next, `src/locales/{en,es}`), follows the phone's language; switch in Family Members.
   Spanish is a draft for review (tú register, "coach", "registro diario").
 
+## Professional layer (treatment centers, interventionists, therapists, coaches, sober living)
+
+- **Practices** sign up ("Set up my practice"), get a **family connect code** and a **staff code**. Staff who join
+  wait for the owner's approval.
+- **Families connect** in Tools → Our Professionals: a parent/partner enters the code and chooses what to share
+  (money, meetings, appointments, shared meds, plan, check-ins; family chat off by default). Change or disconnect anytime.
+  Enforced in the database (`pro_can_view(family, scope)` on every table) — 27 consent tests pass.
+- **Professional Hub:** Caseload (red/yellow/green from `src/lib/signals.ts`), family file (overview, plan, tasks,
+  messages, private notes, sessions), inbox (waiting-on-you first), AI assistant (`functions/pro-assistant`, reads
+  only consented data via the professional's own login), practice (codes, staff approvals, per-staff accountability).
+- **Coach with the AI:** a professional's guidance for each family is fed to that family's AI Coach; the family sees it.
+- **Accountability both ways:** tasks only families can check off (server records who), reply-time medians visible to
+  both sides, an access log families can read, session recaps shared with the family, private notes never shared.
+
 ## Launch checklist (things only you can do)
 
-1. **AI Coach key:** `npx supabase@2.109.1 secrets set ANTHROPIC_API_KEY=... --project-ref iqyjgieixvctpcfhugvn`
+1. **AI Coach + professional assistant key (one secret powers both):** `npx supabase@2.109.1 secrets set ANTHROPIC_API_KEY=... --project-ref iqyjgieixvctpcfhugvn`
 2. **App Store Connect:** create the app record for bundle id `com.freedominterventions.familybridge`.
 3. **First build:** `npx eas-cli build -p ios --profile production` (it will ask for your Apple login to create
    certificates), then `npx eas-cli submit -p ios`. Supabase URL/key are already set as EAS env vars.

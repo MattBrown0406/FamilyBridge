@@ -1,0 +1,107 @@
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
+import { accessFrom, linkFrom, messageFrom, messageTo, noteFrom, noteTo, orgFrom, sessionFrom, sessionTo, staffFrom, taskFrom, taskTo } from '@/store/careMap';
+import { loadFamily, type NotifyEvent } from '@/store/sync';
+import type { ProState } from '@/types';
+
+export interface StaffMembership {
+  orgId: string;
+  staffId: string;
+  status: 'active' | 'pending';
+  orgName?: string;
+}
+
+export async function findMyStaff(sb: SupabaseClient, userId: string): Promise<StaffMembership | null> {
+  const { data, error } = await sb.from('org_staff').select('id, org_id, status, organizations(name)').eq('user_id', userId).order('created_at').limit(1);
+  if (error) throw error;
+  const r = data?.[0] as Record<string, any> | undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
+  if (!r) return null;
+  const org = Array.isArray(r.organizations) ? r.organizations[0] : r.organizations;
+  return { orgId: r.org_id, staffId: r.id, status: r.status, orgName: org?.name };
+}
+
+/** Everything a professional sees: their practice, team, and each consenting family (scoped by RLS). */
+export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userId: string, local: Pick<ProState, 'assistant'>): Promise<ProState> {
+  const orgId = m.orgId;
+  const [org, staff, links, tasks, messages, sessions, notes, access] = await Promise.all([
+    sb.from('organizations').select('*').eq('id', orgId).single(),
+    sb.from('org_staff').select('*').eq('org_id', orgId).order('created_at'),
+    sb.from('family_links').select('*').eq('org_id', orgId).eq('status', 'active'),
+    sb.from('care_tasks').select('*').eq('org_id', orgId),
+    sb.from('care_messages').select('*').eq('org_id', orgId).order('at'),
+    sb.from('care_sessions').select('*').eq('org_id', orgId).order('at'),
+    sb.from('pro_notes').select('*').eq('org_id', orgId).order('created_at', { ascending: false }),
+    sb.from('access_log').select('*').eq('org_id', orgId).order('at', { ascending: false }).limit(200),
+  ]);
+  if (org.error) throw org.error;
+  const linkList = (links.data ?? []).map(linkFrom);
+  const cases = await Promise.all(
+    linkList.map(async (link) => ({
+      link,
+      family: await loadFamily(sb, link.familyId, userId, { coach: [], chatBlockedCount: 0 }, { care: false }),
+    })),
+  );
+  const activeFamilies = new Set(linkList.map((l) => l.familyId));
+  const mine = <T extends { familyId: string }>(xs: T[]) => xs.filter((x) => activeFamilies.has(x.familyId));
+  return {
+    version: 1,
+    org: orgFrom(org.data),
+    meId: m.staffId,
+    staff: (staff.data ?? []).map(staffFrom),
+    cases,
+    tasks: mine((tasks.data ?? []).map(taskFrom)),
+    messages: mine((messages.data ?? []).map(messageFrom)),
+    sessions: mine((sessions.data ?? []).map(sessionFrom)),
+    notes: mine((notes.data ?? []).map(noteFrom)),
+    access: (access.data ?? []).map(accessFrom),
+    assistant: local.assistant,
+  };
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Write a professional's changes: tasks, messages, sessions, notes, and AI-coach guidance. */
+export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProState): Promise<{ errors: string[]; events: { event: NotifyEvent; id: string }[] }> {
+  const ops: PromiseLike<{ error: { message: string } | null }>[] = [];
+  const events: { event: NotifyEvent; id: string }[] = [];
+
+  const diff = <T extends { id: string }>(a: T[], b: T[], table: string, to: (x: T) => Record<string, unknown>, opts: { insertOnly?: boolean; onInsert?: NotifyEvent } = {}) => {
+    const before = new Map(a.map((x) => [x.id, x]));
+    const after = new Set(b.map((x) => x.id));
+    for (const x of b) {
+      const old = before.get(x.id);
+      if (!old) {
+        ops.push(sb.from(table).insert(to(x)));
+        if (opts.onInsert) events.push({ event: opts.onInsert, id: x.id });
+      } else if (!opts.insertOnly && !same(to(old), to(x))) {
+        const { id, ...patch } = to(x);
+        ops.push(sb.from(table).update(patch).eq('id', id as string));
+      }
+    }
+    if (!opts.insertOnly) for (const x of a) if (!after.has(x.id)) ops.push(sb.from(table).delete().eq('id', x.id));
+  };
+
+  diff(prev.tasks, next.tasks, 'care_tasks', taskTo, { onInsert: 'care_task' });
+  diff(prev.messages, next.messages, 'care_messages', messageTo, { insertOnly: true, onInsert: 'care_message' });
+  diff(prev.sessions, next.sessions, 'care_sessions', sessionTo);
+  diff(prev.notes, next.notes, 'pro_notes', noteTo);
+
+  const prevLinks = new Map(prev.cases.map((c) => [c.link.id, c.link]));
+  for (const c of next.cases) {
+    const old = prevLinks.get(c.link.id);
+    if (old && (old.guidance !== c.link.guidance || old.leadStaffId !== c.link.leadStaffId)) {
+      ops.push(sb.rpc('set_link_guidance', { p_link: c.link.id, p_guidance: c.link.guidance, p_lead: c.link.leadStaffId ?? null }));
+    }
+  }
+
+  const results = await Promise.all(ops);
+  const errors = results.map((r) => r.error?.message).filter((m): m is string => !!m);
+  return { errors, events: errors.length ? [] : events };
+}
+
+export function subscribePractice(sb: SupabaseClient, orgId: string, onChange: () => void): RealtimeChannel {
+  let ch = sb.channel(`org:${orgId}`);
+  for (const table of ['family_links', 'care_tasks', 'care_messages', 'care_sessions', 'org_staff']) {
+    ch = ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `org_id=eq.${orgId}` }, onChange);
+  }
+  return ch.subscribe();
+}

@@ -8,6 +8,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { syncReminders } from '@/lib/reminders';
 import { FamilyProvider, useFamily } from '@/store/FamilyStore';
+import { ProProvider } from '@/store/ProStore';
 import { colors } from '@/theme';
 
 /** Sends people to the right place for their state: welcome → onboarding → the app. */
@@ -15,15 +16,18 @@ function Gate() {
   const { mode, syncError, state, me } = useFamily();
   const { t } = useTranslation();
   const segments = useSegments();
-  const at = segments[0] as string | undefined;
+  const seg = segments as string[];
+  const at = seg[0];
 
   useEffect(() => {
     if (mode === 'loading') return;
     if (mode === 'signedOut' && at !== 'welcome') router.replace('/welcome');
     else if (mode === 'noFamily' && at !== 'onboarding') router.replace('/onboarding');
     else if (mode === 'pending' && at !== 'pending') router.replace('/pending');
-    else if ((mode === 'demo' || mode === 'synced') && (at === 'welcome' || at === 'onboarding' || at === 'pending')) router.replace('/');
-  }, [mode, at]);
+    else if (mode === 'proPending' && !(at === 'pro' && seg[1] === 'pending')) router.replace('/pro/pending');
+    else if ((mode === 'pro' || mode === 'proDemo') && (at !== 'pro' || seg[1] === 'pending')) router.replace('/pro');
+    else if ((mode === 'demo' || mode === 'synced') && (at === 'welcome' || at === 'onboarding' || at === 'pending' || at === 'pro')) router.replace('/');
+  }, [mode, at, segments]);
 
   // Real accounts only: remind this person about their own doses and appointments.
   useEffect(() => {
@@ -58,6 +62,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <FamilyProvider>
+        <ProProvider>
         <StatusBar style="dark" />
         <Stack
           screenOptions={{
@@ -73,9 +78,11 @@ export default function RootLayout() {
           <Stack.Screen name="welcome" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="pending" options={{ headerShown: false, animation: 'fade' }} />
+          <Stack.Screen name="pro" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="tools/crisis" options={{ presentation: 'modal' }} />
         </Stack>
         <Gate />
+        </ProProvider>
       </FamilyProvider>
     </SafeAreaProvider>
   );

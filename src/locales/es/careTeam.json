@@ -1,0 +1,116 @@
+{
+  "title": "Nuestros profesionales",
+  "intro": "Conecta a tu terapeuta, intervencionista, coach, programa de tratamiento o vivienda de recuperación (sober living). Tú eliges exactamente qué pueden ver — y puedes cambiarlo o desconectarte cuando quieras.",
+  "emptyTitle": "No hay profesionales conectados",
+  "emptyBody": "Pídele a tu profesional su código de conexión de FamilyBridge y luego ingrésalo abajo.",
+  "unknownPractice": "Consulta",
+  "leadBy": "con {{name}}",
+  "nextSession": "Próxima sesión {{when}}",
+  "openTasks_one": "{{count}} tarea abierta",
+  "openTasks_other": "{{count}} tareas abiertas",
+  "connected": "Conectado",
+  "kinds": {
+    "treatment_center": "Centro de tratamiento",
+    "interventionist": "Intervencionista",
+    "therapist": "Terapeuta",
+    "coach": "Coach de recuperación",
+    "sober_living": "Sober living",
+    "other": "Profesional"
+  },
+  "connect": {
+    "title": "Conectar a un profesional",
+    "howTo": "Ingresa el código de conexión que te dio tu profesional.",
+    "placeholder": "Código de conexión",
+    "lookUp": "Buscar",
+    "notFound": "Ninguna consulta coincide con ese código. Verifícalo con tu profesional.",
+    "chooseWhat": "Elige qué pueden ver. El chat familiar es privado a menos que lo actives.",
+    "alwaysShared": "Los mensajes, las tareas y los resúmenes de sesión con esta consulta siempre se comparten con ellos. Nunca verás sus notas privadas, y cada vez que abran el expediente de tu familia, lo verás en el registro de accesos.",
+    "confirm": "Conectar a {{name}}",
+    "askParent": "Conectar a un profesional es una decisión familiar — un padre, una madre o una pareja puede hacerlo desde su FamilyBridge."
+  },
+  "scopes": {
+    "money": {
+      "title": "Dinero",
+      "body": "Solicitudes de dinero, votos y recibos"
+    },
+    "meetings": {
+      "title": "Reuniones",
+      "body": "Reuniones de recuperación que todos registran"
+    },
+    "appointments": {
+      "title": "Citas",
+      "body": "Terapia, psiquiatría, IOP y controles de pruebas de drogas"
+    },
+    "meds": {
+      "title": "Medicamentos",
+      "body": "Solo los medicamentos que su dueño ya comparte con la familia"
+    },
+    "plan": {
+      "title": "Nuestro plan",
+      "body": "Límites, metas, plan ante recaídas, logros"
+    },
+    "checkins": {
+      "title": "Registros diarios",
+      "body": "Ánimo, estrés, ganas de consumir y autocuidado"
+    },
+    "chat": {
+      "title": "Chat familiar",
+      "body": "Tu conversación familiar privada (desactivada a menos que tú lo elijas)"
+    }
+  },
+  "pastTitle": "Desconectados",
+  "disconnectedFrom": "Desconectado de {{name}}",
+  "notConnected": "No estás conectado a esta consulta.",
+  "replyTime": "Suelen responder en menos de {{hours}} h.",
+  "replyUnknown": "Los mensajes que envíes aquí llegan a todo su equipo.",
+  "tabs": {
+    "messages": "Mensajes",
+    "tasks": "Tareas",
+    "sessions": "Sesiones",
+    "privacy": "Privacidad"
+  },
+  "messagePlaceholder": "Escribe a {{name}}…",
+  "noMessages": "Aún no hay mensajes. Las preguntas entre sesiones son bienvenidas.",
+  "wholeFamily": "Toda la familia",
+  "noTasks": "Tu profesional aún no ha asignado tareas.",
+  "noSessions": "Aún no hay sesiones.",
+  "with": "Con {{name}}",
+  "recap": "Resumen de la sesión",
+  "sessionStatus": {
+    "upcoming": "Próxima",
+    "attended": "Asistió",
+    "missed": "Faltó",
+    "cancelled": "Cancelada"
+  },
+  "whatTheySee": "Lo que {{name}} puede ver",
+  "onlyParentsChange": "Solo un padre, una madre o una pareja puede cambiar lo que se comparte.",
+  "guidanceTitle": "Tu Coach IA sigue su orientación",
+  "guidanceIntro": "Cuando alguien de tu familia le hace una pregunta al Coach IA, este se mantiene en línea con el enfoque de {{name}}:",
+  "guidanceNone": "{{name}} aún no ha agregado orientación para tu Coach IA.",
+  "accessTitle": "Registro de accesos",
+  "accessIntro": "Cada vez que alguien de esta consulta abre el expediente de tu familia.",
+  "accessNone": "Nadie ha abierto tu expediente todavía.",
+  "access": {
+    "viewed": "{{name}} vio tu expediente",
+    "viewed_overview": "{{name}} vio tu progreso",
+    "viewed_plan": "{{name}} vio tu plan",
+    "viewed_tasks": "{{name}} vio tus tareas",
+    "viewed_messages": "{{name}} leyó tus mensajes",
+    "viewed_sessions": "{{name}} vio tus sesiones"
+  },
+  "disconnect": "Desconectar",
+  "disconnectConfirm": "¿Desconectar a {{name}}? Perderán de inmediato el acceso a todo, incluidos los mensajes. Puedes volver a conectarte más adelante con su código.",
+  "blocked": "No enviado —",
+  "doneBy": "Hecho por {{name}} · {{when}}",
+  "due": "Vence {{day}}",
+  "overdue": "Vencida · {{day}}",
+  "completed_one": "{{count}} completada",
+  "completed_other": "{{count}} completadas",
+  "todayTitle": "Tu equipo de atención",
+  "practicesCount_one": "{{count}} consulta",
+  "practicesCount_other": "{{count}} consultas",
+  "newFrom": "Nuevo de {{name}}",
+  "yourTasks_one": "{{count}} tarea para ti",
+  "yourTasks_other": "{{count}} tareas para ti",
+  "coachFollows": "Siguiendo la orientación de {{name}}"
+}

@@ -54,8 +54,12 @@ export function Body({ children, style, numberOfLines }: { children: ReactNode; 
     </Text>
   );
 }
-export function Small({ children, style }: { children: ReactNode; style?: object }) {
-  return <Text style={[type.small, style]}>{children}</Text>;
+export function Small({ children, style, numberOfLines }: { children: ReactNode; style?: object; numberOfLines?: number }) {
+  return (
+    <Text style={[type.small, style]} numberOfLines={numberOfLines}>
+      {children}
+    </Text>
+  );
 }
 export function Label({ children, style }: { children: ReactNode; style?: object }) {
   return <Text style={[type.label, style]}>{children}</Text>;

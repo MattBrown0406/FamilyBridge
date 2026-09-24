@@ -6,18 +6,61 @@
     "safety": "Safety & support"
   },
   "items": {
-    "finances": { "title": "Money & Requests", "blurb": "Requests, votes, receipts, monthly limit" },
-    "meetings": { "title": "Meeting Tracker", "blurb": "AA, NA, SMART, Al-Anon — everyone logs" },
-    "appointments": { "title": "Appointments", "blurb": "Therapy, psychiatry, IOP, drug tests" },
-    "medications": { "title": "Medications", "blurb": "Daily doses, adherence, refill alerts" },
-    "boundaries": { "title": "Family Agreement", "blurb": "Boundaries everyone signs off on" },
-    "goals": { "title": "Shared Goals", "blurb": "Personal + family goals with steps" },
-    "relapse": { "title": "Relapse Response Plan", "blurb": "Warning signs + who does what" },
-    "meeting": { "title": "Family Meeting", "blurb": "Weekly agenda anyone can add to" },
-    "checkin": { "title": "Daily Check-in", "blurb": "Mood, stress, cravings, self-care" },
-    "wins": { "title": "Wins Wall", "blurb": "Celebrate progress — big and small" },
-    "care": { "title": "Care Team", "blurb": "Therapists, sponsor, program contacts" },
-    "crisis": { "title": "Crisis & Safety", "blurb": "911, 988, Narcan steps, SAMHSA" },
-    "family": { "title": "Family Members", "blurb": "Who is in your circle + switch view" }
+    "finances": {
+      "title": "Money & Requests",
+      "blurb": "Requests, votes, receipts, monthly limit"
+    },
+    "meetings": {
+      "title": "Meeting Tracker",
+      "blurb": "AA, NA, SMART, Al-Anon — everyone logs"
+    },
+    "appointments": {
+      "title": "Appointments",
+      "blurb": "Therapy, psychiatry, IOP, drug tests"
+    },
+    "medications": {
+      "title": "Medications",
+      "blurb": "Daily doses, adherence, refill alerts"
+    },
+    "boundaries": {
+      "title": "Family Agreement",
+      "blurb": "Boundaries everyone signs off on"
+    },
+    "goals": {
+      "title": "Shared Goals",
+      "blurb": "Personal + family goals with steps"
+    },
+    "relapse": {
+      "title": "Relapse Response Plan",
+      "blurb": "Warning signs + who does what"
+    },
+    "meeting": {
+      "title": "Family Meeting",
+      "blurb": "Weekly agenda anyone can add to"
+    },
+    "checkin": {
+      "title": "Daily Check-in",
+      "blurb": "Mood, stress, cravings, self-care"
+    },
+    "wins": {
+      "title": "Wins Wall",
+      "blurb": "Celebrate progress — big and small"
+    },
+    "care": {
+      "title": "Care Team",
+      "blurb": "Therapists, sponsor, program contacts"
+    },
+    "crisis": {
+      "title": "Crisis & Safety",
+      "blurb": "911, 988, Narcan steps, SAMHSA"
+    },
+    "family": {
+      "title": "Family Members",
+      "blurb": "Who is in your circle + switch view"
+    },
+    "professionals": {
+      "title": "Our Professionals",
+      "blurb": "Your therapist, coach or program — messages, tasks, sessions"
+    }
   }
 }

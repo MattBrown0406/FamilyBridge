@@ -9,7 +9,7 @@ const CORS = {
 };
 const APPROVER_ROLES = ['parent', 'spouse', 'grandparent'];
 
-type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed';
+type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string }
 
 Deno.serve(async (req) => {
@@ -52,7 +52,33 @@ Deno.serve(async (req) => {
     copy.es = { title: es[0], message: es[1] };
   };
 
-  if (event === 'member_pending') {
+  if (event === 'care_message' || event === 'care_task') {
+    // Professional ↔ family workspace. Verify the caller is on the sending side of this row.
+    const row = await load(event === 'care_message' ? 'care_messages' : 'care_tasks');
+    if (!row) return json({ error: 'not found' }, 404);
+    familyId = row.family_id;
+    const { data: org } = await admin.from('organizations').select('name').eq('id', row.org_id).single();
+    const { data: staffRows } = await admin.from('org_staff').select('id, user_id, name, status').eq('org_id', row.org_id).eq('status', 'active');
+    const staff = (staffRows ?? []) as { id: string; user_id: string | null; name: string }[];
+    const callerStaff = staff.find((st) => st.user_id === u.user.id);
+    const family = (await membersOf(familyId!)).filter((m) => m.status === 'active');
+    const practice = org?.name ?? 'Your care team';
+    if (event === 'care_message' && row.sender_member_id) {
+      const me = activeIn(familyId!);
+      if (!me || me.id !== row.sender_member_id) return json({ error: 'forbidden' }, 403);
+      recipients = staff.map((st) => ({ id: st.id, user_id: st.user_id, name: st.name, role: 'professional', status: 'active' }));
+      set([`${me.name} (${practice})`, row.text], [`${me.name} (${practice})`, row.text]);
+    } else {
+      if (!callerStaff) return json({ error: 'forbidden' }, 403);
+      if (event === 'care_message') {
+        recipients = family;
+        set([`${practice} · ${callerStaff.name}`, row.text], [`${practice} · ${callerStaff.name}`, row.text]);
+      } else {
+        recipients = row.assigned_member_id ? family.filter((m) => m.id === row.assigned_member_id) : family;
+        set([`New task from ${practice}`, row.title], [`Nueva tarea de ${practice}`, row.title]);
+      }
+    }
+  } else if (event === 'member_pending') {
     const me = caller.find((c) => c.id === id && c.status === 'pending');
     if (!me) return json({ error: 'not found' }, 404);
     familyId = me.family_id;

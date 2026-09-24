@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
-import { Button, Card, Field, Small } from '@/components/ui';
+import { Button, Card, Field, Row, Small } from '@/components/ui';
+import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 
@@ -35,6 +36,7 @@ export default function Welcome() {
           <Text style={styles.title}>{t('common:appName')}</Text>
           <Text style={styles.tag}>{t('welcome.tagline')}</Text>
 
+          {supabase ? (
           <Card style={styles.card}>
             <View style={styles.tabs}>
               {(['signup', 'signin'] as const).map((k) => (
@@ -48,8 +50,13 @@ export default function Welcome() {
             {msg ? <Small style={{ color: colors.coral }}>{msg}</Small> : null}
             <Button title={busy ? t('common:actions.oneMoment') : tab === 'signup' ? t('welcome.createAccount') : t('welcome.signIn')} onPress={submit} disabled={busy || !email.includes('@') || password.length < (tab === 'signup' ? 8 : 1)} />
           </Card>
+          ) : null}
 
-          <Button title={t('welcome.demo')} kind="secondary" icon="eye" onPress={startDemo} style={{ marginTop: space(4), alignSelf: 'center' }} />
+          <Text style={styles.demoLabel}>{t('pro:welcome.demoLabel')}</Text>
+          <Row style={{ flexWrap: 'wrap', justifyContent: 'center', gap: 10 }}>
+            <Button title={t('pro:welcome.demoFamily')} kind="secondary" icon="home" onPress={() => startDemo('family')} />
+            <Button title={t('pro:welcome.demoPro')} kind="secondary" icon="briefcase" onPress={() => startDemo('pro')} />
+          </Row>
           <Text style={styles.foot}>{t('welcome.crisisFoot')}</Text>
         </ScrollView>
       </SafeAreaView>
@@ -66,5 +73,6 @@ const styles = StyleSheet.create({
   tabs: { flexDirection: 'row', backgroundColor: colors.bg, borderRadius: 999, padding: 4 },
   tab: { flex: 1, textAlign: 'center', paddingVertical: 9, borderRadius: 999, fontWeight: '700', color: colors.muted, overflow: 'hidden' },
   tabOn: { backgroundColor: colors.card, color: colors.bridgeDeep },
+  demoLabel: { color: 'rgba(255,255,255,0.85)', fontWeight: '700', fontSize: 13, marginTop: space(5), marginBottom: space(1) },
   foot: { color: 'rgba(255,255,255,0.75)', fontSize: 12, textAlign: 'center', marginTop: space(6) },
 });

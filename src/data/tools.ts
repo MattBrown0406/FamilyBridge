@@ -6,7 +6,7 @@ import { colors } from '@/theme';
 export type ToolGroup = 'accountability' | 'samePage' | 'wellbeing' | 'safety';
 export const TOOL_GROUPS: readonly ToolGroup[] = ['accountability', 'samePage', 'wellbeing', 'safety'];
 
-export type ToolKey = 'finances' | 'meetings' | 'appointments' | 'medications' | 'boundaries' | 'goals' | 'relapse' | 'meeting' | 'checkin' | 'wins' | 'care' | 'crisis' | 'family';
+export type ToolKey = 'finances' | 'meetings' | 'appointments' | 'medications' | 'boundaries' | 'goals' | 'relapse' | 'meeting' | 'checkin' | 'wins' | 'care' | 'crisis' | 'family' | 'professionals';
 
 /** Title/blurb display text lives in the `tools` namespace under `items.<key>.{title,blurb}`. */
 export interface ToolDef {
@@ -28,6 +28,7 @@ export const TOOLS: ToolDef[] = [
   { key: 'meeting', icon: 'people-circle', color: colors.bridge, href: '/tools/family-meeting', group: 'samePage' },
   { key: 'checkin', icon: 'heart', color: colors.coral, href: '/tools/check-in', group: 'wellbeing' },
   { key: 'wins', icon: 'trophy', color: colors.sunrise, href: '/tools/wins', group: 'wellbeing' },
+  { key: 'professionals', icon: 'briefcase', color: colors.bridgeDeep, href: '/tools/professionals', group: 'samePage' },
   { key: 'care', icon: 'call', color: colors.bridge, href: '/tools/care-team', group: 'safety' },
   { key: 'crisis', icon: 'medkit', color: colors.coral, href: '/tools/crisis', group: 'safety' },
   { key: 'family', icon: 'person-add', color: colors.muted, href: '/tools/family', group: 'safety' },

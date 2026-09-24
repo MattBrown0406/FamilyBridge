@@ -170,6 +170,8 @@ export interface FamilyState {
   pendingMembers?: Member[];
   /** True while any family member has an active subscription. */
   premium?: boolean;
+  /** Connected professionals, their tasks, messages and sessions. */
+  care?: FamilyCare;
   familyName: string;
   currentMemberId: string;
   recoveryStartDay: string;
@@ -192,4 +194,135 @@ export interface FamilyState {
   checkIns: CheckIn[];
   careTeam: CareContact[];
   coach: CoachMessage[];
+}
+
+/* ---------- Professional layer ---------- */
+
+export type OrgKind = 'treatment_center' | 'interventionist' | 'therapist' | 'coach' | 'sober_living' | 'other';
+export type Scope = 'money' | 'meetings' | 'appointments' | 'meds' | 'plan' | 'checkins' | 'chat';
+export const SCOPES: Scope[] = ['money', 'meetings', 'appointments', 'meds', 'plan', 'checkins', 'chat'];
+export type Scopes = Record<Scope, boolean>;
+
+export interface Organization {
+  id: string;
+  name: string;
+  kind: OrgKind;
+  connectCode?: string;
+  staffCode?: string;
+}
+
+export interface Staff {
+  id: string;
+  orgId: string;
+  name: string;
+  title: string;
+  role: 'owner' | 'staff';
+  status: 'active' | 'pending';
+  userId?: string;
+}
+
+/** A family's consent for one practice to see (parts of) their data. */
+export interface FamilyLink {
+  id: string;
+  familyId: string;
+  orgId: string;
+  status: 'active' | 'revoked';
+  scopes: Scopes;
+  leadStaffId?: string;
+  /** Professional's guidance that the family's AI Coach follows. */
+  guidance: string;
+  createdAt: string;
+}
+
+export interface CareTask {
+  id: string;
+  familyId: string;
+  orgId: string;
+  assignedMemberId?: string;
+  title: string;
+  detail?: string;
+  dueDay?: string;
+  createdByStaffId?: string;
+  createdAt: string;
+  doneAt?: string;
+  doneByMemberId?: string;
+}
+
+export interface CareMessage {
+  id: string;
+  familyId: string;
+  orgId: string;
+  senderMemberId?: string;
+  senderStaffId?: string;
+  text: string;
+  at: string;
+}
+
+export type SessionStatus = 'upcoming' | 'attended' | 'missed' | 'cancelled';
+export interface CareSession {
+  id: string;
+  familyId: string;
+  orgId: string;
+  staffId?: string;
+  at: string;
+  kind: string;
+  status: SessionStatus;
+  summary?: string;
+}
+
+export interface ProNote {
+  id: string;
+  familyId: string;
+  orgId: string;
+  authorStaffId?: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface AccessEntry {
+  id: string;
+  familyId: string;
+  orgId: string;
+  staffId?: string;
+  action: string;
+  at: string;
+}
+
+/** What the family side sees of its professional relationships. */
+export interface FamilyCare {
+  links: FamilyLink[];
+  orgs: Organization[];
+  staff: Staff[];
+  tasks: CareTask[];
+  messages: CareMessage[];
+  sessions: CareSession[];
+  access: AccessEntry[];
+}
+
+export interface ProCase {
+  link: FamilyLink;
+  /** The family's data, limited to what they chose to share. */
+  family: FamilyState;
+}
+
+export interface ProAssistantMessage {
+  id: string;
+  from: 'me' | 'ai';
+  text: string;
+  at: string;
+  familyId?: string;
+}
+
+export interface ProState {
+  version: 1;
+  org: Organization;
+  meId: string;
+  staff: Staff[];
+  cases: ProCase[];
+  tasks: CareTask[];
+  messages: CareMessage[];
+  sessions: CareSession[];
+  notes: ProNote[];
+  access: AccessEntry[];
+  assistant: ProAssistantMessage[];
 }

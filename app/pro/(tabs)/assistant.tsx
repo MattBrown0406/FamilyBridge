@@ -1,0 +1,124 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Button, Card, Chips, H2, Label, Row, Small } from '@/components/ui';
+import { buildBrief } from '@/lib/brief';
+import { uid } from '@/lib/id';
+import { askProAssistant, type AssistantTask } from '@/lib/proAssistant';
+import { useFamily } from '@/store/FamilyStore';
+import { usePro } from '@/store/ProStore';
+import { useCaseload } from '@/store/useCaseload';
+import { colors, radius, space } from '@/theme';
+
+const TASKS: AssistantTask[] = ['summary', 'draft_message', 'next_steps', 'session_prep'];
+
+export default function Assistant() {
+  const { t } = useTranslation('pro');
+  const params = useLocalSearchParams<{ family?: string; task?: AssistantTask }>();
+  const { mode } = useFamily();
+  const { pro, update } = usePro();
+  const { rows } = useCaseload();
+  const [familyId, setFamilyId] = useState<string>(params.family ?? rows[0]?.c.link.familyId ?? '');
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const scroll = useRef<ScrollView>(null);
+  const live = mode === 'pro';
+  const row = rows.find((r) => r.c.link.familyId === familyId);
+  const thread = (pro?.assistant ?? []).filter((m) => m.familyId === familyId);
+
+  const push = (from: 'me' | 'ai', body: string) =>
+    update((s) => ({ ...s, assistant: [...s.assistant, { id: uid(), from, text: body, at: new Date().toISOString(), familyId }] }));
+
+  const run = async (task: AssistantTask | null, question?: string) => {
+    if (!row || busy) return;
+    push('me', question ?? t(`aiTasks.${task}`));
+    setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
+    if (!live) {
+      // Offline/demo: an instant rule-based brief, clearly labelled — not AI.
+      push('ai', `${t('instantBriefLabel')}\n\n${buildBrief(row, t)}\n\n${t('aiNeedsAccount')}`);
+      return;
+    }
+    setBusy(true);
+    try {
+      push('ai', await askProAssistant(familyId, task, question));
+    } catch (e) {
+      push('ai', t('aiError', { message: e instanceof Error ? e.message : '' }));
+    } finally {
+      setBusy(false);
+      setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
+    }
+  };
+
+  // Deep link from a family file ("Weekly summary", etc.): select that family and run the task once.
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (params.family && params.family !== familyId) setFamilyId(params.family);
+  }, [params.family]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const key = params.family && params.task ? `${params.family}:${params.task}` : null;
+    if (!key || handled.current === key || !row || row.c.link.familyId !== params.family) return;
+    handled.current = key;
+    run(params.task as AssistantTask);
+  }, [params.family, params.task, row]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
+      <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Label>{t('pickFamily')}</Label>
+        <Chips options={rows.map((r) => r.c.link.familyId)} value={familyId} onChange={setFamilyId} labels={Object.fromEntries(rows.map((r) => [r.c.link.familyId, r.c.family.familyName.replace(/^The /, '')]))} />
+        <Card tint={colors.plumSoft} style={{ gap: space(2) }}>
+          <Row>
+            <Ionicons name="shield-checkmark" size={16} color={colors.plum} />
+            <Small style={{ flex: 1, color: colors.ink }}>{t('aiPrivacy')}</Small>
+          </Row>
+        </Card>
+        <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+          {TASKS.map((k) => (
+            <Button key={k} small kind="secondary" title={t(`aiTasks.${k}`)} disabled={!row || busy} onPress={() => run(k)} />
+          ))}
+        </Row>
+
+        {thread.length === 0 ? (
+          <View style={{ alignItems: 'center', gap: space(2), paddingVertical: space(8) }}>
+            <View style={styles.orb}>
+              <Ionicons name="sparkles" size={26} color="#fff" />
+            </View>
+            <H2>{t('assistantTitle')}</H2>
+            <Small style={{ textAlign: 'center', maxWidth: 420 }}>{t('assistantBody')}</Small>
+          </View>
+        ) : (
+          thread.map((m) => (
+            <View key={m.id} style={[styles.bubble, m.from === 'me' ? styles.me : styles.ai]}>
+              <Text style={{ color: m.from === 'me' ? '#fff' : colors.ink, fontSize: 15, lineHeight: 22 }}>{m.text}</Text>
+            </View>
+          ))
+        )}
+        {busy ? (
+          <Row>
+            <ActivityIndicator color={colors.plum} />
+            <Small>{t('thinking')}</Small>
+          </Row>
+        ) : null}
+      </ScrollView>
+      <View style={styles.composer}>
+        <TextInput value={text} onChangeText={setText} placeholder={t('askPlaceholder')} placeholderTextColor="#9AA5B1" style={styles.input} multiline />
+        <Pressable accessibilityLabel={t('common:actions.send')} disabled={!text.trim() || busy || !row} onPress={() => { const q = text.trim(); setText(''); run(null, q); }} style={[styles.send, (!text.trim() || busy) && { opacity: 0.4 }]}>
+          <Ionicons name="arrow-up" size={20} color="#fff" />
+        </Pressable>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { padding: space(4), gap: space(3), width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: space(10) },
+  orb: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.plum, alignItems: 'center', justifyContent: 'center' },
+  bubble: { padding: space(3.5), borderRadius: radius.md, maxWidth: '92%' },
+  me: { alignSelf: 'flex-end', backgroundColor: colors.bridgeDeep, borderBottomRightRadius: 4 },
+  ai: { alignSelf: 'flex-start', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, borderBottomLeftRadius: 4 },
+  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: space(3), borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.card },
+  input: { flex: 1, minHeight: 40, maxHeight: 120, backgroundColor: colors.bg, borderRadius: 20, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, fontSize: 15, color: colors.ink },
+  send: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.plum, alignItems: 'center', justifyContent: 'center' },
+});

@@ -1,0 +1,94 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Small } from '@/components/ui';
+import { fmtTime, relTime } from '@/lib/dates';
+import { moderate } from '@/lib/moderation';
+import { colors, radius, space } from '@/theme';
+import type { CareMessage } from '@/types';
+
+/**
+ * Family ↔ professional conversation. Used by both sides; `mineIs` decides which bubbles are "mine".
+ * The same respect filter as family chat applies (and is enforced again on the server).
+ */
+export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty }: {
+  messages: CareMessage[];
+  mineIs: 'family' | 'pro';
+  nameOf: (m: CareMessage) => string;
+  onSend: (text: string) => void;
+  placeholder: string;
+  empty: string;
+}) {
+  const { t } = useTranslation('careTeam');
+  const [text, setText] = useState('');
+  const [blocked, setBlocked] = useState<string[] | null>(null);
+  const sorted = [...messages].sort((a, b) => a.at.localeCompare(b.at));
+
+  const send = () => {
+    const body = text.trim();
+    if (!body) return;
+    const r = moderate(body);
+    if (r.level === 'block') {
+      setBlocked(r.reasons);
+      return;
+    }
+    onSend(body);
+    setText('');
+    setBlocked(null);
+  };
+
+  return (
+    <View style={{ gap: space(3) }}>
+      {sorted.length === 0 ? <Small style={{ textAlign: 'center', paddingVertical: space(4) }}>{empty}</Small> : null}
+      {sorted.map((m) => {
+        const mine = mineIs === 'pro' ? !!m.senderStaffId : !!m.senderMemberId;
+        return (
+          <View key={m.id} style={{ alignItems: mine ? 'flex-end' : 'flex-start', gap: 2 }}>
+            <Small style={{ fontWeight: '700', fontSize: 12 }}>{nameOf(m)}</Small>
+            <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
+              <Text style={{ color: mine ? '#fff' : colors.ink, fontSize: 15, lineHeight: 21 }}>{m.text}</Text>
+            </View>
+            <Small style={{ fontSize: 11 }}>
+              {relTime(m.at)} · {fmtTime(m.at)}
+            </Small>
+          </View>
+        );
+      })}
+      {blocked ? (
+        <View style={styles.blocked}>
+          <Ionicons name="hand-left" size={16} color={colors.coral} />
+          <Small style={{ flex: 1, color: colors.ink }}>
+            {t('blocked')} {blocked.map((r) => t(`moderation:reasons.${r}`)).join(' · ')}
+          </Small>
+        </View>
+      ) : null}
+      <View style={styles.composer}>
+        <TextInput
+          value={text}
+          onChangeText={(v) => {
+            setText(v);
+            if (blocked) setBlocked(null);
+          }}
+          placeholder={placeholder}
+          placeholderTextColor="#9AA5B1"
+          style={styles.input}
+          multiline
+        />
+        <Pressable accessibilityLabel={t('common:actions.send')} onPress={send} disabled={!text.trim()} style={[styles.send, !text.trim() && { opacity: 0.4 }]}>
+          <Ionicons name="arrow-up" size={20} color="#fff" />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bubble: { maxWidth: '86%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18 },
+  mine: { backgroundColor: colors.bridgeDeep, borderBottomRightRadius: 4 },
+  theirs: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, borderBottomLeftRadius: 4 },
+  blocked: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', backgroundColor: colors.coralSoft, padding: space(3), borderRadius: radius.md },
+  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, padding: 6 },
+  input: { flex: 1, minHeight: 40, maxHeight: 140, paddingHorizontal: 10, paddingTop: 10, paddingBottom: 10, fontSize: 15, color: colors.ink },
+  send: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.bridge, alignItems: 'center', justifyContent: 'center' },
+});

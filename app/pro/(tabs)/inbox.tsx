@@ -1,0 +1,47 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useTranslation } from 'react-i18next';
+import { Pressable, View } from 'react-native';
+import { STATUS_COLOR } from '@/components/care/StatusPill';
+import { Body, Card, Empty, Pill, Row, Screen, Small } from '@/components/ui';
+import { relTime } from '@/lib/dates';
+import { useCaseload } from '@/store/useCaseload';
+import { colors, space } from '@/theme';
+
+export default function Inbox() {
+  const { t } = useTranslation('pro');
+  const { rows } = useCaseload();
+  const threads = rows
+    .filter((r) => r.messages.length)
+    .map((r) => ({ r, last: [...r.messages].sort((a, b) => b.at.localeCompare(a.at))[0] }))
+    .sort((a, b) => (a.r.awaitingSince ?? Infinity) - (b.r.awaitingSince ?? Infinity) || b.last.at.localeCompare(a.last.at));
+
+  return (
+    <Screen>
+      {threads.length === 0 ? <Empty icon="mail-outline" title={t('inboxEmptyTitle')} body={t('inboxEmptyBody')} /> : null}
+      {threads.map(({ r, last }) => {
+        const waiting = r.awaitingSince !== null;
+        const hours = waiting ? Math.floor((Date.now() - (r.awaitingSince as number)) / 3600e3) : 0;
+        const who = last.senderStaffId ? t('common:you') : r.c.family.members.find((m) => m.id === last.senderMemberId)?.name ?? '';
+        return (
+          <Pressable key={r.c.link.id} onPress={() => router.push({ pathname: '/pro/family/[id]', params: { id: r.c.link.familyId, tab: 'messages' } })}>
+            <Card style={{ flexDirection: 'row', gap: space(3), alignItems: 'flex-start', borderColor: waiting ? colors.sunrise : colors.line }}>
+              <View style={{ width: 10, height: 10, borderRadius: 5, marginTop: 7, backgroundColor: STATUS_COLOR[r.status] }} />
+              <View style={{ flex: 1, gap: 4 }}>
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <Body style={{ fontWeight: '800', flex: 1 }}>{r.c.family.familyName}</Body>
+                  <Small>{relTime(last.at)}</Small>
+                </Row>
+                <Small numberOfLines={2} style={{ color: colors.ink }}>
+                  {who}: {last.text}
+                </Small>
+                {waiting ? <Pill text={t('waitingHours', { count: hours })} color={hours >= 24 ? colors.coral : colors.sunrise} icon="mail-unread" /> : null}
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            </Card>
+          </Pressable>
+        );
+      })}
+    </Screen>
+  );
+}

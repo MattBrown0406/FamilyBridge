@@ -57,6 +57,10 @@
     "family": {
       "title": "Miembros de la familia",
       "blurb": "Quién está en tu círculo y cambiar de vista"
+    },
+    "professionals": {
+      "title": "Nuestros profesionales",
+      "blurb": "Tu terapeuta, coach o programa — mensajes, tareas, sesiones"
     }
   }
 }

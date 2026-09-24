@@ -421,3 +421,6 @@ verify_jwt = false
 
 [functions.revenuecat-webhook]
 verify_jwt = false
+
+[functions.pro-assistant]
+verify_jwt = false

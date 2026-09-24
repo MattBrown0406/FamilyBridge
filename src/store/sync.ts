@@ -1,5 +1,7 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
+import { accessFrom, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
 import type {
+  FamilyCare,
   AgendaItem, Appointment, CareContact, ChatMessage, CheckIn, DoseLog, FamilyState, FinanceRequest,
   Goal, Boundary, MeetingLog, Medication, Member, Win,
 } from '@/types';
@@ -98,10 +100,48 @@ const careTeam: Spec<CareContact> = {
 const COLLECTIONS = { financeRequests: finance, meetings, appointments, medications, doseLogs, chat, boundaries, goals, agenda, wins, checkIns, careTeam } as const;
 type CollKey = keyof typeof COLLECTIONS;
 const KEYS = Object.keys(COLLECTIONS) as CollKey[];
-export const SYNCED_TABLES = ['families', 'family_members', 'family_subscriptions', ...KEYS.map((k) => COLLECTIONS[k].table)];
+export const SYNCED_TABLES = [
+  'families', 'family_members', 'family_subscriptions', 'family_links', 'care_tasks', 'care_messages', 'care_sessions', 'access_log',
+  ...KEYS.map((k) => COLLECTIONS[k].table),
+];
 
 /** Family events that trigger a push notification to the rest of the family (see functions/notify). */
-export type NotifyEvent = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed';
+export type NotifyEvent =
+  | 'member_pending'
+  | 'finance_request'
+  | 'finance_vote'
+  | 'pause'
+  | 'appointment_missed'
+  | 'win'
+  | 'boundary_proposed'
+  | 'care_message'
+  | 'care_task';
+
+/** The family's side of its professional relationships (links, practices, shared workspace). */
+export async function loadCare(sb: SupabaseClient, familyId: string): Promise<FamilyCare> {
+  const { data: linkRows, error } = await sb.from('family_links').select('*').eq('family_id', familyId);
+  if (error) throw error;
+  const links = (linkRows ?? []).map(linkFrom);
+  const orgIds = [...new Set(links.map((l) => l.orgId))];
+  if (!orgIds.length) return { links: [], orgs: [], staff: [], tasks: [], messages: [], sessions: [], access: [] };
+  const [orgs, staff, tasks, messages, sessions, access] = await Promise.all([
+    sb.from('organizations').select('id, name, kind').in('id', orgIds),
+    sb.from('org_staff').select('id, org_id, name, title, role, status').in('org_id', orgIds).eq('status', 'active'),
+    sb.from('care_tasks').select('*').eq('family_id', familyId),
+    sb.from('care_messages').select('*').eq('family_id', familyId).order('at'),
+    sb.from('care_sessions').select('*').eq('family_id', familyId).order('at'),
+    sb.from('access_log').select('*').eq('family_id', familyId).order('at', { ascending: false }).limit(50),
+  ]);
+  return {
+    links,
+    orgs: (orgs.data ?? []).map(orgFrom),
+    staff: (staff.data ?? []).map(staffFrom),
+    tasks: (tasks.data ?? []).map(taskFrom),
+    messages: (messages.data ?? []).map(messageFrom),
+    sessions: (sessions.data ?? []).map(sessionFrom),
+    access: (access.data ?? []).map(accessFrom),
+  };
+}
 
 /** Local-only parts of state that never go to the server. */
 export type LocalPart = Pick<FamilyState, 'coach' | 'chatBlockedCount'>;
@@ -122,7 +162,8 @@ export async function findMyFamily(sb: SupabaseClient, userId: string): Promise<
   return { familyId: r.family_id, memberId: r.id, status: r.status, familyName: fam?.name };
 }
 
-export async function loadFamily(sb: SupabaseClient, familyId: string, userId: string, local: LocalPart): Promise<FamilyState> {
+export async function loadFamily(sb: SupabaseClient, familyId: string, userId: string, local: LocalPart, opts: { care?: boolean } = { care: true }): Promise<FamilyState> {
+  const carePromise = opts.care ? loadCare(sb, familyId).catch(() => undefined) : Promise.resolve(undefined);
   const [fam, mem, sub, ...rest] = await Promise.all([
     sb.from('families').select('*').eq('id', familyId).single(),
     sb.from('family_members').select('*').eq('family_id', familyId).order('created_at'),
@@ -160,6 +201,7 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     relapsePlan: f.relapse_plan,
     nextFamilyMeeting: ts(f.next_family_meeting),
     ...(collections as unknown as Pick<FamilyState, CollKey>),
+    care: await carePromise,
     ...local,
   };
 }
@@ -229,6 +271,20 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
       let q = sb.from(spec.table).delete();
       for (const [col, val] of Object.entries(spec.deleteMatch ? spec.deleteMatch(x) : { id: key })) q = q.eq(col, val);
       ops.push(q);
+    }
+  }
+
+  // Care workspace: families complete tasks and message their professionals.
+  const beforeTasks = new Map((prev.care?.tasks ?? []).map((t) => [t.id, t]));
+  for (const t of next.care?.tasks ?? []) {
+    const old = beforeTasks.get(t.id);
+    if (old && old.doneAt !== t.doneAt) ops.push(sb.from('care_tasks').update({ done_at: t.doneAt ?? null }).eq('id', t.id));
+  }
+  const beforeMsgs = new Set((prev.care?.messages ?? []).map((m) => m.id));
+  for (const m of next.care?.messages ?? []) {
+    if (!beforeMsgs.has(m.id)) {
+      ops.push(sb.from('care_messages').insert(messageTo(m)));
+      events.push({ event: 'care_message', id: m.id });
     }
   }
 

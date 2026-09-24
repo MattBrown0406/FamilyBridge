@@ -73,6 +73,20 @@ Deno.serve(async (req) => {
   if (body.context) {
     history[0] = { role: 'user', content: `[About my family: ${body.context.slice(0, 1500)}]\n\n${history[0].content}` };
   }
+  // Guidance from professionals this family has connected (the family can see this text in the app).
+  const { data: links } = await supabase.from('family_links').select('guidance, organizations(name)').eq('status', 'active').neq('guidance', '');
+  const guidance = (links ?? [])
+    .map((l: { guidance: string; organizations: { name: string } | { name: string }[] | null }) => {
+      const org = Array.isArray(l.organizations) ? l.organizations[0] : l.organizations;
+      return `${org?.name ?? 'Their professional'}: ${l.guidance}`;
+    })
+    .join('\n');
+  if (guidance) {
+    history[0] = {
+      role: 'user',
+      content: `[This family works with a professional. Stay consistent with their approach and encourage the family to bring bigger decisions to them. Guidance:\n${guidance.slice(0, 2500)}]\n\n${history[0].content}`,
+    };
+  }
   if (body.language === 'es') {
     history[0] = { role: 'user', content: `[Responde siempre en español, usando "tú".]\n\n${history[0].content}` };
   }

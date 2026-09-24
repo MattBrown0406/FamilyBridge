@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Body, Button, Card, H2, Label, Row, Small } from '@/components/ui';
+import { Body, Button, Card, H2, Label, Pill, Row, Small } from '@/components/ui';
 import { askCoach, coachConfigured, looksLikeCrisis } from '@/lib/coach';
 import { daysBetween, parseDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
@@ -96,6 +96,13 @@ export default function Coach() {
           </Card>
         ) : null}
 
+        {(state.care?.links ?? []).some((l) => l.status === 'active' && l.guidance) ? (
+          <Pill
+            icon="briefcase"
+            color={colors.plum}
+            text={t('careTeam:coachFollows', { name: state.care?.orgs.find((o) => o.id === state.care?.links.find((l) => l.status === 'active' && l.guidance)?.orgId)?.name ?? '' })}
+          />
+        ) : null}
         {state.coach.length === 0 ? (
           <View style={{ gap: space(4) }}>
             <View style={{ alignItems: 'center', gap: space(2), paddingVertical: space(4) }}>
