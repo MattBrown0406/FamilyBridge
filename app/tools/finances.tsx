@@ -44,10 +44,11 @@ export default function Finances() {
       financeRequests: s.financeRequests.map((r) => {
         if (r.id !== id) return r;
         const votes = { ...r.votes, [me.id]: v };
-        const yes = Object.values(votes).filter((x) => x === 'yes').length;
-        const no = Object.values(votes).filter((x) => x === 'no').length;
-        const needed = Math.min(s.financeRules.approvalsNeeded, approvers.length || 1);
-        const status = yes >= needed ? 'approved' : no > approvers.length - needed ? 'declined' : 'pending';
+        const eligible = approvers.filter((a) => a.id !== r.requesterId);
+        const yes = eligible.filter((a) => votes[a.id] === 'yes').length;
+        const no = eligible.filter((a) => votes[a.id] === 'no').length;
+        const needed = Math.min(s.financeRules.approvalsNeeded, eligible.length || 1);
+        const status = yes >= needed ? 'approved' : no > eligible.length - needed ? 'declined' : 'pending';
         return { ...r, votes, status, decidedAt: status !== 'pending' ? new Date().toISOString() : undefined };
       }),
     }));
@@ -104,7 +105,7 @@ export default function Finances() {
                 <Pill key={f} text={f} color={colors.coral} icon="alert-circle" />
               ))}
               <Row style={{ flexWrap: 'wrap', gap: 6 }}>
-                {approvers.map((a) => (
+                {approvers.filter((a) => a.id !== r.requesterId).map((a) => (
                   <Pill key={a.id} text={`${a.name}: ${r.votes[a.id] === 'yes' ? 'Yes' : r.votes[a.id] === 'no' ? 'No' : '…'}`} color={r.votes[a.id] === 'yes' ? colors.sage : r.votes[a.id] === 'no' ? colors.coral : colors.muted} />
                 ))}
               </Row>

@@ -1,7 +1,8 @@
 // FamilyBridge AI Coach — Supabase Edge Function (Deno).
-// Deploy: supabase functions deploy coach --project-ref <ref>
+// Deploy: supabase functions deploy coach --project-ref <ref>  (verify_jwt=false in config.toml; auth is checked below)
 // Secret: supabase secrets set ANTHROPIC_API_KEY=... --project-ref <ref>
 import Anthropic from 'npm:@anthropic-ai/sdk';
+import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 
@@ -40,6 +41,18 @@ interface Incoming {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+
+  // Signed-in family members only, with a per-person daily limit (see bump_coach_usage).
+  const auth = req.headers.get('Authorization') ?? '';
+  const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+    global: { headers: { Authorization: auth } },
+  });
+  const { data: userData } = await supabase.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
+  if (!userData?.user) return json({ error: 'Please sign in to use the coach.' }, 401);
+  const { data: allowed, error: usageError } = await supabase.rpc('bump_coach_usage', { p_limit: 60 });
+  if (usageError) console.error('usage check failed', usageError.message);
+  if (allowed === false) return json({ error: "You've reached today's coach limit. It resets tomorrow." }, 429);
+  if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'The coach is not configured yet.' }, 503);
 
   let body: Incoming;
   try {

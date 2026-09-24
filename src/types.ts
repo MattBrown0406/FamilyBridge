@@ -6,6 +6,8 @@ export interface Member {
   role: Role;
   relation: string;
   color: string;
+  /** Set when this person has their own account; placeholder members (e.g. a young child) have none. */
+  userId?: string;
 }
 
 export type PayMethod = 'vendor' | 'reimburse' | 'cash';
@@ -159,6 +161,8 @@ export interface CoachMessage {
 
 export interface FamilyState {
   version: 1;
+  familyId?: string;
+  inviteCode?: string;
   familyName: string;
   currentMemberId: string;
   recoveryStartDay: string;

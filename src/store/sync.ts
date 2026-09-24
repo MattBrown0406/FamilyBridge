@@ -1,0 +1,207 @@
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
+import type {
+  AgendaItem, Appointment, CareContact, ChatMessage, CheckIn, DoseLog, FamilyState, FinanceRequest,
+  Goal, Boundary, MeetingLog, Medication, Member, Win,
+} from '@/types';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Row = Record<string, any>;
+const ts = (v: string | null | undefined) => (v ? new Date(v).toISOString() : undefined);
+const opt = <T,>(v: T | null | undefined): T | undefined => (v === null ? undefined : v);
+
+interface Spec<T> {
+  table: string;
+  key: (x: T) => string;
+  toRow: (x: T, familyId: string) => Row;
+  fromRow: (r: Row) => T;
+  /** Rows that are never edited after creation (chat) or have a composite identity (doses). */
+  insertOnly?: boolean;
+  deleteMatch?: (x: T) => Row;
+}
+
+const finance: Spec<FinanceRequest> = {
+  table: 'finance_requests',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, requester_id: x.requesterId, amount: x.amount, purpose: x.purpose, category: x.category, pay_to: x.payTo, status: x.status, votes: x.votes, receipt_confirmed: x.receiptConfirmed }),
+  fromRow: (r) => ({ id: r.id, requesterId: r.requester_id, amount: Number(r.amount), purpose: r.purpose, category: r.category, payTo: r.pay_to, status: r.status, votes: r.votes ?? {}, receiptConfirmed: r.receipt_confirmed, createdAt: ts(r.created_at)!, decidedAt: ts(r.decided_at) }),
+};
+const meetings: Spec<MeetingLog> = {
+  table: 'meeting_logs',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, type: x.type, name: x.name, date: x.date, verification: x.verification, takeaway: x.takeaway ?? null }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, type: r.type, name: r.name, date: r.date, verification: r.verification, takeaway: opt(r.takeaway) }),
+};
+const appointments: Spec<Appointment> = {
+  table: 'appointments',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, kind: x.kind, title: x.title, provider: x.provider, at: x.at, status: x.status, note: x.note ?? null }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, kind: r.kind, title: r.title, provider: r.provider, at: ts(r.at)!, status: r.status, note: opt(r.note) }),
+};
+const medications: Spec<Medication> = {
+  table: 'medications',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, name: x.name, dose: x.dose, purpose: x.purpose, times: x.times, refill_date: x.refillDate ?? null, share_with_family: x.shareWithFamily }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, name: r.name, dose: r.dose, purpose: r.purpose, times: r.times ?? [], refillDate: opt(r.refill_date), shareWithFamily: r.share_with_family }),
+};
+const doseLogs: Spec<DoseLog> = {
+  table: 'dose_logs',
+  key: (x) => `${x.medId}|${x.day}|${x.time}`,
+  toRow: (x, f) => ({ family_id: f, med_id: x.medId, day: x.day, time: x.time, taken_at: x.takenAt }),
+  fromRow: (r) => ({ medId: r.med_id, day: r.day, time: r.time, takenAt: ts(r.taken_at)! }),
+  insertOnly: true,
+  deleteMatch: (x) => ({ med_id: x.medId, day: x.day, time: x.time }),
+};
+const chat: Spec<ChatMessage> = {
+  table: 'chat_messages',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId === 'system' ? null : x.memberId, kind: x.kind ?? 'message', text: x.text }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id ?? 'system', kind: r.kind, text: r.text, at: ts(r.at)! }),
+  insertOnly: true,
+};
+const boundaries: Spec<Boundary> = {
+  table: 'boundaries',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, owner_id: x.ownerId, category: x.category, if_text: x.ifText, then_text: x.thenText, agreements: x.agreements, log: x.log }),
+  fromRow: (r) => ({ id: r.id, ownerId: r.owner_id, category: r.category, ifText: r.if_text, thenText: r.then_text, agreements: r.agreements ?? {}, log: r.log ?? [] }),
+};
+const goals: Spec<Goal> = {
+  table: 'goals',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, owner_id: x.ownerId === 'family' ? null : x.ownerId, title: x.title, why: x.why, steps: x.steps, due_day: x.dueDay ?? null }),
+  fromRow: (r) => ({ id: r.id, ownerId: r.owner_id ?? 'family', title: r.title, why: r.why, steps: r.steps ?? [], dueDay: opt(r.due_day) }),
+};
+const agenda: Spec<AgendaItem> = {
+  table: 'agenda_items',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, added_by: x.addedBy, text: x.text, done: x.done, source: x.source ?? 'manual' }),
+  fromRow: (r) => ({ id: r.id, addedBy: r.added_by, text: r.text, done: r.done, source: r.source }),
+};
+const wins: Spec<Win> = {
+  table: 'wins',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, text: x.text, cheers: x.cheers, at: x.at }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, text: r.text, cheers: r.cheers ?? [], at: ts(r.at)! }),
+};
+const checkIns: Spec<CheckIn> = {
+  table: 'check_ins',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, day: x.day, mood: x.mood, stress: x.stress, craving: x.craving ?? null, self_care: x.selfCare, note: x.note ?? null }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, day: r.day, mood: r.mood, stress: r.stress, craving: opt(r.craving), selfCare: r.self_care ?? [], note: opt(r.note) }),
+};
+const careTeam: Spec<CareContact> = {
+  table: 'care_contacts',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, name: x.name, role: x.role, phone: x.phone ?? null, for_member_id: x.forMemberId ?? null }),
+  fromRow: (r) => ({ id: r.id, name: r.name, role: r.role, phone: opt(r.phone), forMemberId: opt(r.for_member_id) }),
+};
+
+const COLLECTIONS = { financeRequests: finance, meetings, appointments, medications, doseLogs, chat, boundaries, goals, agenda, wins, checkIns, careTeam } as const;
+type CollKey = keyof typeof COLLECTIONS;
+const KEYS = Object.keys(COLLECTIONS) as CollKey[];
+export const SYNCED_TABLES = ['families', 'family_members', ...KEYS.map((k) => COLLECTIONS[k].table)];
+
+/** Local-only parts of state that never go to the server. */
+export type LocalPart = Pick<FamilyState, 'coach' | 'chatBlockedCount'>;
+
+export async function findMyFamily(sb: SupabaseClient, userId: string): Promise<string | null> {
+  const { data, error } = await sb.from('family_members').select('family_id').eq('user_id', userId).order('created_at').limit(1);
+  if (error) throw error;
+  return data?.[0]?.family_id ?? null;
+}
+
+export async function loadFamily(sb: SupabaseClient, familyId: string, userId: string, local: LocalPart): Promise<FamilyState> {
+  const [fam, mem, ...rest] = await Promise.all([
+    sb.from('families').select('*').eq('id', familyId).single(),
+    sb.from('family_members').select('*').eq('family_id', familyId).order('created_at'),
+    ...KEYS.map((k) => sb.from(COLLECTIONS[k].table).select('*').eq('family_id', familyId)),
+  ]);
+  if (fam.error) throw fam.error;
+  if (mem.error) throw mem.error;
+  const f = fam.data as Row;
+  const memberRows = (mem.data ?? []) as Row[];
+  const members: Member[] = memberRows.map((r) => ({ id: r.id, name: r.name, role: r.role, relation: r.relation, color: r.color, userId: opt(r.user_id) }));
+  const me = memberRows.find((r) => r.user_id === userId);
+  const collections = {} as Record<CollKey, unknown[]>;
+  KEYS.forEach((k, i) => {
+    const res = rest[i];
+    if (res.error) throw res.error;
+    collections[k] = ((res.data ?? []) as Row[]).map((r) => (COLLECTIONS[k] as Spec<unknown>).fromRow(r));
+  });
+  return {
+    version: 1,
+    familyId,
+    inviteCode: f.invite_code,
+    familyName: f.name,
+    currentMemberId: me?.id ?? members[0]?.id ?? '',
+    recoveryStartDay: f.recovery_start_day ?? new Date().toISOString().slice(0, 10),
+    members,
+    financeRules: f.finance_rules,
+    meetingGoals: Object.fromEntries(memberRows.map((r) => [r.id, r.meeting_goal ?? 0])),
+    relapsePlan: f.relapse_plan,
+    nextFamilyMeeting: ts(f.next_family_meeting),
+    ...(collections as unknown as Pick<FamilyState, CollKey>),
+    ...local,
+  };
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Write every difference between two states to the server. Returns error messages (empty = all saved). */
+export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: FamilyState): Promise<string[]> {
+  const fid = next.familyId;
+  if (!fid) return [];
+  const ops: PromiseLike<{ error: { message: string } | null }>[] = [];
+
+  const famPatch: Row = {};
+  if (prev.familyName !== next.familyName) famPatch.name = next.familyName;
+  if (prev.recoveryStartDay !== next.recoveryStartDay) famPatch.recovery_start_day = next.recoveryStartDay;
+  if (!same(prev.financeRules, next.financeRules)) famPatch.finance_rules = next.financeRules;
+  if (!same(prev.relapsePlan, next.relapsePlan)) famPatch.relapse_plan = next.relapsePlan;
+  if (prev.nextFamilyMeeting !== next.nextFamilyMeeting) famPatch.next_family_meeting = next.nextFamilyMeeting ?? null;
+  if (Object.keys(famPatch).length) ops.push(sb.from('families').update(famPatch).eq('id', fid));
+
+  const prevMembers = new Map(prev.members.map((m) => [m.id, m]));
+  for (const m of next.members) {
+    const row = { name: m.name, role: m.role, relation: m.relation, color: m.color, meeting_goal: next.meetingGoals[m.id] ?? 0 };
+    const old = prevMembers.get(m.id);
+    if (!old) ops.push(sb.from('family_members').insert({ id: m.id, family_id: fid, ...row }));
+    else if (!same({ name: old.name, role: old.role, relation: old.relation, color: old.color, meeting_goal: prev.meetingGoals[m.id] ?? 0 }, row))
+      ops.push(sb.from('family_members').update(row).eq('id', m.id));
+  }
+
+  for (const k of KEYS) {
+    const spec = COLLECTIONS[k] as Spec<unknown>;
+    const a = prev[k] as unknown[];
+    const b = next[k] as unknown[];
+    if (a === b) continue;
+    const before = new Map(a.map((x) => [spec.key(x), x]));
+    const after = new Map(b.map((x) => [spec.key(x), x]));
+    for (const [key, x] of after) {
+      const old = before.get(key);
+      if (!old) ops.push(sb.from(spec.table).insert(spec.toRow(x, fid)));
+      else if (!spec.insertOnly && !same(spec.toRow(old, fid), spec.toRow(x, fid))) {
+        const { id, family_id, ...patch } = spec.toRow(x, fid);
+        void family_id;
+        ops.push(sb.from(spec.table).update(patch).eq('id', id));
+      }
+    }
+    for (const [key, x] of before) {
+      if (after.has(key)) continue;
+      let q = sb.from(spec.table).delete();
+      for (const [col, val] of Object.entries(spec.deleteMatch ? spec.deleteMatch(x) : { id: key })) q = q.eq(col, val);
+      ops.push(q);
+    }
+  }
+
+  const results = await Promise.all(ops);
+  return results.map((r) => r.error?.message).filter((m): m is string => !!m);
+}
+
+export function subscribeFamily(sb: SupabaseClient, familyId: string, onChange: () => void): RealtimeChannel {
+  let ch = sb.channel(`family:${familyId}`);
+  for (const table of SYNCED_TABLES) {
+    const filter = table === 'families' ? `id=eq.${familyId}` : `family_id=eq.${familyId}`;
+    ch = ch.on('postgres_changes', { event: '*', schema: 'public', table, filter }, onChange);
+  }
+  return ch.subscribe();
+}

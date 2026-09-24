@@ -7,3 +7,4 @@ android/
 .env
 .env.local
 .DS_Store
+supabase/.temp/

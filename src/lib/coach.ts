@@ -1,3 +1,4 @@
+import { supabase } from '@/lib/supabase';
 import type { CoachMessage } from '@/types';
 
 const URL_BASE = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -12,10 +13,12 @@ export function looksLikeCrisis(text: string): boolean {
 }
 
 export async function askCoach(history: CoachMessage[], context: string): Promise<string> {
-  if (!coachConfigured) throw new Error('not-configured');
+  if (!coachConfigured || !supabase) throw new Error('not-configured');
+  const token = (await supabase.auth.getSession()).data.session?.access_token;
+  if (!token) throw new Error('sign-in-required');
   const res = await fetch(`${URL_BASE}/functions/v1/coach`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ANON}`, apikey: ANON! },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, apikey: ANON! },
     body: JSON.stringify({
       context,
       messages: history.map((m) => ({ role: m.from === 'me' ? 'user' : 'assistant', content: m.text })),

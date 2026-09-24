@@ -25,7 +25,7 @@ const TOPICS: { label: string; icon: React.ComponentProps<typeof Ionicons>['name
 ];
 
 export default function Coach() {
-  const { state, me, update } = useFamily();
+  const { state, me, mode, update } = useFamily();
   const params = useLocalSearchParams<{ reword?: string }>();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -62,8 +62,8 @@ export default function Coach() {
     if (looksLikeCrisis(body)) setCrisis(true);
     const mine = push({ from: 'me', text: body });
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
-    if (!coachConfigured) {
-      push({ from: 'coach', text: "I'm not connected yet. Once the FamilyBridge server is set up (see SETUP.md), I'll answer questions like this one. If this is urgent, use the SOS button at the top for crisis lines." });
+    if (!coachConfigured || mode !== 'synced') {
+      push({ from: 'coach', text: mode === 'demo' ? "The Coach is available once you create a FamilyBridge account (Tools → Family Members → Leave demo). If this is urgent, tap SOS at the top for crisis lines." : "I'm not connected yet. If this is urgent, tap SOS at the top for crisis lines." });
       return;
     }
     setBusy(true);

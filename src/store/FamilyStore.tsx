@@ -1,54 +1,269 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { RealtimeChannel, Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { seedFamily } from '@/data/seed';
-import type { FamilyState, Member } from '@/types';
+import { dayKey } from '@/lib/dates';
+import { supabase } from '@/lib/supabase';
+import { findMyFamily, loadFamily, pushDiff, subscribeFamily, type LocalPart } from '@/store/sync';
+import type { FamilyState, Member, Role } from '@/types';
 
-const KEY = 'familybridge:v1';
+const DEMO_KEY = 'familybridge:v1';
+const MODE_KEY = 'familybridge:mode';
+const localKey = (uid: string) => `familybridge:local:${uid}`;
+
+/**
+ * loading   – restoring session
+ * signedOut – show welcome (sign in / sign up / demo)
+ * demo      – local-only demo family on this device
+ * noFamily  – signed in, needs to create or join a family
+ * synced    – signed in, live family data from Supabase
+ */
+export type Mode = 'loading' | 'signedOut' | 'demo' | 'noFamily' | 'synced';
+
+export interface JoinInfo {
+  name: string;
+  role: Role;
+  relation: string;
+}
 
 interface Store {
   state: FamilyState;
+  mode: Mode;
   ready: boolean;
   me: Member;
+  session: Session | null;
+  syncError: string | null;
   update: (fn: (s: FamilyState) => FamilyState) => void;
   member: (id: string) => Member | undefined;
   reset: (next?: FamilyState) => void;
+  startDemo: () => void;
+  leaveDemo: () => void;
+  signIn: (email: string, password: string) => Promise<string | null>;
+  signUp: (email: string, password: string) => Promise<string | null>;
+  signOut: () => Promise<void>;
+  createFamily: (familyName: string, you: JoinInfo, recoveryStartDay?: string) => Promise<string | null>;
+  joinFamily: (code: string, you: JoinInfo) => Promise<string | null>;
 }
 
 const Ctx = createContext<Store | null>(null);
 
+const localPart = (s: FamilyState): LocalPart => ({ coach: s.coach, chatBlockedCount: s.chatBlockedCount });
+
 export function FamilyProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<FamilyState>(() => seedFamily());
-  const [ready, setReady] = useState(false);
-  const loaded = useRef(false);
+  const [mode, setMode] = useState<Mode>('loading');
+  const [session, setSession] = useState<Session | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const stateRef = useRef(state);
+  const modeRef = useRef<Mode>('loading');
+  const channel = useRef<RealtimeChannel | null>(null);
+  const pending = useRef<Promise<unknown>>(Promise.resolve());
+  const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    AsyncStorage.getItem(KEY)
-      .then((raw) => {
-        if (raw) {
-          const parsed = JSON.parse(raw) as FamilyState;
-          if (parsed?.version === 1) setState(parsed);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        loaded.current = true;
-        setReady(true);
-      });
+  const setBoth = useCallback((next: FamilyState) => {
+    stateRef.current = next;
+    setState(next);
+  }, []);
+  const go = useCallback((m: Mode) => {
+    modeRef.current = m;
+    setMode(m);
   }, []);
 
-  useEffect(() => {
-    if (!loaded.current) return;
-    AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => {});
-  }, [state]);
+  const stopRealtime = useCallback(() => {
+    if (channel.current && supabase) supabase.removeChannel(channel.current);
+    channel.current = null;
+  }, []);
 
-  const update = useCallback((fn: (s: FamilyState) => FamilyState) => setState((s) => fn(s)), []);
-  const reset = useCallback((next?: FamilyState) => setState(next ?? seedFamily()), []);
+  const loadSynced = useCallback(
+    async (s: Session) => {
+      if (!supabase) return;
+      const uid = s.user.id;
+      try {
+        const familyId = await findMyFamily(supabase, uid);
+        if (!familyId) {
+          go('noFamily');
+          return;
+        }
+        const rawLocal = await AsyncStorage.getItem(localKey(uid)).catch(() => null);
+        const local: LocalPart = rawLocal ? JSON.parse(rawLocal) : { coach: [], chatBlockedCount: 0 };
+        setBoth(await loadFamily(supabase, familyId, uid, local));
+        setSyncError(null);
+        go('synced');
+        if (!channel.current) {
+          channel.current = subscribeFamily(supabase, familyId, () => {
+            if (reloadTimer.current) clearTimeout(reloadTimer.current);
+            reloadTimer.current = setTimeout(async () => {
+              await pending.current;
+              if (modeRef.current !== 'synced' || !supabase) return;
+              try {
+                setBoth(await loadFamily(supabase, familyId, uid, localPart(stateRef.current)));
+              } catch {
+                /* keep showing what we have; next change retries */
+              }
+            }, 350);
+          });
+        }
+      } catch (e) {
+        setSyncError(e instanceof Error ? e.message : 'Could not load your family');
+        go('noFamily');
+      }
+    },
+    [go, setBoth],
+  );
+
+  // Boot: restore auth session, else demo, else welcome.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const savedMode = await AsyncStorage.getItem(MODE_KEY).catch(() => null);
+      const s = supabase ? (await supabase.auth.getSession()).data.session : null;
+      if (cancelled) return;
+      if (s) {
+        setSession(s);
+        await loadSynced(s);
+      } else if (savedMode === 'demo' || !supabase) {
+        const raw = await AsyncStorage.getItem(DEMO_KEY).catch(() => null);
+        if (raw) {
+          const parsed = JSON.parse(raw) as FamilyState;
+          if (parsed?.version === 1) setBoth(parsed);
+        }
+        go('demo');
+      } else {
+        go('signedOut');
+      }
+    })();
+    const sub = supabase?.auth.onAuthStateChange((event, s) => {
+      setSession(s);
+      if (event === 'SIGNED_OUT') {
+        stopRealtime();
+        go('signedOut');
+      }
+    });
+    return () => {
+      cancelled = true;
+      sub?.data.subscription.unsubscribe();
+      stopRealtime();
+    };
+  }, [go, loadSynced, setBoth, stopRealtime]);
+
+  // Persist: whole state in demo; only private local bits when synced.
+  useEffect(() => {
+    if (mode === 'demo') AsyncStorage.setItem(DEMO_KEY, JSON.stringify(state)).catch(() => {});
+    if (mode === 'synced' && session) AsyncStorage.setItem(localKey(session.user.id), JSON.stringify(localPart(state))).catch(() => {});
+  }, [state, mode, session]);
+
+  const update = useCallback(
+    (fn: (s: FamilyState) => FamilyState) => {
+      const prev = stateRef.current;
+      const next = fn(prev);
+      if (next === prev) return;
+      setBoth(next);
+      if (modeRef.current !== 'synced' || !supabase) return;
+      const sb = supabase;
+      pending.current = pending.current.then(async () => {
+        const errors = await pushDiff(sb, prev, next).catch((e: Error) => [e.message]);
+        if (errors.length) {
+          setSyncError(errors[0]);
+          // Server is the source of truth: reload to undo anything it rejected.
+          const s = (await sb.auth.getSession()).data.session;
+          if (s && next.familyId) setBoth(await loadFamily(sb, next.familyId, s.user.id, localPart(stateRef.current)));
+        } else {
+          setSyncError(null);
+        }
+      });
+    },
+    [setBoth],
+  );
+
+  const reset = useCallback((next?: FamilyState) => setBoth(next ?? seedFamily()), [setBoth]);
+
+  const startDemo = useCallback(() => {
+    AsyncStorage.setItem(MODE_KEY, 'demo').catch(() => {});
+    AsyncStorage.getItem(DEMO_KEY)
+      .then((raw) => {
+        const parsed = raw ? (JSON.parse(raw) as FamilyState) : null;
+        setBoth(parsed?.version === 1 ? parsed : seedFamily());
+      })
+      .catch(() => setBoth(seedFamily()))
+      .finally(() => go('demo'));
+  }, [go, setBoth]);
+
+  const leaveDemo = useCallback(() => {
+    AsyncStorage.removeItem(MODE_KEY).catch(() => {});
+    go(supabase ? 'signedOut' : 'demo');
+  }, [go]);
+
+  const signIn = useCallback(
+    async (email: string, password: string) => {
+      if (!supabase) return 'Accounts are not available in this build.';
+      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (error) return error.message;
+      AsyncStorage.removeItem(MODE_KEY).catch(() => {});
+      if (data.session) {
+        setSession(data.session);
+        go('loading');
+        await loadSynced(data.session);
+      }
+      return null;
+    },
+    [go, loadSynced],
+  );
+
+  const signUp = useCallback(
+    async (email: string, password: string) => {
+      if (!supabase) return 'Accounts are not available in this build.';
+      const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+      if (error) return error.message;
+      if (!data.session) return 'Check your email to confirm your account, then sign in.';
+      AsyncStorage.removeItem(MODE_KEY).catch(() => {});
+      setSession(data.session);
+      go('noFamily');
+      return null;
+    },
+    [go],
+  );
+
+  const signOut = useCallback(async () => {
+    stopRealtime();
+    await supabase?.auth.signOut();
+    setSession(null);
+    go('signedOut');
+  }, [go, stopRealtime]);
+
+  const createFamily = useCallback(
+    async (familyName: string, you: JoinInfo, recoveryStartDay?: string) => {
+      if (!supabase || !session) return 'Please sign in first.';
+      const { data: fid, error } = await supabase.rpc('create_family', { p_name: familyName.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
+      if (error) return error.message;
+      await supabase.from('families').update({ recovery_start_day: recoveryStartDay ?? dayKey() }).eq('id', fid);
+      go('loading');
+      await loadSynced(session);
+      return null;
+    },
+    [go, loadSynced, session],
+  );
+
+  const joinFamily = useCallback(
+    async (code: string, you: JoinInfo) => {
+      if (!supabase || !session) return 'Please sign in first.';
+      const { error } = await supabase.rpc('join_family', { p_code: code.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
+      if (error) return error.message.includes('invalid invite') ? "That code didn't match a family. Double-check it with whoever invited you." : error.message;
+      go('loading');
+      await loadSynced(session);
+      return null;
+    },
+    [go, loadSynced, session],
+  );
 
   const value = useMemo<Store>(() => {
     const byId = new Map(state.members.map((m) => [m.id, m]));
     const me = byId.get(state.currentMemberId) ?? state.members[0];
-    return { state, ready, me, update, reset, member: (id) => byId.get(id) };
-  }, [state, ready, update, reset]);
+    return {
+      state, mode, ready: mode !== 'loading', me, session, syncError,
+      update, reset, member: (id) => byId.get(id),
+      startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily,
+    };
+  }, [state, mode, session, syncError, update, reset, startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -15,10 +15,10 @@ npm test                    # chat-moderation tests
 npm run typecheck
 ```
 
-v1 is **local-first**: data lives on the device (AsyncStorage) and opens with a demo
-family (the Carters) so every tool has something in it. Tap your avatar (top right)
-to switch between family members and see each person's view. "Reset demo data" is
-on the Family Members screen.
+First launch shows **Create account / Sign in / Explore with a demo family**.
+- **Real accounts** sync live through Supabase. One person creates the family and shares the
+  8-character invite code (Tools → Family Members); everyone else signs up and taps "Join my family".
+- **Demo mode** is local-only with the Carter family; tap your avatar to view as any member.
 
 ## What's in it
 
@@ -34,12 +34,23 @@ on the Family Members screen.
 | **AI Coach** | Addiction, alcohol, mental health, treatment, insurance, communication, boundaries; crisis detection; "help me reword" from chat |
 | **Extras** | Shared Goals, Relapse Response Plan, Family Meeting agenda, Daily Check-in (mood/stress/cravings/self-care), Wins Wall, Care Team, Crisis & Safety (911/988/Narcan steps) |
 
-## Connecting the backend (Phase 2)
+## Backend (Supabase project `familybridge`, ref `iqyjgieixvctpcfhugvn`, us-west-2)
 
-1. Create a Supabase project; copy `.env.example` → `.env` and fill in URL + anon key.
-2. `supabase secrets set ANTHROPIC_API_KEY=...` then `supabase functions deploy coach`.
-   The coach works as soon as this is done (the app hides the "not connected" notice).
-3. Apply `supabase/migrations/` with `supabase db push --linked` — family-scoped RLS on every table.
-4. Remaining build: auth + invite codes (`create_family` / `join_family` RPCs exist), swap the
-   local store for Supabase queries + realtime chat, server-side moderation on chat insert,
-   push notifications, receipt photo upload, RevenueCat.
+- `.env` holds the public URL + publishable key; `.env.local` holds the DB password. Both gitignored.
+- Migrations: `supabase db push --linked -p <db password>` then verify with `supabase migration list --linked`.
+- Rules the **database** enforces (not just the app):
+  - Each family only sees its own rows (RLS on every table).
+  - Money: new requests start pending; you can only cast your own vote; the requester can't vote;
+    status is computed server-side; amount/purpose can't change after creation.
+  - Chat: respect filter re-checked on insert; can't post as someone else; history can't be edited or deleted.
+  - Medications: only the owner manages them and logs doses; unshared meds are invisible to family.
+  - Roles are fixed once someone joins (so nobody can promote themselves to an approver).
+  - AI Coach: signed-in users only, 60 questions/person/day.
+- AI Coach needs one secret, set once: `supabase secrets set ANTHROPIC_API_KEY=... --project-ref iqyjgieixvctpcfhugvn`
+- Auth: email confirmation is **off** (instant sign-up) because the built-in Supabase mailer is rate-limited.
+  Before public launch, add custom SMTP and turn confirmations back on in `supabase/config.toml`.
+
+## Still to build
+
+Push notifications (money votes, missed appointments, pause requests), receipt photo upload,
+member approval when someone joins with the code, RevenueCat subscriptions, Spanish i18n, EAS/TestFlight build.

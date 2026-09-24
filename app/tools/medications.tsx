@@ -15,9 +15,10 @@ const SCHEDULE_TIMES: Record<(typeof SCHEDULES)[number], string[]> = { Morning: 
 const DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 export default function Medications() {
-  const { state, me, member, update } = useFamily();
+  const { state, me, mode, member, update } = useFamily();
+  const managed = mode === 'synced' ? state.members.filter((m) => m.id === me.id || !m.userId).map((m) => m.id) : undefined;
   const [open, setOpen] = useState(false);
-  const [who, setWho] = useState(me.role === 'recovery' ? me.id : recoveryMember(state)?.id ?? me.id);
+  const [who, setWho] = useState(me.role === 'recovery' || mode === 'synced' ? me.id : recoveryMember(state)?.id ?? me.id);
   const [name, setName] = useState('');
   const [dose, setDose] = useState('');
   const [purpose, setPurpose] = useState('');
@@ -65,7 +66,7 @@ export default function Medications() {
       {owners.map((ownerId) => {
         const owner = member(ownerId);
         const rate = medAdherence(state, ownerId);
-        const isMine = ownerId === me.id;
+        const isMine = ownerId === me.id || (mode === 'synced' && !member(ownerId)?.userId);
         return (
           <Section key={ownerId} title={isMine ? 'My medications' : `${owner?.name}'s medications`} action={<Pill text={`7-day: ${pct(rate)}`} color={rate !== null && rate >= 0.85 ? colors.sage : colors.sunrise} />}>
             {meds
@@ -149,7 +150,7 @@ export default function Medications() {
 
       <Sheet visible={open} onClose={() => setOpen(false)} title="Add medication">
         <Label>Whose medication?</Label>
-        <MemberPicker value={who} onChange={setWho} />
+        <MemberPicker value={who} onChange={setWho} only={managed} />
         <Field label="Medication" value={name} onChangeText={setName} placeholder="e.g. Sertraline" />
         <Field label="Dose" value={dose} onChangeText={setDose} placeholder="e.g. 50 mg" />
         <Field label="What it's for (optional)" value={purpose} onChangeText={setPurpose} placeholder="e.g. anxiety" />
