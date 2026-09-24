@@ -17,7 +17,7 @@ export function ToolTile({ tool, badge }: { tool: ToolDef; badge?: string }) {
         <Text style={styles.blurb}>{t(`items.${tool.key}.blurb`)}</Text>
       </View>
       {badge ? (
-        <View style={styles.badge}>
+        <View style={[styles.badge, { backgroundColor: colors.bridge }]}>
           <Text style={styles.badgeText}>{badge}</Text>
         </View>
       ) : (

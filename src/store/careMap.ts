@@ -7,7 +7,10 @@ const opt = <T,>(v: T | null | undefined): T | undefined => (v === null ? undefi
 
 export const DEFAULT_SCOPES: Scopes = { money: true, meetings: true, appointments: true, meds: true, tests: true, plan: true, checkins: true, chat: false };
 
-export const orgFrom = (r: Row): Organization => ({ id: r.id, name: r.name, kind: r.kind, connectCode: opt(r.connect_code), staffCode: opt(r.staff_code), isCrisisLine: !!r.is_crisis_line });
+export const orgFrom = (r: Row): Organization => ({
+  id: r.id, name: r.name, kind: r.kind, connectCode: opt(r.connect_code), staffCode: opt(r.staff_code), isCrisisLine: !!r.is_crisis_line,
+  brandName: opt(r.brand_name), brandLogoPath: opt(r.brand_logo_path), brandPrimary: opt(r.brand_primary), brandAccent: opt(r.brand_accent), whiteLabelUntil: ts(r.white_label_until),
+});
 export const staffFrom = (r: Row): Staff => ({ id: r.id, orgId: r.org_id, name: r.name, title: r.title ?? '', role: r.role, status: r.status, userId: opt(r.user_id) });
 export const linkFrom = (r: Row): FamilyLink => ({
   id: r.id, familyId: r.family_id, orgId: r.org_id, status: r.status, scopes: { ...DEFAULT_SCOPES, ...(r.scopes ?? {}) },

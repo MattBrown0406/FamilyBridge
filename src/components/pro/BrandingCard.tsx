@@ -1,0 +1,172 @@
+import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import { Body, Button, Card, Field, Label, Pill, Row, Section, Small } from '@/components/ui';
+import { brandPalette, isHex, logoUrl, whiteLabelActive } from '@/lib/brand';
+import { fmtDay } from '@/lib/dates';
+import { supabase } from '@/lib/supabase';
+import { useFamily } from '@/store/FamilyStore';
+import { usePro } from '@/store/ProStore';
+import { colors, radius, space } from '@/theme';
+
+const SWATCHES = ['#1F6F78', '#2B4C8C', '#3E6FB0', '#5B3E96', '#8E3B5E', '#B4432F', '#C97B1A', '#2E7D4F', '#37474F', '#0E5A8A'];
+
+/** What families will see: the header, a button, a selected chip and a chat bubble. */
+function Preview({ name, logo, primary }: { name: string; logo?: string; primary: string }) {
+  const { t } = useTranslation('pro');
+  const p = brandPalette(primary);
+  return (
+    <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.bg, padding: space(3), gap: space(2.5) }}>
+      <Row style={{ gap: 8 }}>
+        {logo ? <Image source={{ uri: logo }} style={{ width: 30, height: 30 }} resizeMode="contain" accessibilityLabel={name} /> : null}
+        <View style={{ flexShrink: 1 }}>
+          <Text numberOfLines={1} style={{ fontWeight: '800', fontSize: 16, color: p.primaryDeep }}>{name}</Text>
+          <Text style={{ fontSize: 10, color: colors.muted, fontWeight: '600' }}>{t('common:poweredBy')}</Text>
+        </View>
+      </Row>
+      <View style={{ backgroundColor: p.primaryDeep, borderRadius: 14, padding: space(3) }}>
+        <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700', letterSpacing: 0.6 }}>{t('brand.previewHero')}</Text>
+        <Text style={{ color: '#fff', fontSize: 26, fontWeight: '900' }}>94</Text>
+      </View>
+      <Row style={{ gap: 8, flexWrap: 'wrap' }}>
+        <View style={{ backgroundColor: p.primary, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }}>
+          <Text style={{ color: '#fff', fontWeight: '700' }}>{t('brand.previewButton')}</Text>
+        </View>
+        <View style={{ backgroundColor: p.primarySoft, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }}>
+          <Text style={{ color: p.primaryDeep, fontWeight: '700' }}>{t('brand.previewChip')}</Text>
+        </View>
+      </Row>
+      <View style={{ alignSelf: 'flex-end', backgroundColor: p.primary, borderRadius: 16, borderBottomRightRadius: 4, paddingHorizontal: 12, paddingVertical: 8, maxWidth: '80%' }}>
+        <Text style={{ color: '#fff' }}>{t('brand.previewBubble')}</Text>
+      </View>
+    </View>
+  );
+}
+
+export function BrandingCard() {
+  const { t } = useTranslation('pro');
+  const { mode } = useFamily();
+  const { pro, update, refresh } = usePro();
+  const org = pro?.org;
+  const [name, setName] = useState(org?.brandName ?? org?.name ?? '');
+  const [logoPath, setLogoPath] = useState(org?.brandLogoPath);
+  const [primary, setPrimary] = useState(isHex(org?.brandPrimary) ? org!.brandPrimary! : '#1F6F78');
+  const [hex, setHex] = useState(primary);
+  const [busy, setBusy] = useState<'logo' | 'save' | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  if (!org) return null;
+  const live = mode === 'pro';
+  const active = whiteLabelActive(org);
+  const adjusted = brandPalette(primary).primary !== primary.toUpperCase();
+
+  const pickColor = (c: string) => {
+    setPrimary(c);
+    setHex(c);
+    setMsg(null);
+  };
+
+  const pickLogo = async () => {
+    setMsg(null);
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85, allowsEditing: true, aspect: [1, 1] }).catch(() => null);
+    const a = r && !r.canceled ? r.assets[0] : null;
+    if (!a) return;
+    if (!live || !supabase) return setLogoPath(a.uri);
+    setBusy('logo');
+    try {
+      const type = a.mimeType === 'image/png' ? 'image/png' : a.mimeType === 'image/webp' ? 'image/webp' : 'image/jpeg';
+      const body = await (await fetch(a.uri)).arrayBuffer();
+      if (body.byteLength > 2_000_000) throw new Error(t('brand.logoTooBig'));
+      const path = `${org.id}/logo-${Date.now()}.${type.split('/')[1]}`;
+      const { error } = await supabase.storage.from('branding').upload(path, body, { contentType: type, upsert: false });
+      if (error) throw error;
+      setLogoPath(path);
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : t('brand.failed') });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const save = async () => {
+    const patch = { brandName: name.trim().slice(0, 40) || undefined, brandLogoPath: logoPath, brandPrimary: primary.toUpperCase() };
+    setBusy('save');
+    setMsg(null);
+    try {
+      if (live && supabase) {
+        const { error } = await supabase
+          .from('organizations')
+          .update({ brand_name: patch.brandName ?? null, brand_logo_path: patch.brandLogoPath ?? null, brand_primary: patch.brandPrimary })
+          .eq('id', org.id);
+        if (error) throw error;
+        await refresh();
+      } else {
+        update((s) => ({ ...s, org: { ...s.org, ...patch } }));
+      }
+      setMsg({ ok: true, text: active ? t('brand.savedLive') : t('brand.savedInactive') });
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : t('brand.failed') });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Section title={t('brand.title')}>
+      <Card style={{ gap: space(3) }}>
+        <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <Body style={{ flex: 1 }}>{t('brand.body')}</Body>
+        </Row>
+        {active ? (
+          <Pill text={t('brand.active', { date: fmtDay(org.whiteLabelUntil!.slice(0, 10)) })} color={colors.sage} icon="checkmark-circle" />
+        ) : (
+          <Card tint={colors.sunriseSoft} style={{ gap: 4 }}>
+            <Body style={{ fontWeight: '700' }}>{t('brand.inactiveTitle')}</Body>
+            <Small style={{ color: colors.ink }}>{t('brand.inactiveBody')}</Small>
+            <Text selectable style={{ color: colors.bridgeDeep, fontWeight: '700' }}>
+              matt@freedominterventions.com
+            </Text>
+          </Card>
+        )}
+
+        <Preview name={name.trim() || org.name} logo={logoUrl(logoPath)} primary={primary} />
+
+        <Field label={t('brand.name')} value={name} onChangeText={(v) => setName(v.slice(0, 40))} placeholder={org.name} />
+
+        <Label>{t('brand.logo')}</Label>
+        <Row style={{ gap: 8, flexWrap: 'wrap' }}>
+          {busy === 'logo' ? <ActivityIndicator color={colors.bridge} /> : <Button small kind="secondary" icon="image" title={logoPath ? t('brand.changeLogo') : t('brand.addLogo')} onPress={pickLogo} />}
+          {logoPath ? <Button small kind="ghost" icon="trash-outline" title={t('brand.removeLogo')} onPress={() => setLogoPath(undefined)} /> : null}
+        </Row>
+        <Small>{t('brand.logoHint')}</Small>
+
+        <Label>{t('brand.color')}</Label>
+        <Row style={{ flexWrap: 'wrap', gap: 10 }}>
+          {SWATCHES.map((c) => (
+            <Pressable key={c} accessibilityRole="radio" accessibilityState={{ selected: c === primary.toUpperCase() }} accessibilityLabel={c} onPress={() => pickColor(c)}
+              style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: c, alignItems: 'center', justifyContent: 'center', borderWidth: c === primary.toUpperCase() ? 3 : 0, borderColor: colors.ink }}>
+              {c === primary.toUpperCase() ? <Ionicons name="checkmark" size={16} color="#fff" /> : null}
+            </Pressable>
+          ))}
+        </Row>
+        <Field
+          label={t('brand.hex')}
+          value={hex}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          onChangeText={(v) => {
+            const x = v.startsWith('#') ? v : `#${v}`;
+            setHex(x.slice(0, 7));
+            if (isHex(x)) setPrimary(x.toUpperCase());
+          }}
+          placeholder="#1F6F78"
+        />
+        {adjusted ? <Small>{t('brand.adjusted', { color: brandPalette(primary).primary })}</Small> : null}
+
+        {msg ? <Small style={{ color: msg.ok ? colors.sage : colors.coral }}>{msg.text}</Small> : null}
+        <Button title={t('brand.save')} icon="color-palette" disabled={busy !== null} onPress={save} />
+      </Card>
+    </Section>
+  );
+}

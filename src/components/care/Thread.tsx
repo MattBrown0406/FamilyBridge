@@ -49,7 +49,7 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty }:
               <Small style={{ fontWeight: '700', fontSize: 12 }}>{nameOf(m)}</Small>
               {m.urgent ? <Pill text={t('urgent')} color={colors.coral} icon="alert-circle" /> : null}
             </Row>
-            <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
+            <View style={[styles.bubble, mine ? [styles.mine, { backgroundColor: colors.bridgeDeep }] : styles.theirs]}>
               <Text style={{ color: mine ? '#fff' : colors.ink, fontSize: 15, lineHeight: 21 }}>{m.text}</Text>
             </View>
             <Small style={{ fontSize: 11 }}>
@@ -78,7 +78,7 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty }:
           style={styles.input}
           multiline
         />
-        <Pressable accessibilityLabel={t('common:actions.send')} onPress={send} disabled={!text.trim()} style={[styles.send, !text.trim() && { opacity: 0.4 }]}>
+        <Pressable accessibilityLabel={t('common:actions.send')} onPress={send} disabled={!text.trim()} style={[styles.send, { backgroundColor: colors.bridge }, !text.trim() && { opacity: 0.4 }]}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
       </View>

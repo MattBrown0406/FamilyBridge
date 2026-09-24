@@ -66,7 +66,7 @@ export default function Chat() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={headerHeight}>
-      <View style={styles.guard}>
+      <View style={[styles.guard, { backgroundColor: colors.bridgeSoft }]}>
         <Ionicons name="shield-checkmark" size={14} color={colors.bridge} />
         <Small style={{ flex: 1, color: colors.bridgeDeep }}>{t('filterBanner')}</Small>
       </View>
@@ -99,7 +99,7 @@ export default function Chat() {
                 {!mine ? <Avatar member={who} size={28} /> : null}
                 <View style={{ maxWidth: '78%', gap: 2, alignItems: mine ? 'flex-end' : 'flex-start' }}>
                   {!mine ? <Small style={{ fontWeight: '700', color: who?.color }}>{who?.name}</Small> : null}
-                  <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
+                  <View style={[styles.bubble, mine ? [styles.mine, { backgroundColor: colors.bridge }] : styles.theirs]}>
                     <Text style={{ color: mine ? '#fff' : colors.ink, fontSize: 15, lineHeight: 20 }}>{item.text}</Text>
                   </View>
                   <Small style={{ fontSize: 11 }}>{fmtTime(item.at)}</Small>
@@ -143,7 +143,7 @@ export default function Chat() {
           multiline
           onSubmitEditing={() => send()}
         />
-        <Pressable accessibilityLabel={t('common:actions.send')} onPress={() => send()} style={[styles.sendBtn, !text.trim() && { opacity: 0.4 }]} disabled={!text.trim()}>
+        <Pressable accessibilityLabel={t('common:actions.send')} onPress={() => send()} style={[styles.sendBtn, { backgroundColor: colors.bridge }, !text.trim() && { opacity: 0.4 }]} disabled={!text.trim()}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
       </View>

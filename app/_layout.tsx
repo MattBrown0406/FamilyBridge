@@ -10,6 +10,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { syncReminders } from '@/lib/reminders';
 import { FamilyProvider, useFamily } from '@/store/FamilyStore';
 import { ProProvider } from '@/store/ProStore';
+import { BrandProvider } from '@/components/BrandProvider';
 import { colors } from '@/theme';
 
 /** Sends people to the right place for their state: welcome → onboarding → the app. */
@@ -76,7 +77,10 @@ export default function RootLayout() {
       <FamilyProvider>
         <ProProvider>
         <StatusBar style="dark" />
+        <BrandProvider>
+        {(brandKey) => (
         <Stack
+          key={brandKey}
           screenOptions={{
             headerStyle: { backgroundColor: colors.bg },
             headerShadowVisible: false,
@@ -94,6 +98,8 @@ export default function RootLayout() {
           <Stack.Screen name="admin" options={{ headerShown: false }} />
           <Stack.Screen name="tools/crisis" options={{ presentation: 'modal' }} />
         </Stack>
+        )}
+        </BrandProvider>
         <Gate />
         </ProProvider>
       </FamilyProvider>

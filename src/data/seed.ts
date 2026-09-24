@@ -1,5 +1,6 @@
 import { addDays, dayKey } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { DEMO_LOGO } from '@/data/demoLogo';
 import type { FamilyCare, FamilyState } from '@/types';
 
 /** A realistic demo family so every tool has something to show on first launch. */
@@ -195,13 +196,15 @@ export function seedFamily(now: Date = new Date()): FamilyState {
 }
 
 export const DEMO_ORG_ID = 'demo-org-harbor';
+/** The demo practice is on the white-label plan, so the family demo shows its brand. */
+export const DEMO_BRAND = { brandName: 'Harbor Recovery', brandLogoPath: DEMO_LOGO, brandPrimary: '#2B4C8C', brandAccent: '#8FC1E8', whiteLabelUntil: '2099-01-01T00:00:00.000Z' };
 export const DEMO_STAFF = { rachel: 'demo-staff-rachel', marcus: 'demo-staff-marcus', priya: 'demo-staff-priya' };
 
 /** The Carters' connected practice (fictional), shared by the family demo and the professional demo. */
 function seedCare(familyId: string, m: { jordan: string; dana: string; mike: string }, d: (n: number) => string, at: (n: number, h: number, mm?: number) => string): FamilyCare {
   const orgId = DEMO_ORG_ID;
   return {
-    orgs: [{ id: orgId, name: 'Harbor Recovery Partners', kind: 'interventionist' }],
+    orgs: [{ id: orgId, name: 'Harbor Recovery Partners', kind: 'interventionist', ...DEMO_BRAND }],
     staff: [
       { id: DEMO_STAFF.rachel, orgId, name: 'Rachel M.', title: 'Family recovery coach', role: 'owner', status: 'active' },
       { id: DEMO_STAFF.marcus, orgId, name: 'Marcus T.', title: 'Family therapist', role: 'staff', status: 'active' },

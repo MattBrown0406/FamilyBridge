@@ -144,7 +144,7 @@ export function Chips<T extends string>({ options, value, onChange, labels }: { 
       {options.map((o) => {
         const on = o === value;
         return (
-          <Pressable key={o} onPress={() => onChange(o)} style={[s.chip, on && s.chipOn]}>
+          <Pressable key={o} onPress={() => onChange(o)} style={[s.chip, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
             <Text style={[s.chipText, on && { color: '#fff' }]}>{labels?.[o] ?? o}</Text>
           </Pressable>
         );
@@ -159,7 +159,7 @@ export function MultiChips<T extends string>({ options, values, onToggle, labels
       {options.map((o) => {
         const on = values.includes(o);
         return (
-          <Pressable key={o} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => onToggle(o)} style={[s.chip, on && s.chipOn]}>
+          <Pressable key={o} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => onToggle(o)} style={[s.chip, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
             <Text style={[s.chipText, on && { color: '#fff' }]}>{labels?.[o] ?? o}</Text>
           </Pressable>
         );

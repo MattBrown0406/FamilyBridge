@@ -138,5 +138,12 @@
     "session_purchased": "Sesión pagada · {{when}}",
     "grant": "Regalar una sesión",
     "grantNote": "Agrega una sesión extra de 24 horas a la cuenta de esta familia (queda registrado en Actividad)."
-  }
+  },
+  "whiteLabelToggle": "Marca blanca",
+  "whiteLabelBody": "Las familias conectadas a esta práctica ven su nombre, logo y colores. Al activarla se otorga un año.",
+  "whiteLabelOn": "Activa hasta {{date}}.",
+  "whiteLabelExtend": "Extender un año",
+  "whiteLabelBranded": "Marca configurada: {{name}}.",
+  "whiteLabelNoBrand": "La práctica aún no ha puesto logo ni color (pestaña Práctica → Marca blanca).",
+  "whiteLabel": "Marca blanca"
 }

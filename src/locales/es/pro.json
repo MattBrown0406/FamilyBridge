@@ -283,5 +283,30 @@
   "insightsNone": "Aún no hay Family Insights. Se crean cuando la familia los pide, o automáticamente cada noche cuando hay actividad nueva.",
   "lettersTitle": "Cartas de intervención compartidas contigo",
   "lettersNone": "Aún no hay cartas compartidas. Los familiares pueden compartir una carta contigo desde Cartas de intervención.",
-  "letterFrom": "{{from}} → {{to}}"
+  "letterFrom": "{{from}} → {{to}}",
+  "brand": {
+    "title": "Marca blanca",
+    "body": "Las familias conectadas a tu práctica ven tu nombre, logo y colores en toda su app, con un pequeño “con FamilyBridge”.",
+    "active": "Activa para tus familias · hasta {{date}}",
+    "inactiveTitle": "La marca blanca aún no está activa",
+    "inactiveBody": "Es parte del plan Marca Blanca. Configura tu marca y previsualízala aquí; las familias la verán en cuanto se active el plan. Para empezar, escribe a:",
+    "previewHero": "RECUPERACIÓN DE JORDAN",
+    "previewButton": "Registrar resultado",
+    "previewChip": "Seleccionado",
+    "previewBubble": "Hoy estoy orgulloso de ti.",
+    "name": "Nombre que ven las familias",
+    "logo": "Logo",
+    "addLogo": "Agregar logo",
+    "changeLogo": "Cambiar logo",
+    "removeLogo": "Quitar",
+    "logoHint": "Funciona mejor un PNG cuadrado (mínimo 256×256, menos de 2 MB). Se muestra a las familias y es público, como el logo de un sitio web.",
+    "logoTooBig": "Esa imagen pesa más de 2 MB.",
+    "color": "Color de marca",
+    "hex": "O escribe un color hex",
+    "adjusted": "Usaremos {{color}}, un poco más oscuro, para que el texto blanco se lea bien.",
+    "save": "Guardar marca",
+    "savedLive": "Guardado. Las familias lo verán la próxima vez que abran la app.",
+    "savedInactive": "Guardado. Las familias lo verán cuando se active Marca Blanca.",
+    "failed": "No se pudo guardar. Inténtalo de nuevo."
+  }
 }

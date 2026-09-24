@@ -19,10 +19,10 @@ export interface AdminMember { id: string; name: string; role: Role; relation: s
 export interface AdminLink { id: string; orgId: string; orgName?: string; kind: 'ongoing' | 'crisis'; status: 'active' | 'revoked'; expiresAt: string | null; createdAt: string }
 export interface AdminCrisis { includedRemaining: number; credits: number; sessions: { startedAt: string; endsAt: string; source: 'included' | 'purchased' }[] }
 export interface AdminFamily { id: string; name: string; inviteCode: string; createdAt: string; recoveryStartDay: string | null; members: AdminMember[]; links: AdminLink[]; crisis?: AdminCrisis }
-export interface AdminPracticeRow { id: string; name: string; kind: string; isCrisisLine: boolean; createdAt: string; staff: number; pending: number; families: number }
+export interface AdminPracticeRow { id: string; name: string; kind: string; isCrisisLine: boolean; whiteLabelUntil?: string | null; createdAt: string; staff: number; pending: number; families: number }
 export interface AdminStaff { id: string; name: string; title: string; role: 'owner' | 'staff'; status: 'active' | 'pending'; userId: string | null; email: string | null; banned: boolean }
 export interface AdminPractice {
-  id: string; name: string; kind: string; isCrisisLine: boolean; connectCode: string; staffCode: string; createdAt: string;
+  id: string; name: string; kind: string; isCrisisLine: boolean; whiteLabelUntil?: string | null; brandName?: string | null; brandPrimary?: string | null; brandLogoPath?: string | null; connectCode: string; staffCode: string; createdAt: string;
   staff: AdminStaff[];
   families: { linkId: string; familyId: string; name?: string; kind: string; status: string; expiresAt: string | null; createdAt: string }[];
 }
@@ -40,6 +40,7 @@ export type AdminAction =
   | { action: 'staff.update'; id: string; status?: 'active' | 'pending'; role?: 'owner' | 'staff' }
   | { action: 'staff.remove'; id: string }
   | { action: 'practice.crisisLine'; id: string; value: boolean }
+  | { action: 'practice.whiteLabel'; id: string; until: string | null }
   | { action: 'practice.regenerateCodes'; id: string }
   | { action: 'practice.delete'; id: string; confirm: string }
   | { action: 'config.set'; key: 'crisis_requires_plus'; value: boolean }
@@ -113,7 +114,7 @@ function buildDemo() {
 
   const practices: AdminPractice[] = [
     {
-      id: practice.org.id, name: practice.org.name, kind: practice.org.kind, isCrisisLine: false, connectCode: 'HARBOR24', staffCode: 'STAFF7Q2', createdAt: now,
+      id: practice.org.id, name: practice.org.name, kind: practice.org.kind, isCrisisLine: false, whiteLabelUntil: practice.org.whiteLabelUntil, brandName: practice.org.brandName, brandPrimary: practice.org.brandPrimary, brandLogoPath: practice.org.brandLogoPath, connectCode: 'HARBOR24', staffCode: 'STAFF7Q2', createdAt: now,
       staff: practice.staff.map((s) => {
         const email = `${first(s.name)}@harbor.example.com`;
         accounts.push({ id: `acct-${s.id}`, email, createdAt: now, lastSignIn: now, banned: false, isAdmin: false, families: [], practices: [{ id: practice.org.id, name: practice.org.name, role: s.role, status: s.status }] });
@@ -167,7 +168,7 @@ export const demoAdmin: AdminApi = {
   },
   practices: async (q) =>
     D().practices.filter((p) => match(q)(p.name)).map((p) => ({
-      id: p.id, name: p.name, kind: p.kind, isCrisisLine: p.isCrisisLine, createdAt: p.createdAt,
+      id: p.id, name: p.name, kind: p.kind, isCrisisLine: p.isCrisisLine, whiteLabelUntil: p.whiteLabelUntil, createdAt: p.createdAt,
       staff: p.staff.filter((s) => s.status === 'active').length, pending: p.staff.filter((s) => s.status === 'pending').length, families: p.families.length,
     })),
   practice: async (id) => {
@@ -193,6 +194,7 @@ export const demoAdmin: AdminApi = {
       case 'staff.update': { const s = staff(a.id); if (s) { if (a.status) s.status = a.status; if (a.role) s.role = a.role; } break; }
       case 'staff.remove': d.practices.forEach((p) => (p.staff = p.staff.filter((s) => s.id !== a.id))); break;
       case 'practice.crisisLine': { const p = d.practices.find((x) => x.id === a.id); if (p) p.isCrisisLine = a.value; break; }
+      case 'practice.whiteLabel': { const p = d.practices.find((x) => x.id === a.id); if (p) p.whiteLabelUntil = a.until; break; }
       case 'practice.regenerateCodes': { const p = d.practices.find((x) => x.id === a.id); if (p) { p.connectCode = Math.random().toString(36).slice(2, 10).toUpperCase(); p.staffCode = Math.random().toString(36).slice(2, 10).toUpperCase(); } break; }
       case 'practice.delete': {
         const p = d.practices.find((x) => x.id === a.id);

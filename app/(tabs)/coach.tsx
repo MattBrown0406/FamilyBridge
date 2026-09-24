@@ -145,7 +145,7 @@ export default function Coach() {
         {state.coach.length === 0 ? (
           <View style={{ gap: space(4) }}>
             <View style={{ alignItems: 'center', gap: space(2), paddingVertical: space(4) }}>
-              <View style={styles.orb}>
+              <View style={[styles.orb, { backgroundColor: colors.bridge }]}>
                 <Ionicons name="sparkles" size={28} color="#fff" />
               </View>
               <H2 style={{ fontSize: 20 }}>{t('empty.title')}</H2>
@@ -165,7 +165,7 @@ export default function Coach() {
           </View>
         ) : (
           state.coach.map((m) => (
-            <View key={m.id} style={[styles.bubble, m.from === 'me' ? styles.me : styles.bot]}>
+            <View key={m.id} style={[styles.bubble, m.from === 'me' ? [styles.me, { backgroundColor: colors.bridge }] : styles.bot]}>
               {m.from === 'coach' ? (
                 <Row style={{ gap: 6, marginBottom: 4 }}>
                   <Ionicons name="sparkles" size={13} color={colors.bridge} />
@@ -203,11 +203,11 @@ export default function Coach() {
         </View>
       ) : null}
       <View style={styles.composer}>
-        <Pressable accessibilityLabel={t('live:shots.attach')} onPress={pickShots} disabled={busy} style={styles.attachBtn}>
+        <Pressable accessibilityLabel={t('live:shots.attach')} onPress={pickShots} disabled={busy} style={[styles.attachBtn, { backgroundColor: colors.bridgeSoft }]}>
           <Ionicons name="image-outline" size={22} color={colors.bridge} />
         </Pressable>
         <TextInput value={text} onChangeText={setText} placeholder={shots.length ? t('live:shots.placeholder') : t('placeholder')} placeholderTextColor="#9AA5B1" style={styles.input} multiline />
-        <Pressable accessibilityLabel={t('ask')} onPress={() => send()} disabled={(!text.trim() && !shots.length) || busy} style={[styles.sendBtn, ((!text.trim() && !shots.length) || busy) && { opacity: 0.4 }]}>
+        <Pressable accessibilityLabel={t('ask')} onPress={() => send()} disabled={(!text.trim() && !shots.length) || busy} style={[styles.sendBtn, { backgroundColor: colors.bridge }, ((!text.trim() && !shots.length) || busy) && { opacity: 0.4 }]}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
       </View>

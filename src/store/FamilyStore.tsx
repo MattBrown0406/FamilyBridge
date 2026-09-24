@@ -166,8 +166,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         const raw = await AsyncStorage.getItem(DEMO_KEY).catch(() => null);
         if (raw) {
           const parsed = JSON.parse(raw) as FamilyState;
-          // Demos saved before drug tests / letters / insights existed start fresh so the new tools have sample data.
-          if (parsed?.version === 1 && Array.isArray(parsed.drugTests)) setBoth(parsed);
+          // Demos saved before drug tests / insights / white label existed start fresh so the new features have sample data.
+          if (parsed?.version === 1 && Array.isArray(parsed.drugTests) && parsed.care?.orgs?.some((o) => o.whiteLabelUntil)) setBoth(parsed);
         }
         go('demo');
       } else {

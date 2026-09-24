@@ -48,5 +48,6 @@
   },
   "syncError": "No se pudo guardar un cambio: {{message}}",
   "noAccount": "Sin cuenta",
-  "you": "Tú"
+  "you": "Tú",
+  "poweredBy": "con FamilyBridge"
 }

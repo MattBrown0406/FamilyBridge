@@ -283,5 +283,30 @@
   "insightsNone": "No Family Insights yet. They're created when the family asks, or automatically each evening when there's new activity.",
   "lettersTitle": "Intervention letters shared with you",
   "lettersNone": "No letters shared yet. Family members can share a letter with you from Intervention Letters.",
-  "letterFrom": "{{from}} → {{to}}"
+  "letterFrom": "{{from}} → {{to}}",
+  "brand": {
+    "title": "White label",
+    "body": "Families connected to your practice see your name, logo and colors throughout their app — with a small “with FamilyBridge”.",
+    "active": "On for your families · through {{date}}",
+    "inactiveTitle": "White label isn't on yet",
+    "inactiveBody": "It's part of the White Label plan. Set up your branding and preview it here — families will see it as soon as the plan is turned on. To get started, email:",
+    "previewHero": "JORDAN'S RECOVERY",
+    "previewButton": "Log a result",
+    "previewChip": "Selected",
+    "previewBubble": "Proud of you today.",
+    "name": "Name families see",
+    "logo": "Logo",
+    "addLogo": "Add logo",
+    "changeLogo": "Change logo",
+    "removeLogo": "Remove",
+    "logoHint": "A square PNG works best (at least 256×256, under 2 MB). It's shown to families and is public like a website logo.",
+    "logoTooBig": "That image is over 2 MB.",
+    "color": "Brand color",
+    "hex": "Or enter a hex color",
+    "adjusted": "We'll use {{color}} — slightly darker, so white text on it stays easy to read.",
+    "save": "Save branding",
+    "savedLive": "Saved. Families will see it next time they open the app.",
+    "savedInactive": "Saved. Families will see it once White Label is turned on.",
+    "failed": "Couldn't save. Try again."
+  }
 }

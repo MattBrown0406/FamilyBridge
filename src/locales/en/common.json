@@ -1,11 +1,53 @@
 {
   "appName": "FamilyBridge",
-  "actions": { "save": "Save", "cancel": "Cancel", "add": "Add", "edit": "Edit", "close": "Close", "delete": "Delete", "back": "Back", "done": "Done", "tryAgain": "Try again", "seeAll": "See all", "share": "Share", "send": "Send", "remove": "Remove", "oneMoment": "One moment…" },
-  "roles": { "recovery": "In recovery", "parent": "Parent", "spouse": "Spouse / partner", "sibling": "Sibling", "child": "Adult child", "grandparent": "Grandparent", "professional": "Professional" },
-  "time": { "justNow": "just now", "minutesAgo": "{{count}}m ago", "hoursAgo": "{{count}}h ago", "today": "Today", "tomorrow": "Tomorrow", "yesterday": "Yesterday", "at": "{{day}} · {{time}}" },
-  "header": { "sos": "SOS", "getHelp": "Get help now", "viewingAs": "Viewing as {{name}}. Switch family member" },
-  "tabs": { "today": "Today", "plan": "Our Plan", "chat": "Family Chat", "coach": "AI Coach", "tools": "Tools" },
+  "actions": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "add": "Add",
+    "edit": "Edit",
+    "close": "Close",
+    "delete": "Delete",
+    "back": "Back",
+    "done": "Done",
+    "tryAgain": "Try again",
+    "seeAll": "See all",
+    "share": "Share",
+    "send": "Send",
+    "remove": "Remove",
+    "oneMoment": "One moment…"
+  },
+  "roles": {
+    "recovery": "In recovery",
+    "parent": "Parent",
+    "spouse": "Spouse / partner",
+    "sibling": "Sibling",
+    "child": "Adult child",
+    "grandparent": "Grandparent",
+    "professional": "Professional"
+  },
+  "time": {
+    "justNow": "just now",
+    "minutesAgo": "{{count}}m ago",
+    "hoursAgo": "{{count}}h ago",
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "yesterday": "Yesterday",
+    "at": "{{day}} · {{time}}"
+  },
+  "header": {
+    "sos": "SOS",
+    "getHelp": "Get help now",
+    "viewingAs": "Viewing as {{name}}. Switch family member"
+  },
+  "tabs": {
+    "today": "Today",
+    "plan": "Our Plan",
+    "chat": "Family Chat",
+    "coach": "AI Coach",
+    "tools": "Tools"
+  },
   "syncError": "Couldn't save a change: {{message}}",
   "noAccount": "No account",
-  "you": "You"
+  "you": "You",
+  "poweredBy": "with FamilyBridge"
 }

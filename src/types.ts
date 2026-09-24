@@ -312,6 +312,12 @@ export interface Organization {
   staffCode?: string;
   /** FamilyBridge's own crisis line (the founder's account). */
   isCrisisLine?: boolean;
+  /** White label (shown to connected families while whiteLabelUntil is in the future). */
+  brandName?: string;
+  brandLogoPath?: string;
+  brandPrimary?: string;
+  brandAccent?: string;
+  whiteLabelUntil?: string;
 }
 
 export interface Staff {

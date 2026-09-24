@@ -136,6 +136,10 @@ Runs on demand (helpers only — never the person in recovery, who also can't re
 - **Intervention Letters** (`intervention_letters`): private drafts with AI feedback (tone, strengths, line-by-line rewrites, missing parts); share with family helpers and/or the professional. The person in recovery can never read them.
 - **Lab partners**: families register kit codes; the lab POSTs results to `lab-results` and they appear lab-verified and locked. See [docs/LAB_INTEGRATION.md](docs/LAB_INTEGRATION.md).
 
+## White label (practice branding)
+
+Practice owners set a display name, logo (public `branding` bucket, `<org id>/…`) and brand color in **Practice → White label**, with a live preview; light colors are darkened automatically so white text stays readable (WCAG AA). Families connected to the practice see its logo and name in the header ("with FamilyBridge") and its color throughout the app — only while `organizations.white_label_until` is in the future, which only a FamilyBridge admin can set (Admin → practice → White label; turning it on grants a year). If a family has several white-label practices, the one connected longest wins; 24-hour SOS sessions never brand the app. Billing for the plan is handled outside the app (B2B invoice/Stripe) for now.
+
 ## Launch checklist (things only you can do)
 
 1. **AI Coach + professional assistant key (one secret powers both):** `npx supabase@2.109.1 secrets set ANTHROPIC_API_KEY=... --project-ref iqyjgieixvctpcfhugvn`

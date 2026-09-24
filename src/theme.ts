@@ -17,6 +17,19 @@ export const colors = {
   plumSoft: '#EFE9F5',
 };
 
+/** FamilyBridge's own brand colors, restored when no white label applies. */
+const DEFAULT_BRAND = { bridge: colors.bridge, bridgeDeep: colors.bridgeDeep, bridgeSoft: colors.bridgeSoft };
+
+/**
+ * Swap the brand colors (white label). Screens read `colors` while rendering, so the caller
+ * remounts the tree after changing it (see BrandProvider).
+ */
+export function applyBrandColors(p: { primary: string; primaryDeep: string; primarySoft: string } | null) {
+  colors.bridge = p ? p.primary : DEFAULT_BRAND.bridge;
+  colors.bridgeDeep = p ? p.primaryDeep : DEFAULT_BRAND.bridgeDeep;
+  colors.bridgeSoft = p ? p.primarySoft : DEFAULT_BRAND.bridgeSoft;
+}
+
 export const memberPalette = ['#1F6F78', '#EE9B4A', '#7A5C99', '#5E9E6E', '#D2574A', '#3E6FB0', '#A0725A'];
 
 export const radius = { sm: 8, md: 14, lg: 20, pill: 999 };

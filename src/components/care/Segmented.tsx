@@ -15,7 +15,7 @@ export function Segmented<T extends string>({ options, value, onChange, labels, 
         const on = o === value;
         const b = badges?.[o] ?? 0;
         return (
-          <Pressable key={o} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(o)} style={[styles.seg, on && styles.segOn]}>
+          <Pressable key={o} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(o)} style={[styles.seg, on && styles.segOn, on && { backgroundColor: colors.bridgeDeep, borderColor: colors.bridgeDeep }]}>
             <Text style={[styles.text, on && styles.textOn]}>{labels[o]}</Text>
             {b > 0 ? (
               <View style={[styles.badge, on && { backgroundColor: '#fff' }]}>

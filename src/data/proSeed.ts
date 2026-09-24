@@ -1,6 +1,6 @@
 import { addDays, dayKey } from '@/lib/dates';
 import { uid } from '@/lib/id';
-import { DEMO_ORG_ID, DEMO_STAFF, seedFamily } from '@/data/seed';
+import { DEMO_BRAND, DEMO_ORG_ID, DEMO_STAFF, seedFamily } from '@/data/seed';
 import type { CareMessage, CareSession, CareTask, FamilyState, ProCase, ProNote, ProState, Scopes } from '@/types';
 
 const ALL: Scopes = { money: true, meetings: true, appointments: true, meds: true, plan: true, checkins: true, tests: true, chat: false };
@@ -150,7 +150,7 @@ export function seedPractice(now: Date = new Date()): ProState {
 
   return {
     version: 1,
-    org: { id: orgId, name: 'Harbor Recovery Partners', kind: 'interventionist', connectCode: 'HARBOR24', staffCode: 'STAFF-7Q2' },
+    org: { id: orgId, name: 'Harbor Recovery Partners', kind: 'interventionist', connectCode: 'HARBOR24', staffCode: 'STAFF-7Q2', ...DEMO_BRAND },
     meId: DEMO_STAFF.rachel,
     staff: [
       { id: DEMO_STAFF.rachel, orgId, name: 'Rachel M.', title: 'Family recovery coach', role: 'owner', status: 'active' },
