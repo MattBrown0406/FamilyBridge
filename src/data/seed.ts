@@ -193,6 +193,7 @@ export function seedFamily(now: Date = new Date()): FamilyState {
     ],
     coach: [],
     premium: true,
+    insightsEnabled: true,
     plan: { sponsorOrg: 'Harbor Recovery', sponsorUntil: '2099-01-01T00:00:00.000Z' },
     care: seedCare(familyKey, { jordan, dana, mike }, d, at),
   };

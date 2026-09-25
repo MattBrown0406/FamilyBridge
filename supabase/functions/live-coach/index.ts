@@ -39,6 +39,8 @@ Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } });
   const { data: u } = await sb.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
   if (!u?.user) return json({ error: 'Please sign in to use Live Coaching.' }, 401);
+  // App Store 5.1.2: the person must have agreed to share data with the AI (Settings → AI features).
+  if (!u.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
 
   const body = (await req.json().catch(() => ({}))) as { kind?: string; transcript?: string; setting?: string; talkingTo?: string; language?: string };
   const kind = body.kind === 'help' || body.kind === 'debrief' ? body.kind : 'cue';

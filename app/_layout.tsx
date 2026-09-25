@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { syncReminders } from '@/lib/reminders';
 import { FamilyProvider, useFamily } from '@/store/FamilyStore';
 import { ProProvider } from '@/store/ProStore';
+import { AiConsentProvider } from '@/components/AiConsent';
 import { BrandProvider } from '@/components/BrandProvider';
 import { colors } from '@/theme';
 
@@ -22,6 +23,8 @@ function Gate() {
 
   useEffect(() => {
     if (mode === 'loading') return;
+    // A password-reset link must open even while signed out (and not bounce once the reset session starts).
+    if (at === 'reset-password') return;
     // Admins can open the portal from any signed-in state; the admin demo lives there.
     if (at === 'admin' && (isAdmin || mode === 'adminDemo')) return;
     if (mode === 'adminDemo') {
@@ -76,6 +79,7 @@ export default function RootLayout() {
       <FamilyProvider>
         <ProProvider>
         <StatusBar style="dark" />
+        <AiConsentProvider>
         <BrandProvider>
         {(brandKey) => (
         <Stack
@@ -99,6 +103,7 @@ export default function RootLayout() {
         </Stack>
         )}
         </BrandProvider>
+        </AiConsentProvider>
         <Gate />
         </ProProvider>
       </FamilyProvider>

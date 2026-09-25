@@ -1,0 +1,19 @@
+{
+  "title": "Privacy & account",
+  "ai": {
+    "title": "AI features",
+    "body": "Coach, Live Coaching, document reading, letter feedback and Family Insights use Claude by Anthropic. Off means nothing is sent to AI."
+  },
+  "privacy": "Privacy policy",
+  "terms": "Terms of service",
+  "delete": {
+    "button": "Delete my account",
+    "title": "Delete your account",
+    "warning": "This can't be undone.",
+    "what": "Your account and your personal information will be permanently deleted — your check-ins, medications, tests, letters, requests and messages. If you're the only account in your family (or on your practice's team), the family or practice is deleted too. Everyone else keeps their own information.",
+    "subscriptions": "If you pay for Family Plus through Apple, cancel it in Settings → your name → Subscriptions; deleting your account doesn't cancel it.",
+    "typeLabel": "Type DELETE to confirm",
+    "confirm": "Permanently delete my account",
+    "crisisLine": "This account runs the FamilyBridge SOS line and can't be deleted from the app. Contact support."
+  }
+}

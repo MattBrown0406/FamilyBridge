@@ -66,6 +66,8 @@ Deno.serve(async (req) => {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'AI is not configured yet.' }, 503);
 
   if (internal) {
+    const { data: fam } = await admin.from('families').select('insights_enabled').eq('id', body.familyId).single();
+    if (!fam?.insights_enabled) return json({ skipped: 'insights_off' });
     // Daily run: answer the database right away and do the work in the background.
     EdgeRuntime.waitUntil(generate(admin, body.familyId, 'daily', 'en').catch((e) => console.error('insights daily', e)));
     return json({ accepted: true }, 202);
@@ -75,8 +77,12 @@ Deno.serve(async (req) => {
   const asUser = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } });
   const { data: u } = await asUser.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
   if (!u?.user) return json({ error: 'Please sign in first.' }, 401);
+  // App Store 5.1.2: the person must have agreed to share data with the AI (Settings → AI features).
+  if (!u.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
   const { data: me } = await admin.from('family_members').select('role, status').eq('family_id', body.familyId).eq('user_id', u.user.id).maybeSingle();
   if (!me || me.status !== 'active' || me.role === 'recovery') return json({ error: 'Family Insights are for family helpers.' }, 403);
+  const { data: famRow } = await admin.from('families').select('insights_enabled').eq('id', body.familyId).single();
+  if (!famRow?.insights_enabled) return json({ error: 'insights_off' }, 409);
   const { data: allowed } = await asUser.rpc('bump_coach_usage');
   if (allowed === false) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429);
 

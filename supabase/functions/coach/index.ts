@@ -52,6 +52,8 @@ Deno.serve(async (req) => {
   });
   const { data: userData } = await supabase.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
   if (!userData?.user) return json({ error: 'Please sign in to use the coach.' }, 401);
+  // App Store 5.1.2: the person must have agreed to share data with the AI (Settings → AI features).
+  if (!userData.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
   const { data: allowed, error: usageError } = await supabase.rpc('bump_coach_usage');
   if (usageError) console.error('usage check failed', usageError.message);
   if (allowed === false) return json({ error: "You've reached today's coach limit. It resets tomorrow — or upgrade your family plan for more." }, 429);

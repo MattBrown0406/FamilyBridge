@@ -6,6 +6,7 @@ import { ActivityIndicator, Linking, Platform, View } from 'react-native';
 import type { PurchasesPackage } from 'react-native-purchases';
 import { Body, Button, Card, H1, H2, Intro, Row, Screen, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
+import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
 import { buy, getPackages, purchasesAvailable, restore } from '@/lib/purchases';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -119,7 +120,9 @@ export default function Subscription() {
       {storeReady ? <Button kind="ghost" title={busy === 'restore' ? t('common:actions.oneMoment') : t('restore')} onPress={restoreAll} disabled={!!busy} /> : null}
       <Small style={{ textAlign: 'center' }}>{t('legal')}</Small>
       <Row style={{ justifyContent: 'center', gap: space(4) }}>
-        <Button small kind="ghost" title={t('terms')} onPress={() => Linking.openURL('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/')} />
+        <Button small kind="ghost" title={t('terms')} onPress={() => Linking.openURL(TERMS_URL)} />
+        <Button small kind="ghost" title={t('privacy')} onPress={() => Linking.openURL(PRIVACY_URL)} />
+        <Button small kind="ghost" title={t('eula')} onPress={() => Linking.openURL('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/')} />
         {Platform.OS === 'ios' ? <Button small kind="ghost" title={t('manage')} onPress={() => Linking.openURL('https://apps.apple.com/account/subscriptions')} /> : null}
       </Row>
     </Screen>

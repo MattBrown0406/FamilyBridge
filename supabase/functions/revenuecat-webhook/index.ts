@@ -5,7 +5,7 @@
 // Authorization header = the REVENUECAT_WEBHOOK_SECRET value.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const CRISIS_PRODUCT = Deno.env.get('CRISIS_PRODUCT_ID') ?? 'com.freedominterventions.familybridge.crisis24h';
+const CRISIS_PRODUCT = Deno.env.get('CRISIS_PRODUCT_ID') ?? 'com.familybridgeapp.app.crisis_moderation_daily';
 const ACTIVE = new Set(['INITIAL_PURCHASE', 'RENEWAL', 'PRODUCT_CHANGE', 'UNCANCELLATION', 'NON_RENEWING_PURCHASE', 'SUBSCRIPTION_EXTENDED', 'TEMPORARY_ENTITLEMENT_GRANT']);
 const ENDED = new Set(['EXPIRATION']);
 

@@ -7,6 +7,8 @@ import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Pill
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { refreshInsights } from '@/lib/insights';
+import { supabase } from '@/lib/supabase';
+import { useAiConsent } from '@/components/AiConsent';
 import { recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -44,7 +46,8 @@ function WindowMeter({ state }: { state: WindowState }) {
 
 export default function Insights() {
   const { t } = useTranslation('insights');
-  const { state, me, member, mode, update } = useFamily();
+  const { state, me, member, mode, update, refresh: reload } = useFamily();
+  const ai = useAiConsent();
   const live = mode === 'synced';
   const loved = recoveryMember(state);
   const [busy, setBusy] = useState(false);
@@ -70,8 +73,19 @@ export default function Insights() {
   const lovedName = loved?.name ?? t('lovedOne');
   const convos = [...(state.conversations ?? [])].sort((a, b) => b.day.localeCompare(a.day));
 
+  const setEnabled = async (on: boolean) => {
+    setErr('');
+    if (on && live && !(await ai.request())) return;
+    if (live && supabase && state.familyId) {
+      const { error } = await supabase.rpc('set_insights_enabled', { p_family: state.familyId, p_on: on });
+      if (error) return setErr(error.message);
+      await reload();
+    } else update((s) => ({ ...s, insightsEnabled: on }));
+  };
+
   const refresh = async () => {
     setErr('');
+    if (live && !(await ai.request())) return;
     if (!live || !state.familyId) {
       update((s) => ({ ...s, insights: (s.insights ?? []).map((x, i) => (i === 0 ? { ...x, createdAt: new Date().toISOString() } : x)) }));
       return;
@@ -82,7 +96,7 @@ export default function Insights() {
       update((s) => ({ ...s, insights: [ins, ...(s.insights ?? [])].slice(0, 5) }));
     } catch (e) {
       const m = e instanceof Error ? e.message : '';
-      setErr(m === 'not_enough' ? t('notEnough') : m || t('failed'));
+      setErr(m === 'not_enough' ? t('notEnough') : m === 'insights_off' ? t('off.body', { name: lovedName }) : m || t('failed'));
     } finally {
       setBusy(false);
     }
@@ -124,7 +138,14 @@ export default function Insights() {
         </Card>
       ) : null}
 
-      {!d ? (
+      {!state.insightsEnabled ? (
+        <Card style={{ gap: space(3) }}>
+          <H2>{t('off.title')}</H2>
+          <Body>{t('off.body', { name: lovedName })}</Body>
+          <Small>{t('off.note')}</Small>
+          <Button title={t('off.turnOn')} icon="sparkles" onPress={() => setEnabled(true)} />
+        </Card>
+      ) : !d ? (
         <Card style={{ gap: space(3) }}>
           <H2>{t('first.title')}</H2>
           <Body>{t('first.body', { name: lovedName })}</Body>
@@ -303,6 +324,7 @@ export default function Insights() {
       </Section>
 
       <Small>{t('privacy', { name: lovedName })}</Small>
+      {state.insightsEnabled ? <Button small kind="ghost" icon="power" title={t('off.turnOff')} onPress={() => setEnabled(false)} /> : null}
 
       <Sheet visible={logOpen} onClose={() => setLogOpen(false)} title={t('logs.add')}>
         <Label>{t('logs.how')}</Label>

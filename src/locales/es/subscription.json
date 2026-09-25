@@ -28,8 +28,10 @@
   "webOnly": "Las suscripciones están disponibles en la app de FamilyBridge para iPhone.",
   "comingSoon": "Las suscripciones llegarán pronto. Todo lo demás ya se puede usar gratis.",
   "legal": "El pago se carga a tu Apple ID. Las suscripciones se renuevan automáticamente a menos que se cancelen al menos 24 horas antes del final del período. Adminístrala o cancélala cuando quieras en los ajustes de tu App Store.",
-  "terms": "Términos de uso",
+  "terms": "Términos del servicio",
   "manage": "Administrar suscripción",
   "sponsored": "Family Plus está incluido por {{org}} mientras trabajen con ellos. No tienes que pagar nada.",
-  "sponsoredEnding": "Family Plus lo incluía {{org}} y termina el {{date}}. Suscríbete para conservar todo: $19.99 al mes para toda tu familia."
+  "sponsoredEnding": "Family Plus lo incluía {{org}} y termina el {{date}}. Suscríbete para conservar todo: $19.99 al mes para toda tu familia.",
+  "privacy": "Política de privacidad",
+  "eula": "EULA de Apple"
 }

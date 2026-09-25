@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { AccountSection } from '@/components/AccountSection';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
@@ -40,6 +41,7 @@ export default function Pending() {
             setChecking(false);
           }}
         />
+        <AccountSection />
         <Button title={t('signOut')} kind="ghost" onPress={signOut} />
       </View>
     </SafeAreaView>

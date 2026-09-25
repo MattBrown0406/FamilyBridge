@@ -1,0 +1,79 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Linking, Switch, View } from 'react-native';
+import { useAiConsent } from '@/components/AiConsent';
+import { Body, Button, Card, Field, Intro, Row, Section, Sheet, Small } from '@/components/ui';
+import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
+import { supabase } from '@/lib/supabase';
+import { useFamily } from '@/store/FamilyStore';
+import { colors, space } from '@/theme';
+
+/** Settings → Privacy & account: AI consent, legal links, and deleting the account (App Store 5.1.1(v)). */
+export function AccountSection() {
+  const { t } = useTranslation('account');
+  const { mode, signOut } = useFamily();
+  const ai = useAiConsent();
+  const live = mode === 'synced' || mode === 'pro' || mode === 'pending' || mode === 'proPending' || mode === 'noFamily';
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const toggleAi = async (on: boolean) => {
+    setErr(null);
+    try {
+      if (on) await ai.grant();
+      else await ai.revoke();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const remove = async () => {
+    if (!supabase) return;
+    setBusy(true);
+    setErr(null);
+    const { data, error } = await supabase.functions.invoke('delete-account', { body: { confirm: 'DELETE' } });
+    if (error) {
+      const ctx = (error as { context?: Response }).context;
+      const b = ctx ? await ctx.json().catch(() => null) : null;
+      setBusy(false);
+      return setErr(b?.error === 'crisis_line' ? t('delete.crisisLine') : b?.error ?? error.message);
+    }
+    void data;
+    setOpen(false);
+    await signOut();
+  };
+
+  return (
+    <Section title={t('title')}>
+      <Card style={{ gap: space(3) }}>
+        <Row style={{ alignItems: 'flex-start' }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Body style={{ fontWeight: '700' }}>{t('ai.title')}</Body>
+            <Small>{t('ai.body')}</Small>
+          </View>
+          <Switch value={ai.granted} onValueChange={toggleAi} accessibilityLabel={t('ai.title')} disabled={!live} />
+        </Row>
+        <Row style={{ flexWrap: 'wrap', gap: 4 }}>
+          <Button small kind="ghost" icon="shield-checkmark-outline" title={t('privacy')} onPress={() => Linking.openURL(PRIVACY_URL)} />
+          <Button small kind="ghost" icon="document-text-outline" title={t('terms')} onPress={() => Linking.openURL(TERMS_URL)} />
+        </Row>
+        {live ? <Button small kind="danger" icon="trash-outline" title={t('delete.button')} onPress={() => { setTyped(''); setErr(null); setOpen(true); }} /> : null}
+        {err && !open ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+      </Card>
+
+      <Sheet visible={open} onClose={() => setOpen(false)} title={t('delete.title')}>
+        <Intro icon="warning" color={colors.coral}>
+          {t('delete.warning')}
+        </Intro>
+        <Body>{t('delete.what')}</Body>
+        <Small>{t('delete.subscriptions')}</Small>
+        <Field label={t('delete.typeLabel')} value={typed} onChangeText={setTyped} autoCapitalize="characters" autoCorrect={false} placeholder="DELETE" />
+        {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+        <Button kind="danger" icon="trash" title={busy ? t('common:actions.oneMoment') : t('delete.confirm')} disabled={busy || typed.trim().toUpperCase() !== 'DELETE'} onPress={remove} />
+        <Button kind="ghost" title={t('common:actions.cancel')} onPress={() => setOpen(false)} />
+      </Sheet>
+    </Section>
+  );
+}

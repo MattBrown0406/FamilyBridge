@@ -25,7 +25,11 @@
     "maintenance": "Manteniendo el rumbo",
     "unknown": "Es pronto para saber"
   },
-  "confidence": { "low": "baja", "medium": "media", "high": "alta" },
+  "confidence": {
+    "low": "baja",
+    "medium": "media",
+    "high": "alta"
+  },
   "window": {
     "title": "Ventana con {{name}}",
     "closed": "Cerrada",
@@ -53,7 +57,11 @@
   "more": "Ver todo",
   "less": "Ver menos",
   "drift": "Donde nos estamos desviando",
-  "severity": { "low": "Baja", "medium": "Vigilar", "high": "Actuar ya" },
+  "severity": {
+    "low": "Baja",
+    "medium": "Vigilar",
+    "high": "Actuar ya"
+  },
   "next": "Próximas 72 horas",
   "logs": {
     "title": "Notas de conversaciones",
@@ -67,11 +75,31 @@
     "placeholder": "Qué se dijo, cómo se sintió, algo que te llamó la atención",
     "helpMentioned": "Mencionó ayuda"
   },
-  "channels": { "in_person": "En persona", "phone": "Teléfono", "text": "Mensaje", "other": "Otro" },
-  "moods": { "calm": "Tranquilo/a", "receptive": "Abierto/a", "remorseful": "Arrepentido/a", "defensive": "A la defensiva", "angry": "Enojado/a", "intoxicated": "Bajo los efectos", "withdrawn": "Retraído/a" },
+  "channels": {
+    "in_person": "En persona",
+    "phone": "Teléfono",
+    "text": "Mensaje",
+    "other": "Otro"
+  },
+  "moods": {
+    "calm": "Tranquilo/a",
+    "receptive": "Abierto/a",
+    "remorseful": "Arrepentido/a",
+    "defensive": "A la defensiva",
+    "angry": "Enojado/a",
+    "intoxicated": "Bajo los efectos",
+    "withdrawn": "Retraído/a"
+  },
   "privacy": "Los insights usan el chat familiar, las notas de conversaciones, los registros diarios, las pruebas y los acuerdos de los últimos 30 días. {{name}} nunca ve los insights ni las notas. Es orientación, no un diagnóstico: confía en lo que sabes y, en una emergencia, llama al 911.",
   "today": {
     "empty": "Recibe orientación sobre cómo hablar con {{name}}, y un aviso cuando {{name}} podría estar listo/a para aceptar ayuda.",
     "open": "Abrir insights"
+  },
+  "off": {
+    "title": "Activa Family Insights",
+    "body": "Family Insights lee el chat reciente de tu familia, los registros diarios, las notas de conversaciones y el plan para orientar a cada uno sobre cómo hablar con {{name}}, y para detectar cuándo {{name}} podría estar listo/a para aceptar ayuda.",
+    "note": "Usa IA (Claude de Anthropic). Todos en la familia pueden ver que el chat se lee para dar orientación, y puedes desactivarlo cuando quieras.",
+    "turnOn": "Activar Family Insights",
+    "turnOff": "Desactivar Family Insights"
   }
 }

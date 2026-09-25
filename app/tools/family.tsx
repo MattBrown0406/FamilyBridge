@@ -1,4 +1,5 @@
 import { Stack, router } from 'expo-router';
+import { AccountSection } from '@/components/AccountSection';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Platform, Pressable, Share, View } from 'react-native';
@@ -112,6 +113,8 @@ export default function Family() {
           <Button small kind="secondary" title={t('startToday')} onPress={() => update((s) => ({ ...s, recoveryStartDay: dayKey() }))} />
         </Card>
       </Section>
+
+      <AccountSection />
 
       {isAdmin ? <AdminEntry /> : null}
 

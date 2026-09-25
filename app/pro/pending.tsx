@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { AccountSection } from '@/components/AccountSection';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
@@ -21,6 +22,7 @@ export default function ProPending() {
         <H1>{t('staffWaitingTitle')}</H1>
         <Body style={{ color: colors.muted }}>{t('staffWaitingBody', { practice: pendingFamilyName ?? '' })}</Body>
         <Button title={t('checkAgain')} icon="refresh" onPress={() => refresh()} />
+        <AccountSection />
         <Button title={t('signOut')} kind="ghost" onPress={signOut} />
       </View>
     </SafeAreaView>

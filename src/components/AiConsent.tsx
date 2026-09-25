@@ -1,0 +1,105 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Ionicons } from '@expo/vector-icons';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Linking, Modal, ScrollView, View } from 'react-native';
+import { Body, Button, Card, H2, Row, Small } from '@/components/ui';
+import { PRIVACY_URL } from '@/lib/legal';
+import { supabase } from '@/lib/supabase';
+import { useFamily } from '@/store/FamilyStore';
+import { colors, radius, space } from '@/theme';
+
+/**
+ * App Store 5.1.2: before any personal data goes to an outside AI service (Anthropic's Claude), the person
+ * agrees once. Stored on their account (user metadata) so every device — and the server — knows.
+ * Demo modes never send data anywhere, so they don't ask.
+ */
+interface Ctx {
+  granted: boolean;
+  /** Resolves true if the person has agreed (asking now if needed). */
+  request: () => Promise<boolean>;
+  revoke: () => Promise<void>;
+  grant: () => Promise<void>;
+}
+const AiConsentContext = createContext<Ctx>({ granted: false, request: async () => false, revoke: async () => {}, grant: async () => {} });
+export const useAiConsent = () => useContext(AiConsentContext);
+
+const LIVE_MODES = new Set(['synced', 'pro', 'pending', 'noFamily', 'proPending']);
+const DEMO_KEY = 'familybridge:aiConsentDemo';
+
+export function AiConsentProvider({ children }: { children: ReactNode }) {
+  const { t } = useTranslation('ai');
+  const { mode, session } = useFamily();
+  const live = LIVE_MODES.has(mode);
+  const [granted, setGranted] = useState(false);
+  const [open, setOpen] = useState(false);
+  const waiting = useRef<((ok: boolean) => void) | null>(null);
+
+  useEffect(() => {
+    if (live) setGranted(!!session?.user.user_metadata?.ai_consent_at);
+    else AsyncStorage.getItem(DEMO_KEY).then((v) => setGranted(v === '1')).catch(() => {});
+  }, [live, session?.user.user_metadata?.ai_consent_at]);
+
+  const save = useCallback(
+    async (on: boolean) => {
+      if (live && supabase) {
+        const { error } = await supabase.auth.updateUser({ data: { ai_consent_at: on ? new Date().toISOString() : null } });
+        if (error) throw error;
+        await supabase.auth.refreshSession();
+      } else await AsyncStorage.setItem(DEMO_KEY, on ? '1' : '0').catch(() => {});
+      setGranted(on);
+    },
+    [live],
+  );
+
+  const request = useCallback(async () => {
+    if (!live || granted) return true;
+    return new Promise<boolean>((resolve) => {
+      waiting.current = resolve;
+      setOpen(true);
+    });
+  }, [live, granted]);
+
+  const finish = async (ok: boolean) => {
+    if (ok) await save(true).catch(() => (ok = false));
+    setOpen(false);
+    waiting.current?.(ok);
+    waiting.current = null;
+  };
+
+  const value = useMemo<Ctx>(() => ({ granted: granted || !live, request, revoke: () => save(false), grant: () => save(true) }), [granted, live, request, save]);
+
+  return (
+    <AiConsentContext.Provider value={value}>
+      {children}
+      <Modal visible={open} animationType="slide" transparent onRequestClose={() => finish(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' }}>
+          <View style={{ backgroundColor: colors.bg, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, maxHeight: '90%' }}>
+            <ScrollView contentContainerStyle={{ padding: space(5), gap: space(3.5) }}>
+              <Row>
+                <Ionicons name="sparkles" size={22} color={colors.plum} />
+                <H2 style={{ flex: 1 }}>{t('title')}</H2>
+              </Row>
+              <Body>{t('intro')}</Body>
+              <Card style={{ gap: space(2.5) }}>
+                {(['what', 'who', 'not', 'optional'] as const).map((k) => (
+                  <Row key={k} style={{ alignItems: 'flex-start' }}>
+                    <Ionicons name={{ what: 'document-text', who: 'business', not: 'shield-checkmark', optional: 'toggle' }[k] as never} size={18} color={colors.bridge} style={{ marginTop: 2 }} />
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Body style={{ fontWeight: '700' }}>{t(`${k}.title`)}</Body>
+                      <Small style={{ color: colors.ink }}>{t(`${k}.body`)}</Small>
+                    </View>
+                  </Row>
+                ))}
+              </Card>
+              <Small>{t('safety')}</Small>
+              <Button small kind="ghost" icon="open-outline" title={t('privacy')} onPress={() => Linking.openURL(PRIVACY_URL)} />
+              <Button icon="checkmark" title={t('agree')} onPress={() => finish(true)} />
+              <Button kind="ghost" title={t('notNow')} onPress={() => finish(false)} />
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </AiConsentContext.Provider>
+  );
+}

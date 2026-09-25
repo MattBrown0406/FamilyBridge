@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useAiConsent } from '@/components/AiConsent';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useHeaderHeight } from '@react-navigation/elements';
@@ -16,6 +17,7 @@ import { colors, radius, space } from '@/theme';
 const TASKS: AssistantTask[] = ['summary', 'draft_message', 'next_steps', 'session_prep', 'handoff'];
 
 export default function Assistant() {
+  const ai = useAiConsent();
   // Measured, so the composer clears the keyboard on every iPhone (incl. Dynamic Island).
   const headerHeight = useHeaderHeight();
   const { t } = useTranslation('pro');
@@ -36,6 +38,7 @@ export default function Assistant() {
 
   const run = async (task: AssistantTask | null, question?: string) => {
     if (!row || busy) return;
+    if (live && !(await ai.request())) return;
     push('me', question ?? t(`aiTasks.${task}`));
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     if (!live) {

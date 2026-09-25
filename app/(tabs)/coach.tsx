@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useAiConsent } from '@/components/AiConsent';
 import { isLinkLive } from '@/store/careMap';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -29,6 +30,7 @@ const TOPICS: { id: string; icon: React.ComponentProps<typeof Ionicons>['name'] 
 ];
 
 export default function Coach() {
+  const ai = useAiConsent();
   // Measured, so the composer clears the keyboard on every iPhone (incl. Dynamic Island).
   const headerHeight = useHeaderHeight();
   const { t } = useTranslation('coach');
@@ -85,6 +87,7 @@ export default function Coach() {
     const attached = shots;
     const body = q.trim() || (attached.length ? t('live:shots.defaultQuestion') : '');
     if (!body || busy) return;
+    if (mode === 'synced' && !(await ai.request())) return;
     setText('');
     setShots([]);
     if (looksLikeCrisis(body)) setCrisis(true);

@@ -79,6 +79,8 @@ Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } });
   const { data: u } = await sb.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
   if (!u?.user) return json({ error: 'Please sign in first.' }, 401);
+  // App Store 5.1.2: the person must have agreed to share data with the AI (Settings → AI features).
+  if (!u.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
 
   const body = (await req.json().catch(() => ({}))) as { mode?: string; files?: Upload[]; text?: string; recipient?: string; language?: string };
   const mode: Mode | null = body.mode === 'lab' || body.mode === 'aftercare' || body.mode === 'letter' ? body.mode : null;

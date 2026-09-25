@@ -230,6 +230,7 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     meetingGoals: Object.fromEntries(memberRows.map((r) => [r.id, r.meeting_goal ?? 0])),
     relapsePlan: f.relapse_plan,
     nextFamilyMeeting: ts(f.next_family_meeting),
+    insightsEnabled: !!f.insights_enabled,
     ...(collections as unknown as Pick<FamilyState, CollKey>),
     insights: ((ins.data ?? []) as Row[]).map(insightFrom),
     labs: ((labs.data ?? []) as Row[]).map((l) => ({ id: l.id, name: l.name, kitKinds: l.kit_kinds ?? [] })),

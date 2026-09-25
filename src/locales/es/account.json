@@ -1,0 +1,19 @@
+{
+  "title": "Privacidad y cuenta",
+  "ai": {
+    "title": "Funciones de IA",
+    "body": "El Coach, Live Coaching, la lectura de documentos, los comentarios sobre cartas y Family Insights usan Claude de Anthropic. Si está desactivado, no se envía nada a la IA."
+  },
+  "privacy": "Política de privacidad",
+  "terms": "Términos del servicio",
+  "delete": {
+    "button": "Eliminar mi cuenta",
+    "title": "Eliminar tu cuenta",
+    "warning": "Esto no se puede deshacer.",
+    "what": "Tu cuenta y tu información personal se eliminarán de forma permanente: tus registros diarios, medicamentos, pruebas, cartas, solicitudes y mensajes. Si eres la única cuenta de tu familia (o del equipo de tu práctica), también se eliminará la familia o la práctica. Los demás conservan su propia información.",
+    "subscriptions": "Si pagas Family Plus a través de Apple, cancélalo en Ajustes → tu nombre → Suscripciones; eliminar tu cuenta no lo cancela.",
+    "typeLabel": "Escribe DELETE para confirmar",
+    "confirm": "Eliminar mi cuenta para siempre",
+    "crisisLine": "Esta cuenta atiende la línea SOS de FamilyBridge y no se puede eliminar desde la app. Contacta a soporte."
+  }
+}

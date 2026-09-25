@@ -1,9 +1,11 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import * as Linking from 'expo-linking';
+import { Image, Linking as RNLinking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, Field, Row, Small } from '@/components/ui';
+import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -16,6 +18,19 @@ export default function Welcome() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  // Password reset: Supabase emails a link that opens the app on /reset-password.
+  const forgot = async () => {
+    if (!supabase) return;
+    setMsg(null);
+    if (!email.includes('@')) return setMsg(t('welcome.forgotNeedsEmail'));
+    setBusy(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: Linking.createURL('/reset-password') });
+    setBusy(false);
+    if (error) setMsg(error.message);
+    else setNote(t('welcome.forgotSent', { email: email.trim() }));
+  };
 
   const submit = async () => {
     setBusy(true);
@@ -45,7 +60,15 @@ export default function Welcome() {
             <Field label={t('welcome.email')} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" textContentType="emailAddress" />
             <Field label={t('welcome.password')} value={password} onChangeText={setPassword} secureTextEntry autoComplete={tab === 'signup' ? 'new-password' : 'current-password'} textContentType={tab === 'signup' ? 'newPassword' : 'password'} placeholder={tab === 'signup' ? t('welcome.passwordHint') : undefined} onSubmitEditing={submit} />
             {msg ? <Small style={{ color: colors.coral }}>{msg}</Small> : null}
+            {note ? <Small style={{ color: colors.sage }}>{note}</Small> : null}
             <Button title={busy ? t('common:actions.oneMoment') : tab === 'signup' ? t('welcome.createAccount') : t('welcome.signIn')} onPress={submit} disabled={busy || !email.includes('@') || password.length < (tab === 'signup' ? 8 : 1)} />
+            {tab === 'signin' ? <Button small kind="ghost" title={t('welcome.forgot')} onPress={forgot} disabled={busy} /> : null}
+            <Small style={{ textAlign: 'center' }}>
+              {t('welcome.agree')}{' '}
+              <Text style={styles.link} onPress={() => RNLinking.openURL(TERMS_URL)}>{t('welcome.terms')}</Text>
+              {' · '}
+              <Text style={styles.link} onPress={() => RNLinking.openURL(PRIVACY_URL)}>{t('welcome.privacy')}</Text>
+            </Small>
           </Card>
           ) : null}
 
@@ -63,6 +86,7 @@ export default function Welcome() {
 }
 
 const styles = StyleSheet.create({
+  link: { color: colors.bridgeDeep, fontWeight: '700', textDecorationLine: 'underline' },
   wrap: { padding: space(5), paddingTop: space(12), alignItems: 'center', gap: space(2), width: '100%', maxWidth: 480, alignSelf: 'center' },
   logo: { width: 88, height: 88, marginBottom: space(2) },
   title: { color: '#fff', fontSize: 34, fontWeight: '900', letterSpacing: -1 },

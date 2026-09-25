@@ -94,5 +94,12 @@
   "today": {
     "empty": "Get coaching on how to talk with {{name}} — and a heads-up when {{name}} may be ready to accept help.",
     "open": "Open insights"
+  },
+  "off": {
+    "title": "Turn on Family Insights",
+    "body": "Family Insights reads your family's recent chat, check-ins, conversation notes and plan to coach each of you on talking with {{name}} — and to spot when {{name}} may be ready to accept help.",
+    "note": "It uses AI (Claude by Anthropic). Anyone in the family can see that the chat is read for coaching, and you can turn it off anytime.",
+    "turnOn": "Turn on Family Insights",
+    "turnOff": "Turn off Family Insights"
   }
 }

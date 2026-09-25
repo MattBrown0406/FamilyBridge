@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { AccountSection } from '@/components/AccountSection';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -135,6 +136,7 @@ export default function Onboarding() {
           </Card>
         ) : null}
 
+        <AccountSection />
         <Button title={t('onboarding.signOut')} kind="ghost" onPress={signOut} style={{ alignSelf: 'center' }} />
       </ScrollView>
     </SafeAreaView>

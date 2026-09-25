@@ -1,0 +1,24 @@
+{
+  "title": "Antes de usar las funciones de IA",
+  "intro": "Las funciones de orientación de FamilyBridge funcionan con Claude, una IA creada por Anthropic. Esto es exactamente lo que significa:",
+  "what": {
+    "title": "Qué se comparte",
+    "body": "Solo lo que cada función necesita: tu pregunta o conversación, un documento o foto que elijas y, para Family Insights si tu familia la activa, el chat reciente de la familia, los registros diarios, las notas y el plan."
+  },
+  "who": {
+    "title": "Quién lo procesa",
+    "body": "Anthropic lo procesa para escribir la respuesta y no lo usa para entrenar su IA. Nunca vendemos tu información."
+  },
+  "not": {
+    "title": "Lo que no es",
+    "body": "La orientación con IA es apoyo, no consejo médico, legal ni clínico."
+  },
+  "optional": {
+    "title": "Tú decides",
+    "body": "Todo lo demás en FamilyBridge funciona sin IA. Puedes desactivar las funciones de IA cuando quieras en Ajustes."
+  },
+  "safety": "En una emergencia, llama al 911. En una crisis de salud mental, llama o escribe al 988.",
+  "privacy": "Lee nuestra política de privacidad",
+  "agree": "Acepto: activar funciones de IA",
+  "notNow": "Ahora no"
+}

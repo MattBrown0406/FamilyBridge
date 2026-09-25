@@ -298,6 +298,8 @@ export interface FamilyState {
   /** Partner labs that are live, and this family's registered test kits. */
   labs?: LabPartner[];
   labKits?: LabKit[];
+  /** A family helper turned Family Insights on (after agreeing to AI processing). */
+  insightsEnabled?: boolean;
   /** Newest first; written by the server (Family Insights). */
   insights?: FamilyInsight[];
   coach: CoachMessage[];

@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Image, Platform, Share, Text, View } from 'react-native';
+import { AccountSection } from '@/components/AccountSection';
 import { AdminEntry } from '@/components/admin/AdminEntry';
 import { useBrand } from '@/components/BrandProvider';
 import { LanguagePicker } from '@/components/LanguagePicker';
@@ -135,6 +136,8 @@ export default function Practice() {
       <Section title={t('languageTitle')}>
         <LanguagePicker />
       </Section>
+
+      <AccountSection />
 
       {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
       {mode === 'proDemo' ? (

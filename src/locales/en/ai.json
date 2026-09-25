@@ -1,0 +1,24 @@
+{
+  "title": "Before you use AI features",
+  "intro": "FamilyBridge's coaching features are powered by Claude, an AI made by Anthropic. Here's exactly what that means:",
+  "what": {
+    "title": "What's shared",
+    "body": "Only what a feature needs: your question or conversation, a document or photo you choose, and — for Family Insights, if your family turns it on — the family's recent chat, check-ins, notes and plan."
+  },
+  "who": {
+    "title": "Who processes it",
+    "body": "Anthropic processes it to write the response and doesn't use it to train its AI. We never sell your information."
+  },
+  "not": {
+    "title": "What it isn't",
+    "body": "AI coaching is support, not medical, legal or clinical advice."
+  },
+  "optional": {
+    "title": "Your choice",
+    "body": "Everything else in FamilyBridge works without AI. You can turn AI features off anytime in Settings."
+  },
+  "safety": "In an emergency, call 911. For a mental-health crisis, call or text 988.",
+  "privacy": "Read our privacy policy",
+  "agree": "I agree — turn on AI features",
+  "notNow": "Not now"
+}

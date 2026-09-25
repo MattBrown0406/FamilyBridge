@@ -5,8 +5,10 @@ const IOS_KEY = process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY;
 const ANDROID_KEY = process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY;
 const KEY = Platform.select({ ios: IOS_KEY, android: ANDROID_KEY, default: undefined });
 
-/** Entitlement id configured in RevenueCat. */
-export const ENTITLEMENT = 'family_plus';
+/** Entitlement id configured in RevenueCat (the existing App Store app's project). */
+export const ENTITLEMENT = 'fiis_support';
+/** Offering holding the Family Plus monthly + annual packages. */
+export const FAMILY_OFFERING = 'family';
 export const purchasesAvailable = !!KEY;
 
 let configuredFor: string | null | undefined;
@@ -32,7 +34,7 @@ export async function getPackages(): Promise<PurchasesPackage[]> {
   if (!KEY) return [];
   try {
     const offerings = await Purchases.getOfferings();
-    return offerings.current?.availablePackages ?? [];
+    return (offerings.all[FAMILY_OFFERING] ?? offerings.current)?.availablePackages ?? [];
   } catch {
     return [];
   }
@@ -59,7 +61,7 @@ export async function logOutPurchases(): Promise<void> {
 }
 
 /** RevenueCat offering that holds the extra 24-hour SOS session (a consumable). */
-export const CRISIS_OFFERING = 'crisis';
+export const CRISIS_OFFERING = 'crisis_moderation';
 
 export async function getCrisisPackage(): Promise<PurchasesPackage | null> {
   if (!KEY) return null;
