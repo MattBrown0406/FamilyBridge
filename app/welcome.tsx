@@ -1,7 +1,6 @@
-import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, Field, Row, Small } from '@/components/ui';
@@ -30,9 +29,7 @@ export default function Welcome() {
     <LinearGradient colors={[colors.bridgeDeep, colors.bridge, '#2E8B8B']} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
-          <View style={styles.logo}>
-            <Ionicons name="trail-sign" size={34} color={colors.bridgeDeep} />
-          </View>
+          <Image source={require('../assets/logo.png')} style={styles.logo} accessibilityLabel={t('common:appName')} />
           <Text style={styles.title}>{t('common:appName')}</Text>
           <Text style={styles.tag}>{t('welcome.tagline')}</Text>
 
@@ -67,7 +64,7 @@ export default function Welcome() {
 
 const styles = StyleSheet.create({
   wrap: { padding: space(5), paddingTop: space(12), alignItems: 'center', gap: space(2), width: '100%', maxWidth: 480, alignSelf: 'center' },
-  logo: { width: 72, height: 72, borderRadius: 22, backgroundColor: colors.sunrise, alignItems: 'center', justifyContent: 'center', marginBottom: space(2) },
+  logo: { width: 88, height: 88, marginBottom: space(2) },
   title: { color: '#fff', fontSize: 34, fontWeight: '900', letterSpacing: -1 },
   tag: { color: 'rgba(255,255,255,0.88)', fontSize: 16, textAlign: 'center', lineHeight: 23, marginBottom: space(4) },
   card: { width: '100%', gap: space(3), borderRadius: radius.lg, padding: space(5) },

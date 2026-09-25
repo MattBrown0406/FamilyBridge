@@ -3,7 +3,7 @@ import { HandoffReview } from '@/components/care/HandoffReview';
 import { isLinkLive } from '@/store/careMap';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Avatar, Body, Button, Card, H2, type IconName, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
 import { addDays, dayKey, daysBetween, fmtDay, fmtWhen, money, parseDay, relTime } from '@/lib/dates';
@@ -166,9 +166,7 @@ export default function Today() {
                 <Text style={styles.heroUnit}>{t('hero.days', { count: sober })}</Text>
               </Row>
             </View>
-            <View style={styles.bridgeIcon}>
-              <Ionicons name="trail-sign" size={26} color="#fff" />
-            </View>
+            <Image source={require('../../assets/logo.png')} style={styles.bridgeIcon} accessibilityLabel="FamilyBridge" />
           </Row>
           <View style={{ gap: 6, marginTop: space(3) }}>
             <Progress value={(sober - prev) / (next - prev)} color={colors.sunrise} height={6} />
@@ -290,7 +288,7 @@ const styles = StyleSheet.create({
   heroNum: { color: '#fff', fontSize: 52, fontWeight: '900', letterSpacing: -2, lineHeight: 58 },
   heroUnit: { color: 'rgba(255,255,255,0.85)', fontSize: 18, fontWeight: '700', marginBottom: 10 },
   heroSub: { color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: '600' },
-  bridgeIcon: { width: 52, height: 52, borderRadius: 26, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
+  bridgeIcon: { width: 52, height: 52 },
   score: { fontSize: 40, fontWeight: '900', letterSpacing: -1 },
   todoIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   quick: { flexDirection: 'row', flexWrap: 'wrap', gap: space(3) },

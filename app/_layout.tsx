@@ -1,10 +1,9 @@
 import '@/i18n';
-import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { syncReminders } from '@/lib/reminders';
@@ -55,7 +54,7 @@ function Gate() {
   if (mode === 'loading') {
     return (
       <View style={[StyleSheet.absoluteFill, styles.splash]}>
-        <Ionicons name="trail-sign" size={40} color={colors.bridge} />
+        <Image source={require('../assets/logo.png')} style={{ width: 72, height: 72 }} accessibilityLabel="FamilyBridge" />
         <ActivityIndicator color={colors.bridge} />
       </View>
     );

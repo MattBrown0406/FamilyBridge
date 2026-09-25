@@ -64,6 +64,12 @@
         "projectId": "8c51c466-c87b-4cef-bdf3-c7d92eebf660"
       }
     },
-    "icon": "./assets/icon.png"
+    "icon": "./assets/icon.png",
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#134A51"
+      }
+    }
   }
 }
