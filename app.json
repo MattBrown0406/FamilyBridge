@@ -3,17 +3,18 @@
     "name": "FamilyBridge",
     "slug": "familybridge",
     "scheme": "familybridge",
-    "version": "1.0.0",
+    "version": "6.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
-      "bundleIdentifier": "com.freedominterventions.familybridge",
+      "bundleIdentifier": "app.lovable.feec162303784a959c1635217b29129c",
       "supportsTablet": true,
       "infoPlist": {
         "NSCameraUsageDescription": "FamilyBridge uses the camera to photograph receipts for family money requests.",
         "NSPhotoLibraryUsageDescription": "FamilyBridge lets you attach a receipt photo to a family money request.",
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "buildNumber": "1"
     },
     "web": {
       "bundler": "metro",
