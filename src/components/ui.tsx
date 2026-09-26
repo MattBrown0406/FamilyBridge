@@ -138,7 +138,7 @@ export function Pill({ text, color = colors.bridge, bg, icon }: { text: string; 
   );
 }
 
-export function Chips<T extends string>({ options, value, onChange, labels }: { options: readonly T[]; value: T; onChange: (v: T) => void; labels?: Partial<Record<T, string>> }) {
+export function Chips<T extends string>({ options, value, onChange, labels }: { options: readonly T[]; value: T | null; onChange: (v: T) => void; labels?: Partial<Record<T, string>> }) {
   return (
     <View style={s.chips}>
       {options.map((o) => {

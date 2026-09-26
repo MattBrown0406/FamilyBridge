@@ -76,7 +76,7 @@ export default function Practice() {
       ) : null}
       {owner && pro.org.staffCode ? <CodeCard label={t('staffCodeLabel')} code={pro.org.staffCode} body={t('staffCodeBody')} share={t('staffShare', { name: pro.org.name, code: pro.org.staffCode })} /> : null}
 
-      <PlanCard />
+      {owner ? <PlanCard /> : null}
 
       {owner ? <BrandingCard /> : null}
 
@@ -120,12 +120,14 @@ export default function Practice() {
                   </Small>
                 </View>
               </Row>
+              {owner ? (
               <Row style={{ flexWrap: 'wrap', gap: 6 }}>
                 <Pill text={t('statFamilies', { count: st.families })} color={colors.bridge} icon="people" />
                 <Pill text={st.medianReply === null ? t('statReplyNone') : t('statReply', { hours: Math.max(1, Math.round(st.medianReply)) })} color={st.medianReply !== null && st.medianReply > 24 ? colors.coral : colors.sage} icon="time" />
                 {st.awaiting ? <Pill text={t('statAwaiting', { count: st.awaiting })} color={colors.sunrise} icon="mail-unread" /> : null}
                 {st.overdue ? <Pill text={t('statOverdue', { count: st.overdue })} color={colors.coral} icon="alert-circle" /> : null}
               </Row>
+              ) : null}
             </Card>
           );
         })}
