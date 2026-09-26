@@ -1,7 +1,7 @@
 // Partner labs send kit status and final results here (one POST per update, or a batch).
 // Auth: the lab's own key in the x-lab-key header (only its sha256 is stored in lab_partners).
 // The result lands in the family's Drug Tests as a lab-verified result nobody in the family can edit.
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { parseLabPayload } from '../_shared/labs.ts';
 
 async function sha256(s: string) {
@@ -50,7 +50,7 @@ Deno.serve(async (req) => {
 });
 
 // "A lab result is ready" — the result itself is only shown in the app.
-async function notifyFamily(admin: ReturnType<typeof createClient>, familyId: string, memberId: string, testId: string) {
+async function notifyFamily(admin: SupabaseClient, familyId: string, memberId: string, testId: string) {
   const { data: members } = await admin.from('family_members').select('id, user_id, name, role').eq('family_id', familyId).eq('status', 'active');
   const who = (members ?? []).find((m: { id: string }) => m.id === memberId)?.name ?? '';
   const userIds = (members ?? []).map((m: { user_id: string | null }) => m.user_id).filter(Boolean);

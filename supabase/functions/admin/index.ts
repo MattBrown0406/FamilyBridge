@@ -29,7 +29,7 @@ Deno.serve(async (req) => {
   const { action } = body;
   const audit = (act: string, targetType: string, targetId: string | null, detail: Row = {}) =>
     db.from('admin_audit').insert({ admin_user_id: u.user!.id, admin_email: adminRow.email, action: act, target_type: targetType, target_id: targetId, detail });
-  const fail = (e: { message: string } | null) => (e ? json({ error: e.message }, 400) : null);
+  const fail = (e: { message: string }) => json({ error: e.message }, 400); // callers check `if (error)` first
 
   // Emails live in auth.users; fetch them for a set of user ids.
   const emailsFor = async (ids: string[]) => {

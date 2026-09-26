@@ -6,7 +6,7 @@
 //   can't be deleted this way.
 // Subscriptions bought through Apple must be cancelled in the Apple ID settings (the app says so). A practice's Square
 // renewal is stopped when the practice itself is deleted.
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { cancelSquareSubscription } from '../_shared/square.ts';
 
 const CORS = {
@@ -76,7 +76,7 @@ Deno.serve(async (req) => {
   return json({ deleted: true, ...removed });
 });
 
-async function removeFolder(admin: ReturnType<typeof createClient>, bucket: string, folder: string) {
+async function removeFolder(admin: SupabaseClient, bucket: string, folder: string) {
   const { data } = await admin.storage.from(bucket).list(folder, { limit: 1000 });
   const paths = (data ?? []).map((f: { name: string }) => `${folder}/${f.name}`);
   if (paths.length) await admin.storage.from(bucket).remove(paths);
