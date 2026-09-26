@@ -363,9 +363,13 @@
     "ofLimit": "of {{limit}} families",
     "includesPlus": "Families you work with get Family Plus included — and keep it for 14 days after you complete their care.",
     "trialBody": "The free trial covers up to 3 families. A paid plan also includes Family Plus for every family you work with.",
-    "renews": "${{price}}/month · through {{date}}",
+    "renews": {
+      "monthly": "${{price}}/month · through {{date}}",
+      "quarterly": "${{price}}/quarter · through {{date}}",
+      "annual": "${{price}}/year · through {{date}}"
+    },
     "upgrade": "Need more families?",
-    "tiers": "Solo $149/mo (15 families) · Practice $399/mo (50) · Organization $1,499/mo (unlimited). White label is included with every plan. Email:"
+    "tiers": "Solo $149/mo (15 families) · Practice $399/mo (50) · Organization $1,499/mo (unlimited). White label is included with every plan. Quarterly and annual billing save 5% and 15%. Email:"
   },
   "invite": {
     "sosTitle": "24-hour SOS session",

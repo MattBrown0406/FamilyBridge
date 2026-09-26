@@ -142,12 +142,28 @@
   "planTitle": "Plan",
   "planOn": "{{plan}} · through {{date}}",
   "planOff": "Free trial (up to 3 families).",
-  "planExtend": "Extend one year",
-  "planNote": "Choosing a plan grants one year. Paid plans include Family Plus for the practice's families. White label is included for every practice.",
+  "planExtend": {
+    "monthly": "Extend one month",
+    "quarterly": "Extend one quarter",
+    "annual": "Extend one year"
+  },
+  "planNote": "Choosing a plan grants one billing period, and Extend adds another. Billing happens outside the app — record here how the practice pays. Paid plans include Family Plus for the practice's families. White label is included for every practice.",
   "plans": {
     "none": "Trial",
-    "solo": "Solo · $149",
-    "practice": "Practice · $399",
-    "organization": "Organization · $1,499"
+    "solo": "Solo",
+    "practice": "Practice",
+    "organization": "Organization"
+  },
+  "billingTitle": "Billing period",
+  "billingUnset": "Billing period not recorded yet — choose one below.",
+  "periods": {
+    "monthly": "Monthly",
+    "quarterly": "Quarterly",
+    "annual": "Annual"
+  },
+  "perPeriod": {
+    "monthly": "{{price}} per month",
+    "quarterly": "{{price}} per quarter",
+    "annual": "{{price}} per year"
   }
 }

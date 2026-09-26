@@ -142,12 +142,28 @@
   "planTitle": "Plan",
   "planOn": "{{plan}} · hasta {{date}}",
   "planOff": "Prueba gratis (hasta 3 familias).",
-  "planExtend": "Extender un año",
-  "planNote": "Elegir un plan otorga un año. Los planes de pago incluyen Family Plus para las familias de la práctica. La marca blanca está incluida para todas las prácticas.",
+  "planExtend": {
+    "monthly": "Extender un mes",
+    "quarterly": "Extender un trimestre",
+    "annual": "Extender un año"
+  },
+  "planNote": "Elegir un plan otorga un periodo de cobro, y Extender agrega otro. El cobro se hace fuera de la app: registra aquí cómo paga la práctica. Los planes de pago incluyen Family Plus para las familias de la práctica. La marca blanca está incluida para todas las prácticas.",
   "plans": {
     "none": "Prueba",
-    "solo": "Solo · $149",
-    "practice": "Práctica · $399",
-    "organization": "Organización · $1,499"
+    "solo": "Solo",
+    "practice": "Práctica",
+    "organization": "Organización"
+  },
+  "billingTitle": "Frecuencia de cobro",
+  "billingUnset": "Aún no se ha registrado la frecuencia de cobro; elige una abajo.",
+  "periods": {
+    "monthly": "Mensual",
+    "quarterly": "Trimestral",
+    "annual": "Anual"
+  },
+  "perPeriod": {
+    "monthly": "{{price}} al mes",
+    "quarterly": "{{price}} por trimestre",
+    "annual": "{{price}} al año"
   }
 }

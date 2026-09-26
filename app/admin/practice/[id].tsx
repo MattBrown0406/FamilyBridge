@@ -7,20 +7,24 @@ import { useAdminQuery } from '@/components/admin/useAdmin';
 import { Avatar, Body, Button, Card, Chips, H2, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { dayKey, fmtDay, fmtWhen } from '@/lib/dates';
 import { colors, space } from '@/theme';
+import { BILLING_PERIODS, PERIOD_MONTHS, PLAN_PRICES, type BillingPeriod } from '@/types';
 
 const PLANS = ['none', 'solo', 'practice', 'organization'] as const;
 
-const oneYearFrom = (d: Date) => {
+/** `months` after the later of `d` and now — a new grant or an extension by one billing period. */
+const monthsFrom = (d: Date, months: number) => {
   const x = new Date(Math.max(d.getTime(), Date.now()));
-  x.setFullYear(x.getFullYear() + 1);
+  x.setMonth(x.getMonth() + months);
   return x.toISOString();
 };
+const usd = (n: number) => `$${n.toLocaleString('en-US')}`;
 
 export default function AdminPractice() {
   const { t } = useTranslation('admin');
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: p, error, reload, api } = useAdminQuery((a) => a.practice(id), [id]);
   const [msg, setMsg] = useState<string | null>(null);
+  const [periodChoice, setPeriodChoice] = useState<BillingPeriod | null>(null);
   const act = async (fn: () => Promise<void>) => {
     setMsg(null);
     try {
@@ -32,6 +36,24 @@ export default function AdminPractice() {
   };
   if (!p) return <Screen>{error ? <Small style={{ color: colors.coral }}>{error}</Small> : <ActivityIndicator color={colors.ink} />}</Screen>;
   const planOn = !!p.plan && p.plan !== 'none' && !!p.planUntil && new Date(p.planUntil).getTime() > Date.now();
+  const paidPlan = planOn ? (p.plan as Exclude<(typeof PLANS)[number], 'none'>) : null;
+  // The period a new grant or extension uses: what's recorded, or what the admin just picked (annual by default).
+  const period: BillingPeriod = periodChoice ?? p.billingPeriod ?? 'annual';
+  const setPlan = (plan: (typeof PLANS)[number]) =>
+    act(() =>
+      api.run({
+        action: 'practice.plan',
+        id: p.id,
+        plan,
+        until: plan === 'none' ? null : monthsFrom(new Date(planOn && p.plan === plan ? p.planUntil! : Date.now()), PERIOD_MONTHS[period]),
+        period: plan === 'none' ? null : period,
+      }),
+    );
+  const setPeriod = (v: BillingPeriod) => {
+    setPeriodChoice(v);
+    // Recording how an active plan is paid doesn't change its dates.
+    if (paidPlan) act(() => api.run({ action: 'practice.plan', id: p.id, plan: paidPlan, until: p.planUntil!, period: v }));
+  };
 
   return (
     <Screen>
@@ -68,10 +90,18 @@ export default function AdminPractice() {
       <Card style={{ gap: 8 }}>
         <Body style={{ fontWeight: '800' }}>{t('planTitle')}</Body>
         <Small style={{ color: colors.ink }}>
-          {planOn ? t('planOn', { plan: t(`plans.${p.plan}`), date: fmtDay(p.planUntil!.slice(0, 10)) }) : t('planOff')}
+          {paidPlan ? t('planOn', { plan: t(`plans.${paidPlan}`), date: fmtDay(p.planUntil!.slice(0, 10)) }) : t('planOff')}
         </Small>
-        <Chips options={PLANS} value={planOn ? (p.plan as (typeof PLANS)[number]) : 'none'} onChange={(v) => act(() => api.run({ action: 'practice.plan', id: p.id, plan: v, until: v === 'none' ? null : oneYearFrom(new Date(planOn && p.plan === v ? p.planUntil! : Date.now())) }))} labels={Object.fromEntries(PLANS.map((x) => [x, t(`plans.${x}`)]))} />
-        {planOn ? <Button small kind="secondary" icon="add" title={t('planExtend')} onPress={() => act(() => api.run({ action: 'practice.plan', id: p.id, plan: p.plan!, until: oneYearFrom(new Date(p.planUntil!)) }))} /> : null}
+        {paidPlan ? <Small style={{ color: colors.ink }}>{p.billingPeriod ? t(`perPeriod.${p.billingPeriod}`, { price: usd(PLAN_PRICES[paidPlan][p.billingPeriod]) }) : t('billingUnset')}</Small> : null}
+        <Chips
+          options={PLANS}
+          value={paidPlan ?? 'none'}
+          onChange={setPlan}
+          labels={Object.fromEntries(PLANS.map((x) => [x, x === 'none' ? t('plans.none') : `${t(`plans.${x}`)} · ${usd(PLAN_PRICES[x][period])}`]))}
+        />
+        <Label>{t('billingTitle')}</Label>
+        <Chips options={BILLING_PERIODS} value={paidPlan ? p.billingPeriod ?? null : period} onChange={setPeriod} labels={Object.fromEntries(BILLING_PERIODS.map((x) => [x, t(`periods.${x}`)]))} />
+        {paidPlan ? <Button small kind="secondary" icon="add" title={t(`planExtend.${period}`)} onPress={() => act(() => api.run({ action: 'practice.plan', id: p.id, plan: paidPlan, until: monthsFrom(new Date(p.planUntil!), PERIOD_MONTHS[period]), period }))} /> : null}
         <Small>{t('planNote')}</Small>
       </Card>
 

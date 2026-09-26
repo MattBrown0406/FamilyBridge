@@ -363,9 +363,13 @@
     "ofLimit": "de {{limit}} familias",
     "includesPlus": "Las familias con las que trabajas tienen Family Plus incluido, y lo conservan 14 días después de completar su cuidado.",
     "trialBody": "La prueba gratis cubre hasta 3 familias. Un plan de pago también incluye Family Plus para cada familia con la que trabajas.",
-    "renews": "${{price}}/mes · hasta {{date}}",
+    "renews": {
+      "monthly": "${{price}}/mes · hasta {{date}}",
+      "quarterly": "${{price}}/trimestre · hasta {{date}}",
+      "annual": "${{price}}/año · hasta {{date}}"
+    },
     "upgrade": "¿Necesitas más familias?",
-    "tiers": "Solo $149/mes (15 familias) · Práctica $399/mes (50) · Organización $1,499/mes (ilimitadas). La marca blanca está incluida en todos los planes. Escribe a:"
+    "tiers": "Solo $149/mes (15 familias) · Práctica $399/mes (50) · Organización $1,499/mes (ilimitadas). La marca blanca está incluida en todos los planes. El cobro trimestral y anual ahorra 5% y 15%. Escribe a:"
   },
   "invite": {
     "sosTitle": "Sesión SOS de 24 horas",

@@ -145,7 +145,7 @@ export async function loadCare(sb: SupabaseClient, familyId: string): Promise<Fa
   const orgIds = [...new Set(links.map((l) => l.orgId))];
   if (!orgIds.length) return { links: [], orgs: [], staff: [], tasks: [], messages: [], sessions: [], access: [] };
   const [orgs, staff, tasks, messages, sessions, access, handoffs] = await Promise.all([
-    sb.from('organizations').select('id, name, kind, is_crisis_line, brand_name, brand_logo_path, brand_primary, brand_accent, white_label_until, plan, plan_until').in('id', orgIds),
+    sb.from('organizations').select('id, name, kind, is_crisis_line, brand_name, brand_logo_path, brand_primary, brand_accent, white_label_until, plan, plan_until, billing_period').in('id', orgIds),
     sb.from('org_staff').select('id, org_id, name, title, role, status').in('org_id', orgIds).eq('status', 'active'),
     sb.from('care_tasks').select('*').eq('family_id', familyId),
     sb.from('care_messages').select('*').eq('family_id', familyId).order('at'),

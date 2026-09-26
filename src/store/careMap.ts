@@ -10,7 +10,7 @@ export const DEFAULT_SCOPES: Scopes = { money: true, meetings: true, appointment
 export const orgFrom = (r: Row): Organization => ({
   id: r.id, name: r.name, kind: r.kind, connectCode: opt(r.connect_code), staffCode: opt(r.staff_code), isCrisisLine: !!r.is_crisis_line,
   brandName: opt(r.brand_name), brandLogoPath: opt(r.brand_logo_path), brandPrimary: opt(r.brand_primary), brandAccent: opt(r.brand_accent), whiteLabelUntil: ts(r.white_label_until),
-  plan: r.plan ?? undefined, planUntil: ts(r.plan_until),
+  plan: r.plan ?? undefined, planUntil: ts(r.plan_until), billingPeriod: r.billing_period ?? undefined,
 });
 export const handoffFrom = (r: Row): CareHandoff => ({
   id: r.id, familyId: r.family_id, fromOrgId: opt(r.from_org), toOrgId: r.to_org, fromOrgName: r.from_org_name, toOrgName: r.to_org_name, toOrgKind: r.to_org_kind,

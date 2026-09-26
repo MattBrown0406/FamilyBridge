@@ -6,7 +6,7 @@ import { usePro } from '@/store/ProStore';
 import { colors, space } from '@/theme';
 import { PLAN_LIMITS, PLAN_PRICES, type PracticePlan } from '@/types';
 
-/** The practice's plan, how many families it covers, and that those families get Family Plus included. */
+/** The practice's plan, how many families it covers, and that those families get Family Plus included. Owner only. */
 export function PlanCard() {
   const { t } = useTranslation('pro');
   const { pro } = usePro();
@@ -28,7 +28,7 @@ export function PlanCard() {
       </Row>
       {limit !== null ? <Progress value={used / limit} color={full ? colors.coral : colors.bridge} height={6} /> : null}
       {plan !== 'none' ? <Small style={{ color: colors.ink }}>{t('plan.includesPlus')}</Small> : <Small style={{ color: colors.ink }}>{t('plan.trialBody')}</Small>}
-      {active && plan !== 'none' ? <Small>{t('plan.renews', { price: PLAN_PRICES[plan as Exclude<PracticePlan, 'none'>].toLocaleString('en-US'), date: fmtDay(dayKey(new Date(pro.org.planUntil!))) })}</Small> : null}
+      {active && plan !== 'none' ? <Small>{t(`plan.renews.${pro.org.billingPeriod ?? 'monthly'}`, { price: PLAN_PRICES[plan as Exclude<PracticePlan, 'none'>][pro.org.billingPeriod ?? 'monthly'].toLocaleString('en-US'), date: fmtDay(dayKey(new Date(pro.org.planUntil!))) })}</Small> : null}
       {full || plan === 'none' ? (
         <View style={{ gap: 2 }}>
           <Body style={{ fontWeight: '700' }}>{t('plan.upgrade')}</Body>

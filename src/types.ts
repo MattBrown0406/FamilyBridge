@@ -329,12 +329,22 @@ export interface Organization {
   /** Practice plan (billed outside the app, set by an admin). */
   plan?: PracticePlan;
   planUntil?: string;
+  /** How often the practice pays (null/undefined = not recorded). */
+  billingPeriod?: BillingPeriod;
 }
 
 export type PracticePlan = 'none' | 'solo' | 'practice' | 'organization';
 /** Families a plan covers (null = unlimited). 'none' is a 3-family trial. */
 export const PLAN_LIMITS: Record<PracticePlan, number | null> = { none: 3, solo: 15, practice: 50, organization: null };
-export const PLAN_PRICES: Record<Exclude<PracticePlan, 'none'>, number> = { solo: 149, practice: 399, organization: 1499 };
+export type BillingPeriod = 'monthly' | 'quarterly' | 'annual';
+export const BILLING_PERIODS: BillingPeriod[] = ['monthly', 'quarterly', 'annual'];
+export const PERIOD_MONTHS: Record<BillingPeriod, number> = { monthly: 1, quarterly: 3, annual: 12 };
+/** Price per billing period (quarterly saves 5%, annual 15%). Matches familybridgeapp.com/for-providers. */
+export const PLAN_PRICES: Record<Exclude<PracticePlan, 'none'>, Record<BillingPeriod, number>> = {
+  solo: { monthly: 149, quarterly: 425, annual: 1520 },
+  practice: { monthly: 399, quarterly: 1137, annual: 4070 },
+  organization: { monthly: 1499, quarterly: 4272, annual: 15290 },
+};
 
 /** One practice referring a family to the next (e.g. intervention → treatment → sober living). */
 export interface CareHandoff {
