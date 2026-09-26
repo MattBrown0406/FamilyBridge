@@ -54,7 +54,9 @@
     "liveTitle": "Coach me live",
     "liveSub": "During a call or face-to-face talk",
     "shotTitle": "Coach me on a text",
-    "shotSub": "Upload screenshots of texts or emails"
+    "shotSub": "Upload screenshots of texts or emails",
+    "practiceTitle": "Practice first",
+    "practiceSub": "Rehearse a hard talk with AI"
   },
   "shots": {
     "attach": "Attach screenshots",

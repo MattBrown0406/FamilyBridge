@@ -144,6 +144,13 @@ export default function Coach() {
             <Text style={styles.modeTitle}>{t('live:entry.shotTitle')}</Text>
             <Text style={styles.modeSub}>{t('live:entry.shotSub')}</Text>
           </Pressable>
+          {me.role !== 'recovery' ? (
+            <Pressable accessibilityRole="button" onPress={() => router.push('/tools/rehearse')} style={({ pressed }) => [styles.mode, { opacity: pressed ? 0.8 : 1 }]}>
+              <Ionicons name="chatbubbles" size={22} color={colors.sunrise} />
+              <Text style={styles.modeTitle}>{t('live:entry.practiceTitle')}</Text>
+              <Text style={styles.modeSub}>{t('live:entry.practiceSub')}</Text>
+            </Pressable>
+          ) : null}
         </View>
         {state.coach.length === 0 ? (
           <View style={{ gap: space(4) }}>

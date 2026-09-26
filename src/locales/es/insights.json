@@ -41,7 +41,8 @@
       "open": "Hay una ventana abierta: actúen con suavidad, pronto"
     },
     "confidence": "Confianza: {{level}}",
-    "move": "Qué hacer"
+    "move": "Qué hacer",
+    "practice": "Practicar esta conversación"
   },
   "messengers": {
     "title": "A quién escuchará {{name}}",

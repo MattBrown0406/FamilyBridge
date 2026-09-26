@@ -1,0 +1,80 @@
+{
+  "title": "Practice a conversation",
+  "chatTitle": "Practicing with {{name}}",
+  "lovedOne": "your loved one",
+  "intro": "Rehearse a hard conversation with {{name}} before you have it for real. You go first — {{name}}, played by AI, answers the way they might. Afterward you'll get kind, specific feedback.",
+  "demo": "Demo: this is a short sample practice with scripted replies.",
+  "topic": {
+    "label": "What do you want to talk about?",
+    "placeholder": "e.g. Saying no to cash for rent, but offering to pay the landlord directly"
+  },
+  "temperament": {
+    "label": "How might {{name}} react?",
+    "guarded": {
+      "name": "Guarded",
+      "body": "Short answers, deflects, says “I’m fine.” Opens up only if they feel really heard."
+    },
+    "defensive": {
+      "name": "Defensive",
+      "body": "Denies or minimizes, turns it back on you. Softens with calm, specific “I” statements."
+    },
+    "volatile": {
+      "name": "Volatile",
+      "body": "Gets angry fast, may threaten to leave. Calms down when you stay calm and don’t argue back."
+    },
+    "tearful": {
+      "name": "Tearful",
+      "body": "Hurt and ashamed, uses guilt or asks to be rescued. Responds to warmth, but tests your boundary."
+    }
+  },
+  "speak": {
+    "title": "Hear {{name}}’s replies out loud",
+    "body": "Uses your phone’s built-in voice."
+  },
+  "start": "Start practicing",
+  "privacy": "Your practice is private — only you can see it. {{name}} never does.",
+  "upgrade": "See Family Plus",
+  "youFirst": "You go first. Say what you want to say to {{name}} — type it, or tap the mic and say it out loud.",
+  "placeholder": "What would you say to {{name}}?",
+  "listening": "Listening…",
+  "micStart": "Answer out loud",
+  "micStop": "Stop listening",
+  "send": "Send",
+  "turnsLeft_one": "{{count}} turn left",
+  "turnsLeft_other": "{{count}} turns left",
+  "finish": "Finish & get feedback",
+  "crisis": {
+    "title": "Let’s pause the practice",
+    "body": "If anyone may be in danger, call 911. For a mental-health crisis, call or text 988. Help is here when you need it.",
+    "open": "Get help now"
+  },
+  "debrief": {
+    "title": "How it went",
+    "scores": {
+      "warmth": "Warmth",
+      "clarity": "Clear ask",
+      "boundaries": "Held your boundary",
+      "calm": "Stayed calm"
+    },
+    "outOf": "{{n}} / 5",
+    "wentWell": "What went well",
+    "workOn": "To work on",
+    "tryThis": "Try saying"
+  },
+  "again": "Practice again",
+  "done": "Done",
+  "notForYou": {
+    "title": "This one is for your family",
+    "body": "Practice is a tool for family members preparing for hard conversations."
+  },
+  "errors": {
+    "limitFree": "You’ve used this week’s free practice. Family Plus includes up to 10 practices a day for everyone in your family.",
+    "limitPlus": "You’ve reached today’s practice limit. It resets tomorrow.",
+    "consent": "Turn on AI features to practice.",
+    "turnsUsed": "That’s the end of this practice — finish to get your feedback.",
+    "tooShort": "Say a little more first — feedback needs at least two turns.",
+    "mic": "FamilyBridge needs microphone and speech-recognition access. You can turn it on in Settings.",
+    "micUnavailable": "Speaking isn’t available on this device — you can type instead.",
+    "generic": "Something went wrong. Please try again."
+  }
+}

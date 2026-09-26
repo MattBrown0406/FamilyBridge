@@ -1,0 +1,348 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
+import * as Speech from 'expo-speech';
+import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useAiConsent } from '@/components/AiConsent';
+import { Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Progress, Row, Screen, Small } from '@/components/ui';
+import i18n from '@/i18n';
+import { looksLikeCrisis } from '@/lib/coach';
+import { DEMO_DEBRIEF, DEMO_REPLIES, getDebrief, MAX_TURNS, sendLine, startPractice, TEMPERAMENTS, type PracticeDebrief, type PracticeLine, type Temperament } from '@/lib/rehearse';
+import { recoveryMember } from '@/lib/scores';
+import { useFamily } from '@/store/FamilyStore';
+import { colors, radius, space } from '@/theme';
+
+type Phase = 'setup' | 'chat' | 'debrief';
+const SCORES = ['warmth', 'clarity', 'boundaries', 'calm'] as const;
+
+/**
+ * Practice a conversation: rehearse a hard talk with the loved one (played by AI) before having it for real,
+ * then get a short, kind debrief. Family helpers only; private to the person practicing.
+ */
+export default function Rehearse() {
+  const { t } = useTranslation('rehearse');
+  const { state, me, mode } = useFamily();
+  const ai = useAiConsent();
+  const params = useLocalSearchParams<{ topic?: string }>();
+  const demo = mode === 'demo';
+  const loved = recoveryMember(state);
+  const lovedName = loved?.name?.split(' ')[0] || t('lovedOne');
+
+  const [phase, setPhase] = useState<Phase>('setup');
+  const [topic, setTopic] = useState(typeof params.topic === 'string' ? params.topic.slice(0, 600) : '');
+  const [temperament, setTemperament] = useState<Temperament>('defensive');
+  const [speak, setSpeak] = useState(Platform.OS !== 'web');
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [lines, setLines] = useState<PracticeLine[]>([]);
+  const [draft, setDraft] = useState('');
+  const [turnsLeft, setTurnsLeft] = useState(MAX_TURNS);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [crisis, setCrisis] = useState(false);
+  const [debrief, setDebrief] = useState<PracticeDebrief | null>(null);
+  const [listening, setListening] = useState(false);
+  const scroller = useRef<ScrollView>(null);
+  const dictated = useRef('');
+
+  useEffect(() => () => {
+    Speech.stop();
+  }, []);
+  useEffect(() => {
+    setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 50);
+  }, [lines.length]);
+
+  // Dictation: the user can answer out loud (on-device where available); words land in the text box to review.
+  useSpeechRecognitionEvent('result', (e) => {
+    const best = e.results[0]?.transcript ?? '';
+    setDraft(`${dictated.current} ${best}`.trim());
+    if (e.isFinal) dictated.current = `${dictated.current} ${best}`.trim();
+  });
+  useSpeechRecognitionEvent('end', () => setListening(false));
+  useSpeechRecognitionEvent('error', (e) => {
+    setListening(false);
+    if (e.error !== 'no-speech' && e.error !== 'aborted') setErr(e.error === 'not-allowed' ? t('errors.mic') : e.message);
+  });
+
+  if (me.role === 'recovery') {
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: t('title') }} />
+        <Empty icon="chatbubbles-outline" title={t('notForYou.title')} body={t('notForYou.body')} />
+      </Screen>
+    );
+  }
+
+  const say = (text: string) => {
+    if (!speak) return;
+    Speech.stop();
+    Speech.speak(text, { language: i18n.language === 'es' ? 'es-US' : 'en-US', rate: 1.0 });
+  };
+
+  const errorText = (code: string) =>
+    code === 'limit_free'
+      ? t('errors.limitFree')
+      : code === 'limit_plus'
+        ? t('errors.limitPlus')
+        : code === 'not_for_recovery'
+          ? t('notForYou.body')
+          : code === 'ai_consent_required'
+            ? t('errors.consent')
+            : code === 'turns_used'
+              ? t('errors.turnsUsed')
+              : code === 'too_short'
+                ? t('errors.tooShort')
+                : code || t('errors.generic');
+
+  const begin = async () => {
+    setErr(null);
+    setLines([]);
+    setDebrief(null);
+    setCrisis(false);
+    setTurnsLeft(MAX_TURNS);
+    if (demo) {
+      setSessionId('demo');
+      setPhase('chat');
+      return;
+    }
+    if (!state.familyId) return;
+    if (!(await ai.request())) return;
+    setBusy('start');
+    try {
+      const s = await startPractice(state.familyId, topic, temperament);
+      setSessionId(s.sessionId);
+      setPhase('chat');
+    } catch (e) {
+      setErr(errorText(e instanceof Error ? e.message : ''));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const send = async () => {
+    const text = draft.trim();
+    if (!text || !sessionId || busy) return;
+    stopListening();
+    setDraft('');
+    dictated.current = '';
+    setErr(null);
+    setLines((l) => [...l, { role: 'user', text }]);
+    if (looksLikeCrisis(text)) setCrisis(true);
+    setBusy('reply');
+    try {
+      if (demo) {
+        const n = lines.filter((l) => l.role === 'user').length;
+        const reply = DEMO_REPLIES[temperament][Math.min(n, DEMO_REPLIES[temperament].length - 1)];
+        await new Promise((r) => setTimeout(r, 700));
+        setLines((l) => [...l, { role: 'partner', text: reply }]);
+        setTurnsLeft((x) => x - 1);
+        say(reply);
+      } else {
+        const r = await sendLine(sessionId, text);
+        setLines((l) => [...l, { role: 'partner', text: r.reply }]);
+        setTurnsLeft(r.turnsLeft);
+        if (r.breakCharacter) setCrisis(true);
+        else say(r.reply);
+      }
+    } catch (e) {
+      setErr(errorText(e instanceof Error ? e.message : ''));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const finish = async () => {
+    Speech.stop();
+    stopListening();
+    if (!sessionId) return;
+    setBusy('debrief');
+    setErr(null);
+    try {
+      setDebrief(demo ? DEMO_DEBRIEF : await getDebrief(sessionId));
+      setPhase('debrief');
+    } catch (e) {
+      setErr(errorText(e instanceof Error ? e.message : ''));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const toggleMic = async () => {
+    setErr(null);
+    if (listening) return stopListening();
+    const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync().catch(() => null);
+    if (!perm?.granted) return setErr(t('errors.mic'));
+    if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) return setErr(t('errors.micUnavailable'));
+    Speech.stop();
+    dictated.current = draft.trim();
+    setListening(true);
+    ExpoSpeechRecognitionModule.start({
+      lang: i18n.language === 'es' ? 'es-US' : 'en-US',
+      interimResults: true,
+      addsPunctuation: true,
+      requiresOnDeviceRecognition: Platform.OS !== 'web' && ExpoSpeechRecognitionModule.supportsOnDeviceRecognition(),
+    });
+  };
+  function stopListening() {
+    if (!listening) return;
+    try {
+      ExpoSpeechRecognitionModule.stop();
+    } catch {
+      /* not running */
+    }
+    setListening(false);
+  }
+
+  const userTurns = lines.filter((l) => l.role === 'user').length;
+
+  // ---- Setup ----
+  if (phase === 'setup') {
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: t('title') }} />
+        <Intro icon="chatbubbles">{t('intro', { name: lovedName })}</Intro>
+        {demo ? <Intro icon="information-circle">{t('demo')}</Intro> : null}
+        <Field label={t('topic.label')} placeholder={t('topic.placeholder', { name: lovedName })} value={topic} onChangeText={setTopic} multiline maxLength={600} />
+        <View style={{ gap: space(2) }}>
+          <Label>{t('temperament.label', { name: lovedName })}</Label>
+          <Chips options={TEMPERAMENTS} value={temperament} onChange={setTemperament} labels={Object.fromEntries(TEMPERAMENTS.map((x) => [x, t(`temperament.${x}.name`)]))} />
+          <Small>{t(`temperament.${temperament}.body`, { name: lovedName })}</Small>
+        </View>
+        {Platform.OS !== 'web' ? (
+          <Row style={{ justifyContent: 'space-between' }}>
+            <View style={{ flex: 1 }}>
+              <Body style={{ fontWeight: '700' }}>{t('speak.title', { name: lovedName })}</Body>
+              <Small>{t('speak.body')}</Small>
+            </View>
+            <Switch accessibilityLabel={t('speak.title', { name: lovedName })} value={speak} onValueChange={setSpeak} />
+          </Row>
+        ) : null}
+        {err ? <Body style={{ color: colors.coral }}>{err}</Body> : null}
+        {err === t('errors.limitFree') ? <Button kind="secondary" icon="star" title={t('upgrade')} onPress={() => router.push('/tools/subscription')} /> : null}
+        <Button icon="play" title={busy === 'start' ? t('common:actions.oneMoment') : t('start')} disabled={!!busy} onPress={begin} />
+        <Small style={{ textAlign: 'center' }}>{t('privacy', { name: lovedName })}</Small>
+      </Screen>
+    );
+  }
+
+  // ---- Debrief ----
+  if (phase === 'debrief' && debrief) {
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: t('title') }} />
+        <H2>{t('debrief.title')}</H2>
+        <Card style={{ gap: space(3) }}>
+          {SCORES.map((k) => (
+            <View key={k} style={{ gap: 6 }}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Body style={{ fontWeight: '700' }}>{t(`debrief.scores.${k}`)}</Body>
+                <Small style={{ color: colors.ink }}>{t('debrief.outOf', { n: debrief.scores[k] })}</Small>
+              </Row>
+              <Progress value={debrief.scores[k] / 5} color={debrief.scores[k] >= 4 ? colors.sage : debrief.scores[k] >= 3 ? colors.bridge : colors.sunrise} height={6} />
+            </View>
+          ))}
+        </Card>
+        {debrief.wentWell.length ? (
+          <Card tint={colors.sageSoft} style={{ gap: space(2) }}>
+            <Label>{t('debrief.wentWell')}</Label>
+            {debrief.wentWell.map((x) => (
+              <Row key={x} style={{ alignItems: 'flex-start' }}>
+                <Ionicons name="checkmark-circle" size={18} color={colors.sage} />
+                <Body style={{ flex: 1 }}>{x}</Body>
+              </Row>
+            ))}
+          </Card>
+        ) : null}
+        {debrief.workOn.length ? (
+          <Card tint={colors.sunriseSoft} style={{ gap: space(2) }}>
+            <Label>{t('debrief.workOn')}</Label>
+            {debrief.workOn.map((x) => (
+              <Row key={x} style={{ alignItems: 'flex-start' }}>
+                <Ionicons name="arrow-forward-circle" size={18} color={colors.sunrise} />
+                <Body style={{ flex: 1 }}>{x}</Body>
+              </Row>
+            ))}
+          </Card>
+        ) : null}
+        {debrief.tryThis ? (
+          <Card tint={colors.bridgeSoft} style={{ gap: space(1.5) }}>
+            <Label>{t('debrief.tryThis')}</Label>
+            <Body style={{ fontStyle: 'italic' }}>“{debrief.tryThis}”</Body>
+          </Card>
+        ) : null}
+        <Button icon="refresh" title={t('again')} onPress={() => setPhase('setup')} />
+        <Button kind="ghost" title={t('done')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+      </Screen>
+    );
+  }
+
+  // ---- Chat ----
+  return (
+    <Screen scroll={false}>
+      <Stack.Screen options={{ title: t('chatTitle', { name: lovedName }) }} />
+      <Row style={{ justifyContent: 'space-between', marginBottom: space(2) }}>
+        <Small>{t(`temperament.${temperament}.name`)} · {t('turnsLeft', { count: Math.max(0, turnsLeft) })}</Small>
+        <Button small kind="secondary" icon="flag" title={busy === 'debrief' ? t('common:actions.oneMoment') : t('finish')} disabled={userTurns < 2 || !!busy} onPress={finish} />
+      </Row>
+      <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={{ gap: space(2.5), paddingBottom: space(4) }}>
+        {lines.length === 0 ? <Intro icon="mic">{t('youFirst', { name: lovedName })}</Intro> : null}
+        {lines.map((l, i) => (
+          <View key={i} style={[styles.bubble, l.role === 'user' ? [styles.mine, { backgroundColor: colors.bridge }] : styles.theirs]}>
+            {l.role === 'partner' ? <Text style={styles.who}>{lovedName}</Text> : null}
+            <Text style={[styles.text, l.role === 'user' && { color: '#fff' }]}>{l.text}</Text>
+          </View>
+        ))}
+        {busy === 'reply' ? (
+          <View style={[styles.bubble, styles.theirs]}>
+            <ActivityIndicator color={colors.muted} />
+          </View>
+        ) : null}
+        {crisis ? (
+          <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
+            <Body style={{ fontWeight: '800' }}>{t('crisis.title')}</Body>
+            <Small style={{ color: colors.ink }}>{t('crisis.body')}</Small>
+            <Button small kind="danger" icon="call" title={t('crisis.open')} onPress={() => router.push('/tools/crisis')} />
+          </Card>
+        ) : null}
+        {err ? <Body style={{ color: colors.coral }}>{err}</Body> : null}
+      </ScrollView>
+      {!crisis && turnsLeft > 0 ? (
+        <View style={styles.composer}>
+          {Platform.OS !== 'web' ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={listening ? t('micStop') : t('micStart')} onPress={toggleMic} style={[styles.mic, listening && { backgroundColor: colors.coral }]}>
+              <Ionicons name={listening ? 'stop' : 'mic'} size={20} color="#fff" />
+            </Pressable>
+          ) : null}
+          <TextInput
+            style={styles.input}
+            placeholder={listening ? t('listening') : t('placeholder', { name: lovedName })}
+            placeholderTextColor="#9AA5B1"
+            value={draft}
+            onChangeText={setDraft}
+            multiline
+            maxLength={800}
+          />
+          <Pressable accessibilityRole="button" accessibilityLabel={t('send')} onPress={send} disabled={!draft.trim() || !!busy} style={[styles.send, { backgroundColor: colors.bridge }, (!draft.trim() || !!busy) && { opacity: 0.4 }]}>
+            <Ionicons name="arrow-up" size={20} color="#fff" />
+          </Pressable>
+        </View>
+      ) : !crisis ? (
+        <Button icon="flag" title={t('finish')} onPress={finish} disabled={!!busy} />
+      ) : null}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  bubble: { maxWidth: '85%', borderRadius: radius.md, paddingHorizontal: space(3.5), paddingVertical: space(2.5), gap: 2 },
+  // Brand colors are applied inline (white label swaps them at runtime).
+  mine: { alignSelf: 'flex-end' },
+  theirs: { alignSelf: 'flex-start', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
+  who: { fontSize: 12, fontWeight: '800', color: colors.plum },
+  text: { fontSize: 16, lineHeight: 22, color: colors.ink },
+  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingTop: space(2) },
+  input: { flex: 1, minHeight: 44, maxHeight: 120, borderRadius: 22, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, fontSize: 16, color: colors.ink },
+  mic: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.plum, alignItems: 'center', justifyContent: 'center' },
+  send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+});

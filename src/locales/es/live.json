@@ -54,7 +54,9 @@
     "liveTitle": "Coach en vivo",
     "liveSub": "Durante una llamada o en persona",
     "shotTitle": "Ayuda con un mensaje",
-    "shotSub": "Sube capturas de textos o correos"
+    "shotSub": "Sube capturas de textos o correos",
+    "practiceTitle": "Practica antes",
+    "practiceSub": "Ensaya una conversación difícil con IA"
   },
   "shots": {
     "attach": "Adjuntar capturas",

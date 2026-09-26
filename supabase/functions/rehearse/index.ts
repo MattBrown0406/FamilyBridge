@@ -1,0 +1,213 @@
+// Practice a conversation — Supabase Edge Function (Deno).
+// A family helper rehearses a hard conversation; Claude plays their loved one, then gives a short debrief.
+//   start   { familyId, topic, temperament, language } → { sessionId, lovedName, turnsLeft }
+//   reply   { sessionId, text }                        → { reply, turnsLeft, breakCharacter }
+//   debrief { sessionId }                              → { scores, wentWell, workOn, tryThis }
+// Signed-in family helpers only (never the person in recovery), with AI consent. Free families: 1 practice per
+// 7 days; Family Plus (or a paid practice's families): 10 a day. Sessions are private to the person who practiced.
+// Deploy: supabase functions deploy rehearse --no-verify-jwt (auth is checked below). Secret: ANTHROPIC_API_KEY.
+import Anthropic from 'npm:@anthropic-ai/sdk';
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Temperament = 'guarded' | 'defensive' | 'volatile' | 'tearful';
+type Line = { role: 'user' | 'partner'; text: string };
+
+const MODEL = 'claude-sonnet-5';
+const MAX_TURNS = 12;
+const FREE_PER_WEEK = 1;
+const PLUS_PER_DAY = 10;
+const BREAK = '[[BREAK]]';
+const client = new Anthropic();
+
+const TEMPERAMENTS: Record<Temperament, string> = {
+  guarded:
+    'Guarded. Short answers, deflects, changes the subject, says "I\'m fine" or "whatever". Opens up a little only if they feel genuinely listened to rather than lectured.',
+  defensive:
+    'Defensive. Denies or minimizes ("it\'s not that bad", "everyone drinks"), turns it around on the other person, brings up their past mistakes. Softens only when met with calm, specific "I" statements instead of accusations.',
+  volatile:
+    'Volatile. Gets angry fast, raises your voice (you may use CAPS for a word or two), may swear mildly, threatens to leave or hang up. Never threatens violence or self-harm, never uses slurs or sexual insults. Calms down when the other person stays calm and doesn\'t argue back.',
+  tearful:
+    'Tearful. Hurt and ashamed, uses guilt ("you think I\'m a failure", "nobody in this family cares"), cries, asks for rescue or money. Responds to warmth, but keeps testing whether the boundary will hold.',
+};
+
+function partnerPrompt(ctx: Row, temperament: Temperament, topic: string, language: string): string {
+  const boundaries = (ctx.boundaries ?? []).map((b: string) => `- ${b}`).join('\n');
+  return `You are role-playing ${ctx.lovedName}, ${ctx.lovedRelation}, in a practice conversation. The person talking to you is ${ctx.userName}, ${ctx.userRelation}. ${ctx.userName} is a family member rehearsing a hard conversation about ${ctx.lovedName}'s substance use so they can handle the real one better. Help them practice by being realistic.
+
+Your temperament: ${TEMPERAMENTS[temperament]}
+${topic ? `What ${ctx.userName} wants to talk about: ${topic}` : ''}
+${boundaries ? `Boundaries this family has agreed on (you know about these and may push against them):\n${boundaries}` : ''}
+
+How to play it:
+- Stay in character as ${ctx.lovedName}. Speak in first person, like a real person talking — 1 to 3 short sentences. No stage directions, narration, emojis or lists.
+- Be realistic, not cartoonish. Push back the way someone with this temperament would.
+- Reward good skills naturally: if ${ctx.userName} listens, validates feelings, uses calm "I" statements, makes a clear ask, and holds a boundary kindly, soften gradually and become a little more open. If they lecture, accuse, threaten, rescue or give in, react the way a real person would (dig in, escalate, or take advantage).
+- Never threaten violence, suicide or self-harm, even in character. Never describe how to get or use drugs, and never glamorize use.
+- You are not a therapist and don't coach — just be ${ctx.lovedName}.
+
+Safety (always): if ${ctx.userName}'s message suggests a real emergency — someone in danger, suicidal thoughts, self-harm, abuse, an overdose happening now — stop role-playing. Start your reply with ${BREAK} and then, speaking as a caring coach (not as ${ctx.lovedName}), gently say this practice is paused, and that if anyone may be in danger they should call 911, or call or text 988 for a mental-health crisis.
+${language === 'es' ? '\nHabla siempre en español, de forma natural (tú).' : ''}`;
+}
+
+const DEBRIEF_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['scores', 'wentWell', 'workOn', 'tryThis'],
+  properties: {
+    scores: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['warmth', 'clarity', 'boundaries', 'calm'],
+      properties: {
+        warmth: { type: 'integer', enum: [1, 2, 3, 4, 5] },
+        clarity: { type: 'integer', enum: [1, 2, 3, 4, 5] },
+        boundaries: { type: 'integer', enum: [1, 2, 3, 4, 5] },
+        calm: { type: 'integer', enum: [1, 2, 3, 4, 5] },
+      },
+    },
+    wentWell: { type: 'array', items: { type: 'string' } },
+    workOn: { type: 'array', items: { type: 'string' } },
+    tryThis: { type: 'string' },
+  },
+};
+
+function debriefPrompt(ctx: Row, temperament: Temperament, language: string): string {
+  return `You are a warm, practical family-recovery coach (CRAFT-informed). ${ctx.userName} (${ctx.userRelation}) just practiced a hard conversation with an AI playing ${ctx.lovedName} (${ctx.lovedRelation}, temperament: ${temperament}). Give them a short, encouraging, specific debrief of how THEY did — not ${ctx.lovedName}.
+
+Score 1–5 (3 = okay, 5 = excellent):
+- warmth: showed love, listened, validated feelings without agreeing to everything
+- clarity: made a clear, specific ask or point, without lecturing
+- boundaries: held their boundary kindly and consistently; didn't rescue, threaten or give in
+- calm: stayed steady and didn't take the bait when things got heated
+
+wentWell: 1–3 specific things they did well, quoting their own words where you can.
+workOn: 1–3 specific, kind suggestions.
+tryThis: one short line they could say next time, in their voice (just the line, no quotes).
+Be honest but gentle — this person is under real stress. Never shame. Keep each item to one sentence.${language === 'es' ? '\nEscribe todo en español (tú).' : ''}`;
+}
+
+const transcriptText = (t: Line[], ctx: Row) => t.map((l) => `${l.role === 'user' ? ctx.userName : ctx.lovedName}: ${l.text}`).join('\n');
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+  const url = Deno.env.get('SUPABASE_URL')!;
+  const db = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  const auth = req.headers.get('Authorization') ?? '';
+  const { data: u } = await createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!).auth.getUser(auth.replace(/^Bearer\s+/i, ''));
+  if (!u?.user) return json({ error: 'Please sign in first.' }, 401);
+  if (!u.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
+  if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'Practice is not configured yet.' }, 503);
+  const body = (await req.json().catch(() => ({}))) as Row;
+
+  try {
+    if (body.action === 'start') return await start(db, u.user.id, body);
+    if (typeof body.sessionId !== 'string') return json({ error: 'bad session' }, 400);
+    const { data: s } = await db.from('rehearsal_sessions').select('*').eq('id', body.sessionId).eq('user_id', u.user.id).maybeSingle();
+    if (!s) return json({ error: 'Session not found.' }, 404);
+    if (body.action === 'reply') return await reply(db, s, body);
+    if (body.action === 'debrief') return await debrief(db, s);
+    return json({ error: 'unknown action' }, 400);
+  } catch (e) {
+    if (e instanceof Anthropic.RateLimitError) return json({ error: 'Practice is busy right now. Try again in a minute.' }, 429);
+    console.error('rehearse', body.action, e);
+    return json({ error: 'Something went wrong. Please try again.' }, 502);
+  }
+});
+
+async function start(db: Row, userId: string, body: Row) {
+  const temperament = body.temperament as Temperament;
+  if (!TEMPERAMENTS[temperament]) return json({ error: 'bad temperament' }, 400);
+  const language = body.language === 'es' ? 'es' : 'en';
+  const topic = typeof body.topic === 'string' ? body.topic.trim().slice(0, 600) : '';
+
+  const { data: me } = await db.from('family_members').select('id, name, role, relation, family_id').eq('family_id', body.familyId).eq('user_id', userId).eq('status', 'active').maybeSingle();
+  if (!me) return json({ error: 'not_in_family' }, 403);
+  if (me.role === 'recovery') return json({ error: 'not_for_recovery' }, 403);
+
+  // Allowance: Family Plus (own or sponsored by a paid practice) → 10 a day; otherwise 1 per 7 days.
+  const { data: premium } = await db.rpc('family_is_premium', { fid: me.family_id });
+  const since = new Date(Date.now() - (premium ? 1 : 7) * 864e5).toISOString();
+  const { count } = await db.from('rehearsal_sessions').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('created_at', since);
+  if ((count ?? 0) >= (premium ? PLUS_PER_DAY : FREE_PER_WEEK)) return json({ error: premium ? 'limit_plus' : 'limit_free' }, 429);
+
+  const { data: loved } = await db.from('family_members').select('name, relation').eq('family_id', me.family_id).eq('role', 'recovery').order('created_at').limit(1).maybeSingle();
+  const { data: bounds } = await db.from('boundaries').select('if_text, then_text').eq('family_id', me.family_id).order('created_at', { ascending: false }).limit(6);
+  const first = (n?: string | null) => (n ?? '').trim().split(/\s+/)[0] || '';
+  const ctx = {
+    lovedName: first(loved?.name) || (language === 'es' ? 'tu ser querido' : 'your loved one'),
+    lovedRelation: loved?.relation || (language === 'es' ? 'un familiar en recuperación' : 'a family member in recovery'),
+    userName: first(me.name) || (language === 'es' ? 'su familiar' : 'their family member'),
+    userRelation: me.relation || me.role,
+    boundaries: (bounds ?? []).map((b: Row) => `If ${b.if_text}, then ${b.then_text}.`.slice(0, 240)),
+  };
+  const { data: s, error } = await db
+    .from('rehearsal_sessions')
+    .insert({ user_id: userId, family_id: me.family_id, topic, temperament, language, context: ctx })
+    .select('id')
+    .single();
+  if (error) throw error;
+  return json({ sessionId: s.id, lovedName: ctx.lovedName, turnsLeft: MAX_TURNS, plus: !!premium });
+}
+
+async function reply(db: Row, s: Row, body: Row) {
+  const text = typeof body.text === 'string' ? body.text.trim().slice(0, 800) : '';
+  if (!text) return json({ error: 'empty' }, 400);
+  if (s.ended_at || s.broke_character) return json({ error: 'ended' }, 409);
+  if (s.turns >= MAX_TURNS) return json({ error: 'turns_used' }, 409);
+  const transcript: Line[] = [...(s.transcript ?? []), { role: 'user', text }];
+
+  const res = await client.messages.create({
+    model: MODEL,
+    max_tokens: 1024,
+    output_config: { effort: 'low' },
+    system: [{ type: 'text', text: partnerPrompt(s.context, s.temperament, s.topic, s.language), cache_control: { type: 'ephemeral' } }],
+    messages: transcript.map((l) => ({ role: l.role === 'user' ? ('user' as const) : ('assistant' as const), content: l.text })),
+  });
+  let out =
+    res.stop_reason === 'refusal'
+      ? BREAK
+      : res.content
+          .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+          .map((b) => b.text)
+          .join(' ')
+          .trim();
+  const broke = out.startsWith(BREAK);
+  if (broke) out = out.slice(BREAK.length).trim() || (s.language === 'es'
+    ? 'Pausemos la práctica. Si alguien puede estar en peligro, llama al 911. Para una crisis de salud mental, llama o envía un mensaje al 988.'
+    : "Let's pause the practice. If anyone may be in danger, call 911. For a mental-health crisis, call or text 988.");
+  transcript.push({ role: 'partner', text: out.slice(0, 1200) });
+  const turns = s.turns + 1;
+  await db.from('rehearsal_sessions').update({ transcript, turns, broke_character: broke, ...(broke ? { ended_at: new Date().toISOString() } : {}) }).eq('id', s.id);
+  return json({ reply: out, turnsLeft: broke ? 0 : MAX_TURNS - turns, breakCharacter: broke });
+}
+
+async function debrief(db: Row, s: Row) {
+  if (s.debrief) return json(s.debrief);
+  const transcript = (s.transcript ?? []) as Line[];
+  if (transcript.filter((l) => l.role === 'user').length < 2) return json({ error: 'too_short' }, 400);
+  const res = await client.messages.create({
+    model: MODEL,
+    max_tokens: 2048,
+    output_config: { effort: 'medium', format: { type: 'json_schema', schema: DEBRIEF_SCHEMA } },
+    system: debriefPrompt(s.context, s.temperament, s.language),
+    messages: [{ role: 'user', content: `The practice conversation:\n\n${transcriptText(transcript, s.context)}` }],
+  });
+  const raw = res.content.find((b): b is Anthropic.TextBlock => b.type === 'text')?.text ?? '';
+  const d = JSON.parse(raw) as Row;
+  const clean = {
+    scores: d.scores,
+    wentWell: (d.wentWell ?? []).slice(0, 3).map((x: string) => String(x).slice(0, 300)),
+    workOn: (d.workOn ?? []).slice(0, 3).map((x: string) => String(x).slice(0, 300)),
+    tryThis: String(d.tryThis ?? '').slice(0, 300),
+  };
+  await db.from('rehearsal_sessions').update({ debrief: clean, ended_at: new Date().toISOString() }).eq('id', s.id);
+  return json(clean);
+}
