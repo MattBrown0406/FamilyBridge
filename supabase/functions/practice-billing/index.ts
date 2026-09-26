@@ -1,0 +1,74 @@
+// Practice plan billing for the practice owner.
+//   status   { orgId }                         → plan, dates, how it's paid, and whether it renews
+//   checkout { orgId, plan, period, returnUrl? } → a hosted Square checkout URL for the first period
+//   finalize { checkoutId }                    → activate a paid checkout (the return page calls this; no sign-in needed)
+//   cancel   { orgId }                         → stop renewing on Square; the plan runs to the end of what's paid
+// Deployed with --no-verify-jwt; owner actions check the caller's session here.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { cancelSquareSubscription, createCheckout, finalizeCheckout, isPeriod, isPlan, SquareError, squareConfigured } from '../_shared/square.ts';
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+// Where Square sends the owner after paying. Only FamilyBridge's own pages are accepted from the client.
+const DEFAULT_RETURN = Deno.env.get('PRACTICE_BILLING_RETURN_URL') ?? 'https://app.familybridgeapp.com/billing-complete';
+const RETURN_OK = /^(https:\/\/(app\.)?familybridgeapp\.com|http:\/\/localhost:\d+)\//;
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  const url = Deno.env.get('SUPABASE_URL')!;
+  const db = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  const body = await req.json().catch(() => ({}));
+
+  try {
+    if (body.action === 'finalize') {
+      if (typeof body.checkoutId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.checkoutId)) return json({ error: 'bad checkout' }, 400);
+      return json(await finalizeCheckout(db, { checkoutId: body.checkoutId }));
+    }
+
+    // Everything else is for the practice owner.
+    const auth = req.headers.get('Authorization') ?? '';
+    const { data: u } = await createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!).auth.getUser(auth.replace(/^Bearer\s+/i, ''));
+    if (!u?.user) return json({ error: 'Please sign in first.' }, 401);
+    if (typeof body.orgId !== 'string') return json({ error: 'bad practice' }, 400);
+    const { data: me } = await db.from('org_staff').select('role, status').eq('org_id', body.orgId).eq('user_id', u.user.id).maybeSingle();
+    if (me?.role !== 'owner' || me.status !== 'active') return json({ error: 'Only the practice owner can manage the plan.' }, 403);
+    const { data: org } = await db.from('organizations').select('id, name, plan, plan_until, billing_period').eq('id', body.orgId).single();
+    if (!org) return json({ error: 'Practice not found.' }, 404);
+    const { data: bill } = await db.from('practice_billing').select('source, status, plan, period, note').eq('org_id', body.orgId).maybeSingle();
+    const active = org?.plan && org.plan !== 'none' && org.plan_until && new Date(org.plan_until).getTime() > Date.now();
+
+    switch (body.action) {
+      case 'status':
+        return json({
+          plan: active ? org.plan : 'none',
+          planUntil: active ? org.plan_until : null,
+          billingPeriod: active ? org.billing_period : null,
+          source: bill?.source ?? null,
+          status: bill?.status ?? null,
+          squareReady: squareConfigured(),
+        });
+
+      case 'checkout': {
+        if (!isPlan(body.plan) || !isPeriod(body.period)) return json({ error: 'bad plan' }, 400);
+        if (active && bill?.source === 'apple') return json({ error: 'apple_active' }, 409);
+        if (active && bill?.source === 'square' && bill.status === 'active' && bill.plan === body.plan && bill.period === body.period) return json({ error: 'already_on_plan' }, 409);
+        const returnUrl = typeof body.returnUrl === 'string' && RETURN_OK.test(body.returnUrl) ? body.returnUrl : DEFAULT_RETURN;
+        const out = await createCheckout(db, { orgId: org.id, orgName: org.name, plan: body.plan, period: body.period, email: u.user.email ?? null, userId: u.user.id, returnUrl });
+        return json(out);
+      }
+
+      case 'cancel':
+        return json({ ok: await cancelSquareSubscription(db, body.orgId) });
+
+      default:
+        return json({ error: 'unknown action' }, 400);
+    }
+  } catch (e) {
+    console.error('practice-billing', body.action, e);
+    return json({ error: e instanceof SquareError ? e.message : 'Something went wrong. Please try again.' }, 502);
+  }
+});

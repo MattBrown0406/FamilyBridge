@@ -1,0 +1,225 @@
+// Square billing for practice plans (paid on the web, auto-renewing).
+// Flow: a hosted Square Payment Link charges the first period → finalizeCheckout() verifies the payment, turns the
+// plan on for one period, saves the card and starts a Square subscription from the next period → square-webhook
+// extends the plan on every renewal and records failures and cancellations.
+// Secrets: SQUARE_ACCESS_TOKEN (required), SQUARE_ENVIRONMENT = 'sandbox' to test (default production).
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+
+export type Plan = 'solo' | 'practice' | 'organization';
+export type Period = 'monthly' | 'quarterly' | 'annual';
+type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+export const PLANS: Plan[] = ['solo', 'practice', 'organization'];
+export const PERIODS: Period[] = ['monthly', 'quarterly', 'annual'];
+export const PERIOD_MONTHS: Record<Period, number> = { monthly: 1, quarterly: 3, annual: 12 };
+/** Price per period in cents. Matches the app (src/types.ts PLAN_PRICES) and familybridgeapp.com/for-providers. */
+export const PLAN_CENTS: Record<Plan, Record<Period, number>> = {
+  solo: { monthly: 14900, quarterly: 42499, annual: 152000 },
+  practice: { monthly: 39900, quarterly: 113700, annual: 407000 },
+  organization: { monthly: 149900, quarterly: 427200, annual: 1529000 },
+};
+const PLAN_NAMES: Record<Plan, string> = { solo: 'Solo', practice: 'Practice', organization: 'Organization' };
+const PERIOD_NAMES: Record<Period, string> = { monthly: 'Monthly', quarterly: 'Quarterly', annual: 'Annual' };
+const CADENCE: Record<Period, string> = { monthly: 'MONTHLY', quarterly: 'QUARTERLY', annual: 'ANNUAL' };
+
+export const isPlan = (v: unknown): v is Plan => PLANS.includes(v as Plan);
+export const isPeriod = (v: unknown): v is Period => PERIODS.includes(v as Period);
+export const squareConfigured = () => !!Deno.env.get('SQUARE_ACCESS_TOKEN');
+
+const BASE = () => (Deno.env.get('SQUARE_ENVIRONMENT') === 'sandbox' ? 'https://connect.squareupsandbox.com' : 'https://connect.squareup.com');
+
+export class SquareError extends Error {
+  constructor(message: string, readonly detail?: unknown) {
+    super(message);
+  }
+}
+
+/** Call the Square API; throws SquareError with Square's own message on failure. */
+export async function sq(path: string, init: { method?: string; body?: unknown } = {}): Promise<Row> {
+  const token = Deno.env.get('SQUARE_ACCESS_TOKEN');
+  if (!token) throw new SquareError('Square is not set up yet.');
+  const res = await fetch(BASE() + path, {
+    method: init.method ?? (init.body ? 'POST' : 'GET'),
+    headers: { 'Square-Version': '2024-01-18', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: init.body ? JSON.stringify(init.body) : undefined,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json.errors?.length) throw new SquareError(`Square: ${json.errors?.[0]?.detail ?? res.statusText}`, json.errors);
+  return json;
+}
+
+/** `months` after `from` (or after now, whichever is later). */
+export function addMonths(from: Date | string | null | undefined, months: number): Date {
+  const d = new Date(Math.max(from ? new Date(from).getTime() : 0, Date.now()));
+  d.setMonth(d.getMonth() + months);
+  return d;
+}
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+
+let locationCache: string | null = null;
+export async function locationId(): Promise<string> {
+  if (locationCache) return locationCache;
+  const { locations = [] } = await sq('/v2/locations');
+  const loc = locations.find((l: Row) => l.status === 'ACTIVE') ?? locations[0];
+  if (!loc) throw new SquareError('Square: no business location found.');
+  return (locationCache = loc.id);
+}
+
+/**
+ * The Square subscription-plan variation for a plan × period, created in the Square catalog on first use.
+ * If the price changes, a new variation is created (existing subscribers keep theirs).
+ */
+export async function ensureVariation(db: SupabaseClient, plan: Plan, period: Period): Promise<string> {
+  const cents = PLAN_CENTS[plan][period];
+  const { data: known } = await db.from('square_plan_variations').select('variation_id, amount_cents').eq('plan', plan).eq('period', period).maybeSingle();
+  if (known && known.amount_cents === cents) return known.variation_id;
+
+  const { object: planObj } = await sq('/v2/catalog/object', {
+    body: {
+      idempotency_key: crypto.randomUUID(),
+      object: { type: 'SUBSCRIPTION_PLAN', id: '#plan', subscription_plan_data: { name: `FamilyBridge ${PLAN_NAMES[plan]}` } },
+    },
+  });
+  const { object: variation } = await sq('/v2/catalog/object', {
+    body: {
+      idempotency_key: crypto.randomUUID(),
+      object: {
+        type: 'SUBSCRIPTION_PLAN_VARIATION',
+        id: '#variation',
+        subscription_plan_variation_data: {
+          name: `FamilyBridge ${PLAN_NAMES[plan]} · ${PERIOD_NAMES[period]}`,
+          subscription_plan_id: planObj.id,
+          phases: [{ ordinal: 0, cadence: CADENCE[period], pricing: { type: 'STATIC', price_money: { amount: cents, currency: 'USD' } } }],
+        },
+      },
+    },
+  });
+  await db.from('square_plan_variations').upsert({ plan, period, amount_cents: cents, variation_id: variation.id });
+  return variation.id;
+}
+
+/** Start a hosted checkout for the first period. Returns the Square URL the owner pays at. */
+export async function createCheckout(db: SupabaseClient, o: { orgId: string; orgName: string; plan: Plan; period: Period; email: string | null; userId: string; returnUrl: string }) {
+  const cents = PLAN_CENTS[o.plan][o.period];
+  const { data: checkout, error } = await db
+    .from('practice_checkouts')
+    .insert({ org_id: o.orgId, plan: o.plan, period: o.period, amount_cents: cents, created_by: o.userId })
+    .select('id')
+    .single();
+  if (error) throw error;
+  const sep = o.returnUrl.includes('?') ? '&' : '?';
+  const { payment_link: link } = await sq('/v2/online-checkout/payment-links', {
+    body: {
+      idempotency_key: checkout.id,
+      quick_pay: {
+        name: `FamilyBridge ${PLAN_NAMES[o.plan]} plan — ${PERIOD_NAMES[o.period].toLowerCase()} (${o.orgName})`.slice(0, 255),
+        price_money: { amount: cents, currency: 'USD' },
+        location_id: await locationId(),
+      },
+      pre_populated_data: o.email ? { buyer_email: o.email } : undefined,
+      checkout_options: {
+        ask_for_shipping_address: false,
+        redirect_url: `${o.returnUrl}${sep}checkout=${checkout.id}`,
+        accepted_payment_methods: { apple_pay: true, google_pay: true },
+      },
+      payment_note: `FamilyBridge ${o.plan} ${o.period} · practice ${o.orgId} · checkout ${checkout.id}`,
+    },
+  });
+  await db.from('practice_checkouts').update({ square_order_id: link.order_id, square_payment_link_id: link.id }).eq('id', checkout.id);
+  return { id: checkout.id as string, url: link.url as string };
+}
+
+export type FinalizeResult = { ok: true; plan: Plan; period: Period; until: string; renews: boolean } | { ok: false; pending?: boolean; error: string };
+
+/**
+ * Turn a paid checkout into an active plan. Idempotent — safe to call from the return page and the webhook.
+ * Look up by checkout id or by Square order id.
+ */
+export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: string; orderId?: string }): Promise<FinalizeResult> {
+  const q = db.from('practice_checkouts').select('*');
+  const { data: c } = await (by.checkoutId ? q.eq('id', by.checkoutId) : q.eq('square_order_id', by.orderId!)).maybeSingle();
+  if (!c) return { ok: false, error: 'Checkout not found.' };
+  const plan = c.plan as Plan, period = c.period as Period;
+  if (c.status === 'paid') {
+    const { data: org } = await db.from('organizations').select('plan_until').eq('id', c.org_id).single();
+    const { data: bill } = await db.from('practice_billing').select('square_subscription_id').eq('org_id', c.org_id).maybeSingle();
+    return { ok: true, plan, period, until: org?.plan_until, renews: !!bill?.square_subscription_id };
+  }
+  if (!c.square_order_id) return { ok: false, error: 'Checkout was never opened.' };
+
+  // The Payment record is the source of truth (a Payment Link's Order can stay OPEN after capture).
+  const { order } = await sq(`/v2/orders/${encodeURIComponent(c.square_order_id)}`);
+  const paymentId = (order?.tenders ?? []).find((t: Row) => t.payment_id)?.payment_id;
+  if (!paymentId) return { ok: false, pending: true, error: 'Payment not completed yet.' };
+  const { payment } = await sq(`/v2/payments/${paymentId}`);
+  if (payment?.status !== 'COMPLETED') return { ok: false, pending: true, error: `Payment is ${String(payment?.status ?? 'pending').toLowerCase()}.` };
+  if ((payment.amount_money?.amount ?? 0) < c.amount_cents) return { ok: false, error: 'Payment amount does not match the plan.' };
+
+  // Claim the checkout first so a concurrent call (return page + webhook) can't activate twice.
+  const { data: claimed } = await db.from('practice_checkouts').update({ status: 'paid', completed_at: new Date().toISOString() }).eq('id', c.id).eq('status', 'pending').select('id');
+  if (!claimed?.length) return finalizeCheckout(db, { checkoutId: c.id });
+
+  const { data: org } = await db.from('organizations').select('name').eq('id', c.org_id).single();
+  const until = addMonths(null, PERIOD_MONTHS[period]);
+  await db.from('organizations').update({ plan, plan_until: until.toISOString(), billing_period: period }).eq('id', c.org_id);
+
+  // Renewal: card on file + a Square subscription whose first charge is the start of the next period.
+  let customerId: string | null = payment.customer_id ?? null;
+  let cardId: string | null = null;
+  let subscriptionId: string | null = null;
+  let note: string | null = null;
+  try {
+    if (!customerId) {
+      const { customer } = await sq('/v2/customers', {
+        body: { idempotency_key: `cust-${c.id}`, company_name: org?.name, email_address: payment.buyer_email_address, reference_id: c.org_id },
+      });
+      customerId = customer.id;
+    }
+    const { card } = await sq('/v2/cards', { body: { idempotency_key: `card-${c.id}`, source_id: paymentId, card: { customer_id: customerId } } });
+    cardId = card.id;
+    const { subscription } = await sq('/v2/subscriptions', {
+      body: {
+        idempotency_key: `sub-${c.id}`,
+        location_id: payment.location_id,
+        plan_variation_id: await ensureVariation(db, plan, period),
+        customer_id: customerId,
+        card_id: cardId,
+        start_date: ymd(until),
+      },
+    });
+    subscriptionId = subscription.id;
+  } catch (e) {
+    note = `Paid, but renewal couldn't be set up: ${e instanceof Error ? e.message : String(e)}`;
+    console.error('square renewal setup', c.id, e);
+  }
+
+  // A plan change replaces the previous Square subscription (it stops at the end of its paid period).
+  const { data: prev } = await db.from('practice_billing').select('square_subscription_id').eq('org_id', c.org_id).maybeSingle();
+  if (prev?.square_subscription_id && prev.square_subscription_id !== subscriptionId) {
+    await sq(`/v2/subscriptions/${prev.square_subscription_id}/cancel`, { method: 'POST' }).catch((e) => console.error('cancel previous', e));
+  }
+  await db.from('practice_billing').upsert({
+    org_id: c.org_id,
+    source: 'square',
+    apple_user_id: null,
+    square_customer_id: customerId,
+    square_card_id: cardId,
+    square_subscription_id: subscriptionId,
+    status: subscriptionId ? 'active' : 'manual',
+    plan,
+    period,
+    last_payment_at: new Date().toISOString(),
+    note,
+    updated_at: new Date().toISOString(),
+  });
+  return { ok: true, plan, period, until: until.toISOString(), renews: !!subscriptionId };
+}
+
+/** Stop renewing. The plan runs to the end of what's paid. Best-effort; returns false if there's nothing to cancel. */
+export async function cancelSquareSubscription(db: SupabaseClient, orgId: string): Promise<boolean> {
+  const { data: b } = await db.from('practice_billing').select('source, square_subscription_id, status').eq('org_id', orgId).maybeSingle();
+  if (!b || b.source !== 'square' || !b.square_subscription_id || b.status === 'canceled') return false;
+  await sq(`/v2/subscriptions/${b.square_subscription_id}/cancel`, { method: 'POST' });
+  await db.from('practice_billing').update({ status: 'canceling', updated_at: new Date().toISOString() }).eq('org_id', orgId);
+  return true;
+}

@@ -22,6 +22,8 @@ export interface AdminFamily { id: string; name: string; inviteCode: string; cre
 export interface AdminPracticeRow { id: string; name: string; kind: string; isCrisisLine: boolean; whiteLabelUntil?: string | null; plan?: string; planUntil?: string | null; billingPeriod?: BillingPeriod | null; createdAt: string; staff: number; pending: number; families: number }
 export interface AdminStaff { id: string; name: string; title: string; role: 'owner' | 'staff'; status: 'active' | 'pending'; userId: string | null; email: string | null; banned: boolean }
 export interface AdminPractice {
+  /** How the plan is paid (App Store or Square) and whether it renews. */
+  billing?: { source: 'apple' | 'square'; status: string; note: string | null; lastPaymentAt: string | null } | null;
   id: string; name: string; kind: string; isCrisisLine: boolean; whiteLabelUntil?: string | null; plan?: string; planUntil?: string | null; billingPeriod?: BillingPeriod | null; brandName?: string | null; brandPrimary?: string | null; brandLogoPath?: string | null; connectCode: string; staffCode: string; createdAt: string;
   staff: AdminStaff[];
   families: { linkId: string; familyId: string; name?: string; kind: string; status: string; expiresAt: string | null; createdAt: string }[];

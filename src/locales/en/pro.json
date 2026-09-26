@@ -369,7 +369,8 @@
       "annual": "${{price}}/year · through {{date}}"
     },
     "upgrade": "Need more families?",
-    "tiers": "Solo $149/mo (15 families) · Practice $399/mo (50) · Organization $1,499/mo (unlimited). White label is included with every plan. Quarterly and annual billing save 5% and 15%. Email:"
+    "tiers": "Solo $149/mo (15 families) · Practice $399/mo (50) · Organization $1,499/mo (unlimited) — or save 5% quarterly and 15% annually. White label is included with every plan.",
+    "tiersIos": "Solo covers 15 families and Practice covers 50. For an Organization plan, talk with our team: matt@freedominterventions.com"
   },
   "invite": {
     "sosTitle": "24-hour SOS session",
@@ -398,5 +399,72 @@
     "visibleNote": "Posted as you, labeled with your practice. The respect filter applies.",
     "post": "Post",
     "blocked": "That message would be blocked by the family respect filter. Try rewording it."
+  },
+  "billing": {
+    "open": "Plan & billing",
+    "title": "Plan & billing",
+    "ownerOnly": "Only the practice owner can see and change the plan.",
+    "current": "Your plan",
+    "trial": "Free trial — up to 3 families.",
+    "demo": "Plans can't be bought in the demo.",
+    "status": {
+      "active": "Renews automatically · paid through {{date}}",
+      "canceling": "Won't renew · ends {{date}}",
+      "past_due": "Renewal payment failed · update your card · paid through {{date}}",
+      "canceled": "Ended · paid through {{date}}",
+      "manual": "Paid through {{date}}"
+    },
+    "source": {
+      "apple": "Billed through the App Store",
+      "square": "Billed online with Square"
+    },
+    "per": {
+      "monthly": "/month",
+      "quarterly": "/quarter",
+      "annual": "/year"
+    },
+    "periods": {
+      "monthly": "Monthly",
+      "quarterly": "Quarterly · save 5%",
+      "annual": "Annual · save 15%"
+    },
+    "families": "Up to {{count}} families",
+    "perMonth": "About {{price}}/month",
+    "subscribe": "Subscribe",
+    "currentPlan": "Your current plan",
+    "thanks": "Thank you! Your plan will update in a moment.",
+    "failed": "That didn't go through. Please try again.",
+    "storeUnavailable": "Plans aren't available from the App Store right now. Please try again later.",
+    "moreFamiliesIos": "Need more families or a longer term? Talk with our team: {{email}}",
+    "appleLegal": "Subscriptions renew automatically until cancelled at least 24 hours before the period ends. Payment is charged to your Apple ID; manage or cancel in your Apple ID settings.",
+    "onWebIos": "Your plan is billed outside the App Store. To make changes, contact {{email}}.",
+    "appleActive": "Your plan is billed through the App Store. To switch to online billing, cancel it on your iPhone first (Settings → your name → Subscriptions), then come back when it ends.",
+    "alreadyOnPlan": "You're already on this plan.",
+    "squareNotReady": "Online payment isn't set up yet. Email {{email}} and we'll get you started.",
+    "choosePlan": "Plan",
+    "choosePeriod": "Billing",
+    "checkout": "Continue to secure checkout",
+    "squareNote": "Payments are processed securely by Square. Your plan renews automatically until you cancel. Every plan includes white label, the AI Assistant and Family Plus for your families.",
+    "contact": "To choose a plan, contact {{email}}.",
+    "cancel": "Stop automatic renewal",
+    "cancelConfirm": "Stop renewing? Your plan stays active through {{date}}, then your practice returns to the free trial (up to 3 families).",
+    "cancelYes": "Stop renewing",
+    "cancelNo": "Keep my plan",
+    "cancelled": "Renewal stopped. Your plan stays active until the end of the period you've paid for.",
+    "back": "Back",
+    "done": {
+      "checking": "Confirming your payment…",
+      "title": "You're all set",
+      "body": "{{plan}} is active through {{date}}.",
+      "renews": {
+        "monthly": "It renews automatically every month.",
+        "quarterly": "It renews automatically every 3 months.",
+        "annual": "It renews automatically every year."
+      },
+      "noRenewal": "We couldn't set up automatic renewal, so we'll be in touch before your plan ends.",
+      "pending": "Your payment is still processing. Your plan will switch on automatically in a few minutes.",
+      "missing": "This link is missing its checkout details.",
+      "open": "Open FamilyBridge"
+    }
   }
 }

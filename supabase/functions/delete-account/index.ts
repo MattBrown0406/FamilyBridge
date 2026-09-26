@@ -4,8 +4,10 @@
 // - Practice staff: their staff record. A practice's last owner hands ownership to the next active staff
 //   member; if nobody else is on the team, the practice is deleted. The FamilyBridge crisis-line practice
 //   can't be deleted this way.
-// Subscriptions bought through Apple must be cancelled in the Apple ID settings (the app says so).
-import { createClient } from 'npm:@supabase/supabase-js@2';
+// Subscriptions bought through Apple must be cancelled in the Apple ID settings (the app says so). A practice's Square
+// renewal is stopped when the practice itself is deleted.
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { cancelSquareSubscription } from '../_shared/square.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -39,6 +41,7 @@ Deno.serve(async (req) => {
     const { data: team } = await admin.from('org_staff').select('id, role, status, created_at').eq('org_id', s.org_id).neq('id', s.id).order('created_at');
     const others = ((team ?? []) as Row[]).filter((x) => x.status === 'active');
     if (!others.length) {
+      await cancelSquareSubscription(admin, s.org_id).catch((e) => console.error('cancel square on delete', e));
       await removeFolder(admin, 'branding', s.org_id);
       await admin.from('organizations').delete().eq('id', s.org_id);
       removed.practices++;
@@ -73,7 +76,7 @@ Deno.serve(async (req) => {
   return json({ deleted: true, ...removed });
 });
 
-async function removeFolder(admin: ReturnType<typeof createClient>, bucket: string, folder: string) {
+async function removeFolder(admin: SupabaseClient, bucket: string, folder: string) {
   const { data } = await admin.storage.from(bucket).list(folder, { limit: 1000 });
   const paths = (data ?? []).map((f: { name: string }) => `${folder}/${f.name}`);
   if (paths.length) await admin.storage.from(bucket).remove(paths);

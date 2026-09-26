@@ -13,6 +13,26 @@ import { AiConsentProvider } from '@/components/AiConsent';
 import { BrandProvider } from '@/components/BrandProvider';
 import { colors } from '@/theme';
 
+/** Web only: remember where a signed-out visitor was headed, and hand it back once after sign-in. */
+const NEXT_KEY = 'familybridge:next';
+function rememberNext() {
+  try {
+    if (typeof window !== 'undefined') window.sessionStorage.setItem(NEXT_KEY, window.location.pathname + window.location.search);
+  } catch {
+    /* storage blocked */
+  }
+}
+function takeNext(): string | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const next = window.sessionStorage.getItem(NEXT_KEY);
+    window.sessionStorage.removeItem(NEXT_KEY);
+    return next && next.startsWith('/pro/') ? next : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Sends people to the right place for their state: welcome → onboarding → the app. */
 function Gate() {
   const { mode, syncError, state, me, isAdmin } = useFamily();
@@ -25,6 +45,8 @@ function Gate() {
     if (mode === 'loading') return;
     // A password-reset link must open even while signed out (and not bounce once the reset session starts).
     if (at === 'reset-password') return;
+    // Square returns the practice owner here after paying — it must open whatever state this browser is in.
+    if (at === 'billing-complete') return;
     // Admins can open the portal from any signed-in state; the admin demo lives there.
     if (at === 'admin' && (isAdmin || mode === 'adminDemo')) return;
     if (mode === 'adminDemo') {
@@ -35,11 +57,13 @@ function Gate() {
       router.replace('/admin');
       return;
     }
+    // Web: a plan picked on familybridgeapp.com (/pro/billing?plan=…) survives the sign-in.
+    if (mode === 'signedOut' && at === 'pro' && seg[1] === 'billing') rememberNext();
     if (mode === 'signedOut' && at !== 'welcome') router.replace('/welcome');
     else if (mode === 'noFamily' && at !== 'onboarding') router.replace('/onboarding');
     else if (mode === 'pending' && at !== 'pending') router.replace('/pending');
     else if (mode === 'proPending' && !(at === 'pro' && seg[1] === 'pending')) router.replace('/pro/pending');
-    else if ((mode === 'pro' || mode === 'proDemo') && (at !== 'pro' || seg[1] === 'pending')) router.replace('/pro');
+    else if ((mode === 'pro' || mode === 'proDemo') && (at !== 'pro' || seg[1] === 'pending')) router.replace((takeNext() ?? '/pro') as '/pro');
     else if ((mode === 'demo' || mode === 'synced') && (at === 'welcome' || at === 'onboarding' || at === 'pending' || at === 'pro')) router.replace('/');
   }, [mode, at, segments, isAdmin]);
 
