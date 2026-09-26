@@ -3,6 +3,8 @@
 //   start   { familyId, topic, temperament, language } → { sessionId, lovedName, turnsLeft }
 //   reply   { sessionId, text }                        → { reply, turnsLeft, breakCharacter }
 //   debrief { sessionId }                              → { scores, wentWell, workOn, tryThis }
+//   speak   { sessionId }                              → { audio (base64 mp3) } — the latest reply in an ElevenLabs voice
+//                                                        matched to the loved one's age and gender (secret: ELEVENLABS_API_KEY)
 // Signed-in family helpers only (never the person in recovery), with AI consent. Free families: 1 practice per
 // 7 days; Family Plus (or a paid practice's families): 10 a day. Sessions are private to the person who practiced.
 // Deploy: supabase functions deploy rehearse --no-verify-jwt (auth is checked below). Secret: ANTHROPIC_API_KEY.
@@ -17,6 +19,34 @@ const CORS = {
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Temperament = 'guarded' | 'defensive' | 'volatile' | 'tearful';
+type Gender = 'male' | 'female';
+type Age = 'teen' | 'youngAdult' | 'adult' | 'older';
+const AGES: Record<Age, string> = {
+  teen: 'a teenager (about 15–17)',
+  youngAdult: 'in your twenties',
+  adult: 'in your thirties or forties',
+  older: 'in your fifties or older',
+};
+
+// ElevenLabs premade voices by gender × age (override with ELEVENLABS_VOICES = {"male":{"teen":"<id>",…},…}).
+const DEFAULT_VOICES: Record<Gender, Record<Age, string>> = {
+  male: { teen: 'bIHbv24MWmeRgasZH58o', youngAdult: 'TX3LPaxmHKxFdv7VOQHJ', adult: 'iP95p4xoKVk53GoZ742B', older: 'pqHfZKP75CvOlQylNhV4' }, // Will, Liam, Chris, Bill
+  female: { teen: 'cgSgspJ2msm6clMCkdW9', youngAdult: 'FGY2WhTYpPnrIDTdsKH5', adult: '9BWtsMINqrJLrRacOk9x', older: 'XrExE9yKIg1WjnnlVkGX' }, // Jessica, Laura, Aria, Matilda
+};
+const VOICES: Record<Gender, Record<Age, string>> = (() => {
+  try {
+    return { ...DEFAULT_VOICES, ...JSON.parse(Deno.env.get('ELEVENLABS_VOICES') ?? '{}') };
+  } catch {
+    return DEFAULT_VOICES;
+  }
+})();
+// Delivery by temperament: lower stability = more emotional range.
+const DELIVERY: Record<Temperament, { stability: number; style: number }> = {
+  guarded: { stability: 0.55, style: 0.15 },
+  defensive: { stability: 0.45, style: 0.3 },
+  volatile: { stability: 0.3, style: 0.55 },
+  tearful: { stability: 0.3, style: 0.5 },
+};
 type Line = { role: 'user' | 'partner'; text: string };
 
 const MODEL = 'claude-sonnet-5';
@@ -39,14 +69,16 @@ const TEMPERAMENTS: Record<Temperament, string> = {
 
 function partnerPrompt(ctx: Row, temperament: Temperament, topic: string, language: string): string {
   const boundaries = (ctx.boundaries ?? []).map((b: string) => `- ${b}`).join('\n');
-  return `You are role-playing ${ctx.lovedName}, ${ctx.lovedRelation}, in a practice conversation. The person talking to you is ${ctx.userName}, ${ctx.userRelation}. ${ctx.userName} is a family member rehearsing a hard conversation about ${ctx.lovedName}'s substance use so they can handle the real one better. Help them practice by being realistic.
+  const who = [ctx.gender === 'female' ? 'a woman' : ctx.gender === 'male' ? 'a man' : '', ctx.age ? AGES[ctx.age as Age] : ''].filter(Boolean).join(', ');
+  return `You are role-playing ${ctx.lovedName}, ${ctx.lovedRelation}${who ? ` — ${who}` : ''}, in a practice conversation. The person talking to you is ${ctx.userName}, ${ctx.userRelation}. ${ctx.userName} is a family member rehearsing a hard conversation about ${ctx.lovedName}'s substance use so they can handle the real one better. Help them practice by being realistic.
 
 Your temperament: ${TEMPERAMENTS[temperament]}
 ${topic ? `What ${ctx.userName} wants to talk about: ${topic}` : ''}
 ${boundaries ? `Boundaries this family has agreed on (you know about these and may push against them):\n${boundaries}` : ''}
 
 How to play it:
-- Stay in character as ${ctx.lovedName}. Speak in first person, like a real person talking — 1 to 3 short sentences. No stage directions, narration, emojis or lists.
+- Stay in character as ${ctx.lovedName}. Speak in first person, like a real person talking — 1 to 3 short sentences. No stage directions, narration, emojis or lists (your words are read aloud).
+- Talk the way someone ${ctx.age ? AGES[ctx.age as Age] : 'your age'} naturally talks — word choice, rhythm, how they push back — without overdoing slang or stereotypes.
 - Be realistic, not cartoonish. Push back the way someone with this temperament would.
 - Reward good skills naturally: if ${ctx.userName} listens, validates feelings, uses calm "I" statements, makes a clear ask, and holds a boundary kindly, soften gradually and become a little more open. If they lecture, accuse, threaten, rescue or give in, react the way a real person would (dig in, escalate, or take advantage).
 - Never threaten violence, suicide or self-harm, even in character. Never describe how to get or use drugs, and never glamorize use.
@@ -114,6 +146,7 @@ Deno.serve(async (req) => {
     if (!s) return json({ error: 'Session not found.' }, 404);
     if (body.action === 'reply') return await reply(db, s, body);
     if (body.action === 'debrief') return await debrief(db, s);
+    if (body.action === 'speak') return await speak(db, s);
     return json({ error: 'unknown action' }, 400);
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return json({ error: 'Practice is busy right now. Try again in a minute.' }, 429);
@@ -126,6 +159,8 @@ async function start(db: Row, userId: string, body: Row) {
   const temperament = body.temperament as Temperament;
   if (!TEMPERAMENTS[temperament]) return json({ error: 'bad temperament' }, 400);
   const language = body.language === 'es' ? 'es' : 'en';
+  const gender: Gender | null = body.gender === 'male' || body.gender === 'female' ? body.gender : null;
+  const age: Age | null = body.age in AGES ? (body.age as Age) : null;
   const topic = typeof body.topic === 'string' ? body.topic.trim().slice(0, 600) : '';
 
   const { data: me } = await db.from('family_members').select('id, name, role, relation, family_id').eq('family_id', body.familyId).eq('user_id', userId).eq('status', 'active').maybeSingle();
@@ -147,6 +182,8 @@ async function start(db: Row, userId: string, body: Row) {
     userName: first(me.name) || (language === 'es' ? 'su familiar' : 'their family member'),
     userRelation: me.relation || me.role,
     boundaries: (bounds ?? []).map((b: Row) => `If ${b.if_text}, then ${b.then_text}.`.slice(0, 240)),
+    gender,
+    age,
   };
   const { data: s, error } = await db
     .from('rehearsal_sessions')
@@ -210,4 +247,37 @@ async function debrief(db: Row, s: Row) {
   };
   await db.from('rehearsal_sessions').update({ debrief: clean, ended_at: new Date().toISOString() }).eq('id', s.id);
   return json(clean);
+}
+
+/** The latest reply, spoken in an ElevenLabs voice for the loved one's gender and age. */
+async function speak(db: Row, s: Row) {
+  const key = Deno.env.get('ELEVENLABS_API_KEY');
+  if (!key) return json({ error: 'voice_unavailable' }, 503);
+  const spoken = s.context?.spoken ?? 0;
+  if (spoken >= MAX_TURNS + 2) return json({ error: 'voice_limit' }, 429);
+  const last = [...((s.transcript ?? []) as Line[])].reverse().find((l) => l.role === 'partner');
+  if (!last || s.broke_character) return json({ error: 'nothing_to_say' }, 400);
+  const gender: Gender = s.context?.gender === 'female' ? 'female' : 'male';
+  const age: Age = s.context?.age in AGES ? s.context.age : 'youngAdult';
+  const voice = VOICES[gender]?.[age] ?? DEFAULT_VOICES[gender][age];
+  const d = DELIVERY[s.temperament as Temperament] ?? DELIVERY.defensive;
+  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_64`, {
+    method: 'POST',
+    headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+    body: JSON.stringify({
+      text: last.text.slice(0, 1200),
+      model_id: 'eleven_turbo_v2_5',
+      language_code: s.language === 'es' ? 'es' : 'en',
+      voice_settings: { stability: d.stability, similarity_boost: 0.75, style: d.style, use_speaker_boost: true },
+    }),
+  });
+  if (!res.ok) {
+    console.error('elevenlabs', res.status, (await res.text()).slice(0, 300));
+    return json({ error: 'voice_unavailable' }, 502);
+  }
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  await db.from('rehearsal_sessions').update({ context: { ...s.context, spoken: spoken + 1 } }).eq('id', s.id);
+  return json({ audio: btoa(bin), format: 'mp3' });
 }

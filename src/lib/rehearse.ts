@@ -4,6 +4,23 @@ import { supabase } from '@/lib/supabase';
 export type Temperament = 'guarded' | 'defensive' | 'volatile' | 'tearful';
 export const TEMPERAMENTS: readonly Temperament[] = ['guarded', 'defensive', 'volatile', 'tearful'];
 export const MAX_TURNS = 12;
+export type Gender = 'male' | 'female';
+export type Age = 'teen' | 'youngAdult' | 'adult' | 'older';
+export const GENDERS: readonly Gender[] = ['male', 'female'];
+export const AGES: readonly Age[] = ['teen', 'youngAdult', 'adult', 'older'];
+
+const has = (rel: string, words: string[]) => words.some((w) => new RegExp(`\\b${w}\\b`, 'i').test(rel));
+/** A starting guess from the relationship ("Son", "Esposa"…); the person can change it. */
+export function guessGender(relation = ''): Gender | null {
+  if (has(relation, ['son', 'brother', 'husband', 'father', 'dad', 'boyfriend', 'grandson', 'nephew', 'uncle', 'grandpa', 'grandfather', 'stepson', 'hijo', 'hermano', 'esposo', 'marido', 'padre', 'papá', 'papa', 'novio', 'nieto', 'sobrino', 'tío', 'tio', 'abuelo'])) return 'male';
+  if (has(relation, ['daughter', 'sister', 'wife', 'mother', 'mom', 'girlfriend', 'granddaughter', 'niece', 'aunt', 'grandma', 'grandmother', 'stepdaughter', 'hija', 'hermana', 'esposa', 'madre', 'mamá', 'mama', 'novia', 'nieta', 'sobrina', 'tía', 'tia', 'abuela'])) return 'female';
+  return null;
+}
+export function guessAge(relation = ''): Age {
+  if (has(relation, ['father', 'dad', 'mother', 'mom', 'grandpa', 'grandfather', 'grandma', 'grandmother', 'uncle', 'aunt', 'padre', 'papá', 'madre', 'mamá', 'abuelo', 'abuela', 'tío', 'tía'])) return 'older';
+  if (has(relation, ['husband', 'wife', 'esposo', 'esposa', 'marido'])) return 'adult';
+  return 'youngAdult';
+}
 
 export interface PracticeLine {
   role: 'user' | 'partner';
@@ -28,15 +45,19 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 
-export const startPractice = (familyId: string, topic: string, temperament: Temperament) =>
+export const startPractice = (familyId: string, topic: string, temperament: Temperament, gender: Gender, age: Age) =>
   call<{ sessionId: string; lovedName: string; turnsLeft: number; plus: boolean }>({
     action: 'start',
     familyId,
     topic,
     temperament,
+    gender,
+    age,
     language: i18n.language === 'es' ? 'es' : 'en',
   });
 export const sendLine = (sessionId: string, text: string) => call<{ reply: string; turnsLeft: number; breakCharacter: boolean }>({ action: 'reply', sessionId, text });
+/** The latest reply as ElevenLabs audio (base64 mp3), voiced for the loved one's age and gender. */
+export const fetchVoice = (sessionId: string) => call<{ audio: string; format: 'mp3' }>({ action: 'speak', sessionId });
 export const getDebrief = (sessionId: string) => call<PracticeDebrief>({ action: 'debrief', sessionId });
 
 /** Offline demo: a short scripted partner (clearly labelled as a sample in the UI). */

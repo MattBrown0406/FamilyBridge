@@ -29,7 +29,7 @@
   },
   "speak": {
     "title": "Escuchar en voz alta las respuestas de {{name}}",
-    "body": "Usa la voz integrada de tu teléfono."
+    "body": "Una voz realista acorde a su edad, o la voz de tu teléfono si no tienes conexión."
   },
   "start": "Empezar a practicar",
   "privacy": "Tu práctica es privada: solo tú puedes verla. {{name}} nunca la ve.",
@@ -76,5 +76,18 @@
     "mic": "FamilyBridge necesita acceso al micrófono y al reconocimiento de voz. Puedes activarlo en Configuración.",
     "micUnavailable": "Hablar no está disponible en este dispositivo; puedes escribir.",
     "generic": "Algo salió mal. Inténtalo de nuevo."
+  },
+  "about": {
+    "label": "Sobre {{name}}",
+    "gender": {
+      "male": "Él",
+      "female": "Ella"
+    },
+    "age": {
+      "teen": "Adolescente",
+      "youngAdult": "20 a 29",
+      "adult": "30 a 49",
+      "older": "50 o más"
+    }
   }
 }

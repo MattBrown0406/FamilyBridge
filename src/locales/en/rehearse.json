@@ -29,7 +29,7 @@
   },
   "speak": {
     "title": "Hear {{name}}’s replies out loud",
-    "body": "Uses your phone’s built-in voice."
+    "body": "A realistic voice matched to their age — or your phone’s voice if you’re offline."
   },
   "start": "Start practicing",
   "privacy": "Your practice is private — only you can see it. {{name}} never does.",
@@ -76,5 +76,18 @@
     "mic": "FamilyBridge needs microphone and speech-recognition access. You can turn it on in Settings.",
     "micUnavailable": "Speaking isn’t available on this device — you can type instead.",
     "generic": "Something went wrong. Please try again."
+  },
+  "about": {
+    "label": "About {{name}}",
+    "gender": {
+      "male": "He",
+      "female": "She"
+    },
+    "age": {
+      "teen": "Teen",
+      "youngAdult": "20s",
+      "adult": "30s–40s",
+      "older": "50+"
+    }
   }
 }

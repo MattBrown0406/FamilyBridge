@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import * as Speech from 'expo-speech';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +9,8 @@ import { useAiConsent } from '@/components/AiConsent';
 import { Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Progress, Row, Screen, Small } from '@/components/ui';
 import i18n from '@/i18n';
 import { looksLikeCrisis } from '@/lib/coach';
-import { DEMO_DEBRIEF, DEMO_REPLIES, getDebrief, MAX_TURNS, sendLine, startPractice, TEMPERAMENTS, type PracticeDebrief, type PracticeLine, type Temperament } from '@/lib/rehearse';
+import { playMp3, speakWithDevice, stopVoice } from '@/lib/practiceVoice';
+import { AGES, DEMO_DEBRIEF, DEMO_REPLIES, fetchVoice, GENDERS, getDebrief, guessAge, guessGender, MAX_TURNS, sendLine, startPractice, TEMPERAMENTS, type Age, type Gender, type PracticeDebrief, type PracticeLine, type Temperament } from '@/lib/rehearse';
 import { recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -33,7 +34,9 @@ export default function Rehearse() {
   const [phase, setPhase] = useState<Phase>('setup');
   const [topic, setTopic] = useState(typeof params.topic === 'string' ? params.topic.slice(0, 600) : '');
   const [temperament, setTemperament] = useState<Temperament>('defensive');
-  const [speak, setSpeak] = useState(Platform.OS !== 'web');
+  const [gender, setGender] = useState<Gender>(guessGender(loved?.relation) ?? 'male');
+  const [age, setAge] = useState<Age>(guessAge(loved?.relation));
+  const [speak, setSpeak] = useState(true);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [lines, setLines] = useState<PracticeLine[]>([]);
   const [draft, setDraft] = useState('');
@@ -46,9 +49,20 @@ export default function Rehearse() {
   const scroller = useRef<ScrollView>(null);
   const dictated = useRef('');
 
-  useEffect(() => () => {
-    Speech.stop();
-  }, []);
+  useEffect(() => () => stopVoice(), []);
+  // Remember how this family set up the loved one last time.
+  const prefsKey = `familybridge:practice:${state.familyId ?? 'demo'}`;
+  useEffect(() => {
+    AsyncStorage.getItem(prefsKey)
+      .then((raw) => {
+        const p = raw ? (JSON.parse(raw) as { gender?: Gender; age?: Age; temperament?: Temperament; speak?: boolean }) : null;
+        if (p?.gender && GENDERS.includes(p.gender)) setGender(p.gender);
+        if (p?.age && AGES.includes(p.age)) setAge(p.age);
+        if (p?.temperament && TEMPERAMENTS.includes(p.temperament)) setTemperament(p.temperament);
+        if (typeof p?.speak === 'boolean') setSpeak(p.speak);
+      })
+      .catch(() => {});
+  }, [prefsKey]);
   useEffect(() => {
     setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 50);
   }, [lines.length]);
@@ -74,10 +88,20 @@ export default function Rehearse() {
     );
   }
 
-  const say = (text: string) => {
+  // Replies in an ElevenLabs voice for their age and gender; the phone's own voice if that isn't available.
+  const say = async (text: string, id: string | null) => {
     if (!speak) return;
-    Speech.stop();
-    Speech.speak(text, { language: i18n.language === 'es' ? 'es-US' : 'en-US', rate: 1.0 });
+    const lang = i18n.language === 'es' ? 'es' : 'en';
+    if (id && id !== 'demo') {
+      try {
+        const { audio } = await fetchVoice(id);
+        await playMp3(audio);
+        return;
+      } catch {
+        /* fall back to the device voice */
+      }
+    }
+    speakWithDevice(text, lang, gender, age).catch(() => {});
   };
 
   const errorText = (code: string) =>
@@ -101,6 +125,7 @@ export default function Rehearse() {
     setDebrief(null);
     setCrisis(false);
     setTurnsLeft(MAX_TURNS);
+    AsyncStorage.setItem(prefsKey, JSON.stringify({ gender, age, temperament, speak })).catch(() => {});
     if (demo) {
       setSessionId('demo');
       setPhase('chat');
@@ -110,7 +135,7 @@ export default function Rehearse() {
     if (!(await ai.request())) return;
     setBusy('start');
     try {
-      const s = await startPractice(state.familyId, topic, temperament);
+      const s = await startPractice(state.familyId, topic, temperament, gender, age);
       setSessionId(s.sessionId);
       setPhase('chat');
     } catch (e) {
@@ -137,13 +162,13 @@ export default function Rehearse() {
         await new Promise((r) => setTimeout(r, 700));
         setLines((l) => [...l, { role: 'partner', text: reply }]);
         setTurnsLeft((x) => x - 1);
-        say(reply);
+        say(reply, null);
       } else {
         const r = await sendLine(sessionId, text);
         setLines((l) => [...l, { role: 'partner', text: r.reply }]);
         setTurnsLeft(r.turnsLeft);
         if (r.breakCharacter) setCrisis(true);
-        else say(r.reply);
+        else say(r.reply, sessionId);
       }
     } catch (e) {
       setErr(errorText(e instanceof Error ? e.message : ''));
@@ -153,7 +178,7 @@ export default function Rehearse() {
   };
 
   const finish = async () => {
-    Speech.stop();
+    stopVoice();
     stopListening();
     if (!sessionId) return;
     setBusy('debrief');
@@ -174,7 +199,7 @@ export default function Rehearse() {
     const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync().catch(() => null);
     if (!perm?.granted) return setErr(t('errors.mic'));
     if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) return setErr(t('errors.micUnavailable'));
-    Speech.stop();
+    stopVoice();
     dictated.current = draft.trim();
     setListening(true);
     ExpoSpeechRecognitionModule.start({
@@ -205,19 +230,22 @@ export default function Rehearse() {
         {demo ? <Intro icon="information-circle">{t('demo')}</Intro> : null}
         <Field label={t('topic.label')} placeholder={t('topic.placeholder', { name: lovedName })} value={topic} onChangeText={setTopic} multiline maxLength={600} />
         <View style={{ gap: space(2) }}>
+          <Label>{t('about.label', { name: lovedName })}</Label>
+          <Chips options={GENDERS} value={gender} onChange={setGender} labels={Object.fromEntries(GENDERS.map((x) => [x, t(`about.gender.${x}`)]))} />
+          <Chips options={AGES} value={age} onChange={setAge} labels={Object.fromEntries(AGES.map((x) => [x, t(`about.age.${x}`)]))} />
+        </View>
+        <View style={{ gap: space(2) }}>
           <Label>{t('temperament.label', { name: lovedName })}</Label>
           <Chips options={TEMPERAMENTS} value={temperament} onChange={setTemperament} labels={Object.fromEntries(TEMPERAMENTS.map((x) => [x, t(`temperament.${x}.name`)]))} />
           <Small>{t(`temperament.${temperament}.body`, { name: lovedName })}</Small>
         </View>
-        {Platform.OS !== 'web' ? (
-          <Row style={{ justifyContent: 'space-between' }}>
-            <View style={{ flex: 1 }}>
-              <Body style={{ fontWeight: '700' }}>{t('speak.title', { name: lovedName })}</Body>
-              <Small>{t('speak.body')}</Small>
-            </View>
-            <Switch accessibilityLabel={t('speak.title', { name: lovedName })} value={speak} onValueChange={setSpeak} />
-          </Row>
-        ) : null}
+        <Row style={{ justifyContent: 'space-between' }}>
+          <View style={{ flex: 1 }}>
+            <Body style={{ fontWeight: '700' }}>{t('speak.title', { name: lovedName })}</Body>
+            <Small>{t('speak.body')}</Small>
+          </View>
+          <Switch accessibilityLabel={t('speak.title', { name: lovedName })} value={speak} onValueChange={setSpeak} />
+        </Row>
         {err ? <Body style={{ color: colors.coral }}>{err}</Body> : null}
         {err === t('errors.limitFree') ? <Button kind="secondary" icon="star" title={t('upgrade')} onPress={() => router.push('/tools/subscription')} /> : null}
         <Button icon="play" title={busy === 'start' ? t('common:actions.oneMoment') : t('start')} disabled={!!busy} onPress={begin} />
