@@ -147,7 +147,7 @@
     "quarterly": "Extender un trimestre",
     "annual": "Extender un año"
   },
-  "planNote": "Elegir un plan otorga un periodo de cobro, y Extender agrega otro. El cobro se hace fuera de la app: registra aquí cómo paga la práctica. Los planes de pago incluyen Family Plus para las familias de la práctica. La marca blanca está incluida para todas las prácticas.",
+  "planNote": "Elegir un plan aquí otorga un periodo de cobro, y Extender agrega otro; úsalos para las prácticas que cobras tú. Las prácticas que pagan en la App Store o en línea con Square se actualizan solas. Los planes de pago incluyen Family Plus para las familias de la práctica. La marca blanca está incluida para todas las prácticas.",
   "plans": {
     "none": "Prueba",
     "solo": "Solo",
@@ -165,5 +165,16 @@
     "monthly": "{{price}} al mes",
     "quarterly": "{{price}} por trimestre",
     "annual": "{{price}} al año"
+  },
+  "billingSource": {
+    "apple": "Pagado en la App Store",
+    "square": "Pagado en línea con Square"
+  },
+  "billingStatus": {
+    "active": "se renueva",
+    "canceling": "no se renovará",
+    "past_due": "falló el pago de renovación",
+    "canceled": "terminado",
+    "manual": "pagado, sin renovación automática"
   }
 }

@@ -92,6 +92,12 @@ export default function AdminPractice() {
         <Small style={{ color: colors.ink }}>
           {paidPlan ? t('planOn', { plan: t(`plans.${paidPlan}`), date: fmtDay(p.planUntil!.slice(0, 10)) }) : t('planOff')}
         </Small>
+        {p.billing ? (
+          <Small style={{ color: p.billing.status === 'past_due' || p.billing.status === 'manual' ? colors.coral : colors.ink }}>
+            {t(`billingSource.${p.billing.source}`)} · {t(`billingStatus.${p.billing.status}`)}
+            {p.billing.note ? ` — ${p.billing.note}` : ''}
+          </Small>
+        ) : null}
         {paidPlan ? <Small style={{ color: colors.ink }}>{p.billingPeriod ? t(`perPeriod.${p.billingPeriod}`, { price: usd(PLAN_PRICES[paidPlan][p.billingPeriod]) }) : t('billingUnset')}</Small> : null}
         <Chips
           options={PLANS}

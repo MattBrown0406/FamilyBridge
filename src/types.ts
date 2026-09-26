@@ -341,7 +341,7 @@ export const BILLING_PERIODS: BillingPeriod[] = ['monthly', 'quarterly', 'annual
 export const PERIOD_MONTHS: Record<BillingPeriod, number> = { monthly: 1, quarterly: 3, annual: 12 };
 /** Price per billing period (quarterly saves 5%, annual 15%). Matches familybridgeapp.com/for-providers. */
 export const PLAN_PRICES: Record<Exclude<PracticePlan, 'none'>, Record<BillingPeriod, number>> = {
-  solo: { monthly: 149, quarterly: 425, annual: 1520 },
+  solo: { monthly: 149, quarterly: 424.99, annual: 1520 },
   practice: { monthly: 399, quarterly: 1137, annual: 4070 },
   organization: { monthly: 1499, quarterly: 4272, annual: 15290 },
 };

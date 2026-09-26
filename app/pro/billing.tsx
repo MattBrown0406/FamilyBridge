@@ -1,0 +1,247 @@
+import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ActivityIndicator, Linking, Platform, Text, View } from 'react-native';
+import type { PurchasesStoreProduct } from 'react-native-purchases';
+import { Body, Button, Card, Chips, H2, Intro, Label, Row, Screen, Small } from '@/components/ui';
+import { dayKey, fmtDay } from '@/lib/dates';
+import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
+import { billingStatus, cancelRenewal, startCheckout, type PracticeBillingStatus } from '@/lib/practiceBilling';
+import { buyStoreProduct, getPracticeProducts, PRACTICE_PRODUCTS, purchasesAvailable } from '@/lib/purchases';
+import { useFamily } from '@/store/FamilyStore';
+import { usePro } from '@/store/ProStore';
+import { colors, space } from '@/theme';
+import { BILLING_PERIODS, PERIOD_MONTHS, PLAN_LIMITS, PLAN_PRICES, type BillingPeriod, type PracticePlan } from '@/types';
+
+type PaidPlan = Exclude<PracticePlan, 'none'>;
+const PAID: PaidPlan[] = ['solo', 'practice', 'organization'];
+const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+const CONTACT = 'matt@freedominterventions.com';
+
+/**
+ * The practice owner's plan and billing.
+ * - iPhone: the plans Apple allows (Solo monthly/quarterly, Practice monthly) as App Store subscriptions. No links or
+ *   prices for web-only plans here (App Store guideline 3.1.1) — just an email for the team.
+ * - Web: every plan through Square, auto-renewing.
+ */
+export default function PracticeBilling() {
+  const { t } = useTranslation('pro');
+  const { mode } = useFamily();
+  const { pro, me, refresh } = usePro();
+  const params = useLocalSearchParams<{ plan?: string; period?: string }>();
+  const web = Platform.OS === 'web';
+  const ios = Platform.OS === 'ios';
+  const demo = mode === 'proDemo';
+  const owner = me?.role === 'owner';
+  const orgId = pro?.org.id;
+
+  const [status, setStatus] = useState<PracticeBillingStatus | null>(null);
+  const [products, setProducts] = useState<PurchasesStoreProduct[] | null>(null);
+  const [plan, setPlan] = useState<PaidPlan>(PAID.includes(params.plan as PaidPlan) ? (params.plan as PaidPlan) : 'solo');
+  const [period, setPeriod] = useState<BillingPeriod>(BILLING_PERIODS.includes(params.period as BillingPeriod) ? (params.period as BillingPeriod) : 'monthly');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!orgId || demo || !owner) return;
+    try {
+      setStatus(await billingStatus(orgId));
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    }
+  }, [orgId, demo, owner]);
+
+  useEffect(() => {
+    load();
+    if (ios && !demo && purchasesAvailable) getPracticeProducts().then(setProducts);
+    else setProducts([]);
+  }, [load, ios, demo]);
+
+  if (!pro) return null;
+  const title = <Stack.Screen options={{ title: t('billing.title') }} />;
+  if (!owner) {
+    return (
+      <Screen>
+        {title}
+        <Intro icon="lock-closed">{t('billing.ownerOnly')}</Intro>
+      </Screen>
+    );
+  }
+
+  const active = !!status && status.plan !== 'none' && !!status.planUntil;
+  const onApple = active && status?.source === 'apple';
+  const onSquare = active && status?.source === 'square';
+  const renewingOnSquare = onSquare && (status?.status === 'active' || status?.status === 'past_due');
+  const reloadSoon = () =>
+    setTimeout(() => {
+      load();
+      refresh().catch(() => {});
+    }, 4000);
+
+  const buyApple = async (p: PurchasesStoreProduct) => {
+    setBusy(p.identifier);
+    setMsg(null);
+    try {
+      if (await buyStoreProduct(p)) {
+        setMsg(t('billing.thanks'));
+        reloadSoon();
+      }
+    } catch {
+      setMsg(t('billing.failed'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const checkout = async () => {
+    if (demo) return setMsg(t('billing.demo'));
+    if (!orgId) return;
+    setBusy('checkout');
+    setMsg(null);
+    try {
+      const returnUrl = web && typeof window !== 'undefined' ? `${window.location.origin}/billing-complete` : undefined;
+      const { url } = await startCheckout(orgId, plan, period, returnUrl);
+      if (web && typeof window !== 'undefined') window.location.assign(url);
+      else await Linking.openURL(url);
+    } catch (e) {
+      const code = e instanceof Error ? e.message : '';
+      setMsg(code === 'apple_active' ? t('billing.appleActive') : code === 'already_on_plan' ? t('billing.alreadyOnPlan') : code || t('billing.failed'));
+      setBusy(null);
+    }
+  };
+
+  const stopRenewing = async () => {
+    if (!orgId) return;
+    setBusy('cancel');
+    setMsg(null);
+    try {
+      await cancelRenewal(orgId);
+      setConfirmCancel(false);
+      setMsg(t('billing.cancelled'));
+      await load();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : t('billing.failed'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const price = PLAN_PRICES[plan][period];
+  const months = PERIOD_MONTHS[period];
+
+  return (
+    <Screen>
+      {title}
+
+      <Card style={{ gap: space(1.5) }}>
+        <Label>{t('billing.current')}</Label>
+        {demo ? (
+          <Body>{t('billing.demo')}</Body>
+        ) : !status ? (
+          <ActivityIndicator color={colors.bridge} />
+        ) : active ? (
+          <>
+            <H2>{t(`plan.names.${status.plan}`)}</H2>
+            <Small style={{ color: colors.ink }}>
+              {t(`billing.status.${status.status ?? 'manual'}`, { date: fmtDay(dayKey(new Date(status.planUntil!))) })}
+            </Small>
+            {status.source ? <Small>{t(`billing.source.${status.source}`)}</Small> : null}
+          </>
+        ) : (
+          <Body>{t('billing.trial')}</Body>
+        )}
+      </Card>
+
+      {demo && !web ? null : ios ? (
+        // ---- iPhone: App Store subscriptions only ----
+        onSquare ? (
+          <Intro icon="information-circle">{t('billing.onWebIos', { email: CONTACT })}</Intro>
+        ) : (
+          <>
+            {products === null ? (
+              <ActivityIndicator color={colors.bridge} />
+            ) : products.length === 0 ? (
+              <Intro icon="information-circle">{t('billing.storeUnavailable')}</Intro>
+            ) : (
+              products.map((p) => {
+                const meta = PRACTICE_PRODUCTS.find((x) => x.id === p.identifier)!;
+                const limit = PLAN_LIMITS[meta.plan];
+                return (
+                  <Card key={p.identifier} style={{ gap: space(2) }}>
+                    <Row style={{ justifyContent: 'space-between' }}>
+                      <H2>{t(`plan.names.${meta.plan}`)}</H2>
+                      <H2 style={{ color: colors.bridge }}>
+                        {p.priceString}
+                        <Text style={{ fontSize: 14, color: colors.muted }}>{t(`billing.per.${meta.period}`)}</Text>
+                      </H2>
+                    </Row>
+                    <Small>{limit === null ? t('plan.unlimited') : t('billing.families', { count: limit })}</Small>
+                    <Button
+                      title={busy === p.identifier ? t('common:actions.oneMoment') : onApple && status?.plan === meta.plan && status.billingPeriod === meta.period ? t('billing.currentPlan') : t('billing.subscribe')}
+                      disabled={!!busy || (onApple && status?.plan === meta.plan && status.billingPeriod === meta.period)}
+                      onPress={() => buyApple(p)}
+                    />
+                  </Card>
+                );
+              })
+            )}
+            <Small>{t('billing.moreFamiliesIos', { email: CONTACT })}</Small>
+            <Small style={{ textAlign: 'center' }}>{t('billing.appleLegal')}</Small>
+            <Row style={{ justifyContent: 'center', gap: space(4), flexWrap: 'wrap' }}>
+              <Button small kind="ghost" title={t('subscription:terms')} onPress={() => Linking.openURL(TERMS_URL)} />
+              <Button small kind="ghost" title={t('subscription:privacy')} onPress={() => Linking.openURL(PRIVACY_URL)} />
+              <Button small kind="ghost" title={t('subscription:eula')} onPress={() => Linking.openURL('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/')} />
+              <Button small kind="ghost" title={t('subscription:manage')} onPress={() => Linking.openURL('https://apps.apple.com/account/subscriptions')} />
+            </Row>
+          </>
+        )
+      ) : web ? (
+        // ---- Web: every plan through Square ----
+        onApple ? (
+          <Intro icon="logo-apple">{t('billing.appleActive')}</Intro>
+        ) : status && !status.squareReady ? (
+          <Intro icon="information-circle">{t('billing.squareNotReady', { email: CONTACT })}</Intro>
+        ) : (
+          <Card style={{ gap: space(2.5) }}>
+            <Label>{t('billing.choosePlan')}</Label>
+            <Chips options={PAID} value={plan} onChange={setPlan} labels={Object.fromEntries(PAID.map((x) => [x, t(`plan.names.${x}`)]))} />
+            <Label>{t('billing.choosePeriod')}</Label>
+            <Chips options={BILLING_PERIODS} value={period} onChange={setPeriod} labels={Object.fromEntries(BILLING_PERIODS.map((x) => [x, t(`billing.periods.${x}`)]))} />
+            <View>
+              <Text style={{ fontSize: 30, fontWeight: '900', color: colors.ink, fontVariant: ['tabular-nums'] }}>
+                {usd(price)}
+                <Text style={{ fontSize: 16, color: colors.muted }}>{t(`billing.per.${period}`)}</Text>
+              </Text>
+              <Small>
+                {months > 1 ? t('billing.perMonth', { price: usd(Math.round(price / months)) }) + ' · ' : ''}
+                {PLAN_LIMITS[plan] === null ? t('plan.unlimited') : t('billing.families', { count: PLAN_LIMITS[plan]! })}
+              </Small>
+            </View>
+            <Button icon="lock-closed" title={busy === 'checkout' ? t('common:actions.oneMoment') : t('billing.checkout')} disabled={!!busy} onPress={checkout} />
+            <Small>{t('billing.squareNote')}</Small>
+          </Card>
+        )
+      ) : (
+        <Intro icon="information-circle">{t('billing.contact', { email: CONTACT })}</Intro>
+      )}
+
+      {web && renewingOnSquare ? (
+        confirmCancel ? (
+          <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
+            <Body>{t('billing.cancelConfirm', { date: fmtDay(dayKey(new Date(status!.planUntil!))) })}</Body>
+            <Row style={{ gap: 8 }}>
+              <Button small kind="danger" title={busy === 'cancel' ? t('common:actions.oneMoment') : t('billing.cancelYes')} disabled={!!busy} onPress={stopRenewing} />
+              <Button small kind="secondary" title={t('billing.cancelNo')} onPress={() => setConfirmCancel(false)} />
+            </Row>
+          </Card>
+        ) : (
+          <Button kind="ghost" title={t('billing.cancel')} onPress={() => setConfirmCancel(true)} />
+        )
+      ) : null}
+
+      {msg ? <Body style={{ textAlign: 'center' }}>{msg}</Body> : null}
+      <Button kind="ghost" icon="arrow-back" title={t('billing.back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/pro'))} />
+    </Screen>
+  );
+}

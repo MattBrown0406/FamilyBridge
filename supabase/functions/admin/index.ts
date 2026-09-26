@@ -2,6 +2,7 @@
 // (chat, money, meds, check-ins). Every request re-checks that the caller is an app admin, and every
 // change is written to admin_audit.
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { cancelSquareSubscription } from '../_shared/square.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -121,7 +122,9 @@ Deno.serve(async (req) => {
         const { data: staff } = await db.from('org_staff').select('id, name, title, role, status, user_id, created_at').eq('org_id', body.id).order('created_at');
         const { data: links } = await db.from('family_links').select('id, family_id, kind, status, expires_at, created_at, families(name)').eq('org_id', body.id).order('created_at', { ascending: false });
         const emails = await emailsFor((staff ?? []).map((s: Row) => s.user_id));
+        const { data: bill } = await db.from('practice_billing').select('source, status, note, last_payment_at').eq('org_id', body.id).maybeSingle();
         return json({
+          billing: bill ? { source: bill.source, status: bill.status, note: bill.note, lastPaymentAt: bill.last_payment_at } : null,
           id: o.id, name: o.name, kind: o.kind, isCrisisLine: o.is_crisis_line, whiteLabelUntil: o.white_label_until, plan: o.plan, planUntil: o.plan_until, billingPeriod: o.billing_period, brandName: o.brand_name, brandPrimary: o.brand_primary, brandLogoPath: o.brand_logo_path, connectCode: o.connect_code, staffCode: o.staff_code, createdAt: o.created_at,
           staff: (staff ?? []).map((s: Row) => ({ id: s.id, name: s.name, title: s.title, role: s.role, status: s.status, userId: s.user_id, email: emails[s.user_id]?.email ?? null, banned: emails[s.user_id]?.banned ?? false })),
           families: (links ?? []).map((l: Row) => ({ linkId: l.id, familyId: l.family_id, name: l.families?.name, kind: l.kind, status: l.status, expiresAt: l.expires_at, createdAt: l.created_at })),
@@ -237,6 +240,7 @@ Deno.serve(async (req) => {
       case 'practice.delete': {
         const { data: o } = await db.from('organizations').select('name').eq('id', body.id).single();
         if (!o || body.confirm !== o.name) return json({ error: 'Type the practice name exactly to confirm.' }, 400);
+        await cancelSquareSubscription(db, body.id).catch((e) => console.error('cancel square on delete', e));
         const { error } = await db.from('organizations').delete().eq('id', body.id);
         if (error) return fail(error);
         await audit('practice.delete', 'practice', body.id, { name: o.name });

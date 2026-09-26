@@ -15,6 +15,7 @@ export default function ProLayout() {
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="pending" options={{ headerShown: false }} />
+      <Stack.Screen name="billing" />
     </Stack>
   );
 }

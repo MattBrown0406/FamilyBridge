@@ -105,6 +105,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           go(staff.status === 'active' ? 'pro' : 'proPending');
           if (staff.status === 'active') {
             registerForPush(uid).catch(() => {});
+            configurePurchases(uid).catch(() => {}); // practice owners can subscribe to a plan in the App Store
           }
           return;
         }

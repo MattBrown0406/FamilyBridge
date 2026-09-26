@@ -369,7 +369,8 @@
       "annual": "${{price}}/año · hasta {{date}}"
     },
     "upgrade": "¿Necesitas más familias?",
-    "tiers": "Solo $149/mes (15 familias) · Práctica $399/mes (50) · Organización $1,499/mes (ilimitadas). La marca blanca está incluida en todos los planes. El cobro trimestral y anual ahorra 5% y 15%. Escribe a:"
+    "tiers": "Solo $149/mes (15 familias) · Práctica $399/mes (50) · Organización $1,499/mes (ilimitadas), o ahorra 5% trimestral y 15% anual. La marca blanca está incluida en todos los planes.",
+    "tiersIos": "Solo cubre 15 familias y Práctica cubre 50. Para un plan de Organización, habla con nuestro equipo: matt@freedominterventions.com"
   },
   "invite": {
     "sosTitle": "Sesión SOS de 24 horas",
@@ -398,5 +399,72 @@
     "visibleNote": "Se publica con tu nombre y el de tu práctica. Se aplica el filtro de respeto.",
     "post": "Publicar",
     "blocked": "Ese mensaje sería bloqueado por el filtro de respeto de la familia. Intenta reformularlo."
+  },
+  "billing": {
+    "open": "Plan y facturación",
+    "title": "Plan y facturación",
+    "ownerOnly": "Solo el dueño de la práctica puede ver y cambiar el plan.",
+    "current": "Tu plan",
+    "trial": "Prueba gratis: hasta 3 familias.",
+    "demo": "No se pueden comprar planes en la demostración.",
+    "status": {
+      "active": "Se renueva automáticamente · pagado hasta {{date}}",
+      "canceling": "No se renovará · termina el {{date}}",
+      "past_due": "Falló el pago de renovación · actualiza tu tarjeta · pagado hasta {{date}}",
+      "canceled": "Terminado · pagado hasta {{date}}",
+      "manual": "Pagado hasta {{date}}"
+    },
+    "source": {
+      "apple": "Se cobra a través de la App Store",
+      "square": "Se cobra en línea con Square"
+    },
+    "per": {
+      "monthly": "/mes",
+      "quarterly": "/trimestre",
+      "annual": "/año"
+    },
+    "periods": {
+      "monthly": "Mensual",
+      "quarterly": "Trimestral · ahorra 5%",
+      "annual": "Anual · ahorra 15%"
+    },
+    "families": "Hasta {{count}} familias",
+    "perMonth": "Unos {{price}}/mes",
+    "subscribe": "Suscribirme",
+    "currentPlan": "Tu plan actual",
+    "thanks": "¡Gracias! Tu plan se actualizará en un momento.",
+    "failed": "No se pudo completar. Inténtalo de nuevo.",
+    "storeUnavailable": "Los planes no están disponibles en la App Store en este momento. Inténtalo más tarde.",
+    "moreFamiliesIos": "¿Necesitas más familias o un plazo más largo? Habla con nuestro equipo: {{email}}",
+    "appleLegal": "Las suscripciones se renuevan automáticamente a menos que las canceles al menos 24 horas antes de que termine el periodo. El pago se carga a tu Apple ID; adminístralas o cancélalas en la configuración de tu Apple ID.",
+    "onWebIos": "Tu plan se cobra fuera de la App Store. Para hacer cambios, escribe a {{email}}.",
+    "appleActive": "Tu plan se cobra a través de la App Store. Para cambiar al cobro en línea, primero cancélalo en tu iPhone (Configuración → tu nombre → Suscripciones) y vuelve cuando termine.",
+    "alreadyOnPlan": "Ya tienes este plan.",
+    "squareNotReady": "El pago en línea aún no está listo. Escribe a {{email}} y te ayudamos a empezar.",
+    "choosePlan": "Plan",
+    "choosePeriod": "Cobro",
+    "checkout": "Continuar al pago seguro",
+    "squareNote": "Square procesa los pagos de forma segura. Tu plan se renueva automáticamente hasta que lo canceles. Todos los planes incluyen marca blanca, el Asistente de IA y Family Plus para tus familias.",
+    "contact": "Para elegir un plan, escribe a {{email}}.",
+    "cancel": "Detener la renovación automática",
+    "cancelConfirm": "¿Detener la renovación? Tu plan sigue activo hasta el {{date}}; después tu práctica vuelve a la prueba gratis (hasta 3 familias).",
+    "cancelYes": "Detener la renovación",
+    "cancelNo": "Mantener mi plan",
+    "cancelled": "Renovación detenida. Tu plan sigue activo hasta el final del periodo que pagaste.",
+    "back": "Volver",
+    "done": {
+      "checking": "Confirmando tu pago…",
+      "title": "Todo listo",
+      "body": "{{plan}} está activo hasta el {{date}}.",
+      "renews": {
+        "monthly": "Se renueva automáticamente cada mes.",
+        "quarterly": "Se renueva automáticamente cada 3 meses.",
+        "annual": "Se renueva automáticamente cada año."
+      },
+      "noRenewal": "No pudimos activar la renovación automática, así que te contactaremos antes de que termine tu plan.",
+      "pending": "Tu pago aún se está procesando. Tu plan se activará automáticamente en unos minutos.",
+      "missing": "A este enlace le faltan los datos del pago.",
+      "open": "Abrir FamilyBridge"
+    }
   }
 }

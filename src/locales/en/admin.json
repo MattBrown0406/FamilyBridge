@@ -147,7 +147,7 @@
     "quarterly": "Extend one quarter",
     "annual": "Extend one year"
   },
-  "planNote": "Choosing a plan grants one billing period, and Extend adds another. Billing happens outside the app — record here how the practice pays. Paid plans include Family Plus for the practice's families. White label is included for every practice.",
+  "planNote": "Choosing a plan here grants one billing period, and Extend adds another — use these for practices you bill yourself. Practices that pay in the App Store or online with Square update automatically. Paid plans include Family Plus for the practice's families. White label is included for every practice.",
   "plans": {
     "none": "Trial",
     "solo": "Solo",
@@ -165,5 +165,16 @@
     "monthly": "{{price}} per month",
     "quarterly": "{{price}} per quarter",
     "annual": "{{price}} per year"
+  },
+  "billingSource": {
+    "apple": "Paid through the App Store",
+    "square": "Paid online with Square"
+  },
+  "billingStatus": {
+    "active": "renewing",
+    "canceling": "won't renew",
+    "past_due": "renewal payment failed",
+    "canceled": "ended",
+    "manual": "paid, renewal not set up"
   }
 }

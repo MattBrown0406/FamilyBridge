@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
-import Purchases, { type PurchasesPackage } from 'react-native-purchases';
+import Purchases, { PRODUCT_CATEGORY, type PurchasesPackage, type PurchasesStoreProduct } from 'react-native-purchases';
+import type { BillingPeriod, PracticePlan } from '@/types';
 
 const IOS_KEY = process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY;
 const ANDROID_KEY = process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY;
@@ -77,6 +78,37 @@ export async function getCrisisPackage(): Promise<PurchasesPackage | null> {
 export async function buyCrisisSession(pkg: PurchasesPackage): Promise<boolean> {
   try {
     await Purchases.purchasePackage(pkg);
+    return true;
+  } catch (e) {
+    if ((e as { userCancelled?: boolean })?.userCancelled) return false;
+    throw e;
+  }
+}
+
+/**
+ * App Store subscriptions that pay for a practice plan (the plans under Apple's $1,000 limit). The RevenueCat
+ * webhook sets the buyer's practice plan. Every other plan is paid on the web through Square.
+ */
+export const PRACTICE_PRODUCTS: { id: string; plan: Exclude<PracticePlan, 'none'>; period: BillingPeriod }[] = [
+  { id: 'com.familybridgeapp.app.provider_monthly_v2', plan: 'solo', period: 'monthly' },
+  { id: 'com.familybridgeapp.app.provider_quarterly_v2', plan: 'solo', period: 'quarterly' },
+  { id: 'com.familybridgeapp.app.practice_monthly', plan: 'practice', period: 'monthly' },
+];
+
+export async function getPracticeProducts(): Promise<PurchasesStoreProduct[]> {
+  if (!KEY) return [];
+  try {
+    const found = await Purchases.getProducts(PRACTICE_PRODUCTS.map((p) => p.id), PRODUCT_CATEGORY.SUBSCRIPTION);
+    return PRACTICE_PRODUCTS.map((p) => found.find((f) => f.identifier === p.id)).filter((f): f is PurchasesStoreProduct => !!f);
+  } catch {
+    return [];
+  }
+}
+
+/** Resolves true once the App Store transaction completes (the server sets the plan via webhook), false if cancelled. */
+export async function buyStoreProduct(product: PurchasesStoreProduct): Promise<boolean> {
+  try {
+    await Purchases.purchaseStoreProduct(product);
     return true;
   } catch (e) {
     if ((e as { userCancelled?: boolean })?.userCancelled) return false;

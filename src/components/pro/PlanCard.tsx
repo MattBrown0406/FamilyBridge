@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import { Text, View } from 'react-native';
-import { Body, Card, Label, Pill, Progress, Row, Small } from '@/components/ui';
+import { router } from 'expo-router';
+import { Platform, Text, View } from 'react-native';
+import { Body, Button, Card, Label, Pill, Progress, Row, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { usePro } from '@/store/ProStore';
 import { colors, space } from '@/theme';
@@ -32,12 +33,11 @@ export function PlanCard() {
       {full || plan === 'none' ? (
         <View style={{ gap: 2 }}>
           <Body style={{ fontWeight: '700' }}>{t('plan.upgrade')}</Body>
-          <Small>{t('plan.tiers')}</Small>
-          <Text selectable style={{ color: colors.bridgeDeep, fontWeight: '700' }}>
-            matt@freedominterventions.com
-          </Text>
+          {/* iPhone: no prices or links for plans sold only on the web (App Store guideline 3.1.1). */}
+          <Small>{Platform.OS === 'ios' ? t('plan.tiersIos') : t('plan.tiers')}</Small>
         </View>
       ) : null}
+      <Button small kind="secondary" icon="card" title={t('billing.open')} onPress={() => router.push('/pro/billing')} />
     </Card>
   );
 }
