@@ -81,6 +81,10 @@
     "letters": {
       "title": "Intervention Letters",
       "blurb": "Write your letter with kind, honest AI feedback"
+    },
+    "rehearse": {
+      "title": "Practice a Conversation",
+      "blurb": "Rehearse a hard talk with AI, then get feedback"
     }
   }
 }

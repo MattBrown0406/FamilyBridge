@@ -7,7 +7,7 @@
   },
   "who": {
     "title": "Quién lo procesa",
-    "body": "Anthropic lo procesa para escribir la respuesta y no lo usa para entrenar su IA. Nunca vendemos tu información."
+    "body": "Anthropic lo procesa para escribir la respuesta y no lo usa para entrenar su IA. En la práctica de conversaciones, ElevenLabs convierte las respuestas de la IA en voz; nunca recibe tu propia voz. Nunca vendemos tu información."
   },
   "not": {
     "title": "Lo que no es",

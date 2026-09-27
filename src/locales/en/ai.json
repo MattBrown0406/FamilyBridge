@@ -7,7 +7,7 @@
   },
   "who": {
     "title": "Who processes it",
-    "body": "Anthropic processes it to write the response and doesn't use it to train its AI. We never sell your information."
+    "body": "Anthropic processes it to write the response and doesn't use it to train its AI. In conversation practice, ElevenLabs turns the AI's replies into a spoken voice — it never receives your own voice. We never sell your information."
   },
   "not": {
     "title": "What it isn't",

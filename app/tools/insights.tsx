@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Linking, Switch, View } from 'react-native';
@@ -187,6 +187,7 @@ export default function Insights() {
                     <Ionicons name="time" size={15} color={colors.muted} />
                     <Small style={{ flex: 1 }}>{d.window.timing}</Small>
                   </Row>
+                  <Button small kind="secondary" icon="chatbubbles" title={t('window.practice')} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: d.window.move } })} />
                 </Card>
               ) : (
                 <Small style={{ color: colors.ink }}>{d.window.move}</Small>

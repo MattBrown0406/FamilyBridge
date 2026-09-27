@@ -41,7 +41,8 @@
       "open": "A window is open — act gently, soon"
     },
     "confidence": "Confidence: {{level}}",
-    "move": "The move"
+    "move": "The move",
+    "practice": "Practice this conversation"
   },
   "messengers": {
     "title": "Who {{name}} will hear",

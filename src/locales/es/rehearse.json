@@ -1,0 +1,93 @@
+{
+  "title": "Practicar una conversación",
+  "chatTitle": "Practicando con {{name}}",
+  "lovedOne": "tu ser querido",
+  "intro": "Ensaya una conversación difícil con {{name}} antes de tenerla de verdad. Tú empiezas; {{name}}, interpretado por IA, responde como podría hacerlo. Al final recibirás comentarios amables y concretos.",
+  "demo": "Demostración: es una práctica breve de ejemplo con respuestas predefinidas.",
+  "topic": {
+    "label": "¿De qué quieres hablar?",
+    "placeholder": "p. ej. Decir que no al efectivo para la renta, pero ofrecer pagarle directamente al casero"
+  },
+  "temperament": {
+    "label": "¿Cómo podría reaccionar {{name}}?",
+    "guarded": {
+      "name": "Reservado",
+      "body": "Respuestas cortas, evade, dice “estoy bien”. Solo se abre si de verdad se siente escuchado."
+    },
+    "defensive": {
+      "name": "A la defensiva",
+      "body": "Niega o minimiza y te lo devuelve. Se suaviza con frases tranquilas y concretas en primera persona."
+    },
+    "volatile": {
+      "name": "Explosivo",
+      "body": "Se enoja rápido y puede amenazar con irse. Se calma cuando tú mantienes la calma y no discutes."
+    },
+    "tearful": {
+      "name": "Lloroso",
+      "body": "Dolido y avergonzado; usa la culpa o pide que lo rescates. Responde al cariño, pero pone a prueba tu límite."
+    }
+  },
+  "speak": {
+    "title": "Escuchar en voz alta las respuestas de {{name}}",
+    "body": "Una voz realista acorde a su edad, o la voz de tu teléfono si no tienes conexión."
+  },
+  "start": "Empezar a practicar",
+  "privacy": "Tu práctica es privada: solo tú puedes verla. {{name}} nunca la ve.",
+  "upgrade": "Ver Family Plus",
+  "youFirst": "Tú empiezas. Di lo que quieres decirle a {{name}}: escríbelo, o toca el micrófono y dilo en voz alta.",
+  "placeholder": "¿Qué le dirías a {{name}}?",
+  "listening": "Escuchando…",
+  "micStart": "Responder en voz alta",
+  "micStop": "Dejar de escuchar",
+  "send": "Enviar",
+  "turnsLeft_one": "Queda {{count}} turno",
+  "turnsLeft_other": "Quedan {{count}} turnos",
+  "finish": "Terminar y ver comentarios",
+  "crisis": {
+    "title": "Pausemos la práctica",
+    "body": "Si alguien puede estar en peligro, llama al 911. Para una crisis de salud mental, llama o envía un mensaje al 988. Hay ayuda cuando la necesites.",
+    "open": "Obtener ayuda ahora"
+  },
+  "debrief": {
+    "title": "Cómo te fue",
+    "scores": {
+      "warmth": "Calidez",
+      "clarity": "Petición clara",
+      "boundaries": "Mantuviste tu límite",
+      "calm": "Mantuviste la calma"
+    },
+    "outOf": "{{n}} / 5",
+    "wentWell": "Lo que salió bien",
+    "workOn": "Para mejorar",
+    "tryThis": "Prueba a decir"
+  },
+  "again": "Practicar de nuevo",
+  "done": "Listo",
+  "notForYou": {
+    "title": "Esta herramienta es para tu familia",
+    "body": "La práctica es para familiares que se preparan para conversaciones difíciles."
+  },
+  "errors": {
+    "limitFree": "Ya usaste la práctica gratis de esta semana. Family Plus incluye hasta 10 prácticas al día para todos en tu familia.",
+    "limitPlus": "Llegaste al límite de prácticas de hoy. Se renueva mañana.",
+    "consent": "Activa las funciones de IA para practicar.",
+    "turnsUsed": "Aquí termina esta práctica: termina para ver tus comentarios.",
+    "tooShort": "Di un poco más primero: los comentarios necesitan al menos dos turnos.",
+    "mic": "FamilyBridge necesita acceso al micrófono y al reconocimiento de voz. Puedes activarlo en Configuración.",
+    "micUnavailable": "Hablar no está disponible en este dispositivo; puedes escribir.",
+    "generic": "Algo salió mal. Inténtalo de nuevo."
+  },
+  "about": {
+    "label": "Sobre {{name}}",
+    "gender": {
+      "male": "Él",
+      "female": "Ella"
+    },
+    "age": {
+      "teen": "Adolescente",
+      "youngAdult": "20 a 29",
+      "adult": "30 a 49",
+      "older": "50 o más"
+    }
+  }
+}
