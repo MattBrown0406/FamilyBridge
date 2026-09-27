@@ -1,10 +1,13 @@
+import i18n from '@/i18n';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { RealtimeChannel, Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { seedFamily } from '@/data/seed';
 import { dayKey } from '@/lib/dates';
 import { notifyFamily } from '@/lib/notify';
+import { friendlyAuthError, CONFIRM_EMAIL } from '@/lib/authErrors';
 import { configurePurchases, logOutPurchases } from '@/lib/purchases';
+import { clearReminders } from '@/lib/reminders';
 import { registerForPush, unregisterPush } from '@/lib/push';
 import { supabase } from '@/lib/supabase';
 import { findMyStaff } from '@/store/proSync';
@@ -27,7 +30,7 @@ const localKey = (uid: string) => `familybridge:local:${uid}`;
  * proDemo   – local-only Professional Hub demo
  * adminDemo – local-only admin portal demo
  */
-export type Mode = 'loading' | 'signedOut' | 'demo' | 'noFamily' | 'pending' | 'synced' | 'pro' | 'proPending' | 'proDemo' | 'adminDemo';
+export type Mode = 'loading' | 'signedOut' | 'demo' | 'noFamily' | 'pending' | 'synced' | 'pro' | 'proPending' | 'proDemo' | 'adminDemo' | 'offline';
 
 export interface JoinInfo {
   name: string;
@@ -57,7 +60,8 @@ interface Store {
   leaveDemo: () => void;
   signIn: (email: string, password: string) => Promise<string | null>;
   signUp: (email: string, password: string) => Promise<string | null>;
-  signOut: () => Promise<void>;
+  /** forget: also remove this person's private data from the device (after deleting the account). */
+  signOut: (opts?: { forget?: boolean }) => Promise<void>;
   createFamily: (familyName: string, you: JoinInfo, recoveryStartDay?: string) => Promise<string | null>;
   joinFamily: (code: string, you: JoinInfo) => Promise<string | null>;
 }
@@ -78,6 +82,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const channel = useRef<RealtimeChannel | null>(null);
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Bumped on sign-out: a load that started before it must not bring the old session back.
+  const epoch = useRef(0);
 
   const setBoth = useCallback((next: FamilyState) => {
     stateRef.current = next;
@@ -97,9 +103,12 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     async (s: Session) => {
       if (!supabase) return;
       const uid = s.user.id;
+      const started = epoch.current;
+      const stale = () => epoch.current !== started;
       supabase.rpc('is_app_admin').then(({ data }) => setIsAdmin(data === true), () => setIsAdmin(false));
       try {
         const staff = await findMyStaff(supabase, uid);
+        if (stale()) return;
         if (staff) {
           setPendingFamilyName(staff.orgName ?? null);
           go(staff.status === 'active' ? 'pro' : 'proPending');
@@ -110,6 +119,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           return;
         }
         const membership = await findMyFamily(supabase, uid);
+        if (stale()) return;
         if (!membership) {
           go('noFamily');
           return;
@@ -122,7 +132,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         const familyId = membership.familyId;
         const rawLocal = await AsyncStorage.getItem(localKey(uid)).catch(() => null);
         const local: LocalPart = rawLocal ? JSON.parse(rawLocal) : { coach: [], chatBlockedCount: 0 };
-        setBoth(await loadFamily(supabase, familyId, uid, local));
+        const loaded = await loadFamily(supabase, familyId, uid, local);
+        if (stale()) return;
+        setBoth(loaded);
         setSyncError(null);
         go('synced');
         registerForPush(uid).catch(() => {});
@@ -131,7 +143,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           channel.current = subscribeFamily(supabase, familyId, () => {
             if (reloadTimer.current) clearTimeout(reloadTimer.current);
             reloadTimer.current = setTimeout(async () => {
-              await pending.current;
+              await pending.current.catch(() => {});
               if (modeRef.current !== 'synced' || !supabase) return;
               try {
                 setBoth(await loadFamily(supabase, familyId, uid, localPart(stateRef.current)));
@@ -142,8 +154,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           });
         }
       } catch (e) {
-        setSyncError(e instanceof Error ? e.message : 'Could not load your family');
-        go('noFamily');
+        if (stale()) return;
+        // A connection problem isn't "no family": offer a retry instead of onboarding (which could create a second family).
+        setSyncError(e instanceof Error ? e.message : i18n.t('auth:errors.loadFailed'));
+        go('offline');
       }
     },
     [go, setBoth],
@@ -153,6 +167,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      try {
       const savedMode = await AsyncStorage.getItem(MODE_KEY).catch(() => null);
       const s = supabase ? (await supabase.auth.getSession()).data.session : null;
       if (cancelled) return;
@@ -174,12 +189,21 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       } else {
         go('signedOut');
       }
+      } catch {
+        // A corrupt saved demo or storage error shouldn't leave the app on the splash screen.
+        if (!cancelled) go('signedOut');
+      }
     })();
     const sub = supabase?.auth.onAuthStateChange((event, s) => {
       setSession(s);
       if (event === 'SIGNED_OUT') {
+        epoch.current++;
         stopRealtime();
+        setIsAdmin(false);
         go('signedOut');
+      } else if (s && event === 'TOKEN_REFRESHED' && (modeRef.current === 'signedOut' || modeRef.current === 'offline')) {
+        // Opened offline with an expired token: once it refreshes, pick up where they were.
+        loadSynced(s).catch(() => {});
       }
     });
     return () => {
@@ -203,16 +227,21 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       setBoth(next);
       if (modeRef.current !== 'synced' || !supabase) return;
       const sb = supabase;
-      pending.current = pending.current.then(async () => {
-        const { errors, events } = await pushDiff(sb, prev, next).catch((e: Error) => ({ errors: [e.message], events: [] }));
-        events.forEach((e) => notifyFamily(e.event, e.id));
-        if (errors.length) {
-          setSyncError(errors[0]);
-          // Server is the source of truth: reload to undo anything it rejected.
-          const s = (await sb.auth.getSession()).data.session;
-          if (s && next.familyId) setBoth(await loadFamily(sb, next.familyId, s.user.id, localPart(stateRef.current)));
-        } else {
-          setSyncError(null);
+      // Writes run one after another; a failure (even offline) must never stop the ones after it.
+      pending.current = pending.current.catch(() => {}).then(async () => {
+        try {
+          const { errors, events } = await pushDiff(sb, prev, next).catch((e: Error) => ({ errors: [e.message], events: [] }));
+          events.forEach((e) => notifyFamily(e.event, e.id));
+          if (errors.length) {
+            setSyncError(errors[0]);
+            // Server is the source of truth: reload to undo anything it rejected.
+            const s = (await sb.auth.getSession()).data.session;
+            if (s && next.familyId && modeRef.current === 'synced') setBoth(await loadFamily(sb, next.familyId, s.user.id, localPart(stateRef.current)));
+          } else {
+            setSyncError(null);
+          }
+        } catch (e) {
+          setSyncError(e instanceof Error ? e.message : i18n.t('auth:errors.generic'));
         }
       });
     },
@@ -249,9 +278,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     async (email: string, password: string) => {
-      if (!supabase) return 'Accounts are not available in this build.';
+      if (!supabase) return i18n.t('auth:errors.noAccounts');
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-      if (error) return error.message;
+      if (error) return friendlyAuthError(error.message);
       AsyncStorage.removeItem(MODE_KEY).catch(() => {});
       if (data.session) {
         setSession(data.session);
@@ -265,10 +294,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
 
   const signUp = useCallback(
     async (email: string, password: string) => {
-      if (!supabase) return 'Accounts are not available in this build.';
+      if (!supabase) return i18n.t('auth:errors.noAccounts');
       const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
-      if (error) return error.message;
-      if (!data.session) return 'Check your email to confirm your account, then sign in.';
+      if (error) return friendlyAuthError(error.message);
+      if (!data.session) return CONFIRM_EMAIL;
       AsyncStorage.removeItem(MODE_KEY).catch(() => {});
       setSession(data.session);
       go('noFamily');
@@ -277,19 +306,29 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     [go],
   );
 
-  const signOut = useCallback(async () => {
-    stopRealtime();
-    await unregisterPush();
-    await logOutPurchases();
-    await supabase?.auth.signOut();
-    setSession(null);
-    setIsAdmin(false);
-    go('signedOut');
-  }, [go, stopRealtime]);
+  const signOut = useCallback(
+    async (opts?: { forget?: boolean }) => {
+      epoch.current++;
+      stopRealtime();
+      const uid = session?.user.id;
+      await unregisterPush();
+      await logOutPurchases();
+      await clearReminders();
+      await supabase?.auth.signOut();
+      if (uid && opts?.forget) AsyncStorage.multiRemove([localKey(uid), `familybridge:proLocal:${uid}`]).catch(() => {});
+      setSession(null);
+      setIsAdmin(false);
+      setSyncError(null);
+      setPendingFamilyName(null);
+      setBoth(seedFamily());
+      go('signedOut');
+    },
+    [go, session, setBoth, stopRealtime],
+  );
 
   const createFamily = useCallback(
     async (familyName: string, you: JoinInfo, recoveryStartDay?: string) => {
-      if (!supabase || !session) return 'Please sign in first.';
+      if (!supabase || !session) return i18n.t('auth:errors.signInFirst');
       const { data: fid, error } = await supabase.rpc('create_family', { p_name: familyName.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
       if (error) return error.message;
       await supabase.from('families').update({ recovery_start_day: recoveryStartDay ?? dayKey() }).eq('id', fid);
@@ -302,7 +341,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
 
   const joinFamily = useCallback(
     async (code: string, you: JoinInfo) => {
-      if (!supabase || !session) return 'Please sign in first.';
+      if (!supabase || !session) return i18n.t('auth:errors.signInFirst');
       const { error } = await supabase.rpc('join_family', { p_code: code.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
       if (error) return error.message.includes('invalid invite') ? 'invalid-code' : error.message;
       const mine = await findMyFamily(supabase, session.user.id).catch(() => null);
@@ -316,7 +355,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
 
   const createOrg = useCallback(
     async (name: string, kind: string, you: { name: string; title: string }) => {
-      if (!supabase || !session) return 'Please sign in first.';
+      if (!supabase || !session) return i18n.t('auth:errors.signInFirst');
       const { error } = await supabase.rpc('create_org', { p_name: name.trim(), p_kind: kind, p_staff_name: you.name.trim(), p_title: you.title.trim() });
       if (error) return error.message;
       go('loading');
@@ -328,7 +367,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
 
   const joinOrg = useCallback(
     async (code: string, you: { name: string; title: string }) => {
-      if (!supabase || !session) return 'Please sign in first.';
+      if (!supabase || !session) return i18n.t('auth:errors.signInFirst');
       const { error } = await supabase.rpc('join_org', { p_code: code.trim(), p_staff_name: you.name.trim(), p_title: you.title.trim() });
       if (error) return error.message.includes('invalid staff code') ? 'invalid-code' : error.message;
       go('loading');
@@ -344,7 +383,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
 
   const approveMember = useCallback(
     async (memberId: string, approve: boolean) => {
-      if (!supabase || !session) return 'Please sign in first.';
+      if (!supabase || !session) return i18n.t('auth:errors.signInFirst');
       const { error } = await supabase.rpc('approve_member', { p_member: memberId, p_approve: approve });
       if (error) return error.message;
       await loadSynced(session);

@@ -38,11 +38,11 @@ export function AccountSection() {
       const ctx = (error as { context?: Response }).context;
       const b = ctx ? await ctx.json().catch(() => null) : null;
       setBusy(false);
-      return setErr(b?.error === 'crisis_line' ? t('delete.crisisLine') : b?.error ?? error.message);
+      return setErr(b?.error === 'crisis_line' ? t('delete.crisisLine') : b?.error === 'billing_cancel_failed' ? t('delete.billingCancelFailed') : t('delete.failed'));
     }
     void data;
     setOpen(false);
-    await signOut();
+    await signOut({ forget: true });
   };
 
   return (

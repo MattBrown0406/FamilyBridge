@@ -471,5 +471,6 @@
     "title": "El Asistente de IA está incluido en los planes de pago",
     "owner": "Elige un plan Solo, Práctica u Organización para usar el Asistente de IA en resúmenes, preparación de sesiones y borradores de mensajes.",
     "staff": "Pregunta al dueño de tu práctica por un plan de pago para usar el Asistente de IA."
-  }
+  },
+  "loadFailed": "No pudimos cargar tu práctica. Revisa tu conexión e inténtalo de nuevo."
 }

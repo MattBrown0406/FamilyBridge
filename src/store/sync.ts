@@ -1,3 +1,4 @@
+import { dayKey } from '@/lib/dates';
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { accessFrom, handoffFrom, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
 import type {
@@ -221,7 +222,7 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     inviteCode: f.invite_code,
     familyName: f.name,
     currentMemberId: me?.id ?? members[0]?.id ?? '',
-    recoveryStartDay: f.recovery_start_day ?? new Date().toISOString().slice(0, 10),
+    recoveryStartDay: f.recovery_start_day ?? dayKey(),
     members,
     pendingMembers,
     premium: future(planStatus.ownUntil) || future(planStatus.sponsorUntil),

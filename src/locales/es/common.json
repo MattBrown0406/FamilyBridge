@@ -14,7 +14,8 @@
     "share": "Compartir",
     "send": "Enviar",
     "remove": "Quitar",
-    "oneMoment": "Un momento…"
+    "oneMoment": "Un momento…",
+    "dismiss": "Descartar"
   },
   "roles": {
     "recovery": "En recuperación",

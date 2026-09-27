@@ -68,7 +68,7 @@ export default function Onboarding() {
             ['create', 'home', t('onboarding.createTitle'), t('onboarding.createSub')],
             ['join', 'key', t('onboarding.joinTitle'), t('onboarding.joinSub')],
           ] as const).map(([k, icon, title, sub]) => (
-            <Pressable key={k} onPress={() => setPath(k)}>
+            <Pressable key={k} accessibilityRole="radio" accessibilityState={{ selected: path === k }} onPress={() => setPath(k)}>
               <Card style={[styles.choice, path === k && { borderColor: colors.bridge, borderWidth: 2 }]}>
                 <View style={styles.choiceIcon}>
                   <Ionicons name={icon} size={22} color={colors.bridge} />
@@ -86,7 +86,7 @@ export default function Onboarding() {
             ['practice', 'business', t('pro:onboarding.practiceTitle'), t('pro:onboarding.practiceSub')],
             ['staff', 'id-card', t('pro:onboarding.staffTitle'), t('pro:onboarding.staffSub')],
           ] as const).map(([k, icon, ttl, sub]) => (
-            <Pressable key={k} onPress={() => setPath(k)}>
+            <Pressable key={k} accessibilityRole="radio" accessibilityState={{ selected: path === k }} onPress={() => setPath(k)}>
               <Card style={[styles.choice, path === k && { borderColor: colors.bridgeDeep, borderWidth: 2 }]}>
                 <View style={[styles.choiceIcon, { backgroundColor: colors.plumSoft }]}>
                   <Ionicons name={icon} size={22} color={colors.plum} />

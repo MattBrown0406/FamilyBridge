@@ -5,12 +5,15 @@ import { Pressable, View } from 'react-native';
 import { STATUS_COLOR } from '@/components/care/StatusPill';
 import { Body, Card, Empty, Pill, Row, Screen, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
+import { usePro } from '@/store/ProStore';
 import { useCaseload } from '@/store/useCaseload';
 import { colors, space } from '@/theme';
+import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
 
 export default function Inbox() {
   const { t } = useTranslation('pro');
   const { rows } = useCaseload();
+  const { pro, staffName } = usePro();
   const threads = rows
     .filter((r) => r.messages.length)
     .map((r) => ({ r, last: [...r.messages].sort((a, b) => b.at.localeCompare(a.at))[0] }))
@@ -18,11 +21,16 @@ export default function Inbox() {
 
   return (
     <Screen>
+      <ProErrorBanner />
       {threads.length === 0 ? <Empty icon="mail-outline" title={t('inboxEmptyTitle')} body={t('inboxEmptyBody')} /> : null}
       {threads.map(({ r, last }) => {
         const waiting = r.awaitingSince !== null;
         const hours = waiting ? Math.floor((Date.now() - (r.awaitingSince as number)) / 3600e3) : 0;
-        const who = last.senderStaffId ? t('common:you') : r.c.family.members.find((m) => m.id === last.senderMemberId)?.name ?? '';
+        const who = last.senderStaffId
+          ? last.senderStaffId === pro?.meId
+            ? t('common:you')
+            : staffName(last.senderStaffId)
+          : r.c.family.members.find((m) => m.id === last.senderMemberId)?.name ?? '';
         return (
           <Pressable key={r.c.link.id} onPress={() => router.push({ pathname: '/pro/family/[id]', params: { id: r.c.link.familyId, tab: 'messages' } })}>
             <Card style={{ flexDirection: 'row', gap: space(3), alignItems: 'flex-start', borderColor: waiting ? colors.sunrise : colors.line }}>

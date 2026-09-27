@@ -10,6 +10,7 @@ import { BrandingCard } from '@/components/pro/BrandingCard';
 import { PlanCard } from '@/components/pro/PlanCard';
 import { Avatar, Body, Button, Card, H2, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { useFamily } from '@/store/FamilyStore';
+import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
 import { usePro } from '@/store/ProStore';
 import { staffStats, useCaseload } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
@@ -55,6 +56,7 @@ export default function Practice() {
 
   return (
     <Screen>
+      <ProErrorBanner />
       <Card tint={brand ? colors.bridgeSoft : undefined} style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
         {brand?.logoUrl ? (
           <Image source={{ uri: brand.logoUrl }} accessibilityLabel={brand.name} resizeMode="contain" style={{ width: 52, height: 52, borderRadius: radius.md }} />

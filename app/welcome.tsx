@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, Field, Row, Small } from '@/components/ui';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
+import { CONFIRM_EMAIL, friendlyAuthError } from '@/lib/authErrors';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -28,7 +29,7 @@ export default function Welcome() {
     setBusy(true);
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: Linking.createURL('/reset-password') });
     setBusy(false);
-    if (error) setMsg(error.message);
+    if (error) setMsg(friendlyAuthError(error.message));
     else setNote(t('welcome.forgotSent', { email: email.trim() }));
   };
 
@@ -37,7 +38,8 @@ export default function Welcome() {
     setMsg(null);
     const err = tab === 'signup' ? await signUp(email, password) : await signIn(email, password);
     setBusy(false);
-    if (err) setMsg(err);
+    if (err === CONFIRM_EMAIL) setNote(t('welcome.confirmEmail'));
+    else if (err) setMsg(err);
   };
 
   return (
@@ -52,7 +54,7 @@ export default function Welcome() {
           <Card style={styles.card}>
             <View style={styles.tabs}>
               {(['signup', 'signin'] as const).map((k) => (
-                <Text key={k} onPress={() => { setTab(k); setMsg(null); }} style={[styles.tab, tab === k && styles.tabOn]}>
+                <Text key={k} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} onPress={() => { setTab(k); setMsg(null); setNote(null); }} style={[styles.tab, tab === k && styles.tabOn]}>
                   {k === 'signup' ? t('welcome.createAccount') : t('welcome.signIn')}
                 </Text>
               ))}

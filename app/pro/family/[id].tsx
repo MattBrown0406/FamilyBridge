@@ -19,6 +19,7 @@ import { addDays, dayKey, fmtDay, fmtWhen, isThisMonth, money, relTime } from '@
 import { uid } from '@/lib/id';
 import { apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
 import { medianReplyHours } from '@/lib/signals';
+import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
 import { usePro } from '@/store/ProStore';
 import { useCaseload, type CaseRow } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
@@ -62,6 +63,7 @@ export default function FamilyFile() {
 
   return (
     <Screen>
+      <ProErrorBanner />
       <Stack.Screen options={{ title: t('file') }} />
       <Card style={{ gap: space(3) }}>
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>

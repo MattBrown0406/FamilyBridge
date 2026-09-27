@@ -7,6 +7,7 @@ import { CaseCard } from '@/components/care/CaseCard';
 import { STATUS_COLOR } from '@/components/care/StatusPill';
 import { Card, Chips, Empty, Row, Screen, Small } from '@/components/ui';
 import type { CaseStatus } from '@/lib/signals';
+import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
 import { usePro } from '@/store/ProStore';
 import { useCaseload } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
@@ -33,6 +34,7 @@ export default function Caseload() {
 
   return (
     <Screen>
+      <ProErrorBanner />
       <View style={{ gap: 2 }}>
         <Small>{pro.org.name}</Small>
         <Text style={styles.greeting}>{greeting}</Text>
