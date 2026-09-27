@@ -1,5 +1,6 @@
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { useAiConsent } from '@/components/AiConsent';
+import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, Switch, View } from 'react-native';
@@ -21,6 +22,7 @@ const RESULTS: readonly TestResult[] = ['negative', 'positive', 'dilute', 'misse
 const DAYS_BACK = [0, 1, 2, 3, 4, 5, 6];
 export default function DrugTests() {
   const ai = useAiConsent();
+  const plus = usePlus();
   const { t } = useTranslation('tests');
   const { state, me, member, update, mode, refresh } = useFamily();
   const live = mode === 'synced';
@@ -76,6 +78,10 @@ export default function DrugTests() {
   const remove = (id: string) => update((s) => ({ ...s, drugTests: (s.drugTests ?? []).filter((x) => x.id !== id) }));
 
   const scan = async (input: { files?: DocFile[]; text?: string }) => {
+    if (live && !plus) {
+      router.push('/tools/subscription');
+      return;
+    }
     if (live && !(await ai.request())) return;
     setBusy(true);
     setErr('');

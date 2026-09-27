@@ -466,5 +466,10 @@
       "missing": "This link is missing its checkout details.",
       "open": "Open FamilyBridge"
     }
+  },
+  "assistantPaid": {
+    "title": "The AI Assistant is included with paid plans",
+    "owner": "Choose a Solo, Practice or Organization plan to use the AI Assistant for summaries, session prep and draft messages.",
+    "staff": "Ask your practice owner about a paid plan to use the AI Assistant."
   }
 }

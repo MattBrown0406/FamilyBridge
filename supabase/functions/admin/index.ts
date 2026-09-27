@@ -90,9 +90,11 @@ Deno.serve(async (req) => {
         const cycleStart = sub?.period_start ?? monthStart;
         const { data: sessions } = await db.from('crisis_sessions').select('started_at, ends_at, source').eq('family_id', body.id).order('started_at', { ascending: false }).limit(20);
         const { count: credits } = await db.from('crisis_credits').select('*', { count: 'exact', head: true }).eq('family_id', body.id).is('used_at', null).is('refunded_at', null);
+        const { data: premium } = await db.rpc('family_is_premium', { fid: body.id });
         return json({
           crisis: {
-            includedRemaining: (sessions ?? []).some((x: Row) => x.source === 'included' && x.started_at >= cycleStart) ? 0 : 1,
+            // The included session is a Family Plus benefit (own subscription or a paid practice).
+            includedRemaining: !premium || (sessions ?? []).some((x: Row) => x.source === 'included' && x.started_at >= cycleStart) ? 0 : 1,
             credits: credits ?? 0,
             sessions: (sessions ?? []).map((x: Row) => ({ startedAt: x.started_at, endsAt: x.ends_at, source: x.source })),
           },

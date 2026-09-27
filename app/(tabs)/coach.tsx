@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useAiConsent } from '@/components/AiConsent';
+import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { isLinkLive } from '@/store/careMap';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -51,6 +52,8 @@ export default function Coach() {
   };
   const [crisis, setCrisis] = useState(false);
   const scroll = useRef<ScrollView>(null);
+  const sending = useRef(false);
+  const plus = usePlus();
   const r = recoveryMember(state);
 
   useEffect(() => {
@@ -86,8 +89,24 @@ export default function Coach() {
   const send = async (q = text) => {
     const attached = shots;
     const body = q.trim() || (attached.length ? t('live:shots.defaultQuestion') : '');
-    if (!body || busy) return;
-    if (mode === 'synced' && !(await ai.request())) return;
+    if (!body || busy || sending.current) return;
+    if (!plus) {
+      // Safety first: crisis help is never behind the upgrade.
+      if (looksLikeCrisis(body)) setCrisis(true);
+      else router.push('/tools/subscription');
+      return;
+    }
+    // Guard against a double tap while the consent sheet or network call is pending.
+    sending.current = true;
+    try {
+      if (mode === 'synced' && !(await ai.request())) return;
+      await ask(body, attached);
+    } finally {
+      sending.current = false;
+    }
+  };
+
+  const ask = async (body: string, attached: typeof shots) => {
     setText('');
     setShots([]);
     if (looksLikeCrisis(body)) setCrisis(true);
@@ -152,6 +171,7 @@ export default function Coach() {
             </Pressable>
           ) : null}
         </View>
+        {!plus ? <PlusUpsell feature="coach" /> : null}
         {state.coach.length === 0 ? (
           <View style={{ gap: space(4) }}>
             <View style={{ alignItems: 'center', gap: space(2), paddingVertical: space(4) }}>

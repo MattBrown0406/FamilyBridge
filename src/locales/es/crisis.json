@@ -53,14 +53,14 @@
     "sessionOpen_other": "Tu sesión de 24 horas está abierta · quedan {{count}} horas",
     "sessionOpenBody": "Sigue la conversación — tus mensajes le llegan directamente al intervencionista.",
     "founderTitle": "Habla con un intervencionista certificado",
-    "founderBody": "FamilyBridge fue creada por un intervencionista certificado. Tu familia tiene una sesión de mensajes de 24 horas con él en cada ciclo de facturación para ayudarles a encontrar una salida a una crisis.",
+    "founderBody": "FamilyBridge fue creado por un intervencionista certificado. Inicia una sesión de mensajes de 24 horas con un intervencionista certificado para ayudarte a encontrar un camino en medio de una crisis.",
     "founderButton": "Iniciar mi sesión de 24 horas",
     "founderFine": "Es mensajería, no un servicio de emergencia. Si alguien está en peligro, llama al 911.",
     "plusNeeded": "La sesión de 24 horas está incluida en FamilyBridge Plus.",
     "seePlus": "Ver FamilyBridge Plus",
     "notConfigured": "La mensajería de crisis todavía no está disponible. Usa las líneas de arriba o llama a SAMHSA para encontrar apoyo.",
     "error": "No se pudo iniciar la sesión. Revisa tu conexión e inténtalo de nuevo, o usa las líneas de arriba.",
-    "includedNote": "Incluida: una sesión de 24 horas por ciclo de facturación.",
+    "includedNote": "Incluida con Family Plus: una sesión de 24 horas en cada ciclo de facturación.",
     "usesCredit_one": "Esto usa tu {{count}} sesión comprada.",
     "usesCredit_other": "Esto usa 1 de tus {{count}} sesiones compradas.",
     "usedIncluded": "Ya usaste la sesión incluida de este ciclo de facturación. Se renueva el {{date}}.",
@@ -68,6 +68,7 @@
     "buyButton": "Comprar otra sesión de 24 horas — {{price}}",
     "buyFine": "Compra única a través del App Store. La sesión empieza en cuanto se confirma el pago.",
     "purchaseUnavailable": "Las sesiones adicionales se pueden comprar en la app de FamilyBridge para iPhone.",
-    "purchasePending": "Recibimos el pago — lo estamos confirmando con el App Store. Intenta iniciar la sesión de nuevo en un minuto."
+    "purchasePending": "Recibimos el pago — lo estamos confirmando con el App Store. Intenta iniciar la sesión de nuevo en un minuto.",
+    "notIncluded": "Family Plus incluye una sesión de 24 horas en cada ciclo de facturación. También puedes comprar una sesión individual."
   }
 }

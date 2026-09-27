@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useAiConsent } from '@/components/AiConsent';
+import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -27,6 +28,7 @@ function CheckRow({ on, onPress, title, sub }: { on: boolean; onPress: () => voi
 
 export default function Aftercare() {
   const ai = useAiConsent();
+  const plus = usePlus();
   const { t } = useTranslation('aftercare');
   const { state, me, mode, update } = useFamily();
   const live = mode === 'synced';
@@ -38,6 +40,10 @@ export default function Aftercare() {
   const [added, setAdded] = useState<number | null>(null);
 
   const read = async (input: { files?: DocFile[]; text?: string }) => {
+    if (live && !plus) {
+      router.push('/tools/subscription');
+      return;
+    }
     if (live && !(await ai.request())) return;
     setBusy(true);
     setErr('');

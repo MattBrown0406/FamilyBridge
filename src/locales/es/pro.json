@@ -466,5 +466,10 @@
       "missing": "A este enlace le faltan los datos del pago.",
       "open": "Abrir FamilyBridge"
     }
+  },
+  "assistantPaid": {
+    "title": "El Asistente de IA está incluido en los planes de pago",
+    "owner": "Elige un plan Solo, Práctica u Organización para usar el Asistente de IA en resúmenes, preparación de sesiones y borradores de mensajes.",
+    "staff": "Pregunta al dueño de tu práctica por un plan de pago para usar el Asistente de IA."
   }
 }

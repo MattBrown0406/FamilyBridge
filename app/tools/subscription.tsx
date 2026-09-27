@@ -11,7 +11,7 @@ import { buy, getPackages, purchasesAvailable, restore } from '@/lib/purchases';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
-const BENEFITS = ['coach', 'family', 'support'] as const;
+const BENEFITS = ['coach', 'sos', 'family', 'support'] as const;
 
 export default function Subscription() {
   const { t } = useTranslation('subscription');

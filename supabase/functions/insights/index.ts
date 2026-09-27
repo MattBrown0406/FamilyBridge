@@ -4,6 +4,7 @@
 // Called by the app (a family helper, never the person in recovery) or daily by pg_cron.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { plusRequired } from '../_shared/plus.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 const CORS = {
@@ -68,6 +69,8 @@ Deno.serve(async (req) => {
   if (internal) {
     const { data: fam } = await admin.from('families').select('insights_enabled').eq('id', body.familyId).single();
     if (!fam?.insights_enabled) return json({ skipped: 'insights_off' });
+    const { data: plusFam } = await admin.rpc('family_is_premium', { fid: body.familyId });
+    if (plusFam !== true) return json({ skipped: 'not_plus' });
     // Daily run: answer the database right away and do the work in the background.
     EdgeRuntime.waitUntil(generate(admin, body.familyId, 'daily', 'en').catch((e) => console.error('insights daily', e)));
     return json({ accepted: true }, 202);
@@ -83,6 +86,9 @@ Deno.serve(async (req) => {
   if (!me || me.status !== 'active' || me.role === 'recovery') return json({ error: 'Family Insights are for family helpers.' }, 403);
   const { data: famRow } = await admin.from('families').select('insights_enabled').eq('id', body.familyId).single();
   if (!famRow?.insights_enabled) return json({ error: 'insights_off' }, 409);
+  // Family Insights is part of Family Plus (fails closed).
+  const { data: plus } = await admin.rpc('family_is_premium', { fid: body.familyId });
+  if (plus !== true) return plusRequired(body.language, CORS);
   const { data: allowed } = await asUser.rpc('bump_coach_usage');
   if (allowed === false) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429);
 

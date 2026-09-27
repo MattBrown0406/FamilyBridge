@@ -5,11 +5,12 @@
 //   debrief { sessionId }                              → { scores, wentWell, workOn, tryThis }
 //   speak   { sessionId }                              → { audio (base64 mp3) } — the latest reply in an ElevenLabs voice
 //                                                        matched to the loved one's age and gender (secret: ELEVENLABS_API_KEY)
-// Signed-in family helpers only (never the person in recovery), with AI consent. Free families: 1 practice per
-// 7 days; Family Plus (or a paid practice's families): 10 a day. Sessions are private to the person who practiced.
+// Signed-in family helpers only (never the person in recovery), with AI consent and Family Plus (own, or included by
+// a paid practice): 10 practices a day. Sessions are private to the person who practiced.
 // Deploy: supabase functions deploy rehearse --no-verify-jwt (auth is checked below). Secret: ANTHROPIC_API_KEY.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { plusRequired } from '../_shared/plus.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -51,7 +52,6 @@ type Line = { role: 'user' | 'partner'; text: string };
 
 const MODEL = 'claude-sonnet-5';
 const MAX_TURNS = 12;
-const FREE_PER_WEEK = 1;
 const PLUS_PER_DAY = 10;
 const BREAK = '[[BREAK]]';
 const client = new Anthropic();
@@ -167,11 +167,12 @@ async function start(db: Row, userId: string, body: Row) {
   if (!me) return json({ error: 'not_in_family' }, 403);
   if (me.role === 'recovery') return json({ error: 'not_for_recovery' }, 403);
 
-  // Allowance: Family Plus (own or sponsored by a paid practice) → 10 a day; otherwise 1 per 7 days.
+  // Family Plus only (own or included by a paid practice), up to 10 a day.
   const { data: premium } = await db.rpc('family_is_premium', { fid: me.family_id });
-  const since = new Date(Date.now() - (premium ? 1 : 7) * 864e5).toISOString();
+  if (premium !== true) return plusRequired(language, CORS);
+  const since = new Date(Date.now() - 864e5).toISOString();
   const { count } = await db.from('rehearsal_sessions').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('created_at', since);
-  if ((count ?? 0) >= (premium ? PLUS_PER_DAY : FREE_PER_WEEK)) return json({ error: premium ? 'limit_plus' : 'limit_free' }, 429);
+  if ((count ?? 0) >= PLUS_PER_DAY) return json({ error: 'limit_plus' }, 429);
 
   const { data: loved } = await db.from('family_members').select('name, relation').eq('family_id', me.family_id).eq('role', 'recovery').order('created_at').limit(1).maybeSingle();
   const { data: bounds } = await db.from('boundaries').select('if_text, then_text').eq('family_id', me.family_id).order('created_at', { ascending: false }).limit(6);

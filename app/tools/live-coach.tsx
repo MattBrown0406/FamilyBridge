@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useAiConsent } from '@/components/AiConsent';
+import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Stack, router } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
@@ -33,6 +34,7 @@ function KeepAwake() {
 
 export default function LiveCoach() {
   const ai = useAiConsent();
+  const plus = usePlus();
   const { t } = useTranslation('live');
   const { state, me, mode, update } = useFamily();
   const live = mode === 'synced';
@@ -316,7 +318,12 @@ export default function LiveCoach() {
             </Card>
           ) : null}
 
-          {live ? (
+          {live && !plus ? (
+            <View style={{ gap: space(2) }}>
+              <PlusUpsell feature="live" />
+              <Button kind="secondary" icon="play" title={t('trySample')} onPress={startSample} />
+            </View>
+          ) : live ? (
             <Button icon="mic" title={t('start')} disabled={!consent} onPress={start} />
           ) : (
             <Card style={{ gap: space(2) }}>

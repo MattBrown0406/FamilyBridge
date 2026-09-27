@@ -2,6 +2,7 @@
 // so row-level security limits it to exactly what the family agreed to share.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { paidPlanRequired } from '../_shared/plus.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 const CORS = {
@@ -45,6 +46,9 @@ Deno.serve(async (req) => {
   if (!family_id) return json({ error: 'family_id required' }, 400);
   const { data: link } = await sb.from('family_links').select('org_id, scopes, guidance, organizations(name)').eq('family_id', family_id).eq('status', 'active').maybeSingle();
   if (!link) return json({ error: 'This family has not connected with your practice.' }, 403);
+  // The AI Assistant is included with paid practice plans (fails closed).
+  const { data: org } = await sb.from('organizations').select('plan, plan_until').eq('id', link.org_id).maybeSingle();
+  if (!org || org.plan === 'none' || !org.plan_until || new Date(org.plan_until).getTime() <= Date.now()) return paidPlanRequired(language, CORS);
   const { data: allowed } = await sb.rpc('bump_pro_usage');
   if (allowed === false) return json({ error: "You've reached today's assistant limit." }, 429);
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'The assistant is not configured yet.' }, 503);
