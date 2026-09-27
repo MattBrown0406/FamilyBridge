@@ -90,7 +90,7 @@ Deno.serve(async (req) => {
   const { data: plus } = await admin.rpc('family_is_premium', { fid: body.familyId });
   if (plus !== true) return plusRequired(body.language, CORS);
   const { data: allowed } = await asUser.rpc('bump_coach_usage');
-  if (allowed === false) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429);
+  if (allowed !== true) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429); // fails closed
 
   try {
     const row = await generate(admin, body.familyId, 'manual', body.language === 'es' ? 'es' : 'en');

@@ -59,8 +59,11 @@ Deno.serve(async (req) => {
   const { data: plus } = await supabase.rpc('user_has_plus');
   if (plus !== true) return plusRequired(((await req.clone().json().catch(() => ({}))) as { language?: string }).language, CORS);
   const { data: allowed, error: usageError } = await supabase.rpc('bump_coach_usage');
-  if (usageError) console.error('usage check failed', usageError.message);
-  if (allowed === false) return json({ error: "You've reached today's coach limit. It resets tomorrow — or upgrade your family plan for more." }, 429);
+  if (usageError) {
+    console.error('usage check failed', usageError.message);
+    return json({ error: 'The coach is busy. Try again in a minute.' }, 503);
+  }
+  if (allowed !== true) return json({ error: "You've reached today's coach limit. It resets tomorrow — or upgrade your family plan for more." }, 429);
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'The coach is not configured yet.' }, 503);
 
   let body: Incoming;

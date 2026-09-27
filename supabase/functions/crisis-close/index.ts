@@ -27,9 +27,12 @@ Deno.serve(async (req) => {
   const results: string[] = [];
 
   // 1) New reports for sessions that have ended.
-  const { data: done } = await db.from('crisis_sessions').select('id, family_id, link_id, started_at, ends_at, started_by, source').lt('ends_at', new Date().toISOString()).order('ends_at').limit(20);
+  // Only sessions not yet reported (reported_at), so reports keep coming no matter how many sessions exist.
+  const { data: done } = await db.from('crisis_sessions').select('id, family_id, link_id, started_at, ends_at, started_by, source').lt('ends_at', new Date().toISOString()).is('reported_at', null).order('ends_at').limit(20);
   const { data: existing } = await db.from('crisis_session_reports').select('session_id').in('session_id', (done ?? []).map((s: Row) => s.id).concat(['00000000-0000-0000-0000-000000000000']));
   const have = new Set((existing ?? []).map((r: Row) => r.session_id));
+  // Sessions that already have a report (e.g. from before reported_at existed): just mark them.
+  if (have.size) await db.from('crisis_sessions').update({ reported_at: new Date().toISOString() }).in('id', [...have]);
 
   for (const s of (done ?? []).filter((x: Row) => !have.has(x.id))) {
     const { data: link } = await db.from('family_links').select('org_id').eq('id', s.link_id).maybeSingle();
@@ -73,6 +76,7 @@ Deno.serve(async (req) => {
       session_id: s.id, family_id: s.family_id, org_id: orgId, started_at: s.started_at, ended_at: s.ends_at,
       message_count: transcript.length, summary, transcript,
     });
+    if (!error) await db.from('crisis_sessions').update({ reported_at: new Date().toISOString() }).eq('id', s.id);
     results.push(error ? `report ${s.id}: ${error.message}` : `report ${s.id}: saved (${transcript.length} messages)`);
   }
 

@@ -97,7 +97,7 @@ Deno.serve(async (req) => {
   if (mode !== 'letter' && !files.length && !text) return json({ error: 'Add a photo, a PDF, or paste the text.' }, 400);
 
   const { data: allowed } = await sb.rpc('bump_coach_usage');
-  if (allowed === false) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429);
+  if (allowed !== true) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429); // fails closed
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'AI is not configured yet.' }, 503);
 
   const today = new Date().toISOString().slice(0, 10);

@@ -171,8 +171,8 @@ async function start(db: Row, userId: string, body: Row) {
   const { data: premium } = await db.rpc('family_is_premium', { fid: me.family_id });
   if (premium !== true) return plusRequired(language, CORS);
   const since = new Date(Date.now() - 864e5).toISOString();
-  const { count } = await db.from('rehearsal_sessions').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('created_at', since);
-  if ((count ?? 0) >= PLUS_PER_DAY) return json({ error: 'limit_plus' }, 429);
+  const countToday = async () => (await db.from('rehearsal_sessions').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('created_at', since)).count ?? 0;
+  if ((await countToday()) >= PLUS_PER_DAY) return json({ error: 'limit_plus' }, 429);
 
   const { data: loved } = await db.from('family_members').select('name, relation').eq('family_id', me.family_id).eq('role', 'recovery').order('created_at').limit(1).maybeSingle();
   const { data: bounds } = await db.from('boundaries').select('if_text, then_text').eq('family_id', me.family_id).order('created_at', { ascending: false }).limit(6);
@@ -192,6 +192,11 @@ async function start(db: Row, userId: string, body: Row) {
     .select('id')
     .single();
   if (error) throw error;
+  // Re-check after inserting, so parallel starts can't slip past the daily limit.
+  if ((await countToday()) > PLUS_PER_DAY) {
+    await db.from('rehearsal_sessions').delete().eq('id', s.id);
+    return json({ error: 'limit_plus' }, 429);
+  }
   return json({ sessionId: s.id, lovedName: ctx.lovedName, turnsLeft: MAX_TURNS, plus: !!premium });
 }
 
@@ -200,6 +205,9 @@ async function reply(db: Row, s: Row, body: Row) {
   if (!text) return json({ error: 'empty' }, 400);
   if (s.ended_at || s.broke_character) return json({ error: 'ended' }, 409);
   if (s.turns >= MAX_TURNS) return json({ error: 'turns_used' }, 409);
+  // Claim this turn atomically, so parallel requests can't exceed the turn limit.
+  const { data: claimed } = await db.from('rehearsal_sessions').update({ turns: s.turns + 1 }).eq('id', s.id).eq('turns', s.turns).is('ended_at', null).select('id');
+  if (!claimed?.length) return json({ error: 'busy' }, 409);
   const transcript: Line[] = [...(s.transcript ?? []), { role: 'user', text }];
 
   const res = await client.messages.create({
@@ -223,7 +231,7 @@ async function reply(db: Row, s: Row, body: Row) {
     : "Let's pause the practice. If anyone may be in danger, call 911. For a mental-health crisis, call or text 988.");
   transcript.push({ role: 'partner', text: out.slice(0, 1200) });
   const turns = s.turns + 1;
-  await db.from('rehearsal_sessions').update({ transcript, turns, broke_character: broke, ...(broke ? { ended_at: new Date().toISOString() } : {}) }).eq('id', s.id);
+  await db.from('rehearsal_sessions').update({ transcript, broke_character: broke, ...(broke ? { ended_at: new Date().toISOString() } : {}) }).eq('id', s.id);
   return json({ reply: out, turnsLeft: broke ? 0 : MAX_TURNS - turns, breakCharacter: broke });
 }
 
@@ -254,8 +262,11 @@ async function debrief(db: Row, s: Row) {
 async function speak(db: Row, s: Row) {
   const key = Deno.env.get('ELEVENLABS_API_KEY');
   if (!key) return json({ error: 'voice_unavailable' }, 503);
-  const spoken = s.context?.spoken ?? 0;
+  // Claim a voice clip atomically (parallel requests can't exceed the cap).
+  const spoken = s.spoken ?? 0;
   if (spoken >= MAX_TURNS + 2) return json({ error: 'voice_limit' }, 429);
+  const { data: claimed } = await db.from('rehearsal_sessions').update({ spoken: spoken + 1 }).eq('id', s.id).eq('spoken', spoken).select('id');
+  if (!claimed?.length) return json({ error: 'busy' }, 409);
   const last = [...((s.transcript ?? []) as Line[])].reverse().find((l) => l.role === 'partner');
   if (!last || s.broke_character) return json({ error: 'nothing_to_say' }, 400);
   const gender: Gender = s.context?.gender === 'female' ? 'female' : 'male';
@@ -279,6 +290,5 @@ async function speak(db: Row, s: Row) {
   const bytes = new Uint8Array(await res.arrayBuffer());
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  await db.from('rehearsal_sessions').update({ context: { ...s.context, spoken: spoken + 1 } }).eq('id', s.id);
   return json({ audio: btoa(bin), format: 'mp3' });
 }

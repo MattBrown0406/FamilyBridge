@@ -50,7 +50,7 @@ Deno.serve(async (req) => {
   const { data: org } = await sb.from('organizations').select('plan, plan_until').eq('id', link.org_id).maybeSingle();
   if (!org || org.plan === 'none' || !org.plan_until || new Date(org.plan_until).getTime() <= Date.now()) return paidPlanRequired(language, CORS);
   const { data: allowed } = await sb.rpc('bump_pro_usage');
-  if (allowed === false) return json({ error: "You've reached today's assistant limit." }, 429);
+  if (allowed !== true) return json({ error: "You've reached today's assistant limit." }, 429); // fails closed
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'The assistant is not configured yet.' }, 503);
 
   const since = new Date(Date.now() - 21 * 864e5).toISOString();

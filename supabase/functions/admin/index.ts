@@ -242,7 +242,12 @@ Deno.serve(async (req) => {
       case 'practice.delete': {
         const { data: o } = await db.from('organizations').select('name').eq('id', body.id).single();
         if (!o || body.confirm !== o.name) return json({ error: 'Type the practice name exactly to confirm.' }, 400);
-        await cancelSquareSubscription(db, body.id).catch((e) => console.error('cancel square on delete', e));
+        try {
+          await cancelSquareSubscription(db, body.id);
+        } catch (e) {
+          console.error('cancel square on delete', e);
+          return json({ error: "Couldn't cancel this practice's Square renewal, so it wasn't deleted. Cancel it in Square first, then try again." }, 409);
+        }
         const { error } = await db.from('organizations').delete().eq('id', body.id);
         if (error) return fail(error);
         await audit('practice.delete', 'practice', body.id, { name: o.name });

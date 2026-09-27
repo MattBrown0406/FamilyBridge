@@ -108,22 +108,26 @@ export async function createCheckout(db: SupabaseClient, o: { orgId: string; org
     .single();
   if (error) throw error;
   const sep = o.returnUrl.includes('?') ? '&' : '?';
-  const { payment_link: link } = await sq('/v2/online-checkout/payment-links', {
-    body: {
-      idempotency_key: checkout.id,
+  const location = await locationId();
+  const linkBody = (withEmail: boolean) => ({
+      idempotency_key: withEmail ? checkout.id : `${checkout.id}-noemail`,
       quick_pay: {
         name: `FamilyBridge ${PLAN_NAMES[o.plan]} plan — ${PERIOD_NAMES[o.period].toLowerCase()} (${o.orgName})`.slice(0, 255),
         price_money: { amount: cents, currency: 'USD' },
-        location_id: await locationId(),
+        location_id: location,
       },
-      pre_populated_data: o.email ? { buyer_email: o.email } : undefined,
+      pre_populated_data: withEmail && o.email ? { buyer_email: o.email } : undefined,
       checkout_options: {
         ask_for_shipping_address: false,
         redirect_url: `${o.returnUrl}${sep}checkout=${checkout.id}`,
         accepted_payment_methods: { apple_pay: true, google_pay: true },
       },
       payment_note: `FamilyBridge ${o.plan} ${o.period} · practice ${o.orgId} · checkout ${checkout.id}`,
-    },
+  });
+  // Pre-fill the owner's email; if Square rejects it, let them type it at checkout instead.
+  const { payment_link: link } = await sq('/v2/online-checkout/payment-links', { body: linkBody(!!o.email) }).catch((e) => {
+    if (o.email && e instanceof SquareError && /email/i.test(e.message)) return sq('/v2/online-checkout/payment-links', { body: linkBody(false) });
+    throw e;
   });
   await db.from('practice_checkouts').update({ square_order_id: link.order_id, square_payment_link_id: link.id }).eq('id', checkout.id);
   return { id: checkout.id as string, url: link.url as string };
@@ -159,9 +163,15 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
   const { data: claimed } = await db.from('practice_checkouts').update({ status: 'paid', completed_at: new Date().toISOString() }).eq('id', c.id).eq('status', 'pending').select('id');
   if (!claimed?.length) return finalizeCheckout(db, { checkoutId: c.id });
 
-  const { data: org } = await db.from('organizations').select('name').eq('id', c.org_id).single();
-  const until = addMonths(null, PERIOD_MONTHS[period]);
-  await db.from('organizations').update({ plan, plan_until: until.toISOString(), billing_period: period }).eq('id', c.org_id);
+  const { data: org } = await db.from('organizations').select('name, plan, plan_until').eq('id', c.org_id).single();
+  // Buying the same plan again adds a period to what's already paid; a new plan starts today.
+  const until = addMonths(org?.plan === plan ? org?.plan_until : null, PERIOD_MONTHS[period]);
+  const { error: planError } = await db.from('organizations').update({ plan, plan_until: until.toISOString(), billing_period: period }).eq('id', c.org_id);
+  if (planError) {
+    // Release the claim so the return page or webhook can retry.
+    await db.from('practice_checkouts').update({ status: 'pending', completed_at: null }).eq('id', c.id);
+    throw planError;
+  }
 
   // Renewal: card on file + a Square subscription whose first charge is the start of the next period.
   let customerId: string | null = payment.customer_id ?? null;
