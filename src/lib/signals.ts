@@ -78,6 +78,7 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
     for (let i = 1; i <= 7; i++) {
       const day = dayKey(addDays(now, -i));
       for (const m of meds) for (const time of m.times) {
+        if (m.startDay && day < m.startDay) continue; // not taking it yet
         expected++;
         if (s.doseLogs.some((l) => l.medId === m.id && l.day === day && l.time === time)) taken++;
       }

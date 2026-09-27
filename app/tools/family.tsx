@@ -7,7 +7,7 @@ import { AdminEntry } from '@/components/admin/AdminEntry';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { PendingApprovals } from '@/components/PendingApprovals';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
-import { dayKey, fmtDay } from '@/lib/dates';
+import { dayKey, parseDay, fmtDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, memberPalette, space } from '@/theme';
@@ -18,6 +18,19 @@ const ROLES: readonly Role[] = ['recovery', 'parent', 'spouse', 'sibling', 'chil
 export default function Family() {
   const { t } = useTranslation('family');
   const { state, me, mode, update, reset, signOut, leaveDemo, isAdmin } = useFamily();
+  // Edit the start day as a draft; save it only when it's a real date that isn't in the future.
+  const [startDraft, setStartDraft] = useState<string | null>(null);
+  const [startError, setStartError] = useState(false);
+  const commitStart = () => {
+    if (startDraft === null) return;
+    const v = startDraft.trim();
+    const valid = /^\d{4}-\d{2}-\d{2}$/.test(v) && dayKey(parseDay(v)) === v && v <= dayKey();
+    setStartError(!valid);
+    if (valid) {
+      update((st) => ({ ...st, recoveryStartDay: v }));
+      setStartDraft(null);
+    }
+  };
   const roleLabel = (r: Role) => t(`common:roles.${r}`);
   const synced = mode === 'synced';
   const [open, setOpen] = useState(false);
@@ -108,7 +121,15 @@ export default function Family() {
       <Section title={t('recoveryDate')}>
         <Card style={{ gap: 8 }}>
           <Body>{t('countedFrom', { day: fmtDay(state.recoveryStartDay) })}</Body>
-          <Field value={state.recoveryStartDay} onChangeText={(t) => /^\d{4}-\d{2}-\d{2}$/.test(t) && update((s) => ({ ...s, recoveryStartDay: t }))} placeholder={t('datePlaceholder')} />
+          <Field
+            value={startDraft ?? state.recoveryStartDay}
+            onChangeText={setStartDraft}
+            onBlur={commitStart}
+            onSubmitEditing={commitStart}
+            placeholder={t('datePlaceholder')}
+            autoCapitalize="none"
+          />
+          {startError ? <Small style={{ color: colors.coral }}>{t('dateInvalid')}</Small> : null}
           <Small>{t('resetDateHelp')}</Small>
           <Button small kind="secondary" title={t('startToday')} onPress={() => update((s) => ({ ...s, recoveryStartDay: dayKey() }))} />
         </Card>

@@ -51,7 +51,20 @@ export default function Rehearse() {
   const scroller = useRef<ScrollView>(null);
   const dictated = useRef('');
 
-  useEffect(() => () => stopVoice(), []);
+  // Each spoken reply gets a number; audio that arrives after you've moved on (or left) is dropped.
+  const voiceGen = useRef(0);
+  useEffect(
+    () => () => {
+      voiceGen.current++;
+      stopVoice();
+      try {
+        ExpoSpeechRecognitionModule.abort();
+      } catch {
+        /* not listening */
+      }
+    },
+    [],
+  );
   // Remember how this family set up the loved one last time.
   const prefsKey = `familybridge:practice:${state.familyId ?? 'demo'}`;
   useEffect(() => {
@@ -93,16 +106,19 @@ export default function Rehearse() {
   // Replies in an ElevenLabs voice for their age and gender; the phone's own voice if that isn't available.
   const say = async (text: string, id: string | null) => {
     if (!speak) return;
+    const gen = ++voiceGen.current;
     const lang = i18n.language === 'es' ? 'es' : 'en';
     if (id && id !== 'demo') {
       try {
         const { audio } = await fetchVoice(id);
+        if (gen !== voiceGen.current) return;
         await playMp3(audio);
         return;
       } catch {
         /* fall back to the device voice */
       }
     }
+    if (gen !== voiceGen.current) return;
     speakWithDevice(text, lang, gender, age).catch(() => {});
   };
 
@@ -115,7 +131,9 @@ export default function Rehearse() {
             ? t('errors.consent')
             : code === 'turns_used'
               ? t('errors.turnsUsed')
-              : code === 'too_short'
+              : code === 'busy'
+              ? t('errors.generic')
+            : code === 'too_short'
                 ? t('errors.tooShort')
                 : code || t('errors.generic');
 
@@ -178,6 +196,7 @@ export default function Rehearse() {
   };
 
   const finish = async () => {
+    voiceGen.current++;
     stopVoice();
     stopListening();
     if (!sessionId) return;

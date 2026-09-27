@@ -32,5 +32,6 @@
   "name": "Name",
   "role": "Role",
   "relationLabel": "Relationship (optional)",
-  "relationPlaceholder": "e.g. Aunt, Stepdad, Therapist"
+  "relationPlaceholder": "e.g. Aunt, Stepdad, Therapist",
+  "dateInvalid": "Please enter a real date (YYYY-MM-DD) that isn’t in the future."
 }

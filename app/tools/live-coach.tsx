@@ -59,6 +59,7 @@ export default function LiveCoach() {
   const interim = useRef('');
   const [transcript, setTranscript] = useState('');
   const listening = useRef(false);
+  const sampleTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const lastCueWords = useRef(0);
   const lastCueAt = useRef(0);
   const inFlight = useRef(false);
@@ -125,6 +126,9 @@ export default function LiveCoach() {
   useSpeechRecognitionEvent('error', (e) => {
     if (e.error === 'no-speech' || e.error === 'aborted') return;
     const msg = e.error === 'not-allowed' ? t('errors.permission') : e.error === 'audio-capture' || e.error === 'busy' ? t('errors.micBusy') : e.error === 'service-not-allowed' || e.error === 'language-not-supported' ? t('errors.unavailable') : e.message;
+    // A real error: stop listening (the 'end' event would otherwise restart the mic in a loop) and go back.
+    listening.current = false;
+    setPhase('setup');
     setError(msg);
   });
 
@@ -144,6 +148,8 @@ export default function LiveCoach() {
   };
 
   const reset = () => {
+    sampleTimers.current.forEach(clearTimeout);
+    sampleTimers.current = [];
     committed.current = '';
     interim.current = '';
     lastCueWords.current = 0;
@@ -182,19 +188,24 @@ export default function LiveCoach() {
     setSample(true);
     setPhase('listening');
     listening.current = true;
-    DEMO_SCRIPT.forEach((step, i) => {
+    sampleTimers.current = DEMO_SCRIPT.map((step, i) =>
       setTimeout(() => {
         if (!listening.current) return;
         committed.current = `${committed.current} ${step.line}`.trim();
         onText();
         if (step.cue) setCue(step.cue);
-      }, 1800 * (i + 1));
-    });
+      }, 1800 * (i + 1)),
+    );
+  };
+  const clearSample = () => {
+    sampleTimers.current.forEach(clearTimeout);
+    sampleTimers.current = [];
   };
 
   // Ending: stop listening, then ask whether they want a coaching summary.
   const stop = () => {
     listening.current = false;
+    clearSample();
     try {
       ExpoSpeechRecognitionModule.stop();
     } catch {
@@ -261,6 +272,7 @@ export default function LiveCoach() {
   useEffect(
     () => () => {
       listening.current = false;
+      sampleTimers.current.forEach(clearTimeout);
       try {
         ExpoSpeechRecognitionModule.abort();
       } catch {

@@ -74,6 +74,8 @@ export interface Medication {
   times: string[];
   refillDate?: string;
   shareWithFamily: boolean;
+  /** Day it was added (YYYY-MM-DD, local): adherence starts counting from here. */
+  startDay?: string;
 }
 
 export interface DoseLog {

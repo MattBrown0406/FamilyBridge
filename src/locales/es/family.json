@@ -32,5 +32,6 @@
   "name": "Nombre",
   "role": "Rol",
   "relationLabel": "Parentesco (opcional)",
-  "relationPlaceholder": "p. ej., Tía, Padrastro, Terapeuta"
+  "relationPlaceholder": "p. ej., Tía, Padrastro, Terapeuta",
+  "dateInvalid": "Escribe una fecha real (AAAA-MM-DD) que no sea en el futuro."
 }
