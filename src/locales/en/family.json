@@ -33,5 +33,10 @@
   "role": "Role",
   "relationLabel": "Relationship (optional)",
   "relationPlaceholder": "e.g. Aunt, Stepdad, Therapist",
-  "dateInvalid": "Please enter a real date (YYYY-MM-DD) that isn’t in the future."
+  "dateInvalid": "Please enter a real date (YYYY-MM-DD) that isn’t in the future.",
+  "remove": {
+    "button": "Remove {{name}}",
+    "confirm": "Remove {{name}} from the family? Their account loses access right away. What they’ve added stays in the family’s history.",
+    "failed": "Couldn’t remove them. Please try again."
+  }
 }

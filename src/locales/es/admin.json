@@ -88,7 +88,9 @@
     "account.unban": "Cuenta reactivada",
     "account.resetPassword": "Restablecimiento enviado",
     "account.delete": "Cuenta eliminada",
-    "crisis.grantCredit": "Sesión SOS regalada"
+    "crisis.grantCredit": "Sesión SOS regalada",
+    "practice.plan": "Plan cambiado",
+    "practice.whiteLabel": "Marca blanca cambiada"
   },
   "backToPractice": "Volver a mi consulta",
   "backToFamily": "Volver a mi familia",
@@ -176,5 +178,21 @@
     "past_due": "falló el pago de renovación",
     "canceled": "terminado",
     "manual": "pagado, sin renovación automática"
+  },
+  "confirm": {
+    "removeMember": "¿Quitar a {{name}} de esta familia? Su cuenta pierde el acceso de inmediato.",
+    "removeStaff": "¿Quitar a {{name}} de esta práctica? Pierde el acceso a todas las familias de inmediato.",
+    "regenerate": "¿Crear códigos nuevos? Todos los códigos de familia y de personal que compartió esta práctica dejarán de funcionar.",
+    "disable": "¿Desactivar {{email}}? No podrá iniciar sesión hasta que vuelvas a activar la cuenta.",
+    "removePlan": "¿Quitar ahora el plan de pago de esta práctica? Sus familias pierden Family Plus incluido.",
+    "removePlanYes": "Quitar plan"
+  },
+  "plusPill": "Plus",
+  "errors": {
+    "familyNotFound": "No se encontró la familia.",
+    "practiceNotFound": "No se encontró la práctica.",
+    "typeFamily": "Escribe el nombre de la familia exactamente para confirmar.",
+    "typePractice": "Escribe el nombre de la práctica exactamente para confirmar.",
+    "typeEmail": "Escribe el correo exactamente para confirmar."
   }
 }

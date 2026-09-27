@@ -88,7 +88,9 @@
     "account.unban": "Account re-enabled",
     "account.resetPassword": "Password reset sent",
     "account.delete": "Account deleted",
-    "crisis.grantCredit": "Free SOS session given"
+    "crisis.grantCredit": "Free SOS session given",
+    "practice.plan": "Plan changed",
+    "practice.whiteLabel": "White label changed"
   },
   "backToPractice": "Back to my practice",
   "backToFamily": "Back to my family",
@@ -176,5 +178,21 @@
     "past_due": "renewal payment failed",
     "canceled": "ended",
     "manual": "paid, renewal not set up"
+  },
+  "confirm": {
+    "removeMember": "Remove {{name}} from this family? Their account loses access right away.",
+    "removeStaff": "Remove {{name}} from this practice? They lose access to every family right away.",
+    "regenerate": "Make new codes? Every family and staff code this practice has shared stops working.",
+    "disable": "Disable {{email}}? They can’t sign in until you enable the account again.",
+    "removePlan": "Remove this practice’s paid plan now? Its families lose included Family Plus.",
+    "removePlanYes": "Remove plan"
+  },
+  "plusPill": "Plus",
+  "errors": {
+    "familyNotFound": "Family not found.",
+    "practiceNotFound": "Practice not found.",
+    "typeFamily": "Type the family name exactly to confirm.",
+    "typePractice": "Type the practice name exactly to confirm.",
+    "typeEmail": "Type the email exactly to confirm."
   }
 }

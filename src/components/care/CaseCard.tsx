@@ -8,6 +8,7 @@ import { fmtWhen } from '@/lib/dates';
 import { usePro } from '@/store/ProStore';
 import type { CaseRow } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
+import { signalText } from '@/components/care/signalText';
 
 export function CaseCard({ row }: { row: CaseRow }) {
   const { t } = useTranslation('pro');
@@ -39,7 +40,7 @@ export function CaseCard({ row }: { row: CaseRow }) {
             {top.map((s) => (
               <Row key={s.key} style={{ gap: 6 }}>
                 <Ionicons name={s.level === 'high' ? 'alert-circle' : 'ellipse'} size={s.level === 'high' ? 15 : 8} color={s.level === 'high' ? colors.coral : colors.sunrise} />
-                <Small style={{ flex: 1, color: colors.ink }}>{t(`signals.${s.key}`, s.params)}</Small>
+                <Small style={{ flex: 1, color: colors.ink }}>{signalText(t, s)}</Small>
               </Row>
             ))}
             {more > 0 ? <Small>{t('moreSignals', { count: more })}</Small> : null}

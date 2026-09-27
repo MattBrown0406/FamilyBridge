@@ -15,7 +15,8 @@
     "send": "Enviar",
     "remove": "Quitar",
     "oneMoment": "Un momento…",
-    "dismiss": "Descartar"
+    "dismiss": "Descartar",
+    "confirmDelete": "¿Eliminar?"
   },
   "roles": {
     "recovery": "En recuperación",

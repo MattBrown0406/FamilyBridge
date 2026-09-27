@@ -27,7 +27,9 @@ export function useCaseload() {
     if (!pro) return { rows: [] as CaseRow[], counts: { red: 0, yellow: 0, green: 0 }, awaiting: 0, overdue: 0 };
     const now = new Date();
     const today = dayKey(now);
-    const rows: CaseRow[] = pro.cases.map((c) => {
+    // A time-limited link (an SOS session) that has run out is no longer on the caseload.
+    const live = pro.cases.filter((c) => !c.link.expiresAt || new Date(c.link.expiresAt).getTime() > now.getTime());
+    const rows: CaseRow[] = live.map((c) => {
       const fid = c.link.familyId;
       const tasks = pro.tasks.filter((x) => x.familyId === fid);
       const messages = pro.messages.filter((m) => m.familyId === fid);

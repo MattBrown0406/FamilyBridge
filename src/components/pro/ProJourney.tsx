@@ -104,9 +104,19 @@ export function ProJourney({ row }: { row: CaseRow }) {
   };
 
   const cancel = async (h: CareHandoff) => {
+    if (busy) return;
     if (live && supabase) {
-      await supabase.rpc('cancel_handoff', { p_handoff: h.id });
-      await refresh();
+      setBusy(true);
+      setErr(null);
+      try {
+        const { error } = await supabase.rpc('cancel_handoff', { p_handoff: h.id });
+        if (error) throw error;
+        await refresh();
+      } catch (e) {
+        setErr(e instanceof Error ? e.message : String(e));
+      } finally {
+        setBusy(false);
+      }
     } else update((s) => ({ ...s, handoffs: (s.handoffs ?? []).map((x) => (x.id === h.id ? { ...x, status: 'cancelled' as const } : x)) }));
   };
 

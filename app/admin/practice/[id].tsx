@@ -8,6 +8,7 @@ import { Avatar, Body, Button, Card, Chips, H2, Label, Pill, Row, Screen, Sectio
 import { dayKey, fmtDay, fmtWhen } from '@/lib/dates';
 import { colors, space } from '@/theme';
 import { BILLING_PERIODS, PERIOD_MONTHS, PLAN_PRICES, type BillingPeriod } from '@/types';
+import { ConfirmButton } from '@/components/ConfirmButton';
 
 const PLANS = ['none', 'solo', 'practice', 'organization'] as const;
 
@@ -25,6 +26,7 @@ export default function AdminPractice() {
   const { data: p, error, reload, api } = useAdminQuery((a) => a.practice(id), [id]);
   const [msg, setMsg] = useState<string | null>(null);
   const [periodChoice, setPeriodChoice] = useState<BillingPeriod | null>(null);
+  const [confirmNone, setConfirmNone] = useState(false);
   const act = async (fn: () => Promise<void>) => {
     setMsg(null);
     try {
@@ -39,8 +41,12 @@ export default function AdminPractice() {
   const paidPlan = planOn ? (p.plan as Exclude<(typeof PLANS)[number], 'none'>) : null;
   // The period a new grant or extension uses: what's recorded, or what the admin just picked (annual by default).
   const period: BillingPeriod = periodChoice ?? p.billingPeriod ?? 'annual';
-  const setPlan = (plan: (typeof PLANS)[number]) =>
-    act(() =>
+  const setPlan = (plan: (typeof PLANS)[number], confirmed = false) => {
+    // Tapping the current plan does nothing (it used to add a free period); removing a paid plan asks first.
+    if (plan === (paidPlan ?? 'none')) return;
+    if (plan === 'none' && paidPlan && !confirmed) return setConfirmNone(true);
+    setConfirmNone(false);
+    return act(() =>
       api.run({
         action: 'practice.plan',
         id: p.id,
@@ -49,6 +55,7 @@ export default function AdminPractice() {
         period: plan === 'none' ? null : period,
       }),
     );
+  };
   const setPeriod = (v: BillingPeriod) => {
     setPeriodChoice(v);
     // Recording how an active plan is paid doesn't change its dates.
@@ -73,7 +80,7 @@ export default function AdminPractice() {
             <Text selectable style={{ fontSize: 18, fontWeight: '900', letterSpacing: 2, color: colors.ink }}>{p.staffCode}</Text>
           </View>
         </Row>
-        <Button small kind="secondary" icon="refresh" title={t('regenerateCodes')} onPress={() => act(() => api.run({ action: 'practice.regenerateCodes', id: p.id }))} />
+        <ConfirmButton kind="secondary" icon="refresh" title={t('regenerateCodes')} message={t('confirm.regenerate')} onConfirm={() => act(() => api.run({ action: 'practice.regenerateCodes', id: p.id }))} />
         <Small>{t('regenerateNote')}</Small>
       </Card>
 
@@ -102,9 +109,18 @@ export default function AdminPractice() {
         <Chips
           options={PLANS}
           value={paidPlan ?? 'none'}
-          onChange={setPlan}
+          onChange={(v) => setPlan(v)}
           labels={Object.fromEntries(PLANS.map((x) => [x, x === 'none' ? t('plans.none') : `${t(`plans.${x}`)} · ${usd(PLAN_PRICES[x][period])}`]))}
         />
+        {confirmNone ? (
+          <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
+            <Small style={{ color: colors.ink }}>{t('confirm.removePlan')}</Small>
+            <Row style={{ gap: 8 }}>
+              <Button small kind="danger" title={t('confirm.removePlanYes')} onPress={() => setPlan('none', true)} />
+              <Button small kind="ghost" title={t('common:actions.cancel')} onPress={() => setConfirmNone(false)} />
+            </Row>
+          </Card>
+        ) : null}
         <Label>{t('billingTitle')}</Label>
         <Chips options={BILLING_PERIODS} value={paidPlan ? p.billingPeriod ?? null : period} onChange={setPeriod} labels={Object.fromEntries(BILLING_PERIODS.map((x) => [x, t(`periods.${x}`)]))} />
         {paidPlan ? <Button small kind="secondary" icon="add" title={t(`planExtend.${period}`)} onPress={() => act(() => api.run({ action: 'practice.plan', id: p.id, plan: paidPlan, until: monthsFrom(new Date(p.planUntil!), PERIOD_MONTHS[period]), period }))} /> : null}
@@ -136,7 +152,7 @@ export default function AdminPractice() {
               ) : (
                 <Button small kind="secondary" title={t('makeStaff')} onPress={() => act(() => api.run({ action: 'staff.update', id: s.id, role: 'staff' }))} />
               )}
-              <Button small kind="ghost" icon="person-remove" title={t('removeStaff')} onPress={() => act(() => api.run({ action: 'staff.remove', id: s.id }))} />
+              <ConfirmButton icon="person-remove" title={t('removeStaff')} message={t('confirm.removeStaff', { name: s.name })} onConfirm={() => act(() => api.run({ action: 'staff.remove', id: s.id }))} />
             </Row>
           </Card>
         ))}

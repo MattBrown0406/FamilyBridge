@@ -15,7 +15,7 @@ import { ProTests } from '@/components/pro/ProTests';
 import { Thread } from '@/components/care/Thread';
 import { DateTimeField } from '@/components/DateTimeField';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
-import { addDays, dayKey, fmtDay, fmtWhen, isThisMonth, money, relTime } from '@/lib/dates';
+import { addDays, dayKey, fmtDay, fmtWhen, isThisMonth, money, parseDay, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
 import { medianReplyHours } from '@/lib/signals';
@@ -24,6 +24,7 @@ import { usePro } from '@/store/ProStore';
 import { useCaseload, type CaseRow } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
 import { SCOPES, type CareSession, type Scope } from '@/types';
+import { signalText } from '@/components/care/signalText';
 
 const TABS = ['overview', 'chat', 'insights', 'journey', 'tests', 'plan', 'tasks', 'messages', 'notes', 'sessions'] as const;
 type Tab = (typeof TABS)[number];
@@ -144,15 +145,21 @@ function Overview({ row: r }: { row: CaseRow }) {
 
   const activity = useMemo(() => {
     const since = addDays(new Date(), -14).getTime();
+    // Date-only events get a time on that local day (not a fixed UTC hour, which shifts the day in some time zones).
+    const onDay = (day: string, hour: number) => {
+      const d = parseDay(day);
+      d.setHours(hour, 0, 0, 0);
+      return d.toISOString();
+    };
     const items: { at: string; icon: React.ComponentProps<typeof Ionicons>['name']; color: string; text: string }[] = [];
-    if (s.meetings) f.meetings.forEach((m) => items.push({ at: `${m.date}T20:00:00.000Z`, icon: 'people', color: colors.bridge, text: t('act.meeting', { name: memberName(m.memberId), type: m.type }) }));
+    if (s.meetings) f.meetings.forEach((m) => items.push({ at: onDay(m.date, 20), icon: 'people', color: colors.bridge, text: t('act.meeting', { name: memberName(m.memberId), type: m.type }) }));
     if (s.appointments) f.appointments.filter((a) => a.status !== 'upcoming').forEach((a) => items.push({ at: a.at, icon: 'calendar', color: a.status === 'missed' ? colors.coral : colors.sage, text: t(`act.appt_${a.status}`, { name: memberName(a.memberId), title: a.title }) }));
     if (s.money) f.financeRequests.forEach((x) => items.push({ at: x.createdAt, icon: 'wallet', color: x.payTo === 'cash' ? colors.coral : colors.sage, text: t(`act.money_${x.status}`, { name: memberName(x.requesterId), amount: money(x.amount), purpose: x.purpose }) }));
     if (s.plan) {
       f.wins.forEach((w) => items.push({ at: w.at, icon: 'trophy', color: colors.sunrise, text: t('act.win', { name: memberName(w.memberId), text: w.text }) }));
-      f.boundaries.forEach((b) => b.log.forEach((l) => items.push({ at: `${l.day}T18:00:00.000Z`, icon: l.held ? 'shield-checkmark' : 'shield-outline', color: l.held ? colors.sage : colors.coral, text: t(l.held ? 'act.held' : 'act.notHeld', { rule: b.ifText }) })));
+      f.boundaries.forEach((b) => b.log.forEach((l) => items.push({ at: onDay(l.day, 18), icon: l.held ? 'shield-checkmark' : 'shield-outline', color: l.held ? colors.sage : colors.coral, text: t(l.held ? 'act.held' : 'act.notHeld', { rule: b.ifText }) })));
     }
-    if (s.checkins) f.checkIns.forEach((c) => items.push({ at: `${c.day}T21:00:00.000Z`, icon: 'heart', color: (c.craving ?? 0) >= 7 ? colors.coral : colors.plum, text: c.craving === undefined ? t('act.checkinMood', { name: memberName(c.memberId), mood: c.mood }) : t('act.checkin', { name: memberName(c.memberId), mood: c.mood, craving: c.craving }) }));
+    if (s.checkins) f.checkIns.forEach((c) => items.push({ at: onDay(c.day, 21), icon: 'heart', color: (c.craving ?? 0) >= 7 ? colors.coral : colors.plum, text: c.craving === undefined ? t('act.checkinMood', { name: memberName(c.memberId), mood: c.mood }) : t('act.checkin', { name: memberName(c.memberId), mood: c.mood, craving: c.craving }) }));
     r.tasks.filter((x) => x.doneAt).forEach((x) => items.push({ at: x.doneAt!, icon: 'checkbox', color: colors.sage, text: t('act.task', { name: memberName(x.doneByMemberId), title: x.title }) }));
     return items.filter((i) => new Date(i.at).getTime() >= since).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 14);
   }, [r]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -165,7 +172,7 @@ function Overview({ row: r }: { row: CaseRow }) {
         {r.signals.map((x) => (
           <Row key={x.key} style={{ alignItems: 'flex-start' }}>
             <Ionicons name={x.level === 'high' ? 'alert-circle' : x.level === 'medium' ? 'eye' : 'sparkles'} size={17} color={x.level === 'high' ? colors.coral : x.level === 'medium' ? colors.sunrise : colors.sage} />
-            <Body style={{ flex: 1 }}>{t(`signals.${x.key}`, x.params)}</Body>
+            <Body style={{ flex: 1 }}>{signalText(t, x)}</Body>
           </Row>
         ))}
       </Card>
@@ -364,6 +371,7 @@ function Notes({ familyId }: { familyId: string }) {
   const { t } = useTranslation('pro');
   const { pro, update, staffName } = usePro();
   const [body, setBody] = useState('');
+  const [confirmNote, setConfirmNote] = useState<string | null>(null);
   const notes = pro!.notes.filter((n) => n.familyId === familyId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return (
     <View style={{ gap: space(3) }}>
@@ -385,9 +393,15 @@ function Notes({ familyId }: { familyId: string }) {
               {staffName(n.authorStaffId)} · {relTime(n.createdAt)}
             </Small>
             {n.authorStaffId === pro!.meId ? (
-              <Pressable accessibilityLabel={t('common:actions.delete')} onPress={() => update((s) => ({ ...s, notes: s.notes.filter((x) => x.id !== n.id) }))}>
-                <Ionicons name="trash-outline" size={16} color={colors.muted} />
-              </Pressable>
+              confirmNote === n.id ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.confirmDelete')} onPress={() => { setConfirmNote(null); update((s) => ({ ...s, notes: s.notes.filter((x) => x.id !== n.id) })); }}>
+                  <Text style={{ color: colors.coral, fontWeight: '800' }}>{t('common:actions.confirmDelete')}</Text>
+                </Pressable>
+              ) : (
+                <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.delete')} onPress={() => setConfirmNote(n.id)}>
+                  <Ionicons name="trash-outline" size={16} color={colors.muted} />
+                </Pressable>
+              )
             ) : null}
           </Row>
         </Card>

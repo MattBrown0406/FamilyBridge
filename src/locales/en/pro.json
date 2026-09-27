@@ -72,7 +72,8 @@
     "testDilute_one": "Dilute/invalid drug test — consider a retest",
     "testDilute_other": "{{count}} dilute/invalid drug tests — consider a retest",
     "windowOpen_open": "Family Insights: a readiness window is open — check the Insights tab",
-    "windowOpen_opening": "Family Insights: a readiness window may be opening"
+    "windowOpen_opening": "Family Insights: a readiness window may be opening",
+    "neverCheckedIn": "Hasn't done a daily check-in yet"
   },
   "file": "Family file",
   "notLinked": "This family isn't connected to your practice (or they disconnected).",
@@ -472,5 +473,11 @@
     "owner": "Choose a Solo, Practice or Organization plan to use the AI Assistant for summaries, session prep and draft messages.",
     "staff": "Ask your practice owner about a paid plan to use the AI Assistant."
   },
-  "loadFailed": "We couldn’t load your practice. Check your connection and try again."
+  "loadFailed": "We couldn’t load your practice. Check your connection and try again.",
+  "removeStaff": {
+    "button": "Remove {{name}}",
+    "confirm": "Remove {{name}} from your practice? They lose access to every family right away.",
+    "failed": "Couldn’t remove them. Please try again."
+  },
+  "declineConfirm": "Decline {{name}}’s request to join your practice?"
 }

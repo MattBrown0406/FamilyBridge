@@ -15,7 +15,8 @@
     "send": "Send",
     "remove": "Remove",
     "oneMoment": "One moment…",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "confirmDelete": "Delete?"
   },
   "roles": {
     "recovery": "In recovery",
