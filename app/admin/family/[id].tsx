@@ -9,6 +9,7 @@ import { dayKey, fmtDay, fmtWhen } from '@/lib/dates';
 import type { AdminMember } from '@/lib/adminApi';
 import { colors, space } from '@/theme';
 import type { Role } from '@/types';
+import { ConfirmButton } from '@/components/ConfirmButton';
 
 const ROLES: Role[] = ['recovery', 'parent', 'spouse', 'sibling', 'child', 'grandparent'];
 
@@ -50,7 +51,7 @@ export default function AdminFamily() {
       <Row style={{ flexWrap: 'wrap', gap: 8 }}>
         {m.status === 'pending' ? <Button small kind="success" icon="checkmark" title={t('approve')} onPress={() => act(() => api.run({ action: 'member.update', id: m.id, status: 'active' }))} /> : null}
         <Button small kind="secondary" icon="swap-horizontal" title={t('changeRole')} onPress={() => setEditing(editing === m.id ? null : m.id)} />
-        <Button small kind="ghost" icon="person-remove" title={t('removeMember')} onPress={() => act(() => api.run({ action: 'member.remove', id: m.id }))} />
+        <ConfirmButton icon="person-remove" title={t('removeMember')} message={t('confirm.removeMember', { name: m.name })} onConfirm={() => act(() => api.run({ action: 'member.remove', id: m.id }))} />
       </Row>
       {editing === m.id ? (
         <View style={{ gap: 6 }}>

@@ -153,7 +153,7 @@ export function useCare() {
       const a = state.care?.demoAllowance ?? { includedUsed: false, credits: 0 };
       const end = new Date();
       end.setMonth(end.getMonth() + 1, 1);
-      return { configured: true, requiresPlus: false, premium: !!state.premium, includedRemaining: a.includedUsed ? 0 : 1, credits: a.credits, cycleEndsAt: end.toISOString() };
+      return { configured: true, requiresPlus: false, premium: !!state.premium, includedRemaining: !state.premium || a.includedUsed ? 0 : 1, credits: a.credits, cycleEndsAt: end.toISOString() };
     }
     const { data } = await supabase.rpc('crisis_line_status', { p_family: state.familyId });
     const d = (data ?? {}) as { configured?: boolean; requires_plus?: boolean; premium?: boolean; included_remaining?: number; credits?: number; cycle_ends_at?: string };

@@ -10,9 +10,12 @@ import { BrandingCard } from '@/components/pro/BrandingCard';
 import { PlanCard } from '@/components/pro/PlanCard';
 import { Avatar, Body, Button, Card, H2, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { useFamily } from '@/store/FamilyStore';
+import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
 import { usePro } from '@/store/ProStore';
 import { staffStats, useCaseload } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
+import { supabase } from '@/lib/supabase';
+import { ConfirmButton } from '@/components/ConfirmButton';
 
 function CodeCard({ label, code, body, share }: { label: string; code: string; body: string; share: string }) {
   const { t } = useTranslation('pro');
@@ -44,7 +47,7 @@ function CodeCard({ label, code, body, share }: { label: string; code: string; b
 export default function Practice() {
   const { t } = useTranslation('pro');
   const { mode, signOut, leaveDemo, isAdmin } = useFamily();
-  const { pro, me, approveStaff, resetDemo } = usePro();
+  const { pro, me, approveStaff, resetDemo, refresh } = usePro();
   const { rows } = useCaseload();
   const brand = useBrand();
   const [err, setErr] = useState<string | null>(null);
@@ -55,6 +58,7 @@ export default function Practice() {
 
   return (
     <Screen>
+      <ProErrorBanner />
       <Card tint={brand ? colors.bridgeSoft : undefined} style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
         {brand?.logoUrl ? (
           <Image source={{ uri: brand.logoUrl }} accessibilityLabel={brand.name} resizeMode="contain" style={{ width: 52, height: 52, borderRadius: radius.md }} />
@@ -94,7 +98,7 @@ export default function Practice() {
               <Small>{t('approveStaffNote')}</Small>
               <Row style={{ gap: 8 }}>
                 <Button small kind="success" icon="checkmark" title={t('approve')} onPress={async () => setErr(await approveStaff(s.id, true))} />
-                <Button small kind="danger" icon="close" title={t('decline')} onPress={async () => setErr(await approveStaff(s.id, false))} />
+                <ConfirmButton kind="danger" icon="close" title={t('decline')} message={t('declineConfirm', { name: s.name })} onConfirm={async () => setErr(await approveStaff(s.id, false))} />
               </Row>
             </Card>
           ))}
@@ -127,6 +131,18 @@ export default function Practice() {
                 {st.awaiting ? <Pill text={t('statAwaiting', { count: st.awaiting })} color={colors.sunrise} icon="mail-unread" /> : null}
                 {st.overdue ? <Pill text={t('statOverdue', { count: st.overdue })} color={colors.coral} icon="alert-circle" /> : null}
               </Row>
+              ) : null}
+              {owner && mode === 'pro' && s.id !== pro.meId ? (
+                <ConfirmButton
+                  icon="person-remove"
+                  title={t('removeStaff.button', { name: s.name })}
+                  message={t('removeStaff.confirm', { name: s.name })}
+                  onConfirm={async () => {
+                    const { error } = (await supabase?.rpc('remove_staff', { p_staff: s.id })) ?? { error: null };
+                    if (error) setErr(t('removeStaff.failed'));
+                    await refresh().catch(() => {});
+                  }}
+                />
               ) : null}
             </Card>
           );

@@ -32,5 +32,11 @@
   "name": "Nombre",
   "role": "Rol",
   "relationLabel": "Parentesco (opcional)",
-  "relationPlaceholder": "p. ej., Tía, Padrastro, Terapeuta"
+  "relationPlaceholder": "p. ej., Tía, Padrastro, Terapeuta",
+  "dateInvalid": "Escribe una fecha real (AAAA-MM-DD) que no sea en el futuro.",
+  "remove": {
+    "button": "Quitar a {{name}}",
+    "confirm": "¿Quitar a {{name}} de la familia? Su cuenta pierde el acceso de inmediato. Lo que agregó se queda en el historial de la familia.",
+    "failed": "No se pudo quitar. Inténtalo de nuevo."
+  }
 }

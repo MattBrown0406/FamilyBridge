@@ -23,6 +23,7 @@ export function medAdherence(s: FamilyState, memberId: string, days = 7, now = n
   for (let i = 1; i <= days; i++) {
     const day = dayKey(addDays(now, -i));
     for (const med of meds) {
+      if (med.startDay && day < med.startDay) continue; // not taking it yet
       for (const time of med.times) {
         expected++;
         if (s.doseLogs.some((l) => l.medId === med.id && l.day === day && l.time === time)) taken++;

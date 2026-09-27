@@ -41,7 +41,13 @@ Deno.serve(async (req) => {
     const { data: team } = await admin.from('org_staff').select('id, role, status, created_at').eq('org_id', s.org_id).neq('id', s.id).order('created_at');
     const others = ((team ?? []) as Row[]).filter((x) => x.status === 'active');
     if (!others.length) {
-      await cancelSquareSubscription(admin, s.org_id).catch((e) => console.error('cancel square on delete', e));
+      // Stop the practice's Square renewal first; if that fails, don't delete (the card would keep being charged).
+      try {
+        await cancelSquareSubscription(admin, s.org_id);
+      } catch (e) {
+        console.error('cancel square on delete', e);
+        return json({ error: 'billing_cancel_failed' }, 409);
+      }
       await removeFolder(admin, 'branding', s.org_id);
       await admin.from('organizations').delete().eq('id', s.org_id);
       removed.practices++;
@@ -49,6 +55,8 @@ Deno.serve(async (req) => {
     }
     if (s.role === 'owner' && !others.some((x) => x.role === 'owner')) {
       await admin.rpc('admin_set_staff', { p_staff: others[0].id, p_status: null, p_role: 'owner' });
+      // The departing owner's card may still be paying for the plan: flag it for an admin.
+      await admin.from('practice_billing').update({ note: 'The owner who set up billing deleted their account — confirm who pays.', updated_at: new Date().toISOString() }).eq('org_id', s.org_id);
     }
     await admin.from('org_staff').delete().eq('id', s.id);
     removed.staff++;
@@ -65,6 +73,7 @@ Deno.serve(async (req) => {
     }
     // Their own words leave with them; shared family records they're part of are removed by cascade.
     await admin.from('chat_messages').delete().eq('member_id', m.id);
+    await admin.from('care_messages').delete().eq('sender_member_id', m.id);
     const { error } = await admin.from('family_members').delete().eq('id', m.id);
     if (error) return json({ error: error.message }, 500);
     removed.members++;

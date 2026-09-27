@@ -11,6 +11,7 @@ import { fmtDay, dayKey, relTime } from '@/lib/dates';
 import type { AdminAccount } from '@/lib/adminApi';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
+import { ConfirmButton } from '@/components/ConfirmButton';
 
 const SECTIONS = ['overview', 'families', 'practices', 'accounts', 'settings', 'activity'] as const;
 type Section = (typeof SECTIONS)[number];
@@ -115,7 +116,7 @@ function Families({ q }: { q: string }) {
             <Row style={{ flexWrap: 'wrap', gap: 6 }}>
               <Pill text={t('membersCount', { count: f.members })} color={colors.bridge} icon="people" />
               {f.pending ? <Pill text={t('pendingCount', { count: f.pending })} color={colors.sunrise} icon="hourglass" /> : null}
-              {f.premium ? <Pill text="Plus" color={colors.sage} icon="star" /> : null}
+              {f.premium ? <Pill text={t('plusPill')} color={colors.sage} icon="star" /> : null}
               {f.practices.map((p) => <Pill key={p} text={p} color={colors.plum} icon="briefcase" />)}
             </Row>
             <Small>{t('created', { day: fmtDay(dayKey(new Date(f.createdAt))) })}</Small>
@@ -194,7 +195,7 @@ function AccountRow({ a, onChanged }: { a: AdminAccount; onChanged: () => void }
             {a.banned ? (
               <Button small kind="success" icon="checkmark-circle" title={t('enable')} onPress={() => run(() => api.run({ action: 'account.unban', id: a.id }), t('enabled'))} />
             ) : (
-              <Button small kind="secondary" icon="ban" title={t('disable')} onPress={() => run(() => api.run({ action: 'account.ban', id: a.id }), t('disabledDone'))} />
+              <ConfirmButton kind="secondary" icon="ban" title={t('disable')} message={t('confirm.disable', { email: a.email })} onConfirm={() => run(() => api.run({ action: 'account.ban', id: a.id }), t('disabledDone'))} />
             )}
             <Button small kind="secondary" icon="key" title={t('resetPassword')} onPress={() => run(() => api.run({ action: 'account.resetPassword', id: a.id }), t('resetSent', { email: a.email }))} />
           </Row>
@@ -222,6 +223,7 @@ function Accounts({ q }: { q: string }) {
 function Settings() {
   const { t } = useTranslation('admin');
   const { data, error, reload, api } = useAdminQuery((a) => a.overview(), []);
+  const [settingErr, setSettingErr] = useState<string | null>(null);
   if (!data) return <Loading error={error} reload={reload} />;
   const requiresPlus = data.config.crisis_requires_plus === true;
   return (
@@ -231,8 +233,21 @@ function Settings() {
           <Body style={{ fontWeight: '800' }}>{t('settings.crisisPlus')}</Body>
           <Small>{t('settings.crisisPlusBody')}</Small>
         </View>
-        <Switch accessibilityLabel={t('settings.crisisPlus')} value={requiresPlus} onValueChange={async (v) => { await api.run({ action: 'config.set', key: 'crisis_requires_plus', value: v }); reload(); }} />
+        <Switch
+          accessibilityLabel={t('settings.crisisPlus')}
+          value={requiresPlus}
+          onValueChange={async (v) => {
+            setSettingErr(null);
+            try {
+              await api.run({ action: 'config.set', key: 'crisis_requires_plus', value: v });
+            } catch (e) {
+              setSettingErr(e instanceof Error ? e.message : String(e));
+            }
+            reload();
+          }}
+        />
       </Row>
+      {settingErr ? <Small style={{ color: colors.coral }}>{settingErr}</Small> : null}
     </Card>
   );
 }

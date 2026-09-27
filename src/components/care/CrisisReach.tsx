@@ -164,9 +164,12 @@ export function CrisisReach() {
       <Body>{t('sos.founderBody')}</Body>
       {needsPurchase ? (
         <View style={{ gap: space(2) }}>
-          <Small style={{ color: colors.ink }}>{renews ? t('sos.usedIncluded', { date: renews }) : t('sos.usedIncludedNoDate')}</Small>
+          <Small style={{ color: colors.ink }}>
+            {!status.premium ? t('sos.notIncluded') : renews ? t('sos.usedIncluded', { date: renews }) : t('sos.usedIncludedNoDate')}
+          </Small>
           <Button icon="card" title={busy ? t('common:actions.oneMoment') : t('sos.buyButton', { price: price ?? '$350' })} disabled={busy} onPress={buyAndStart} />
           <Small>{t('sos.buyFine')}</Small>
+          {!status.premium ? <Button small kind="secondary" icon="star" title={t('sos.seePlus')} onPress={() => router.push('/tools/subscription')} /> : null}
         </View>
       ) : (
         <View style={{ gap: space(2) }}>

@@ -90,9 +90,11 @@ Deno.serve(async (req) => {
         const cycleStart = sub?.period_start ?? monthStart;
         const { data: sessions } = await db.from('crisis_sessions').select('started_at, ends_at, source').eq('family_id', body.id).order('started_at', { ascending: false }).limit(20);
         const { count: credits } = await db.from('crisis_credits').select('*', { count: 'exact', head: true }).eq('family_id', body.id).is('used_at', null).is('refunded_at', null);
+        const { data: premium } = await db.rpc('family_is_premium', { fid: body.id });
         return json({
           crisis: {
-            includedRemaining: (sessions ?? []).some((x: Row) => x.source === 'included' && x.started_at >= cycleStart) ? 0 : 1,
+            // The included session is a Family Plus benefit (own subscription or a paid practice).
+            includedRemaining: !premium || (sessions ?? []).some((x: Row) => x.source === 'included' && x.started_at >= cycleStart) ? 0 : 1,
             credits: credits ?? 0,
             sessions: (sessions ?? []).map((x: Row) => ({ startedAt: x.started_at, endsAt: x.ends_at, source: x.source })),
           },
@@ -240,7 +242,12 @@ Deno.serve(async (req) => {
       case 'practice.delete': {
         const { data: o } = await db.from('organizations').select('name').eq('id', body.id).single();
         if (!o || body.confirm !== o.name) return json({ error: 'Type the practice name exactly to confirm.' }, 400);
-        await cancelSquareSubscription(db, body.id).catch((e) => console.error('cancel square on delete', e));
+        try {
+          await cancelSquareSubscription(db, body.id);
+        } catch (e) {
+          console.error('cancel square on delete', e);
+          return json({ error: "Couldn't cancel this practice's Square renewal, so it wasn't deleted. Cancel it in Square first, then try again." }, 409);
+        }
         const { error } = await db.from('organizations').delete().eq('id', body.id);
         if (error) return fail(error);
         await audit('practice.delete', 'practice', body.id, { name: o.name });

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Platform } from 'react-native';
 import { Body, Button, Card, Field, H2, Intro, Screen, Small } from '@/components/ui';
+import { friendlyAuthError } from '@/lib/authErrors';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -55,7 +56,7 @@ export default function ResetPassword() {
     const { error } = await supabase.auth.updateUser({ password: pw });
     if (error) {
       setBusy(false);
-      return setErr(error.message);
+      return setErr(friendlyAuthError(error.message));
     }
     const e = await signIn(email, pw);
     setBusy(false);

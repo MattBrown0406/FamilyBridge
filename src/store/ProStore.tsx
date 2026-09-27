@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -16,6 +17,7 @@ interface ProStore {
   pro: ProState | null;
   loading: boolean;
   error: string | null;
+  clearError: () => void;
   me: Staff | null;
   update: (fn: (s: ProState) => ProState) => void;
   refresh: () => Promise<void>;
@@ -31,6 +33,8 @@ const Ctx = createContext<ProStore | null>(null);
 
 export function ProProvider({ children }: { children: ReactNode }) {
   const { mode, session } = useFamily();
+  // Reload only when the signed-in person changes, not on every hourly token refresh.
+  const userId = session?.user.id ?? null;
   const [pro, setPro] = useState<ProState | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,28 +49,28 @@ export function ProProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const load = useCallback(async () => {
-    if (!supabase || !session) return;
-    const m = await findMyStaff(supabase, session.user.id);
+    if (!supabase || !userId) return;
+    const m = await findMyStaff(supabase, userId);
     if (!m || m.status !== 'active') return;
-    const raw = await AsyncStorage.getItem(localKey(session.user.id)).catch(() => null);
+    const raw = await AsyncStorage.getItem(localKey(userId)).catch(() => null);
     const local = raw ? JSON.parse(raw) : { assistant: [] };
-    set(await loadPractice(supabase, m, session.user.id, local));
+    set(await loadPractice(supabase, m, userId, local));
     setError(null);
     if (!channel.current) {
       channel.current = subscribePractice(supabase, m.orgId, () => {
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(async () => {
           await pending.current;
-          if (!supabase || !session || !ref.current) return;
+          if (!supabase || !userId || !ref.current) return;
           try {
-            set(await loadPractice(supabase, m, session.user.id, { assistant: ref.current.assistant }));
+            set(await loadPractice(supabase, m, userId, { assistant: ref.current.assistant }));
           } catch {
             /* next change retries */
           }
         }, 400);
       });
     }
-  }, [session, set]);
+  }, [userId, set]);
 
   useEffect(() => {
     let live = true;
@@ -80,7 +84,7 @@ export function ProProvider({ children }: { children: ReactNode }) {
     } else if (mode === 'pro') {
       setLoading(true);
       load()
-        .catch((e) => setError(e instanceof Error ? e.message : 'Could not load your practice'))
+        .catch((e) => setError(e instanceof Error ? e.message : i18n.t('pro:loadFailed')))
         .finally(() => setLoading(false));
       // Family-side data (meetings, meds…) doesn't stream to the practice channel; refresh it every minute.
       const poll = setInterval(() => load().catch(() => {}), 60000);
@@ -113,13 +117,17 @@ export function ProProvider({ children }: { children: ReactNode }) {
       set(next);
       if (mode !== 'pro' || !supabase) return;
       const sb = supabase;
-      pending.current = pending.current.then(async () => {
-        const { errors, events } = await pushProDiff(sb, prev, next).catch((e: Error) => ({ errors: [e.message], events: [] }));
-        events.forEach((e) => notifyFamily(e.event, e.id));
-        if (errors.length) {
-          setError(errors[0]);
-          await load().catch(() => {});
-        } else setError(null);
+      pending.current = pending.current.catch(() => {}).then(async () => {
+        try {
+          const { errors, events } = await pushProDiff(sb, prev, next).catch((e: Error) => ({ errors: [e.message], events: [] }));
+          events.forEach((e) => notifyFamily(e.event, e.id));
+          if (errors.length) {
+            setError(errors[0]);
+            await load().catch(() => {});
+          } else setError(null);
+        } catch (e) {
+          setError(e instanceof Error ? e.message : String(e));
+        }
       });
     },
     [mode, set, load],
@@ -162,6 +170,7 @@ export function ProProvider({ children }: { children: ReactNode }) {
       pro,
       loading,
       error,
+      clearError: () => setError(null),
       me: pro ? byStaff.get(pro.meId) ?? null : null,
       update,
       refresh: load,

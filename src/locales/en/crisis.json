@@ -53,14 +53,14 @@
     "sessionOpen_other": "Your 24-hour session is open · {{count}} hours left",
     "sessionOpenBody": "Keep the conversation going — your messages go straight to the interventionist.",
     "founderTitle": "Talk to a certified interventionist",
-    "founderBody": "FamilyBridge was created by a certified interventionist. Your family gets one 24-hour messaging session with him each billing cycle to help you find a way through a crisis.",
+    "founderBody": "FamilyBridge was created by a certified interventionist. Start a 24-hour messaging session with a certified interventionist to help you find a way through a crisis.",
     "founderButton": "Start my 24-hour session",
     "founderFine": "Messaging, not an emergency service. If anyone is in danger, call 911.",
     "plusNeeded": "The 24-hour session is included with FamilyBridge Plus.",
     "seePlus": "See FamilyBridge Plus",
     "notConfigured": "Crisis messaging isn't available yet. Please use the lines above, or call SAMHSA for help finding support.",
     "error": "Couldn't start the session. Check your connection and try again, or use the lines above.",
-    "includedNote": "Included: one 24-hour session per billing cycle.",
+    "includedNote": "Included with Family Plus: one 24-hour session each billing cycle.",
     "usesCredit_one": "This uses your {{count}} purchased session.",
     "usesCredit_other": "This uses 1 of your {{count}} purchased sessions.",
     "usedIncluded": "You've used this billing cycle's included session. It renews {{date}}.",
@@ -68,6 +68,7 @@
     "buyButton": "Buy another 24-hour session — {{price}}",
     "buyFine": "One-time purchase through the App Store. The session starts as soon as payment goes through.",
     "purchaseUnavailable": "Extra sessions can be purchased in the FamilyBridge iPhone app.",
-    "purchasePending": "Payment received — we're confirming it with the App Store. Try starting the session again in a minute."
+    "purchasePending": "Payment received — we're confirming it with the App Store. Try starting the session again in a minute.",
+    "notIncluded": "Family Plus includes one 24-hour session each billing cycle. You can also buy a single session."
   }
 }

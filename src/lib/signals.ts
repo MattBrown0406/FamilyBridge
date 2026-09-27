@@ -16,6 +16,7 @@ export type SignalKey =
   | 'medsSlipping'
   | 'highCraving'
   | 'noCheckIn'
+  | 'neverCheckedIn'
   | 'meetingsBehind'
   | 'cashRequest'
   | 'boundaryNotHeld'
@@ -78,6 +79,7 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
     for (let i = 1; i <= 7; i++) {
       const day = dayKey(addDays(now, -i));
       for (const m of meds) for (const time of m.times) {
+        if (m.startDay && day < m.startDay) continue; // not taking it yet
         expected++;
         if (s.doseLogs.some((l) => l.medId === m.id && l.day === day && l.time === time)) taken++;
       }
@@ -95,7 +97,8 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
     if (peak >= 7) out.push({ key: 'highCraving', level: 'high', params: { level: peak } });
     const last = s.checkIns.filter((c) => c.memberId === r.id).map((c) => parseDay(c.day).getTime()).sort((a, b) => b - a)[0];
     const daysSince = last === undefined ? null : Math.floor((parseDay(dayKey(now)).getTime() - last) / DAY);
-    if (daysSince === null || daysSince >= 3) out.push({ key: 'noCheckIn', level: 'medium', params: { days: daysSince ?? 0 } });
+    if (daysSince === null) out.push({ key: 'neverCheckedIn', level: 'medium', params: {} });
+    else if (daysSince >= 3) out.push({ key: 'noCheckIn', level: 'medium', params: { days: daysSince } });
   }
 
   if (scopes.meetings && r) {

@@ -2,6 +2,7 @@
 // We return a glanceable cue (or a suggested line, or an end-of-call debrief). Nothing is stored.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { plusRequired } from '../_shared/plus.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 const CORS = {
@@ -43,6 +44,8 @@ Deno.serve(async (req) => {
   if (!u.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
 
   const body = (await req.json().catch(() => ({}))) as { kind?: string; transcript?: string; setting?: string; talkingTo?: string; language?: string };
+  const { data: plus } = await sb.rpc('user_has_plus');
+  if (plus !== true) return plusRequired(body.language, CORS);
   const kind = body.kind === 'help' || body.kind === 'debrief' ? body.kind : 'cue';
   const transcript = String(body.transcript ?? '').trim().slice(-3500);
   if (!transcript) return json({ error: 'Nothing heard yet.' }, 400);

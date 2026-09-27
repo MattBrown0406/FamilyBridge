@@ -7,6 +7,7 @@ import { CaseCard } from '@/components/care/CaseCard';
 import { STATUS_COLOR } from '@/components/care/StatusPill';
 import { Card, Chips, Empty, Row, Screen, Small } from '@/components/ui';
 import type { CaseStatus } from '@/lib/signals';
+import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
 import { usePro } from '@/store/ProStore';
 import { useCaseload } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
@@ -29,10 +30,14 @@ export default function Caseload() {
   }
   const hour = new Date().getHours();
   const greeting = t(hour < 12 ? 'greeting.morning' : hour < 17 ? 'greeting.afternoon' : 'greeting.evening', { name: me?.name.split(' ')[0] ?? '' });
-  const visible = rows.filter((r) => (!filter || r.status === filter) && (who === 'all' || r.c.link.leadStaffId === pro.meId));
+  // Tiles count the families in the current view (All / Mine), so tapping one lists exactly that many.
+  const mine = rows.filter((r) => who === 'all' || r.c.link.leadStaffId === pro.meId);
+  const shown = { red: mine.filter((r) => r.status === 'red').length, yellow: mine.filter((r) => r.status === 'yellow').length, green: mine.filter((r) => r.status === 'green').length };
+  const visible = mine.filter((r) => !filter || r.status === filter);
 
   return (
     <Screen>
+      <ProErrorBanner />
       <View style={{ gap: 2 }}>
         <Small>{pro.org.name}</Small>
         <Text style={styles.greeting}>{greeting}</Text>
@@ -43,7 +48,7 @@ export default function Caseload() {
           const on = filter === s;
           return (
             <Pressable key={s} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => setFilter(on ? null : s)} style={[styles.tile, on && { borderColor: STATUS_COLOR[s], backgroundColor: `${STATUS_COLOR[s]}14` }]}>
-              <Text style={[styles.tileNum, { color: STATUS_COLOR[s] }]}>{counts[s]}</Text>
+              <Text style={[styles.tileNum, { color: STATUS_COLOR[s] }]}>{shown[s]}</Text>
               <Text style={styles.tileLabel}>{t(`triage.${s}`)}</Text>
             </Pressable>
           );

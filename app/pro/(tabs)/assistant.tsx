@@ -1,11 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useAiConsent } from '@/components/AiConsent';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Button, Card, Chips, H2, Label, Row, Small } from '@/components/ui';
+import { Body, Button, Card, Chips, H2, Label, Row, Small } from '@/components/ui';
 import { buildBrief } from '@/lib/brief';
 import { uid } from '@/lib/id';
 import { askProAssistant, type AssistantTask } from '@/lib/proAssistant';
@@ -23,13 +23,19 @@ export default function Assistant() {
   const { t } = useTranslation('pro');
   const params = useLocalSearchParams<{ family?: string; task?: AssistantTask }>();
   const { mode } = useFamily();
-  const { pro, update } = usePro();
+  const { pro, me, update } = usePro();
   const { rows } = useCaseload();
   const [familyId, setFamilyId] = useState<string>(params.family ?? rows[0]?.c.link.familyId ?? '');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const scroll = useRef<ScrollView>(null);
   const live = mode === 'pro';
+  // The AI Assistant is included with paid practice plans (the demo shows it).
+  const paid = !live || (!!pro?.org.plan && pro.org.plan !== 'none' && !!pro.org.planUntil && new Date(pro.org.planUntil).getTime() > Date.now());
+  // The caseload can load after this tab mounts: pick the first family once there is one.
+  useEffect(() => {
+    if (!familyId && rows[0]) setFamilyId(rows[0].c.link.familyId);
+  }, [familyId, rows]);
   const row = rows.find((r) => r.c.link.familyId === familyId);
   const thread = (pro?.assistant ?? []).filter((m) => m.familyId === familyId);
 
@@ -37,7 +43,7 @@ export default function Assistant() {
     update((s) => ({ ...s, assistant: [...s.assistant, { id: uid(), from, text: body, at: new Date().toISOString(), familyId }] }));
 
   const run = async (task: AssistantTask | null, question?: string) => {
-    if (!row || busy) return;
+    if (!row || busy || !paid) return;
     if (live && !(await ai.request())) return;
     push('me', question ?? t(`aiTasks.${task}`));
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
@@ -67,6 +73,9 @@ export default function Assistant() {
     if (!key || handled.current === key || !row || row.c.link.familyId !== params.family) return;
     handled.current = key;
     run(params.task as AssistantTask);
+    // Clear the task so the same shortcut works again later.
+    router.setParams({ task: undefined });
+    handled.current = null;
   }, [params.family, params.task, row]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
@@ -74,6 +83,16 @@ export default function Assistant() {
       <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Label>{t('pickFamily')}</Label>
         <Chips options={rows.map((r) => r.c.link.familyId)} value={familyId} onChange={setFamilyId} labels={Object.fromEntries(rows.map((r) => [r.c.link.familyId, r.c.family.familyName.replace(/^The /, '')]))} />
+        {!paid ? (
+          <Card tint={colors.sunriseSoft} style={{ gap: space(2) }}>
+            <Row>
+              <Ionicons name="star" size={18} color={colors.sunrise} />
+              <Body style={{ flex: 1, fontWeight: '800' }}>{t('assistantPaid.title')}</Body>
+            </Row>
+            <Small style={{ color: colors.ink }}>{me?.role === 'owner' ? t('assistantPaid.owner') : t('assistantPaid.staff')}</Small>
+            {me?.role === 'owner' ? <Button small icon="card" title={t('billing.open')} onPress={() => router.push('/pro/billing')} /> : null}
+          </Card>
+        ) : null}
         <Card tint={colors.plumSoft} style={{ gap: space(2) }}>
           <Row>
             <Ionicons name="shield-checkmark" size={16} color={colors.plum} />
@@ -82,7 +101,7 @@ export default function Assistant() {
         </Card>
         <Row style={{ flexWrap: 'wrap', gap: 8 }}>
           {TASKS.map((k) => (
-            <Button key={k} small kind="secondary" title={t(`aiTasks.${k}`)} disabled={!row || busy} onPress={() => run(k)} />
+            <Button key={k} small kind="secondary" title={t(`aiTasks.${k}`)} disabled={!row || busy || !paid} onPress={() => run(k)} />
           ))}
         </Row>
 
@@ -110,7 +129,7 @@ export default function Assistant() {
       </ScrollView>
       <View style={styles.composer}>
         <TextInput value={text} onChangeText={setText} placeholder={t('askPlaceholder')} placeholderTextColor="#9AA5B1" style={styles.input} multiline />
-        <Pressable accessibilityLabel={t('common:actions.send')} disabled={!text.trim() || busy || !row} onPress={() => { const q = text.trim(); setText(''); run(null, q); }} style={[styles.send, (!text.trim() || busy) && { opacity: 0.4 }]}>
+        <Pressable accessibilityLabel={t('common:actions.send')} disabled={!text.trim() || busy || !row || !paid} onPress={() => { const q = text.trim(); setText(''); run(null, q); }} style={[styles.send, (!text.trim() || busy) && { opacity: 0.4 }]}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
       </View>

@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Body, Card, Pill, Row, Small } from '@/components/ui';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { colors, space } from '@/theme';
@@ -18,6 +19,8 @@ export function TaskList({ tasks, assigneeName, doneByName, canToggle, onToggle,
 }) {
   const { t } = useTranslation('careTeam');
   const today = dayKey();
+  // Deleting asks once: the first tap turns the trash icon into "Delete?".
+  const [confirming, setConfirming] = useState<string | null>(null);
   const open = tasks.filter((x) => !x.doneAt).sort((a, b) => (a.dueDay ?? '9999').localeCompare(b.dueDay ?? '9999'));
   const done = tasks.filter((x) => x.doneAt).sort((a, b) => (b.doneAt ?? '').localeCompare(a.doneAt ?? ''));
   if (!tasks.length) return <Small style={{ textAlign: 'center', paddingVertical: space(4) }}>{empty}</Small>;
@@ -43,9 +46,15 @@ export function TaskList({ tasks, assigneeName, doneByName, canToggle, onToggle,
           </Row>
         </View>
         {onDelete && !x.doneAt ? (
-          <Pressable accessibilityLabel={t('common:actions.delete')} onPress={() => onDelete(x)} hitSlop={8}>
-            <Ionicons name="trash-outline" size={18} color={colors.muted} />
-          </Pressable>
+          confirming === x.id ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.confirmDelete')} onPress={() => { setConfirming(null); onDelete(x); }} hitSlop={8}>
+              <Text style={{ color: colors.coral, fontWeight: '800' }}>{t('common:actions.confirmDelete')}</Text>
+            </Pressable>
+          ) : (
+            <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.delete')} onPress={() => setConfirming(x.id)} hitSlop={8}>
+              <Ionicons name="trash-outline" size={18} color={colors.muted} />
+            </Pressable>
+          )
         ) : null}
       </Card>
     );

@@ -1,3 +1,4 @@
+import { dayKey } from '@/lib/dates';
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { accessFrom, handoffFrom, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
 import type {
@@ -43,7 +44,7 @@ const medications: Spec<Medication> = {
   table: 'medications',
   key: (x) => x.id,
   toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, name: x.name, dose: x.dose, purpose: x.purpose, times: x.times, refill_date: x.refillDate ?? null, share_with_family: x.shareWithFamily }),
-  fromRow: (r) => ({ id: r.id, memberId: r.member_id, name: r.name, dose: r.dose, purpose: r.purpose, times: r.times ?? [], refillDate: opt(r.refill_date), shareWithFamily: r.share_with_family }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, name: r.name, dose: r.dose, purpose: r.purpose, times: r.times ?? [], refillDate: opt(r.refill_date), shareWithFamily: r.share_with_family, startDay: r.created_at ? dayKey(new Date(r.created_at)) : undefined }),
 };
 const doseLogs: Spec<DoseLog> = {
   table: 'dose_logs',
@@ -221,7 +222,7 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     inviteCode: f.invite_code,
     familyName: f.name,
     currentMemberId: me?.id ?? members[0]?.id ?? '',
-    recoveryStartDay: f.recovery_start_day ?? new Date().toISOString().slice(0, 10),
+    recoveryStartDay: f.recovery_start_day ?? dayKey(),
     members,
     pendingMembers,
     premium: future(planStatus.ownUntil) || future(planStatus.sponsorUntil),

@@ -5,16 +5,20 @@
   "active": "Your family has FamilyBridge Plus. Thank you for supporting FamilyBridge.",
   "benefits": {
     "coach": {
-      "title": "6× more AI Coach",
-      "body": "60 questions a day for each person, instead of 10."
+      "title": "Every AI feature",
+      "body": "AI Coach, Live Coaching, conversation practice with realistic voices, Family Insights, letter feedback and document reading."
+    },
+    "sos": {
+      "title": "A 24-hour SOS session each billing cycle",
+      "body": "Message a certified interventionist when a crisis hits."
     },
     "family": {
       "title": "Covers the whole family",
       "body": "When one person subscribes, everyone in the family gets Plus."
     },
     "support": {
-      "title": "Keeps FamilyBridge growing",
-      "body": "Every accountability tool stays free for every family. Plus funds the AI and new tools."
+      "title": "Everything else stays free",
+      "body": "Every accountability and planning tool is free for every family."
     }
   },
   "subscribe": "Subscribe",
@@ -33,5 +37,16 @@
   "sponsored": "Family Plus is included by {{org}} while you work with them. Nothing to pay.",
   "sponsoredEnding": "Family Plus was included by {{org}} and ends {{date}}. Subscribe to keep everything — $19.99/month for your whole family.",
   "privacy": "Privacy Policy",
-  "eula": "Apple EULA"
+  "eula": "Apple EULA",
+  "upsell": {
+    "title": "Part of Family Plus",
+    "coach": "The AI Coach gives private, judgment-free help with what to say, boundaries, enabling, relapse and treatment options — any time.",
+    "live": "Live Coaching gives you real-time suggestions during a hard conversation. Try the sample to see how it works.",
+    "insights": "Family Insights looks across your family’s check-ins and conversations to spot when a window is opening, and who your loved one listens to.",
+    "practice": "Rehearse a hard conversation with AI playing your loved one — in a realistic voice — then get kind, specific feedback.",
+    "letters": "Get kind, honest AI feedback on your intervention letter.",
+    "docs": "Let AI read a lab report or discharge plan and fill it in for you.",
+    "includes": "Family Plus includes every AI feature and a 24-hour SOS session each billing cycle — one subscription for the whole family. If you work with a professional on a paid plan, it may already be included.",
+    "cta": "See Family Plus"
+  }
 }

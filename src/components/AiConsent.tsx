@@ -55,6 +55,8 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
   const request = useCallback(async () => {
     if (!live || granted) return true;
     return new Promise<boolean>((resolve) => {
+      // Only one consent sheet at a time: settle an earlier request instead of leaving it hanging.
+      waiting.current?.(false);
       waiting.current = resolve;
       setOpen(true);
     });

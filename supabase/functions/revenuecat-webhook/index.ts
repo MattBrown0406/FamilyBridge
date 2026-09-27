@@ -80,7 +80,9 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   const now = new Date().toISOString();
   const { data: bill } = await admin.from('practice_billing').select('source, status').eq('org_id', orgId).maybeSingle();
   // A practice already renewing on Square keeps that; the App Store purchase is logged for follow-up.
-  if (bill?.source === 'square' && ['active', 'past_due'].includes(bill.status) && ACTIVE.has(ev.type)) {
+  const { data: orgNow } = await admin.from('organizations').select('plan_until').eq('id', orgId).maybeSingle();
+  const squarePaid = bill?.source === 'square' && (['active', 'past_due'].includes(bill.status) || (!!orgNow?.plan_until && new Date(orgNow.plan_until).getTime() > Date.now()));
+  if (squarePaid && ACTIVE.has(ev.type)) {
     await admin.from('practice_billing').update({ note: `Also bought ${ev.product_id} in the App Store — check for double billing.`, updated_at: now }).eq('org_id', orgId);
     return new Response('square active');
   }

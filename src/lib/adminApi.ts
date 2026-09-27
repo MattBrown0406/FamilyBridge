@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import { seedPractice } from '@/data/proSeed';
 import { seedFamily } from '@/data/seed';
 import { supabase } from '@/lib/supabase';
@@ -166,7 +167,7 @@ export const demoAdmin: AdminApi = {
     })),
   family: async (id) => {
     const f = D().families.find((x) => x.id === id);
-    if (!f) throw new Error('Family not found');
+    if (!f) throw new Error(i18n.t('admin:errors.familyNotFound'));
     return JSON.parse(JSON.stringify(f));
   },
   practices: async (q) =>
@@ -176,7 +177,7 @@ export const demoAdmin: AdminApi = {
     })),
   practice: async (id) => {
     const p = D().practices.find((x) => x.id === id);
-    if (!p) throw new Error('Practice not found');
+    if (!p) throw new Error(i18n.t('admin:errors.practiceNotFound'));
     return JSON.parse(JSON.stringify(p));
   },
   accounts: async (q) => JSON.parse(JSON.stringify(D().accounts.filter((a) => match(q)(a.email)))),
@@ -190,8 +191,9 @@ export const demoAdmin: AdminApi = {
       case 'member.remove': d.families.forEach((f) => (f.members = f.members.filter((m) => m.id !== a.id))); break;
       case 'family.delete': {
         const f = d.families.find((x) => x.id === a.id);
-        if (!f || f.name !== a.confirm) throw new Error('Type the family name exactly to confirm.');
+        if (!f || f.name !== a.confirm) throw new Error(i18n.t('admin:errors.typeFamily'));
         d.families = d.families.filter((x) => x.id !== a.id);
+        d.practices.forEach((p) => (p.families = p.families.filter((x) => x.familyId !== a.id)));
         break;
       }
       case 'staff.update': { const s = staff(a.id); if (s) { if (a.status) s.status = a.status; if (a.role) s.role = a.role; } break; }
@@ -202,7 +204,7 @@ export const demoAdmin: AdminApi = {
       case 'practice.regenerateCodes': { const p = d.practices.find((x) => x.id === a.id); if (p) { p.connectCode = Math.random().toString(36).slice(2, 10).toUpperCase(); p.staffCode = Math.random().toString(36).slice(2, 10).toUpperCase(); } break; }
       case 'practice.delete': {
         const p = d.practices.find((x) => x.id === a.id);
-        if (!p || p.name !== a.confirm) throw new Error('Type the practice name exactly to confirm.');
+        if (!p || p.name !== a.confirm) throw new Error(i18n.t('admin:errors.typePractice'));
         d.practices = d.practices.filter((x) => x.id !== a.id);
         break;
       }
@@ -217,7 +219,7 @@ export const demoAdmin: AdminApi = {
       case 'account.resetPassword': break;
       case 'account.delete': {
         const acct = d.accounts.find((x) => x.id === a.id);
-        if (!acct || acct.email !== a.confirm) throw new Error('Type the email exactly to confirm.');
+        if (!acct || acct.email !== a.confirm) throw new Error(i18n.t('admin:errors.typeEmail'));
         d.accounts = d.accounts.filter((x) => x.id !== a.id);
         break;
       }

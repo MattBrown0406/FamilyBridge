@@ -3,6 +3,7 @@
 // Secret: supabase secrets set ANTHROPIC_API_KEY=... --project-ref <ref>
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { plusRequired } from '../_shared/plus.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 
@@ -54,9 +55,15 @@ Deno.serve(async (req) => {
   if (!userData?.user) return json({ error: 'Please sign in to use the coach.' }, 401);
   // App Store 5.1.2: the person must have agreed to share data with the AI (Settings → AI features).
   if (!userData.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
+  // AI Coach is part of Family Plus (fails closed if the check can't run).
+  const { data: plus } = await supabase.rpc('user_has_plus');
+  if (plus !== true) return plusRequired(((await req.clone().json().catch(() => ({}))) as { language?: string }).language, CORS);
   const { data: allowed, error: usageError } = await supabase.rpc('bump_coach_usage');
-  if (usageError) console.error('usage check failed', usageError.message);
-  if (allowed === false) return json({ error: "You've reached today's coach limit. It resets tomorrow — or upgrade your family plan for more." }, 429);
+  if (usageError) {
+    console.error('usage check failed', usageError.message);
+    return json({ error: 'The coach is busy. Try again in a minute.' }, 503);
+  }
+  if (allowed !== true) return json({ error: "You've reached today's coach limit. It resets tomorrow — or upgrade your family plan for more." }, 429);
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'The coach is not configured yet.' }, 503);
 
   let body: Incoming;

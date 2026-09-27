@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useAiConsent } from '@/components/AiConsent';
-import { Stack } from 'expo-router';
+import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
+import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, Switch, View } from 'react-native';
@@ -18,6 +19,7 @@ const TONE_COLOR = { loving: colors.sage, mixed: colors.sunrise, harsh: colors.c
 
 export default function Letters() {
   const ai = useAiConsent();
+  const plus = usePlus();
   const { t } = useTranslation('letters');
   const { state, me, member, mode, update } = useFamily();
   const live = mode === 'synced';
@@ -57,6 +59,10 @@ export default function Letters() {
 
   const feedback = async () => {
     if (!editing) return;
+    if (live && !plus) {
+      router.push('/tools/subscription');
+      return;
+    }
     if (live && !(await ai.request())) return;
     setBusy(true);
     setErr('');

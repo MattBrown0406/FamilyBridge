@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useAiConsent } from '@/components/AiConsent';
+import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Progress, Row, Screen, Small } from '@/components/ui';
 import i18n from '@/i18n';
 import { looksLikeCrisis } from '@/lib/coach';
@@ -26,6 +27,7 @@ export default function Rehearse() {
   const { t } = useTranslation('rehearse');
   const { state, me, mode } = useFamily();
   const ai = useAiConsent();
+  const plus = usePlus();
   const params = useLocalSearchParams<{ topic?: string }>();
   const demo = mode === 'demo';
   const loved = recoveryMember(state);
@@ -49,7 +51,20 @@ export default function Rehearse() {
   const scroller = useRef<ScrollView>(null);
   const dictated = useRef('');
 
-  useEffect(() => () => stopVoice(), []);
+  // Each spoken reply gets a number; audio that arrives after you've moved on (or left) is dropped.
+  const voiceGen = useRef(0);
+  useEffect(
+    () => () => {
+      voiceGen.current++;
+      stopVoice();
+      try {
+        ExpoSpeechRecognitionModule.abort();
+      } catch {
+        /* not listening */
+      }
+    },
+    [],
+  );
   // Remember how this family set up the loved one last time.
   const prefsKey = `familybridge:practice:${state.familyId ?? 'demo'}`;
   useEffect(() => {
@@ -91,23 +106,24 @@ export default function Rehearse() {
   // Replies in an ElevenLabs voice for their age and gender; the phone's own voice if that isn't available.
   const say = async (text: string, id: string | null) => {
     if (!speak) return;
+    const gen = ++voiceGen.current;
     const lang = i18n.language === 'es' ? 'es' : 'en';
     if (id && id !== 'demo') {
       try {
         const { audio } = await fetchVoice(id);
+        if (gen !== voiceGen.current) return;
         await playMp3(audio);
         return;
       } catch {
         /* fall back to the device voice */
       }
     }
+    if (gen !== voiceGen.current) return;
     speakWithDevice(text, lang, gender, age).catch(() => {});
   };
 
   const errorText = (code: string) =>
-    code === 'limit_free'
-      ? t('errors.limitFree')
-      : code === 'limit_plus'
+    code === 'limit_plus'
         ? t('errors.limitPlus')
         : code === 'not_for_recovery'
           ? t('notForYou.body')
@@ -115,7 +131,9 @@ export default function Rehearse() {
             ? t('errors.consent')
             : code === 'turns_used'
               ? t('errors.turnsUsed')
-              : code === 'too_short'
+              : code === 'busy'
+              ? t('errors.generic')
+            : code === 'too_short'
                 ? t('errors.tooShort')
                 : code || t('errors.generic');
 
@@ -178,6 +196,7 @@ export default function Rehearse() {
   };
 
   const finish = async () => {
+    voiceGen.current++;
     stopVoice();
     stopListening();
     if (!sessionId) return;
@@ -247,8 +266,7 @@ export default function Rehearse() {
           <Switch accessibilityLabel={t('speak.title', { name: lovedName })} value={speak} onValueChange={setSpeak} />
         </Row>
         {err ? <Body style={{ color: colors.coral }}>{err}</Body> : null}
-        {err === t('errors.limitFree') ? <Button kind="secondary" icon="star" title={t('upgrade')} onPress={() => router.push('/tools/subscription')} /> : null}
-        <Button icon="play" title={busy === 'start' ? t('common:actions.oneMoment') : t('start')} disabled={!!busy} onPress={begin} />
+        {plus ? <Button icon="play" title={busy === 'start' ? t('common:actions.oneMoment') : t('start')} disabled={!!busy} onPress={begin} /> : <PlusUpsell feature="practice" />}
         <Small style={{ textAlign: 'center' }}>{t('privacy', { name: lovedName })}</Small>
       </Screen>
     );

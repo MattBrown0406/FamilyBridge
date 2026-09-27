@@ -9,6 +9,7 @@ import { uid } from '@/lib/id';
 import { refreshInsights } from '@/lib/insights';
 import { supabase } from '@/lib/supabase';
 import { useAiConsent } from '@/components/AiConsent';
+import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -48,6 +49,7 @@ export default function Insights() {
   const { t } = useTranslation('insights');
   const { state, me, member, mode, update, refresh: reload } = useFamily();
   const ai = useAiConsent();
+  const plus = usePlus();
   const live = mode === 'synced';
   const loved = recoveryMember(state);
   const [busy, setBusy] = useState(false);
@@ -85,6 +87,10 @@ export default function Insights() {
 
   const refresh = async () => {
     setErr('');
+    if (live && !plus) {
+      router.push('/tools/subscription');
+      return;
+    }
     if (live && !(await ai.request())) return;
     if (!live || !state.familyId) {
       update((s) => ({ ...s, insights: (s.insights ?? []).map((x, i) => (i === 0 ? { ...x, createdAt: new Date().toISOString() } : x)) }));
@@ -123,6 +129,7 @@ export default function Insights() {
       <Intro icon="sparkles" color={colors.plum}>
         {t('intro', { name: lovedName })}
       </Intro>
+      {live && !plus ? <PlusUpsell feature="insights" /> : null}
 
       {d?.safety ? (
         <Card tint={colors.coralSoft} style={{ gap: space(2), borderColor: colors.coral }}>

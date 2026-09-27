@@ -14,6 +14,8 @@
     "subscriptions": "If you pay for Family Plus through Apple, cancel it in Settings → your name → Subscriptions; deleting your account doesn't cancel it.",
     "typeLabel": "Type DELETE to confirm",
     "confirm": "Permanently delete my account",
-    "crisisLine": "This account runs the FamilyBridge SOS line and can't be deleted from the app. Contact support."
+    "crisisLine": "This account runs the FamilyBridge SOS line and can't be deleted from the app. Contact support.",
+    "billingCancelFailed": "We couldn't cancel your practice's online billing, so your account wasn't deleted. Please try again, or email matt@freedominterventions.com.",
+    "failed": "Your account couldn't be deleted. Check your connection and try again."
   }
 }

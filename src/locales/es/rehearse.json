@@ -33,7 +33,6 @@
   },
   "start": "Empezar a practicar",
   "privacy": "Tu práctica es privada: solo tú puedes verla. {{name}} nunca la ve.",
-  "upgrade": "Ver Family Plus",
   "youFirst": "Tú empiezas. Di lo que quieres decirle a {{name}}: escríbelo, o toca el micrófono y dilo en voz alta.",
   "placeholder": "¿Qué le dirías a {{name}}?",
   "listening": "Escuchando…",
@@ -68,7 +67,6 @@
     "body": "La práctica es para familiares que se preparan para conversaciones difíciles."
   },
   "errors": {
-    "limitFree": "Ya usaste la práctica gratis de esta semana. Family Plus incluye hasta 10 prácticas al día para todos en tu familia.",
     "limitPlus": "Llegaste al límite de prácticas de hoy. Se renueva mañana.",
     "consent": "Activa las funciones de IA para practicar.",
     "turnsUsed": "Aquí termina esta práctica: termina para ver tus comentarios.",

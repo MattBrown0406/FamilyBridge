@@ -3,6 +3,7 @@
 // is saved here, and nothing is added to the family's plan until they confirm it in the app.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { plusRequired } from '../_shared/plus.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 const CORS = {
@@ -83,6 +84,8 @@ Deno.serve(async (req) => {
   if (!u.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
 
   const body = (await req.json().catch(() => ({}))) as { mode?: string; files?: Upload[]; text?: string; recipient?: string; language?: string };
+  const { data: plus } = await sb.rpc('user_has_plus');
+  if (plus !== true) return plusRequired(body.language, CORS);
   const mode: Mode | null = body.mode === 'lab' || body.mode === 'aftercare' || body.mode === 'letter' ? body.mode : null;
   if (!mode) return json({ error: 'Unknown request.' }, 400);
 
@@ -94,7 +97,7 @@ Deno.serve(async (req) => {
   if (mode !== 'letter' && !files.length && !text) return json({ error: 'Add a photo, a PDF, or paste the text.' }, 400);
 
   const { data: allowed } = await sb.rpc('bump_coach_usage');
-  if (allowed === false) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429);
+  if (allowed !== true) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429); // fails closed
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'AI is not configured yet.' }, 503);
 
   const today = new Date().toISOString().slice(0, 10);

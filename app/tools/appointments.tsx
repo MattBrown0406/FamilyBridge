@@ -18,7 +18,7 @@ const STATUS_COLOR: Record<ApptStatus, string> = { upcoming: colors.bridge, atte
 
 export default function Appointments() {
   const { t } = useTranslation('appointments');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, mode, update } = useFamily();
   const KIND_LABEL = Object.fromEntries(KINDS.map((k) => [k, t(`kinds.${k}`)])) as Record<ApptKind, string>;
   const DAY_LABEL = Object.fromEntries(DAYS.map((d) => [d, t(`days.${d}`)])) as Record<(typeof DAYS)[number], string>;
   const TIME_LABEL = Object.fromEntries(TIMES.map((tm) => [tm, fmtClock(tm)])) as Record<(typeof TIMES)[number], string>;
@@ -53,7 +53,8 @@ export default function Appointments() {
 
   const card = (a: Appointment, checkIn: boolean) => {
     const p = member(a.memberId);
-    const mine = a.memberId === me.id || me.role === 'professional';
+    // Your own appointment — or one for a family member without an account, which someone has to check in for them.
+    const mine = a.memberId === me.id || me.role === 'professional' || (mode === 'synced' && !!p && !p.userId);
     return (
       <Card key={a.id} style={{ gap: space(2) }}>
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>

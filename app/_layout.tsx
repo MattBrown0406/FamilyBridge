@@ -1,9 +1,9 @@
 import '@/i18n';
 import { Stack, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Image, StyleSheet, Text, View } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { syncReminders } from '@/lib/reminders';
@@ -59,15 +59,25 @@ function Gate() {
     }
     // Web: a plan picked on familybridgeapp.com (/pro/billing?plan=…) survives the sign-in.
     if (mode === 'signedOut' && at === 'pro' && seg[1] === 'billing') rememberNext();
+    if (mode === 'offline') {
+      if (at !== 'offline') router.replace('/offline');
+      return;
+    }
     if (mode === 'signedOut' && at !== 'welcome') router.replace('/welcome');
     else if (mode === 'noFamily' && at !== 'onboarding') router.replace('/onboarding');
     else if (mode === 'pending' && at !== 'pending') router.replace('/pending');
     else if (mode === 'proPending' && !(at === 'pro' && seg[1] === 'pending')) router.replace('/pro/pending');
     else if ((mode === 'pro' || mode === 'proDemo') && (at !== 'pro' || seg[1] === 'pending')) router.replace((takeNext() ?? '/pro') as '/pro');
-    else if ((mode === 'demo' || mode === 'synced') && (at === 'welcome' || at === 'onboarding' || at === 'pending' || at === 'pro')) router.replace('/');
+    else if ((mode === 'demo' || mode === 'synced') && (at === 'welcome' || at === 'onboarding' || at === 'pending' || at === 'pro' || at === 'offline')) router.replace('/');
   }, [mode, at, segments, isAdmin]);
 
-  // Real accounts only: remind this person about their own doses and appointments.
+  // Real accounts only: remind this person about their own doses and appointments. Also re-checked when the app
+  // comes back to the foreground (e.g. right after they allow notifications).
+  const [foreground, setForeground] = useState(0);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && setForeground((n) => n + 1));
+    return () => sub.remove();
+  }, []);
   useEffect(() => {
     if (mode !== 'synced' || !me) return;
     syncReminders(state, me.id, {
@@ -76,7 +86,7 @@ function Gate() {
       apptTitle: (title) => t('reminders:apptTitle', { title }),
       apptBody: (provider) => t('reminders:apptBody', { provider }),
     });
-  }, [mode, me, state, t]);
+  }, [mode, me, state, t, foreground]);
 
   if (mode === 'loading') {
     return (
@@ -119,6 +129,7 @@ export default function RootLayout() {
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="welcome" options={{ headerShown: false, animation: 'fade' }} />
+          <Stack.Screen name="offline" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="pending" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="pro" options={{ headerShown: false, animation: 'fade' }} />

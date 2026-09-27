@@ -33,7 +33,6 @@
   },
   "start": "Start practicing",
   "privacy": "Your practice is private — only you can see it. {{name}} never does.",
-  "upgrade": "See Family Plus",
   "youFirst": "You go first. Say what you want to say to {{name}} — type it, or tap the mic and say it out loud.",
   "placeholder": "What would you say to {{name}}?",
   "listening": "Listening…",
@@ -68,7 +67,6 @@
     "body": "Practice is a tool for family members preparing for hard conversations."
   },
   "errors": {
-    "limitFree": "You’ve used this week’s free practice. Family Plus includes up to 10 practices a day for everyone in your family.",
     "limitPlus": "You’ve reached today’s practice limit. It resets tomorrow.",
     "consent": "Turn on AI features to practice.",
     "turnsUsed": "That’s the end of this practice — finish to get your feedback.",

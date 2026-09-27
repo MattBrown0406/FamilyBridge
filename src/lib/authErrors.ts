@@ -1,0 +1,16 @@
+import i18n from '@/i18n';
+
+/** Sign-in/sign-up/reset errors from the auth server, in the person's language. */
+export function friendlyAuthError(message?: string | null): string {
+  const m = (message ?? '').toLowerCase();
+  if (m.includes('invalid login')) return i18n.t('auth:errors.invalidLogin');
+  if (m.includes('already registered') || m.includes('already been registered') || m.includes('already exists')) return i18n.t('auth:errors.exists');
+  if (m.includes('password')) return i18n.t('auth:errors.weakPassword');
+  if (m.includes('rate limit') || m.includes('too many') || m.includes('security purposes')) return i18n.t('auth:errors.tooMany');
+  if (m.includes('email')) return i18n.t('auth:errors.badEmail');
+  if (m.includes('fetch') || m.includes('network') || m.includes('timed out')) return i18n.t('auth:errors.network');
+  return i18n.t('auth:errors.generic');
+}
+
+/** Returned by signUp when the account needs email confirmation (shown as a note, not an error). */
+export const CONFIRM_EMAIL = 'confirm-email';

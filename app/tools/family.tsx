@@ -7,19 +7,38 @@ import { AdminEntry } from '@/components/admin/AdminEntry';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { PendingApprovals } from '@/components/PendingApprovals';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
-import { dayKey, fmtDay } from '@/lib/dates';
+import { dayKey, parseDay, fmtDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, memberPalette, space } from '@/theme';
 import type { Role } from '@/types';
+import { supabase } from '@/lib/supabase';
+import { isApprover } from '@/lib/scores';
+import { ConfirmButton } from '@/components/ConfirmButton';
 
 const ROLES: readonly Role[] = ['recovery', 'parent', 'spouse', 'sibling', 'child', 'grandparent', 'professional'];
 
 export default function Family() {
   const { t } = useTranslation('family');
-  const { state, me, mode, update, reset, signOut, leaveDemo, isAdmin } = useFamily();
+  const { state, me, mode, update, reset, signOut, leaveDemo, isAdmin, refresh } = useFamily();
+  // Edit the start day as a draft; save it only when it's a real date that isn't in the future.
+  const [startDraft, setStartDraft] = useState<string | null>(null);
+  const [startError, setStartError] = useState(false);
+  const commitStart = () => {
+    if (startDraft === null) return;
+    const v = startDraft.trim();
+    const valid = /^\d{4}-\d{2}-\d{2}$/.test(v) && dayKey(parseDay(v)) === v && v <= dayKey();
+    setStartError(!valid);
+    if (valid) {
+      update((st) => ({ ...st, recoveryStartDay: v }));
+      setStartDraft(null);
+    }
+  };
   const roleLabel = (r: Role) => t(`common:roles.${r}`);
   const synced = mode === 'synced';
+  // Parents/partners manage the family (or anyone, while no parent/partner has an account) — matches the server.
+  const canManage = isApprover(me) || !state.members.some((m) => isApprover(m) && !!m.userId);
+  const [removeErr, setRemoveErr] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [relation, setRelation] = useState('');
@@ -78,7 +97,8 @@ export default function Family() {
       <PendingApprovals />
       <Section title={state.familyName}>
         {state.members.map((m) => (
-          <Pressable key={m.id} onPress={() => switchTo(m.id)}>
+          <View key={m.id} style={{ gap: 6 }}>
+          <Pressable onPress={() => switchTo(m.id)}>
             <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), borderColor: m.id === me.id ? m.color : colors.line, borderWidth: m.id === me.id ? 2 : 1 }}>
               <Avatar member={m} size={40} />
               <View style={{ flex: 1 }}>
@@ -88,7 +108,22 @@ export default function Family() {
               {m.id === me.id ? <Pill text={synced ? t('common:you') : t('viewingAs')} color={m.color} /> : synced && !m.userId ? <Pill text={t('common:noAccount')} color={colors.muted} /> : <Pill text={roleLabel(m.role)} color={colors.muted} />}
             </Card>
           </Pressable>
+          {synced && canManage && m.userId && m.id !== me.id ? (
+            <ConfirmButton
+              icon="person-remove"
+              title={t('remove.button', { name: m.name })}
+              message={t('remove.confirm', { name: m.name })}
+              onConfirm={async () => {
+                setRemoveErr(null);
+                const { error } = (await supabase?.rpc('remove_member', { p_member: m.id })) ?? { error: null };
+                if (error) setRemoveErr(t('remove.failed'));
+                await refresh().catch(() => {});
+              }}
+            />
+          ) : null}
+          </View>
         ))}
+        {removeErr ? <Small style={{ color: colors.coral }}>{removeErr}</Small> : null}
       </Section>
       <Button title={synced ? t('addWithoutPhone') : t('addMember')} kind={synced ? 'secondary' : 'primary'} icon="person-add" onPress={() => setOpen(true)} />
 
@@ -108,7 +143,15 @@ export default function Family() {
       <Section title={t('recoveryDate')}>
         <Card style={{ gap: 8 }}>
           <Body>{t('countedFrom', { day: fmtDay(state.recoveryStartDay) })}</Body>
-          <Field value={state.recoveryStartDay} onChangeText={(t) => /^\d{4}-\d{2}-\d{2}$/.test(t) && update((s) => ({ ...s, recoveryStartDay: t }))} placeholder={t('datePlaceholder')} />
+          <Field
+            value={startDraft ?? state.recoveryStartDay}
+            onChangeText={setStartDraft}
+            onBlur={commitStart}
+            onSubmitEditing={commitStart}
+            placeholder={t('datePlaceholder')}
+            autoCapitalize="none"
+          />
+          {startError ? <Small style={{ color: colors.coral }}>{t('dateInvalid')}</Small> : null}
           <Small>{t('resetDateHelp')}</Small>
           <Button small kind="secondary" title={t('startToday')} onPress={() => update((s) => ({ ...s, recoveryStartDay: dayKey() }))} />
         </Card>

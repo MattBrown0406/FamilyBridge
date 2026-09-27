@@ -20,11 +20,12 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
   const meds = state.medications.filter((m) => m.memberId === memberId);
   const now = Date.now();
   const appts = state.appointments.filter((a) => a.memberId === memberId && a.status === 'upcoming' && new Date(a.at).getTime() - 3600e3 > now);
-  const signature = JSON.stringify([meds.map((m) => [m.id, m.name, m.dose, m.times]), appts.map((a) => [a.id, a.at, a.title])]);
+  // Includes a sample of the reminder text, so a language change reschedules them.
+  const signature = JSON.stringify([meds.map((m) => [m.id, m.name, m.dose, m.times]), appts.map((a) => [a.id, a.at, a.title]), text.doseTitle('·')]);
   if (signature === lastSignature) return;
-  lastSignature = signature;
   try {
     const perm = await Notifications.getPermissionsAsync();
+    // Not allowed yet (e.g. the permission prompt is still showing): try again on the next sync.
     if (!perm.granted) return;
     await Notifications.cancelAllScheduledNotificationsAsync();
     for (const med of meds) {
@@ -42,7 +43,15 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(new Date(a.at).getTime() - 3600e3) },
       });
     }
+    lastSignature = signature;
   } catch {
     /* reminders are a convenience; never block the app */
   }
+}
+
+/** Remove every scheduled reminder (sign-out, account deletion). */
+export async function clearReminders(): Promise<void> {
+  lastSignature = '';
+  if (Platform.OS === 'web') return;
+  await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
 }
