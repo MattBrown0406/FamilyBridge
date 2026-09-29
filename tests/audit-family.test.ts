@@ -170,6 +170,52 @@ test('second audit: leaving demo invalidates its delayed storage restoration', a
   assert.deepEqual(h.render().state.coach, []);
 });
 
+for (const stage of ['membership', 'family'] as const) {
+  test(`second audit: transient realtime ${stage} failure preserves synced state and the next event recovers`, async () => {
+    const h = storeHarness();
+    await h.render().signIn('a@example.invalid', 'test-only');
+    const before = h.render().state;
+    const fail = async () => { throw new Error('temporary read failure'); };
+    if (stage === 'membership') h.setMembership(fail);
+    else h.setLoad(fail);
+    await h.realtime();
+    const failed = h.render();
+
+    let reads = 0;
+    h.setMembership(async () => ({ familyId: 'family-a', status: 'active' }));
+    h.setLoad(async () => { reads++; return { ...seed(), familyName: 'Recovered family' }; });
+    await h.realtime();
+    assert.equal(reads, 1, 'the next event must retry without a manual refresh or token refresh');
+    assert.equal(failed.mode, 'synced');
+    assert.equal(failed.state, before, 'retain the last known private snapshot on transient errors');
+    assert.equal(failed.syncError, 'temporary read failure');
+    assert.equal(h.render().mode, 'synced');
+    assert.equal(h.render().state.familyName, 'Recovered family');
+    assert.equal(h.render().syncError, null);
+
+    h.setMembership(async () => null);
+    await h.realtime();
+    assert.equal(h.render().mode, 'noFamily', 'recovery must not bypass membership revalidation');
+    assert.equal(h.render().state.familyId, undefined);
+  });
+}
+
+for (const initial of [true, false]) {
+  test(`second audit: ${initial ? 'initial loading' : 'explicit refresh'} read failure still offers offline retry`, async () => {
+    const h = storeHarness();
+    if (!initial) await h.render().signIn('a@example.invalid', 'test-only');
+    h.setLoad(async () => { throw new Error('temporary read failure'); });
+    if (initial) await h.render().signIn('a@example.invalid', 'test-only');
+    else await h.render().refresh();
+    assert.equal(h.render().mode, 'offline');
+    assert.equal(h.render().syncError, 'temporary read failure');
+    h.setLoad(async () => seed());
+    await h.render().refresh();
+    assert.equal(h.render().mode, 'synced');
+    assert.equal(h.render().syncError, null);
+  });
+}
+
 test('second audit: revoked family membership clears cached state on realtime refresh', async () => {
   const h = storeHarness();
   await h.render().signIn('a@example.invalid', 'test-only');

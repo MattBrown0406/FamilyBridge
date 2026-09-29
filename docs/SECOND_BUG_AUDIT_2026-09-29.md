@@ -24,14 +24,14 @@ No production records, payments, emails, native releases, deployment, migration 
 
 Final app gates:
 
-- `npm test`: **94 tests; 85 passed, 0 failed, 9 database tests intentionally skipped** outside the database runner.
+- `npm test` (rerun after the review fix): **98 tests; 89 passed, 0 failed, 9 database tests intentionally skipped** outside the database runner.
 - `npm run typecheck`: passed.
 - `npm run export:web -- --clear`: passed; fresh web artifact used for browser verification.
 - `npx --yes deno check --no-lock --node-modules-dir=none supabase/functions/*/index.ts`: passed for all 14 entrypoints using Deno 2.9.6. Existing floating `npm:` import ranges resolved in Deno's cache; no generated Deno lockfile or dependency upgrades are part of the patch.
 - `PLAYWRIGHT_MODULE=/root/.hermes/cache/scratch/familybridge-second-browser/node_modules/playwright node tests/second-audit-browser.cjs`: **30 routes, no page exceptions, unexpected redirects, empty pages or horizontal overflow**, Chromium 145, viewport 390×844. Includes family, professional and admin demos. The script serves the fresh local export on an ephemeral loopback port, blocks all external requests and exits nonzero on collected failures. Playwright 1.58.2 is isolated scratch tooling, not an app dependency.
 - `git diff --check` and staged diff check: passed.
 
-Read-only baseline mode (`AUDIT_BASELINE=6736e2f`) transpiles source from `git show`, without swapping worktree files:
+Original second-audit red/green evidence below predates the four review-fix cases. Read-only baseline mode (`AUDIT_BASELINE=6736e2f`) transpiles source from `git show`, without swapping worktree files:
 
 | Suite | Baseline failures / passes | Fixed new cases |
 |---|---:|---:|
@@ -42,7 +42,15 @@ Read-only baseline mode (`AUDIT_BASELINE=6736e2f`) transpiles source from `git s
 | `second-audit-dates.test.ts` | 2 / 2 | 4 pass |
 | `second-audit-finance.test.ts`, database baseline | 2 / 1 | 3 pass |
 
-The **37 new cases** include **32 baseline failures and 5 controls**. Hook/module/edge-handler tests execute actual transpiled code with deterministic IO/hook doubles; these are not native renderer, real SDK delivery, deployed Edge Function, or device tests.
+The original **37 new cases** include **32 baseline failures and 5 controls**. The review fix below adds four more cases, for **41 added cases** across this audit and its review fix; its two failures are against the review HEAD, not the original baseline. Hook/module/edge-handler tests execute actual transpiled code with deterministic IO/hook doubles; these are not native renderer, real SDK delivery, deployed Edge Function, or device tests.
+
+### Independent-review regression fix
+
+Review found that the membership-aware realtime callback introduced in `861cc674` called `loadSynced`, whose catch changed mode to `offline` after a transient read error. Subsequent events required `synced`, so the subscription could never recover by itself. Background reconciliation now explicitly preserves the last synced mode and snapshot on read errors while exposing the error; initial loading and explicit refresh retain offline/retry behavior. Confirmed missing/pending membership still clears private state and stops the subscription, and identity/request-order fences are unchanged.
+
+Added actual-provider lifecycle-contract tests for transient membership and family-data read failures, followed by a healthy event and then confirmed revocation, plus initial-load and explicit-refresh error/retry controls. Red proof: `AUDIT_BASELINE=861cc674 npx tsx --test --test-name-pattern='transient realtime|read failure still offers' tests/audit-family.test.ts` returned **2 failed / 2 passed**: both recovery cases observed zero next-event reads instead of one. All four pass in the repaired full suite; existing revocation, stale-read and sign-out tests also pass.
+
+Post-fix verification: `npm test` **89 passed / 0 failed / 9 skipped**; `npm run typecheck` passed; `npm run export:web -- --clear --output-dir /root/.hermes/cache/scratch/familybridge-review-recovery-export` passed (1,598 modules); unstaged and staged diff checks passed. This fix did not rerun the earlier browser or Deno gates. The independent reviewer separately reported **3 finance + 6 SOS database tests passed** and no other blocking diff issues; no database or historical migration files changed in this follow-up. No push, deployment, or production access occurred.
 
 Database gate:
 
@@ -71,4 +79,4 @@ This runner supplies minimal Storage prerequisites: it is SQL-chain replay, **no
 - Dependency installation still reports **18 affected nodes (16 moderate, 2 high)**. No forced Expo upgrades or unverified overrides were made.
 - Full backend authorization inventory, scheduled jobs, payment webhook replay/ordering and live environment configuration were not exhaustively attack-tested. Passing these gates is not a security certification or zero-bugs claim.
 
-Parent independent review, migration-history reconciliation, release authorization and native verification remain outstanding.
+Parent review of this follow-up, migration-history reconciliation, release authorization and native verification remain outstanding.

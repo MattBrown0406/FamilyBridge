@@ -147,7 +147,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loadSynced = useCallback(
-    async (s: Session) => {
+    async (s: Session, background = false) => {
       if (!supabase || identity.current !== s.user.id) return;
       const uid = s.user.id;
       const started = epoch.current;
@@ -204,7 +204,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
               // The subscription outlives individual reads; fence identity, not request order.
               if (epoch.current !== started || identity.current !== uid || modeRef.current !== 'synced' || !supabase) return;
               try {
-                await loadSynced(s);
+                await loadSynced(s, true);
               } catch {
                 /* keep showing what we have; next change retries */
               }
@@ -213,9 +213,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         }
       } catch (e) {
         if (stale()) return;
-        // A connection problem isn't "no family": offer a retry instead of onboarding (which could create a second family).
+        // Background failures retain the last synced snapshot so the next event can retry.
+        // Initial/explicit loads still offer offline retry, never "no family" onboarding.
         setSyncError(e instanceof Error ? e.message : i18n.t('auth:errors.loadFailed'));
-        go('offline');
+        if (!background) go('offline');
       }
     },
     [go, setBoth, stopRealtime],
