@@ -85,7 +85,7 @@ function Gate() {
       doseBody: (dose) => t('reminders:doseBody', { dose }),
       apptTitle: (title) => t('reminders:apptTitle', { title }),
       apptBody: (provider) => t('reminders:apptBody', { provider }),
-    });
+    }).catch(() => { /* Next foreground/state change retries; never leak native error payloads. */ });
   }, [mode, me, state, t, foreground]);
 
   if (mode === 'loading') {
@@ -96,7 +96,7 @@ function Gate() {
       </View>
     );
   }
-  if (mode === 'synced' && syncError) {
+  if (syncError) {
     return (
       <View style={styles.banner} pointerEvents="none">
         <Text style={styles.bannerText}>{t('syncError', { message: syncError })}</Text>

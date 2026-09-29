@@ -1,0 +1,441 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import ts from 'typescript';
+
+// Execute the actual modules with boundary doubles; no native runtime, network,
+// real accounts, or reimplementation of the functions under test.
+function loadModule(path: string, deps: Record<string, any>, globals: Record<string, any> = {}) {
+  const source = process.env.AUDIT_BASELINE
+    ? execFileSync('git', ['show', `${process.env.AUDIT_BASELINE}:${path}`], { encoding: 'utf8' })
+    : readFileSync(path, 'utf8');
+  const code = ts.transpileModule(source, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
+  } }).outputText;
+  const exports: any = {};
+  const require = (name: string) => {
+    assert.ok(name in deps, `Missing dependency double: ${name}`);
+    return deps[name];
+  };
+  new Function('require', 'exports', ...Object.keys(globals), code)(require, exports, ...Object.values(globals));
+  return exports;
+}
+function deferred<T = any>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => { resolve = r; });
+  return { promise, resolve };
+}
+const tick = () => new Promise<void>((r) => setImmediate(r));
+const seed = (): any => ({ familyId: 'family-a', currentMemberId: 'member-a', members: [],
+  coach: [], chatBlockedCount: 0, medications: [], appointments: [], meetingGoals: {},
+  financeRequests: [], meetings: [], doseLogs: [], chat: [], boundaries: [], goals: [],
+  agenda: [], wins: [], checkIns: [], careTeam: [], drugTests: [], letters: [], conversations: [] });
+
+function storeHarness() {
+  const slots: any[] = [];
+  let cursor = 0;
+  const effects: (() => any)[] = [];
+  const sameDeps = (a: any[], b: any[]) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+  const memo = (fn: any, deps: any[]) => {
+    const i = cursor++;
+    if (!slots[i] || !sameDeps(slots[i].deps, deps)) slots[i] = { deps, value: fn() };
+    return slots[i].value;
+  };
+  let authChange: (event: string, session: any) => void = () => { throw new Error('Auth effect not mounted'); };
+  let foreground: (state: string) => void = () => {};
+  let signOutCalls = 0;
+  let cleanupCalls = 0;
+  let cleanup = async () => {};
+  let retryCleanup = async () => {};
+  const persisted: { key: string; value: string }[] = [];
+  let onChange!: () => void;
+  const timers = new Map<number, () => Promise<void>>();
+  let timerId = 0;
+  let session: any = null;
+  const admin = deferred();
+  let load: (...args: any[]) => Promise<any> = async () => seed();
+  let push: (...args: any[]) => Promise<any> = async () => ({ errors: [], events: [] });
+  let writes = 0;
+  const react = {
+    createContext: () => ({ Provider: 'Provider' }), useContext: () => null,
+    useState: (initial: any) => {
+      const i = cursor++;
+      if (!(i in slots)) slots[i] = typeof initial === 'function' ? initial() : initial;
+      return [slots[i], (next: any) => { slots[i] = typeof next === 'function' ? next(slots[i]) : next; }];
+    },
+    useRef: (initial: any) => { const i = cursor++; return slots[i] ?? (slots[i] = { current: initial }); },
+    useCallback: (fn: any, deps: any[]) => memo(() => fn, deps), useMemo: memo,
+    useEffect: (fn: any, deps: any[]) => {
+      const i = cursor++;
+      if (!slots[i] || !sameDeps(slots[i].deps, deps)) effects.push(() => {
+        slots[i]?.cleanup?.();
+        slots[i] = { deps, cleanup: fn() };
+      });
+    },
+  };
+  const sb = { rpc: () => admin.promise, removeChannel: () => {}, auth: {
+    signInWithPassword: async () => { session = { user: { id: 'user-a' } }; authChange('SIGNED_IN', session); return { data: { session }, error: null }; },
+    getSession: async () => ({ data: { session } }), signOut: async () => { signOutCalls++; session = null; authChange('SIGNED_OUT', null); return { error: null }; },
+    onAuthStateChange: (cb: typeof authChange) => { authChange = cb; return { data: { subscription: { unsubscribe() {} } } }; },
+  } };
+  const module = loadModule('src/store/FamilyStore.tsx', {
+    '@/i18n': { t: (s: string) => s },
+    '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async (key: string, value: string) => { persisted.push({ key, value }); }, removeItem: async () => {} },
+    'react-native': { AppState: { addEventListener: (_: string, cb: typeof foreground) => { foreground = cb; return { remove() {} }; } } },
+    react, 'react/jsx-runtime': { jsx: (_: any, props: any) => ({ props }) },
+    '@/data/seed': { seedFamily: () => ({ ...seed(), familyId: undefined }) },
+    '@/lib/dates': { dayKey: () => '2026-09-29' }, '@/lib/notify': { notifyFamily() {} },
+    '@/lib/authErrors': { friendlyAuthError: (s: string) => s },
+    '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => {} },
+    '@/lib/reminders': { clearReminders: () => { cleanupCalls++; return cleanup(); }, retryReminderCleanup: () => retryCleanup() },
+    '@/lib/push': { registerForPush: async () => {}, unregisterPush: async () => {} },
+    '@/lib/supabase': { supabase: sb }, '@/store/proSync': { findMyStaff: async () => null },
+    '@/store/sync': {
+      findMyFamily: async () => ({ familyId: 'family-a', status: 'active' }),
+      loadFamily: (...args: any[]) => load(...args),
+      pushDiff: (...args: any[]) => { writes++; return push(...args); },
+      subscribeFamily: (_: any, __: any, cb: () => void) => { onChange = cb; return {}; },
+    },
+  }, { setTimeout: (cb: any) => { timers.set(++timerId, cb); return timerId; }, clearTimeout: (id: number) => timers.delete(id) });
+  const render = () => { cursor = 0; const result = module.FamilyProvider({ children: null }).props.value; effects.splice(0).forEach((fn) => fn()); return result; };
+  render();
+  return { render, admin, setLoad: (fn: typeof load) => { load = fn; }, setPush: (fn: typeof push) => { push = fn; },
+    emit: (event: string, next: any) => { session = next; authChange(event, next); },
+    foreground: () => foreground('active'), persisted,
+    setCleanup: (fn: typeof cleanup) => { cleanup = fn; }, setRetryCleanup: (fn: typeof retryCleanup) => { retryCleanup = fn; },
+    cleanupCalls: () => cleanupCalls, signOutCalls: () => signOutCalls,
+    writes: () => writes,
+    realtime: () => { onChange(); const cb = [...timers.values()].at(-1)!; timers.clear(); return cb(); },
+  };
+}
+
+test('family store: a realtime response cannot restore private family state after sign-out', async () => {
+  const h = storeHarness();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  const response = deferred();
+  h.setLoad(() => response.promise);
+  const refresh = h.realtime();
+  await tick();
+  await h.render().signOut();
+  response.resolve({ ...seed(), coach: ['private-old-account'] });
+  await refresh;
+  assert.equal(h.render().mode, 'signedOut');
+  assert.equal(h.render().state.familyId, undefined);
+  assert.deepEqual(h.render().state.coach, []);
+});
+
+test('family store: late admin lookup cannot re-enable admin UI after sign-out', async () => {
+  const h = storeHarness();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  await h.render().signOut();
+  h.admin.resolve({ data: true });
+  await tick();
+  assert.equal(h.render().isAdmin, false);
+});
+
+test('family store: queued writes from a signed-out account never start', async () => {
+  const h = storeHarness();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  const firstWrite = deferred();
+  h.setPush(() => firstWrite.promise);
+  h.render().update((s: any) => ({ ...s, familyName: 'one' }));
+  await tick();
+  h.render().update((s: any) => ({ ...s, familyName: 'two' }));
+  await h.render().signOut();
+  firstWrite.resolve({ errors: ['old account write failed'], events: [] });
+  await tick();
+  assert.equal(h.writes(), 1);
+  assert.equal(h.render().syncError, null);
+});
+
+test('family store: a failed-save rollback cannot restore family data after sign-out', async () => {
+  const h = storeHarness();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  const rollback = deferred();
+  h.setLoad(() => rollback.promise);
+  h.setPush(async () => ({ errors: ['rejected'], events: [] }));
+  h.render().update((s: any) => ({ ...s, familyName: 'Rejected edit' }));
+  await tick();
+  await h.render().signOut();
+  rollback.resolve(seed());
+  await tick();
+  assert.equal(h.render().state.familyId, undefined);
+  assert.equal(h.render().syncError, null);
+});
+
+test('family store: a failed save still allows a later same-session save', async () => {
+  const h = storeHarness();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  h.setPush(async () => { throw new Error('network unavailable'); });
+  h.render().update((s: any) => ({ ...s, familyName: 'one' }));
+  await tick();
+  h.setPush(async () => ({ errors: [], events: [] }));
+  h.render().update((s: any) => ({ ...s, familyName: 'two' }));
+  await tick();
+  assert.equal(h.writes(), 2);
+  assert.equal(h.render().syncError, null);
+});
+
+const text = { doseTitle: (s: string) => s, doseBody: (s: string) => s, apptTitle: (s: string) => s, apptBody: (s: string) => s };
+function reminderHarness() {
+  const scheduled: any[] = [];
+  let permission = async () => ({ granted: true });
+  let cancel = async () => { scheduled.length = 0; };
+  let cancellations = 0;
+  let schedule = async (item: any) => { scheduled.push(item); return 'id'; };
+  const module = loadModule('src/lib/reminders.ts', {
+    'react-native': { Platform: { OS: 'ios' } },
+    'expo-notifications': { getPermissionsAsync: () => permission(),
+      cancelAllScheduledNotificationsAsync: () => { cancellations++; return cancel(); },
+      scheduleNotificationAsync: (item: any) => schedule(item),
+      SchedulableTriggerInputTypes: { DAILY: 'daily', DATE: 'date' } },
+  });
+  return { ...module, scheduled, cancellations: () => cancellations, setCancel: (fn: typeof cancel) => { cancel = fn; }, setPermission: (fn: typeof permission) => { permission = fn; }, setSchedule: (fn: typeof schedule) => { schedule = fn; } };
+}
+const meds = () => ({ ...seed(), medications: [{ id: 'm', memberId: 'member-a', name: 'Private medicine', dose: 'one', times: ['08:00', '20:00'] }] });
+
+test('reminders: clearing during a permission check leaves no old-account reminders', async () => {
+  const h = reminderHarness();
+  const permission = deferred<{ granted: boolean }>();
+  h.setPermission(() => permission.promise);
+  const syncing = h.syncReminders(meds(), 'member-a', text);
+  await tick();
+  const clearing = h.clearReminders();
+  permission.resolve({ granted: true });
+  await Promise.all([syncing, clearing]);
+  assert.deepEqual(h.scheduled, []);
+});
+
+test('reminders: overlapping refreshes do not duplicate daily doses', async () => {
+  const h = reminderHarness();
+  await Promise.all([h.syncReminders(meds(), 'member-a', text), h.syncReminders(meds(), 'member-a', text)]);
+  assert.equal(h.scheduled.length, 2);
+});
+
+test('reminders: changing appointment provider updates the notification body', async () => {
+  const h = reminderHarness();
+  const state = { ...seed(), appointments: [{ id: 'a', memberId: 'member-a', status: 'upcoming', title: 'Visit', provider: 'Old provider', at: '2099-01-01T10:00:00Z' }] };
+  await h.syncReminders(state, 'member-a', text);
+  await h.syncReminders({ ...state, appointments: [{ ...state.appointments[0], provider: 'New provider' }] }, 'member-a', text);
+  assert.equal(h.scheduled[0].content.body, 'New provider');
+});
+
+test('reminders: clear waits for an in-flight native schedule and removes its result', async () => {
+  const h = reminderHarness();
+  const native = deferred();
+  h.setSchedule(async (item: any) => { await native.promise; h.scheduled.push(item); return 'id'; });
+  const syncing = h.syncReminders(meds(), 'member-a', text);
+  await tick();
+  const clearing = h.clearReminders();
+  native.resolve(undefined);
+  await Promise.all([syncing, clearing]);
+  assert.deepEqual(h.scheduled, []);
+});
+
+test('reminders: a failed replacement does not suppress restoring the previous schedule', async () => {
+  const h = reminderHarness();
+  await h.syncReminders(meds(), 'member-a', text);
+  h.setSchedule(async () => { throw new Error('native scheduling failed'); });
+  const changed = { ...meds(), medications: meds().medications.map((m: any) => ({ ...m, times: ['09:00'] })) };
+  await h.syncReminders(changed, 'member-a', text).catch(() => {});
+  h.setSchedule(async (item: any) => { h.scheduled.push(item); return 'id'; });
+  await h.syncReminders(meds(), 'member-a', text);
+  assert.equal(h.scheduled.length, 2);
+});
+
+test('reminders: denied permission is retried on the next foreground sync', async () => {
+  const h = reminderHarness();
+  h.setPermission(async () => ({ granted: false }));
+  await h.syncReminders(meds(), 'member-a', text);
+  assert.deepEqual(h.scheduled, []);
+  h.setPermission(async () => ({ granted: true }));
+  await h.syncReminders(meds(), 'member-a', text);
+  assert.equal(h.scheduled.length, 2);
+});
+
+test('auth subscription: SIGNED_OUT immediately erases private state and cancels native reminders', async () => {
+  const reminders = reminderHarness();
+  const h = storeHarness();
+  await tick();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  h.render().update((s: any) => ({ ...s, coach: ['secret'], medications: meds().medications }));
+  await reminders.syncReminders(meds(), 'member-a', text);
+  h.setCleanup(() => reminders.clearReminders());
+  h.emit('SIGNED_OUT', null);
+  assert.deepEqual(h.render().state.coach, []);
+  assert.equal(h.render().state.familyId, undefined);
+  assert.equal(h.render().session, null);
+  assert.equal(h.render().mode, 'signedOut');
+  await tick();
+  assert.deepEqual(reminders.scheduled, []);
+  assert.equal(h.signOutCalls(), 0, 'callback must not recursively sign out');
+});
+
+test('auth subscription: direct A to B clears before rendering/persisting and fences A loads', async () => {
+  const h = storeHarness();
+  await tick();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  h.render().update((s: any) => ({ ...s, coach: ['A secret'] }));
+  const old = deferred();
+  h.setLoad(() => old.promise);
+  const loadingA = h.render().refresh();
+  await tick();
+  const next = deferred();
+  h.setLoad(() => next.promise);
+  const before = h.cleanupCalls();
+  h.emit('SIGNED_IN', { user: { id: 'user-b' } });
+  assert.deepEqual(h.render().state.coach, []);
+  assert.equal(h.render().mode, 'loading');
+  assert.ok(h.cleanupCalls() > before);
+  await tick();
+  next.resolve({ ...seed(), familyId: 'family-b', coach: ['B secret'] });
+  await tick();
+  old.resolve({ ...seed(), coach: ['late A'] });
+  await loadingA;
+  assert.equal(h.render().state.familyId, 'family-b');
+  assert.deepEqual(h.render().state.coach, ['B secret']);
+  assert.ok(h.persisted.filter((p) => p.key.endsWith('user-b')).every((p) => !p.value.includes('A')));
+  const cleanups = h.cleanupCalls();
+  h.emit('TOKEN_REFRESHED', { user: { id: 'user-b' }, access_token: 'new' });
+  assert.deepEqual(h.render().state.coach, ['B secret']);
+  assert.equal(h.cleanupCalls(), cleanups, 'same identity refresh preserves state');
+});
+
+test('reminders: cancellation rejects truthfully, remains pending, retries without permission, and recovers queue', async () => {
+  const h = reminderHarness();
+  await h.syncReminders(meds(), 'member-a', text);
+  h.setCancel(async () => { throw new Error('native cancellation failed'); });
+  await assert.rejects(h.clearReminders(), /native cancellation failed/);
+  assert.equal(h.scheduled.length, 2);
+  const attempts = h.cancellations();
+  await tick();
+  assert.equal(h.cancellations(), attempts, 'no automatic retry loop');
+  h.setPermission(async () => ({ granted: false }));
+  await assert.rejects(h.retryReminderCleanup(), /native cancellation failed/);
+  h.setCancel(async () => { h.scheduled.length = 0; });
+  await h.retryReminderCleanup();
+  assert.deepEqual(h.scheduled, []);
+  const done = h.cancellations();
+  await h.retryReminderCleanup();
+  assert.equal(h.cancellations(), done, 'success clears sticky pending');
+  h.setPermission(async () => ({ granted: true }));
+  await h.syncReminders(meds(), 'member-a', text);
+  assert.equal(h.scheduled.length, 2);
+});
+
+for (const explicit of [true, false]) test(`auth subscription: ${explicit ? 'explicit' : 'external'} cleanup failure is visible, bounded, and foreground retry recovers`, async () => {
+  const reminders = reminderHarness();
+  const h = storeHarness();
+  await tick();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  await reminders.syncReminders(meds(), 'member-a', text);
+  h.setCleanup(() => reminders.clearReminders());
+  h.setRetryCleanup(() => reminders.retryReminderCleanup());
+  reminders.setCancel(async () => { throw new Error('private native payload must not leak'); });
+  if (explicit) await h.render().signOut();
+  else h.emit('SIGNED_OUT', null);
+  await tick();
+  assert.equal(h.render().mode, 'signedOut');
+  assert.deepEqual(h.render().state.coach, []);
+  assert.match(h.render().syncError, /reminder/i);
+  assert.doesNotMatch(h.render().syncError, /private native payload/);
+  assert.equal(h.signOutCalls(), explicit ? 1 : 0);
+  const attempts = reminders.cancellations();
+  await tick();
+  assert.equal(reminders.cancellations(), attempts);
+  h.foreground();
+  await tick();
+  assert.equal(reminders.cancellations(), attempts + 1);
+  reminders.setCancel(async () => { reminders.scheduled.length = 0; });
+  h.foreground();
+  await tick();
+  assert.deepEqual(reminders.scheduled, []);
+  assert.equal(h.render().syncError, null);
+});
+
+test('auth subscription: B can load after cancellation rejection but cannot schedule over A, then next account retries', async () => {
+  const reminders = reminderHarness();
+  const h = storeHarness();
+  await tick();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  h.render().update((s: any) => ({ ...s, coach: ['old secret'] }));
+  const oldCallbacks = h.render();
+  await reminders.syncReminders(meds(), 'member-a', text);
+  h.setCleanup(() => reminders.clearReminders());
+  reminders.setCancel(async () => { throw new Error('native failure'); });
+  h.setLoad(async () => ({ ...seed(), familyId: 'family-b' }));
+  h.emit('SIGNED_IN', { user: { id: 'user-b' } });
+  await tick();
+  assert.equal(h.render().mode, 'synced', 'cleanup rejection must not wedge sign-in');
+  assert.equal(h.render().state.familyId, 'family-b');
+  assert.match(h.render().syncError, /reminder/i);
+  oldCallbacks.update((s: any) => ({ ...s, coach: ['old secret'] }));
+  oldCallbacks.reset({ ...seed(), coach: ['old secret'] });
+  assert.deepEqual(h.render().state.coach, []);
+  const b = { ...meds(), familyId: 'family-b', medications: meds().medications.map((m: any) => ({ ...m, name: 'B medicine' })) };
+  await assert.rejects(reminders.syncReminders(b, 'member-a', text), /native failure/);
+  assert.ok(reminders.scheduled.every((n: any) => n.content.title !== 'B medicine'));
+  reminders.setCancel(async () => { reminders.scheduled.length = 0; });
+  h.emit('SIGNED_IN', { user: { id: 'user-c' } });
+  await tick();
+  assert.deepEqual(reminders.scheduled, []);
+  assert.equal(h.render().syncError, null);
+});
+
+test('auth subscription: SIGNED_OUT fences an in-flight initial auth load and late admin result', async () => {
+  const h = storeHarness();
+  const response = deferred();
+  h.setLoad(() => response.promise);
+  h.emit('INITIAL_SESSION', { user: { id: 'user-a' } });
+  await tick();
+  h.emit('SIGNED_OUT', null);
+  response.resolve({ ...seed(), coach: ['late boot secret'] });
+  h.admin.resolve({ data: true });
+  await tick();
+  assert.equal(h.render().mode, 'signedOut');
+  assert.equal(h.render().session, null);
+  assert.equal(h.render().isAdmin, false);
+  assert.equal(h.render().pendingFamilyName, null);
+  assert.equal(h.render().syncError, null);
+  assert.deepEqual(h.render().state.coach, []);
+});
+
+test('sync: editing an appointment status preserves another device\'s changed provider', async () => {
+  const { pushDiff } = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-09-29' }, '@/store/careMap': {} });
+  const old = { id: 'a', memberId: 'member-a', kind: 'therapy', title: 'Visit', provider: 'Old provider', at: '2026-09-29T10:00:00Z', status: 'upcoming' };
+  const remote: any = { provider: 'New provider', status: 'upcoming' };
+  const patches: any[] = [];
+  const sb = { from: (table: string) => { assert.equal(table, 'appointments'); return { update: (patch: any) => ({ eq: async () => { patches.push(patch); Object.assign(remote, patch); return { error: null }; } }) }; } };
+  const prev = { ...seed(), appointments: [old] };
+  await pushDiff(sb, prev, { ...prev, appointments: [{ ...old, status: 'attended' }] });
+  assert.deepEqual(patches, [{ status: 'attended' }]);
+  assert.equal(remote.provider, 'New provider');
+});
+
+test('sync: changing a meeting goal does not revert a concurrent member profile edit', async () => {
+  const { pushDiff } = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-09-29' }, '@/store/careMap': {} });
+  const prev = { ...seed(), members: [{ id: 'm', name: 'Old name', role: 'recovery', relation: 'Son', color: '#000' }], meetingGoals: { m: 2 } };
+  const patches: any[] = [];
+  const sb = { from: () => ({ update: (patch: any) => ({ eq: async () => { patches.push(patch); return { error: null }; } }) }) };
+  await pushDiff(sb, prev, { ...prev, meetingGoals: { m: 3 } });
+  assert.deepEqual(patches, [{ meeting_goal: 3 }]);
+});
+
+test('sync: clearing an optional field sends null and new rows still send full data', async () => {
+  const { pushDiff } = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-09-29' }, '@/store/careMap': {} });
+  const appointment = { id: 'a', memberId: 'member-a', kind: 'therapy', title: 'Visit', provider: 'Provider', at: '2026-09-29T10:00:00Z', status: 'upcoming', note: 'Remove this' };
+  const patches: any[] = [];
+  const inserts: any[] = [];
+  const sb = { from: () => ({
+    update: (patch: any) => ({ eq: async () => { patches.push(patch); return { error: null }; } }),
+    insert: async (row: any) => { inserts.push(row); return { error: null }; },
+  }) };
+  const prev = { ...seed(), appointments: [appointment] };
+  await pushDiff(sb, prev, { ...prev, appointments: [{ ...appointment, note: undefined }, { ...appointment, id: 'b' }] });
+  assert.deepEqual(patches, [{ note: null }]);
+  assert.equal(inserts.length, 1);
+  assert.equal(inserts[0].family_id, 'family-a');
+  assert.equal(inserts[0].provider, 'Provider');
+  assert.equal(inserts[0].note, 'Remove this');
+});
