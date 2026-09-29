@@ -12,13 +12,14 @@ export interface ReminderText {
 let lastSignature = '';
 let pending: Promise<void> = Promise.resolve();
 let generation = 0;
+let cleanupPending = false;
 
 // Native cancel/schedule calls must not interleave across refreshes or sign-out.
 function enqueue(task: () => Promise<void>): Promise<void> {
-  pending = pending.catch(() => {}).then(task).catch(() => {
-    /* reminders are a convenience; never block the app */
-  });
-  return pending;
+  const result = pending.then(task);
+  // Recover the queue, not the caller's result: privacy cleanup must report failure.
+  pending = result.catch(() => {});
+  return result;
 }
 
 /**
@@ -29,6 +30,9 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
   if (Platform.OS === 'web') return;
   const started = generation;
   return enqueue(async () => {
+    if (started !== generation) return;
+    // Cleanup is independent of permission and must precede any new identity's schedule.
+    await cancelPendingCleanup();
     if (started !== generation) return;
     const meds = state.medications.filter((m) => m.memberId === memberId);
     const now = Date.now();
@@ -43,7 +47,8 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
     if (!perm.granted || started !== generation) return;
     // A partial replacement must not keep the old signature and suppress a retry.
     lastSignature = '';
-    await Notifications.cancelAllScheduledNotificationsAsync();
+    cleanupPending = true;
+    await cancelPendingCleanup();
     for (const med of meds) {
       for (const t of med.times) {
         if (started !== generation) return;
@@ -65,12 +70,23 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
   });
 }
 
+async function cancelPendingCleanup(): Promise<void> {
+  if (!cleanupPending) return;
+  const started = generation;
+  if (Platform.OS !== 'web') await Notifications.cancelAllScheduledNotificationsAsync();
+  // A newer clear may have invalidated an in-flight native call. Keep its obligation.
+  if (started === generation) cleanupPending = false;
+}
+
+/** One attempt per foreground/account transition; failure stays pending, without a retry loop. */
+export function retryReminderCleanup(): Promise<void> {
+  return enqueue(cancelPendingCleanup);
+}
+
 /** Remove every scheduled reminder (sign-out, account deletion). */
 export async function clearReminders(): Promise<void> {
   generation++;
-  if (Platform.OS === 'web') { lastSignature = ''; return; }
-  return enqueue(async () => {
-    lastSignature = '';
-    await Notifications.cancelAllScheduledNotificationsAsync();
-  });
+  lastSignature = '';
+  cleanupPending = true;
+  return retryReminderCleanup();
 }

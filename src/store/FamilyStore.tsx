@@ -7,7 +7,8 @@ import { dayKey } from '@/lib/dates';
 import { notifyFamily } from '@/lib/notify';
 import { friendlyAuthError, CONFIRM_EMAIL } from '@/lib/authErrors';
 import { configurePurchases, logOutPurchases } from '@/lib/purchases';
-import { clearReminders } from '@/lib/reminders';
+import { AppState } from 'react-native';
+import { clearReminders, retryReminderCleanup } from '@/lib/reminders';
 import { registerForPush, unregisterPush } from '@/lib/push';
 import { supabase } from '@/lib/supabase';
 import { findMyStaff } from '@/store/proSync';
@@ -16,6 +17,7 @@ import type { FamilyState, Member, Role } from '@/types';
 
 const DEMO_KEY = 'familybridge:v1';
 const MODE_KEY = 'familybridge:mode';
+const REMINDER_CLEANUP_ERROR = 'Private reminders could not be removed from this device. We will retry when the app returns to the foreground.';
 const localKey = (uid: string) => `familybridge:local:${uid}`;
 
 /**
@@ -74,6 +76,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<FamilyState>(() => seedFamily());
   const [mode, setMode] = useState<Mode>('loading');
   const [session, setSession] = useState<Session | null>(null);
+  const [cleanupError, setCleanupError] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [pendingFamilyName, setPendingFamilyName] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -84,6 +87,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Bumped on sign-out: a load that started before it must not bring the old session back.
   const epoch = useRef(0);
+  const identity = useRef<string | null>(null);
+  const identityWork = useRef<Promise<void>>(Promise.resolve());
+  const cleanupTail = useRef<Promise<void>>(Promise.resolve());
+  const signingOut = useRef(false);
 
   const setBoth = useCallback((next: FamilyState) => {
     stateRef.current = next;
@@ -101,12 +108,49 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     channel.current = null;
   }, []);
 
+  // Synchronous local boundary shared by explicit logout and auth-driven identity changes.
+  // No auth.signOut here: Supabase invokes its subscription while holding the auth lock.
+  const teardownIdentity = useCallback(() => {
+    epoch.current++;
+    identity.current = null;
+    stopRealtime();
+    pending.current = Promise.resolve();
+    setSession(null);
+    setIsAdmin(false);
+    setSyncError(null);
+    setPendingFamilyName(null);
+    setBoth(seedFamily());
+    go('signedOut');
+    const started = epoch.current;
+    // Invalidate reminder work immediately, before yielding to any native/SDK operation.
+    const reminders = clearReminders().then(
+      () => { if (epoch.current === started) setCleanupError(null); },
+      () => { if (epoch.current === started) setCleanupError(REMINDER_CLEANUP_ERROR); },
+    );
+    cleanupTail.current = cleanupTail.current.then(async () => {
+      await Promise.allSettled([unregisterPush(), logOutPurchases(), reminders]);
+    });
+    return cleanupTail.current;
+  }, [go, setBoth, stopRealtime]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next !== 'active') return;
+      const started = epoch.current;
+      void retryReminderCleanup().then(
+        () => { if (epoch.current === started) setCleanupError(null); },
+        () => { if (epoch.current === started) setCleanupError(REMINDER_CLEANUP_ERROR); },
+      );
+    });
+    return () => sub.remove();
+  }, []);
+
   const loadSynced = useCallback(
     async (s: Session) => {
-      if (!supabase) return;
+      if (!supabase || identity.current !== s.user.id) return;
       const uid = s.user.id;
       const started = epoch.current;
-      const stale = () => epoch.current !== started;
+      const stale = () => epoch.current !== started || identity.current !== uid;
       supabase.rpc('is_app_admin').then(
         ({ data }) => { if (!stale()) setIsAdmin(data === true); },
         () => { if (!stale()) setIsAdmin(false); },
@@ -169,64 +213,88 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     [go, setBoth],
   );
 
+  const acceptSession = useCallback((s: Session) => {
+    if (identity.current === s.user.id) {
+      setSession(s); // Same-user refresh must not erase local state or restart cleanup.
+      return identityWork.current;
+    }
+    const cleanup = teardownIdentity();
+    identity.current = s.user.id;
+    setSession(s);
+    go('loading');
+    const started = epoch.current;
+    identityWork.current = cleanup.then(async () => {
+      if (epoch.current === started && identity.current === s.user.id) await loadSynced(s);
+    });
+    return identityWork.current;
+  }, [go, loadSynced, teardownIdentity]);
+
   // Boot: restore auth session, else demo, else welcome.
   useEffect(() => {
     let cancelled = false;
+    const started = epoch.current;
     (async () => {
       try {
       const savedMode = await AsyncStorage.getItem(MODE_KEY).catch(() => null);
       const s = supabase ? (await supabase.auth.getSession()).data.session : null;
-      if (cancelled) return;
+      if (cancelled || epoch.current !== started) return;
+      if (!s) void teardownIdentity();
       if (s) {
-        setSession(s);
-        await loadSynced(s);
+        await acceptSession(s);
       } else if (savedMode === 'proDemo') {
         go('proDemo');
       } else if (savedMode === 'adminDemo') {
         go('adminDemo');
       } else if (savedMode === 'demo') {
+        const demoEpoch = epoch.current;
         const raw = await AsyncStorage.getItem(DEMO_KEY).catch(() => null);
+        if (cancelled || epoch.current !== demoEpoch) return;
         if (raw) {
           const parsed = JSON.parse(raw) as FamilyState;
           // Demos saved before drug tests / insights / white label existed start fresh so the new features have sample data.
           if (parsed?.version === 1 && Array.isArray(parsed.drugTests) && parsed.care?.handoffs?.length && parsed.chat.some((m) => m.senderStaffId)) setBoth(parsed);
         }
+        if (cancelled || identity.current) return;
         go('demo');
       } else {
         go('signedOut');
       }
       } catch {
         // A corrupt saved demo or storage error shouldn't leave the app on the splash screen.
-        if (!cancelled) go('signedOut');
+        if (!cancelled && epoch.current === started) go('signedOut');
       }
     })();
     const sub = supabase?.auth.onAuthStateChange((event, s) => {
-      setSession(s);
+      if (cancelled) return;
       if (event === 'SIGNED_OUT') {
-        epoch.current++;
-        stopRealtime();
-        setIsAdmin(false);
-        go('signedOut');
-      } else if (s && event === 'TOKEN_REFRESHED' && (modeRef.current === 'signedOut' || modeRef.current === 'offline')) {
-        // Opened offline with an expired token: once it refreshes, pick up where they were.
-        loadSynced(s).catch(() => {});
+        // Explicit logout already crossed the local boundary and owns its cleanup.
+        if (!signingOut.current) void teardownIdentity();
+      } else if (s && !signingOut.current) {
+        const sameIdentity = identity.current === s.user.id;
+        void acceptSession(s).catch(() => {});
+        if (sameIdentity && event === 'TOKEN_REFRESHED' && modeRef.current === 'offline') {
+          void loadSynced(s).catch(() => {});
+        }
       }
     });
     return () => {
       cancelled = true;
+      epoch.current++;
       sub?.data.subscription.unsubscribe();
       stopRealtime();
     };
-  }, [go, loadSynced, setBoth, stopRealtime]);
+  }, [acceptSession, go, loadSynced, setBoth, stopRealtime, teardownIdentity]);
 
   // Persist: whole state in demo; only private local bits when synced.
   useEffect(() => {
     if (mode === 'demo') AsyncStorage.setItem(DEMO_KEY, JSON.stringify(state)).catch(() => {});
-    if (mode === 'synced' && session) AsyncStorage.setItem(localKey(session.user.id), JSON.stringify(localPart(state))).catch(() => {});
+    if (mode === 'synced' && session && identity.current === session.user.id && stateRef.current === state) AsyncStorage.setItem(localKey(session.user.id), JSON.stringify(localPart(state))).catch(() => {});
   }, [state, mode, session]);
 
+  const renderEpoch = epoch.current;
   const update = useCallback(
     (fn: (s: FamilyState) => FamilyState) => {
+      if (epoch.current !== renderEpoch) return;
       const prev = stateRef.current;
       const next = fn(prev);
       if (next === prev) return;
@@ -258,10 +326,12 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         }
       });
     },
-    [setBoth],
+    [setBoth, renderEpoch],
   );
 
-  const reset = useCallback((next?: FamilyState) => setBoth(next ?? seedFamily()), [setBoth]);
+  const reset = useCallback((next?: FamilyState) => {
+    if (epoch.current === renderEpoch) setBoth(next ?? seedFamily());
+  }, [setBoth, renderEpoch]);
 
   const startDemo = useCallback((kind: 'family' | 'pro' | 'admin' = 'family') => {
     if (kind === 'admin') {
@@ -292,52 +362,55 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     async (email: string, password: string) => {
       if (!supabase) return i18n.t('auth:errors.noAccounts');
+      if (signingOut.current) return i18n.t('auth:errors.generic');
+      const started = epoch.current;
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) return friendlyAuthError(error.message);
       AsyncStorage.removeItem(MODE_KEY).catch(() => {});
       if (data.session) {
-        setSession(data.session);
-        go('loading');
-        await loadSynced(data.session);
+        if (epoch.current !== started && identity.current !== data.session.user.id) return i18n.t('auth:errors.generic');
+        await acceptSession(data.session);
       }
       return null;
     },
-    [go, loadSynced],
+    [acceptSession],
   );
 
   const signUp = useCallback(
     async (email: string, password: string) => {
       if (!supabase) return i18n.t('auth:errors.noAccounts');
+      if (signingOut.current) return i18n.t('auth:errors.generic');
+      const started = epoch.current;
       const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
       if (error) return friendlyAuthError(error.message);
       if (!data.session) return CONFIRM_EMAIL;
+      if (epoch.current !== started && identity.current !== data.session.user.id) return i18n.t('auth:errors.generic');
       AsyncStorage.removeItem(MODE_KEY).catch(() => {});
-      setSession(data.session);
-      go('noFamily');
+      await acceptSession(data.session);
       return null;
     },
-    [go],
+    [acceptSession],
   );
 
   const signOut = useCallback(
     async (opts?: { forget?: boolean }) => {
-      epoch.current++;
-      go('loading');
-      stopRealtime();
-      const uid = session?.user.id;
-      await unregisterPush();
-      await logOutPurchases();
-      await clearReminders();
-      await supabase?.auth.signOut();
-      if (uid && opts?.forget) AsyncStorage.multiRemove([localKey(uid), `familybridge:proLocal:${uid}`]).catch(() => {});
-      setSession(null);
-      setIsAdmin(false);
-      setSyncError(null);
-      setPendingFamilyName(null);
-      setBoth(seedFamily());
-      go('signedOut');
+      if (signingOut.current) return;
+      signingOut.current = true;
+      const uid = identity.current;
+      const cleanup = teardownIdentity();
+      try {
+        await cleanup;
+        // Native cleanup failure is visible but must not trap the user in the old account.
+        const result = await supabase?.auth.signOut({ scope: 'global' });
+        if (result?.error) setSyncError('Sign-out could not be completed. Please try signing out again.');
+        if (uid && opts?.forget) await AsyncStorage.multiRemove([localKey(uid), `familybridge:proLocal:${uid}`]);
+      } catch {
+        setSyncError('Sign-out could not be completed. Please try signing out again.');
+      } finally {
+        signingOut.current = false;
+      }
     },
-    [go, session, setBoth, stopRealtime],
+    [teardownIdentity],
   );
 
   const createFamily = useCallback(
@@ -410,11 +483,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     const byId = new Map(state.members.map((m) => [m.id, m]));
     const me = byId.get(state.currentMemberId) ?? state.members[0];
     return {
-      state, mode, ready: mode !== 'loading', me, session, syncError, isAdmin, pendingFamilyName,
+      state, mode, ready: mode !== 'loading', me, session, syncError: cleanupError ?? syncError, isAdmin, pendingFamilyName,
       update, reset, member: (id) => byId.get(id), refresh, approveMember,
       startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily, createOrg, joinOrg,
     };
-  }, [state, mode, session, syncError, isAdmin, pendingFamilyName, update, reset, refresh, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily, createOrg, joinOrg]);
+  }, [state, mode, session, syncError, cleanupError, isAdmin, pendingFamilyName, update, reset, refresh, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily, createOrg, joinOrg]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
