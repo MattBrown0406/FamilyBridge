@@ -15,7 +15,11 @@ const PLANS = ['none', 'solo', 'practice', 'organization'] as const;
 /** `months` after the later of `d` and now — a new grant or an extension by one billing period. */
 const monthsFrom = (d: Date, months: number) => {
   const x = new Date(Math.max(d.getTime(), Date.now()));
+  const day = x.getDate();
+  x.setDate(1);
   x.setMonth(x.getMonth() + months);
+  // Jan 31 + 1 month is Feb 28/29, not Mar 3.
+  x.setDate(Math.min(day, new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate()));
   return x.toISOString();
 };
 const usd = (n: number) => `$${n.toLocaleString('en-US')}`;
@@ -97,7 +101,7 @@ export default function AdminPractice() {
       <Card style={{ gap: 8 }}>
         <Body style={{ fontWeight: '800' }}>{t('planTitle')}</Body>
         <Small style={{ color: colors.ink }}>
-          {paidPlan ? t('planOn', { plan: t(`plans.${paidPlan}`), date: fmtDay(p.planUntil!.slice(0, 10)) }) : t('planOff')}
+          {paidPlan ? t('planOn', { plan: t(`plans.${paidPlan}`), date: fmtDay(dayKey(new Date(p.planUntil!))) }) : t('planOff')}
         </Small>
         {p.billing ? (
           <Small style={{ color: p.billing.status === 'past_due' || p.billing.status === 'manual' ? colors.coral : colors.ink }}>

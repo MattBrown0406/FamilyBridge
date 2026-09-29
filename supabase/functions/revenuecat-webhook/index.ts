@@ -6,6 +6,7 @@
 // In RevenueCat: Integrations → Webhooks → URL = <project>/functions/v1/revenuecat-webhook,
 // Authorization header = the REVENUECAT_WEBHOOK_SECRET value.
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { cancelSquareSubscription } from '../_shared/square.ts';
 
 const CRISIS_PRODUCT = Deno.env.get('CRISIS_PRODUCT_ID') ?? 'com.familybridgeapp.app.crisis_moderation_daily';
 const ACTIVE = new Set(['INITIAL_PURCHASE', 'RENEWAL', 'PRODUCT_CHANGE', 'UNCANCELLATION', 'NON_RENEWING_PURCHASE', 'SUBSCRIPTION_EXTENDED', 'TEMPORARY_ENTITLEMENT_GRANT']);
@@ -30,9 +31,17 @@ Deno.serve(async (req) => {
 
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
+  // A refund ends access now (CANCELLATION with an expiration at or before now); a plain cancellation runs to the end.
+  const refunded = ev.type === 'CANCELLATION' && !!ev.expiration_at_ms && ev.expiration_at_ms <= Date.now();
+
   // ---- Practice plan ----
+  // On a product change, `product_id` is the old product and `new_product_id` the new one. Apple upgrades apply now
+  // (Solo → Practice); downgrades and crossgrades wait for the next RENEWAL, which carries the new product.
   const practice = PRACTICE_PRODUCTS[ev.product_id ?? ''];
-  if (practice) return practicePlan(admin, ev, userId, practice);
+  const next = ev.type === 'PRODUCT_CHANGE' ? PRACTICE_PRODUCTS[ev.new_product_id ?? ''] : undefined;
+  if (next && (!practice || (next.plan === 'practice' && practice.plan === 'solo'))) return practicePlan(admin, ev, userId, next, refunded);
+  if (ev.type === 'PRODUCT_CHANGE' && practice) return new Response('change applies at renewal');
+  if (practice) return practicePlan(admin, ev, userId, practice, refunded);
 
   const { data: rows } = await admin.from('family_members').select('family_id').eq('user_id', userId).eq('status', 'active').order('created_at');
   if (!rows?.length) return new Response('no family', { status: 200 });
@@ -58,22 +67,36 @@ Deno.serve(async (req) => {
 
   // ---- Subscription ----
   let activeUntil: string | null = null;
+  const ended = ENDED.has(ev.type) || refunded;
   if (ACTIVE.has(ev.type)) activeUntil = ev.expiration_at_ms ? new Date(ev.expiration_at_ms).toISOString() : new Date(Date.now() + 100 * 365 * 864e5).toISOString();
-  else if (ENDED.has(ev.type)) activeUntil = new Date().toISOString();
+  else if (ended) activeUntil = new Date().toISOString();
   else return new Response('ignored'); // CANCELLATION etc: stays active until EXPIRATION arrives.
   const periodStart = ev.purchased_at_ms ? new Date(ev.purchased_at_ms).toISOString() : null;
+  const product = (ev.type === 'PRODUCT_CHANGE' ? ev.new_product_id : null) ?? ev.product_id ?? null;
 
+  // Each subscriber is tracked on their own (two parents may each have subscribed); the family has Plus while any
+  // active member's subscription runs. One person's ending never cuts off Plus someone else is still paying for.
+  const { error: subErr } = await admin.from('plus_subscribers').upsert({
+    user_id: userId, product_id: product, active_until: activeUntil,
+    ...(periodStart && !ended ? { period_start: periodStart } : {}), updated_at: new Date().toISOString(),
+  });
+  if (subErr) return new Response(subErr.message, { status: 500 }); // RevenueCat retries on 5xx
   for (const r of rows) {
-    await admin.from('family_subscriptions').upsert({
-      family_id: r.family_id, subscriber_user_id: userId, product_id: ev.product_id ?? null, active_until: activeUntil,
-      ...(periodStart ? { period_start: periodStart } : {}), updated_at: new Date().toISOString(),
+    const { data: members } = await admin.from('family_members').select('user_id').eq('family_id', r.family_id).eq('status', 'active').not('user_id', 'is', null);
+    const ids = (members ?? []).map((m: { user_id: string }) => m.user_id);
+    const { data: best } = await admin.from('plus_subscribers').select('*').in('user_id', ids.length ? ids : [userId]).order('active_until', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+    if (!best) continue;
+    const { error } = await admin.from('family_subscriptions').upsert({
+      family_id: r.family_id, subscriber_user_id: best.user_id, product_id: best.product_id, active_until: best.active_until,
+      ...(best.period_start ? { period_start: best.period_start } : {}), updated_at: new Date().toISOString(),
     });
+    if (error) return new Response(error.message, { status: 500 });
   }
   return new Response('ok');
 });
 
 // deno-lint-ignore no-explicit-any
-async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'solo' | 'practice'; period: 'monthly' | 'quarterly' }) {
+async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'solo' | 'practice'; period: 'monthly' | 'quarterly' }, refunded: boolean) {
   const { data: staff } = await admin.from('org_staff').select('org_id').eq('user_id', userId).eq('role', 'owner').eq('status', 'active').order('created_at').limit(1);
   const orgId = staff?.[0]?.org_id;
   if (!orgId) return new Response('no practice', { status: 200 });
@@ -81,10 +104,19 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   const { data: bill } = await admin.from('practice_billing').select('source, status').eq('org_id', orgId).maybeSingle();
   // A practice already renewing on Square keeps that; the App Store purchase is logged for follow-up.
   const { data: orgNow } = await admin.from('organizations').select('plan_until').eq('id', orgId).maybeSingle();
-  const squarePaid = bill?.source === 'square' && (['active', 'past_due'].includes(bill.status) || (!!orgNow?.plan_until && new Date(orgNow.plan_until).getTime() > Date.now()));
+  // Square only "owns" the plan while its paid time is still running. Once that has lapsed (e.g. a failed renewal),
+  // an App Store purchase takes over — and the Square subscription is stopped so the card isn't charged as well.
+  const squarePaid = bill?.source === 'square' && !!orgNow?.plan_until && new Date(orgNow.plan_until).getTime() > Date.now();
   if (squarePaid && ACTIVE.has(ev.type)) {
-    await admin.from('practice_billing').update({ note: `Also bought ${ev.product_id} in the App Store — check for double billing.`, updated_at: now }).eq('org_id', orgId);
+    await admin.from('practice_billing').update({ note: `Also bought ${ev.new_product_id ?? ev.product_id} in the App Store — check for double billing.`, updated_at: now }).eq('org_id', orgId);
     return new Response('square active');
+  }
+  let squareNote: string | null = null;
+  if (bill?.source === 'square' && ACTIVE.has(ev.type)) {
+    await cancelSquareSubscription(admin, orgId).catch((e) => {
+      console.error('cancel square on apple takeover', e);
+      squareNote = 'Moved to the App Store, but the Square subscription could not be cancelled — cancel it in Square.';
+    });
   }
   // Once a practice has moved to Square, later App Store cancellations/expirations don't touch its plan.
   if (bill?.source === 'square' && !ACTIVE.has(ev.type)) return new Response('square owns this plan');
@@ -93,7 +125,10 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   if (ACTIVE.has(ev.type)) {
     const { error } = await admin.from('organizations').update({ plan: p.plan, plan_until: until, billing_period: p.period }).eq('id', orgId);
     if (error) return new Response(error.message, { status: 500 });
-    await admin.from('practice_billing').upsert({ ...base, status: 'active', last_payment_at: now, note: null, square_subscription_id: null });
+    await admin.from('practice_billing').upsert({ ...base, status: 'active', last_payment_at: now, note: squareNote, ...(squareNote ? {} : { square_subscription_id: null }) });
+  } else if (refunded) {
+    await admin.from('organizations').update({ plan_until: now }).eq('id', orgId);
+    await admin.from('practice_billing').upsert({ ...base, status: 'canceled', note: 'Refunded through the App Store.' });
   } else if (ev.type === 'CANCELLATION') {
     await admin.from('practice_billing').upsert({ ...base, status: 'canceling' }); // runs to the expiration date
   } else if (ev.type === 'BILLING_ISSUE') {

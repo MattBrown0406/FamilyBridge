@@ -17,9 +17,10 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
   if (!supabase) throw new Error('offline');
   const { data, error } = await supabase.functions.invoke('practice-billing', { body });
   if (error) {
-    const ctx = (error as { context?: Response }).context;
-    const msg = ctx ? ((await ctx.json().catch(() => null)) as { error?: string } | null)?.error : null;
-    throw new Error(msg ?? error.message);
+    // An HTTP error carries the Response; a network failure carries the fetch error instead.
+    const ctx = (error as { context?: unknown }).context;
+    const msg = ctx instanceof Response ? ((await ctx.json().catch(() => null)) as { error?: string } | null)?.error : null;
+    throw new Error(msg ?? 'offline');
   }
   return data as T;
 }

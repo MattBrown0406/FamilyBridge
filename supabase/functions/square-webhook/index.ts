@@ -21,8 +21,17 @@ async function validSignature(raw: string, signature: string | null): Promise<bo
   return diff === 0;
 }
 
-/** The plan is paid through the day before the subscription's next charge (Square's charged_through_date). */
-const endOf = (ymd: string) => new Date(`${ymd}T23:59:59Z`).toISOString();
+/**
+ * Square's charged_through_date is the last day of the paid period; the next charge happens the following day in the
+ * seller's time zone. Keep the plan on through that charge day plus one more (Square's first retry), so a practice
+ * (and the families it includes) never drops to the trial for an evening between periods.
+ */
+const paidThrough = (ymd: string) => {
+  const d = new Date(`${ymd}T23:59:59Z`);
+  d.setUTCDate(d.getUTCDate() + 2);
+  return d.toISOString();
+};
+const later = (a: string | null | undefined, b: string) => (a && new Date(a).getTime() > new Date(b).getTime() ? a : b);
 
 Deno.serve(async (req) => {
   const raw = await req.text();
@@ -39,16 +48,27 @@ Deno.serve(async (req) => {
       // First payment: activates the plan even if the owner closed the page before returning.
       case 'payment.updated': {
         const p = obj.payment;
-        if (p?.status === 'COMPLETED' && p.order_id) await finalizeCheckout(db, { orderId: p.order_id });
+        if (p?.status === 'COMPLETED' && p.order_id) {
+          const r = await finalizeCheckout(db, { orderId: p.order_id, paymentId: p.id });
+          // Not visible on the order yet: fail so Square sends the event again, rather than dropping a paid checkout.
+          if (!r.ok && r.pending) throw new Error('payment not settled yet');
+        }
         break;
       }
       // A renewal was paid: extend the plan to the new charged-through date.
       case 'invoice.payment_made': {
         const subId = obj.invoice?.subscription_id;
         const b = await bySub(subId);
-        if (!b) break;
+        if (!b) {
+          await flagUnknown(db, obj.invoice, now);
+          break;
+        }
         const { subscription } = await sq(`/v2/subscriptions/${subId}`);
-        if (subscription?.charged_through_date) await db.from('organizations').update({ plan_until: endOf(subscription.charged_through_date) }).eq('id', b.org_id);
+        if (subscription?.charged_through_date) {
+          // Never shorten: an admin extension or a longer paid period stays.
+          const { data: org } = await db.from('organizations').select('plan_until').eq('id', b.org_id).single();
+          await db.from('organizations').update({ plan_until: later(org?.plan_until, paidThrough(subscription.charged_through_date)) }).eq('id', b.org_id).throwOnError();
+        }
         await db.from('practice_billing').update({ status: b.status === 'canceling' ? 'canceling' : 'active', last_payment_at: now, note: null, updated_at: now }).eq('org_id', b.org_id);
         break;
       }
@@ -76,3 +96,15 @@ Deno.serve(async (req) => {
   }
   return new Response('ok');
 });
+
+/** A payment for a subscription we don't track (e.g. one that couldn't be cancelled on a plan change): flag it for an admin. */
+async function flagUnknown(db: Row, invoice: Row | undefined, now: string) {
+  const subId = invoice?.subscription_id;
+  const customer = invoice?.primary_recipient?.customer_id;
+  console.error('square invoice for an untracked subscription', subId, customer);
+  if (!subId || !customer) return;
+  await db
+    .from('practice_billing')
+    .update({ note: `Square charged a subscription FamilyBridge isn't tracking (${subId}) — cancel it in Square if it's a duplicate.`, updated_at: now })
+    .eq('square_customer_id', customer);
+}

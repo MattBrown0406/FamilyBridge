@@ -2,6 +2,7 @@
 // (chat, money, meds, check-ins). Every request re-checks that the caller is an app admin, and every
 // change is written to admin_audit.
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { deleteAccount } from '../_shared/deleteAccount.ts';
 import { cancelSquareSubscription } from '../_shared/square.ts';
 
 const CORS = {
@@ -286,9 +287,11 @@ Deno.serve(async (req) => {
         if (body.id === u.user.id) return json({ error: "You can't delete your own account here." }, 400);
         const { data } = await db.auth.admin.getUserById(body.id);
         if (!data?.user || body.confirm !== data.user.email) return json({ error: 'Type the email exactly to confirm.' }, 400);
-        const { error } = await db.auth.admin.deleteUser(body.id);
-        if (error) return fail(error);
-        await audit('account.delete', 'account', body.id, { email: data.user.email });
+        // Same routine as the app's own "Delete account": family/practice rows first (deleting only the sign-in
+        // was blocked by the family and staff guards), Square renewal stopped, last-account families removed.
+        const r = await deleteAccount(db, body.id);
+        if (r.status !== 200) return json({ error: String(r.body.error ?? 'deletion_failed') }, r.status);
+        await audit('account.delete', 'account', body.id, { email: data.user.email, ...r.body });
         return json({ ok: true });
       }
       default:

@@ -51,10 +51,24 @@ export async function sq(path: string, init: { method?: string; body?: unknown }
 /** `months` after `from` (or after now, whichever is later). */
 export function addMonths(from: Date | string | null | undefined, months: number): Date {
   const d = new Date(Math.max(from ? new Date(from).getTime() : 0, Date.now()));
-  d.setMonth(d.getMonth() + months);
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  // Jan 31 + 1 month is Feb 28/29, not Mar 3.
+  d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
   return d;
 }
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
+
+/** Unused paid time on the current plan, converted to time on the new plan at its price. */
+function carryOverMs(org: Row | null, plan: Plan, period: Period): number {
+  if (!org || !isPlan(org.plan) || !org.plan_until) return 0;
+  const left = new Date(org.plan_until).getTime() - Date.now();
+  if (left <= 0) return 0;
+  const oldPeriod: Period = isPeriod(org.billing_period) ? org.billing_period : 'monthly';
+  const perMs = (p: Plan, per: Period) => PLAN_CENTS[p][per] / (PERIOD_MONTHS[per] * 30.4375 * 864e5);
+  return Math.floor((left * perMs(org.plan, oldPeriod)) / perMs(plan, period));
+}
 
 let locationCache: string | null = null;
 export async function locationId(): Promise<string> {
@@ -139,7 +153,7 @@ export type FinalizeResult = { ok: true; plan: Plan; period: Period; until: stri
  * Turn a paid checkout into an active plan. Idempotent — safe to call from the return page and the webhook.
  * Look up by checkout id or by Square order id.
  */
-export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: string; orderId?: string }): Promise<FinalizeResult> {
+export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: string; orderId?: string; paymentId?: string }): Promise<FinalizeResult> {
   const q = db.from('practice_checkouts').select('*');
   const { data: c } = await (by.checkoutId ? q.eq('id', by.checkoutId) : q.eq('square_order_id', by.orderId!)).maybeSingle();
   if (!c) return { ok: false, error: 'Checkout not found.' };
@@ -152,10 +166,15 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
   if (!c.square_order_id) return { ok: false, error: 'Checkout was never opened.' };
 
   // The Payment record is the source of truth (a Payment Link's Order can stay OPEN after capture).
-  const { order } = await sq(`/v2/orders/${encodeURIComponent(c.square_order_id)}`);
-  const paymentId = (order?.tenders ?? []).find((t: Row) => t.payment_id)?.payment_id;
+  // The webhook already knows the payment; the return page finds it on the order.
+  let paymentId: string | undefined = by.paymentId;
+  if (!paymentId) {
+    const { order } = await sq(`/v2/orders/${encodeURIComponent(c.square_order_id)}`);
+    paymentId = (order?.tenders ?? []).find((t: Row) => t.payment_id)?.payment_id;
+  }
   if (!paymentId) return { ok: false, pending: true, error: 'Payment not completed yet.' };
   const { payment } = await sq(`/v2/payments/${paymentId}`);
+  if (payment?.order_id !== c.square_order_id) return { ok: false, error: 'Payment is for a different checkout.' };
   if (payment?.status !== 'COMPLETED') return { ok: false, pending: true, error: `Payment is ${String(payment?.status ?? 'pending').toLowerCase()}.` };
   if ((payment.amount_money?.amount ?? 0) < c.amount_cents) return { ok: false, error: 'Payment amount does not match the plan.' };
 
@@ -163,9 +182,11 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
   const { data: claimed } = await db.from('practice_checkouts').update({ status: 'paid', completed_at: new Date().toISOString() }).eq('id', c.id).eq('status', 'pending').select('id');
   if (!claimed?.length) return finalizeCheckout(db, { checkoutId: c.id });
 
-  const { data: org } = await db.from('organizations').select('name, plan, plan_until').eq('id', c.org_id).single();
-  // Buying the same plan again adds a period to what's already paid; a new plan starts today.
+  const { data: org } = await db.from('organizations').select('name, plan, plan_until, billing_period').eq('id', c.org_id).single();
+  // Buying the same plan again adds a period to what's already paid. A different plan starts today, and whatever was
+  // left of the old plan's paid time carries over as extra days at the new plan's rate (nothing prepaid is lost).
   const until = addMonths(org?.plan === plan ? org?.plan_until : null, PERIOD_MONTHS[period]);
+  if (org?.plan !== plan) until.setTime(until.getTime() + carryOverMs(org, plan, period));
   const { error: planError } = await db.from('organizations').update({ plan, plan_until: until.toISOString(), billing_period: period }).eq('id', c.org_id);
   if (planError) {
     // Release the claim so the return page or webhook can retry.
@@ -206,7 +227,11 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
   // A plan change replaces the previous Square subscription (it stops at the end of its paid period).
   const { data: prev } = await db.from('practice_billing').select('square_subscription_id').eq('org_id', c.org_id).maybeSingle();
   if (prev?.square_subscription_id && prev.square_subscription_id !== subscriptionId) {
-    await sq(`/v2/subscriptions/${prev.square_subscription_id}/cancel`, { method: 'POST' }).catch((e) => console.error('cancel previous', e));
+    await sq(`/v2/subscriptions/${prev.square_subscription_id}/cancel`, { method: 'POST' }).catch((e) => {
+      // Don't lose track of a subscription that may keep charging the card.
+      console.error('cancel previous', e);
+      note = `${note ? `${note} ` : ''}The previous Square subscription (${prev.square_subscription_id}) couldn't be cancelled — cancel it in Square so the card isn't charged twice.`;
+    });
   }
   await db.from('practice_billing').upsert({
     org_id: c.org_id,
@@ -228,7 +253,8 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
 /** Stop renewing. The plan runs to the end of what's paid. Best-effort; returns false if there's nothing to cancel. */
 export async function cancelSquareSubscription(db: SupabaseClient, orgId: string): Promise<boolean> {
   const { data: b } = await db.from('practice_billing').select('source, square_subscription_id, status').eq('org_id', orgId).maybeSingle();
-  if (!b || b.source !== 'square' || !b.square_subscription_id || b.status === 'canceled') return false;
+  // Already stopped (or stopping at the end of the paid period): nothing to do.
+  if (!b || b.source !== 'square' || !b.square_subscription_id || b.status === 'canceled' || b.status === 'canceling') return false;
   await sq(`/v2/subscriptions/${b.square_subscription_id}/cancel`, { method: 'POST' });
   await db.from('practice_billing').update({ status: 'canceling', updated_at: new Date().toISOString() }).eq('org_id', orgId);
   return true;

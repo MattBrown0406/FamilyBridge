@@ -20,9 +20,10 @@ export default function BillingComplete() {
     (async () => {
       // Square can take a few seconds to mark the payment complete.
       for (let attempt = 0; attempt < 6 && !cancelled; attempt++) {
-        const r = await finalizeCheckout(checkout).catch((e): FinalizeResult => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+        const r = await finalizeCheckout(checkout).catch((): FinalizeResult => ({ ok: false, error: '' }));
         if (r.ok || !r.pending || attempt === 5) {
-          if (!cancelled) setResult(r);
+          // Server wording is English (and technical); show the translated line instead.
+          if (!cancelled) setResult(r.ok || r.pending ? r : { ok: false, error: t('billing.failed') });
           return;
         }
         await new Promise((res) => setTimeout(res, 2500));

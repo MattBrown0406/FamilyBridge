@@ -13,7 +13,7 @@ import { useFamily } from '@/store/FamilyStore';
 import { colors, memberPalette, space } from '@/theme';
 import type { Role } from '@/types';
 import { supabase } from '@/lib/supabase';
-import { isApprover } from '@/lib/scores';
+import { canManageFamily } from '@/lib/scores';
 import { ConfirmButton } from '@/components/ConfirmButton';
 
 const ROLES: readonly Role[] = ['recovery', 'parent', 'spouse', 'sibling', 'child', 'grandparent', 'professional'];
@@ -23,6 +23,7 @@ export default function Family() {
   const { state, me, mode, update, reset, signOut, leaveDemo, isAdmin, refresh } = useFamily();
   // Edit the start day as a draft; save it only when it's a real date that isn't in the future.
   const [startDraft, setStartDraft] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const [startError, setStartError] = useState(false);
   const commitStart = () => {
     if (startDraft === null) return;
@@ -37,7 +38,7 @@ export default function Family() {
   const roleLabel = (r: Role) => t(`common:roles.${r}`);
   const synced = mode === 'synced';
   // Parents/partners manage the family (or anyone, while no parent/partner has an account) — matches the server.
-  const canManage = isApprover(me) || !state.members.some((m) => isApprover(m) && !!m.userId);
+  const canManage = canManageFamily(me, state.members);
   const [removeErr, setRemoveErr] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
@@ -64,7 +65,8 @@ export default function Family() {
     if (Platform.OS === 'web') {
       const nav = globalThis.navigator as Navigator | undefined;
       if (nav?.share) nav.share({ text: message }).catch(() => {});
-      else nav?.clipboard?.writeText(message).then(() => Alert.alert(t('copiedTitle'), t('copiedBody'))).catch(() => {});
+      // Alert does nothing on the web, so confirm the copy on the page itself.
+      else nav?.clipboard?.writeText(message).then(() => setCopied(true)).catch(() => {});
     } else {
       Share.share({ message }).catch(() => {});
     }
@@ -88,6 +90,7 @@ export default function Family() {
           <H2 style={{ fontSize: 30, letterSpacing: 4, color: colors.bridgeDeep }}>{state.inviteCode}</H2>
           <Small style={{ color: colors.ink }}>{t('inviteHelp')}</Small>
           <Button small icon="share-outline" title={t('shareInvite')} onPress={shareInvite} />
+          {copied ? <Small style={{ color: colors.ink }}>{t('copiedTitle')} · {t('copiedBody')}</Small> : null}
         </Card>
       ) : (
         <Intro icon="people" color={colors.bridge}>
@@ -153,7 +156,17 @@ export default function Family() {
           />
           {startError ? <Small style={{ color: colors.coral }}>{t('dateInvalid')}</Small> : null}
           <Small>{t('resetDateHelp')}</Small>
-          <Button small kind="secondary" title={t('startToday')} onPress={() => update((s) => ({ ...s, recoveryStartDay: dayKey() }))} />
+          {/* Resets the day count everyone (and their professionals) sees, so it asks first. */}
+          <ConfirmButton
+            kind="secondary"
+            title={t('startToday')}
+            message={t('startTodayConfirm')}
+            onConfirm={() => {
+              setStartDraft(null);
+              setStartError(false);
+              update((s) => ({ ...s, recoveryStartDay: dayKey() }));
+            }}
+          />
         </Card>
       </Section>
 

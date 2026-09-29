@@ -18,7 +18,7 @@ export default function Medications() {
   const { t } = useTranslation('medications');
   const { state, me, mode, member, update } = useFamily();
   const SCHEDULE_LABEL = Object.fromEntries(SCHEDULES.map((k) => [k, t(`schedules.${k}`)])) as Record<(typeof SCHEDULES)[number], string>;
-  const managed = mode === 'synced' ? state.members.filter((m) => m.id === me.id || !m.userId).map((m) => m.id) : undefined;
+  const managed = mode === 'synced' ? state.members.filter((m) => m.id === me.id || (!m.userId && !m.left)).map((m) => m.id) : undefined;
   const [open, setOpen] = useState(false);
   const [who, setWho] = useState(me.role === 'recovery' || mode === 'synced' ? me.id : recoveryMember(state)?.id ?? me.id);
   const [name, setName] = useState('');
@@ -68,7 +68,7 @@ export default function Medications() {
       {owners.map((ownerId) => {
         const owner = member(ownerId);
         const rate = medAdherence(state, ownerId);
-        const isMine = ownerId === me.id || (mode === 'synced' && !member(ownerId)?.userId);
+        const isMine = ownerId === me.id || (mode === 'synced' && !!member(ownerId) && !member(ownerId)?.userId && !member(ownerId)?.left);
         return (
           <Section key={ownerId} title={isMine ? t('mine') : t('theirs', { name: owner?.name })} action={<Pill text={t('sevenDay', { rate: pct(rate) })} color={rate !== null && rate >= 0.85 ? colors.sage : colors.sunrise} />}>
             {meds
@@ -133,7 +133,7 @@ export default function Medications() {
                     {isMine ? (
                       <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
                         <Row style={{ gap: 8 }}>
-                          <Switch value={med.shareWithFamily} onValueChange={(v) => setShareFor(med.id, v)} />
+                          <Switch accessibilityLabel={t('shareWithFamily')} value={med.shareWithFamily} onValueChange={(v) => setShareFor(med.id, v)} />
                           <Small style={{ color: colors.ink }}>{t('shareWithFamily')}</Small>
                         </Row>
                         {refillDays !== null && refillDays <= 5 ? <Button small kind="secondary" title={t('refill.pickedUp')} onPress={() => markRefilled(med.id)} /> : null}
@@ -162,7 +162,7 @@ export default function Medications() {
         <Field label={t('sheet.refillIn')} value={refillIn} onChangeText={setRefillIn} keyboardType="number-pad" />
         <Row style={{ justifyContent: 'space-between' }}>
           <Body>{t('sheet.shareProgress')}</Body>
-          <Switch value={share} onValueChange={setShare} />
+          <Switch accessibilityLabel={t('sheet.shareProgress')} value={share} onValueChange={setShare} />
         </Row>
         <Button title={t('common:actions.save')} onPress={save} disabled={!name.trim()} />
       </Sheet>

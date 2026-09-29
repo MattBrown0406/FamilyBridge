@@ -45,7 +45,9 @@
   "crisis": {
     "title": "Pausemos la práctica",
     "body": "Si alguien puede estar en peligro, llama al 911. Para una crisis de salud mental, llama o envía un mensaje al 988. Hay ayuda cuando la necesites.",
-    "open": "Obtener ayuda ahora"
+    "open": "Obtener ayuda ahora",
+    "keepGoing": "Si solo estás practicando, puedes continuar.",
+    "tipTitle": "Si esto está pasando ahora mismo"
   },
   "debrief": {
     "title": "Cómo te fue",
@@ -73,7 +75,9 @@
     "tooShort": "Di un poco más primero: los comentarios necesitan al menos dos turnos.",
     "mic": "FamilyBridge necesita acceso al micrófono y al reconocimiento de voz. Puedes activarlo en Configuración.",
     "micUnavailable": "Hablar no está disponible en este dispositivo; puedes escribir.",
-    "generic": "Algo salió mal. Inténtalo de nuevo."
+    "generic": "Algo salió mal. Inténtalo de nuevo.",
+    "offline": "No tienes conexión. Revísala e inténtalo de nuevo.",
+    "busy": "Todavía estamos terminando la respuesta anterior. Inténtalo de nuevo en un momento."
   },
   "about": {
     "label": "Sobre {{name}}",
@@ -87,5 +91,42 @@
       "adult": "30 a 49",
       "older": "50 o más"
     }
-  }
+  },
+  "demoReplies": {
+    "guarded": [
+      "Estoy bien. ¿Por qué estamos haciendo esto?",
+      "Ya te dije que lo tengo bajo control.",
+      "...Está bien. ¿Qué quieres que te diga?",
+      "Puede ser. Lo voy a pensar."
+    ],
+    "defensive": [
+      "Ya empezamos otra vez. No es para tanto.",
+      "Tú bebías bastante cuando yo era niño, así que no me sermonees.",
+      "No soy el único que se equivoca en esta familia.",
+      "Está bien. Te escucho. Es que no me gusta que todos se pongan en mi contra."
+    ],
+    "volatile": [
+      "¿En SERIO? No necesito esto.",
+      "Olvídalo, me voy.",
+      "¡Nunca me escuchas!",
+      "...Está bien. Sigo enojado, pero está bien."
+    ],
+    "tearful": [
+      "Crees que soy un fracaso, ¿verdad?",
+      "A nadie en esta familia le importo.",
+      "Solo necesito un poco de ayuda. Por favor.",
+      "Lo sé. Lo siento. Lo estoy intentando."
+    ]
+  },
+  "demoDebrief": {
+    "wentWell": [
+      "Mantuviste la calma cuando la conversación se puso tensa.",
+      "Empezaste diciendo cuánto te importa antes de plantear tu punto."
+    ],
+    "workOn": [
+      "Haz una petición clara y concreta para que sepa exactamente qué esperas."
+    ],
+    "tryThis": "Te quiero y no voy a discutir contigo: te pido que vengas a una reunión conmigo esta semana."
+  },
+  "coachLabel": "Coach"
 }

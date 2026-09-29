@@ -33,14 +33,15 @@ export interface PracticeDebrief {
   tryThis: string;
 }
 
-/** Calls the `rehearse` function; throws with the server's error code (e.g. 'limit_free', 'ai_consent_required'). */
+/** Calls the `rehearse` function; throws with the server's error code (e.g. 'limit_plus', 'ai_consent_required'). */
 async function call<T>(body: Record<string, unknown>): Promise<T> {
   if (!supabase) throw new Error('offline');
   const { data, error } = await supabase.functions.invoke('rehearse', { body });
   if (error) {
-    const ctx = (error as { context?: Response }).context;
-    const b = ctx ? ((await ctx.json().catch(() => null)) as { error?: string } | null) : null;
-    throw new Error(b?.error ?? error.message);
+    // An HTTP error carries the Response; a network failure carries the fetch error instead.
+    const ctx = (error as { context?: unknown }).context;
+    const b = ctx instanceof Response ? ((await ctx.json().catch(() => null)) as { error?: string } | null) : null;
+    throw new Error(b?.error ?? 'offline');
   }
   return data as T;
 }
@@ -59,17 +60,22 @@ export const sendLine = (sessionId: string, text: string) => call<{ reply: strin
 /** The latest reply as ElevenLabs audio (base64 mp3), voiced for the loved one's age and gender. */
 export const fetchVoice = (sessionId: string) => call<{ audio: string; format: 'mp3' }>({ action: 'speak', sessionId });
 export const getDebrief = (sessionId: string) => call<PracticeDebrief>({ action: 'debrief', sessionId });
+/** The conversation as the server has it (after a failed send, to put the screen back in step). */
+export async function loadPractice(sessionId: string): Promise<{ lines: PracticeLine[]; turnsLeft: number; ended: boolean } | null> {
+  if (!supabase) return null;
+  const { data } = await supabase.from('rehearsal_sessions').select('transcript, turns, ended_at, broke_character').eq('id', sessionId).maybeSingle();
+  if (!data) return null;
+  const lines = ((data.transcript ?? []) as PracticeLine[]).filter((l) => (l.role === 'user' || l.role === 'partner') && typeof l.text === 'string');
+  return { lines, turnsLeft: MAX_TURNS - lines.filter((l) => l.role === 'user').length, ended: !!data.ended_at || !!data.broke_character };
+}
 
-/** Offline demo: a short scripted partner (clearly labelled as a sample in the UI). */
-export const DEMO_REPLIES: Record<Temperament, string[]> = {
-  guarded: ["I'm fine. Why are we doing this?", "I said I'm handling it.", "...Okay. What do you want me to say?", "Maybe. I'll think about it."],
-  defensive: ["Here we go again. It's not that bad.", "You drank plenty when I was a kid, so don't lecture me.", "I'm not the only one who messes up in this family.", "Fine. I hear you. I just don't like being ganged up on."],
-  volatile: ["Are you SERIOUS right now? I don't need this.", "Forget it, I'm leaving.", "You never listen to me!", "...Okay. I'm still mad, but okay."],
-  tearful: ["You think I'm a failure, don't you?", "Nobody in this family even cares about me.", "I just need a little help. Please.", "I know. I'm sorry. I'm trying."],
-};
-export const DEMO_DEBRIEF: PracticeDebrief = {
-  scores: { warmth: 4, clarity: 3, boundaries: 4, calm: 5 },
-  wentWell: ['You stayed calm when things got heated.', 'You led with how much you care before making your point.'],
-  workOn: ['Make one clear, specific ask so they know exactly what you’re hoping for.'],
-  tryThis: 'I love you, and I’m not going to argue — I’m asking you to come to one meeting with me this week.',
-};
+/** Offline demo: a short scripted partner (clearly labelled as a sample in the UI), in the app's language. */
+export function demoReply(temperament: Temperament, turn: number): string {
+  const replies = i18n.t(`rehearse:demoReplies.${temperament}`, { returnObjects: true }) as unknown;
+  const list = Array.isArray(replies) ? (replies as string[]) : [];
+  return list[Math.min(turn, list.length - 1)] ?? '';
+}
+export function demoDebrief(): PracticeDebrief {
+  const d = i18n.t('rehearse:demoDebrief', { returnObjects: true }) as { wentWell?: string[]; workOn?: string[]; tryThis?: string };
+  return { scores: { warmth: 4, clarity: 3, boundaries: 4, calm: 5 }, wentWell: d?.wentWell ?? [], workOn: d?.workOn ?? [], tryThis: d?.tryThis ?? '' };
+}

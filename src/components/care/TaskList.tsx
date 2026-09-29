@@ -47,9 +47,14 @@ export function TaskList({ tasks, assigneeName, doneByName, canToggle, onToggle,
         </View>
         {onDelete && !x.doneAt ? (
           confirming === x.id ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.confirmDelete')} onPress={() => { setConfirming(null); onDelete(x); }} hitSlop={8}>
-              <Text style={{ color: colors.coral, fontWeight: '800' }}>{t('common:actions.confirmDelete')}</Text>
-            </Pressable>
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.cancel')} onPress={() => setConfirming(null)} hitSlop={8}>
+                <Text style={{ color: colors.muted, fontWeight: '700' }}>{t('common:actions.cancel')}</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.confirmDelete')} onPress={() => { setConfirming(null); onDelete(x); }} hitSlop={8}>
+                <Text style={{ color: colors.coral, fontWeight: '800' }}>{t('common:actions.confirmDelete')}</Text>
+              </Pressable>
+            </View>
           ) : (
             <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.delete')} onPress={() => setConfirming(x.id)} hitSlop={8}>
               <Ionicons name="trash-outline" size={18} color={colors.muted} />

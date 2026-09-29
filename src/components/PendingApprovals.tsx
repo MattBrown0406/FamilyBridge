@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Avatar, Body, Button, Card, Row, Section, Small } from '@/components/ui';
-import { isApprover } from '@/lib/scores';
+import { canManageFamily } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
@@ -14,8 +14,7 @@ export function PendingApprovals() {
   const [err, setErr] = useState<string | null>(null);
   const pending = state.pendingMembers ?? [];
   if (!pending.length) return null;
-  const approversWithAccounts = state.members.filter((m) => isApprover(m) && m.userId);
-  const canApprove = isApprover(me) || approversWithAccounts.length === 0;
+  const canApprove = canManageFamily(me, state.members);
 
   const act = async (id: string, approve: boolean) => {
     setBusy(id);

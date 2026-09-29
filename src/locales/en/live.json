@@ -42,7 +42,11 @@
   "errors": {
     "permission": "FamilyBridge needs microphone and speech-recognition access. Turn them on in Settings → FamilyBridge.",
     "micBusy": "The microphone is busy — usually because a phone call is active on this iPhone. Take the call on another phone on speaker and try again.",
-    "unavailable": "Speech recognition isn't available on this device right now."
+    "unavailable": "Speech recognition isn't available on this device right now.",
+    "generic": "Live Coaching couldn’t respond just now. It will try again as the conversation goes on.",
+    "consent": "Turn on AI features to use Live Coaching.",
+    "limit": "You’ve reached today’s Live Coaching limit. It resets tomorrow.",
+    "offline": "You’re offline. Check your connection."
   },
   "demoNote": "Live listening needs a FamilyBridge account on your phone. You can watch a sample conversation to see how it works.",
   "trySample": "Watch a sample conversation",
@@ -75,5 +79,34 @@
   "savedPrompt": "Coaching summary of my conversation with {{who}}",
   "privacySummary": "The conversation itself isn't saved. Only this summary is kept, and only if you save it — on this phone.",
   "logToInsights": "Add to Family Insights",
-  "loggedDone": "Added to Family Insights"
+  "loggedDone": "Added to Family Insights",
+  "demoScript": [
+    {
+      "line": "Hey mom, I need two hundred dollars for rent today or I'm getting kicked out."
+    },
+    {
+      "line": "I already told you I'm not giving cash."
+    },
+    {
+      "line": "You always do this. You don't even care if I end up on the street.",
+      "state": "escalating",
+      "cue": "Don’t defend yourself. Try: “I hear you’re scared about rent. My answer on cash is still no.”"
+    },
+    {
+      "line": "I do care about you. I'm scared too."
+    },
+    {
+      "line": "Then just give me the money, it's not a big deal. You're being so controlling.",
+      "state": "tense",
+      "cue": "Stay steady — this is guilt, not an emergency you must fix with cash. Offer the landlord call instead."
+    },
+    {
+      "line": "I can call the landlord with you tomorrow and pay it directly."
+    },
+    {
+      "line": "Fine. Okay. Thanks, mom.",
+      "state": "calm",
+      "cue": "Nice work — you held the boundary and offered real help. Say “I love you” and end calmly."
+    }
+  ]
 }
