@@ -15,32 +15,40 @@ export function useAdminApi(): AdminApi {
  */
 export function useAdminQuery<T>(load: (api: AdminApi) => Promise<T>, deps: unknown[]) {
   const api = useAdminApi();
-  const { mode, session } = useFamily();
+  const { mode, session, isAdmin } = useFamily();
   // Wait until we know whether this is the demo or a signed-in admin (avoids calling the real API from the demo).
-  const ready = mode === 'adminDemo' || !!session;
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const ready = mode === 'adminDemo' || (!!session && isAdmin);
+  const scope = `${mode}:${session?.user.id ?? ''}:${ready}`;
+  const [result, setResult] = useState<{ scope: string; data: T } | null>(null);
+  const [error, setError] = useState<{ scope: string; message: string } | null>(null);
+  const [status, setStatus] = useState({ scope, loading: true });
   const seq = useRef(0);
+  const scopeRef = useRef(scope);
+  if (scopeRef.current !== scope) {
+    scopeRef.current = scope;
+    seq.current++;
+  }
   const reload = useCallback(async () => {
-    if (!ready) return;
+    if (!ready || scopeRef.current !== scope) return;
     const mine = ++seq.current;
-    setLoading(true);
+    setStatus({ scope, loading: true });
     try {
       const next = await load(api);
       if (mine !== seq.current) return;
-      setData(next);
+      setResult({ scope, data: next });
       setError(null);
     } catch (e) {
-      if (mine === seq.current) setError(e instanceof Error ? e.message : i18n.t('auth:errors.generic'));
+      if (mine === seq.current) setError({ scope, message: e instanceof Error ? e.message : i18n.t('auth:errors.generic') });
     } finally {
-      if (mine === seq.current) setLoading(false);
+      if (mine === seq.current) setStatus({ scope, loading: false });
     }
-  }, [api, ready, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [api, ready, scope, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps
   useFocusEffect(
     useCallback(() => {
-      reload();
+      void reload();
+      return () => { seq.current++; };
     }, [reload]),
   );
-  return { data, error, loading, reload, api };
+  const current = ready && result?.scope === scope;
+  return { data: current ? result.data : null, error: ready && error?.scope === scope ? error.message : null, loading: ready && (status.scope !== scope || status.loading), reload, api };
 }

@@ -1,4 +1,4 @@
-# Backend audit: SOS atomicity and consent
+# Backend audits: SOS atomicity, consent, and finance vote eligibility
 
 Local-only fixes based on `18bb3cac78097d280d56edd0ca82a15b744e5fe8`.
 
@@ -45,7 +45,14 @@ revoked and expired consent, effective professional medication-scope access,
 preserving active practice connections, missing-principal rejection, and final
 `anon`/`authenticated` EXECUTE privileges. Fixtures are synthetic and removed.
 
-Ordinary `npm test` skips the six database tests unless
+The second-audit extension then tests finance vote eligibility at baseline `6736e2f`
+(**2 failures, 1 pass**), applies `20261011000302_second_audit_active_finance_votes.sql`,
+and verifies **3 finance passes** plus **6 SOS passes**. Removed/accountless and
+pending parents cannot contribute votes to a pending request; eligible active
+parents still can. Historical decisions are unchanged. See
+`docs/SECOND_BUG_AUDIT_2026-09-29.md` for release scope and remaining gaps.
+
+Ordinary `npm test` skips the nine database tests unless
 `FAMILYBRIDGE_AUDIT_DB=familybridge-audit-backend-db` is explicitly set; use the
 runner for actual database verification.
 

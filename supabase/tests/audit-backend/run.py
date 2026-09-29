@@ -31,9 +31,9 @@ def sql(text, user="postgres"):
     return result.stdout.strip()
 
 
-def tests(expected_failures):
+def tests(expected_failures, filename="tests/audit-backend-crisis.test.ts", total=6):
     result = subprocess.run(
-        [str(TSX), "--test", "tests/audit-backend-crisis.test.ts"], cwd=ROOT,
+        [str(TSX), "--test", filename], cwd=ROOT,
         env={**os.environ, "FAMILYBRIDGE_AUDIT_DB": NAME, "NO_COLOR": "1"},
         text=True, capture_output=True,
     )
@@ -43,7 +43,7 @@ def tests(expected_failures):
     fail = re.search(r"(?:ℹ|#) fail (\d+)", result.stdout)
     passed = re.search(r"(?:ℹ|#) pass (\d+)", result.stdout)
     assert fail and int(fail[1]) == expected_failures, "Unexpected failure count"
-    assert passed and int(passed[1]) == 6 - expected_failures, "Unexpected pass count"
+    assert passed and int(passed[1]) == total - expected_failures, "Unexpected pass count"
     assert (result.returncode != 0) == bool(expected_failures)
 
 
@@ -75,16 +75,24 @@ try:
     files = sorted((ROOT / "supabase/migrations").glob("*.sql"))
     versions = [f.name.split("_")[0] for f in files]
     assert len(set(versions)) == len(versions), "Duplicate migration prefixes"
-    assert files[-1].name == MIGRATION, "Audit migration is not last: review ordering"
-    for path in files[:-1]:
+    second = [f for f in files if "second_audit" in f.name]
+    assert len(second) == 1 and files[-1] == second[0], "Second audit migration ordering"
+    prior = [f for f in files if f not in second]
+    assert prior[-1].name == MIGRATION
+    for path in prior[:-1]:
         sql(path.read_text())
         print("REPLAY", path.name, flush=True)
     print("BASELINE: expecting four security/integrity regression failures", flush=True)
     tests(4)
-    sql(files[-1].read_text())
+    sql(prior[-1].read_text())
     print("FIXED: expecting all six tests to pass", flush=True)
     tests(0)
+    print("SECOND AUDIT BASELINE: expecting two finance eligibility failures", flush=True)
+    tests(2, "tests/second-audit-finance.test.ts", 3)
+    sql(second[0].read_text())
+    tests(0, "tests/second-audit-finance.test.ts", 3)
+    tests(0)
     assert sql("select count(*) from families") == "0", "Fixture cleanup failed"
-    print("Verified: SQL replay, RED 4/6, GREEN 6/6, no family fixtures left", flush=True)
+    print("Verified: SQL replay; SOS RED 4/6 then GREEN 6/6; finance RED 2/3 then GREEN 3/3; final SOS 6/6; no family fixtures left", flush=True)
 finally:
     subprocess.run(["docker", "rm", "-f", NAME], check=True)

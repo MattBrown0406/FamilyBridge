@@ -57,6 +57,11 @@ function storeHarness() {
   let load: (...args: any[]) => Promise<any> = async () => seed();
   let push: (...args: any[]) => Promise<any> = async () => ({ errors: [], events: [] });
   let writes = 0;
+  let rpc = async (_name: string, _args: any): Promise<any> => ({ data: 'created-id', error: null });
+  let storageRead = async (_key: string): Promise<string | null> => null;
+  let membership = async (): Promise<any> => ({ familyId: 'family-a', status: 'active' });
+  const followupWrites: any[] = [];
+  let followupError: any = null;
   const react = {
     createContext: () => ({ Provider: 'Provider' }), useContext: () => null,
     useState: (initial: any) => {
@@ -74,14 +79,16 @@ function storeHarness() {
       });
     },
   };
-  const sb = { rpc: () => admin.promise, removeChannel: () => {}, auth: {
+  const sb = { rpc: (name: string, args: any) => name === 'is_app_admin' ? admin.promise : rpc(name, args),
+    from: () => ({ update: (value: any) => ({ eq: async () => { followupWrites.push(value); return { error: followupError }; } }) }),
+    removeChannel: () => {}, auth: {
     signInWithPassword: async () => { session = { user: { id: 'user-a' } }; authChange('SIGNED_IN', session); return { data: { session }, error: null }; },
     getSession: async () => ({ data: { session } }), signOut: async () => { signOutCalls++; session = null; authChange('SIGNED_OUT', null); return { error: null }; },
     onAuthStateChange: (cb: typeof authChange) => { authChange = cb; return { data: { subscription: { unsubscribe() {} } } }; },
   } };
   const module = loadModule('src/store/FamilyStore.tsx', {
     '@/i18n': { t: (s: string) => s },
-    '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async (key: string, value: string) => { persisted.push({ key, value }); }, removeItem: async () => {} },
+    '@react-native-async-storage/async-storage': { getItem: (key: string) => storageRead(key), setItem: async (key: string, value: string) => { persisted.push({ key, value }); }, removeItem: async () => {} },
     'react-native': { AppState: { addEventListener: (_: string, cb: typeof foreground) => { foreground = cb; return { remove() {} }; } } },
     react, 'react/jsx-runtime': { jsx: (_: any, props: any) => ({ props }) },
     '@/data/seed': { seedFamily: () => ({ ...seed(), familyId: undefined }) },
@@ -92,7 +99,7 @@ function storeHarness() {
     '@/lib/push': { registerForPush: async () => {}, unregisterPush: async () => {} },
     '@/lib/supabase': { supabase: sb }, '@/store/proSync': { findMyStaff: async () => null },
     '@/store/sync': {
-      findMyFamily: async () => ({ familyId: 'family-a', status: 'active' }),
+      findMyFamily: () => membership(),
       loadFamily: (...args: any[]) => load(...args),
       pushDiff: (...args: any[]) => { writes++; return push(...args); },
       subscribeFamily: (_: any, __: any, cb: () => void) => { onChange = cb; return {}; },
@@ -100,7 +107,8 @@ function storeHarness() {
   }, { setTimeout: (cb: any) => { timers.set(++timerId, cb); return timerId; }, clearTimeout: (id: number) => timers.delete(id) });
   const render = () => { cursor = 0; const result = module.FamilyProvider({ children: null }).props.value; effects.splice(0).forEach((fn) => fn()); return result; };
   render();
-  return { render, admin, setLoad: (fn: typeof load) => { load = fn; }, setPush: (fn: typeof push) => { push = fn; },
+  return { render, admin, followupWrites, setFollowupError: (error: any) => { followupError = error; }, setRpc: (fn: typeof rpc) => { rpc = fn; },
+    setStorageRead: (fn: typeof storageRead) => { storageRead = fn; }, setMembership: (fn: typeof membership) => { membership = fn; }, setLoad: (fn: typeof load) => { load = fn; }, setPush: (fn: typeof push) => { push = fn; },
     emit: (event: string, next: any) => { session = next; authChange(event, next); },
     foreground: () => foreground('active'), persisted,
     setCleanup: (fn: typeof cleanup) => { cleanup = fn; }, setRetryCleanup: (fn: typeof retryCleanup) => { retryCleanup = fn; },
@@ -109,6 +117,128 @@ function storeHarness() {
     realtime: () => { onChange(); const cb = [...timers.values()].at(-1)!; timers.clear(); return cb(); },
   };
 }
+
+for (const method of ['createFamily', 'joinFamily', 'createOrg', 'joinOrg'] as const) {
+  test(`second audit: late ${method} cannot strand a signed-out user on loading`, async () => {
+    const h = storeHarness();
+    await h.render().signIn('a@example.invalid', 'test-only');
+    const response = deferred();
+    h.setRpc(() => response.promise);
+    const args = method === 'createOrg' ? ['Practice', 'coach', { name: 'A', title: '' }] : ['NameOrCode', { name: 'A', role: 'parent', relation: 'Parent', title: '' }];
+    const saving = h.render()[method](...args);
+    await h.render().signOut();
+    response.resolve({ data: 'created-id', error: null });
+    await saving;
+    assert.equal(h.render().mode, 'signedOut');
+    assert.equal(h.followupWrites.length, 0);
+  });
+  test(`second audit: stale ${method} callback cannot start an RPC for the next account`, async () => {
+    const h = storeHarness();
+    await h.render().signIn('a@example.invalid', 'test-only');
+    const action = h.render()[method];
+    await h.render().signOut();
+    h.emit('SIGNED_IN', { user: { id: 'user-b' } });
+    await tick();
+    let calls = 0;
+    h.setRpc(async () => { calls++; return { data: 'created-id', error: null }; });
+    const args = method === 'createOrg' ? ['Practice', 'coach', { name: 'A', title: '' }] : ['NameOrCode', { name: 'A', role: 'parent', relation: 'Parent', title: '' }];
+    await action(...args);
+    assert.equal(calls, 0);
+  });
+}
+
+test('second audit: failure to save a new family recovery date is visible without repeating creation', async () => {
+  const h = storeHarness();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  h.setFollowupError({ message: 'date update rejected' });
+  const error = await h.render().createFamily('Family', { name: 'A', role: 'parent', relation: 'Parent' }, '2020-01-01');
+  assert.equal(error, 'date update rejected');
+  assert.equal(h.render().syncError, 'date update rejected');
+  assert.equal(h.render().mode, 'synced');
+});
+
+test('second audit: leaving demo invalidates its delayed storage restoration', async () => {
+  const h = storeHarness();
+  await tick();
+  const saved = deferred<string | null>();
+  h.setStorageRead(() => saved.promise);
+  h.render().startDemo();
+  h.render().leaveDemo();
+  saved.resolve(JSON.stringify({ ...seed(), version: 1, coach: ['old demo'] }));
+  await tick();
+  assert.equal(h.render().mode, 'signedOut');
+  assert.deepEqual(h.render().state.coach, []);
+});
+
+for (const stage of ['membership', 'family'] as const) {
+  test(`second audit: transient realtime ${stage} failure preserves synced state and the next event recovers`, async () => {
+    const h = storeHarness();
+    await h.render().signIn('a@example.invalid', 'test-only');
+    const before = h.render().state;
+    const fail = async () => { throw new Error('temporary read failure'); };
+    if (stage === 'membership') h.setMembership(fail);
+    else h.setLoad(fail);
+    await h.realtime();
+    const failed = h.render();
+
+    let reads = 0;
+    h.setMembership(async () => ({ familyId: 'family-a', status: 'active' }));
+    h.setLoad(async () => { reads++; return { ...seed(), familyName: 'Recovered family' }; });
+    await h.realtime();
+    assert.equal(reads, 1, 'the next event must retry without a manual refresh or token refresh');
+    assert.equal(failed.mode, 'synced');
+    assert.equal(failed.state, before, 'retain the last known private snapshot on transient errors');
+    assert.equal(failed.syncError, 'temporary read failure');
+    assert.equal(h.render().mode, 'synced');
+    assert.equal(h.render().state.familyName, 'Recovered family');
+    assert.equal(h.render().syncError, null);
+
+    h.setMembership(async () => null);
+    await h.realtime();
+    assert.equal(h.render().mode, 'noFamily', 'recovery must not bypass membership revalidation');
+    assert.equal(h.render().state.familyId, undefined);
+  });
+}
+
+for (const initial of [true, false]) {
+  test(`second audit: ${initial ? 'initial loading' : 'explicit refresh'} read failure still offers offline retry`, async () => {
+    const h = storeHarness();
+    if (!initial) await h.render().signIn('a@example.invalid', 'test-only');
+    h.setLoad(async () => { throw new Error('temporary read failure'); });
+    if (initial) await h.render().signIn('a@example.invalid', 'test-only');
+    else await h.render().refresh();
+    assert.equal(h.render().mode, 'offline');
+    assert.equal(h.render().syncError, 'temporary read failure');
+    h.setLoad(async () => seed());
+    await h.render().refresh();
+    assert.equal(h.render().mode, 'synced');
+    assert.equal(h.render().syncError, null);
+  });
+}
+
+test('second audit: revoked family membership clears cached state on realtime refresh', async () => {
+  const h = storeHarness();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  h.setMembership(async () => null);
+  await h.realtime();
+  assert.equal(h.render().mode, 'noFamily');
+  assert.equal(h.render().state.familyId, undefined);
+});
+
+test('second audit: older family refresh cannot undo a newer membership revocation', async () => {
+  const h = storeHarness();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  const old = deferred();
+  h.setLoad(() => old.promise);
+  const first = h.render().refresh();
+  await tick();
+  h.setMembership(async () => null);
+  await h.render().refresh();
+  old.resolve({ ...seed(), coach: ['revoked private data'] });
+  await first;
+  assert.equal(h.render().mode, 'noFamily');
+  assert.equal(h.render().state.familyId, undefined);
+});
 
 test('family store: a realtime response cannot restore private family state after sign-out', async () => {
   const h = storeHarness();
