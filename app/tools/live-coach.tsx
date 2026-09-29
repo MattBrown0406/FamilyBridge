@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Body, Button, Card, Chips, H2, Intro, Label, Row, Screen, Small } from '@/components/ui';
 import { looksLikeCrisis } from '@/lib/coach';
-import { askLive, DEMO_SCRIPT, type LiveCue, type LiveState } from '@/lib/liveCoach';
+import { askLive, demoScript, LiveError, type LiveCue, type LiveState } from '@/lib/liveCoach';
 import { familyMembers } from '@/lib/scores';
 import i18n from '@/i18n';
 import { dayKey } from '@/lib/dates';
@@ -64,6 +64,8 @@ export default function LiveCoach() {
   const lastCueAt = useRef(0);
   const inFlight = useRef(false);
   const startedAt = useRef(0);
+  // The sample's timers call onText from an earlier render, so whether this is the sample lives in a ref.
+  const sampleRef = useRef(false);
 
   useEffect(() => {
     AsyncStorage.getItem(CONSENT_KEY)
@@ -88,25 +90,27 @@ export default function LiveCoach() {
         if (kind === 'debrief') setDebrief(r);
         else setCue(r);
         lastCueWords.current = wordCount(text);
-        lastCueAt.current = Date.now();
       } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
+        const code = e instanceof LiveError ? e.code : 'generic';
+        setError(code === 'plus_required' && e instanceof Error ? e.message : t(`errors.${code}`));
       } finally {
+        // After a failure too, so a server problem isn't retried on every word (and doesn't use up the daily limit).
+        lastCueAt.current = Date.now();
         inFlight.current = false;
         setBusy(null);
       }
     },
-    [setting, talkingToName],
+    [setting, talkingToName, t],
   );
 
   const onText = useCallback(() => {
     const text = fullText();
     setTranscript(text);
     if (looksLikeCrisis(text)) setLocalCrisis(true);
-    if (!live || sample) return;
+    if (!live || sampleRef.current) return;
     const newWords = wordCount(text) - lastCueWords.current;
     if (newWords >= WORDS_PER_CUE && Date.now() - lastCueAt.current >= MIN_GAP_MS) request('cue');
-  }, [live, sample, request]);
+  }, [live, request]);
 
   // Speech recognition events (native + web).
   useSpeechRecognitionEvent('result', (e) => {
@@ -125,7 +129,7 @@ export default function LiveCoach() {
   });
   useSpeechRecognitionEvent('error', (e) => {
     if (e.error === 'no-speech' || e.error === 'aborted') return;
-    const msg = e.error === 'not-allowed' ? t('errors.permission') : e.error === 'audio-capture' || e.error === 'busy' ? t('errors.micBusy') : e.error === 'service-not-allowed' || e.error === 'language-not-supported' ? t('errors.unavailable') : e.message;
+    const msg = e.error === 'not-allowed' ? t('errors.permission') : e.error === 'audio-capture' || e.error === 'busy' ? t('errors.micBusy') : t('errors.unavailable');
     // A real error: stop listening (the 'end' event would otherwise restart the mic in a loop) and go back.
     listening.current = false;
     setPhase('setup');
@@ -142,8 +146,8 @@ export default function LiveCoach() {
         requiresOnDeviceRecognition: Platform.OS !== 'web' && ExpoSpeechRecognitionModule.supportsOnDeviceRecognition(),
         iosCategory: { category: 'playAndRecord', categoryOptions: ['defaultToSpeaker', 'allowBluetooth'], mode: 'measurement' },
       });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+    } catch {
+      setError(t('errors.unavailable'));
     }
   };
 
@@ -166,6 +170,7 @@ export default function LiveCoach() {
   const start = async () => {
     reset();
     setSample(false);
+    sampleRef.current = false;
     if (!consent) return;
     if (live && !(await ai.request())) return;
     const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync().catch(() => null);
@@ -186,9 +191,10 @@ export default function LiveCoach() {
   const startSample = () => {
     reset();
     setSample(true);
+    sampleRef.current = true;
     setPhase('listening');
     listening.current = true;
-    sampleTimers.current = DEMO_SCRIPT.map((step, i) =>
+    sampleTimers.current = demoScript().map((step, i) =>
       setTimeout(() => {
         if (!listening.current) return;
         committed.current = `${committed.current} ${step.line}`.trim();

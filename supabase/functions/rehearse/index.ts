@@ -54,6 +54,9 @@ const MODEL = 'claude-sonnet-5';
 const MAX_TURNS = 12;
 const PLUS_PER_DAY = 10;
 const BREAK = '[[BREAK]]';
+// Unexpected failures send this sentence (not a code): builds before 6.0 (2) show the server's text as-is, while
+// newer builds show their own translated message for anything they don't recognise.
+const FAILED = 'Something went wrong. Please try again.';
 const client = new Anthropic();
 
 const TEMPERAMENTS: Record<Temperament, string> = {
@@ -149,9 +152,9 @@ Deno.serve(async (req) => {
     if (body.action === 'speak') return await speak(db, s);
     return json({ error: 'unknown action' }, 400);
   } catch (e) {
-    if (e instanceof Anthropic.RateLimitError) return json({ error: 'Practice is busy right now. Try again in a minute.' }, 429);
+    if (e instanceof Anthropic.RateLimitError) return json({ error: 'busy' }, 429);
     console.error('rehearse', body.action, e);
-    return json({ error: 'Something went wrong. Please try again.' }, 502);
+    return json({ error: FAILED }, 502);
   }
 });
 
@@ -204,52 +207,91 @@ async function reply(db: Row, s: Row, body: Row) {
   const text = typeof body.text === 'string' ? body.text.trim().slice(0, 800) : '';
   if (!text) return json({ error: 'empty' }, 400);
   if (s.ended_at || s.broke_character) return json({ error: 'ended' }, 409);
-  if (s.turns >= MAX_TURNS) return json({ error: 'turns_used' }, 409);
+  const done = ((s.transcript ?? []) as Line[]).filter((l) => l.role === 'user').length;
+  // A reply still being written (the app retried after losing signal): wait for it rather than answer from a
+  // transcript that's missing a line. One that died without finishing gives its turn back after a few minutes.
+  const inFlight = done !== s.turns && s.pending_at && Date.now() - new Date(s.pending_at).getTime() < 180_000;
+  if (inFlight) return json({ error: 'busy' }, 409);
+  if (done >= MAX_TURNS) return json({ error: 'turns_used' }, 409);
   // Claim this turn atomically, so parallel requests can't exceed the turn limit.
-  const { data: claimed } = await db.from('rehearsal_sessions').update({ turns: s.turns + 1 }).eq('id', s.id).eq('turns', s.turns).is('ended_at', null).select('id');
+  const turn = done + 1;
+  const { data: claimed } = await db.from('rehearsal_sessions').update({ turns: turn, pending_at: new Date().toISOString() }).eq('id', s.id).eq('turns', s.turns).is('ended_at', null).select('id');
   if (!claimed?.length) return json({ error: 'busy' }, 409);
+  const release = () => db.from('rehearsal_sessions').update({ turns: done, pending_at: null }).eq('id', s.id).eq('turns', turn);
   const transcript: Line[] = [...(s.transcript ?? []), { role: 'user', text }];
 
-  const res = await client.messages.create({
-    model: MODEL,
-    max_tokens: 1024,
-    output_config: { effort: 'low' },
-    system: [{ type: 'text', text: partnerPrompt(s.context, s.temperament, s.topic, s.language), cache_control: { type: 'ephemeral' } }],
-    messages: transcript.map((l) => ({ role: l.role === 'user' ? ('user' as const) : ('assistant' as const), content: l.text })),
-  });
-  let out =
-    res.stop_reason === 'refusal'
+  let out: string;
+  let stop: string | null;
+  try {
+    const res = await client.messages.create(
+      {
+        model: MODEL,
+        max_tokens: 2048,
+        output_config: { effort: 'low' },
+        system: [{ type: 'text', text: partnerPrompt(s.context, s.temperament, s.topic, s.language), cache_control: { type: 'ephemeral' } }],
+        messages: transcript.map((l) => ({ role: l.role === 'user' ? ('user' as const) : ('assistant' as const), content: l.text })),
+      },
+      { timeout: 60_000, maxRetries: 1 },
+    );
+    stop = res.stop_reason;
+    out = stop === 'refusal'
       ? BREAK
       : res.content
           .filter((b): b is Anthropic.TextBlock => b.type === 'text')
           .map((b) => b.text)
           .join(' ')
           .trim();
+  } catch (e) {
+    await release(); // a failed call doesn't use up a turn
+    throw e;
+  }
+  // Nothing usable (e.g. cut off before any words): give the turn back instead of saving an empty line,
+  // which would break every later reply.
+  if (!out) {
+    console.error('rehearse empty reply', stop);
+    await release();
+    return json({ error: FAILED }, 502);
+  }
   const broke = out.startsWith(BREAK);
   if (broke) out = out.slice(BREAK.length).trim() || (s.language === 'es'
     ? 'Pausemos la práctica. Si alguien puede estar en peligro, llama al 911. Para una crisis de salud mental, llama o envía un mensaje al 988.'
     : "Let's pause the practice. If anyone may be in danger, call 911. For a mental-health crisis, call or text 988.");
   transcript.push({ role: 'partner', text: out.slice(0, 1200) });
-  const turns = s.turns + 1;
-  await db.from('rehearsal_sessions').update({ transcript, broke_character: broke, ...(broke ? { ended_at: new Date().toISOString() } : {}) }).eq('id', s.id);
-  return json({ reply: out, turnsLeft: broke ? 0 : MAX_TURNS - turns, breakCharacter: broke });
+  await db
+    .from('rehearsal_sessions')
+    .update({ transcript, pending_at: null, broke_character: broke, ...(broke ? { ended_at: new Date().toISOString() } : {}) })
+    .eq('id', s.id)
+    .eq('turns', turn)
+    .throwOnError();
+  return json({ reply: out, turnsLeft: broke ? 0 : MAX_TURNS - turn, breakCharacter: broke });
 }
 
 async function debrief(db: Row, s: Row) {
   if (s.debrief) return json(s.debrief);
   const transcript = (s.transcript ?? []) as Line[];
   if (transcript.filter((l) => l.role === 'user').length < 2) return json({ error: 'too_short' }, 400);
-  const res = await client.messages.create({
-    model: MODEL,
-    max_tokens: 2048,
-    output_config: { effort: 'medium', format: { type: 'json_schema', schema: DEBRIEF_SCHEMA } },
-    system: debriefPrompt(s.context, s.temperament, s.language),
-    messages: [{ role: 'user', content: `The practice conversation:\n\n${transcriptText(transcript, s.context)}` }],
-  });
+  const res = await client.messages.create(
+    {
+      model: MODEL,
+      max_tokens: 8192,
+      output_config: { effort: 'medium', format: { type: 'json_schema', schema: DEBRIEF_SCHEMA } },
+      system: debriefPrompt(s.context, s.temperament, s.language),
+      messages: [{ role: 'user', content: `The practice conversation:\n\n${transcriptText(transcript, s.context)}` }],
+    },
+    { timeout: 90_000, maxRetries: 1 },
+  );
   const raw = res.content.find((b): b is Anthropic.TextBlock => b.type === 'text')?.text ?? '';
-  const d = JSON.parse(raw) as Row;
+  let d: Row;
+  try {
+    if (res.stop_reason === 'refusal' || res.stop_reason === 'max_tokens') throw new Error(String(res.stop_reason));
+    d = JSON.parse(raw) as Row;
+  } catch (e) {
+    console.error('rehearse debrief unusable', res.stop_reason, e);
+    return json({ error: FAILED }, 502);
+  }
+  const score = (v: unknown) => Math.min(5, Math.max(1, Math.round(Number(v) || 3)));
   const clean = {
-    scores: d.scores,
+    scores: { warmth: score(d.scores?.warmth), clarity: score(d.scores?.clarity), boundaries: score(d.scores?.boundaries), calm: score(d.scores?.calm) },
     wentWell: (d.wentWell ?? []).slice(0, 3).map((x: string) => String(x).slice(0, 300)),
     workOn: (d.workOn ?? []).slice(0, 3).map((x: string) => String(x).slice(0, 300)),
     tryThis: String(d.tryThis ?? '').slice(0, 300),
@@ -263,12 +305,12 @@ async function speak(db: Row, s: Row) {
   const key = Deno.env.get('ELEVENLABS_API_KEY');
   if (!key) return json({ error: 'voice_unavailable' }, 503);
   // Claim a voice clip atomically (parallel requests can't exceed the cap).
+  const last = [...((s.transcript ?? []) as Line[])].reverse().find((l) => l.role === 'partner');
+  if (!last || s.broke_character) return json({ error: 'nothing_to_say' }, 400);
   const spoken = s.spoken ?? 0;
   if (spoken >= MAX_TURNS + 2) return json({ error: 'voice_limit' }, 429);
   const { data: claimed } = await db.from('rehearsal_sessions').update({ spoken: spoken + 1 }).eq('id', s.id).eq('spoken', spoken).select('id');
   if (!claimed?.length) return json({ error: 'busy' }, 409);
-  const last = [...((s.transcript ?? []) as Line[])].reverse().find((l) => l.role === 'partner');
-  if (!last || s.broke_character) return json({ error: 'nothing_to_say' }, 400);
   const gender: Gender = s.context?.gender === 'female' ? 'female' : 'male';
   const age: Age = s.context?.age in AGES ? s.context.age : 'youngAdult';
   const voice = VOICES[gender]?.[age] ?? DEFAULT_VOICES[gender][age];

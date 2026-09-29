@@ -45,7 +45,9 @@
   "crisis": {
     "title": "Let’s pause the practice",
     "body": "If anyone may be in danger, call 911. For a mental-health crisis, call or text 988. Help is here when you need it.",
-    "open": "Get help now"
+    "open": "Get help now",
+    "keepGoing": "If you’re practicing, you can keep going.",
+    "tipTitle": "If this is happening right now"
   },
   "debrief": {
     "title": "How it went",
@@ -73,7 +75,9 @@
     "tooShort": "Say a little more first — feedback needs at least two turns.",
     "mic": "FamilyBridge needs microphone and speech-recognition access. You can turn it on in Settings.",
     "micUnavailable": "Speaking isn’t available on this device — you can type instead.",
-    "generic": "Something went wrong. Please try again."
+    "generic": "Something went wrong. Please try again.",
+    "offline": "You’re offline. Check your connection and try again.",
+    "busy": "Still working on the last reply — try again in a moment."
   },
   "about": {
     "label": "About {{name}}",
@@ -87,5 +91,42 @@
       "adult": "30s–40s",
       "older": "50+"
     }
-  }
+  },
+  "demoReplies": {
+    "guarded": [
+      "I'm fine. Why are we doing this?",
+      "I said I'm handling it.",
+      "...Okay. What do you want me to say?",
+      "Maybe. I'll think about it."
+    ],
+    "defensive": [
+      "Here we go again. It's not that bad.",
+      "You drank plenty when I was a kid, so don't lecture me.",
+      "I'm not the only one who messes up in this family.",
+      "Fine. I hear you. I just don't like being ganged up on."
+    ],
+    "volatile": [
+      "Are you SERIOUS right now? I don't need this.",
+      "Forget it, I'm leaving.",
+      "You never listen to me!",
+      "...Okay. I'm still mad, but okay."
+    ],
+    "tearful": [
+      "You think I'm a failure, don't you?",
+      "Nobody in this family even cares about me.",
+      "I just need a little help. Please.",
+      "I know. I'm sorry. I'm trying."
+    ]
+  },
+  "demoDebrief": {
+    "wentWell": [
+      "You stayed calm when things got heated.",
+      "You led with how much you care before making your point."
+    ],
+    "workOn": [
+      "Make one clear, specific ask so they know exactly what you’re hoping for."
+    ],
+    "tryThis": "I love you, and I’m not going to argue — I’m asking you to come to one meeting with me this week."
+  },
+  "coachLabel": "Coach"
 }

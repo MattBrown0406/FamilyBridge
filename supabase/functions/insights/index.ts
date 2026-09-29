@@ -67,8 +67,18 @@ Deno.serve(async (req) => {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'AI is not configured yet.' }, 503);
 
   if (internal) {
-    const { data: fam } = await admin.from('families').select('insights_enabled').eq('id', body.familyId).single();
+    const { data: fam } = await admin.from('families').select('insights_enabled, insights_enabled_by').eq('id', body.familyId).single();
     if (!fam?.insights_enabled) return json({ skipped: 'insights_off' });
+    // The daily run relies on the consent of whoever turned Insights on: they must still be in the family (with an
+    // account) and still agree to AI features. Otherwise stop, and switch it off so nothing more is sent.
+    const { data: by } = fam.insights_enabled_by
+      ? await admin.from('family_members').select('user_id, status, role').eq('id', fam.insights_enabled_by).maybeSingle()
+      : { data: null };
+    const consenter = by?.user_id && by.status === 'active' && by.role !== 'recovery' ? (await admin.auth.admin.getUserById(by.user_id)).data?.user : null;
+    if (!consenter?.user_metadata?.ai_consent_at) {
+      await admin.from('families').update({ insights_enabled: false, insights_enabled_by: null }).eq('id', body.familyId);
+      return json({ skipped: 'no_consent' });
+    }
     const { data: plusFam } = await admin.rpc('family_is_premium', { fid: body.familyId });
     if (plusFam !== true) return json({ skipped: 'not_plus' });
     // Daily run: answer the database right away and do the work in the background.

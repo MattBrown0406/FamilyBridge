@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { loadModule } from './helpers/module';
 
 function deletionHarness(fail?: string, practice = false) {
-  let handler!: (req: Request) => Promise<Response>;
   const writes: string[] = [];
   const reads: Record<string, number> = {};
   const client: any = {
@@ -35,18 +34,22 @@ function deletionHarness(fail?: string, practice = false) {
       } });
       return q;
     },
-    rpc: () => {
-      writes.push('promote');
-      const result = { error: fail === 'promote' ? new Error('cannot promote') : null };
+    rpc: (name: string) => {
+      const op = name === 'delete_account_membership' ? 'membership' : 'promote';
+      writes.push(op);
+      const result = { data: op === 'membership' ? 'member' : null, error: fail === op ? new Error(`cannot ${op}`) : null };
       return { then: (r: any) => Promise.resolve(result).then(r), throwOnError: () => result.error ? Promise.reject(result.error) : Promise.resolve(result) };
     },
     storage: { from: () => ({ list: async () => ({ data: [], error: null }), remove: async () => ({ error: null }) }) },
   };
-  loadModule('supabase/functions/delete-account/index.ts', {
-    'npm:@supabase/supabase-js@2': { createClient: () => client },
-    '../_shared/square.ts': { cancelSquareSubscription: async () => { writes.push('billing.cancel'); } },
-  }, { Deno: { serve: (fn: typeof handler) => { handler = fn; }, env: { get: () => 'test-only' } } });
-  return { writes, run: () => handler(new Request('https://test.invalid/delete-account', { method: 'POST', body: JSON.stringify({ confirm: 'DELETE' }) })) };
+  // The routine shared by the app's "Delete account" and the admin portal.
+  const mod = loadModule('supabase/functions/_shared/deleteAccount.ts', {
+    './square.ts': { cancelSquareSubscription: async () => { writes.push('billing.cancel'); } },
+  });
+  return { writes, run: async () => {
+    const r = await mod.deleteAccount(client, 'test-user');
+    return new Response(JSON.stringify(r.body), { status: r.status });
+  } };
 }
 
 for (const failing of ['org_staff.select', 'family_members.select.1', 'family_members.select.2']) {
@@ -57,7 +60,7 @@ for (const failing of ['org_staff.select', 'family_members.select.1', 'family_me
     assert.deepEqual(h.writes, []);
   });
 }
-for (const failing of ['chat_messages.delete', 'care_messages.delete', 'push_tokens.delete']) {
+for (const failing of ['membership', 'push_tokens.delete']) {
   test(`second audit deletion: ${failing} failure stops before deleting Auth identity`, async () => {
     const h = deletionHarness(failing);
     const response = await h.run();

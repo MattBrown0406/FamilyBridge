@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
@@ -11,6 +12,10 @@ if (Platform.OS !== 'web') {
   });
 }
 
+// This device's token, so signing out can release it without asking Expo (which needs the network).
+// A release that fails is retried by the sign-out cleanup that runs on every signed-out launch.
+const TOKEN_KEY = 'familybridge:push:token';
+
 let generation = 0;
 let pending: Promise<unknown> = Promise.resolve();
 function enqueue<T>(task: () => Promise<T>): Promise<T> {
@@ -19,7 +24,15 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   return result;
 }
 
-/** Ask for permission (once) and save this device's Expo push token for the signed-in user. */
+async function release(token: string): Promise<void> {
+  try {
+    await supabase?.rpc('release_push_token', { p_token: token });
+  } catch {
+    /* offline: retried on the next signed-out launch */
+  }
+}
+
+/** Ask for permission (once) and register this device for the signed-in user (taking it over from anyone before). */
 export async function registerForPush(userId: string): Promise<boolean> {
   if (Platform.OS === 'web' || !Device.isDevice || !supabase) return false;
   const started = generation;
@@ -30,9 +43,11 @@ export async function registerForPush(userId: string): Promise<boolean> {
     const projectId = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;
     const { data: token } = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
     return await enqueue(async () => {
-      if (started !== generation || !supabase) return false;
-      const { error } = await supabase.from('push_tokens').upsert({ token, user_id: userId, platform: Platform.OS, locale: i18n.language === 'es' ? 'es' : 'en', updated_at: new Date().toISOString() });
-      return !error && started === generation;
+      if (started !== generation || !supabase || !userId) return false;
+      const { error } = await supabase.rpc('claim_push_token', { p_token: token, p_platform: Platform.OS, p_locale: i18n.language === 'es' ? 'es' : 'en' });
+      if (error || started !== generation) return false;
+      await AsyncStorage.setItem(TOKEN_KEY, token).catch(() => {});
+      return true;
     });
   } catch {
     return false;
@@ -45,12 +60,16 @@ export async function unregisterPush(): Promise<void> {
   generation++;
   if (Platform.OS === 'web' || !Device.isDevice || !supabase) return;
   await enqueue(async () => {
-    try {
-      const projectId = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;
-      const { data: token } = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
-      await supabase!.from('push_tokens').delete().eq('token', token);
-    } catch {
-      /* best effort; offline server-token revocation is not guaranteed */
+    // The saved token works offline; asking Expo for it needs the network.
+    let token = await AsyncStorage.getItem(TOKEN_KEY).catch(() => null);
+    if (!token) {
+      try {
+        const projectId = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;
+        token = (await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined)).data;
+      } catch {
+        return;
+      }
     }
+    await release(token);
   });
 }

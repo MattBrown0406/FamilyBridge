@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { SCOPE_ICON } from '@/components/care/ScopeToggles';
@@ -237,6 +237,16 @@ function Plan({ row: r }: { row: CaseRow }) {
   const memberName = (mid?: string) => f.members.find((m) => m.id === mid)?.name ?? '';
   const [draft, setDraft] = useState(r.c.link.guidance);
   const [saved, setSaved] = useState(false);
+  // Follow changes made by a teammate (or a save that was rolled back) unless this person is mid-edit.
+  const base = useRef(r.c.link.guidance);
+  const lastSaved = useRef<string | null>(null);
+  useEffect(() => {
+    const next = r.c.link.guidance;
+    if (next === base.current) return;
+    setDraft((d) => (d === base.current ? next : d));
+    setSaved((was) => was && next === lastSaved.current);
+    base.current = next;
+  }, [r.c.link.guidance]);
   const staff = pro!.staff.filter((x) => x.status === 'active');
   const setLink = (patch: Partial<typeof r.c.link>) =>
     update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === r.c.link.id ? { ...c, link: { ...c.link, ...patch } } : c)) }));
@@ -261,7 +271,7 @@ function Plan({ row: r }: { row: CaseRow }) {
         />
         <Row style={{ justifyContent: 'space-between' }}>
           <Small>{t('guidanceVisible')}</Small>
-          <Button small title={saved ? t('saved') : t('common:actions.save')} kind={saved ? 'success' : 'primary'} disabled={draft === r.c.link.guidance && !saved} onPress={() => { setLink({ guidance: draft.trim() }); setSaved(true); }} />
+          <Button small title={saved ? t('saved') : t('common:actions.save')} kind={saved ? 'success' : 'primary'} disabled={draft === r.c.link.guidance && !saved} onPress={() => { lastSaved.current = draft.trim(); setLink({ guidance: draft.trim() }); setSaved(true); }} />
         </Row>
       </Card>
 

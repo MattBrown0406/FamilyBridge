@@ -45,12 +45,17 @@ Deno.serve(async (req) => {
       ? await db.from('care_messages').select('at, text, urgent, sender_member_id, sender_staff_id').eq('family_id', s.family_id).eq('org_id', orgId).gte('at', s.started_at).lte('at', end).order('at')
       : { data: [] };
     const nameOf = (m: Row) =>
-      m.sender_staff_id
+      !m.sender_staff_id && !m.sender_member_id
+        ? 'Former team member'
+        : m.sender_staff_id
         ? `${(staff ?? []).find((x: Row) => x.id === m.sender_staff_id)?.name ?? 'Interventionist'} (interventionist)`
         : (() => { const f = (members ?? []).find((x: Row) => x.id === m.sender_member_id); return f ? `${f.name} (${f.relation || 'family'})` : 'Family member'; })();
     const transcript = (msgs ?? []).map((m: Row) => ({ at: m.at, from: nameOf(m), text: m.text, urgent: !!m.urgent }));
 
-    let summary = 'No messages were exchanged during this session.';
+    const UNAVAILABLE = 'Summary unavailable — please read the transcript below.';
+    let summary = transcript.length ? UNAVAILABLE : 'No messages were exchanged during this session.';
+    // A failed summary is retried on the next runs for a couple of hours before the report goes out without one.
+    const retryable = Date.now() - new Date(s.ends_at).getTime() < 2 * 3600e3;
     if (transcript.length && Deno.env.get('ANTHROPIC_API_KEY')) {
       try {
         const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
@@ -64,11 +69,14 @@ Deno.serve(async (req) => {
           messages: [{ role: 'user', content: `Family: ${fam?.name ?? 'Unknown'}\nSession: ${s.started_at} to ${s.ends_at}\n\nTranscript:\n${lines.slice(0, 150000)}` }],
         });
         if (r.stop_reason !== 'refusal') {
-          summary = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('\n').trim() || summary;
-        } else summary = 'Summary unavailable — please read the transcript below.';
+          summary = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('\n').trim() || UNAVAILABLE;
+        }
       } catch (e) {
         console.error('summary failed', e);
-        summary = 'Summary unavailable — please read the transcript below.';
+        if (retryable) {
+          results.push(`report ${s.id}: summary failed, will retry`);
+          continue;
+        }
       }
     }
 

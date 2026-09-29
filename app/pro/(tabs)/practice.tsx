@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Image, Platform, Share, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Platform, Share, Text, View } from 'react-native';
 import { AccountSection } from '@/components/AccountSection';
 import { AdminEntry } from '@/components/admin/AdminEntry';
 import { useBrand } from '@/components/BrandProvider';
@@ -51,7 +51,15 @@ export default function Practice() {
   const { rows } = useCaseload();
   const brand = useBrand();
   const [err, setErr] = useState<string | null>(null);
-  if (!pro) return null;
+  // Still loading, or this account is no longer on the team: always leave a way out.
+  if (!pro) {
+    return (
+      <Screen>
+        <ActivityIndicator color={colors.muted} />
+        <Button kind="ghost" icon="log-out-outline" title={t('signOut')} onPress={signOut} />
+      </Screen>
+    );
+  }
   const owner = me?.role === 'owner';
   const active = pro.staff.filter((s) => s.status === 'active');
   const pending = pro.staff.filter((s) => s.status === 'pending');

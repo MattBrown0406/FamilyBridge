@@ -7,26 +7,35 @@ export interface LiveCue {
   cue: string;
 }
 
+export class LiveError extends Error {
+  constructor(readonly code: 'offline' | 'consent' | 'limit' | 'plus_required' | 'generic', message?: string) {
+    super(message ?? code);
+  }
+}
+
 export async function askLive(kind: 'cue' | 'help' | 'debrief', transcript: string, setting: 'phone' | 'in_person', talkingTo?: string): Promise<LiveCue> {
   if (!supabase) throw new Error('offline');
   const { data, error } = await supabase.functions.invoke('live-coach', {
     body: { kind, transcript, setting, talkingTo, language: i18n.language === 'es' ? 'es' : 'en' },
   });
   if (error) {
-    const ctx = (error as { context?: Response }).context;
-    const b = ctx ? await ctx.json().catch(() => null) : null;
-    throw new Error(b?.error ?? error.message);
+    // An HTTP error carries the Response; a network failure carries the fetch error instead.
+    const ctx = (error as { context?: unknown }).context;
+    const b = ctx instanceof Response ? ((await ctx.json().catch(() => null)) as { error?: string; code?: string } | null) : null;
+    const status = ctx instanceof Response ? ctx.status : 0;
+    // Codes the screen translates; the Family Plus message already comes back in the person's language.
+    if (b?.code === 'plus_required' && b.error) throw new LiveError('plus_required', b.error);
+    throw new LiveError(!ctx || !(ctx instanceof Response) ? 'offline' : b?.error === 'ai_consent_required' ? 'consent' : status === 429 ? 'limit' : 'generic');
   }
   return data as LiveCue;
 }
 
-/** Scripted sample for the offline demo, clearly labelled as a sample in the UI. */
-export const DEMO_SCRIPT: { line: string; cue?: LiveCue }[] = [
-  { line: "Hey mom, I need two hundred dollars for rent today or I'm getting kicked out." },
-  { line: "I already told you I'm not giving cash." },
-  { line: "You always do this. You don't even care if I end up on the street.", cue: { state: 'escalating', cue: 'Don\'t defend yourself. Try: "I hear you\'re scared about rent. My answer on cash is still no."' } },
-  { line: "I do care about you. I'm scared too." },
-  { line: "Then just give me the money, it's not a big deal. You're being so controlling.", cue: { state: 'tense', cue: 'Stay steady — this is guilt, not an emergency you must fix with cash. Offer the landlord call instead.' } },
-  { line: "I can call the landlord with you tomorrow and pay it directly." },
-  { line: "Fine. Okay. Thanks, mom.", cue: { state: 'calm', cue: 'Nice work — you held the boundary and offered real help. Say "I love you" and end calmly.' } },
-];
+/** Scripted sample for the offline demo (clearly labelled as a sample in the UI), in the app's language. */
+export function demoScript(): { line: string; cue?: LiveCue }[] {
+  const steps = i18n.t('live:demoScript', { returnObjects: true }) as unknown;
+  if (!Array.isArray(steps)) return [];
+  return (steps as { line: string; cue?: string; state?: LiveCue['state'] }[]).map((x) => ({
+    line: x.line,
+    ...(x.cue ? { cue: { state: x.state ?? 'calm', cue: x.cue } as LiveCue } : {}),
+  }));
+}

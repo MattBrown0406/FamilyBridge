@@ -82,6 +82,9 @@ export function pct(n: number | null): string {
 
 export const APPROVER_ROLES = ['parent', 'spouse', 'grandparent'] as const;
 export const isApprover = (m: Member) => (APPROVER_ROLES as readonly string[]).includes(m.role);
+/** Parents/partners manage the family; with no parent/partner account, others stand in — never the person in recovery (matches is_family_approver). */
+export const canManageFamily = (me: Member, members: Member[], demo = false) =>
+  isApprover(me) || (me.role !== 'recovery' && !members.some((m) => isApprover(m) && (!!m.userId || demo)));
 
 export { milestone } from './milestone';
 

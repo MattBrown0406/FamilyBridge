@@ -200,9 +200,11 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
   ]);
   if (fam.error) throw fam.error;
   if (mem.error) throw mem.error;
+  // A failed plan lookup must not look like "free" (a paying family would be shown upgrade prompts).
+  if (sub.error) throw sub.error;
   const f = fam.data as Row;
   const allRows = (mem.data ?? []) as Row[];
-  const toMember = (r: Row): Member => ({ id: r.id, name: r.name, role: r.role, relation: r.relation, color: r.color, userId: opt(r.user_id), status: r.status });
+  const toMember = (r: Row): Member => ({ id: r.id, name: r.name, role: r.role, relation: r.relation, color: r.color, userId: opt(r.user_id), status: r.status, ...(r.left_at ? { left: true } : {}) });
   const memberRows = allRows.filter((r) => r.status !== 'pending');
   const members: Member[] = memberRows.map(toMember);
   const pendingMembers = allRows.filter((r) => r.status === 'pending').map(toMember);

@@ -17,7 +17,8 @@ import type { FamilyState, Member, Role } from '@/types';
 
 const DEMO_KEY = 'familybridge:v1';
 const MODE_KEY = 'familybridge:mode';
-const REMINDER_CLEANUP_ERROR = 'Private reminders could not be removed from this device. We will retry when the app returns to the foreground.';
+// Read at the moment it's shown, so it's in the current language.
+const reminderCleanupError = () => i18n.t('common:reminderCleanup');
 const localKey = (uid: string) => `familybridge:local:${uid}`;
 
 /**
@@ -126,7 +127,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     // Invalidate reminder work immediately, before yielding to any native/SDK operation.
     const reminders = clearReminders().then(
       () => { if (epoch.current === started) setCleanupError(null); },
-      () => { if (epoch.current === started) setCleanupError(REMINDER_CLEANUP_ERROR); },
+      () => { if (epoch.current === started) setCleanupError(reminderCleanupError()); },
     );
     cleanupTail.current = cleanupTail.current.then(async () => {
       await Promise.allSettled([unregisterPush(), logOutPurchases(), reminders]);
@@ -140,7 +141,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       const started = epoch.current;
       void retryReminderCleanup().then(
         () => { if (epoch.current === started) setCleanupError(null); },
-        () => { if (epoch.current === started) setCleanupError(REMINDER_CLEANUP_ERROR); },
+        () => { if (epoch.current === started) setCleanupError(reminderCleanupError()); },
       );
     });
     return () => sub.remove();
@@ -160,6 +161,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       try {
         const staff = await findMyStaff(supabase, uid);
         if (stale()) return;
+        // Reached the server: an earlier load/offline error no longer applies, whichever screen this account lands on.
+        setSyncError(null);
         if (staff) {
           setPendingFamilyName(staff.orgName ?? null);
           go(staff.status === 'active' ? 'pro' : 'proPending');
@@ -174,14 +177,14 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         if (!membership) {
           stopRealtime();
           setBoth(seedFamily());
-          void clearReminders().catch(() => { if (!stale()) setCleanupError(REMINDER_CLEANUP_ERROR); });
+          void clearReminders().catch(() => { if (!stale()) setCleanupError(reminderCleanupError()); });
           go('noFamily');
           return;
         }
         if (membership.status === 'pending') {
           stopRealtime();
           setBoth(seedFamily());
-          void clearReminders().catch(() => { if (!stale()) setCleanupError(REMINDER_CLEANUP_ERROR); });
+          void clearReminders().catch(() => { if (!stale()) setCleanupError(reminderCleanupError()); });
           setPendingFamilyName(membership.familyName ?? null);
           go('pending');
           return;
@@ -415,10 +418,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         await cleanup;
         // Native cleanup failure is visible but must not trap the user in the old account.
         const result = await supabase?.auth.signOut({ scope: 'global' });
-        if (result?.error) setSyncError('Sign-out could not be completed. Please try signing out again.');
+        if (result?.error) setSyncError(i18n.t('common:signOutFailed'));
         if (uid && opts?.forget) await AsyncStorage.multiRemove([localKey(uid), `familybridge:proLocal:${uid}`]);
       } catch {
-        setSyncError('Sign-out could not be completed. Please try signing out again.');
+        setSyncError(i18n.t('common:signOutFailed'));
       } finally {
         signingOut.current = false;
       }

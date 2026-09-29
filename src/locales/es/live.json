@@ -42,7 +42,11 @@
   "errors": {
     "permission": "FamilyBridge necesita acceso al micrófono y al reconocimiento de voz. Actívalos en Ajustes → FamilyBridge.",
     "micBusy": "El micrófono está ocupado — normalmente porque hay una llamada activa en este iPhone. Contesta la llamada en otro teléfono en altavoz e inténtalo de nuevo.",
-    "unavailable": "El reconocimiento de voz no está disponible en este dispositivo ahora."
+    "unavailable": "El reconocimiento de voz no está disponible en este dispositivo ahora.",
+    "generic": "Live Coaching no pudo responder en este momento. Lo volverá a intentar a medida que avance la conversación.",
+    "consent": "Activa las funciones de IA para usar Live Coaching.",
+    "limit": "Llegaste al límite de Live Coaching de hoy. Se renueva mañana.",
+    "offline": "No tienes conexión. Revísala."
   },
   "demoNote": "Escuchar en vivo requiere una cuenta de FamilyBridge en tu teléfono. Puedes ver una conversación de ejemplo para ver cómo funciona.",
   "trySample": "Ver una conversación de ejemplo",
@@ -75,5 +79,34 @@
   "savedPrompt": "Resumen de coaching de mi conversación con {{who}}",
   "privacySummary": "La conversación en sí no se guarda. Solo se conserva este resumen, y solo si lo guardas — en este teléfono.",
   "logToInsights": "Agregar a Family Insights",
-  "loggedDone": "Agregado a Family Insights"
+  "loggedDone": "Agregado a Family Insights",
+  "demoScript": [
+    {
+      "line": "Oye, mamá, necesito doscientos dólares para la renta hoy o me van a echar."
+    },
+    {
+      "line": "Ya te dije que no te voy a dar efectivo."
+    },
+    {
+      "line": "Siempre haces lo mismo. Ni te importa si termino en la calle.",
+      "state": "escalating",
+      "cue": "No te defiendas. Prueba: “Entiendo que te preocupa la renta. Mi respuesta sobre el efectivo sigue siendo no”."
+    },
+    {
+      "line": "Claro que me importas. Yo también tengo miedo."
+    },
+    {
+      "line": "Entonces dame el dinero, no es para tanto. Eres muy controladora.",
+      "state": "tense",
+      "cue": "Mantente firme: esto es culpa, no una emergencia que debas resolver con efectivo. Ofrece llamar al casero."
+    },
+    {
+      "line": "Puedo llamar al casero contigo mañana y pagarle directamente."
+    },
+    {
+      "line": "Está bien. Ok. Gracias, mamá.",
+      "state": "calm",
+      "cue": "Muy bien: mantuviste el límite y ofreciste ayuda real. Dile “te quiero” y termina con calma."
+    }
+  ]
 }

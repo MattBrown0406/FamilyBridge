@@ -106,7 +106,8 @@ export default function PracticeBilling() {
       else await Linking.openURL(url);
     } catch (e) {
       const code = e instanceof Error ? e.message : '';
-      setMsg(code === 'apple_active' ? t('billing.appleActive') : code === 'already_on_plan' ? t('billing.alreadyOnPlan') : code || t('billing.failed'));
+      // Known codes are translated; anything else (server or Square wording) gets the friendly line, never raw text.
+      setMsg(code === 'apple_active' ? t('billing.appleActive') : code === 'already_on_plan' ? t('billing.alreadyOnPlan') : t('billing.failed'));
       setBusy(null);
     }
   };
@@ -120,8 +121,8 @@ export default function PracticeBilling() {
       setConfirmCancel(false);
       setMsg(t('billing.cancelled'));
       await load();
-    } catch (e) {
-      setMsg(e instanceof Error ? e.message : t('billing.failed'));
+    } catch {
+      setMsg(t('billing.failed'));
     } finally {
       setBusy(null);
     }

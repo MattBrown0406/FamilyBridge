@@ -38,7 +38,10 @@ export function ProProvider({ children }: { children: ReactNode }) {
 }
 
 function ScopedProProvider({ children }: { children: ReactNode }) {
-  const { mode, session } = useFamily();
+  const { mode, session, refresh: refreshAccount } = useFamily();
+  // Kept in a ref: `refresh` changes with every token refresh, which must not reload the practice.
+  const reroute = useRef(refreshAccount);
+  reroute.current = refreshAccount;
   // Reload only when the signed-in person changes, not on every hourly token refresh.
   const userId = session?.user.id ?? null;
   const [pro, setPro] = useState<ProState | null>(null);
@@ -72,6 +75,9 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     if (!m || m.status !== 'active') {
       set(null);
       stopRealtime();
+      // Removed from the practice (or no longer active): let the app route this account again instead of leaving
+      // it on pro screens that can never load.
+      void reroute.current().catch(() => {});
       return;
     }
     const raw = await AsyncStorage.getItem(localKey(userId)).catch(() => null);

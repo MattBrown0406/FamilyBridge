@@ -51,5 +51,7 @@
   "syncError": "No se pudo guardar un cambio: {{message}}",
   "noAccount": "Sin cuenta",
   "you": "Tú",
-  "poweredBy": "con FamilyBridge"
+  "poweredBy": "con FamilyBridge",
+  "reminderCleanup": "No se pudieron quitar los recordatorios privados de este dispositivo. Lo intentaremos de nuevo cuando vuelvas a abrir la app.",
+  "signOutFailed": "No se pudo cerrar la sesión. Inténtalo de nuevo."
 }

@@ -6,7 +6,7 @@ import { ReceiptAttach } from '@/components/ReceiptAttach';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
 import { money, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
-import { isApprover, moneyThisMonth, recoveryMember } from '@/lib/scores';
+import { canManageFamily, isApprover, moneyThisMonth, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import type { FinanceRequest, PayMethod } from '@/types';
@@ -29,25 +29,29 @@ export default function Finances() {
   const [requester, setRequester] = useState(recoveryMember(state)?.id ?? me.id);
   // Only approvers with an account can vote (a no-account placeholder never can), matching the server.
   const approvers = state.members.filter((m) => isApprover(m) && (mode !== 'synced' || !!m.userId));
-  // Money rules are for parents/partners (or anyone, while no parent/partner has an account yet).
-  const canEditRules = mode !== 'synced' || isApprover(me) || !approvers.length;
-  const [draft, setDraft] = useState<{ cap: string; approvals: string; noCash: boolean; receipt: boolean } | null>(null);
+  // Money rules are for parents/partners (or, while no parent/partner has an account, others — not the person in recovery).
+  const canEditRules = mode !== 'synced' || canManageFamily(me, state.members);
+  // Someone logs a request for themselves, the person in recovery, or a no-account member — never as another
+  // parent/partner (that would take away their vote; the server enforces this too).
+  const askers = state.members.filter((m) => m.id === me.id || (!m.left && !(mode === 'synced' && isApprover(m) && m.userId))).map((m) => m.id);
+  type RulesDraft = { cap: string; approvals: string; noCash: boolean; receipt: boolean };
+  const [draft, setDraft] = useState<RulesDraft | null>(null);
+  const [base, setBase] = useState<RulesDraft | null>(null);
   const openRules = () => {
-    setDraft({ cap: String(rules.monthlyCap), approvals: String(rules.approvalsNeeded), noCash: rules.noCash, receipt: rules.requireReceipt });
+    const now = { cap: String(rules.monthlyCap), approvals: String(rules.approvalsNeeded), noCash: rules.noCash, receipt: rules.requireReceipt };
+    setDraft(now);
+    setBase(now);
     setRulesOpen(true);
   };
+  // Only what was changed here is saved, so another parent's change made meanwhile isn't undone.
   const saveRules = () => {
-    if (draft) {
-      update((s) => ({
-        ...s,
-        financeRules: {
-          ...s.financeRules,
-          monthlyCap: Number(draft.cap.replace(/\D/g, '')) || 0,
-          approvalsNeeded: Math.max(1, Number(draft.approvals.replace(/\D/g, '')) || 1),
-          noCash: draft.noCash,
-          requireReceipt: draft.receipt,
-        },
-      }));
+    if (draft && base) {
+      const patch: Partial<typeof rules> = {};
+      if (draft.cap !== base.cap) patch.monthlyCap = Number(draft.cap.replace(/\D/g, '')) || 0;
+      if (draft.approvals !== base.approvals) patch.approvalsNeeded = Math.max(1, Number(draft.approvals.replace(/\D/g, '')) || 1);
+      if (draft.noCash !== base.noCash) patch.noCash = draft.noCash;
+      if (draft.receipt !== base.receipt) patch.requireReceipt = draft.receipt;
+      if (Object.keys(patch).length) update((s) => ({ ...s, financeRules: { ...s.financeRules, ...patch } }));
     }
     setRulesOpen(false);
   };
@@ -58,7 +62,7 @@ export default function Finances() {
   const submit = () => {
     const n = Number(amount.replace(/[^0-9.]/g, ''));
     if (!n || !purpose.trim()) return;
-    const req: FinanceRequest = { id: uid(), requesterId: requester, amount: n, purpose: purpose.trim(), category: cat, payTo: pay, status: 'pending', votes: {}, receiptConfirmed: false, createdAt: new Date().toISOString() };
+    const req: FinanceRequest = { id: uid(), requesterId: askers.includes(requester) ? requester : me.id, amount: n, purpose: purpose.trim(), category: cat, payTo: pay, status: 'pending', votes: {}, receiptConfirmed: false, createdAt: new Date().toISOString() };
     update((s) => ({ ...s, financeRequests: [req, ...s.financeRequests] }));
     setOpen(false);
     setAmount('');
@@ -168,7 +172,7 @@ export default function Finances() {
 
       <Sheet visible={open} onClose={() => setOpen(false)} title={t('sheet.title')}>
         <Label>{t('sheet.whoAsking')}</Label>
-        <MemberPicker value={requester} onChange={setRequester} />
+        <MemberPicker value={askers.includes(requester) ? requester : me.id} onChange={setRequester} only={askers} />
         <Field label={t('sheet.amount')} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="$0" />
         <Field label={t('sheet.purpose')} value={purpose} onChangeText={setPurpose} placeholder={t('sheet.purposePlaceholder')} />
         <Label>{t('sheet.category')}</Label>
@@ -186,11 +190,11 @@ export default function Finances() {
             <Field label={t('rules.approvalsNeeded')} value={draft.approvals} keyboardType="number-pad" onChangeText={(v) => setDraft({ ...draft, approvals: v.replace(/\D/g, '') })} />
             <Row style={{ justifyContent: 'space-between' }}>
               <Body>{t('rules.noCash')}</Body>
-              <Switch value={draft.noCash} onValueChange={(v) => setDraft({ ...draft, noCash: v })} />
+              <Switch accessibilityLabel={t('rules.noCash')} value={draft.noCash} onValueChange={(v) => setDraft({ ...draft, noCash: v })} />
             </Row>
             <Row style={{ justifyContent: 'space-between' }}>
               <Body>{t('rules.requireReceipt')}</Body>
-              <Switch value={draft.receipt} onValueChange={(v) => setDraft({ ...draft, receipt: v })} />
+              <Switch accessibilityLabel={t('rules.requireReceipt')} value={draft.receipt} onValueChange={(v) => setDraft({ ...draft, receipt: v })} />
             </Row>
             <Button title={t('common:actions.save')} onPress={saveRules} />
           </>

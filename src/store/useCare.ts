@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { uid } from '@/lib/id';
-import { isApprover } from '@/lib/scores';
+import { canManageFamily } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
 import { DEFAULT_SCOPES, isLinkLive } from '@/store/careMap';
 import { buyCrisisSession, getCrisisPackage } from '@/lib/purchases';
@@ -34,7 +34,7 @@ export function useCare() {
   const { state, me, mode, update, refresh } = useFamily();
   const care = state.care ?? EMPTY;
   const synced = mode === 'synced';
-  const canDecide = isApprover(me) || !state.members.some((m) => isApprover(m) && (m.userId || mode === 'demo'));
+  const canDecide = canManageFamily(me, state.members, mode === 'demo');
 
   const previewOrg = useCallback(
     async (code: string): Promise<Organization | null> => {

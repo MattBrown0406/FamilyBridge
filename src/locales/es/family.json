@@ -38,5 +38,6 @@
     "button": "Quitar a {{name}}",
     "confirm": "¿Quitar a {{name}} de la familia? Su cuenta pierde el acceso de inmediato. Lo que agregó se queda en el historial de la familia.",
     "failed": "No se pudo quitar. Inténtalo de nuevo."
-  }
+  },
+  "startTodayConfirm": "Esto reinicia el conteo de días para toda la familia desde hoy. ¿Continuar?"
 }

@@ -107,6 +107,7 @@ function Gate() {
 }
 
 export default function RootLayout() {
+  const { t } = useTranslation();
   return (
     <SafeAreaProvider>
       <KeyboardProvider>
@@ -123,7 +124,7 @@ export default function RootLayout() {
             headerShadowVisible: false,
             headerTintColor: colors.bridgeDeep,
             headerTitleStyle: { fontWeight: '800', color: colors.ink },
-            headerBackTitle: 'Back',
+            headerBackTitle: t('actions.back'),
             contentStyle: { backgroundColor: colors.bg },
           }}
         >

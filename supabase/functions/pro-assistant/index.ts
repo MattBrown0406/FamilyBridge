@@ -44,14 +44,21 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({}));
   const { family_id, task, question, language } = body as { family_id?: string; task?: string; question?: string; language?: string };
   if (!family_id) return json({ error: 'family_id required' }, 400);
-  const { data: link } = await sb.from('family_links').select('org_id, scopes, guidance, organizations(name)').eq('family_id', family_id).eq('status', 'active').maybeSingle();
+  // A 24-hour SOS link that has run out no longer counts.
+  const { data: link } = await sb
+    .from('family_links')
+    .select('org_id, scopes, guidance, organizations(name)')
+    .eq('family_id', family_id)
+    .eq('status', 'active')
+    .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+    .maybeSingle();
   if (!link) return json({ error: 'This family has not connected with your practice.' }, 403);
   // The AI Assistant is included with paid practice plans (fails closed).
   const { data: org } = await sb.from('organizations').select('plan, plan_until').eq('id', link.org_id).maybeSingle();
   if (!org || org.plan === 'none' || !org.plan_until || new Date(org.plan_until).getTime() <= Date.now()) return paidPlanRequired(language, CORS);
+  if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'The assistant is not configured yet.' }, 503);
   const { data: allowed } = await sb.rpc('bump_pro_usage');
   if (allowed !== true) return json({ error: "You've reached today's assistant limit." }, 429); // fails closed
-  if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'The assistant is not configured yet.' }, 503);
 
   const since = new Date(Date.now() - 21 * 864e5).toISOString();
   const sinceDay = since.slice(0, 10);

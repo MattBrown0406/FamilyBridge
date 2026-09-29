@@ -433,3 +433,26 @@ verify_jwt = false
 
 [functions.live-coach]
 verify_jwt = false
+
+# Every function checks auth itself (or a webhook signature); keep these so a bulk deploy can't turn JWT checks back on
+# (Square and RevenueCat send no Supabase JWT).
+[functions.doc-ai]
+verify_jwt = false
+
+[functions.insights]
+verify_jwt = false
+
+[functions.lab-results]
+verify_jwt = false
+
+[functions.delete-account]
+verify_jwt = false
+
+[functions.practice-billing]
+verify_jwt = false
+
+[functions.square-webhook]
+verify_jwt = false
+
+[functions.rehearse]
+verify_jwt = false

@@ -58,12 +58,6 @@ Deno.serve(async (req) => {
   // AI Coach is part of Family Plus (fails closed if the check can't run).
   const { data: plus } = await supabase.rpc('user_has_plus');
   if (plus !== true) return plusRequired(((await req.clone().json().catch(() => ({}))) as { language?: string }).language, CORS);
-  const { data: allowed, error: usageError } = await supabase.rpc('bump_coach_usage');
-  if (usageError) {
-    console.error('usage check failed', usageError.message);
-    return json({ error: 'The coach is busy. Try again in a minute.' }, 503);
-  }
-  if (allowed !== true) return json({ error: "You've reached today's coach limit. It resets tomorrow — or upgrade your family plan for more." }, 429);
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'The coach is not configured yet.' }, 503);
 
   let body: Incoming;
@@ -80,12 +74,32 @@ Deno.serve(async (req) => {
     .map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
   if (!history.length || history[0].role !== 'user') return json({ error: 'Conversation must start with a user message' }, 400);
 
+  // Count today's use only once the request is valid (a malformed request doesn't use up the allowance).
+  const { data: allowed, error: usageError } = await supabase.rpc('bump_coach_usage');
+  if (usageError) {
+    console.error('usage check failed', usageError.message);
+    return json({ error: 'The coach is busy. Try again in a minute.' }, 503);
+  }
+  if (allowed !== true) return json({ error: "You've reached today's coach limit. It resets tomorrow — or upgrade your family plan for more." }, 429);
+
   // Family context rides in the first user turn (after the cached system prompt) so the prefix stays stable.
   if (body.context) {
     history[0] = { role: 'user', content: `[About my family: ${body.context.slice(0, 1500)}]\n\n${history[0].content}` };
   }
   // Guidance from professionals this family has connected (the family can see this text in the app).
-  const { data: links } = await supabase.from('family_links').select('guidance, organizations(name)').eq('status', 'active').neq('guidance', '');
+  // Only this person's own families, and only links that are still live (a 24-hour SOS link's guidance ends with it;
+  // RLS alone would also return every family of a practice this person works at).
+  const { data: mine } = await supabase.from('family_members').select('family_id').eq('user_id', userData.user.id).eq('status', 'active');
+  const familyIds = (mine ?? []).map((m: { family_id: string }) => m.family_id);
+  const { data: links } = familyIds.length
+    ? await supabase
+        .from('family_links')
+        .select('guidance, organizations(name)')
+        .in('family_id', familyIds)
+        .eq('status', 'active')
+        .neq('guidance', '')
+        .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+    : { data: [] };
   const guidance = (links ?? [])
     .map((l: { guidance: string; organizations: { name: string } | { name: string }[] | null }) => {
       const org = Array.isArray(l.organizations) ? l.organizations[0] : l.organizations;

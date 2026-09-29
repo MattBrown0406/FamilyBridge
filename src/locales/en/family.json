@@ -38,5 +38,6 @@
     "button": "Remove {{name}}",
     "confirm": "Remove {{name}} from the family? Their account loses access right away. What they’ve added stays in the family’s history.",
     "failed": "Couldn’t remove them. Please try again."
-  }
+  },
+  "startTodayConfirm": "This restarts the day count for the whole family, starting today. Continue?"
 }

@@ -54,7 +54,7 @@ export default function Appointments() {
   const card = (a: Appointment, checkIn: boolean) => {
     const p = member(a.memberId);
     // Your own appointment — or one for a family member without an account, which someone has to check in for them.
-    const mine = a.memberId === me.id || me.role === 'professional' || (mode === 'synced' && !!p && !p.userId);
+    const mine = a.memberId === me.id || me.role === 'professional' || (mode === 'synced' && !!p && !p.userId && !p.left);
     return (
       <Card key={a.id} style={{ gap: space(2) }}>
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>

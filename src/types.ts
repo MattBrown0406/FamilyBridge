@@ -9,6 +9,8 @@ export interface Member {
   /** Set when this person has their own account; placeholder members (e.g. a young child) have none. */
   userId?: string;
   status?: 'active' | 'pending';
+  /** Removed or left: their history stays, but nobody can act for them (unlike a placeholder). */
+  left?: boolean;
 }
 
 export type PayMethod = 'vendor' | 'reimburse' | 'cash';

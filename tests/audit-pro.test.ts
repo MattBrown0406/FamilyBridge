@@ -36,7 +36,7 @@ function storeHarness() {
   let dirty = false;
   let effects: (() => void)[] = [];
   let value: any;
-  const family = { mode: 'pro', session: { user: { id: 'A' } } as any };
+  const family = { mode: 'pro', session: { user: { id: 'A' } } as any, reroutes: 0, refresh: async () => { family.reroutes++; } };
   const disk = new Map<string, string>();
   const writes: [string, string][] = [];
   const channels: { org: string; callback: () => void; removed: boolean }[] = [];
@@ -166,7 +166,9 @@ test('removed or pending membership clears the loaded practice and its subscript
     h.io.membership = async () => membership;
     await h.value.refresh(); await h.flush();
     assert.equal(h.value.pro, null);
-    assert.equal(h.channels[0].removed, true); h.unmount();
+    assert.equal(h.channels[0].removed, true);
+    // Third audit: the account is routed again instead of being stranded on pro screens.
+    assert.equal(h.family.reroutes, 1); h.unmount();
   }
 });
 

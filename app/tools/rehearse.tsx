@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useAiConsent } from '@/components/AiConsent';
@@ -11,12 +11,14 @@ import { Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Progress, Ro
 import i18n from '@/i18n';
 import { looksLikeCrisis } from '@/lib/coach';
 import { playMp3, speakWithDevice, stopVoice } from '@/lib/practiceVoice';
-import { AGES, DEMO_DEBRIEF, DEMO_REPLIES, fetchVoice, GENDERS, getDebrief, guessAge, guessGender, MAX_TURNS, sendLine, startPractice, TEMPERAMENTS, type Age, type Gender, type PracticeDebrief, type PracticeLine, type Temperament } from '@/lib/rehearse';
+import { AGES, demoDebrief, demoReply, fetchVoice, GENDERS, getDebrief, guessAge, guessGender, loadPractice, MAX_TURNS, sendLine, startPractice, TEMPERAMENTS, type Age, type Gender, type PracticeDebrief, type PracticeLine, type Temperament } from '@/lib/rehearse';
 import { recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 
 type Phase = 'setup' | 'chat' | 'debrief';
+// `coach` marks the safety message shown when the practice pauses (not something the loved one said).
+type Shown = PracticeLine & { coach?: boolean };
 const SCORES = ['warmth', 'clarity', 'boundaries', 'calm'] as const;
 
 /**
@@ -40,12 +42,15 @@ export default function Rehearse() {
   const [age, setAge] = useState<Age>(guessAge(loved?.relation));
   const [speak, setSpeak] = useState(true);
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [lines, setLines] = useState<PracticeLine[]>([]);
+  const [lines, setLines] = useState<Shown[]>([]);
   const [draft, setDraft] = useState('');
   const [turnsLeft, setTurnsLeft] = useState(MAX_TURNS);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // `crisis`: something they typed sounded like an emergency (show help, but practice can go on).
+  // `ended`: the practice paused itself for safety.
   const [crisis, setCrisis] = useState(false);
+  const [ended, setEnded] = useState(false);
   const [debrief, setDebrief] = useState<PracticeDebrief | null>(null);
   const [listening, setListening] = useState(false);
   const scroller = useRef<ScrollView>(null);
@@ -53,17 +58,27 @@ export default function Rehearse() {
 
   // Each spoken reply gets a number; audio that arrives after you've moved on (or left) is dropped.
   const voiceGen = useRef(0);
-  useEffect(
-    () => () => {
-      voiceGen.current++;
-      stopVoice();
-      try {
-        ExpoSpeechRecognitionModule.abort();
-      } catch {
-        /* not listening */
-      }
-    },
-    [],
+  const visible = useRef(true);
+  const silence = () => {
+    voiceGen.current++;
+    stopVoice();
+  };
+  // Leaving the screen (or opening crisis help on top of it) stops the voice and the microphone.
+  useFocusEffect(
+    useCallback(() => {
+      visible.current = true;
+      return () => {
+        visible.current = false;
+        voiceGen.current++;
+        stopVoice();
+        try {
+          ExpoSpeechRecognitionModule.abort();
+        } catch {
+          /* not listening */
+        }
+        setListening(false);
+      };
+    }, []),
   );
   // Remember how this family set up the loved one last time.
   const prefsKey = `familybridge:practice:${state.familyId ?? 'demo'}`;
@@ -91,7 +106,7 @@ export default function Rehearse() {
   useSpeechRecognitionEvent('end', () => setListening(false));
   useSpeechRecognitionEvent('error', (e) => {
     setListening(false);
-    if (e.error !== 'no-speech' && e.error !== 'aborted') setErr(e.error === 'not-allowed' ? t('errors.mic') : e.message);
+    if (e.error !== 'no-speech' && e.error !== 'aborted') setErr(e.error === 'not-allowed' ? t('errors.mic') : t('errors.micUnavailable'));
   });
 
   if (me.role === 'recovery') {
@@ -105,7 +120,7 @@ export default function Rehearse() {
 
   // Replies in an ElevenLabs voice for their age and gender; the phone's own voice if that isn't available.
   const say = async (text: string, id: string | null) => {
-    if (!speak) return;
+    if (!speak || !visible.current) return;
     const gen = ++voiceGen.current;
     const lang = i18n.language === 'es' ? 'es' : 'en';
     if (id && id !== 'demo') {
@@ -122,26 +137,24 @@ export default function Rehearse() {
     speakWithDevice(text, lang, gender, age).catch(() => {});
   };
 
-  const errorText = (code: string) =>
-    code === 'limit_plus'
-        ? t('errors.limitPlus')
-        : code === 'not_for_recovery'
-          ? t('notForYou.body')
-          : code === 'ai_consent_required'
-            ? t('errors.consent')
-            : code === 'turns_used'
-              ? t('errors.turnsUsed')
-              : code === 'busy'
-              ? t('errors.generic')
-            : code === 'too_short'
-                ? t('errors.tooShort')
-                : code || t('errors.generic');
+  const ERRORS: Record<string, string> = {
+    limit_plus: t('errors.limitPlus'),
+    not_for_recovery: t('notForYou.body'),
+    ai_consent_required: t('errors.consent'),
+    turns_used: t('errors.turnsUsed'),
+    too_short: t('errors.tooShort'),
+    busy: t('errors.busy'),
+    offline: t('errors.offline'),
+  };
+  // Server messages are codes; anything unexpected gets the friendly generic line (never raw text).
+  const errorText = (code: string) => ERRORS[code] ?? t('errors.generic');
 
   const begin = async () => {
     setErr(null);
     setLines([]);
     setDebrief(null);
     setCrisis(false);
+    setEnded(false);
     setTurnsLeft(MAX_TURNS);
     AsyncStorage.setItem(prefsKey, JSON.stringify({ gender, age, temperament, speak })).catch(() => {});
     if (demo) {
@@ -167,43 +180,57 @@ export default function Rehearse() {
     const text = draft.trim();
     if (!text || !sessionId || busy) return;
     stopListening();
+    silence();
     setDraft('');
     dictated.current = '';
     setErr(null);
     setLines((l) => [...l, { role: 'user', text }]);
+    // A worrying word shows the help card; the practice itself only pauses if the AI judges it a real emergency.
     if (looksLikeCrisis(text)) setCrisis(true);
     setBusy('reply');
     try {
       if (demo) {
         const n = lines.filter((l) => l.role === 'user').length;
-        const reply = DEMO_REPLIES[temperament][Math.min(n, DEMO_REPLIES[temperament].length - 1)];
+        const reply = demoReply(temperament, n);
         await new Promise((r) => setTimeout(r, 700));
         setLines((l) => [...l, { role: 'partner', text: reply }]);
         setTurnsLeft((x) => x - 1);
         say(reply, null);
       } else {
         const r = await sendLine(sessionId, text);
-        setLines((l) => [...l, { role: 'partner', text: r.reply }]);
+        setLines((l) => [...l, { role: 'partner', text: r.reply, coach: r.breakCharacter }]);
         setTurnsLeft(r.turnsLeft);
-        if (r.breakCharacter) setCrisis(true);
-        else say(r.reply, sessionId);
+        if (r.breakCharacter) {
+          setCrisis(true);
+          setEnded(true);
+        } else say(r.reply, sessionId);
       }
     } catch (e) {
       setErr(errorText(e instanceof Error ? e.message : ''));
+      // Put the screen back in step with what was actually saved, and give them their words back to resend.
+      const saved = await loadPractice(sessionId).catch(() => null);
+      if (saved) {
+        setLines(saved.lines);
+        setTurnsLeft(saved.turnsLeft);
+        if (saved.ended) setEnded(true);
+        if (saved.lines[saved.lines.length - 2]?.text !== text) setDraft((d) => d || text);
+      } else {
+        setLines((l) => (l[l.length - 1]?.role === 'user' && l[l.length - 1]?.text === text ? l.slice(0, -1) : l));
+        setDraft((d) => d || text);
+      }
     } finally {
       setBusy(null);
     }
   };
 
   const finish = async () => {
-    voiceGen.current++;
-    stopVoice();
+    silence();
     stopListening();
     if (!sessionId) return;
     setBusy('debrief');
     setErr(null);
     try {
-      setDebrief(demo ? DEMO_DEBRIEF : await getDebrief(sessionId));
+      setDebrief(demo ? demoDebrief() : await getDebrief(sessionId));
       setPhase('debrief');
     } catch (e) {
       setErr(errorText(e instanceof Error ? e.message : ''));
@@ -218,7 +245,7 @@ export default function Rehearse() {
     const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync().catch(() => null);
     if (!perm?.granted) return setErr(t('errors.mic'));
     if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) return setErr(t('errors.micUnavailable'));
-    stopVoice();
+    silence(); // including a reply that's still loading, so it can't play into the microphone
     dictated.current = draft.trim();
     setListening(true);
     ExpoSpeechRecognitionModule.start({
@@ -335,7 +362,7 @@ export default function Rehearse() {
         {lines.length === 0 ? <Intro icon="mic">{t('youFirst', { name: lovedName })}</Intro> : null}
         {lines.map((l, i) => (
           <View key={i} style={[styles.bubble, l.role === 'user' ? [styles.mine, { backgroundColor: colors.bridge }] : styles.theirs]}>
-            {l.role === 'partner' ? <Text style={styles.who}>{lovedName}</Text> : null}
+            {l.role === 'partner' ? <Text style={styles.who}>{l.coach ? t('coachLabel') : lovedName}</Text> : null}
             <Text style={[styles.text, l.role === 'user' && { color: '#fff' }]}>{l.text}</Text>
           </View>
         ))}
@@ -346,14 +373,19 @@ export default function Rehearse() {
         ) : null}
         {crisis ? (
           <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
-            <Body style={{ fontWeight: '800' }}>{t('crisis.title')}</Body>
+            <Body style={{ fontWeight: '800' }}>{ended ? t('crisis.title') : t('crisis.tipTitle')}</Body>
             <Small style={{ color: colors.ink }}>{t('crisis.body')}</Small>
             <Button small kind="danger" icon="call" title={t('crisis.open')} onPress={() => router.push('/tools/crisis')} />
+            {ended ? (
+              <Button small kind="ghost" icon="refresh" title={t('again')} onPress={() => setPhase('setup')} />
+            ) : (
+              <Small style={{ color: colors.ink }}>{t('crisis.keepGoing')}</Small>
+            )}
           </Card>
         ) : null}
         {err ? <Body style={{ color: colors.coral }}>{err}</Body> : null}
       </ScrollView>
-      {!crisis && turnsLeft > 0 ? (
+      {!ended && turnsLeft > 0 ? (
         <View style={styles.composer}>
           {Platform.OS !== 'web' ? (
             <Pressable accessibilityRole="button" accessibilityLabel={listening ? t('micStop') : t('micStart')} onPress={toggleMic} style={[styles.mic, listening && { backgroundColor: colors.coral }]}>
@@ -373,7 +405,7 @@ export default function Rehearse() {
             <Ionicons name="arrow-up" size={20} color="#fff" />
           </Pressable>
         </View>
-      ) : !crisis ? (
+      ) : !ended ? (
         <Button icon="flag" title={t('finish')} onPress={finish} disabled={!!busy} />
       ) : null}
     </Screen>
