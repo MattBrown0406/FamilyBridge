@@ -95,6 +95,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const stopRealtime = useCallback(() => {
+    if (reloadTimer.current) clearTimeout(reloadTimer.current);
+    reloadTimer.current = null;
     if (channel.current && supabase) supabase.removeChannel(channel.current);
     channel.current = null;
   }, []);
@@ -105,7 +107,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       const uid = s.user.id;
       const started = epoch.current;
       const stale = () => epoch.current !== started;
-      supabase.rpc('is_app_admin').then(({ data }) => setIsAdmin(data === true), () => setIsAdmin(false));
+      supabase.rpc('is_app_admin').then(
+        ({ data }) => { if (!stale()) setIsAdmin(data === true); },
+        () => { if (!stale()) setIsAdmin(false); },
+      );
       try {
         const staff = await findMyStaff(supabase, uid);
         if (stale()) return;
@@ -144,9 +149,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             if (reloadTimer.current) clearTimeout(reloadTimer.current);
             reloadTimer.current = setTimeout(async () => {
               await pending.current.catch(() => {});
-              if (modeRef.current !== 'synced' || !supabase) return;
+              if (stale() || modeRef.current !== 'synced' || !supabase) return;
               try {
-                setBoth(await loadFamily(supabase, familyId, uid, localPart(stateRef.current)));
+                const loaded = await loadFamily(supabase, familyId, uid, localPart(stateRef.current));
+                if (!stale() && modeRef.current === 'synced') setBoth(loaded);
               } catch {
                 /* keep showing what we have; next change retries */
               }
@@ -227,21 +233,28 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       setBoth(next);
       if (modeRef.current !== 'synced' || !supabase) return;
       const sb = supabase;
+      const started = epoch.current;
+      const stale = () => epoch.current !== started || modeRef.current !== 'synced';
       // Writes run one after another; a failure (even offline) must never stop the ones after it.
       pending.current = pending.current.catch(() => {}).then(async () => {
+        if (stale()) return;
         try {
           const { errors, events } = await pushDiff(sb, prev, next).catch((e: Error) => ({ errors: [e.message], events: [] }));
+          if (stale()) return;
           events.forEach((e) => notifyFamily(e.event, e.id));
           if (errors.length) {
             setSyncError(errors[0]);
             // Server is the source of truth: reload to undo anything it rejected.
             const s = (await sb.auth.getSession()).data.session;
-            if (s && next.familyId && modeRef.current === 'synced') setBoth(await loadFamily(sb, next.familyId, s.user.id, localPart(stateRef.current)));
+            if (s && next.familyId && !stale()) {
+              const loaded = await loadFamily(sb, next.familyId, s.user.id, localPart(stateRef.current));
+              if (!stale()) setBoth(loaded);
+            }
           } else {
             setSyncError(null);
           }
         } catch (e) {
-          setSyncError(e instanceof Error ? e.message : i18n.t('auth:errors.generic'));
+          if (!stale()) setSyncError(e instanceof Error ? e.message : i18n.t('auth:errors.generic'));
         }
       });
     },
@@ -309,6 +322,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(
     async (opts?: { forget?: boolean }) => {
       epoch.current++;
+      go('loading');
       stopRealtime();
       const uid = session?.user.id;
       await unregisterPush();

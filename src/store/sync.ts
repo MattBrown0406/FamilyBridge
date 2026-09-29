@@ -244,6 +244,10 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
 export const insightFrom = (r: Row): FamilyInsight => ({ id: r.id, createdAt: ts(r.created_at)!, trigger: r.trigger, data: r.data });
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+// A local edit must not resend untouched, possibly stale columns from another device.
+const changedColumns = (before: Row, after: Row): Row => Object.fromEntries(
+  Object.entries(after).filter(([key, value]) => !same(before[key], value)),
+);
 
 function eventsFor(k: CollKey, old: unknown, x: unknown): NotifyEvent | null {
   const o = old as Row | undefined;
@@ -281,8 +285,10 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
     const row = { name: m.name, role: m.role, relation: m.relation, color: m.color, meeting_goal: next.meetingGoals[m.id] ?? 0 };
     const old = prevMembers.get(m.id);
     if (!old) ops.push(sb.from('family_members').insert({ id: m.id, family_id: fid, ...row }));
-    else if (!same({ name: old.name, role: old.role, relation: old.relation, color: old.color, meeting_goal: prev.meetingGoals[m.id] ?? 0 }, row))
-      ops.push(sb.from('family_members').update(row).eq('id', m.id));
+    else {
+      const patch = changedColumns({ name: old.name, role: old.role, relation: old.relation, color: old.color, meeting_goal: prev.meetingGoals[m.id] ?? 0 }, row);
+      if (Object.keys(patch).length) ops.push(sb.from('family_members').update(patch).eq('id', m.id));
+    }
   }
 
   for (const k of KEYS) {
@@ -298,9 +304,11 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
       if (ev) events.push({ event: ev, id: key });
       if (!old) ops.push(sb.from(spec.table).insert(spec.toRow(x, fid)));
       else if (!spec.insertOnly && !same(spec.toRow(old, fid), spec.toRow(x, fid))) {
-        const { id, family_id, ...patch } = spec.toRow(x, fid);
+        const row = spec.toRow(x, fid);
+        const { id, family_id, ...patch } = changedColumns(spec.toRow(old, fid), row);
+        void id;
         void family_id;
-        ops.push(sb.from(spec.table).update(patch).eq('id', id));
+        ops.push(sb.from(spec.table).update(patch).eq('id', row.id));
       }
     }
     for (const [key, x] of before) {
