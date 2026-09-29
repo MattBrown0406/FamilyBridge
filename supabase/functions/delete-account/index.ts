@@ -28,8 +28,9 @@ Deno.serve(async (req) => {
   if (body.confirm !== 'DELETE') return json({ error: 'confirmation required' }, 400);
   const uid = u.user.id;
 
+  try {
   // Practices first: the crisis line can't be removed from inside the app.
-  const { data: staffRows } = await admin.from('org_staff').select('id, org_id, role, status, organizations(is_crisis_line)').eq('user_id', uid);
+  const { data: staffRows } = await admin.from('org_staff').select('id, org_id, role, status, organizations(is_crisis_line)').eq('user_id', uid).throwOnError();
   for (const s of (staffRows ?? []) as Row[]) {
     const org = Array.isArray(s.organizations) ? s.organizations[0] : s.organizations;
     if (org?.is_crisis_line) return json({ error: 'crisis_line' }, 409);
@@ -38,7 +39,7 @@ Deno.serve(async (req) => {
   const removed = { families: 0, members: 0, practices: 0, staff: 0 };
 
   for (const s of (staffRows ?? []) as Row[]) {
-    const { data: team } = await admin.from('org_staff').select('id, role, status, created_at').eq('org_id', s.org_id).neq('id', s.id).order('created_at');
+    const { data: team } = await admin.from('org_staff').select('id, role, status, created_at').eq('org_id', s.org_id).neq('id', s.id).order('created_at').throwOnError();
     const others = ((team ?? []) as Row[]).filter((x) => x.status === 'active');
     if (!others.length) {
       // Stop the practice's Square renewal first; if that fails, don't delete (the card would keep being charged).
@@ -49,46 +50,54 @@ Deno.serve(async (req) => {
         return json({ error: 'billing_cancel_failed' }, 409);
       }
       await removeFolder(admin, 'branding', s.org_id);
-      await admin.from('organizations').delete().eq('id', s.org_id);
+      await admin.from('organizations').delete().eq('id', s.org_id).throwOnError();
       removed.practices++;
       continue;
     }
     if (s.role === 'owner' && !others.some((x) => x.role === 'owner')) {
-      await admin.rpc('admin_set_staff', { p_staff: others[0].id, p_status: null, p_role: 'owner' });
+      await admin.rpc('admin_set_staff', { p_staff: others[0].id, p_status: null, p_role: 'owner' }).throwOnError();
       // The departing owner's card may still be paying for the plan: flag it for an admin.
-      await admin.from('practice_billing').update({ note: 'The owner who set up billing deleted their account — confirm who pays.', updated_at: new Date().toISOString() }).eq('org_id', s.org_id);
+      await admin.from('practice_billing').update({ note: 'The owner who set up billing deleted their account — confirm who pays.', updated_at: new Date().toISOString() }).eq('org_id', s.org_id).throwOnError();
     }
-    await admin.from('org_staff').delete().eq('id', s.id);
+    await admin.from('org_staff').delete().eq('id', s.id).throwOnError();
     removed.staff++;
   }
 
-  const { data: memberRows } = await admin.from('family_members').select('id, family_id').eq('user_id', uid);
+  const { data: memberRows } = await admin.from('family_members').select('id, family_id').eq('user_id', uid).throwOnError();
   for (const m of (memberRows ?? []) as Row[]) {
-    const { data: others } = await admin.from('family_members').select('id').eq('family_id', m.family_id).neq('id', m.id).not('user_id', 'is', null);
+    const { data: others } = await admin.from('family_members').select('id').eq('family_id', m.family_id).neq('id', m.id).not('user_id', 'is', null).throwOnError();
     if (!others?.length) {
       await removeFolder(admin, 'receipts', m.family_id);
-      await admin.from('families').delete().eq('id', m.family_id);
+      await admin.from('families').delete().eq('id', m.family_id).throwOnError();
       removed.families++;
       continue;
     }
     // Their own words leave with them; shared family records they're part of are removed by cascade.
-    await admin.from('chat_messages').delete().eq('member_id', m.id);
-    await admin.from('care_messages').delete().eq('sender_member_id', m.id);
-    const { error } = await admin.from('family_members').delete().eq('id', m.id);
-    if (error) return json({ error: error.message }, 500);
+    await admin.from('chat_messages').delete().eq('member_id', m.id).throwOnError();
+    await admin.from('care_messages').delete().eq('sender_member_id', m.id).throwOnError();
+    await admin.from('family_members').delete().eq('id', m.id).throwOnError();
     removed.members++;
   }
 
-  await admin.from('push_tokens').delete().eq('user_id', uid);
+  await admin.from('push_tokens').delete().eq('user_id', uid).throwOnError();
   const { error } = await admin.auth.admin.deleteUser(uid);
   if (error) return json({ error: error.message }, 500);
   return json({ deleted: true, ...removed });
+  } catch {
+    // Never treat a failed read as an empty family/team or report a failed write
+    // as deletion. This is fail-closed, not a transaction across external APIs.
+    return json({ error: 'deletion_failed' }, 500);
+  }
 });
 
 async function removeFolder(admin: SupabaseClient, bucket: string, folder: string) {
-  const { data } = await admin.storage.from(bucket).list(folder, { limit: 1000 });
+  const { data, error } = await admin.storage.from(bucket).list(folder, { limit: 1000 });
+  if (error) throw error;
   const paths = (data ?? []).map((f: { name: string }) => `${folder}/${f.name}`);
-  if (paths.length) await admin.storage.from(bucket).remove(paths);
+  if (paths.length) {
+    const { error: removeError } = await admin.storage.from(bucket).remove(paths);
+    if (removeError) throw removeError;
+  }
 }
 
 function json(data: unknown, status = 200) {

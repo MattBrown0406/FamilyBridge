@@ -9,7 +9,7 @@ import { DocSource } from '@/components/docs/DocSource';
 import { Body, Button, Card, H2, Intro, Label, MemberPicker, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
 import { readDocument, type AftercareReading, type DocFile } from '@/lib/docAi';
-import { applyAftercare, HHMM, type Pick } from '@/lib/aftercare';
+import { applyAftercare, aftercareDate, type Pick } from '@/lib/aftercare';
 import { recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -76,8 +76,8 @@ export default function Aftercare() {
   };
 
   const when = (a: AftercareReading['appointments'][number]) => {
-    if (!a.date) return [a.provider, a.repeats ?? t('noDate')].filter(Boolean).join(' · ');
-    const d = new Date(`${a.date}T${a.time && HHMM.test(a.time) ? a.time : '09:00'}:00`);
+    const d = aftercareDate(a);
+    if (!d) return [a.provider, a.repeats ?? t('noDate')].filter(Boolean).join(' · ');
     return [a.provider, fmtWhen(d.toISOString()), a.repeats].filter(Boolean).join(' · ');
   };
 
