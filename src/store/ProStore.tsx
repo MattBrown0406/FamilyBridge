@@ -33,6 +33,12 @@ const Ctx = createContext<ProStore | null>(null);
 
 export function ProProvider({ children }: { children: ReactNode }) {
   const { mode, session } = useFamily();
+  // Never render or persist one account's state under another account (or demo).
+  return <ScopedProProvider key={`${mode}:${session?.user.id ?? ''}`}>{children}</ScopedProProvider>;
+}
+
+function ScopedProProvider({ children }: { children: ReactNode }) {
+  const { mode, session } = useFamily();
   // Reload only when the signed-in person changes, not on every hourly token refresh.
   const userId = session?.user.id ?? null;
   const [pro, setPro] = useState<ProState | null>(null);
@@ -48,32 +54,51 @@ export function ProProvider({ children }: { children: ReactNode }) {
     setPro(p);
   }, []);
 
+  const active = useRef(true);
+  const loadSequence = useRef(0);
+  const stopRealtime = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    if (channel.current && supabase) void supabase.removeChannel(channel.current);
+    channel.current = null;
+  }, []);
+
   const load = useCallback(async () => {
-    if (!supabase || !userId) return;
+    if (mode !== 'pro' || !supabase || !userId || !active.current) return;
+    const request = ++loadSequence.current;
+    const current = () => active.current && request === loadSequence.current;
     const m = await findMyStaff(supabase, userId);
-    if (!m || m.status !== 'active') return;
+    if (!current()) return;
+    if (!m || m.status !== 'active') {
+      set(null);
+      stopRealtime();
+      return;
+    }
     const raw = await AsyncStorage.getItem(localKey(userId)).catch(() => null);
-    const local = raw ? JSON.parse(raw) : { assistant: [] };
-    set(await loadPractice(supabase, m, userId, local));
+    if (!current()) return;
+    const local = ref.current ? { assistant: ref.current.assistant } : raw ? JSON.parse(raw) : { assistant: [] };
+    const next = await loadPractice(supabase, m, userId, local);
+    if (!current()) return;
+    set(next);
     setError(null);
     if (!channel.current) {
       channel.current = subscribePractice(supabase, m.orgId, () => {
+        if (!active.current) return;
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(async () => {
-          await pending.current;
-          if (!supabase || !userId || !ref.current) return;
-          try {
-            set(await loadPractice(supabase, m, userId, { assistant: ref.current.assistant }));
-          } catch {
-            /* next change retries */
-          }
+          await pending.current.catch(() => {});
+          if (!active.current || !ref.current) return;
+          // Recheck membership too: a staff-removal event must clear cached access.
+          await load().catch(() => {});
         }, 400);
       });
     }
-  }, [userId, set]);
+  }, [mode, userId, set, stopRealtime]);
 
   useEffect(() => {
     let live = true;
+    active.current = true;
+    let poll: ReturnType<typeof setInterval> | undefined;
     if (mode === 'proDemo') {
       AsyncStorage.getItem(DEMO_KEY)
         .then((raw) => {
@@ -84,23 +109,19 @@ export function ProProvider({ children }: { children: ReactNode }) {
     } else if (mode === 'pro') {
       setLoading(true);
       load()
-        .catch((e) => setError(e instanceof Error ? e.message : i18n.t('pro:loadFailed')))
-        .finally(() => setLoading(false));
+        .catch((e) => live && setError(e instanceof Error ? e.message : i18n.t('pro:loadFailed')))
+        .finally(() => live && setLoading(false));
       // Family-side data (meetings, meds…) doesn't stream to the practice channel; refresh it every minute.
-      const poll = setInterval(() => load().catch(() => {}), 60000);
-      return () => {
-        live = false;
-        clearInterval(poll);
-      };
-    } else {
-      set(null);
-      if (channel.current && supabase) supabase.removeChannel(channel.current);
-      channel.current = null;
+      poll = setInterval(() => load().catch(() => {}), 60000);
     }
     return () => {
       live = false;
+      active.current = false;
+      loadSequence.current++;
+      if (poll) clearInterval(poll);
+      stopRealtime();
     };
-  }, [mode, load, set]);
+  }, [mode, load, set, stopRealtime]);
 
   useEffect(() => {
     if (!pro) return;
@@ -111,19 +132,23 @@ export function ProProvider({ children }: { children: ReactNode }) {
   const update = useCallback(
     (fn: (s: ProState) => ProState) => {
       const prev = ref.current;
-      if (!prev) return;
+      if (!prev || !active.current) return;
       const next = fn(prev);
       if (next === prev) return;
       set(next);
       if (mode !== 'pro' || !supabase) return;
       const sb = supabase;
       pending.current = pending.current.catch(() => {}).then(async () => {
+        if (!active.current || !ref.current) return;
         try {
           const { errors, events } = await pushProDiff(sb, prev, next).catch((e: Error) => ({ errors: [e.message], events: [] }));
+          if (!active.current) return;
           events.forEach((e) => notifyFamily(e.event, e.id));
           if (errors.length) {
             setError(errors[0]);
             await load().catch(() => {});
+            // A successful rollback read does not mean the attempted save succeeded.
+            if (active.current) setError(errors[0]);
           } else setError(null);
         } catch (e) {
           setError(e instanceof Error ? e.message : String(e));

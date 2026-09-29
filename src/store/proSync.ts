@@ -32,7 +32,10 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
     sb.from('pro_notes').select('*').eq('org_id', orgId).order('created_at', { ascending: false }),
     sb.from('access_log').select('*').eq('org_id', orgId).order('at', { ascending: false }).limit(200),
   ]);
-  if (org.error) throw org.error;
+  // A failed read is not an empty list: publishing it hides urgent messages/tasks.
+  for (const result of [org, staff, links, tasks, messages, sessions, notes, access]) {
+    if (result.error) throw result.error;
+  }
   const linkList = (links.data ?? []).map(linkFrom).filter((l) => isLinkLive(l));
   const cases = await Promise.all(
     linkList.map(async (link) => ({
@@ -54,6 +57,9 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
         sb.from('pro_notes').select('*').in('family_id', famIds).neq('org_id', orgId).order('created_at', { ascending: false }),
       ])
     : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }, { data: [] }, { data: [] }];
+  for (const result of [handoffs, grants, hTasks, hMsgs, hSessions, hNotes]) {
+    if ('error' in result && result.error) throw result.error;
+  }
   return {
     version: 1,
     org: orgFrom(org.data),
