@@ -69,6 +69,8 @@
     "buyFine": "One-time purchase through the App Store. The session starts as soon as payment goes through.",
     "purchaseUnavailable": "Extra sessions can be purchased in the FamilyBridge iPhone app.",
     "purchasePending": "Payment received — we're confirming it with the App Store. Try starting the session again in a minute.",
-    "notIncluded": "Family Plus includes one 24-hour session each billing cycle. You can also buy a single session."
+    "notIncluded": "Family Plus includes one 24-hour session each billing cycle. You can also buy a single session.",
+    "sendFailed": "Couldn’t send. Check your connection and try again — if anyone is in danger, call 911.",
+    "buyButtonNoPrice": "Buy another 24-hour session"
   }
 }

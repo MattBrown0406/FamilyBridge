@@ -3,6 +3,8 @@
   "intro": "Una reunión semanal corta y con estructura evita que las cosas pequeñas se vuelvan grandes. Cualquiera puede agregar temas a la agenda durante la semana — así nadie tiene que tomar a nadie por sorpresa.",
   "nextMeeting": "Próxima reunión",
   "notScheduled": "Sin programar",
+  "lastMeeting": "Última reunión",
+  "scheduleNext": "Esa ya pasó: elige abajo un día para la próxima.",
   "when": { "in2": "En 2 días", "in3": "En 3 días", "nextWeek": "La próxima semana" },
   "setFor7": "Programar a las 7 p. m.",
   "agendaTitle": "Agenda · {{n}}",

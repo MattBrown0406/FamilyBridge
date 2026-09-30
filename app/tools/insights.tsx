@@ -6,6 +6,7 @@ import { ActivityIndicator, Linking, Switch, View } from 'react-native';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { friendlyError } from '@/lib/errors';
 import { refreshInsights } from '@/lib/insights';
 import { supabase } from '@/lib/supabase';
 import { useAiConsent } from '@/components/AiConsent';
@@ -80,7 +81,7 @@ export default function Insights() {
     if (on && live && !(await ai.request())) return;
     if (live && supabase && state.familyId) {
       const { error } = await supabase.rpc('set_insights_enabled', { p_family: state.familyId, p_on: on });
-      if (error) return setErr(error.message);
+      if (error) return setErr(friendlyError(error.message));
       await reload();
     } else update((s) => ({ ...s, insightsEnabled: on }));
   };
@@ -344,7 +345,7 @@ export default function Insights() {
             <Body>{t('logs.help')}</Body>
             <Small>{t('logs.helpHint')}</Small>
           </View>
-          <Switch value={help} onValueChange={setHelp} />
+          <Switch value={help} onValueChange={setHelp} accessibilityLabel={t('logs.help')} />
         </Row>
         <Field label={t('logs.what')} value={summary} onChangeText={setSummary} multiline placeholder={t('logs.placeholder')} />
         <Button title={t('common:actions.save')} disabled={!summary.trim()} onPress={saveLog} />

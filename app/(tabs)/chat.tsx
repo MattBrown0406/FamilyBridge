@@ -24,6 +24,7 @@ export default function Chat() {
   const [pauseOpen, setPauseOpen] = useState(false);
   const [pauseTopic, setPauseTopic] = useState('');
   const [pauseFor, setPauseFor] = useState<(typeof PAUSE_WINDOWS)[number]>('24h');
+  const [pauseCheck, setPauseCheck] = useState<ModerationResult | null>(null);
   const list = useRef<FlatList<ChatMessage>>(null);
   const messages = [...state.chat].sort((a, b) => a.at.localeCompare(b.at));
   const care = state.care;
@@ -80,13 +81,18 @@ export default function Chat() {
 
   const askPause = () => {
     const topic = pauseTopic.trim();
-    post({
-      memberId: 'system',
-      kind: 'pause',
-      text: t(topic ? 'pause.messageTopic' : 'pause.message', { name: me.name, topic, window: t(`pause.windows.${pauseFor}`).toLowerCase() }),
-    });
+    const body = t(topic ? 'pause.messageTopic' : 'pause.message', { name: me.name, topic, window: t(`pause.windows.${pauseFor}`).toLowerCase() });
+    // Same respect filter as any message (the server enforces it too): keep the sheet open to reword.
+    const result = moderate(body);
+    if (result.level === 'block') {
+      setPauseCheck(result);
+      update((s) => ({ ...s, chatBlockedCount: s.chatBlockedCount + 1 }));
+      return;
+    }
+    post({ memberId: 'system', kind: 'pause', text: body });
     setPauseOpen(false);
     setPauseTopic('');
+    setPauseCheck(null);
   };
 
   return (
@@ -179,7 +185,7 @@ export default function Chat() {
       ) : null}
 
       <View style={styles.composer}>
-        <Pressable accessibilityLabel={t('pause.title')} onPress={() => setPauseOpen(true)} style={styles.pauseBtn}>
+        <Pressable accessibilityLabel={t('pause.title')} onPress={() => { setPauseCheck(null); setPauseOpen(true); }} style={styles.pauseBtn}>
           <Ionicons name="hand-left-outline" size={20} color={colors.plum} />
         </Pressable>
         <TextInput
@@ -198,8 +204,22 @@ export default function Chat() {
 
       <Sheet visible={pauseOpen} onClose={() => setPauseOpen(false)} title={t('pause.title')}>
         <Body>{t('pause.explainer')}</Body>
-        <Field label={t('pause.topicLabel')} value={pauseTopic} onChangeText={setPauseTopic} placeholder={t('pause.topicPlaceholder')} />
+        <Field label={t('pause.topicLabel')} value={pauseTopic} onChangeText={(v) => { setPauseTopic(v); setPauseCheck(null); }} placeholder={t('pause.topicPlaceholder')} />
         <Chips options={PAUSE_WINDOWS} value={pauseFor} onChange={setPauseFor} labels={{ '1h': t('pause.windows.1h'), tonight: t('pause.windows.tonight'), '24h': t('pause.windows.24h') }} />
+        {pauseCheck ? (
+          <View style={[styles.check, { marginHorizontal: 0, backgroundColor: colors.coralSoft }]}>
+            <Row style={{ alignItems: 'flex-start' }}>
+              <Ionicons name="hand-left" size={20} color={colors.coral} />
+              <View style={{ flex: 1, gap: 4 }}>
+                <Body style={{ fontWeight: '700' }}>{t('check.blocked')}</Body>
+                {pauseCheck.reasons.map((r) => (
+                  <Small key={r}>• {t(`moderation:reasons.${r}`)}</Small>
+                ))}
+                {pauseCheck.suggestion ? <Small style={{ color: colors.ink, marginTop: 2 }}>{t(`moderation:suggestions.${pauseCheck.suggestion}`)}</Small> : null}
+              </View>
+            </Row>
+          </View>
+        ) : null}
         <Button title={t('pause.post')} icon="hand-left" onPress={askPause} />
       </Sheet>
     </KeyboardAvoidingView>

@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Linking, Switch, View } from 'react-native';
 import { useAiConsent } from '@/components/AiConsent';
 import { Body, Button, Card, Field, Intro, Row, Section, Sheet, Small } from '@/components/ui';
+import { friendlyAuthError } from '@/lib/authErrors';
+import { functionFailure } from '@/lib/errors';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -25,7 +27,7 @@ export function AccountSection() {
       if (on) await ai.grant();
       else await ai.revoke();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(friendlyAuthError(e instanceof Error ? e.message : null));
     }
   };
 
@@ -33,16 +35,19 @@ export function AccountSection() {
     if (!supabase) return;
     setBusy(true);
     setErr(null);
-    const { data, error } = await supabase.functions.invoke('delete-account', { body: { confirm: 'DELETE' } });
-    if (error) {
-      const ctx = (error as { context?: Response }).context;
-      const b = ctx ? await ctx.json().catch(() => null) : null;
+    try {
+      const { error } = await supabase.functions.invoke('delete-account', { body: { confirm: 'DELETE' } });
+      if (error) {
+        const f = await functionFailure(error);
+        return setErr(f.error === 'crisis_line' ? t('delete.crisisLine') : f.error === 'billing_cancel_failed' ? t('delete.billingCancelFailed') : t('delete.failed'));
+      }
+      setOpen(false);
+      await signOut({ forget: true });
+    } catch {
+      setErr(t('delete.failed'));
+    } finally {
       setBusy(false);
-      return setErr(b?.error === 'crisis_line' ? t('delete.crisisLine') : b?.error === 'billing_cancel_failed' ? t('delete.billingCancelFailed') : t('delete.failed'));
     }
-    void data;
-    setOpen(false);
-    await signOut({ forget: true });
   };
 
   return (

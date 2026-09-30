@@ -23,7 +23,8 @@ export async function findMyStaff(sb: SupabaseClient, userId: string): Promise<S
 export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userId: string, local: Pick<ProState, 'assistant'>): Promise<ProState> {
   const orgId = m.orgId;
   const [org, staff, links, tasks, messages, sessions, notes, access] = await Promise.all([
-    sb.from('organizations').select('*').eq('id', orgId).single(),
+    // Not '*': the staff code is readable by the owner only (org_staff_code).
+    sb.from('organizations').select('id, name, kind, connect_code, is_crisis_line, brand_name, brand_logo_path, brand_primary, brand_accent, white_label_until, plan, plan_until, billing_period').eq('id', orgId).single(),
     sb.from('org_staff').select('*').eq('org_id', orgId).order('created_at'),
     sb.from('family_links').select('*').eq('org_id', orgId).eq('status', 'active'),
     sb.from('care_tasks').select('*').eq('org_id', orgId),
@@ -40,7 +41,7 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
   const cases = await Promise.all(
     linkList.map(async (link) => ({
       link,
-      family: await loadFamily(sb, link.familyId, userId, { coach: [], chatBlockedCount: 0 }, { care: false }),
+      family: await loadFamily(sb, link.familyId, userId, { coach: [], chatBlockedCount: 0 }, { care: false, asPro: true }),
     })),
   );
   const activeFamilies = new Set(linkList.map((l) => l.familyId));
@@ -62,7 +63,7 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
   }
   return {
     version: 1,
-    org: orgFrom(org.data),
+    org: orgFrom(org.data!),
     meId: m.staffId,
     staff: (staff.data ?? []).map(staffFrom),
     cases,
@@ -148,10 +149,11 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
   return { errors, events: errors.length ? [] : events };
 }
 
-export function subscribePractice(sb: SupabaseClient, orgId: string, onChange: () => void): RealtimeChannel {
+/** onStatus hears every channel status (e.g. SUBSCRIBED again after a reconnect, when changes may have been missed). */
+export function subscribePractice(sb: SupabaseClient, orgId: string, onChange: () => void, onStatus?: (status: string) => void): RealtimeChannel {
   let ch = sb.channel(`org:${orgId}`);
   for (const table of ['family_links', 'care_tasks', 'care_messages', 'care_sessions', 'org_staff', 'care_history_access']) {
     ch = ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `org_id=eq.${orgId}` }, onChange);
   }
-  return ch.subscribe();
+  return ch.subscribe((status) => onStatus?.(status));
 }

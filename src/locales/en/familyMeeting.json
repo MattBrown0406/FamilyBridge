@@ -3,6 +3,8 @@
   "intro": "A short, structured weekly meeting keeps small things from becoming big things. Anyone can add to the agenda all week — so nobody has to ambush anyone.",
   "nextMeeting": "Next meeting",
   "notScheduled": "Not scheduled",
+  "lastMeeting": "Last meeting",
+  "scheduleNext": "That one’s done — pick a day for the next one below.",
   "when": { "in2": "In 2 days", "in3": "In 3 days", "nextWeek": "Next week" },
   "setFor7": "Set for 7 PM",
   "agendaTitle": "Agenda · {{n}}",

@@ -24,11 +24,12 @@ const SELF_CARE_KEYS: Record<string, string> = {
   hobby: 'hobby',
 };
 
-function Scale({ value, onChange, max = 10, color }: { value: number; onChange: (n: number) => void; max?: number; color: string }) {
+function Scale({ value, onChange, max = 10, color, label }: { value: number; onChange: (n: number) => void; max?: number; color: string; label: string }) {
+  const { t } = useTranslation('checkin');
   return (
     <Row style={{ gap: 4, flexWrap: 'wrap' }}>
       {Array.from({ length: max + 1 }, (_, n) => (
-        <Pressable key={n} onPress={() => onChange(n)} style={{ width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: n === value ? color : colors.card, borderWidth: 1, borderColor: n === value ? color : colors.line }}>
+        <Pressable key={n} accessibilityRole="radio" accessibilityState={{ selected: n === value }} accessibilityLabel={t('scaleA11y', { label, value: n })} onPress={() => onChange(n)} style={{ width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: n === value ? color : colors.card, borderWidth: 1, borderColor: n === value ? color : colors.line }}>
           <Text style={{ fontWeight: '700', color: n === value ? '#fff' : colors.ink }}>{n}</Text>
         </Pressable>
       ))}
@@ -69,7 +70,7 @@ export default function CheckIn() {
           <Label>{t('moodToday')}</Label>
           <Row style={{ gap: 8 }}>
             {MOODS.map((m, i) => (
-              <Pressable key={m} onPress={() => setMood(i + 1)} style={{ padding: 8, borderRadius: radius.md, backgroundColor: mood === i + 1 ? colors.sunriseSoft : 'transparent', borderWidth: 1.5, borderColor: mood === i + 1 ? colors.sunrise : 'transparent' }}>
+              <Pressable key={m} accessibilityRole="radio" accessibilityState={{ selected: mood === i + 1 }} accessibilityLabel={t(`moods.${i + 1}`)} onPress={() => setMood(i + 1)} style={{ padding: 8, borderRadius: radius.md, backgroundColor: mood === i + 1 ? colors.sunriseSoft : 'transparent', borderWidth: 1.5, borderColor: mood === i + 1 ? colors.sunrise : 'transparent' }}>
                 <Text style={{ fontSize: 30 }}>{m}</Text>
               </Pressable>
             ))}
@@ -77,13 +78,13 @@ export default function CheckIn() {
         </View>
         <View style={{ gap: 8 }}>
           <Label>{t('stressLabel')}</Label>
-          <Scale value={stress} onChange={setStress} color={colors.sunrise} />
+          <Scale value={stress} onChange={setStress} color={colors.sunrise} label={t('stressLabel')} />
         </View>
         {inRecovery ? (
           <View style={{ gap: 8 }}>
             <Label>{t('cravingLabel')}</Label>
             <Small>{t('cravingHelp')}</Small>
-            <Scale value={craving} onChange={setCraving} color={colors.coral} />
+            <Scale value={craving} onChange={setCraving} color={colors.coral} label={t('cravingLabel')} />
             {craving >= 7 ? <Small style={{ color: colors.coral }}>{t('strongCraving')}</Small> : null}
           </View>
         ) : null}
@@ -93,7 +94,7 @@ export default function CheckIn() {
             {SELF_CARE.map((c) => {
               const on = care.includes(c);
               return (
-                <Pressable key={c} onPress={() => setCare(on ? care.filter((x) => x !== c) : [...care, c])} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: on ? colors.sage : colors.card, borderWidth: 1, borderColor: on ? colors.sage : colors.line }}>
+                <Pressable key={c} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => setCare(on ? care.filter((x) => x !== c) : [...care, c])} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: on ? colors.sage : colors.card, borderWidth: 1, borderColor: on ? colors.sage : colors.line }}>
                   <Text style={{ fontWeight: '600', color: on ? '#fff' : colors.ink, fontSize: 13 }}>{selfCareLabel(c)}</Text>
                 </Pressable>
               );

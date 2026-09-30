@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Linking, Switch, View } from 'react-native';
 import { DocSource } from '@/components/docs/DocSource';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, IconButton, Intro, Label, MemberPicker, MultiChips, Pill, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
+import { labDay } from '@/lib/aftercare';
 import { addDays, dayKey, fmtDay, relTime } from '@/lib/dates';
 import { readDocument, type DocFile, type LabReading } from '@/lib/docAi';
 import { uid } from '@/lib/id';
@@ -92,7 +93,9 @@ export default function DrugTests() {
         return;
       }
       setReading(out);
-      if (out.day && /^\d{4}-\d{2}-\d{2}$/.test(out.day)) setDay(out.day);
+      // AI-read dates are untrusted: only a real calendar day, and not one in the future.
+      const read = labDay(out.day);
+      if (read) setDay(read);
       if (out.kind !== 'unknown') setKind(out.kind);
       if (out.result !== 'unknown') setResult(out.result);
       setSubs(out.substances.filter((x) => (SUBSTANCES as readonly string[]).includes(x)));
@@ -233,7 +236,7 @@ export default function DrugTests() {
             <Body>{t('sheet.observed')}</Body>
             <Small>{t('sheet.observedHint')}</Small>
           </View>
-          <Switch value={observed} onValueChange={setObserved} />
+          <Switch value={observed} onValueChange={setObserved} accessibilityLabel={t('sheet.observed')} />
         </Row>
         <Field label={t('sheet.note')} value={note} onChangeText={setNote} placeholder={t('sheet.notePlaceholder')} />
         <Button title={t('common:actions.save')} onPress={save} />

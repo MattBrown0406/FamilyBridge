@@ -1,8 +1,9 @@
-import i18n from '@/i18n';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 import { seedPractice } from '@/data/proSeed';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { notifyFamily } from '@/lib/notify';
 import { supabase } from '@/lib/supabase';
@@ -88,18 +89,28 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     set(next);
     setError(null);
     if (!channel.current) {
-      channel.current = subscribePractice(supabase, m.orgId, () => {
-        if (!active.current) return;
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(async () => {
-          await pending.current.catch(() => {});
-          if (!active.current || !ref.current) return;
-          // Recheck membership too: a staff-removal event must clear cached access.
-          await load().catch(() => {});
-        }, 400);
+      let connected = false;
+      channel.current = subscribePractice(supabase, m.orgId, () => reloadSoon.current(), (status) => {
+        if (status !== 'SUBSCRIBED') return;
+        // The first SUBSCRIBED is the connection we just loaded for; a later one is a reconnect that may have missed changes.
+        if (connected) reloadSoon.current();
+        connected = true;
       });
     }
   }, [mode, userId, set, stopRealtime]);
+
+  // One debounced background reload for live changes, reconnects and coming back to the app.
+  const reloadSoon = useRef(() => {});
+  reloadSoon.current = () => {
+    if (!active.current) return;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(async () => {
+      await pending.current.catch(() => {});
+      if (!active.current || !ref.current) return;
+      // Recheck membership too: a staff-removal event must clear cached access.
+      await load().catch(() => {});
+    }, 400);
+  };
 
   useEffect(() => {
     let live = true;
@@ -115,16 +126,19 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     } else if (mode === 'pro') {
       setLoading(true);
       load()
-        .catch((e) => live && setError(e instanceof Error ? e.message : i18n.t('pro:loadFailed')))
+        .catch((e) => live && setError(friendlyError(e instanceof Error ? e.message : null, 'pro:loadFailed')))
         .finally(() => live && setLoading(false));
       // Family-side data (meetings, meds…) doesn't stream to the practice channel; refresh it every minute.
       poll = setInterval(() => load().catch(() => {}), 60000);
     }
+    // Back in the foreground: the minute poll and the socket were asleep, so catch up now.
+    const foreground = mode === 'pro' ? AppState.addEventListener('change', (next) => next === 'active' && reloadSoon.current()) : null;
     return () => {
       live = false;
       active.current = false;
       loadSequence.current++;
       if (poll) clearInterval(poll);
+      foreground?.remove();
       stopRealtime();
     };
   }, [mode, load, set, stopRealtime]);
@@ -151,13 +165,13 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
           if (!active.current) return;
           events.forEach((e) => notifyFamily(e.event, e.id));
           if (errors.length) {
-            setError(errors[0]);
+            setError(friendlyError(errors[0]));
             await load().catch(() => {});
             // A successful rollback read does not mean the attempted save succeeded.
-            if (active.current) setError(errors[0]);
+            if (active.current) setError(friendlyError(errors[0]));
           } else setError(null);
         } catch (e) {
-          setError(e instanceof Error ? e.message : String(e));
+          setError(friendlyError(e instanceof Error ? e.message : null));
         }
       });
     },
@@ -185,9 +199,9 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
         if (p) set({ ...p, staff: approve ? p.staff.map((s) => (s.id === staffId ? { ...s, status: 'active' } : s)) : p.staff.filter((s) => s.id !== staffId) });
         return null;
       }
-      if (!supabase) return 'offline';
+      if (!supabase) return friendlyError('offline');
       const { error: e } = await supabase.rpc('approve_staff', { p_staff: staffId, p_approve: approve });
-      if (e) return e.message;
+      if (e) return friendlyError(e.message);
       await load();
       return null;
     },

@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { ToolTile } from '@/components/ToolTile';
 import { Avatar, Body, Card, H2, Intro, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
 import { TOOLS, type ToolKey } from '@/data/tools';
-import { fmtWhen } from '@/lib/dates';
-import { boundaryAlignment, familyMembers, pct } from '@/lib/scores';
+import { fmtWhen, meetingIsPast } from '@/lib/dates';
+import { answeringMembers, boundaryAlignment, pct } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
@@ -14,8 +14,10 @@ export default function Plan() {
   const { t } = useTranslation('plan');
   const { state } = useFamily();
   const align = boundaryAlignment(state);
-  const people = familyMembers(state);
+  // Only people who can answer for themselves (not removed members or no-account placeholders).
+  const people = answeringMembers(state);
   const toDiscuss = state.boundaries.filter((b) => people.some((p) => b.agreements[p.id] !== 'agree'));
+  const meetingPast = !!state.nextFamilyMeeting && meetingIsPast(state.nextFamilyMeeting);
   const openAgenda = state.agenda.filter((a) => !a.done).length;
   const tool = (k: ToolKey) => TOOLS.find((x) => x.key === k)!;
 
@@ -69,9 +71,9 @@ export default function Plan() {
           <Card tint={colors.bridgeSoft} style={{ flexDirection: 'row', gap: space(3), alignItems: 'center' }}>
             <Ionicons name="people-circle" size={30} color={colors.bridge} />
             <View style={{ flex: 1 }}>
-              <H2 style={{ fontSize: 15 }}>{t('nextMeeting')}</H2>
+              <H2 style={{ fontSize: 15 }}>{meetingPast ? t('lastMeeting') : t('nextMeeting')}</H2>
               <Small>
-                {fmtWhen(state.nextFamilyMeeting)} · {t('agendaItems', { count: openAgenda })}
+                {fmtWhen(state.nextFamilyMeeting)} · {meetingPast ? t('scheduleNext') : t('agendaItems', { count: openAgenda })}
               </Small>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.bridge} />

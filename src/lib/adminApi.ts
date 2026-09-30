@@ -1,6 +1,7 @@
 import i18n from '@/i18n';
 import { seedPractice } from '@/data/proSeed';
 import { seedFamily } from '@/data/seed';
+import { functionFailure, type FunctionFailure } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 import type { BillingPeriod, Role } from '@/types';
 
@@ -64,15 +65,31 @@ export interface AdminApi {
 }
 
 /* ---------------- Live: the admin edge function ---------------- */
+/** The admin function answers in English sentences; the portal shows them in the admin's language. */
+const ADMIN_ERRORS: [RegExp, string][] = [
+  [/type the family name/i, 'admin:errors.typeFamily'],
+  [/type the practice name/i, 'admin:errors.typePractice'],
+  [/type the email/i, 'admin:errors.typeEmail'],
+  [/disable your own account/i, 'admin:errors.selfDisable'],
+  [/delete your own account/i, 'admin:errors.selfDelete'],
+  [/square renewal/i, 'admin:errors.squareCancel'],
+  [/no email on this account/i, 'admin:errors.noEmail'],
+  [/^crisis_line$/, 'account:delete.crisisLine'],
+  [/^billing_cancel_failed$/, 'account:delete.billingCancelFailed'],
+];
+function adminFailureText(f: FunctionFailure): string {
+  if (f.status === 0) return i18n.t('auth:errors.network');
+  if (f.status === 401) return i18n.t('auth:errors.signInFirst');
+  if (f.status === 403) return i18n.t('admin:errors.adminsOnly');
+  const hit = ADMIN_ERRORS.find(([re]) => re.test(f.error ?? ''));
+  return i18n.t(hit ? hit[1] : 'auth:errors.generic');
+}
+
 async function call<T>(body: Record<string, unknown>): Promise<T> {
-  if (!supabase) throw new Error('offline');
+  if (!supabase) throw new Error(i18n.t('auth:errors.network'));
   const { data, error } = await supabase.functions.invoke('admin', { body });
-  if (error) {
-    const ctx = (error as { context?: Response }).context;
-    const b = ctx ? await ctx.json().catch(() => null) : null;
-    throw new Error(b?.error ?? error.message);
-  }
-  if (data && typeof data === 'object' && 'error' in data) throw new Error(String((data as { error: string }).error));
+  if (error) throw new Error(adminFailureText(await functionFailure(error)));
+  if (data && typeof data === 'object' && 'error' in data) throw new Error(adminFailureText({ status: 400, error: String((data as { error: string }).error), code: null }));
   return data as T;
 }
 
@@ -211,7 +228,7 @@ export const demoAdmin: AdminApi = {
       case 'config.set': d.config[a.key] = a.value; break;
       case 'crisis.grantCredit': { const f = d.families.find((x) => x.id === a.id); if (f?.crisis) f.crisis.credits += 1; break; }
       case 'account.ban': case 'account.unban': {
-        if (a.id === 'acct-you') throw new Error("You can't disable your own account.");
+        if (a.id === 'acct-you') throw new Error(i18n.t('admin:errors.selfDisable'));
         const acct = d.accounts.find((x) => x.id === a.id);
         if (acct) acct.banned = a.action === 'account.ban';
         break;

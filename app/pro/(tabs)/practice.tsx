@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, Platform, Share, Text, View } from 'react-native';
 import { AccountSection } from '@/components/AccountSection';
@@ -51,6 +51,20 @@ export default function Practice() {
   const { rows } = useCaseload();
   const brand = useBrand();
   const [err, setErr] = useState<string | null>(null);
+  const owner = me?.role === 'owner';
+  const orgId = pro?.org.id;
+  // The staff code lets anyone join the team, so only the owner can read it (not part of the practice's row).
+  const [staffCode, setStaffCode] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setStaffCode(null);
+    if (mode === 'pro' && owner && orgId && supabase) {
+      supabase.rpc('org_staff_code', { oid: orgId }).then(({ data }) => live && setStaffCode(typeof data === 'string' ? data : null), () => {});
+    }
+    return () => {
+      live = false;
+    };
+  }, [mode, owner, orgId]);
   // Still loading, or this account is no longer on the team: always leave a way out.
   if (!pro) {
     return (
@@ -60,7 +74,7 @@ export default function Practice() {
       </Screen>
     );
   }
-  const owner = me?.role === 'owner';
+  const code = mode === 'pro' ? staffCode : pro.org.staffCode;
   const active = pro.staff.filter((s) => s.status === 'active');
   const pending = pro.staff.filter((s) => s.status === 'pending');
 
@@ -86,7 +100,7 @@ export default function Practice() {
       {pro.org.connectCode ? (
         <CodeCard label={t('connectCodeLabel')} code={pro.org.connectCode} body={t('connectCodeBody')} share={t('connectShare', { name: pro.org.name, code: pro.org.connectCode })} />
       ) : null}
-      {owner && pro.org.staffCode ? <CodeCard label={t('staffCodeLabel')} code={pro.org.staffCode} body={t('staffCodeBody')} share={t('staffShare', { name: pro.org.name, code: pro.org.staffCode })} /> : null}
+      {owner && code ? <CodeCard label={t('staffCodeLabel')} code={code} body={t('staffCodeBody')} share={t('staffShare', { name: pro.org.name, code })} /> : null}
 
       {owner ? <PlanCard /> : null}
 

@@ -193,6 +193,11 @@
     "practiceNotFound": "No se encontró la práctica.",
     "typeFamily": "Escribe el nombre de la familia exactamente para confirmar.",
     "typePractice": "Escribe el nombre de la práctica exactamente para confirmar.",
-    "typeEmail": "Escribe el correo exactamente para confirmar."
+    "typeEmail": "Escribe el correo exactamente para confirmar.",
+    "selfDisable": "No puedes desactivar tu propia cuenta.",
+    "selfDelete": "No puedes eliminar tu propia cuenta desde aquí.",
+    "squareCancel": "No se pudo cancelar la renovación de Square de esta práctica, así que no se eliminó. Cancélala primero en Square y vuelve a intentarlo.",
+    "noEmail": "Esta cuenta no tiene correo.",
+    "adminsOnly": "Solo los administradores de FamilyBridge pueden hacer esto."
   }
 }

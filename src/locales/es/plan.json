@@ -10,5 +10,7 @@
   "nextMeeting": "Próxima reunión familiar",
   "agendaItems_one": "{{count}} tema en la agenda",
   "agendaItems_other": "{{count}} temas en la agenda",
-  "ourPlan": "Nuestro plan"
+  "ourPlan": "Nuestro plan",
+  "lastMeeting": "Última reunión familiar",
+  "scheduleNext": "Programa la próxima"
 }

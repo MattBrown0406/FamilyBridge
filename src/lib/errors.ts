@@ -1,0 +1,56 @@
+import i18n from '@/i18n';
+
+/** Database/server messages the app knows. Order matters: the first match wins. */
+const KNOWN: [RegExp, string][] = [
+  [/failed to fetch|network request failed|networkerror|timed? ?out|offline|load failed/i, 'auth:errors.network'],
+  [/not authenticated|jwt|sign in first|please sign in/i, 'auth:errors.signInFirst'],
+  [/already a member of a family/i, 'auth:errors.alreadyInFamily'],
+  [/already on a practice team/i, 'auth:errors.alreadyOnTeam'],
+  [/invalid invite code/i, 'auth:onboarding.invalidCode'],
+  [/invalid staff code/i, 'pro:onboarding.invalidStaffCode'],
+  [/invalid connect code/i, 'careTeam:connect.notFound'],
+  [/practice at capacity/i, 'careTeam:connect.capacity'],
+  [/respect filter/i, 'common:errors.respectFilter'],
+  [/only a parent or partner|only parents or partners/i, 'common:errors.parentsOnly'],
+  [/only the person|only that person|you can only|as yourself/i, 'common:errors.notYours'],
+  [/no pending request|not pending/i, 'common:errors.alreadyHandled'],
+  [/ai consent required/i, 'common:errors.aiConsent'],
+];
+
+/** A server or database error in the person's language. Anything unknown gets `fallback` — never raw server text. */
+export function friendlyError(message?: string | null, fallback = 'auth:errors.generic'): string {
+  const m = message ?? '';
+  const hit = KNOWN.find(([re]) => re.test(m));
+  return i18n.t(hit ? hit[1] : fallback);
+}
+
+/** create_family / create_org refuse a second one: the account already has a family or practice to open. */
+export const alreadySetUp = (message?: string | null) => /already a member of a family|already on a practice team/i.test(message ?? '');
+
+export interface FunctionFailure {
+  /** 0 when there was no answer at all (offline, timed out). */
+  status: number;
+  /** The server's `error` (a code like 'ai_consent_required', or an English sentence) and optional `code`. */
+  error: string | null;
+  code: string | null;
+}
+
+/** Why an edge function call failed. An HTTP error carries the Response; a network failure carries the fetch error instead. */
+export async function functionFailure(error: unknown): Promise<FunctionFailure> {
+  const ctx = (error as { context?: unknown } | null)?.context;
+  if (!(ctx instanceof Response)) return { status: 0, error: null, code: null };
+  const b = (await ctx.json().catch(() => null)) as { error?: unknown; code?: unknown } | null;
+  return { status: ctx.status, error: typeof b?.error === 'string' ? b.error : null, code: typeof b?.code === 'string' ? b.code : null };
+}
+
+/** The failures every AI function shares, in the person's language. */
+export function aiFailureText(f: FunctionFailure): string {
+  if (f.status === 0) return i18n.t('auth:errors.network');
+  if (f.error === 'ai_consent_required') return i18n.t('common:errors.aiConsent');
+  if (f.code === 'plus_required') return i18n.t('common:errors.plusRequired');
+  if (f.code === 'paid_plan_required') return i18n.t('common:errors.paidPlanRequired');
+  if (f.status === 401) return i18n.t('auth:errors.signInFirst');
+  if (f.status === 429) return i18n.t(/limit/i.test(f.error ?? '') ? 'common:errors.aiLimit' : 'common:errors.aiBusy');
+  if (f.status === 503) return i18n.t('common:errors.aiNotReady');
+  return i18n.t('common:errors.aiUnavailable');
+}

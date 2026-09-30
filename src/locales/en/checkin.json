@@ -18,7 +18,7 @@
     "outside": "time outside",
     "hobby": "hobby"
   },
-  "noteLabel": "Anything on your mind? (private to family)",
+  "noteLabel": "Anything on your mind? (shared with your family and with any professionals your family shares check-ins with)",
   "saved": "Saved ✓",
   "update": "Update check-in",
   "save": "Save check-in",
@@ -26,5 +26,13 @@
   "stressValue": "stress {{value}}",
   "cravingValue": "obsessive thinking {{value}}",
   "empty": "No check-ins yet.",
-  "cravingHelp": "How much are thoughts about drinking or using taking over your mind today?"
+  "cravingHelp": "How much are thoughts about drinking or using taking over your mind today?",
+  "scaleA11y": "{{label}}: {{value}}",
+  "moods": {
+    "1": "Very low",
+    "2": "Low",
+    "3": "Okay",
+    "4": "Good",
+    "5": "Great"
+  }
 }

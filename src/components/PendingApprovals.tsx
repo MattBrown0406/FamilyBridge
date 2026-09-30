@@ -9,12 +9,12 @@ import { colors, space } from '@/theme';
 /** Parents/partners approve or decline people who joined with the invite code. */
 export function PendingApprovals() {
   const { t } = useTranslation('approval');
-  const { state, me, approveMember } = useFamily();
+  const { state, me, mode, approveMember } = useFamily();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const pending = state.pendingMembers ?? [];
   if (!pending.length) return null;
-  const canApprove = canManageFamily(me, state.members);
+  const canApprove = canManageFamily(me, state.members, mode === 'demo');
 
   const act = async (id: string, approve: boolean) => {
     setBusy(id);

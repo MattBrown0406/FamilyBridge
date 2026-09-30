@@ -94,6 +94,7 @@ function storeHarness() {
     '@/data/seed': { seedFamily: () => ({ ...seed(), familyId: undefined }) },
     '@/lib/dates': { dayKey: () => '2026-09-29' }, '@/lib/notify': { notifyFamily() {} },
     '@/lib/authErrors': { friendlyAuthError: (s: string) => s },
+    '@/lib/errors': { friendlyError: (s: string | null, fallback?: string) => s ?? fallback, alreadySetUp: (s: string) => /already a member|already on a practice/.test(s ?? '') },
     '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => {} },
     '@/lib/reminders': { clearReminders: () => { cleanupCalls++; return cleanup(); }, retryReminderCleanup: () => retryCleanup() },
     '@/lib/push': { registerForPush: async () => {}, unregisterPush: async () => {} },
