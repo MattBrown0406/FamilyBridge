@@ -1,3 +1,4 @@
+import { emptyTogether } from '@/lib/together';
 import { addDays, dayKey } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { DEMO_BRAND, DEMO_ORG_ID, DEMO_STAFF, seedFamily } from '@/data/seed';
@@ -37,6 +38,7 @@ function makeFamily(p: Profile, now: Date): { family: FamilyState; ids: { loved:
   const med = uid();
   const doseDays = Math.round(p.adherence * 7);
   const f: FamilyState = {
+    ...emptyTogether(),
     version: 1,
     familyId: uid(),
     familyName: p.familyName,

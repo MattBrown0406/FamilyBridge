@@ -3,8 +3,9 @@ import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { accessFrom, handoffFrom, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
 import type {
   FamilyCare,
-  AgendaItem, Appointment, CareContact, ChatMessage, CheckIn, ConversationLog, DoseLog, DrugTest, FamilyInsight, FamilyState, FinanceRequest,
-  Goal, Boundary, InterventionLetter, MeetingLog, Medication, Member, Win,
+  AgendaItem, AlignmentResponse, AlignmentRound, Appointment, Ask, CareContact, ChatMessage, CheckIn, ConversationLog, DoseLog, DrugTest, FamilyInsight,
+  FamilyMeetingRecord, FamilyScript, FamilyState, FinanceRequest, Goal, Boundary, InterventionLetter, MeetingLog, Medication, Member, Pact, PactSignature,
+  ProgramProgress, TreatmentPlan, TrustStep, Win,
 } from '@/types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -117,7 +118,70 @@ const conversations: Spec<ConversationLog> = {
   fromRow: (r) => ({ id: r.id, memberId: r.member_id, day: r.day, channel: r.channel, theirMood: r.their_mood, helpMentioned: r.help_mentioned, summary: r.summary, source: r.source }),
 };
 
-const COLLECTIONS = { financeRequests: finance, meetings, appointments, medications, doseLogs, chat, boundaries, goals, agenda, wins, checkIns, careTeam, drugTests, letters, conversations } as const;
+/* ---------- Together ---------- */
+const alignment: Spec<AlignmentResponse> = {
+  table: 'alignment_responses',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, round: x.round, answers: x.answers, need: x.need, share_need: x.shareNeed, updated_at: x.updatedAt }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, round: r.round, answers: r.answers ?? {}, need: r.need ?? '', shareNeed: !!r.share_need, updatedAt: ts(r.updated_at)! }),
+};
+const asks: Spec<Ask> = {
+  table: 'asks',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, kind: x.kind, note: x.note, amount: x.amount ?? null, response: x.response }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, kind: r.kind, note: r.note ?? '', amount: r.amount === null || r.amount === undefined ? undefined : Number(r.amount), response: r.response, createdAt: ts(r.created_at)! }),
+};
+const pacts: Spec<Pact> = {
+  table: 'family_pacts',
+  key: (x) => x.id,
+  // The server sets the version (every change is a new version to sign) and who changed it.
+  toRow: (x, f) => ({ id: x.id, family_id: f, body: x.body }),
+  fromRow: (r) => ({ id: r.id, body: { goal: '', will: [], wont: [], answers: {}, invitation: '', ...(r.body ?? {}) }, version: r.version, updatedBy: opt(r.updated_by), updatedAt: ts(r.updated_at)! }),
+};
+const signatures: Spec<PactSignature> = {
+  table: 'pact_signatures',
+  key: (x) => x.id,
+  // The server stamps the version being signed (always the current pact).
+  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, version: x.version, signed_at: x.signedAt }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, version: r.version, signedAt: ts(r.signed_at)! }),
+};
+const scripts: Spec<FamilyScript> = {
+  table: 'family_scripts',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, kind: x.kind, situation: x.situation, words: x.words, created_by: x.createdBy ?? null }),
+  fromRow: (r) => ({ id: r.id, kind: r.kind, situation: r.situation, words: r.words, createdBy: opt(r.created_by), createdAt: ts(r.created_at)! }),
+};
+const treatmentPlans: Spec<TreatmentPlan> = {
+  table: 'treatment_plans',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, data: x.data, updated_at: x.updatedAt }),
+  fromRow: (r) => ({ id: r.id, data: { options: [], insurance: '', driver: '', bag: [], invitation: '', ...(r.data ?? {}) }, updatedAt: ts(r.updated_at)! }),
+};
+const trustSteps: Spec<TrustStep> = {
+  table: 'trust_steps',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, title: x.title, requirement: x.requirement, days: x.days ?? null, status: x.status, agreements: x.agreements, created_by: x.createdBy ?? null }),
+  fromRow: (r) => ({ id: r.id, title: r.title, requirement: r.requirement ?? '', days: opt(r.days), status: r.status, agreements: r.agreements ?? {}, earnedAt: ts(r.earned_at), createdBy: opt(r.created_by), createdAt: ts(r.created_at)! }),
+};
+const progress: Spec<ProgramProgress> = {
+  table: 'program_progress',
+  key: (x) => `${x.memberId}|${x.lesson}`,
+  toRow: (x, f) => ({ family_id: f, member_id: x.memberId, lesson: x.lesson, done_at: x.doneAt }),
+  fromRow: (r) => ({ memberId: r.member_id, lesson: r.lesson, doneAt: ts(r.done_at)! }),
+  insertOnly: true,
+  deleteMatch: (x) => ({ member_id: x.memberId, lesson: x.lesson }),
+};
+const familyMeetings: Spec<FamilyMeetingRecord> = {
+  table: 'family_meetings',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, held_at: x.heldAt, topic: x.topic, decisions: x.decisions, attendees: x.attendees, created_by: x.createdBy ?? null }),
+  fromRow: (r) => ({ id: r.id, heldAt: ts(r.held_at)!, topic: r.topic ?? '', decisions: r.decisions ?? [], attendees: r.attendees ?? [], createdBy: opt(r.created_by) }),
+};
+
+const COLLECTIONS = {
+  financeRequests: finance, meetings, appointments, medications, doseLogs, chat, boundaries, goals, agenda, wins, checkIns, careTeam, drugTests, letters, conversations,
+  alignment, asks, pacts, signatures, scripts, treatmentPlans, trustSteps, progress, familyMeetings,
+} as const;
 type CollKey = keyof typeof COLLECTIONS;
 const KEYS = Object.keys(COLLECTIONS) as CollKey[];
 export const SYNCED_TABLES = [
@@ -136,7 +200,10 @@ export type NotifyEvent =
   | 'boundary_proposed'
   | 'care_message'
   | 'care_task'
-  | 'crisis_started';
+  | 'crisis_started'
+  | 'ask'
+  | 'pact_updated'
+  | 'trust_earned';
 
 /** The family's side of its professional relationships (links, practices, shared workspace). */
 export async function loadCare(sb: SupabaseClient, familyId: string): Promise<FamilyCare> {
@@ -187,6 +254,8 @@ export async function findMyFamily(sb: SupabaseClient, userId: string): Promise<
 
 export async function loadFamily(sb: SupabaseClient, familyId: string, userId: string, local: LocalPart, opts: { care?: boolean } = { care: true }): Promise<FamilyState> {
   const carePromise = opts.care ? loadCare(sb, familyId).catch(() => undefined) : Promise.resolve(undefined);
+  // The combined Alignment Check map (family helpers only; the person in recovery gets nothing).
+  const alignmentPromise = loadAlignmentMap(sb, familyId);
   const [fam, mem, sub, ins, labs, kits, ...rest] = await Promise.all([
     sb.from('families').select('*').eq('id', familyId).single(),
     sb.from('family_members').select('*').eq('family_id', familyId).order('created_at'),
@@ -234,6 +303,9 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     relapsePlan: f.relapse_plan,
     nextFamilyMeeting: ts(f.next_family_meeting),
     insightsEnabled: !!f.insights_enabled,
+    stage: f.stage === 'treatment' || f.stage === 'recovery' ? f.stage : 'active',
+    programStartedAt: ts(f.program_started_at),
+    alignmentMap: await alignmentPromise,
     ...(collections as unknown as Pick<FamilyState, CollKey>),
     insights: ((ins.data ?? []) as Row[]).map(insightFrom),
     labs: ((labs.data ?? []) as Row[]).map((l) => ({ id: l.id, name: l.name, kitKinds: l.kit_kinds ?? [] })),
@@ -241,6 +313,13 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     care: await carePromise,
     ...local,
   };
+}
+
+/** How the family answered the Alignment Check, month by month (counts only — never who). */
+export async function loadAlignmentMap(sb: SupabaseClient, familyId: string): Promise<AlignmentRound[] | undefined> {
+  const { data, error } = await sb.rpc('alignment_map', { p_family: familyId });
+  if (error || !Array.isArray(data)) return undefined;
+  return (data as Row[]).map((r) => ({ round: r.round, respondents: Number(r.respondents) || 0, counts: r.counts ?? {}, needs: r.needs ?? [] }));
 }
 
 export const insightFrom = (r: Row): FamilyInsight => ({ id: r.id, createdAt: ts(r.created_at)!, trigger: r.trigger, data: r.data });
@@ -259,6 +338,10 @@ function eventsFor(k: CollKey, old: unknown, x: unknown): NotifyEvent | null {
   if (k === 'appointments') return o && o.status !== 'missed' && n.status === 'missed' ? 'appointment_missed' : null;
   if (k === 'wins') return !o ? 'win' : null;
   if (k === 'boundaries') return !o ? 'boundary_proposed' : null;
+  // One voice: the family hears when someone is asked for something, and when someone is struggling to hold the line.
+  if (k === 'asks') return !o || (o.response !== 'struggling' && n.response === 'struggling') ? 'ask' : null;
+  if (k === 'pacts') return !same(o?.body, n.body) ? 'pact_updated' : null;
+  if (k === 'trustSteps') return o && o.status !== 'earned' && n.status === 'earned' ? 'trust_earned' : null;
   return null;
 }
 
@@ -280,6 +363,8 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
   if (!same(prev.financeRules, next.financeRules)) famPatch.finance_rules = next.financeRules;
   if (!same(prev.relapsePlan, next.relapsePlan)) famPatch.relapse_plan = next.relapsePlan;
   if (prev.nextFamilyMeeting !== next.nextFamilyMeeting) famPatch.next_family_meeting = next.nextFamilyMeeting ?? null;
+  if (prev.stage !== next.stage) famPatch.stage = next.stage;
+  if (prev.programStartedAt !== next.programStartedAt) famPatch.program_started_at = next.programStartedAt ?? null;
   if (Object.keys(famPatch).length) ops.push(sb.from('families').update(famPatch).eq('id', fid));
 
   const prevMembers = new Map(prev.members.map((m) => [m.id, m]));
