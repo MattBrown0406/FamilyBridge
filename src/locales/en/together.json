@@ -573,5 +573,9 @@
   "errors": {
     "generic": "That didn't save. Please try again.",
     "offline": "You're offline. Check your connection and try again."
+  },
+  "pro": {
+    "title": "How united this family is",
+    "note": "Each person's Alignment Check answers are private — you see the combined picture only, like the family does."
   }
 }

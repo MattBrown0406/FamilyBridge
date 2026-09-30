@@ -93,7 +93,7 @@ export default function TrustLadder() {
                 <Row style={{ flexWrap: 'wrap', gap: 8, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: space(2.5) }}>
                   {x.status !== 'earned' ? <Button small kind="success" icon="trophy" title={t('trust.markEarned')} disabled={!agreed} onPress={() => patch(x.id, (y) => ({ ...y, status: 'earned', earnedAt: new Date().toISOString() }))} /> : null}
                   {x.status === 'working' ? <Button small kind="ghost" icon="pause" title={t('trust.pause')} onPress={() => patch(x.id, (y) => ({ ...y, status: 'paused' }))} /> : null}
-                  {x.status !== 'working' ? <Button small kind="ghost" icon="play" title={t('trust.resume')} onPress={() => patch(x.id, (y) => ({ ...y, status: 'working', earnedAt: undefined }))} /> : null}
+                  {x.status === 'paused' ? <Button small kind="ghost" icon="play" title={t('trust.resume')} onPress={() => patch(x.id, (y) => ({ ...y, status: 'working' }))} /> : null}
                   <ConfirmButton title={t('common:actions.delete')} message={t('common:actions.confirmDelete')} icon="trash-outline" onConfirm={() => update((s) => ({ ...s, trustSteps: s.trustSteps.filter((y) => y.id !== x.id) }))} />
                 </Row>
               ) : null}
