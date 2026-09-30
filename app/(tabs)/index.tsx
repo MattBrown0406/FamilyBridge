@@ -8,6 +8,8 @@ import { useTranslation } from 'react-i18next';
 import { Avatar, Body, Button, Card, H2, type IconName, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
 import { addDays, dayKey, daysBetween, fmtDay, fmtWhen, money, parseDay, relTime } from '@/lib/dates';
 import { canManageFamily, isApprover, milestone, moneyThisMonth, pct, recoveryMember, unityScore, visibleMeds } from '@/lib/scores';
+import { useTogether } from '@/components/together/useTogether';
+import { carryingALot, currentPact, doneBy, hasSignedLatest, helpRequest, lessonOfWeek, myResponse, signers, trackFor } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { useCare } from '@/store/useCare';
 import { colors, radius, space } from '@/theme';
@@ -98,17 +100,50 @@ function InsightsCard() {
 
 export default function Today() {
   const { t } = useTranslation('today');
+  const { t: tt } = useTranslation('together');
+  const { t: tp } = useTranslation('program');
   const { state, me, member } = useFamily();
+  const { lovedName, helper, current, demo, round } = useTogether();
   const now = new Date();
   const today = dayKey(now);
   const r = recoveryMember(state);
   const sober = daysBetween(parseDay(state.recoveryStartDay), now);
   const { next, prev } = milestone(sober);
-  const unity = unityScore(state, now);
+  const baseUnity = unityScore(state, now);
+  // "On the same page" comes from the Alignment Check once the family has taken it.
+  const unity = (() => {
+    if (current?.score == null) return baseUnity;
+    const parts = baseUnity.parts.map((p) => (p.key === 'align' ? { ...p, value: current.score! / 100 } : p));
+    const known = parts.filter((p) => p.value !== null) as { value: number }[];
+    return { score: Math.round((known.reduce((x, p) => x + p.value, 0) / known.length) * 100), parts };
+  })();
   const hour = now.getHours();
   const greeting = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
 
   const todos: Todo[] = [];
+  // Together: the window opening comes first, then anyone struggling to hold the line.
+  const help = helper ? helpRequest(state, now) : undefined;
+  if (help) todos.push({ key: `help-${help.id}`, icon: 'sunny', color: colors.sage, title: tt('today.window', { name: lovedName }), sub: tt('today.windowSub'), href: '/tools/treatment-plan' });
+  if (helper) {
+    const since = now.getTime() - 2 * 864e5;
+    for (const a of state.asks.filter((x) => x.response === 'struggling' && x.memberId !== me.id && new Date(x.createdAt).getTime() > since)) {
+      todos.push({ key: `support-${a.id}`, icon: 'heart', color: colors.coral, title: tt('today.support', { name: member(a.memberId)?.name ?? '' }), sub: tt('today.supportSub'), href: '/tools/ask' });
+    }
+  }
+  const pact = currentPact(state);
+  if (pact && !hasSignedLatest(state, me.id) && signers(state, demo).some((m) => m.id === me.id)) {
+    todos.push({ key: 'pact', icon: 'ribbon', color: colors.plum, title: tt('today.sign'), sub: tt('today.signSub', { version: pact.version }), href: '/tools/pact' });
+  }
+  if (helper && !myResponse(state, me.id, round)) {
+    todos.push({ key: 'alignment', icon: 'git-network', color: colors.plum, title: tt('today.check'), sub: tt('today.checkSub'), href: '/tools/alignment-check' });
+  }
+  const lesson = lessonOfWeek(state, now);
+  if (helper && state.programStartedAt && !doneBy(state, lesson).includes(me.id)) {
+    todos.push({ key: 'lesson', icon: 'school', color: colors.bridge, title: tt('today.lesson', { title: tp(`tracks.${trackFor(state.stage)}.lessons.${lesson}.title`, { name: lovedName }) }), sub: tt('today.lessonSub', { minutes: 5 }), href: { pathname: '/tools/lesson/[key]', params: { key: lesson } } });
+  }
+  if (helper && carryingALot(state, me.id)) {
+    todos.push({ key: 'carrying', icon: 'heart-circle', color: colors.coral, title: tt('today.carrying'), sub: tt('today.carryingSub'), href: '/tools/support' });
+  }
   if (canManageFamily(me, state.members)) {
     for (const p of state.pendingMembers ?? []) {
       todos.push({ key: `join-${p.id}`, icon: 'person-add', color: colors.sunrise, title: t('todo.wantsToJoin', { name: p.name }), sub: t('todo.wantsToJoinSub'), href: '/tools/family' });
@@ -237,7 +272,7 @@ export default function Today() {
               ['people', t('quick.logMeeting'), '/tools/meetings', colors.bridge],
               ['trophy', t('quick.shareWin'), '/tools/wins', colors.sunrise],
               ['hand-left', t('quick.askPause'), '/(tabs)/chat', colors.plum],
-              ['wallet', t('quick.moneyRequest'), '/tools/finances', colors.sage],
+              helper ? ['hand-left', tt('today.askQuick'), '/tools/ask', colors.plum] : ['wallet', t('quick.moneyRequest'), '/tools/finances', colors.sage],
             ] as [IconName, string, Href, string][]
           ).map(([icon, label, href, color]) => (
             <Pressable key={href as string} onPress={() => router.push(href)} style={({ pressed }) => [styles.quickBtn, { opacity: pressed ? 0.7 : 1 }]}>

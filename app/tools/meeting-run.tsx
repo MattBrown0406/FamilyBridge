@@ -1,0 +1,182 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Stack, router } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Pressable, Text, View } from 'react-native';
+import { WeekSummaryCard } from '@/components/together/WeekSummaryCard';
+import { useTogether } from '@/components/together/useTogether';
+import { Avatar, Body, Button, Card, Field, H1, H2, Label, Pill, Progress, Row, Screen, Small } from '@/components/ui';
+import { addDays, relTime } from '@/lib/dates';
+import { uid } from '@/lib/id';
+import { familyMembers } from '@/lib/scores';
+import { currentPact, splitTopic } from '@/lib/together';
+import { useFamily } from '@/store/FamilyStore';
+import { colors, radius, space } from '@/theme';
+
+const STEPS = ['checkin', 'wins', 'week', 'topic', 'decide', 'thanks'] as const;
+const TURN = 120;
+
+/** A guided family meeting: everyone speaks, one topic, decisions written down. */
+export default function MeetingRun() {
+  const { t } = useTranslation('together');
+  const { state, me, member, update } = useFamily();
+  const { lovedName, helper, current } = useTogether();
+  const people = familyMembers(state).filter((m) => !m.left && m.status !== 'pending');
+  const [step, setStep] = useState(0);
+  const [here, setHere] = useState<string[]>(people.map((p) => p.id));
+  const [speaker, setSpeaker] = useState(0);
+  const [left, setLeft] = useState<number | null>(null);
+  const split = splitTopic(current);
+  const openAgenda = state.agenda.filter((a) => !a.done);
+  const [topic, setTopic] = useState(split ? t(`check.q.${split.key}.text`, { name: lovedName }) : openAgenda[0]?.text ?? '');
+  const [agendaId, setAgendaId] = useState<string | null>(split ? null : openAgenda[0]?.id ?? null);
+  const [decisions, setDecisions] = useState<{ text: string; pact: boolean }[]>([{ text: '', pact: false }]);
+  const [done, setDone] = useState(false);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pact = currentPact(state);
+  const s = STEPS[step];
+  const attending = people.filter((p) => here.includes(p.id));
+  const weekWins = [...state.wins].filter((w) => new Date(w.at) > addDays(new Date(), -7)).sort((a, b) => b.at.localeCompare(a.at));
+
+  useEffect(() => () => { if (timer.current) clearInterval(timer.current); }, []);
+  const startTurn = () => {
+    if (timer.current) clearInterval(timer.current);
+    setLeft(TURN);
+    timer.current = setInterval(() => setLeft((x) => (x === null || x <= 1 ? 0 : x - 1)), 1000);
+  };
+  const nextSpeaker = () => {
+    if (timer.current) clearInterval(timer.current);
+    setLeft(null);
+    setSpeaker((i) => (i + 1) % Math.max(1, attending.length));
+  };
+  const finish = () => {
+    const agreed = decisions.map((d) => ({ ...d, text: d.text.trim() })).filter((d) => d.text);
+    const now = new Date();
+    const next = new Date(now);
+    next.setDate(next.getDate() + 7);
+    update((st) => {
+      const cur = currentPact(st);
+      const toPact = agreed.filter((d) => d.pact).map((d) => d.text.slice(0, 200));
+      return {
+        ...st,
+        familyMeetings: [...st.familyMeetings, { id: uid(), heldAt: now.toISOString(), topic: topic.trim().slice(0, 300), decisions: agreed.map((d) => d.text.slice(0, 300)), attendees: here, createdBy: me.id }],
+        agenda: agendaId ? st.agenda.map((a) => (a.id === agendaId ? { ...a, done: true } : a)) : st.agenda,
+        pacts: cur && toPact.length && helper ? [{ ...cur, body: { ...cur.body, will: [...cur.body.will, ...toPact].slice(0, 20) }, version: cur.version + 1, updatedBy: me.id, updatedAt: now.toISOString() }] : st.pacts,
+        nextFamilyMeeting: !st.nextFamilyMeeting || new Date(st.nextFamilyMeeting) < now ? next.toISOString() : st.nextFamilyMeeting,
+      };
+    });
+    if (timer.current) clearInterval(timer.current);
+    setDone(true);
+  };
+
+  if (done) {
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: t('meeting.runTitle') }} />
+        <View style={{ alignItems: 'center', gap: space(3), paddingVertical: space(8) }}>
+          <Ionicons name="people-circle" size={64} color={colors.sage} />
+          <H1>{t('meeting.saved')}</H1>
+          <Button title={t('meeting.scheduleNext')} icon="calendar" onPress={() => router.replace('/tools/family-meeting')} />
+        </View>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: t('meeting.runTitle') }} />
+      <View style={{ gap: 6 }}>
+        <Small>{t('meeting.step', { n: step + 1, total: STEPS.length })}</Small>
+        <Progress value={(step + 1) / STEPS.length} color={colors.bridge} height={6} />
+      </View>
+      <H1>{t(`meeting.steps.${s}.title`)}</H1>
+      <Body>{t(`meeting.steps.${s}.body`, { name: lovedName })}</Body>
+
+      {s === 'checkin' ? (
+        <>
+          <Label>{t('meeting.whoIsHere')}</Label>
+          <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+            {people.map((p) => {
+              const on = here.includes(p.id);
+              return (
+                <Pressable key={p.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => setHere((h) => (on ? h.filter((x) => x !== p.id) : [...h, p.id]))} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 10, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? p.color : colors.line, backgroundColor: on ? `${p.color}14` : colors.card }}>
+                  <Avatar member={p} size={22} />
+                  <Text style={{ fontWeight: '700', color: on ? p.color : colors.muted }}>{p.name}</Text>
+                </Pressable>
+              );
+            })}
+          </Row>
+          {attending.length ? (
+            <Card tint={colors.bridgeSoft} style={{ alignItems: 'center', gap: space(2) }}>
+              <Avatar member={attending[speaker % attending.length]} size={48} />
+              <H2>{attending[speaker % attending.length]?.name}</H2>
+              <Text style={{ fontSize: 36, fontWeight: '900', color: left === 0 ? colors.coral : colors.bridgeDeep }} accessibilityLiveRegion="polite">
+                {left === null ? '2:00' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}
+              </Text>
+              <Small>{t('meeting.timer')}</Small>
+              <Row>
+                <Button small kind="secondary" icon="play" title={t('meeting.start')} onPress={startTurn} />
+                <Button small kind="ghost" icon="play-skip-forward" title={t('meeting.nextPerson')} onPress={nextSpeaker} />
+              </Row>
+            </Card>
+          ) : null}
+        </>
+      ) : null}
+
+      {s === 'wins'
+        ? weekWins.map((w) => (
+            <Card key={w.id} tint={colors.sunriseSoft} style={{ flexDirection: 'row', gap: space(3), alignItems: 'center' }}>
+              <Avatar member={member(w.memberId)} size={28} />
+              <View style={{ flex: 1 }}>
+                <Body>{w.text}</Body>
+                <Small>{member(w.memberId)?.name} · {relTime(w.at)}</Small>
+              </View>
+            </Card>
+          ))
+        : null}
+
+      {s === 'week' ? <WeekSummaryCard /> : null}
+
+      {s === 'topic' ? (
+        <>
+          <Field label={t('meeting.topicLabel')} placeholder={t('meeting.topicPlaceholder')} value={topic} onChangeText={(v) => { setTopic(v); setAgendaId(null); }} multiline maxLength={300} />
+          {openAgenda.map((a) => (
+            <Pressable key={a.id} accessibilityRole="radio" accessibilityState={{ selected: agendaId === a.id }} onPress={() => { setTopic(a.text); setAgendaId(a.id); }}>
+              <Card style={{ flexDirection: 'row', gap: space(3), alignItems: 'center', borderColor: agendaId === a.id ? colors.bridge : colors.line }}>
+                <Ionicons name={agendaId === a.id ? 'radio-button-on' : 'radio-button-off'} size={18} color={colors.bridge} />
+                <Body style={{ flex: 1 }}>{a.text}</Body>
+              </Card>
+            </Pressable>
+          ))}
+        </>
+      ) : null}
+
+      {s === 'decide' ? (
+        <>
+          {topic ? <Pill text={topic} color={colors.bridge} icon="chatbubbles" /> : null}
+          {decisions.map((d, i) => (
+            <Card key={i} style={{ gap: space(2) }}>
+              <Field placeholder={t('meeting.decisionPlaceholder')} value={d.text} onChangeText={(v) => setDecisions((ds) => ds.map((x, j) => (j === i ? { ...x, text: v } : x)))} multiline maxLength={300} />
+              {pact && helper ? (
+                <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: d.pact }} onPress={() => setDecisions((ds) => ds.map((x, j) => (j === i ? { ...x, pact: !x.pact } : x)))} style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                  <Ionicons name={d.pact ? 'checkbox' : 'square-outline'} size={20} color={colors.plum} />
+                  <Small style={{ color: colors.ink }}>{t('meeting.addToPact')}</Small>
+                </Pressable>
+              ) : null}
+            </Card>
+          ))}
+          <Button small kind="ghost" icon="add" title={t('meeting.addDecision')} onPress={() => setDecisions((ds) => [...ds, { text: '', pact: false }])} />
+        </>
+      ) : null}
+
+      <Row style={{ justifyContent: 'space-between', marginTop: space(2) }}>
+        <Button small kind="ghost" icon="chevron-back" title={t('check.back')} disabled={step === 0} onPress={() => setStep((x) => x - 1)} />
+        {step < STEPS.length - 1 ? (
+          <Button small kind="secondary" title={t('check.next')} onPress={() => { if (timer.current) clearInterval(timer.current); setLeft(null); setStep((x) => x + 1); }} />
+        ) : (
+          <Button icon="checkmark" title={t('meeting.finish')} onPress={finish} />
+        )}
+      </Row>
+    </Screen>
+  );
+}

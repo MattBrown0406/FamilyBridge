@@ -1,0 +1,336 @@
+{
+  "tracks": {
+    "active": {
+      "title": "While they're still using",
+      "intro": "For families whose loved one is still using or not yet in treatment. Twelve short lessons to help you respond differently, look after yourselves and invite your loved one toward help — together.",
+      "lessons": {
+        "a1": {
+          "title": "You're not powerless",
+          "minutes": 5,
+          "summary": "Your family has more influence than it feels like right now — here's where to start.",
+          "body": [
+            "If you're here, you've probably tried a lot already. Begging, bargaining, going quiet, getting loud. Maybe someone told you there's nothing you can do until {{name}} “hits bottom.” That isn't true. Families spend more time with their loved one than anyone else, and how you respond each day shapes what happens next. You can't control {{name}}. You can change the world they live in.",
+            "This program has three aims, and they work together. First, help {{name}} move toward treatment by making sober life more rewarding and using less comfortable. Second, look after yourselves, because worn-out, frightened people can't think clearly. Third, get the whole family pulling in the same direction, so {{name}} hears one steady message instead of five different ones.",
+            "None of this means the problem is your fault, or your job to fix alone. It means you have real tools. Small changes in how you talk, what you notice and what you stop doing can add up. Many families see things shift long before anyone says the word “treatment.” You don't need to be perfect. You need to be steady.",
+            "Expect this to feel slow at first. Old habits are strong on both sides, and some weeks will seem to go backward. That's normal, not failure. Each lesson gives every family member one small thing to try that week. Do it, talk about it at your family meeting, and keep going. A family that's united and steady gets further than one that's frantic and alone."
+          ],
+          "keyIdea": "You can't control {{name}}, but you can change what surrounds them — and that matters more than you think.",
+          "tryThis": "Each family member writes down one thing you've been doing that hasn't worked (like lecturing or covering) and one hope you have for the family. Bring both to this week's family meeting. No debating — just listen to each other.",
+          "practice": "Tell {{name}} calmly that the family is learning new ways to support them, without lecturing or making demands.",
+          "reflect": "When did you start believing there was nothing you could do — and what would change if that weren't true?",
+          "together": "Six months from now, what would it look like if our family were pulling in the same direction?"
+        },
+        "a2": {
+          "title": "What addiction is — and isn't",
+          "minutes": 5,
+          "summary": "Understanding what's happening inside {{name}} helps you respond with a clear head.",
+          "body": [
+            "Substance use problems change the brain. Over time, the brain learns to treat the substance like a basic need, the way it treats food or sleep. Cravings can feel urgent and hard to ignore, and stress, certain places or certain people can set them off. This doesn't excuse harmful choices. It does explain why willpower and good intentions alone often aren't enough.",
+            "Most people with a substance use problem are of two minds. Part of {{name}} likely wants things to change. Another part is scared, ashamed, or can't picture life without using. Both parts are real. When you hear “I don't have a problem” on Monday and “I know I need to stop” on Friday, you're not being lied to twice. You're hearing both sides of the struggle.",
+            "This is why lectures, threats and shaming usually backfire. When someone feels attacked, they defend the part of them that wants to keep using. They dig in, hide more and pull away. Calm, respectful conversations give the other part — the part that wants change — room to speak. You're not going soft. You're choosing what works.",
+            "Words matter too. Try saying “a person with a substance use problem” instead of labels like “addict” or “junkie.” Labels shrink a person down to their worst moments. {{name}} is still someone who laughs at certain jokes, loves certain people and has real gifts. Keeping that in view helps you, and it helps {{name}} believe change is possible."
+          ],
+          "keyIdea": "Part of {{name}} wants to change — your job is to make room for that part to speak.",
+          "tryThis": "Each family member listens this week for moments when {{name}} shows the part that wants change — a sigh, a complaint about feeling awful, a comment about the future — and writes them down. If you catch yourself using a label, swap it for person-first words.",
+          "practice": "Respond calmly when {{name}} says “I don't have a problem,” without arguing, lecturing or giving up.",
+          "reflect": "What labels or beliefs about addiction did you grow up with, and how are they shaping the way you see {{name}}?",
+          "together": "What have we seen in {{name}} that tells us part of them wants things to be different?"
+        },
+        "a3": {
+          "title": "One family, one voice",
+          "minutes": 5,
+          "summary": "When a family is split, the problem grows. When it's united, change gets easier.",
+          "body": [
+            "Substance use rarely hurts just one relationship. It quietly pulls a family apart. One parent gets strict, the other gets soft. A sibling stops talking to everyone. Grandma sends money nobody knows about. Each person is doing what feels right. But together, it sends {{name}} a mixed message and leaves everyone else feeling alone and blamed.",
+            "Watch for triangles. A triangle forms when {{name}} goes to the softer person after hearing no from someone else, or when family members talk about each other instead of to each other. “Don't tell your father” is a triangle. So is venting to your daughter about your husband. Triangles bring relief in the moment, but they keep the family divided.",
+            "Here's a hard truth: being consistent matters more than being right. A pretty good plan that everyone follows will beat a perfect plan that half the family ignores. So disagree in private and stand together in public. If you don't agree with a family decision, bring it to the family meeting — not to {{name}}.",
+            "Start with one simple rule: no secret deals. Nobody gives money, favors or promises to {{name}} without the family knowing. When {{name}} asks for something, anyone can say, “We decide those things together. I'll get back to you.” That one sentence takes the pressure off you and closes the gaps between you."
+          ],
+          "keyIdea": "A good plan the whole family follows beats a perfect plan only some of you keep.",
+          "tryThis": "Each family member privately names one side deal or secret you've been keeping — money, rides, covering for {{name}} — and brings it to the family meeting. Then agree on one simple rule you'll all follow this week.",
+          "practice": "When {{name}} asks me for something I used to handle on my own, say, “We make these decisions together, so I'll talk with the family and get back to you tonight.”",
+          "reflect": "Where have you been standing apart from the rest of the family, and what would it take to step back in?",
+          "together": "Where is {{name}} most likely to get different answers from different people in our family, and what will our one answer be?"
+        },
+        "a4": {
+          "title": "Know the patterns",
+          "minutes": 5,
+          "summary": "Use rarely comes out of nowhere. Learning the patterns shows you where you can help.",
+          "body": [
+            "Substance use usually follows a pattern. Certain days, places, people and feelings show up right before it. Payday. Friday nights. After a fight. Being alone and bored. Seeing certain friends. Once you start to see the pattern, you stop being caught off guard, and you can plan instead of react. You're not spying. You're learning what {{name}}'s hard moments look like.",
+            "Think of it in three parts. Before: what was going on just ahead of use — time, place, people, mood. During: what {{name}} seems to get from using, like relief, sleep, fun or fitting in. After: what it costs — a missed shift, a fight, shame the next morning. Both the good and the bad parts matter. Use is often filling a real need.",
+            "Once you see what need the substance fills, you can look for other ways to meet it. If Friday night is the risky time, plan something {{name}} enjoys that doesn't involve using — a game, a meal out, a ride to the gym. If stress after work is the trigger, offer a walk or a quiet dinner. You won't win every time. You'll win more often.",
+            "Keep this simple. For one week, jot down when you notice signs of use or a hard day, and what happened before and after. Note what you did in response, too. Patterns show up faster than you'd expect. Share your notes at the family meeting, so you're all working from the same picture instead of five separate guesses."
+          ],
+          "keyIdea": "When you know what comes before use, you can offer something better before it happens.",
+          "tryThis": "Each family member keeps a simple log this week: day, time, what happened before, signs of use (or a good sober stretch), and what happened after. Bring it to the family meeting and look together for one pattern that repeats.",
+          "practice": "Invite {{name}} to do something they enjoy on Friday night, knowing that's usually a high-risk time, without mentioning their using.",
+          "reflect": "What patterns have you noticed in your own reactions — the times you tend to yell, give in or shut down?",
+          "together": "What is {{name}}'s highest-risk time each week, and what's one sober alternative we could offer then?"
+        },
+        "a5": {
+          "title": "Talking so they can hear",
+          "minutes": 5,
+          "summary": "A few simple changes in how you speak can turn a fight into a real conversation.",
+          "body": [
+            "Timing comes first. Never try to have a serious talk while {{name}} is drunk, high or coming down. It won't stick, and it can get heated or even dangerous. If you ever feel unsafe, leave and call 911. Otherwise, wait for a calm, sober moment when neither of you is rushed. If your own anger is rising, it's okay to say, “I want to talk about this, but not right now.”",
+            "Then keep it short and specific. Say what you want, not what you're sick of. Instead of “You're always wasted and you don't care about anyone,” try “I'd love it if you joined us for dinner on Sunday.” Use “I” statements and name your feeling: “I felt scared when you didn't come home last night.” It's hard to argue with a feeling.",
+            "Show you understand their side, even if you don't agree: “I know work has been brutal lately.” Then own a small piece, if there's one to own: “I know I've been on your case a lot.” This isn't taking the blame. It's lowering their guard. People listen better when they don't feel cornered.",
+            "Finish by offering help: “Is there anything I can do to make that easier?” Put together, it might sound like this: “I felt scared when you didn't come home Saturday. I know things have been hard at work, and I've been on your case a lot. Would you text me if you'll be late? I'm happy to pick you up anytime.”"
+          ],
+          "keyIdea": "Short, calm and specific — said at a sober moment — beats long, loud and right.",
+          "tryThis": "Each family member picks one thing you'd like from {{name}} and rewrites it using the steps: short, specific, an “I feel” statement, understanding their side, owning a small part and offering help. Say it once this week, at a calm moment.",
+          "practice": "Ask {{name}} to text me when they'll be late, using a calm “I” statement instead of a lecture.",
+          "reflect": "What's one phrase you tend to repeat when you're frustrated — and how does {{name}} usually react when you say it?",
+          "together": "Which of our usual ways of talking to {{name}} start fights, and what could each of us say instead?"
+        },
+        "a6": {
+          "title": "Notice the good",
+          "minutes": 5,
+          "summary": "Make sober time feel good — with warmth, attention and time together.",
+          "body": [
+            "People do more of what feels good. Right now, using may be one of the few things that feels good to {{name}}. Home may feel tense, like a place of being watched and criticized. You can change that balance. When {{name}} is sober, make that time warmer, easier and more rewarding than the time spent using.",
+            "Rewards don't have to cost money. They're usually small: a smile, a thank-you, watching the game side by side, cooking a favorite meal, a real laugh together. The key is timing. Offer them right away, while {{name}} is sober, so the connection is clear. “It's really nice having you here tonight,” said in the moment, beats a speech later.",
+            "Keep it genuine. Don't add “See how much better it is when you're not using?” That turns a gift into a lecture. And don't wait for big wins. Showing up for dinner, getting up for work, being kind to a younger sibling — they all count. Notice them out loud. You're building a life that can compete with the substance.",
+            "The flip side is simple: when {{name}} is using, quietly step back. Skip the movie you'd planned. Go to another room. Don't argue and don't make a scene — just let the warmth wait until {{name}} is sober again. Over time, the difference speaks for itself. Sober time brings connection. Using brings a quieter, lonelier evening."
+          ],
+          "keyIdea": "Make sober time the best time — warm, easy and noticed.",
+          "tryThis": "Each family member makes a list of five small things {{name}} enjoys that don't involve using. This week, offer at least three of them during sober moments, and quietly step back when {{name}} is using.",
+          "practice": "Tell {{name}} I noticed they got up early for work all week and that I appreciate it, without adding a “but” or a lecture.",
+          "reflect": "When was the last time you truly enjoyed being with {{name}}? What made that moment possible?",
+          "together": "What's one thing we could do as a family this week that {{name}} would actually enjoy — and that makes sober time feel good?"
+        },
+        "a7": {
+          "title": "Stop cushioning the fall",
+          "minutes": 5,
+          "summary": "Loving someone sometimes means letting them feel the weight of their choices.",
+          "body": [
+            "Families naturally try to protect the people they love. So they call in sick for them, clean up the mess, pay the fine, explain away the missed birthday. It comes from love. But each time the family absorbs the cost, {{name}} misses a chance to feel what using is really doing to their life. The cushion makes it easier to keep going.",
+            "Here's a simple test. Helping supports a step toward health: a ride to an appointment, paying for treatment, a meal and a real conversation. Rescuing removes a consequence of using: making excuses to a boss, replacing money that got spent, bailing them out after another arrest. Ask yourself, “Does this make recovery easier, or does it make using easier?”",
+            "Safety always comes first. Letting consequences happen never means leaving {{name}} in danger. If {{name}} is passed out and you can't wake them, is about to drive impaired, or anyone is at risk, step in and call 911. Natural consequences are things like a missed shift, an awkward phone call or a late fee — never real harm.",
+            "It helps to tell {{name}} ahead of time, calmly and once: “I love you, and I'm not going to call your boss for you anymore. I believe you can handle it.” Expect pushback. Things often get louder before they get better. Stay kind, don't rescue, and lean on each other. It will feel wrong at first. That's the old habit talking."
+          ],
+          "keyIdea": "Ask one question: does this make recovery easier, or does it make using easier?",
+          "tryThis": "Each family member lists the ways you've been cushioning {{name}} — covering, cleaning up, paying, explaining. Pick one to stop this week, only if stopping is safe, and agree on it together at the family meeting first.",
+          "practice": "Tell {{name}} calmly that I won't be calling their boss to cover for them anymore, and stay kind if they get angry.",
+          "reflect": "Which rescue is hardest for you to give up, and what are you afraid will happen if you stop?",
+          "together": "Which one cushion will we all agree to stop this week, and how will we back each other up when it gets hard?"
+        },
+        "a8": {
+          "title": "Money, housing and “yes”",
+          "minutes": 5,
+          "summary": "How to handle asks for cash, rent and favors — together, and without a fight.",
+          "body": [
+            "Asks often come fast and with pressure: “I need $200 by tonight or I'm in real trouble.” Urgency makes it hard to think. You don't have to answer on the spot. A calm “Let me talk with the family and get back to you tomorrow” buys time, keeps you from caving, and keeps anyone from being played against someone else.",
+            "When it comes to money, pay the bill, not the person. Cash can too easily turn into alcohol or drugs. Offer to pay the phone company, the landlord, the utility or the pharmacy directly. You might say, “I love you, and I'm not going to give you cash. I'll gladly pay your phone bill directly.” You're still helping — in a way that supports life, not use.",
+            "Say a wholehearted yes to things that point toward health: rides to appointments, groceries, a gym pass, the cost of treatment. Saying yes to the right things matters as much as saying no to the wrong ones. It shows {{name}} that the door to your support is wide open. It just opens toward recovery.",
+            "Housing is harder, and there's no one right answer. If {{name}} lives with you, write down simple house rules together and agree ahead of time on what happens if they're broken. If you're thinking about asking {{name}} to leave, plan it carefully, ideally with a counselor, and know where they could safely go. Never make a threat the family isn't ready to carry out."
+          ],
+          "keyIdea": "Pay the bill, not the person — and never answer a pressured ask on the spot.",
+          "tryThis": "As a family, agree on your answers to the three most common asks (cash, rides, rent or bills). Each family member practices saying “Let me talk with the family and get back to you” out loud at least once this week.",
+          "practice": "Tell {{name}} calmly that we'll pay the phone bill directly but won't give cash.",
+          "reflect": "What happens inside you when {{name}} asks for money — and what usually makes you say yes?",
+          "together": "What are our agreed answers about cash, rides and rent — and who will deliver them?"
+        },
+        "a9": {
+          "title": "Safety first, always",
+          "minutes": 5,
+          "summary": "Know the signs of overdose, carry Narcan (naloxone), and know when to call 911.",
+          "body": [
+            "Safety outranks every boundary, plan and agreement in this program. If {{name}} might be overdosing, or anyone in the home is in danger, drop everything and call 911. Signs of an opioid overdose include: can't be woken up; slow, shallow or stopped breathing; gurgling or snoring sounds; blue or gray lips or fingertips; and tiny pupils. When in doubt, treat it as an emergency.",
+            "Keep naloxone (Narcan) in your home, your car and your bag, and make sure everyone knows where it is. In the US you can buy it at most pharmacies without a prescription. It's a nasal spray that can reverse an opioid overdose. Read the instructions now, not during a crisis. Street drugs can contain fentanyl, so carry it even if you don't think {{name}} uses opioids.",
+            "If you think someone is overdosing, give the naloxone and call 911 — if someone else is there, have them call while you spray. Lay the person on their side so they won't choke. If there's no response after two or three minutes, give a second dose. Never leave someone who is unresponsive alone. Stay until help arrives, even if they wake up, because naloxone can wear off before the drugs do.",
+            "Safety also means your own. If {{name}} threatens you, becomes violent, or you feel unsafe, leave and call 911. Don't try to reason with someone who is out of control. If {{name}} talks about suicide or wanting to die, take it seriously: call or text 988, or call 911 if there's immediate danger. No boundary is worth a life — including yours."
+          ],
+          "keyIdea": "Safety outranks every boundary. When in doubt, call 911.",
+          "tryThis": "Every adult in the family gets naloxone (Narcan) this week, reads the instructions, and tells the others where theirs is kept. Save 911 and 988 as favorites in your phone. Agree on a safe place to go if anyone ever feels threatened at home.",
+          "practice": "Tell {{name}} calmly that I've started carrying Narcan because I love them and want them safe, not because I'm judging them.",
+          "reflect": "What safety fear have you been carrying quietly, and who in the family should know about it?",
+          "together": "Where is our Narcan, does everyone know how to use it, and what's our plan if someone feels unsafe at home?"
+        },
+        "a10": {
+          "title": "Taking care of you",
+          "minutes": 5,
+          "summary": "Your health and peace matter too — and they make you better at helping.",
+          "body": [
+            "Living with a loved one's substance use is exhausting. You may be sleeping badly, jumping every time the phone rings, forgetting to eat, or snapping at people you love. Your world may have shrunk to one question: what is {{name}} doing right now? That's not weakness. It's what long-term stress does to anybody. And it's a sign that you need care too.",
+            "Looking after yourself isn't selfish, and it isn't giving up on {{name}}. A rested, supported person thinks more clearly, stays calmer in hard talks and follows through on the plan. When you're running on empty, it's much easier to cave, yell or rescue. You can't pour from an empty cup, and your family needs you with something left in yours.",
+            "You don't have to carry this alone. Al-Anon, Nar-Anon and SMART Recovery Family & Friends all offer meetings, in person and online, for people who love someone with a substance use problem. A counselor who understands addiction can help too. Many people put off getting support for months. Try at least one meeting before deciding it isn't for you.",
+            "Start small. Protect your sleep. Take a walk. Call a friend and talk about something else. Pick back up one thing you used to enjoy. And remember the rest of the family — other children, a partner, aging parents — who may have been quietly going without your attention. Their needs count, and so do yours."
+          ],
+          "keyIdea": "Taking care of yourself isn't stepping away from {{name}} — it's how you stay in this for the long haul.",
+          "tryThis": "Each family member chooses one thing just for yourself this week — a support meeting, a call with a counselor, a walk, an early night — puts it on the calendar and does it. Share how it went at the family meeting.",
+          "practice": "Tell {{name}} that I'm going to a support meeting on Tuesday nights and won't be available then, without apologizing or over-explaining.",
+          "reflect": "What have you stopped doing for yourself since this began, and what's one thing you want back?",
+          "together": "How can we cover for each other so that every one of us gets real time to rest this week?"
+        },
+        "a11": {
+          "title": "The invitation",
+          "minutes": 5,
+          "summary": "How to spot the right moment and invite {{name}} toward help.",
+          "body": [
+            "There are moments when {{name}} may be more open to help. Right after a painful consequence, like an arrest, a lost job or a scary night. When they seem sorry or ashamed about something they did. When they complain about how they feel. Or when they ask for help, even half-joking. These windows can open and close fast, so get ready before they come.",
+            "Being ready means doing the homework now. Find two or three treatment options — for example, one outpatient program and one residential program. Check what your insurance covers, how intake works and how soon each can see someone. Save the phone numbers. When the window opens, you want to be able to say, “They can see you tomorrow,” not “Let me look into it.”",
+            "Keep the invitation short, calm and caring. Something like: “I've noticed how rough the last few days have been for you. I love you. I found a place that can see you this week, and I'd go with you. Would you be willing to talk to them?” No list of past wrongs. No ultimatum. Just the door, held open.",
+            "Think about who should say it. The best messenger is the person {{name}} trusts most and fights with least — maybe not the parent who's been the most upset. Plan the words together as a family. And if you've tried and feel stuck, a professional interventionist or counselor can help you plan a structured, loving way forward."
+          ],
+          "keyIdea": "When the window opens, have the door ready: a short invitation, a trusted messenger and a real place to go.",
+          "tryThis": "As a family, research two or three treatment options this week, including insurance and how soon each can admit someone. Choose the best messenger, and have that person write out the invitation in three or four sentences.",
+          "practice": "Invite {{name}} to talk with a treatment program this week, right after a rough weekend, calmly and without bringing up past mistakes.",
+          "reflect": "Looking back, when was {{name}} most open to help — and what was going on at the time?",
+          "together": "Who is the best messenger for our invitation, and what options will we have ready before the next window opens?"
+        },
+        "a12": {
+          "title": "If they say yes — or not yet",
+          "minutes": 5,
+          "summary": "Be ready to move the same day if {{name}} says yes, and to keep going if they don't.",
+          "body": [
+            "If {{name}} says yes, move fast. Motivation can fade within hours. That's why the plan needs to be ready ahead of time: a place that can admit them, insurance already checked, a ride lined up and someone to go along. Aim for the same day. If intake can't happen today, keep {{name}} close and in good company until it can.",
+            "Handle the details so they don't become reasons to wait. Who will call work? Who will take care of the dog? What goes in the bag? Keep it calm and practical. If {{name}} starts to bargain — “Next week, after the wedding” — gently hold the door open: “I hear you. They have a spot today, and I'll be right there with you.”",
+            "If the answer is “not yet,” that isn't failure. Many people say no before they say yes. Don't punish or lecture. Try: “Okay. The offer stands, and I'm not going anywhere.” Listen for smaller yeses: seeing a doctor, meeting with a counselor once, or getting an assessment. A small step is still a step toward help.",
+            "Then keep doing everything you've learned. Keep rewarding sober time, letting consequences happen, talking calmly and taking care of yourselves. These skills keep working even when the answer is no. Keep your list of treatment options current, and watch for the next window. Families who stay steady often get more than one chance to invite. Keep the door open."
+          ],
+          "keyIdea": "A yes needs a same-day plan. A “not yet” needs a family that keeps going.",
+          "tryThis": "Finish your family's ready-to-go plan this week: the place, the phone number, insurance details, who drives, who goes along, and who handles work, pets and bills. Each family member takes charge of one piece.",
+          "practice": "Respond warmly when {{name}} says “not yet” to treatment, leaving the offer open without pushing, lecturing or giving up.",
+          "reflect": "How will you take care of yourself if {{name}} says no — and what will help you keep going?",
+          "together": "If {{name}} said yes today, what would each of us do in the next three hours?"
+        }
+      }
+    },
+    "recovery": {
+      "title": "In treatment and early recovery",
+      "intro": "For families whose loved one is in treatment or early recovery. Eight lessons on rebuilding trust, handling setbacks and healing together as a family.",
+      "lessons": {
+        "r1": {
+          "title": "Recovery is a family process",
+          "minutes": 5,
+          "summary": "Treatment is a big step for {{name}} — and a fresh start for the whole family.",
+          "body": [
+            "It's natural to feel huge relief when {{name}} starts treatment, and to hope the hard part is over. Treatment is a real turning point. But recovery doesn't happen only inside a program. It happens at home, at work and at the dinner table, over months and years. The family is part of that world, whether anyone plans it or not.",
+            "During active use, every family member adapted to survive. Someone became the fixer. Someone kept the peace. Someone got very quiet, or very angry, or disappeared into work. Those roles made sense at the time. In recovery, they can get in the way. {{name}} is learning new ways to live, and the family gets to learn new ways too.",
+            "Take part in whatever family support the treatment program offers — family sessions, education nights, visits. Ask what the team recommends for home. Many families choose to keep alcohol and drugs out of the house, at least for the first months. Small choices like that tell {{name}}, “We're in this with you.”",
+            "Expect early recovery to be bumpy. {{name}} may be moody, tired, raw or very focused on their own process. Old family tensions will come up. That doesn't mean things are going wrong. It means everyone is adjusting. Keep your weekly family meeting going. It's where you'll talk through the changes before they turn into arguments."
+          ],
+          "keyIdea": "{{name}} isn't the only one who gets to change — recovery is something the whole family grows into.",
+          "tryThis": "Each family member names the role you played during the hardest times (the fixer, the peacekeeper, the quiet one, the angry one) and one way you'd like to show up differently now. As a family, sign up for at least one family session or program event.",
+          "practice": "Ask {{name}} what would help most from the family during these first weeks of treatment, and listen without jumping in with ideas.",
+          "reflect": "What role did you take on during the hardest times, and what did it cost you?",
+          "together": "What do we need to change at home to support recovery — for {{name}} and for all of us?"
+        },
+        "r2": {
+          "title": "Rebuilding trust, step by step",
+          "minutes": 5,
+          "summary": "Trust comes back through actions over time — and a clear plan helps everyone.",
+          "body": [
+            "After years of broken promises, it's normal not to trust {{name}} right away, even when they're doing well. That's not cruelty. It's the natural result of what happened. Trust isn't rebuilt with words like “I promise” or “I've changed.” It's rebuilt slowly, through small actions repeated over time, until they add up to something you can lean on.",
+            "A trust ladder makes this clear for everyone. Sit down together and list the freedoms that matter to {{name}} — using the car, having a house key, handling their own money, staying home alone overnight. Put them in order, easiest to hardest. Then agree on what earns each step, like a month of meetings attended or holding down a steady job.",
+            "Write it down, so nobody has to rely on memory. Include what happens if something slips. A missed commitment might mean moving back one rung, not falling off the ladder. That keeps the plan fair and predictable. {{name}} knows exactly what's expected, and the family stops making it up as it goes, one tense moment at a time.",
+            "Trust runs both ways. {{name}} also needs to trust that the family will keep its word. If you agreed that thirty days of meetings earns the car, hand over the keys on day thirty, even if you're nervous. Follow-through on both sides rebuilds trust faster than anything else."
+          ],
+          "keyIdea": "Trust is earned back in small steps — agree on the steps ahead of time, and keep your side too.",
+          "tryThis": "Each family member writes down two or three freedoms you'd be willing to give back over time, and what would earn each one. Bring your lists to the family meeting and draft a first trust ladder with {{name}}.",
+          "practice": "Talk with {{name}} about building a trust ladder together, explaining that it's a path forward, not a punishment.",
+          "reflect": "What would {{name}} need to do — consistently, over time — for you to feel trust again?",
+          "together": "What are the first three rungs on our trust ladder, and what earns each one?"
+        },
+        "r3": {
+          "title": "Support without controlling",
+          "minutes": 5,
+          "summary": "Know what's yours, what's {{name}}'s — and how to help without hovering.",
+          "body": [
+            "When you've been scared for a long time, it's natural to want to watch everything. Checking their phone. Counting pills. Asking where they've been three times a day. It feels like protection. But recovery belongs to {{name}}. Constant monitoring can feel like a lack of faith, and it can keep the whole family stuck in crisis mode.",
+            "It helps to sort things into two piles. {{name}}'s pile: going to meetings, working with a counselor or sponsor, building sober friendships, making their own daily choices. Your pile: your feelings, your boundaries, your home's rules and your own recovery. When you catch yourself doing something from {{name}}'s pile, pause and hand it back.",
+            "This doesn't mean pretending not to care. If there are checks the family and the treatment team agreed on — like drug testing — keep them, calmly and without drama. The difference is between an agreed plan and anxious snooping. One builds structure. The other builds resentment on both sides.",
+            "The simplest way to support is to ask: “What's helpful from me right now, and what feels like too much?” Then listen, even if the answer stings. You might hear, “Stop asking if I went to my meeting.” You might hear, “Would you drive me on Thursdays?” Either way, you're treating {{name}} like a capable adult."
+          ],
+          "keyIdea": "Your job is to support {{name}}'s recovery, not to run it.",
+          "tryThis": "Each family member lists the ways you've been checking or controlling, and sorts them into “part of our agreed plan” and “my own worry.” Let go of one worry habit this week, and ask {{name}} once how you can help.",
+          "practice": "Ask {{name}} what support feels helpful and what feels like too much, and listen without getting defensive.",
+          "reflect": "What are you afraid will happen if you stop checking — and how could you care for that fear another way?",
+          "together": "Which checks are part of our agreed plan, and which ones should we let go of?"
+        },
+        "r4": {
+          "title": "Warning signs and a relapse plan",
+          "minutes": 5,
+          "summary": "Relapse can be part of recovery, not the end of it — plan ahead so you can respond calmly.",
+          "body": [
+            "Many people in recovery have a slip or a return to use along the way. It hurts, and it's frightening. But it doesn't mean treatment failed or that {{name}} can't get well. Often it means the plan needs adjusting. The families who handle relapse best are the ones who talked about it ahead of time, while everyone was calm.",
+            "Relapse usually starts before the first drink or drug. Warning signs can include skipping meetings or therapy, pulling away from family, reconnecting with old using friends, new secrecy about money or time, sleeping far more or less, and talk like “I've got this handled now.” One sign alone isn't proof. A pattern is worth a calm conversation.",
+            "Make a relapse plan together while things are going well. Who does {{name}} call first — a sponsor, a counselor? What happens next — more meetings, a return to treatment? What will the family do, and what won't you do? Write it down. If a relapse happens, follow the plan instead of the panic. The plan speaks for you when emotions run high.",
+            "Know this about safety: after a stretch without using, tolerance drops, and the amount a person used before can now cause an overdose. Keep naloxone (Narcan) in the house even when things are going well. If {{name}} can't be woken or isn't breathing normally, give naloxone and call 911 right away. Stay with {{name}} until help arrives."
+          ],
+          "keyIdea": "Make the relapse plan while things are calm, so you can follow the plan instead of the panic.",
+          "tryThis": "Write a one-page relapse plan with {{name}} this week: warning signs to watch for, who {{name}} will call, what the family will and won't do, and where the Narcan is kept. Each family member reads it and keeps a copy.",
+          "practice": "Tell {{name}} calmly that I've noticed they've been skipping meetings and pulling away, and ask how they're doing, without accusing them of using.",
+          "reflect": "If a relapse happened, what would your first reaction be — and what would you want it to be?",
+          "together": "What's in our relapse plan, and does everyone know their part?"
+        },
+        "r5": {
+          "title": "Repairing how we talk",
+          "minutes": 5,
+          "summary": "New conversations need new habits — listening more and keeping score less.",
+          "body": [
+            "After a hard stretch, families often keep talking the old way even when things are better. Short tempers. Suspicious questions. Sarcasm. It's a habit, and habits can change. Better talking at home is one of the most practical gifts you can give {{name}}'s recovery, and it helps every other relationship in the family too.",
+            "Start with listening. When someone speaks, try reflecting back what you heard before you respond: “Sounds like you felt treated like a suspect when I asked where you'd been.” You don't have to agree. You're showing that you heard. People calm down when they feel understood, and they're more likely to listen to you in return.",
+            "Drop the scorekeeping. Lines like “After everything I've done for you” or “You owe us” keep everyone stuck in the past and turn every talk into a trial. That doesn't mean the past doesn't matter. It means it has a right place: family therapy, a counseling session or a planned conversation with support — not a heated moment in the kitchen.",
+            "Agree on a family time-out signal. When anyone feels a conversation heating up, they can say “Time-out,” and everyone takes twenty minutes to cool off before coming back. And catch the good: say thank you, notice effort, apologize quickly when you slip. Repair doesn't mean never messing up. It means coming back and trying again."
+          ],
+          "keyIdea": "Listen first, drop the scorecard, and bring the past to a place built to hold it.",
+          "tryThis": "Each family member practices reflecting back what you heard before responding, at least once a day this week. As a family, agree on a time-out word and use it whenever a conversation starts heating up.",
+          "practice": "Listen to {{name}} vent about a hard day and reflect back what I hear, without giving advice or bringing up the past.",
+          "reflect": "What old hurt keeps slipping into your conversations with {{name}} — and where would be the right place to talk about it?",
+          "together": "What will our time-out signal be, and how will we come back to the conversation after using it?"
+        },
+        "r6": {
+          "title": "Resentment and forgiveness",
+          "minutes": 5,
+          "summary": "Your hurt is real. Forgiveness is possible — on your own timeline, for your own sake.",
+          "body": [
+            "The family's hurt is real. Maybe there were lies, stolen money, ruined holidays, frightening nights or cruel words. You may feel angry even while you're proud of {{name}}'s progress. Both can be true at once. You don't need to pretend the pain away to be supportive. Pretending usually just pushes it underground, where it leaks out sideways.",
+            "Resentment is heavy. It shows up as sarcasm, cold silence or a sharp reminder at the wrong moment. Over time, it hurts the person carrying it most of all. Forgiveness isn't saying what happened was okay. It isn't forgetting, and it isn't trusting blindly. It's slowly setting down a weight you've been carrying, so it stops running your days.",
+            "Forgiveness usually happens in layers, not all at once. You might forgive one thing this month and find another hurt rising up next year. That's normal. Talking with a counselor, writing a letter you never send, or sharing in a support group can help you work through it. Go at your own pace. No one else gets to set that timeline.",
+            "Many people in recovery work toward making amends — owning the harm they caused and trying to set it right. That's {{name}}'s work to do, in their own time. You can't demand it or schedule it. When amends do come, you can receive them honestly, even if you're not fully healed. And forgiveness, when it comes, is a gift you give yourself first."
+          ],
+          "keyIdea": "Forgiveness isn't saying it was okay — it's setting down a weight you no longer want to carry.",
+          "tryThis": "Each family member writes a private letter to {{name}} that you won't send, naming what hurt and how it affected you. Then write one sentence about what you'd like to let go of, when you're ready. Share only what feels right.",
+          "practice": "Tell {{name}} honestly that I'm still hurt about the past, while making clear I'm not asking for an apology right now.",
+          "reflect": "What hurt are you still carrying, and what would setting some of it down look like for you?",
+          "together": "How can we make room for each other's hurt without turning our family meetings into a trial?"
+        },
+        "r7": {
+          "title": "Your own recovery",
+          "minutes": 5,
+          "summary": "Family members need healing too — especially now that the crisis is quieter.",
+          "body": [
+            "Many family members hit a wall right after their loved one gets help. For months or years, you ran on adrenaline. Now that the crisis has eased, the exhaustion, grief and fear you pushed aside can come flooding in. If you feel worse just as things are looking better, you're not doing anything wrong. Your body and mind are finally catching up.",
+            "Your recovery isn't a side note to {{name}}'s. You lived through something hard, and you deserve support for it. Keep going to Al-Anon, Nar-Anon or SMART Recovery Family & Friends — or start now if you never went. A counselor can help you untangle the anxiety, anger or sadness that's still hanging on. You don't need a crisis to ask for help.",
+            "Rest is part of healing, not a reward for finishing it. Sleep. Eat real meals. Move your body. Say yes to the invitation you'd usually turn down. Spend time with people who have nothing to do with the problem. Rediscover what you enjoy and who you are beyond being {{name}}'s parent, partner or sibling.",
+            "Check in on the rest of the family too. Siblings, children and partners often went quiet while all the attention went to {{name}}. They may need one-on-one time, a counselor of their own, or just someone asking how they're really doing. A family where everyone heals is the strongest support {{name}} can have."
+          ],
+          "keyIdea": "Your healing isn't a side note to {{name}}'s recovery — it's part of what makes the whole family strong.",
+          "tryThis": "Each family member picks one recovery step for yourself this week — a support meeting, a counseling appointment, a regular bedtime, time with a friend. Also spend one-on-one time with a family member who may have been overlooked.",
+          "practice": "Tell {{name}} I'm going to keep going to my own support group, and that it's for my healing, not because I don't trust their recovery.",
+          "reflect": "What have you been through that you haven't let yourself feel yet?",
+          "together": "Who in our family has been overlooked, and how can we give them some attention this week?"
+        },
+        "r8": {
+          "title": "A life worth staying sober for",
+          "minutes": 5,
+          "summary": "Recovery lasts longer when sober life is full of connection, fun and purpose.",
+          "body": [
+            "Staying away from substances is only half of recovery. The other half is building a life worth protecting — one with people who care, things to look forward to and reasons to get up in the morning. The family can help build that life. And along the way, the family gets to enjoy each other again.",
+            "Celebrate milestones in ways {{name}} is comfortable with. Thirty days, ninety days, a year — or a first paycheck, a finished class, a hard conversation handled well. Ask how they'd like to mark it. Some people want a cake and a crowd. Others want a quiet dinner or a simple note. The point is to say, “We see how hard you've worked.”",
+            "Rebuild fun on purpose. Many families have forgotten how to relax together. Make a list of sober activities everyone enjoys: hikes, game nights, cooking, ball games, road trips, volunteering. Start new traditions to replace ones that used to center on drinking. Laughing together again is not a small thing. It's part of how families heal.",
+            "Keep the family meeting going, even when things are calm. That's exactly when it's easiest to let it slide, and exactly when it works best. Use it to plan good things, not just to solve problems. A family that started this program divided can end it pulling in the same direction — and keep pulling, together."
+          ],
+          "keyIdea": "Build a life together that's worth staying sober for — and keep showing up for it.",
+          "tryThis": "Each family member adds three sober activities you'd enjoy to a shared family list. Pick one to do together this week, and ask {{name}} how they'd like to celebrate their next milestone.",
+          "practice": "Ask {{name}} how they'd like to celebrate their next milestone, and respect whatever they choose, even if it's smaller than I'd hoped.",
+          "reflect": "What do you want your family's life to look like a year from now, and what's one step toward it?",
+          "together": "What new family tradition could we start this month that has nothing to do with the past?"
+        }
+      }
+    }
+  }
+}

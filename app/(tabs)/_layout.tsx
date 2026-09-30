@@ -27,7 +27,7 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: t('common:tabs.today'), headerTitle: () => <BrandTitle />, ...tab('sunny-outline', 'sunny') }} />
-      <Tabs.Screen name="plan" options={{ title: t('common:tabs.plan'), ...tab('git-network-outline', 'git-network') }} />
+      <Tabs.Screen name="plan" options={{ title: t('common:tabs.plan'), ...tab('people-outline', 'people') }} />
       <Tabs.Screen name="chat" options={{ title: t('common:tabs.chat'), ...tab('chatbubbles-outline', 'chatbubbles') }} />
       <Tabs.Screen name="coach" options={{ title: t('common:tabs.coach'), ...tab('sparkles-outline', 'sparkles') }} />
       <Tabs.Screen name="tools" options={{ title: t('common:tabs.tools'), ...tab('grid-outline', 'grid') }} />

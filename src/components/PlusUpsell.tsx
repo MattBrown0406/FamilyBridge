@@ -5,7 +5,7 @@ import { Body, Button, Card, H2, Row, Small } from '@/components/ui';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
-export type PlusFeature = 'coach' | 'live' | 'insights' | 'practice' | 'letters' | 'docs';
+export type PlusFeature = 'coach' | 'live' | 'insights' | 'practice' | 'letters' | 'docs' | 'program';
 
 /**
  * AI features are part of Family Plus (own subscription, or included by a practice on a paid plan).

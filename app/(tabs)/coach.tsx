@@ -76,6 +76,15 @@ export default function Coach() {
           return `Latest Family Insights: ${d.headline} Readiness window: ${d.window.state}. ${mine ? `Coaching for me: ${mine.working} Suggested next line: "${mine.nextLine}"` : ''}`;
         })()
       : null,
+    // Stay consistent with what the family agreed on (their pact), so the Coach never advises against it.
+    `Where we are: ${state.stage === 'recovery' ? 'early recovery' : state.stage === 'treatment' ? 'in treatment' : 'still using, not in treatment'}.`,
+    state.pacts[0]
+      ? (() => {
+          const b = state.pacts[0].body;
+          const answers = Object.entries(b.answers).map(([k, v]) => `${k}: ${v}`).join('; ');
+          return `Our family pact — goal: ${b.goal}${b.wont.length ? ` We won't: ${b.wont.join('; ')}.` : ''}${answers ? ` Our answers: ${answers}.` : ''}`.slice(0, 600);
+        })()
+      : null,
   ]
     .filter(Boolean)
     .join(' ');

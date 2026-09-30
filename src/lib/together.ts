@@ -198,3 +198,31 @@ export const emptyTogether = (): Pick<FamilyState, 'stage' | 'alignment' | 'asks
   progress: [],
   familyMeetings: [],
 });
+
+/* ---------- The weekly family meeting ---------- */
+
+export interface WeekSummary {
+  asks: { total: number; together: number };
+  held: number;
+  slipped: number;
+  wins: number;
+  unsigned: number;
+  split: TopicResult | null;
+  lesson: string;
+}
+/** What happened this week, for the family meeting agenda. */
+export function weekSummary(s: FamilyState, current: AlignmentResult | null, demo: boolean, now = new Date()): WeekSummary {
+  const since = addDays(now, -7);
+  const sinceDay = dayKey(since);
+  const logs = s.boundaries.flatMap((b) => b.log).filter((l) => l.day >= sinceDay);
+  const pact = currentPact(s);
+  return {
+    asks: oneVoice(asksSince(s, 7, now)),
+    held: logs.filter((l) => l.held).length,
+    slipped: logs.filter((l) => !l.held).length,
+    wins: s.wins.filter((w) => new Date(w.at) >= since).length,
+    unsigned: pact ? signers(s, demo).filter((m) => !hasSignedLatest(s, m.id)).length : 0,
+    split: splitTopic(current),
+    lesson: lessonOfWeek(s, now),
+  };
+}

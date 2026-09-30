@@ -1,0 +1,237 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Stack, router } from 'expo-router';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Pressable, View } from 'react-native';
+import { ConfirmButton } from '@/components/ConfirmButton';
+import { useTogether } from '@/components/together/useTogether';
+import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
+import { fmtWhen, money } from '@/lib/dates';
+import { uid } from '@/lib/id';
+import { familyMembers } from '@/lib/scores';
+import { currentPact, hasSignedLatest, signers } from '@/lib/together';
+import { useFamily } from '@/store/FamilyStore';
+import { colors, space } from '@/theme';
+import { PACT_ANSWER_KINDS, type PactBody, type ScriptKind } from '@/types';
+
+const SCRIPT_KINDS: ScriptKind[] = ['money', 'housing', 'ride', 'bills', 'legal', 'use', 'help', 'other'];
+const clean = (lines: string[]) => lines.map((x) => x.trim()).filter(Boolean).slice(0, 12);
+
+/** The Family Pact: one living agreement, re-signed by everyone after every change. */
+export default function PactScreen() {
+  const { t } = useTranslation('together');
+  const { state, me, member, update } = useFamily();
+  const { lovedName, helper, demo } = useTogether();
+  const pact = currentPact(state);
+  const [editing, setEditing] = useState<PactBody | null>(null);
+  const [scriptOpen, setScriptOpen] = useState(false);
+  const [sKind, setSKind] = useState<ScriptKind>('money');
+  const [situation, setSituation] = useState('');
+  const [words, setWords] = useState('');
+  const name = (s: string) => s.replace(/\{\{name\}\}/g, lovedName);
+  const people = familyMembers(state);
+  const agreedBoundaries = state.boundaries.filter((b) => people.filter((p) => !p.left).every((p) => b.agreements[p.id] === 'agree')).length;
+  const who = signers(state, demo);
+  const iSigned = hasSignedLatest(state, me.id);
+  const canSign = !!pact && who.some((p) => p.id === me.id);
+
+  const template = (): PactBody => ({
+    goal: t('pact.templateGoal', { name: lovedName }),
+    will: (t('pact.templateWill', { returnObjects: true }) as string[]).map(name),
+    wont: (t('pact.templateWont', { returnObjects: true }) as string[]).map(name),
+    answers: Object.fromEntries(PACT_ANSWER_KINDS.map((k) => [k, t(`pact.templateAnswers.${k}`)])),
+    invitation: t('pact.templateInvitation', { name: lovedName }),
+  });
+  const save = () => {
+    if (!editing) return;
+    const body: PactBody = {
+      goal: editing.goal.trim().slice(0, 300),
+      will: clean(editing.will),
+      wont: clean(editing.wont),
+      answers: Object.fromEntries(PACT_ANSWER_KINDS.map((k) => [k, (editing.answers[k] ?? '').trim().slice(0, 300)]).filter(([, v]) => v)),
+      invitation: editing.invitation.trim().slice(0, 600),
+    };
+    const now = new Date().toISOString();
+    update((s) => {
+      const cur = currentPact(s);
+      // The server sets the real version; showing the next one right away makes it clear everyone signs again.
+      return { ...s, pacts: cur ? [{ ...cur, body, version: cur.version + 1, updatedBy: me.id, updatedAt: now }] : [{ id: uid(), body, version: 1, updatedBy: me.id, updatedAt: now }] };
+    });
+    setEditing(null);
+  };
+  const sign = () =>
+    update((s) => {
+      const cur = currentPact(s);
+      if (!cur) return s;
+      const mine = s.signatures.find((x) => x.memberId === me.id);
+      const next = { id: mine?.id ?? uid(), memberId: me.id, version: cur.version, signedAt: new Date().toISOString() };
+      return { ...s, signatures: mine ? s.signatures.map((x) => (x.id === mine.id ? next : x)) : [...s.signatures, next] };
+    });
+  const addScript = () => {
+    if (!situation.trim() || !words.trim()) return;
+    update((s) => ({ ...s, scripts: [...s.scripts, { id: uid(), kind: sKind, situation: situation.trim().slice(0, 300), words: words.trim().slice(0, 600), createdBy: me.id, createdAt: new Date().toISOString() }] }));
+    setSituation('');
+    setWords('');
+    setScriptOpen(false);
+  };
+  const edit = (lines: 'will' | 'wont', i: number, v: string) => editing && setEditing({ ...editing, [lines]: editing[lines].map((x, j) => (j === i ? v : x)) });
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: t('pact.title') }} />
+      <Intro icon="ribbon" color={colors.plum}>{helper ? t('pact.intro') : t('pact.forYou')}</Intro>
+
+      {!pact ? (
+        <Card style={{ gap: space(3) }}>
+          <Body>{t('pact.empty')}</Body>
+          {helper ? <Button icon="create" title={t('pact.start')} onPress={() => setEditing(template())} /> : null}
+        </Card>
+      ) : (
+        <>
+          <Card style={{ gap: space(3.5) }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Small>{t('pact.version', { version: pact.version, when: fmtWhen(pact.updatedAt) })}</Small>
+              {helper ? <Button small kind="ghost" icon="create-outline" title={t('pact.edit')} onPress={() => setEditing({ ...pact.body, will: [...pact.body.will], wont: [...pact.body.wont], answers: { ...pact.body.answers } })} /> : null}
+            </Row>
+            {pact.body.goal ? (
+              <View style={{ gap: 4 }}>
+                <Label>{t('pact.goal')}</Label>
+                <H2 style={{ fontSize: 18, lineHeight: 25, color: colors.plum }}>{pact.body.goal}</H2>
+              </View>
+            ) : null}
+            <Lines title={t('pact.will')} lines={pact.body.will} icon="checkmark-circle" color={colors.sage} />
+            <Lines title={t('pact.wont')} lines={pact.body.wont} icon="close-circle" color={colors.coral} />
+            {PACT_ANSWER_KINDS.some((k) => pact.body.answers[k]) ? (
+              <View style={{ gap: space(2) }}>
+                <Label>{t('pact.answers', { name: lovedName })}</Label>
+                {PACT_ANSWER_KINDS.filter((k) => pact.body.answers[k]).map((k) => (
+                  <View key={k} style={{ gap: 2 }}>
+                    <Small style={{ fontWeight: '800', color: colors.ink }}>{t(`ask.kinds.${k}`)}</Small>
+                    <Body>{pact.body.answers[k]}</Body>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            {pact.body.invitation ? (
+              <Card tint={colors.bridgeSoft} style={{ gap: 4 }}>
+                <Label>{t('pact.invitation', { name: lovedName })}</Label>
+                <Body style={{ fontStyle: 'italic' }}>“{pact.body.invitation}”</Body>
+              </Card>
+            ) : null}
+          </Card>
+
+          <Section title={t('pact.signatures')}>
+            <Card style={{ gap: space(2.5) }}>
+              {who.map((p) => {
+                const sig = state.signatures.find((x) => x.memberId === p.id);
+                const ok = sig?.version === pact.version;
+                return (
+                  <Row key={p.id}>
+                    <Avatar member={p} size={28} />
+                    <Body style={{ flex: 1 }}>{p.name}</Body>
+                    <Pill text={ok ? t('pact.signed') : sig ? t('pact.oldVersion') : t('pact.notSigned')} color={ok ? colors.sage : colors.sunrise} icon={ok ? 'checkmark' : 'time'} />
+                  </Row>
+                );
+              })}
+            </Card>
+            {canSign ? (
+              iSigned ? (
+                <Pill text={t('pact.youSigned', { version: pact.version })} color={colors.sage} icon="ribbon" />
+              ) : (
+                <Button icon="ribbon" title={t('pact.sign', { version: pact.version })} onPress={sign} />
+              )
+            ) : null}
+          </Section>
+        </>
+      )}
+
+      <Section title={t('pact.alsoAgreed')}>
+        <Link icon="shield-checkmark" title={t('pact.boundaries')} sub={t('pact.boundariesSub', { count: agreedBoundaries })} href="/tools/boundaries" />
+        <Link icon="wallet" title={t('pact.moneyRules')} sub={t('pact.moneyRulesSub', { cap: money(state.financeRules.monthlyCap), approvals: state.financeRules.approvalsNeeded })} href="/tools/finances" />
+        <Link icon="git-branch" title={t('pact.relapsePlan')} href="/tools/relapse-plan" />
+      </Section>
+
+      {helper ? (
+        <Section title={t('words.title')} action={<Button small kind="ghost" icon="add" title={t('words.add')} onPress={() => setScriptOpen(true)} />}>
+          <Small>{t('words.intro')}</Small>
+          {state.scripts.length === 0 ? <Small>{t('words.empty')}</Small> : null}
+          {state.scripts.map((w) => (
+            <Card key={w.id} style={{ gap: space(2) }}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Pill text={t(`words.kinds.${w.kind}`)} color={colors.plum} />
+                {w.createdBy ? <Small>{member(w.createdBy)?.name}</Small> : null}
+              </Row>
+              <Small style={{ fontWeight: '700', color: colors.ink }}>{w.situation}</Small>
+              <Body style={{ fontStyle: 'italic' }}>“{w.words}”</Body>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Button small kind="secondary" icon="chatbubbles" title={t('words.practice')} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: `${w.situation}: “${w.words}”`.slice(0, 600) } })} />
+                <ConfirmButton title={t('common:actions.delete')} message={t('common:actions.confirmDelete')} icon="trash-outline" onConfirm={() => update((s) => ({ ...s, scripts: s.scripts.filter((x) => x.id !== w.id) }))} />
+              </Row>
+            </Card>
+          ))}
+        </Section>
+      ) : null}
+
+      <Sheet visible={!!editing} onClose={() => setEditing(null)} title={t('pact.title')}>
+        {editing ? (
+          <>
+            <Field label={t('pact.goal')} placeholder={t('pact.goalPlaceholder', { name: lovedName })} value={editing.goal} onChangeText={(v) => setEditing({ ...editing, goal: v })} multiline maxLength={300} />
+            {(['will', 'wont'] as const).map((k) => (
+              <View key={k} style={{ gap: 6 }}>
+                <Label>{t(`pact.${k}`)}</Label>
+                {editing[k].map((line, i) => (
+                  <Field key={i} value={line} onChangeText={(v) => edit(k, i, v)} maxLength={200} />
+                ))}
+                <Button small kind="ghost" icon="add" title={t('pact.addLine')} onPress={() => setEditing({ ...editing, [k]: [...editing[k], ''] })} />
+              </View>
+            ))}
+            <Label>{t('pact.answers', { name: lovedName })}</Label>
+            {PACT_ANSWER_KINDS.map((k) => (
+              <Field key={k} label={t(`ask.kinds.${k}`)} placeholder={t('pact.answerPlaceholder')} value={editing.answers[k] ?? ''} onChangeText={(v) => setEditing({ ...editing, answers: { ...editing.answers, [k]: v } })} maxLength={300} />
+            ))}
+            <Field label={t('pact.invitation', { name: lovedName })} placeholder={t('pact.invitationPlaceholder', { name: lovedName })} value={editing.invitation} onChangeText={(v) => setEditing({ ...editing, invitation: v })} multiline maxLength={600} />
+            <Button icon="ribbon" title={t('pact.save')} disabled={!editing.goal.trim()} onPress={save} />
+          </>
+        ) : null}
+      </Sheet>
+
+      <Sheet visible={scriptOpen} onClose={() => setScriptOpen(false)} title={t('words.add')}>
+        <Label>{t('words.kind')}</Label>
+        <Chips options={SCRIPT_KINDS} value={sKind} onChange={setSKind} labels={Object.fromEntries(SCRIPT_KINDS.map((k) => [k, t(`words.kinds.${k}`)]))} />
+        <Field label={t('words.situation')} placeholder={t('words.situationPlaceholder', { name: lovedName })} value={situation} onChangeText={setSituation} maxLength={300} />
+        <Field label={t('words.wordsLabel')} placeholder={t('words.wordsPlaceholder')} value={words} onChangeText={setWords} multiline maxLength={600} />
+        <Button title={t('common:actions.save')} disabled={!situation.trim() || !words.trim()} onPress={addScript} />
+      </Sheet>
+    </Screen>
+  );
+}
+
+function Lines({ title, lines, icon, color }: { title: string; lines: string[]; icon: 'checkmark-circle' | 'close-circle'; color: string }) {
+  if (!lines.length) return null;
+  return (
+    <View style={{ gap: space(1.5) }}>
+      <Label>{title}</Label>
+      {lines.map((l, i) => (
+        <Row key={i} style={{ alignItems: 'flex-start' }}>
+          <Ionicons name={icon} size={18} color={color} />
+          <Body style={{ flex: 1 }}>{l}</Body>
+        </Row>
+      ))}
+    </View>
+  );
+}
+
+function Link({ icon, title, sub, href }: { icon: 'shield-checkmark' | 'wallet' | 'git-branch'; title: string; sub?: string; href: '/tools/boundaries' | '/tools/finances' | '/tools/relapse-plan' }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={() => router.push(href)}>
+      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
+        <Ionicons name={icon} size={20} color={colors.plum} />
+        <View style={{ flex: 1 }}>
+          <Body style={{ fontWeight: '700' }}>{title}</Body>
+          {sub ? <Small>{sub}</Small> : null}
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+      </Card>
+    </Pressable>
+  );
+}

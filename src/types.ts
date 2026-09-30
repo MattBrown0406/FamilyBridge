@@ -134,7 +134,7 @@ export interface AgendaItem {
   text: string;
   addedBy: string;
   done: boolean;
-  source?: 'boundary' | 'manual';
+  source?: 'boundary' | 'manual' | 'alignment' | 'lesson';
 }
 
 export interface Win {

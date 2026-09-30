@@ -85,6 +85,34 @@
     "rehearse": {
       "title": "Practicar una conversación",
       "blurb": "Ensaya una conversación difícil con IA y recibe comentarios"
+    },
+    "alignment": {
+      "title": "Chequeo de alineación",
+      "blurb": "Dónde está cada uno, en privado"
+    },
+    "pact": {
+      "title": "Nuestro pacto",
+      "blurb": "Lo que toda la familia acuerda, firmado"
+    },
+    "ask": {
+      "title": "Antes de decir que sí",
+      "blurb": "Respondan a las peticiones con una sola voz"
+    },
+    "program": {
+      "title": "Programa familiar",
+      "blurb": "Una lección corta por semana, en familia"
+    },
+    "treatment": {
+      "title": "Plan de tratamiento",
+      "blurb": "Listos para cuando diga que sí"
+    },
+    "trust": {
+      "title": "Escalera de confianza",
+      "blurb": "Lo que reconstruye la confianza, paso a paso"
+    },
+    "support": {
+      "title": "Apoyo para ti",
+      "blurb": "Grupos, terapia y líneas de crisis"
     }
   }
 }

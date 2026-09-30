@@ -1,0 +1,136 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Ionicons } from '@expo/vector-icons';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { View } from 'react-native';
+import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
+import { useTogether } from '@/components/together/useTogether';
+import { Avatar, Body, Button, Card, Empty, Field, H1, Label, Pill, Row, Screen, Small } from '@/components/ui';
+import { uid } from '@/lib/id';
+import { doneBy, lessonOpen, LESSONS, trackFor } from '@/lib/together';
+import { useFamily } from '@/store/FamilyStore';
+import { colors, space } from '@/theme';
+
+/** One lesson: read it, try it for a week, practice the words, and talk about it at the family meeting. */
+export default function Lesson() {
+  const { t } = useTranslation('together');
+  const { t: tp } = useTranslation('program');
+  const { key } = useLocalSearchParams<{ key: string }>();
+  const { state, me, member, update } = useFamily();
+  const { lovedName, helper } = useTogether();
+  const plus = usePlus();
+  const track = trackFor(state.stage);
+  const valid = typeof key === 'string' && LESSONS[track].includes(key);
+  const f = (field: string, opts: Record<string, unknown> = {}) => tp(`tracks.${track}.lessons.${key}.${field}`, { name: lovedName, ...opts });
+  const who = valid ? doneBy(state, key) : [];
+  const mine = who.includes(me.id);
+  // Reflections are private: they stay on this phone.
+  const noteKey = `familybridge:reflect:${me.id}:${key}`;
+  const [note, setNote] = useState('');
+  const [added, setAdded] = useState(false);
+  useEffect(() => {
+    AsyncStorage.getItem(noteKey).then((v) => setNote(v ?? '')).catch(() => {});
+  }, [noteKey]);
+
+  if (!helper || !valid) {
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: t('program.title') }} />
+        <Empty icon="school" title={t('program.title')} body={t('check.helpersOnly', { name: lovedName })} />
+      </Screen>
+    );
+  }
+
+  const body = tp(`tracks.${track}.lessons.${key}.body`, { returnObjects: true, name: lovedName }) as unknown;
+  const paragraphs = (Array.isArray(body) ? (body as string[]) : []).map((p) => p.replace(/\{\{name\}\}/g, lovedName));
+  const toggleDone = () =>
+    update((s) => ({
+      ...s,
+      progress: mine ? s.progress.filter((p) => !(p.memberId === me.id && p.lesson === key)) : [...s.progress, { memberId: me.id, lesson: key, doneAt: new Date().toISOString() }],
+      programStartedAt: s.programStartedAt ?? new Date().toISOString(),
+    }));
+  const toAgenda = () => {
+    const text = f('together');
+    update((s) => (s.agenda.some((a) => !a.done && a.text === text) ? s : { ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'lesson' }] }));
+    setAdded(true);
+  };
+
+  if (!lessonOpen(track, key, plus)) {
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: f('title') }} />
+        <H1>{f('title')}</H1>
+        <Body>{f('summary')}</Body>
+        <PlusUpsell feature="program" />
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: t('program.title') }} />
+      <Label>{tp(`tracks.${track}.title`)} · {t('program.minutes', { count: Number(f('minutes')) || 5 })}</Label>
+      <H1>{f('title')}</H1>
+      {paragraphs.map((p, i) => (
+        <Body key={i} style={{ fontSize: 16, lineHeight: 24 }}>{p}</Body>
+      ))}
+
+      <Card tint={colors.plumSoft} style={{ gap: 4 }}>
+        <Label>{t('program.keyIdea')}</Label>
+        <Body style={{ fontWeight: '800', color: colors.plum }}>{f('keyIdea')}</Body>
+      </Card>
+      <Card tint={colors.sageSoft} style={{ gap: 4 }}>
+        <Label>{t('program.tryThis')}</Label>
+        <Body>{f('tryThis')}</Body>
+      </Card>
+      <Card style={{ gap: space(2) }}>
+        <Label>{t('program.practice')}</Label>
+        <Body style={{ fontStyle: 'italic' }}>{f('practice')}</Body>
+        <Button small kind="secondary" icon="chatbubbles" title={t('program.practice')} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: f('practice').slice(0, 600) } })} />
+      </Card>
+      <Card style={{ gap: space(2) }}>
+        <Label>{t('program.reflect')}</Label>
+        <Body>{f('reflect')}</Body>
+        <Field
+          placeholder={t('program.reflectPlaceholder')}
+          value={note}
+          onChangeText={(v) => {
+            setNote(v);
+            AsyncStorage.setItem(noteKey, v).catch(() => {});
+          }}
+          multiline
+          maxLength={2000}
+        />
+      </Card>
+      <Card tint={colors.bridgeSoft} style={{ gap: space(2) }}>
+        <Label>{t('program.together')}</Label>
+        <Body>{f('together')}</Body>
+        {added ? <Pill text={t('program.added')} color={colors.sage} icon="checkmark" /> : <Button small kind="secondary" icon="people-circle" title={t('program.addToMeeting')} onPress={toAgenda} />}
+      </Card>
+
+      <Row style={{ gap: 6 }}>
+        {who.length ? (
+          <>
+            {who.map((id) => <Avatar key={id} member={member(id)} size={24} />)}
+            <Small>{t('program.doneBy', { names: who.map((id) => member(id)?.name ?? '').join(', ') })}</Small>
+          </>
+        ) : (
+          <Small>{t('program.nobodyYet')}</Small>
+        )}
+      </Row>
+      {mine ? (
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Pill text={t('program.done')} color={colors.sage} icon="checkmark-circle" />
+          <Button small kind="ghost" title={t('program.undo')} onPress={toggleDone} />
+        </Row>
+      ) : (
+        <Button icon="checkmark-circle" title={t('program.markDone')} onPress={toggleDone} />
+      )}
+      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
+        <Ionicons name="alert-circle" size={16} color={colors.coral} />
+        <Small style={{ flex: 1 }}>{t('program.safety')}</Small>
+      </View>
+    </Screen>
+  );
+}

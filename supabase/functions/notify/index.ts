@@ -10,7 +10,7 @@ const CORS = {
 };
 const APPROVER_ROLES = ['parent', 'spouse', 'grandparent'];
 
-type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat';
+type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string }
 
 Deno.serve(async (req) => {
@@ -188,6 +188,42 @@ Deno.serve(async (req) => {
     const approvers = all.filter((m) => APPROVER_ROLES.includes(m.role));
     recipients = approvers.length ? approvers : all;
     set(['Someone wants to join', `${me.name} asked to join your family. Open FamilyBridge to approve.`], ['Alguien quiere unirse', `${me.name} pidió unirse a tu familia. Abre FamilyBridge para aprobar.`]);
+  } else if (event === 'ask' || event === 'pact_updated' || event === 'trust_earned') {
+    // Together: one voice (asks), the loved one asking for help, pact changes and trust earned back.
+    const row = await load(event === 'ask' ? 'asks' : event === 'pact_updated' ? 'family_pacts' : 'trust_steps');
+    if (!row) return json({ error: 'not found' }, 404);
+    familyId = row.family_id;
+    const me = activeIn(familyId!);
+    if (!me) return json({ error: 'forbidden' }, 403);
+    const everyone = (await membersOf(familyId!)).filter((m) => m.status === 'active' && m.user_id);
+    const helpers = everyone.filter((m) => m.role !== 'recovery' && m.id !== row.member_id);
+    const loved = everyone.find((m) => m.role === 'recovery');
+    if (event === 'ask') {
+      const kinds: Record<string, [string, string]> = { money: ['money', 'dinero'], housing: ['a place to stay', 'un lugar donde quedarse'], ride: ['a ride', 'que lo lleven'], bills: ['a bill to be paid', 'que le paguen una cuenta'], legal: ['legal help', 'ayuda legal'], other: ['something', 'algo'] };
+      if (row.kind === 'help') {
+        if (row.member_id !== me.id) return json({ error: 'forbidden' }, 403);
+        recipients = helpers;
+        set([`${me.name} asked for help`, 'The window may be open. Open FamilyBridge — your plan is ready.'], [`${me.name} pidió ayuda`, 'Puede que la ventana esté abierta. Abre FamilyBridge: su plan está listo.']);
+      } else {
+        if (row.member_id !== me.id) return json({ error: 'forbidden' }, 403);
+        recipients = helpers;
+        const [en, es] = kinds[row.kind] ?? kinds.other;
+        if (row.response === 'struggling') {
+          set([`${me.name} could use support`, `${me.name} is finding it hard to hold the line on ${en}. A quick call or text can help.`], [`${me.name} necesita apoyo`, `A ${me.name} le está costando mantener el acuerdo sobre ${es}. Una llamada o un mensaje pueden ayudar.`]);
+        } else {
+          const how: Record<string, [string, string]> = { holding: ['held the line', 'mantuvo el acuerdo'], family: ['is bringing it to the family', 'lo traerá a la familia'], yes: ['said yes', 'dijo que sí'] };
+          const [hEn, hEs] = how[row.response] ?? how.holding;
+          set([`${loved?.name ?? 'Your loved one'} asked ${me.name} for ${en}`, `${me.name} ${hEn}.`], [`${loved?.name ?? 'Tu ser querido'} le pidió ${es} a ${me.name}`, `${me.name} ${hEs}.`]);
+        }
+      }
+    } else if (event === 'pact_updated') {
+      recipients = everyone.filter((m) => m.id !== me.id);
+      set(['Your family pact changed', `Version ${row.version}. Open FamilyBridge to read it and sign.`], ['Su pacto familiar cambió', `Versión ${row.version}. Abre FamilyBridge para leerlo y firmarlo.`]);
+    } else {
+      if (row.status !== 'earned') return json({ sent: 0 });
+      recipients = everyone.filter((m) => m.id !== me.id);
+      set([`${loved?.name ?? 'Your loved one'} earned something back 🎉`, row.title], [`${loved?.name ?? 'Tu ser querido'} recuperó algo 🎉`, row.title]);
+    }
   } else {
     const table = { finance_request: 'finance_requests', finance_vote: 'finance_requests', pause: 'chat_messages', appointment_missed: 'appointments', win: 'wins', boundary_proposed: 'boundaries' }[event];
     if (!table) return json({ error: 'unknown event' }, 400);

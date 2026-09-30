@@ -1,0 +1,577 @@
+{
+  "lovedOne": "your loved one",
+  "hub": {
+    "intro": "Everything your family has agreed on, in one place — and how close you are to pulling in the same direction.",
+    "alignment": "Alignment",
+    "alignmentSub": "How closely you agree on what to do",
+    "alignmentEmpty": "Take the Alignment Check to see where everyone stands.",
+    "alignmentWaiting": "Waiting for one more person to answer this month.",
+    "trend": "{{change}} since last month",
+    "splitOn": "Split on: {{topics}}",
+    "pact": "Our pact",
+    "pactNone": "Write down what your family agrees on — and sign it together.",
+    "pactSigned": "Everyone has signed version {{version}}",
+    "pactWaiting": "{{count}} still to sign version {{version}}",
+    "pactYouToSign": "You haven't signed the latest version",
+    "oneVoice": "One voice",
+    "oneVoiceSub_one": "{{together}} of {{count}} ask this week answered the way you agreed",
+    "oneVoiceSub_other": "{{together}} of {{count}} asks this week answered the way you agreed",
+    "oneVoiceNone": "When {{name}} asks one of you for something, log it here first.",
+    "lesson": "This week's lesson",
+    "lessonDone_one": "{{count}} of you finished it",
+    "lessonDone_other": "{{count}} of you finished it",
+    "meeting": "Family meeting",
+    "window": "The window is open",
+    "windowSub": "{{name}} asked for help. Your plan is ready.",
+    "treatment": "Treatment plan",
+    "treatmentSub": "Everything ready for when {{name}} says yes",
+    "treatmentEmpty": "Get everything ready before {{name}} says yes.",
+    "trust": "Trust ladder",
+    "trustSub_one": "{{count}} step earned back",
+    "trustSub_other": "{{count}} steps earned back",
+    "trustEmpty": "Agree on what rebuilds trust — and what it earns back.",
+    "moreTools": "More of our plan",
+    "helpButton": "I need help",
+    "helpBody": "Tell your family you want help. They'll be told right away.",
+    "helpSent": "Your family knows. Someone will reach out soon. If you're in danger, call 911 — or call or text 988."
+  },
+  "stage": {
+    "title": "Where is your family right now?",
+    "sub": "This changes what FamilyBridge puts first. You can change it any time.",
+    "label": "Where we are",
+    "active": {
+      "name": "Still using",
+      "desc": "{{name}} is using and isn't in treatment yet."
+    },
+    "treatment": {
+      "name": "In treatment",
+      "desc": "{{name}} is in a program right now."
+    },
+    "recovery": {
+      "name": "Early recovery",
+      "desc": "{{name}} is working on recovery — at home, in sober living or in outpatient care."
+    }
+  },
+  "check": {
+    "title": "Alignment Check",
+    "cardTitle": "Where does everyone stand?",
+    "cardBody": "Take this month's Alignment Check — about two minutes, and private. The family only sees the combined picture.",
+    "cardDone": "You've answered this month. You can change your answers any time.",
+    "take": "Take the Alignment Check",
+    "retake": "Change my answers",
+    "intro": "Answer for yourself, honestly. Nobody sees your answers — the family only sees where you agree and where you're split, never who said what.",
+    "privacyTwo": "With only two of you answering, you may each be able to tell how the other answered.",
+    "helpersOnly": "The Alignment Check is for family helpers. {{name}}'s voice comes in at the family meeting.",
+    "progress": "{{n}} of {{total}}",
+    "needTitle": "One more thing",
+    "needLabel": "What do you most need from the rest of the family right now?",
+    "needPlaceholder": "Optional",
+    "shareNeed": "Share this with the family, without my name",
+    "save": "Save my answers",
+    "saved": "Saved. Thank you for being honest.",
+    "next": "Next",
+    "back": "Back",
+    "q": {
+      "serious": {
+        "text": "How serious is {{name}}'s substance use right now?",
+        "1": "Not a real problem",
+        "2": "Probably a phase",
+        "3": "Worrying",
+        "4": "Serious",
+        "5": "An emergency"
+      },
+      "money": {
+        "text": "When {{name}} asks for money, we should…",
+        "1": "Give what they ask",
+        "2": "Give some, sometimes",
+        "3": "Decide case by case",
+        "4": "Pay bills directly — no cash",
+        "5": "Give no money at all"
+      },
+      "home": {
+        "text": "If {{name}} keeps using, living at home should be…",
+        "1": "Always fine",
+        "2": "Fine, with a talk",
+        "3": "Fine, with clear rules",
+        "4": "Only while getting help",
+        "5": "Not an option"
+      },
+      "rescue": {
+        "text": "When {{name}}'s use causes a problem (police, work, debt), we should…",
+        "1": "Fix it for them",
+        "2": "Mostly help out",
+        "3": "It depends",
+        "4": "Let them handle it, with support",
+        "5": "Stay out of it completely"
+      },
+      "askNow": {
+        "text": "What should we be asking {{name}} to do now?",
+        "1": "Nothing — wait",
+        "2": "Cut back",
+        "3": "Talk to someone",
+        "4": "Get an assessment",
+        "5": "Start treatment now"
+      },
+      "talk": {
+        "text": "The best way to talk with {{name}} about it is…",
+        "1": "Don't bring it up",
+        "2": "Hint at it",
+        "3": "Calm and caring",
+        "4": "Firm and direct",
+        "5": "A hard confrontation"
+      },
+      "secrets": {
+        "text": "How often do we keep things from each other about {{name}} (money given, things that happened)?",
+        "1": "Never",
+        "2": "Rarely",
+        "3": "Sometimes",
+        "4": "Often",
+        "5": "All the time"
+      },
+      "ready": {
+        "text": "How ready am I to hold a boundary, even if {{name}} gets upset?",
+        "1": "Not ready",
+        "2": "A little",
+        "3": "Somewhat",
+        "4": "Mostly",
+        "5": "Completely"
+      },
+      "hope": {
+        "text": "How hopeful am I right now?",
+        "1": "Not at all",
+        "2": "A little",
+        "3": "Somewhat",
+        "4": "Quite hopeful",
+        "5": "Very hopeful"
+      },
+      "holding": {
+        "text": "How am I holding up?",
+        "1": "Barely",
+        "2": "Struggling",
+        "3": "Getting by",
+        "4": "Okay",
+        "5": "Doing well"
+      },
+      "united": {
+        "text": "How united does our family feel right now?",
+        "1": "Very divided",
+        "2": "Divided",
+        "3": "In between",
+        "4": "United",
+        "5": "Very united"
+      },
+      "trust": {
+        "text": "How much should we trust {{name}} right now?",
+        "1": "Not at all",
+        "2": "A little",
+        "3": "Step by step",
+        "4": "Mostly",
+        "5": "Completely"
+      },
+      "monitor": {
+        "text": "How closely should we keep track of {{name}}'s recovery?",
+        "1": "Not at all — it's theirs",
+        "2": "A light touch",
+        "3": "Agreed check-ins",
+        "4": "A close watch",
+        "5": "Everything"
+      },
+      "slip": {
+        "text": "If {{name}} slips, we should…",
+        "1": "Act like it didn't happen",
+        "2": "Keep it between us",
+        "3": "Follow our plan, calmly",
+        "4": "Set firm consequences",
+        "5": "Ask them to leave"
+      },
+      "past": {
+        "text": "Talking about what happened while {{name}} was using should be…",
+        "1": "Off-limits",
+        "2": "Rare",
+        "3": "For family sessions or meetings",
+        "4": "Whenever it comes up",
+        "5": "Often, until it's settled"
+      },
+      "talkRecovery": {
+        "text": "When we're worried, the best way to bring it up with {{name}} is…",
+        "1": "Don't bring it up",
+        "2": "Hint at it",
+        "3": "Calm and specific",
+        "4": "Firm and direct",
+        "5": "Confront them"
+      }
+    }
+  },
+  "map": {
+    "title": "Where we stand",
+    "intro": "How your family answered this month's Alignment Check. You see where you agree and where you're split — never who said what.",
+    "respondents_one": "{{count}} person answered",
+    "respondents_other": "{{count}} people answered",
+    "waiting": "Once two people have answered, you'll see where the family agrees and where it's split.",
+    "score": "Alignment",
+    "scoreSub": "How closely you agree on what to do",
+    "approach": "What to do",
+    "feelings": "How we're doing",
+    "aligned": "On the same page",
+    "split": "Split",
+    "apart": "Far apart",
+    "spread": "Answers ranged from “{{low}}” to “{{high}}”",
+    "same": "Everyone said “{{answer}}”",
+    "average": "Average: {{answer}}",
+    "talkAbout": "Talk about this at the family meeting",
+    "added": "Added to the meeting agenda",
+    "agendaItem": "We're split on: {{topic}}",
+    "needs": "What people need from the family",
+    "history": "Month by month",
+    "noHistory": "Your history shows up here after a couple of months.",
+    "howItWorks": "How this works",
+    "howBody": "Each month, everyone who helps {{name}} answers the same questions privately. FamilyBridge shows the range of answers for each question. When the answers are close, you're on the same page. When they're far apart, that's the next thing to talk about — calmly, at the family meeting.",
+    "topic": {
+      "serious": "How serious it is",
+      "money": "Money",
+      "home": "Living at home",
+      "rescue": "Stepping in",
+      "askNow": "What to ask for",
+      "talk": "How to talk about it",
+      "secrets": "Keeping secrets",
+      "ready": "Holding boundaries",
+      "hope": "Hope",
+      "holding": "How we're holding up",
+      "united": "Feeling united",
+      "trust": "Trust",
+      "monitor": "Checking up",
+      "slip": "If there's a slip",
+      "past": "Talking about the past",
+      "talkRecovery": "Raising worries"
+    }
+  },
+  "ask": {
+    "title": "Before you say yes",
+    "intro": "When {{name}} asks you for something, take ten seconds here first. Your family's plan is your answer — so nobody gets played against anyone else.",
+    "what": "What did {{name}} ask for?",
+    "kinds": {
+      "money": "Money",
+      "housing": "A place to stay",
+      "ride": "A ride",
+      "bills": "To pay a bill",
+      "legal": "Bail, fines or legal help",
+      "other": "Something else",
+      "help": "Help with their use"
+    },
+    "note": "Details (optional)",
+    "notePlaceholder": "e.g. $60 for gas",
+    "amount": "Amount (optional)",
+    "ourAnswer": "What we agreed",
+    "noAnswer": "Your pact doesn't cover this yet. Buy time: “Let me talk with the family and get back to you.”",
+    "ourWords": "Our words",
+    "defaultWords": "“I love you. I'm not going to decide this on my own — let me talk with the family and I'll get back to you.”",
+    "practice": "Practice saying it",
+    "howRespond": "What are you going to do?",
+    "responses": {
+      "holding": {
+        "title": "Hold the line",
+        "desc": "Answer the way the family agreed."
+      },
+      "family": {
+        "title": "Bring it to the family",
+        "desc": "Say you'll get back to them, and let the family decide."
+      },
+      "yes": {
+        "title": "Say yes",
+        "desc": "It fits what we agreed (like a ride to a meeting)."
+      },
+      "struggling": {
+        "title": "I'm struggling to hold this",
+        "desc": "Let the family know you could use support right now."
+      }
+    },
+    "save": "Tell the family",
+    "saved": "Logged. The family can see it — you're not doing this alone.",
+    "moneyVote": "Want the family to vote on it? Start a money request.",
+    "recent": "Recent asks",
+    "none": "Nothing logged yet.",
+    "responseShort": {
+      "holding": "Held the line",
+      "family": "Brought to the family",
+      "yes": "Said yes",
+      "struggling": "Needs support"
+    },
+    "asked": "{{name}} was asked",
+    "supportTitle": "{{name}} could use support",
+    "supportBody": "{{name}} is struggling to hold the line on this. A quick call or text can make all the difference."
+  },
+  "pact": {
+    "title": "Our pact",
+    "intro": "One living agreement for your whole family. Any change makes a new version, and everyone signs it again — so you always know you're on the same page.",
+    "empty": "You haven't written your pact yet. Start with a goal you can all say yes to.",
+    "start": "Write our pact",
+    "edit": "Edit",
+    "goal": "Our goal",
+    "goalPlaceholder": "e.g. Help {{name}} get well — as one team — and take care of ourselves along the way.",
+    "will": "What we will do",
+    "wont": "What we won't do",
+    "addLine": "Add a line",
+    "answers": "When {{name}} asks for…",
+    "answerPlaceholder": "What's our answer?",
+    "invitation": "What we're asking of {{name}}",
+    "invitationPlaceholder": "Written for {{name}}: warm, clear and short.",
+    "alsoAgreed": "Also part of our pact",
+    "boundaries": "Our boundaries",
+    "boundariesSub_one": "{{count}} boundary everyone agrees on",
+    "boundariesSub_other": "{{count}} boundaries everyone agrees on",
+    "moneyRules": "Money rules",
+    "moneyRulesSub": "Up to {{cap}} a month · {{approvals}} approvals",
+    "relapsePlan": "Relapse plan",
+    "save": "Save — everyone signs again",
+    "version": "Version {{version}} · updated {{when}}",
+    "signatures": "Signatures",
+    "signed": "Signed",
+    "notSigned": "Not signed yet",
+    "oldVersion": "Signed an earlier version",
+    "sign": "I agree — sign version {{version}}",
+    "youSigned": "You signed version {{version}}",
+    "forYou": "This is what your family agreed on. Signing says you've read it.",
+    "templateGoal": "Help {{name}} get well — as one team — and take care of ourselves along the way.",
+    "templateWill": [
+      "Tell each other when {{name}} asks one of us for something",
+      "Talk to {{name}} calmly, without lecturing",
+      "Notice and celebrate progress out loud",
+      "Take care of ourselves and go to our own support"
+    ],
+    "templateWont": [
+      "Give cash",
+      "Keep secrets from each other about {{name}}",
+      "Make threats we won't carry out"
+    ],
+    "templateAnswers": {
+      "money": "We pay bills or vendors directly — never cash.",
+      "housing": "Living at home depends on following our agreement.",
+      "ride": "Rides to treatment, meetings and work are a yes.",
+      "bills": "We decide on bills together, as a family.",
+      "legal": "We won't pay bail or fines. We'll help find support."
+    },
+    "templateInvitation": "{{name}}, we love you and we're on your side. We're asking you to get help — and we'll be right there with you."
+  },
+  "words": {
+    "title": "Our words",
+    "intro": "The lines you've agreed to use in hard moments. Saying the same thing, the same way, is how a family speaks with one voice.",
+    "add": "Add our words",
+    "situation": "When…",
+    "situationPlaceholder": "e.g. {{name}} asks for cash",
+    "wordsLabel": "We say…",
+    "wordsPlaceholder": "e.g. I love you, and I'm not going to give cash. I'll gladly pay that bill directly.",
+    "kind": "About",
+    "kinds": {
+      "money": "Money",
+      "housing": "Housing",
+      "ride": "Rides",
+      "bills": "Bills",
+      "legal": "Legal",
+      "help": "Asking for help",
+      "use": "Their use",
+      "other": "Other"
+    },
+    "practice": "Practice",
+    "empty": "No words yet. Add the first line your family agrees to use."
+  },
+  "program": {
+    "title": "Family program",
+    "intro": "One short lesson a week that you do together — then try it for a week and talk about it at your family meeting.",
+    "start": "Start the program together",
+    "started": "Week {{week}} · started {{when}}",
+    "thisWeek": "This week",
+    "lessons": "All lessons",
+    "minutes": "{{count}} min",
+    "doneBy": "Done: {{names}}",
+    "nobodyYet": "Nobody's done this one yet",
+    "markDone": "I've done this lesson",
+    "done": "Done",
+    "undo": "Mark as not done",
+    "keyIdea": "The key idea",
+    "tryThis": "Try this week",
+    "practice": "Practice it",
+    "reflect": "Just for you",
+    "reflectPlaceholder": "Your thoughts stay on this phone.",
+    "together": "Talk about it together",
+    "addToMeeting": "Add to the meeting agenda",
+    "added": "Added to the agenda",
+    "locked": "Part of Family Plus",
+    "safety": "If anyone is in danger right now, call 911. For a mental-health crisis, call or text 988."
+  },
+  "treatment": {
+    "title": "Treatment plan",
+    "intro": "Windows open and close fast. Get everything ready now, so the moment {{name}} says yes, you can move the same day.",
+    "windowTitle": "The window may be open",
+    "windowBody": "{{name}} asked for help {{when}}. Stay calm, keep it short, and use the plan below.",
+    "windowSteps": [
+      "Thank them. Keep your voice calm and warm.",
+      "Make the invitation below — then listen.",
+      "Call the first option together, right now.",
+      "Pack the bag and go. Tell the family on the way."
+    ],
+    "sos": "Get a certified interventionist's help now",
+    "options": "Treatment options",
+    "optionsEmpty": "Add two or three programs you've already called — ideally ones that take your insurance.",
+    "addOption": "Add an option",
+    "optionName": "Program name",
+    "optionPhone": "Phone",
+    "optionUrl": "Website",
+    "optionNote": "Notes (insurance, bed availability, who you spoke to)",
+    "call": "Call",
+    "insurance": "Insurance and paperwork",
+    "insurancePlaceholder": "e.g. Blue Shield PPO — card in Mom's wallet. Don't store card numbers here.",
+    "driver": "Who drives",
+    "driverPlaceholder": "e.g. Dad — or Aunt Lisa as backup",
+    "bag": "What to pack",
+    "bagDefault": [
+      "Photo ID and insurance card",
+      "A week of comfortable clothes",
+      "Medications in their original bottles",
+      "A list of important phone numbers",
+      "Phone charger"
+    ],
+    "addItem": "Add item",
+    "invitation": "The invitation",
+    "invitationPlaceholder": "e.g. We love you and we're not angry. A bed is ready today. Will you let us take you?",
+    "messenger": "Who should ask",
+    "messengerHint": "The person {{name}} listens to most right now.",
+    "save": "Save the plan",
+    "saved": "Saved",
+    "helpersOnly": "Only family helpers can see this plan."
+  },
+  "trust": {
+    "title": "Trust ladder",
+    "intro": "Trust comes back through steady actions over time. Agree ahead of time on what each step takes — and what it earns back — so nobody has to argue about it later.",
+    "empty": "No steps yet. Start with something small that {{name}} would like back.",
+    "add": "Add a step",
+    "stepTitle": "What it earns back",
+    "stepTitlePlaceholder": "e.g. Car keys back",
+    "requirement": "What it takes",
+    "requirementPlaceholder": "e.g. 60 days, IOP every week and a daily check-in",
+    "days": "Days in recovery (optional)",
+    "daysOf": "{{done}} of {{days}} days",
+    "earned": "Earned back",
+    "earnedOn": "Earned {{when}}",
+    "working": "Working toward it",
+    "paused": "Paused",
+    "markEarned": "Mark as earned",
+    "pause": "Pause",
+    "resume": "Resume",
+    "agree": "I agree",
+    "discuss": "Let's talk",
+    "agreed": "Everyone agrees",
+    "notAgreed": "Not everyone agrees yet",
+    "forYou": "These are the steps your family agreed on with you. Tell them if a step doesn't feel fair — that's what the family meeting is for.",
+    "notice": "{{name}} earned something back"
+  },
+  "meeting": {
+    "thisWeek": "This week, for the meeting",
+    "asks_one": "{{count}} ask — {{together}} answered the way you agreed",
+    "asks_other": "{{count}} asks — {{together}} answered the way you agreed",
+    "held_one": "Boundaries held {{count}} time",
+    "held_other": "Boundaries held {{count}} times",
+    "slipped_one": "{{count}} boundary slipped",
+    "slipped_other": "{{count}} boundaries slipped",
+    "wins_one": "{{count}} win to celebrate",
+    "wins_other": "{{count}} wins to celebrate",
+    "split": "Where you're split: {{topic}}",
+    "unsigned": "The pact is waiting for {{count}} signatures",
+    "lesson": "Lesson: {{title}}",
+    "run": "Run the meeting",
+    "past": "Past meetings",
+    "decisions_one": "{{count}} decision",
+    "decisions_other": "{{count}} decisions",
+    "lastMeeting": "Last meeting: {{when}}",
+    "runTitle": "Family meeting",
+    "step": "Step {{n}} of {{total}}",
+    "timer": "Each person gets two minutes. Nobody interrupts.",
+    "start": "Start",
+    "nextPerson": "Next person",
+    "whoIsHere": "Who's here?",
+    "steps": {
+      "checkin": {
+        "title": "Check in",
+        "body": "Each person: how was your week, in a sentence or two? Just listen."
+      },
+      "wins": {
+        "title": "Celebrate",
+        "body": "Name something good from this week — especially something {{name}} did."
+      },
+      "week": {
+        "title": "How we did",
+        "body": "Look at this week together. What went well? Where did we slip? No blame — just what to try next."
+      },
+      "topic": {
+        "title": "One topic",
+        "body": "Pick one thing to work through. Keep it to one — there's always next week."
+      },
+      "decide": {
+        "title": "Decide",
+        "body": "Write down what you agreed. Decisions can go into your pact."
+      },
+      "thanks": {
+        "title": "Appreciate",
+        "body": "End with one thing you appreciate about someone here."
+      }
+    },
+    "topicLabel": "Today's topic",
+    "topicPlaceholder": "What are we working through?",
+    "suggested": "Suggested: {{topic}}",
+    "decisionPlaceholder": "What did we agree?",
+    "addDecision": "Add decision",
+    "addToPact": "Add to our pact",
+    "finish": "Finish the meeting",
+    "saved": "Meeting saved. Well done, all of you.",
+    "scheduleNext": "Schedule the next one"
+  },
+  "support": {
+    "title": "Support for you",
+    "intro": "You can't pour from an empty cup. Family members heal too — and you don't have to do this alone.",
+    "carrying": "You're carrying a lot",
+    "carryingBody": "Your last few check-ins show a lot of stress. That's normal in a hard season — and it's a good time to lean on support.",
+    "groups": "Groups for families",
+    "alanon": {
+      "name": "Al-Anon",
+      "desc": "Free meetings for anyone affected by someone else's drinking — in person and online."
+    },
+    "naranon": {
+      "name": "Nar-Anon",
+      "desc": "Free meetings for families and friends of someone using drugs."
+    },
+    "smart": {
+      "name": "SMART Recovery Family & Friends",
+      "desc": "Science-based meetings that teach practical skills (including CRAFT-style tools)."
+    },
+    "counselor": {
+      "name": "A counselor of your own",
+      "desc": "Someone who's just for you. Ask your insurance for a therapist who works with families affected by addiction."
+    },
+    "crisis": "In a crisis",
+    "call911": "If anyone is in danger, call 911.",
+    "call988": "For a mental-health crisis, call or text 988.",
+    "open": "Open"
+  },
+  "today": {
+    "check": "Take this month's Alignment Check",
+    "checkSub": "Two private minutes — see where everyone stands",
+    "sign": "Sign the updated pact",
+    "signSub": "Version {{version}} changed — read it and sign",
+    "lesson": "This week's lesson: {{title}}",
+    "lessonSub": "{{minutes}} minutes, then try it for a week",
+    "support": "{{name}} could use support",
+    "supportSub": "They're struggling to hold the line",
+    "window": "{{name}} asked for help",
+    "windowSub": "The window may be open — open your plan",
+    "carrying": "You're carrying a lot",
+    "carryingSub": "Support for you",
+    "askQuick": "I was asked…"
+  },
+  "notify": {
+    "helpTitle": "{{name}} asked for help",
+    "helpBody": "The window may be open. Open FamilyBridge — your plan is ready."
+  },
+  "errors": {
+    "generic": "That didn't save. Please try again.",
+    "offline": "You're offline. Check your connection and try again."
+  }
+}
