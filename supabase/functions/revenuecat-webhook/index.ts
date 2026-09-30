@@ -1,5 +1,6 @@
 // RevenueCat → FamilyBridge.
 //  - Subscriptions: family_subscriptions (one subscriber unlocks the whole family; period start = billing cycle start).
+//  - Restores/transfers: a purchase moved to another account takes Plus with it (TRANSFER).
 //  - Extra 24-hour SOS sessions (consumable): one crisis_credits row per store transaction (idempotent).
 //  - Practice plans (Solo monthly/quarterly, Practice monthly): the buyer's practice, where they're the owner.
 //    Bigger plans are paid on the web through Square (see square-webhook).
@@ -11,6 +12,7 @@ import { cancelSquareSubscription } from '../_shared/square.ts';
 const CRISIS_PRODUCT = Deno.env.get('CRISIS_PRODUCT_ID') ?? 'com.familybridgeapp.app.crisis_moderation_daily';
 const ACTIVE = new Set(['INITIAL_PURCHASE', 'RENEWAL', 'PRODUCT_CHANGE', 'UNCANCELLATION', 'NON_RENEWING_PURCHASE', 'SUBSCRIPTION_EXTENDED', 'TEMPORARY_ENTITLEMENT_GRANT']);
 const ENDED = new Set(['EXPIRATION']);
+const UUID = /^[0-9a-f-]{36}$/i;
 // App Store products that pay for a practice plan. Product IDs are permanent in App Store Connect.
 const PRACTICE_PRODUCTS: Record<string, { plan: 'solo' | 'practice'; period: 'monthly' | 'quarterly' }> = {
   'com.familybridgeapp.app.provider_monthly_v2': { plan: 'solo', period: 'monthly' },
@@ -26,10 +28,12 @@ Deno.serve(async (req) => {
   if (!ev?.type) return new Response('bad payload', { status: 400 });
   if (ev.type === 'TEST') return new Response('ok');
 
-  const userId: string | undefined = [ev.app_user_id, ev.original_app_user_id, ...(ev.aliases ?? [])].find((x: string) => /^[0-9a-f-]{36}$/i.test(x ?? ''));
-  if (!userId) return new Response('no supabase user id', { status: 200 });
-
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  // A restore on another account moves the purchase there (no app_user_id; transferred_from / transferred_to instead).
+  if (ev.type === 'TRANSFER') return transfer(admin, ev);
+
+  const userId: string | undefined = [ev.app_user_id, ev.original_app_user_id, ...(ev.aliases ?? [])].find((x: string) => UUID.test(x ?? ''));
+  if (!userId) return new Response('no supabase user id', { status: 200 });
 
   // A refund ends access now (CANCELLATION with an expiration at or before now); a plain cancellation runs to the end.
   const refunded = ev.type === 'CANCELLATION' && !!ev.expiration_at_ms && ev.expiration_at_ms <= Date.now();
@@ -81,19 +85,64 @@ Deno.serve(async (req) => {
     ...(periodStart && !ended ? { period_start: periodStart } : {}), updated_at: new Date().toISOString(),
   });
   if (subErr) return new Response(subErr.message, { status: 500 }); // RevenueCat retries on 5xx
-  for (const r of rows) {
-    const { data: members } = await admin.from('family_members').select('user_id').eq('family_id', r.family_id).eq('status', 'active').not('user_id', 'is', null);
-    const ids = (members ?? []).map((m: { user_id: string }) => m.user_id);
-    const { data: best } = await admin.from('plus_subscribers').select('*').in('user_id', ids.length ? ids : [userId]).order('active_until', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
-    if (!best) continue;
+  const failed = await recomputeFamilies(admin, [userId]);
+  return failed ? new Response(failed, { status: 500 }) : new Response('ok');
+});
+
+/**
+ * family_subscriptions for every family these people are active in: the longest-running subscription among the
+ * family's active members. `lost` = accounts whose subscription just moved away; a family left with nobody paying
+ * loses the Plus that came from them.
+ */
+// deno-lint-ignore no-explicit-any
+async function recomputeFamilies(admin: any, userIds: string[], lost: string[] = []): Promise<string | null> {
+  const { data: rows } = await admin.from('family_members').select('family_id').in('user_id', userIds).eq('status', 'active');
+  const families = [...new Set(((rows ?? []) as { family_id: string }[]).map((r) => r.family_id))];
+  const now = new Date().toISOString();
+  for (const fid of families) {
+    const { data: members } = await admin.from('family_members').select('user_id').eq('family_id', fid).eq('status', 'active').not('user_id', 'is', null);
+    const ids = ((members ?? []) as { user_id: string }[]).map((m) => m.user_id);
+    const { data: best } = await admin.from('plus_subscribers').select('*').in('user_id', ids.length ? ids : userIds).order('active_until', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+    if (!best) {
+      if (lost.length) {
+        const { error } = await admin.from('family_subscriptions').update({ active_until: now, updated_at: now }).eq('family_id', fid).in('subscriber_user_id', lost).gt('active_until', now);
+        if (error) return error.message;
+      }
+      continue;
+    }
     const { error } = await admin.from('family_subscriptions').upsert({
-      family_id: r.family_id, subscriber_user_id: best.user_id, product_id: best.product_id, active_until: best.active_until,
-      ...(best.period_start ? { period_start: best.period_start } : {}), updated_at: new Date().toISOString(),
+      family_id: fid, subscriber_user_id: best.user_id, product_id: best.product_id, active_until: best.active_until,
+      ...(best.period_start ? { period_start: best.period_start } : {}), updated_at: now,
     });
+    if (error) return error.message;
+  }
+  return null;
+}
+
+/** Restore Purchases on another account (or a new install) moved the subscription: Plus follows it. */
+// deno-lint-ignore no-explicit-any
+async function transfer(admin: any, ev: any): Promise<Response> {
+  const ids = (xs: unknown) => (Array.isArray(xs) ? xs : []).filter((x): x is string => typeof x === 'string' && UUID.test(x));
+  const from = ids(ev.transferred_from);
+  const to = ids(ev.transferred_to)[0];
+  if (!from.length || !to) return new Response('ignored');
+  const { data: moved } = await admin.from('plus_subscribers').select('*').in('user_id', from).order('active_until', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+  if (moved) {
+    const { data: mine } = await admin.from('plus_subscribers').select('active_until').eq('user_id', to).maybeSingle();
+    const time = (v: string | null | undefined) => (v ? new Date(v).getTime() : 0);
+    // The new account keeps its own subscription if that one runs longer.
+    if (time(moved.active_until) > time(mine?.active_until)) {
+      const { error } = await admin.from('plus_subscribers').upsert({
+        user_id: to, product_id: moved.product_id, active_until: moved.active_until, period_start: moved.period_start, updated_at: new Date().toISOString(),
+      });
+      if (error) return new Response(error.message, { status: 500 }); // RevenueCat retries on 5xx
+    }
+    const { error } = await admin.from('plus_subscribers').delete().in('user_id', from);
     if (error) return new Response(error.message, { status: 500 });
   }
-  return new Response('ok');
-});
+  const failed = await recomputeFamilies(admin, [...from, to], from);
+  return failed ? new Response(failed, { status: 500 }) : new Response('transferred');
+}
 
 // deno-lint-ignore no-explicit-any
 async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'solo' | 'practice'; period: 'monthly' | 'quarterly' }, refunded: boolean) {
