@@ -79,7 +79,8 @@ grant execute on function public.my_pending_family() to authenticated;
 
 -- 5) Professionals read the whole families row (invite code, money rules, relapse plan) whatever the family shared.
 --    They now get the basics, plus the relapse plan only with "plan" and the money rules only with "money".
-drop policy if exists pro_read on public.families;
+--    The app reads the family through pro_family(); the old row-level pro_read policy is dropped once no App Store
+--    build still reads families directly (see supabase/pending/lock_pro_family_and_staff_code.sql).
 create or replace function public.pro_family(fid uuid)
 returns jsonb language sql stable security definer set search_path = public as $$
   select jsonb_build_object('id', f.id, 'name', f.name, 'recovery_start_day', f.recovery_start_day,
@@ -93,11 +94,8 @@ grant execute on function public.pro_family(uuid) to authenticated;
 
 -- 6) Anyone who could see a practice (connected families, pending staff) could read its staff code and join its team.
 --    The staff code is now the owner's alone; every other column stays readable under org_read.
---    NOTE: a column added to organizations later must be granted here too, or '*'-free selects of it will fail.
-revoke select on public.organizations from public, anon, authenticated;
-grant select (id, name, kind, connect_code, created_at, is_crisis_line, brand_name, brand_logo_path, brand_primary,
-              brand_accent, white_label_until, plan, plan_until, billing_period) on public.organizations to authenticated;
-grant all on public.organizations to service_role;
+--    The app reads the code through org_staff_code(); the column lock itself waits until no App Store build still
+--    selects organizations with '*' (see supabase/pending/lock_pro_family_and_staff_code.sql).
 create or replace function public.org_staff_code(oid uuid)
 returns text language sql stable security definer set search_path = public as $$
   select staff_code from organizations where id = oid and is_org_owner(oid);

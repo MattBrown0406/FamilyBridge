@@ -158,6 +158,10 @@ database fixes change what older app builds can read.
   reconnects, push recipients.
 
 ## Not fixed / needs attention
+- **Held back until the next build is in the App Store:** dropping professionals' direct read of the `families` row
+  and locking `organizations.staff_code` to the owner (items 5–6 of the migration). Builds 6.0 (1)–(3) — including the
+  one in App Review — still read both directly, so applying them now would break their Professional Hub. The new app
+  already uses `pro_family()` and `org_staff_code()`. The SQL is ready in `supabase/pending/lock_pro_family_and_staff_code.sql`.
 - **Lab kits can be claimed by whoever registers the code first.** Anyone who sees a kit code can register it to
   their family. Needs a lab-issued PIN (or similar) when a lab partner goes live.
 - **The relapse plan is still saved as one whole document** — two people editing at once, the last save wins.
