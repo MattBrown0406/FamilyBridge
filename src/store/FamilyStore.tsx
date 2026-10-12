@@ -278,8 +278,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         if (cancelled || epoch.current !== demoEpoch) return;
         if (raw) {
           const parsed = JSON.parse(raw) as FamilyState;
-          // Demos saved before drug tests / insights / white label existed start fresh so the new features have sample data.
-          if (parsed?.version === 1 && Array.isArray(parsed.drugTests) && parsed.care?.handoffs?.length && parsed.chat.some((m) => m.senderStaffId)) setBoth(parsed);
+          // Demos saved before drug tests / insights / white label / Together / family safety existed start fresh so the new features have sample data.
+          if (parsed?.version === 1 && Array.isArray(parsed.drugTests) && Array.isArray(parsed.pacts) && Array.isArray(parsed.naloxoneKits) && parsed.care?.handoffs?.length && parsed.chat.some((m) => m.senderStaffId)) setBoth(parsed);
         }
         if (cancelled || identity.current) return;
         go('demo');
@@ -378,7 +378,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       .then((raw) => {
         if (epoch.current !== started) return;
         const parsed = raw ? (JSON.parse(raw) as FamilyState) : null;
-        setBoth(parsed?.version === 1 ? parsed : seedFamily());
+        // A demo saved before the Together or family-safety features starts fresh (it has none of their data).
+        setBoth(parsed?.version === 1 && Array.isArray(parsed.pacts) && Array.isArray(parsed.naloxoneKits) ? parsed : seedFamily());
       })
       .catch(() => { if (epoch.current === started) setBoth(seedFamily()); })
       .finally(() => { if (epoch.current === started) go('demo'); });

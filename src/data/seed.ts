@@ -1,6 +1,7 @@
 import { addDays, dayKey } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { DEMO_LOGO } from '@/data/demoLogo';
+import { emptySafety } from '@/lib/safety';
 import type { FamilyCare, FamilyState } from '@/types';
 
 /** A realistic demo family so every tool has something to show on first launch. */
@@ -192,6 +193,8 @@ export function seedFamily(now: Date = new Date()): FamilyState {
       },
     ],
     coach: [],
+    ...seedTogether({ jordan, dana, mike, sam }, at, now),
+    ...seedSafety({ jordan, dana, mike, sam }, d, at),
     premium: true,
     insightsEnabled: true,
     plan: { sponsorOrg: 'Harbor Recovery', sponsorUntil: '2099-01-01T00:00:00.000Z' },
@@ -296,5 +299,127 @@ export function emptyFamily(familyName: string, you: { name: string; role: Famil
     coach: [],
     premium: false,
     plan: undefined,
+    ...emptySafety(),
+    homeState: undefined,
+    cameHome: undefined,
+  };
+}
+
+/** Family safety: a quiet week with two warning signs, two Narcan kits (one expiring soon) and a texting rotation. */
+function seedSafety(p: { jordan: string; dana: string; mike: string; sam: string }, d: (n: number) => string, at: (n: number, h: number, m?: number) => string): Pick<FamilyState, 'moments' | 'outreach' | 'observations' | 'naloxoneKits' | 'training' | 'homeState' | 'outreachRotation' | 'radarShared' | 'riskDates'> {
+  return {
+    moments: [
+      { id: uid(), memberId: p.mike, situation: 'money', note: 'Asked for $60 "for gas". Told him we pay bills directly and offered to fill the tank.', toldFamily: true, createdAt: at(-6, 19, 40) },
+      { id: uid(), memberId: p.dana, situation: 'lying', note: 'Said he went to IOP Tuesday; the program said he left early.', toldFamily: true, createdAt: at(-12, 21) },
+    ],
+    outreach: [
+      { id: uid(), memberId: p.dana, channel: 'text', body: 'Morning! Proud of you for getting up early for work this week. Dinner Sunday?', sentAt: at(0, 7, 45) },
+      { id: uid(), memberId: p.sam, channel: 'text', body: 'Hey, thinking of you. Want to grab tacos Saturday? My treat.', sentAt: at(-1, 17, 20) },
+      { id: uid(), memberId: p.mike, channel: 'call', body: 'Quick call about the game — kept it light.', sentAt: at(-3, 19) },
+    ],
+    observations: [
+      { id: uid(), memberId: p.sam, sign: 'Seeing old friends from using days', note: 'Tyler keeps texting him.', selfReport: false, createdAt: at(-1, 21) },
+      { id: uid(), memberId: p.dana, sign: 'Not sleeping', note: 'Light on in his room at 3 a.m. two nights in a row.', selfReport: false, createdAt: at(-2, 8) },
+      { id: uid(), memberId: p.mike, sign: 'Skipping meetings or IOP', note: '', selfReport: false, createdAt: at(-12, 20) },
+    ],
+    naloxoneKits: [
+      { id: uid(), holderId: p.dana, location: 'Kitchen drawer by the fridge', expiresOn: d(320), kind: 'nasal', createdBy: p.dana, createdAt: at(-40, 12) },
+      { id: uid(), holderId: p.mike, location: 'Mike’s work bag', expiresOn: d(41), kind: 'nasal', createdBy: p.mike, createdAt: at(-300, 12) },
+    ],
+    training: [
+      { memberId: p.dana, kind: 'naloxone', doneAt: at(-40, 12, 30) },
+      { memberId: p.sam, kind: 'naloxone', doneAt: at(-20, 18) },
+    ],
+    homeState: 'CA',
+    outreachRotation: { 0: p.dana, 1: p.dana, 3: p.mike, 5: p.sam },
+    radarShared: false,
+    riskDates: [{ id: uid(), day: d(9), label: 'Jordan’s birthday', yearly: true }],
+  };
+}
+
+/** Together: the Carters are ~3 months into recovery — mostly aligned, still split on how much to trust and check. */
+function seedTogether(p: { jordan: string; dana: string; mike: string; sam: string }, at: (n: number, h: number, m?: number) => string, now: Date): Pick<FamilyState, 'stage' | 'programStartedAt' | 'alignment' | 'asks' | 'pacts' | 'signatures' | 'scripts' | 'treatmentPlans' | 'trustSteps' | 'progress' | 'familyMeetings'> {
+  const round = dayKey(now).slice(0, 7);
+  const last = new Date(now.getFullYear(), now.getMonth() - 1, 15);
+  const lastRound = dayKey(last).slice(0, 7);
+  const r = (memberId: string, rd: string, answers: Record<string, number>, need = '', shareNeed = false) => ({ id: uid(), memberId, round: rd, answers, need, shareNeed, updatedAt: at(-2, 20) });
+  const pactId = uid();
+  return {
+    stage: 'recovery',
+    programStartedAt: at(-10, 19),
+    alignment: [
+      r(p.dana, round, { trust: 3, money: 4, monitor: 3, slip: 3, past: 3, talkRecovery: 3, secrets: 2, hope: 4, holding: 3, united: 4 }, "I need us to stop talking about Jordan's choices behind his back.", true),
+      r(p.mike, round, { trust: 2, money: 5, monitor: 4, slip: 4, past: 4, talkRecovery: 4, secrets: 2, hope: 3, holding: 3, united: 3 }, 'Back each other up in front of Jordan, even when we disagree in private.', true),
+      r(p.sam, round, { trust: 4, money: 4, monitor: 2, slip: 3, past: 3, talkRecovery: 3, secrets: 3, hope: 5, holding: 4, united: 4 }),
+      r(p.dana, lastRound, { trust: 2, money: 4, monitor: 4, slip: 2, past: 3, talkRecovery: 3, secrets: 3, hope: 3, holding: 2, united: 3 }),
+      r(p.mike, lastRound, { trust: 1, money: 5, monitor: 5, slip: 5, past: 5, talkRecovery: 5, secrets: 3, hope: 2, holding: 2, united: 2 }),
+      r(p.sam, lastRound, { trust: 4, money: 3, monitor: 2, slip: 3, past: 2, talkRecovery: 3, secrets: 4, hope: 4, holding: 3, united: 3 }),
+    ],
+    asks: [
+      { id: uid(), memberId: p.dana, kind: 'money', note: 'Asked for $60 "for gas and stuff"', amount: 60, response: 'holding', createdAt: at(-1, 17, 40) },
+      { id: uid(), memberId: p.mike, kind: 'ride', note: 'Ride to IOP Thursday', response: 'yes', createdAt: at(-3, 8, 15) },
+      { id: uid(), memberId: p.dana, kind: 'bills', note: 'Phone bill is past due', amount: 45, response: 'family', createdAt: at(-5, 12, 5) },
+      { id: uid(), memberId: p.sam, kind: 'money', note: 'Borrow $20 until Friday', amount: 20, response: 'holding', createdAt: at(-6, 21, 30) },
+    ],
+    pacts: [{
+      id: pactId,
+      version: 2,
+      updatedBy: p.dana,
+      updatedAt: at(-2, 21),
+      body: {
+        goal: "Support Jordan's recovery as one team — and take care of ourselves along the way.",
+        will: ['Tell each other when Jordan asks one of us for something', 'Say what we see calmly, without lecturing', 'Celebrate progress out loud', 'Go to our own support meetings'],
+        wont: ['Give cash', 'Keep secrets from each other about Jordan', "Make threats we won't carry out"],
+        answers: {
+          money: 'We pay bills or vendors directly — never cash.',
+          housing: 'Jordan lives in sober living. Moving home is a family decision after 6 months.',
+          ride: 'Rides to meetings, IOP and work are always a yes.',
+          bills: 'We cover his phone bill directly while he is in IOP.',
+          legal: "We won't pay fines or bail. We'll help him find a lawyer.",
+        },
+        invitation: "Jordan, we're with you. Keep going to IOP and meetings, and tell one of us when a day is hard — we'll listen without lecturing.",
+      },
+    }],
+    signatures: [
+      { id: uid(), memberId: p.dana, version: 2, signedAt: at(-2, 21, 5) },
+      { id: uid(), memberId: p.mike, version: 2, signedAt: at(-2, 22) },
+      { id: uid(), memberId: p.jordan, version: 2, signedAt: at(-1, 9) },
+      { id: uid(), memberId: p.sam, version: 1, signedAt: at(-12, 20) },
+    ],
+    scripts: [
+      { id: uid(), kind: 'money', situation: 'Jordan asks for cash', words: "I love you, and I'm not going to give cash. I'm glad to pay that bill directly — send it to me.", createdBy: p.dana, createdAt: at(-12, 20) },
+      { id: uid(), kind: 'use', situation: 'Jordan seems off or skips IOP', words: "I noticed you missed IOP today. I'm not upset — I care about you. Is everything okay?", createdBy: p.mike, createdAt: at(-12, 20) },
+      { id: uid(), kind: 'housing', situation: 'Jordan asks to move back home', words: "We'd love that when the time is right. Let's bring it to the family meeting and look at the plan together.", createdBy: p.dana, createdAt: at(-9, 20) },
+    ],
+    treatmentPlans: [{
+      id: uid(),
+      updatedAt: at(-12, 20),
+      data: {
+        options: [
+          { name: 'Pathways IOP — add days', phone: '555-0100', note: 'Kim can add a 4th day the same week' },
+          { name: 'Harbor Recovery (residential)', phone: '555-0177', url: 'https://example.com', note: 'Takes our insurance; call admissions first' },
+        ],
+        insurance: "Blue Shield PPO — card in Dana's wallet; pre-auth notes on the fridge",
+        driver: 'Mike',
+        bag: ['ID and insurance card', 'A week of clothes', 'Medications in their bottles', 'Phone charger', 'A few phone numbers written down'],
+        invitation: "Jordan, we love you and we're not angry. A bed is ready at Harbor today. Will you let us take you?",
+        messengerId: p.sam,
+      },
+    }],
+    trustSteps: [
+      { id: uid(), title: 'Car keys back', requirement: '90 days, IOP attendance, and a daily check-in', days: 90, status: 'earned', agreements: { [p.dana]: 'agree', [p.mike]: 'agree', [p.sam]: 'agree', [p.jordan]: 'agree' }, earnedAt: at(-3, 18), createdBy: p.mike, createdAt: at(-60, 20) },
+      { id: uid(), title: 'Managing his own paycheck', requirement: '120 days and a monthly budget he shares with Dana', days: 120, status: 'working', agreements: { [p.dana]: 'agree', [p.mike]: 'agree', [p.sam]: 'agree', [p.jordan]: 'agree' }, createdBy: p.dana, createdAt: at(-30, 20) },
+      { id: uid(), title: 'Weekends at home', requirement: '150 days, and a family session with Kim first', days: 150, status: 'working', agreements: { [p.dana]: 'agree', [p.mike]: 'discuss', [p.jordan]: 'agree' }, createdBy: p.dana, createdAt: at(-9, 20) },
+    ],
+    progress: [
+      { memberId: p.dana, lesson: 'r1', doneAt: at(-9, 21) },
+      { memberId: p.mike, lesson: 'r1', doneAt: at(-8, 7) },
+      { memberId: p.sam, lesson: 'r1', doneAt: at(-8, 22) },
+      { memberId: p.dana, lesson: 'r2', doneAt: at(-2, 21) },
+      { memberId: p.sam, lesson: 'r2', doneAt: at(-1, 22) },
+    ],
+    familyMeetings: [
+      { id: uid(), heldAt: at(-4, 19), topic: 'How much should we check on Jordan?', decisions: ["Dana stops checking Jordan's location", "Jordan shares a weekly 'how I'm doing' at the meeting"], attendees: [p.dana, p.mike, p.jordan, p.sam], createdBy: p.dana },
+    ],
   };
 }

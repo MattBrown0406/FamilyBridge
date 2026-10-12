@@ -36,7 +36,7 @@ export default function Coach() {
   const headerHeight = useHeaderHeight();
   const { t } = useTranslation('coach');
   const { state, me, mode, update } = useFamily();
-  const params = useLocalSearchParams<{ reword?: string }>();
+  const params = useLocalSearchParams<{ reword?: string; ask?: string }>();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [shots, setShots] = useState<(CoachImage & { uri: string })[]>([]);
@@ -62,6 +62,13 @@ export default function Coach() {
       router.setParams({ reword: undefined });
     }
   }, [params.reword]);
+  // A question started from another screen (e.g. "What's happening right now?"), ready to send or edit.
+  useEffect(() => {
+    if (params.ask) {
+      setText(params.ask.slice(0, 1500));
+      router.setParams({ ask: undefined });
+    }
+  }, [params.ask]);
 
   const context = [
     `I am ${me.relation.toLowerCase()} (${me.role}).`,
@@ -74,6 +81,15 @@ export default function Coach() {
           const d = state.insights![0].data;
           const mine = d.coaching.find((c) => c.memberId === me.id);
           return `Latest Family Insights: ${d.headline} Readiness window: ${d.window.state}. ${mine ? `Coaching for me: ${mine.working} Suggested next line: "${mine.nextLine}"` : ''}`;
+        })()
+      : null,
+    // Stay consistent with what the family agreed on (their pact), so the Coach never advises against it.
+    `Where we are: ${state.stage === 'recovery' ? 'early recovery' : state.stage === 'treatment' ? 'in treatment' : 'still using, not in treatment'}.`,
+    state.pacts[0]
+      ? (() => {
+          const b = state.pacts[0].body;
+          const answers = Object.entries(b.answers).map(([k, v]) => `${k}: ${v}`).join('; ');
+          return `Our family pact — goal: ${b.goal}${b.wont.length ? ` We won't: ${b.wont.join('; ')}.` : ''}${answers ? ` Our answers: ${answers}.` : ''}`.slice(0, 600);
         })()
       : null,
   ]

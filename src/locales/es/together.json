@@ -1,0 +1,581 @@
+{
+  "lovedOne": "tu ser querido",
+  "hub": {
+    "intro": "Todo lo que su familia ha acordado, en un solo lugar — y qué tan cerca están de remar en la misma dirección.",
+    "alignment": "Alineación",
+    "alignmentSub": "Qué tanto coinciden en qué hacer",
+    "alignmentEmpty": "Hagan el Chequeo de alineación para ver dónde está cada uno.",
+    "alignmentWaiting": "Falta que una persona más responda este mes.",
+    "trend": "{{change}} desde el mes pasado",
+    "splitOn": "Divididos en: {{topics}}",
+    "pact": "Nuestro pacto",
+    "pactNone": "Pongan por escrito lo que su familia acuerda — y fírmenlo juntos.",
+    "pactSigned": "Todos firmaron la versión {{version}}",
+    "pactWaiting": "Faltan {{count}} por firmar la versión {{version}}",
+    "pactYouToSign": "No has firmado la versión más reciente",
+    "oneVoice": "Una sola voz",
+    "oneVoiceSub_one": "{{together}} de {{count}} petición esta semana se respondió como acordaron",
+    "oneVoiceSub_other": "{{together}} de {{count}} peticiones esta semana se respondieron como acordaron",
+    "oneVoiceNone": "Cuando {{name}} le pida algo a uno de ustedes, regístrenlo aquí primero.",
+    "lesson": "La lección de esta semana",
+    "lessonDone_one": "{{count}} de ustedes la terminó",
+    "lessonDone_other": "{{count}} de ustedes la terminaron",
+    "meeting": "Reunión familiar",
+    "window": "La ventana está abierta",
+    "windowSub": "{{name}} pidió ayuda. Su plan está listo.",
+    "treatment": "Plan de tratamiento",
+    "treatmentSub": "Todo listo para cuando {{name}} diga que sí",
+    "treatmentEmpty": "Tengan todo listo antes de que {{name}} diga que sí.",
+    "trust": "Escalera de confianza",
+    "trustSub_one": "{{count}} paso recuperado",
+    "trustSub_other": "{{count}} pasos recuperados",
+    "trustEmpty": "Acuerden qué reconstruye la confianza — y qué se recupera con ella.",
+    "moreTools": "Más de nuestro plan",
+    "helpButton": "Necesito ayuda",
+    "helpBody": "Dile a tu familia que quieres ayuda. Se les avisará de inmediato.",
+    "helpSent": "Tu familia ya lo sabe. Alguien se comunicará contigo pronto. Si estás en peligro, llama al 911 — o llama o envía un mensaje al 988."
+  },
+  "stage": {
+    "title": "¿Dónde está su familia ahora?",
+    "sub": "Esto cambia lo que FamilyBridge pone primero. Pueden cambiarlo cuando quieran.",
+    "label": "Dónde estamos",
+    "active": {
+      "name": "Todavía consume",
+      "desc": "{{name}} está consumiendo y todavía no está en tratamiento."
+    },
+    "treatment": {
+      "name": "En tratamiento",
+      "desc": "{{name}} está en un programa en este momento."
+    },
+    "recovery": {
+      "name": "Recuperación temprana",
+      "desc": "{{name}} está trabajando en su recuperación — en casa, en una vivienda de apoyo o en tratamiento ambulatorio."
+    }
+  },
+  "check": {
+    "title": "Chequeo de alineación",
+    "cardTitle": "¿Dónde está cada uno?",
+    "cardBody": "Haz el Chequeo de alineación de este mes — unos dos minutos, en privado. La familia solo ve el panorama combinado.",
+    "cardDone": "Ya respondiste este mes. Puedes cambiar tus respuestas cuando quieras.",
+    "take": "Hacer el Chequeo de alineación",
+    "retake": "Cambiar mis respuestas",
+    "intro": "Responde por ti, con honestidad. Nadie ve tus respuestas — la familia solo ve en qué coinciden y en qué están divididos, nunca quién dijo qué.",
+    "privacyTwo": "Si solo responden dos personas, es posible que cada una pueda deducir cómo respondió la otra.",
+    "helpersOnly": "El Chequeo de alineación es para los familiares que apoyan. La voz de {{name}} se escucha en la reunión familiar.",
+    "progress": "{{n}} de {{total}}",
+    "needTitle": "Una cosa más",
+    "needLabel": "¿Qué es lo que más necesitas del resto de la familia en este momento?",
+    "needPlaceholder": "Opcional",
+    "shareNeed": "Compartirlo con la familia, sin mi nombre",
+    "save": "Guardar mis respuestas",
+    "saved": "Guardado. Gracias por ser honesto.",
+    "next": "Siguiente",
+    "back": "Atrás",
+    "q": {
+      "serious": {
+        "text": "¿Qué tan grave es el consumo de {{name}} en este momento?",
+        "1": "No es un problema real",
+        "2": "Probablemente es una etapa",
+        "3": "Preocupante",
+        "4": "Grave",
+        "5": "Una emergencia"
+      },
+      "money": {
+        "text": "Cuando {{name}} pide dinero, deberíamos…",
+        "1": "Darle lo que pide",
+        "2": "Darle algo, a veces",
+        "3": "Decidir caso por caso",
+        "4": "Pagar las cuentas directamente — sin efectivo",
+        "5": "No darle nada de dinero"
+      },
+      "home": {
+        "text": "Si {{name}} sigue consumiendo, vivir en casa debería ser…",
+        "1": "Siempre posible",
+        "2": "Posible, con una conversación",
+        "3": "Posible, con reglas claras",
+        "4": "Solo mientras busca ayuda",
+        "5": "No es una opción"
+      },
+      "rescue": {
+        "text": "Cuando el consumo de {{name}} causa un problema (policía, trabajo, deudas), deberíamos…",
+        "1": "Resolverlo por esa persona",
+        "2": "Ayudar casi siempre",
+        "3": "Depende",
+        "4": "Dejar que lo resuelva, con apoyo",
+        "5": "No meternos para nada"
+      },
+      "askNow": {
+        "text": "¿Qué deberíamos pedirle a {{name}} ahora?",
+        "1": "Nada — esperar",
+        "2": "Que consuma menos",
+        "3": "Que hable con alguien",
+        "4": "Que se haga una evaluación",
+        "5": "Que empiece tratamiento ya"
+      },
+      "talk": {
+        "text": "La mejor manera de hablar con {{name}} sobre esto es…",
+        "1": "No sacar el tema",
+        "2": "Insinuarlo",
+        "3": "Con calma y cariño",
+        "4": "Con firmeza y directo",
+        "5": "Una confrontación fuerte"
+      },
+      "secrets": {
+        "text": "¿Qué tan seguido nos ocultamos cosas entre nosotros sobre {{name}} (dinero que le damos, cosas que pasaron)?",
+        "1": "Nunca",
+        "2": "Casi nunca",
+        "3": "A veces",
+        "4": "Seguido",
+        "5": "Todo el tiempo"
+      },
+      "ready": {
+        "text": "¿Qué tan listo estoy para mantener un límite, aunque {{name}} se moleste?",
+        "1": "Nada listo",
+        "2": "Un poco",
+        "3": "Algo",
+        "4": "Casi del todo",
+        "5": "Completamente"
+      },
+      "hope": {
+        "text": "¿Qué tanta esperanza tengo en este momento?",
+        "1": "Ninguna",
+        "2": "Un poco",
+        "3": "Algo",
+        "4": "Bastante",
+        "5": "Mucha"
+      },
+      "holding": {
+        "text": "¿Cómo lo estoy llevando?",
+        "1": "Apenas",
+        "2": "Me está costando",
+        "3": "Voy saliendo",
+        "4": "Bien",
+        "5": "Muy bien"
+      },
+      "united": {
+        "text": "¿Qué tan unida se siente nuestra familia en este momento?",
+        "1": "Muy dividida",
+        "2": "Dividida",
+        "3": "Ni una ni otra",
+        "4": "Unida",
+        "5": "Muy unida"
+      },
+      "trust": {
+        "text": "¿Cuánto deberíamos confiar en {{name}} en este momento?",
+        "1": "Nada",
+        "2": "Un poco",
+        "3": "Paso a paso",
+        "4": "Casi del todo",
+        "5": "Completamente"
+      },
+      "monitor": {
+        "text": "¿Qué tan de cerca deberíamos seguir la recuperación de {{name}}?",
+        "1": "Nada — es su proceso",
+        "2": "Muy poco",
+        "3": "Con chequeos acordados",
+        "4": "Muy de cerca",
+        "5": "Todo"
+      },
+      "slip": {
+        "text": "Si {{name}} tiene una recaída, deberíamos…",
+        "1": "Hacer como si no pasó",
+        "2": "Dejarlo entre nosotros",
+        "3": "Seguir nuestro plan, con calma",
+        "4": "Poner consecuencias firmes",
+        "5": "Pedirle que se vaya"
+      },
+      "past": {
+        "text": "Hablar de lo que pasó mientras {{name}} consumía debería ser…",
+        "1": "Tema prohibido",
+        "2": "Poco frecuente",
+        "3": "Para sesiones o reuniones familiares",
+        "4": "Cuando salga el tema",
+        "5": "Seguido, hasta resolverlo"
+      },
+      "talkRecovery": {
+        "text": "Cuando estamos preocupados, la mejor manera de decírselo a {{name}} es…",
+        "1": "No decir nada",
+        "2": "Insinuarlo",
+        "3": "Con calma y de forma concreta",
+        "4": "Con firmeza y directo",
+        "5": "Confrontarle"
+      }
+    }
+  },
+  "map": {
+    "title": "Dónde estamos",
+    "intro": "Cómo respondió su familia el Chequeo de alineación de este mes. Ven en qué coinciden y en qué están divididos — nunca quién dijo qué.",
+    "respondents_one": "Respondió {{count}} persona",
+    "respondents_other": "Respondieron {{count}} personas",
+    "waiting": "Cuando respondan dos personas, verán en qué coincide la familia y en qué está dividida.",
+    "score": "Alineación",
+    "scoreSub": "Qué tanto coinciden en qué hacer",
+    "approach": "Qué hacer",
+    "feelings": "Cómo estamos",
+    "aligned": "De acuerdo",
+    "split": "Divididos",
+    "apart": "Muy lejos",
+    "spread": "Las respuestas fueron desde “{{low}}” hasta “{{high}}”",
+    "same": "Todos dijeron “{{answer}}”",
+    "average": "Promedio: {{answer}}",
+    "talkAbout": "Hablarlo en la reunión familiar",
+    "added": "Agregado a la agenda de la reunión",
+    "agendaItem": "Estamos divididos en: {{topic}}",
+    "needs": "Lo que cada quien necesita de la familia",
+    "history": "Mes a mes",
+    "noHistory": "Su historial aparecerá aquí después de un par de meses.",
+    "howItWorks": "Cómo funciona",
+    "howBody": "Cada mes, todos los que apoyan a {{name}} responden las mismas preguntas en privado. FamilyBridge muestra el rango de respuestas de cada pregunta. Cuando las respuestas están cerca, están de acuerdo. Cuando están lejos, ese es el siguiente tema para hablar — con calma, en la reunión familiar.",
+    "topic": {
+      "serious": "Qué tan grave es",
+      "money": "El dinero",
+      "home": "Vivir en casa",
+      "rescue": "Intervenir",
+      "askNow": "Qué pedirle",
+      "talk": "Cómo hablarle",
+      "secrets": "Los secretos",
+      "ready": "Mantener límites",
+      "hope": "La esperanza",
+      "holding": "Cómo lo llevamos",
+      "united": "Sentirnos unidos",
+      "trust": "La confianza",
+      "monitor": "Vigilar",
+      "slip": "Si hay una recaída",
+      "past": "Hablar del pasado",
+      "talkRecovery": "Expresar preocupaciones"
+    }
+  },
+  "ask": {
+    "title": "Antes de decir que sí",
+    "intro": "Cuando {{name}} te pida algo, tómate diez segundos aquí primero. El plan de su familia es tu respuesta — así nadie queda enfrentado con nadie.",
+    "what": "¿Qué te pidió {{name}}?",
+    "kinds": {
+      "money": "Dinero",
+      "housing": "Un lugar donde quedarse",
+      "ride": "Que lo lleven",
+      "bills": "Pagar una cuenta",
+      "legal": "Fianza, multas o ayuda legal",
+      "other": "Otra cosa",
+      "help": "Ayuda con su consumo"
+    },
+    "note": "Detalles (opcional)",
+    "notePlaceholder": "p. ej., $60 para gasolina",
+    "amount": "Cantidad (opcional)",
+    "ourAnswer": "Lo que acordamos",
+    "noAnswer": "Su pacto todavía no cubre esto. Gana tiempo: “Déjame hablarlo con la familia y te respondo.”",
+    "ourWords": "Nuestras palabras",
+    "defaultWords": "“Te quiero. No voy a decidir esto yo solo — déjame hablarlo con la familia y te respondo.”",
+    "practice": "Practicar cómo decirlo",
+    "howRespond": "¿Qué vas a hacer?",
+    "responses": {
+      "holding": {
+        "title": "Mantener el acuerdo",
+        "desc": "Responder como lo acordó la familia."
+      },
+      "family": {
+        "title": "Llevarlo a la familia",
+        "desc": "Decir que le vas a responder, y dejar que la familia decida."
+      },
+      "yes": {
+        "title": "Decir que sí",
+        "desc": "Encaja con lo que acordamos (como llevarle a una reunión)."
+      },
+      "struggling": {
+        "title": "Me está costando mantenerlo",
+        "desc": "Avisar a la familia que te vendría bien apoyo ahora."
+      }
+    },
+    "save": "Avisar a la familia",
+    "saved": "Registrado. La familia lo puede ver — no estás haciendo esto solo.",
+    "moneyVote": "¿Quieres que la familia lo vote? Crea una solicitud de dinero.",
+    "recent": "Peticiones recientes",
+    "none": "Todavía no hay nada registrado.",
+    "responseShort": {
+      "holding": "Mantuvo el acuerdo",
+      "family": "Lo llevó a la familia",
+      "yes": "Dijo que sí",
+      "struggling": "Necesita apoyo"
+    },
+    "asked": "Le pidieron a {{name}}",
+    "supportTitle": "{{name}} necesita apoyo",
+    "supportBody": "A {{name}} le está costando mantener el acuerdo sobre esto. Una llamada o un mensaje rápido pueden hacer toda la diferencia."
+  },
+  "pact": {
+    "title": "Nuestro pacto",
+    "intro": "Un solo acuerdo vivo para toda la familia. Cada cambio crea una nueva versión y todos la firman otra vez — así siempre saben que están de acuerdo.",
+    "empty": "Todavía no han escrito su pacto. Empiecen con una meta a la que todos puedan decir que sí.",
+    "start": "Escribir nuestro pacto",
+    "edit": "Editar",
+    "goal": "Nuestra meta",
+    "goalPlaceholder": "p. ej., Ayudar a {{name}} a sanar — como un solo equipo — y cuidarnos en el camino.",
+    "will": "Lo que sí vamos a hacer",
+    "wont": "Lo que no vamos a hacer",
+    "addLine": "Agregar una línea",
+    "answers": "Cuando {{name}} pida…",
+    "answerPlaceholder": "¿Cuál es nuestra respuesta?",
+    "invitation": "Lo que le pedimos a {{name}}",
+    "invitationPlaceholder": "Escrito para {{name}}: con cariño, claro y breve.",
+    "alsoAgreed": "También es parte de nuestro pacto",
+    "boundaries": "Nuestros límites",
+    "boundariesSub_one": "{{count}} límite en el que todos están de acuerdo",
+    "boundariesSub_other": "{{count}} límites en los que todos están de acuerdo",
+    "moneyRules": "Reglas de dinero",
+    "moneyRulesSub": "Hasta {{cap}} al mes · {{approvals}} aprobaciones",
+    "relapsePlan": "Plan ante una recaída",
+    "save": "Guardar — todos firman otra vez",
+    "version": "Versión {{version}} · actualizado {{when}}",
+    "signatures": "Firmas",
+    "signed": "Firmó",
+    "notSigned": "Falta firmar",
+    "oldVersion": "Firmó una versión anterior",
+    "sign": "Estoy de acuerdo — firmar la versión {{version}}",
+    "youSigned": "Firmaste la versión {{version}}",
+    "forYou": "Esto es lo que tu familia acordó. Firmar dice que lo leíste.",
+    "templateGoal": "Ayudar a {{name}} a sanar — como un solo equipo — y cuidarnos en el camino.",
+    "templateWill": [
+      "Avisarnos cuando {{name}} le pida algo a uno de nosotros",
+      "Hablar con {{name}} con calma, sin sermones",
+      "Notar y celebrar los avances en voz alta",
+      "Cuidarnos y buscar nuestro propio apoyo"
+    ],
+    "templateWont": [
+      "Dar efectivo",
+      "Ocultarnos cosas sobre {{name}}",
+      "Hacer amenazas que no vamos a cumplir"
+    ],
+    "templateAnswers": {
+      "money": "Pagamos las cuentas o a los proveedores directamente — nunca efectivo.",
+      "housing": "Vivir en casa depende de cumplir nuestro acuerdo.",
+      "ride": "Llevarle al tratamiento, a reuniones y al trabajo: siempre sí.",
+      "bills": "Las cuentas las decidimos juntos, en familia.",
+      "legal": "No pagamos fianzas ni multas. Ayudamos a buscar apoyo."
+    },
+    "templateInvitation": "{{name}}, te queremos y estamos de tu lado. Te pedimos que busques ayuda — y vamos a estar contigo."
+  },
+  "words": {
+    "title": "Nuestras palabras",
+    "intro": "Las frases que acordaron usar en los momentos difíciles. Decir lo mismo, de la misma manera, es como una familia habla con una sola voz.",
+    "add": "Agregar nuestras palabras",
+    "situation": "Cuando…",
+    "situationPlaceholder": "p. ej., {{name}} pide efectivo",
+    "wordsLabel": "Decimos…",
+    "wordsPlaceholder": "p. ej., Te quiero, y no te voy a dar efectivo. Con gusto pago esa cuenta directamente.",
+    "kind": "Sobre",
+    "kinds": {
+      "money": "Dinero",
+      "housing": "Vivienda",
+      "ride": "Transporte",
+      "bills": "Cuentas",
+      "legal": "Legal",
+      "help": "Pedir ayuda",
+      "use": "Su consumo",
+      "other": "Otro"
+    },
+    "practice": "Practicar",
+    "empty": "Todavía no hay palabras. Agreguen la primera frase que su familia acuerde usar."
+  },
+  "program": {
+    "title": "Programa familiar",
+    "intro": "Una lección corta por semana que hacen juntos — luego la practican una semana y la hablan en su reunión familiar.",
+    "start": "Empezar el programa juntos",
+    "started": "Semana {{week}} · empezó {{when}}",
+    "thisWeek": "Esta semana",
+    "lessons": "Todas las lecciones",
+    "minutes": "{{count}} min",
+    "doneBy": "La terminaron: {{names}}",
+    "nobodyYet": "Nadie ha hecho esta todavía",
+    "markDone": "Ya hice esta lección",
+    "done": "Hecha",
+    "undo": "Marcar como no hecha",
+    "keyIdea": "La idea clave",
+    "tryThis": "Pruébalo esta semana",
+    "practice": "Practícalo",
+    "reflect": "Solo para ti",
+    "reflectPlaceholder": "Lo que escribas se queda en este teléfono.",
+    "together": "Háblenlo juntos",
+    "addToMeeting": "Agregar a la agenda de la reunión",
+    "added": "Agregado a la agenda",
+    "locked": "Parte de Family Plus",
+    "safety": "Si alguien está en peligro ahora mismo, llama al 911. Para una crisis de salud mental, llama o envía un mensaje al 988."
+  },
+  "treatment": {
+    "title": "Plan de tratamiento",
+    "intro": "Las ventanas se abren y se cierran rápido. Tengan todo listo ahora, para que el momento en que {{name}} diga que sí, puedan actuar el mismo día.",
+    "windowTitle": "Puede que la ventana esté abierta",
+    "windowBody": "{{name}} pidió ayuda {{when}}. Mantén la calma, sé breve y usa el plan de abajo.",
+    "windowSteps": [
+      "Dale las gracias. Mantén tu voz tranquila y cálida.",
+      "Haz la invitación de abajo — y luego escucha.",
+      "Llamen juntos a la primera opción, ahora mismo.",
+      "Preparen la maleta y vayan. Avísenle a la familia en el camino."
+    ],
+    "sos": "Recibir ayuda de un intervencionista certificado ahora",
+    "options": "Opciones de tratamiento",
+    "optionsEmpty": "Agreguen dos o tres programas a los que ya llamaron — idealmente que acepten su seguro.",
+    "addOption": "Agregar una opción",
+    "optionName": "Nombre del programa",
+    "optionPhone": "Teléfono",
+    "optionUrl": "Sitio web",
+    "optionNote": "Notas (seguro, disponibilidad de camas, con quién hablaron)",
+    "call": "Llamar",
+    "insurance": "Seguro y papeles",
+    "insurancePlaceholder": "p. ej., Blue Shield PPO — la tarjeta está en la cartera de mamá. No guarden números de tarjeta aquí.",
+    "driver": "Quién maneja",
+    "driverPlaceholder": "p. ej., Papá — o la tía Lisa como respaldo",
+    "bag": "Qué llevar",
+    "bagDefault": [
+      "Identificación con foto y tarjeta del seguro",
+      "Una semana de ropa cómoda",
+      "Medicamentos en sus frascos originales",
+      "Una lista de teléfonos importantes",
+      "Cargador del teléfono"
+    ],
+    "addItem": "Agregar algo",
+    "invitation": "La invitación",
+    "invitationPlaceholder": "p. ej., Te queremos y no estamos enojados. Hay una cama lista hoy. ¿Nos dejas llevarte?",
+    "messenger": "Quién debería pedírselo",
+    "messengerHint": "La persona a la que {{name}} más escucha en este momento.",
+    "save": "Guardar el plan",
+    "saved": "Guardado",
+    "helpersOnly": "Solo los familiares que apoyan pueden ver este plan."
+  },
+  "trust": {
+    "title": "Escalera de confianza",
+    "intro": "La confianza regresa con acciones constantes a lo largo del tiempo. Acuerden de antemano qué requiere cada paso — y qué se recupera con él — para que nadie tenga que discutirlo después.",
+    "empty": "Todavía no hay pasos. Empiecen con algo pequeño que a {{name}} le gustaría recuperar.",
+    "add": "Agregar un paso",
+    "stepTitle": "Qué se recupera",
+    "stepTitlePlaceholder": "p. ej., Las llaves del carro",
+    "requirement": "Qué se necesita",
+    "requirementPlaceholder": "p. ej., 60 días, ir al IOP cada semana y un chequeo diario",
+    "days": "Días en recuperación (opcional)",
+    "daysOf": "{{done}} de {{days}} días",
+    "earned": "Recuperado",
+    "earnedOn": "Recuperado {{when}}",
+    "working": "Trabajando en ello",
+    "paused": "En pausa",
+    "markEarned": "Marcar como recuperado",
+    "pause": "Pausar",
+    "resume": "Reanudar",
+    "agree": "Estoy de acuerdo",
+    "discuss": "Hablémoslo",
+    "agreed": "Todos están de acuerdo",
+    "notAgreed": "Todavía no todos están de acuerdo",
+    "forYou": "Estos son los pasos que tu familia acordó contigo. Diles si un paso no te parece justo — para eso es la reunión familiar.",
+    "notice": "{{name}} recuperó algo"
+  },
+  "meeting": {
+    "thisWeek": "Esta semana, para la reunión",
+    "asks_one": "{{count}} petición — {{together}} respondida como acordaron",
+    "asks_other": "{{count}} peticiones — {{together}} respondidas como acordaron",
+    "held_one": "Mantuvieron los límites {{count}} vez",
+    "held_other": "Mantuvieron los límites {{count}} veces",
+    "slipped_one": "{{count}} límite no se mantuvo",
+    "slipped_other": "{{count}} límites no se mantuvieron",
+    "wins_one": "{{count}} logro para celebrar",
+    "wins_other": "{{count}} logros para celebrar",
+    "split": "En qué están divididos: {{topic}}",
+    "unsigned": "Al pacto le faltan {{count}} firmas",
+    "lesson": "Lección: {{title}}",
+    "run": "Hacer la reunión",
+    "past": "Reuniones anteriores",
+    "decisions_one": "{{count}} decisión",
+    "decisions_other": "{{count}} decisiones",
+    "lastMeeting": "Última reunión: {{when}}",
+    "runTitle": "Reunión familiar",
+    "step": "Paso {{n}} de {{total}}",
+    "timer": "Cada persona tiene dos minutos. Nadie interrumpe.",
+    "start": "Empezar",
+    "nextPerson": "Siguiente persona",
+    "whoIsHere": "¿Quién está?",
+    "steps": {
+      "checkin": {
+        "title": "¿Cómo están?",
+        "body": "Cada persona: ¿cómo estuvo tu semana, en una o dos frases? Solo escuchen."
+      },
+      "wins": {
+        "title": "Celebrar",
+        "body": "Nombren algo bueno de esta semana — sobre todo algo que hizo {{name}}."
+      },
+      "week": {
+        "title": "Cómo nos fue",
+        "body": "Revisen juntos esta semana. ¿Qué salió bien? ¿En qué fallamos? Sin culpar a nadie — solo qué probar la próxima vez."
+      },
+      "topic": {
+        "title": "Un tema",
+        "body": "Elijan una sola cosa para resolver. Solo una — siempre hay otra semana."
+      },
+      "decide": {
+        "title": "Decidir",
+        "body": "Escriban lo que acordaron. Las decisiones pueden pasar a su pacto."
+      },
+      "thanks": {
+        "title": "Agradecer",
+        "body": "Terminen con algo que aprecian de alguien que está aquí."
+      }
+    },
+    "topicLabel": "El tema de hoy",
+    "topicPlaceholder": "¿Qué vamos a resolver?",
+    "suggested": "Sugerido: {{topic}}",
+    "decisionPlaceholder": "¿Qué acordamos?",
+    "addDecision": "Agregar decisión",
+    "addToPact": "Agregar a nuestro pacto",
+    "finish": "Terminar la reunión",
+    "saved": "Reunión guardada. Bien hecho, todos.",
+    "scheduleNext": "Programar la siguiente"
+  },
+  "support": {
+    "title": "Apoyo para ti",
+    "intro": "No puedes dar de lo que no tienes. Los familiares también sanan — y no tienes que hacer esto solo.",
+    "carrying": "Estás cargando mucho",
+    "carryingBody": "Tus últimos chequeos muestran mucho estrés. Es normal en una etapa difícil — y es un buen momento para apoyarte en otros.",
+    "groups": "Grupos para familias",
+    "alanon": {
+      "name": "Al-Anon",
+      "desc": "Reuniones gratuitas para cualquier persona afectada por la forma de beber de otra — en persona y en línea. Hay grupos en español."
+    },
+    "naranon": {
+      "name": "Nar-Anon",
+      "desc": "Reuniones gratuitas para familiares y amigos de alguien que consume drogas."
+    },
+    "smart": {
+      "name": "SMART Recovery Family & Friends",
+      "desc": "Reuniones basadas en la ciencia que enseñan herramientas prácticas (incluidas herramientas al estilo CRAFT)."
+    },
+    "counselor": {
+      "name": "Un terapeuta para ti",
+      "desc": "Alguien que sea solo para ti. Pregunta a tu seguro por un terapeuta que trabaje con familias afectadas por las adicciones."
+    },
+    "crisis": "En una crisis",
+    "call911": "Si alguien está en peligro, llama al 911.",
+    "call988": "Para una crisis de salud mental, llama o envía un mensaje al 988.",
+    "open": "Abrir"
+  },
+  "today": {
+    "check": "Haz el Chequeo de alineación de este mes",
+    "checkSub": "Dos minutos en privado — ve dónde está cada uno",
+    "sign": "Firma el pacto actualizado",
+    "signSub": "La versión {{version}} cambió — léela y fírmala",
+    "lesson": "Lección de esta semana: {{title}}",
+    "lessonSub": "{{minutes}} minutos, y luego pruébala una semana",
+    "support": "{{name}} necesita apoyo",
+    "supportSub": "Le está costando mantener el acuerdo",
+    "window": "{{name}} pidió ayuda",
+    "windowSub": "Puede que la ventana esté abierta — abre su plan",
+    "carrying": "Estás cargando mucho",
+    "carryingSub": "Apoyo para ti",
+    "askQuick": "Me pidieron…"
+  },
+  "notify": {
+    "helpTitle": "{{name}} pidió ayuda",
+    "helpBody": "Puede que la ventana esté abierta. Abre FamilyBridge — su plan está listo."
+  },
+  "errors": {
+    "generic": "No se guardó. Inténtalo de nuevo.",
+    "offline": "No tienes conexión. Revísala e inténtalo de nuevo."
+  },
+  "pro": {
+    "title": "Qué tan unida está esta familia",
+    "note": "Las respuestas del Chequeo de alineación de cada persona son privadas — solo ves el panorama combinado, igual que la familia."
+  }
+}

@@ -134,7 +134,7 @@ export interface AgendaItem {
   text: string;
   addedBy: string;
   done: boolean;
-  source?: 'boundary' | 'manual';
+  source?: 'boundary' | 'manual' | 'alignment' | 'lesson';
 }
 
 export interface Win {
@@ -242,7 +242,7 @@ export interface ConversationLog {
   theirMood: LovedOneMood;
   helpMentioned: boolean;
   summary: string;
-  source: 'manual' | 'live_coach';
+  source: 'manual' | 'live_coach' | 'outreach';
 }
 
 export type WindowState = 'closed' | 'opening' | 'open';
@@ -262,6 +262,140 @@ export interface FamilyInsight {
   createdAt: string;
   trigger: 'manual' | 'daily';
   data: InsightData;
+}
+
+/* ---------- Together: from divided to united ---------- */
+
+/** Where the family is right now: the loved one is still using, in treatment, or in early recovery. */
+export type FamilyStage = 'active' | 'treatment' | 'recovery';
+export const FAMILY_STAGES: FamilyStage[] = ['active', 'treatment', 'recovery'];
+
+/** One helper's private Alignment Check answers for a month (synced: only your own are ever loaded). */
+export interface AlignmentResponse {
+  id: string;
+  memberId: string;
+  /** YYYY-MM */
+  round: string;
+  /** Question key → answer 1–5. */
+  answers: Record<string, number>;
+  /** What I most need from the rest of the family (shared without a name only if shareNeed). */
+  need: string;
+  shareNeed: boolean;
+  updatedAt: string;
+}
+/** The family's combined answers for one month: how many chose each option — never who. */
+export interface AlignmentRound {
+  round: string;
+  respondents: number;
+  /** Question key → five counts (answers 1..5). Empty until two people have answered. */
+  counts: Record<string, number[]>;
+  needs: string[];
+}
+
+export type AskKind = 'money' | 'housing' | 'ride' | 'legal' | 'bills' | 'help' | 'other';
+export const ASK_KINDS: AskKind[] = ['money', 'housing', 'ride', 'bills', 'legal', 'other'];
+export type AskResponse = 'holding' | 'yes' | 'family' | 'struggling';
+/** "Before you say yes": the loved one asked a family helper for something. Helpers only. */
+export interface Ask {
+  id: string;
+  /** Who was asked (or, for 'help', the person asking for help). */
+  memberId: string;
+  kind: AskKind;
+  note: string;
+  amount?: number;
+  response: AskResponse;
+  createdAt: string;
+}
+
+/** The pact's answer to each kind of ask. */
+export type PactAnswerKind = 'money' | 'housing' | 'ride' | 'bills' | 'legal';
+export const PACT_ANSWER_KINDS: PactAnswerKind[] = ['money', 'housing', 'ride', 'bills', 'legal'];
+export interface PactBody {
+  goal: string;
+  /** What we will do (for each other and for our loved one). */
+  will: string[];
+  /** What we won't do. */
+  wont: string[];
+  answers: Partial<Record<PactAnswerKind, string>>;
+  /** What we're asking of our loved one, in words written for them. */
+  invitation: string;
+}
+export interface Pact {
+  id: string;
+  body: PactBody;
+  /** Set by the server: every change is a new version that everyone signs again. */
+  version: number;
+  updatedBy?: string;
+  updatedAt: string;
+}
+export interface PactSignature {
+  id: string;
+  memberId: string;
+  version: number;
+  signedAt: string;
+}
+
+export type ScriptKind = AskKind | 'use';
+/** "Our words": a line the family agreed to use in a hard moment. Helpers only. */
+export interface FamilyScript {
+  id: string;
+  kind: ScriptKind;
+  situation: string;
+  words: string;
+  createdBy?: string;
+  createdAt: string;
+}
+
+export interface TreatmentOption {
+  name: string;
+  phone?: string;
+  url?: string;
+  note?: string;
+}
+/** Everything ready for the moment the window opens. Helpers only. */
+export interface TreatmentPlanData {
+  options: TreatmentOption[];
+  insurance: string;
+  driver: string;
+  bag: string[];
+  invitation: string;
+  /** Who's best placed to make the invitation. */
+  messengerId?: string;
+}
+export interface TreatmentPlan {
+  id: string;
+  data: TreatmentPlanData;
+  updatedAt: string;
+}
+
+/** Trust Ladder: what rebuilds trust in early recovery, and what it earns back. */
+export interface TrustStep {
+  id: string;
+  title: string;
+  requirement: string;
+  /** Days in recovery this step needs (counted from the family's recovery start day). */
+  days?: number;
+  status: 'working' | 'earned' | 'paused';
+  agreements: Record<string, Agreement>;
+  earnedAt?: string;
+  createdBy?: string;
+  createdAt: string;
+}
+
+export interface ProgramProgress {
+  memberId: string;
+  /** Lesson key, e.g. 'a3' (active track) or 'r2' (recovery track). */
+  lesson: string;
+  doneAt: string;
+}
+
+export interface FamilyMeetingRecord {
+  id: string;
+  heldAt: string;
+  topic: string;
+  decisions: string[];
+  attendees: string[];
+  createdBy?: string;
 }
 
 export interface FamilyState {
@@ -307,6 +441,110 @@ export interface FamilyState {
   /** Newest first; written by the server (Family Insights). */
   insights?: FamilyInsight[];
   coach: CoachMessage[];
+  /* Together */
+  stage: FamilyStage;
+  /** When the family started the program (its week count starts here). */
+  programStartedAt?: string;
+  /** Alignment Check answers (synced: only mine; demo: everyone's). */
+  alignment: AlignmentResponse[];
+  /** The combined map from the server (synced helpers only; the demo computes it from `alignment`). */
+  alignmentMap?: AlignmentRound[];
+  asks: Ask[];
+  /** At most one: the family's pact. */
+  pacts: Pact[];
+  signatures: PactSignature[];
+  scripts: FamilyScript[];
+  /** At most one: the family's treatment plan. */
+  treatmentPlans: TreatmentPlan[];
+  trustSteps: TrustStep[];
+  progress: ProgramProgress[];
+  familyMeetings: FamilyMeetingRecord[];
+  /* Family safety */
+  moments: FamilyMoment[];
+  outreach: OutreachMessage[];
+  observations: WarningObservation[];
+  naloxoneKits: NaloxoneKit[];
+  training: SafetyTraining[];
+  /** Two-letter U.S. state code (where to get naloxone). */
+  homeState?: string;
+  /** Weekday (0 = Sunday … 6 = Saturday) → the helper who reaches out that day. */
+  outreachRotation: Record<string, string>;
+  /** A parent or partner shared the early-warning radar with the person in recovery. */
+  radarShared: boolean;
+  riskDates: RiskDate[];
+  cameHome?: CameHome;
+}
+
+/* ---------- Family safety ---------- */
+
+/** "What's happening right now?" — the hard moments families face between "fine" and 911. */
+export const SITUATIONS = ['unresponsive', 'suicide', 'angry', 'intoxicated', 'money', 'found', 'missing', 'lying', 'usingAgain', 'refusesHelp', 'wantsHelp', 'leavingTreatment'] as const;
+export type Situation = (typeof SITUATIONS)[number];
+
+/** A hard moment a helper handled (helpers only). */
+export interface FamilyMoment {
+  id: string;
+  memberId: string;
+  situation: Situation;
+  note: string;
+  /** The rest of the family's helpers were told (a push notification). */
+  toldFamily: boolean;
+  createdAt: string;
+}
+
+/** Something a helper sent or said to the loved one outside the app (helpers only). */
+export interface OutreachMessage {
+  id: string;
+  memberId: string;
+  channel: 'text' | 'call' | 'visit' | 'other';
+  body: string;
+  sentAt: string;
+}
+
+/** A warning sign someone noticed. Self-reports come from the person in recovery. */
+export interface WarningObservation {
+  id: string;
+  memberId: string;
+  sign: string;
+  note: string;
+  selfReport: boolean;
+  createdAt: string;
+}
+
+export interface NaloxoneKit {
+  id: string;
+  holderId?: string;
+  location: string;
+  /** YYYY-MM-DD */
+  expiresOn?: string;
+  kind: 'nasal' | 'injection' | 'other';
+  createdBy?: string;
+  createdAt: string;
+}
+
+export interface SafetyTraining {
+  memberId: string;
+  kind: 'naloxone';
+  doneAt: string;
+}
+
+/** A date the family marks as hard (an anniversary, a birthday, the day of a loss). */
+export interface RiskDate {
+  id: string;
+  /** YYYY-MM-DD; with `yearly`, only the month and day matter. */
+  day: string;
+  label: string;
+  yearly: boolean;
+}
+
+export const CAME_HOME_FROM = ['treatment', 'detox', 'jail', 'hospital', 'other'] as const;
+export type CameHomeFrom = (typeof CAME_HOME_FROM)[number];
+/** The loved one came home after a stretch without using: tolerance is lower, so overdose risk is higher. */
+export interface CameHome {
+  from: CameHomeFrom;
+  /** YYYY-MM-DD */
+  day: string;
+  by?: string;
 }
 
 /* ---------- Professional layer ---------- */

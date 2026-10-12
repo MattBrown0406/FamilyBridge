@@ -21,6 +21,7 @@ import { apptAttendance, boundaryAlignment, familyMembers, medAdherence, meeting
 import { medianReplyHours } from '@/lib/signals';
 import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
 import { usePro } from '@/store/ProStore';
+import { TogetherSummary } from '@/components/pro/TogetherSummary';
 import { useCaseload, type CaseRow } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
 import { SCOPES, type CareSession, type Scope } from '@/types';
@@ -284,6 +285,7 @@ function Plan({ row: r }: { row: CaseRow }) {
         <Intro icon="lock-closed">{t('planNotShared')}</Intro>
       ) : (
         <>
+          <TogetherSummary family={f} />
           <Section title={t('boundariesTitle', { count: f.boundaries.length })}>
             {f.boundaries.map((b) => {
               const agree = people.filter((p) => b.agreements[p.id] === 'agree').length;

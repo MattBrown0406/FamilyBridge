@@ -1,8 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
+import { PastMeetings } from '@/components/together/PastMeetings';
+import { WeekSummaryCard } from '@/components/together/WeekSummaryCard';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { addDays, fmtWhen, meetingIsPast } from '@/lib/dates';
 import { uid } from '@/lib/id';
@@ -47,6 +49,9 @@ export default function FamilyMeeting() {
         <Button small kind="secondary" icon="calendar" title={t('setFor7')} onPress={schedule} />
       </Card>
 
+      <WeekSummaryCard />
+      <Button icon="play-circle" title={t('together:meeting.run')} onPress={() => router.push('/tools/meeting-run')} />
+
       <Section title={t('agendaTitle', { n: open.length })}>
         {open.map((a) => (
           <Pressable key={a.id} accessibilityRole="checkbox" accessibilityState={{ checked: a.done }} accessibilityLabel={a.text} onPress={() => toggle(a.id)}>
@@ -71,6 +76,8 @@ export default function FamilyMeeting() {
         </Row>
         {done.length ? <Small>{t('doneCount', { count: done.length })}</Small> : null}
       </Section>
+
+      <PastMeetings />
 
       <Section title={t('formatTitle')}>
         {FORMAT.map((f, i) => (

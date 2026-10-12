@@ -46,8 +46,10 @@
     "practice": "Ensaya una conversación difícil con la IA en el papel de tu ser querido, con una voz realista, y recibe comentarios amables y concretos.",
     "letters": "Recibe comentarios amables y honestos de la IA sobre tu carta de intervención.",
     "docs": "Deja que la IA lea un reporte de laboratorio o un plan de alta y lo llene por ti.",
-    "includes": "Family Plus incluye todas las funciones de IA y una sesión SOS de 24 horas en cada ciclo de facturación, con una sola suscripción para toda la familia. Si trabajas con un profesional con un plan de pago, puede que ya esté incluido.",
-    "cta": "Ver Family Plus"
+    "includes": "Family Plus incluye todas las funciones de IA, el programa familiar completo y una sesión SOS de 24 horas en cada ciclo de facturación, con una sola suscripción para toda la familia. Si trabajas con un profesional con un plan de pago, puede que ya esté incluido.",
+    "cta": "Ver Family Plus",
+    "program": "El programa familiar completo —una lección nueva cada semana, con práctica y una pregunta para su reunión familiar— es parte de Family Plus. Las primeras tres lecciones son gratis.",
+    "outreach": "Recibe tres maneras más amables de decirlo —o de responder a lo que te escribió— con el estilo breve y cálido que tiene más probabilidades de llegarle. Los consejos para escribir son gratis."
   },
   "per": {
     "week": "/semana",

@@ -85,6 +85,50 @@
     "rehearse": {
       "title": "Practicar una conversación",
       "blurb": "Ensaya una conversación difícil con IA y recibe comentarios"
+    },
+    "alignment": {
+      "title": "Chequeo de alineación",
+      "blurb": "Dónde está cada uno, en privado"
+    },
+    "pact": {
+      "title": "Nuestro pacto",
+      "blurb": "Lo que toda la familia acuerda, firmado"
+    },
+    "ask": {
+      "title": "Antes de decir que sí",
+      "blurb": "Respondan a las peticiones con una sola voz"
+    },
+    "program": {
+      "title": "Programa familiar",
+      "blurb": "Una lección corta por semana, en familia"
+    },
+    "treatment": {
+      "title": "Plan de tratamiento",
+      "blurb": "Listos para cuando diga que sí"
+    },
+    "trust": {
+      "title": "Escalera de confianza",
+      "blurb": "Lo que reconstruye la confianza, paso a paso"
+    },
+    "support": {
+      "title": "Apoyo para ti",
+      "blurb": "Grupos, terapia y líneas de crisis"
+    },
+    "rightNow": {
+      "title": "¿Qué está pasando ahora mismo?",
+      "blurb": "Un plan de 60 segundos para momentos difíciles"
+    },
+    "outreach": {
+      "title": "Mantener el contacto",
+      "blurb": "Mensajes que llegan, una sola voz, turnos en familia"
+    },
+    "radar": {
+      "title": "Radar de alerta temprana",
+      "blurb": "Señales de alerta y momentos de mayor riesgo"
+    },
+    "naloxone": {
+      "title": "Listos ante una sobredosis",
+      "blurb": "Kits de Narcan, práctica, dónde conseguirla"
     }
   }
 }

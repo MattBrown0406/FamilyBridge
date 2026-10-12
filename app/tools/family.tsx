@@ -15,6 +15,7 @@ import type { Role } from '@/types';
 import { supabase } from '@/lib/supabase';
 import { canManageFamily } from '@/lib/scores';
 import { ConfirmButton } from '@/components/ConfirmButton';
+import { StagePicker } from '@/components/together/StagePicker';
 
 const ROLES: readonly Role[] = ['recovery', 'parent', 'spouse', 'sibling', 'child', 'grandparent', 'professional'];
 
@@ -142,6 +143,13 @@ export default function Family() {
           </Card>
         </Pressable>
       </Section>
+
+      {synced || mode === 'demo' ? (
+        <Section title={t('together:stage.label')}>
+          <Small>{t('together:stage.sub')}</Small>
+          <StagePicker />
+        </Section>
+      ) : null}
 
       <Section title={t('recoveryDate')}>
         <Card style={{ gap: 8 }}>

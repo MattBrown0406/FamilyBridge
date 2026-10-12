@@ -3,6 +3,7 @@ import { Stack, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { fmtDay } from '@/lib/dates';
 import { ActivityIndicator, AppState, Image, StyleSheet, Text, View } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -85,6 +86,10 @@ function Gate() {
       doseBody: (dose) => t('reminders:doseBody', { dose }),
       apptTitle: (title) => t('reminders:apptTitle', { title }),
       apptBody: (provider) => t('reminders:apptBody', { provider }),
+      kitTitle: () => t('safety:reminders.kitTitle'),
+      kitBody: (where, day, today) => (today ? t('safety:reminders.kitExpiredBody', { where }) : t('safety:reminders.kitBody', { where, day: fmtDay(day) })),
+      outreachTitle: () => t('safety:reminders.outreachTitle'),
+      outreachBody: () => t('safety:reminders.outreachBody', { name: state.members.find((m) => m.role === 'recovery')?.name.split(' ')[0] ?? '' }),
     }).catch(() => { /* Next foreground/state change retries; never leak native error payloads. */ });
   }, [mode, me, state, t, foreground]);
 

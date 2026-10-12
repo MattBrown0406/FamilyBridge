@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { CrisisReach } from '@/components/care/CrisisReach';
+import { NaloxoneWhere } from '@/components/safety/SafetyBits';
 import { Body, Card, H2, Label, Screen, Section, Small } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
 
@@ -47,6 +48,8 @@ export default function Crisis() {
           <Small>{t('overdose.goodSamaritan')}</Small>
         </Card>
       </Section>
+
+      <NaloxoneWhere />
 
       <Section title={t('withdrawal.title')}>
         <Card>

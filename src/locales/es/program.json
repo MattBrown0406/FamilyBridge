@@ -1,0 +1,336 @@
+{
+  "tracks": {
+    "active": {
+      "title": "Mientras sigue consumiendo",
+      "intro": "Para familias cuyo ser querido todavía consume o aún no está en tratamiento. Doce lecciones cortas para responder de otra manera, cuidar de toda la familia e invitar en equipo a tu ser querido a buscar ayuda.",
+      "lessons": {
+        "a1": {
+          "title": "Sí puedes influir",
+          "minutes": 5,
+          "summary": "Tu familia tiene más influencia de la que parece ahora mismo. Aquí empieza el camino.",
+          "body": [
+            "Si llegaste hasta aquí, seguramente ya intentaste muchas cosas: rogar, negociar, quedarte en silencio, gritar. Quizás te dijeron que no puedes hacer nada hasta que {{name}} “toque fondo”. No es cierto. La familia pasa más tiempo con su ser querido que nadie, y la forma en que responde cada día influye en lo que pasa después. No puedes controlar a {{name}}, pero sí puedes cambiar el ambiente en el que vive.",
+            "Este programa tiene tres metas que se apoyan entre sí. Primero, ayudar a {{name}} a acercarse al tratamiento, haciendo que la vida sin consumo sea más gratificante y el consumo, menos cómodo. Segundo, cuidar de ustedes, porque una persona agotada y con miedo no puede pensar con claridad. Tercero, lograr que toda la familia reme hacia el mismo lado, para que {{name}} escuche un solo mensaje firme y no cinco distintos.",
+            "Nada de esto significa que el problema sea culpa tuya ni que te toque resolverlo sin ayuda. Significa que tienes herramientas reales. Pequeños cambios en cómo hablas, en lo que notas y en lo que dejas de hacer pueden sumar mucho. Muchas familias ven cambios bastante antes de que alguien diga la palabra “tratamiento”. No se trata de hacerlo perfecto. Se trata de ser constante.",
+            "Al principio puede sentirse lento. Los viejos hábitos pesan, de los dos lados, y habrá semanas en que parezca que retroceden. Eso es normal, no es un fracaso. Cada lección le da a cada miembro de la familia algo pequeño para intentar esa semana. Háganlo, conversen sobre eso en la reunión familiar y sigan adelante. Una familia unida y firme llega más lejos que una familia desesperada y dividida."
+          ],
+          "keyIdea": "No puedes controlar a {{name}}, pero sí puedes cambiar lo que hay a su alrededor, y eso importa más de lo que crees.",
+          "tryThis": "Cada miembro de la familia: escribe una cosa que has estado haciendo y que no ha funcionado (como sermonear o encubrir) y una esperanza que tienes para la familia. Trae las dos a la reunión familiar de esta semana. Sin debatir: solo escúchense.",
+          "practice": "Decirle a {{name}} con calma que la familia está aprendiendo nuevas formas de darle apoyo, sin sermones ni exigencias.",
+          "reflect": "¿Cuándo empezaste a creer que no podías hacer nada? ¿Qué cambiaría si eso no fuera cierto?",
+          "together": "Si de aquí a seis meses nuestra familia remara hacia el mismo lado, ¿cómo se vería eso?"
+        },
+        "a2": {
+          "title": "Qué es la adicción — y qué no es",
+          "minutes": 5,
+          "summary": "Entender lo que le pasa a {{name}} por dentro te ayuda a responder con la cabeza fría.",
+          "body": [
+            "Los problemas de consumo cambian el cerebro. Con el tiempo, el cerebro aprende a tratar la sustancia como una necesidad básica, igual que la comida o el sueño. Las ganas de consumir pueden sentirse urgentes y difíciles de ignorar, y el estrés, ciertos lugares o ciertas personas pueden despertarlas. Esto no excusa las decisiones que hacen daño. Pero sí explica por qué la fuerza de voluntad sola muchas veces no alcanza.",
+            "La mayoría de las personas con un problema de consumo están divididas por dentro. Una parte de {{name}} probablemente quiere que las cosas cambien. Otra parte tiene miedo, siente vergüenza o no se imagina la vida sin consumir. Las dos partes son reales. Si el lunes escuchas “yo no tengo ningún problema” y el viernes “sé que tengo que dejarlo”, no te mintieron dos veces. Estás escuchando los dos lados de la lucha.",
+            "Por eso los sermones, las amenazas y la vergüenza casi siempre salen al revés. Cuando alguien se siente bajo ataque, defiende la parte que quiere seguir consumiendo. Se pone a la defensiva, esconde más y se aleja. Las conversaciones tranquilas y respetuosas le dan espacio a la otra parte, la que quiere cambiar, para que hable. No es debilidad. Es elegir lo que funciona.",
+            "Las palabras también importan. Prueba decir “una persona con un problema de consumo” en lugar de etiquetas como “adicto”, “drogadicto” o “borracho”. Las etiquetas reducen a alguien a sus peores momentos. {{name}} sigue siendo alguien que se ríe con ciertos chistes, que quiere a ciertas personas y que tiene talentos. Tener eso presente te ayuda a ti, y ayuda a {{name}} a creer que el cambio es posible."
+          ],
+          "keyIdea": "Una parte de {{name}} quiere cambiar; tu trabajo es darle espacio a esa parte para que hable.",
+          "tryThis": "Cada miembro de la familia: esta semana, pon atención a los momentos en que {{name}} muestra la parte que quiere cambiar (un suspiro, una queja de lo mal que se siente, un comentario sobre el futuro) y anótalos. Si se te escapa una etiqueta, cámbiala por palabras que pongan primero a la persona.",
+          "practice": "Responder con calma cuando {{name}} diga “yo no tengo ningún problema”, sin discutir, sin sermonear y sin tirar la toalla.",
+          "reflect": "¿Qué etiquetas o creencias sobre la adicción aprendiste al crecer, y cómo influyen hoy en la forma en que ves a {{name}}?",
+          "together": "¿Qué hemos visto en {{name}} que nos dice que una parte quiere que las cosas sean diferentes?"
+        },
+        "a3": {
+          "title": "Una familia, una sola voz",
+          "minutes": 5,
+          "summary": "Cuando la familia está dividida, el problema crece. Cuando está unida, el cambio se facilita.",
+          "body": [
+            "El consumo casi nunca afecta una sola relación. Poco a poco, va separando a la familia. Uno de los padres se vuelve estricto y el otro, blando. Un hermano deja de hablarle a todos. La abuela manda dinero sin que nadie sepa. Cada quien hace lo que le parece correcto. Pero todo junto le manda a {{name}} un mensaje confuso y deja a cada quien con una sensación de soledad y de culpa.",
+            "Pon atención a los triángulos. Se forma un triángulo cuando {{name}} acude a la persona más blanda después de escuchar un “no” de otra, o cuando los familiares hablan unos de otros en lugar de hablar entre sí. “No le digas a tu papá” es un triángulo. Desahogarte con tu hija sobre tu esposo, también. Los triángulos alivian en el momento, pero mantienen a la familia dividida.",
+            "Aquí va una verdad difícil: ser constantes importa más que tener la razón. Un plan más o menos bueno que todos siguen le gana a un plan perfecto que la mitad de la familia ignora. Así que discutan en privado y presenten un frente común en público. Si no estás de acuerdo con una decisión familiar, llévala a la reunión familiar, no a {{name}}.",
+            "Empiecen con una regla sencilla: nada de tratos secretos. Nadie le da dinero, favores ni promesas a {{name}} sin que la familia lo sepa. Cuando {{name}} pida algo, cualquiera puede decir: “Esas cosas las decidimos en familia. Te respondo después”. Esa sola frase te quita presión de encima y cierra las brechas entre ustedes."
+          ],
+          "keyIdea": "Un buen plan que toda la familia sigue le gana a un plan perfecto que solo algunos cumplen.",
+          "tryThis": "Cada miembro de la familia: identifica en privado un trato aparte o un secreto que has estado guardando (dinero, favores, encubrir a {{name}}) y llévalo a la reunión familiar. Después, pónganse de acuerdo en una regla sencilla que todos van a seguir esta semana.",
+          "practice": "Cuando {{name}} me pida algo que antes yo resolvía por mi cuenta, decirle: “Estas decisiones las tomamos en familia; lo hablo con los demás y te respondo esta noche”.",
+          "reflect": "¿En qué te has estado apartando del resto de la familia, y qué haría falta para volver a sumarte?",
+          "together": "¿Dónde es más probable que {{name}} reciba respuestas distintas de distintas personas de la familia, y cuál será nuestra única respuesta?"
+        },
+        "a4": {
+          "title": "Conoce los patrones",
+          "minutes": 5,
+          "summary": "El consumo rara vez sale de la nada. Conocer los patrones te muestra dónde puedes ayudar.",
+          "body": [
+            "El consumo casi siempre sigue un patrón. Ciertos días, lugares, personas y emociones aparecen justo antes. El día de pago. Los viernes en la noche. Después de una pelea. La soledad y el aburrimiento. Ciertos amigos. Cuando empiezas a ver el patrón, dejas de llevarte sorpresas y puedes planear en vez de reaccionar. No se trata de espiar. Se trata de conocer cómo son los momentos difíciles de {{name}}.",
+            "Piénsalo en tres partes. Antes: qué estaba pasando justo antes de consumir (hora, lugar, personas, estado de ánimo). Durante: qué parece obtener {{name}} del consumo, como alivio, sueño, diversión o sentirse parte del grupo. Después: lo que le cuesta, como un turno perdido, una pelea o la vergüenza de la mañana siguiente. Lo bueno y lo malo importan. Muchas veces el consumo está cubriendo una necesidad real.",
+            "Cuando ves qué necesidad cubre la sustancia, puedes buscar otras formas de cubrirla. Si los viernes en la noche son el momento de riesgo, planea algo que {{name}} disfrute y que no tenga que ver con consumir: un juego, una comida fuera, un plan para ir al gimnasio. Si el detonante es el estrés después del trabajo, ofrece una caminata o una cena tranquila. No vas a ganar siempre. Vas a ganar más seguido.",
+            "Que sea sencillo. Durante una semana, anota cuándo notas señales de consumo o un día difícil, y qué pasó antes y después. Anota también cómo respondiste tú. Los patrones aparecen más rápido de lo que imaginas. Compartan sus notas en la reunión familiar, para que todos trabajen con la misma imagen y no con cinco suposiciones distintas."
+          ],
+          "keyIdea": "Cuando sabes qué pasa antes del consumo, puedes ofrecer algo mejor antes de que ocurra.",
+          "tryThis": "Cada miembro de la familia: lleva esta semana un registro sencillo con el día, la hora, qué pasó antes, las señales de consumo (o un buen rato sin consumo) y qué pasó después. Tráelo a la reunión familiar y busquen en familia un patrón que se repita.",
+          "practice": "Invitar a {{name}} a hacer algo que disfrute el viernes en la noche, sabiendo que suele ser un momento de riesgo, sin mencionar el consumo.",
+          "reflect": "¿Qué patrones has notado en tus propias reacciones: los momentos en que sueles gritar, ceder o cerrarte?",
+          "together": "¿Cuál es el momento de mayor riesgo de {{name}} cada semana, y qué alternativa sin consumo podríamos ofrecer en ese momento?"
+        },
+        "a5": {
+          "title": "Hablar para que te escuche",
+          "minutes": 5,
+          "summary": "Unos cambios sencillos en tu forma de hablar pueden convertir una pelea en una conversación de verdad.",
+          "body": [
+            "Lo primero es el momento. Nunca intentes una conversación seria mientras {{name}} está bajo los efectos del alcohol o las drogas, o cuando se le está pasando el efecto. No va a servir, y puede subir de tono o volverse peligroso. Si en algún momento no te sientes a salvo, sal de ahí y llama al 911. Si no, espera un momento tranquilo y sin prisas. Si te estás enojando, está bien decir: “Quiero hablar de esto, pero no ahora”.",
+            "Después, habla en pocas palabras y ve al punto. Di lo que quieres, no lo que ya no soportas. En lugar de “Siempre llegas en ese estado y no te importa nadie”, prueba con “Me encantaría que vinieras a comer con nosotros el domingo”. Usa frases en primera persona y nombra lo que sientes: “Sentí miedo cuando no llegaste anoche”. Es difícil discutir con un sentimiento.",
+            "Muestra que entiendes su punto de vista, aunque no estés de acuerdo: “Sé que el trabajo ha estado muy pesado”. Luego reconoce una pequeña parte que te toca, si la hay: “Sé que he estado encima de ti todo el tiempo”. Eso no es cargar con la culpa. Es ayudar a que baje la guardia. La gente escucha mejor cuando no se siente acorralada.",
+            "Cierra ofreciendo ayuda: “¿Hay algo que yo pueda hacer para que sea más fácil?”. Todo junto podría sonar así: “Sentí miedo cuando no llegaste el sábado. Sé que el trabajo ha estado difícil, y sé que he estado muy encima de ti. ¿Me mandarías un mensaje si vas a llegar tarde? Con gusto paso por ti a la hora que sea”."
+          ],
+          "keyIdea": "Breve, tranquilo y concreto, en un momento sin consumo, funciona mejor que largo, a gritos y con la razón.",
+          "tryThis": "Cada miembro de la familia: elige algo que te gustaría pedirle a {{name}} y reescríbelo siguiendo los pasos: breve, concreto, con un “yo siento”, entendiendo su lado, reconociendo una pequeña parte tuya y ofreciendo ayuda. Dilo una vez esta semana, en un momento tranquilo.",
+          "practice": "Pedirle a {{name}} que me mande un mensaje cuando vaya a llegar tarde, usando una frase tranquila en primera persona en lugar de un sermón.",
+          "reflect": "¿Qué frase sueles repetir cuando te frustras, y cómo suele reaccionar {{name}} cuando la dices?",
+          "together": "¿Cuáles de nuestras formas de hablarle a {{name}} provocan peleas, y qué podría decir cada quien en su lugar?"
+        },
+        "a6": {
+          "title": "Nota lo bueno",
+          "minutes": 5,
+          "summary": "Haz que el tiempo sin consumo se sienta bien: con cariño, atención y tiempo en familia.",
+          "body": [
+            "Todos hacemos más de lo que nos hace sentir bien. Ahora mismo, consumir puede ser una de las pocas cosas que hacen sentir bien a {{name}}. La casa puede sentirse tensa, como un lugar de vigilancia y críticas. Tú puedes cambiar ese equilibrio. Cuando {{name}} no esté consumiendo, haz que ese tiempo sea más cálido, más fácil y más gratificante que el tiempo que pasa consumiendo.",
+            "Las recompensas no tienen que costar dinero. Casi siempre son cosas pequeñas: una sonrisa, un “gracias”, ver el partido en compañía, cocinar su comida favorita, reírse de verdad. La clave es el momento. Ofrécelas enseguida, mientras {{name}} está sin consumir, para que la conexión sea clara. Un “Qué bonito es tenerte aquí esta noche”, dicho en el momento, vale más que un discurso después.",
+            "Que sea sincero. No agregues “¿Ves qué bien estamos cuando no consumes?”, porque eso convierte un regalo en un sermón. Y no esperes grandes logros. Llegar a cenar, levantarse para ir a trabajar, tratar bien a un hermano menor: todo cuenta. Dilo en voz alta. Están construyendo una vida que pueda competir con la sustancia.",
+            "La otra cara es sencilla: cuando {{name}} esté consumiendo, da un paso atrás en silencio. Cancela la película que tenían planeada. Vete a otro cuarto. No discutas ni hagas una escena; simplemente deja el cariño en pausa hasta que {{name}} vuelva a estar sin consumir. Con el tiempo, la diferencia se nota sola. Estar sin consumir trae conexión. Consumir trae una noche más callada y más solitaria."
+          ],
+          "keyIdea": "Haz que el tiempo sin consumo sea el mejor tiempo: cálido, fácil y reconocido.",
+          "tryThis": "Cada miembro de la familia: haz una lista de cinco cosas pequeñas que {{name}} disfruta y que no tienen que ver con consumir. Esta semana, ofrece al menos tres en momentos sin consumo, y da un paso atrás en silencio cuando {{name}} esté consumiendo.",
+          "practice": "Decirle a {{name}} que noté que se levantó temprano para ir a trabajar toda la semana y que lo valoro, sin agregar ningún “pero” ni sermón.",
+          "reflect": "¿Cuándo fue la última vez que de verdad disfrutaste estar con {{name}}? ¿Qué hizo posible ese momento?",
+          "together": "¿Qué podríamos hacer en familia esta semana que {{name}} disfrute de verdad y que haga que el tiempo sin consumo se sienta bien?"
+        },
+        "a7": {
+          "title": "Deja de amortiguar la caída",
+          "minutes": 5,
+          "summary": "Querer a alguien a veces significa dejar que sienta el peso de sus decisiones.",
+          "body": [
+            "Las familias, por naturaleza, protegen a quienes quieren. Por eso llaman al trabajo para inventar una excusa, limpian el desorden, pagan la multa o justifican el cumpleaños al que no llegó. Todo eso nace del amor. Pero cada vez que la familia absorbe el costo, {{name}} pierde una oportunidad de sentir lo que el consumo le está haciendo a su vida. El colchón hace más fácil seguir consumiendo.",
+            "Aquí va una prueba sencilla. Ayudar es apoyar un paso hacia la salud: llevar a una cita, pagar el tratamiento, compartir una comida y una buena conversación. Rescatar es quitar una consecuencia del consumo: dar excusas ante el jefe, reponer el dinero que se gastó, pagar la fianza después de otro arresto. Pregúntate: “¿Esto hace más fácil la recuperación, o hace más fácil el consumo?”.",
+            "La seguridad siempre va primero. Dejar que lleguen las consecuencias nunca significa dejar a {{name}} en peligro. Si {{name}} no reacciona y no logras que despierte, si está a punto de manejar bajo los efectos, o si alguien corre peligro, actúa de inmediato y llama al 911. Las consecuencias naturales son cosas como perder un turno, una llamada incómoda o un recargo por pago atrasado. Nunca un daño real.",
+            "Ayuda decírselo a {{name}} con anticipación, con calma y una sola vez: “Te quiero, y ya no voy a llamar a tu jefe para cubrirte. Confío en que puedes manejarlo”. Espera resistencia. Muchas veces las cosas se ponen más ruidosas antes de mejorar. Mantén la amabilidad, no rescates y apóyense entre ustedes. Al principio se va a sentir mal. Es el viejo hábito hablando."
+          ],
+          "keyIdea": "Hazte una sola pregunta: ¿esto hace más fácil la recuperación, o hace más fácil el consumo?",
+          "tryThis": "Cada miembro de la familia: haz una lista de las formas en que has estado amortiguando la caída de {{name}} (encubrir, limpiar, pagar, justificar). Elige una para dejarla esta semana, solo si dejarla es seguro, y pónganse de acuerdo primero en la reunión familiar.",
+          "practice": "Decirle a {{name}} con calma que ya no voy a llamar a su jefe para dar excusas, y mantener la amabilidad si se enoja.",
+          "reflect": "¿Qué rescate te cuesta más dejar, y qué temes que pase si lo dejas?",
+          "together": "¿Qué colchón vamos a acordar dejar esta semana, y cómo nos vamos a apoyar cuando se ponga difícil?"
+        },
+        "a8": {
+          "title": "Dinero, vivienda y el “sí”",
+          "minutes": 5,
+          "summary": "Cómo manejar peticiones de dinero, renta y favores: en familia y sin pelear.",
+          "body": [
+            "Las peticiones suelen llegar rápido y con presión: “Necesito 200 dólares hoy o me meto en un problema serio”. La urgencia hace difícil pensar. No tienes que responder en ese momento. Un tranquilo “Déjame hablarlo con la familia y te respondo mañana” te da tiempo, evita que cedas y evita que alguien ponga a unos contra otros.",
+            "Con el dinero, paga la cuenta, no a la persona. El efectivo puede convertirse muy fácilmente en alcohol o drogas. Ofrece pagar directamente el teléfono, la renta al casero, la luz o la farmacia. Podrías decir: “Te quiero, y no te voy a dar efectivo. Con gusto te pago el teléfono directamente”. Sigues ayudando, pero de una forma que apoya la vida, no el consumo.",
+            "Di un “sí” de corazón a lo que apunta hacia la salud: llevar a sus citas, comprar comida, una membresía de gimnasio, el costo del tratamiento. Decir que sí a lo correcto importa tanto como decir que no a lo incorrecto. Le muestra a {{name}} que la puerta de tu apoyo está bien abierta. Solo que se abre hacia la recuperación.",
+            "La vivienda es más complicada, y no hay una sola respuesta correcta. Si {{name}} vive contigo, escriban en conjunto unas reglas sencillas de la casa y acuerden de antemano qué pasa si no se cumplen. Si están pensando en pedirle que se vaya, planéenlo con cuidado, idealmente con un consejero, y sepan a dónde podría ir de forma segura. Nunca hagan una amenaza que la familia no esté dispuesta a cumplir."
+          ],
+          "keyIdea": "Paga la cuenta, no a la persona, y nunca respondas en el momento a una petición bajo presión.",
+          "tryThis": "Como familia, pónganse de acuerdo en su respuesta a las tres peticiones más comunes (efectivo, transporte, renta o cuentas). Cada miembro de la familia: practica en voz alta, al menos una vez esta semana, la frase “Déjame hablarlo con la familia y te respondo”.",
+          "practice": "Decirle a {{name}} con calma que vamos a pagar directamente la cuenta del teléfono, pero que no le vamos a dar efectivo.",
+          "reflect": "¿Qué pasa dentro de ti cuando {{name}} te pide dinero, y qué es lo que normalmente te hace decir que sí?",
+          "together": "¿Cuáles son nuestras respuestas acordadas sobre efectivo, transporte y renta, y quién las va a comunicar?"
+        },
+        "a9": {
+          "title": "Primero, la seguridad",
+          "minutes": 5,
+          "summary": "Conoce las señales de sobredosis, ten Narcan (naloxona) a la mano y aprende cuándo llamar al 911.",
+          "body": [
+            "La seguridad está por encima de cualquier límite, plan o acuerdo de este programa. Si {{name}} podría tener una sobredosis, o si alguien en la casa corre peligro, deja todo y llama al 911. Señales de una sobredosis de opioides: la persona no despierta; respira lento, débil o no respira; hace ruidos como gorgoteos o ronquidos; tiene los labios o las puntas de los dedos azulados o grisáceos; y las pupilas muy pequeñas. Ante la duda, trátalo como una emergencia.",
+            "Ten Narcan (naloxona) en tu casa, en el carro y en tu bolsa, y asegúrate de que todos sepan dónde está. En Estados Unidos se vende sin receta en la mayoría de las farmacias. Es un aerosol nasal que puede revertir una sobredosis de opioides. Lee las instrucciones ahora, no en medio de una crisis. Las drogas de la calle pueden contener fentanilo, así que tenlo a la mano aunque creas que {{name}} no usa opioides.",
+            "Si crees que alguien está teniendo una sobredosis, aplica la naloxona y llama al 911; si hay otra persona contigo, que llame mientras tú la aplicas. Acuesta a la persona de lado para que no se ahogue. Si no responde en dos o tres minutos, aplica una segunda dosis. Nunca dejes sin compañía a alguien que no responde. Quédate hasta que llegue la ayuda, aunque despierte, porque la naloxona puede dejar de hacer efecto antes que las drogas.",
+            "La seguridad también es la tuya. Si {{name}} te amenaza, si hay violencia o si no te sientes a salvo, sal de ahí y llama al 911. No intentes razonar con alguien que está fuera de control. Si {{name}} habla de suicidio o de querer morir, tómalo en serio: llama o envía un texto al 988 (al llamar, puedes marcar 2 para español), o al 911 si hay peligro inmediato. Ningún límite vale más que una vida, incluida la tuya."
+          ],
+          "keyIdea": "La seguridad está por encima de cualquier límite. Ante la duda, llama al 911.",
+          "tryThis": "Cada adulto de la familia: consigue Narcan (naloxona) esta semana, lee las instrucciones y diles a los demás dónde lo guardas. Guarda el 911 y el 988 como favoritos en tu teléfono. Acuerden en familia un lugar seguro a dónde ir si alguien llega a sentirse en peligro en casa.",
+          "practice": "Decirle a {{name}} con calma que empecé a llevar Narcan conmigo por amor y porque quiero que esté a salvo, no para juzgar.",
+          "reflect": "¿Qué miedo sobre la seguridad has estado cargando en silencio, y quién en la familia debería saberlo?",
+          "together": "¿Dónde está nuestro Narcan, todos saben usarlo, y cuál es nuestro plan si alguien se siente en peligro en casa?"
+        },
+        "a10": {
+          "title": "Cuidar de ti",
+          "minutes": 5,
+          "summary": "Tu salud y tu paz también importan, y te ayudan a apoyar mejor.",
+          "body": [
+            "Vivir con el consumo de un ser querido agota. Tal vez duermes mal, saltas cada vez que suena el teléfono, se te olvida comer o les contestas mal a las personas que quieres. Puede que tu mundo se haya reducido a una sola pregunta: ¿qué estará haciendo {{name}} ahora? Eso no es debilidad. Es lo que el estrés prolongado le hace a cualquiera. Y es una señal de que tú también necesitas cuidado.",
+            "Cuidarte no es egoísmo, ni es rendirte con {{name}}. Una persona descansada y con apoyo piensa con más claridad, mantiene la calma en las conversaciones difíciles y cumple con el plan. Cuando andas sin energía, es mucho más fácil ceder, gritar o rescatar. Nadie puede dar de un vaso vacío, y tu familia te necesita con algo que dar.",
+            "No tienes que cargar con esto sin ayuda. Al-Anon, Nar-Anon y SMART Recovery Family & Friends ofrecen reuniones, presenciales y en línea, para quienes quieren a alguien con un problema de consumo. Al-Anon y Nar-Anon también tienen grupos en español. Un consejero que entienda de adicciones también puede ayudar. Mucha gente tarda meses en buscar apoyo. Prueba al menos una reunión antes de decidir que no es para ti.",
+            "Empieza con poco. Cuida tus horas de sueño. Sal a caminar. Llama a una amistad y hablen de otra cosa. Retoma algo que antes disfrutabas. Y acuérdate del resto de la familia (otros hijos, tu pareja, tus padres ya mayores), que quizás se han ido quedando sin tu atención, en silencio. Sus necesidades cuentan, y las tuyas también."
+          ],
+          "keyIdea": "Cuidarte no es alejarte de {{name}}: es la forma de seguir presente a largo plazo.",
+          "tryThis": "Cada miembro de la familia: elige algo solo para ti esta semana (una reunión de apoyo, una llamada con un consejero, una caminata, acostarte temprano), ponlo en el calendario y hazlo. Cuenten cómo les fue en la reunión familiar.",
+          "practice": "Decirle a {{name}} que los martes en la noche voy a ir a una reunión de apoyo y no voy a estar disponible, sin disculparme ni dar demasiadas explicaciones.",
+          "reflect": "¿Qué has dejado de hacer por ti desde que empezó todo esto, y qué es algo que quieres recuperar?",
+          "together": "¿Cómo podemos cubrirnos unos a otros para que cada quien tenga tiempo real para descansar esta semana?"
+        },
+        "a11": {
+          "title": "La invitación",
+          "minutes": 5,
+          "summary": "Cómo reconocer el momento indicado e invitar a {{name}} a buscar ayuda.",
+          "body": [
+            "Hay momentos en que {{name}} puede tener más apertura a la ayuda. Justo después de una consecuencia dolorosa, como un arresto, perder el trabajo o una noche de miedo. Cuando parece arrepentirse o sentir vergüenza por algo que hizo. Cuando se queja de cómo se siente. O cuando pide ayuda, aunque sea medio en broma. Estas ventanas se abren y se cierran rápido, así que prepárate antes de que lleguen.",
+            "Prepararte significa hacer la tarea desde ahora. Busca dos o tres opciones de tratamiento, por ejemplo un programa ambulatorio y uno residencial. Averigua qué cubre tu seguro, cómo es el proceso de admisión y qué tan pronto pueden atender. Guarda los números. Cuando se abra la ventana, lo ideal es poder decir “Te pueden ver mañana”, y no “Déjame investigar”.",
+            "Que la invitación sea corta, tranquila y con cariño. Algo así: “He visto lo difíciles que han sido estos últimos días para ti. Te quiero. Encontré un lugar donde te pueden ver esta semana, y yo te acompaño. ¿Estarías de acuerdo en hablar con ellos?”. Sin lista de errores pasados. Sin ultimátums. Solo la puerta, abierta.",
+            "Piensen en quién debe decirlo. La mejor persona es aquella en quien {{name}} más confía y con quien menos pelea, que quizá no sea el padre o la madre con más enojo acumulado. Pueden preparar las palabras en familia. Y si ya lo intentaron y sienten que no avanzan, un intervencionista profesional o un consejero puede ayudarles a planear un camino estructurado y amoroso."
+          ],
+          "keyIdea": "Cuando se abra la ventana, ten lista la puerta: una invitación breve, la persona indicada y un lugar real a dónde ir.",
+          "tryThis": "Como familia, investiguen esta semana dos o tres opciones de tratamiento, incluyendo el seguro y qué tan pronto pueden recibir a alguien. Elijan a la mejor persona para dar el mensaje, y que esa persona escriba la invitación en tres o cuatro frases.",
+          "practice": "Invitar a {{name}} a hablar con un programa de tratamiento esta semana, justo después de un fin de semana difícil, con calma y sin sacar errores del pasado.",
+          "reflect": "Mirando hacia atrás, ¿cuándo tuvo {{name}} más apertura a la ayuda, y qué estaba pasando en ese momento?",
+          "together": "¿Quién es la mejor persona para hacer la invitación, y qué opciones vamos a tener listas antes de que se abra la próxima ventana?"
+        },
+        "a12": {
+          "title": "Si dice que sí — o todavía no",
+          "minutes": 5,
+          "summary": "Tengan todo preparado para actuar el mismo día si {{name}} dice que sí, y para seguir adelante si no.",
+          "body": [
+            "Si {{name}} dice que sí, muévanse rápido. La motivación puede desvanecerse en cuestión de horas. Por eso el plan tiene que estar listo de antemano: un lugar con cupo, el seguro ya verificado, alguien que maneje y alguien que acompañe. La meta es el mismo día. Si la admisión no puede ser hoy, mantengan a {{name}} cerca y en buena compañía hasta que sea posible.",
+            "Resuelvan los detalles para que no se vuelvan motivos para esperar. ¿Quién llama al trabajo? ¿Quién cuida al perro? ¿Qué va en la maleta? Mantengan la calma y el sentido práctico. Si {{name}} empieza a negociar (“La próxima semana, después de la boda”), sostengan la puerta abierta con suavidad: “Te entiendo. Hoy tienen un lugar para ti, y yo voy a estar contigo”.",
+            "Si la respuesta es “todavía no”, no es un fracaso. Mucha gente dice que no antes de decir que sí. No castiguen ni sermoneen. Prueben con: “Está bien. La oferta sigue en pie, y yo no me voy a ningún lado”. Pongan atención a los “sí” más pequeños: ver a un médico, reunirse una vez con un consejero o hacerse una evaluación. Un paso pequeño sigue siendo un paso hacia la ayuda.",
+            "Después, sigan haciendo todo lo que han aprendido: reconocer el tiempo sin consumo, dejar que lleguen las consecuencias, hablar con calma y cuidarse. Estas herramientas siguen funcionando aunque la respuesta sea no. Mantengan al día su lista de opciones de tratamiento y estén pendientes de la próxima ventana. Las familias que se mantienen firmes muchas veces tienen más de una oportunidad de invitar. Mantengan la puerta abierta."
+          ],
+          "keyIdea": "Un “sí” necesita un plan para el mismo día. Un “todavía no” necesita una familia que siga adelante.",
+          "tryThis": "Terminen esta semana su plan familiar para salir de inmediato: el lugar, el número de teléfono, los datos del seguro, quién maneja, quién acompaña y quién se encarga del trabajo, las mascotas y las cuentas. Cada miembro de la familia: hazte cargo de una parte.",
+          "practice": "Responder con cariño cuando {{name}} diga “todavía no” al tratamiento, dejando la oferta abierta sin presionar, sin sermonear y sin tirar la toalla.",
+          "reflect": "¿Cómo vas a cuidarte si {{name}} dice que no, y qué te va a ayudar a seguir adelante?",
+          "together": "Si {{name}} dijera que sí hoy, ¿qué haría cada quien en las próximas tres horas?"
+        }
+      }
+    },
+    "recovery": {
+      "title": "En tratamiento y recuperación",
+      "intro": "Para familias cuyo ser querido está en tratamiento o en los primeros meses de recuperación. Ocho lecciones para reconstruir la confianza, manejar los tropiezos y sanar en familia.",
+      "lessons": {
+        "r1": {
+          "title": "La recuperación es de toda la familia",
+          "minutes": 5,
+          "summary": "El tratamiento es un gran paso para {{name}} y un nuevo comienzo para toda la familia.",
+          "body": [
+            "Es natural sentir un gran alivio cuando {{name}} entra a tratamiento, y esperar que lo más difícil ya pasó. El tratamiento es un verdadero punto de cambio. Pero la recuperación no ocurre solo dentro de un programa. Ocurre en casa, en el trabajo y en la mesa del comedor, a lo largo de meses y años. Y la familia es parte de ese entorno, lo planee o no.",
+            "Durante el consumo, cada miembro de la familia se adaptó para sobrevivir. Alguien se volvió quien todo lo arregla. Alguien mantuvo la paz. Alguien se quedó muy callado, o vivía con enojo, o se refugió en el trabajo. Esos papeles tenían sentido en su momento. En la recuperación, pueden estorbar. {{name}} está aprendiendo nuevas formas de vivir, y la familia también puede aprender las suyas.",
+            "Participen en todo el apoyo familiar que ofrezca el programa de tratamiento: sesiones familiares, charlas educativas, visitas. Pregunten qué recomienda el equipo para la casa. Muchas familias deciden no tener alcohol ni drogas en casa, al menos durante los primeros meses. Decisiones pequeñas como esa le dicen a {{name}}: “Estamos contigo en esto”.",
+            "Esperen que la recuperación temprana tenga altibajos. {{name}} puede andar de mal humor, con cansancio, muy sensible o con toda la atención puesta en su propio proceso. Van a salir a flote viejas tensiones familiares. Eso no significa que algo vaya mal. Significa que todos se están adaptando. Sigan con su reunión familiar semanal. Ahí podrán hablar de los cambios antes de que se conviertan en discusiones."
+          ],
+          "keyIdea": "{{name}} no es la única persona que puede cambiar: la recuperación es algo en lo que toda la familia crece.",
+          "tryThis": "Cada miembro de la familia: identifica el papel que tuviste en los tiempos más difíciles (quien arregla todo, quien pone paz, quien se calla, quien explota) y una forma en que te gustaría actuar distinto ahora. Como familia, inscríbanse en al menos una sesión o actividad familiar del programa.",
+          "practice": "Preguntarle a {{name}} qué le ayudaría más de parte de la familia en estas primeras semanas de tratamiento, y escuchar sin interrumpir con ideas.",
+          "reflect": "¿Qué papel asumiste en los tiempos más difíciles, y qué te costó?",
+          "together": "¿Qué necesitamos cambiar en casa para apoyar la recuperación, la de {{name}} y la de todos nosotros?"
+        },
+        "r2": {
+          "title": "Reconstruir la confianza, paso a paso",
+          "minutes": 5,
+          "summary": "La confianza regresa con acciones a lo largo del tiempo, y un plan claro ayuda a todos.",
+          "body": [
+            "Después de años de promesas rotas, es normal no confiar enseguida en {{name}}, aunque le esté yendo bien. No es crueldad. Es la consecuencia natural de lo que pasó. La confianza no se reconstruye con frases como “te lo prometo” o “ya cambié”. Se reconstruye poco a poco, con acciones pequeñas repetidas a lo largo del tiempo, hasta que suman algo en lo que puedes apoyarte.",
+            "Una escalera de confianza lo aclara para todos. Siéntense en familia y hagan una lista de las libertades que le importan a {{name}}: usar el carro, tener llave de la casa, manejar su propio dinero, quedarse en casa sin nadie una noche. Ordénenlas de la más fácil a la más difícil. Luego acuerden qué se necesita para ganar cada escalón, como un mes de asistir a reuniones o mantener un trabajo estable.",
+            "Pónganlo por escrito, para que nadie dependa de la memoria. Incluyan qué pasa si algo falla. Un compromiso incumplido podría significar bajar un escalón, no caerse de la escalera. Así el plan es justo y predecible. {{name}} sabe exactamente qué se espera, y la familia deja de improvisar en cada momento tenso.",
+            "La confianza va en los dos sentidos. {{name}} también necesita confiar en que la familia va a cumplir su palabra. Si acordaron que treinta días de reuniones dan acceso al carro, entreguen las llaves el día treinta, aunque les den nervios. Cumplir de los dos lados reconstruye la confianza más rápido que cualquier otra cosa."
+          ],
+          "keyIdea": "La confianza se recupera en pasos pequeños: acuerden los pasos con anticipación, y cumplan también su parte.",
+          "tryThis": "Cada miembro de la familia: escribe dos o tres libertades que te parecería bien devolver con el tiempo, y qué se necesitaría para ganar cada una. Traigan las listas a la reunión familiar y armen con {{name}} un primer borrador de la escalera de confianza.",
+          "practice": "Hablar con {{name}} sobre armar en conjunto una escalera de confianza, explicando que es un camino hacia adelante, no un castigo.",
+          "reflect": "¿Qué tendría que hacer {{name}}, de forma constante y con el tiempo, para que vuelvas a sentir confianza?",
+          "together": "¿Cuáles son los primeros tres escalones de nuestra escalera de confianza, y qué se necesita para ganar cada uno?"
+        },
+        "r3": {
+          "title": "Apoyar sin controlar",
+          "minutes": 5,
+          "summary": "Lo que te toca a ti, lo que le toca a {{name}} y cómo ayudar sin estar encima.",
+          "body": [
+            "Cuando has vivido con miedo mucho tiempo, es natural querer vigilarlo todo. Revisar su teléfono. Contar pastillas. Preguntar tres veces al día dónde estuvo. Se siente como protección. Pero la recuperación le pertenece a {{name}}. La vigilancia constante puede sentirse como falta de fe, y puede mantener a toda la familia atrapada en modo de crisis.",
+            "Ayuda separar las cosas en dos montones. El de {{name}}: ir a sus reuniones, trabajar con su consejero o su padrino o madrina, hacer amistades sin consumo, tomar sus propias decisiones del día a día. El tuyo: tus emociones, tus límites, las reglas de tu casa y tu propia recuperación. Cuando te descubras haciendo algo del montón de {{name}}, detente y devuélveselo.",
+            "Esto no significa fingir que no te importa. Si hay controles que la familia y el equipo de tratamiento acordaron, como pruebas de drogas, manténganlos con calma y sin drama. La diferencia está entre un plan acordado y el espionaje por ansiedad. Uno construye estructura. El otro construye resentimiento de los dos lados.",
+            "La forma más sencilla de apoyar es preguntar: “¿Qué te está ayudando de mí ahora mismo, y qué se siente como demasiado?”. Luego escucha, aunque la respuesta duela. Quizás escuches: “Deja de preguntarme si fui a mi reunión”. Quizás: “¿Me llevarías los jueves?”. De cualquier forma, estás tratando a {{name}} como una persona adulta y capaz."
+          ],
+          "keyIdea": "Tu trabajo es apoyar la recuperación de {{name}}, no dirigirla.",
+          "tryThis": "Cada miembro de la familia: haz una lista de las formas en que has estado revisando o controlando, y sepáralas en “parte de nuestro plan acordado” y “mi propia preocupación”. Suelta un hábito de preocupación esta semana, y pregúntale a {{name}}, una vez, cómo puedes ayudar.",
+          "practice": "Preguntarle a {{name}} qué apoyo le resulta útil y qué se siente como demasiado, y escuchar sin ponerme a la defensiva.",
+          "reflect": "¿Qué temes que pase si dejas de revisar, y de qué otra forma podrías cuidar ese miedo?",
+          "together": "¿Qué controles son parte de nuestro plan acordado, y cuáles deberíamos soltar?"
+        },
+        "r4": {
+          "title": "Señales de alerta y plan de recaída",
+          "minutes": 5,
+          "summary": "Una recaída puede ser parte de la recuperación, no el final. Planeen con anticipación para responder con calma.",
+          "body": [
+            "Muchas personas en recuperación tienen un tropiezo o vuelven a consumir en algún momento del camino. Duele y asusta. Pero no significa que el tratamiento fracasó ni que {{name}} no pueda recuperarse. Muchas veces significa que hay que ajustar el plan. Las familias que mejor manejan una recaída son las que hablaron de ella con anticipación, cuando había calma.",
+            "La recaída suele empezar antes del primer trago o de la primera dosis. Algunas señales de alerta: faltar a reuniones o a terapia, alejarse de la familia, volver a buscar a viejos amigos de consumo, nuevos secretos sobre el dinero o el tiempo, dormir mucho más o mucho menos, y frases como “ya lo tengo bajo control”. Una sola señal no es prueba. Un patrón sí merece una conversación tranquila.",
+            "Hagan un plan de recaída en conjunto mientras las cosas van bien. ¿A quién llama {{name}} primero: a su padrino o madrina, a su consejero? ¿Qué sigue después: más reuniones, volver a tratamiento? ¿Qué va a hacer la familia, y qué no va a hacer? Pónganlo por escrito. Si ocurre una recaída, sigan el plan, no el pánico. El plan habla por ustedes cuando las emociones están a flor de piel.",
+            "Algo importante sobre la seguridad: después de un tiempo sin consumir, la tolerancia baja, y la cantidad que la persona usaba antes ahora puede causar una sobredosis. Tengan Narcan (naloxona) en casa aunque todo vaya bien. Si {{name}} no despierta o no respira con normalidad, aplica la naloxona y llama al 911 de inmediato. Quédate con {{name}} hasta que llegue la ayuda."
+          ],
+          "keyIdea": "Hagan el plan de recaída cuando haya calma, para poder seguir el plan y no el pánico.",
+          "tryThis": "Escriban esta semana, junto con {{name}}, un plan de recaída de una página: señales de alerta, a quién va a llamar {{name}}, qué hará y qué no hará la familia, y dónde está el Narcan. Cada miembro de la familia: léelo y guarda una copia.",
+          "practice": "Decirle a {{name}} con calma que he notado que ha faltado a sus reuniones y se ha alejado, y preguntarle cómo está, sin acusaciones de consumo.",
+          "reflect": "Si ocurriera una recaída, ¿cuál sería tu primera reacción, y cuál te gustaría que fuera?",
+          "together": "¿Qué dice nuestro plan de recaída, y todos sabemos qué nos toca hacer?"
+        },
+        "r5": {
+          "title": "Reparar cómo nos hablamos",
+          "minutes": 5,
+          "summary": "Nuevas conversaciones necesitan nuevos hábitos: escuchar más y llevar menos la cuenta.",
+          "body": [
+            "Después de una etapa difícil, muchas familias siguen hablándose a la antigua, aun cuando las cosas van mejor. Mal humor. Preguntas con sospecha. Sarcasmo. Es un hábito, y los hábitos se pueden cambiar. Hablar mejor en casa es uno de los regalos más prácticos que pueden darle a la recuperación de {{name}}, y ayuda a todas las demás relaciones de la familia.",
+            "Empieza por escuchar. Cuando alguien hable, intenta repetir lo que escuchaste antes de responder: “Parece que sentiste desconfianza de mi parte cuando te pregunté dónde estabas”. No tienes que estar de acuerdo. Solo muestras que escuchaste. La gente se calma cuando se siente comprendida, y es más probable que también te escuche.",
+            "Dejen de llevar la cuenta. Frases como “Después de todo lo que he hecho por ti” o “Nos debes mucho” dejan a todos atrapados en el pasado y convierten cada conversación en un juicio. Eso no quiere decir que el pasado no importe. Quiere decir que tiene su lugar: la terapia familiar, una sesión con un consejero o una conversación planeada con apoyo. No un momento acalorado en la cocina.",
+            "Acuerden una señal familiar de pausa. Cuando alguien sienta que una conversación se está calentando, puede decir “Pausa”, y todos se toman veinte minutos para calmarse antes de retomarla. Y reconozcan lo bueno: den las gracias, noten el esfuerzo, pidan perdón pronto cuando se equivoquen. Reparar no es nunca fallar. Es regresar e intentarlo otra vez."
+          ],
+          "keyIdea": "Escucha primero, deja de llevar la cuenta y lleva el pasado a un lugar hecho para sostenerlo.",
+          "tryThis": "Cada miembro de la familia: practica esta semana, al menos una vez al día, repetir lo que escuchaste antes de responder. Acuerden en familia una palabra de pausa y úsenla cada vez que una conversación empiece a calentarse.",
+          "practice": "Escuchar a {{name}} desahogarse sobre un día difícil y repetir lo que escucho, sin dar consejos ni sacar el pasado.",
+          "reflect": "¿Qué herida vieja se sigue colando en tus conversaciones con {{name}}, y cuál sería el lugar adecuado para hablar de ella?",
+          "together": "¿Cuál será nuestra señal de pausa, y cómo vamos a retomar la conversación después de usarla?"
+        },
+        "r6": {
+          "title": "Resentimiento y perdón",
+          "minutes": 5,
+          "summary": "Tu dolor es real. El perdón es posible, a tu propio ritmo y por tu propio bien.",
+          "body": [
+            "El dolor de la familia es real. Quizás hubo mentiras, dinero robado, fiestas arruinadas, noches de miedo o palabras crueles. Puedes sentir enojo aun cuando te enorgullece el progreso de {{name}}. Las dos cosas pueden ser ciertas a la vez. No necesitas fingir que no duele para dar apoyo. Fingir casi siempre empuja el dolor hacia adentro, y desde ahí se sale por otro lado.",
+            "El resentimiento pesa. Se nota en el sarcasmo, en el silencio frío, en un reproche en el peor momento. Con el tiempo, le hace más daño a quien lo carga que a nadie más. Perdonar no es decir que lo que pasó estuvo bien. No es olvidar, ni confiar a ciegas. Es ir soltando poco a poco un peso que has cargado, para que deje de manejar tus días.",
+            "El perdón suele llegar por capas, no de una sola vez. Puede que perdones algo este mes y que el año que viene salga otra herida. Es normal. Hablar con un consejero, escribir una carta que nunca vas a enviar o compartir en un grupo de apoyo puede ayudarte a procesarlo. Ve a tu propio ritmo. Nadie más puede poner ese tiempo.",
+            "Muchas personas en recuperación trabajan en reparar el daño: reconocer lo que causaron e intentar enmendarlo. Ese es trabajo de {{name}}, a su propio tiempo. No lo puedes exigir ni ponerle fecha. Cuando llegue, puedes recibirlo con honestidad, aunque todavía no hayas sanado del todo. Y el perdón, cuando llegue, es un regalo que te das primero a ti."
+          ],
+          "keyIdea": "Perdonar no es decir que estuvo bien: es soltar un peso que ya no quieres cargar.",
+          "tryThis": "Cada miembro de la familia: escribe una carta privada a {{name}} que no vas a enviar, donde nombres lo que te dolió y cómo te afectó. Después, escribe una frase sobre lo que te gustaría soltar, cuando sea el momento para ti. Comparte solo lo que se sienta bien.",
+          "practice": "Decirle a {{name}} con honestidad que todavía me duele el pasado, dejando claro que no le estoy pidiendo una disculpa ahora.",
+          "reflect": "¿Qué dolor sigues cargando, y cómo se vería soltar una parte de él?",
+          "together": "¿Cómo podemos darle espacio al dolor de cada quien sin convertir nuestras reuniones familiares en un juicio?"
+        },
+        "r7": {
+          "title": "Tu propia recuperación",
+          "minutes": 5,
+          "summary": "Los familiares también necesitan sanar, sobre todo ahora que la crisis se ha calmado.",
+          "body": [
+            "Muchos familiares se derrumban justo después de que su ser querido recibe ayuda. Durante meses o años, funcionaste a pura adrenalina. Ahora que la crisis bajó, el agotamiento, el duelo y el miedo que hiciste a un lado pueden llegar de golpe. Si te sientes peor justo cuando las cosas van mejor, no estás haciendo nada mal. Tu cuerpo y tu mente por fin se están poniendo al día.",
+            "Tu recuperación no es un detalle al margen de la de {{name}}. Viviste algo difícil y mereces apoyo. Sigue yendo a Al-Anon, Nar-Anon o SMART Recovery Family & Friends, o empieza ahora si nunca fuiste. Un consejero puede ayudarte a desenredar la ansiedad, el enojo o la tristeza que todavía cargas. No tienes que esperar una crisis para pedir ayuda.",
+            "Descansar es parte de sanar, no un premio por haber terminado. Duerme. Come comidas de verdad. Mueve el cuerpo. Acepta esa invitación que normalmente rechazarías. Pasa tiempo con personas que no tienen nada que ver con el problema. Vuelve a descubrir qué disfrutas y quién eres más allá de ser la mamá, el papá, la pareja, el hermano o la hermana de {{name}}.",
+            "Fíjate también en el resto de la familia. Hermanos, hijos y parejas muchas veces se quedaron en silencio mientras toda la atención iba hacia {{name}}. Puede que necesiten tiempo a solas contigo, un consejero propio o simplemente que alguien les pregunte cómo están de verdad. Una familia donde todos sanan es el mejor apoyo que {{name}} puede tener."
+          ],
+          "keyIdea": "Tu sanación no es un detalle al margen de la recuperación de {{name}}: es parte de lo que fortalece a toda la familia.",
+          "tryThis": "Cada miembro de la familia: elige un paso de recuperación para ti esta semana (una reunión de apoyo, una cita con un consejero, una hora fija para dormir, tiempo con una amistad). Además, busca un rato a solas con algún familiar que quizá haya quedado en segundo plano.",
+          "practice": "Decirle a {{name}} que voy a seguir yendo a mi propio grupo de apoyo, y que es para mi sanación, no por falta de confianza en su proceso.",
+          "reflect": "¿Qué has vivido que todavía no te has permitido sentir?",
+          "together": "¿Quién en nuestra familia ha quedado en segundo plano, y cómo podemos darle atención esta semana?"
+        },
+        "r8": {
+          "title": "Una vida que valga la pena",
+          "minutes": 5,
+          "summary": "La recuperación dura más cuando la vida sin consumo está llena de conexión, diversión y propósito.",
+          "body": [
+            "Dejar las sustancias es solo la mitad de la recuperación. La otra mitad es construir una vida que valga la pena proteger: con personas que se preocupan, cosas que esperar con ilusión y motivos para levantarse cada mañana. La familia puede ayudar a construir esa vida. Y en el camino, la familia puede volver a disfrutar del tiempo compartido.",
+            "Celebren los logros de una forma con la que {{name}} se sienta a gusto. Treinta días, noventa días, un año, o un primer sueldo, una clase terminada, una conversación difícil bien manejada. Pregúntale cómo quiere celebrarlo. A algunas personas les gusta un pastel y mucha gente. Otras prefieren una cena tranquila o una nota sencilla. Lo importante es decir: “Vemos lo mucho que te has esforzado”.",
+            "Recuperen la diversión a propósito. Muchas familias olvidaron cómo relajarse en compañía. Hagan una lista de actividades sin consumo que todos disfruten: caminatas, noches de juegos, cocinar, ir a un partido, viajes por carretera, voluntariado. Empiecen nuevas tradiciones para reemplazar las que giraban alrededor del alcohol. Volver a reírse en familia no es poca cosa. Es parte de cómo sana una familia.",
+            "Sigan con la reunión familiar, incluso cuando todo esté tranquilo. Es justo cuando más fácil resulta dejarla, y justo cuando mejor funciona. Úsenla para planear cosas buenas, no solo para resolver problemas. La familia que empezó este programa dividida puede terminarlo remando hacia el mismo lado, y seguir remando en equipo."
+          ],
+          "keyIdea": "Construyan en familia una vida que valga la pena cuidar, y sigan presentes para vivirla.",
+          "tryThis": "Cada miembro de la familia: agrega tres actividades sin consumo que disfrutarías a una lista familiar compartida. Elijan una para hacerla en familia esta semana, y pregúntenle a {{name}} cómo le gustaría celebrar su próximo logro.",
+          "practice": "Preguntarle a {{name}} cómo le gustaría celebrar su próximo logro, y respetar lo que elija, aunque sea algo más pequeño de lo que yo esperaba.",
+          "reflect": "¿Cómo quieres que sea la vida de tu familia dentro de un año, y cuál es un paso hacia eso?",
+          "together": "¿Qué nueva tradición familiar podríamos empezar este mes que no tenga nada que ver con el pasado?"
+        }
+      }
+    }
+  }
+}

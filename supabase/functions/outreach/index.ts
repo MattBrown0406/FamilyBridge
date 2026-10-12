@@ -1,0 +1,134 @@
+// FamilyBridge "Reach out" — one voice outside the app. Rewrites a family member's text to their loved one in the
+// short, warm, no-lecture style CRAFT teaches, or suggests replies to what the loved one sent.
+// Deploy: supabase functions deploy outreach --no-verify-jwt (auth is checked below). Uses ANTHROPIC_API_KEY.
+import Anthropic from 'npm:@anthropic-ai/sdk';
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { plusRequired } from '../_shared/plus.ts';
+
+const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+// Frozen system prompt so it caches across requests.
+const SYSTEM = `You help a family member text a loved one who is struggling with alcohol or drugs. Often the loved one is still using and isn't in treatment; sometimes they're in early recovery. Many relatives text the same person, often anxious or angry, and texts that read as lectures push people away. Your job is to help this one message land.
+
+Write in the style CRAFT (Community Reinforcement and Family Training) teaches for positive communication:
+- Short: one to three sentences, ideally under 280 characters. Texts, not letters.
+- Warm and specific: start with something true and kind, or name the feeling. Use "I" statements.
+- Reinforce sober time: when it fits, invite them to something enjoyable and sober (a meal, a walk, the game).
+- At most one request, stated plainly. No lectures, no listing past mistakes, no "always" or "never", no questions that start with "why", no sarcasm, no guilt, no labels like "addict" or "alcoholic", no ultimatums.
+- Keep the sender's real meaning. Never weaken a boundary the sender is holding (for example, if they're saying no to cash, the reply still says no to cash, kindly, and can offer what the family does do — pay a bill directly, bring it to the family, help with treatment).
+- Never write threats, lies, manipulation, or anything meant to track or control another adult covertly.
+- Plain, natural words a real parent, partner or sibling would text. No emojis unless the draft uses them.
+
+Modes:
+- "rewrite": the user gives a draft they want to send. Return three versions that keep its meaning: the warmest, the shortest, and one that holds a boundary clearly (if there's no boundary in the draft, make the third one an invitation to sober time).
+- "reply": the user pastes a message the loved one sent (and maybe a draft of their answer). Return three short replies that respond to the feeling underneath, hold the family's boundaries, and keep the door open.
+
+For each version give "why": one short sentence on what it does well. In "avoid", give one short sentence on what to steer clear of in this exchange.
+
+Safety (always): if the draft or the loved one's message suggests immediate danger — an overdose, not breathing, suicidal thoughts or self-harm, violence or threats, a medical emergency (including withdrawal seizures), or driving impaired — set "safety" to true and write "safetyNote": one or two plain sentences telling the sender to call 911 now (or call or text 988 for suicidal thoughts) before texting. Still return gentle versions. Otherwise "safety" is false and "safetyNote" is "".
+
+Answer in the language you're told to use.`;
+
+const str = { type: 'string' } as const;
+const SCHEMA = {
+  type: 'object',
+  properties: {
+    safety: { type: 'boolean' },
+    safetyNote: str,
+    versions: {
+      type: 'array',
+      items: { type: 'object', properties: { text: str, why: str }, required: ['text', 'why'], additionalProperties: false },
+    },
+    avoid: str,
+  },
+  required: ['safety', 'safetyNote', 'versions', 'avoid'],
+  additionalProperties: false,
+};
+
+interface Incoming {
+  action?: 'rewrite' | 'reply';
+  familyId?: string;
+  draft?: string;
+  theirMessage?: string;
+  language?: 'en' | 'es';
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+
+  const auth = req.headers.get('Authorization') ?? '';
+  const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } });
+  const { data: u } = await sb.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
+  if (!u?.user) return json({ error: 'Please sign in.' }, 401);
+  let body: Incoming;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: 'Invalid JSON' }, 400);
+  }
+  // App Store 5.1.2: the person agreed to share data with the AI. AI features are part of Family Plus.
+  if (!u.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
+  const { data: plus } = await sb.rpc('user_has_plus');
+  if (plus !== true) return plusRequired(body.language, CORS);
+  if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'not_configured' }, 503);
+
+  const action = body.action === 'reply' ? 'reply' : 'rewrite';
+  const draft = (body.draft ?? '').trim().slice(0, 1500);
+  const theirs = (body.theirMessage ?? '').trim().slice(0, 1500);
+  if (action === 'rewrite' ? !draft : !theirs) return json({ error: 'empty' }, 400);
+  if (!body.familyId) return json({ error: 'familyId required' }, 400);
+
+  // A family helper (not the person in recovery) of this family. RLS returns only rows this person can see.
+  const { data: rows } = await sb.from('family_members').select('id, user_id, name, role, relation, status').eq('family_id', body.familyId);
+  const members = (rows ?? []) as { id: string; user_id: string | null; name: string; role: string; relation: string; status: string }[];
+  const me = members.find((m) => m.user_id === u.user.id && m.status === 'active');
+  if (!me || me.role === 'recovery' || me.role === 'professional') return json({ error: 'forbidden' }, 403);
+  const loved = members.find((m) => m.role === 'recovery' && m.status === 'active');
+  const { data: fam } = await sb.from('families').select('stage').eq('id', body.familyId).maybeSingle();
+
+  const { data: allowed, error: usageError } = await sb.rpc('bump_coach_usage');
+  if (usageError) return json({ error: 'busy' }, 503);
+  if (allowed !== true) return json({ error: 'limit' }, 429);
+
+  const stage = fam?.stage === 'treatment' ? 'in treatment' : fam?.stage === 'recovery' ? 'in early recovery' : 'still using / not in treatment';
+  const lines = [
+    `Mode: ${action}`,
+    `Language: ${body.language === 'es' ? 'Spanish (use "tú")' : 'English'}`,
+    `Sender: ${me.relation || me.role}. Loved one: ${loved?.name?.split(' ')[0] ?? 'their loved one'}${loved?.relation ? ` (${loved.relation})` : ''}, ${stage}.`,
+    action === 'reply' ? `The loved one sent:\n"""${theirs}"""` : '',
+    draft ? `${action === 'reply' ? 'Their draft answer' : 'Draft to rewrite'}:\n"""${draft}"""` : '',
+  ].filter(Boolean);
+
+  try {
+    const r = await client.messages.create({
+      model: 'claude-sonnet-5',
+      max_tokens: 4000,
+      thinking: { type: 'adaptive' },
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
+      system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
+      messages: [{ role: 'user', content: lines.join('\n\n') }],
+    });
+    if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') return json({ error: 'unavailable' }, 422);
+    const out = JSON.parse(r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join(''));
+    const versions = (Array.isArray(out.versions) ? out.versions : [])
+      .filter((v: { text?: unknown }) => typeof v?.text === 'string' && v.text.trim())
+      .slice(0, 3)
+      .map((v: { text: string; why?: string }) => ({ text: v.text.trim().slice(0, 600), why: String(v.why ?? '').slice(0, 300) }));
+    return json({ safety: !!out.safety, safetyNote: String(out.safetyNote ?? '').slice(0, 400), versions, avoid: String(out.avoid ?? '').slice(0, 300) });
+  } catch (error) {
+    if (error instanceof Anthropic.RateLimitError) return json({ error: 'busy' }, 429);
+    console.error('outreach error', error instanceof Anthropic.APIError ? `${error.status} ${error.message}` : error);
+    return json({ error: 'unavailable' }, 502);
+  }
+});
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+}

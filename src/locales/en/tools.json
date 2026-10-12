@@ -85,6 +85,50 @@
     "rehearse": {
       "title": "Practice a Conversation",
       "blurb": "Rehearse a hard talk with AI, then get feedback"
+    },
+    "alignment": {
+      "title": "Alignment Check",
+      "blurb": "Where everyone stands — privately"
+    },
+    "pact": {
+      "title": "Our pact",
+      "blurb": "What the whole family agrees on, signed"
+    },
+    "ask": {
+      "title": "Before you say yes",
+      "blurb": "Answer asks with one voice"
+    },
+    "program": {
+      "title": "Family program",
+      "blurb": "One short lesson a week, together"
+    },
+    "treatment": {
+      "title": "Treatment plan",
+      "blurb": "Ready for the moment they say yes"
+    },
+    "trust": {
+      "title": "Trust ladder",
+      "blurb": "What rebuilds trust, step by step"
+    },
+    "support": {
+      "title": "Support for you",
+      "blurb": "Groups, counseling and crisis lines"
+    },
+    "rightNow": {
+      "title": "What's Happening Right Now?",
+      "blurb": "A 60-second plan for hard moments"
+    },
+    "outreach": {
+      "title": "Reach Out",
+      "blurb": "Texts that land, one voice, a family rotation"
+    },
+    "radar": {
+      "title": "Early-Warning Radar",
+      "blurb": "Warning signs and high-risk times"
+    },
+    "naloxone": {
+      "title": "Overdose Ready",
+      "blurb": "Narcan kits, practice, where to get it"
     }
   }
 }
