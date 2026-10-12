@@ -6,7 +6,7 @@ import { Pressable, View } from 'react-native';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { dayKey } from '@/lib/dates';
 import { uid } from '@/lib/id';
-import { boundaryAlignment, familyMembers, pct } from '@/lib/scores';
+import { answeringMembers, boundaryAlignment, pct } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import type { Boundary, BoundaryCategory } from '@/types';
@@ -25,7 +25,8 @@ export default function Boundaries() {
   const [cat, setCat] = useState<BoundaryCategory>('communication');
   const [ifText, setIf] = useState('');
   const [thenText, setThen] = useState('');
-  const people = familyMembers(state);
+  // Whose answers count: people who can answer for themselves (not removed members or no-account placeholders).
+  const people = answeringMembers(state);
   const align = boundaryAlignment(state);
   const canAnswer = me.role !== 'professional';
 

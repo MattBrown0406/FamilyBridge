@@ -9,7 +9,8 @@ const BrandContext = createContext<Brand | null>(null);
 /** The white-label brand the signed-in family sees, or null for FamilyBridge's own look. */
 export const useBrand = () => useContext(BrandContext);
 
-const FAMILY_MODES = new Set(['demo', 'synced', 'pending', 'noFamily']);
+// Only modes showing a real (or demo) family: 'pending' and 'noFamily' hold seed data, whose demo practice isn't theirs.
+const FAMILY_MODES = new Set(['demo', 'synced']);
 const PRO_MODES = new Set(['pro', 'proDemo']);
 
 /**

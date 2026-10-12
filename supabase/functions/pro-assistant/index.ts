@@ -64,7 +64,8 @@ Deno.serve(async (req) => {
   const sinceDay = since.slice(0, 10);
   const q = (t: string, cols = '*') => sb.from(t).select(cols).eq('family_id', family_id);
   const [fam, members, money, meetings, appts, meds, doses, boundaries, goals, wins, checkins, tasks, msgs, sessions, notes] = await Promise.all([
-    sb.from('families').select('name, recovery_start_day, relapse_plan, finance_rules').eq('id', family_id).single(),
+    // Only what the family shares: the relapse plan with "plan", the money rules with "money" (pro_family checks too).
+    sb.rpc('pro_family', { fid: family_id }),
     q('family_members', 'id, name, role, relation'),
     q('finance_requests', 'amount, purpose, pay_to, status, created_at').gte('created_at', since),
     q('meeting_logs', 'member_id, type, date, verification').gte('date', sinceDay),
@@ -81,9 +82,15 @@ Deno.serve(async (req) => {
     q('pro_notes', 'body, created_at').eq('org_id', link.org_id).order('created_at', { ascending: false }).limit(10),
   ]);
 
+  const f = (fam.data ?? {}) as Record<string, unknown>;
+  const scopes = (link.scopes ?? {}) as Record<string, boolean>;
   const snapshot = {
     today: new Date().toISOString().slice(0, 10),
-    family: fam.data,
+    family: {
+      name: f.name, recovery_start_day: f.recovery_start_day,
+      ...(scopes.plan ? { relapse_plan: f.relapse_plan } : {}),
+      ...(scopes.money ? { finance_rules: f.finance_rules } : {}),
+    },
     shared_areas: link.scopes,
     our_guidance_to_their_ai_coach: link.guidance,
     members: members.data,

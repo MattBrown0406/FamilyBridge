@@ -39,7 +39,7 @@ export default function Family() {
   const roleLabel = (r: Role) => t(`common:roles.${r}`);
   const synced = mode === 'synced';
   // Parents/partners manage the family (or anyone, while no parent/partner has an account) — matches the server.
-  const canManage = canManageFamily(me, state.members);
+  const canManage = canManageFamily(me, state.members, mode === 'demo');
   const [removeErr, setRemoveErr] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');

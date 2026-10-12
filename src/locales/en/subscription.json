@@ -23,7 +23,7 @@
   },
   "subscribe": "Subscribe",
   "restore": "Restore purchases",
-  "thanks": "Welcome to Plus! It may take a minute to unlock for everyone.",
+  "thanks": "Welcome to Plus! Everyone in your family has it now.",
   "pending": "Your purchase is processing. It will unlock shortly.",
   "failed": "The purchase didn't go through. You haven't been charged.",
   "restored": "Purchases restored.",
@@ -35,7 +35,7 @@
   "terms": "Terms of Service",
   "manage": "Manage subscription",
   "sponsored": "Family Plus is included by {{org}} while you work with them. Nothing to pay.",
-  "sponsoredEnding": "Family Plus was included by {{org}} and ends {{date}}. Subscribe to keep everything — $19.99/month for your whole family.",
+  "sponsoredEnding": "Family Plus was included by {{org}} and ends {{date}}. Subscribe to keep everything for your whole family.",
   "privacy": "Privacy Policy",
   "eula": "Apple EULA",
   "upsell": {
@@ -50,5 +50,15 @@
     "cta": "See Family Plus",
     "program": "The full family program — a new lesson every week, with practice and a question for your family meeting — is part of Family Plus. The first three lessons are free.",
     "outreach": "Get three kinder ways to say it — or to answer what they sent — in the short, warm style that’s most likely to land. The writing tips are free."
-  }
+  },
+  "per": {
+    "week": "/week",
+    "month": "/month",
+    "twoMonths": "/2 months",
+    "threeMonths": "/3 months",
+    "sixMonths": "/6 months",
+    "year": "/year"
+  },
+  "sponsoredEndingPrice": "Family Plus was included by {{org}} and ends {{date}}. Subscribe to keep everything — {{price}} for your whole family.",
+  "received": "Purchase received — it can take a minute to show up."
 }

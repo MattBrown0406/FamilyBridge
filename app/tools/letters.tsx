@@ -179,21 +179,21 @@ export default function Letters() {
                 <Body>{t('share.family')}</Body>
                 <Small>{t('share.familyHint', { name: loved?.name ?? t('share.lovedOne') })}</Small>
               </View>
-              <Switch value={editing.shareFamily} onValueChange={(v) => save({ ...editing, shareFamily: v })} />
+              <Switch value={editing.shareFamily} onValueChange={(v) => save({ ...editing, shareFamily: v })} accessibilityLabel={t('share.family')} />
             </Row>
             <Row>
               <View style={{ flex: 1 }}>
                 <Body>{t('share.pro')}</Body>
                 <Small>{t('share.proHint')}</Small>
               </View>
-              <Switch value={editing.sharePro} onValueChange={(v) => save({ ...editing, sharePro: v })} />
+              <Switch value={editing.sharePro} onValueChange={(v) => save({ ...editing, sharePro: v })} accessibilityLabel={t('share.pro')} />
             </Row>
             <Row>
               <View style={{ flex: 1 }}>
                 <Body>{t('share.ready')}</Body>
                 <Small>{t('share.readyHint')}</Small>
               </View>
-              <Switch value={editing.status === 'ready'} onValueChange={(v) => save({ ...editing, status: v ? 'ready' : 'draft' })} />
+              <Switch value={editing.status === 'ready'} onValueChange={(v) => save({ ...editing, status: v ? 'ready' : 'draft' })} accessibilityLabel={t('share.ready')} />
             </Row>
           </Card>
         </Section>

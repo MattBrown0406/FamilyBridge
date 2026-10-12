@@ -371,7 +371,8 @@
     },
     "upgrade": "¿Necesitas más familias?",
     "tiers": "Solo $149/mes (15 familias) · Práctica $399/mes (50) · Organización $1,499/mes (ilimitadas), o ahorra 5% trimestral y 15% anual. La marca blanca está incluida en todos los planes.",
-    "tiersIos": "Solo cubre 15 familias y Práctica cubre 50. Para un plan de Organización, habla con nuestro equipo: matt@freedominterventions.com"
+    "tiersIos": "Solo cubre hasta 15 familias y Práctica hasta 50. Los planes más grandes los gestiona el dueño de la práctica fuera de la app.",
+    "through": "Activo hasta el {{date}}"
   },
   "invite": {
     "sosTitle": "Sesión SOS de 24 horas",
@@ -436,9 +437,9 @@
     "thanks": "¡Gracias! Tu plan se actualizará en un momento.",
     "failed": "No se pudo completar. Inténtalo de nuevo.",
     "storeUnavailable": "Los planes no están disponibles en la App Store en este momento. Inténtalo más tarde.",
-    "moreFamiliesIos": "¿Necesitas más familias o un plazo más largo? Habla con nuestro equipo: {{email}}",
+    "moreFamiliesIos": "Los planes más grandes y otros plazos de facturación los gestiona el dueño de la práctica fuera de la app.",
     "appleLegal": "Las suscripciones se renuevan automáticamente a menos que las canceles al menos 24 horas antes de que termine el periodo. El pago se carga a tu Apple ID; adminístralas o cancélalas en la configuración de tu Apple ID.",
-    "onWebIos": "Tu plan se cobra fuera de la App Store. Para hacer cambios, escribe a {{email}}.",
+    "onWebIos": "Tu plan se cobra fuera de la App Store, así que no se puede cambiar desde la app.",
     "appleActive": "Tu plan se cobra a través de la App Store. Para cambiar al cobro en línea, primero cancélalo en tu iPhone (Configuración → tu nombre → Suscripciones) y vuelve cuando termine.",
     "alreadyOnPlan": "Ya tienes este plan.",
     "squareNotReady": "El pago en línea aún no está listo. Escribe a {{email}} y te ayudamos a empezar.",
@@ -466,7 +467,8 @@
       "pending": "Tu pago aún se está procesando. Tu plan se activará automáticamente en unos minutos.",
       "missing": "A este enlace le faltan los datos del pago.",
       "open": "Abrir FamilyBridge"
-    }
+    },
+    "loadFailed": "No pudimos cargar tu plan. Revisa tu conexión e inténtalo de nuevo."
   },
   "assistantPaid": {
     "title": "El Asistente de IA está incluido en los planes de pago",

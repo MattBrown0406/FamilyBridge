@@ -6,6 +6,7 @@ import { seedFamily } from '@/data/seed';
 import { dayKey } from '@/lib/dates';
 import { notifyFamily } from '@/lib/notify';
 import { friendlyAuthError, CONFIRM_EMAIL } from '@/lib/authErrors';
+import { alreadySetUp, friendlyError } from '@/lib/errors';
 import { configurePurchases, logOutPurchases } from '@/lib/purchases';
 import { AppState } from 'react-native';
 import { clearReminders, retryReminderCleanup } from '@/lib/reminders';
@@ -86,6 +87,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const channel = useRef<RealtimeChannel | null>(null);
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The live channel's debounced background reload (also used when the app comes back to the foreground).
+  const reloadSoon = useRef<(() => void) | null>(null);
   // Bumped on sign-out: a load that started before it must not bring the old session back.
   const epoch = useRef(0);
   const loadSequence = useRef(0);
@@ -106,6 +109,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const stopRealtime = useCallback(() => {
     if (reloadTimer.current) clearTimeout(reloadTimer.current);
     reloadTimer.current = null;
+    reloadSoon.current = null;
     if (channel.current && supabase) supabase.removeChannel(channel.current);
     channel.current = null;
   }, []);
@@ -138,6 +142,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
       if (next !== 'active') return;
+      // Changes made while the app was in the background (or the socket was asleep) never arrived: catch up.
+      if (modeRef.current === 'synced') reloadSoon.current?.();
       const started = epoch.current;
       void retryReminderCleanup().then(
         () => { if (epoch.current === started) setCleanupError(null); },
@@ -191,8 +197,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         }
         const familyId = membership.familyId;
         const rawLocal = await AsyncStorage.getItem(localKey(uid)).catch(() => null);
+        const showing = modeRef.current === 'synced' && stateRef.current.familyId === familyId;
         const local: LocalPart = modeRef.current === 'synced' ? localPart(stateRef.current) : rawLocal ? JSON.parse(rawLocal) : { coach: [], chatBlockedCount: 0 };
-        const loaded = await loadFamily(supabase, familyId, uid, local);
+        const loaded = await loadFamily(supabase, familyId, uid, local, { prevCare: showing ? stateRef.current.care : undefined });
         if (stale()) return;
         setBoth(loaded);
         setSyncError(null);
@@ -200,7 +207,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         registerForPush(uid).catch(() => {});
         configurePurchases(uid).catch(() => {});
         if (!channel.current) {
-          channel.current = subscribeFamily(supabase, familyId, () => {
+          const reload = () => {
             if (reloadTimer.current) clearTimeout(reloadTimer.current);
             reloadTimer.current = setTimeout(async () => {
               await pending.current.catch(() => {});
@@ -212,13 +219,21 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
                 /* keep showing what we have; next change retries */
               }
             }, 350);
+          };
+          let connected = false;
+          reloadSoon.current = reload;
+          channel.current = subscribeFamily(supabase, familyId, reload, (status) => {
+            if (status !== 'SUBSCRIBED') return;
+            // The first SUBSCRIBED is the connection we just loaded for; a later one is a reconnect that may have missed changes.
+            if (connected) reload();
+            connected = true;
           });
         }
       } catch (e) {
         if (stale()) return;
         // Background failures retain the last synced snapshot so the next event can retry.
         // Initial/explicit loads still offer offline retry, never "no family" onboarding.
-        setSyncError(e instanceof Error ? e.message : i18n.t('auth:errors.loadFailed'));
+        setSyncError(friendlyError(e instanceof Error ? e.message : null, 'auth:errors.loadFailed'));
         if (!background) go('offline');
       }
     },
@@ -323,18 +338,18 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           if (stale()) return;
           events.forEach((e) => notifyFamily(e.event, e.id));
           if (errors.length) {
-            setSyncError(errors[0]);
+            setSyncError(friendlyError(errors[0]));
             // Server is the source of truth: reload to undo anything it rejected.
             const s = (await sb.auth.getSession()).data.session;
             if (s && next.familyId && !stale()) {
-              const loaded = await loadFamily(sb, next.familyId, s.user.id, localPart(stateRef.current));
+              const loaded = await loadFamily(sb, next.familyId, s.user.id, localPart(stateRef.current), { prevCare: stateRef.current.care });
               if (!stale()) setBoth(loaded);
             }
           } else {
             setSyncError(null);
           }
         } catch (e) {
-          if (!stale()) setSyncError(e instanceof Error ? e.message : i18n.t('auth:errors.generic'));
+          if (!stale()) setSyncError(friendlyError(e instanceof Error ? e.message : null));
         }
       });
     },
@@ -435,7 +450,13 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return i18n.t('auth:errors.signInFirst');
       const stale = () => epoch.current !== renderEpoch || identity.current !== session.user.id;
       const { data: fid, error } = await supabase.rpc('create_family', { p_name: familyName.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
-      if (error) return error.message;
+      if (error && alreadySetUp(error.message)) {
+        // A retry after the first attempt went through (e.g. a dropped response): open the family that exists.
+        go('loading');
+        await loadSynced(session);
+        return modeRef.current === 'noFamily' ? friendlyError(error.message) : null;
+      }
+      if (error) return friendlyError(error.message);
       if (stale()) return i18n.t('auth:errors.signInFirst');
       const { error: dateError } = await supabase.from('families').update({ recovery_start_day: recoveryStartDay ?? dayKey() }).eq('id', fid);
       if (stale()) return i18n.t('auth:errors.signInFirst');
@@ -444,8 +465,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (stale()) return i18n.t('auth:errors.signInFirst');
       // Creation already committed: load that family rather than offering to create
       // another, but retain the failed date-save feedback after reconciliation.
-      if (dateError) setSyncError(dateError.message);
-      return dateError?.message ?? null;
+      if (dateError) setSyncError(friendlyError(dateError.message));
+      return dateError ? friendlyError(dateError.message) : null;
     },
     [go, loadSynced, session, renderEpoch],
   );
@@ -455,7 +476,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return i18n.t('auth:errors.signInFirst');
       const stale = () => epoch.current !== renderEpoch || identity.current !== session.user.id;
       const { error } = await supabase.rpc('join_family', { p_code: code.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
-      if (error) return error.message.includes('invalid invite') ? 'invalid-code' : error.message;
+      if (error) return friendlyError(error.message);
       if (stale()) return i18n.t('auth:errors.signInFirst');
       const mine = await findMyFamily(supabase, session.user.id).catch(() => null);
       if (stale()) return i18n.t('auth:errors.signInFirst');
@@ -472,7 +493,13 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return i18n.t('auth:errors.signInFirst');
       const stale = () => epoch.current !== renderEpoch || identity.current !== session.user.id;
       const { error } = await supabase.rpc('create_org', { p_name: name.trim(), p_kind: kind, p_staff_name: you.name.trim(), p_title: you.title.trim() });
-      if (error) return error.message;
+      if (error && alreadySetUp(error.message)) {
+        // Already on a team (e.g. a retry after the first attempt went through): open it.
+        go('loading');
+        await loadSynced(session);
+        return modeRef.current === 'noFamily' ? friendlyError(error.message) : null;
+      }
+      if (error) return friendlyError(error.message);
       if (stale()) return i18n.t('auth:errors.signInFirst');
       go('loading');
       await loadSynced(session);
@@ -486,7 +513,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return i18n.t('auth:errors.signInFirst');
       const stale = () => epoch.current !== renderEpoch || identity.current !== session.user.id;
       const { error } = await supabase.rpc('join_org', { p_code: code.trim(), p_staff_name: you.name.trim(), p_title: you.title.trim() });
-      if (error) return error.message.includes('invalid staff code') ? 'invalid-code' : error.message;
+      if (error) return friendlyError(error.message);
       if (stale()) return i18n.t('auth:errors.signInFirst');
       go('loading');
       await loadSynced(session);
@@ -504,7 +531,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return i18n.t('auth:errors.signInFirst');
       const stale = () => epoch.current !== renderEpoch || identity.current !== session.user.id;
       const { error } = await supabase.rpc('approve_member', { p_member: memberId, p_approve: approve });
-      if (error) return error.message;
+      if (error) return friendlyError(error.message);
       if (stale()) return i18n.t('auth:errors.signInFirst');
       await loadSynced(session);
       return null;

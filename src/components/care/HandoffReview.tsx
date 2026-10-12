@@ -25,7 +25,7 @@ export function HandoffReview({ h, compact }: { h: CareHandoff; compact?: boolea
     setErr(null);
     const e = await decideHandoff(h, accept, scopes);
     setBusy(false);
-    if (e) setErr(e.includes('capacity') ? t('handoff.capacity', { name: h.toOrgName }) : e);
+    if (e) setErr(e);
   };
 
   const header = (

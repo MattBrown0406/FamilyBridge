@@ -260,6 +260,10 @@ export async function loadCare(sb: SupabaseClient, familyId: string): Promise<Fa
     sb.from('access_log').select('*').eq('family_id', familyId).order('at', { ascending: false }).limit(50),
     sb.from('care_handoffs').select('*').eq('family_id', familyId).order('created_at', { ascending: false }),
   ]);
+  // A failed read is not an empty list (it would hide messages and tasks); the caller keeps what it had.
+  for (const result of [orgs, staff, tasks, messages, sessions, access, handoffs]) {
+    if (result.error) throw result.error;
+  }
   return {
     links,
     orgs: (orgs.data ?? []).map(orgFrom),
@@ -283,20 +287,35 @@ export interface Membership {
 }
 
 export async function findMyFamily(sb: SupabaseClient, userId: string): Promise<Membership | null> {
-  const { data, error } = await sb.from('family_members').select('id, family_id, status, families(name)').eq('user_id', userId).order('created_at').limit(1);
+  const { data, error } = await sb.from('family_members').select('id, family_id, status').eq('user_id', userId).order('created_at').limit(1);
   if (error) throw error;
   const r = data?.[0] as Row | undefined;
   if (!r) return null;
-  const fam = Array.isArray(r.families) ? r.families[0] : r.families;
-  return { familyId: r.family_id, memberId: r.id, status: r.status, familyName: fam?.name };
+  if (r.status !== 'pending') return { familyId: r.family_id, memberId: r.id, status: r.status };
+  // Someone waiting for approval can't read the family itself — only its name, for the waiting screen.
+  const { data: pending } = await sb.rpc('my_pending_family');
+  const fam = (pending as Row[] | null)?.find((p) => p.family_id === r.family_id);
+  return { familyId: r.family_id, memberId: r.id, status: r.status, familyName: fam?.family_name };
 }
 
-export async function loadFamily(sb: SupabaseClient, familyId: string, userId: string, local: LocalPart, opts: { care?: boolean } = { care: true }): Promise<FamilyState> {
-  const carePromise = opts.care ? loadCare(sb, familyId).catch(() => undefined) : Promise.resolve(undefined);
-  // The combined Alignment Check map (family helpers only; the person in recovery gets nothing).
+export interface LoadOptions {
+  /** Load the family's side of its professional relationships (families do; professionals don't). */
+  care?: boolean;
+  /** What was showing before: kept if the care read fails, so a hiccup never looks like "no professionals". */
+  prevCare?: FamilyCare;
+  /** A professional reading a family they work with: only what the family shares (pro_family). */
+  asPro?: boolean;
+}
+
+const NO_RELAPSE_PLAN = { warningSigns: [], steps: [], whatWeWillNotDo: [] };
+const DEFAULT_RULES = { monthlyCap: 600, noCash: true, requireReceipt: true, approvalsNeeded: 2 };
+
+export async function loadFamily(sb: SupabaseClient, familyId: string, userId: string, local: LocalPart, opts: LoadOptions = {}): Promise<FamilyState> {
+  const carePromise = (opts.care ?? !opts.asPro) ? loadCare(sb, familyId).catch(() => opts.prevCare) : Promise.resolve(undefined);
+  // The combined Alignment Check map (family helpers and professionals with the plan; the person in recovery gets nothing).
   const alignmentPromise = loadAlignmentMap(sb, familyId);
   const [fam, mem, sub, ins, labs, kits, ...rest] = await Promise.all([
-    sb.from('families').select('*').eq('id', familyId).single(),
+    opts.asPro ? sb.rpc('pro_family', { fid: familyId }) : sb.from('families').select('*').eq('id', familyId).single(),
     sb.from('family_members').select('*').eq('family_id', familyId).order('created_at'),
     // Own subscription, or Family Plus included by a practice (see family_plan_status).
     sb.rpc('family_plan_status', { p_family: familyId }),
@@ -307,6 +326,7 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     ...KEYS.map((k) => sb.from(COLLECTIONS[k].table).select('*').eq('family_id', familyId)),
   ]);
   if (fam.error) throw fam.error;
+  if (!fam.data) throw new Error('family not available');
   if (mem.error) throw mem.error;
   // A failed plan lookup must not look like "free" (a paying family would be shown upgrade prompts).
   if (sub.error) throw sub.error;
@@ -337,9 +357,10 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     pendingMembers,
     premium: future(planStatus.ownUntil) || future(planStatus.sponsorUntil),
     plan: planStatus,
-    financeRules: f.finance_rules,
+    // A professional only gets these when the family shares money / plan.
+    financeRules: f.finance_rules ?? DEFAULT_RULES,
     meetingGoals: Object.fromEntries(memberRows.map((r) => [r.id, r.meeting_goal ?? 0])),
-    relapsePlan: f.relapse_plan,
+    relapsePlan: f.relapse_plan ?? NO_RELAPSE_PLAN,
     nextFamilyMeeting: ts(f.next_family_meeting),
     insightsEnabled: !!f.insights_enabled,
     stage: f.stage === 'treatment' || f.stage === 'recovery' ? f.stage : 'active',
@@ -481,11 +502,12 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
   return { errors, events: errors.length ? [] : events };
 }
 
-export function subscribeFamily(sb: SupabaseClient, familyId: string, onChange: () => void): RealtimeChannel {
+/** onStatus hears every channel status (e.g. SUBSCRIBED again after a reconnect, when changes may have been missed). */
+export function subscribeFamily(sb: SupabaseClient, familyId: string, onChange: () => void, onStatus?: (status: string) => void): RealtimeChannel {
   let ch = sb.channel(`family:${familyId}`);
   for (const table of SYNCED_TABLES) {
     const filter = table === 'families' ? `id=eq.${familyId}` : `family_id=eq.${familyId}`;
     ch = ch.on('postgres_changes', { event: '*', schema: 'public', table, filter }, onChange);
   }
-  return ch.subscribe();
+  return ch.subscribe((status) => onStatus?.(status));
 }

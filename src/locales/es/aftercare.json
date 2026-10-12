@@ -45,5 +45,6 @@
     "reading": "Leyendo el documento… puede tardar hasta un minuto.",
     "tooBig": "Ese archivo es muy grande (máximo 5 MB). Prueba con menos páginas.",
     "failed": "No se pudo abrir ese archivo."
-  }
+  },
+  "medsOwnerOnly": "Solo {{name}} puede agregar sus medicamentos (en Medicamentos), así que estos no se incluyeron: {{list}}."
 }

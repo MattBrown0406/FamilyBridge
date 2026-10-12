@@ -20,8 +20,8 @@ const CONTACT = 'matt@freedominterventions.com';
 
 /**
  * The practice owner's plan and billing.
- * - iPhone: the plans Apple allows (Solo monthly/quarterly, Practice monthly) as App Store subscriptions. No links or
- *   prices for web-only plans here (App Store guideline 3.1.1) — just an email for the team.
+ * - iPhone: the plans Apple allows (Solo monthly/quarterly, Practice monthly) as App Store subscriptions. No links,
+ *   prices or contact details for web-only plans here (App Store guidelines 3.1.1 / 3.1.3).
  * - Web: every plan through Square, auto-renewing.
  */
 export default function PracticeBilling() {
@@ -41,14 +41,17 @@ export default function PracticeBilling() {
   const [period, setPeriod] = useState<BillingPeriod>(BILLING_PERIODS.includes(params.period as BillingPeriod) ? (params.period as BillingPeriod) : 'monthly');
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
 
   const load = useCallback(async () => {
     if (!orgId || demo || !owner) return;
     try {
       setStatus(await billingStatus(orgId));
-    } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
+      setLoadFailed(false);
+    } catch {
+      // Never the server's wording. Without the current plan, the App Store options stay hidden (no double billing).
+      setLoadFailed(true);
     }
   }, [orgId, demo, owner]);
 
@@ -139,6 +142,11 @@ export default function PracticeBilling() {
         <Label>{t('billing.current')}</Label>
         {demo ? (
           <Body>{t('billing.demo')}</Body>
+        ) : loadFailed && !status ? (
+          <View style={{ gap: space(2) }}>
+            <Small style={{ color: colors.coral }}>{t('billing.loadFailed')}</Small>
+            <Button small kind="secondary" icon="refresh" title={t('common:actions.tryAgain')} onPress={load} />
+          </View>
         ) : !status ? (
           <ActivityIndicator color={colors.bridge} />
         ) : active ? (
@@ -157,8 +165,8 @@ export default function PracticeBilling() {
       {demo && !web ? null : ios ? (
         // ---- iPhone: App Store subscriptions only ----
         onSquare ? (
-          <Intro icon="information-circle">{t('billing.onWebIos', { email: CONTACT })}</Intro>
-        ) : (
+          <Intro icon="information-circle">{t('billing.onWebIos')}</Intro>
+        ) : !status ? null : (
           <>
             {products === null ? (
               <ActivityIndicator color={colors.bridge} />
@@ -187,7 +195,7 @@ export default function PracticeBilling() {
                 );
               })
             )}
-            <Small>{t('billing.moreFamiliesIos', { email: CONTACT })}</Small>
+            <Small>{t('billing.moreFamiliesIos')}</Small>
             <Small style={{ textAlign: 'center' }}>{t('billing.appleLegal')}</Small>
             <Row style={{ justifyContent: 'center', gap: space(4), flexWrap: 'wrap' }}>
               <Button small kind="ghost" title={t('subscription:terms')} onPress={() => Linking.openURL(TERMS_URL)} />

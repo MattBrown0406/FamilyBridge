@@ -104,7 +104,7 @@ export default function Today() {
   const { t: tt } = useTranslation('together');
   const { t: tp } = useTranslation('program');
   const { t: ts } = useTranslation('safety');
-  const { state, me, member } = useFamily();
+  const { state, me, member, mode } = useFamily();
   const { lovedName, helper, current, demo, round } = useTogether();
   const now = new Date();
   const today = dayKey(now);
@@ -154,7 +154,7 @@ export default function Today() {
   if (helper && carryingALot(state, me.id)) {
     todos.push({ key: 'carrying', icon: 'heart-circle', color: colors.coral, title: tt('today.carrying'), sub: tt('today.carryingSub'), href: '/tools/support' });
   }
-  if (canManageFamily(me, state.members)) {
+  if (canManageFamily(me, state.members, mode === 'demo')) {
     for (const p of state.pendingMembers ?? []) {
       todos.push({ key: `join-${p.id}`, icon: 'person-add', color: colors.sunrise, title: t('todo.wantsToJoin', { name: p.name }), sub: t('todo.wantsToJoinSub'), href: '/tools/family' });
     }

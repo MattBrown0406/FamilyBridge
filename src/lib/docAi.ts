@@ -3,6 +3,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 import i18n from '@/i18n';
+import { aiFailureText, functionFailure, type FunctionFailure } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 import type { LetterFeedback, TestKind } from '@/types';
 
@@ -88,12 +89,19 @@ export async function readDocument<M extends keyof Results>(mode: M, input: { fi
   const { data, error } = await supabase.functions.invoke('doc-ai', {
     body: { mode, files: input.files?.map(({ media_type, data: d }) => ({ media_type, data: d })), text: input.text, recipient: input.recipient, language: i18n.language === 'es' ? 'es' : 'en' },
   });
-  if (error) {
-    const ctx = (error as { context?: Response }).context;
-    const b = ctx ? await ctx.json().catch(() => null) : null;
-    throw new Error(b?.error ?? error.message);
-  }
+  if (error) throw new Error(docFailureText(await functionFailure(error)));
   return (data as { result: Results[M] }).result;
+}
+
+/** doc-ai's own failures (it answers in English sentences, without codes), then the ones every AI function shares. */
+function docFailureText(f: FunctionFailure): string {
+  const e = f.error ?? '';
+  if (f.status === 400 && /write a little more/i.test(e)) return i18n.t('common:errors.letterTooShort');
+  if (f.status === 400 && /add a photo/i.test(e)) return i18n.t('common:errors.docEmpty');
+  if (f.status === 400 && /couldn.t be read/i.test(e)) return i18n.t('common:errors.docUnreadable');
+  if (f.status === 422 && /too long/i.test(e)) return i18n.t('common:errors.docTooLong');
+  if (f.status === 422) return i18n.t('common:errors.aiRefused');
+  return aiFailureText(f);
 }
 
 /* ---------- Offline demo samples (clearly labelled as samples in the UI) ---------- */

@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Linking, Platform, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Text, View } from 'react-native';
 import type { PurchasesPackage } from 'react-native-purchases';
 import { Body, Button, Card, H1, H2, Intro, Row, Screen, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
@@ -12,6 +12,8 @@ import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
 const BENEFITS = ['coach', 'sos', 'family', 'support'] as const;
+/** RevenueCat package types → how often it bills (shown next to the App Store's price). */
+const PERIODS: Partial<Record<string, string>> = { WEEKLY: 'week', MONTHLY: 'month', TWO_MONTH: 'twoMonths', THREE_MONTH: 'threeMonths', SIX_MONTH: 'sixMonths', ANNUAL: 'year' };
 
 export default function Subscription() {
   const { t } = useTranslation('subscription');
@@ -24,39 +26,58 @@ export default function Subscription() {
   const [pkgs, setPkgs] = useState<PurchasesPackage[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  // A purchase or restore went through in the App Store; the message follows what the family's plan actually shows.
+  const [done, setDone] = useState<'bought' | 'restored' | null>(null);
+  const premium = useRef(!!state.premium);
+  premium.current = !!state.premium;
   const storeReady = purchasesAvailable && Platform.OS !== 'web' && mode === 'synced';
+  const per = (p: PurchasesPackage) => (PERIODS[p.packageType] ? t(`per.${PERIODS[p.packageType]}`) : '');
+  const monthly = pkgs?.find((p) => p.packageType === 'MONTHLY') ?? pkgs?.[0];
 
   useEffect(() => {
     if (storeReady) getPackages().then(setPkgs);
     else setPkgs([]);
   }, [storeReady]);
 
+  // App Store → RevenueCat → our server takes a moment: reload the family until Plus shows (or give up quietly).
+  const settle = async () => {
+    for (let i = 0; i < 5 && !premium.current; i++) {
+      await refresh().catch(() => {});
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  };
+
   const purchase = async (p: PurchasesPackage) => {
     setBusy(p.identifier);
     setMsg(null);
+    setDone(null);
     try {
       const ok = await buy(p);
-      setMsg(ok ? t('thanks') : t('pending'));
-      // The RevenueCat webhook updates the family on the server; give it a moment, then reload.
-      setTimeout(() => refresh().catch(() => {}), 4000);
+      if (ok) setDone('bought');
+      else setMsg(t('pending'));
     } catch (e) {
       const cancelled = (e as { userCancelled?: boolean })?.userCancelled;
       if (!cancelled) setMsg(t('failed'));
+      return;
     } finally {
       setBusy(null);
     }
+    await settle();
   };
 
   const restoreAll = async () => {
     setBusy('restore');
+    setMsg(null);
+    setDone(null);
     try {
-      setMsg((await restore()) ? t('restored') : t('nothingToRestore'));
-      setTimeout(() => refresh().catch(() => {}), 4000);
+      if (!(await restore())) return setMsg(t('nothingToRestore'));
+      setDone('restored');
     } catch {
-      setMsg(t('failed'));
+      return setMsg(t('failed'));
     } finally {
       setBusy(null);
     }
+    await settle();
   };
 
   return (
@@ -76,7 +97,11 @@ export default function Subscription() {
         </Intro>
       ) : sponsored ? (
         <Intro icon="gift" color={colors.sage}>
-          {sponsorEndsSoon ? t('sponsoredEnding', { org: state.plan?.sponsorOrg, date: fmtDay(dayKey(new Date(state.plan!.sponsorUntil!))) }) : t('sponsored', { org: state.plan?.sponsorOrg })}
+          {!sponsorEndsSoon
+            ? t('sponsored', { org: state.plan?.sponsorOrg })
+            : monthly
+            ? t('sponsoredEndingPrice', { org: state.plan?.sponsorOrg, date: fmtDay(dayKey(new Date(state.plan!.sponsorUntil!))), price: `${monthly.product.priceString}${per(monthly)}` })
+            : t('sponsoredEnding', { org: state.plan?.sponsorOrg, date: fmtDay(dayKey(new Date(state.plan!.sponsorUntil!))) })}
         </Intro>
       ) : null}
 
@@ -106,7 +131,10 @@ export default function Subscription() {
             <Card key={p.identifier} style={{ gap: space(2) }}>
               <Row style={{ justifyContent: 'space-between' }}>
                 <H2>{p.product.title}</H2>
-                <H2 style={{ color: colors.bridge }}>{p.product.priceString}</H2>
+                <H2 style={{ color: colors.bridge }}>
+                  {p.product.priceString}
+                  <Text style={{ fontSize: 14, color: colors.muted }}>{per(p)}</Text>
+                </H2>
               </Row>
               {p.product.description ? <Small>{p.product.description}</Small> : null}
               <Button title={busy === p.identifier ? t('common:actions.oneMoment') : t('subscribe')} disabled={!!busy} onPress={() => purchase(p)} />
@@ -115,6 +143,7 @@ export default function Subscription() {
         )
       ) : null}
 
+      {done ? <Body style={{ textAlign: 'center' }}>{state.premium ? t(done === 'restored' ? 'restored' : 'thanks') : t('received')}</Body> : null}
       {msg ? <Body style={{ textAlign: 'center' }}>{msg}</Body> : null}
 
       {storeReady ? <Button kind="ghost" title={busy === 'restore' ? t('common:actions.oneMoment') : t('restore')} onPress={restoreAll} disabled={!!busy} /> : null}

@@ -9,7 +9,7 @@ import { useTogether } from '@/components/together/useTogether';
 import { ToolTile } from '@/components/ToolTile';
 import { Avatar, Body, Button, Card, type IconName, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { TOOLS, type ToolKey } from '@/data/tools';
-import { fmtWhen } from '@/lib/dates';
+import { fmtWhen, meetingIsPast } from '@/lib/dates';
 import { asksSince, currentPact, doneBy, hasSignedLatest, helpRequest, lessonOfWeek, oneVoice, signers, trackFor } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -117,7 +117,12 @@ export default function Plan() {
         icon="people-circle"
         color={colors.bridge}
         title={t('hub.meeting')}
-        sub={[state.nextFamilyMeeting ? fmtWhen(state.nextFamilyMeeting) : null, openAgenda ? t('plan:agendaItems', { count: openAgenda }) : null].filter(Boolean).join(' · ') || undefined}
+        sub={
+          // A meeting time that has passed is the last meeting, not the next one (see the fourth audit).
+          state.nextFamilyMeeting && meetingIsPast(state.nextFamilyMeeting)
+            ? `${t('plan:lastMeeting')}: ${fmtWhen(state.nextFamilyMeeting)} · ${t('plan:scheduleNext')}`
+            : [state.nextFamilyMeeting ? fmtWhen(state.nextFamilyMeeting) : null, openAgenda ? t('plan:agendaItems', { count: openAgenda }) : null].filter(Boolean).join(' · ') || undefined
+        }
       />
 
       {state.stage === 'recovery' ? (

@@ -29,11 +29,17 @@ export function PlanCard() {
       </Row>
       {limit !== null ? <Progress value={used / limit} color={full ? colors.coral : colors.bridge} height={6} /> : null}
       {plan !== 'none' ? <Small style={{ color: colors.ink }}>{t('plan.includesPlus')}</Small> : <Small style={{ color: colors.ink }}>{t('plan.trialBody')}</Small>}
-      {active && plan !== 'none' ? <Small>{t(`plan.renews.${pro.org.billingPeriod ?? 'monthly'}`, { price: PLAN_PRICES[plan as Exclude<PracticePlan, 'none'>][pro.org.billingPeriod ?? 'monthly'].toLocaleString('en-US'), date: fmtDay(dayKey(new Date(pro.org.planUntil!))) })}</Small> : null}
+      {/* iPhone: no hardcoded prices (App Store prices come from StoreKit; the rest are sold only on the web — 3.1.1). */}
+      {active && plan !== 'none' ? (
+        <Small>
+          {Platform.OS === 'ios'
+            ? t('plan.through', { date: fmtDay(dayKey(new Date(pro.org.planUntil!))) })
+            : t(`plan.renews.${pro.org.billingPeriod ?? 'monthly'}`, { price: PLAN_PRICES[plan as Exclude<PracticePlan, 'none'>][pro.org.billingPeriod ?? 'monthly'].toLocaleString('en-US'), date: fmtDay(dayKey(new Date(pro.org.planUntil!))) })}
+        </Small>
+      ) : null}
       {full || plan === 'none' ? (
         <View style={{ gap: 2 }}>
           <Body style={{ fontWeight: '700' }}>{t('plan.upgrade')}</Body>
-          {/* iPhone: no prices or links for plans sold only on the web (App Store guideline 3.1.1). */}
           <Small>{Platform.OS === 'ios' ? t('plan.tiersIos') : t('plan.tiers')}</Small>
         </View>
       ) : null}

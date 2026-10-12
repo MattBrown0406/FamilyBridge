@@ -144,7 +144,7 @@ export function Chips<T extends string>({ options, value, onChange, labels }: { 
       {options.map((o) => {
         const on = o === value;
         return (
-          <Pressable key={o} onPress={() => onChange(o)} style={[s.chip, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
+          <Pressable key={o} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => onChange(o)} style={[s.chip, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
             <Text style={[s.chipText, on && { color: '#fff' }]}>{labels?.[o] ?? o}</Text>
           </Pressable>
         );
@@ -207,13 +207,14 @@ export function Empty({ icon, title, body }: { icon: IconName; title: string; bo
 
 export function MemberPicker({ value, onChange, includeProfessionals = false, only }: { value: string; onChange: (id: string) => void; includeProfessionals?: boolean; only?: string[] }) {
   const { state } = useFamily();
-  const list = state.members.filter((m) => (includeProfessionals || m.role !== 'professional') && (!only || only.includes(m.id)));
+  // People who were removed keep their history but aren't a choice any more.
+  const list = state.members.filter((m) => !m.left && (includeProfessionals || m.role !== 'professional') && (!only || only.includes(m.id)));
   return (
     <View style={s.chips}>
       {list.map((m) => {
         const on = m.id === value;
         return (
-          <Pressable key={m.id} onPress={() => onChange(m.id)} style={[s.memberChip, on && { borderColor: m.color, backgroundColor: `${m.color}14` }]}>
+          <Pressable key={m.id} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={m.name} onPress={() => onChange(m.id)} style={[s.memberChip, on && { borderColor: m.color, backgroundColor: `${m.color}14` }]}>
             <Avatar member={m} size={22} />
             <Text style={[s.chipText, on && { color: m.color }]}>{m.name}</Text>
           </Pressable>

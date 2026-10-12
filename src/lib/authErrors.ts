@@ -4,7 +4,12 @@ import i18n from '@/i18n';
 export function friendlyAuthError(message?: string | null): string {
   const m = (message ?? '').toLowerCase();
   if (m.includes('invalid login')) return i18n.t('auth:errors.invalidLogin');
+  if (m.includes('email not confirmed')) return i18n.t('auth:errors.emailNotConfirmed');
   if (m.includes('already registered') || m.includes('already been registered') || m.includes('already exists')) return i18n.t('auth:errors.exists');
+  // Leaked-password protection ("known to be weak and easy to guess") and the project's character rules.
+  if (m.includes('known to be weak') || m.includes('easy to guess') || m.includes('pwned') || m.includes('breach')) return i18n.t('auth:errors.leakedPassword');
+  if (m.includes('should contain') || m.includes('character of each')) return i18n.t('auth:errors.passwordRules');
+  if (m.includes('different from the old password')) return i18n.t('auth:errors.samePassword');
   if (m.includes('password')) return i18n.t('auth:errors.weakPassword');
   if (m.includes('rate limit') || m.includes('too many') || m.includes('security purposes')) return i18n.t('auth:errors.tooMany');
   if (m.includes('email')) return i18n.t('auth:errors.badEmail');

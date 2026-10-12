@@ -1,4 +1,4 @@
-import { addDays, dayKey, parseDay } from './dayKeys';
+import { addDays, dayKey, daysBetween, parseDay } from './dayKeys';
 import type { CareMessage, CareTask, FamilyState, Scopes } from '../types';
 
 /**
@@ -95,8 +95,8 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
     const recent = s.checkIns.filter((c) => c.memberId === r.id && parseDay(c.day).getTime() >= since(3));
     const peak = Math.max(0, ...recent.map((c) => c.craving ?? 0));
     if (peak >= 7) out.push({ key: 'highCraving', level: 'high', params: { level: peak } });
-    const last = s.checkIns.filter((c) => c.memberId === r.id).map((c) => parseDay(c.day).getTime()).sort((a, b) => b - a)[0];
-    const daysSince = last === undefined ? null : Math.floor((parseDay(dayKey(now)).getTime() - last) / DAY);
+    const last = s.checkIns.filter((c) => c.memberId === r.id).map((c) => c.day).sort().reverse()[0];
+    const daysSince = last === undefined ? null : daysBetween(parseDay(last), now);
     if (daysSince === null) out.push({ key: 'neverCheckedIn', level: 'medium', params: {} });
     else if (daysSince >= 3) out.push({ key: 'noCheckIn', level: 'medium', params: { days: daysSince } });
   }

@@ -371,7 +371,8 @@
     },
     "upgrade": "Need more families?",
     "tiers": "Solo $149/mo (15 families) · Practice $399/mo (50) · Organization $1,499/mo (unlimited) — or save 5% quarterly and 15% annually. White label is included with every plan.",
-    "tiersIos": "Solo covers 15 families and Practice covers 50. For an Organization plan, talk with our team: matt@freedominterventions.com"
+    "tiersIos": "Solo covers up to 15 families and Practice up to 50. Larger plans are arranged by the practice owner outside the app.",
+    "through": "Active through {{date}}"
   },
   "invite": {
     "sosTitle": "24-hour SOS session",
@@ -436,9 +437,9 @@
     "thanks": "Thank you! Your plan will update in a moment.",
     "failed": "That didn't go through. Please try again.",
     "storeUnavailable": "Plans aren't available from the App Store right now. Please try again later.",
-    "moreFamiliesIos": "Need more families or a longer term? Talk with our team: {{email}}",
+    "moreFamiliesIos": "Larger plans and other billing terms are arranged by the practice owner outside the app.",
     "appleLegal": "Subscriptions renew automatically until cancelled at least 24 hours before the period ends. Payment is charged to your Apple ID; manage or cancel in your Apple ID settings.",
-    "onWebIos": "Your plan is billed outside the App Store. To make changes, contact {{email}}.",
+    "onWebIos": "Your plan is billed outside the App Store, so it can’t be changed in the app.",
     "appleActive": "Your plan is billed through the App Store. To switch to online billing, cancel it on your iPhone first (Settings → your name → Subscriptions), then come back when it ends.",
     "alreadyOnPlan": "You're already on this plan.",
     "squareNotReady": "Online payment isn't set up yet. Email {{email}} and we'll get you started.",
@@ -466,7 +467,8 @@
       "pending": "Your payment is still processing. Your plan will switch on automatically in a few minutes.",
       "missing": "This link is missing its checkout details.",
       "open": "Open FamilyBridge"
-    }
+    },
+    "loadFailed": "We couldn’t load your plan. Check your connection and try again."
   },
   "assistantPaid": {
     "title": "The AI Assistant is included with paid plans",

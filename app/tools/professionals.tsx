@@ -39,7 +39,7 @@ export default function Professionals() {
     setBusy(true);
     const e = await connect(code, scopes, found);
     setBusy(false);
-    if (e) setErr(e.includes('capacity') ? t('connect.capacity') : e);
+    if (e) setErr(e);
     else {
       setFound(null);
       setCode('');
