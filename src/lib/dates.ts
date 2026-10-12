@@ -1,13 +1,8 @@
 import i18n from '@/i18n';
 
-import { addDays, dayKey, parseDay } from './dayKeys';
+import { addDays, dayKey, daysBetween, parseDay } from './dayKeys';
 
-export { addDays, dayKey, parseDay };
-
-export function daysBetween(a: Date, b: Date): number {
-  const ms = parseDay(dayKey(b)).getTime() - parseDay(dayKey(a)).getTime();
-  return Math.round(ms / 86400000);
-}
+export { addDays, dayKey, daysBetween, parseDay };
 
 export function startOfWeek(d: Date = new Date()): Date {
   const x = parseDay(dayKey(d));
@@ -57,6 +52,11 @@ export function relTime(iso: string, now: Date = new Date()): string {
   const hrs = Math.round(mins / 60);
   if (hrs < 24) return i18n.t('common:time.hoursAgo', { count: hrs });
   return fmtDay(dayKey(new Date(iso)));
+}
+
+/** A scheduled family meeting that's over (a couple of hours after it started): show it as the last one. */
+export function meetingIsPast(iso: string, now: Date = new Date()): boolean {
+  return new Date(iso).getTime() + 2 * 3600e3 < now.getTime();
 }
 
 export function money(n: number): string {

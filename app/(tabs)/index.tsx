@@ -98,7 +98,7 @@ function InsightsCard() {
 
 export default function Today() {
   const { t } = useTranslation('today');
-  const { state, me, member } = useFamily();
+  const { state, me, member, mode } = useFamily();
   const now = new Date();
   const today = dayKey(now);
   const r = recoveryMember(state);
@@ -109,7 +109,7 @@ export default function Today() {
   const greeting = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
 
   const todos: Todo[] = [];
-  if (canManageFamily(me, state.members)) {
+  if (canManageFamily(me, state.members, mode === 'demo')) {
     for (const p of state.pendingMembers ?? []) {
       todos.push({ key: `join-${p.id}`, icon: 'person-add', color: colors.sunrise, title: t('todo.wantsToJoin', { name: p.name }), sub: t('todo.wantsToJoinSub'), href: '/tools/family' });
     }

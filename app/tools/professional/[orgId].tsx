@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { isLinkLive } from '@/store/careMap';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Segmented } from '@/components/care/Segmented';
@@ -11,10 +11,12 @@ import { Thread } from '@/components/care/Thread';
 import { Avatar, Body, Button, Card, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen, relTime } from '@/lib/dates';
 import { medianReplyHours } from '@/lib/signals';
+import { useNow } from '@/lib/useNow';
 import { useFamily } from '@/store/FamilyStore';
 import { HandoffReview } from '@/components/care/HandoffReview';
 import { useCare } from '@/store/useCare';
 import { colors, space } from '@/theme';
+import type { Scopes } from '@/types';
 
 const TABS = ['messages', 'tasks', 'sessions', 'privacy'] as const;
 type Tab = (typeof TABS)[number];
@@ -29,7 +31,14 @@ export default function ProfessionalDetail() {
   const [tab, setTab] = useState<Tab>('messages');
   const [confirmOff, setConfirmOff] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const link = care.links.find((l) => l.orgId === orgId && isLinkLive(l));
+  // Sharing switches: what's showing while changes are saved, one request at a time (a second tap can't undo the first).
+  const [draftScopes, setDraftScopes] = useState<Scopes | null>(null);
+  const nextScopes = useRef<Scopes | null>(null);
+  const savingScopes = useRef(false);
+  const now = useNow();
+  // An SOS session that just ran out stays on screen (read-only), so nothing typed is lost.
+  const link = care.links.find((l) => l.orgId === orgId && (isLinkLive(l, now) || (l.kind === 'crisis' && l.status === 'active')));
+  const expired = !!link && !isLinkLive(link, now);
   const org = care.orgs.find((o) => o.id === orgId);
   const staffName = (id?: string) => care.staff.find((s) => s.id === id)?.name ?? org?.name ?? '';
   const messages = care.messages.filter((m) => m.orgId === orgId);
@@ -38,6 +47,24 @@ export default function ProfessionalDetail() {
   const access = care.access.filter((a) => a.orgId === orgId);
   const reply = medianReplyHours(messages);
   const myOpen = tasks.filter((x) => !x.doneAt && canToggleTask(x)).length;
+
+  const changeScopes = async (next: Scopes) => {
+    if (!link) return;
+    nextScopes.current = next;
+    setDraftScopes(next);
+    if (savingScopes.current) return; // the running save picks up the latest
+    savingScopes.current = true;
+    let e: string | null = null;
+    while (nextScopes.current && !e) {
+      const sending: Scopes = nextScopes.current;
+      e = await setScopes(link.id, sending);
+      if (nextScopes.current === sending) nextScopes.current = null;
+    }
+    nextScopes.current = null;
+    savingScopes.current = false;
+    setDraftScopes(null);
+    setErr(e);
+  };
 
   if (!link || !org) {
     return (
@@ -73,9 +100,11 @@ export default function ProfessionalDetail() {
         <Card tint={colors.plumSoft} style={{ gap: 4 }}>
           <Row>
             <Ionicons name="time" size={18} color={colors.plum} />
-            <Body style={{ flex: 1, fontWeight: '800' }}>{t('crisisBanner', { count: Math.max(1, Math.ceil((new Date(link.expiresAt ?? 0).getTime() - Date.now()) / 3600e3)) })}</Body>
+            <Body style={{ flex: 1, fontWeight: '800' }}>
+              {expired ? t('crisisEnded') : t('crisisBanner', { count: Math.max(1, Math.ceil((new Date(link.expiresAt ?? 0).getTime() - now) / 3600e3)) })}
+            </Body>
           </Row>
-          <Small style={{ color: colors.ink }}>{t('crisisBannerBody')}</Small>
+          <Small style={{ color: colors.ink }}>{expired ? t('crisisEndedBody') : t('crisisBannerBody')}</Small>
         </Card>
       ) : null}
 
@@ -89,6 +118,7 @@ export default function ProfessionalDetail() {
           onSend={(text) => sendMessage(org.id, text)}
           placeholder={t('messagePlaceholder', { name: org.name })}
           empty={link.kind === 'crisis' ? t('crisisEmpty') : t('noMessages')}
+          disabled={expired}
         />
       ) : null}
 
@@ -129,14 +159,7 @@ export default function ProfessionalDetail() {
           <Card style={{ gap: space(3) }}>
             <H2>{t('whatTheySee', { name: org.name })}</H2>
             {!canDecide ? <Small>{t('onlyParentsChange')}</Small> : null}
-            <ScopeToggles
-              value={link.scopes}
-              disabled={!canDecide}
-              onChange={async (s) => {
-                const e = await setScopes(link.id, s);
-                setErr(e);
-              }}
-            />
+            <ScopeToggles value={draftScopes ?? link.scopes} disabled={!canDecide || expired} onChange={changeScopes} />
             <Small>{t('connect.alwaysShared')}</Small>
           </Card>
 

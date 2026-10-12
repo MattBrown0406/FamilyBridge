@@ -12,13 +12,15 @@ import type { CareMessage } from '@/types';
  * Family ↔ professional conversation. Used by both sides; `mineIs` decides which bubbles are "mine".
  * The same respect filter as family chat applies (and is enforced again on the server).
  */
-export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty }: {
+export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, disabled }: {
   messages: CareMessage[];
   mineIs: 'family' | 'pro';
   nameOf: (m: CareMessage) => string;
   onSend: (text: string) => void;
   placeholder: string;
   empty: string;
+  /** The conversation has closed (e.g. a 24-hour session ran out): read-only, but anything typed stays. */
+  disabled?: boolean;
 }) {
   const { t } = useTranslation('careTeam');
   const [text, setText] = useState('');
@@ -27,7 +29,7 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty }:
 
   const send = () => {
     const body = text.trim();
-    if (!body) return;
+    if (!body || disabled) return;
     const r = moderate(body);
     if (r.level === 'block') {
       setBlocked(r.reasons);
@@ -77,8 +79,9 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty }:
           placeholderTextColor="#9AA5B1"
           style={styles.input}
           multiline
+          editable={!disabled}
         />
-        <Pressable accessibilityLabel={t('common:actions.send')} onPress={send} disabled={!text.trim()} style={[styles.send, { backgroundColor: colors.bridge }, !text.trim() && { opacity: 0.4 }]}>
+        <Pressable accessibilityLabel={t('common:actions.send')} onPress={send} disabled={disabled || !text.trim()} style={[styles.send, { backgroundColor: colors.bridge }, (disabled || !text.trim()) && { opacity: 0.4 }]}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
       </View>

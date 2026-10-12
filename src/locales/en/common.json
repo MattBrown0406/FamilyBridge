@@ -53,5 +53,23 @@
   "you": "You",
   "poweredBy": "with FamilyBridge",
   "reminderCleanup": "Private reminders could not be removed from this device. We will retry when the app returns to the foreground.",
-  "signOutFailed": "Sign-out could not be completed. Please try signing out again."
+  "signOutFailed": "Sign-out could not be completed. Please try signing out again.",
+  "errors": {
+    "respectFilter": "Not sent — the family respect filter flagged the wording. Try saying it another way.",
+    "parentsOnly": "Only a parent or partner can do that.",
+    "notYours": "Only the person it belongs to can change that.",
+    "alreadyHandled": "Someone already took care of this.",
+    "aiConsent": "Turn on AI features in Settings to use this.",
+    "plusRequired": "AI features are part of Family Plus.",
+    "paidPlanRequired": "The AI Assistant is included with paid practice plans.",
+    "aiLimit": "You’ve reached today’s AI limit. It resets tomorrow.",
+    "aiBusy": "The AI is busy right now. Try again in a moment.",
+    "aiNotReady": "AI isn’t available yet. Please try again later.",
+    "aiUnavailable": "The AI couldn’t answer just now. Please try again.",
+    "docUnreadable": "That file couldn’t be read. Try a clearer photo or a smaller PDF.",
+    "docTooLong": "That document is too long. Try fewer pages.",
+    "docEmpty": "Add a photo, a PDF, or paste the text.",
+    "letterTooShort": "Write a little more first.",
+    "aiRefused": "The AI couldn’t help with this one."
+  }
 }

@@ -13,6 +13,18 @@ const APPROVER_ROLES = ['parent', 'spouse', 'grandparent'];
 type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string }
 
+/**
+ * Who can approve new members and handoffs (mirrors is_family_approver): parents/partners with an account; with none,
+ * the other account holders — the person in recovery only while they're the family's only account.
+ */
+function approversOf(active: Member[]): Member[] {
+  const holders = active.filter((m) => m.user_id);
+  const approvers = holders.filter((m) => APPROVER_ROLES.includes(m.role));
+  if (approvers.length) return approvers;
+  const others = holders.filter((m) => m.role !== 'recovery');
+  return others.length ? others : holders;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const url = Deno.env.get('SUPABASE_URL')!;
@@ -103,9 +115,7 @@ Deno.serve(async (req) => {
     const { data: fam } = await admin.from('families').select('name').eq('id', familyId).single();
     senderUserId = null;
     if (event === 'handoff_request') {
-      const all = (await membersOf(familyId!)).filter((m) => m.status === 'active');
-      const approvers = all.filter((m) => APPROVER_ROLES.includes(m.role));
-      recipients = approvers.length ? approvers : all.filter((m) => m.role !== 'recovery');
+      recipients = approversOf((await membersOf(familyId!)).filter((m) => m.status === 'active'));
       if (h.kind === 'invite')
         set([`${h.to_org_name} invited you to keep working together`, `Accept to stay connected after your SOS session. Open FamilyBridge to respond.`],
             [`${h.to_org_name} te invitó a seguir trabajando juntos`, `Acepta para seguir conectados después de tu sesión SOS. Abre FamilyBridge para responder.`]);
@@ -184,9 +194,7 @@ Deno.serve(async (req) => {
     const me = caller.find((c) => c.id === id && c.status === 'pending');
     if (!me) return json({ error: 'not found' }, 404);
     familyId = me.family_id;
-    const all = (await membersOf(familyId)).filter((m) => m.status === 'active');
-    const approvers = all.filter((m) => APPROVER_ROLES.includes(m.role));
-    recipients = approvers.length ? approvers : all;
+    recipients = approversOf((await membersOf(familyId)).filter((m) => m.status === 'active'));
     set(['Someone wants to join', `${me.name} asked to join your family. Open FamilyBridge to approve.`], ['Alguien quiere unirse', `${me.name} pidió unirse a tu familia. Abre FamilyBridge para aprobar.`]);
   } else {
     const table = { finance_request: 'finance_requests', finance_vote: 'finance_requests', pause: 'chat_messages', appointment_missed: 'appointments', win: 'wins', boundary_proposed: 'boundaries' }[event];

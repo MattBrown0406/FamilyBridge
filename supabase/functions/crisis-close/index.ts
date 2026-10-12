@@ -1,6 +1,7 @@
 // Runs every 10 minutes (pg_cron → call_edge). For each ended 24-hour crisis session:
-// build the full transcript, summarize it (Claude Sonnet 5), store a crisis_session_reports row,
-// and email it to the crisis report address. Unsent emails are retried on later runs.
+// build the full transcript, summarize it (Claude Sonnet 5) if everyone in the family who wrote in it agreed to AI
+// features, store a crisis_session_reports row, and email it to the crisis report address. Unsent emails are retried
+// on later runs.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { esc, sendEmail } from '../_shared/email.ts';
@@ -38,7 +39,7 @@ Deno.serve(async (req) => {
     const { data: link } = await db.from('family_links').select('org_id').eq('id', s.link_id).maybeSingle();
     const orgId = link?.org_id ?? null;
     const { data: fam } = await db.from('families').select('name').eq('id', s.family_id).single();
-    const { data: members } = await db.from('family_members').select('id, name, relation').eq('family_id', s.family_id);
+    const { data: members } = await db.from('family_members').select('id, name, relation, user_id').eq('family_id', s.family_id);
     const { data: staff } = orgId ? await db.from('org_staff').select('id, name').eq('org_id', orgId) : { data: [] };
     const end = new Date(new Date(s.ends_at).getTime() + 5 * 60e3).toISOString();
     const { data: msgs } = orgId
@@ -51,12 +52,31 @@ Deno.serve(async (req) => {
         ? `${(staff ?? []).find((x: Row) => x.id === m.sender_staff_id)?.name ?? 'Interventionist'} (interventionist)`
         : (() => { const f = (members ?? []).find((x: Row) => x.id === m.sender_member_id); return f ? `${f.name} (${f.relation || 'family'})` : 'Family member'; })();
     const transcript = (msgs ?? []).map((m: Row) => ({ at: m.at, from: nameOf(m), text: m.text, urgent: !!m.urgent }));
-
-    const UNAVAILABLE = 'Summary unavailable — please read the transcript below.';
-    let summary = transcript.length ? UNAVAILABLE : 'No messages were exchanged during this session.';
     // A failed summary is retried on the next runs for a couple of hours before the report goes out without one.
     const retryable = Date.now() - new Date(s.ends_at).getTime() < 2 * 3600e3;
-    if (transcript.length && Deno.env.get('ANTHROPIC_API_KEY')) {
+
+    // App Store 5.1.2: family members' words go to the AI only if each of them turned on AI features. Someone whose
+    // account is gone (or can't be checked) counts as not agreeing.
+    let consented = true;
+    let lookupFailed = false;
+    for (const mid of new Set((msgs ?? []).map((m: Row) => m.sender_member_id).filter(Boolean))) {
+      const uid = (members ?? []).find((x: Row) => x.id === mid)?.user_id;
+      const { data: who, error: whoError } = uid ? await db.auth.admin.getUserById(uid) : { data: null, error: null };
+      if (whoError) lookupFailed = true;
+      if (!who?.user?.user_metadata?.ai_consent_at) {
+        consented = false;
+        break;
+      }
+    }
+    if (!consented && lookupFailed && retryable) {
+      results.push(`report ${s.id}: consent check failed, will retry`);
+      continue;
+    }
+
+    const UNAVAILABLE = 'Summary unavailable — please read the transcript below.';
+    const NO_CONSENT = 'Summary not created — not everyone in this conversation has turned on AI features.';
+    let summary = !transcript.length ? 'No messages were exchanged during this session.' : consented ? UNAVAILABLE : NO_CONSENT;
+    if (transcript.length && consented && Deno.env.get('ANTHROPIC_API_KEY')) {
       try {
         const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
         const lines = transcript.map((t) => `[${t.at}] ${t.from}${t.urgent ? ' [URGENT]' : ''}: ${t.text}`).join('\n');

@@ -23,7 +23,7 @@
   },
   "subscribe": "Subscribe",
   "restore": "Restore purchases",
-  "thanks": "Welcome to Plus! It may take a minute to unlock for everyone.",
+  "thanks": "Welcome to Plus! Everyone in your family has it now.",
   "pending": "Your purchase is processing. It will unlock shortly.",
   "failed": "The purchase didn't go through. You haven't been charged.",
   "restored": "Purchases restored.",
@@ -35,7 +35,7 @@
   "terms": "Terms of Service",
   "manage": "Manage subscription",
   "sponsored": "Family Plus is included by {{org}} while you work with them. Nothing to pay.",
-  "sponsoredEnding": "Family Plus was included by {{org}} and ends {{date}}. Subscribe to keep everything — $19.99/month for your whole family.",
+  "sponsoredEnding": "Family Plus was included by {{org}} and ends {{date}}. Subscribe to keep everything for your whole family.",
   "privacy": "Privacy Policy",
   "eula": "Apple EULA",
   "upsell": {
@@ -48,5 +48,15 @@
     "docs": "Let AI read a lab report or discharge plan and fill it in for you.",
     "includes": "Family Plus includes every AI feature and a 24-hour SOS session each billing cycle — one subscription for the whole family. If you work with a professional on a paid plan, it may already be included.",
     "cta": "See Family Plus"
-  }
+  },
+  "per": {
+    "week": "/week",
+    "month": "/month",
+    "twoMonths": "/2 months",
+    "threeMonths": "/3 months",
+    "sixMonths": "/6 months",
+    "year": "/year"
+  },
+  "sponsoredEndingPrice": "Family Plus was included by {{org}} and ends {{date}}. Subscribe to keep everything — {{price}} for your whole family.",
+  "received": "Purchase received — it can take a minute to show up."
 }

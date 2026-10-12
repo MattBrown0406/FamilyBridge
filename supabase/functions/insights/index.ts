@@ -81,8 +81,11 @@ Deno.serve(async (req) => {
     }
     const { data: plusFam } = await admin.rpc('family_is_premium', { fid: body.familyId });
     if (plusFam !== true) return json({ skipped: 'not_plus' });
+    // Written in the language of whoever turned Insights on (their phone's language, from their push registration).
+    const { data: tok } = await admin.from('push_tokens').select('locale').eq('user_id', consenter.id).order('updated_at', { ascending: false }).limit(1).maybeSingle();
+    const lang = tok?.locale === 'es' ? 'es' : 'en';
     // Daily run: answer the database right away and do the work in the background.
-    EdgeRuntime.waitUntil(generate(admin, body.familyId, 'daily', 'en').catch((e) => console.error('insights daily', e)));
+    EdgeRuntime.waitUntil(generate(admin, body.familyId, 'daily', lang).catch((e) => console.error('insights daily', e)));
     return json({ accepted: true }, 202);
   }
 

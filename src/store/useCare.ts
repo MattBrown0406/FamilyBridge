@@ -1,8 +1,10 @@
 import { useCallback } from 'react';
+import i18n from '@/i18n';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { canManageFamily } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
-import { DEFAULT_SCOPES, isLinkLive } from '@/store/careMap';
+import { DEFAULT_SCOPES, isLinkLive, messageTo } from '@/store/careMap';
 import { buyCrisisSession, getCrisisPackage } from '@/lib/purchases';
 import { useFamily } from '@/store/FamilyStore';
 import type { CareHandoff, CareTask, FamilyCare, Organization, Scopes } from '@/types';
@@ -17,6 +19,13 @@ const DEMO_CODES: Record<string, Organization> = {
 /** Offline stand-in for FamilyBridge's crisis line. */
 const DEMO_CRISIS_ORG: Organization = { id: 'demo-org-crisis', name: 'FamilyBridge Crisis Support', kind: 'interventionist', isCrisisLine: true };
 const DEMO_FOUNDER = { id: 'demo-staff-founder', orgId: DEMO_CRISIS_ORG.id, name: 'FamilyBridge founder', title: 'Certified interventionist', role: 'owner' as const, status: 'active' as const };
+
+/**
+ * When this device last bought an extra SOS session, per family. The credit arrives a little later (App Store →
+ * RevenueCat → webhook); until it does, the screen offers "Start my session" instead of a second purchase.
+ */
+const bought = new Map<string, number>();
+const CREDIT_WAIT = 30 * 60e3;
 
 export interface CrisisLineStatus {
   configured: boolean;
@@ -51,7 +60,7 @@ export function useCare() {
     async (code: string, scopes: Scopes, org: Organization): Promise<string | null> => {
       if (synced && supabase && state.familyId) {
         const { error } = await supabase.rpc('connect_org', { p_family: state.familyId, p_code: code.trim().toUpperCase(), p_scopes: scopes });
-        if (error) return error.message;
+        if (error) return friendlyError(error.message);
         await refresh();
         return null;
       }
@@ -72,7 +81,7 @@ export function useCare() {
     async (linkId: string, scopes: Scopes): Promise<string | null> => {
       if (synced && supabase) {
         const { error } = await supabase.rpc('update_link_scopes', { p_link: linkId, p_scopes: scopes });
-        if (error) return error.message;
+        if (error) return friendlyError(error.message);
         await refresh();
         return null;
       }
@@ -86,7 +95,7 @@ export function useCare() {
     async (linkId: string): Promise<string | null> => {
       if (synced && supabase) {
         const { error } = await supabase.rpc('revoke_link', { p_link: linkId });
-        if (error) return error.message;
+        if (error) return friendlyError(error.message);
         await refresh();
         return null;
       }
@@ -101,7 +110,7 @@ export function useCare() {
     async (h: CareHandoff, accept: boolean, scopes: Scopes): Promise<string | null> => {
       if (synced && supabase) {
         const { error } = await supabase.rpc('decide_handoff', { p_handoff: h.id, p_accept: accept, p_scopes: accept ? scopes : null });
-        if (error) return error.message;
+        if (error) return error.message.includes('capacity') ? i18n.t('careTeam:handoff.capacity', { name: h.toOrgName }) : friendlyError(error.message);
         await refresh();
         return null;
       }
@@ -155,7 +164,9 @@ export function useCare() {
       end.setMonth(end.getMonth() + 1, 1);
       return { configured: true, requiresPlus: false, premium: !!state.premium, includedRemaining: !state.premium || a.includedUsed ? 0 : 1, credits: a.credits, cycleEndsAt: end.toISOString() };
     }
-    const { data } = await supabase.rpc('crisis_line_status', { p_family: state.familyId });
+    // A failed lookup must not look like "not set up" or "nothing left" (callers retry or show an error).
+    const { data, error } = await supabase.rpc('crisis_line_status', { p_family: state.familyId });
+    if (error) throw error;
     const d = (data ?? {}) as { configured?: boolean; requires_plus?: boolean; premium?: boolean; included_remaining?: number; credits?: number; cycle_ends_at?: string };
     return { configured: !!d.configured, requiresPlus: !!d.requires_plus, premium: !!d.premium, includedRemaining: d.included_remaining ?? 0, credits: d.credits ?? 0, cycleEndsAt: d.cycle_ends_at };
   }, [synced, state.familyId, state.premium, state.care?.demoAllowance]);
@@ -166,8 +177,9 @@ export function useCare() {
       const { data: linkId, error } = await supabase.rpc('start_crisis_session', { p_family: state.familyId });
       if (error) {
         const m = error.message;
-        return { error: m.includes('purchase required') ? 'purchase-required' : m.includes('plus required') ? 'plus-required' : m.includes('not configured') ? 'not-configured' : m };
+        return { error: m.includes('purchase required') ? 'purchase-required' : m.includes('plus required') ? 'plus-required' : m.includes('not configured') ? 'not-configured' : 'error' };
       }
+      bought.delete(state.familyId);
       await refresh();
       const { data: link } = await supabase.from('family_links').select('org_id').eq('id', linkId as string).single();
       return { orgId: link?.org_id };
@@ -203,11 +215,18 @@ export function useCare() {
     return { orgId: DEMO_CRISIS_ORG.id };
   }, [synced, state.familyId, refresh, update]);
 
+  /** A purchase from this device whose credit hasn't reached the server yet (so don't offer to buy again). */
+  const creditPending = useCallback(() => {
+    const at = bought.get(state.familyId ?? 'demo');
+    return !!at && Date.now() - at < CREDIT_WAIT;
+  }, [state.familyId]);
+  const creditArrived = useCallback(() => void bought.delete(state.familyId ?? 'demo'), [state.familyId]);
+
   /**
    * Buy one extra 24-hour session, then wait for the server to record the credit
-   * (RevenueCat → webhook). Returns 'ok' | 'cancelled' | 'pending' | 'unavailable' | error message.
+   * (RevenueCat → webhook). Returns 'ok' | 'cancelled' | 'pending' | 'unavailable' | 'error'.
    */
-  const buyExtraSession = useCallback(async (): Promise<string> => {
+  const buyExtraSession = useCallback(async (): Promise<'ok' | 'cancelled' | 'pending' | 'unavailable' | 'error'> => {
     if (!synced) {
       update((s) => {
         const c = s.care ?? EMPTY;
@@ -218,29 +237,37 @@ export function useCare() {
     }
     const pkg = await getCrisisPackage();
     if (!pkg) return 'unavailable';
-    const before = (await crisisStatus()).credits;
-    let bought: boolean;
+    const before = (await crisisStatus().catch(() => null))?.credits ?? 0;
+    let paid: boolean;
     try {
-      bought = await buyCrisisSession(pkg);
-    } catch (e) {
-      return e instanceof Error ? e.message : 'error';
+      paid = await buyCrisisSession(pkg);
+    } catch {
+      return 'error';
     }
-    if (!bought) return 'cancelled';
+    if (!paid) return 'cancelled';
+    bought.set(state.familyId ?? 'demo', Date.now());
     for (let i = 0; i < 15; i++) {
       await new Promise((r) => setTimeout(r, 2000));
-      if ((await crisisStatus()).credits > before) return 'ok';
+      if (((await crisisStatus().catch(() => null))?.credits ?? 0) > before) return 'ok';
     }
     return 'pending';
-  }, [synced, update, crisisStatus]);
+  }, [synced, update, crisisStatus, state.familyId]);
 
+  /** An urgent message to the family's professional. Resolves true once the server has it (and the practice was alerted). */
   const sendUrgent = useCallback(
-    (orgId: string, text: string) =>
-      update((s) => ({
-        ...s,
-        care: { ...(s.care ?? EMPTY), messages: [...(s.care ?? EMPTY).messages, { id: uid(), familyId: s.familyId ?? 'demo', orgId, senderMemberId: me.id, text, at: new Date().toISOString(), urgent: true }] },
-      })),
-    [update, me.id],
+    async (orgId: string, text: string): Promise<boolean> => {
+      const msg = { id: uid(), familyId: state.familyId ?? 'demo', orgId, senderMemberId: me.id, text, at: new Date().toISOString(), urgent: true };
+      if (synced && supabase) {
+        const { error } = await supabase.from('care_messages').insert(messageTo(msg));
+        if (error) return false;
+        void refresh().catch(() => {});
+        return true;
+      }
+      update((s) => ({ ...s, care: { ...(s.care ?? EMPTY), messages: [...(s.care ?? EMPTY).messages, msg] } }));
+      return true;
+    },
+    [synced, state.familyId, update, refresh, me.id],
   );
 
-  return { care, canDecide, previewOrg, connect, setScopes, disconnect, decideHandoff, sendMessage, toggleTask, canToggleTask, defaultScopes: DEFAULT_SCOPES, crisisStatus, startCrisis, sendUrgent, buyExtraSession };
+  return { care, canDecide, previewOrg, connect, setScopes, disconnect, decideHandoff, sendMessage, toggleTask, canToggleTask, defaultScopes: DEFAULT_SCOPES, crisisStatus, startCrisis, sendUrgent, buyExtraSession, creditPending, creditArrived };
 }

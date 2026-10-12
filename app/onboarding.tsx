@@ -51,7 +51,8 @@ export default function Onboarding() {
       : path === 'practice' ? await createOrg(orgName, orgKind, pro)
       : await joinOrg(code, pro);
     setBusy(false);
-    if (e) setErr(e === 'invalid-code' ? t('onboarding.invalidCode') : e);
+    // Already in the person's language (a wrong invite code and a wrong staff code each have their own message).
+    if (e) setErr(e);
   };
 
   const valid = name.trim() && (path === 'create' ? familyName.trim() : path === 'practice' ? orgName.trim() : code.trim().length >= 6);
@@ -114,7 +115,7 @@ export default function Onboarding() {
             )}
             <Field label={t('pro:onboarding.yourName')} value={name} onChangeText={setName} />
             <Field label={t('pro:onboarding.yourTitle')} value={title} onChangeText={setTitle} placeholder={t('pro:onboarding.titlePlaceholder')} />
-            {err ? <Small style={{ color: colors.coral }}>{err === 'invalid-code' ? t('pro:onboarding.invalidStaffCode') : err}</Small> : null}
+            {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
             <Button title={busy ? t('common:actions.oneMoment') : path === 'practice' ? t('pro:onboarding.createPractice') : t('pro:onboarding.joinPractice')} onPress={go} disabled={busy || !valid} />
           </Card>
         ) : path ? (

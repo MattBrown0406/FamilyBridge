@@ -67,8 +67,9 @@ export default function Medications() {
 
       {owners.map((ownerId) => {
         const owner = member(ownerId);
-        const rate = medAdherence(state, ownerId);
         const isMine = ownerId === me.id || (mode === 'synced' && !!member(ownerId) && !member(ownerId)?.userId && !member(ownerId)?.left);
+        // Your own section counts your private medications too; the family's score only counts shared ones.
+        const rate = medAdherence(state, ownerId, 7, new Date(), isMine);
         return (
           <Section key={ownerId} title={isMine ? t('mine') : t('theirs', { name: owner?.name })} action={<Pill text={t('sevenDay', { rate: pct(rate) })} color={rate !== null && rate >= 0.85 ? colors.sage : colors.sunrise} />}>
             {meds

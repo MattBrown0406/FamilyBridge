@@ -82,6 +82,8 @@ function storeHarness() {
   const jsx = (type: any, props: any, key: any) => ({ type, props, key });
   const { ProProvider } = loadModule('src/store/ProStore.tsx', {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@/i18n': { t: (s: string) => s },
+    'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
+    '@/lib/errors': { friendlyError: (s: string | null, fallback?: string) => s ?? fallback },
     '@react-native-async-storage/async-storage': {
       getItem: async (key: string) => disk.get(key) ?? null,
       setItem: async (key: string, text: string) => { disk.set(key, text); writes.push([key, text]); },

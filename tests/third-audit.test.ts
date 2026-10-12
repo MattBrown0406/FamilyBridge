@@ -20,6 +20,15 @@ test('third audit: with no parent/partner account, others manage the family — 
   assert.equal(scores.canManageFamily(dad, [...members, dad]), true);
 });
 
+test('fourth audit: a person in recovery who started the family alone can admit people (then hands over)', () => {
+  const recovery = m('r', 'recovery', 'u-r');
+  assert.equal(scores.canManageFamily(recovery, [recovery]), true);
+  // A no-account placeholder can't approve anyone, so it doesn't take over.
+  assert.equal(scores.canManageFamily(recovery, [recovery, m('k', 'child')]), true);
+  // Once another adult has an account, they decide.
+  assert.equal(scores.canManageFamily(recovery, [recovery, m('s', 'sibling', 'u-s')]), false);
+});
+
 test('third audit: a month after Jan 31 is the end of February, not early March', () => {
   const square = loadModule('supabase/functions/_shared/square.ts', {}, { Deno: { env: { get: () => undefined } } });
   const realNow = Date.now;

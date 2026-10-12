@@ -9,7 +9,7 @@ import { DocSource } from '@/components/docs/DocSource';
 import { Body, Button, Card, H2, Intro, Label, MemberPicker, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
 import { readDocument, type AftercareReading, type DocFile } from '@/lib/docAi';
-import { applyAftercare, aftercareDate, type Pick } from '@/lib/aftercare';
+import { addedCount, applyAftercare, aftercareDate, type Pick } from '@/lib/aftercare';
 import { recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -33,6 +33,9 @@ export default function Aftercare() {
   const { state, me, mode, update } = useFamily();
   const live = mode === 'synced';
   const [forId, setForId] = useState(recoveryMember(state)?.id ?? me.id);
+  // Medications can only be added for yourself or a family member without an account (as in Medications).
+  const canAddMeds = !live || forId === me.id || state.members.some((m) => m.id === forId && !m.userId && !m.left);
+  const forName = state.members.find((m) => m.id === forId)?.name ?? '';
   const [plan, setPlan] = useState<AftercareReading | null>(null);
   const [pick, setPick] = useState<Pick>({});
   const [busy, setBusy] = useState(false);
@@ -66,12 +69,17 @@ export default function Aftercare() {
   };
 
   const toggle = (k: string) => setPick((p) => ({ ...p, [k]: !p[k] }));
-  const count = Object.values(pick).filter(Boolean).length;
+  const count = Object.entries(pick).filter(([k, on]) => on && (canAddMeds || !/^m\d/.test(k))).length;
 
   const apply = () => {
     if (!plan) return;
-    update((s) => applyAftercare(s, plan, pick, forId, { setup: t('setupGoal'), setupWhy: t('setupWhy') }));
-    setAdded(count);
+    let n = 0;
+    update((s) => {
+      const next = applyAftercare(s, plan, pick, forId, { setup: t('setupGoal'), setupWhy: t('setupWhy') }, canAddMeds);
+      n = addedCount(s, next);
+      return next;
+    });
+    setAdded(n);
     setPlan(null);
   };
 
@@ -133,9 +141,13 @@ export default function Aftercare() {
               {plan.appointments.some((a) => !a.date) ? <Small>{t('undatedNote')}</Small> : null}
             </Section>
           ) : null}
-          {plan.medications.length ? (
+          {plan.medications.length && canAddMeds ? (
             <Section title={t('sections.meds')}>
               <Card>{plan.medications.map((m, i) => <CheckRow key={`m${i}`} on={!!pick[`m${i}`]} onPress={() => toggle(`m${i}`)} title={`${m.name} ${m.dose}`.trim()} sub={[m.purpose, m.times.join(', ')].filter(Boolean).join(' · ')} />)}</Card>
+            </Section>
+          ) : plan.medications.length ? (
+            <Section title={t('sections.meds')}>
+              <Small>{t('medsOwnerOnly', { name: forName, list: plan.medications.map((m) => m.name).filter(Boolean).join(', ') })}</Small>
             </Section>
           ) : null}
           {plan.meetingsPerWeek ? (

@@ -155,5 +155,7 @@
     "body": "Accept to stay connected with {{org}} after your SOS session — as an ongoing family, with messages, tasks and sessions. You choose what they can see and can change it anytime.",
     "fees": "Any fees for {{org}}'s services are arranged directly with them, not through FamilyBridge.",
     "accept": "Stay connected"
-  }
+  },
+  "crisisEnded": "This 24-hour session has ended",
+  "crisisEndedBody": "You can read the conversation, but new messages can’t be sent. To keep talking, start a new session from SOS."
 }

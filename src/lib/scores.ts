@@ -1,8 +1,17 @@
 import { addDays, dayKey, isThisMonth, isThisWeek } from '@/lib/dates';
 import type { FamilyState, Member } from '@/types';
 
-export const familyMembers = (s: FamilyState): Member[] => s.members.filter((m) => m.role !== 'professional');
+/** The family, without professionals or people who were removed (their history stays, but they're no longer a choice). */
+export const familyMembers = (s: FamilyState): Member[] => s.members.filter((m) => m.role !== 'professional' && !m.left);
 export const recoveryMember = (s: FamilyState): Member | undefined => s.members.find((m) => m.role === 'recovery');
+
+/**
+ * Someone who can answer for themselves: not removed, and with their own account. In the offline demo nobody has an
+ * account, so everyone counts there.
+ */
+export const canAnswer = (m: Member, members: Member[]) => !m.left && (!!m.userId || !members.some((x) => x.userId));
+/** Family members whose agreement and progress count in the family's scores. */
+export const answeringMembers = (s: FamilyState): Member[] => familyMembers(s).filter((m) => canAnswer(m, s.members));
 
 export function meetingsThisWeek(s: FamilyState, memberId: string, now = new Date()): number {
   return s.meetings.filter((m) => m.memberId === memberId && isThisWeek(m.date, now)).length;
@@ -14,9 +23,12 @@ export function moneyThisMonth(s: FamilyState, now = new Date()): number {
     .reduce((sum, r) => sum + r.amount, 0);
 }
 
-/** Doses taken / doses expected over the last `days` full days (today excluded so it isn't penalized before bedtime). */
-export function medAdherence(s: FamilyState, memberId: string, days = 7, now = new Date()): number | null {
-  const meds = s.medications.filter((m) => m.memberId === memberId);
+/**
+ * Doses taken / doses expected over the last `days` full days (today excluded so it isn't penalized before bedtime).
+ * Only shared medications count, so every phone shows the same family score; the owner can include their private ones.
+ */
+export function medAdherence(s: FamilyState, memberId: string, days = 7, now = new Date(), includePrivate = false): number | null {
+  const meds = s.medications.filter((m) => m.memberId === memberId && (includePrivate || m.shareWithFamily));
   if (!meds.length) return null;
   let expected = 0;
   let taken = 0;
@@ -43,7 +55,7 @@ export function apptAttendance(s: FamilyState, memberId?: string, days = 30, now
 }
 
 export function boundaryAlignment(s: FamilyState): number | null {
-  const people = familyMembers(s);
+  const people = answeringMembers(s);
   if (!s.boundaries.length || !people.length) return null;
   let agree = 0;
   for (const b of s.boundaries) for (const p of people) if (b.agreements[p.id] === 'agree') agree++;
@@ -51,7 +63,8 @@ export function boundaryAlignment(s: FamilyState): number | null {
 }
 
 export function meetingGoalProgress(s: FamilyState, now = new Date()): number | null {
-  const goals = Object.entries(s.meetingGoals).filter(([, g]) => g > 0);
+  const counted = new Set(answeringMembers(s).map((m) => m.id));
+  const goals = Object.entries(s.meetingGoals).filter(([id, g]) => g > 0 && counted.has(id));
   if (!goals.length) return null;
   const total = goals.reduce((sum, [id, g]) => sum + Math.min(1, meetingsThisWeek(s, id, now) / g), 0);
   return total / goals.length;
@@ -82,9 +95,16 @@ export function pct(n: number | null): string {
 
 export const APPROVER_ROLES = ['parent', 'spouse', 'grandparent'] as const;
 export const isApprover = (m: Member) => (APPROVER_ROLES as readonly string[]).includes(m.role);
-/** Parents/partners manage the family; with no parent/partner account, others stand in — never the person in recovery (matches is_family_approver). */
-export const canManageFamily = (me: Member, members: Member[], demo = false) =>
-  isApprover(me) || (me.role !== 'recovery' && !members.some((m) => isApprover(m) && (!!m.userId || demo)));
+/**
+ * Parents/partners manage the family. With no parent/partner account, others stand in — the person in recovery only
+ * while nobody else has an account (e.g. they started the family). Matches is_family_approver; the demo counts everyone.
+ */
+export const canManageFamily = (me: Member, members: Member[], demo = false) => {
+  const hasAccount = (m: Member) => !m.left && (!!m.userId || demo);
+  if (isApprover(me)) return true;
+  if (members.some((m) => isApprover(m) && hasAccount(m))) return false;
+  return me.role !== 'recovery' || !members.some((m) => m.id !== me.id && hasAccount(m));
+};
 
 export { milestone } from './milestone';
 

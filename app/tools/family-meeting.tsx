@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
-import { addDays, fmtWhen } from '@/lib/dates';
+import { addDays, fmtWhen, meetingIsPast } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -19,6 +19,7 @@ export default function FamilyMeeting() {
   const [when, setWhen] = useState<(typeof WHEN)[number]>('nextWeek');
   const open = state.agenda.filter((a) => !a.done);
   const done = state.agenda.filter((a) => a.done);
+  const past = !!state.nextFamilyMeeting && meetingIsPast(state.nextFamilyMeeting);
 
   const add = () => {
     if (!text.trim()) return;
@@ -39,15 +40,16 @@ export default function FamilyMeeting() {
         {t('intro')}
       </Intro>
       <Card tint={colors.bridgeSoft} style={{ gap: space(2) }}>
-        <Label>{t('nextMeeting')}</Label>
+        <Label>{past ? t('lastMeeting') : t('nextMeeting')}</Label>
         <H2>{state.nextFamilyMeeting ? fmtWhen(state.nextFamilyMeeting) : t('notScheduled')}</H2>
+        {past ? <Small style={{ color: colors.ink }}>{t('scheduleNext')}</Small> : null}
         <Chips options={WHEN} value={when} onChange={setWhen} labels={Object.fromEntries(WHEN.map((w) => [w, t(`when.${w}`)]))} />
         <Button small kind="secondary" icon="calendar" title={t('setFor7')} onPress={schedule} />
       </Card>
 
       <Section title={t('agendaTitle', { n: open.length })}>
         {open.map((a) => (
-          <Pressable key={a.id} onPress={() => toggle(a.id)}>
+          <Pressable key={a.id} accessibilityRole="checkbox" accessibilityState={{ checked: a.done }} accessibilityLabel={a.text} onPress={() => toggle(a.id)}>
             <Card style={{ flexDirection: 'row', gap: space(3), alignItems: 'center' }}>
               <Ionicons name="square-outline" size={22} color={colors.muted} />
               <View style={{ flex: 1, gap: 4 }}>

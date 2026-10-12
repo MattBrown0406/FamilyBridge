@@ -14,3 +14,9 @@ export function addDays(d: Date, n: number): Date {
   x.setDate(x.getDate() + n);
   return x;
 }
+
+/** Whole calendar days from a to b (local), so a daylight-saving change never makes it a day short. */
+export function daysBetween(a: Date, b: Date): number {
+  const ms = parseDay(dayKey(b)).getTime() - parseDay(dayKey(a)).getTime();
+  return Math.round(ms / 86400000);
+}

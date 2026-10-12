@@ -193,6 +193,11 @@
     "practiceNotFound": "Practice not found.",
     "typeFamily": "Type the family name exactly to confirm.",
     "typePractice": "Type the practice name exactly to confirm.",
-    "typeEmail": "Type the email exactly to confirm."
+    "typeEmail": "Type the email exactly to confirm.",
+    "selfDisable": "You can’t disable your own account.",
+    "selfDelete": "You can’t delete your own account here.",
+    "squareCancel": "Couldn’t cancel this practice’s Square renewal, so it wasn’t deleted. Cancel it in Square first, then try again.",
+    "noEmail": "There’s no email on this account.",
+    "adminsOnly": "Only FamilyBridge admins can do this."
   }
 }

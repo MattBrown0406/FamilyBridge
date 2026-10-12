@@ -18,7 +18,7 @@
     "outside": "tiempo al aire libre",
     "hobby": "pasatiempo"
   },
-  "noteLabel": "¿Algo que tengas en mente? (privado para la familia)",
+  "noteLabel": "¿Algo que tengas en mente? (lo ve tu familia y los profesionales con quienes tu familia comparte los check-ins)",
   "saved": "Guardado ✓",
   "update": "Actualizar registro",
   "save": "Guardar registro",
@@ -26,5 +26,13 @@
   "stressValue": "estrés {{value}}",
   "cravingValue": "pensamiento obsesivo {{value}}",
   "empty": "Todavía no hay registros.",
-  "cravingHelp": "¿Cuánto ocupan hoy tu mente los pensamientos sobre beber o consumir?"
+  "cravingHelp": "¿Cuánto ocupan hoy tu mente los pensamientos sobre beber o consumir?",
+  "scaleA11y": "{{label}}: {{value}}",
+  "moods": {
+    "1": "Muy mal",
+    "2": "Mal",
+    "3": "Más o menos",
+    "4": "Bien",
+    "5": "Muy bien"
+  }
 }
