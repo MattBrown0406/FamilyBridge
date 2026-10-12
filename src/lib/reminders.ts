@@ -1,5 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import { dayKey, parseDay } from '@/lib/dates';
+import { kitsToRemind, myDays } from '@/lib/safety';
 import type { FamilyState } from '@/types';
 
 export interface ReminderText {
@@ -7,6 +9,12 @@ export interface ReminderText {
   doseBody: (dose: string) => string;
   apptTitle: (title: string) => string;
   apptBody: (provider: string) => string;
+  /** Naloxone expiring (two weeks before, and on the day). */
+  kitTitle: () => string;
+  kitBody: (where: string, day: string, expiresToday: boolean) => string;
+  /** The outreach rotation: this person's day to reach out to the loved one. */
+  outreachTitle: () => string;
+  outreachBody: () => string;
 }
 
 let lastSignature = '';
@@ -37,9 +45,19 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
     const meds = state.medications.filter((m) => m.memberId === memberId);
     const now = Date.now();
     const appts = state.appointments.filter((a) => a.memberId === memberId && a.status === 'upcoming' && new Date(a.at).getTime() - 3600e3 > now);
+    // Naloxone: two weeks before it expires and on the day, at 10:00 (only dates still ahead).
+    const kitAlerts = (state.naloxoneKits ? kitsToRemind(state, memberId) : []).flatMap((k) => {
+      const exp = parseDay(k.expiresOn!);
+      return [{ at: new Date(exp.getFullYear(), exp.getMonth(), exp.getDate() - 14, 10), today: false }, { at: new Date(exp.getFullYear(), exp.getMonth(), exp.getDate(), 10), today: true }]
+        .filter((x) => x.at.getTime() > now)
+        .map((x) => ({ id: k.id, at: x.at, body: text.kitBody(k.location, dayKey(exp), x.today) }));
+    });
+    const outreachDays = state.outreachRotation && state.members.some((m) => m.role === 'recovery' && !m.left) ? myDays(state, memberId) : [];
     const signature = JSON.stringify([state.familyId, memberId,
       meds.map((m) => [m.id, text.doseTitle(m.name), text.doseBody(m.dose), m.times]),
       appts.map((a) => [a.id, a.at, text.apptTitle(a.title), text.apptBody(a.provider)]),
+      kitAlerts.map((k) => [k.id, k.at.toISOString(), k.body, text.kitTitle()]),
+      outreachDays, outreachDays.length ? [text.outreachTitle(), text.outreachBody()] : [],
     ]);
     if (signature === lastSignature) return;
     const perm = await Notifications.getPermissionsAsync();
@@ -64,6 +82,21 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
       await Notifications.scheduleNotificationAsync({
         content: { title: text.apptTitle(a.title), body: text.apptBody(a.provider), data: { route: '/tools/appointments' } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(new Date(a.at).getTime() - 3600e3) },
+      });
+    }
+    for (const k of kitAlerts.slice(0, 10)) {
+      if (started !== generation) return;
+      await Notifications.scheduleNotificationAsync({
+        content: { title: text.kitTitle(), body: k.body, data: { route: '/tools/naloxone' } },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: k.at },
+      });
+    }
+    for (const d of outreachDays) {
+      if (started !== generation) return;
+      // Expo weekdays run 1 (Sunday) to 7 (Saturday); the rotation stores 0 (Sunday) to 6.
+      await Notifications.scheduleNotificationAsync({
+        content: { title: text.outreachTitle(), body: text.outreachBody(), data: { route: '/tools/outreach' } },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.WEEKLY, weekday: d + 1, hour: 18, minute: 0 },
       });
     }
     if (started === generation) lastSignature = signature;

@@ -1,6 +1,7 @@
 import { addDays, dayKey } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { DEMO_LOGO } from '@/data/demoLogo';
+import { emptySafety } from '@/lib/safety';
 import type { FamilyCare, FamilyState } from '@/types';
 
 /** A realistic demo family so every tool has something to show on first launch. */
@@ -193,6 +194,7 @@ export function seedFamily(now: Date = new Date()): FamilyState {
     ],
     coach: [],
     ...seedTogether({ jordan, dana, mike, sam }, at, now),
+    ...seedSafety({ jordan, dana, mike, sam }, d, at),
     premium: true,
     insightsEnabled: true,
     plan: { sponsorOrg: 'Harbor Recovery', sponsorUntil: '2099-01-01T00:00:00.000Z' },
@@ -297,6 +299,41 @@ export function emptyFamily(familyName: string, you: { name: string; role: Famil
     coach: [],
     premium: false,
     plan: undefined,
+    ...emptySafety(),
+    homeState: undefined,
+    cameHome: undefined,
+  };
+}
+
+/** Family safety: a quiet week with two warning signs, two Narcan kits (one expiring soon) and a texting rotation. */
+function seedSafety(p: { jordan: string; dana: string; mike: string; sam: string }, d: (n: number) => string, at: (n: number, h: number, m?: number) => string): Pick<FamilyState, 'moments' | 'outreach' | 'observations' | 'naloxoneKits' | 'training' | 'homeState' | 'outreachRotation' | 'radarShared' | 'riskDates'> {
+  return {
+    moments: [
+      { id: uid(), memberId: p.mike, situation: 'money', note: 'Asked for $60 "for gas". Told him we pay bills directly and offered to fill the tank.', toldFamily: true, createdAt: at(-6, 19, 40) },
+      { id: uid(), memberId: p.dana, situation: 'lying', note: 'Said he went to IOP Tuesday; the program said he left early.', toldFamily: true, createdAt: at(-12, 21) },
+    ],
+    outreach: [
+      { id: uid(), memberId: p.dana, channel: 'text', body: 'Morning! Proud of you for getting up early for work this week. Dinner Sunday?', sentAt: at(0, 7, 45) },
+      { id: uid(), memberId: p.sam, channel: 'text', body: 'Hey, thinking of you. Want to grab tacos Saturday? My treat.', sentAt: at(-1, 17, 20) },
+      { id: uid(), memberId: p.mike, channel: 'call', body: 'Quick call about the game — kept it light.', sentAt: at(-3, 19) },
+    ],
+    observations: [
+      { id: uid(), memberId: p.sam, sign: 'Seeing old friends from using days', note: 'Tyler keeps texting him.', selfReport: false, createdAt: at(-1, 21) },
+      { id: uid(), memberId: p.dana, sign: 'Not sleeping', note: 'Light on in his room at 3 a.m. two nights in a row.', selfReport: false, createdAt: at(-2, 8) },
+      { id: uid(), memberId: p.mike, sign: 'Skipping meetings or IOP', note: '', selfReport: false, createdAt: at(-12, 20) },
+    ],
+    naloxoneKits: [
+      { id: uid(), holderId: p.dana, location: 'Kitchen drawer by the fridge', expiresOn: d(320), kind: 'nasal', createdBy: p.dana, createdAt: at(-40, 12) },
+      { id: uid(), holderId: p.mike, location: 'Mike’s work bag', expiresOn: d(41), kind: 'nasal', createdBy: p.mike, createdAt: at(-300, 12) },
+    ],
+    training: [
+      { memberId: p.dana, kind: 'naloxone', doneAt: at(-40, 12, 30) },
+      { memberId: p.sam, kind: 'naloxone', doneAt: at(-20, 18) },
+    ],
+    homeState: 'CA',
+    outreachRotation: { 0: p.dana, 1: p.dana, 3: p.mike, 5: p.sam },
+    radarShared: false,
+    riskDates: [{ id: uid(), day: d(9), label: 'Jordan’s birthday', yearly: true }],
   };
 }
 

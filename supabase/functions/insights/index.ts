@@ -117,7 +117,7 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
   const since = new Date(Date.now() - 30 * 86400_000);
   const sinceDay = since.toISOString().slice(0, 10);
   const q = (t: string) => admin.from(t).select('*').eq('family_id', fid);
-  const [fam, mem, chat, convos, bounds, goals, checks, money, appts, tests, meets, links, prev] = await Promise.all([
+  const [fam, mem, chat, convos, bounds, goals, checks, money, appts, tests, meets, links, prev, moments, signs, outreach] = await Promise.all([
     admin.from('families').select('name, recovery_start_day, finance_rules').eq('id', fid).single(),
     q('family_members').eq('status', 'active').order('created_at'),
     q('chat_messages').gte('at', since.toISOString()).order('at', { ascending: false }).limit(250),
@@ -131,6 +131,9 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
     q('meeting_logs').gte('date', sinceDay),
     q('family_links').eq('status', 'active').neq('guidance', ''),
     q('family_insights').order('created_at', { ascending: false }).limit(1),
+    q('family_moments').gte('created_at', since.toISOString()).order('created_at', { ascending: false }).limit(40),
+    q('warning_observations').gte('created_at', since.toISOString()).order('created_at', { ascending: false }).limit(60),
+    q('outreach_messages').gte('sent_at', since.toISOString()).order('sent_at', { ascending: false }).limit(60),
   ]);
   const members = (mem.data ?? []) as Row[];
   const code = new Map(members.map((m, i) => [m.id, `M${i + 1}`]));
@@ -151,6 +154,9 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
   if (guidance) lines.push(`Their professional's guidance (stay consistent with it):\n${guidance.slice(0, 1500)}`);
   lines.push(`Family chat (last 30 days, oldest first):\n${chatRows.map((c) => `[${d(c.at)}] ${c.sender_staff_id ? 'Their professional' : who(c.member_id)}${c.kind === 'pause' ? ' (asked for a pause)' : ''}: ${String(c.text).slice(0, 400)}`).join('\n') || '(none)'}`);
   lines.push(`Conversation logs — helpers' notes on talks with the loved one:\n${convoRows.map((v) => `[${v.day}] ${who(v.member_id)} via ${v.channel}; loved one seemed ${v.their_mood}${v.help_mentioned ? '; HELP/TREATMENT WAS MENTIONED' : ''}${v.source === 'live_coach' ? ' (Live Coaching debrief)' : ''}: ${String(v.summary).slice(0, 700)}`).join('\n') || '(none)'}`);
+  lines.push(`Hard moments helpers handled ("What's happening right now?"):\n${((moments.data ?? []) as Row[]).map((m) => `[${d(m.created_at)}] ${who(m.member_id)}: ${m.situation}${m.note ? ` — ${String(m.note).slice(0, 300)}` : ''}`).join('\n') || '(none)'}`);
+  lines.push(`Warning signs noticed (early-warning radar; "self" = the loved one reported it themselves):\n${((signs.data ?? []) as Row[]).map((o) => `[${d(o.created_at)}] ${who(o.member_id)}${o.self_report ? ' (self)' : ''}: ${String(o.sign).slice(0, 200)}${o.note ? ` — ${String(o.note).slice(0, 200)}` : ''}`).join('\n') || '(none)'}`);
+  lines.push(`Texts and calls helpers sent the loved one outside the app (one-voice outreach):\n${((outreach.data ?? []) as Row[]).map((o) => `[${d(o.sent_at)}] ${who(o.member_id)} via ${o.channel}: ${String(o.body).slice(0, 300)}`).join('\n') || '(none)'}`);
   lines.push(`Boundaries (agreed):\n${((bounds.data ?? []) as Row[]).map((b) => {
     const recent = ((b.log ?? []) as Row[]).filter((l) => l.day >= sinceDay);
     const broken = recent.filter((l) => !l.held);

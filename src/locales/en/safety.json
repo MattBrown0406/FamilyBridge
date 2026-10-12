@@ -1,0 +1,666 @@
+{
+  "rightNow": {
+    "title": "What's happening right now?",
+    "intro": "Pick what's happening. You'll get a 60-second plan: safety first, then what to say, what not to do, and what your family already agreed. You don't have to handle {{name}} alone.",
+    "forYou": "This tool is for your family's helpers. If you're struggling right now, you're not a burden — reach out.",
+    "reachOut": "I need support",
+    "crisisTools": "Crisis & safety",
+    "danger": "Someone may be in danger",
+    "hard": "Hard moments",
+    "recent": "Recent moments",
+    "toldFamilyShort": "family told",
+    "pickAnother": "Something else is happening",
+    "safetyFirst": "Safety first",
+    "ifDanger": "If you think they're in danger",
+    "now": "Right now",
+    "say": "What you can say",
+    "yourWords": "Your family's words",
+    "orTry": "Or try",
+    "practice": "Practice saying it",
+    "agreed": "What your family agreed",
+    "ifThen": "If {{ifText}}, then {{thenText}}.",
+    "relapsePlan": "Your relapse plan",
+    "weWont": "What we won't do",
+    "dont": "Don't",
+    "after": "Afterwards",
+    "links": {
+      "crisis": "Crisis & safety",
+      "naloxone": "Where's our naloxone?",
+      "ask": "Before you say yes",
+      "finances": "Money requests",
+      "treatment": "Our treatment plan",
+      "relapse": "Our relapse plan",
+      "radar": "Early-warning radar",
+      "care": "Call our care team"
+    },
+    "coach": "Talk it through with the coach",
+    "coachAsk": "This is happening right now: {{situation}}. What should I do and say?",
+    "logTitle": "Save this moment",
+    "logWhy": "Saving it helps your family see patterns, and Family Insights uses it to coach you. Only your family's helpers see it.",
+    "note": "What happened (optional)",
+    "notePlaceholder": "A sentence or two",
+    "tell": "Let the other helpers know now ({{name}} won't be told)",
+    "save": "Save",
+    "saved": "Saved.",
+    "savedTold_one": "Saved. {{count}} helper was told.",
+    "savedTold_other": "Saved. {{count}} helpers were told.",
+    "situations": {
+      "unresponsive": {
+        "label": "Someone won't wake up or is breathing strangely",
+        "now": [
+          "Call 911 now. Say: “Someone won't wake up and isn't breathing right.”",
+          "If you have naloxone (Narcan), give it now: one spray in one nostril. It won't hurt them if it isn't an opioid overdose.",
+          "Stay with them. If there's no response in 2–3 minutes, give a second dose in the other nostril."
+        ],
+        "say": [],
+        "dont": [
+          "Don't wait to see if they sleep it off.",
+          "Don't put them in a cold shower or try to make them vomit.",
+          "Don't let worry about legal trouble stop you from calling 911."
+        ],
+        "after": [
+          "Naloxone wears off in 30 to 90 minutes, and the overdose can come back. Even if they wake up, they need medical care.",
+          "When things are calm, replace the naloxone you used."
+        ]
+      },
+      "suicide": {
+        "label": "Someone is talking about suicide or hurting themselves",
+        "now": [
+          "If they have a plan or a way to do it, or have already hurt themselves, call 911.",
+          "Otherwise, call or text 988 together. You can call with them or for them.",
+          "Stay with them. If you can do it safely, move pills, weapons and alcohol out of reach."
+        ],
+        "say": [
+          "“I'm really glad you told me. I'm staying right here with you.”",
+          "“Are you thinking about killing yourself? I'm asking because I love you and I want to help.”",
+          "“Let's call 988 together, right now.”"
+        ],
+        "dont": [
+          "Don't promise to keep it a secret.",
+          "Don't argue, lecture or try to talk them out of how they feel.",
+          "Don't leave them alone if you're worried."
+        ],
+        "after": [
+          "Tell their doctor or care team what happened.",
+          "This is heavy for you, too. You can call or text 988 for your own support."
+        ]
+      },
+      "angry": {
+        "label": "{{name}} is angry, yelling or threatening",
+        "now": [
+          "Your safety comes first. If anyone is being hurt or threatened, get out and call 911.",
+          "Lower your voice, keep space between you, and stay near a way out.",
+          "You don't have to win or finish this conversation. Say you'll talk later, and go."
+        ],
+        "say": [
+          "“I want to hear you, and I can't while we're yelling. Let's talk tomorrow.”",
+          "“I'm going to step outside for a bit. I love you.”"
+        ],
+        "dont": [
+          "Don't argue with someone who is drunk or high — it can't go anywhere good tonight.",
+          "Don't block their way or grab them.",
+          "Don't make threats or ultimatums in the heat of the moment."
+        ],
+        "after": [
+          "Tell the other helpers what happened, so no one carries it alone.",
+          "If this keeps happening, make a safety plan. The National Domestic Violence Hotline (1-800-799-7233) helps families in this situation, too."
+        ]
+      },
+      "intoxicated": {
+        "label": "{{name}} is drunk or high right now",
+        "now": [
+          "Check for danger first: very hard to wake, slow or noisy breathing, vomiting while very drunk, chest pain or a seizure means call 911.",
+          "Don't try to talk about the problem now. Keep it short and calm.",
+          "Follow what your family agreed — for example, no driving and no family events while using."
+        ],
+        "say": [
+          "“I can see you've been drinking. Let's talk tomorrow when you're clear-headed.”",
+          "“I'm not giving you the keys. I'll get you a ride.”"
+        ],
+        "dont": [
+          "Don't lecture, argue or ask “why” — it won't be heard tonight.",
+          "Don't clean up after them or cover for them (calling in sick, hiding the mess).",
+          "Don't get in a car they're driving."
+        ],
+        "after": [
+          "Talk tomorrow, when they're sober and you're calm. Keep it short: what you saw, how you felt, what you'd like.",
+          "Save this moment, so your family can see the pattern."
+        ]
+      },
+      "money": {
+        "label": "{{name}} is asking for money",
+        "now": [
+          "You don't have to answer right now. “Let me check with the family” is a full answer.",
+          "Look at what your family agreed about money before you say anything else.",
+          "If your family helps, pay the bill directly — never cash."
+        ],
+        "say": [
+          "“I love you. We don't give cash, but we can pay that bill directly.”",
+          "“Let me bring it to the family, and I'll get back to you tomorrow.”"
+        ],
+        "dont": [
+          "Don't decide alone, under pressure, or in secret.",
+          "Don't hand over cash or gift cards.",
+          "Don't argue about money from the past."
+        ],
+        "after": [
+          "Log the ask in “Before you say yes”, so no one gets asked one by one.",
+          "If you're finding it hard to hold the line, tell another helper."
+        ]
+      },
+      "found": {
+        "label": "I found drugs, alcohol or paraphernalia",
+        "now": [
+          "Take a breath. You don't need to confront {{name}} this minute.",
+          "Keep what you found away from children and pets. Pills that look like prescription pills can contain fentanyl.",
+          "If opioids could be involved, make sure there's naloxone in the house."
+        ],
+        "say": [
+          "“I found this in the bathroom. I'm worried about you. Can we talk tonight?”",
+          "“I'm not trying to catch you. I love you, and I'm scared.”"
+        ],
+        "dont": [
+          "Don't confront them while they're high.",
+          "Don't search their things further in the heat of the moment — decide as a family how you'll handle this.",
+          "Don't bring it up in front of other people."
+        ],
+        "after": [
+          "Talk with the other helpers first, then decide together what you'll say and do.",
+          "Many pharmacies have drug take-back drop boxes for getting rid of pills safely."
+        ]
+      },
+      "missing": {
+        "label": "{{name}} is missing or not answering",
+        "now": [
+          "If you think they may be overdosing, hurt or in danger, call 911. Otherwise, your local police non-emergency line can do a welfare check.",
+          "Call the people they're most likely to be with, and check their usual places.",
+          "Pick one person to make the calls, so the family doesn't flood their phone."
+        ],
+        "say": [
+          "Text: “Just checking you're OK. No pressure — a thumbs-up is enough.”"
+        ],
+        "dont": [
+          "Don't send dozens of texts — one calm message is more likely to get an answer.",
+          "Don't threaten or guilt in your messages.",
+          "Don't go looking alone somewhere that isn't safe."
+        ],
+        "after": [
+          "When they turn up, welcome them calmly and save the bigger talk for later.",
+          "Agree as a family on what you'll do next time: who calls, and when to call 911."
+        ]
+      },
+      "lying": {
+        "label": "I caught a lie or a broken promise",
+        "now": [
+          "Pause before you react. You don't have to prove the lie.",
+          "Decide what matters most right now: safety, your agreement, or trust.",
+          "Bring it back to what your family agreed, and the consequence you set ahead of time."
+        ],
+        "say": [
+          "“I know you weren't at IOP on Tuesday. I'm not going to argue about it — I'd like us to talk about what's going on.”",
+          "“I love you, and I need honesty to keep helping the way I have been.”"
+        ],
+        "dont": [
+          "Don't interrogate or push for a confession.",
+          "Don't invent new punishments in the moment.",
+          "Don't keep it from the rest of the family."
+        ],
+        "after": [
+          "Follow through calmly on what your family already agreed.",
+          "If trust keeps breaking, put it on your next family meeting's agenda."
+        ]
+      },
+      "usingAgain": {
+        "label": "{{name}} is using again",
+        "now": [
+          "Safety first: after time without using, tolerance drops, so an amount they used to take can now cause an overdose. Make sure naloxone is close by.",
+          "Breathe. Relapse is common, and it isn't the end of recovery.",
+          "Follow the relapse plan your family made for this moment."
+        ],
+        "say": [
+          "“I love you. A slip doesn't erase your progress. What do you need right now?”",
+          "“Can we call your counselor or sponsor together?”"
+        ],
+        "dont": [
+          "Don't shame them or say “I knew it.”",
+          "Don't throw out everything you agreed on — your plan exists for exactly this.",
+          "Don't let it become a secret between two people."
+        ],
+        "after": [
+          "Let their care team know, if they've agreed to that.",
+          "Later, look at the early-warning radar together: what came before this?"
+        ]
+      },
+      "refusesHelp": {
+        "label": "{{name}} says there's no problem or refuses help",
+        "now": [
+          "This is normal, and it isn't your last chance. Most people say no before they say yes.",
+          "Stay calm and keep the door open.",
+          "Keep making sober time rewarding, and keep your treatment plan ready for when a window opens."
+        ],
+        "say": [
+          "“OK. I'm not going to push. I love you, and if you ever want to talk about it, I'm here.”",
+          "“I'll hang on to the number for that program, just in case.”"
+        ],
+        "dont": [
+          "Don't argue about labels like “addict” or “alcoholic.”",
+          "Don't give an ultimatum you won't keep.",
+          "Don't stop taking care of yourself."
+        ],
+        "after": [
+          "Practice the next conversation, so it goes better.",
+          "Watch for moments when they're more open — after a consequence, or when they bring it up themselves."
+        ]
+      },
+      "wantsHelp": {
+        "label": "{{name}} is asking for help or wants treatment",
+        "now": [
+          "This is the window. Act today — willingness can fade.",
+          "Open your treatment plan: the programs you looked at, insurance, who drives.",
+          "Call the program together now, or call the SAMHSA Helpline (1-800-662-4357, free, 24/7) for options."
+        ],
+        "say": [
+          "“I'm so proud of you for saying that. Let's make the call together, right now.”",
+          "“You don't have to figure it all out tonight. Let's take the first step.”"
+        ],
+        "dont": [
+          "Don't bring up the past or say “finally.”",
+          "Don't wait until Monday if you can start today.",
+          "Don't promise things you can't keep (money, a car) to get them to go."
+        ],
+        "after": [
+          "Tell the other helpers, so everyone's ready.",
+          "If alcohol or benzodiazepines are involved, stopping suddenly can be dangerous — ask about medically supervised detox."
+        ]
+      },
+      "leavingTreatment": {
+        "label": "{{name}} wants to leave treatment early",
+        "now": [
+          "Call the program staff first. They see this often and can help.",
+          "Don't agree to pick them up right away. Say you need to talk with the family.",
+          "Remember: after time without using, tolerance is lower, so overdose risk goes up if they leave and use."
+        ],
+        "say": [
+          "“I hear how hard this is. I love you, and I want you to stay and finish. Let's talk to your counselor together.”",
+          "“We agreed as a family what happens if treatment ends early. I'm going to stick with that.”"
+        ],
+        "dont": [
+          "Don't rescue: no ride, money or place to stay unless your family agreed.",
+          "Don't argue on the phone for an hour — keep calls short and kind.",
+          "Don't decide alone."
+        ],
+        "after": [
+          "Tell the other helpers, so everyone gives the same answer.",
+          "If they leave anyway, keep naloxone ready and keep the door open."
+        ]
+      }
+    }
+  },
+  "outreach": {
+    "title": "Reach Out",
+    "helpersOnly": "Reach Out helps your family's helpers stay in touch with {{name}} with one voice.",
+    "intro": "When six worried people text {{name}}, it reads as pressure. One short, warm message at a time works better. Write it here, send it from your phone, and your family sees who reached out — so nobody piles on.",
+    "yourDay": "Today is your day to reach out to {{name}}.",
+    "theirDay": "Today is {{who}}'s day to reach out to {{name}}.",
+    "you": "You",
+    "last": {
+      "text": "{{who}} texted {{when}}.",
+      "call": "{{who}} called {{when}}.",
+      "visit": "{{who}} saw them {{when}}.",
+      "other": "{{who}} reached out {{when}}.",
+      "talk": "{{who}} logged a talk {{when}}."
+    },
+    "noContact": "No one has logged contact in the last two weeks.",
+    "busy": "{{name}} has already heard from the family {{count}} times today. Consider giving them some space and reaching out tomorrow.",
+    "composeTitle": "Your message to {{name}}",
+    "placeholder": "What do you want {{name}} to know?",
+    "tips": {
+      "long": "Shorter lands better. Try one to three sentences.",
+      "alwaysNever": "“Always” and “never” tend to start a debate. Talk about this one time.",
+      "why": "“Why did you…” questions can feel like blame. Try saying what you saw and how you feel.",
+      "shouting": "Capital letters and “!!” can read as yelling over text.",
+      "past": "Bringing up the past can turn a text into a lecture. Stick to today.",
+      "should": "“You should” can sound like a lecture. Try “I'd love it if…” or an invitation.",
+      "ultimatum": "Ultimatums by text rarely work. If there's a consequence, decide it with the family and say it calmly in person.",
+      "good": "Short, kind and clear. Nice."
+    },
+    "kinder": "Help me say it kindly",
+    "send": "Send from my phone",
+    "sent": "Logged — your family can see you reached out.",
+    "sendNote": "It goes from your own phone, so {{name}} sees it from you. FamilyBridge logs that you reached out (and what you sent) for your family's helpers only.",
+    "errors": {
+      "limit": "You've reached today's AI limit. It resets tomorrow.",
+      "busy": "The AI is busy. Try again in a minute.",
+      "ai_consent_required": "Turn on AI features in Settings to use this.",
+      "not_configured": "This isn't available yet.",
+      "offline": "Couldn't reach the AI. Check your connection and try again."
+    },
+    "ideas": "Kinder ways to say it",
+    "replyIdeas": "Ways you could answer",
+    "demoNote": "Sample suggestions (demo).",
+    "safetyDefault": "This sounds like it could be an emergency. Call 911 first (or call or text 988 for thoughts of suicide).",
+    "useThis": "Use this",
+    "repliedTitle": "{{name}} replied",
+    "repliedPlaceholder": "Paste what {{name}} said",
+    "helpAnswer": "Help me answer",
+    "howSeemed": "How did {{name}} seem?",
+    "helpMentioned": "They mentioned help or treatment",
+    "logReply": "Save to our conversation log",
+    "logged": "Saved to your conversation log.",
+    "replySummary": "{{name}} texted: “{{text}}”",
+    "quickTitle": "Talked another way?",
+    "called": "I called them",
+    "saw": "I saw them",
+    "quickNote": "How did it go? (optional)",
+    "quickPlaceholder": "A sentence or two",
+    "quickSave": "Log it",
+    "quickTip": "Logging every contact helps your family pace itself — and helps Family Insights notice when a window may be opening.",
+    "rotationTitle": "Who reaches out when",
+    "rotationWhy": "Take turns, so {{name}} hears from someone every day or two — not from everyone at once.",
+    "nobody": "No one",
+    "whoOn": "Who reaches out on {{day}}?",
+    "rotationTipTitle": "Why a rotation helps",
+    "rotationTip": "Steady, light contact keeps the door open without overwhelming {{name}}. The person on duty gets a reminder that evening.",
+    "weekTitle": "This week",
+    "weekEmpty": "No contact logged this week yet.",
+    "demo": {
+      "rewrite": {
+        "versions": [
+          {
+            "text": "Hey, I was thinking about you today. I'd love to grab dinner this week — my treat. No agenda, just us.",
+            "why": "Warm, and an easy yes to sober time."
+          },
+          {
+            "text": "Thinking of you. Dinner this week?",
+            "why": "Short enough to answer with a thumbs-up."
+          },
+          {
+            "text": "I love you. I'm not able to send money, but I'd love to take you to dinner Thursday.",
+            "why": "Holds the no-cash line without a lecture."
+          }
+        ],
+        "avoid": "Skip the questions about meetings — that's a conversation for in person."
+      },
+      "reply": {
+        "versions": [
+          {
+            "text": "That sounds really stressful. I'm glad you told me. Want to talk about it over lunch tomorrow?",
+            "why": "Answers the feeling first."
+          },
+          {
+            "text": "I hear you. We can't do cash, but we can pay the phone bill directly if you send it over.",
+            "why": "Keeps the family's agreement, kindly."
+          },
+          {
+            "text": "I love you. Let's figure it out together tomorrow when we're both calm.",
+            "why": "Slows things down without shutting the door."
+          }
+        ],
+        "avoid": "Don't decide about money by text tonight — bring it to the family."
+      }
+    }
+  },
+  "radar": {
+    "title": "Early-Warning Radar",
+    "intro": "Relapse usually starts weeks before anyone uses: skipped meetings, old friends, not sleeping. Each of you sees one piece. Tap what you notice about {{name}} — when signs add up, FamilyBridge suggests a calm family huddle, before a crisis.",
+    "selfIntro": "Noticing your own warning signs is a real recovery skill. Tap what you notice in yourself — it's shared with your family so they can support you, not to judge you.",
+    "level": {
+      "calm": {
+        "title": "All quiet",
+        "body": "No warning signs this week. Keep noticing the good things too — and tell {{name}}."
+      },
+      "watch": {
+        "title": "Worth watching",
+        "body": "Something was noticed this week. One sign isn't a relapse — keep an eye out, stay warm, and keep talking."
+      },
+      "huddle": {
+        "title": "Time for a calm family huddle",
+        "body": "Several signs this week. Talk together, calmly, and agree on what you'll each do — before talking with {{name}}."
+      }
+    },
+    "reasons": {
+      "signs_one": "{{count}} warning sign noticed this week",
+      "signs_other": "{{count}} different warning signs noticed this week",
+      "craving": "{{name}}'s obsessive thinking averaged {{recent}} this week (was {{prior}})",
+      "cravingNew": "{{name}}'s obsessive thinking averaged {{recent}} this week",
+      "missedAppointments_one": "{{name}} missed {{count}} appointment",
+      "missedAppointments_other": "{{name}} missed {{count}} appointments",
+      "selfReport_one": "{{name}} reported {{count}} sign themselves — that's a good sign of honesty",
+      "selfReport_other": "{{name}} reported {{count}} signs themselves — that's a good sign of honesty"
+    },
+    "huddleTitle": "Your huddle",
+    "huddleBody": "Talk with the other helpers first, without {{name}}. Agree on one calm message and one next step.",
+    "agreedResponse": "What you agreed to do",
+    "noPlan": "You don't have a relapse plan yet. Making one together is a great use of this huddle.",
+    "toAgenda": "Add to our family meeting",
+    "agendaItem": "Early-warning radar: {{signs}}. What do we each do next?",
+    "practice": "Practice the talk with {{name}}",
+    "practiceTopic": "I've noticed some warning signs and I want to check in with {{name}} without accusing them.",
+    "openPlan": "Open our relapse plan",
+    "notice": "I noticed…",
+    "noticeSelf": "I noticed in myself…",
+    "commonNote": "These are common warning signs. Add your own to your relapse plan so they show up here.",
+    "commonSigns": [
+      "Skipping meetings or appointments",
+      "Seeing old friends from using days",
+      "Not sleeping, or sleeping all day",
+      "Isolating",
+      "Asking for money or money missing",
+      "Irritable or on edge",
+      "Romanticizing past use",
+      "Stopped checking in"
+    ],
+    "otherPlaceholder": "Something else",
+    "noticed": "Noticed",
+    "saved": "Noted: “{{sign}}”.",
+    "savedSelf": "Thank you for being honest. Your family will see this.",
+    "privacy": "Only your family's helpers see what you note here — {{name}} doesn't, unless a parent or partner shares the radar.",
+    "privacyShared": "{{name}} can see the radar too. Note what you see, not what you suspect.",
+    "selfPrivacy": "What you tap here is shared with your family.",
+    "thisWeek": "This week",
+    "selfReported": "{{name}} said so too",
+    "nothingThisWeek": "Nothing noted this week.",
+    "riskTitle": "High-risk times",
+    "windows": {
+      "cameHome_one": "{{name}} came home from {{from}} {{count}} day ago",
+      "cameHome_other": "{{name}} came home from {{from}} {{count}} days ago",
+      "cameHomeTip": "Tolerance is lower after time without using, so overdose risk is higher for the first weeks. Make sure there's naloxone in the house and everyone knows where it is.",
+      "relapse": "{{name}} may be using again",
+      "relapseTip": "After time without using, the same amount can cause an overdose. Keep naloxone close.",
+      "early_one": "{{name}} is {{count}} day into recovery",
+      "early_other": "{{name}} is {{count}} days into recovery",
+      "earlyTip": "The first months of recovery are when relapse is most common. Steady routines, meetings and warm family time help most.",
+      "holidayTip": "Plan the day together: who'll be there, sober things to do, and an easy way for {{name}} to leave early.",
+      "customTip": "Hard days can stir up old feelings. Plan a little extra support for {{name}} — and for yourselves."
+    },
+    "from": {
+      "treatment": "treatment",
+      "detox": "detox",
+      "jail": "jail",
+      "hospital": "the hospital",
+      "other": "time away"
+    },
+    "fromLabel": {
+      "treatment": "Treatment",
+      "detox": "Detox",
+      "jail": "Jail",
+      "hospital": "Hospital",
+      "other": "Somewhere else"
+    },
+    "today": "today",
+    "inDays_one": "in {{count}} day",
+    "inDays_other": "in {{count}} days",
+    "holidays": {
+      "newYearsEve": "New Year's Eve",
+      "stPatricks": "St. Patrick's Day",
+      "july4": "July 4th",
+      "thanksgiving": "Thanksgiving",
+      "christmas": "Christmas"
+    },
+    "checkNaloxone": "Check our naloxone",
+    "noRisk": "No high-risk times in the next two weeks.",
+    "cameHome": "{{name}} came home",
+    "cameHomeFrom": "Home from",
+    "cameHomeDay": "When",
+    "cameHomeWhy": "After treatment, detox, jail or a hospital stay, {{name}}'s tolerance is lower — the first weeks home are when an overdose is most likely. Your family's helpers get a reminder about naloxone.",
+    "cameHomeSave": "Save and remind the family",
+    "cameHomeLast": "Last time: home from {{from}} on {{day}}.",
+    "addDate": "Add a hard date",
+    "dateLabel": "What's the date?",
+    "datePlaceholder": "e.g. anniversary of a loss, {{name}}'s birthday",
+    "yearly": "Every year",
+    "dateSave": "Add",
+    "shareTitle": "Sharing",
+    "share": "Share the radar with {{name}}",
+    "shareWhy": "Some families find it helps {{name}} to see what everyone notices; others keep it among the helpers. {{name}} always sees their own notes.",
+    "noteLabel": "What did you notice? (optional)",
+    "notePlaceholder": "Just what you saw — not what you think it means",
+    "save": "Note it",
+    "saveSelf": "Share it with my family",
+    "addToPlan": "Also add this sign to our relapse plan"
+  },
+  "naloxone": {
+    "title": "Overdose Ready",
+    "intro": "Naloxone (Narcan) reverses an opioid overdose, including fentanyl. It's sold without a prescription and is easy to use. Keep it where everyone knows, make sure it hasn't expired, and practice once.",
+    "whereTitle": "Where's our naloxone?",
+    "noLocation": "No place noted",
+    "heldBy": "{{name}} has it",
+    "noHolder": "Shared spot",
+    "status": {
+      "ok": "Good until {{day}}",
+      "expiring": "Expires {{day}}",
+      "expired": "Expired {{day}}",
+      "noDate": "No expiry date"
+    },
+    "noneYet": "No naloxone noted yet. If opioids could ever be involved, keep a kit at home and one with whoever is with your loved one most.",
+    "manage": "Manage our kits",
+    "addFirst": "Add our first kit",
+    "add": "Add a kit",
+    "edit": "Edit kit",
+    "kinds": {
+      "nasal": "Nasal spray",
+      "injection": "Injection",
+      "other": "Other"
+    },
+    "replaceTip": "Replace kits before they expire. Expired naloxone may be less effective — but if it's all you have in an emergency, use it.",
+    "readyTitle": "Who's ready",
+    "trained": "{{count}} of {{total}} have practiced.",
+    "practice": "Practice (2 minutes)",
+    "practiceAgain": "Practice again",
+    "quizTitle": "Practice",
+    "quiz": {
+      "first": {
+        "q": "Someone won't wake up and is barely breathing. What do you do first?",
+        "options": [
+          "Call 911 and give naloxone",
+          "Put them in a cold shower",
+          "Let them sleep it off"
+        ],
+        "why": "Call 911 and give naloxone right away. Cold showers and “sleeping it off” waste time that matters."
+      },
+      "how": {
+        "q": "How do you give Narcan nasal spray?",
+        "options": [
+          "One spray into one nostril",
+          "Spray into their mouth",
+          "Only if they're awake"
+        ],
+        "why": "Lay them on their back, put the tip in one nostril and press the plunger once. They don't need to be awake — and usually won't be."
+      },
+      "second": {
+        "q": "No response 2–3 minutes after the first dose. Now what?",
+        "options": [
+          "Give a second dose in the other nostril",
+          "Wait 30 minutes",
+          "Nothing more can be done"
+        ],
+        "why": "Give another dose with a new device in the other nostril. Strong opioids like fentanyl can need more than one dose."
+      },
+      "stay": {
+        "q": "They wake up after naloxone. Can you leave them now?",
+        "options": [
+          "No — stay with them until help arrives",
+          "Yes, they're fine now",
+          "Only if they say they're OK"
+        ],
+        "why": "Naloxone wears off in 30 to 90 minutes, and the overdose can come back. Stay, and let the paramedics check them."
+      },
+      "safe": {
+        "q": "What if you're not sure it's an opioid overdose?",
+        "options": [
+          "Give it anyway — it won't hurt them",
+          "Don't give it unless you're sure",
+          "Give it only to adults"
+        ],
+        "why": "Naloxone has no effect on someone who hasn't taken opioids, so if you're unsure, give it — and call 911."
+      }
+    },
+    "quizPass": "You're ready. Your family can see you've practiced.",
+    "quizRetry": "Almost. Go over the answers above and try again.",
+    "quizDone": "Done",
+    "quizAgain": "Try again",
+    "getTitle": "How to get naloxone",
+    "getIn": "How to get naloxone in {{state}}",
+    "pharmacyTitle": "At any pharmacy",
+    "pharmacy": "Narcan nasal spray is sold over the counter — no prescription needed — at most U.S. pharmacies, on the shelf or at the counter. If cost is a problem, ask the pharmacist whether your insurance covers naloxone; many plans do.",
+    "fdaSub": "FDA: Narcan approved for sale without a prescription",
+    "stateTitle": "In {{state}}",
+    "freeSub": "Free naloxone",
+    "finderSub": "Find naloxone near you",
+    "healthSub": "State health department",
+    "noStateLinks": "We don't have a checked link for this state yet. The SAMHSA Helpline below can point you to local programs.",
+    "pickState": "Tell us your state to see free and local ways to get naloxone.",
+    "chooseState": "Choose a state",
+    "nationalTitle": "Anywhere in the U.S.",
+    "nextDistroSub": "Free naloxone by mail through local partners (eligibility varies)",
+    "samhsaSub": "SAMHSA: about naloxone",
+    "helpline": "SAMHSA National Helpline",
+    "helplineSub": "1-800-662-4357 · free, confidential, 24/7 · local resources",
+    "trainingSub": "Short online training",
+    "otherState": "Family in another state?",
+    "setHome": "Make this our state",
+    "backHome": "Back to {{state}}",
+    "lawTitle": "Don't be afraid to call 911",
+    "law": "Most states have Good Samaritan laws that give some legal protection to people who call 911 for an overdose, and often to the person who overdosed. The details vary by state — but in an emergency, always call.",
+    "lawSub": "Good Samaritan overdose laws by state",
+    "factsTitle": "Good to know",
+    "facts": [
+      "Tolerance drops fast after time without using — after detox, treatment, jail or a hospital stay. That's when an overdose is most likely.",
+      "Fentanyl is often mixed into pills and powders that look like other drugs. Naloxone works on fentanyl overdoses, but more than one dose may be needed.",
+      "Keep naloxone at room temperature, out of direct sunlight, and where everyone in the house knows to look.",
+      "Naloxone only works on opioids. For other emergencies — alcohol poisoning, a seizure, chest pain — call 911."
+    ],
+    "verified": "Links checked {{day}}. Programs change — if one is out of date, the SAMHSA Helpline can point you to local help.",
+    "verifiedNoDate": "Programs change — if a link is out of date, the SAMHSA Helpline can point you to local help.",
+    "holder": "Who has it?",
+    "sharedSpot": "No one — it's in a shared spot",
+    "where": "Where is it kept?",
+    "wherePlaceholder": "e.g. kitchen drawer by the fridge",
+    "kind": "Type",
+    "expires": "Expiration date (on the box)",
+    "noDateToggle": "I don't know the date",
+    "expiresTip": "You'll get a reminder before it expires.",
+    "noStates": "State resources aren't available in this version."
+  },
+  "today": {
+    "rightNow": "What's happening right now?",
+    "rightNowSub": "A 60-second plan for a hard moment",
+    "huddle": "Time for a calm family huddle",
+    "huddleSub_one": "{{count}} warning sign this week",
+    "huddleSub_other": "{{count}} warning signs this week",
+    "outreachDay": "Your day to reach out to {{name}}",
+    "outreachDaySub": "One short, warm message",
+    "tolerance": "{{name}} is in a high-risk window",
+    "toleranceSub": "Check that there's naloxone and everyone knows where it is",
+    "kitExpired": "Our naloxone has expired",
+    "kitExpiring": "Our naloxone expires {{day}}",
+    "kitSub": "{{where}} · replace it soon"
+  },
+  "reminders": {
+    "kitTitle": "Naloxone expiring",
+    "kitBody": "The naloxone in {{where}} expires {{day}}. Pick up a new kit.",
+    "kitExpiredBody": "The naloxone in {{where}} expires today. Replace it soon.",
+    "outreachTitle": "Your day to reach out",
+    "outreachBody": "A short, warm message to {{name}} — no agenda needed."
+  }
+}

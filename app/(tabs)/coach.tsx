@@ -36,7 +36,7 @@ export default function Coach() {
   const headerHeight = useHeaderHeight();
   const { t } = useTranslation('coach');
   const { state, me, mode, update } = useFamily();
-  const params = useLocalSearchParams<{ reword?: string }>();
+  const params = useLocalSearchParams<{ reword?: string; ask?: string }>();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [shots, setShots] = useState<(CoachImage & { uri: string })[]>([]);
@@ -62,6 +62,13 @@ export default function Coach() {
       router.setParams({ reword: undefined });
     }
   }, [params.reword]);
+  // A question started from another screen (e.g. "What's happening right now?"), ready to send or edit.
+  useEffect(() => {
+    if (params.ask) {
+      setText(params.ask.slice(0, 1500));
+      router.setParams({ ask: undefined });
+    }
+  }, [params.ask]);
 
   const context = [
     `I am ${me.relation.toLowerCase()} (${me.role}).`,

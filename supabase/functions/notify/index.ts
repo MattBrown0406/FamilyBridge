@@ -9,8 +9,26 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 const APPROVER_ROLES = ['parent', 'spouse', 'grandparent'];
+/** Same as HUDDLE_SIGNS in src/lib/safety.ts. */
+const HUDDLE_SIGNS = 3;
+/** "What's happening right now?" situations, as the push notification names them. */
+const SITUATIONS: Record<string, [string, string]> = {
+  unresponsive: ['Someone may be overdosing', 'Alguien podría estar teniendo una sobredosis'],
+  suicide: ['Someone is talking about suicide or self-harm', 'Alguien habla de suicidio o de hacerse daño'],
+  angry: ['Things are angry or unsafe at home', 'Hay enojo o peligro en casa'],
+  intoxicated: ['Your loved one is drunk or high', 'Tu ser querido está bajo los efectos del alcohol o las drogas'],
+  money: ['Your loved one is asking for money', 'Tu ser querido está pidiendo dinero'],
+  found: ['Drugs or alcohol were found', 'Se encontraron drogas o alcohol'],
+  missing: ['Your loved one can’t be reached', 'No se logra localizar a su ser querido'],
+  lying: ['A lie or a broken promise came out', 'Salió a la luz una mentira o una promesa rota'],
+  usingAgain: ['Your loved one may be using again', 'Puede que su ser querido haya vuelto a consumir'],
+  refusesHelp: ['Your loved one is refusing help', 'Tu ser querido está rechazando la ayuda'],
+  wantsHelp: ['Your loved one is asking for help', 'Tu ser querido está pidiendo ayuda'],
+  leavingTreatment: ['Your loved one wants to leave treatment', 'Tu ser querido quiere dejar el tratamiento'],
+  other: ['A hard moment at home', 'Un momento difícil en casa'],
+};
 
-type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned';
+type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string }
 
 Deno.serve(async (req) => {
@@ -224,6 +242,47 @@ Deno.serve(async (req) => {
       recipients = everyone.filter((m) => m.id !== me.id);
       set([`${loved?.name ?? 'Your loved one'} earned something back 🎉`, row.title], [`${loved?.name ?? 'Tu ser querido'} recuperó algo 🎉`, row.title]);
     }
+  } else if (event === 'moment' || event === 'warning_sign') {
+    // Family safety: a helper handling a hard moment right now, or warning signs adding up (the early-warning radar).
+    const row = await load(event === 'moment' ? 'family_moments' : 'warning_observations');
+    if (!row) return json({ error: 'not found' }, 404);
+    familyId = row.family_id;
+    const me = activeIn(familyId!);
+    if (!me || row.member_id !== me.id) return json({ error: 'forbidden' }, 403);
+    const helpers = (await membersOf(familyId!)).filter((m) => m.status === 'active' && m.user_id && m.role !== 'recovery');
+    if (event === 'moment') {
+      if (!row.told_family) return json({ sent: 0 });
+      const [en, es] = SITUATIONS[row.situation] ?? SITUATIONS.other;
+      recipients = helpers;
+      set([`${me.name} is handling something right now`, `${en}. Open FamilyBridge to see the plan and back them up.`], [`${me.name} está manejando algo ahora mismo`, `${es}. Abre FamilyBridge para ver el plan y darle tu apoyo.`]);
+    } else {
+      // Only when signs reach a huddle (HUDDLE_SIGNS distinct signs in 7 days), and at most once every 3 days.
+      const { data: recent } = await admin.from('warning_observations').select('sign').eq('family_id', familyId).gte('created_at', new Date(Date.now() - 7 * 864e5).toISOString());
+      const distinct = new Set(((recent ?? []) as { sign: string }[]).map((r) => r.sign.trim().toLowerCase())).size;
+      if (distinct < HUDDLE_SIGNS) return json({ sent: 0 });
+      const cutoff = new Date(Date.now() - 3 * 864e5).toISOString();
+      const { data: claimed } = await admin.from('families').update({ radar_alert_at: new Date().toISOString() }).eq('id', familyId!).or(`radar_alert_at.is.null,radar_alert_at.lt.${cutoff}`).select('id');
+      if (!claimed?.length) return json({ sent: 0 });
+      recipients = helpers;
+      set(['Time for a calm family huddle', `${distinct} warning signs were noticed this week. Talk it through together — your relapse plan is ready in FamilyBridge.`], ['Es momento de hablar en familia', `Se notaron ${distinct} señales de alerta esta semana. Háblenlo con calma entre ustedes: su plan ante una recaída está listo en FamilyBridge.`]);
+    }
+  } else if (event === 'came_home') {
+    // The loved one is home after treatment, detox, jail or a hospital stay: tolerance is lower, so overdose risk is higher.
+    familyId = id;
+    const me = activeIn(familyId);
+    if (!me || me.role === 'recovery') return json({ error: 'forbidden' }, 403);
+    const { data: fam } = await admin.from('families').select('came_home').eq('id', familyId).maybeSingle();
+    const home = fam?.came_home as { from?: string; day?: string } | null;
+    if (!home?.day || Math.abs(Date.now() - new Date(`${home.day}T12:00:00Z`).getTime()) > 4 * 864e5) return json({ sent: 0 });
+    const everyone = (await membersOf(familyId)).filter((m) => m.status === 'active' && m.user_id);
+    const loved = everyone.find((m) => m.role === 'recovery');
+    recipients = everyone.filter((m) => m.role !== 'recovery');
+    const from: Record<string, [string, string]> = { treatment: ['treatment', 'el tratamiento'], detox: ['detox', 'la desintoxicación'], jail: ['jail', 'la cárcel'], hospital: ['the hospital', 'el hospital'], other: ['time away', 'un tiempo fuera'] };
+    const [fEn, fEs] = from[home.from ?? 'other'] ?? from.other;
+    set(
+      [`${loved?.name ?? 'Your loved one'} is home from ${fEn}`, 'After time without using, tolerance is lower and overdose risk is higher. Make sure there’s naloxone (Narcan) in the house and everyone knows where it is.'],
+      [`${loved?.name ?? 'Tu ser querido'} volvió de ${fEs}`, 'Después de un tiempo sin consumir, la tolerancia es menor y el riesgo de sobredosis, mayor. Asegúrense de tener naloxona (Narcan) en casa y de que todos sepan dónde está.'],
+    );
   } else {
     const table = { finance_request: 'finance_requests', finance_vote: 'finance_requests', pause: 'chat_messages', appointment_missed: 'appointments', win: 'wins', boundary_proposed: 'boundaries' }[event];
     if (!table) return json({ error: 'unknown event' }, 400);

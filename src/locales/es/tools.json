@@ -113,6 +113,22 @@
     "support": {
       "title": "Apoyo para ti",
       "blurb": "Grupos, terapia y líneas de crisis"
+    },
+    "rightNow": {
+      "title": "¿Qué está pasando ahora mismo?",
+      "blurb": "Un plan de 60 segundos para momentos difíciles"
+    },
+    "outreach": {
+      "title": "Mantener el contacto",
+      "blurb": "Mensajes que llegan, una sola voz, turnos en familia"
+    },
+    "radar": {
+      "title": "Radar de alerta temprana",
+      "blurb": "Señales de alerta y momentos de mayor riesgo"
+    },
+    "naloxone": {
+      "title": "Listos ante una sobredosis",
+      "blurb": "Kits de Narcan, práctica, dónde conseguirla"
     }
   }
 }

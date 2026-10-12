@@ -113,6 +113,22 @@
     "support": {
       "title": "Support for you",
       "blurb": "Groups, counseling and crisis lines"
+    },
+    "rightNow": {
+      "title": "What's Happening Right Now?",
+      "blurb": "A 60-second plan for hard moments"
+    },
+    "outreach": {
+      "title": "Reach Out",
+      "blurb": "Texts that land, one voice, a family rotation"
+    },
+    "radar": {
+      "title": "Early-Warning Radar",
+      "blurb": "Warning signs and high-risk times"
+    },
+    "naloxone": {
+      "title": "Overdose Ready",
+      "blurb": "Narcan kits, practice, where to get it"
     }
   }
 }

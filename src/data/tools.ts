@@ -6,7 +6,7 @@ import { colors } from '@/theme';
 export type ToolGroup = 'accountability' | 'samePage' | 'wellbeing' | 'safety';
 export const TOOL_GROUPS: readonly ToolGroup[] = ['accountability', 'samePage', 'wellbeing', 'safety'];
 
-export type ToolKey = 'finances' | 'meetings' | 'appointments' | 'medications' | 'boundaries' | 'goals' | 'relapse' | 'meeting' | 'checkin' | 'wins' | 'care' | 'crisis' | 'family' | 'professionals' | 'liveCoach' | 'insights' | 'tests' | 'aftercare' | 'letters' | 'rehearse' | 'alignment' | 'pact' | 'ask' | 'program' | 'treatment' | 'trust' | 'support';
+export type ToolKey = 'finances' | 'meetings' | 'appointments' | 'medications' | 'boundaries' | 'goals' | 'relapse' | 'meeting' | 'checkin' | 'wins' | 'care' | 'crisis' | 'family' | 'professionals' | 'liveCoach' | 'insights' | 'tests' | 'aftercare' | 'letters' | 'rehearse' | 'alignment' | 'pact' | 'ask' | 'program' | 'treatment' | 'trust' | 'support' | 'rightNow' | 'outreach' | 'radar' | 'naloxone';
 
 /** Title/blurb display text lives in the `tools` namespace under `items.<key>.{title,blurb}`. */
 export interface ToolDef {
@@ -25,6 +25,8 @@ export const TOOLS: ToolDef[] = [
   { key: 'tests', icon: 'flask', color: colors.plum, href: '/tools/drug-tests', group: 'accountability' },
   { key: 'appointments', icon: 'calendar', color: colors.coral, href: '/tools/appointments', group: 'accountability' },
   { key: 'medications', icon: 'medical', color: colors.plum, href: '/tools/medications', group: 'accountability' },
+  { key: 'outreach', icon: 'chatbubbles', color: colors.bridge, href: '/tools/outreach', group: 'samePage', helpersOnly: true },
+  { key: 'radar', icon: 'radio', color: colors.plum, href: '/tools/radar', group: 'samePage' },
   { key: 'alignment', icon: 'git-network', color: colors.plum, href: '/tools/alignment', group: 'samePage', helpersOnly: true },
   { key: 'pact', icon: 'ribbon', color: colors.plum, href: '/tools/pact', group: 'samePage' },
   { key: 'ask', icon: 'hand-left', color: colors.plum, href: '/tools/ask', group: 'samePage', helpersOnly: true },
@@ -42,6 +44,8 @@ export const TOOLS: ToolDef[] = [
   { key: 'checkin', icon: 'heart', color: colors.coral, href: '/tools/check-in', group: 'wellbeing' },
   { key: 'wins', icon: 'trophy', color: colors.sunrise, href: '/tools/wins', group: 'wellbeing' },
   { key: 'professionals', icon: 'briefcase', color: colors.bridgeDeep, href: '/tools/professionals', group: 'samePage' },
+  { key: 'rightNow', icon: 'flash', color: colors.coral, href: '/tools/right-now', group: 'safety', helpersOnly: true },
+  { key: 'naloxone', icon: 'medkit', color: colors.sage, href: '/tools/naloxone', group: 'safety' },
   { key: 'treatment', icon: 'medkit', color: colors.sage, href: '/tools/treatment-plan', group: 'safety', helpersOnly: true },
   { key: 'trust', icon: 'trending-up', color: colors.sage, href: '/tools/trust', group: 'samePage' },
   { key: 'care', icon: 'call', color: colors.bridge, href: '/tools/care-team', group: 'safety' },

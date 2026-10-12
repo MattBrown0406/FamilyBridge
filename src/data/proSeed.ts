@@ -1,3 +1,4 @@
+import { emptySafety } from '@/lib/safety';
 import { emptyTogether } from '@/lib/together';
 import { addDays, dayKey } from '@/lib/dates';
 import { uid } from '@/lib/id';
@@ -39,6 +40,7 @@ function makeFamily(p: Profile, now: Date): { family: FamilyState; ids: { loved:
   const doseDays = Math.round(p.adherence * 7);
   const f: FamilyState = {
     ...emptyTogether(),
+    ...emptySafety(),
     version: 1,
     familyId: uid(),
     familyName: p.familyName,

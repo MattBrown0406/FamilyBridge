@@ -10,6 +10,7 @@ import { addDays, dayKey, daysBetween, fmtDay, fmtWhen, money, parseDay, relTime
 import { canManageFamily, isApprover, milestone, moneyThisMonth, pct, recoveryMember, unityScore, visibleMeds } from '@/lib/scores';
 import { useTogether } from '@/components/together/useTogether';
 import { carryingALot, currentPact, doneBy, hasSignedLatest, helpRequest, lessonOfWeek, myResponse, signers, trackFor } from '@/lib/together';
+import { kitStatus, lowerTolerance, onDuty, radar } from '@/lib/safety';
 import { useFamily } from '@/store/FamilyStore';
 import { useCare } from '@/store/useCare';
 import { colors, radius, space } from '@/theme';
@@ -102,6 +103,7 @@ export default function Today() {
   const { t } = useTranslation('today');
   const { t: tt } = useTranslation('together');
   const { t: tp } = useTranslation('program');
+  const { t: ts } = useTranslation('safety');
   const { state, me, member } = useFamily();
   const { lovedName, helper, current, demo, round } = useTogether();
   const now = new Date();
@@ -124,6 +126,14 @@ export default function Today() {
   // Together: the window opening comes first, then anyone struggling to hold the line.
   const help = helper ? helpRequest(state, now) : undefined;
   if (help) todos.push({ key: `help-${help.id}`, icon: 'sunny', color: colors.sage, title: tt('today.window', { name: lovedName }), sub: tt('today.windowSub'), href: '/tools/treatment-plan' });
+  // Family safety: a higher overdose-risk window, warning signs adding up, and naloxone that needs replacing.
+  if (helper && lowerTolerance(state, now)) todos.push({ key: 'tolerance', icon: 'alert-circle', color: colors.coral, title: ts('today.tolerance', { name: lovedName }), sub: ts('today.toleranceSub'), href: '/tools/naloxone' });
+  const signs = helper || (me.role === 'recovery' && state.radarShared) ? radar(state, now) : undefined;
+  if (signs?.level === 'huddle') todos.push({ key: 'huddle', icon: 'people', color: colors.coral, title: ts('today.huddle'), sub: ts('today.huddleSub', { count: signs.signs.length }), href: '/tools/radar' });
+  for (const k of state.naloxoneKits.filter((x) => x.holderId === me.id || (!x.holderId && x.createdBy === me.id))) {
+    const st = kitStatus(k, now);
+    if (st === 'expired' || st === 'expiring') todos.push({ key: `kit-${k.id}`, icon: 'medkit', color: st === 'expired' ? colors.coral : colors.sunrise, title: st === 'expired' ? ts('today.kitExpired') : ts('today.kitExpiring', { day: fmtDay(k.expiresOn!) }), sub: ts('today.kitSub', { where: k.location }), href: '/tools/naloxone' });
+  }
   if (helper) {
     const since = now.getTime() - 2 * 864e5;
     for (const a of state.asks.filter((x) => x.response === 'struggling' && x.memberId !== me.id && new Date(x.createdAt).getTime() > since)) {
@@ -176,6 +186,10 @@ export default function Today() {
       todos.push({ key: `refill-${med.id}`, icon: 'refresh-circle', color: colors.sunrise, title: t('todo.refillDue', { med: med.name }), sub: t('todo.refillSub', { name: member(med.memberId)?.name, day: fmtDay(med.refillDate) }), href: '/tools/medications' });
     }
   }
+  const duty = helper ? onDuty(state, now) : undefined;
+  if (duty?.id === me.id && !state.outreach.some((o) => o.memberId === me.id && dayKey(new Date(o.sentAt)) === today)) {
+    todos.push({ key: 'outreach', icon: 'chatbubbles', color: colors.bridge, title: ts('today.outreachDay', { name: lovedName }), sub: ts('today.outreachDaySub'), href: '/tools/outreach' });
+  }
   if (me.role !== 'professional' && !state.checkIns.some((c) => c.memberId === me.id && c.day === today)) {
     todos.push({ key: 'checkin', icon: 'heart', color: colors.coral, title: t('todo.checkin'), sub: t('todo.checkinSub'), href: '/tools/check-in' });
   }
@@ -213,6 +227,19 @@ export default function Today() {
       {(state.care?.handoffs ?? []).filter((h) => h.status === 'pending').map((h) => (
         <HandoffReview key={h.id} h={h} compact />
       ))}
+
+      {helper ? (
+        <Pressable accessibilityRole="button" onPress={() => router.push('/tools/right-now')}>
+          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), borderColor: `${colors.coral}55`, backgroundColor: colors.coralSoft }}>
+            <Ionicons name="flash" size={22} color={colors.coral} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ fontWeight: '800', fontSize: 16, color: colors.coral }}>{ts('today.rightNow')}</Text>
+              <Small style={{ color: colors.ink }}>{ts('today.rightNowSub')}</Small>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.coral} />
+          </Card>
+        </Pressable>
+      ) : null}
 
       <InsightsCard />
 

@@ -307,7 +307,10 @@ test('family store: a failed save still allows a later same-session save', async
   assert.equal(h.render().syncError, null);
 });
 
-const text = { doseTitle: (s: string) => s, doseBody: (s: string) => s, apptTitle: (s: string) => s, apptBody: (s: string) => s };
+const text = { doseTitle: (s: string) => s, doseBody: (s: string) => s, apptTitle: (s: string) => s, apptBody: (s: string) => s, kitTitle: () => 'kit', kitBody: (w: string) => w, outreachTitle: () => 'reach out', outreachBody: () => 'reach out' };
+const dayKeysModule = loadModule('src/lib/dayKeys.ts', {});
+const datesForSafety = { ...dayKeysModule, daysBetween: (a: Date, b: Date) => Math.round((dayKeysModule.parseDay(dayKeysModule.dayKey(b)).getTime() - dayKeysModule.parseDay(dayKeysModule.dayKey(a)).getTime()) / 864e5) };
+const safetyModule = loadModule('src/lib/safety.ts', { '@/lib/dates': datesForSafety });
 function reminderHarness() {
   const scheduled: any[] = [];
   let permission = async () => ({ granted: true });
@@ -316,10 +319,12 @@ function reminderHarness() {
   let schedule = async (item: any) => { scheduled.push(item); return 'id'; };
   const module = loadModule('src/lib/reminders.ts', {
     'react-native': { Platform: { OS: 'ios' } },
+    '@/lib/dates': datesForSafety,
+    '@/lib/safety': safetyModule,
     'expo-notifications': { getPermissionsAsync: () => permission(),
       cancelAllScheduledNotificationsAsync: () => { cancellations++; return cancel(); },
       scheduleNotificationAsync: (item: any) => schedule(item),
-      SchedulableTriggerInputTypes: { DAILY: 'daily', DATE: 'date' } },
+      SchedulableTriggerInputTypes: { DAILY: 'daily', DATE: 'date', WEEKLY: 'weekly' } },
   });
   return { ...module, scheduled, cancellations: () => cancellations, setCancel: (fn: typeof cancel) => { cancel = fn; }, setPermission: (fn: typeof permission) => { permission = fn; }, setSchedule: (fn: typeof schedule) => { schedule = fn; } };
 }

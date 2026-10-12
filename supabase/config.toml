@@ -456,3 +456,6 @@ verify_jwt = false
 
 [functions.rehearse]
 verify_jwt = false
+
+[functions.outreach]
+verify_jwt = false

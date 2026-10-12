@@ -1,0 +1,666 @@
+{
+  "rightNow": {
+    "title": "¿Qué está pasando ahora mismo?",
+    "intro": "Elige lo que está pasando. Tendrás un plan de 60 segundos: primero la seguridad, luego qué decir, qué no hacer y lo que tu familia ya acordó. No tienes que manejar esto con {{name}} sin ayuda.",
+    "forYou": "Esta herramienta es para los familiares que apoyan. Si estás pasando por un momento difícil ahora mismo, no eres una carga: pide ayuda.",
+    "reachOut": "Necesito apoyo",
+    "crisisTools": "Crisis y seguridad",
+    "danger": "Alguien podría estar en peligro",
+    "hard": "Momentos difíciles",
+    "recent": "Momentos recientes",
+    "toldFamilyShort": "se avisó a la familia",
+    "pickAnother": "Está pasando otra cosa",
+    "safetyFirst": "Primero, la seguridad",
+    "ifDanger": "Si crees que está en peligro",
+    "now": "Ahora mismo",
+    "say": "Lo que puedes decir",
+    "yourWords": "Las palabras de tu familia",
+    "orTry": "O prueba con",
+    "practice": "Practicar cómo decirlo",
+    "agreed": "Lo que acordó tu familia",
+    "ifThen": "Si {{ifText}}, entonces {{thenText}}.",
+    "relapsePlan": "Su plan ante una recaída",
+    "weWont": "Lo que no haremos",
+    "dont": "No hagas esto",
+    "after": "Después",
+    "links": {
+      "crisis": "Crisis y seguridad",
+      "naloxone": "¿Dónde está nuestra naloxona?",
+      "ask": "Antes de decir que sí",
+      "finances": "Solicitudes de dinero",
+      "treatment": "Nuestro plan de tratamiento",
+      "relapse": "Nuestro plan ante una recaída",
+      "radar": "Radar de alerta temprana",
+      "care": "Llamar a nuestro equipo de cuidado"
+    },
+    "coach": "Hablarlo con el coach",
+    "coachAsk": "Esto está pasando ahora mismo: {{situation}}. ¿Qué debo hacer y decir?",
+    "logTitle": "Guardar este momento",
+    "logWhy": "Guardarlo ayuda a tu familia a ver patrones, y Family Insights lo usa para orientarte. Solo los familiares que apoyan lo ven.",
+    "note": "Qué pasó (opcional)",
+    "notePlaceholder": "Una o dos frases",
+    "tell": "Avisar ahora a los demás familiares que apoyan (a {{name}} no se le avisa)",
+    "save": "Guardar",
+    "saved": "Guardado.",
+    "savedTold_one": "Guardado. Se avisó a {{count}} familiar.",
+    "savedTold_other": "Guardado. Se avisó a {{count}} familiares.",
+    "situations": {
+      "unresponsive": {
+        "label": "Alguien no despierta o respira de forma extraña",
+        "now": [
+          "Llama al 911 ahora. Di: «Hay una persona que no despierta y no respira bien».",
+          "Si tienes naloxona (Narcan), dásela ya: una aplicación en una fosa nasal. No le hace daño si no es una sobredosis de opioides.",
+          "Quédate a su lado. Si no reacciona en 2 o 3 minutos, dale una segunda dosis en la otra fosa nasal."
+        ],
+        "say": [],
+        "dont": [
+          "No esperes a ver si «se le pasa» durmiendo.",
+          "No la metas en una ducha fría ni intentes que vomite.",
+          "No dejes que el miedo a problemas legales te impida llamar al 911."
+        ],
+        "after": [
+          "El efecto de la naloxona dura entre 30 y 90 minutos, y la sobredosis puede volver. Aunque despierte, necesita atención médica.",
+          "Cuando todo esté en calma, reemplaza la naloxona que usaste."
+        ]
+      },
+      "suicide": {
+        "label": "Alguien habla de suicidio o de hacerse daño",
+        "now": [
+          "Si tiene un plan o los medios para hacerlo, o ya se hizo daño, llama al 911.",
+          "Si no, llamen o envíen un mensaje de texto al 988 juntos. Puedes llamar con esa persona o por ella.",
+          "Quédate a su lado. Si puedes hacerlo sin riesgo, aleja pastillas, armas y alcohol."
+        ],
+        "say": [
+          "«Me alegra mucho que me lo hayas dicho. Me quedo aquí contigo».",
+          "«¿Estás pensando en quitarte la vida? Te lo pregunto porque te quiero y quiero ayudarte».",
+          "«Llamemos al 988 juntos, ahora mismo»."
+        ],
+        "dont": [
+          "No prometas guardar el secreto.",
+          "No discutas, no sermonees ni intentes convencerle de que no se sienta así.",
+          "No le dejes a solas si te preocupa."
+        ],
+        "after": [
+          "Cuéntale a su médico o a su equipo de cuidado lo que pasó.",
+          "Esto también es muy pesado para ti. Puedes llamar o enviar un mensaje al 988 para recibir apoyo tú también."
+        ]
+      },
+      "angry": {
+        "label": "{{name}} está enojado, gritando o amenazando",
+        "now": [
+          "Tu seguridad es lo primero. Si alguien está siendo lastimado o amenazado, sal de ahí y llama al 911.",
+          "Baja la voz, mantén distancia y quédate cerca de una salida.",
+          "No tienes que ganar ni terminar esta conversación. Di que hablarán después, y vete."
+        ],
+        "say": [
+          "«Quiero escucharte, y no puedo mientras nos gritamos. Hablemos mañana».",
+          "«Voy a salir un rato. Te quiero»."
+        ],
+        "dont": [
+          "No discutas con alguien que está bajo los efectos del alcohol o las drogas: esta noche no llevará a nada bueno.",
+          "No le bloquees el paso ni le agarres.",
+          "No hagas amenazas ni des ultimátums en el calor del momento."
+        ],
+        "after": [
+          "Cuéntales a los demás familiares lo que pasó, para que nadie lo cargue sin ayuda.",
+          "Si esto se repite, hagan un plan de seguridad. La Línea Nacional contra la Violencia Doméstica (1-800-799-7233) también ayuda a familias en esta situación."
+        ]
+      },
+      "intoxicated": {
+        "label": "{{name}} está bajo los efectos del alcohol o las drogas ahora",
+        "now": [
+          "Primero revisa si hay peligro: si cuesta mucho despertarle, respira lento o con ruido, vomita estando muy borracho, tiene dolor en el pecho o una convulsión, llama al 911.",
+          "No intentes hablar del problema ahora. Sé breve y mantén la calma.",
+          "Sigue lo que acordó tu familia; por ejemplo, no manejar y no ir a eventos familiares después de consumir."
+        ],
+        "say": [
+          "«Veo que estuviste bebiendo. Hablemos mañana, cuando tengas la cabeza despejada».",
+          "«No te voy a dar las llaves. Te consigo quien te lleve»."
+        ],
+        "dont": [
+          "No sermonees, no discutas ni preguntes «por qué»: esta noche no te va a escuchar.",
+          "No limpies lo que deja ni le cubras (avisar que está enfermo, esconder el desorden).",
+          "No te subas a un auto que esté manejando."
+        ],
+        "after": [
+          "Hablen mañana, cuando esté sobrio y tú tengas calma. Sé breve: lo que viste, cómo te sentiste, lo que te gustaría.",
+          "Guarda este momento, para que tu familia pueda ver el patrón."
+        ]
+      },
+      "money": {
+        "label": "{{name}} está pidiendo dinero",
+        "now": [
+          "No tienes que responder ahora. «Déjame consultarlo con la familia» es una respuesta completa.",
+          "Revisa lo que tu familia acordó sobre el dinero antes de decir nada más.",
+          "Si tu familia ayuda, paguen la cuenta directamente; nunca en efectivo."
+        ],
+        "say": [
+          "«Te quiero. No damos efectivo, pero podemos pagar esa cuenta directamente».",
+          "«Déjame hablarlo con la familia y mañana te respondo»."
+        ],
+        "dont": [
+          "No decidas sin la familia, bajo presión ni en secreto.",
+          "No des efectivo ni tarjetas de regalo.",
+          "No discutas por dinero del pasado."
+        ],
+        "after": [
+          "Registra el pedido en «Antes de decir que sí», para que no le pidan a cada uno por separado.",
+          "Si te está costando mantener el acuerdo, díselo a otro familiar."
+        ]
+      },
+      "found": {
+        "label": "Encontré drogas, alcohol o artículos para consumir",
+        "now": [
+          "Respira. No necesitas confrontar a {{name}} en este momento.",
+          "Mantén lo que encontraste lejos de niños y mascotas. Pastillas que parecen medicamentos con receta pueden contener fentanilo.",
+          "Si pudiera haber opioides de por medio, asegúrate de que haya naloxona en casa."
+        ],
+        "say": [
+          "«Encontré esto en el baño. Me preocupas. ¿Podemos hablar esta noche?».",
+          "«No estoy tratando de atraparte. Te quiero y tengo miedo»."
+        ],
+        "dont": [
+          "No le confrontes mientras está bajo los efectos.",
+          "No sigas revisando sus cosas en el calor del momento: decidan en familia cómo manejarlo.",
+          "No lo saques a relucir delante de otras personas."
+        ],
+        "after": [
+          "Habla primero con los demás familiares y decidan juntos qué van a decir y hacer.",
+          "Muchas farmacias tienen buzones para desechar medicamentos de forma segura."
+        ]
+      },
+      "missing": {
+        "label": "{{name}} no aparece o no contesta",
+        "now": [
+          "Si crees que podría estar teniendo una sobredosis, estar herido o en peligro, llama al 911. Si no, la línea de la policía para casos que no son emergencias puede ir a verificar que esté bien.",
+          "Llama a las personas con quienes es más probable que esté y revisa los lugares donde suele estar.",
+          "Elijan a una sola persona para hacer las llamadas, para no saturar su teléfono."
+        ],
+        "say": [
+          "Mensaje: «Solo quiero saber si estás bien. Sin presión: con un pulgar arriba me basta»."
+        ],
+        "dont": [
+          "No envíes decenas de mensajes: uno tranquilo tiene más probabilidades de recibir respuesta.",
+          "No amenaces ni hagas sentir culpa en tus mensajes.",
+          "No vayas a buscarle sin compañía a un lugar que no sea seguro."
+        ],
+        "after": [
+          "Cuando aparezca, recíbele con calma y deja la conversación más larga para después.",
+          "Acuerden en familia qué harán la próxima vez: quién llama y cuándo llamar al 911."
+        ]
+      },
+      "lying": {
+        "label": "Descubrí una mentira o una promesa rota",
+        "now": [
+          "Haz una pausa antes de reaccionar. No tienes que demostrar la mentira.",
+          "Decide qué es lo más importante ahora: la seguridad, su acuerdo o la confianza.",
+          "Vuelve a lo que acordó tu familia y a la consecuencia que fijaron de antemano."
+        ],
+        "say": [
+          "«Sé que el martes no fuiste al programa. No voy a discutir sobre eso: me gustaría que habláramos de lo que está pasando».",
+          "«Te quiero, y necesito honestidad para seguir ayudándote como lo he hecho»."
+        ],
+        "dont": [
+          "No hagas un interrogatorio ni presiones para que confiese.",
+          "No inventes castigos nuevos en el momento.",
+          "No se lo ocultes al resto de la familia."
+        ],
+        "after": [
+          "Cumple con calma lo que tu familia ya acordó.",
+          "Si la confianza se sigue rompiendo, inclúyanlo en la próxima reunión familiar."
+        ]
+      },
+      "usingAgain": {
+        "label": "{{name}} volvió a consumir",
+        "now": [
+          "Primero la seguridad: después de un tiempo sin consumir, la tolerancia baja, así que una cantidad que antes usaba ahora puede causar una sobredosis. Asegúrate de tener naloxona cerca.",
+          "Respira. Las recaídas son comunes y no son el fin de la recuperación.",
+          "Sigan el plan ante una recaída que tu familia preparó para este momento."
+        ],
+        "say": [
+          "«Te quiero. Un tropiezo no borra tu progreso. ¿Qué necesitas ahora mismo?».",
+          "«¿Llamamos juntos a tu consejero o a tu padrino?»."
+        ],
+        "dont": [
+          "No le avergüences ni digas «lo sabía».",
+          "No tires a la basura todo lo que acordaron: su plan existe justo para esto.",
+          "No dejes que se convierta en un secreto entre dos personas."
+        ],
+        "after": [
+          "Avisen a su equipo de cuidado, si aceptó que lo hagan.",
+          "Más adelante, revisen juntos el radar de alerta temprana: ¿qué pasó antes de esto?"
+        ]
+      },
+      "refusesHelp": {
+        "label": "{{name}} dice que no hay ningún problema o rechaza la ayuda",
+        "now": [
+          "Es normal, y no es tu última oportunidad. La mayoría de las personas dicen que no antes de decir que sí.",
+          "Mantén la calma y deja la puerta abierta.",
+          "Sigan haciendo que el tiempo sin consumir valga la pena, y tengan listo su plan de tratamiento para cuando se abra una ventana."
+        ],
+        "say": [
+          "«Está bien. No voy a presionarte. Te quiero, y si algún día quieres hablar de esto, aquí estoy».",
+          "«Voy a guardar el número de ese programa, por si acaso»."
+        ],
+        "dont": [
+          "No discutas por etiquetas como «adicto» o «alcohólico».",
+          "No des un ultimátum que no vas a cumplir.",
+          "No dejes de cuidarte."
+        ],
+        "after": [
+          "Practica la próxima conversación, para que salga mejor.",
+          "Fíjate en los momentos en que está más abierto: después de una consecuencia, o cuando lo menciona por su cuenta."
+        ]
+      },
+      "wantsHelp": {
+        "label": "{{name}} pide ayuda o quiere tratamiento",
+        "now": [
+          "Esta es la ventana. Actúa hoy: la disposición puede desvanecerse.",
+          "Abre su plan de tratamiento: los programas que revisaron, el seguro, quién le lleva.",
+          "Llamen al programa juntos ahora, o a la Línea Nacional de Ayuda de SAMHSA (1-800-662-4357, gratis, las 24 horas) para ver opciones."
+        ],
+        "say": [
+          "«Estoy muy orgulloso de que lo hayas dicho. Hagamos la llamada juntos, ahora mismo».",
+          "«No tienes que resolverlo todo esta noche. Demos el primer paso»."
+        ],
+        "dont": [
+          "No saques el pasado ni digas «por fin».",
+          "No esperes al lunes si pueden empezar hoy.",
+          "No prometas cosas que no puedes cumplir (dinero, un auto) para que acepte ir."
+        ],
+        "after": [
+          "Avisa a los demás familiares, para que todos estén listos.",
+          "Si hay alcohol o benzodiacepinas de por medio, dejarlos de golpe puede ser peligroso: pregunten por una desintoxicación con supervisión médica."
+        ]
+      },
+      "leavingTreatment": {
+        "label": "{{name}} quiere dejar el tratamiento antes de tiempo",
+        "now": [
+          "Llama primero al personal del programa. Ven esto a menudo y pueden ayudar.",
+          "No aceptes ir a recogerle de inmediato. Di que necesitas hablarlo con la familia.",
+          "Recuerda: después de un tiempo sin consumir, la tolerancia es menor, así que el riesgo de sobredosis aumenta si sale y consume."
+        ],
+        "say": [
+          "«Entiendo lo difícil que es. Te quiero, y quiero que te quedes y termines. Hablemos con tu consejero juntos».",
+          "«Acordamos en familia qué pasa si el tratamiento termina antes de tiempo. Voy a cumplirlo»."
+        ],
+        "dont": [
+          "No le rescates: ni transporte, ni dinero, ni dónde quedarse, a menos que tu familia lo haya acordado.",
+          "No discutas por teléfono durante una hora: mantén las llamadas breves y amables.",
+          "No decidas sin la familia."
+        ],
+        "after": [
+          "Avisa a los demás familiares, para que todos den la misma respuesta.",
+          "Si se va de todos modos, tengan la naloxona lista y dejen la puerta abierta."
+        ]
+      }
+    }
+  },
+  "outreach": {
+    "title": "Mantener el contacto",
+    "helpersOnly": "Esta herramienta ayuda a los familiares que apoyan a mantenerse en contacto con {{name}} con una sola voz.",
+    "intro": "Cuando seis personas preocupadas le escriben a {{name}}, se siente como presión. Funciona mejor un mensaje breve y cálido a la vez. Escríbelo aquí, envíalo desde tu teléfono y tu familia verá quién se comunicó, para que nadie se le eche encima.",
+    "yourDay": "Hoy te toca a ti comunicarte con {{name}}.",
+    "theirDay": "Hoy le toca a {{who}} comunicarse con {{name}}.",
+    "you": "Tú",
+    "last": {
+      "text": "{{who}} le escribió {{when}}.",
+      "call": "{{who}} le llamó {{when}}.",
+      "visit": "{{who}} le vio {{when}}.",
+      "other": "{{who}} se comunicó {{when}}.",
+      "talk": "{{who}} registró una conversación {{when}}."
+    },
+    "noContact": "Nadie ha registrado contacto en las últimas dos semanas.",
+    "busy": "{{name}} ya tuvo noticias de la familia {{count}} veces hoy. Quizás sea mejor darle espacio y comunicarte mañana.",
+    "composeTitle": "Tu mensaje para {{name}}",
+    "placeholder": "¿Qué quieres que {{name}} sepa?",
+    "tips": {
+      "long": "Lo breve llega mejor. Prueba con una a tres frases.",
+      "alwaysNever": "«Siempre» y «nunca» suelen provocar una discusión. Habla de esta vez.",
+      "why": "Las preguntas con «¿por qué…?» pueden sonar a reproche. Prueba a decir lo que viste y cómo te sientes.",
+      "shouting": "Las mayúsculas y los «!!» pueden leerse como gritos en un mensaje.",
+      "past": "Sacar el pasado puede convertir un mensaje en un sermón. Quédate en el hoy.",
+      "should": "«Deberías» puede sonar a sermón. Prueba con «Me encantaría que…» o con una invitación.",
+      "ultimatum": "Los ultimátums por mensaje casi nunca funcionan. Si hay una consecuencia, decídanla en familia y díganla con calma en persona.",
+      "good": "Breve, amable y claro. Muy bien."
+    },
+    "kinder": "Ayúdame a decirlo con amabilidad",
+    "send": "Enviar desde mi teléfono",
+    "sent": "Registrado: tu familia puede ver que te comunicaste.",
+    "sendNote": "Se envía desde tu propio teléfono, así que {{name}} lo recibe de ti. FamilyBridge registra que te comunicaste (y lo que enviaste) solo para los familiares que apoyan.",
+    "errors": {
+      "limit": "Llegaste al límite de IA de hoy. Se renueva mañana.",
+      "busy": "La IA está ocupada. Inténtalo de nuevo en un minuto.",
+      "ai_consent_required": "Activa las funciones de IA en Configuración para usar esto.",
+      "not_configured": "Esto todavía no está disponible.",
+      "offline": "No se pudo conectar con la IA. Revisa tu conexión e inténtalo de nuevo."
+    },
+    "ideas": "Maneras más amables de decirlo",
+    "replyIdeas": "Maneras de responder",
+    "demoNote": "Sugerencias de ejemplo (demostración).",
+    "safetyDefault": "Esto suena a una posible emergencia. Llama primero al 911 (o llama o envía un mensaje al 988 si hay pensamientos de suicidio).",
+    "useThis": "Usar este",
+    "repliedTitle": "{{name}} respondió",
+    "repliedPlaceholder": "Pega lo que dijo {{name}}",
+    "helpAnswer": "Ayúdame a responder",
+    "howSeemed": "¿Cómo se notaba {{name}}?",
+    "helpMentioned": "Mencionó ayuda o tratamiento",
+    "logReply": "Guardar en nuestro registro de conversaciones",
+    "logged": "Guardado en tu registro de conversaciones.",
+    "replySummary": "{{name}} escribió: «{{text}}»",
+    "quickTitle": "¿Hablaron de otra forma?",
+    "called": "Le llamé",
+    "saw": "Le vi en persona",
+    "quickNote": "¿Cómo salió? (opcional)",
+    "quickPlaceholder": "Una o dos frases",
+    "quickSave": "Registrarlo",
+    "quickTip": "Registrar cada contacto ayuda a tu familia a dosificarse, y ayuda a Family Insights a notar cuándo podría abrirse una ventana.",
+    "rotationTitle": "Quién se comunica y cuándo",
+    "rotationWhy": "Túrnense, para que {{name}} tenga noticias de alguien cada uno o dos días, no de todos a la vez.",
+    "nobody": "Nadie",
+    "whoOn": "¿Quién se comunica el {{day}}?",
+    "rotationTipTitle": "Por qué ayudan los turnos",
+    "rotationTip": "Un contacto constante y ligero mantiene la puerta abierta sin abrumar a {{name}}. A quien le toca recibe un recordatorio por la tarde.",
+    "weekTitle": "Esta semana",
+    "weekEmpty": "Todavía no hay contacto registrado esta semana.",
+    "demo": {
+      "rewrite": {
+        "versions": [
+          {
+            "text": "Hola, hoy pensé en ti. Me encantaría que cenáramos esta semana, yo invito. Sin temas pendientes, solo nosotros.",
+            "why": "Cálido, y fácil de aceptar: tiempo juntos sin consumir."
+          },
+          {
+            "text": "Pensando en ti. ¿Cenamos esta semana?",
+            "why": "Tan breve que se puede responder con un pulgar arriba."
+          },
+          {
+            "text": "Te quiero. No puedo enviarte dinero, pero me encantaría invitarte a cenar el jueves.",
+            "why": "Mantiene el «no al efectivo» sin sermones."
+          }
+        ],
+        "avoid": "Deja las preguntas sobre las reuniones para una conversación en persona."
+      },
+      "reply": {
+        "versions": [
+          {
+            "text": "Eso suena muy estresante. Me alegra que me lo cuentes. ¿Lo hablamos mañana en el almuerzo?",
+            "why": "Responde primero al sentimiento."
+          },
+          {
+            "text": "Te entiendo. No podemos dar efectivo, pero podemos pagar la cuenta del teléfono directamente si me la mandas.",
+            "why": "Mantiene el acuerdo de la familia, con amabilidad."
+          },
+          {
+            "text": "Te quiero. Lo resolvemos juntos mañana, cuando los dos estemos tranquilos.",
+            "why": "Baja el ritmo sin cerrar la puerta."
+          }
+        ],
+        "avoid": "No decidas sobre dinero por mensaje esta noche: llévalo a la familia."
+      }
+    }
+  },
+  "radar": {
+    "title": "Radar de alerta temprana",
+    "intro": "Una recaída suele empezar semanas antes de que alguien consuma: faltar a reuniones, viejas amistades, no dormir. Cada uno de ustedes ve una parte. Toca lo que notes en {{name}}: cuando las señales se suman, FamilyBridge sugiere hablar con calma en familia, antes de una crisis.",
+    "selfIntro": "Notar tus propias señales de alerta es una verdadera herramienta de recuperación. Toca lo que notes en ti: se comparte con tu familia para que te apoye, no para juzgarte.",
+    "level": {
+      "calm": {
+        "title": "Todo tranquilo",
+        "body": "No hubo señales de alerta esta semana. Sigan notando también lo bueno, y díganselo a {{name}}."
+      },
+      "watch": {
+        "title": "Vale la pena estar atentos",
+        "body": "Se notó algo esta semana. Una señal no es una recaída: estén atentos, mantengan la calidez y sigan hablando."
+      },
+      "huddle": {
+        "title": "Es momento de hablar con calma en familia",
+        "body": "Hubo varias señales esta semana. Hablen entre ustedes con calma y acuerden qué hará cada uno, antes de hablar con {{name}}."
+      }
+    },
+    "reasons": {
+      "signs_one": "Se notó {{count}} señal de alerta esta semana",
+      "signs_other": "Se notaron {{count}} señales de alerta distintas esta semana",
+      "craving": "El pensamiento obsesivo de {{name}} promedió {{recent}} esta semana (antes {{prior}})",
+      "cravingNew": "El pensamiento obsesivo de {{name}} promedió {{recent}} esta semana",
+      "missedAppointments_one": "{{name}} faltó a {{count}} cita",
+      "missedAppointments_other": "{{name}} faltó a {{count}} citas",
+      "selfReport_one": "{{name}} reportó {{count}} señal por su cuenta: es una buena señal de honestidad",
+      "selfReport_other": "{{name}} reportó {{count}} señales por su cuenta: es una buena señal de honestidad"
+    },
+    "huddleTitle": "Su conversación en familia",
+    "huddleBody": "Habla primero con los demás familiares que apoyan, sin {{name}}. Acuerden un mensaje tranquilo y un siguiente paso.",
+    "agreedResponse": "Lo que acordaron hacer",
+    "noPlan": "Todavía no tienen un plan ante una recaída. Hacerlo juntos es una excelente manera de aprovechar esta conversación.",
+    "toAgenda": "Agregar a nuestra reunión familiar",
+    "agendaItem": "Radar de alerta temprana: {{signs}}. ¿Qué hará cada uno ahora?",
+    "practice": "Practicar la conversación con {{name}}",
+    "practiceTopic": "Noté algunas señales de alerta y quiero hablar con {{name}} sin acusarle.",
+    "openPlan": "Abrir nuestro plan ante una recaída",
+    "notice": "Noté que…",
+    "noticeSelf": "Noté en mí que…",
+    "commonNote": "Estas son señales de alerta comunes. Agrega las tuyas a su plan ante una recaída para que aparezcan aquí.",
+    "commonSigns": [
+      "Falta a reuniones o citas",
+      "Ve a viejas amistades de cuando consumía",
+      "No duerme, o duerme todo el día",
+      "Se aísla",
+      "Pide dinero o falta dinero",
+      "Está irritable o tenso",
+      "Recuerda con nostalgia cuando consumía",
+      "Dejó de hacer su chequeo diario"
+    ],
+    "otherPlaceholder": "Otra cosa",
+    "noticed": "Lo noté",
+    "saved": "Anotado: «{{sign}}».",
+    "savedSelf": "Gracias por tu honestidad. Tu familia lo verá.",
+    "privacy": "Solo los familiares que apoyan ven lo que anotas aquí; {{name}} no lo ve, a menos que una madre, un padre o la pareja comparta el radar.",
+    "privacyShared": "{{name}} también puede ver el radar. Anota lo que ves, no lo que sospechas.",
+    "selfPrivacy": "Lo que toques aquí se comparte con tu familia.",
+    "thisWeek": "Esta semana",
+    "selfReported": "{{name}} también lo dijo",
+    "nothingThisWeek": "No se anotó nada esta semana.",
+    "riskTitle": "Momentos de mayor riesgo",
+    "windows": {
+      "cameHome_one": "{{name}} volvió de {{from}} hace {{count}} día",
+      "cameHome_other": "{{name}} volvió de {{from}} hace {{count}} días",
+      "cameHomeTip": "Después de un tiempo sin consumir la tolerancia es menor, así que el riesgo de sobredosis es mayor durante las primeras semanas. Asegúrense de tener naloxona en casa y de que todos sepan dónde está.",
+      "relapse": "Puede que {{name}} haya vuelto a consumir",
+      "relapseTip": "Después de un tiempo sin consumir, la misma cantidad puede causar una sobredosis. Tengan la naloxona cerca.",
+      "early_one": "{{name}} lleva {{count}} día en recuperación",
+      "early_other": "{{name}} lleva {{count}} días en recuperación",
+      "earlyTip": "Los primeros meses de recuperación son cuando las recaídas son más comunes. Las rutinas estables, las reuniones y el tiempo cálido en familia son lo que más ayuda.",
+      "holidayTip": "Planeen el día juntos: quién estará, cosas que hacer sin consumir y una forma fácil de que {{name}} se vaya temprano.",
+      "customTip": "Los días difíciles pueden remover viejos sentimientos. Planeen un poco más de apoyo para {{name}}, y para ustedes."
+    },
+    "from": {
+      "treatment": "el tratamiento",
+      "detox": "la desintoxicación",
+      "jail": "la cárcel",
+      "hospital": "el hospital",
+      "other": "un tiempo fuera"
+    },
+    "fromLabel": {
+      "treatment": "Tratamiento",
+      "detox": "Desintoxicación",
+      "jail": "Cárcel",
+      "hospital": "Hospital",
+      "other": "Otro lugar"
+    },
+    "today": "hoy",
+    "inDays_one": "en {{count}} día",
+    "inDays_other": "en {{count}} días",
+    "holidays": {
+      "newYearsEve": "Nochevieja",
+      "stPatricks": "Día de San Patricio",
+      "july4": "4 de julio",
+      "thanksgiving": "Día de Acción de Gracias",
+      "christmas": "Navidad"
+    },
+    "checkNaloxone": "Revisar nuestra naloxona",
+    "noRisk": "No hay momentos de mayor riesgo en las próximas dos semanas.",
+    "cameHome": "{{name}} volvió a casa",
+    "cameHomeFrom": "Volvió de",
+    "cameHomeDay": "Cuándo",
+    "cameHomeWhy": "Después de un tratamiento, una desintoxicación, la cárcel o una hospitalización, la tolerancia de {{name}} es menor: las primeras semanas en casa son cuando una sobredosis es más probable. Los familiares que apoyan recibirán un recordatorio sobre la naloxona.",
+    "cameHomeSave": "Guardar y avisar a la familia",
+    "cameHomeLast": "La última vez: volvió de {{from}} el {{day}}.",
+    "addDate": "Agregar una fecha difícil",
+    "dateLabel": "¿Qué fecha es?",
+    "datePlaceholder": "p. ej., aniversario de una pérdida, el cumpleaños de {{name}}",
+    "yearly": "Cada año",
+    "dateSave": "Agregar",
+    "shareTitle": "Compartir",
+    "share": "Compartir el radar con {{name}}",
+    "shareWhy": "Algunas familias sienten que a {{name}} le ayuda ver lo que todos notan; otras lo mantienen entre quienes apoyan. {{name}} siempre ve sus propias notas.",
+    "noteLabel": "¿Qué notaste? (opcional)",
+    "notePlaceholder": "Solo lo que viste, no lo que crees que significa",
+    "save": "Anotarlo",
+    "saveSelf": "Compartirlo con mi familia",
+    "addToPlan": "Agregar también esta señal a nuestro plan ante una recaída"
+  },
+  "naloxone": {
+    "title": "Listos ante una sobredosis",
+    "intro": "La naloxona (Narcan) revierte una sobredosis de opioides, incluido el fentanilo. Se vende sin receta y es fácil de usar. Guárdenla donde todos sepan, revisen que no esté vencida y practiquen una vez.",
+    "whereTitle": "¿Dónde está nuestra naloxona?",
+    "noLocation": "Sin lugar anotado",
+    "heldBy": "La tiene {{name}}",
+    "noHolder": "En un lugar compartido",
+    "status": {
+      "ok": "Vigente hasta el {{day}}",
+      "expiring": "Vence el {{day}}",
+      "expired": "Venció el {{day}}",
+      "noDate": "Sin fecha de vencimiento"
+    },
+    "noneYet": "Todavía no hay naloxona anotada. Si alguna vez pudiera haber opioides de por medio, tengan un kit en casa y otro con quien pase más tiempo con su ser querido.",
+    "manage": "Administrar nuestros kits",
+    "addFirst": "Agregar nuestro primer kit",
+    "add": "Agregar un kit",
+    "edit": "Editar kit",
+    "kinds": {
+      "nasal": "Atomizador nasal",
+      "injection": "Inyección",
+      "other": "Otro"
+    },
+    "replaceTip": "Reemplacen los kits antes de que venzan. La naloxona vencida podría ser menos eficaz, pero si es lo único que tienen en una emergencia, úsenla.",
+    "readyTitle": "Quién está listo",
+    "trained": "{{count}} de {{total}} ya practicaron.",
+    "practice": "Practicar (2 minutos)",
+    "practiceAgain": "Practicar de nuevo",
+    "quizTitle": "Práctica",
+    "quiz": {
+      "first": {
+        "q": "Alguien no despierta y apenas respira. ¿Qué haces primero?",
+        "options": [
+          "Llamar al 911 y darle naloxona",
+          "Meterle en una ducha fría",
+          "Dejar que se le pase durmiendo"
+        ],
+        "why": "Llama al 911 y dale naloxona de inmediato. Las duchas frías y «dejar que se le pase» hacen perder un tiempo valioso."
+      },
+      "how": {
+        "q": "¿Cómo se da el atomizador nasal Narcan?",
+        "options": [
+          "Una aplicación en una fosa nasal",
+          "Rociarlo en la boca",
+          "Solo si está despierto"
+        ],
+        "why": "Acuéstale boca arriba, pon la punta en una fosa nasal y presiona el émbolo una vez. No necesita estar despierto, y normalmente no lo estará."
+      },
+      "second": {
+        "q": "No reacciona 2 o 3 minutos después de la primera dosis. ¿Y ahora?",
+        "options": [
+          "Dar una segunda dosis en la otra fosa nasal",
+          "Esperar 30 minutos",
+          "Ya no se puede hacer nada más"
+        ],
+        "why": "Da otra dosis con un dispositivo nuevo en la otra fosa nasal. Los opioides fuertes como el fentanilo pueden necesitar más de una dosis."
+      },
+      "stay": {
+        "q": "Despierta después de la naloxona. ¿Puedes dejarle solo ahora?",
+        "options": [
+          "No: quédate a su lado hasta que llegue la ayuda",
+          "Sí, ya está bien",
+          "Solo si dice que está bien"
+        ],
+        "why": "El efecto de la naloxona dura entre 30 y 90 minutos, y la sobredosis puede volver. Quédate y deja que los paramédicos le revisen."
+      },
+      "safe": {
+        "q": "¿Y si no estás seguro de que sea una sobredosis de opioides?",
+        "options": [
+          "Dársela de todos modos: no le hará daño",
+          "No dársela a menos que estés seguro",
+          "Dársela solo a adultos"
+        ],
+        "why": "La naloxona no tiene efecto en alguien que no tomó opioides, así que, si tienes dudas, dásela y llama al 911."
+      }
+    },
+    "quizPass": "Estás listo. Tu familia puede ver que ya practicaste.",
+    "quizRetry": "Casi. Revisa las respuestas de arriba e inténtalo de nuevo.",
+    "quizDone": "Listo",
+    "quizAgain": "Intentar de nuevo",
+    "getTitle": "Cómo conseguir naloxona",
+    "getIn": "Cómo conseguir naloxona en {{state}}",
+    "pharmacyTitle": "En cualquier farmacia",
+    "pharmacy": "El atomizador nasal Narcan se vende sin receta en la mayoría de las farmacias de EE. UU., en el estante o en el mostrador. Si el costo es un problema, pregúntale al farmacéutico si tu seguro cubre la naloxona; muchos planes la cubren.",
+    "fdaSub": "FDA: Narcan aprobado para venta sin receta",
+    "stateTitle": "En {{state}}",
+    "freeSub": "Naloxona gratis",
+    "finderSub": "Encuentra naloxona cerca de ti",
+    "healthSub": "Departamento de salud del estado",
+    "noStateLinks": "Todavía no tenemos un enlace verificado para este estado. La Línea Nacional de Ayuda de SAMHSA puede orientarte hacia programas locales.",
+    "pickState": "Dinos en qué estado viven para ver formas gratuitas y locales de conseguir naloxona.",
+    "chooseState": "Elegir un estado",
+    "nationalTitle": "En cualquier lugar de EE. UU.",
+    "nextDistroSub": "Naloxona gratis por correo a través de organizaciones locales (los requisitos varían)",
+    "samhsaSub": "SAMHSA: sobre la naloxona",
+    "helpline": "Línea Nacional de Ayuda de SAMHSA",
+    "helplineSub": "1-800-662-4357 · gratis, confidencial, las 24 horas · recursos locales",
+    "trainingSub": "Capacitación breve en línea",
+    "otherState": "¿Familia en otro estado?",
+    "setHome": "Este es nuestro estado",
+    "backHome": "Volver a {{state}}",
+    "lawTitle": "No tengas miedo de llamar al 911",
+    "law": "La mayoría de los estados tienen leyes del Buen Samaritano que dan cierta protección legal a quienes llaman al 911 por una sobredosis, y a menudo también a la persona que la sufrió. Los detalles varían según el estado, pero en una emergencia, llama siempre.",
+    "lawSub": "Leyes del Buen Samaritano sobre sobredosis, por estado",
+    "factsTitle": "Bueno saberlo",
+    "facts": [
+      "La tolerancia baja rápido después de un tiempo sin consumir: tras una desintoxicación, un tratamiento, la cárcel o una hospitalización. Es cuando una sobredosis es más probable.",
+      "El fentanilo suele estar mezclado en pastillas y polvos que parecen otras drogas. La naloxona funciona en sobredosis de fentanilo, pero puede hacer falta más de una dosis.",
+      "Guarden la naloxona a temperatura ambiente, lejos de la luz directa del sol y donde todos en casa sepan buscarla.",
+      "La naloxona solo actúa sobre los opioides. Para otras emergencias (intoxicación por alcohol, una convulsión, dolor en el pecho), llama al 911."
+    ],
+    "verified": "Enlaces verificados el {{day}}. Los programas cambian: si alguno está desactualizado, la Línea de Ayuda de SAMHSA puede orientarte hacia ayuda local.",
+    "verifiedNoDate": "Los programas cambian: si un enlace está desactualizado, la Línea de Ayuda de SAMHSA puede orientarte hacia ayuda local.",
+    "holder": "¿Quién la tiene?",
+    "sharedSpot": "Nadie: está en un lugar compartido",
+    "where": "¿Dónde se guarda?",
+    "wherePlaceholder": "p. ej., el cajón de la cocina junto al refrigerador",
+    "kind": "Tipo",
+    "expires": "Fecha de vencimiento (en la caja)",
+    "noDateToggle": "No sé la fecha",
+    "expiresTip": "Recibirás un recordatorio antes de que venza.",
+    "noStates": "Los recursos por estado no están disponibles en esta versión."
+  },
+  "today": {
+    "rightNow": "¿Qué está pasando ahora mismo?",
+    "rightNowSub": "Un plan de 60 segundos para un momento difícil",
+    "huddle": "Es momento de hablar con calma en familia",
+    "huddleSub_one": "{{count}} señal de alerta esta semana",
+    "huddleSub_other": "{{count}} señales de alerta esta semana",
+    "outreachDay": "Hoy te toca comunicarte con {{name}}",
+    "outreachDaySub": "Un mensaje breve y cálido",
+    "tolerance": "{{name}} está en un momento de mayor riesgo",
+    "toleranceSub": "Revisen que haya naloxona y que todos sepan dónde está",
+    "kitExpired": "Nuestra naloxona venció",
+    "kitExpiring": "Nuestra naloxona vence el {{day}}",
+    "kitSub": "{{where}} · reemplázala pronto"
+  },
+  "reminders": {
+    "kitTitle": "La naloxona está por vencer",
+    "kitBody": "La naloxona de {{where}} vence el {{day}}. Consigue un kit nuevo.",
+    "kitExpiredBody": "La naloxona de {{where}} vence hoy. Reemplázala pronto.",
+    "outreachTitle": "Hoy te toca comunicarte",
+    "outreachBody": "Un mensaje breve y cálido para {{name}}, sin temas pendientes."
+  }
+}

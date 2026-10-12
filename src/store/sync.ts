@@ -6,6 +6,7 @@ import type {
   AgendaItem, AlignmentResponse, AlignmentRound, Appointment, Ask, CareContact, ChatMessage, CheckIn, ConversationLog, DoseLog, DrugTest, FamilyInsight,
   FamilyMeetingRecord, FamilyScript, FamilyState, FinanceRequest, Goal, Boundary, InterventionLetter, MeetingLog, Medication, Member, Pact, PactSignature,
   ProgramProgress, TreatmentPlan, TrustStep, Win,
+  FamilyMoment, NaloxoneKit, OutreachMessage, SafetyTraining, WarningObservation,
 } from '@/types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -178,9 +179,44 @@ const familyMeetings: Spec<FamilyMeetingRecord> = {
   fromRow: (r) => ({ id: r.id, heldAt: ts(r.held_at)!, topic: r.topic ?? '', decisions: r.decisions ?? [], attendees: r.attendees ?? [], createdBy: opt(r.created_by) }),
 };
 
+/* ---------- Family safety ---------- */
+const moments: Spec<FamilyMoment> = {
+  table: 'family_moments',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, situation: x.situation, note: x.note, told_family: x.toldFamily }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, situation: r.situation, note: r.note ?? '', toldFamily: !!r.told_family, createdAt: ts(r.created_at)! }),
+};
+const outreach: Spec<OutreachMessage> = {
+  table: 'outreach_messages',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, channel: x.channel, body: x.body, sent_at: x.sentAt }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, channel: r.channel, body: r.body ?? '', sentAt: ts(r.sent_at)! }),
+};
+const observations: Spec<WarningObservation> = {
+  table: 'warning_observations',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, sign: x.sign, note: x.note, self_report: x.selfReport }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, sign: r.sign, note: r.note ?? '', selfReport: !!r.self_report, createdAt: ts(r.created_at)! }),
+};
+const naloxoneKits: Spec<NaloxoneKit> = {
+  table: 'naloxone_kits',
+  key: (x) => x.id,
+  toRow: (x, f) => ({ id: x.id, family_id: f, holder_id: x.holderId ?? null, location: x.location, expires_on: x.expiresOn ?? null, kind: x.kind, created_by: x.createdBy ?? null }),
+  fromRow: (r) => ({ id: r.id, holderId: opt(r.holder_id), location: r.location ?? '', expiresOn: opt(r.expires_on), kind: r.kind, createdBy: opt(r.created_by), createdAt: ts(r.created_at)! }),
+};
+const training: Spec<SafetyTraining> = {
+  table: 'safety_training',
+  key: (x) => `${x.memberId}|${x.kind}`,
+  toRow: (x, f) => ({ family_id: f, member_id: x.memberId, kind: x.kind, done_at: x.doneAt }),
+  fromRow: (r) => ({ memberId: r.member_id, kind: r.kind, doneAt: ts(r.done_at)! }),
+  insertOnly: true,
+  deleteMatch: (x) => ({ member_id: x.memberId, kind: x.kind }),
+};
+
 const COLLECTIONS = {
   financeRequests: finance, meetings, appointments, medications, doseLogs, chat, boundaries, goals, agenda, wins, checkIns, careTeam, drugTests, letters, conversations,
   alignment, asks, pacts, signatures, scripts, treatmentPlans, trustSteps, progress, familyMeetings,
+  moments, outreach, observations, naloxoneKits, training,
 } as const;
 type CollKey = keyof typeof COLLECTIONS;
 const KEYS = Object.keys(COLLECTIONS) as CollKey[];
@@ -203,7 +239,10 @@ export type NotifyEvent =
   | 'crisis_started'
   | 'ask'
   | 'pact_updated'
-  | 'trust_earned';
+  | 'trust_earned'
+  | 'moment'
+  | 'warning_sign'
+  | 'came_home';
 
 /** The family's side of its professional relationships (links, practices, shared workspace). */
 export async function loadCare(sb: SupabaseClient, familyId: string): Promise<FamilyCare> {
@@ -306,6 +345,11 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     stage: f.stage === 'treatment' || f.stage === 'recovery' ? f.stage : 'active',
     programStartedAt: ts(f.program_started_at),
     alignmentMap: await alignmentPromise,
+    homeState: opt(f.home_state),
+    outreachRotation: f.outreach_rotation && typeof f.outreach_rotation === 'object' && !Array.isArray(f.outreach_rotation) ? f.outreach_rotation : {},
+    radarShared: !!f.radar_shared,
+    riskDates: Array.isArray(f.risk_dates) ? f.risk_dates : [],
+    cameHome: f.came_home && typeof f.came_home === 'object' ? f.came_home : undefined,
     ...(collections as unknown as Pick<FamilyState, CollKey>),
     insights: ((ins.data ?? []) as Row[]).map(insightFrom),
     labs: ((labs.data ?? []) as Row[]).map((l) => ({ id: l.id, name: l.name, kitKinds: l.kit_kinds ?? [] })),
@@ -342,6 +386,9 @@ function eventsFor(k: CollKey, old: unknown, x: unknown): NotifyEvent | null {
   if (k === 'asks') return !o || (o.response !== 'struggling' && n.response === 'struggling') ? 'ask' : null;
   if (k === 'pacts') return !same(o?.body, n.body) ? 'pact_updated' : null;
   if (k === 'trustSteps') return o && o.status !== 'earned' && n.status === 'earned' ? 'trust_earned' : null;
+  // Family safety: a helper told the others about a hard moment; a warning sign (the server decides if it's time to huddle).
+  if (k === 'moments') return n.toldFamily && !o?.toldFamily ? 'moment' : null;
+  if (k === 'observations') return !o ? 'warning_sign' : null;
   return null;
 }
 
@@ -365,6 +412,15 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
   if (prev.nextFamilyMeeting !== next.nextFamilyMeeting) famPatch.next_family_meeting = next.nextFamilyMeeting ?? null;
   if (prev.stage !== next.stage) famPatch.stage = next.stage;
   if (prev.programStartedAt !== next.programStartedAt) famPatch.program_started_at = next.programStartedAt ?? null;
+  if (prev.homeState !== next.homeState) famPatch.home_state = next.homeState ?? null;
+  if (!same(prev.outreachRotation, next.outreachRotation)) famPatch.outreach_rotation = next.outreachRotation;
+  if (prev.radarShared !== next.radarShared) famPatch.radar_shared = next.radarShared;
+  if (!same(prev.riskDates, next.riskDates)) famPatch.risk_dates = next.riskDates;
+  if (!same(prev.cameHome, next.cameHome)) {
+    famPatch.came_home = next.cameHome ?? null;
+    // Coming home after treatment, detox, jail or a hospital stay: the family hears about the overdose risk.
+    if (next.cameHome) events.push({ event: 'came_home', id: fid });
+  }
   if (Object.keys(famPatch).length) ops.push(sb.from('families').update(famPatch).eq('id', fid));
 
   const prevMembers = new Map(prev.members.map((m) => [m.id, m]));

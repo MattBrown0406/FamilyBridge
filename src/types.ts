@@ -242,7 +242,7 @@ export interface ConversationLog {
   theirMood: LovedOneMood;
   helpMentioned: boolean;
   summary: string;
-  source: 'manual' | 'live_coach';
+  source: 'manual' | 'live_coach' | 'outreach';
 }
 
 export type WindowState = 'closed' | 'opening' | 'open';
@@ -459,6 +459,92 @@ export interface FamilyState {
   trustSteps: TrustStep[];
   progress: ProgramProgress[];
   familyMeetings: FamilyMeetingRecord[];
+  /* Family safety */
+  moments: FamilyMoment[];
+  outreach: OutreachMessage[];
+  observations: WarningObservation[];
+  naloxoneKits: NaloxoneKit[];
+  training: SafetyTraining[];
+  /** Two-letter U.S. state code (where to get naloxone). */
+  homeState?: string;
+  /** Weekday (0 = Sunday … 6 = Saturday) → the helper who reaches out that day. */
+  outreachRotation: Record<string, string>;
+  /** A parent or partner shared the early-warning radar with the person in recovery. */
+  radarShared: boolean;
+  riskDates: RiskDate[];
+  cameHome?: CameHome;
+}
+
+/* ---------- Family safety ---------- */
+
+/** "What's happening right now?" — the hard moments families face between "fine" and 911. */
+export const SITUATIONS = ['unresponsive', 'suicide', 'angry', 'intoxicated', 'money', 'found', 'missing', 'lying', 'usingAgain', 'refusesHelp', 'wantsHelp', 'leavingTreatment'] as const;
+export type Situation = (typeof SITUATIONS)[number];
+
+/** A hard moment a helper handled (helpers only). */
+export interface FamilyMoment {
+  id: string;
+  memberId: string;
+  situation: Situation;
+  note: string;
+  /** The rest of the family's helpers were told (a push notification). */
+  toldFamily: boolean;
+  createdAt: string;
+}
+
+/** Something a helper sent or said to the loved one outside the app (helpers only). */
+export interface OutreachMessage {
+  id: string;
+  memberId: string;
+  channel: 'text' | 'call' | 'visit' | 'other';
+  body: string;
+  sentAt: string;
+}
+
+/** A warning sign someone noticed. Self-reports come from the person in recovery. */
+export interface WarningObservation {
+  id: string;
+  memberId: string;
+  sign: string;
+  note: string;
+  selfReport: boolean;
+  createdAt: string;
+}
+
+export interface NaloxoneKit {
+  id: string;
+  holderId?: string;
+  location: string;
+  /** YYYY-MM-DD */
+  expiresOn?: string;
+  kind: 'nasal' | 'injection' | 'other';
+  createdBy?: string;
+  createdAt: string;
+}
+
+export interface SafetyTraining {
+  memberId: string;
+  kind: 'naloxone';
+  doneAt: string;
+}
+
+/** A date the family marks as hard (an anniversary, a birthday, the day of a loss). */
+export interface RiskDate {
+  id: string;
+  /** YYYY-MM-DD; with `yearly`, only the month and day matter. */
+  day: string;
+  label: string;
+  yearly: boolean;
+}
+
+export const CAME_HOME_FROM = ['treatment', 'detox', 'jail', 'hospital', 'other'] as const;
+export type CameHomeFrom = (typeof CAME_HOME_FROM)[number];
+/** The loved one came home after a stretch without using: tolerance is lower, so overdose risk is higher. */
+export interface CameHome {
+  from: CameHomeFrom;
+  /** YYYY-MM-DD */
+  day: string;
+  by?: string;
 }
 
 /* ---------- Professional layer ---------- */
