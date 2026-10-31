@@ -15,16 +15,23 @@ export type DeleteResult = { status: number; body: Record<string, unknown> };
 export async function deleteAccount(admin: SupabaseClient, uid: string): Promise<DeleteResult> {
   const json = (body: Record<string, unknown>, status = 200): DeleteResult => ({ status, body });
   try {
-  // Practices first: the crisis line can't be removed from inside the app.
+  // Practices first: the crisis line can't be removed from inside the app. Only an active seat there blocks;
+  // a pending request to join it is simply withdrawn below.
   const { data: staffRows } = await admin.from('org_staff').select('id, org_id, role, status, organizations(is_crisis_line)').eq('user_id', uid).throwOnError();
   for (const s of (staffRows ?? []) as Row[]) {
     const org = Array.isArray(s.organizations) ? s.organizations[0] : s.organizations;
-    if (org?.is_crisis_line) return json({ error: 'crisis_line' }, 409);
+    if (org?.is_crisis_line && s.status !== 'pending') return json({ error: 'crisis_line' }, 409);
   }
 
   const removed = { families: 0, members: 0, practices: 0, staff: 0 };
 
   for (const s of (staffRows ?? []) as Row[]) {
+    if (s.status === 'pending') {
+      // A pending request to join a practice: withdraw it. It never deletes the practice or hands on ownership.
+      await admin.from('org_staff').delete().eq('id', s.id).throwOnError();
+      removed.staff++;
+      continue;
+    }
     const { data: team } = await admin.from('org_staff').select('id, role, status, created_at').eq('org_id', s.org_id).neq('id', s.id).order('created_at').throwOnError();
     const others = ((team ?? []) as Row[]).filter((x) => x.status === 'active');
     if (!others.length) {
@@ -51,8 +58,10 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
 
   const { data: memberRows } = await admin.from('family_members').select('id, family_id').eq('user_id', uid).throwOnError();
   for (const m of (memberRows ?? []) as Row[]) {
-    // Receipts first while the family still exists, so a failure here can simply be retried.
-    const { data: others } = await admin.from('family_members').select('id').eq('family_id', m.family_id).neq('id', m.id).not('user_id', 'is', null).throwOnError();
+    // Receipts first while the family still exists, so a failure here can simply be retried. Only active account
+    // holders keep a family going: someone still waiting to be approved doesn't. A pending request of this
+    // person's own is withdrawn by the same call below.
+    const { data: others } = await admin.from('family_members').select('id').eq('family_id', m.family_id).neq('id', m.id).not('user_id', 'is', null).eq('status', 'active').throwOnError();
     if (!others?.length) await removeFolder(admin, 'receipts', m.family_id);
     // Leaves the family, or deletes it if they're its last account — decided under a lock, so two people deleting
     // at the same moment can't both leave and strand the family's records.
@@ -74,7 +83,8 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
   }
 }
 
-async function removeFolder(admin: SupabaseClient, bucket: string, folder: string) {
+/** Removes every file in a family's (receipts) or practice's (branding) storage folder. Throws on failure. */
+export async function removeFolder(admin: SupabaseClient, bucket: string, folder: string) {
   // Listing returns at most 1,000 files, so keep going until the folder is empty.
   for (;;) {
     const { data, error } = await admin.storage.from(bucket).list(folder, { limit: 1000 });

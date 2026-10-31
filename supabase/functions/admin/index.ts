@@ -2,7 +2,7 @@
 // (chat, money, meds, check-ins). Every request re-checks that the caller is an app admin, and every
 // change is written to admin_audit.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { deleteAccount } from '../_shared/deleteAccount.ts';
+import { deleteAccount, removeFolder } from '../_shared/deleteAccount.ts';
 import { cancelSquareSubscription } from '../_shared/square.ts';
 
 const CORS = {
@@ -31,6 +31,15 @@ Deno.serve(async (req) => {
   const audit = (act: string, targetType: string, targetId: string | null, detail: Row = {}) =>
     db.from('admin_audit').insert({ admin_user_id: u.user!.id, admin_email: adminRow.email, action: act, target_type: targetType, target_id: targetId, detail });
   const fail = (e: { message: string }) => json({ error: e.message }, 400); // callers check `if (error)` first
+  // Files left behind by a deleted family (receipt photos) or practice (logo). Best effort: the delete itself has
+  // already happened, so a storage failure is logged rather than reported as a failed delete.
+  const removeStored = async (bucket: 'receipts' | 'branding', folder: string) => {
+    try {
+      await removeFolder(db, bucket, folder);
+    } catch (e) {
+      console.error(`admin: could not remove ${bucket}/${folder}`, e);
+    }
+  };
 
   // Emails live in auth.users; fetch them for a set of user ids.
   const emailsFor = async (ids: string[]) => {
@@ -187,6 +196,7 @@ Deno.serve(async (req) => {
         if (!f || body.confirm !== f.name) return json({ error: 'Type the family name exactly to confirm.' }, 400);
         const { error } = await db.from('families').delete().eq('id', body.id);
         if (error) return fail(error);
+        await removeStored('receipts', body.id);
         await audit('family.delete', 'family', body.id, { name: f.name });
         return json({ ok: true });
       }
@@ -251,6 +261,7 @@ Deno.serve(async (req) => {
         }
         const { error } = await db.from('organizations').delete().eq('id', body.id);
         if (error) return fail(error);
+        await removeStored('branding', body.id);
         await audit('practice.delete', 'practice', body.id, { name: o.name });
         return json({ ok: true });
       }
