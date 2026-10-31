@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, type Href } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect, type Href } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import { Button, Card, Label, Row, Small } from '@/components/ui';
@@ -18,19 +18,20 @@ export function FirstStepCard({ helper }: { helper: boolean }) {
   const { t } = useTranslation('auth');
   const { state, update } = useFamily();
   const [code, setCode] = useState<string | null>(null);
-  useEffect(() => {
-    void readPendingConnect().then(setCode);
-  }, []);
+  // Re-read on each visit: connecting in Our Professionals clears the saved code.
+  useFocusEffect(
+    useCallback(() => {
+      void readPendingConnect().then(setCode);
+    }, []),
+  );
   if (!helper || state.firstStepDoneAt || (!state.focus && !code)) return null;
   const step = firstStep(state.stage, state.focus, code);
   const done = () => {
-    // Only a code (no focus): the server may predate first_step_done_at, so just forget the code on this device.
-    if (!state.focus) {
-      setCode(null);
-      void clearPendingConnect();
-      return;
-    }
-    update((s) => ({ ...s, firstStepDoneAt: new Date().toISOString() }));
+    // Started or dismissed: the saved code is forgotten (Start opens Our Professionals with it in the link).
+    setCode(null);
+    void clearPendingConnect();
+    // Only a code (no focus): the server may predate first_step_done_at, so the code was all there was to clear.
+    if (state.focus) update((s) => ({ ...s, firstStepDoneAt: new Date().toISOString() }));
   };
   const start = () => {
     done();

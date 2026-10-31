@@ -17,7 +17,8 @@ export default function JoinLink() {
     if (mode === 'loading') return;
     const c = codeFromPath(code);
     void (async () => {
-      if (c && (mode === 'signedOut' || mode === 'noFamily')) await savePendingInvite(c);
+      // Kept in the demo too, so it's waiting once they sign up.
+      if (c && (mode === 'signedOut' || mode === 'noFamily' || mode === 'demo')) await savePendingInvite(c);
       router.replace(mode === 'signedOut' ? '/welcome' : mode === 'noFamily' ? '/onboarding' : '/');
     })();
   }, [mode, code]);
