@@ -3,7 +3,7 @@
 // Secret: supabase secrets set ANTHROPIC_API_KEY=... --project-ref <ref>
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { plusRequired } from '../_shared/plus.ts';
+import { freeLimitReached } from '../_shared/plus.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 
@@ -55,9 +55,9 @@ Deno.serve(async (req) => {
   if (!userData?.user) return json({ error: 'Please sign in to use the coach.' }, 401);
   // App Store 5.1.2: the person must have agreed to share data with the AI (Settings → AI features).
   if (!userData.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
-  // AI Coach is part of Family Plus (fails closed if the check can't run).
+  // Family Plus: up to 60 questions a day (bump_coach_usage). Everyone else gets a few free questions a day
+  // (use_free_ai), then the upgrade screen. If the Plus check can't run, the person is treated as free.
   const { data: plus } = await supabase.rpc('user_has_plus');
-  if (plus !== true) return plusRequired(((await req.clone().json().catch(() => ({}))) as { language?: string }).language, CORS);
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'The coach is not configured yet.' }, 503);
 
   let body: Incoming;
@@ -75,12 +75,21 @@ Deno.serve(async (req) => {
   if (!history.length || history[0].role !== 'user') return json({ error: 'Conversation must start with a user message' }, 400);
 
   // Count today's use only once the request is valid (a malformed request doesn't use up the allowance).
-  const { data: allowed, error: usageError } = await supabase.rpc('bump_coach_usage');
-  if (usageError) {
-    console.error('usage check failed', usageError.message);
-    return json({ error: 'The coach is busy. Try again in a minute.' }, 503);
+  if (plus === true) {
+    const { data: allowed, error: usageError } = await supabase.rpc('bump_coach_usage');
+    if (usageError) {
+      console.error('usage check failed', usageError.message);
+      return json({ error: 'The coach is busy. Try again in a minute.' }, 503);
+    }
+    if (allowed !== true) return json({ error: "You've reached today's coach limit. It resets tomorrow." }, 429);
+  } else {
+    const { data: free, error: freeError } = await supabase.rpc('use_free_ai', { p_kind: 'coach' });
+    if (freeError) {
+      console.error('free allowance check failed', freeError.message);
+      return json({ error: 'The coach is busy. Try again in a minute.' }, 503);
+    }
+    if (free !== true) return freeLimitReached('coach', body.language, CORS);
   }
-  if (allowed !== true) return json({ error: "You've reached today's coach limit. It resets tomorrow — or upgrade your family plan for more." }, 429);
 
   // Family context rides in the first user turn (after the cached system prompt) so the prefix stays stable.
   if (body.context) {

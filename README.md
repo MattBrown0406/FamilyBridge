@@ -58,7 +58,7 @@ First launch shows **Create account / Sign in / Explore with a demo family**.
 - **Push notifications** (`functions/notify`, per-device language): join requests, money requests + decisions,
   pause requests, missed appointments, wins, new boundaries. **On-device reminders** for your own med times and
   1 hour before your appointments.
-- **FamilyBridge Plus** (RevenueCat): one subscriber covers the family; AI Coach 10/day free → 60/day with Plus.
+- **FamilyBridge Plus** (RevenueCat): one subscriber covers the family. AI Coach 60/day with Plus. Free families get a small taste (`free_ai_limits` in `app_config`, default 3 Coach questions and 3 text rewrites per person per day, 1 Family Insights read per family per month), then the upgrade card.
 - **English + Spanish** (i18next, `src/locales/{en,es}`), follows the phone's language; switch in Family Members.
   Spanish is a draft for review (tú register, "coach", "registro diario").
 

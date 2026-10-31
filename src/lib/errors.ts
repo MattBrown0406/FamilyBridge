@@ -33,20 +33,30 @@ export interface FunctionFailure {
   /** The server's `error` (a code like 'ai_consent_required', or an English sentence) and optional `code`. */
   error: string | null;
   code: string | null;
+  /** Why, when the server says (e.g. 'free_limit' with plus_required: the free AI allowance ran out). */
+  /** Why the server refused, when it said (e.g. free_limit). */
+  reason?: string | null;
 }
 
 /** Why an edge function call failed. An HTTP error carries the Response; a network failure carries the fetch error instead. */
 export async function functionFailure(error: unknown): Promise<FunctionFailure> {
   const ctx = (error as { context?: unknown } | null)?.context;
   if (!(ctx instanceof Response)) return { status: 0, error: null, code: null };
-  const b = (await ctx.json().catch(() => null)) as { error?: unknown; code?: unknown } | null;
-  return { status: ctx.status, error: typeof b?.error === 'string' ? b.error : null, code: typeof b?.code === 'string' ? b.code : null };
+  const b = (await ctx.json().catch(() => null)) as { error?: unknown; code?: unknown; reason?: unknown } | null;
+  return {
+    status: ctx.status,
+    error: typeof b?.error === 'string' ? b.error : null,
+    code: typeof b?.code === 'string' ? b.code : null,
+    reason: typeof b?.reason === 'string' ? b.reason : null,
+  };
 }
 
 /** The failures every AI function shares, in the person's language. */
 export function aiFailureText(f: FunctionFailure): string {
   if (f.status === 0) return i18n.t('auth:errors.network');
   if (f.error === 'ai_consent_required') return i18n.t('common:errors.aiConsent');
+  // The free allowance ran out: the server's sentence says which one and when it comes back.
+  if (f.code === 'plus_required' && f.reason === 'free_limit' && f.error) return f.error;
   if (f.code === 'plus_required') return i18n.t('common:errors.plusRequired');
   if (f.code === 'paid_plan_required') return i18n.t('common:errors.paidPlanRequired');
   if (f.status === 401) return i18n.t('auth:errors.signInFirst');

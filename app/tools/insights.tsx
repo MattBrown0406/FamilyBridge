@@ -7,10 +7,11 @@ import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Pill
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { friendlyError } from '@/lib/errors';
-import { refreshInsights } from '@/lib/insights';
+import { InsightsFreeLimit, refreshInsights } from '@/lib/insights';
 import { supabase } from '@/lib/supabase';
 import { useAiConsent } from '@/components/AiConsent';
-import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
+import { FreeLeft, PlusUpsell, usePlus } from '@/components/PlusUpsell';
+import { useFreeAi } from '@/lib/freeAi';
 import { recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -51,6 +52,8 @@ export default function Insights() {
   const { state, me, member, mode, update, refresh: reload } = useFamily();
   const ai = useAiConsent();
   const plus = usePlus();
+  // Free families: one on-demand read a month, so they can see what Insights does.
+  const free = useFreeAi('insights', plus);
   const live = mode === 'synced';
   const loved = recoveryMember(state);
   const [busy, setBusy] = useState(false);
@@ -88,7 +91,7 @@ export default function Insights() {
 
   const refresh = async () => {
     setErr('');
-    if (live && !plus) {
+    if (live && free.usedUp) {
       router.push('/tools/subscription');
       return;
     }
@@ -102,9 +105,11 @@ export default function Insights() {
       const ins = await refreshInsights(state.familyId);
       update((s) => ({ ...s, insights: [ins, ...(s.insights ?? [])].slice(0, 5) }));
     } catch (e) {
+      if (e instanceof InsightsFreeLimit) free.markUsedUp();
       const m = e instanceof Error ? e.message : '';
       setErr(m === 'not_enough' ? t('notEnough') : m === 'insights_off' ? t('off.body', { name: lovedName }) : m || t('failed'));
     } finally {
+      if (!plus) void free.refresh();
       setBusy(false);
     }
   };
@@ -130,7 +135,7 @@ export default function Insights() {
       <Intro icon="sparkles" color={colors.plum}>
         {t('intro', { name: lovedName })}
       </Intro>
-      {live && !plus ? <PlusUpsell feature="insights" /> : null}
+      {live && !plus ? (free.usedUp ? <PlusUpsell feature="insights" usedUp /> : <FreeLeft kind="insights" left={free.left} />) : null}
 
       {d?.safety ? (
         <Card tint={colors.coralSoft} style={{ gap: space(2), borderColor: colors.coral }}>

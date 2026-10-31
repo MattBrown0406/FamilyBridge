@@ -21,3 +21,29 @@ export function paidPlanRequired(language: string | undefined, headers: Record<s
     headers: { ...headers, 'Content-Type': 'application/json' },
   });
 }
+
+// Free families get a small taste of some AI features (see use_free_ai). When it runs out, the answer is the same
+// `plus_required` code (so every app version shows the upgrade screen) with `reason: 'free_limit'`.
+type FreeKind = 'coach' | 'outreach' | 'insights';
+const FREE_LIMIT_MESSAGES: Record<FreeKind, { en: string; es: string }> = {
+  coach: {
+    en: "You've used today's free AI Coach questions. They come back tomorrow, or Family Plus gives everyone in your family up to 60 a day.",
+    es: 'Ya usaste las preguntas gratis de hoy al Coach de IA. Vuelven mañana, o con Family Plus todos en tu familia tienen hasta 60 al día.',
+  },
+  outreach: {
+    en: "You've used today's free text rewrites. They come back tomorrow, or Family Plus makes them part of every day.",
+    es: 'Ya usaste las reescrituras de mensajes gratis de hoy. Vuelven mañana, o con Family Plus las tienes todos los días.',
+  },
+  insights: {
+    en: "Your family has used this month's free Family Insights read. Family Plus reads your family's week every day and tells you when a window is opening.",
+    es: 'Tu familia ya usó la lectura gratis de Family Insights de este mes. Con Family Plus se lee la semana de tu familia cada día y te avisa cuando se abre una oportunidad.',
+  },
+};
+
+export function freeLimitReached(kind: FreeKind, language: string | undefined, headers: Record<string, string>): Response {
+  const m = FREE_LIMIT_MESSAGES[kind];
+  return new Response(JSON.stringify({ error: language === 'es' ? m.es : m.en, code: 'plus_required', reason: 'free_limit', kind }), {
+    status: 403,
+    headers: { ...headers, 'Content-Type': 'application/json' },
+  });
+}

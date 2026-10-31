@@ -14,6 +14,13 @@ export function looksLikeCrisis(text: string): boolean {
   return CRISIS.test(text) || CRISIS_ES.test(text.normalize('NFC'));
 }
 
+/** A coach failure, with the server's code and reason (plus_required + free_limit when the free questions ran out). */
+export class CoachError extends Error {
+  constructor(message: string, readonly code?: string, readonly reason?: string) {
+    super(message);
+  }
+}
+
 export interface CoachImage {
   media_type: 'image/jpeg' | 'image/png';
   data: string;
@@ -33,7 +40,7 @@ export async function askCoach(history: CoachMessage[], context: string, images:
       images,
     }),
   });
-  const data = (await res.json().catch(() => ({}))) as { reply?: string; error?: string };
-  if (!res.ok || !data.reply) throw new Error(data.error ?? `Coach error ${res.status}`);
+  const data = (await res.json().catch(() => ({}))) as { reply?: string; error?: string; code?: string; reason?: string };
+  if (!res.ok || !data.reply) throw new CoachError(data.error ?? `Coach error ${res.status}`, data.code, data.reason);
   return data.reply;
 }

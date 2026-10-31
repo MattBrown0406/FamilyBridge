@@ -49,7 +49,13 @@
     "includes": "Family Plus incluye todas las funciones de IA, el programa familiar completo y una sesión SOS de 24 horas en cada ciclo de facturación, con una sola suscripción para toda la familia. Si trabajas con un profesional con un plan de pago, puede que ya esté incluido.",
     "cta": "Ver Family Plus",
     "program": "El programa familiar completo —una lección nueva cada semana, con práctica y una pregunta para su reunión familiar— es parte de Family Plus. Las primeras tres lecciones son gratis.",
-    "outreach": "Recibe tres maneras más amables de decirlo —o de responder a lo que te escribió— con el estilo breve y cálido que tiene más probabilidades de llegarle. Los consejos para escribir son gratis."
+    "outreach": "Recibe tres maneras más amables de decirlo —o de responder a lo que te escribió— con el estilo breve y cálido que tiene más probabilidades de llegarle. Los consejos para escribir son gratis.",
+    "usedUpTitle": "Ya usaste tus pruebas gratis",
+    "usedUp": {
+      "coach": "Las familias sin Plus tienen algunas preguntas gratis al Coach de IA cada día. Las tuyas vuelven mañana.",
+      "outreach": "Las familias sin Plus tienen algunas reescrituras de mensajes gratis cada día. Las tuyas vuelven mañana.",
+      "insights": "Las familias sin Plus tienen una lectura gratis de Family Insights al mes. La próxima vuelve el día 1."
+    }
   },
   "per": {
     "week": "/semana",
@@ -60,5 +66,14 @@
     "year": "/año"
   },
   "sponsoredEndingPrice": "Family Plus lo incluía {{org}} y termina el {{date}}. Suscríbete para conservar todo: {{price}} para toda tu familia.",
-  "received": "Recibimos tu compra: puede tardar un minuto en aparecer."
+  "received": "Recibimos tu compra: puede tardar un minuto en aparecer.",
+  "free": {
+    "coach_one": "Te queda {{count}} pregunta gratis hoy",
+    "coach_other": "Te quedan {{count}} preguntas gratis hoy",
+    "outreach_one": "Te queda {{count}} reescritura gratis hoy",
+    "outreach_other": "Te quedan {{count}} reescrituras gratis hoy",
+    "insights_one": "Les queda {{count}} lectura gratis de Insights este mes",
+    "insights_other": "Les quedan {{count}} lecturas gratis de Insights este mes",
+    "seePlus": "Ver Plus"
+  }
 }

@@ -3,7 +3,7 @@
 // Deploy: supabase functions deploy outreach --no-verify-jwt (auth is checked below). Uses ANTHROPIC_API_KEY.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { plusRequired } from '../_shared/plus.ts';
+import { freeLimitReached } from '../_shared/plus.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 
@@ -73,10 +73,9 @@ Deno.serve(async (req) => {
   } catch {
     return json({ error: 'Invalid JSON' }, 400);
   }
-  // App Store 5.1.2: the person agreed to share data with the AI. AI features are part of Family Plus.
+  // App Store 5.1.2: the person agreed to share data with the AI. Family Plus, or a few free rewrites a day.
   if (!u.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
   const { data: plus } = await sb.rpc('user_has_plus');
-  if (plus !== true) return plusRequired(body.language, CORS);
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'not_configured' }, 503);
 
   const action = body.action === 'reply' ? 'reply' : 'rewrite';
@@ -93,9 +92,15 @@ Deno.serve(async (req) => {
   const loved = members.find((m) => m.role === 'recovery' && m.status === 'active');
   const { data: fam } = await sb.from('families').select('stage').eq('id', body.familyId).maybeSingle();
 
-  const { data: allowed, error: usageError } = await sb.rpc('bump_coach_usage');
-  if (usageError) return json({ error: 'busy' }, 503);
-  if (allowed !== true) return json({ error: 'limit' }, 429);
+  if (plus === true) {
+    const { data: allowed, error: usageError } = await sb.rpc('bump_coach_usage');
+    if (usageError) return json({ error: 'busy' }, 503);
+    if (allowed !== true) return json({ error: 'limit' }, 429);
+  } else {
+    const { data: free, error: freeError } = await sb.rpc('use_free_ai', { p_kind: 'outreach' });
+    if (freeError) return json({ error: 'busy' }, 503);
+    if (free !== true) return freeLimitReached('outreach', body.language, CORS);
+  }
 
   const stage = fam?.stage === 'treatment' ? 'in treatment' : fam?.stage === 'recovery' ? 'in early recovery' : 'still using / not in treatment';
   const lines = [

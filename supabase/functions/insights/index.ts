@@ -4,7 +4,7 @@
 // Called by the app (a family helper, never the person in recovery) or daily by pg_cron.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { plusRequired } from '../_shared/plus.ts';
+import { freeLimitReached } from '../_shared/plus.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 const CORS = {
@@ -99,11 +99,16 @@ Deno.serve(async (req) => {
   if (!me || me.status !== 'active' || me.role === 'recovery') return json({ error: 'Family Insights are for family helpers.' }, 403);
   const { data: famRow } = await admin.from('families').select('insights_enabled').eq('id', body.familyId).single();
   if (!famRow?.insights_enabled) return json({ error: 'insights_off' }, 409);
-  // Family Insights is part of Family Plus (fails closed).
+  // Family Insights is part of Family Plus. Free families get one on-demand read a month (use_free_ai), so they can
+  // see what it does; the daily run stays Plus-only. Both checks fail closed.
   const { data: plus } = await admin.rpc('family_is_premium', { fid: body.familyId });
-  if (plus !== true) return plusRequired(body.language, CORS);
-  const { data: allowed } = await asUser.rpc('bump_coach_usage');
-  if (allowed !== true) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429); // fails closed
+  if (plus === true) {
+    const { data: allowed } = await asUser.rpc('bump_coach_usage');
+    if (allowed !== true) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429); // fails closed
+  } else {
+    const { data: free } = await asUser.rpc('use_free_ai', { p_kind: 'insights', p_family: body.familyId });
+    if (free !== true) return freeLimitReached('insights', body.language, CORS);
+  }
 
   try {
     const row = await generate(admin, body.familyId, 'manual', body.language === 'es' ? 'es' : 'en');
