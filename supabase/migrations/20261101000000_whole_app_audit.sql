@@ -12,8 +12,10 @@ alter table public.care_history_access add column if not exists notes_granted_at
 --    inherited instead of the sending practice's own cut-off (so the next practice read history the sender couldn't).
 --    The cut-offs are worked out again from the accepted handoffs, oldest first, by the same rules decide_handoff
 --    follows below; a receiver gets the sender's cut-offs as they stood when that handoff was accepted. Who shares
---    notes (include_notes) isn't changed here. Rows no handoff explains (e.g. a practice in the chain was deleted)
---    are left as they are. Re-running gives the same result.
+--    notes (include_notes) isn't changed here, so the replay tracks it as the old code wrote it (a repeat handoff
+--    could add notes to the sending practice's own history but never to what was inherited), and a notes cut-off
+--    is passed on only from a sender that holds notes that way. Rows no handoff explains (e.g. a practice in the
+--    chain was deleted) are left as they are. Re-running gives the same result.
 do $$
 declare h record; t timestamptz;
 begin
@@ -27,14 +29,16 @@ begin
     insert into handoff_cutoffs values (h.family_id, h.to_org, h.from_org, h.include_notes, t, case when h.include_notes then t end)
     on conflict (family_id, org_id, source_org) do update set include_notes = handoff_cutoffs.include_notes or excluded.include_notes,
       granted_at = excluded.granted_at, notes_granted_at = coalesce(excluded.notes_granted_at, handoff_cutoffs.notes_granted_at);
-    -- …and what it had inherited, up to its own cut-offs at that moment.
+    -- …and what it had inherited, up to its own cut-offs at that moment. include_notes stays as first inherited
+    -- (the old code left an existing row alone), and notes widen only where the row shares them.
     insert into handoff_cutoffs
     select a.family_id, h.to_org, a.source_org, a.include_notes and h.include_notes, a.granted_at,
            case when a.include_notes and h.include_notes then a.notes_granted_at end
     from handoff_cutoffs a where a.family_id = h.family_id and a.org_id = h.from_org and a.source_org <> h.to_org
-    on conflict (family_id, org_id, source_org) do update set include_notes = handoff_cutoffs.include_notes or excluded.include_notes,
+    on conflict (family_id, org_id, source_org) do update set
       granted_at = greatest(handoff_cutoffs.granted_at, excluded.granted_at),
-      notes_granted_at = greatest(handoff_cutoffs.notes_granted_at, excluded.notes_granted_at);
+      notes_granted_at = case when handoff_cutoffs.include_notes
+                              then greatest(handoff_cutoffs.notes_granted_at, excluded.notes_granted_at) end;
   end loop;
   update public.care_history_access r
      set granted_at = c.granted_at,
