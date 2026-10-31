@@ -481,5 +481,22 @@
     "confirm": "Remove {{name}} from your practice? They lose access to every family right away.",
     "failed": "Couldn’t remove them. Please try again."
   },
-  "declineConfirm": "Decline {{name}}’s request to join your practice?"
+  "declineConfirm": "Decline {{name}}’s request to join your practice?",
+  "connectFamilies": {
+    "title": "Connect link and QR code",
+    "body": "Put the QR code on intake packets, discharge papers or a waiting-room sign. Scanning it opens FamilyBridge with your code filled in.",
+    "shareLink": "Share the link",
+    "bulk": "Invite a list of families",
+    "bulkBody": "Paste one family per line, as a name or a name and email. You'll get a personal message for each with your link. They go out from your own email or phone; FamilyBridge doesn't send anything.",
+    "listLabel": "Families",
+    "listPlaceholder": "Jordan Lee, jordan@example.com\nThe Rivera family",
+    "count_one": "{{count}} family",
+    "count_other": "{{count}} families",
+    "copyAll": "Copy all messages",
+    "email": "Email",
+    "share": "Share",
+    "subject": "Stay connected with {{practice}} on FamilyBridge",
+    "greeting": "Hi {{name}},\n\n",
+    "message": "{{greeting}}{{practice}} uses FamilyBridge to stay in touch with families between sessions. Tap this link to connect with us: {{link}}\n\nOr open FamilyBridge, go to Tools, then Our Professionals, and enter code {{code}}. You choose what we can see, and you can change it or disconnect anytime."
+  }
 }

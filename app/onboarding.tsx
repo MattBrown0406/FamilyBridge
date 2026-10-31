@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Body, Button, Card, Chips, Field, H1, Label, Small } from '@/components/ui';
 import { addDays, dayKey } from '@/lib/dates';
-import { clearPendingInvite, readPendingInvite, savePendingConnect } from '@/lib/pendingConnect';
+import { clearPendingInvite, readPendingConnect, readPendingInvite, savePendingConnect } from '@/lib/pendingConnect';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import { FAMILY_FOCUSES, FAMILY_STAGES, type FamilyFocus, type FamilyStage, type Role } from '@/types';
@@ -50,6 +50,10 @@ export default function Onboarding() {
       if (!c) return;
       setPath((p) => p ?? 'join');
       setCode((v) => v || c);
+    });
+    // Opened from a practice's connect link: the provider code is already filled in.
+    void readPendingConnect().then((c) => {
+      if (c) setProviderCode((v) => v || c);
     });
   }, []);
 

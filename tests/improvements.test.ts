@@ -60,3 +60,26 @@ test('service links carry UTM tags so each brand can see which app moment sent t
   assert.equal(links.tracked('https://example.com/x', 'meetings'), 'https://example.com/x?utm_source=familybridge&utm_medium=app&utm_campaign=meetings');
   assert.equal(links.tracked('https://example.com/x?a=1#top', 'after_sos'), 'https://example.com/x?a=1&utm_source=familybridge&utm_medium=app&utm_campaign=after_sos#top');
 });
+
+const bulk = loadModule('src/lib/bulkInvite.ts', {});
+
+test('bulk invite: one family per line, with or without an email, no blanks or repeats', () => {
+  const rows = bulk.parseInviteList('Jordan Lee, Jordan@Example.com\n\n  The Rivera family \nSam <sam@example.org>\nJordan Lee, jordan@example.com\nsolo@example.net');
+  assert.deepEqual(rows, [
+    { name: 'Jordan Lee', email: 'jordan@example.com' },
+    { name: 'The Rivera family', email: null },
+    { name: 'Sam', email: 'sam@example.org' },
+    { name: 'solo', email: 'solo@example.net' },
+  ]);
+  assert.equal(bulk.mailtoFor(rows[1], 's', 'b'), null);
+  assert.equal(bulk.mailtoFor(rows[2], 'Hi there', 'a&b'), 'mailto:sam%40example.org?subject=Hi%20there&body=a%26b');
+});
+
+test('QR code: the connect link encodes to a square grid of dark runs', async () => {
+  const { qrRuns } = await import('../src/lib/qr');
+  const q = qrRuns('https://app.familybridgeapp.com/connect/AB12CD34');
+  assert.ok(q.size >= 21 && (q.size - 17) % 4 === 0);
+  assert.equal(q.rows.length, q.size);
+  // Finder pattern: the top-left 7 modules of row 0 are dark.
+  assert.deepEqual(q.rows[0][0], [0, 7]);
+});

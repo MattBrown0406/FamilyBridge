@@ -141,6 +141,7 @@ export default function RootLayout() {
           <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="pending" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="join/[code]" options={{ headerShown: false, animation: 'fade' }} />
+          <Stack.Screen name="connect/[code]" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="pro" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="admin" options={{ headerShown: false }} />
           <Stack.Screen name="tools/crisis" options={{ presentation: 'modal' }} />
