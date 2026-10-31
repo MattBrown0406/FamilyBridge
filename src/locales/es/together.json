@@ -50,7 +50,9 @@
     "recovery": {
       "name": "Recuperación temprana",
       "desc": "{{name}} está trabajando en su recuperación — en casa, en una vivienda de apoyo o en tratamiento ambulatorio."
-    }
+    },
+    "activeConfirm": "Volver a «Todavía consume» borra el conteo de días que ve toda la familia (y sus profesionales). Cuando avancen de nuevo, el conteo empieza otra vez desde ese día. ¿Continuar?",
+    "activeConfirmButton": "Borrar el conteo"
   },
   "check": {
     "title": "Chequeo de alineación",

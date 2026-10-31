@@ -50,7 +50,9 @@
     "recovery": {
       "name": "Early recovery",
       "desc": "{{name}} is working on recovery — at home, in sober living or in outpatient care."
-    }
+    },
+    "activeConfirm": "Moving back to still using clears the day count everyone in the family (and their professionals) sees. When you move on again, the count starts over from that day. Continue?",
+    "activeConfirmButton": "Clear the count"
   },
   "check": {
     "title": "Alignment Check",

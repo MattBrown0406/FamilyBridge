@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 import { useTogether } from '@/components/together/useTogether';
-import { Small } from '@/components/ui';
-import { pickStage } from '@/lib/recoveryDays';
+import { Button, Small } from '@/components/ui';
+import { pickStage, savedStartDay } from '@/lib/recoveryDays';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import { FAMILY_STAGES, type FamilyStage } from '@/types';
@@ -15,12 +16,24 @@ export function StagePicker({ onPicked }: { onPicked?: () => void }) {
   const { t } = useTranslation('together');
   const { state, update } = useFamily();
   const { lovedName, helper } = useTogether();
-  const pick = (stage: FamilyStage) => {
+  // Back to still using clears the saved start day, which the whole family (and their professionals) sees. A mis-tap
+  // and a tap back would restart the count today, so that one asks first.
+  const [asking, setAsking] = useState(false);
+  const apply = (stage: FamilyStage) => {
     // Back to still using clears the saved start day; moving on with none saved starts the count today.
     if (helper && stage !== state.stage) update((s) => pickStage(s, stage));
+    setAsking(false);
     onPicked?.();
   };
+  const pick = (stage: FamilyStage) => {
+    if (helper && stage === 'active' && stage !== state.stage && savedStartDay(state) !== null) {
+      setAsking(true);
+      return;
+    }
+    apply(stage);
+  };
   return (
+    <View style={{ gap: 8 }}>
     <View style={{ gap: 8 }} accessibilityRole="radiogroup">
       {FAMILY_STAGES.map((k) => {
         const on = state.stage === k;
@@ -42,6 +55,16 @@ export function StagePicker({ onPicked }: { onPicked?: () => void }) {
           </Pressable>
         );
       })}
+    </View>
+    {asking ? (
+      <View style={{ gap: space(1.5) }}>
+        <Small style={{ color: colors.ink }}>{t('stage.activeConfirm')}</Small>
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          <Button small kind="danger" title={t('stage.activeConfirmButton')} onPress={() => apply('active')} />
+          <Button small kind="ghost" title={t('common:actions.cancel')} onPress={() => setAsking(false)} />
+        </View>
+      </View>
+    ) : null}
     </View>
   );
 }
