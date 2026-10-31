@@ -22,7 +22,7 @@ export default function OutcomesReportScreen() {
   const thisMonth = dayKey().slice(0, 7);
   const label = new Date(`${month}-15T12:00:00Z`).toLocaleDateString(i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const name = pro.org.brandName || pro.org.name;
-  const reply = r.medianReplyHours === null ? '–' : t('report.hours', { count: Math.round(r.medianReplyHours * 10) / 10 });
+  const reply = r.medianReplyHours === null ? '–' : t('report.hours', { count: Math.round(r.medianReplyHours * 10) / 10, hours: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(r.medianReplyHours) });
   const inCheck = pro.cases
     .filter((c) => c.link.kind !== 'crisis')
     .map((c) => ({ c, week: integrityWeek(c.link.createdAt) }))

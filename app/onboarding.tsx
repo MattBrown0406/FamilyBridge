@@ -160,7 +160,7 @@ export default function Onboarding() {
                     <Pressable
                       key={k}
                       accessibilityRole="radio"
-                      accessibilityState={{ selected: stage === k }}
+                      accessibilityState={{ checked: stage === k }}
                       onPress={() => setStage(k)}
                       style={[styles.stage, stage === k && { borderColor: colors.bridge, backgroundColor: colors.bridgeSoft }]}
                     >

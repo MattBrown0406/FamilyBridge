@@ -8,13 +8,13 @@ import { useFamily } from '@/store/FamilyStore';
 
 export default function Tools() {
   const { t } = useTranslation('tools');
-  const { t: ta } = useTranslation('auth');
+  const { t: tg } = useTranslation('together');
   const { me, state } = useFamily();
   const [showAll, setShowAll] = useState(false);
   const { shown, hidden } = toolsFor(me.role, state.stage, showAll);
   return (
     <Screen>
-      {hidden || showAll ? <Small>{showAll ? t('filter.all') : t('filter.forStage', { stage: ta(`onboarding.stage.${state.stage}`) })}</Small> : null}
+      {hidden || showAll ? <Small>{showAll ? t('filter.all') : t(me.role === 'recovery' ? 'filter.forStageRecovery' : 'filter.forStage', { stage: tg(`stage.${state.stage}.name`) })}</Small> : null}
       {TOOL_GROUPS.map((g) => {
         const list = shown.filter((x) => x.group === g);
         if (!list.length) return null;

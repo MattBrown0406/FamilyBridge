@@ -40,7 +40,7 @@ export function ConnectFamilies({ code, practice }: { code: string; practice: st
     <Card style={{ gap: space(2) }}>
       <Label>{t('connectFamilies.title')}</Label>
       <Row style={{ alignItems: 'flex-start', gap: space(3), flexWrap: 'wrap' }}>
-        <QrCode value={link} size={150} />
+        <QrCode value={link} size={150} label={t('connectFamilies.title')} />
         <View style={{ flex: 1, minWidth: 160, gap: space(1.5) }}>
           <Small style={{ color: colors.ink }}>{t('connectFamilies.body')}</Small>
           <Text selectable style={{ color: colors.bridgeDeep, fontWeight: '700' }}>
