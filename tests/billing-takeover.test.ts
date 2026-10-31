@@ -286,7 +286,7 @@ function deletion(h: ReturnType<typeof harness>) {
     storage: { from: () => ({ list: async () => ({ data: [], error: null }), remove: async () => ({ error: null }) }) },
     auth: { admin: { deleteUser: async () => ({ error: null }) } },
   };
-  return { rpcs, run: () => deleteAccount(client, U) };
+  return { rpcs, run: (): Promise<{ status: number; body: Row }> => deleteAccount(client, U) };
 }
 
 test('deleting a practice closes its open Square payment links first; a link that can\'t be closed stops the deletion', async () => {
