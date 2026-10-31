@@ -109,17 +109,18 @@ export default function Coach() {
     const attached = shots;
     const body = q.trim() || (attached.length ? t('live:shots.defaultQuestion') : '');
     if (!body || busy || sending.current) return;
-    if (free.usedUp) {
-      // Safety first: crisis help is never behind the upgrade.
-      if (looksLikeCrisis(body)) setCrisis(true);
-      else router.push('/tools/subscription');
-      return;
-    }
-    // Guard against a double tap while the consent sheet or network call is pending.
+    // Guard against a double tap while the allowance read, consent sheet or network call is pending.
     sending.current = true;
-    // Crisis help shows right away, before the AI consent sheet or the network call.
+    // Crisis help shows right away, before anything else.
     if (looksLikeCrisis(body)) setCrisis(true);
     try {
+      // Allowance not read yet (a quick first question): read it before the consent sheet or the network call.
+      const usedUp = free.usedUp || (!plus && mode === 'synced' && free.left === null && (await free.refresh()) === 0);
+      if (usedUp) {
+        // Safety first: crisis help is never behind the upgrade (the crisis card is already showing).
+        if (!looksLikeCrisis(body)) router.push('/tools/subscription');
+        return;
+      }
       if (mode === 'synced' && !(await ai.request())) return;
       await ask(body, attached);
     } finally {

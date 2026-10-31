@@ -43,18 +43,21 @@ export function useFreeAi(kind: FreeAiKind, plus: boolean) {
   const [limit, setLimit] = useState<number | null>(null);
   const familyId = state.familyId;
 
-  const refresh = useCallback(async () => {
-    if (mode !== 'synced' || plus) return;
+  /** Re-reads the allowance; resolves to the free uses left (null if unknown or not counted). */
+  const refresh = useCallback(async (): Promise<number | null> => {
+    if (mode !== 'synced' || plus) return null;
     const a = await fetchAllowance(familyId);
-    if (!a) return;
+    if (!a) return null;
     // Plus from somewhere the app doesn't know yet (another family, or a purchase still syncing): no free count to show.
     if (kind === 'insights' ? a.family_plus : a.plus) {
       setLeft(null);
       setLimit(null);
-      return;
+      return null;
     }
-    setLeft(a[kind]?.remaining ?? null);
+    const remaining = a[kind]?.remaining ?? null;
+    setLeft(remaining);
     setLimit(a[kind]?.limit ?? null);
+    return remaining;
   }, [mode, plus, familyId, kind]);
 
   // Re-read on every visit, so a new day (or a month for Insights) or an upgrade elsewhere shows up.

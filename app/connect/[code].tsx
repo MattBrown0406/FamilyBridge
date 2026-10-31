@@ -19,7 +19,9 @@ export default function ConnectLink() {
     const c = codeFromPath(code);
     void (async () => {
       if (c && (mode === 'synced' || mode === 'demo')) {
-        router.replace({ pathname: '/tools/professionals', params: { code: c } });
+        // Today first, so a link that opened the app still has somewhere to go back to.
+        router.replace('/');
+        router.push({ pathname: '/tools/professionals', params: { code: c } });
         return;
       }
       if (c) await savePendingConnect(c);
