@@ -38,7 +38,7 @@ export default function Meetings() {
 
   const save = () => {
     const date = dayKey(addDays(new Date(), -WHEN.indexOf(when)));
-    update((s) => ({ ...s, meetings: [{ id: uid(), memberId: who, type: kind, name: name.trim() || kind, date, verification, takeaway: takeaway.trim() || undefined }, ...s.meetings] }));
+    update((s) => ({ ...s, meetings: [{ id: uid(), memberId: who, type: kind, name: name.trim(), date, verification, takeaway: takeaway.trim() || undefined }, ...s.meetings] }));
     setOpen(false);
     setName('');
     setTakeaway('');
@@ -84,12 +84,14 @@ export default function Meetings() {
       <Section title={t('recent')}>
         {logs.map((m) => {
           const p = member(m.memberId);
+          // No name given: show the meeting type in the reader's language (older logs saved the English type key as the name).
+          const title = m.name && m.name !== m.type ? m.name : TYPE_LABEL[m.type] ?? m.type;
           return (
             <Card key={m.id} style={{ gap: 6 }}>
               <Row style={{ justifyContent: 'space-between' }}>
                 <Row style={{ flex: 1 }}>
                   <Avatar member={p} size={28} />
-                  <Body style={{ fontWeight: '700', flex: 1 }}>{m.name}</Body>
+                  <Body style={{ fontWeight: '700', flex: 1 }}>{title}</Body>
                 </Row>
                 <Pill text={TYPE_LABEL[m.type] ?? m.type} color={p?.color} />
               </Row>
