@@ -1,4 +1,5 @@
-import QRCode from 'qrcode';
+// The library's pure-JS encoder: its package entry pulls in Node's fs and PNG code, which native builds can't load.
+import { create } from 'qrcode/lib/core/qrcode';
 
 /** A QR code as runs of dark modules per row, so it draws with a few Views (no SVG or canvas needed). */
 export interface QrRuns {
@@ -7,7 +8,7 @@ export interface QrRuns {
 }
 
 export function qrRuns(text: string): QrRuns {
-  const { modules } = QRCode.create(text, { errorCorrectionLevel: 'M' });
+  const { modules } = create(text, { errorCorrectionLevel: 'M' });
   const { size, data } = modules;
   const rows: [number, number][][] = [];
   for (let y = 0; y < size; y++) {
