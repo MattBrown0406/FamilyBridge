@@ -38,7 +38,7 @@ export function FirstStepCard({ helper }: { helper: boolean }) {
   // Not in the demo: a code saved from a real link stays for when they sign up.
   if (mode !== 'synced' || !helper || state.firstStepDoneAt || (!focus && !code && fresh === null)) return null;
   // An AI step only once a free Coach question is known to be left (unknown counts as none, so nothing leads to a paywall).
-  const step = firstStep(state.stage, focus, code, plus || (coach.left ?? 0) > 0);
+  const step = firstStep(state.stage, focus, code, plus || (coach.left ?? 0) > 0, plus);
   const done = () => {
     // Started or dismissed: the saved code is forgotten (Start opens Our Professionals with it in the link).
     setCode(null);

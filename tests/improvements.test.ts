@@ -24,6 +24,9 @@ test('first step: a provider code wins, then the step answers what is hardest fo
   assert.equal(firstStep('active', 'treatment', null, false).key, 'checkin');
   assert.equal(firstStep('active', 'talking', null, false).key, 'checkin');
   assert.equal(firstStep('active', 'safety', null, false).key, 'naloxone');
+  // Discharge papers are read by AI that only Plus has (a free Coach question doesn't cover it).
+  assert.equal(firstStep('treatment', 'treatment', null, true, false).key, 'appointments');
+  assert.equal(firstStep('treatment', 'treatment', null, false).key, 'appointments');
   assert.equal(firstStep('recovery', 'relapse').href, '/tools/relapse-plan');
   assert.equal(firstStep('active', 'relapse').ask, 'relapse');
   assert.equal(firstStep('recovery', undefined).key, 'askStart');
