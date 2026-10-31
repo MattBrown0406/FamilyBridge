@@ -153,7 +153,7 @@ function Overview({ row: r }: { row: CaseRow }) {
       return d.toISOString();
     };
     const items: { at: string; icon: React.ComponentProps<typeof Ionicons>['name']; color: string; text: string }[] = [];
-    if (s.meetings) f.meetings.forEach((m) => items.push({ at: onDay(m.date, 20), icon: 'people', color: colors.bridge, text: t('act.meeting', { name: memberName(m.memberId), type: m.type }) }));
+    if (s.meetings) f.meetings.forEach((m) => items.push({ at: onDay(m.date, 20), icon: 'people', color: colors.bridge, text: t('act.meeting', { name: memberName(m.memberId), type: t(`meetings:types.${m.type}`, { defaultValue: m.type }) }) }));
     if (s.appointments) f.appointments.filter((a) => a.status !== 'upcoming').forEach((a) => items.push({ at: a.at, icon: 'calendar', color: a.status === 'missed' ? colors.coral : colors.sage, text: t(`act.appt_${a.status}`, { name: memberName(a.memberId), title: a.title }) }));
     if (s.money) f.financeRequests.forEach((x) => items.push({ at: x.createdAt, icon: 'wallet', color: x.payTo === 'cash' ? colors.coral : colors.sage, text: t(`act.money_${x.status}`, { name: memberName(x.requesterId), amount: money(x.amount), purpose: x.purpose }) }));
     if (s.plan) {

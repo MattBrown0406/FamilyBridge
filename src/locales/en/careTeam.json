@@ -102,7 +102,11 @@
     "viewed_plan": "{{name}} viewed your plan",
     "viewed_tasks": "{{name}} viewed your tasks",
     "viewed_messages": "{{name}} read your messages",
-    "viewed_sessions": "{{name}} viewed your sessions"
+    "viewed_sessions": "{{name}} viewed your sessions",
+    "viewed_chat": "{{name}} read your family chat",
+    "viewed_tests": "{{name}} viewed your test results",
+    "viewed_insights": "{{name}} viewed your Family Insights",
+    "viewed_journey": "{{name}} viewed your journey"
   },
   "disconnect": "Disconnect",
   "disconnectConfirm": "Disconnect {{name}}? They'll immediately lose access to everything, including messages. You can reconnect later with their code.",
@@ -123,7 +127,7 @@
   "crisisBanner_one": "24-hour crisis session · {{count}} hour left",
   "crisisBanner_other": "24-hour crisis session · {{count}} hours left",
   "crisisBannerBody": "Messages only — they can't see anything else unless you choose to share it (Privacy). This conversation is saved for your family's care. If anyone is in danger, call 911.",
-  "crisisEmpty": "Tell him what's happening, in your own words. He'll reply here.",
+  "crisisEmpty": "Tell them what's happening, in your own words. They'll reply here.",
   "handoff": {
     "label": "Recommended next step",
     "title": "{{from}} recommends {{to}}",

@@ -102,7 +102,11 @@
     "viewed_plan": "{{name}} vio tu plan",
     "viewed_tasks": "{{name}} vio tus tareas",
     "viewed_messages": "{{name}} leyó tus mensajes",
-    "viewed_sessions": "{{name}} vio tus sesiones"
+    "viewed_sessions": "{{name}} vio tus sesiones",
+    "viewed_chat": "{{name}} leyó tu chat familiar",
+    "viewed_tests": "{{name}} vio tus resultados de pruebas",
+    "viewed_insights": "{{name}} vio tus Family Insights",
+    "viewed_journey": "{{name}} vio tu camino"
   },
   "disconnect": "Desconectar",
   "disconnectConfirm": "¿Desconectar a {{name}}? Perderán de inmediato el acceso a todo, incluidos los mensajes. Puedes volver a conectarte más adelante con su código.",
