@@ -143,7 +143,8 @@ export async function createCheckout(db: SupabaseClient, o: { orgId: string; org
     if (o.email && e instanceof SquareError && /email/i.test(e.message)) return sq('/v2/online-checkout/payment-links', { body: linkBody(false) });
     throw e;
   });
-  await db.from('practice_checkouts').update({ square_order_id: link.order_id, square_payment_link_id: link.id }).eq('id', checkout.id);
+  // Without the order id the paid checkout can't be matched to this practice later, so don't hand out the link.
+  await db.from('practice_checkouts').update({ square_order_id: link.order_id, square_payment_link_id: link.id }).eq('id', checkout.id).throwOnError();
   return { id: checkout.id as string, url: link.url as string };
 }
 
