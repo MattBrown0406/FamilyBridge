@@ -65,14 +65,15 @@ export default function Onboarding() {
     // Days only mean something once the loved one has stopped (in treatment or recovery).
     const start = stage !== 'active' && days.trim() && n >= 0 ? dayKey(addDays(new Date(), -n)) : undefined;
     const pro = { name, title };
-    if (path === 'create' && providerCode.trim()) await savePendingConnect(providerCode);
+    if (path === 'create' && role !== 'recovery' && providerCode.trim()) await savePendingConnect(providerCode);
     const e =
       path === 'create' ? await createFamily(familyName, you, start, stage ? { stage, focus: focus ?? undefined } : undefined)
       : path === 'join' ? await joinFamily(code, you)
       : path === 'practice' ? await createOrg(orgName, orgKind, pro)
       : await joinOrg(code, pro);
     setBusy(false);
-    if (!e && path === 'join') void clearPendingInvite();
+    // Joined, or made their own family instead: the invite from the link is used up either way.
+    if (!e && (path === 'join' || path === 'create')) void clearPendingInvite();
     // Already in the person's language (a wrong invite code and a wrong staff code each have their own message).
     if (e) setErr(e);
   };
@@ -176,14 +177,19 @@ export default function Onboarding() {
                 ) : null}
                 <Label>{t('onboarding.focus.question')}</Label>
                 <Chips options={FAMILY_FOCUSES} value={focus} onChange={setFocus} labels={Object.fromEntries(FAMILY_FOCUSES.map((k) => [k, t(`onboarding.focus.${k}`)])) as Record<FamilyFocus, string>} />
-                <Field
-                  label={t('onboarding.providerCode')}
-                  value={providerCode}
-                  onChangeText={(v) => setProviderCode(v.toUpperCase())}
-                  autoCapitalize="characters"
-                  placeholder={t('onboarding.providerCodePlaceholder')}
-                />
-                <Small>{t('onboarding.providerCodeHint')}</Small>
+                {/* The connect step afterwards is for family helpers (the person in recovery doesn't choose what's shared). */}
+                {role !== 'recovery' ? (
+                  <>
+                    <Field
+                      label={t('onboarding.providerCode')}
+                      value={providerCode}
+                      onChangeText={(v) => setProviderCode(v.toUpperCase())}
+                      autoCapitalize="characters"
+                      placeholder={t('onboarding.providerCodePlaceholder')}
+                    />
+                    <Small>{t('onboarding.providerCodeHint')}</Small>
+                  </>
+                ) : null}
               </>
             ) : null}
             {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}

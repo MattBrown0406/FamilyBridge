@@ -33,3 +33,8 @@ export async function readPendingInvite(): Promise<string | null> {
 export async function clearPendingInvite(): Promise<void> {
   await AsyncStorage.removeItem(INVITE_KEY).catch(() => {});
 }
+
+/** On sign-out: a code saved on a shared device isn't carried into the next person's account. */
+export async function clearPendingCodes(): Promise<void> {
+  await AsyncStorage.multiRemove([KEY, INVITE_KEY]).catch(() => {});
+}

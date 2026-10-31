@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { isLinkLive } from '@/store/careMap';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { CareJourney } from '@/components/care/CareJourney';
@@ -9,7 +9,7 @@ import { HandoffReview } from '@/components/care/HandoffReview';
 import { ScopeToggles } from '@/components/care/ScopeToggles';
 import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
-import { clearPendingConnect } from '@/lib/pendingConnect';
+import { clearPendingConnect, readPendingConnect } from '@/lib/pendingConnect';
 import { useCare } from '@/store/useCare';
 import { colors, radius, space } from '@/theme';
 import type { Organization, Scopes } from '@/types';
@@ -19,7 +19,8 @@ export default function Professionals() {
   const { care, canDecide, previewOrg, connect, defaultScopes } = useCare();
   // A code from sign-up or a provider's connect link arrives here ready to look up.
   const params = useLocalSearchParams<{ code?: string }>();
-  const [code, setCode] = useState(() => (params.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12));
+  const clean = (c?: string | null) => (c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  const [code, setCode] = useState(() => clean(params.code));
   const [found, setFound] = useState<Organization | null>(null);
   const [scopes, setScopes] = useState<Scopes>(defaultScopes);
   const [err, setErr] = useState<string | null>(null);
@@ -50,10 +51,33 @@ export default function Professionals() {
     }
   };
 
-  // Look the prefilled code up once, so the parent/partner only has to choose what to share.
+  // A new code in the link replaces the one in the field; with none, the code saved at sign-up fills it.
+  // Only these prefilled codes are looked up by themselves (a typed code waits for the Look up button).
+  const prefilled = useRef<string | null>(clean(params.code) || null);
   useEffect(() => {
-    if (code.length >= 6 && canDecide) void lookUp(code);
-  }, []);
+    const p = clean(params.code);
+    if (p) {
+      prefilled.current = p;
+      setCode(p);
+    } else {
+      void readPendingConnect().then((c) => {
+        const saved = clean(c);
+        if (!saved) return;
+        setCode((v) => {
+          if (v) return v;
+          prefilled.current = saved;
+          return saved;
+        });
+      });
+    }
+  }, [params.code]);
+
+  // Look the prefilled code up once this person can decide, so they only have to choose what to share.
+  useEffect(() => {
+    if (!canDecide || !prefilled.current || prefilled.current !== code || code.length < 6) return;
+    prefilled.current = null;
+    void lookUp(code);
+  }, [code, canDecide]);
 
   return (
     <Screen>

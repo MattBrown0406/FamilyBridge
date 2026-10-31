@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { seedFamily } from '@/data/seed';
 import { dayKey } from '@/lib/dates';
 import { notifyFamily } from '@/lib/notify';
+import { clearPendingCodes } from '@/lib/pendingConnect';
 import { friendlyAuthError, CONFIRM_EMAIL } from '@/lib/authErrors';
 import { alreadySetUp, friendlyError } from '@/lib/errors';
 import { configurePurchases, logOutPurchases } from '@/lib/purchases';
@@ -437,6 +438,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         const result = await supabase?.auth.signOut({ scope: 'global' });
         if (result?.error) setSyncError(i18n.t('common:signOutFailed'));
         if (uid && opts?.forget) await AsyncStorage.multiRemove([localKey(uid), `familybridge:proLocal:${uid}`]);
+        await clearPendingCodes();
       } catch {
         setSyncError(i18n.t('common:signOutFailed'));
       } finally {
@@ -459,12 +461,18 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       }
       if (error) return friendlyError(error.message);
       if (stale()) return i18n.t('auth:errors.signInFirst');
-      const patch = { recovery_start_day: recoveryStartDay ?? dayKey(), ...(start ? { stage: start.stage, focus: start.focus ?? null } : {}) };
-      let { error: dateError } = await supabase.from('families').update(patch).eq('id', fid);
-      // A server without the focus column yet (migration not applied): keep the date and stage.
-      if (dateError && /focus/i.test(dateError.message)) {
-        const { focus: _focus, ...rest } = patch as typeof patch & { focus?: unknown };
-        ({ error: dateError } = await supabase.from('families').update(rest).eq('id', fid));
+      const date = { recovery_start_day: recoveryStartDay ?? dayKey() };
+      // Only family helpers may set the stage and focus (guard_family_update), so the person in recovery saves the date.
+      // A server without the focus column yet (migration not applied) still keeps the date and stage.
+      const helper = you.role !== 'recovery';
+      const attempts = [
+        ...(start && helper ? [{ ...date, stage: start.stage, focus: start.focus ?? null }, { ...date, stage: start.stage }] : []),
+        date,
+      ];
+      let dateError: { message: string } | null = null;
+      for (const patch of attempts) {
+        ({ error: dateError } = await supabase.from('families').update(patch).eq('id', fid));
+        if (!dateError || stale()) break;
       }
       if (stale()) return i18n.t('auth:errors.signInFirst');
       go('loading');
