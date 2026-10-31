@@ -523,7 +523,7 @@
       "sessions": "Sesiones: {{attended}} asistidas y {{missed}} perdidas ({{rate}} de asistencia).",
       "activity": "Registros: {{checkIns}}; reuniones: {{meetings}}; tareas hechas: {{done}}; tareas con fecha en el mes: {{due}}.",
       "tests": "Pruebas de drogas: {{negative}} negativas de {{total}} con resultado.",
-      "reply": "Tiempo de respuesta mediano: {{reply}}.",
+      "reply": "Mediana del tiempo de respuesta: {{reply}}.",
       "sober": "Mediana de días desde el inicio de la recuperación: {{days}}.",
       "sos_one": "{{count}} sesión SOS de 24 horas abierta ahora.",
       "sos_other": "{{count}} sesiones SOS de 24 horas abiertas ahora.",
