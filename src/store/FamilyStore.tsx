@@ -14,7 +14,7 @@ import { registerForPush, unregisterPush } from '@/lib/push';
 import { supabase } from '@/lib/supabase';
 import { findMyStaff } from '@/store/proSync';
 import { findMyFamily, loadFamily, pushDiff, subscribeFamily, type LocalPart } from '@/store/sync';
-import type { FamilyState, Member, Role } from '@/types';
+import type { FamilyFocus, FamilyStage, FamilyState, Member, Role } from '@/types';
 
 const DEMO_KEY = 'familybridge:v1';
 const MODE_KEY = 'familybridge:mode';
@@ -66,7 +66,8 @@ interface Store {
   signUp: (email: string, password: string) => Promise<string | null>;
   /** forget: also remove this person's private data from the device (after deleting the account). */
   signOut: (opts?: { forget?: boolean }) => Promise<void>;
-  createFamily: (familyName: string, you: JoinInfo, recoveryStartDay?: string) => Promise<string | null>;
+  /** `start`: where the family is and what's hardest (stage-first onboarding). */
+  createFamily: (familyName: string, you: JoinInfo, recoveryStartDay?: string, start?: { stage: FamilyStage; focus?: FamilyFocus }) => Promise<string | null>;
   joinFamily: (code: string, you: JoinInfo) => Promise<string | null>;
 }
 
@@ -446,7 +447,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   );
 
   const createFamily = useCallback(
-    async (familyName: string, you: JoinInfo, recoveryStartDay?: string) => {
+    async (familyName: string, you: JoinInfo, recoveryStartDay?: string, start?: { stage: FamilyStage; focus?: FamilyFocus }) => {
       if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return i18n.t('auth:errors.signInFirst');
       const stale = () => epoch.current !== renderEpoch || identity.current !== session.user.id;
       const { data: fid, error } = await supabase.rpc('create_family', { p_name: familyName.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
@@ -458,7 +459,13 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       }
       if (error) return friendlyError(error.message);
       if (stale()) return i18n.t('auth:errors.signInFirst');
-      const { error: dateError } = await supabase.from('families').update({ recovery_start_day: recoveryStartDay ?? dayKey() }).eq('id', fid);
+      const patch = { recovery_start_day: recoveryStartDay ?? dayKey(), ...(start ? { stage: start.stage, focus: start.focus ?? null } : {}) };
+      let { error: dateError } = await supabase.from('families').update(patch).eq('id', fid);
+      // A server without the focus column yet (migration not applied): keep the date and stage.
+      if (dateError && /focus/i.test(dateError.message)) {
+        const { focus: _focus, ...rest } = patch as typeof patch & { focus?: unknown };
+        ({ error: dateError } = await supabase.from('families').update(rest).eq('id', fid));
+      }
       if (stale()) return i18n.t('auth:errors.signInFirst');
       go('loading');
       await loadSynced(session);

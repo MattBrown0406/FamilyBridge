@@ -2,12 +2,15 @@ import { dayKey } from '@/lib/dates';
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { accessFrom, handoffFrom, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
 import type {
-  FamilyCare,
+  FamilyCare, FamilyFocus,
   AgendaItem, AlignmentResponse, AlignmentRound, Appointment, Ask, CareContact, ChatMessage, CheckIn, ConversationLog, DoseLog, DrugTest, FamilyInsight,
   FamilyMeetingRecord, FamilyScript, FamilyState, FinanceRequest, Goal, Boundary, InterventionLetter, MeetingLog, Medication, Member, Pact, PactSignature,
   ProgramProgress, TreatmentPlan, TrustStep, Win,
   FamilyMoment, NaloxoneKit, OutreachMessage, SafetyTraining, WarningObservation,
 } from '@/types';
+
+// Kept here (not imported from types) so sync.ts loads without runtime deps on '@/types'; matches FAMILY_FOCUSES.
+const FOCUSES: readonly string[] = ['safety', 'treatment', 'talking', 'money', 'boundaries', 'relapse', 'myself'];
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>;
@@ -364,6 +367,8 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     nextFamilyMeeting: ts(f.next_family_meeting),
     insightsEnabled: !!f.insights_enabled,
     stage: f.stage === 'treatment' || f.stage === 'recovery' ? f.stage : 'active',
+    focus: FOCUSES.includes(f.focus) ? (f.focus as FamilyFocus) : undefined,
+    firstStepDoneAt: ts(f.first_step_done_at),
     programStartedAt: ts(f.program_started_at),
     alignmentMap: await alignmentPromise,
     homeState: opt(f.home_state),
@@ -432,6 +437,8 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
   if (!same(prev.relapsePlan, next.relapsePlan)) famPatch.relapse_plan = next.relapsePlan;
   if (prev.nextFamilyMeeting !== next.nextFamilyMeeting) famPatch.next_family_meeting = next.nextFamilyMeeting ?? null;
   if (prev.stage !== next.stage) famPatch.stage = next.stage;
+  if (prev.focus !== next.focus) famPatch.focus = next.focus ?? null;
+  if (prev.firstStepDoneAt !== next.firstStepDoneAt) famPatch.first_step_done_at = next.firstStepDoneAt ?? null;
   if (prev.programStartedAt !== next.programStartedAt) famPatch.program_started_at = next.programStartedAt ?? null;
   if (prev.homeState !== next.homeState) famPatch.home_state = next.homeState ?? null;
   if (!same(prev.outreachRotation, next.outreachRotation)) famPatch.outreach_rotation = next.outreachRotation;

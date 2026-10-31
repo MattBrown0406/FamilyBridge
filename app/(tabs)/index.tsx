@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { HandoffReview } from '@/components/care/HandoffReview';
+import { FirstStepCard } from '@/components/FirstStepCard';
 import { isLinkLive } from '@/store/careMap';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
@@ -223,6 +224,8 @@ export default function Today() {
           </View>
         </LinearGradient>
       ) : null}
+
+      <FirstStepCard helper={helper} />
 
       {(state.care?.handoffs ?? []).filter((h) => h.status === 'pending').map((h) => (
         <HandoffReview key={h.id} h={h} compact />

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { isLinkLive } from '@/store/careMap';
-import { Stack, router } from 'expo-router';
-import { useState } from 'react';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { CareJourney } from '@/components/care/CareJourney';
@@ -9,6 +9,7 @@ import { HandoffReview } from '@/components/care/HandoffReview';
 import { ScopeToggles } from '@/components/care/ScopeToggles';
 import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
+import { clearPendingConnect } from '@/lib/pendingConnect';
 import { useCare } from '@/store/useCare';
 import { colors, radius, space } from '@/theme';
 import type { Organization, Scopes } from '@/types';
@@ -16,7 +17,9 @@ import type { Organization, Scopes } from '@/types';
 export default function Professionals() {
   const { t } = useTranslation('careTeam');
   const { care, canDecide, previewOrg, connect, defaultScopes } = useCare();
-  const [code, setCode] = useState('');
+  // A code from sign-up or a provider's connect link arrives here ready to look up.
+  const params = useLocalSearchParams<{ code?: string }>();
+  const [code, setCode] = useState(() => (params.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12));
   const [found, setFound] = useState<Organization | null>(null);
   const [scopes, setScopes] = useState<Scopes>(defaultScopes);
   const [err, setErr] = useState<string | null>(null);
@@ -25,10 +28,10 @@ export default function Professionals() {
   const org = (id: string) => care.orgs.find((o) => o.id === id);
   const now = Date.now();
 
-  const lookUp = async () => {
+  const lookUp = async (c = code) => {
     setErr(null);
     setBusy(true);
-    const o = await previewOrg(code);
+    const o = await previewOrg(c);
     setBusy(false);
     if (!o) setErr(t('connect.notFound'));
     setFound(o);
@@ -43,8 +46,14 @@ export default function Professionals() {
     else {
       setFound(null);
       setCode('');
+      void clearPendingConnect();
     }
   };
+
+  // Look the prefilled code up once, so the parent/partner only has to choose what to share.
+  useEffect(() => {
+    if (code.length >= 6 && canDecide) void lookUp(code);
+  }, []);
 
   return (
     <Screen>
@@ -116,7 +125,7 @@ export default function Professionals() {
             <>
               <Small>{t('connect.howTo')}</Small>
               <Field value={code} onChangeText={(v) => setCode(v.toUpperCase())} placeholder={t('connect.placeholder')} autoCapitalize="characters" />
-              <Button title={t('connect.lookUp')} icon="search" disabled={busy || code.trim().length < 6} onPress={lookUp} />
+              <Button title={t('connect.lookUp')} icon="search" disabled={busy || code.trim().length < 6} onPress={() => lookUp()} />
             </>
           )}
           {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
