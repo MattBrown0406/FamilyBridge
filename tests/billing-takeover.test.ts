@@ -1,0 +1,235 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { loadModule } from './helpers/module';
+
+// Round-3 audit: an App Store takeover whose Square cancel failed leaves source 'apple' with the Square subscription id
+// still on practice_billing. The real webhook / shared billing code runs against an in-memory database and a fake
+// Square API.
+
+const O = 'org-1', U = '00000000-0000-0000-0000-0000000000bb';
+const DAY = 864e5;
+const TAKEOVER_NOTE = 'Moved to the App Store, but the Square subscription could not be cancelled — cancel it in Square.';
+const MONTHLY = 'com.familybridgeapp.app.provider_monthly_v2';
+type Row = Record<string, any>;
+
+function makeDb(tables: Record<string, Row[]>, fail?: (table: string, op: string) => boolean) {
+  const key: Record<string, string> = { practice_billing: 'org_id' };
+  const from = (t: string) => {
+    const f: ((r: Row) => boolean)[] = [];
+    let op = 'select', val: Row = {}, one = false, thr = false, lim = 0;
+    const run = () => {
+      const rows = (tables[t] ??= []);
+      if (fail?.(t, op)) { const error = { message: `${t}.${op} failed`, code: '08006' }; if (thr) throw error; return { data: null, error }; }
+      const match = rows.filter((r) => f.every((fn) => fn(r)));
+      if (op === 'update') { match.forEach((r) => Object.assign(r, val)); return { data: match, error: null }; }
+      if (op === 'upsert') { const k = key[t] ?? 'id'; const ex = rows.find((r) => r[k] === val[k]); if (ex) Object.assign(ex, val); else rows.push({ ...val }); return { data: null, error: null }; }
+      const out = lim ? match.slice(0, lim) : match;
+      return { data: one ? out[0] ?? null : out, error: null };
+    };
+    const q: any = {
+      select: () => q, order: () => q,
+      eq: (c: string, v: unknown) => (f.push((r) => r[c] === v), q),
+      is: (c: string, v: unknown) => (f.push((r) => (r[c] ?? null) === v), q),
+      in: (c: string, vs: unknown[]) => (f.push((r) => vs.includes(r[c])), q),
+      limit: (n: number) => ((lim = n), q),
+      update: (v: Row) => ((op = 'update'), (val = v), q),
+      upsert: (v: Row) => ((op = 'upsert'), (val = v), q),
+      maybeSingle: () => ((one = true), q), single: () => ((one = true), q),
+      throwOnError: () => ((thr = true), q),
+      then: (res: any, rej: any) => { try { res(run()); } catch (e) { rej(e); } },
+    };
+    return q;
+  };
+  return { from, rpc: async () => ({ data: null, error: null }) };
+}
+
+function harness(o: { billing: Row; planUntil: number; chargedThrough?: number; cancelFails?: boolean; fail?: (t: string, op: string) => boolean }) {
+  const tables: Record<string, Row[]> = {
+    org_staff: [{ org_id: O, user_id: U, role: 'owner', status: 'active' }],
+    organizations: [{ id: O, plan: 'solo', plan_until: new Date(o.planUntil).toISOString(), billing_period: 'monthly' }],
+    practice_billing: [{ org_id: O, ...o.billing }],
+  };
+  let failNow = o.fail;
+  const db = makeDb(tables, (t, op) => !!failNow?.(t, op));
+  const square: string[] = [];
+  let cancelFails = !!o.cancelFails;
+  const fetch = async (url: string, init: { method?: string }) => {
+    const path = new URL(url).pathname;
+    square.push(`${init.method} ${path}`);
+    if (path.endsWith('/cancel')) return cancelFails ? new Response('{}', { status: 503 }) : Response.json({ subscription: {} });
+    if (path.startsWith('/v2/subscriptions/')) {
+      const ctd = new Date(o.chargedThrough ?? Date.now() - 30 * DAY).toISOString().slice(0, 10);
+      return Response.json({ subscription: { charged_through_date: ctd } });
+    }
+    return Response.json({});
+  };
+  const env: Record<string, string> = { REVENUECAT_WEBHOOK_SECRET: 's', SUPABASE_URL: 'https://x', SUPABASE_SERVICE_ROLE_KEY: 'k', SQUARE_WEBHOOK_SIGNATURE_KEY: 'sig', SQUARE_ACCESS_TOKEN: 't' };
+  const handlers: Record<string, (r: Request) => Promise<Response>> = {};
+  const deno = (name: string) => ({ env: { get: (k: string) => env[k] }, serve: (h: any) => { handlers[name] = h; } });
+  const shared = loadModule('supabase/functions/_shared/square.ts', {}, { Deno: deno('shared'), fetch });
+  for (const name of ['revenuecat-webhook', 'square-webhook']) {
+    loadModule(`supabase/functions/${name}/index.ts`, {
+      'npm:@supabase/supabase-js@2': { createClient: () => db },
+      '../_shared/square.ts': shared,
+    }, { Deno: deno(name) });
+  }
+  const rc = async (event: Row) => {
+    const r = await handlers['revenuecat-webhook'](new Request('https://x', { method: 'POST', headers: { Authorization: 's' }, body: JSON.stringify({ event: { app_user_id: U, product_id: MONTHLY, ...event } }) }));
+    return { status: r.status, text: await r.text() };
+  };
+  const sqEvent = async (ev: Row) => {
+    const raw = JSON.stringify(ev);
+    const k = await crypto.subtle.importKey('raw', new TextEncoder().encode('sig'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const mac = new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode('https://x/functions/v1/square-webhook' + raw)));
+    const r = await handlers['square-webhook'](new Request('https://x', { method: 'POST', headers: { 'x-square-hmacsha256-signature': btoa(String.fromCharCode(...mac)) }, body: raw }));
+    return r.status;
+  };
+  return {
+    tables, square, shared, rc, sqEvent, db,
+    bill: () => tables.practice_billing[0],
+    planUntil: () => new Date(tables.organizations[0].plan_until).getTime(),
+    setFail: (f?: (t: string, op: string) => boolean) => { failNow = f; },
+    setCancelFails: (v: boolean) => { cancelFails = v; },
+  };
+}
+
+const lapsedSquare = { source: 'square', square_subscription_id: 'SUB1', square_customer_id: 'C1', status: 'past_due', note: 'A renewal payment failed.' };
+const quiet = <T>(fn: () => Promise<T>) => { const e = console.error; console.error = () => {}; return fn().finally(() => { console.error = e; }); };
+
+test('takeover whose Square cancel failed: later Square events leave the App Store plan alone', async () => {
+  const appleUntil = Date.now() + 30 * DAY;
+  const h = harness({ billing: lapsedSquare, planUntil: Date.now() - DAY, cancelFails: true, chargedThrough: Date.now() + 40 * DAY });
+  assert.equal((await quiet(() => h.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: appleUntil }))).status, 200);
+  assert.equal(h.bill().source, 'apple');
+  assert.equal(h.bill().square_subscription_id, 'SUB1');
+  assert.equal(h.bill().note, TAKEOVER_NOTE);
+
+  // Square's retry of the failed renewal goes through: double billing, flagged; status and plan_until stay Apple's.
+  assert.equal(await h.sqEvent({ type: 'invoice.payment_made', data: { object: { invoice: { subscription_id: 'SUB1' } } } }), 200);
+  assert.equal(h.bill().status, 'active');
+  assert.equal(h.planUntil(), appleUntil);
+  assert.match(h.bill().note, /double billing/);
+  assert.ok(!h.square.some((s) => s.startsWith('GET /v2/subscriptions/SUB1')), 'no Square plan extension');
+
+  // A failed Square charge is not an App Store renewal failure.
+  assert.equal(await h.sqEvent({ type: 'invoice.scheduled_charge_failed', data: { object: { invoice: { subscription_id: 'SUB1' } } } }), 200);
+  assert.equal(h.bill().status, 'active');
+  assert.match(h.bill().note, /double billing/);
+
+  // The App Store plan ends, but Square was paid through a later date: that time is kept.
+  assert.equal((await h.rc({ type: 'EXPIRATION', expiration_at_ms: Date.now() })).status, 200);
+  assert.equal(h.bill().status, 'canceled');
+  const squarePaid = new Date(new Date(Date.now() + 40 * DAY).toISOString().slice(0, 10) + 'T23:59:59Z').getTime() + 2 * DAY;
+  assert.equal(h.planUntil(), squarePaid);
+});
+
+test('Apple expiration with nothing paid on Square ends the plan now', async () => {
+  const h = harness({ billing: { ...lapsedSquare, source: 'apple', status: 'canceling', note: TAKEOVER_NOTE }, planUntil: Date.now() + DAY });
+  const before = Date.now();
+  assert.equal((await h.rc({ type: 'EXPIRATION', expiration_at_ms: Date.now() })).status, 200);
+  assert.ok(h.planUntil() >= before && h.planUntil() <= Date.now());
+});
+
+test('the leftover Square subscription is cancelled in Square: forgotten, note cleared, App Store status kept', async () => {
+  const h = harness({ billing: { ...lapsedSquare, source: 'apple', status: 'active', note: TAKEOVER_NOTE }, planUntil: Date.now() + 30 * DAY });
+  assert.equal(await h.sqEvent({ type: 'subscription.updated', data: { object: { subscription: { id: 'SUB1', status: 'ACTIVE', canceled_date: '2026-11-05' } } } }), 200);
+  assert.deepEqual([h.bill().square_subscription_id, h.bill().note, h.bill().status], [null, null, 'active']);
+
+  // Another note stays.
+  const h2 = harness({ billing: { ...lapsedSquare, source: 'apple', status: 'canceling', note: 'Admin: refund June.' }, planUntil: Date.now() });
+  assert.equal(await h2.sqEvent({ type: 'subscription.updated', data: { object: { subscription: { id: 'SUB1', status: 'CANCELED' } } } }), 200);
+  assert.deepEqual([h2.bill().square_subscription_id, h2.bill().note, h2.bill().status], [null, 'Admin: refund June.', 'canceling']);
+});
+
+test('cancelSquareSubscription stops a leftover Square subscription on an App Store row', async () => {
+  const h = harness({ billing: { ...lapsedSquare, source: 'apple', status: 'canceling', note: TAKEOVER_NOTE }, planUntil: Date.now() });
+  assert.equal(await h.shared.cancelSquareSubscription(h.db, O), true);
+  assert.deepEqual(h.square, ['POST /v2/subscriptions/SUB1/cancel']);
+  assert.deepEqual([h.bill().square_subscription_id, h.bill().note, h.bill().status, h.bill().source], [null, null, 'canceling', 'apple']);
+  assert.equal(await h.shared.cancelSquareSubscription(h.db, O), false);
+
+  const sq = harness({ billing: { ...lapsedSquare, status: 'active' }, planUntil: Date.now() });
+  assert.equal(await sq.shared.cancelSquareSubscription(sq.db, O), true);
+  assert.deepEqual([sq.bill().status, sq.bill().square_subscription_id], ['canceling', 'SUB1']);
+  const stopping = harness({ billing: { ...lapsedSquare, status: 'canceling' }, planUntil: Date.now() });
+  assert.equal(await stopping.shared.cancelSquareSubscription(stopping.db, O), false);
+  assert.deepEqual(stopping.square, []);
+
+  // A failed cancel throws, so deletion stops rather than leaving Square charging the card.
+  const down = harness({ billing: { ...lapsedSquare, source: 'apple', status: 'active', note: TAKEOVER_NOTE }, planUntil: Date.now(), cancelFails: true });
+  await assert.rejects(down.shared.cancelSquareSubscription(down.db, O));
+  assert.equal(down.bill().square_subscription_id, 'SUB1');
+});
+
+test('a failed practice_billing write on takeover returns 500 and leaves the plan for the retry', async () => {
+  const h = harness({ billing: lapsedSquare, planUntil: Date.now() - DAY, fail: (t, op) => t === 'practice_billing' && op === 'upsert' });
+  const appleUntil = Date.now() + 30 * DAY;
+  assert.equal((await h.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: appleUntil })).status, 500);
+  assert.equal(h.bill().source, 'square');
+  assert.ok(h.planUntil() < Date.now(), 'organizations not updated before practice_billing');
+  h.setFail();
+  assert.equal((await h.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: appleUntil })).status, 200);
+  assert.deepEqual([h.bill().source, h.bill().status, h.bill().square_subscription_id, h.bill().note], ['apple', 'active', null, null]);
+  assert.equal(h.planUntil(), appleUntil);
+
+  // organizations failing after practice_billing: 500, then the retry converges too.
+  const h2 = harness({ billing: lapsedSquare, planUntil: Date.now() - DAY, fail: (t, op) => t === 'organizations' && op === 'update' });
+  assert.equal((await h2.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: appleUntil })).status, 500);
+  h2.setFail();
+  assert.equal((await h2.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: appleUntil })).status, 200);
+  assert.deepEqual([h2.bill().source, h2.bill().square_subscription_id, h2.bill().note], ['apple', null, null]);
+  assert.equal(h2.planUntil(), appleUntil);
+});
+
+for (const [type, extra] of [['CANCELLATION', {}], ['BILLING_ISSUE', {}], ['EXPIRATION', {}], ['refund', {}]] as const) {
+  test(`App Store ${type}: a failed write returns 500 so RevenueCat retries`, async () => {
+    const h = harness({ billing: { source: 'apple', status: 'active', note: null }, planUntil: Date.now() + DAY, fail: (t, op) => t === 'practice_billing' && op !== 'select' });
+    const ev = type === 'refund' ? { type: 'CANCELLATION', expiration_at_ms: Date.now() - 1000 } : { type, expiration_at_ms: Date.now() + DAY, ...extra };
+    assert.equal((await h.rc(ev)).status, 500);
+  });
+}
+
+test('SOS credit refund: a failed update returns 500', async () => {
+  const h = harness({ billing: { source: 'apple' }, planUntil: Date.now(), fail: (t) => t === 'crisis_credits' });
+  assert.equal((await h.rc({ type: 'CANCELLATION', product_id: 'com.familybridgeapp.app.crisis_moderation_daily', transaction_id: 't1' })).status, 500);
+});
+
+test('notes: refunds, double-billing renewals and untracked charges never overwrite another note', async () => {
+  const h = harness({ billing: { source: 'apple', status: 'active', note: TAKEOVER_NOTE, square_subscription_id: 'SUB1' }, planUntil: Date.now() + DAY });
+  assert.equal((await h.rc({ type: 'CANCELLATION', expiration_at_ms: Date.now() - 1000 })).status, 200);
+  assert.deepEqual([h.bill().status, h.bill().note], ['canceled', TAKEOVER_NOTE]);
+  const fresh = harness({ billing: { source: 'apple', status: 'active', note: null }, planUntil: Date.now() + DAY });
+  await fresh.rc({ type: 'CANCELLATION', expiration_at_ms: Date.now() - 1000 });
+  assert.equal(fresh.bill().note, 'Refunded through the App Store.');
+
+  const sq = harness({ billing: { source: 'square', status: 'active', note: 'Admin: comped through March.', square_subscription_id: 'SUB1', square_customer_id: 'C1' }, planUntil: Date.now() + 10 * DAY });
+  assert.equal((await sq.rc({ type: 'RENEWAL', expiration_at_ms: Date.now() + 30 * DAY })).text, 'square active');
+  assert.equal(sq.bill().note, 'Admin: comped through March.');
+  assert.equal(await sq.sqEvent({ type: 'invoice.payment_made', data: { object: { invoice: { subscription_id: 'OTHER', primary_recipient: { customer_id: 'C1' } } } } }), 200);
+  assert.equal(sq.bill().note, 'Admin: comped through March.');
+});
+
+test('live coach reads STATE: <crisis> and STATE: [crisis] as crisis', async () => {
+  for (const [line, state] of [['STATE: <crisis>', 'crisis'], ['STATE: [crisis]', 'crisis'], ['**STATE: escalating**', 'escalating'], ['no state', 'tense']]) {
+    let handler: any;
+    class Anthropic {
+      static RateLimitError = class extends Error {};
+      static APIError = class extends Error {};
+      messages = { create: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: `${line}\nCall 911 now.` }] }) };
+    }
+    const sb = {
+      auth: { getUser: async () => ({ data: { user: { id: 'u', user_metadata: { ai_consent_at: '2026-01-01' } } } }) },
+      rpc: async () => ({ data: true, error: null }),
+      from: () => { const q: any = { select: () => q, eq: () => q, in: () => q, neq: () => q, then: (r: any) => r({ data: [] }) }; return q; },
+    };
+    loadModule('supabase/functions/live-coach/index.ts', {
+      'npm:@anthropic-ai/sdk': { __esModule: true, default: Anthropic },
+      'npm:@supabase/supabase-js@2': { createClient: () => sb },
+      '../_shared/plus.ts': { plusRequired: () => new Response('plus', { status: 402 }) },
+    }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });
+    const r = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ transcript: 'hello' }) }));
+    const body = await r.json();
+    assert.equal(body.state, state, line);
+    if (state !== 'tense') assert.equal(body.cue, 'Call 911 now.');
+  }
+});
