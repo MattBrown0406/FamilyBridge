@@ -47,7 +47,7 @@ function makeDb(tables: Record<string, Row[]>, fail?: (table: string, op: string
   return { from, rpc: async () => ({ data: null, error: null }) };
 }
 
-function harness(o: { billing: Row; planUntil: number; chargedThrough?: number; cancelFails?: boolean; sub?: Row; fail?: (t: string, op: string) => boolean }) {
+function harness(o: { billing: Row; planUntil: number; chargedThrough?: number; cancelFails?: boolean; sub?: Row; linkStatus?: number; fail?: (t: string, op: string) => boolean }) {
   const tables: Record<string, Row[]> = {
     org_staff: [{ org_id: O, user_id: U, role: 'owner', status: 'active' }],
     organizations: [{ id: O, plan: 'solo', plan_until: new Date(o.planUntil).toISOString(), billing_period: 'monthly' }],
@@ -63,6 +63,10 @@ function harness(o: { billing: Row; planUntil: number; chargedThrough?: number; 
     const path = new URL(url).pathname;
     square.push(`${init.method} ${path}`);
     const ctd = new Date(o.chargedThrough ?? Date.now() - 30 * DAY).toISOString().slice(0, 10);
+    if (path.startsWith('/v2/online-checkout/payment-links/')) {
+      const st = o.linkStatus ?? 200;
+      return st === 200 ? Response.json({ id: path.split('/').pop() }) : Response.json({ errors: [{ code: st === 404 ? 'NOT_FOUND' : 'SERVICE_UNAVAILABLE', detail: 'x' }] }, { status: st });
+    }
     if (path.endsWith('/cancel')) {
       if (cancelFails) return new Response('{}', { status: 503 });
       if (sub.canceled_date || sub.status !== 'ACTIVE') return Response.json({ errors: [{ detail: 'already canceled' }] }, { status: 400 });
@@ -258,7 +262,7 @@ test('admin practice.delete waits (409) while a paid checkout is still being fin
   loadModule('supabase/functions/admin/index.ts', {
     'npm:@supabase/supabase-js@2': { createClient: () => db },
     '../_shared/deleteAccount.ts': { deleteAccount: async () => ({ status: 200, body: {} }), removeFolder: async () => {} },
-    '../_shared/square.ts': { unfinishedCheckout: async () => unfinished, cancelSquareSubscription: async () => (cancelled++, true) },
+    '../_shared/square.ts': { unfinishedCheckout: async () => unfinished, closeOpenCheckouts: async () => {}, cancelSquareSubscription: async () => (cancelled++, true) },
   }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });
   const call = async () => {
     const r = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ action: 'practice.delete', id: O, confirm: 'Practice' }) }));
@@ -272,6 +276,61 @@ test('admin practice.delete waits (409) while a paid checkout is still being fin
   assert.equal((await call()).status, 200);
   assert.deepEqual([deleted, cancelled], [1, 1]);
 });
+
+function deletion(h: ReturnType<typeof harness>) {
+  const { deleteAccount } = loadModule('supabase/functions/_shared/deleteAccount.ts', { './square.ts': h.shared });
+  const rpcs: string[] = [];
+  const client = {
+    ...h.db,
+    rpc: (name: string) => { rpcs.push(name); const r = { data: name === 'delete_account_membership' ? 'member' : null, error: null }; return { then: (f: any) => Promise.resolve(r).then(f), throwOnError: () => Promise.resolve(r) }; },
+    storage: { from: () => ({ list: async () => ({ data: [], error: null }), remove: async () => ({ error: null }) }) },
+    auth: { admin: { deleteUser: async () => ({ error: null }) } },
+  };
+  return { rpcs, run: () => deleteAccount(client, U) };
+}
+
+test('deleting a practice closes its open Square payment links first; a link that can\'t be closed stops the deletion', async () => {
+  const open = { id: 'ck-open', org_id: O, status: 'pending', square_payment_link_id: 'LINK1' };
+  const h = harness({ billing: { source: 'apple', status: 'active' }, planUntil: Date.now() });
+  h.tables.practice_checkouts = [{ ...open }, { id: 'ck-new', org_id: O, status: 'pending', square_payment_link_id: null }];
+  assert.equal((await deletion(h).run()).status, 200);
+  assert.deepEqual(h.square, ['DELETE /v2/online-checkout/payment-links/LINK1']);
+  assert.equal(h.tables.organizations.length, 0);
+
+  // Already gone in Square: fine.
+  const gone = harness({ billing: { source: 'apple', status: 'active' }, planUntil: Date.now(), linkStatus: 404 });
+  gone.tables.practice_checkouts = [{ ...open }];
+  assert.equal((await quiet(() => deletion(gone).run())).status, 200);
+
+  // Square down: nothing deleted, the account flow's existing "couldn't cancel billing" answer.
+  const down = harness({ billing: { source: 'apple', status: 'active' }, planUntil: Date.now(), linkStatus: 503 });
+  down.tables.practice_checkouts = [{ ...open }];
+  const r = await quiet(() => deletion(down).run());
+  assert.deepEqual([r.status, r.body.error], [409, 'billing_cancel_failed']);
+  assert.equal(down.tables.organizations.length, 1);
+});
+
+for (const why of ['checkout_finishing', 'billing_cancel_failed'] as const) {
+  test(`account deletion refused (${why}) for a later practice changes nothing in an earlier one`, async () => {
+    const h = harness({ billing: { source: 'square', status: 'active', square_subscription_id: 'SUB1', square_customer_id: 'C1', plan: 'solo', period: 'monthly', last_payment_at: new Date(Date.now() - 30 * DAY).toISOString(), note: null }, planUntil: Date.now() + 30 * DAY, cancelFails: why === 'billing_cancel_failed' });
+    // Practice A comes first and has other staff (ownership would be handed on); the user is alone in practice O.
+    h.tables.organizations.push({ id: 'A', plan: 'none' });
+    h.tables.practice_billing.push({ org_id: 'A', source: 'square', note: null });
+    h.tables.org_staff = [
+      { id: 'sA', org_id: 'A', user_id: U, role: 'owner', status: 'active', created_at: '1' },
+      { id: 'sA2', org_id: 'A', user_id: 'someone', role: 'staff', status: 'active', created_at: '2' },
+      { id: 'sO', org_id: O, user_id: U, role: 'owner', status: 'active', created_at: '3' },
+    ];
+    if (why === 'checkout_finishing') h.tables.practice_checkouts = [{ id: 'ck', org_id: O, plan: 'solo', period: 'monthly', status: 'paid', completed_at: new Date(Date.now() - 10 * 60e3).toISOString() }];
+    const d = deletion(h);
+    const r = await quiet(() => d.run());
+    assert.deepEqual([r.status, r.body.error], [409, why]);
+    assert.deepEqual(h.tables.org_staff.map((x) => x.id), ['sA', 'sA2', 'sO'], 'no staff row removed');
+    assert.deepEqual(d.rpcs, [], 'ownership not handed on');
+    assert.equal(h.tables.practice_billing.find((x) => x.org_id === 'A')?.note, null, 'no "confirm who pays" note');
+    assert.equal(h.tables.organizations.length, 2);
+  });
+}
 
 test('a failed practice_billing write on takeover returns 500 and leaves the plan for the retry', async () => {
   const h = harness({ billing: lapsedSquare, planUntil: Date.now() - DAY, fail: (t, op) => t === 'practice_billing' && op === 'upsert' });

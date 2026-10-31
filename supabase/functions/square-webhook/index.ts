@@ -47,6 +47,9 @@ Deno.serve(async (req) => {
         const p = obj.payment;
         if (p?.status === 'COMPLETED' && p.order_id) {
           const r = await finalizeCheckout(db, { orderId: p.order_id, paymentId: p.id });
+          // Money taken with no checkout on file (e.g. a link paid after its practice was deleted): needs a refund or a
+          // look in Square. (Payments for anything else sold on this Square account also land here.)
+          if (!r.ok && !r.pending && r.error === 'Checkout not found.') console.error('square payment with no FamilyBridge checkout', { paymentId: p.id, orderId: p.order_id });
           // Not visible on the order yet: fail so Square sends the event again, rather than dropping a paid checkout.
           if (!r.ok && r.pending) throw new Error('payment not settled yet');
         }

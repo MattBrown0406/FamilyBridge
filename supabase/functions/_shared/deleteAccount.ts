@@ -7,7 +7,7 @@
 // Subscriptions bought through Apple must be cancelled in the Apple ID settings (the app says so). A practice's Square
 // renewal is stopped when the practice itself is deleted.
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { cancelSquareSubscription, unfinishedCheckout } from './square.ts';
+import { cancelSquareSubscription, closeOpenCheckouts, unfinishedCheckout } from './square.ts';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type DeleteResult = { status: number; body: Record<string, unknown> };
@@ -25,6 +25,34 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
 
   const removed = { families: 0, members: 0, practices: 0, staff: 0 };
 
+  // Before anything changes: which practices go with this account (nobody else active on the team), and whether
+  // each can go. A refusal after another practice was already handed on or left would say "not deleted" about an
+  // account that was partly changed.
+  const teams = new Map<string, Row[]>();
+  for (const s of (staffRows ?? []) as Row[]) {
+    if (s.status === 'pending') continue;
+    const { data: team } = await admin.from('org_staff').select('id, role, status, created_at').eq('org_id', s.org_id).neq('id', s.id).order('created_at').throwOnError();
+    teams.set(s.id, ((team ?? []) as Row[]).filter((x) => x.status === 'active'));
+  }
+  const lastSeat = ((staffRows ?? []) as Row[]).filter((s) => s.status !== 'pending' && !teams.get(s.id)?.length);
+  for (const s of lastSeat) {
+    // A paid checkout still being finished may have started a Square subscription that isn't on file yet: deleting
+    // now would leave it charging with nothing to flag it. Wait for it (minutes; a retry finishes it).
+    if (await unfinishedCheckout(admin, s.org_id)) return json({ error: 'checkout_finishing' }, 409);
+  }
+  for (const s of lastSeat) {
+    // Stop each such practice's Square billing: close open payment links (paying one after the practice is gone
+    // would take money for nothing) and cancel the renewal. If that fails, don't delete (the card would keep being
+    // charged, or a link could still be paid).
+    try {
+      await closeOpenCheckouts(admin, s.org_id);
+      await cancelSquareSubscription(admin, s.org_id);
+    } catch (e) {
+      console.error('cancel square on delete', e);
+      return json({ error: 'billing_cancel_failed' }, 409);
+    }
+  }
+
   for (const s of (staffRows ?? []) as Row[]) {
     if (s.status === 'pending') {
       // A pending request to join a practice: withdraw it. It never deletes the practice or hands on ownership.
@@ -32,19 +60,8 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
       removed.staff++;
       continue;
     }
-    const { data: team } = await admin.from('org_staff').select('id, role, status, created_at').eq('org_id', s.org_id).neq('id', s.id).order('created_at').throwOnError();
-    const others = ((team ?? []) as Row[]).filter((x) => x.status === 'active');
+    const others = teams.get(s.id) ?? [];
     if (!others.length) {
-      // A paid checkout still being finished may have started a Square subscription that isn't on file yet: deleting
-      // now would leave it charging with nothing to flag it. Wait for it (minutes; a retry finishes it).
-      if (await unfinishedCheckout(admin, s.org_id)) return json({ error: 'checkout_finishing' }, 409);
-      // Stop the practice's Square renewal first; if that fails, don't delete (the card would keep being charged).
-      try {
-        await cancelSquareSubscription(admin, s.org_id);
-      } catch (e) {
-        console.error('cancel square on delete', e);
-        return json({ error: 'billing_cancel_failed' }, 409);
-      }
       await removeFolder(admin, 'branding', s.org_id);
       await admin.from('organizations').delete().eq('id', s.org_id).throwOnError();
       removed.practices++;

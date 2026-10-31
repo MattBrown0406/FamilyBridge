@@ -474,6 +474,22 @@ export const paidThrough = (ymd: string) => {
 };
 
 /**
+ * Close the Square payment links of this practice's checkouts that haven't been paid, so none can take a payment once
+ * the practice (and its checkouts) are gone. A link Square no longer has counts as closed. Throws on any other failure.
+ */
+export async function closeOpenCheckouts(db: SupabaseClient, orgId: string): Promise<void> {
+  const { data, error } = await db.from('practice_checkouts').select('id, square_payment_link_id').eq('org_id', orgId).eq('status', 'pending');
+  if (error) throw error;
+  for (const c of (data ?? []) as Row[]) {
+    if (!c.square_payment_link_id) continue;
+    await sq(`/v2/online-checkout/payment-links/${encodeURIComponent(c.square_payment_link_id)}`, { method: 'DELETE' }).catch((e) => {
+      const gone = e instanceof SquareError && Array.isArray(e.detail) && e.detail.some((d: Row) => d?.code === 'NOT_FOUND');
+      if (!gone) throw e;
+    });
+  }
+}
+
+/**
  * Stop renewing. The plan runs to the end of what's paid. Best-effort; returns false if there's nothing to cancel.
  * A Square subscription left on a practice that has moved to the App Store (its cancel failed at the takeover) is
  * cancelled too, so deleting the practice never leaves Square charging the card.

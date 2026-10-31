@@ -112,12 +112,13 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
     'npm:@supabase/supabase-js@2': { createClient: () => db },
     '../_shared/square.ts': shared,
   }, { Deno: deno });
+  const errors: unknown[][] = [];
   const webhook = async (ev: Row) => {
     const raw = JSON.stringify(ev);
     const k = await crypto.subtle.importKey('raw', new TextEncoder().encode('sig'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     const mac = new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode('https://x/functions/v1/square-webhook' + raw)));
     const e = console.error;
-    console.error = () => {};
+    console.error = (...a: unknown[]) => { errors.push(a); };
     try {
       return (await handler(new Request('https://x', { method: 'POST', headers: { 'x-square-hmacsha256-signature': btoa(String.fromCharCode(...mac)) }, body: raw }))).status;
     } finally {
@@ -126,7 +127,7 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
   };
   const finalize = (by: Row = { checkoutId: CK }) => shared.finalizeCheckout(db, by);
   return {
-    tables, square, subs, calls, finalize, webhook, shared, db,
+    tables, square, subs, calls, finalize, webhook, shared, db, errors,
     checkout: () => tables.practice_checkouts[0],
     bill: () => tables.practice_billing[0],
     planUntil: () => new Date(tables.organizations[0].plan_until).getTime(),
@@ -408,4 +409,11 @@ test('finalizeCheckout: a superseded checkout without a payment customer finds t
   assert.equal(await h2.webhook(paidEvent), 200);
   assert.equal(h2.square.filter((x) => x.endsWith('/cancel')).length, cancels, 'nothing more cancelled');
   assert.equal(h2.bill().note, null);
+});
+
+test('square-webhook: a completed payment that matches no checkout is logged with its ids', async () => {
+  const h = harness();
+  h.tables.practice_checkouts = []; // e.g. the practice (and its checkouts) was deleted, then its link paid
+  assert.equal(await h.webhook({ type: 'payment.updated', data: { object: { payment: { id: 'PAYX', status: 'COMPLETED', order_id: 'ORDX' } } } }), 200);
+  assert.ok(h.errors.some((a) => JSON.stringify(a).includes('PAYX') && JSON.stringify(a).includes('ORDX')), JSON.stringify(h.errors));
 });

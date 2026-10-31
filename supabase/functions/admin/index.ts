@@ -3,7 +3,7 @@
 // change is written to admin_audit.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { deleteAccount, removeFolder } from '../_shared/deleteAccount.ts';
-import { cancelSquareSubscription, unfinishedCheckout } from '../_shared/square.ts';
+import { cancelSquareSubscription, closeOpenCheckouts, unfinishedCheckout } from '../_shared/square.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -256,6 +256,8 @@ Deno.serve(async (req) => {
         // A paid checkout still being finished may have started a Square subscription that isn't on file yet.
         if (await unfinishedCheckout(db, body.id)) return json({ error: "A payment for this practice is still being set up, so it wasn't deleted. Try again in a few minutes." }, 409);
         try {
+          // Open payment links are closed too, so none can be paid once the practice is gone.
+          await closeOpenCheckouts(db, body.id);
           await cancelSquareSubscription(db, body.id);
         } catch (e) {
           console.error('cancel square on delete', e);
