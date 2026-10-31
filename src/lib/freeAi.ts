@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 
@@ -11,7 +12,8 @@ export interface FreeAllowance {
   remaining: number;
 }
 
-export type AiAllowance = { plus: boolean } & Record<FreeAiKind, FreeAllowance>;
+/** family_plus: the family has Plus, which is what Family Insights goes by (older servers leave it out). */
+export type AiAllowance = { plus: boolean; family_plus?: boolean } & Record<FreeAiKind, FreeAllowance>;
 
 /** A server without the free-AI migration: no free allowance at all (everything AI needs Plus, as before). */
 const NONE: FreeAllowance = { limit: 0, used: 0, remaining: 0 };
@@ -45,22 +47,37 @@ export function useFreeAi(kind: FreeAiKind, plus: boolean) {
     if (mode !== 'synced' || plus) return;
     const a = await fetchAllowance(familyId);
     if (!a) return;
+    // Plus from somewhere the app doesn't know yet (another family, or a purchase still syncing): no free count to show.
+    if (kind === 'insights' ? a.family_plus : a.plus) {
+      setLeft(null);
+      setLimit(null);
+      return;
+    }
     setLeft(a[kind]?.remaining ?? null);
     setLimit(a[kind]?.limit ?? null);
   }, [mode, plus, familyId, kind]);
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  // Re-read on every visit, so a new day (or a month for Insights) or an upgrade elsewhere shows up.
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
 
   return {
     /** Free uses left (null = unknown). Always null with Plus or in the demo. */
     left: plus || mode !== 'synced' ? null : left,
     limit,
-    /** True when this person has no Plus and the free allowance is known to be used up. */
+    /** True when this person has no Plus and no free use left (used up, or none on offer). */
     usedUp: !plus && mode === 'synced' && left === 0,
+    /** There was a free allowance and it's used up (the upgrade card says it comes back), vs. none on offer. */
+    hadFree: (limit ?? 0) > 0,
     refresh,
-    markUsedUp: () => setLeft(0),
+    /** The server refused: with reason free_limit the allowance is used up; otherwise it offers none. */
+    markUsedUp: (reason?: string | null) => {
+      setLeft(0);
+      if (reason !== 'free_limit') setLimit(0);
+    },
   };
 }
 

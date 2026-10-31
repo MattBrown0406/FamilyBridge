@@ -80,10 +80,10 @@ export default function Outreach() {
       setIdeas({ action, s });
     } catch (e) {
       const code = e instanceof Error ? e.message : 'offline';
-      if (code === 'free_limit') {
-        free.markUsedUp();
+      if (code === 'free_limit' || code === 'plus_required') {
+        free.markUsedUp(code === 'free_limit' ? 'free_limit' : null);
         setUpsell(true);
-      } else if (code === 'plus_required') setUpsell(true);
+      }
       else setErr(t(`outreach.errors.${['limit', 'busy', 'ai_consent_required', 'not_configured'].includes(code) ? code : 'offline'}`));
     } finally {
       if (!plus) void free.refresh();
@@ -186,7 +186,7 @@ export default function Outreach() {
         </Card>
       </Section>
 
-      {upsell ? <PlusUpsell feature="outreach" usedUp={free.usedUp} /> : null}
+      {upsell ? <PlusUpsell feature="outreach" usedUp={free.usedUp && free.hadFree} /> : null}
       {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
 
       {ideas ? (

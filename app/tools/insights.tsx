@@ -106,7 +106,7 @@ export default function Insights() {
       const ins = await refreshInsights(state.familyId);
       update((s) => ({ ...s, insights: [ins, ...(s.insights ?? [])].slice(0, 5) }));
     } catch (e) {
-      if (e instanceof InsightsFreeLimit) free.markUsedUp();
+      if (e instanceof InsightsFreeLimit) free.markUsedUp(e.reason);
       const m = e instanceof Error ? e.message : '';
       setErr(m === 'not_enough' ? t('notEnough') : m === 'insights_off' ? t('off.body', { name: lovedName }) : m || t('failed'));
     } finally {
@@ -136,7 +136,7 @@ export default function Insights() {
       <Intro icon="sparkles" color={colors.plum}>
         {t('intro', { name: lovedName })}
       </Intro>
-      {live && !plus ? (free.usedUp ? <PlusUpsell feature="insights" usedUp /> : <FreeLeft kind="insights" left={free.left} />) : null}
+      {live && !plus ? (free.usedUp ? <PlusUpsell feature="insights" usedUp={free.hadFree} /> : <FreeLeft kind="insights" left={free.left} />) : null}
 
       {d?.safety ? (
         <Card tint={colors.coralSoft} style={{ gap: space(2), borderColor: colors.coral }}>

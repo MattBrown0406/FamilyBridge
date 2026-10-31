@@ -5,7 +5,11 @@ import { insightFrom } from '@/store/sync';
 import type { FamilyInsight } from '@/types';
 
 /** No free read left (this month's is used, or the server has no free allowance); the screen shows the upgrade card. */
-export class InsightsFreeLimit extends Error {}
+export class InsightsFreeLimit extends Error {
+  constructor(message: string, readonly reason: string | null) {
+    super(message);
+  }
+}
 
 /**
  * Ask the server to analyze the family's recent communication now. Returns the new insight.
@@ -17,7 +21,7 @@ export async function refreshInsights(familyId: string): Promise<FamilyInsight> 
   if (error) {
     const f = await functionFailure(error);
     // Free allowance used up, or a server from before the free allowance: either way the upgrade card shows.
-    if (f.code === 'plus_required') throw new InsightsFreeLimit(aiFailureText(f));
+    if (f.code === 'plus_required') throw new InsightsFreeLimit(aiFailureText(f), f.reason ?? null);
     throw new Error(f.error === 'not_enough' || f.error === 'insights_off' ? f.error : aiFailureText(f));
   }
   return insightFrom((data as { insight: Record<string, unknown> }).insight);

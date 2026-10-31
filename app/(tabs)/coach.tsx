@@ -117,6 +117,8 @@ export default function Coach() {
     }
     // Guard against a double tap while the consent sheet or network call is pending.
     sending.current = true;
+    // Crisis help shows right away, before the AI consent sheet or the network call.
+    if (looksLikeCrisis(body)) setCrisis(true);
     try {
       if (mode === 'synced' && !(await ai.request())) return;
       await ask(body, attached);
@@ -143,7 +145,7 @@ export default function Coach() {
     } catch (e) {
       if (e instanceof CoachError && e.code === 'plus_required') {
         // The server's sentence explains it; the upgrade card appears above.
-        free.markUsedUp();
+        free.markUsedUp(e.reason);
         push({ from: 'coach', text: e.reason === 'free_limit' ? e.message : t('common:errors.plusRequired') });
       } else push({ from: 'coach', text: t('error', { message: e instanceof Error ? e.message : t('networkError') }) });
     } finally {
@@ -195,7 +197,7 @@ export default function Coach() {
             </Pressable>
           ) : null}
         </View>
-        {!plus && free.usedUp ? <PlusUpsell feature="coach" usedUp /> : null}
+        {!plus && free.usedUp ? <PlusUpsell feature="coach" usedUp={free.hadFree} /> : null}
         {!plus && mode === 'synced' ? <FreeLeft kind="coach" left={free.left} /> : null}
         {state.coach.length === 0 ? (
           <View style={{ gap: space(4) }}>
