@@ -23,7 +23,16 @@ export interface OutcomesReport {
   medianDaysSober: number | null;
 }
 
-const inMonth = (iso: string | undefined, month: string) => !!iso && iso.slice(0, 7) === month;
+const pad = (n: number) => String(n).padStart(2, '0');
+/** A timestamp's day on this device (the practice's own calendar), as YYYY-MM-DD. */
+const localDay = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+/** A plain day (YYYY-MM-DD) in `month`. */
+const dayIn = (day: string | undefined, month: string) => !!day && day.slice(0, 7) === month;
+/** A timestamp in `month`, by the local calendar. */
+const inMonth = (iso: string | undefined, month: string) => !!iso && localDay(iso).slice(0, 7) === month;
 const median = (xs: number[]) => {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
@@ -44,10 +53,15 @@ export function shiftMonth(month: string, by: number): string {
   return d.toISOString().slice(0, 7);
 }
 
-export function outcomesReport(input: { cases: ProCase[]; sessions: CareSession[]; tasks: CareTask[]; messages: CareMessage[] }, month: string): OutcomesReport {
+/** `today` (YYYY-MM-DD, local) caps the current month, so days sober aren't counted past today. */
+export function outcomesReport(
+  input: { cases: ProCase[]; sessions: CareSession[]; tasks: CareTask[]; messages: CareMessage[] },
+  month: string,
+  today: string = localDay(new Date().toISOString()),
+): OutcomesReport {
   const end = monthEnd(month);
-  const endMs = Date.parse(`${end}T23:59:59.999Z`);
-  const connected = input.cases.filter((c) => Date.parse(c.link.createdAt) <= endMs);
+  const asOf = today < end ? today : end;
+  const connected = input.cases.filter((c) => localDay(c.link.createdAt) <= end);
   const ongoing = connected.filter((c) => c.link.kind !== 'crisis');
   const ids = new Set(connected.map((c) => c.link.familyId));
   const msgs = input.messages.filter((m) => ids.has(m.familyId) && inMonth(m.at, month));
@@ -65,17 +79,18 @@ export function outcomesReport(input: { cases: ProCase[]; sessions: CareSession[
   const sober: number[] = [];
   for (const c of connected) {
     const f = c.family;
-    const ci = f.checkIns.filter((x) => inMonth(x.day, month)).length;
-    const mt = f.meetings.filter((x) => inMonth(x.date, month)).length;
+    const ci = f.checkIns.filter((x) => dayIn(x.day, month)).length;
+    const mt = f.meetings.filter((x) => dayIn(x.date, month)).length;
     const fromFamily = msgs.some((m) => m.familyId === c.link.familyId && !m.senderStaffId);
-    if (ci || mt || fromFamily) engaged++;
+    // Engaged counts ongoing families, out of the `families` total (an SOS session isn't one).
+    if (c.link.kind !== 'crisis' && (ci || mt || fromFamily)) engaged++;
     checkIns += ci;
     meetings += mt;
-    const tests = f.drugTests.filter((x) => inMonth(x.day, month) && x.result !== 'pending');
+    const tests = f.drugTests.filter((x) => dayIn(x.day, month) && x.result !== 'pending');
     testsTotal += tests.length;
     negative += tests.filter((x) => x.result === 'negative').length;
-    if (c.link.kind !== 'crisis' && f.recoveryStartDay && f.recoveryStartDay <= end) {
-      sober.push(Math.round((Date.parse(`${end}T12:00:00Z`) - Date.parse(`${f.recoveryStartDay}T12:00:00Z`)) / 864e5));
+    if (c.link.kind !== 'crisis' && f.recoveryStartDay && f.recoveryStartDay <= asOf) {
+      sober.push(Math.round((Date.parse(`${asOf}T12:00:00Z`) - Date.parse(`${f.recoveryStartDay}T12:00:00Z`)) / 864e5));
     }
   }
 
@@ -88,7 +103,7 @@ export function outcomesReport(input: { cases: ProCase[]; sessions: CareSession[
     checkIns,
     meetings,
     sessions: { attended, missed, rate: attended + missed ? attended / (attended + missed) : null },
-    tasks: { done: tasks.filter((t) => inMonth(t.doneAt, month)).length, due: tasks.filter((t) => inMonth(t.dueDay, month)).length },
+    tasks: { done: tasks.filter((t) => inMonth(t.doneAt, month)).length, due: tasks.filter((t) => dayIn(t.dueDay, month)).length },
     tests: { total: testsTotal, negative },
     medianReplyHours: median(replies),
     medianDaysSober: median(sober),

@@ -520,14 +520,15 @@
     "share": "Share this report",
     "shareTitle": "{{name}}: FamilyBridge outcomes for {{month}}",
     "line": {
-      "families": "{{families}} families connected ({{added}} new); {{engaged}} engaged this month.",
       "sessions": "Sessions: {{attended}} attended, {{missed}} missed ({{rate}} attendance).",
       "activity": "{{checkIns}} check-ins and {{meetings}} meetings logged; {{done}} tasks done of {{due}} due.",
       "tests": "Drug tests: {{negative}} negative of {{total}} with results.",
       "reply": "Median reply time: {{reply}}.",
       "sober": "Median days since recovery start: {{days}}.",
       "sos_one": "{{count}} 24-hour SOS session started.",
-      "sos_other": "{{count}} 24-hour SOS sessions started."
+      "sos_other": "{{count}} 24-hour SOS sessions started.",
+      "families_one": "{{count}} family connected ({{added}} new); {{engaged}} engaged this month.",
+      "families_other": "{{count}} families connected ({{added}} new); {{engaged}} engaged this month."
     },
     "footnote": "Counts include only what families share with your practice, and families connected now.",
     "integrity": {

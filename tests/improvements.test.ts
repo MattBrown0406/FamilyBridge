@@ -17,7 +17,8 @@ const { firstStep } = loadModule('src/lib/firstStep.ts', {});
 test('first step: a provider code wins, then the step answers what is hardest for the stage', () => {
   assert.equal(firstStep('active', 'money', ' ab12cd34 ').href, '/tools/professionals?code=AB12CD34');
   assert.equal(firstStep('active', 'safety').href, '/tools/naloxone');
-  assert.equal(firstStep('active', 'treatment').ask, 'treatment');
+  assert.equal(firstStep('active', 'treatment').ask, 'getHelp');
+  assert.equal(firstStep('treatment', undefined).ask, 'treatment');
   assert.equal(firstStep('treatment', 'treatment').href, '/tools/aftercare');
   assert.equal(firstStep('recovery', 'relapse').href, '/tools/relapse-plan');
   assert.equal(firstStep('active', 'relapse').ask, 'relapse');
@@ -102,7 +103,7 @@ test('outcomes report: counts this month from shared data, and new, SOS and enga
     { familyId: 'a', at: '2026-11-04T15:00:00Z', status: 'attended' },
   ];
   const tasks = [{ familyId: 'a', dueDay: '2026-10-09', doneAt: '2026-10-08T00:00:00Z' }, { familyId: 'b', dueDay: '2026-10-30' }];
-  const r = outcomes.outcomesReport({ cases, sessions, tasks, messages: [] }, '2026-10');
+  const r = outcomes.outcomesReport({ cases, sessions, tasks, messages: [] }, '2026-10', '2026-11-05');
   assert.equal(r.families, 2); // a and b; c is an SOS session, d connected later
   assert.equal(r.newFamilies, 1);
   assert.equal(r.sosSessions, 1);
@@ -113,6 +114,8 @@ test('outcomes report: counts this month from shared data, and new, SOS and enga
   assert.deepEqual(r.tasks, { done: 1, due: 2 });
   assert.deepEqual(r.tests, { total: 1, negative: 1 });
   assert.equal(r.medianDaysSober, 60);
+  // The month in progress counts days sober up to today, not to the month's end.
+  assert.equal(outcomes.outcomesReport({ cases, sessions, tasks, messages: [] }, '2026-10', '2026-10-15').medianDaysSober, 44);
   assert.equal(outcomes.shiftMonth('2026-01', -1), '2025-12');
   assert.equal(outcomes.monthEnd('2028-02'), '2028-02-29');
 });

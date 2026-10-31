@@ -520,20 +520,21 @@
     "share": "Compartir este informe",
     "shareTitle": "{{name}}: resultados de FamilyBridge de {{month}}",
     "line": {
-      "families": "{{families}} familias conectadas ({{added}} nuevas); {{engaged}} activas este mes.",
       "sessions": "Sesiones: {{attended}} asistidas, {{missed}} perdidas ({{rate}} de asistencia).",
       "activity": "{{checkIns}} registros de estado y {{meetings}} reuniones; {{done}} tareas hechas de {{due}} pendientes.",
       "tests": "Pruebas de drogas: {{negative}} negativas de {{total}} con resultado.",
       "reply": "Tiempo de respuesta mediano: {{reply}}.",
       "sober": "Mediana de días desde el inicio de la recuperación: {{days}}.",
       "sos_one": "{{count}} sesión SOS de 24 horas iniciada.",
-      "sos_other": "{{count}} sesiones SOS de 24 horas iniciadas."
+      "sos_other": "{{count}} sesiones SOS de 24 horas iniciadas.",
+      "families_one": "{{count}} familia conectada ({{added}} nuevas); {{engaged}} activas este mes.",
+      "families_other": "{{count}} familias conectadas ({{added}} nuevas); {{engaged}} activas este mes."
     },
     "footnote": "Solo incluye lo que las familias comparten con tu práctica, y las familias conectadas ahora.",
     "integrity": {
       "title": "Integrity Check de 13 semanas de Blueprint",
       "body": "En qué punto está cada familia de sus primeras 13 semanas contigo, desde el día en que se conectó.",
-      "coming": "Contenido del check próximamente",
+      "coming": "Contenido de la evaluación próximamente",
       "none": "Ninguna familia está en sus primeras 13 semanas ahora.",
       "week": "Semana {{week}} de 13"
     }

@@ -24,7 +24,7 @@ export function firstStep(stage: FamilyStage, focus: FamilyFocus | undefined, pr
     case 'treatment':
       if (stage === 'treatment') return { key: 'aftercare', icon: 'document-text', href: '/tools/aftercare' };
       if (stage === 'recovery') return { key: 'appointments', icon: 'calendar', href: '/tools/appointments' };
-      return { key: 'askTreatment', icon: 'sparkles', href: '/(tabs)/coach', ask: 'treatment' };
+      return { key: 'askTreatment', icon: 'sparkles', href: '/(tabs)/coach', ask: 'getHelp' };
     case 'talking':
       return { key: 'outreach', icon: 'chatbubbles', href: '/tools/outreach' };
     case 'money':

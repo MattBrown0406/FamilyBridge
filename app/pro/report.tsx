@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Platform, Share, Text, View } from 'react-native';
 import { Body, Button, Card, Intro, Label, Pill, Row, Screen, Section, Small, Stat } from '@/components/ui';
 import { INTEGRITY_CHECK, INTEGRITY_CHECK_READY } from '@/data/integrityCheck';
+import { dayKey } from '@/lib/dayKeys';
 import { integrityWeek, outcomesReport, shiftMonth } from '@/lib/outcomes';
 import { usePro } from '@/store/ProStore';
 import { colors, space } from '@/theme';
@@ -14,11 +15,11 @@ const pct = (n: number | null) => (n === null ? '–' : `${Math.round(n * 100)}%
 export default function OutcomesReportScreen() {
   const { t, i18n } = useTranslation('pro');
   const { pro } = usePro();
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(() => dayKey().slice(0, 7));
   const [copied, setCopied] = useState(false);
   const r = useMemo(() => (pro ? outcomesReport(pro, month) : null), [pro, month]);
   if (!pro || !r) return <Screen><Stack.Screen options={{ title: t('report.title') }} /></Screen>;
-  const thisMonth = new Date().toISOString().slice(0, 7);
+  const thisMonth = dayKey().slice(0, 7);
   const label = new Date(`${month}-15T12:00:00Z`).toLocaleDateString(i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const name = pro.org.brandName || pro.org.name;
   const reply = r.medianReplyHours === null ? '–' : t('report.hours', { count: Math.round(r.medianReplyHours * 10) / 10 });
@@ -30,7 +31,7 @@ export default function OutcomesReportScreen() {
 
   const text = [
     t('report.shareTitle', { name, month: label }),
-    t('report.line.families', { families: r.families, added: r.newFamilies, engaged: r.engaged }),
+    t('report.line.families', { count: r.families, added: r.newFamilies, engaged: r.engaged }),
     t('report.line.sessions', { attended: r.sessions.attended, missed: r.sessions.missed, rate: pct(r.sessions.rate) }),
     t('report.line.activity', { checkIns: r.checkIns, meetings: r.meetings, done: r.tasks.done, due: r.tasks.due }),
     r.tests.total ? t('report.line.tests', { negative: r.tests.negative, total: r.tests.total }) : null,
