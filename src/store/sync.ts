@@ -306,6 +306,8 @@ export interface LoadOptions {
   care?: boolean;
   /** What was showing before: kept if the care read fails, so a hiccup never looks like "no professionals". */
   prevCare?: FamilyCare;
+  /** Called when the care read failed (prevCare kept, or none): that part of the read is not the server's copy. */
+  onCareUnreadable?: () => void;
   /** A professional reading a family they work with: only what the family shares (pro_family). */
   asPro?: boolean;
 }
@@ -330,7 +332,7 @@ const NO_RELAPSE_PLAN = { warningSigns: [], steps: [], whatWeWillNotDo: [] };
 const DEFAULT_RULES = { monthlyCap: 600, noCash: true, requireReceipt: true, approvalsNeeded: 2 };
 
 export async function loadFamily(sb: SupabaseClient, familyId: string, userId: string, local: LocalPart, opts: LoadOptions = {}): Promise<FamilyState> {
-  const carePromise = (opts.care ?? !opts.asPro) ? loadCare(sb, familyId).catch(() => opts.prevCare) : Promise.resolve(undefined);
+  const carePromise = (opts.care ?? !opts.asPro) ? loadCare(sb, familyId).catch(() => { opts.onCareUnreadable?.(); return opts.prevCare; }) : Promise.resolve(undefined);
   // The combined Alignment Check map (family helpers and professionals with the plan; the person in recovery gets nothing).
   const alignmentPromise = loadAlignmentMap(sb, familyId);
   const [fam, mem, sub, ins, labs, kits, ...rest] = await Promise.all([

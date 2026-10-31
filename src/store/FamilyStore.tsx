@@ -247,7 +247,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         // undo the edit on screen, and the next edit would write the old column back (whole jsonb/array columns).
         const writesBefore = writeCount.current;
         const busyBefore = writesInFlight.current > 0;
-        const loaded = await loadFamily(supabase, familyId, uid, local, { prevCare: showing ? stateRef.current.care : undefined });
+        let careUnreadable = false;
+        const loaded = await loadFamily(supabase, familyId, uid, local, { prevCare: showing ? stateRef.current.care : undefined, onCareUnreadable: () => { careUnreadable = true; } });
         if (stale()) return;
         if (showing && modeRef.current === 'synced' && (busyBefore || writesInFlight.current > 0 || writeCount.current !== writesBefore)) {
           // A background reload reads again once the writes have landed. An explicit one (after connecting, approving,
@@ -261,8 +262,12 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           return loadSynced(s, false, attempt + 1);
         }
         setBoth(loaded);
-        unresolvedFailure.current = false;
-        setSyncError(null);
+        // A save failed and the care part (professional messages, tasks) still couldn't be read: it may still show
+        // what the server rejected, so keep the warning until a read where it loads.
+        if (!(careUnreadable && unresolvedFailure.current)) {
+          unresolvedFailure.current = false;
+          setSyncError(null);
+        }
         go('synced');
         registerPush(uid);
         configurePurchases(uid).catch(() => {});
@@ -419,10 +424,13 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             try {
               const s = (await sb.auth.getSession()).data.session;
               if (s && next.familyId && !stale() && writeCount.current === write) {
-                const loaded = await loadFamily(sb, next.familyId, s.user.id, localPart(stateRef.current), { prevCare: stateRef.current.care });
+                // If the care part can't be read, keep the copy from before this edit, not the rejected one on screen.
+                let careUnreadable = false;
+                const loaded = await loadFamily(sb, next.familyId, s.user.id, localPart(stateRef.current), { prevCare: prev.care, onCareUnreadable: () => { careUnreadable = true; } });
                 if (!stale() && writeCount.current === write) {
                   setBoth(loaded);
-                  reconciled = true;
+                  // Without the care part this read is not the server's copy: keep the warning and read again later.
+                  reconciled = !careUnreadable;
                 }
               }
             } catch {
