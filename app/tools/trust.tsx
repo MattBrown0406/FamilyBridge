@@ -23,7 +23,8 @@ export default function TrustLadder() {
   const [requirement, setRequirement] = useState('');
   const [days, setDays] = useState('');
   const people = signers(state, demo);
-  const sober = Math.max(0, daysBetween(parseDay(state.recoveryStartDay), new Date()));
+  // No sober days to count while the loved one is still using (stage "active").
+  const sober = state.stage === 'active' ? 0 : Math.max(0, daysBetween(parseDay(state.recoveryStartDay), new Date()));
   const order = { working: 0, paused: 1, earned: 2 } as const;
   const steps = [...state.trustSteps].sort((a, b) => order[a.status] - order[b.status] || (a.days ?? 9999) - (b.days ?? 9999));
   const canAnswer = me.role !== 'professional';

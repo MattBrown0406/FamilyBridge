@@ -71,7 +71,7 @@ export default function FamilyFile() {
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <View style={{ flex: 1, gap: 2 }}>
             <H2 style={{ fontSize: 19 }}>{f.familyName}</H2>
-            <Small>{row.lovedOne ? t('lovedOneDays', { name: row.lovedOne.name, count: row.daysSober }) : t('noLovedOne')}</Small>
+            <Small>{!row.lovedOne ? t('noLovedOne') : row.daysSober === null ? row.lovedOne.name : t('lovedOneDays', { name: row.lovedOne.name, count: row.daysSober })}</Small>
             <Small>{t('leadLine', { name: staffName(link.leadStaffId) || t('unassigned') })}</Small>
           </View>
           <StatusPill status={row.status} />

@@ -75,8 +75,9 @@ export default function Coach() {
 
   const context = [
     `I am ${me.relation.toLowerCase()} (${me.role}).`,
-    r && r.id !== me.id ? `My family member in recovery is ${r.relation.toLowerCase()}, ${daysBetween(parseDay(state.recoveryStartDay), new Date())} days into recovery.` : null,
-    r && r.id === me.id ? `I am the one in recovery, ${daysBetween(parseDay(state.recoveryStartDay), new Date())} days in.` : null,
+    // No day count while the loved one is still using (stage "active"): there's no recovery start to count from.
+    r && r.id !== me.id ? (state.stage === 'active' ? `My family member with a substance use problem is ${r.relation.toLowerCase()}, not in recovery yet.` : `My family member in recovery is ${r.relation.toLowerCase()}, ${daysBetween(parseDay(state.recoveryStartDay), new Date())} days into recovery.`) : null,
+    r && r.id === me.id ? (state.stage === 'active' ? `I am the one with the substance use problem, not in recovery yet.` : `I am the one in recovery, ${daysBetween(parseDay(state.recoveryStartDay), new Date())} days in.`) : null,
     `Our family: ${state.members.filter((m) => m.role !== 'professional').map((m) => m.relation).join(', ')}.`,
     // Keep the Coach consistent with the latest Family Insights (helpers only; never shown to the person in recovery).
     me.role !== 'recovery' && state.insights?.[0]

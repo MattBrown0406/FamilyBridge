@@ -25,7 +25,7 @@ export function CaseCard({ row }: { row: CaseRow }) {
           <View style={{ flex: 1 }}>
             <Text style={styles.name}>{row.c.family.familyName}</Text>
             <Small>
-              {row.lovedOne ? t('lovedOneDays', { name: row.lovedOne.name, count: row.daysSober }) : t('noLovedOne')}
+              {!row.lovedOne ? t('noLovedOne') : row.daysSober === null ? row.lovedOne.name : t('lovedOneDays', { name: row.lovedOne.name, count: row.daysSober })}
             </Small>
           </View>
           <View style={{ alignItems: 'flex-end', gap: 4 }}>

@@ -46,6 +46,8 @@ function makeFamily(p: Profile, now: Date): { family: FamilyState; ids: { loved:
     familyName: p.familyName,
     currentMemberId: parent,
     recoveryStartDay: dayKey(addDays(now, -p.daysSober)),
+    // Families with sober days are in recovery, so the caseload shows their day line (an 'active' family has none).
+    stage: p.daysSober > 0 ? 'recovery' : 'active',
     members: [
       { id: loved, name: p.lovedOne[0], role: 'recovery', relation: p.lovedOne[1], color: '#1F6F78', userId: 'x' },
       { id: parent, name: p.parent[0], role: 'parent', relation: p.parent[1], color: '#EE9B4A', userId: 'y' },
