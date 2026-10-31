@@ -3,6 +3,7 @@ import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, View } from 'react-native';
+import { callNumber } from '@/components/callNumber';
 import { useTogether } from '@/components/together/useTogether';
 import { Body, Button, Card, Empty, Field, H2, IconButton, Intro, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
@@ -94,7 +95,7 @@ export default function TreatmentPlanScreen() {
             </Row>
             {o.note ? <Small style={{ color: colors.ink }}>{o.note}</Small> : null}
             <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-              {o.phone ? <Button small kind="secondary" icon="call" title={`${t('treatment.call')} ${o.phone}`} onPress={() => Linking.openURL(`tel:${o.phone!.replace(/[^0-9+]/g, '')}`).catch(() => {})} /> : null}
+              {o.phone ? <Button small kind="secondary" icon="call" title={`${t('treatment.call')} ${o.phone}`} onPress={() => callNumber(o.phone!)} /> : null}
               {o.url && /^https?:\/\//i.test(o.url) ? <Button small kind="ghost" icon="open-outline" title={t('treatment.optionUrl')} onPress={() => Linking.openURL(o.url!).catch(() => {})} /> : null}
             </Row>
           </Card>
