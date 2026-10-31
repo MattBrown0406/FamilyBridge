@@ -52,8 +52,13 @@ export default function CheckIn() {
   const inRecovery = me.role === 'recovery';
 
   const save = () => {
-    const entry = { id: existing?.id ?? uid(), memberId: me.id, day: today, mood, stress, craving: inRecovery ? craving : undefined, selfCare: care, note: note.trim() || undefined };
-    update((s) => ({ ...s, checkIns: [...s.checkIns.filter((c) => !(c.memberId === me.id && c.day === today)), entry] }));
+    // Read the day at save time: a screen left open past midnight files the check-in under the new day.
+    const day = dayKey();
+    update((s) => {
+      const prev = s.checkIns.find((c) => c.memberId === me.id && c.day === day);
+      const entry = { id: prev?.id ?? uid(), memberId: me.id, day, mood, stress, craving: inRecovery ? craving : undefined, selfCare: care, note: note.trim() || undefined };
+      return { ...s, checkIns: [...s.checkIns.filter((c) => !(c.memberId === me.id && c.day === day)), entry] };
+    });
     setSaved(true);
   };
 

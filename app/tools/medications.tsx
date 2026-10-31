@@ -6,6 +6,7 @@ import { Pressable, Switch, Text, View } from 'react-native';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, daysBetween, fmtClock, parseDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { useNow } from '@/lib/useNow';
 import { medAdherence, pct, recoveryMember, visibleMeds } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -30,7 +31,9 @@ export default function Medications() {
   const [sched, setSched] = useState<(typeof SCHEDULES)[number]>('morning');
   const [refillIn, setRefillIn] = useState('30');
   const [share, setShare] = useState(true);
-  const today = dayKey();
+  // Re-render each minute so "today" moves on at midnight while the screen stays open.
+  const now = useNow();
+  const today = dayKey(new Date(now));
   const meds = visibleMeds(state, me.id);
   const owners = [...new Set(meds.map((m) => m.memberId))];
 
@@ -38,10 +41,11 @@ export default function Medications() {
 
   const toggleDose = (med: Medication, time: string) =>
     update((s) => {
-      const has = s.doseLogs.some((l) => l.medId === med.id && l.day === today && l.time === time);
+      const day = dayKey();
+      const has = s.doseLogs.some((l) => l.medId === med.id && l.day === day && l.time === time);
       return {
         ...s,
-        doseLogs: has ? s.doseLogs.filter((l) => !(l.medId === med.id && l.day === today && l.time === time)) : [...s.doseLogs, { medId: med.id, day: today, time, takenAt: new Date().toISOString() }],
+        doseLogs: has ? s.doseLogs.filter((l) => !(l.medId === med.id && l.day === day && l.time === time)) : [...s.doseLogs, { medId: med.id, day, time, takenAt: new Date().toISOString() }],
       };
     });
 
