@@ -135,9 +135,11 @@ Deno.serve(async (req) => {
       .filter((v: { text?: unknown }) => typeof v?.text === 'string' && v.text.trim())
       .slice(0, 3)
       .map((v: { text: string; why?: string }) => ({ text: v.text.trim().slice(0, 600), why: String(v.why ?? '').slice(0, 300) }));
+    // A safety warning with no rewrites still goes back (it's the only crisis prompt on that screen); the free use is
+    // given back since there's nothing to send.
     if (!versions.length) {
       await giveBack();
-      return json({ error: 'unavailable' }, 422);
+      if (!out.safety) return json({ error: 'unavailable' }, 422);
     }
     return json({ safety: !!out.safety, safetyNote: String(out.safetyNote ?? '').slice(0, 400), versions, avoid: String(out.avoid ?? '').slice(0, 300) });
   } catch (error) {
