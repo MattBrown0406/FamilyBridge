@@ -31,6 +31,8 @@ const paidThrough = (ymd: string) => {
   d.setUTCDate(d.getUTCDate() + 2);
   return d.toISOString();
 };
+/** The note a failed renewal leaves; a later paid renewal clears this one note and keeps any other (e.g. an admin's). */
+const PAST_DUE_NOTE = 'A renewal payment failed.';
 const later = (a: string | null | undefined, b: string) => (a && new Date(a).getTime() > new Date(b).getTime() ? a : b);
 
 Deno.serve(async (req) => {
@@ -69,13 +71,14 @@ Deno.serve(async (req) => {
           const { data: org } = await db.from('organizations').select('plan_until').eq('id', b.org_id).single();
           await db.from('organizations').update({ plan_until: later(org?.plan_until, paidThrough(subscription.charged_through_date)) }).eq('id', b.org_id).throwOnError();
         }
-        await db.from('practice_billing').update({ status: b.status === 'canceling' ? 'canceling' : 'active', last_payment_at: now, note: null, updated_at: now }).eq('org_id', b.org_id);
+        await db.from('practice_billing').update({ status: b.status === 'canceling' ? 'canceling' : 'active', last_payment_at: now, updated_at: now }).eq('org_id', b.org_id);
+        await db.from('practice_billing').update({ note: null }).eq('org_id', b.org_id).eq('note', PAST_DUE_NOTE);
         break;
       }
       // A renewal charge failed: flag it. The plan keeps its current end date; Square retries per its settings.
       case 'invoice.scheduled_charge_failed': {
         const b = await bySub(obj.invoice?.subscription_id);
-        if (b) await db.from('practice_billing').update({ status: 'past_due', note: 'A renewal payment failed.', updated_at: now }).eq('org_id', b.org_id);
+        if (b) await db.from('practice_billing').update({ status: 'past_due', note: PAST_DUE_NOTE, updated_at: now }).eq('org_id', b.org_id);
         break;
       }
       case 'subscription.updated': {
