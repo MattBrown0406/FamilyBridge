@@ -27,7 +27,8 @@ export default function Finances() {
   const [purpose, setPurpose] = useState('');
   const [cat, setCat] = useState<(typeof CATS)[number]>('transport');
   const [pay, setPay] = useState<PayMethod>('vendor');
-  const [requester, setRequester] = useState(recoveryMember(state)?.id ?? me.id);
+  // null until picked: the default is worked out at render, so it follows the real family once it loads.
+  const [requesterPick, setRequester] = useState<string | null>(null);
   // Only approvers with an account can vote (a no-account placeholder never can), matching the server.
   const approvers = state.members.filter((m) => isApprover(m) && (mode !== 'synced' || !!m.userId));
   // Money rules are for parents/partners (or, while no parent/partner has an account, others — not the person in recovery).
@@ -35,6 +36,8 @@ export default function Finances() {
   // Someone logs a request for themselves, the person in recovery, or a no-account member — never as another
   // parent/partner (that would take away their vote; the server enforces this too).
   const askers = state.members.filter((m) => m.id === me.id || (!m.left && !(mode === 'synced' && isApprover(m) && m.userId))).map((m) => m.id);
+  const lovedOneId = recoveryMember(state)?.id;
+  const requester = requesterPick && askers.includes(requesterPick) ? requesterPick : lovedOneId && askers.includes(lovedOneId) ? lovedOneId : me.id;
   type RulesDraft = { cap: string; approvals: string; noCash: boolean; receipt: boolean };
   const [draft, setDraft] = useState<RulesDraft | null>(null);
   const [base, setBase] = useState<RulesDraft | null>(null);
@@ -63,7 +66,7 @@ export default function Finances() {
   const submit = () => {
     const n = parseAmount(amount);
     if (!n || !purpose.trim()) return;
-    const req: FinanceRequest = { id: uid(), requesterId: askers.includes(requester) ? requester : me.id, amount: n, purpose: purpose.trim(), category: cat, payTo: pay, status: 'pending', votes: {}, receiptConfirmed: false, createdAt: new Date().toISOString() };
+    const req: FinanceRequest = { id: uid(), requesterId: requester, amount: n, purpose: purpose.trim(), category: cat, payTo: pay, status: 'pending', votes: {}, receiptConfirmed: false, createdAt: new Date().toISOString() };
     update((s) => ({ ...s, financeRequests: [req, ...s.financeRequests] }));
     setOpen(false);
     setAmount('');
@@ -173,7 +176,7 @@ export default function Finances() {
 
       <Sheet visible={open} onClose={() => setOpen(false)} title={t('sheet.title')}>
         <Label>{t('sheet.whoAsking')}</Label>
-        <MemberPicker value={askers.includes(requester) ? requester : me.id} onChange={setRequester} only={askers} />
+        <MemberPicker value={requester} onChange={setRequester} only={askers} />
         <Field label={t('sheet.amount')} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="$0" />
         <Field label={t('sheet.purpose')} value={purpose} onChangeText={setPurpose} placeholder={t('sheet.purposePlaceholder')} />
         <Label>{t('sheet.category')}</Label>

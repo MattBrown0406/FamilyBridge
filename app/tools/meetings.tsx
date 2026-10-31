@@ -26,7 +26,9 @@ export default function Meetings() {
   const [pickedWho, setWho] = useState(defaultWho);
   // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
   const who = isPickable(state.members, pickedWho) ? pickedWho : defaultWho;
-  const [kind, setKind] = useState<MeetingType>(me.role === 'recovery' ? 'AA' : 'Al-Anon');
+  // null until picked: the default follows whoever the meeting is for, worked out at render so it holds after a refresh.
+  const [kindPick, setKind] = useState<MeetingType | null>(null);
+  const kind: MeetingType = kindPick ?? ((member(who) ?? me).role === 'recovery' ? 'AA' : 'Al-Anon');
   const [name, setName] = useState('');
   const [verification, setVerification] = useState<Verification>('self');
   const [when, setWhen] = useState<(typeof WHEN)[number]>('today');
