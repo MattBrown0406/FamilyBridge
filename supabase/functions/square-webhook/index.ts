@@ -76,9 +76,13 @@ Deno.serve(async (req) => {
         break;
       }
       // A renewal charge failed: flag it. The plan keeps its current end date; Square retries per its settings.
+      // The note is added only where there is none, so it never overwrites another (e.g. an admin's) note.
       case 'invoice.scheduled_charge_failed': {
         const b = await bySub(obj.invoice?.subscription_id);
-        if (b) await db.from('practice_billing').update({ status: 'past_due', note: PAST_DUE_NOTE, updated_at: now }).eq('org_id', b.org_id);
+        if (b) {
+          await db.from('practice_billing').update({ status: 'past_due', updated_at: now }).eq('org_id', b.org_id);
+          await db.from('practice_billing').update({ note: PAST_DUE_NOTE }).eq('org_id', b.org_id).is('note', null);
+        }
         break;
       }
       case 'subscription.updated': {
