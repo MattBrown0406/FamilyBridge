@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, Share, StyleSheet, Switch, Text, View } from 'react-native';
 import { useAiConsent } from '@/components/AiConsent';
@@ -62,7 +62,18 @@ export default function Outreach() {
   const helpers = state.members.filter((m) => m.role !== 'recovery' && m.role !== 'professional' && !m.left && m.status !== 'pending');
   const weekday = (d: number) => new Date(2026, 0, 4 + d).toLocaleDateString(i18n.language === 'es' ? 'es' : 'en-US', { weekday: 'short' });
 
+  // One request at a time: the allowance check can await before the buttons show busy, so a double tap waits here.
+  const asking = useRef(false);
   const ask = async (action: 'rewrite' | 'reply') => {
+    if (asking.current) return;
+    asking.current = true;
+    try {
+      await askNow(action);
+    } finally {
+      asking.current = false;
+    }
+  };
+  const askNow = async (action: 'rewrite' | 'reply') => {
     setErr(null);
     setUpsell(false);
     if (mode !== 'synced') {

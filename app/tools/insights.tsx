@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { ConsultOffer } from '@/components/ServiceOffers';
 import { Stack, router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Linking, Switch, View } from 'react-native';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
@@ -65,6 +65,8 @@ export default function Insights() {
   const [help, setHelp] = useState(false);
   const [summary, setSummary] = useState('');
   const [showAll, setShowAll] = useState(false);
+  // One read at a time: the allowance check can await before the button shows busy, so a double tap waits here.
+  const reading = useRef(false);
 
   if (me.role === 'recovery') {
     return (
@@ -91,6 +93,16 @@ export default function Insights() {
   };
 
   const refresh = async () => {
+    if (reading.current) return;
+    reading.current = true;
+    try {
+      await readNow();
+    } finally {
+      reading.current = false;
+    }
+  };
+
+  const readNow = async () => {
     setErr('');
     // Read the free allowance first if it isn't known yet, so a family with none left goes straight to the upgrade.
     if (live && (free.usedUp || (!plus && free.left === null && (await free.refresh()) === 0))) {
@@ -120,8 +132,9 @@ export default function Insights() {
     const x: ConversationLog = { id: uid(), memberId: me.id, day: dayKey(), channel, theirMood: mood, helpMentioned: help, summary: summary.trim(), source: 'manual' };
     update((s) => ({ ...s, conversations: [x, ...(s.conversations ?? [])] }));
     setLogOpen(false);
-    // A mention of help can mean a window is opening — re-read the family's situation right away.
-    if (help && live) setTimeout(() => void refresh(), 1500);
+    // A mention of help can mean a window is opening: with Plus, re-read the family's situation right away. (A free
+    // family's one read a month stays theirs to start.)
+    if (help && live && plus && state.insightsEnabled) setTimeout(() => void refresh(), 1500);
     setSummary('');
     setHelp(false);
     setMood('calm');
