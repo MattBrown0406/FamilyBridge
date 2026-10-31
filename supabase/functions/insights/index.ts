@@ -123,20 +123,22 @@ Deno.serve(async (req) => {
   const { data: allowed } = await asUser.rpc('bump_coach_usage');
   if (allowed !== true) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429); // fails closed
 
+  // Once the read is stored, it counts as the month's free read (with the service key, so it doesn't depend on the
+  // caller's sign-in still being valid), before any push goes out. If another helper's read just used it, keep this one.
+  const charge = freePeriod
+    ? async () => {
+        const { error } = await admin.rpc('charge_free_insights', { p_family: body.familyId, p_period: freePeriod });
+        if (error) console.error('insights free read not counted', error.message);
+      }
+    : undefined;
   let row;
   try {
-    row = await generate(admin, body.familyId, 'manual', body.language === 'es' ? 'es' : 'en');
+    row = await generate(admin, body.familyId, 'manual', body.language === 'es' ? 'es' : 'en', charge);
   } catch (error) {
     if (error instanceof Anthropic.RateLimitError) return json({ error: 'The AI is busy. Try again in a moment.' }, 429);
     if (error instanceof Error && error.message === 'not enough') return json({ error: 'not_enough' }, 422);
     console.error('insights error', error instanceof Anthropic.APIError ? `${error.status} ${error.message}` : error);
     return json({ error: 'Insights are unavailable right now.' }, 502);
-  }
-  if (freePeriod) {
-    // The read is stored: now it counts as the month's free read (with the service key, so it doesn't depend on the
-    // caller's sign-in still being valid). If another helper's read just used it, keep this one.
-    const { error } = await admin.rpc('charge_free_insights', { p_family: body.familyId, p_period: freePeriod });
-    if (error) console.error('insights free read not counted', error.message);
   }
   return json({ insight: row });
 });
@@ -156,7 +158,7 @@ async function hasEnoughData(admin: SupabaseClient, fid: string): Promise<boolea
   return chat + convos >= 2 || checks > 0;
 }
 
-async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 'daily', lang: 'en' | 'es') {
+async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 'daily', lang: 'en' | 'es', onStored?: () => Promise<void>) {
   const since = new Date(Date.now() - 30 * 86400_000);
   const sinceDay = since.toISOString().slice(0, 10);
   const q = (t: string) => admin.from(t).select('*').eq('family_id', fid);
@@ -240,6 +242,7 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
   };
   const { data: row, error } = await admin.from('family_insights').insert({ family_id: fid, trigger, window_state: data.window.state, data }).select().single();
   if (error) throw error;
+  if (onStored) await onStored();
 
   // Heads-up when a window starts to open (or safety), at most once every 3 days unless it's safety.
   const wasOpen = last && last.window_state !== 'closed' && Date.now() - new Date(last.created_at).getTime() < 3 * 86400_000;

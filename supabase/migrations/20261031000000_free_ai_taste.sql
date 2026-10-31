@@ -87,8 +87,8 @@ grant execute on function public.ai_allowance(uuid) to authenticated;
 -- family membership; Insights needs a family the caller is an active helper in.
 -- Free Coach and outreach uses also count toward the usual daily cap (bump_coach_usage, 10 a day without Plus), which
 -- refunds don't give back: a refund returns the free use, but there's still a hard limit on AI calls a day.
--- The Insights edge function doesn't use this: it charges the read once it's stored (charge_free_insights below), so a
--- read cut off mid-way costs nothing, and applies the daily cap itself before the AI call.
+-- For a free family, Insights is never charged here: the Insights edge function charges the read once it's stored
+-- (charge_free_insights below), so a read cut off mid-way costs nothing, and applies the daily cap itself.
 create or replace function public.use_free_ai(p_kind text, p_family uuid default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
@@ -108,7 +108,9 @@ begin
     if exists (select 1 from family_members where family_id = p_family and user_id = me and status = 'active' and role = 'recovery') then
       return null;
     end if;
-    scope := p_family;
+    -- A free family's monthly read is charged by the Insights edge function once the read is stored
+    -- (charge_free_insights), never here, so nobody can use it up without getting a read.
+    return '{"charged": "none", "offered": false}'::jsonb;
   else
     if user_has_plus() then
       return case when bump_coach_usage() then '{"charged": "plus"}'::jsonb else '{"charged": "plus", "limit": true}'::jsonb end;

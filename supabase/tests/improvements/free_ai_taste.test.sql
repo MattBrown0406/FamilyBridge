@@ -24,10 +24,15 @@ begin
   assert use_free_ai('outreach') is not null and use_free_ai('outreach') is null, 'outreach has its own allowance';
   assert use_free_ai('insights') is null, 'insights needs a family';
   assert use_free_ai('insights', '00000000-0000-0000-0000-0000000000f9') is null, 'insights needs your own family';
-  assert use_free_ai('insights', '00000000-0000-0000-0000-0000000000f1') is not null, 'one insights read';
-  assert use_free_ai('insights', '00000000-0000-0000-0000-0000000000f1') is null, 'second read refused this month';
+  assert use_free_ai('insights', '00000000-0000-0000-0000-0000000000f1') = '{"charged": "none", "offered": false}', 'a free read is charged by the Insights function (charge_free_insights), not here';
   assert use_free_ai('bogus') is null, 'unknown kind refused';
 end $$;
+
+reset role;
+do $$ begin
+  assert not exists (select 1 from free_ai_usage where kind = 'insights'), 'so no free read is used';
+end $$;
+set local role authenticated;
 
 -- The person in recovery never gets Insights.
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a2';
@@ -87,6 +92,12 @@ do $$ declare a jsonb; begin
 end $$;
 
 -- Refunds: only edge functions (service role) can give a use back, and never below zero.
+reset role;
+set local role service_role;
+select charge_free_insights('00000000-0000-0000-0000-0000000000f1', date_trunc('month', current_date)::date);
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a1';
 do $$ begin
   begin
     perform refund_free_ai('insights', '00000000-0000-0000-0000-0000000000f1', date_trunc('month', current_date)::date);
@@ -102,11 +113,11 @@ reset role;
 do $$ begin
   assert (select count from free_ai_usage where scope_id = '00000000-0000-0000-0000-0000000000f1' and kind = 'insights') = 0, 'refund floors at zero';
 end $$;
-set local role authenticated;
-set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a1';
+set local role service_role;
 do $$ begin
-  assert use_free_ai('insights', '00000000-0000-0000-0000-0000000000f1') is not null, 'the refunded read can be used again';
+  assert charge_free_insights('00000000-0000-0000-0000-0000000000f1', date_trunc('month', current_date)::date), 'the refunded read can be used again';
 end $$;
+reset role;
 
 -- Free uses count toward the usual daily cap on AI calls (10 a day without Plus); past it, nothing is used.
 reset role;
