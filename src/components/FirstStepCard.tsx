@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import { Button, Card, Label, Row, Small } from '@/components/ui';
 import { firstStep } from '@/lib/firstStep';
-import { readPendingConnect } from '@/lib/pendingConnect';
+import { clearPendingConnect, readPendingConnect } from '@/lib/pendingConnect';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
@@ -23,7 +23,15 @@ export function FirstStepCard({ helper }: { helper: boolean }) {
   }, []);
   if (!helper || state.firstStepDoneAt || (!state.focus && !code)) return null;
   const step = firstStep(state.stage, state.focus, code);
-  const done = () => update((s) => ({ ...s, firstStepDoneAt: new Date().toISOString() }));
+  const done = () => {
+    // Only a code (no focus): the server may predate first_step_done_at, so just forget the code on this device.
+    if (!state.focus) {
+      setCode(null);
+      void clearPendingConnect();
+      return;
+    }
+    update((s) => ({ ...s, firstStepDoneAt: new Date().toISOString() }));
+  };
   const start = () => {
     done();
     if (step.ask) router.push({ pathname: '/(tabs)/coach', params: { ask: t(`firstStep.ask.${step.ask}`) } });

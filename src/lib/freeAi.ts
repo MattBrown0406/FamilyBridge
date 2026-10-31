@@ -13,10 +13,19 @@ export interface FreeAllowance {
 
 export type AiAllowance = { plus: boolean } & Record<FreeAiKind, FreeAllowance>;
 
-/** Reads the server's free allowance (null until known, and in demo mode). */
+/** A server without the free-AI migration: no free allowance at all (everything AI needs Plus, as before). */
+const NONE: FreeAllowance = { limit: 0, used: 0, remaining: 0 };
+export const NO_FREE_AI: AiAllowance = { plus: false, coach: NONE, outreach: NONE, insights: NONE };
+
+/** The RPC isn't there (PostgREST "function not found"): the server predates the free allowance. */
+export const isMissingFunction = (e: { code?: string; message?: string } | null | undefined) =>
+  !!e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message ?? ''));
+
+/** Reads the server's free allowance (null while unknown: offline, or demo mode). */
 export async function fetchAllowance(familyId?: string | null): Promise<AiAllowance | null> {
   if (!supabase) return null;
   const { data, error } = await supabase.rpc('ai_allowance', { p_family: familyId ?? null });
+  if (isMissingFunction(error)) return NO_FREE_AI;
   if (error || !data) return null;
   return data as AiAllowance;
 }

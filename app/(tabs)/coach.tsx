@@ -141,10 +141,10 @@ export default function Coach() {
       const reply = await askCoach([...state.coach, mine], context, attached.map(({ media_type, data }) => ({ media_type, data })));
       push({ from: 'coach', text: reply });
     } catch (e) {
-      if (e instanceof CoachError && e.reason === 'free_limit') {
+      if (e instanceof CoachError && e.code === 'plus_required') {
         // The server's sentence explains it; the upgrade card appears above.
         free.markUsedUp();
-        push({ from: 'coach', text: e.message });
+        push({ from: 'coach', text: e.reason === 'free_limit' ? e.message : t('common:errors.plusRequired') });
       } else push({ from: 'coach', text: t('error', { message: e instanceof Error ? e.message : t('networkError') }) });
     } finally {
       if (!plus) void free.refresh();

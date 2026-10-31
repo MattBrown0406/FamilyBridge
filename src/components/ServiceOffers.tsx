@@ -41,7 +41,7 @@ function Offer({ icon, color, title, body, cta, url }: { icon: 'people' | 'heart
 export function FamilySquaresOffer() {
   const { t } = useTranslation('tools');
   const { ok } = useOffers();
-  if (!ok) return null;
+  if (!ok || !FAMILY_SQUARES_URL) return null;
   return <Offer icon="people" color={colors.bridge} title={t('offers.squares.title')} body={t('offers.squares.body')} cta={t('offers.squares.cta')} url={tracked(FAMILY_SQUARES_URL, 'meetings')} />;
 }
 
@@ -49,7 +49,7 @@ export function FamilySquaresOffer() {
 export function CoachingAfterSosOffer() {
   const { t } = useTranslation('tools');
   const { ok, state } = useOffers();
-  if (!ok || !recentSosEnded(state.care)) return null;
+  if (!ok || !COACHING_URL || !recentSosEnded(state.care)) return null;
   return <Offer icon="heart-circle" color={colors.plum} title={t('offers.coaching.title')} body={t('offers.coaching.body')} cta={t('offers.coaching.cta')} url={tracked(COACHING_URL, 'after_sos')} />;
 }
 
@@ -57,6 +57,6 @@ export function CoachingAfterSosOffer() {
 export function ConsultOffer({ window }: { window: 'closed' | 'opening' | 'open' | undefined }) {
   const { t } = useTranslation('tools');
   const { ok } = useOffers();
-  if (!ok || (window !== 'opening' && window !== 'open')) return null;
+  if (!ok || !FREEDOM_CONSULT_URL || (window !== 'opening' && window !== 'open')) return null;
   return <Offer icon="call" color={colors.sage} title={t(`offers.consult.title_${window}`)} body={t('offers.consult.body')} cta={t('offers.consult.cta')} url={tracked(FREEDOM_CONSULT_URL, 'insights_window')} />;
 }

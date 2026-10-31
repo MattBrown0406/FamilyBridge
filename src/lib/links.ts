@@ -4,8 +4,8 @@
  */
 const env = (v: string | undefined, fallback: string) => (v && /^https:\/\//.test(v) ? v.replace(/\/+$/, '') : fallback);
 
-/** Where the FamilyBridge web app is served (it handles /join/<code> and /connect/<code>). PLACEHOLDER. */
-export const APP_WEB_URL = env(process.env.EXPO_PUBLIC_APP_URL, 'https://app.familybridgeapp.com');
+/** Where the FamilyBridge web app is served (it handles /join/<code> and /connect/<code>): the Vercel production domain. */
+export const APP_WEB_URL = env(process.env.EXPO_PUBLIC_APP_URL, 'https://familybridge-app.vercel.app');
 
 /** The App Store listing. PLACEHOLDER: the search page until the real listing URL is set. */
 export const APP_STORE_URL = env(process.env.EXPO_PUBLIC_APP_STORE_URL, 'https://apps.apple.com/us/search?term=Family%20Bridge%20Recovery');
@@ -26,12 +26,15 @@ export function codeFromPath(raw: string | string[] | undefined): string | null 
 
 /* ---- Matt's services, offered at the moment they help (src/components/ServiceOffers.tsx) ---- */
 
-/** Family Squares, the family support meeting. PLACEHOLDER: replace with the real sign-up page. */
-export const FAMILY_SQUARES_URL = env(process.env.EXPO_PUBLIC_FAMILY_SQUARES_URL, 'https://soberhelpline.com/family-squares');
-/** Book a family coaching session. PLACEHOLDER: replace with the real booking page. */
-export const COACHING_URL = env(process.env.EXPO_PUBLIC_COACHING_URL, 'https://soberhelpline.com/coaching');
-/** Consult with a Freedom Interventions interventionist. PLACEHOLDER: replace with the real booking page. */
-export const FREEDOM_CONSULT_URL = env(process.env.EXPO_PUBLIC_FREEDOM_CONSULT_URL, 'https://freedominterventions.com/consult');
+// Each offer stays hidden until its real https link is set, so no family is sent to a page that doesn't exist.
+const opt = (v: string | undefined) => (v && /^https:\/\//.test(v) ? v.replace(/\/+$/, '') : null);
+
+/** Family Squares, the family support meeting (EXPO_PUBLIC_FAMILY_SQUARES_URL). Offer hidden until set. */
+export const FAMILY_SQUARES_URL = opt(process.env.EXPO_PUBLIC_FAMILY_SQUARES_URL);
+/** Book a family coaching session (EXPO_PUBLIC_COACHING_URL). Offer hidden until set. */
+export const COACHING_URL = opt(process.env.EXPO_PUBLIC_COACHING_URL);
+/** Consult with a Freedom Interventions interventionist (EXPO_PUBLIC_FREEDOM_CONSULT_URL). Offer hidden until set. */
+export const FREEDOM_CONSULT_URL = opt(process.env.EXPO_PUBLIC_FREEDOM_CONSULT_URL);
 
 /** Tags a service link so each brand can see which app moment sent the family. */
 export function tracked(url: string, campaign: 'meetings' | 'after_sos' | 'insights_window'): string {

@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { insightFrom } from '@/store/sync';
 import type { FamilyInsight } from '@/types';
 
-/** This month's free read is used (the message says so); the screen shows the upgrade card. */
+/** No free read left (this month's is used, or the server has no free allowance); the screen shows the upgrade card. */
 export class InsightsFreeLimit extends Error {}
 
 /**
@@ -16,7 +16,8 @@ export async function refreshInsights(familyId: string): Promise<FamilyInsight> 
   const { data, error } = await supabase.functions.invoke('insights', { body: { familyId, language: i18n.language === 'es' ? 'es' : 'en' } });
   if (error) {
     const f = await functionFailure(error);
-    if (f.code === 'plus_required' && f.reason === 'free_limit') throw new InsightsFreeLimit(aiFailureText(f));
+    // Free allowance used up, or a server from before the free allowance: either way the upgrade card shows.
+    if (f.code === 'plus_required') throw new InsightsFreeLimit(aiFailureText(f));
     throw new Error(f.error === 'not_enough' || f.error === 'insights_off' ? f.error : aiFailureText(f));
   }
   return insightFrom((data as { insight: Record<string, unknown> }).insight);
