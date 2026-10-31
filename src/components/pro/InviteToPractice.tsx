@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Body, Button, Card, Field, H2, Pill, Row, Sheet, Small } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -37,7 +38,7 @@ export function InviteToPractice({ row }: { row: CaseRow }) {
       }
       setOpen(false);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(friendlyError(e instanceof Error ? e.message : null));
     } finally {
       setBusy(false);
     }

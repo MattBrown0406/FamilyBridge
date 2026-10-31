@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 import { Body, Button, Card, Field, Label, Pill, Row, Section, Small } from '@/components/ui';
 import { brandPalette, isHex, logoUrl } from '@/lib/brand';
+import { friendlyError } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
@@ -75,13 +76,16 @@ export function BrandingCard() {
     try {
       const type = a.mimeType === 'image/png' ? 'image/png' : a.mimeType === 'image/webp' ? 'image/webp' : 'image/jpeg';
       const body = await (await fetch(a.uri)).arrayBuffer();
-      if (body.byteLength > 2_000_000) throw new Error(t('brand.logoTooBig'));
+      if (body.byteLength > 2_000_000) {
+        setMsg({ ok: false, text: t('brand.logoTooBig') });
+        return;
+      }
       const path = `${org.id}/logo-${Date.now()}.${type.split('/')[1]}`;
       const { error } = await supabase.storage.from('branding').upload(path, body, { contentType: type, upsert: false });
       if (error) throw error;
       setLogoPath(path);
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : t('brand.failed') });
+      setMsg({ ok: false, text: friendlyError(e instanceof Error ? e.message : null, 'pro:brand.failed') });
     } finally {
       setBusy(null);
     }
@@ -104,7 +108,7 @@ export function BrandingCard() {
       }
       setMsg({ ok: true, text: t('brand.savedLive') });
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : t('brand.failed') });
+      setMsg({ ok: false, text: friendlyError(e instanceof Error ? e.message : null, 'pro:brand.failed') });
     } finally {
       setBusy(null);
     }

@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Body, Card, H2, Intro, Label, Pill, Row, Section, Small } from '@/components/ui';
-import { fmtDay, relTime } from '@/lib/dates';
+import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import type { CaseRow } from '@/store/useCaseload';
 import type { Scope } from '@/types';
 import { colors, space } from '@/theme';
@@ -85,7 +85,7 @@ export function ProInsights({ row }: { row: CaseRow }) {
               <H2 style={{ fontSize: 15, flex: 1 }}>{tp('letterFrom', { from: memberName(l.authorId), to: l.recipient || name })}</H2>
               <Pill text={tl(`status.${l.status}`)} color={l.status === 'ready' ? colors.sage : colors.muted} />
             </Row>
-            <Small>{fmtDay(l.updatedAt.slice(0, 10))}</Small>
+            <Small>{fmtDay(dayKey(new Date(l.updatedAt)))}</Small>
             <Body>{l.body}</Body>
             {l.feedback ? <Pill text={tl(`fb.tone.${l.feedback.tone}`)} icon="sparkles" color={colors.plum} /> : null}
           </Card>
