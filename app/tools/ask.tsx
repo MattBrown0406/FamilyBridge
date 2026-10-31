@@ -3,6 +3,7 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { parseAmount } from '@/components/amount';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, type IconName, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { money, relTime } from '@/lib/dates';
@@ -45,7 +46,7 @@ export default function BeforeYouSayYes() {
 
   const save = () => {
     if (!kind || !response) return;
-    const n = Number(amount.replace(/[^0-9.]/g, ''));
+    const n = parseAmount(amount);
     update((s) => ({ ...s, asks: [...s.asks, { id: uid(), memberId: me.id, kind, note: note.trim().slice(0, 500), amount: withAmount && n > 0 ? n : undefined, response, createdAt: new Date().toISOString() }] }));
     setSaved({ kind, response });
     setKind(null);

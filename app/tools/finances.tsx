@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
+import { parseAmount } from '@/components/amount';
 import { ReceiptAttach } from '@/components/ReceiptAttach';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
 import { money, relTime } from '@/lib/dates';
@@ -60,7 +61,7 @@ export default function Finances() {
   const history = state.financeRequests.filter((r) => r.status !== 'pending').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   const submit = () => {
-    const n = Number(amount.replace(/[^0-9.]/g, ''));
+    const n = parseAmount(amount);
     if (!n || !purpose.trim()) return;
     const req: FinanceRequest = { id: uid(), requesterId: askers.includes(requester) ? requester : me.id, amount: n, purpose: purpose.trim(), category: cat, payTo: pay, status: 'pending', votes: {}, receiptConfirmed: false, createdAt: new Date().toISOString() };
     update((s) => ({ ...s, financeRequests: [req, ...s.financeRequests] }));
