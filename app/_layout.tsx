@@ -36,7 +36,7 @@ function takeNext(): string | null {
 
 /** Sends people to the right place for their state: welcome → onboarding → the app. */
 function Gate() {
-  const { mode, syncError, state, me, isAdmin } = useFamily();
+  const { mode, syncError, state, me, isAdmin, session } = useFamily();
   const { t } = useTranslation();
   const segments = useSegments();
   const seg = segments as string[];
@@ -50,8 +50,10 @@ function Gate() {
     if (at === 'billing-complete') return;
     // Invite and connect links keep their code, then send the person on themselves.
     if (at === 'join' || at === 'connect') return;
-    // Admins can open the portal from any signed-in state; the admin demo lives there.
-    if (at === 'admin' && (isAdmin || mode === 'adminDemo')) return;
+    // Admins can open the portal from any signed-in state; the admin demo lives there. The store's isAdmin check can
+    // still be in flight when mode settles, so any signed-in account is left on /admin: its layout runs its own
+    // is_app_admin check and shows non-admins an admins-only message.
+    if (at === 'admin' && (isAdmin || mode === 'adminDemo' || (!!session && mode !== 'signedOut' && mode !== 'offline'))) return;
     if (mode === 'adminDemo') {
       router.replace('/admin');
       return;
@@ -72,7 +74,7 @@ function Gate() {
     else if (mode === 'proPending' && !(at === 'pro' && seg[1] === 'pending')) router.replace('/pro/pending');
     else if ((mode === 'pro' || mode === 'proDemo') && (at !== 'pro' || seg[1] === 'pending')) router.replace((takeNext() ?? '/pro') as '/pro');
     else if ((mode === 'demo' || mode === 'synced') && (at === 'welcome' || at === 'onboarding' || at === 'pending' || at === 'pro' || at === 'offline')) router.replace('/');
-  }, [mode, at, segments, isAdmin]);
+  }, [mode, at, segments, isAdmin, session]);
 
   // Real accounts only: remind this person about their own doses and appointments. Also re-checked when the app
   // comes back to the foreground (e.g. right after they allow notifications).
