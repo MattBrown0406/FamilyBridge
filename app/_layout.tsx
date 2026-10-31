@@ -48,6 +48,8 @@ function Gate() {
     if (at === 'reset-password') return;
     // Square returns the practice owner here after paying — it must open whatever state this browser is in.
     if (at === 'billing-complete') return;
+    // Invite and connect links keep their code, then send the person on themselves.
+    if (at === 'join' || at === 'connect') return;
     // Admins can open the portal from any signed-in state; the admin demo lives there.
     if (at === 'admin' && (isAdmin || mode === 'adminDemo')) return;
     if (mode === 'adminDemo') {
@@ -138,6 +140,7 @@ export default function RootLayout() {
           <Stack.Screen name="offline" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="pending" options={{ headerShown: false, animation: 'fade' }} />
+          <Stack.Screen name="join/[code]" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="pro" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="admin" options={{ headerShown: false }} />
           <Stack.Screen name="tools/crisis" options={{ presentation: 'modal' }} />

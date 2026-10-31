@@ -1,12 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { AccountSection } from '@/components/AccountSection';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Body, Button, Card, Chips, Field, H1, Label, Small } from '@/components/ui';
 import { addDays, dayKey } from '@/lib/dates';
-import { savePendingConnect } from '@/lib/pendingConnect';
+import { clearPendingInvite, readPendingInvite, savePendingConnect } from '@/lib/pendingConnect';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import { FAMILY_FOCUSES, FAMILY_STAGES, type FamilyFocus, type FamilyStage, type Role } from '@/types';
@@ -44,6 +44,15 @@ export default function Onboarding() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
+  // Opened from a family invite link: "Join my family" with the code filled in.
+  useEffect(() => {
+    void readPendingInvite().then((c) => {
+      if (!c) return;
+      setPath((p) => p ?? 'join');
+      setCode((v) => v || c);
+    });
+  }, []);
+
   const go = async () => {
     setBusy(true);
     setErr(null);
@@ -59,6 +68,7 @@ export default function Onboarding() {
       : path === 'practice' ? await createOrg(orgName, orgKind, pro)
       : await joinOrg(code, pro);
     setBusy(false);
+    if (!e && path === 'join') void clearPendingInvite();
     // Already in the person's language (a wrong invite code and a wrong staff code each have their own message).
     if (e) setErr(e);
   };

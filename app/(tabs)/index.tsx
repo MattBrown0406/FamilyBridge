@@ -155,6 +155,11 @@ export default function Today() {
   if (helper && carryingALot(state, me.id)) {
     todos.push({ key: 'carrying', icon: 'heart-circle', color: colors.coral, title: tt('today.carrying'), sub: tt('today.carryingSub'), href: '/tools/support' });
   }
+  // Money votes and the family agreement only work once relatives join: nudge until someone else has an account.
+  const others = state.members.filter((m) => m.id !== me.id && m.userId && !m.left && m.role !== 'professional');
+  if (mode === 'synced' && me.role !== 'professional' && !others.length && !(state.pendingMembers ?? []).length) {
+    todos.unshift({ key: 'invite', icon: 'person-add', color: colors.bridge, title: t('todo.invite'), sub: t('todo.inviteSub'), href: '/tools/family' });
+  }
   if (canManageFamily(me, state.members, mode === 'demo')) {
     for (const p of state.pendingMembers ?? []) {
       todos.push({ key: `join-${p.id}`, icon: 'person-add', color: colors.sunrise, title: t('todo.wantsToJoin', { name: p.name }), sub: t('todo.wantsToJoinSub'), href: '/tools/family' });

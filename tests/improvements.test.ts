@@ -25,3 +25,16 @@ test('first step: a provider code wins, then the step answers what is hardest fo
   for (const f of ['safety', 'treatment', 'talking', 'money', 'boundaries', 'relapse', 'myself'])
     for (const s of ['active', 'treatment', 'recovery']) assert.ok(firstStep(s, f).href.startsWith('/'), `${s}/${f}`);
 });
+
+const links = loadModule('src/lib/links.ts', {});
+
+test('invite and connect links carry a clean code; only code-shaped paths are accepted', () => {
+  assert.match(links.inviteLink(' ab12-cd34 '), /\/join\/AB12CD34$/);
+  assert.match(links.connectLink('fam7x9q2'), /\/connect\/FAM7X9Q2$/);
+  assert.ok(links.inviteLink('X').startsWith('https://'));
+  assert.equal(links.codeFromPath('ab12cd34'), 'AB12CD34');
+  assert.equal(links.codeFromPath(['ab12cd34']), 'AB12CD34');
+  assert.equal(links.codeFromPath('abc'), null);
+  assert.equal(links.codeFromPath('<script>alert(1)</script>'), null);
+  assert.equal(links.codeFromPath(undefined), null);
+});

@@ -35,7 +35,9 @@
     "refillDue": "{{med}} refill due",
     "refillSub": "{{name}}'s refill · {{day}}",
     "checkin": "Daily check-in",
-    "checkinSub": "How are you doing today? 30 seconds."
+    "checkinSub": "How are you doing today? 30 seconds.",
+    "invite": "Invite your family",
+    "inviteSub": "Votes, the family agreement and check-ins work best with everyone here. Send them a link."
   },
   "quick": {
     "title": "Quick actions",

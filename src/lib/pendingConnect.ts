@@ -18,3 +18,18 @@ export async function readPendingConnect(): Promise<string | null> {
 export async function clearPendingConnect(): Promise<void> {
   await AsyncStorage.removeItem(KEY).catch(() => {});
 }
+
+/** A family invite code from a /join link, kept until this person creates an account and joins. */
+const INVITE_KEY = 'fb.pendingInviteCode';
+
+export async function savePendingInvite(code: string): Promise<void> {
+  await AsyncStorage.setItem(INVITE_KEY, code).catch(() => {});
+}
+
+export async function readPendingInvite(): Promise<string | null> {
+  return AsyncStorage.getItem(INVITE_KEY).catch(() => null);
+}
+
+export async function clearPendingInvite(): Promise<void> {
+  await AsyncStorage.removeItem(INVITE_KEY).catch(() => {});
+}

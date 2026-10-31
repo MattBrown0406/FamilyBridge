@@ -39,5 +39,7 @@
     "confirm": "Remove {{name}} from the family? Their account loses access right away. What they’ve added stays in the family’s history.",
     "failed": "Couldn’t remove them. Please try again."
   },
-  "startTodayConfirm": "This restarts the day count for the whole family, starting today. Continue?"
+  "startTodayConfirm": "This restarts the day count for the whole family, starting today. Continue?",
+  "inviteHelpLink": "Share the link: it opens FamilyBridge with \"Join my family\" and your code filled in. Each person creates their own account.",
+  "shareMessageLink": "Join our family on FamilyBridge: {{link}}\n\nIf the link doesn't open, download FamilyBridge, create an account, choose \"Join my family\" and enter code {{code}}."
 }
