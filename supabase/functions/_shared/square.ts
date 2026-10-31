@@ -153,10 +153,13 @@ export type FinalizeResult = { ok: true; plan: Plan; period: Period; until: stri
 /** A claimed checkout whose renewal record isn't saved yet is left to the call that claimed it for this long. */
 const FINISHING_MS = 2 * 60e3;
 /**
- * After that, a retry finishes it (Square retries a webhook for up to 3 days). Later than this nothing is redone, so a
- * Square idempotency key is never relied on long after the checkout.
+ * After that, a retry finishes it (Square retries a webhook for up to 3 days). Later than this nothing is redone.
+ * Square publishes no retention period for idempotency keys, so a retry never relies on them: it looks up a
+ * subscription the first attempt may have made before creating one (findCheckoutSubscription).
  */
 const RESUME_MS = 3 * 864e5;
+/** Leeway between our clock and Square's when matching a subscription to the moment a checkout was claimed. */
+const CLOCK_SKEW_MS = 10 * 60e3;
 
 /**
  * Turn a paid checkout into an active plan. Idempotent — safe to call from the return page and the webhook.
@@ -182,12 +185,12 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
     if (recorded || !c.completed_at || age > RESUME_MS) return { ok: true, plan, period, until: org?.plan_until, renews: !!bill?.square_subscription_id };
     // The plan is on but the renewal record isn't saved: the call that claimed the checkout may still be working.
     if (age < FINISHING_MS) return { ok: false, pending: true, error: 'Still finishing this checkout.' };
-    // That call failed after turning the plan on: set up the renewal (Square's idempotency keys return what it already
-    // created) and save it, without extending the plan again.
+    // That call failed after turning the plan on: set up the renewal, reusing a subscription it already made in
+    // Square, and save it, without extending the plan again.
     const pay = await completedPayment(c, by.paymentId);
     if (!pay.ok) return pay;
     const until = org?.plan_until ? new Date(org.plan_until) : addMonths(null, PERIOD_MONTHS[period]);
-    return saveRenewal(db, c, org, pay.payment, pay.paymentId, until);
+    return saveRenewal(db, c, org, pay.payment, pay.paymentId, until, true);
   }
   if (!c.square_order_id) return { ok: false, error: 'Checkout was never opened.' };
 
@@ -234,36 +237,76 @@ async function completedPayment(c: Row, knownId?: string): Promise<{ ok: true; p
   return { ok: true, payment, paymentId };
 }
 
-/** Renewal: card on file + a Square subscription whose first charge is `until`, saved on practice_billing. Throws if not saved. */
-async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment: Row, paymentId: string, until: Date): Promise<FinalizeResult> {
+/**
+ * A subscription this checkout's first attempt already made for this customer, if any: created after the checkout was
+ * claimed, or on this plan starting on `until`, and not ended. Throws if Square can't be searched.
+ */
+async function findCheckoutSubscription(c: Row, customerId: string, locationId: string, variationId: string, until: Date): Promise<Row | null> {
+  const claimedAt = c.completed_at ? new Date(c.completed_at).getTime() : Date.now();
+  let cursor: string | undefined;
+  do {
+    const r = await sq('/v2/subscriptions/search', {
+      body: { cursor, query: { filter: { customer_ids: [customerId], location_ids: [locationId] } } },
+    });
+    const found = (r.subscriptions ?? []).find((s: Row) =>
+      s.status !== 'CANCELED' && s.status !== 'DEACTIVATED' &&
+      ((s.created_at && new Date(s.created_at).getTime() >= claimedAt - CLOCK_SKEW_MS) ||
+        (s.plan_variation_id === variationId && s.start_date === ymd(until))));
+    if (found) return found;
+    cursor = r.cursor;
+  } while (cursor);
+  return null;
+}
+
+/**
+ * Renewal: card on file + a Square subscription whose first charge is `until`, saved on practice_billing. Throws if
+ * not saved. On a retry (`resume`) it never relies on Square still honouring the first attempt's idempotency keys: it
+ * reuses a subscription that attempt made, and without a known customer it saves the plan as 'manual' for an admin.
+ */
+async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment: Row, paymentId: string, until: Date, resume = false): Promise<FinalizeResult> {
   const plan = c.plan as Plan, period = c.period as Period;
   let customerId: string | null = payment.customer_id ?? null;
   let cardId: string | null = null;
   let subscriptionId: string | null = null;
   let note: string | null = null;
-  try {
-    if (!customerId) {
-      const { customer } = await sq('/v2/customers', {
-        body: { idempotency_key: `cust-${c.id}`, company_name: org?.name, email_address: payment.buyer_email_address, reference_id: c.org_id },
-      });
-      customerId = customer.id;
+  let existing: Row | null = null;
+  if (resume && !customerId) {
+    // The first attempt may have created a customer and a subscription that can't be found again reliably: no new
+    // ones (a second subscription would charge the card twice). An admin finishes the renewal.
+    note = `Paid, but renewal set-up was interrupted — check Square for a subscription for this practice (checkout ${c.id}) before setting one up.`;
+  } else if (resume) {
+    // Search failures throw: the retry comes back later rather than risk a second subscription.
+    existing = await findCheckoutSubscription(c, customerId!, payment.location_id, await ensureVariation(db, plan, period), until);
+    if (existing) {
+      subscriptionId = existing.id;
+      cardId = existing.card_id ?? null;
     }
-    const { card } = await sq('/v2/cards', { body: { idempotency_key: `card-${c.id}`, source_id: paymentId, card: { customer_id: customerId } } });
-    cardId = card.id;
-    const { subscription } = await sq('/v2/subscriptions', {
-      body: {
-        idempotency_key: `sub-${c.id}`,
-        location_id: payment.location_id,
-        plan_variation_id: await ensureVariation(db, plan, period),
-        customer_id: customerId,
-        card_id: cardId,
-        start_date: ymd(until),
-      },
-    });
-    subscriptionId = subscription.id;
-  } catch (e) {
-    note = `Paid, but renewal couldn't be set up: ${e instanceof Error ? e.message : String(e)}`;
-    console.error('square renewal setup', c.id, e);
+  }
+  if (!existing && !note) {
+    try {
+      if (!customerId) {
+        const { customer } = await sq('/v2/customers', {
+          body: { idempotency_key: `cust-${c.id}`, company_name: org?.name, email_address: payment.buyer_email_address, reference_id: c.org_id },
+        });
+        customerId = customer.id;
+      }
+      const { card } = await sq('/v2/cards', { body: { idempotency_key: `card-${c.id}`, source_id: paymentId, card: { customer_id: customerId } } });
+      cardId = card.id;
+      const { subscription } = await sq('/v2/subscriptions', {
+        body: {
+          idempotency_key: `sub-${c.id}`,
+          location_id: payment.location_id,
+          plan_variation_id: await ensureVariation(db, plan, period),
+          customer_id: customerId,
+          card_id: cardId,
+          start_date: ymd(until),
+        },
+      });
+      subscriptionId = subscription.id;
+    } catch (e) {
+      note = `Paid, but renewal couldn't be set up: ${e instanceof Error ? e.message : String(e)}`;
+      console.error('square renewal setup', c.id, e);
+    }
   }
 
   // A plan change replaces the previous Square subscription (it stops at the end of its paid period).

@@ -10,7 +10,9 @@ const O = 'org-1', CK = '11111111-1111-1111-1111-111111111111';
 const DAY = 864e5;
 type Row = Record<string, any>;
 
-function harness(o: { billing?: Row; planUntil?: number } = {}) {
+// forgetKeys: Square no longer honours an idempotency key on a later call (it publishes no retention period).
+// noCustomer: the payment has no Square customer, so the first attempt creates one.
+function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; noCustomer?: boolean } = {}) {
   const tables: Record<string, Row[]> = {
     practice_checkouts: [{ id: CK, org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORD', status: 'pending', completed_at: null }],
     organizations: [{ id: O, name: 'Practice', plan: 'solo', plan_until: new Date(o.planUntil ?? Date.now() + 10 * DAY).toISOString(), billing_period: 'monthly' }],
@@ -50,20 +52,32 @@ function harness(o: { billing?: Row; planUntil?: number } = {}) {
   const db = { from };
 
   const square: string[] = [];
-  const subs: Record<string, Row> = { OLD: { id: 'OLD', status: 'ACTIVE' } };
-  const created: Record<string, string> = {}; // idempotency key → subscription id
+  const subs: Record<string, Row> = {
+    OLD: { id: 'OLD', status: 'ACTIVE', customer_id: 'CUST', location_id: 'LOC', plan_variation_id: 'VAR', start_date: '2026-01-01', created_at: new Date(Date.now() - 40 * DAY).toISOString() },
+  };
+  const created: Record<string, string> = {}; // idempotency key → id
+  let made = 0;
+  const once = (k: string, make: () => string) => (o.forgetKeys ? make() : (created[k] ??= make()));
   const fetch = async (url: string, init: { method?: string; body?: string }) => {
     const path = new URL(url).pathname;
     const method = init.method ?? 'GET';
     square.push(`${method} ${path}`);
     const body = init.body ? JSON.parse(init.body) : {};
     if (path === '/v2/orders/ORD') return Response.json({ order: { tenders: [{ payment_id: 'PAY' }] } });
-    if (path === '/v2/payments/PAY') return Response.json({ payment: { id: 'PAY', order_id: 'ORD', status: 'COMPLETED', amount_money: { amount: 14900 }, customer_id: 'CUST', location_id: 'LOC' } });
-    if (path === '/v2/cards') return Response.json({ card: { id: 'CARD' } });
+    if (path === '/v2/payments/PAY') return Response.json({ payment: { id: 'PAY', order_id: 'ORD', status: 'COMPLETED', amount_money: { amount: 14900 }, customer_id: o.noCustomer ? undefined : 'CUST', location_id: 'LOC' } });
+    if (path === '/v2/customers') return Response.json({ customer: { id: once(body.idempotency_key, () => `CUST${++made}`) } });
+    if (path === '/v2/cards') return Response.json({ card: { id: once(body.idempotency_key, () => `CARD${++made}`) } });
     if (path === '/v2/subscriptions' && method === 'POST') {
-      const id = (created[body.idempotency_key] ??= `NEW${Object.keys(created).length + 1}`);
-      subs[id] ??= { id, status: 'ACTIVE', start_date: body.start_date };
+      const id = once(body.idempotency_key, () => `NEW${Object.keys(subs).length}`);
+      subs[id] ??= { id, status: 'ACTIVE', customer_id: body.customer_id, location_id: body.location_id, plan_variation_id: body.plan_variation_id, card_id: body.card_id, start_date: body.start_date, created_at: new Date().toISOString() };
       return Response.json({ subscription: subs[id] });
+    }
+    if (path === '/v2/subscriptions/search' && method === 'POST') {
+      // Paged one at a time, to cover the cursor.
+      const { customer_ids = [], location_ids = [] } = body.query?.filter ?? {};
+      const all = Object.values(subs).filter((x) => customer_ids.includes(x.customer_id) && location_ids.includes(x.location_id));
+      const at = Number(body.cursor ?? 0);
+      return Response.json({ subscriptions: all.slice(at, at + 1), cursor: at + 1 < all.length ? String(at + 1) : undefined });
     }
     const m = path.match(/^\/v2\/subscriptions\/([^/]+)(\/cancel)?$/);
     if (m && subs[m[1]]) {
@@ -132,12 +146,52 @@ test('finalizeCheckout: a failed renewal save fails the call, and a later retry 
   assert.deepEqual([h.bill()?.source, h.bill()?.status, h.bill()?.square_subscription_id], ['square', 'active', 'NEW1']);
   assert.equal(h.planUntil(), extended, 'plan not extended twice');
   assert.equal(h.subs.NEW1.start_date, new Date(extended).toISOString().slice(0, 10));
-  assert.equal(h.square.filter((x) => x === 'POST /v2/subscriptions').length, 2, 'same idempotency key both times');
+  assert.equal(h.square.filter((x) => x === 'POST /v2/subscriptions').length, 1, 'the first attempt\'s subscription is found, not created again');
+  assert.ok(h.square.includes('POST /v2/subscriptions/search'));
   assert.deepEqual(Object.keys(h.subs).sort(), ['NEW1', 'OLD']);
+  assert.equal(h.bill().square_card_id, h.subs.NEW1.card_id);
 
   // Done: later calls just report it.
   const r = await h.finalize();
   assert.deepEqual([r.ok, r.renews], [true, true]);
+});
+
+test('finalizeCheckout: a retry after Square forgot the idempotency key still makes only one subscription', async () => {
+  const h = harness({ forgetKeys: true, billing: { source: 'square', status: 'active', square_subscription_id: 'OLD', square_customer_id: 'CUST', last_payment_at: new Date(Date.now() - 30 * DAY).toISOString() } });
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500);
+  h.setFail();
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.equal(await h.webhook(paidEvent), 200);
+  const live = Object.values(h.subs).filter((x) => x.id !== 'OLD');
+  assert.equal(live.length, 1, 'exactly one new subscription');
+  assert.deepEqual([h.bill().square_subscription_id, h.bill().status, h.bill().note], [live[0].id, 'active', null]);
+  assert.ok(h.subs.OLD.canceled_date, 'the previous subscription is still stopped');
+
+  // Nothing was made the first time (the renewal set-up itself failed): the retry makes it, once.
+  const h2 = harness({ forgetKeys: true });
+  h2.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h2.webhook(paidEvent), 500);
+  delete h2.subs.NEW1;
+  h2.setFail();
+  h2.ageClaim(10 * 60e3);
+  assert.equal(await h2.webhook(paidEvent), 200);
+  assert.equal(Object.values(h2.subs).filter((x) => x.id !== 'OLD').length, 1);
+  assert.equal(h2.bill().status, 'active');
+});
+
+test('finalizeCheckout: a retry with no Square customer on the payment saves the plan as manual instead of a new subscription', async () => {
+  const h = harness({ forgetKeys: true, noCustomer: true });
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500);
+  h.setFail();
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.equal(Object.values(h.subs).filter((x) => x.id !== 'OLD').length, 1, 'no second subscription');
+  assert.equal(h.square.filter((x) => x === 'POST /v2/customers').length, 1, 'no second customer');
+  assert.deepEqual([h.bill().status, h.bill().square_subscription_id], ['manual', null]);
+  assert.match(h.bill().note, /check Square/);
 });
 
 test('finalizeCheckout: a failed claim update throws instead of calling itself again', async () => {
