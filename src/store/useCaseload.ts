@@ -9,7 +9,8 @@ export interface CaseRow {
   signals: Signal[];
   status: CaseStatus;
   lovedOne?: Member;
-  daysSober: number;
+  /** null while the loved one is still using (stage "active"): there's no recovery start to count from. */
+  daysSober: number | null;
   awaitingSince: number | null;
   tasks: CareTask[];
   overdue: number;
@@ -47,7 +48,7 @@ export function useCaseload() {
         signals,
         status: caseStatus(signals),
         lovedOne,
-        daysSober: daysBetween(parseDay(c.family.recoveryStartDay), now),
+        daysSober: c.family.stage === 'active' ? null : daysBetween(parseDay(c.family.recoveryStartDay), now),
         awaitingSince: awaitingReplySince(messages),
         tasks,
         overdue: tasks.filter((x) => !x.doneAt && x.dueDay && x.dueDay < today).length,

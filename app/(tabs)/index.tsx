@@ -112,6 +112,9 @@ export default function Today() {
   const today = dayKey(now);
   const r = recoveryMember(state);
   const sober = daysBetween(parseDay(state.recoveryStartDay), now);
+  // Still using (stage "active"): there's no recovery start yet, so no days counter. Families from before stage-first
+  // onboarding also read "active" until a helper sets their stage, and get the counter back then.
+  const counting = state.stage !== 'active';
   const { next, prev } = milestone(sober);
   const baseUnity = unityScore(state, now);
   // "On the same page" comes from the Alignment Check once the family has taken it.
@@ -212,7 +215,7 @@ export default function Today() {
         <Text style={styles.greeting}>{t(`greeting.${greeting}`, { name: me.name })}</Text>
       </View>
 
-      {r ? (
+      {r && counting ? (
         <LinearGradient colors={[colors.bridgeDeep, colors.bridge]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
           <Row style={{ justifyContent: 'space-between' }}>
             <View>

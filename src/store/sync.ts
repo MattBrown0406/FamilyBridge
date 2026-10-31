@@ -437,6 +437,9 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
   if (!same(prev.relapsePlan, next.relapsePlan)) famPatch.relapse_plan = next.relapsePlan;
   if (prev.nextFamilyMeeting !== next.nextFamilyMeeting) famPatch.next_family_meeting = next.nextFamilyMeeting ?? null;
   if (prev.stage !== next.stage) famPatch.stage = next.stage;
+  // A family that signed up while still using has no start day saved (it reads as today). Leaving that stage starts the
+  // count: save the day it shows, so it doesn't reset to today on every load. A saved day is written back unchanged.
+  if (prev.stage === 'active' && next.stage !== 'active' && !('recovery_start_day' in famPatch)) famPatch.recovery_start_day = next.recoveryStartDay;
   if (prev.focus !== next.focus) famPatch.focus = next.focus ?? null;
   if (prev.firstStepDoneAt !== next.firstStepDoneAt) famPatch.first_step_done_at = next.firstStepDoneAt ?? null;
   if (prev.programStartedAt !== next.programStartedAt) famPatch.program_started_at = next.programStartedAt ?? null;
