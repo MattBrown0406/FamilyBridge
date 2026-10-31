@@ -502,7 +502,7 @@
   "report": {
     "open": "Informe mensual de resultados",
     "title": "Informe de resultados",
-    "intro": "Cómo les fue a tus familias cada mes, según lo que cada familia eligió compartir contigo. Compártelo con tu equipo, financiadores o quienes te refieren familias.",
+    "intro": "Cómo les fue cada mes a las familias conectadas contigo ahora, según lo que cada familia eligió compartir contigo. Compártelo con tu equipo, financiadores o quienes te refieren familias.",
     "prev": "Anterior",
     "next": "Siguiente",
     "families": "Familias",
@@ -525,8 +525,8 @@
       "tests": "Pruebas de drogas: negativas: {{negative}} de {{total}} con resultado.",
       "reply": "Tiempo de respuesta mediano: {{reply}}.",
       "sober": "Mediana de días desde el inicio de la recuperación: {{days}}.",
-      "sos_one": "{{count}} sesión SOS de 24 horas iniciada.",
-      "sos_other": "{{count}} sesiones SOS de 24 horas iniciadas.",
+      "sos_one": "{{count}} sesión SOS de 24 horas abierta ahora.",
+      "sos_other": "{{count}} sesiones SOS de 24 horas abiertas ahora.",
       "families_one": "{{count}} familia conectada (nuevas: {{added}}); activas este mes: {{engaged}}.",
       "families_other": "{{count}} familias conectadas (nuevas: {{added}}); activas este mes: {{engaged}}."
     },

@@ -502,7 +502,7 @@
   "report": {
     "open": "Monthly outcomes report",
     "title": "Outcomes report",
-    "intro": "How your families did each month, from what each family chose to share with you. Share it with your team, funders or referral partners.",
+    "intro": "How the families connected to you now did each month, from what each family chose to share with you. Share it with your team, funders or referral partners.",
     "prev": "Earlier",
     "next": "Later",
     "families": "Families",
@@ -525,8 +525,8 @@
       "tests": "Drug tests: {{negative}} negative of {{total}} with results.",
       "reply": "Median reply time: {{reply}}.",
       "sober": "Median days since recovery start: {{days}}.",
-      "sos_one": "{{count}} 24-hour SOS session started.",
-      "sos_other": "{{count}} 24-hour SOS sessions started.",
+      "sos_one": "{{count}} 24-hour SOS session open now.",
+      "sos_other": "{{count}} 24-hour SOS sessions open now.",
       "families_one": "{{count}} family connected ({{added}} new); {{engaged}} engaged this month.",
       "families_other": "{{count}} families connected ({{added}} new); {{engaged}} engaged this month."
     },

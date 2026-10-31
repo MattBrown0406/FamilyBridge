@@ -20,6 +20,8 @@ export default function OutcomesReportScreen() {
   const r = useMemo(() => (pro ? outcomesReport(pro, month) : null), [pro, month]);
   if (!pro || !r) return <Screen><Stack.Screen options={{ title: t('report.title') }} /></Screen>;
   const thisMonth = dayKey().slice(0, 7);
+  // The practice only loads live links, so SOS sessions are reported as those open now, on this month's report.
+  const sos = month === thisMonth ? pro.cases.filter((c) => c.link.kind === 'crisis').length : 0;
   const label = new Date(`${month}-15T12:00:00Z`).toLocaleDateString(i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const name = pro.org.brandName || pro.org.name;
   const reply = r.medianReplyHours === null ? '–' : t('report.hours', { count: Math.round(r.medianReplyHours * 10) / 10, hours: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(r.medianReplyHours) });
@@ -37,7 +39,7 @@ export default function OutcomesReportScreen() {
     r.tests.total ? t('report.line.tests', { negative: r.tests.negative, total: r.tests.total }) : null,
     t('report.line.reply', { reply }),
     r.medianDaysSober !== null ? t('report.line.sober', { days: r.medianDaysSober }) : null,
-    r.sosSessions ? t('report.line.sos', { count: r.sosSessions }) : null,
+    sos ? t('report.line.sos', { count: sos }) : null,
     t('report.footnote'),
   ].filter(Boolean).join('\n');
 
@@ -84,7 +86,7 @@ export default function OutcomesReportScreen() {
         <Body>{t('report.line.activity', { checkIns: r.checkIns, meetings: r.meetings, done: r.tasks.done, due: r.tasks.due })}</Body>
         {r.tests.total ? <Body>{t('report.line.tests', { negative: r.tests.negative, total: r.tests.total })}</Body> : null}
         {r.medianDaysSober !== null ? <Body>{t('report.line.sober', { days: r.medianDaysSober })}</Body> : null}
-        {r.sosSessions ? <Body>{t('report.line.sos', { count: r.sosSessions })}</Body> : null}
+        {sos ? <Body>{t('report.line.sos', { count: sos })}</Body> : null}
         <Small>{t('report.footnote')}</Small>
       </Card>
       <Button small kind="secondary" icon={copied ? 'checkmark' : 'share-outline'} title={copied ? t('copied') : t('report.share')} onPress={share} />
