@@ -102,7 +102,7 @@ export default function AdminFamily() {
       </Section>
       {msg ? <Small style={{ color: colors.coral }}>{msg}</Small> : null}
       <Section title={t('dangerZone')}>
-        <DangerConfirm label={t('deleteFamily')} expected={f.name} body={t('deleteFamilyBody')} onConfirm={async (typed) => { await api.run({ action: 'family.delete', id: f.id, confirm: typed }); router.back(); }} />
+        <DangerConfirm label={t('deleteFamily')} expected={f.name} body={t('deleteFamilyBody')} onConfirm={async (typed) => { await api.run({ action: 'family.delete', id: f.id, confirm: typed }); if (router.canGoBack()) router.back(); else router.replace('/admin'); }} />
       </Section>
       <Label style={{ marginTop: space(4) }}>{t('privacyShort')}</Label>
     </Screen>

@@ -71,7 +71,7 @@ export default function ProfessionalDetail() {
       <Screen>
         <Stack.Screen options={{ title: t('title') }} />
         <Intro icon="unlink">{t('notConnected')}</Intro>
-        <Button title={t('common:actions.back')} onPress={() => router.back()} />
+        <Button title={t('common:actions.back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/tools/care-team'))} />
       </Screen>
     );
   }
@@ -192,7 +192,8 @@ export default function ProfessionalDetail() {
                   <Button kind="danger" icon="unlink" title={t('disconnect')} onPress={async () => {
                     const e = await disconnect(link.id);
                     if (e) setErr(e);
-                    else router.back();
+                    else if (router.canGoBack()) router.back();
+                    else router.replace('/tools/care-team');
                   }} />
                   <Button kind="ghost" title={t('common:actions.cancel')} onPress={() => setConfirmOff(false)} />
                 </Row>

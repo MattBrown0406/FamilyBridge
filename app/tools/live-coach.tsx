@@ -440,7 +440,7 @@ export default function LiveCoach() {
           {canLog ? <Button kind={logged ? 'success' : 'secondary'} icon={logged ? 'checkmark' : 'sparkles'} title={logged ? t('loggedDone') : t('logToInsights')} disabled={logged} onPress={logToInsights} /> : null}
           <Small>{t('privacySummary')}</Small>
           <Button icon="refresh" title={t('again')} onPress={() => { setDebrief(null); setPhase('setup'); }} />
-          <Button kind="ghost" title={t('common:actions.done')} onPress={() => router.back()} />
+          <Button kind="ghost" title={t('common:actions.done')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         </View>
       ) : null}
     </Screen>

@@ -178,7 +178,7 @@ export default function AdminPractice() {
 
       {msg ? <Small style={{ color: colors.coral }}>{msg}</Small> : null}
       <Section title={t('dangerZone')}>
-        <DangerConfirm label={t('deletePractice')} expected={p.name} body={t('deletePracticeBody')} onConfirm={async (typed) => { await api.run({ action: 'practice.delete', id: p.id, confirm: typed }); router.back(); }} />
+        <DangerConfirm label={t('deletePractice')} expected={p.name} body={t('deletePracticeBody')} onConfirm={async (typed) => { await api.run({ action: 'practice.delete', id: p.id, confirm: typed }); if (router.canGoBack()) router.back(); else router.replace('/admin'); }} />
       </Section>
     </Screen>
   );

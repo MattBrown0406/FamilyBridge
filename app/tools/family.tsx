@@ -59,7 +59,8 @@ export default function Family() {
   const switchTo = (id: string) => {
     if (synced) return; // Real accounts: everyone sees the app as themselves.
     update((s) => ({ ...s, currentMemberId: id }));
-    router.back();
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
   };
 
   const shareInvite = () => {
