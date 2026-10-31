@@ -69,7 +69,8 @@ export default function Outreach() {
       setIdeas({ action, s: demoSuggestion(action) });
       return;
     }
-    if (free.usedUp) {
+    // Read the free allowance first if it isn't known yet, so someone with none left goes straight to the upgrade.
+    if (free.usedUp || (!plus && free.left === null && (await free.refresh()) === 0)) {
       setUpsell(true);
       return;
     }

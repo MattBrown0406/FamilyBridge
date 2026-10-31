@@ -92,7 +92,8 @@ export default function Insights() {
 
   const refresh = async () => {
     setErr('');
-    if (live && free.usedUp) {
+    // Read the free allowance first if it isn't known yet, so a family with none left goes straight to the upgrade.
+    if (live && (free.usedUp || (!plus && free.left === null && (await free.refresh()) === 0))) {
       router.push('/tools/subscription');
       return;
     }
