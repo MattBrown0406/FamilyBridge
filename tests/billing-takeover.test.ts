@@ -240,6 +240,31 @@ for (const [type, extra] of [['CANCELLATION', {}], ['BILLING_ISSUE', {}], ['EXPI
   });
 }
 
+for (const [name, ev, failing] of [
+  ['renewal paid: plan read', { type: 'invoice.payment_made', data: { object: { invoice: { subscription_id: 'SUB1' } } } }, ['organizations', 'select']],
+  ['renewal paid: billing update', { type: 'invoice.payment_made', data: { object: { invoice: { subscription_id: 'SUB1' } } } }, ['practice_billing', 'update']],
+  ['renewal failed', { type: 'invoice.scheduled_charge_failed', data: { object: { invoice: { subscription_id: 'SUB1' } } } }, ['practice_billing', 'update']],
+  ['subscription cancelled', { type: 'subscription.updated', data: { object: { subscription: { id: 'SUB1', status: 'CANCELED' } } } }, ['practice_billing', 'update']],
+  ['subscription set to cancel', { type: 'subscription.updated', data: { object: { subscription: { id: 'SUB1', status: 'ACTIVE', canceled_date: '2026-12-01' } } } }, ['practice_billing', 'update']],
+  ['untracked subscription charged', { type: 'invoice.payment_made', data: { object: { invoice: { subscription_id: 'OTHER', primary_recipient: { customer_id: 'C1' } } } } }, ['practice_billing', 'update']],
+] as const) {
+  test(`Square-paid practice, ${name}: a failed ${failing.join(' ')} returns 500 so Square retries, and the retry applies it`, async () => {
+    const chargedThrough = Date.now() + 30 * DAY;
+    const h = harness({ billing: { source: 'square', status: 'active', square_subscription_id: 'SUB1', square_customer_id: 'C1', note: null }, planUntil: Date.now() + DAY, chargedThrough, fail: (t, op) => t === failing[0] && op === failing[1] });
+    assert.equal(await quiet(() => h.sqEvent(ev)), 500);
+    h.setFail();
+    assert.equal(await h.sqEvent(ev), 200);
+    assert.equal(await h.sqEvent(ev), 200, 'safe to repeat');
+    const expected: Record<string, unknown[]> = {
+      'renewal paid: plan read': ['active', null], 'renewal paid: billing update': ['active', null],
+      'renewal failed': ['past_due', 'A renewal payment failed.'], 'subscription cancelled': ['canceled', null], 'subscription set to cancel': ['canceling', null],
+    };
+    if (name in expected) assert.deepEqual([h.bill().status, h.bill().note], expected[name]);
+    else assert.match(h.bill().note, /isn't tracking \(OTHER\)/);
+    if (name.startsWith('renewal paid')) assert.ok(h.planUntil() > Date.now() + 30 * DAY, 'plan extended');
+  });
+}
+
 test('SOS credit refund: a failed update returns 500', async () => {
   const h = harness({ billing: { source: 'apple' }, planUntil: Date.now(), fail: (t) => t === 'crisis_credits' });
   assert.equal((await h.rc({ type: 'CANCELLATION', product_id: 'com.familybridgeapp.app.crisis_moderation_daily', transaction_id: 't1' })).status, 500);

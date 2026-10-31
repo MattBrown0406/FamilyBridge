@@ -1,6 +1,8 @@
 // Square → FamilyBridge practice plans.
 // In Square Developer → Webhooks: URL = <project>/functions/v1/square-webhook, events:
 //   payment.updated, invoice.payment_made, invoice.scheduled_charge_failed, subscription.updated
+// Every read and write throws on failure, so the handler returns 500 and Square sends the event again; each step is
+// safe to repeat (plan_until never shortens, notes are only set where empty or cleared when they're this function's).
 // Secret: SQUARE_WEBHOOK_SIGNATURE_KEY (the subscription's signature key). SQUARE_WEBHOOK_URL overrides the URL
 // used for signing if it differs from the default.
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -69,11 +71,11 @@ Deno.serve(async (req) => {
         const { subscription } = await sq(`/v2/subscriptions/${subId}`);
         if (subscription?.charged_through_date) {
           // Never shorten: an admin extension or a longer paid period stays.
-          const { data: org } = await db.from('organizations').select('plan_until').eq('id', b.org_id).single();
+          const { data: org } = await db.from('organizations').select('plan_until').eq('id', b.org_id).single().throwOnError();
           await db.from('organizations').update({ plan_until: later(org?.plan_until, paidThrough(subscription.charged_through_date)) }).eq('id', b.org_id).throwOnError();
         }
-        await db.from('practice_billing').update({ status: b.status === 'canceling' ? 'canceling' : 'active', last_payment_at: now, updated_at: now }).eq('org_id', b.org_id);
-        await db.from('practice_billing').update({ note: null }).eq('org_id', b.org_id).eq('note', PAST_DUE_NOTE);
+        await db.from('practice_billing').update({ status: b.status === 'canceling' ? 'canceling' : 'active', last_payment_at: now, updated_at: now }).eq('org_id', b.org_id).throwOnError();
+        await db.from('practice_billing').update({ note: null }).eq('org_id', b.org_id).eq('note', PAST_DUE_NOTE).throwOnError();
         break;
       }
       // A renewal charge failed: flag it. The plan keeps its current end date; Square retries per its settings.
@@ -82,8 +84,8 @@ Deno.serve(async (req) => {
         const b = await bySub(obj.invoice?.subscription_id);
         // On an App Store row a failed Square charge is no failed renewal: the App Store pays this plan.
         if (b && b.source === 'square') {
-          await db.from('practice_billing').update({ status: 'past_due', updated_at: now }).eq('org_id', b.org_id);
-          await db.from('practice_billing').update({ note: PAST_DUE_NOTE }).eq('org_id', b.org_id).is('note', null);
+          await db.from('practice_billing').update({ status: 'past_due', updated_at: now }).eq('org_id', b.org_id).throwOnError();
+          await db.from('practice_billing').update({ note: PAST_DUE_NOTE }).eq('org_id', b.org_id).is('note', null).throwOnError();
         }
         break;
       }
@@ -104,9 +106,9 @@ Deno.serve(async (req) => {
           break;
         }
         if (s.status === 'CANCELED' || s.status === 'DEACTIVATED') {
-          await db.from('practice_billing').update({ status: 'canceled', updated_at: now }).eq('org_id', b.org_id);
+          await db.from('practice_billing').update({ status: 'canceled', updated_at: now }).eq('org_id', b.org_id).throwOnError();
         } else if (s.canceled_date && b.status !== 'canceled') {
-          await db.from('practice_billing').update({ status: 'canceling', updated_at: now }).eq('org_id', b.org_id);
+          await db.from('practice_billing').update({ status: 'canceling', updated_at: now }).eq('org_id', b.org_id).throwOnError();
         }
         break;
       }
@@ -129,5 +131,6 @@ async function flagUnknown(db: Row, invoice: Row | undefined, now: string) {
     .update({ note: `Square charged a subscription FamilyBridge isn't tracking (${subId}) — cancel it in Square if it's a duplicate.`, updated_at: now })
     .eq('square_customer_id', customer)
     // Only where there is no note: never overwrite another (e.g. an admin's) note.
-    .is('note', null);
+    .is('note', null)
+    .throwOnError();
 }
