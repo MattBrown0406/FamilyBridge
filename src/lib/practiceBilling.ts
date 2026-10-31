@@ -29,4 +29,30 @@ export const billingStatus = (orgId: string) => call<PracticeBillingStatus>({ ac
 export const startCheckout = (orgId: string, plan: Exclude<PracticePlan, 'none'>, period: BillingPeriod, returnUrl?: string) =>
   call<{ id: string; url: string }>({ action: 'checkout', orgId, plan, period, returnUrl });
 export const finalizeCheckout = (checkoutId: string) => call<FinalizeResult>({ action: 'finalize', checkoutId });
+
+/**
+ * The return page's check after paying. Retried while the payment is still settling and after any error (the card may
+ * be charged already, and the Square webhook finishes the checkout); the last answer is then "still processing". Only
+ * a definite ok: false (e.g. not found, a different payment) is final. Null if cancelled.
+ */
+export async function finishCheckout(
+  checkoutId: string,
+  o: { attempts?: number; waitMs?: number; cancelled?: () => boolean; finalize?: (id: string) => Promise<FinalizeResult> } = {},
+): Promise<FinalizeResult | null> {
+  const attempts = o.attempts ?? 6;
+  const finalize = o.finalize ?? finalizeCheckout;
+  let last: FinalizeResult = { ok: false, pending: true, error: '' };
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    if (o.cancelled?.()) return null;
+    try {
+      const r = await finalize(checkoutId);
+      if (r.ok || !r.pending) return r;
+      last = r;
+    } catch (e) {
+      last = { ok: false, pending: true, error: e instanceof Error ? e.message : '' };
+    }
+    if (attempt < attempts - 1) await new Promise((res) => setTimeout(res, o.waitMs ?? 2500));
+  }
+  return o.cancelled?.() ? null : last;
+}
 export const cancelRenewal = (orgId: string) => call<{ ok: boolean }>({ action: 'cancel', orgId });

@@ -1,11 +1,12 @@
 // Practice plan billing for the practice owner.
 //   status   { orgId }                         → plan, dates, how it's paid, and whether it renews
 //   checkout { orgId, plan, period, returnUrl? } → a hosted Square checkout URL for the first period
+//                                                (409 checkout_finishing while an earlier paid checkout is being finished)
 //   finalize { checkoutId }                    → activate a paid checkout (the return page calls this; no sign-in needed)
 //   cancel   { orgId }                         → stop renewing on Square; the plan runs to the end of what's paid
 // Deployed with --no-verify-jwt; owner actions check the caller's session here.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { cancelSquareSubscription, createCheckout, finalizeCheckout, isPeriod, isPlan, SquareError, squareConfigured } from '../_shared/square.ts';
+import { cancelSquareSubscription, createCheckout, finalizeCheckout, isPeriod, isPlan, SquareError, squareConfigured, unfinishedCheckout } from '../_shared/square.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -27,7 +28,14 @@ Deno.serve(async (req) => {
   try {
     if (body.action === 'finalize') {
       if (typeof body.checkoutId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.checkoutId)) return json({ error: 'bad checkout' }, 400);
-      return json(await finalizeCheckout(db, { checkoutId: body.checkoutId }));
+      try {
+        return json(await finalizeCheckout(db, { checkoutId: body.checkoutId }));
+      } catch (e) {
+        // The owner was sent here after paying, and a failure is retried (Square resends the payment webhook, which
+        // finishes the checkout): "still processing", never "didn't go through", so they don't pay a second time.
+        console.error('practice-billing finalize', body.checkoutId, e);
+        return json({ ok: false, pending: true, error: 'Still finishing this checkout.' });
+      }
     }
 
     // Everything else is for the practice owner.
@@ -57,6 +65,8 @@ Deno.serve(async (req) => {
         if (!isPlan(body.plan) || !isPeriod(body.period)) return json({ error: 'bad plan' }, 400);
         if (active && bill?.source === 'apple') return json({ error: 'apple_active' }, 409);
         if (active && bill?.source === 'square' && bill.status === 'active' && bill.plan === body.plan && bill.period === body.period) return json({ error: 'already_on_plan' }, 409);
+        // An earlier payment is still being finished: paying again would charge twice.
+        if (await unfinishedCheckout(db, org.id)) return json({ error: 'checkout_finishing' }, 409);
         const returnUrl = typeof body.returnUrl === 'string' && RETURN_OK.test(body.returnUrl) ? body.returnUrl : DEFAULT_RETURN;
         const out = await createCheckout(db, { orgId: org.id, orgName: org.name, plan: body.plan, period: body.period, email: u.user.email ?? null, userId: u.user.id, returnUrl });
         return json(out);

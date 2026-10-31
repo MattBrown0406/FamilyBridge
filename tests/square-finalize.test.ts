@@ -41,6 +41,8 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
       eq: (c: string, v: unknown) => (f.push((r) => r[c] === v), q),
       is: (c: string, v: unknown) => (f.push((r) => (r[c] ?? null) === v), q),
       in: (c: string, vs: unknown[]) => (f.push((r) => vs.includes(r[c])), q),
+      gt: (c: string, v: string) => (f.push((r) => r[c] != null && new Date(r[c]).getTime() > new Date(v).getTime()), q),
+      limit: () => q,
       update: (v: Row) => ((op = 'update'), (val = v), q),
       upsert: (v: Row) => ((op = 'upsert'), (val = v), q),
       maybeSingle: () => ((one = true), q), single: () => ((one = true), q),
@@ -112,7 +114,7 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
   };
   const finalize = (by: Row = { checkoutId: CK }) => shared.finalizeCheckout(db, by);
   return {
-    tables, square, subs, calls, finalize, webhook,
+    tables, square, subs, calls, finalize, webhook, shared, db,
     checkout: () => tables.practice_checkouts[0],
     bill: () => tables.practice_billing[0],
     planUntil: () => new Date(tables.organizations[0].plan_until).getTime(),
@@ -252,4 +254,40 @@ test('finalizeCheckout: an old paid checkout is reported as it stands, never red
   assert.deepEqual([r.ok, r.renews], [true, false]);
   assert.deepEqual(h.square, []);
   assert.equal(h.bill().source, 'apple');
+});
+
+test('finalizeCheckout: an App Store write after the failed save does not count as this checkout\'s record', async () => {
+  const h = harness({ forgetKeys: true });
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500);
+  h.setFail();
+  // e.g. a RevenueCat event writes the row after the claim.
+  h.tables.practice_billing.push({ org_id: O, source: 'apple', plan: 'solo', period: 'monthly', last_payment_at: new Date().toISOString() });
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.deepEqual([h.bill().source, h.bill().square_subscription_id], ['square', 'NEW1']);
+  assert.equal(Object.values(h.subs).filter((x) => x.id !== 'OLD').length, 1);
+});
+
+test('unfinishedCheckout: a new checkout waits while a paid one has no renewal record; a later paid checkout is never overwritten', async () => {
+  const h = harness();
+  assert.equal(await h.shared.unfinishedCheckout(h.db, O), false);
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500);
+  h.setFail();
+  assert.equal(await h.shared.unfinishedCheckout(h.db, O), true, 'paying again now would charge twice');
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.equal(await h.shared.unfinishedCheckout(h.db, O), false);
+
+  // A checkout superseded by a later paid one (e.g. from before this guard) is reported as it stands.
+  const h2 = harness();
+  h2.tables.practice_checkouts[0].status = 'paid';
+  h2.ageClaim(30 * 60e3);
+  h2.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'practice', period: 'monthly', status: 'paid', completed_at: new Date(Date.now() - 5 * 60e3).toISOString() });
+  h2.tables.practice_billing.push({ org_id: O, source: 'square', plan: 'practice', period: 'monthly', square_subscription_id: 'SUBB', last_payment_at: new Date(Date.now() - 4 * 60e3).toISOString() });
+  const r = await h2.finalize();
+  assert.equal(r.ok, true);
+  assert.deepEqual(h2.square, [], 'nothing redone');
+  assert.deepEqual([h2.bill().plan, h2.bill().square_subscription_id], ['practice', 'SUBB']);
 });

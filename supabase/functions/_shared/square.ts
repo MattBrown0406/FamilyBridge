@@ -161,6 +161,33 @@ const RESUME_MS = 3 * 864e5;
 /** Leeway between our clock and Square's when matching a subscription to the moment a checkout was claimed. */
 const CLOCK_SKEW_MS = 10 * 60e3;
 
+const BILL_FIELDS = 'source, plan, period, square_subscription_id, last_payment_at';
+/**
+ * Whether this checkout's renewal record is saved: written after its claim (last_payment_at at that moment), as a
+ * Square record for its plan and period. Anything else (an App Store row, another plan, nothing saved since the claim)
+ * leaves it unfinished; a retry then finds and reuses what it already made in Square, so a false "unfinished" is
+ * harmless while a false "saved" would leave a subscription charging untracked.
+ */
+function renewalRecorded(c: Row, bill: Row | null): boolean {
+  if (!c.completed_at || !bill?.last_payment_at) return false;
+  return new Date(bill.last_payment_at).getTime() >= new Date(c.completed_at).getTime() && bill.source === 'square' && bill.plan === c.plan && bill.period === c.period;
+}
+
+/**
+ * The practice's latest paid checkout still has no renewal record (and is recent enough to be finished by a retry).
+ * A new checkout waits for it: paying again would charge twice, and its record would hide the unfinished one's.
+ */
+export async function unfinishedCheckout(db: SupabaseClient, orgId: string): Promise<boolean> {
+  const { data: rows, error } = await db.from('practice_checkouts').select('id, plan, period, completed_at').eq('org_id', orgId).eq('status', 'paid')
+    .gt('completed_at', new Date(Date.now() - RESUME_MS).toISOString()).order('completed_at', { ascending: false }).limit(1);
+  if (error) throw error;
+  const c = rows?.[0];
+  if (!c) return false;
+  const { data: bill, error: billError } = await db.from('practice_billing').select(BILL_FIELDS).eq('org_id', orgId).maybeSingle();
+  if (billError) throw billError;
+  return !renewalRecorded(c, bill);
+}
+
 /**
  * Turn a paid checkout into an active plan. Idempotent — safe to call from the return page and the webhook.
  * Look up by checkout id or by Square order id. Throws when a read or write fails, so the webhook returns 500 and
@@ -176,13 +203,16 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
   if (c.status === 'paid') {
     const { data: org, error: orgError } = await db.from('organizations').select('name, plan_until').eq('id', c.org_id).single();
     if (orgError) throw orgError;
-    const { data: bill, error: billError } = await db.from('practice_billing').select('square_subscription_id, last_payment_at').eq('org_id', c.org_id).maybeSingle();
+    const { data: bill, error: billError } = await db.from('practice_billing').select(BILL_FIELDS).eq('org_id', c.org_id).maybeSingle();
     if (billError) throw billError;
-    const claimedAt = c.completed_at ? new Date(c.completed_at).getTime() : 0;
-    // The renewal record is saved after the claim (with last_payment_at at that moment).
-    const recorded = !!bill?.last_payment_at && new Date(bill.last_payment_at).getTime() >= claimedAt;
-    const age = Date.now() - claimedAt;
-    if (recorded || !c.completed_at || age > RESUME_MS) return { ok: true, plan, period, until: org?.plan_until, renews: !!bill?.square_subscription_id };
+    const done = { ok: true as const, plan, period, until: org?.plan_until, renews: !!bill?.square_subscription_id };
+    const age = Date.now() - (c.completed_at ? new Date(c.completed_at).getTime() : 0);
+    if (!c.completed_at || age > RESUME_MS || renewalRecorded(c, bill)) return done;
+    // A later checkout for this practice has been paid since: its record replaced this one's, and redoing this one
+    // would overwrite it. (A new checkout can't start while this one is unfinished: unfinishedCheckout.)
+    const { data: later, error: laterError } = await db.from('practice_checkouts').select('id').eq('org_id', c.org_id).eq('status', 'paid').gt('completed_at', c.completed_at).limit(1);
+    if (laterError) throw laterError;
+    if (later?.length) return done;
     // The plan is on but the renewal record isn't saved: the call that claimed the checkout may still be working.
     if (age < FINISHING_MS) return { ok: false, pending: true, error: 'Still finishing this checkout.' };
     // That call failed after turning the plan on: set up the renewal, reusing a subscription it already made in
@@ -330,7 +360,8 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
     square_customer_id: customerId,
     square_card_id: cardId,
     square_subscription_id: subscriptionId,
-    status: subscriptionId ? 'active' : 'manual',
+    // A reused subscription someone has since set to cancel stays 'canceling'.
+    status: subscriptionId ? (existing?.canceled_date ? 'canceling' : 'active') : 'manual',
     plan,
     period,
     last_payment_at: new Date().toISOString(),
