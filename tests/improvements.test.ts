@@ -124,3 +124,19 @@ test('Blueprint Integrity Check: week 1 to 13 from the day the family connected,
   assert.equal(outcomes.integrityWeek('2026-08-03T00:00:00Z', now), 13);
   assert.equal(outcomes.integrityWeek('2026-07-01T00:00:00Z', now), null);
 });
+
+test('tools tab: filtered by stage and role, with everything one tap away', async () => {
+  const { toolsFor, TOOLS } = await import('../src/data/tools');
+  const keys = (r: { shown: { key: string }[] }) => r.shown.map((x) => x.key);
+  const active = toolsFor('parent', 'active');
+  assert.ok(keys(active).includes('letters') && keys(active).includes('treatment') && !keys(active).includes('aftercare'));
+  assert.equal(active.hidden, TOOLS.length - active.shown.length);
+  const rec = toolsFor('parent', 'recovery');
+  assert.ok(keys(rec).includes('relapse') && keys(rec).includes('treatment') && !keys(rec).includes('letters'));
+  assert.ok(!keys(toolsFor('parent', 'treatment')).includes('treatment'));
+  // The person in recovery never sees helper tools, even with "Show all tools".
+  const me = toolsFor('recovery', 'recovery', true);
+  assert.equal(me.hidden, 0);
+  assert.ok(!keys(me).includes('outreach') && keys(me).includes('crisis'));
+  assert.equal(toolsFor('parent', 'active', true).shown.length, TOOLS.length);
+});

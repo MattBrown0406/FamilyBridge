@@ -148,5 +148,12 @@
       "body": "When a loved one starts to open up, timing matters. A certified interventionist at Freedom Interventions can help your family plan how to use it.",
       "cta": "Talk to an interventionist"
     }
+  },
+  "filter": {
+    "forStage": "Showing the tools for where things are now: {{stage}}. Change it in Family Members.",
+    "all": "Showing every tool.",
+    "showAll_one": "Show all tools ({{count}} more)",
+    "showAll_other": "Show all tools ({{count}} more)",
+    "showStage": "Show only the tools for now"
   }
 }
