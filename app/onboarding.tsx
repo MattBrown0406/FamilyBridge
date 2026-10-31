@@ -33,6 +33,8 @@ export default function Onboarding() {
   const [title, setTitle] = useState('');
   const [familyName, setFamilyName] = useState('');
   const [code, setCode] = useState('');
+  // Its own field, so a family invite code from a link never lands in the practice staff code.
+  const [staffCode, setStaffCode] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('parent');
   const [relation, setRelation] = useState('');
@@ -70,7 +72,7 @@ export default function Onboarding() {
       path === 'create' ? await createFamily(familyName, you, start, stage ? { stage, focus: focus ?? undefined } : undefined)
       : path === 'join' ? await joinFamily(code, you)
       : path === 'practice' ? await createOrg(orgName, orgKind, pro)
-      : await joinOrg(code, pro);
+      : await joinOrg(staffCode, pro);
     setBusy(false);
     // Joined, or made their own family instead: the invite from the link is used up either way.
     if (!e && (path === 'join' || path === 'create')) void clearPendingInvite();
@@ -79,7 +81,7 @@ export default function Onboarding() {
     if (e) setErr(e);
   };
 
-  const valid = name.trim() && (path === 'create' ? familyName.trim() && stage : path === 'practice' ? orgName.trim() : code.trim().length >= 6);
+  const valid = name.trim() && (path === 'create' ? familyName.trim() && stage : path === 'practice' ? orgName.trim() : (path === 'staff' ? staffCode : code).trim().length >= 6);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -135,7 +137,7 @@ export default function Onboarding() {
                 <Chips options={ORG_KINDS} value={orgKind} onChange={setOrgKind} labels={Object.fromEntries(ORG_KINDS.map((k) => [k, t(`pro:kinds.${k}`)])) as Record<(typeof ORG_KINDS)[number], string>} />
               </>
             ) : (
-              <Field label={t('pro:onboarding.staffCode')} value={code} onChangeText={(v) => setCode(v.toUpperCase())} autoCapitalize="characters" placeholder={t('pro:onboarding.staffCodePlaceholder')} />
+              <Field label={t('pro:onboarding.staffCode')} value={staffCode} onChangeText={(v) => setStaffCode(v.toUpperCase())} autoCapitalize="characters" placeholder={t('pro:onboarding.staffCodePlaceholder')} />
             )}
             <Field label={t('pro:onboarding.yourName')} value={name} onChangeText={setName} />
             <Field label={t('pro:onboarding.yourTitle')} value={title} onChangeText={setTitle} placeholder={t('pro:onboarding.titlePlaceholder')} />
