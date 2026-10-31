@@ -16,6 +16,7 @@
     "confirm": "Permanently delete my account",
     "crisisLine": "This account runs the FamilyBridge SOS line and can't be deleted from the app. Contact support.",
     "billingCancelFailed": "We couldn't cancel your practice's online billing, so your account wasn't deleted. Please try again, or email matt@freedominterventions.com.",
+    "checkoutFinishing": "A payment for your practice is still being set up, so your account wasn't deleted. Try again in a few minutes.",
     "failed": "Your account couldn't be deleted. Check your connection and try again."
   }
 }

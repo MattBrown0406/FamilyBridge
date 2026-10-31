@@ -99,3 +99,15 @@ test('starting a checkout while the last payment is still being set up says so i
     assert.equal(typeof pro.billing.finishing, 'string', `${lng} billing.finishing`);
   }
 });
+
+test('deleting a practice or account while a payment is being set up says so in both languages', () => {
+  assert.match(readFileSync('src/components/AccountSection.tsx', 'utf8'), /f\.error === 'checkout_finishing' \? t\('delete\.checkoutFinishing'\)/);
+  const admin = readFileSync('src/lib/adminApi.ts', 'utf8');
+  assert.match(admin, /\[\/still being set up\/i, 'admin:errors\.checkoutFinishing'\]/);
+  assert.match(admin, /\[\/\^checkout_finishing\$\/, 'account:delete\.checkoutFinishing'\]/);
+  assert.match(readFileSync('supabase/functions/admin/index.ts', 'utf8'), /still being set up/);
+  for (const lng of ['en', 'es']) {
+    assert.equal(typeof JSON.parse(readFileSync(`src/locales/${lng}/account.json`, 'utf8')).delete.checkoutFinishing, 'string');
+    assert.equal(typeof JSON.parse(readFileSync(`src/locales/${lng}/admin.json`, 'utf8')).errors.checkoutFinishing, 'string');
+  }
+});

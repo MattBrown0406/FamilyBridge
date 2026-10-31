@@ -202,6 +202,7 @@
     "selfDisable": "You can’t disable your own account.",
     "selfDelete": "You can’t delete your own account here.",
     "squareCancel": "Couldn’t cancel this practice’s Square renewal, so it wasn’t deleted. Cancel it in Square first, then try again.",
+    "checkoutFinishing": "A payment for this practice is still being set up, so it wasn’t deleted. Try again in a few minutes.",
     "noEmail": "There’s no email on this account.",
     "adminsOnly": "Only FamilyBridge admins can do this."
   }

@@ -202,6 +202,7 @@
     "selfDisable": "No puedes desactivar tu propia cuenta.",
     "selfDelete": "No puedes eliminar tu propia cuenta desde aquí.",
     "squareCancel": "No se pudo cancelar la renovación de Square de esta práctica, así que no se eliminó. Cancélala primero en Square y vuelve a intentarlo.",
+    "checkoutFinishing": "Un pago de esta práctica todavía se está procesando, así que no se eliminó. Vuelve a intentarlo en unos minutos.",
     "noEmail": "Esta cuenta no tiene correo.",
     "adminsOnly": "Solo los administradores de FamilyBridge pueden hacer esto."
   }

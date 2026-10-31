@@ -76,6 +76,8 @@ const ADMIN_ERRORS: [RegExp, string][] = [
   [/no email on this account/i, 'admin:errors.noEmail'],
   [/^crisis_line$/, 'account:delete.crisisLine'],
   [/^billing_cancel_failed$/, 'account:delete.billingCancelFailed'],
+  [/still being set up/i, 'admin:errors.checkoutFinishing'],
+  [/^checkout_finishing$/, 'account:delete.checkoutFinishing'],
 ];
 function adminFailureText(f: FunctionFailure): string {
   if (f.status === 0) return i18n.t('auth:errors.network');

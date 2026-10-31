@@ -16,6 +16,7 @@
     "confirm": "Eliminar mi cuenta para siempre",
     "crisisLine": "Esta cuenta atiende la línea SOS de FamilyBridge y no se puede eliminar desde la app. Contacta a soporte.",
     "billingCancelFailed": "No pudimos cancelar el cobro en línea de tu práctica, así que tu cuenta no se eliminó. Inténtalo de nuevo o escribe a matt@freedominterventions.com.",
+    "checkoutFinishing": "Un pago de tu práctica todavía se está procesando, así que tu cuenta no se eliminó. Inténtalo de nuevo en unos minutos.",
     "failed": "No se pudo eliminar tu cuenta. Revisa tu conexión e inténtalo de nuevo."
   }
 }
