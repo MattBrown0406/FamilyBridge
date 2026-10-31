@@ -36,7 +36,8 @@ Deno.serve(async (req) => {
         result: r.result, substances: r.substances ?? [], observed: r.observed ?? false, note: r.note ?? null, report_url: r.reportUrl ?? null,
       };
       // Corrections from the lab update the same result.
-      const correction = { day: row.day, kind: row.kind, result: row.result, substances: row.substances, observed: row.observed, note: row.note };
+      // A new report link replaces the old one; an update without one keeps it.
+      const correction = { day: row.day, kind: row.kind, result: row.result, substances: row.substances, observed: row.observed, note: row.note, ...(r.reportUrl ? { report_url: r.reportUrl } : {}) };
       let first = !testId;
       let { data: t, error } = testId
         ? await admin.from('drug_tests').update(correction).eq('id', testId).select('id').single()

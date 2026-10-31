@@ -87,3 +87,13 @@ test("lab-results: a saved result under the same kit code for another family is 
   assert.equal(h.tables.drug_tests[0].result, 'negative');
   assert.equal(h.pushes.length, 0);
 });
+
+test('lab-results: a corrected result takes the new report link, and an update without one keeps the old', async () => {
+  const h = harness();
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative', report_url: 'https://lab.test/r/1' });
+  assert.equal(h.tables.drug_tests[0].report_url, 'https://lab.test/r/1');
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'positive', report_url: 'https://lab.test/r/2' });
+  assert.deepEqual([h.tables.drug_tests.length, h.tables.drug_tests[0].result, h.tables.drug_tests[0].report_url], [1, 'positive', 'https://lab.test/r/2']);
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'positive' });
+  assert.equal(h.tables.drug_tests[0].report_url, 'https://lab.test/r/2');
+});
