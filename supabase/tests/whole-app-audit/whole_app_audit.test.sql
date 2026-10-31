@@ -220,11 +220,15 @@ end $$;
 --     Family 5: A -> D (notes) 10h, A -> B (notes) 8h, B -> C (history only) 6h, B -> C (notes) 5h, C -> D (notes) 4h.
 --     The old code left C without A's notes (the repeat B -> C kept C/A as it was), so D mustn't get a later notes
 --     cut-off for A through C than its own 10h one.
+--     Family 6: A -> E (notes) 8h, E -> D (notes) 7h, A -> B (history only) 6h, B -> D (history only) 5h, then E is
+--     deleted. D's notes from A came through E, which no handoff left explains, so they keep D's own 7h cut-off
+--     instead of taking the 6h history one.
 insert into families(id, name) values ('00000000-0000-0000-0000-0000000aaaf3', 'Audit 3'), ('00000000-0000-0000-0000-0000000aaaf4', 'Audit 4'),
-  ('00000000-0000-0000-0000-0000000aaaf5', 'Audit 5');
+  ('00000000-0000-0000-0000-0000000aaaf5', 'Audit 5'), ('00000000-0000-0000-0000-0000000aaaf6', 'Audit 6');
 insert into organizations(id, name, kind) values
   ('00000000-0000-0000-0000-0000000ab1a0', 'A', 'therapist'), ('00000000-0000-0000-0000-0000000ab1b0', 'B', 'therapist'),
-  ('00000000-0000-0000-0000-0000000ab1c0', 'C', 'therapist'), ('00000000-0000-0000-0000-0000000ab1d0', 'D', 'therapist');
+  ('00000000-0000-0000-0000-0000000ab1c0', 'C', 'therapist'), ('00000000-0000-0000-0000-0000000ab1d0', 'D', 'therapist'),
+  ('00000000-0000-0000-0000-0000000ab1e0', 'E', 'therapist');
 insert into auth.users(id) values ('00000000-0000-0000-0000-00000000ab1c'), ('00000000-0000-0000-0000-00000000ab1d');
 insert into org_staff(org_id, user_id, name, role, status) values
   ('00000000-0000-0000-0000-0000000ab1c0', '00000000-0000-0000-0000-00000000ab1c', 'C', 'owner', 'active'),
@@ -232,12 +236,15 @@ insert into org_staff(org_id, user_id, name, role, status) values
 insert into family_links(family_id, org_id, status, kind, scopes) values
   ('00000000-0000-0000-0000-0000000aaaf3', '00000000-0000-0000-0000-0000000ab1c0', 'active', 'ongoing', '{}'),
   ('00000000-0000-0000-0000-0000000aaaf5', '00000000-0000-0000-0000-0000000ab1c0', 'active', 'ongoing', '{}'),
-  ('00000000-0000-0000-0000-0000000aaaf5', '00000000-0000-0000-0000-0000000ab1d0', 'active', 'ongoing', '{}');
+  ('00000000-0000-0000-0000-0000000aaaf5', '00000000-0000-0000-0000-0000000ab1d0', 'active', 'ongoing', '{}'),
+  ('00000000-0000-0000-0000-0000000aaaf6', '00000000-0000-0000-0000-0000000ab1d0', 'active', 'ongoing', '{}');
 insert into pro_notes(family_id, org_id, body, created_at) values
   ('00000000-0000-0000-0000-0000000aaaf3', '00000000-0000-0000-0000-0000000ab1a0', 'a-6h', now() - interval '6 hours'),
   ('00000000-0000-0000-0000-0000000aaaf3', '00000000-0000-0000-0000-0000000ab1a0', 'a-4h', now() - interval '4 hours'),
   ('00000000-0000-0000-0000-0000000aaaf5', '00000000-0000-0000-0000-0000000ab1a0', 'f5-a-11h', now() - interval '11 hours'),
-  ('00000000-0000-0000-0000-0000000aaaf5', '00000000-0000-0000-0000-0000000ab1a0', 'f5-a-9h', now() - interval '9 hours');
+  ('00000000-0000-0000-0000-0000000aaaf5', '00000000-0000-0000-0000-0000000ab1a0', 'f5-a-9h', now() - interval '9 hours'),
+  ('00000000-0000-0000-0000-0000000aaaf6', '00000000-0000-0000-0000-0000000ab1a0', 'f6-a-9h', now() - interval '9 hours'),
+  ('00000000-0000-0000-0000-0000000aaaf6', '00000000-0000-0000-0000-0000000ab1a0', 'f6-a-6.5h', now() - interval '390 minutes');
 insert into care_handoffs(id, family_id, from_org, to_org, from_org_name, to_org_name, to_org_kind, include_history, include_notes,
                           status, decided_at, created_at)
 select id::uuid, ('00000000-0000-0000-0000-0000000aaaf' || f)::uuid, ('00000000-0000-0000-0000-0000000ab1' || fr || '0')::uuid,
@@ -248,7 +255,9 @@ from (values ('00000000-0000-0000-0000-0000000ab201', '3', 'a', 'b', true, 5), (
              ('00000000-0000-0000-0000-0000000ab205', '4', 'a', 'b', false, 3), ('00000000-0000-0000-0000-0000000ab206', '4', 'a', 'b', true, 1),
              ('00000000-0000-0000-0000-0000000ab207', '5', 'a', 'd', true, 10), ('00000000-0000-0000-0000-0000000ab208', '5', 'a', 'b', true, 8),
              ('00000000-0000-0000-0000-0000000ab209', '5', 'b', 'c', false, 6), ('00000000-0000-0000-0000-0000000ab20a', '5', 'b', 'c', true, 5),
-             ('00000000-0000-0000-0000-0000000ab20b', '5', 'c', 'd', true, 4))
+             ('00000000-0000-0000-0000-0000000ab20b', '5', 'c', 'd', true, 4),
+             ('00000000-0000-0000-0000-0000000ab20c', '6', 'a', 'e', true, 8), ('00000000-0000-0000-0000-0000000ab20d', '6', 'e', 'd', true, 7),
+             ('00000000-0000-0000-0000-0000000ab20e', '6', 'a', 'b', false, 6), ('00000000-0000-0000-0000-0000000ab20f', '6', 'b', 'd', false, 5))
      v(id, f, fr, t, n, hrs);
 insert into care_history_access(family_id, org_id, source_org, source_org_name, include_notes, handoff_id, granted_at, notes_granted_at)
 select ('00000000-0000-0000-0000-0000000aaaf' || f)::uuid, ('00000000-0000-0000-0000-0000000ab1' || o || '0')::uuid,
@@ -266,6 +275,15 @@ from (values ('d', 'a', true, '00000000-0000-0000-0000-0000000ab207', 10), ('b',
              ('c', 'b', true, '00000000-0000-0000-0000-0000000ab20a', 6), ('c', 'a', false, '00000000-0000-0000-0000-0000000ab209', 6),
              ('d', 'c', true, '00000000-0000-0000-0000-0000000ab20b', 4), ('d', 'b', true, '00000000-0000-0000-0000-0000000ab20b', 4))
      v(o, s, n, h, hrs);
+-- Family 6 as the old code left it (D/A inherited with notes through E at 7h; B -> D left it alone), then E deleted.
+insert into care_history_access(family_id, org_id, source_org, source_org_name, include_notes, handoff_id, granted_at, notes_granted_at)
+select '00000000-0000-0000-0000-0000000aaaf6', ('00000000-0000-0000-0000-0000000ab1' || o || '0')::uuid,
+       ('00000000-0000-0000-0000-0000000ab1' || s || '0')::uuid, upper(s), n, h::uuid, now() - make_interval(hours => hrs), null
+from (values ('e', 'a', true, '00000000-0000-0000-0000-0000000ab20c', 8), ('d', 'e', true, '00000000-0000-0000-0000-0000000ab20d', 7),
+             ('d', 'a', true, '00000000-0000-0000-0000-0000000ab20d', 7), ('b', 'a', false, '00000000-0000-0000-0000-0000000ab20e', 6),
+             ('d', 'b', false, '00000000-0000-0000-0000-0000000ab20f', 5))
+     v(o, s, n, h, hrs);
+delete from organizations where id = '00000000-0000-0000-0000-0000000ab1e0';
 \ir ../../migrations/20261101000000_whole_app_audit.sql
 create temp view audit_cutoffs as
   select right(a.family_id::text, 1) || ':' || o.name || '/' || a.source_org_name k,
@@ -273,10 +291,10 @@ create temp view audit_cutoffs as
          extract(epoch from now() - a.granted_at)::int % 3600 + coalesce(extract(epoch from now() - a.notes_granted_at)::int % 3600, 0) off
   from care_history_access a join organizations o on o.id = a.org_id
   where a.family_id in ('00000000-0000-0000-0000-0000000aaaf3', '00000000-0000-0000-0000-0000000aaaf4',
-                        '00000000-0000-0000-0000-0000000aaaf5');
+                        '00000000-0000-0000-0000-0000000aaaf5', '00000000-0000-0000-0000-0000000aaaf6');
 create temp table audit_cutoffs_1 as select * from audit_cutoffs;
 do $$ begin
-  assert (select count(*) from audit_cutoffs where off = 0) = 13, 'every cut-off is one of the handoff times';
+  assert (select count(*) from audit_cutoffs where off = 0) = 16, 'every cut-off is one of the handoff times';
   -- A repeat handoff moves the history cut-off; the notes cut-off stays at the last handoff that shared notes.
   assert (select g = 2 and n = 5 from audit_cutoffs where k = '3:B/A'), 'B holds A''s history to 2h ago, notes to 5h ago';
   -- C gets B's cut-offs for A as they were when B -> C was accepted: not the time it inherited them, nor B's later one.
@@ -292,6 +310,9 @@ do $$ begin
   assert (select not include_notes from care_history_access where family_id = '00000000-0000-0000-0000-0000000aaaf5'
           and org_id = '00000000-0000-0000-0000-0000000ab1c0' and source_org = '00000000-0000-0000-0000-0000000ab1a0'),
          'include_notes left as it was';
+  -- Family 6: D/A is explained only through B (no notes), so its notes cut-off stays D's own 7h one.
+  assert (select string_agg(k || '=' || g || '/' || coalesce(n::text, '-'), ',' order by k) from audit_cutoffs where k like '6:%')
+         = '6:B/A=6/-,6:D/A=6/7,6:D/B=5/-', 'notes through a deleted practice keep the time they were first held';
   -- A row no handoff explains keeps what it had.
   assert (select granted_at = now() - interval '3 hours' from care_history_access
           where org_id = '00000000-0000-0000-0000-0000000aac00' and source_org = '00000000-0000-0000-0000-0000000aad00'),
@@ -308,6 +329,8 @@ set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000ab1d';
 do $$ begin
   assert (select string_agg(body, ',') from pro_notes where family_id = '00000000-0000-0000-0000-0000000aaaf5') = 'f5-a-11h',
          'D reads A''s notes only to its own 10h cut-off, not C''s';
+  assert (select string_agg(body, ',') from pro_notes where family_id = '00000000-0000-0000-0000-0000000aaaf6') = 'f6-a-9h',
+         'D reads none of A''s notes from after it first held them';
 end $$;
 reset role;
 -- Running the migration again changes nothing.

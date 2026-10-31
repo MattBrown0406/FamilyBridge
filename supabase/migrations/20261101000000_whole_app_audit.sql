@@ -40,13 +40,15 @@ begin
       notes_granted_at = case when handoff_cutoffs.include_notes
                               then greatest(handoff_cutoffs.notes_granted_at, excluded.notes_granted_at) end;
   end loop;
+  -- A row that shares notes the replay can't account for (they came through a practice since deleted) keeps the
+  -- time it first held them, or the new history cut-off if that's earlier, not a later one.
   update public.care_history_access r
      set granted_at = c.granted_at,
-         notes_granted_at = case when r.include_notes then coalesce(c.notes_granted_at, r.notes_granted_at) end
+         notes_granted_at = case when r.include_notes then coalesce(c.notes_granted_at, r.notes_granted_at, least(r.granted_at, c.granted_at)) end
     from handoff_cutoffs c
    where c.family_id = r.family_id and c.org_id = r.org_id and c.source_org = r.source_org
      and (r.granted_at, r.notes_granted_at) is distinct from
-         (c.granted_at, case when r.include_notes then coalesce(c.notes_granted_at, r.notes_granted_at) end);
+         (c.granted_at, case when r.include_notes then coalesce(c.notes_granted_at, r.notes_granted_at, least(r.granted_at, c.granted_at)) end);
   drop table handoff_cutoffs;
 end $$;
 -- Anything left that shares notes but has no notes cut-off yet takes its history cut-off.
