@@ -19,7 +19,9 @@ export default function Professionals() {
   const { t } = useTranslation('careTeam');
   const { care, canDecide, previewOrg, connect, defaultScopes } = useCare();
   // The code saved from a link or at sign-up is for the real account, not the demo.
-  const synced = useFamily().mode === 'synced';
+  const { mode } = useFamily();
+  const synced = mode === 'synced';
+  const loaded = mode !== 'loading';
   // A code from sign-up or a provider's connect link arrives here ready to look up.
   const params = useLocalSearchParams<{ code?: string }>();
   const clean = (c?: string | null) => (c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
@@ -77,10 +79,11 @@ export default function Professionals() {
 
   // Look the prefilled code up once this person can decide, so they only have to choose what to share.
   useEffect(() => {
-    if (!canDecide || !prefilled.current || prefilled.current !== code || code.length < 6) return;
+    // Wait for the account to load: before then, canDecide and the lookup run against the demo family.
+    if (!loaded || !canDecide || !prefilled.current || prefilled.current !== code || code.length < 6) return;
     prefilled.current = null;
     void lookUp(code);
-  }, [code, canDecide]);
+  }, [code, canDecide, loaded]);
 
   return (
     <Screen>

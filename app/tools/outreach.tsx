@@ -111,8 +111,11 @@ export default function Outreach() {
     if (!message) return;
     if (Platform.OS === 'web') {
       const nav = globalThis.navigator as Navigator | undefined;
-      if (nav?.share) await nav.share({ text: message }).catch(() => {});
-      else await nav?.clipboard?.writeText(message).catch(() => {});
+      if (nav?.share) {
+        // The person closed the share sheet: nothing was sent, so don't log it.
+        const cancelled = await nav.share({ text: message }).then(() => false, (e: unknown) => (e as { name?: string } | null)?.name === 'AbortError');
+        if (cancelled) return;
+      } else await nav?.clipboard?.writeText(message).catch(() => {});
       log('text', message);
       setSent(true);
       return;

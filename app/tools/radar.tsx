@@ -37,7 +37,9 @@ export default function RadarScreen() {
 
   const self = me.role === 'recovery';
   const fullView = helper || (self && state.radarShared);
-  const r = radar(state);
+  // The person in recovery sees only their own observations unless the family shares the radar. The database
+  // enforces this for real accounts; the demo holds everyone's, so filter here too.
+  const r = radar(self && !state.radarShared ? { ...state, observations: state.observations.filter((o) => o.memberId === me.id) } : state);
   const windows = riskWindows(state);
   const plan = state.relapsePlan;
   const signs = plan.warningSigns.length ? plan.warningSigns : list(t('radar.commonSigns', { returnObjects: true }));
