@@ -1,16 +1,6 @@
 import { daysBetween, dayKey, parseDay } from '@/lib/dates';
 import type { FamilyStage, FamilyState } from '@/types';
 
-declare module '@/types' {
-  interface FamilyState {
-    /**
-     * The recovery start day as saved for the family; null when none is saved (no days count is shown). Left out only
-     * by local data built before this was tracked (the demo), where the day counts unless the family is still using.
-     */
-    recoveryStartSaved?: string | null;
-  }
-}
-
 type StartFacts = Pick<FamilyState, 'recoveryStartDay' | 'recoveryStartSaved' | 'stage'>;
 
 /** The day the days-in-recovery count runs from, or null when none is saved (whatever the stage). */

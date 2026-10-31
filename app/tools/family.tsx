@@ -17,6 +17,7 @@ import { canManageFamily } from '@/lib/scores';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { StagePicker } from '@/components/together/StagePicker';
 import { inviteLink } from '@/lib/links';
+import { savedStartDay } from '@/lib/recoveryDays';
 
 const ROLES: readonly Role[] = ['recovery', 'parent', 'spouse', 'sibling', 'child', 'grandparent', 'professional'];
 
@@ -157,7 +158,8 @@ export default function Family() {
 
       <Section title={t('recoveryDate')}>
         <Card style={{ gap: 8 }}>
-          <Body>{t('countedFrom', { day: fmtDay(state.recoveryStartDay) })}</Body>
+          {/* With no saved start day there's no count yet; the field below only suggests a day. */}
+          {savedStartDay(state) !== null ? <Body>{t('countedFrom', { day: fmtDay(state.recoveryStartDay) })}</Body> : null}
           <Field
             value={startDraft ?? state.recoveryStartDay}
             onChangeText={setStartDraft}
@@ -176,7 +178,8 @@ export default function Family() {
             onConfirm={() => {
               setStartDraft(null);
               setStartError(false);
-              update((s) => ({ ...s, recoveryStartDay: dayKey() }));
+              const today = dayKey();
+              update((s) => ({ ...s, recoveryStartDay: today, recoveryStartSaved: today }));
             }}
           />
         </Card>

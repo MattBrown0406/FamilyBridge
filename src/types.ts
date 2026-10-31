@@ -416,6 +416,11 @@ export interface FamilyState {
   familyName: string;
   currentMemberId: string;
   recoveryStartDay: string;
+  /**
+   * The recovery start day as saved for the family; null when none is saved (no days count is shown). Left out only
+   * by local data built before this was tracked (the demo), where the day counts unless the family is still using.
+   */
+  recoveryStartSaved?: string | null;
   members: Member[];
   financeRules: FinanceRules;
   financeRequests: FinanceRequest[];
