@@ -3,7 +3,7 @@
 // Secret: supabase secrets set ANTHROPIC_API_KEY=... --project-ref <ref>
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { freeLimitReached } from '../_shared/plus.ts';
+import { freeLimitReached, refundFreeAi } from '../_shared/plus.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 
@@ -75,6 +75,8 @@ Deno.serve(async (req) => {
   if (!history.length || history[0].role !== 'user') return json({ error: 'Conversation must start with a user message' }, 400);
 
   // Count today's use only once the request is valid (a malformed request doesn't use up the allowance).
+  // A free use is given back if the AI then fails, so an outage doesn't eat someone's free questions.
+  let usedFree = false;
   if (plus === true) {
     const { data: allowed, error: usageError } = await supabase.rpc('bump_coach_usage');
     if (usageError) {
@@ -89,6 +91,7 @@ Deno.serve(async (req) => {
       return json({ error: 'The coach is busy. Try again in a minute.' }, 503);
     }
     if (free !== true) return freeLimitReached('coach', body.language, CORS);
+    usedFree = true;
   }
 
   // Family context rides in the first user turn (after the cached system prompt) so the prefix stays stable.
@@ -165,6 +168,7 @@ Deno.serve(async (req) => {
       .trim();
     return json({ reply });
   } catch (error) {
+    if (usedFree) await refundFreeAi('coach', userData.user.id);
     if (error instanceof Anthropic.RateLimitError) return json({ error: 'The coach is busy. Try again in a minute.' }, 429);
     if (error instanceof Anthropic.APIError) {
       console.error('Anthropic API error', error.status, error.message);

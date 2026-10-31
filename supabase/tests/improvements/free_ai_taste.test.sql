@@ -59,5 +59,55 @@ do $$ declare n int; begin
   exception when insufficient_privilege then null;
   end;
 end $$;
+-- Recovery member: no Insights to show; a typo'd limit falls back to the default.
+reset role;
+update app_config set value = '{"coach": "lots", "outreach": 2.5, "insights": 1}' where key = 'free_ai_limits';
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a2';
+do $$ declare a jsonb; begin
+  a := ai_allowance('00000000-0000-0000-0000-0000000000f1');
+  assert (a->'insights'->>'limit')::int = 0, 'recovery member sees no Insights';
+  assert (a->'coach'->>'limit')::int = 3 and (a->'outreach'->>'limit')::int = 3, 'non-whole limits fall back to the default';
+  assert (a->>'family_plus')::boolean = false, 'free family';
+end $$;
+
+-- Refunds: only edge functions (service role) can give a use back, and never below zero.
+do $$ begin
+  begin
+    perform refund_free_ai('insights', '00000000-0000-0000-0000-0000000000f1');
+    assert false, 'a signed-in person refunded their own use';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+set local role service_role;
+select refund_free_ai('insights', '00000000-0000-0000-0000-0000000000f1');
+select refund_free_ai('insights', '00000000-0000-0000-0000-0000000000f1');
+reset role;
+do $$ begin
+  assert (select count from free_ai_usage where scope_id = '00000000-0000-0000-0000-0000000000f1' and kind = 'insights') = 0, 'refund floors at zero';
+end $$;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a1';
+do $$ begin
+  assert use_free_ai('insights', '00000000-0000-0000-0000-0000000000f1'), 'the refunded read can be used again';
+end $$;
+
+-- A Plus family: Insights goes by the family's Plus and uses the usual daily limit, not the free count.
+reset role;
+insert into family_subscriptions(family_id, active_until) values ('00000000-0000-0000-0000-0000000000f1', now() + interval '1 day');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a1';
+do $$ declare a jsonb; begin
+  a := ai_allowance('00000000-0000-0000-0000-0000000000f1');
+  assert (a->>'plus')::boolean and (a->>'family_plus')::boolean, 'Plus family';
+  assert use_free_ai('insights', '00000000-0000-0000-0000-0000000000f1'), 'Plus family reads Insights past the free read';
+  assert use_free_ai('coach'), 'Plus member asks the coach past the free questions';
+end $$;
+reset role;
+do $$ begin
+  assert (select count from free_ai_usage where scope_id = '00000000-0000-0000-0000-0000000000f1' and kind = 'insights') = 1, 'Plus use is not counted as free';
+  assert (select count from coach_usage where user_id = '00000000-0000-0000-0000-0000000000a1' and day = current_date) = 2, 'Plus use counts toward the usual daily limit';
+end $$;
 select 'free_ai_taste: ok';
 rollback;

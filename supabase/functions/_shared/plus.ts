@@ -1,3 +1,5 @@
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
 // AI features are part of Family Plus. Older app versions show the server's error text as-is, so it's a full sentence;
 // newer ones read `code` and show the upgrade screen.
 const MESSAGES = {
@@ -46,4 +48,15 @@ export function freeLimitReached(kind: FreeKind, language: string | undefined, h
     status: 403,
     headers: { ...headers, 'Content-Type': 'application/json' },
   });
+}
+
+/** Gives back a free use (see refund_free_ai) when the AI produced nothing. Best effort: never throws. */
+export async function refundFreeAi(kind: FreeKind, scope: string): Promise<void> {
+  try {
+    const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const { error } = await admin.rpc('refund_free_ai', { p_kind: kind, p_scope: scope });
+    if (error) console.error('refund_free_ai failed', error.message);
+  } catch (e) {
+    console.error('refund_free_ai failed', e);
+  }
 }

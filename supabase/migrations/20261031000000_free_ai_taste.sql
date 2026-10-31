@@ -28,8 +28,10 @@ alter table public.free_ai_usage enable row level security;
 
 create or replace function public.free_ai_limit(p_kind text)
 returns int language sql stable security definer set search_path = public as $$
+  -- A value that isn't a whole number (a typo in app_config) falls back to the default instead of erroring.
   select greatest(0, coalesce(
-    (select (value ->> p_kind)::int from app_config where key = 'free_ai_limits'),
+    (select (value ->> p_kind)::int from app_config
+      where key = 'free_ai_limits' and jsonb_typeof(value -> p_kind) = 'number' and (value ->> p_kind) ~ '^[0-9]{1,6}$'),
     case p_kind when 'coach' then 3 when 'outreach' then 3 when 'insights' then 1 else 0 end
   ));
 $$;
@@ -54,12 +56,18 @@ declare
   scope uuid;
 begin
   if me is null then return null; end if;
-  out := jsonb_build_object('plus', user_has_plus());
+  -- family_plus: Insights goes by the family's Plus (family_is_premium), not the caller's.
+  out := jsonb_build_object('plus', user_has_plus(),
+    'family_plus', case when p_family is not null and my_member_id(p_family) is not null then family_is_premium(p_family) else false end);
   foreach k in array array['coach', 'outreach', 'insights'] loop
     scope := case when k = 'insights' then case when p_family is not null and my_member_id(p_family) is not null then p_family end else me end;
     lim := free_ai_limit(k);
     used := coalesce((select count from free_ai_usage where scope_id = scope and kind = k and period = free_ai_period(k)), 0);
     if scope is null then lim := 0; used := 0; end if;
+    -- The person in recovery has no Insights (use_free_ai refuses it), so show none left.
+    if k = 'insights' and scope is not null and exists (
+      select 1 from family_members where family_id = p_family and user_id = me and status = 'active' and role = 'recovery'
+    ) then lim := 0; used := 0; end if;
     out := out || jsonb_build_object(k, jsonb_build_object('limit', lim, 'used', used, 'remaining', greatest(0, lim - used)));
   end loop;
   return out;
@@ -67,8 +75,8 @@ end $$;
 revoke all on function public.ai_allowance(uuid) from public, anon;
 grant execute on function public.ai_allowance(uuid) to authenticated;
 
--- Uses one free AI request. True if it was allowed. Plus members (for Insights: Plus families) are always allowed;
--- their own daily limits still apply through bump_coach_usage. Insights needs a family the caller is an active helper in.
+-- Uses one free AI request. True if it was allowed. Plus members (for Insights: Plus families) are allowed within
+-- their usual daily limit (bump_coach_usage). Insights needs a family the caller is an active helper in.
 create or replace function public.use_free_ai(p_kind text, p_family uuid default null)
 returns boolean language plpgsql security definer set search_path = public as $$
 declare
@@ -81,13 +89,14 @@ begin
   if p_kind = 'insights' then
     -- Insights is per family: Plus means this family has Plus, not that the caller has it somewhere else.
     if p_family is null or my_member_id(p_family) is null then return false; end if;
-    if family_is_premium(p_family) then return true; end if;
+    -- Plus families keep their usual daily limit (the edge function lands here if its own Plus check failed).
+    if family_is_premium(p_family) then return bump_coach_usage(); end if;
     if exists (select 1 from family_members where family_id = p_family and user_id = me and status = 'active' and role = 'recovery') then
       return false;
     end if;
     scope := p_family;
   else
-    if user_has_plus() then return true; end if;
+    if user_has_plus() then return bump_coach_usage(); end if;
     scope := me;
   end if;
   lim := free_ai_limit(p_kind);
@@ -100,3 +109,13 @@ begin
 end $$;
 revoke all on function public.use_free_ai(text, uuid) from public, anon;
 grant execute on function public.use_free_ai(text, uuid) to authenticated;
+
+-- Gives back a free use when the AI produced nothing (not enough family data yet, or the AI was busy or failed), so a
+-- free family doesn't lose its one monthly Insights read to an error. Edge functions only (service role).
+create or replace function public.refund_free_ai(p_kind text, p_scope uuid)
+returns void language sql security definer set search_path = public as $$
+  update free_ai_usage set count = greatest(0, count - 1)
+  where scope_id = p_scope and kind = p_kind and period = free_ai_period(p_kind);
+$$;
+revoke all on function public.refund_free_ai(text, uuid) from public, anon, authenticated;
+grant execute on function public.refund_free_ai(text, uuid) to service_role;

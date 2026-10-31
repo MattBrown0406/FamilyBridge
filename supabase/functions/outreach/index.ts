@@ -3,7 +3,7 @@
 // Deploy: supabase functions deploy outreach --no-verify-jwt (auth is checked below). Uses ANTHROPIC_API_KEY.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { freeLimitReached } from '../_shared/plus.ts';
+import { freeLimitReached, refundFreeAi } from '../_shared/plus.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 
@@ -92,6 +92,8 @@ Deno.serve(async (req) => {
   const loved = members.find((m) => m.role === 'recovery' && m.status === 'active');
   const { data: fam } = await sb.from('families').select('stage').eq('id', body.familyId).maybeSingle();
 
+  // A free use is given back if the AI then produces nothing.
+  let usedFree = false;
   if (plus === true) {
     const { data: allowed, error: usageError } = await sb.rpc('bump_coach_usage');
     if (usageError) return json({ error: 'busy' }, 503);
@@ -100,7 +102,9 @@ Deno.serve(async (req) => {
     const { data: free, error: freeError } = await sb.rpc('use_free_ai', { p_kind: 'outreach' });
     if (freeError) return json({ error: 'busy' }, 503);
     if (free !== true) return freeLimitReached('outreach', body.language, CORS);
+    usedFree = true;
   }
+  const giveBack = () => (usedFree ? refundFreeAi('outreach', u.user.id) : Promise.resolve());
 
   const stage = fam?.stage === 'treatment' ? 'in treatment' : fam?.stage === 'recovery' ? 'in early recovery' : 'still using / not in treatment';
   const lines = [
@@ -120,7 +124,10 @@ Deno.serve(async (req) => {
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: lines.join('\n\n') }],
     });
-    if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') return json({ error: 'unavailable' }, 422);
+    if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') {
+      await giveBack();
+      return json({ error: 'unavailable' }, 422);
+    }
     const out = JSON.parse(r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join(''));
     const versions = (Array.isArray(out.versions) ? out.versions : [])
       .filter((v: { text?: unknown }) => typeof v?.text === 'string' && v.text.trim())
@@ -128,6 +135,7 @@ Deno.serve(async (req) => {
       .map((v: { text: string; why?: string }) => ({ text: v.text.trim().slice(0, 600), why: String(v.why ?? '').slice(0, 300) }));
     return json({ safety: !!out.safety, safetyNote: String(out.safetyNote ?? '').slice(0, 400), versions, avoid: String(out.avoid ?? '').slice(0, 300) });
   } catch (error) {
+    await giveBack();
     if (error instanceof Anthropic.RateLimitError) return json({ error: 'busy' }, 429);
     console.error('outreach error', error instanceof Anthropic.APIError ? `${error.status} ${error.message}` : error);
     return json({ error: 'unavailable' }, 502);

@@ -4,7 +4,7 @@
 // Called by the app (a family helper, never the person in recovery) or daily by pg_cron.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { freeLimitReached } from '../_shared/plus.ts';
+import { freeLimitReached, refundFreeAi } from '../_shared/plus.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 const CORS = {
@@ -102,24 +102,45 @@ Deno.serve(async (req) => {
   // Family Insights is part of Family Plus. Free families get one on-demand read a month (use_free_ai), so they can
   // see what it does; the daily run stays Plus-only. Both checks fail closed.
   const { data: plus } = await admin.rpc('family_is_premium', { fid: body.familyId });
+  let usedFree = false;
   if (plus === true) {
     const { data: allowed } = await asUser.rpc('bump_coach_usage');
     if (allowed !== true) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429); // fails closed
   } else {
+    // Check there's enough to read before using the family's one free read of the month.
+    if (!(await hasEnoughData(admin, body.familyId))) return json({ error: 'not_enough' }, 422);
     const { data: free } = await asUser.rpc('use_free_ai', { p_kind: 'insights', p_family: body.familyId });
     if (free !== true) return freeLimitReached('insights', body.language, CORS);
+    usedFree = true;
   }
 
   try {
     const row = await generate(admin, body.familyId, 'manual', body.language === 'es' ? 'es' : 'en');
     return json({ insight: row });
   } catch (error) {
+    // Nothing was read: give the free read back.
+    if (usedFree) await refundFreeAi('insights', body.familyId);
     if (error instanceof Anthropic.RateLimitError) return json({ error: 'The AI is busy. Try again in a moment.' }, 429);
     if (error instanceof Error && error.message === 'not enough') return json({ error: 'not_enough' }, 422);
     console.error('insights error', error instanceof Anthropic.APIError ? `${error.status} ${error.message}` : error);
     return json({ error: 'Insights are unavailable right now.' }, 502);
   }
 });
+
+/** The same "enough to read" test generate() applies, as cheap counts (last 30 days). */
+async function hasEnoughData(admin: SupabaseClient, fid: string): Promise<boolean> {
+  const since = new Date(Date.now() - 30 * 86400_000);
+  const count = async (t: string, col: string, from: string) => {
+    const { count: n, error } = await admin.from(t).select('*', { count: 'exact', head: true }).eq('family_id', fid).gte(col, from);
+    return error ? Infinity : (n ?? 0); // can't tell: let generate() decide
+  };
+  const [chat, convos, checks] = await Promise.all([
+    count('chat_messages', 'at', since.toISOString()),
+    count('conversation_logs', 'day', since.toISOString().slice(0, 10)),
+    count('check_ins', 'day', since.toISOString().slice(0, 10)),
+  ]);
+  return chat + convos >= 2 || checks > 0;
+}
 
 async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 'daily', lang: 'en' | 'es') {
   const since = new Date(Date.now() - 30 * 86400_000);
