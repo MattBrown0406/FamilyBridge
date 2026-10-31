@@ -56,13 +56,15 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
     removed.staff++;
   }
 
-  const { data: memberRows } = await admin.from('family_members').select('id, family_id').eq('user_id', uid).throwOnError();
+  const { data: memberRows } = await admin.from('family_members').select('id, family_id, status').eq('user_id', uid).throwOnError();
   for (const m of (memberRows ?? []) as Row[]) {
     // Receipts first while the family still exists, so a failure here can simply be retried. Only active account
     // holders keep a family going: someone still waiting to be approved doesn't. A pending request of this
-    // person's own is withdrawn by the same call below.
-    const { data: others } = await admin.from('family_members').select('id').eq('family_id', m.family_id).neq('id', m.id).not('user_id', 'is', null).eq('status', 'active').throwOnError();
-    if (!others?.length) await removeFolder(admin, 'receipts', m.family_id);
+    // person's own is only withdrawn by the same call below (it never removes the family), so its receipts stay.
+    if (m.status === 'active') {
+      const { data: others } = await admin.from('family_members').select('id').eq('family_id', m.family_id).neq('id', m.id).not('user_id', 'is', null).eq('status', 'active').throwOnError();
+      if (!others?.length) await removeFolder(admin, 'receipts', m.family_id);
+    }
     // Leaves the family, or deletes it if they're its last account — decided under a lock, so two people deleting
     // at the same moment can't both leave and strand the family's records.
     const { data: outcome } = await admin.rpc('delete_account_membership', { p_member: m.id }).throwOnError();
