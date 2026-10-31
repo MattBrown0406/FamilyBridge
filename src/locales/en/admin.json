@@ -4,6 +4,11 @@
   "adminPortalBody": "Manage family and professional accounts.",
   "privacyNote": "Account management only. You'll see names, roles, emails and connections — never families' chats, money, medications or check-ins. Every change you make is recorded in Activity.",
   "privacyShort": "Private family content is never shown here.",
+  "adminsOnly": {
+    "title": "Admins only",
+    "body": "This page is for FamilyBridge admins. Your account doesn't have admin access.",
+    "back": "Back to the app"
+  },
   "sections": {
     "overview": "Overview",
     "families": "Families",

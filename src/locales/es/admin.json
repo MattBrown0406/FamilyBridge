@@ -4,6 +4,11 @@
   "adminPortalBody": "Administra las cuentas de familias y profesionales.",
   "privacyNote": "Solo administración de cuentas. Verás nombres, roles, correos y conexiones — nunca los chats, el dinero, los medicamentos ni los registros diarios de las familias. Cada cambio que hagas queda registrado en Actividad.",
   "privacyShort": "Aquí nunca se muestra contenido privado de las familias.",
+  "adminsOnly": {
+    "title": "Solo para administradores",
+    "body": "Esta página es para los administradores de FamilyBridge. Tu cuenta no tiene acceso de administrador.",
+    "back": "Volver a la app"
+  },
   "sections": {
     "overview": "Resumen",
     "families": "Familias",
