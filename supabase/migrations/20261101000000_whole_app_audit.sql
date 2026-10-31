@@ -7,6 +7,45 @@
 --    Notes have their own cut-off (notes_granted_at): it moves only when a handoff shares notes, so a later handoff
 --    that shares history but not notes doesn't open the sending practice's newer private notes.
 alter table public.care_history_access add column if not exists notes_granted_at timestamptz;
+--    Rows written before this migration don't carry those cut-offs: a repeat handoff never moved granted_at (so a
+--    later consent, e.g. a second handoff that shares notes, was lost), and inherited history got the time it was
+--    inherited instead of the sending practice's own cut-off (so the next practice read history the sender couldn't).
+--    The cut-offs are worked out again from the accepted handoffs, oldest first, by the same rules decide_handoff
+--    follows below; a receiver gets the sender's cut-offs as they stood when that handoff was accepted. Who shares
+--    notes (include_notes) isn't changed here. Rows no handoff explains (e.g. a practice in the chain was deleted)
+--    are left as they are. Re-running gives the same result.
+do $$
+declare h record; t timestamptz;
+begin
+  drop table if exists pg_temp.handoff_cutoffs;
+  create temp table handoff_cutoffs (family_id uuid, org_id uuid, source_org uuid, include_notes boolean,
+    granted_at timestamptz, notes_granted_at timestamptz, primary key (family_id, org_id, source_org));
+  for h in select * from public.care_handoffs where status = 'accepted' and include_history and from_org is not null
+           order by coalesce(decided_at, created_at), created_at, id loop
+    t := coalesce(h.decided_at, h.created_at);
+    -- The sending practice's own history: consent up to this handoff…
+    insert into handoff_cutoffs values (h.family_id, h.to_org, h.from_org, h.include_notes, t, case when h.include_notes then t end)
+    on conflict (family_id, org_id, source_org) do update set include_notes = handoff_cutoffs.include_notes or excluded.include_notes,
+      granted_at = excluded.granted_at, notes_granted_at = coalesce(excluded.notes_granted_at, handoff_cutoffs.notes_granted_at);
+    -- …and what it had inherited, up to its own cut-offs at that moment.
+    insert into handoff_cutoffs
+    select a.family_id, h.to_org, a.source_org, a.include_notes and h.include_notes, a.granted_at,
+           case when a.include_notes and h.include_notes then a.notes_granted_at end
+    from handoff_cutoffs a where a.family_id = h.family_id and a.org_id = h.from_org and a.source_org <> h.to_org
+    on conflict (family_id, org_id, source_org) do update set include_notes = handoff_cutoffs.include_notes or excluded.include_notes,
+      granted_at = greatest(handoff_cutoffs.granted_at, excluded.granted_at),
+      notes_granted_at = greatest(handoff_cutoffs.notes_granted_at, excluded.notes_granted_at);
+  end loop;
+  update public.care_history_access r
+     set granted_at = c.granted_at,
+         notes_granted_at = case when r.include_notes then coalesce(c.notes_granted_at, r.notes_granted_at) end
+    from handoff_cutoffs c
+   where c.family_id = r.family_id and c.org_id = r.org_id and c.source_org = r.source_org
+     and (r.granted_at, r.notes_granted_at) is distinct from
+         (c.granted_at, case when r.include_notes then coalesce(c.notes_granted_at, r.notes_granted_at) end);
+  drop table handoff_cutoffs;
+end $$;
+-- Anything left that shares notes but has no notes cut-off yet takes its history cut-off.
 update public.care_history_access set notes_granted_at = granted_at where include_notes and notes_granted_at is null;
 
 create or replace function public.can_read_history(fid uuid, source uuid, notes boolean, row_at timestamptz)
@@ -88,7 +127,11 @@ begin
     select a.family_id, h.to_org, a.source_org, a.source_org_name, a.include_notes and h.include_notes, h.id, a.granted_at,
            case when a.include_notes and h.include_notes then a.notes_granted_at end
     from care_history_access a where a.family_id = h.family_id and a.org_id = h.from_org and a.source_org <> h.to_org
-    on conflict (family_id, org_id, source_org) do nothing;
+    -- Already held (inherited earlier, or directly from that practice): a new handoff is new consent, so it can
+    -- widen what's held up to the sending practice's own cut-offs (and add notes when both share them), never less.
+    on conflict (family_id, org_id, source_org) do update set include_notes = care_history_access.include_notes or excluded.include_notes,
+      granted_at = greatest(care_history_access.granted_at, excluded.granted_at),
+      notes_granted_at = greatest(care_history_access.notes_granted_at, excluded.notes_granted_at);
   end if;
 
   if h.end_my_care then

@@ -99,6 +99,10 @@ do $$ begin perform decide_handoff(current_setting('audit.h')::uuid, true, null)
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000aae1';
 do $$ begin
   assert (select string_agg(body, ',' order by body desc) from pro_notes) = 'before,after', 'notes handoff moves the notes cut-off';
+  -- History E had already inherited from C now comes with notes, still up to C's own cut-off.
+  assert (select include_notes and notes_granted_at = granted_at and granted_at < now() - interval '179 minutes'
+          from care_history_access where org_id = '00000000-0000-0000-0000-0000000aae00'
+          and source_org = '00000000-0000-0000-0000-0000000aad00'), 'a later notes handoff adds notes to inherited history';
 end $$;
 
 -- 2) Insights need every source scope; C shares only tests + chat.
@@ -207,6 +211,77 @@ do $$ begin
   assert not exists (select 1 from family_members where family_id = '00000000-0000-0000-0000-0000000aaaf2'), 'pending request gone with it';
   -- 8) Capacity checks lock the practice row, so the helper can't be stable.
   assert (select provolatile from pg_proc where proname = 'assert_org_capacity') = 'v', 'assert_org_capacity is volatile';
+end $$;
+
+-- 1c) The backfill, on rows as the old decide_handoff left them (granted_at never moved on a repeat handoff;
+--     inherited history got the time it was inherited; no notes cut-off yet), then the migration run again.
+--     Family 3: A -> B (history + notes) 5h ago, B -> C (history + notes) 3h ago, A -> B again (history only) 2h ago,
+--     C -> D (history + notes) 1h ago. Family 4: A -> B history only 3h ago, then again with notes 1h ago.
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000aaaf3', 'Audit 3'), ('00000000-0000-0000-0000-0000000aaaf4', 'Audit 4');
+insert into organizations(id, name, kind) values
+  ('00000000-0000-0000-0000-0000000ab1a0', 'A', 'therapist'), ('00000000-0000-0000-0000-0000000ab1b0', 'B', 'therapist'),
+  ('00000000-0000-0000-0000-0000000ab1c0', 'C', 'therapist'), ('00000000-0000-0000-0000-0000000ab1d0', 'D', 'therapist');
+insert into auth.users(id) values ('00000000-0000-0000-0000-00000000ab1c');
+insert into org_staff(org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000ab1c0', '00000000-0000-0000-0000-00000000ab1c', 'C', 'owner', 'active');
+insert into family_links(family_id, org_id, status, kind, scopes) values
+  ('00000000-0000-0000-0000-0000000aaaf3', '00000000-0000-0000-0000-0000000ab1c0', 'active', 'ongoing', '{}');
+insert into pro_notes(family_id, org_id, body, created_at) values
+  ('00000000-0000-0000-0000-0000000aaaf3', '00000000-0000-0000-0000-0000000ab1a0', 'a-6h', now() - interval '6 hours'),
+  ('00000000-0000-0000-0000-0000000aaaf3', '00000000-0000-0000-0000-0000000ab1a0', 'a-4h', now() - interval '4 hours');
+insert into care_handoffs(id, family_id, from_org, to_org, from_org_name, to_org_name, to_org_kind, include_history, include_notes,
+                          status, decided_at, created_at)
+select id::uuid, ('00000000-0000-0000-0000-0000000aaaf' || f)::uuid, ('00000000-0000-0000-0000-0000000ab1' || fr || '0')::uuid,
+       ('00000000-0000-0000-0000-0000000ab1' || t || '0')::uuid, upper(fr), upper(t), 'therapist', true, n, 'accepted',
+       now() - make_interval(hours => hrs), now() - make_interval(hours => hrs)
+from (values ('00000000-0000-0000-0000-0000000ab201', '3', 'a', 'b', true, 5), ('00000000-0000-0000-0000-0000000ab202', '3', 'b', 'c', true, 3),
+             ('00000000-0000-0000-0000-0000000ab203', '3', 'a', 'b', false, 2), ('00000000-0000-0000-0000-0000000ab204', '3', 'c', 'd', true, 1),
+             ('00000000-0000-0000-0000-0000000ab205', '4', 'a', 'b', false, 3), ('00000000-0000-0000-0000-0000000ab206', '4', 'a', 'b', true, 1))
+     v(id, f, fr, t, n, hrs);
+insert into care_history_access(family_id, org_id, source_org, source_org_name, include_notes, handoff_id, granted_at, notes_granted_at)
+select ('00000000-0000-0000-0000-0000000aaaf' || f)::uuid, ('00000000-0000-0000-0000-0000000ab1' || o || '0')::uuid,
+       ('00000000-0000-0000-0000-0000000ab1' || s || '0')::uuid, upper(s), true, h::uuid, now() - make_interval(hours => hrs), null
+from (values ('3', 'b', 'a', '00000000-0000-0000-0000-0000000ab203', 5), ('3', 'c', 'b', '00000000-0000-0000-0000-0000000ab202', 3),
+             ('3', 'c', 'a', '00000000-0000-0000-0000-0000000ab202', 3), ('3', 'd', 'c', '00000000-0000-0000-0000-0000000ab204', 1),
+             ('3', 'd', 'b', '00000000-0000-0000-0000-0000000ab204', 1), ('3', 'd', 'a', '00000000-0000-0000-0000-0000000ab204', 1),
+             ('4', 'b', 'a', '00000000-0000-0000-0000-0000000ab206', 3))
+     v(f, o, s, h, hrs);
+\ir ../../migrations/20261101000000_whole_app_audit.sql
+create temp view audit_cutoffs as
+  select right(a.family_id::text, 1) || ':' || o.name || '/' || a.source_org_name k,
+         extract(epoch from now() - a.granted_at)::int / 3600 g, extract(epoch from now() - a.notes_granted_at)::int / 3600 n,
+         extract(epoch from now() - a.granted_at)::int % 3600 + coalesce(extract(epoch from now() - a.notes_granted_at)::int % 3600, 0) off
+  from care_history_access a join organizations o on o.id = a.org_id
+  where a.family_id in ('00000000-0000-0000-0000-0000000aaaf3', '00000000-0000-0000-0000-0000000aaaf4');
+create temp table audit_cutoffs_1 as select * from audit_cutoffs;
+do $$ begin
+  assert (select count(*) from audit_cutoffs where off = 0) = 7, 'every cut-off is one of the handoff times';
+  -- A repeat handoff moves the history cut-off; the notes cut-off stays at the last handoff that shared notes.
+  assert (select g = 2 and n = 5 from audit_cutoffs where k = '3:B/A'), 'B holds A''s history to 2h ago, notes to 5h ago';
+  -- C gets B's cut-offs for A as they were when B -> C was accepted: not the time it inherited them, nor B's later one.
+  assert (select g = 5 and n = 5 from audit_cutoffs where k = '3:C/A'), 'C holds A''s history and notes to 5h ago';
+  assert (select g = 3 and n = 3 from audit_cutoffs where k = '3:C/B'), 'C holds B''s history and notes to 3h ago';
+  assert (select string_agg(k || '=' || g || '/' || n, ',' order by k) from audit_cutoffs where k like '3:D/%')
+         = '3:D/A=5/5,3:D/B=3/3,3:D/C=1/1', 'D gets C''s cut-offs down the chain';
+  -- The later handoff with notes counts (it used to keep the first handoff's time).
+  assert (select g = 1 and n = 1 from audit_cutoffs where k = '4:B/A'), 'repeat handoff with notes moves both cut-offs';
+  -- A row no handoff explains keeps what it had.
+  assert (select granted_at = now() - interval '3 hours' from care_history_access
+          where org_id = '00000000-0000-0000-0000-0000000aac00' and source_org = '00000000-0000-0000-0000-0000000aad00'),
+         'row without a handoff unchanged';
+end $$;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000ab1c';
+do $$ begin
+  assert (select string_agg(body, ',') from pro_notes where org_id = '00000000-0000-0000-0000-0000000ab1a0') = 'a-6h',
+         'C reads only A''s notes from before A -> B';
+end $$;
+reset role;
+-- Running the migration again changes nothing.
+\ir ../../migrations/20261101000000_whole_app_audit.sql
+do $$ begin
+  assert not exists ((select * from audit_cutoffs except select * from audit_cutoffs_1)
+                     union all (select * from audit_cutoffs_1 except select * from audit_cutoffs)), 're-run is a no-op';
 end $$;
 select 'whole_app_audit: ok';
 rollback;
