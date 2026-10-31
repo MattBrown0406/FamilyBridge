@@ -54,6 +54,7 @@
   "poweredBy": "with FamilyBridge",
   "reminderCleanup": "Private reminders could not be removed from this device. We will retry when the app returns to the foreground.",
   "signOutFailed": "Sign-out could not be completed. Please try signing out again.",
+  "callConfirm": "Call {{number}}?\n\nCalling from a computer needs a phone or calling app linked to it (like iPhone calls on a Mac). Choose OK to open it, or dial {{number}} from a phone.",
   "errors": {
     "respectFilter": "Not sent — the family respect filter flagged the wording. Try saying it another way.",
     "parentsOnly": "Only a parent or partner can do that.",

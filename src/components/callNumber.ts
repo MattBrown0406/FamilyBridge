@@ -25,9 +25,15 @@ export function callNumber(number: string): void {
     if (Platform.OS === 'web') globalThis.alert?.(msg);
     else Alert.alert(msg);
   };
-  // react-native-web's openURL always resolves, so a desktop browser would never reach the fallback.
+  // react-native-web's openURL always resolves, so a desktop browser would never reach the fallback. A desktop can
+  // still place calls through a linked phone or calling app (a Mac with iPhone calling, FaceTime, Teams), so the
+  // number is shown with the choice to open the call: nothing is lost on a computer that can't dial.
   if (Platform.OS === 'web' && !webCanDial()) {
-    showNumber();
+    if (typeof globalThis.confirm !== 'function') {
+      showNumber();
+      return;
+    }
+    if (globalThis.confirm(i18n.t('common:callConfirm', { number: shown(digits) }))) Linking.openURL(`tel:${digits}`).catch(showNumber);
     return;
   }
   Linking.openURL(`tel:${digits}`).catch(showNumber);
