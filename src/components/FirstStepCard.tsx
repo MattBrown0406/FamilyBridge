@@ -7,6 +7,7 @@ import { Button, Card, Label, Row, Small } from '@/components/ui';
 import { usePlus } from '@/components/PlusUpsell';
 import { firstStep } from '@/lib/firstStep';
 import { useFreeAi } from '@/lib/freeAi';
+import { canManageFamily } from '@/lib/scores';
 import { clearFreshFamily, clearPendingConnect, readFreshFamily, readPendingConnect } from '@/lib/pendingConnect';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -19,7 +20,7 @@ import { FAMILY_FOCUSES, type FamilyFocus } from '@/types';
  */
 export function FirstStepCard({ helper }: { helper: boolean }) {
   const { t } = useTranslation('auth');
-  const { state, update, mode } = useFamily();
+  const { state, update, mode, me } = useFamily();
   const [code, setCode] = useState<string | null>(null);
   // Just created on this device (they may have skipped "What's hardest?"): the Coach is their first step.
   const [fresh, setFresh] = useState<string | null>(null);
@@ -33,17 +34,21 @@ export function FirstStepCard({ helper }: { helper: boolean }) {
       void readFreshFamily().then(setFresh);
     }, []),
   );
+  // Only someone who can connect the family gets the provider step; for anyone else the code stays saved for them.
+  const usableCode = code && canManageFamily(me, state.members) ? code : null;
   const savedFocus = FAMILY_FOCUSES.includes(fresh as FamilyFocus) ? (fresh as FamilyFocus) : undefined;
   const focus = state.focus ?? savedFocus;
   // Not in the demo: a code saved from a real link stays for when they sign up.
-  if (mode !== 'synced' || !helper || state.firstStepDoneAt || (!focus && !code && fresh === null)) return null;
+  if (mode !== 'synced' || !helper || state.firstStepDoneAt || (!focus && !usableCode && fresh === null)) return null;
   // An AI step only once a free Coach question is known to be left (unknown counts as none, so nothing leads to a paywall).
-  const step = firstStep(state.stage, focus, code, plus || (coach.left ?? 0) > 0, plus);
+  const step = firstStep(state.stage, focus, usableCode, plus || (coach.left ?? 0) > 0, plus);
   const done = () => {
     // Started or dismissed: the saved code is forgotten (Start opens Our Professionals with it in the link).
-    setCode(null);
     setFresh(null);
-    void clearPendingConnect();
+    if (usableCode) {
+      setCode(null);
+      void clearPendingConnect();
+    }
     void clearFreshFamily();
     // Only a code (no focus): the server may predate first_step_done_at, so the code was all there was to clear.
     if (state.focus) update((s) => ({ ...s, firstStepDoneAt: new Date().toISOString() }));
