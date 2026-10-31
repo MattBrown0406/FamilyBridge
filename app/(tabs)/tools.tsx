@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { ToolTile } from '@/components/ToolTile';
@@ -6,15 +7,25 @@ import { Button, Screen, Section, Small } from '@/components/ui';
 import { TOOL_GROUPS, toolsFor } from '@/data/tools';
 import { useFamily } from '@/store/FamilyStore';
 
+const SHOW_ALL_KEY = 'fb.tools.showAll';
+
 export default function Tools() {
   const { t } = useTranslation('tools');
   const { t: tg } = useTranslation('together');
   const { me, state } = useFamily();
-  const [showAll, setShowAll] = useState(false);
+  const [showAll, setShowAllState] = useState(false);
+  // "Show all tools" sticks on this device (a family whose stage was never set may want every tool).
+  useEffect(() => {
+    void AsyncStorage.getItem(SHOW_ALL_KEY).then((v) => { if (v === '1') setShowAllState(true); }).catch(() => {});
+  }, []);
+  const setShowAll = (on: boolean) => {
+    setShowAllState(on);
+    void (on ? AsyncStorage.setItem(SHOW_ALL_KEY, '1') : AsyncStorage.removeItem(SHOW_ALL_KEY)).catch(() => {});
+  };
   const { shown, hidden } = toolsFor(me.role, state.stage, showAll);
   return (
     <Screen>
-      {hidden || showAll ? <Small>{showAll ? t('filter.all') : t(me.role === 'recovery' ? 'filter.forStageRecovery' : 'filter.forStage', { stage: tg(`stage.${state.stage}.name`) })}</Small> : null}
+      {hidden || showAll ? <Small>{showAll ? t('filter.all') : t('filter.forStage', { stage: tg(`stage.${state.stage}.name`) })}</Small> : null}
       {TOOL_GROUPS.map((g) => {
         const list = shown.filter((x) => x.group === g);
         if (!list.length) return null;

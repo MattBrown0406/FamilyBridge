@@ -47,7 +47,7 @@ test('service offers: hidden while a practice works with the family; coaching fo
   const now = Date.parse('2026-10-31T12:00:00Z');
   const ago = (days: number) => new Date(now - days * 864e5).toISOString();
   const care = (links: object[]) => ({ links, orgs: [], staff: [], tasks: [], messages: [], sessions: [] });
-  assert.equal(offers.offersAllowed(undefined, now), true);
+  assert.equal(offers.offersAllowed(undefined, now), false);
   assert.equal(offers.offersAllowed(care([{ status: 'active', kind: 'ongoing' }]), now), false);
   assert.equal(offers.offersAllowed(care([{ status: 'revoked', kind: 'ongoing', revokedAt: ago(30) }]), now), true);
   assert.equal(offers.offersAllowed(care([{ status: 'active', kind: 'crisis', expiresAt: ago(-0.5) }]), now), true);
@@ -142,4 +142,7 @@ test('tools tab: filtered by stage and role, with everything one tap away', asyn
   assert.equal(me.hidden, 0);
   assert.ok(!keys(me).includes('outreach') && keys(me).includes('crisis'));
   assert.equal(toolsFor('parent', 'active', true).shown.length, TOOLS.length);
+  // ...and always sees their own tools, whatever the stage says (they can't change it).
+  const own = toolsFor('recovery', 'active');
+  assert.ok(keys(own).includes('tests') && keys(own).includes('medications') && own.hidden === 0);
 });

@@ -154,7 +154,6 @@
     "all": "Showing every tool.",
     "showAll_one": "Show all tools ({{count}} more)",
     "showAll_other": "Show all tools ({{count}} more)",
-    "showStage": "Show only the tools for now",
-    "forStageRecovery": "Showing the tools for where things are now: {{stage}}."
+    "showStage": "Show only the tools for now"
   }
 }

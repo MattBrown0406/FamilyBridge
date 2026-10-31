@@ -154,7 +154,6 @@
     "all": "Mostrando todas las herramientas.",
     "showAll_one": "Ver todas las herramientas ({{count}} más)",
     "showAll_other": "Ver todas las herramientas ({{count}} más)",
-    "showStage": "Ver solo las de ahora",
-    "forStageRecovery": "Mostrando las herramientas para el momento actual: {{stage}}."
+    "showStage": "Ver solo las de ahora"
   }
 }

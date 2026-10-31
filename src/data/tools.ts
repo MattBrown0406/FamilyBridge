@@ -27,7 +27,9 @@ const LATER: FamilyStage[] = ['treatment', 'recovery'];
 /** The tools for this person and this stage, and how many more "Show all tools" would add. */
 export function toolsFor(role: string, stage: FamilyStage | undefined, showAll = false): { shown: ToolDef[]; hidden: number } {
   const mine = TOOLS.filter((x) => !(x.helpersOnly && role === 'recovery'));
-  const shown = showAll || !stage ? mine : mine.filter((x) => !x.stages || x.stages.includes(stage));
+  // The person in recovery always sees all of their own tools: they log tests, medicines and appointments
+  // themselves, and only helpers can change the family's stage.
+  const shown = showAll || !stage || role === 'recovery' ? mine : mine.filter((x) => !x.stages || x.stages.includes(stage));
   return { shown, hidden: mine.length - shown.length };
 }
 
