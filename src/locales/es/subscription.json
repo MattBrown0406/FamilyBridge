@@ -52,10 +52,14 @@
     "outreach": "Recibe tres maneras más amables de decirlo —o de responder a lo que te escribió— con el estilo breve y cálido que tiene más probabilidades de llegarle. Los consejos para escribir son gratis.",
     "usedUpTitle": "Se acabaron tus usos gratis por ahora",
     "usedUp": {
-      "coach_today": "Las familias sin Plus tienen algunas preguntas gratis al Coach de IA cada día. Las tuyas vuelven hoy a las {{time}}",
-      "coach_tomorrow": "Las familias sin Plus tienen algunas preguntas gratis al Coach de IA cada día. Las tuyas vuelven mañana a las {{time}}",
-      "outreach_today": "Las familias sin Plus tienen algunas reescrituras de mensajes gratis cada día. Las tuyas vuelven hoy a las {{time}}",
-      "outreach_tomorrow": "Las familias sin Plus tienen algunas reescrituras de mensajes gratis cada día. Las tuyas vuelven mañana a las {{time}}",
+      "coach_today_one": "Las familias sin Plus tienen algunas preguntas gratis al Coach de IA cada día. Las tuyas vuelven hoy a la {{time}}",
+      "coach_today_other": "Las familias sin Plus tienen algunas preguntas gratis al Coach de IA cada día. Las tuyas vuelven hoy a las {{time}}",
+      "coach_tomorrow_one": "Las familias sin Plus tienen algunas preguntas gratis al Coach de IA cada día. Las tuyas vuelven mañana a la {{time}}",
+      "coach_tomorrow_other": "Las familias sin Plus tienen algunas preguntas gratis al Coach de IA cada día. Las tuyas vuelven mañana a las {{time}}",
+      "outreach_today_one": "Las familias sin Plus tienen algunas reescrituras de mensajes gratis cada día. Las tuyas vuelven hoy a la {{time}}",
+      "outreach_today_other": "Las familias sin Plus tienen algunas reescrituras de mensajes gratis cada día. Las tuyas vuelven hoy a las {{time}}",
+      "outreach_tomorrow_one": "Las familias sin Plus tienen algunas reescrituras de mensajes gratis cada día. Las tuyas vuelven mañana a la {{time}}",
+      "outreach_tomorrow_other": "Las familias sin Plus tienen algunas reescrituras de mensajes gratis cada día. Las tuyas vuelven mañana a las {{time}}",
       "insights": "Las familias sin Plus tienen una lectura gratis de Family Insights al mes. Tu familia tendrá otra el próximo mes."
     }
   },

@@ -89,11 +89,13 @@ export function useFreeAi(kind: FreeAiKind, plus: boolean) {
  * When today's free Coach questions and rewrites come back, in the person's own time zone: the server's day turns at
  * midnight UTC. `context` picks the "today at 5:00 PM" or "tomorrow at 5:00 PM" wording.
  */
-export function freeResetTime(language: string, now = new Date()): { time: string; context: 'today' | 'tomorrow' } {
+export function freeResetTime(language: string, now = new Date()): { time: string; context: 'today' | 'tomorrow'; count: number } {
   const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
   return {
     time: next.toLocaleTimeString(language === 'es' ? 'es-US' : 'en-US', { hour: 'numeric', minute: '2-digit' }),
     context: dayKey(next) === dayKey(now) ? 'today' : 'tomorrow',
+    // The hour on a 12-hour clock, for Spanish "a la 1:00" vs "a las 5:00" (English has no _one/_other forms here).
+    count: next.getHours() % 12 || 12,
   };
 }
 
