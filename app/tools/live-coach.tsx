@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useAiConsent } from '@/components/AiConsent';
+import { callNumber } from '@/components/callNumber';
 import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Stack, router } from 'expo-router';
@@ -7,7 +8,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Body, Button, Card, Chips, H2, Intro, Label, Row, Screen, Small } from '@/components/ui';
 import { looksLikeCrisis } from '@/lib/coach';
 import { askLive, demoScript, LiveError, type LiveCue, type LiveState } from '@/lib/liveCoach';
@@ -379,8 +380,8 @@ export default function LiveCoach() {
 
           {shown?.state === 'crisis' ? (
             <Row style={{ gap: 8, flexWrap: 'wrap' }}>
-              <Button kind="danger" icon="call" title="911" onPress={() => Linking.openURL('tel:911')} />
-              <Button kind="danger" icon="chatbubble-ellipses" title="988" onPress={() => Linking.openURL('tel:988')} />
+              <Button kind="danger" icon="call" title="911" onPress={() => callNumber('911')} />
+              <Button kind="danger" icon="chatbubble-ellipses" title="988" onPress={() => callNumber('988')} />
               <Button kind="ghost" title={t('openSos')} onPress={() => router.push('/tools/crisis')} />
             </Row>
           ) : null}

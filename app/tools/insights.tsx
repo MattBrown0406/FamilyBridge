@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
+import { callNumber } from '@/components/callNumber';
 import { ConsultOffer } from '@/components/ServiceOffers';
 import { Stack, router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Linking, Switch, View } from 'react-native';
+import { ActivityIndicator, Switch, View } from 'react-native';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
@@ -160,8 +161,8 @@ export default function Insights() {
           </Row>
           <Body>{d.safety}</Body>
           <Row style={{ gap: 8, flexWrap: 'wrap' }}>
-            <Button small kind="danger" icon="call" title="911" onPress={() => Linking.openURL('tel:911')} />
-            <Button small kind="danger" icon="chatbubble" title="988" onPress={() => Linking.openURL('tel:988')} />
+            <Button small kind="danger" icon="call" title="911" onPress={() => callNumber('911')} />
+            <Button small kind="danger" icon="chatbubble" title="988" onPress={() => callNumber('988')} />
           </Row>
         </Card>
       ) : null}

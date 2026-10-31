@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { callNumber } from '@/components/callNumber';
 import { DateTimeField } from '@/components/DateTimeField';
 import { KIT_STATUS_COLOR, OverdoseSteps } from '@/components/safety/SafetyBits';
 import { useTogether } from '@/components/together/useTogether';
@@ -218,7 +219,7 @@ export default function Naloxone() {
               <H2 style={{ fontSize: 16 }}>{t('naloxone.nationalTitle')}</H2>
               {nd ? <LinkRow link={nd} icon="mail" sub={t('naloxone.nextDistroSub')} /> : null}
               {NALOXONE_NATIONAL.samhsaNaloxone ? <LinkRow link={NALOXONE_NATIONAL.samhsaNaloxone} icon="book" sub={t('naloxone.samhsaSub')} /> : null}
-              <Pressable accessibilityRole="button" onPress={() => Linking.openURL('tel:18006624357')} style={styles.link}>
+              <Pressable accessibilityRole="button" onPress={() => callNumber('18006624357')} style={styles.link}>
                 <Ionicons name="call" size={20} color={colors.bridge} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.linkTitle}>{t('naloxone.helpline')}</Text>

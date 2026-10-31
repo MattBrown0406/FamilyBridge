@@ -1,7 +1,8 @@
 import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Linking, View } from 'react-native';
+import { View } from 'react-native';
+import { callNumber } from '@/components/callNumber';
 import { Avatar, Body, Button, Card, Field, H2, IconButton, Intro, Row, Screen, Sheet, Small } from '@/components/ui';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
@@ -44,7 +45,7 @@ export default function CareTeam() {
           {c.phone ? (
             <>
               <Body style={{ color: colors.muted }}>{c.phone}</Body>
-              <IconButton icon="call" label={t('callName', { name: c.name })} onPress={() => Linking.openURL(`tel:${c.phone}`)} />
+              <IconButton icon="call" label={t('callName', { name: c.name })} onPress={() => callNumber(c.phone!)} />
             </>
           ) : null}
         </Card>

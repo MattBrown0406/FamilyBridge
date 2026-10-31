@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { callNumber } from '@/components/callNumber';
 import { CrisisReach } from '@/components/care/CrisisReach';
 import { CoachingAfterSosOffer } from '@/components/ServiceOffers';
 import { NaloxoneWhere } from '@/components/safety/SafetyBits';
@@ -23,7 +24,7 @@ export default function Crisis() {
     <Screen>
       <Stack.Screen options={{ title: t('title') }} />
       {LINES.map((l) => (
-        <Pressable key={l.id} onPress={() => Linking.openURL(l.url)}>
+        <Pressable key={l.id} accessibilityRole="button" onPress={() => callNumber(l.url)}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), backgroundColor: l.color, borderRadius: radius.md, padding: space(4) }}>
             <Ionicons name={l.icon} size={26} color="#fff" />
             <View style={{ flex: 1 }}>

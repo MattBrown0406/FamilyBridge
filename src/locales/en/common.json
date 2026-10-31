@@ -70,6 +70,7 @@
     "docTooLong": "That document is too long. Try fewer pages.",
     "docEmpty": "Add a photo, a PDF, or paste the text.",
     "letterTooShort": "Write a little more first.",
-    "aiRefused": "The AI couldn’t help with this one."
+    "aiRefused": "The AI couldn’t help with this one.",
+    "callFailed": "This device can't place the call. Dial {{number}} from a phone."
   }
 }

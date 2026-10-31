@@ -70,6 +70,7 @@
     "docTooLong": "Ese documento es demasiado largo. Intenta con menos páginas.",
     "docEmpty": "Agrega una foto, un PDF o pega el texto.",
     "letterTooShort": "Escribe un poco más primero.",
-    "aiRefused": "La IA no pudo ayudar con esto."
+    "aiRefused": "La IA no pudo ayudar con esto.",
+    "callFailed": "Este dispositivo no puede hacer la llamada. Marca el {{number}} desde un teléfono."
   }
 }

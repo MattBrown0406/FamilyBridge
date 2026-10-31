@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { callNumber } from '@/components/callNumber';
 import { Avatar, Body, Button, Card, H2, type IconName, Pill, Row, Small } from '@/components/ui';
 import { fmtDay } from '@/lib/dates';
 import { kitStatus, type KitStatus } from '@/lib/safety';
@@ -39,7 +40,7 @@ export function EmergencyButtons({ lines }: { lines: EmergencyLine[] }) {
   return (
     <View style={{ gap: space(2) }}>
       {lines.map((id) => (
-        <Pressable key={id} accessibilityRole="button" onPress={() => Linking.openURL(LINES[id].url)}>
+        <Pressable key={id} accessibilityRole="button" onPress={() => callNumber(LINES[id].url)}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), backgroundColor: LINES[id].color, borderRadius: radius.md, padding: space(4) }}>
             <Ionicons name={LINES[id].icon} size={24} color="#fff" />
             <View style={{ flex: 1 }}>
