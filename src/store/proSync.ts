@@ -38,13 +38,19 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
     if (result.error) throw result.error;
   }
   const linkList = (links.data ?? []).map(linkFrom).filter((l) => isLinkLive(l));
-  const cases = await Promise.all(
-    linkList.map(async (link) => ({
-      link,
-      family: await loadFamily(sb, link.familyId, userId, { coach: [], chatBlockedCount: 0 }, { care: false, asPro: true }),
-    })),
+  // Each family loads on its own: one that can't be read right now (a revoked share mid-load, a failed read) drops
+  // out of this load instead of taking the whole caseload down with it. The next load tries it again.
+  const loadedCases = await Promise.all(
+    linkList.map(async (link) => {
+      try {
+        return { link, family: await loadFamily(sb, link.familyId, userId, { coach: [], chatBlockedCount: 0 }, { care: false, asPro: true }) };
+      } catch {
+        return null;
+      }
+    }),
   );
-  const activeFamilies = new Set(linkList.map((l) => l.familyId));
+  const cases = loadedCases.filter((c): c is NonNullable<typeof c> => c !== null);
+  const activeFamilies = new Set(cases.map((c) => c.link.familyId));
   const mine = <T extends { familyId: string }>(xs: T[]) => xs.filter((x) => activeFamilies.has(x.familyId));
   // Handoffs this practice sent or received, and earlier practices' history it inherited (RLS decides what's readable).
   const famIds = [...activeFamilies];
@@ -85,6 +91,10 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** Only the columns this edit changed: the practice's copy can be a minute old, and writing the whole row from it would
+ *  undo what the family changed meanwhile (a task they ticked done). */
+const changed = (old: Record<string, unknown>, now: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(now).filter(([k, v]) => k !== 'id' && !same(v, old[k])));
 
 /** Write a professional's changes: tasks, messages, sessions, notes, and AI-coach guidance. */
 export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProState): Promise<{ errors: string[]; events: { event: NotifyEvent; id: string }[] }> {
@@ -100,8 +110,8 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
         ops.push(sb.from(table).insert(to(x)));
         if (opts.onInsert) events.push({ event: opts.onInsert, id: x.id });
       } else if (!opts.insertOnly && !same(to(old), to(x))) {
-        const { id, ...patch } = to(x);
-        ops.push(sb.from(table).update(patch).eq('id', id as string));
+        const patch = changed(to(old), to(x));
+        if (Object.keys(patch).length) ops.push(sb.from(table).update(patch).eq('id', x.id));
       }
     }
     if (!opts.insertOnly) for (const x of a) if (!after.has(x.id)) ops.push(sb.from(table).delete().eq('id', x.id));
@@ -118,11 +128,15 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
   for (const c of next.cases) {
     const before = new Map((prevCases.get(c.link.id)?.family.drugTests ?? []).filter((x) => x.loggedByStaffId).map((x) => [x.id, x]));
     const mine = c.family.drugTests.filter((x) => x.loggedByStaffId === next.meId);
+    const testRow = (x: (typeof mine)[number]) => ({ member_id: x.memberId, day: x.day, kind: x.kind, source: x.source, result: x.result, substances: x.substances, observed: x.observed, note: x.note ?? null });
     for (const x of mine) {
-      const row = { member_id: x.memberId, day: x.day, kind: x.kind, source: x.source, result: x.result, substances: x.substances, observed: x.observed, note: x.note ?? null };
+      const row = testRow(x);
       const old = before.get(x.id);
       if (!old) ops.push(sb.from('drug_tests').insert({ id: x.id, family_id: c.link.familyId, logged_by_staff: next.meId, ...row }));
-      else if (JSON.stringify(old) !== JSON.stringify(x)) ops.push(sb.from('drug_tests').update(row).eq('id', x.id));
+      else if (JSON.stringify(old) !== JSON.stringify(x)) {
+        const patch = changed(testRow(old), row);
+        if (Object.keys(patch).length) ops.push(sb.from('drug_tests').update(patch).eq('id', x.id));
+      }
     }
     const nowIds = new Set(c.family.drugTests.map((x) => x.id));
     for (const [id, x] of before) if (x.loggedByStaffId === next.meId && !nowIds.has(id)) ops.push(sb.from('drug_tests').delete().eq('id', id));
