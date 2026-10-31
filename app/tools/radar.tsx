@@ -106,7 +106,7 @@ export default function RadarScreen() {
             ))}
             {!plan.steps.length ? <Small>{t('radar.noPlan')}</Small> : null}
             <Button small icon="people-circle" title={t('radar.toAgenda')} onPress={toAgenda} />
-            <Button small kind="secondary" icon="chatbubbles" title={t('radar.practice')} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: t('radar.practiceTopic', { name: lovedName }) } })} />
+            <Button small kind="secondary" icon="chatbubbles" title={t('radar.practice', { name: lovedName })} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: t('radar.practiceTopic', { name: lovedName }) } })} />
             <Button small kind="ghost" icon="git-branch" title={t('radar.openPlan')} onPress={() => router.push('/tools/relapse-plan')} />
           </Card>
         </Section>
