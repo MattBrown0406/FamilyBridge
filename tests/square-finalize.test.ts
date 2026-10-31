@@ -17,7 +17,7 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
     practice_checkouts: [{ id: CK, org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORD', status: 'pending', completed_at: null }],
     organizations: [{ id: O, name: 'Practice', plan: 'solo', plan_until: new Date(o.planUntil ?? Date.now() + 10 * DAY).toISOString(), billing_period: 'monthly' }],
     practice_billing: o.billing ? [{ org_id: O, ...o.billing }] : [],
-    square_plan_variations: [{ plan: 'solo', period: 'monthly', amount_cents: 14900, variation_id: 'VAR' }],
+    square_plan_variations: [{ plan: 'solo', period: 'monthly', amount_cents: 14900, variation_id: 'VAR' }, { plan: 'practice', period: 'monthly', amount_cents: 39900, variation_id: 'VARP' }],
   };
   // fail(table, op, n) → true makes the n-th (1-based) call of that table/op fail.
   let fail: ((t: string, op: string, n: number) => boolean) | undefined;
@@ -65,8 +65,11 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
     const method = init.method ?? 'GET';
     square.push(`${method} ${path}`);
     const body = init.body ? JSON.parse(init.body) : {};
+    // Checkout CK pays order ORD with PAY; a second checkout B (Practice plan) pays ORDB with PAYB.
     if (path === '/v2/orders/ORD') return Response.json({ order: { tenders: [{ payment_id: 'PAY' }] } });
+    if (path === '/v2/orders/ORDB') return Response.json({ order: { tenders: [{ payment_id: 'PAYB' }] } });
     if (path === '/v2/payments/PAY') return Response.json({ payment: { id: 'PAY', order_id: 'ORD', status: 'COMPLETED', amount_money: { amount: 14900 }, customer_id: o.noCustomer ? undefined : 'CUST', location_id: 'LOC' } });
+    if (path === '/v2/payments/PAYB') return Response.json({ payment: { id: 'PAYB', order_id: 'ORDB', status: 'COMPLETED', amount_money: { amount: 39900 }, customer_id: 'CUST', location_id: 'LOC' } });
     if (path === '/v2/customers') return Response.json({ customer: { id: once(body.idempotency_key, () => `CUST${++made}`) } });
     if (path === '/v2/cards') return Response.json({ card: { id: once(body.idempotency_key, () => `CARD${++made}`) } });
     if (path === '/v2/subscriptions' && method === 'POST') {
@@ -288,6 +291,44 @@ test('unfinishedCheckout: a new checkout waits while a paid one has no renewal r
   h2.tables.practice_billing.push({ org_id: O, source: 'square', plan: 'practice', period: 'monthly', square_subscription_id: 'SUBB', last_payment_at: new Date(Date.now() - 4 * 60e3).toISOString() });
   const r = await h2.finalize();
   assert.equal(r.ok, true);
-  assert.deepEqual(h2.square, [], 'nothing redone');
+  assert.ok(!h2.square.some((x) => x === 'POST /v2/subscriptions' || x.endsWith('/cancel')), 'nothing redone or cancelled');
   assert.deepEqual([h2.bill().plan, h2.bill().square_subscription_id], ['practice', 'SUBB']);
+});
+
+test('finalizeCheckout: two checkouts opened at once — the later one is saved, the earlier one\'s subscription is stopped', async () => {
+  const h = harness({ billing: { source: 'square', status: 'past_due', plan: 'solo', period: 'monthly', square_subscription_id: 'OLD', square_customer_id: 'CUST', last_payment_at: new Date(Date.now() - 30 * DAY).toISOString() } });
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'practice', period: 'monthly', amount_cents: 39900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  // A (CK) is paid: plan on, subscription NEW1 made, its record not saved.
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500);
+  assert.ok(h.subs.NEW1);
+  h.setFail();
+  // B is paid and saved (cancelling the row's OLD subscription only).
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await h.finalize({ checkoutId: 'B' })).ok, true);
+  assert.deepEqual([h.bill().plan, h.bill().square_subscription_id], ['practice', 'NEW2']);
+  assert.ok(h.subs.OLD.canceled_date);
+  assert.equal(h.subs.NEW1.canceled_date, undefined, 'A\'s subscription is still live here');
+
+  // A's retry: superseded by B, so B's record stays, and NEW1 is cancelled so it can't keep charging.
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.ok(h.subs.NEW1.canceled_date, 'stray subscription stopped');
+  assert.equal(h.subs.NEW2.canceled_date, undefined, 'the saved one keeps renewing');
+  assert.deepEqual([h.bill().plan, h.bill().square_subscription_id, h.bill().note], ['practice', 'NEW2', null]);
+  assert.equal(await h.webhook(paidEvent), 200, 'repeat is harmless');
+  assert.equal(h.square.filter((x) => x === 'POST /v2/subscriptions/NEW1/cancel').length, 1);
+});
+
+test('finalizeCheckout: a superseded checkout waits for the later one\'s record, but never past the resume window', async () => {
+  const h = harness();
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500);
+  // A later checkout was paid but is unfinished too (no record).
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'practice', period: 'monthly', status: 'paid', completed_at: new Date(Date.now() + 1000).toISOString() });
+  h.setFail();
+  assert.equal((await h.finalize()).pending, true);
+  assert.equal(h.subs.NEW1.canceled_date, undefined);
+  h.ageClaim(4 * DAY);
+  h.tables.practice_checkouts[1].completed_at = new Date(Date.now() - 4 * DAY + 1000).toISOString();
+  assert.equal((await h.finalize()).ok, true, 'no permanent block');
 });
