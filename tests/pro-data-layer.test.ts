@@ -237,3 +237,89 @@ test('round 3 L3: the rollback read after a rejected edit keeps only the copy fr
   assert.equal(rollback.notes.some((n: any) => n.id === 'n1'), false, 'not the state holding the rejected edit');
   assert.equal(h.render().pro.notes.length, 0);
 });
+
+// ---------- round 4: a failed save whose read back also fails; overlapping rejected edits ----------
+
+test('round 4 M: a failed save whose read back also fails is undone, so the next edit does not leave it looking saved', async () => {
+  const h = proHarness();
+  h.render();
+  await settle();
+  const online = h.io.load;
+  h.io.failNext = 1;
+  h.io.load = async () => { throw new Error('Network request failed'); };
+  h.render().update(addNote('n1', 'offline note'));
+  await settle();
+  assert.deepEqual(h.render().pro.notes, [], 'the unsaved note does not stay on screen');
+  assert.equal(h.render().error, 'Network request failed');
+  assert.ok(h.takeTimer(), 'a read is scheduled to reconcile later');
+  // Back online, the professional edits again before any read: only what was saved shows.
+  h.io.load = online;
+  h.render().update(addNote('n2', 'second'));
+  await settle();
+  assert.deepEqual(h.server.notes.map((n: any) => n.id), ['n2']);
+  assert.deepEqual(h.render().pro.notes.map((n: any) => n.id), ['n2']);
+  assert.equal(h.render().error, 'Network request failed', 'the warning stays until a read succeeds');
+});
+
+test('round 4 M: two queued saves that both fail while offline both come off the screen', async () => {
+  const h = proHarness();
+  h.render();
+  await settle();
+  h.io.failNext = 2;
+  h.io.load = async () => { throw new Error('Network request failed'); };
+  h.render().update(addNote('n1', 'first'));
+  h.render().update(addNote('n2', 'second'));
+  await settle();
+  assert.deepEqual(h.render().pro.notes, []);
+  assert.equal(h.render().error, 'Network request failed');
+});
+
+test('round 4 L: with two queued edits both rejected, the rollback read keeps neither', async () => {
+  const h = proHarness();
+  const reads: any[] = [];
+  h.io.load = async (...args: any[]) => { reads.push(args[4]?.prev); return structuredClone(h.server); };
+  h.render();
+  await settle();
+  h.io.failNext = 2;
+  h.render().update(addNote('n1', 'first (rejected)'));
+  h.render().update(addNote('n2', 'second (rejected)'));
+  await settle();
+  const keep = reads.at(-1);
+  assert.ok(keep, 'the rollback read gets an earlier copy');
+  assert.deepEqual(keep.notes.map((n: any) => n.id), [], 'not a copy holding the first rejected edit');
+  assert.deepEqual(h.render().pro.notes, []);
+});
+
+test('round 4 L: the read after an earlier rejected edit does not keep it, though a later save succeeded', async () => {
+  const h = proHarness();
+  const reads: any[] = [];
+  h.io.load = async (...args: any[]) => { reads.push(args[4]?.prev); return structuredClone(h.server); };
+  h.render();
+  await settle();
+  h.io.failNext = 1;
+  h.render().update(addNote('n1', 'first (rejected)'));
+  h.render().update(addNote('n2', 'second (saved)'));
+  await settle();
+  await h.takeTimer()!();
+  await settle();
+  const keep = reads.at(-1);
+  assert.ok(keep);
+  assert.equal(keep.notes.some((n: any) => n.id === 'n1'), false, 'the rejected note is not in the copy a family may keep');
+  assert.deepEqual(h.render().pro.notes.map((n: any) => n.id), ['n2']);
+  assert.equal(h.render().error, null);
+});
+
+test('round 4 L: saves on top of the last read move the confirmed copy on, so a later rollback keeps them', async () => {
+  const h = proHarness();
+  const reads: any[] = [];
+  h.io.load = async (...args: any[]) => { reads.push(args[4]?.prev); return structuredClone(h.server); };
+  h.render();
+  await settle();
+  h.render().update(addNote('n1', 'saved'));
+  await settle();
+  h.io.failNext = 1;
+  h.render().update(addNote('n2', 'rejected'));
+  await settle();
+  assert.deepEqual(reads.at(-1).notes.map((n: any) => n.id), ['n1']);
+  assert.deepEqual(h.render().pro.notes.map((n: any) => n.id), ['n1']);
+});
