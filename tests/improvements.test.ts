@@ -123,9 +123,9 @@ test('outcomes report: counts this month from shared data, and new, SOS and enga
   // A family whose loved one is still using doesn't count toward days sober (its start day is only sign-up).
   const using = { link: { id: 'e', familyId: 'e', createdAt: '2026-06-01T00:00:00Z' }, family: fam({ stage: 'active', focus: 'treatment', recoveryStartDay: '2026-06-01' }) };
   assert.equal(outcomes.outcomesReport({ cases: [...cases, using], sessions, tasks, messages: [] }, '2026-10', '2026-11-05').medianDaysSober, 60);
-  // A family from before stage-first onboarding reads "still using" by default; its recovery start day still counts.
-  const older = { link: { id: 'g', familyId: 'g', createdAt: '2026-06-01T00:00:00Z' }, family: fam({ stage: 'active', recoveryStartDay: '2026-08-01' }) };
-  assert.equal(outcomes.outcomesReport({ cases: [older], sessions: [], tasks: [], messages: [] }, '2026-10', '2026-11-05').medianDaysSober, 91);
+  // A family still in "still using" without a focus (skipped in onboarding, or from before it) doesn't count either.
+  const noFocus = { link: { id: 'g', familyId: 'g', createdAt: '2026-06-01T00:00:00Z' }, family: fam({ stage: 'active', recoveryStartDay: '2026-08-01' }) };
+  assert.equal(outcomes.outcomesReport({ cases: [noFocus], sessions: [], tasks: [], messages: [] }, '2026-10', '2026-11-05').medianDaysSober, null);
   assert.equal(outcomes.shiftMonth('2026-01', -1), '2025-12');
   assert.equal(outcomes.monthEnd('2028-02'), '2028-02-29');
 });
