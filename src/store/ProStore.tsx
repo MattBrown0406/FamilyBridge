@@ -52,6 +52,11 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   const channel = useRef<RealtimeChannel | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Bumped by every local edit; a practice read that overlaps one is older than the screen and is not shown.
+  const writeCount = useRef(0);
+  const writesInFlight = useRef(0);
+  // A save failed and the screen hasn't been read back from the server since: keep the warning up until it is.
+  const unresolvedFailure = useRef(false);
 
   const set = useCallback((p: ProState | null) => {
     ref.current = p;
@@ -67,10 +72,17 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     channel.current = null;
   }, []);
 
-  const load = useCallback(async () => {
+  /**
+   * background: a poll or live-change reload; one that overlaps a local edit is dropped and read again later.
+   * An explicit load (pull to refresh, after approving staff) waits for the edits to land and reads again, a few times.
+   * rollbackOf: the read back after save number N failed; shown only while N is still the newest edit.
+   */
+  const load = useCallback(async (opts: { background?: boolean; rollbackOf?: number; attempt?: number } = {}): Promise<void> => {
     if (mode !== 'pro' || !supabase || !userId || !active.current) return;
     const request = ++loadSequence.current;
     const current = () => active.current && request === loadSequence.current;
+    const writesBefore = writeCount.current;
+    const busyBefore = writesInFlight.current > 0;
     const m = await findMyStaff(supabase, userId);
     if (!current()) return;
     if (!m || m.status !== 'active') {
@@ -84,10 +96,29 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     const raw = await AsyncStorage.getItem(localKey(userId)).catch(() => null);
     if (!current()) return;
     const local = ref.current ? { assistant: ref.current.assistant } : raw ? JSON.parse(raw) : { assistant: [] };
-    const next = await loadPractice(supabase, m, userId, local);
+    let unreadable = false;
+    const next = await loadPractice(supabase, m, userId, local, { prev: ref.current, onUnreadable: () => { unreadable = true; } });
     if (!current()) return;
+    if (ref.current) {
+      // The rollback read runs inside the write queue, so its own save counts as in flight.
+      const overlapped = opts.rollbackOf !== undefined
+        ? writeCount.current !== opts.rollbackOf
+        : busyBefore || writesInFlight.current > 0 || writeCount.current !== writesBefore;
+      if (overlapped) {
+        const attempt = opts.attempt ?? 0;
+        if (opts.background || opts.rollbackOf !== undefined || attempt >= 2) {
+          reloadSoon.current(); // read again once the edits have landed
+          return;
+        }
+        await pending.current.catch(() => {});
+        if (!current()) return;
+        return load({ attempt: attempt + 1 });
+      }
+    }
     set(next);
-    setError(null);
+    unresolvedFailure.current = false;
+    // A family that couldn't be read keeps its last copy (or drops out): say so instead of looking current.
+    setError(unreadable ? friendlyError(null, 'pro:loadFailed') : null);
     if (!channel.current) {
       let connected = false;
       channel.current = subscribePractice(supabase, m.orgId, () => reloadSoon.current(), (status) => {
@@ -108,7 +139,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       await pending.current.catch(() => {});
       if (!active.current || !ref.current) return;
       // Recheck membership too: a staff-removal event must clear cached access.
-      await load().catch(() => {});
+      await load({ background: true }).catch(() => {});
     }, 400);
   };
 
@@ -129,7 +160,11 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
         .catch((e) => live && setError(friendlyError(e instanceof Error ? e.message : null, 'pro:loadFailed')))
         .finally(() => live && setLoading(false));
       // Family-side data (meetings, meds…) doesn't stream to the practice channel; refresh it every minute.
-      poll = setInterval(() => load().catch(() => {}), 60000);
+      // Like a live change, it waits for queued edits and is dropped if one lands while it reads.
+      poll = setInterval(async () => {
+        await pending.current.catch(() => {});
+        if (active.current) await load({ background: true }).catch(() => {});
+      }, 60000);
     }
     // Back in the foreground: the minute poll and the socket were asleep, so catch up now.
     const foreground = mode === 'pro' ? AppState.addEventListener('change', (next) => next === 'active' && reloadSoon.current()) : null;
@@ -156,8 +191,10 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       const next = fn(prev);
       if (next === prev) return;
       set(next);
+      const write = ++writeCount.current;
       if (mode !== 'pro' || !supabase) return;
       const sb = supabase;
+      writesInFlight.current++;
       pending.current = pending.current.catch(() => {}).then(async () => {
         if (!active.current || !ref.current) return;
         try {
@@ -166,13 +203,19 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
           events.forEach((e) => notifyFamily(e.event, e.id));
           if (errors.length) {
             setError(friendlyError(errors[0]));
-            await load().catch(() => {});
+            unresolvedFailure.current = true;
+            // Undo what the server rejected, but only while this is the newest edit: a read now would also wipe
+            // later edits that are still waiting to save (they reload once they land).
+            if (writeCount.current === write) await load({ rollbackOf: write }).catch(() => {});
+            else reloadSoon.current();
             // A successful rollback read does not mean the attempted save succeeded.
             if (active.current) setError(friendlyError(errors[0]));
-          } else setError(null);
+          } else if (!unresolvedFailure.current) setError(null);
         } catch (e) {
           setError(friendlyError(e instanceof Error ? e.message : null));
         }
+      }).finally(() => {
+        writesInFlight.current--;
       });
     },
     [mode, set, load],
@@ -218,7 +261,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       clearError: () => setError(null),
       me: pro ? byStaff.get(pro.meId) ?? null : null,
       update,
-      refresh: load,
+      refresh: () => load(),
       caseById: (id) => byFamily.get(id),
       staffName: (id) => (id ? byStaff.get(id)?.name ?? '' : ''),
       logView,

@@ -1,0 +1,189 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as careMap from '../src/store/careMap';
+import { deferred, loadModule, tick } from './helpers/module';
+
+// Whole-app audit round 2, Professional Hub data layer: the real ProStore and proSync.loadPractice against doubles.
+
+const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
+
+/** The real ProStore with hook doubles; pushProDiff saves new notes into `server`. */
+function proHarness() {
+  const slots: any[] = [];
+  let cursor = 0;
+  const effects: (() => void)[] = [];
+  const sameDeps = (a: any[], b: any[]) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+  const memo = (fn: any, deps: any[]) => { const i = cursor++; if (!slots[i] || !sameDeps(slots[i].deps, deps)) slots[i] = { deps, value: fn() }; return slots[i].value; };
+  const react = {
+    createContext: () => ({}), useContext: () => null,
+    useState: (init: any) => { const i = cursor++; if (!(i in slots)) slots[i] = typeof init === 'function' ? init() : init; return [slots[i], (n: any) => { slots[i] = typeof n === 'function' ? n(slots[i]) : n; }]; },
+    useRef: (init: any) => { const i = cursor++; return slots[i] ?? (slots[i] = { current: init }); },
+    useCallback: (fn: any, deps: any[]) => memo(() => fn, deps), useMemo: memo,
+    useEffect: (fn: any, deps: any[]) => { const i = cursor++; if (!slots[i] || !sameDeps(slots[i].deps, deps)) effects.push(() => { slots[i]?.cleanup?.(); slots[i] = { deps, cleanup: fn() }; }); },
+  };
+  const server: any = { version: 1, org: { id: 'o' }, meId: 's', staff: [{ id: 's', name: 'Pro' }], cases: [], tasks: [], messages: [], sessions: [], notes: [], access: [], assistant: [], handoffs: [], history: {} };
+  const io: any = { load: async () => structuredClone(server), loads: 0, failNext: 0, hold: null as null | Promise<void> };
+  let interval: any;
+  const timers: (() => Promise<void>)[] = [];
+  const mod = loadModule('src/store/ProStore.tsx', {
+    '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => {} },
+    '@supabase/supabase-js': {}, react, 'react/jsx-runtime': { jsx: (type: any, p: any) => ({ type, props: p }) },
+    'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
+    '@/data/proSeed': { seedPractice: () => server }, '@/lib/errors': { friendlyError: (s: any, f?: string) => s ?? f }, '@/lib/id': { uid: () => 'x' },
+    '@/lib/notify': { notifyFamily() {} }, '@/lib/supabase': { supabase: { removeChannel() {} } },
+    '@/store/FamilyStore': { useFamily: () => ({ mode: 'pro', session: { user: { id: 'u' } }, refresh: async () => {} }) },
+    '@/store/proSync': {
+      findMyStaff: async () => ({ orgId: 'o', staffId: 's', status: 'active' }),
+      loadPractice: (...args: any[]) => { io.loads++; return io.load(...args); },
+      subscribePractice: () => ({}),
+      pushProDiff: async (_sb: any, prev: any, next: any) => {
+        if (io.hold) await io.hold;
+        if (io.failNext > 0 && io.failNext--) return { errors: ['Network request failed'], events: [] };
+        server.notes = structuredClone(next.notes.filter((n: any) => !prev.notes.some((p: any) => p.id === n.id)).concat(server.notes));
+        return { errors: [], events: [] };
+      },
+    },
+  }, {
+    setInterval: (cb: any) => { interval = cb; return 1; }, clearInterval: () => {},
+    setTimeout: (cb: any) => { timers.push(cb); return timers.length; }, clearTimeout: () => {},
+  });
+  const Scoped = mod.ProProvider({ children: null }).type;
+  const render = () => { cursor = 0; const v = Scoped({ children: null }).props.value; effects.splice(0).forEach((f) => f()); return v; };
+  return { render, server, io, poll: () => interval?.(), takeTimer: () => timers.splice(0).at(-1) };
+}
+const addNote = (id: string, text: string) => (s: any) => ({ ...s, notes: [{ id, familyId: 'f', text }, ...s.notes] });
+
+test('round 2 M2: the minute poll that read before a note was saved does not hide the saved note', async () => {
+  const h = proHarness();
+  h.render();
+  await settle();
+  assert.ok(h.render().pro, 'practice loaded');
+  // The minute poll starts a slow read (many families): its snapshot is taken now.
+  const slow = deferred<void>();
+  h.io.load = async () => { const snap = structuredClone(h.server); await slow.promise; return snap; };
+  const polling = h.poll();
+  await settle();
+  h.render().update(addNote('n1', 'Session recap'));
+  await settle();
+  assert.equal(h.server.notes.length, 1, 'note saved on the server');
+  slow.resolve();
+  await polling;
+  await settle();
+  assert.equal(h.render().pro.notes.length, 1, 'the saved note still shows');
+  // The dropped read is retried later and shows the server copy, note included.
+  h.io.load = async () => structuredClone(h.server);
+  await h.takeTimer()!();
+  await settle();
+  assert.deepEqual(h.render().pro.notes.map((n: any) => n.id), ['n1']);
+});
+
+test('round 2 M2: the minute poll waits for a save in flight before it reads', async () => {
+  const h = proHarness();
+  h.render();
+  await settle();
+  const hold = deferred<void>();
+  h.io.hold = hold.promise;
+  h.render().update(addNote('n1', 'Drug test logged'));
+  await settle();
+  const before = h.io.loads;
+  const polling = h.poll();
+  await settle();
+  assert.equal(h.io.loads, before, 'no read while the save is in flight');
+  h.io.hold = null;
+  hold.resolve();
+  await polling;
+  await settle();
+  assert.deepEqual(h.render().pro.notes.map((n: any) => n.id), ['n1']);
+});
+
+test('round 2 M2: a failed save does not roll back over a newer edit still waiting to save', async () => {
+  const h = proHarness();
+  h.render();
+  await settle();
+  h.io.failNext = 1;
+  h.render().update(addNote('n1', 'first (fails)'));
+  h.render().update(addNote('n2', 'second (queued)'));
+  await settle();
+  assert.ok(h.render().pro.notes.some((n: any) => n.id === 'n2'), 'the queued note is not wiped by the rollback read');
+  assert.equal(h.render().error, 'Network request failed', 'the later save does not hide the failure');
+  // Once the queue is done, a read reconciles: the unsaved note goes, the saved one stays, and the warning clears.
+  await h.takeTimer()!();
+  await settle();
+  assert.deepEqual(h.render().pro.notes.map((n: any) => n.id), ['n2']);
+  assert.equal(h.render().error, null);
+});
+
+test('round 2 M2: a failed save that is the newest edit is rolled back to the server copy and stays visible as an error', async () => {
+  const h = proHarness();
+  h.render();
+  await settle();
+  h.io.failNext = 1;
+  h.render().update(addNote('n1', 'never saved'));
+  await settle();
+  assert.equal(h.render().pro.notes.length, 0);
+  assert.equal(h.render().error, 'Network request failed');
+});
+
+test('round 2 M2: an explicit refresh that overlaps a save waits for it and then shows the server copy', async () => {
+  const h = proHarness();
+  h.render();
+  await settle();
+  const slow = deferred<void>();
+  h.io.load = async () => { const snap = structuredClone(h.server); await slow.promise; return snap; };
+  const refreshing = h.render().refresh();
+  await settle();
+  h.io.load = async () => structuredClone(h.server);
+  h.render().update(addNote('n1', 'Session recap'));
+  await settle();
+  slow.resolve();
+  await refreshing;
+  await settle();
+  assert.deepEqual(h.render().pro.notes.map((n: any) => n.id), ['n1']);
+});
+
+// ---------- loadPractice: one family that can't be read ----------
+
+function practiceClient(links: { family: string; status?: string; scopes?: any }[], notes: { family: string; id: string }[] = []) {
+  return { from: (table: string) => {
+    const query: any = new Proxy({}, { get: (_t, name) => {
+      if (name === 'then') return (resolve: (x: any) => void) => resolve({
+        data: table === 'organizations' ? { id: 'o', name: 'Practice', kind: 'therapist' }
+          : table === 'family_links' ? links.map((l) => ({ id: `l-${l.family}`, family_id: l.family, org_id: 'o', status: l.status ?? 'active', scopes: l.scopes ?? {}, created_at: '2026-09-01T00:00:00Z' }))
+          : table === 'pro_notes' ? notes.map((n) => ({ id: n.id, family_id: n.family, org_id: 'o', body: '', created_at: '2026-10-01T00:00:00Z' }))
+          : [],
+        error: null,
+      });
+      return () => query;
+    } });
+    return query;
+  } };
+}
+const unreadable = new Set<string>();
+const { loadPractice } = loadModule('src/store/proSync.ts', {
+  '@/store/careMap': careMap,
+  '@/store/sync': { loadFamily: async (_sb: any, fid: string) => { if (unreadable.has(fid)) throw new Error('Network request failed'); return { familyName: `${fid} (fresh)` }; } },
+});
+const membership = { orgId: 'o', staffId: 's', status: 'active' };
+
+test('round 2 M1: a family whose read fails keeps the copy on screen (and its notes) while its link is live, and says so', async () => {
+  const notes = [{ family: 'open', id: 'note-open' }, { family: 'other', id: 'note-other' }];
+  const first = await loadPractice(practiceClient([{ family: 'open' }, { family: 'other' }], notes), membership, 'u', { assistant: [] });
+  unreadable.add('open');
+  const failed: string[][] = [];
+  const next = await loadPractice(practiceClient([{ family: 'open' }, { family: 'other' }], notes), membership, 'u', { assistant: [] }, { prev: first, onUnreadable: (ids: string[]) => failed.push(ids) });
+  unreadable.clear();
+  assert.deepEqual(next.cases.map((c: any) => c.family.familyName), ['open (fresh)', 'other (fresh)'], 'the open file keeps its last copy');
+  assert.deepEqual(next.notes.map((n: any) => n.id).sort(), ['note-open', 'note-other']);
+  assert.deepEqual(failed, [['open']]);
+});
+
+test('round 2 M1: a failed family drops out when its link ended, when it shares less now, or with no earlier copy', async () => {
+  const first = await loadPractice(practiceClient([{ family: 'ended' }, { family: 'narrowed', scopes: { money: true } }]), membership, 'u', { assistant: [] });
+  unreadable.add('ended').add('narrowed').add('new');
+  const next = await loadPractice(
+    practiceClient([{ family: 'ended', status: 'revoked' }, { family: 'narrowed', scopes: { money: false } }, { family: 'new' }]),
+    membership, 'u', { assistant: [] }, { prev: first },
+  );
+  unreadable.clear();
+  assert.deepEqual(next.cases, []);
+});

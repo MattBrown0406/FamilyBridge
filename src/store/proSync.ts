@@ -1,7 +1,7 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { accessFrom, grantFrom, handoffFrom, isLinkLive, linkFrom, messageFrom, messageTo, noteFrom, noteTo, orgFrom, sessionFrom, sessionTo, staffFrom, taskFrom, taskTo } from '@/store/careMap';
 import { loadFamily, type NotifyEvent } from '@/store/sync';
-import type { ProState } from '@/types';
+import type { ProState, Scopes } from '@/types';
 
 export interface StaffMembership {
   orgId: string;
@@ -20,7 +20,17 @@ export async function findMyStaff(sb: SupabaseClient, userId: string): Promise<S
 }
 
 /** Everything a professional sees: their practice, team, and each consenting family (scoped by RLS). */
-export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userId: string, local: Pick<ProState, 'assistant'>): Promise<ProState> {
+export interface PracticeLoadOptions {
+  /** What the professional is looking at now: a family whose read fails keeps this copy while its link is still live. */
+  prev?: ProState | null;
+  /** Called with the families that couldn't be read this time (kept from `prev` or dropped). */
+  onUnreadable?: (familyIds: string[]) => void;
+}
+
+/** Shared before but not now: the family turned an area off, so an older copy may show what it no longer shares. */
+const narrowed = (before: Scopes, now: Scopes) => (Object.keys(before) as (keyof Scopes)[]).some((k) => before[k] && !now[k]);
+
+export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userId: string, local: Pick<ProState, 'assistant'>, opts: PracticeLoadOptions = {}): Promise<ProState> {
   const orgId = m.orgId;
   const [org, staff, links, tasks, messages, sessions, notes, access] = await Promise.all([
     // Not '*': the staff code is readable by the owner only (org_staff_code).
@@ -38,17 +48,24 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
     if (result.error) throw result.error;
   }
   const linkList = (links.data ?? []).map(linkFrom).filter((l) => isLinkLive(l));
-  // Each family loads on its own: one that can't be read right now (a revoked share mid-load, a failed read) drops
-  // out of this load instead of taking the whole caseload down with it. The next load tries it again.
+  // Each family loads on its own: one that can't be read right now doesn't take the whole caseload down with it.
+  // While its link is still live, the copy already on screen stays (a hiccup must not close the file a professional
+  // has open, or lose what they were typing); with no earlier copy, or a link that ended, it drops out. The next load
+  // tries it again.
+  const before = opts.prev && opts.prev.org.id === orgId ? new Map(opts.prev.cases.map((c) => [c.link.familyId, c])) : new Map<string, ProState['cases'][number]>();
+  const unreadable: string[] = [];
   const loadedCases = await Promise.all(
     linkList.map(async (link) => {
       try {
         return { link, family: await loadFamily(sb, link.familyId, userId, { coach: [], chatBlockedCount: 0 }, { care: false, asPro: true }) };
       } catch {
-        return null;
+        unreadable.push(link.familyId);
+        const kept = before.get(link.familyId);
+        return kept && !narrowed(kept.link.scopes, link.scopes) ? { link, family: kept.family } : null;
       }
     }),
   );
+  if (unreadable.length) opts.onUnreadable?.(unreadable);
   const cases = loadedCases.filter((c): c is NonNullable<typeof c> => c !== null);
   const activeFamilies = new Set(cases.map((c) => c.link.familyId));
   const mine = <T extends { familyId: string }>(xs: T[]) => xs.filter((x) => activeFamilies.has(x.familyId));
