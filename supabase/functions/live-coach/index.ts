@@ -87,8 +87,13 @@ Deno.serve(async (req) => {
     });
     if (r.stop_reason === 'refusal') return json({ state: 'tense', cue: 'Take a breath. You can pause the conversation and come back to it.' });
     const text = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('\n').trim();
-    const m = text.match(/^STATE:\s*(calm|tense|escalating|crisis)\s*\n?([\s\S]*)$/i);
-    return json({ state: (m?.[1] ?? 'calm').toLowerCase(), cue: (m?.[2] ?? text).trim() });
+    // The model sometimes wraps the STATE line in markdown (**STATE: tense**): read it without the * and _ marks.
+    // Without a readable state, assume "tense" rather than telling someone mid-conversation that all is calm.
+    const nl = text.indexOf('\n');
+    const first = (nl < 0 ? text : text.slice(0, nl)).replace(/[*_]/g, '').trim();
+    const m = first.match(/^STATE:\s*(calm|tense|escalating|crisis)\b\s*(.*)$/i);
+    const cue = m ? `${m[2]}\n${nl < 0 ? '' : text.slice(nl + 1)}` : text;
+    return json({ state: (m?.[1] ?? 'tense').toLowerCase(), cue: cue.trim() });
   } catch (error) {
     if (error instanceof Anthropic.RateLimitError) return json({ error: 'Live Coaching is busy. Try again in a moment.' }, 429);
     console.error('live-coach error', error instanceof Anthropic.APIError ? error.status : error);
