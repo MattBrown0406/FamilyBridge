@@ -47,11 +47,10 @@ Deno.serve(async (req) => {
   if (ev.type === 'PRODUCT_CHANGE' && practice) return new Response('change applies at renewal');
   if (practice) return practicePlan(admin, ev, userId, practice, refunded);
 
-  const { data: rows } = await admin.from('family_members').select('family_id').eq('user_id', userId).eq('status', 'active').order('created_at');
-  if (!rows?.length) return new Response('no family', { status: 200 });
-
   // ---- Extra 24-hour crisis session (consumable) ----
   if (ev.product_id === CRISIS_PRODUCT) {
+    const { data: rows } = await admin.from('family_members').select('family_id').eq('user_id', userId).eq('status', 'active').order('created_at');
+    if (!rows?.length) return new Response('no family', { status: 200 });
     const txn = String(ev.transaction_id ?? ev.id);
     if (ev.type === 'NON_RENEWING_PURCHASE' || ev.type === 'INITIAL_PURCHASE') {
       const { error } = await admin.from('crisis_credits').upsert(
@@ -80,6 +79,7 @@ Deno.serve(async (req) => {
 
   // Each subscriber is tracked on their own (two parents may each have subscribed); the family has Plus while any
   // active member's subscription runs. One person's ending never cuts off Plus someone else is still paying for.
+  // Recorded even before they're in a family: Plus follows the subscriber into the family they join.
   const { error: subErr } = await admin.from('plus_subscribers').upsert({
     user_id: userId, product_id: product, active_until: activeUntil,
     ...(periodStart && !ended ? { period_start: periodStart } : {}), updated_at: new Date().toISOString(),
