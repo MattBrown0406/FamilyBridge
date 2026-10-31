@@ -88,3 +88,15 @@ test('the notify push names a missed unnamed appointment by its type in each lan
     assert.deepEqual(kinds, locales[lng].appointments.kinds, `notify ${lng} kind labels match the app's`);
   }
 });
+
+test('an aftercare appointment with no title is named by its type, not its raw key', () => {
+  const aftercare = loadModule('src/lib/aftercare.ts', { '@/lib/id': { uid: () => 'id' }, '@/lib/dayKeys': { dayKey: (d: Date) => d.toISOString().slice(0, 10) } });
+  const s: any = { appointments: [], medications: [], goals: [], careTeam: [], meetingGoals: {}, relapsePlan: { warningSigns: [] } };
+  const plan: any = {
+    appointments: [{ kind: 'drug-test', title: '', provider: 'LabCorp', date: null, time: null, repeats: null }],
+    medications: [], goals: [], warningSigns: [], contacts: [], meetingsPerWeek: null,
+  };
+  const next = aftercare.applyAftercare(s, plan, { a0: true }, 'loved-one', { setup: 'Set up', setupWhy: '', kind: (k: string) => tIn('es')(`appointments:kinds.${k}`) }, false);
+  assert.equal(next.goals[0].steps[0].text, 'Prueba de drogas · LabCorp');
+  assert.match(readFileSync('app/tools/aftercare.tsx', 'utf8'), /kind: \(k\) => t\(`appointments:kinds\.\$\{k\}`\)/);
+});

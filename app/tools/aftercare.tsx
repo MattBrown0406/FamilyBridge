@@ -77,7 +77,7 @@ export default function Aftercare() {
     if (!plan) return;
     let n = 0;
     update((s) => {
-      const next = applyAftercare(s, plan, pick, forId, { setup: t('setupGoal'), setupWhy: t('setupWhy') }, canAddMeds);
+      const next = applyAftercare(s, plan, pick, forId, { setup: t('setupGoal'), setupWhy: t('setupWhy'), kind: (k) => t(`appointments:kinds.${k}`) }, canAddMeds);
       n = addedCount(s, next);
       return next;
     });

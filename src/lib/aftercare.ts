@@ -27,12 +27,13 @@ export function labDay(day: string | null | undefined, now = new Date()): string
  * Turn the reviewed plan into the family's appointments, meds, goals, relapse plan and contacts.
  * withMeds: false when the medications can't be added for this person (only they can add their own).
  */
-export function applyAftercare(s: FamilyState, plan: AftercareReading, pick: Pick, forId: string, labels: { setup: string; setupWhy: string }, withMeds = true): FamilyState {
+export function applyAftercare(s: FamilyState, plan: AftercareReading, pick: Pick, forId: string, labels: { setup: string; setupWhy: string; kind?: (k: Appointment['kind']) => string }, withMeds = true): FamilyState {
   const appts: Appointment[] = [];
   const setupSteps: { text: string; done: boolean }[] = [];
   plan.appointments.forEach((a, i) => {
     if (!pick[`a${i}`]) return;
-    const title = a.title || a.kind;
+    // No title read from the plan: the type in the adder's language (newer builds show a saved label in the reader's).
+    const title = a.title || labels.kind?.(a.kind) || a.kind;
     const d = aftercareDate(a);
     if (d) {
       appts.push({ id: uid(), memberId: forId, kind: a.kind, title, provider: a.provider, at: d.toISOString(), status: 'upcoming', note: a.repeats ?? undefined });
