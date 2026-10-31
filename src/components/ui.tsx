@@ -123,7 +123,7 @@ export function Button({
 
 export function IconButton({ icon, onPress, color = colors.bridge, label }: { icon: IconName; onPress: () => void; color?: string; label: string }) {
   return (
-    <Pressable accessibilityLabel={label} onPress={onPress} hitSlop={10} style={({ pressed }) => [s.iconBtn, { opacity: pressed ? 0.6 : 1 }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={10} style={({ pressed }) => [s.iconBtn, { opacity: pressed ? 0.6 : 1 }]}>
       <Ionicons name={icon} size={22} color={color} />
     </Pressable>
   );

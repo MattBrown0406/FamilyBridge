@@ -215,7 +215,7 @@ export default function Coach() {
             <Label>{t('empty.startWithTopic')}</Label>
             <View style={styles.topics}>
               {TOPICS.map((topic) => (
-                <Pressable key={topic.id} onPress={() => send(t(`topics.${topic.id}.q`))} style={({ pressed }) => [styles.topic, { opacity: pressed ? 0.7 : 1 }]}>
+                <Pressable key={topic.id} accessibilityRole="button" onPress={() => send(t(`topics.${topic.id}.q`))} style={({ pressed }) => [styles.topic, { opacity: pressed ? 0.7 : 1 }]}>
                   <Ionicons name={topic.icon} size={18} color={colors.bridge} />
                   <Text style={styles.topicText}>{t(`topics.${topic.id}.label`)}</Text>
                 </Pressable>
@@ -253,7 +253,7 @@ export default function Coach() {
           {shots.map((sh, i) => (
             <View key={sh.uri}>
               <Image source={{ uri: sh.uri }} style={styles.shot} />
-              <Pressable accessibilityLabel={t('common:actions.remove')} onPress={() => setShots((prev) => prev.filter((_, j) => j !== i))} style={styles.shotX}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.remove')} onPress={() => setShots((prev) => prev.filter((_, j) => j !== i))} style={styles.shotX}>
                 <Ionicons name="close" size={14} color="#fff" />
               </Pressable>
             </View>
@@ -262,11 +262,11 @@ export default function Coach() {
         </View>
       ) : null}
       <View style={styles.composer}>
-        <Pressable accessibilityLabel={t('live:shots.attach')} onPress={pickShots} disabled={busy} style={[styles.attachBtn, { backgroundColor: colors.bridgeSoft }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('live:shots.attach')} onPress={pickShots} disabled={busy} style={[styles.attachBtn, { backgroundColor: colors.bridgeSoft }]}>
           <Ionicons name="image-outline" size={22} color={colors.bridge} />
         </Pressable>
         <TextInput value={text} onChangeText={setText} placeholder={shots.length ? t('live:shots.placeholder') : t('placeholder')} placeholderTextColor="#9AA5B1" style={styles.input} multiline />
-        <Pressable accessibilityLabel={t('ask')} onPress={() => send()} disabled={(!text.trim() && !shots.length) || busy} style={[styles.sendBtn, { backgroundColor: colors.bridge }, ((!text.trim() && !shots.length) || busy) && { opacity: 0.4 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('ask')} onPress={() => send()} disabled={(!text.trim() && !shots.length) || busy} style={[styles.sendBtn, { backgroundColor: colors.bridge }, ((!text.trim() && !shots.length) || busy) && { opacity: 0.4 }]}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
       </View>

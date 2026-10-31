@@ -185,7 +185,7 @@ export default function Chat() {
       ) : null}
 
       <View style={styles.composer}>
-        <Pressable accessibilityLabel={t('pause.title')} onPress={() => { setPauseCheck(null); setPauseOpen(true); }} style={styles.pauseBtn}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('pause.title')} onPress={() => { setPauseCheck(null); setPauseOpen(true); }} style={styles.pauseBtn}>
           <Ionicons name="hand-left-outline" size={20} color={colors.plum} />
         </Pressable>
         <TextInput
@@ -197,7 +197,7 @@ export default function Chat() {
           multiline
           onSubmitEditing={() => send()}
         />
-        <Pressable accessibilityLabel={t('common:actions.send')} onPress={() => send()} style={[styles.sendBtn, { backgroundColor: colors.bridge }, !text.trim() && { opacity: 0.4 }]} disabled={!text.trim()}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.send')} accessibilityState={{ disabled: !text.trim() }} onPress={() => send()} style={[styles.sendBtn, { backgroundColor: colors.bridge }, !text.trim() && { opacity: 0.4 }]} disabled={!text.trim()}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
       </View>
