@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Body, Button, Card, Chips, Field, H1, Label, Small } from '@/components/ui';
 import { addDays, dayKey } from '@/lib/dates';
-import { clearPendingInvite, markFreshFamily, readPendingConnect, readPendingInvite, savePendingConnect } from '@/lib/pendingConnect';
+import { clearPendingConnect, clearPendingInvite, markFreshFamily, readPendingConnect, readPendingInvite, savePendingConnect } from '@/lib/pendingConnect';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import { FAMILY_FOCUSES, FAMILY_STAGES, type FamilyFocus, type FamilyStage, type Role } from '@/types';
@@ -67,7 +67,8 @@ export default function Onboarding() {
     // Days only mean something once the loved one has stopped (in treatment or recovery).
     const start = stage !== 'active' && days.trim() && n >= 0 ? dayKey(addDays(new Date(), -n)) : undefined;
     const pro = { name, title };
-    if (path === 'create' && role !== 'recovery' && providerCode.trim()) await savePendingConnect(providerCode);
+    // A code they cleared from the field is forgotten, so Today doesn't offer it back.
+    if (path === 'create' && role !== 'recovery') await (providerCode.trim() ? savePendingConnect(providerCode) : clearPendingConnect());
     const e =
       path === 'create' ? await createFamily(familyName, you, start, stage ? { stage, focus: role !== 'recovery' ? focus ?? undefined : undefined } : undefined)
       : path === 'join' ? await joinFamily(code, you)
