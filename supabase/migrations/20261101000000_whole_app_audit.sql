@@ -434,3 +434,58 @@ create policy checkins_update on public.check_ins for update
 drop policy if exists checkins_delete on public.check_ins;
 create policy checkins_delete on public.check_ins for delete
   using (public.is_family_member(family_id) and public.can_act_for(member_id));
+
+-- 13) Care tasks: someone in the family could rewrite who ticked a task off and when (after it was done), and when
+--     and by whom it was set (which also moved it in or out of a handoff's history). Ticking it off still stamps
+--     you and now; unticking still clears it; the rest stays as the professional set it.
+create or replace function public.guard_task_update()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if pg_trigger_depth() > 1 then return new; end if;
+  if not pro_linked(old.family_id, old.org_id) then
+    if new.title <> old.title or new.detail is distinct from old.detail or new.due_day is distinct from old.due_day
+       or new.assigned_member_id is distinct from old.assigned_member_id or new.family_id <> old.family_id or new.org_id <> old.org_id then
+      raise exception 'only the professional can change a task';
+    end if;
+    new.created_at := old.created_at;
+    new.created_by_staff_id := old.created_by_staff_id;
+    if new.done_at is not null and old.done_at is null then
+      new.done_by_member_id := my_member_id(old.family_id);
+      new.done_at := now();
+    elsif new.done_at is not null then
+      new.done_by_member_id := old.done_by_member_id;
+      new.done_at := old.done_at;
+    else
+      new.done_by_member_id := null;
+    end if;
+  end if;
+  return new;
+end $$;
+
+--     Drug tests: a lab's correction (written as the service role) can replace the report link; nobody else can.
+create or replace function public.guard_drug_test()
+returns trigger language plpgsql as $$
+begin
+  if tg_op = 'UPDATE' and pg_trigger_depth() > 1 then return new; end if;
+  if tg_op = 'UPDATE' then
+    new.family_id := old.family_id;
+    new.logged_by_member := old.logged_by_member;
+    new.logged_by_staff := old.logged_by_staff;
+    new.lab_id := old.lab_id;
+    new.external_ref := old.external_ref;
+    if coalesce(auth.role(), '') <> 'service_role' then
+      new.report_url := old.report_url;
+    end if;
+    new.created_at := old.created_at;
+  else
+    new.created_at := now();
+    if coalesce(auth.role(), '') <> 'service_role' then
+      new.lab_id := null;
+      new.external_ref := null;
+      new.report_url := null;
+    end if;
+  end if;
+  new.substances := coalesce(new.substances, '{}');
+  if new.result <> 'positive' then new.substances := '{}'; end if;
+  return new;
+end $$;

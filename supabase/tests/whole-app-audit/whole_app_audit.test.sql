@@ -439,5 +439,79 @@ do $$ begin
          'V removed or changed none of A''s check-ins';
 end $$;
 
+-- 13) Care tasks: once done, who did it and when stay; when and by whom it was set stay. Ticking and unticking work
+--     as before, and the professional can still change anything.
+insert into auth.users(id) values ('00000000-0000-0000-0000-00000000ad01'), ('00000000-0000-0000-0000-00000000ad02'),
+  ('00000000-0000-0000-0000-00000000ad03');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000ad0f1', 'Tasks');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000ad1a1', '00000000-0000-0000-0000-0000000ad0f1', '00000000-0000-0000-0000-00000000ad01', 'P', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000ad1a2', '00000000-0000-0000-0000-0000000ad0f1', '00000000-0000-0000-0000-00000000ad02', 'R', 'recovery', 'active');
+insert into organizations(id, name, kind) values ('00000000-0000-0000-0000-0000000ad0c0', 'T-Org', 'therapist');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000ad0c1', '00000000-0000-0000-0000-0000000ad0c0', '00000000-0000-0000-0000-00000000ad03', 'S', 'owner', 'active');
+insert into family_links(family_id, org_id, status, kind, scopes) values
+  ('00000000-0000-0000-0000-0000000ad0f1', '00000000-0000-0000-0000-0000000ad0c0', 'active', 'ongoing',
+   '{"money":false,"meetings":false,"appointments":false,"meds":false,"plan":true,"checkins":false,"tests":true,"chat":false}');
+insert into care_tasks(id, family_id, org_id, title, assigned_member_id, created_by_staff_id, created_at) values
+  ('00000000-0000-0000-0000-0000000ad2e1', '00000000-0000-0000-0000-0000000ad0f1', '00000000-0000-0000-0000-0000000ad0c0', 'Go to IOP intake',
+   '00000000-0000-0000-0000-0000000ad1a2', '00000000-0000-0000-0000-0000000ad0c1', now() - interval '2 days');
+create temp table t13(step text, done_by uuid, done_at timestamptz, created_at timestamptz, created_by uuid, title text);
+grant all on t13 to authenticated;
+create function pg_temp.t13_snap(label text) returns void language sql as $$
+  insert into t13 select label, done_by_member_id, done_at, created_at, created_by_staff_id, title
+  from care_tasks where id = '00000000-0000-0000-0000-0000000ad2e1' $$;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000ad01';
+update care_tasks set done_at = now() where id = '00000000-0000-0000-0000-0000000ad2e1';
+select pg_temp.t13_snap('ticked');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000ad02';
+update care_tasks set done_by_member_id = '00000000-0000-0000-0000-0000000ad1a2', done_at = now() - interval '9 days'
+ where id = '00000000-0000-0000-0000-0000000ad2e1';
+select pg_temp.t13_snap('rewritten');
+update care_tasks set created_at = now() - interval '1 year', created_by_staff_id = null where id = '00000000-0000-0000-0000-0000000ad2e1';
+select pg_temp.t13_snap('backdated');
+update care_tasks set done_at = null where id = '00000000-0000-0000-0000-0000000ad2e1';
+select pg_temp.t13_snap('unticked');
+update care_tasks set done_at = now() - interval '3 days' where id = '00000000-0000-0000-0000-0000000ad2e1';
+select pg_temp.t13_snap('ticked by R');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000ad03';
+update care_tasks set title = 'IOP intake (moved)', done_at = now() - interval '1 day' where id = '00000000-0000-0000-0000-0000000ad2e1';
+select pg_temp.t13_snap('staff');
+reset role;
+do $$
+declare P uuid := '00000000-0000-0000-0000-0000000ad1a1'; R uuid := '00000000-0000-0000-0000-0000000ad1a2';
+        S uuid := '00000000-0000-0000-0000-0000000ad0c1'; born timestamptz := now() - interval '2 days';
+begin
+  assert (select done_by = P and done_at = now() from t13 where step = 'ticked'), 'ticking stamps you and now';
+  assert (select done_by = P and done_at = now() from t13 where step = 'rewritten'), 'who and when it was done stay';
+  assert (select created_at = born and created_by = S from t13 where step = 'backdated'), 'when and by whom it was set stay';
+  assert (select done_by is null and done_at is null from t13 where step = 'unticked'), 'unticking clears it';
+  assert (select done_by = R and done_at = now() from t13 where step = 'ticked by R'), 'ticking again stamps whoever ticks';
+  assert (select title = 'IOP intake (moved)' and done_at = now() - interval '1 day' from t13 where step = 'staff'),
+         'the professional can still change the task';
+end $$;
+
+--     Drug tests: a lab correction can replace the report link; a family member's edit can't set one.
+set local request.jwt.claim.role = 'service_role';
+insert into drug_tests(id, family_id, member_id, day, kind, result, source, report_url) values
+  ('00000000-0000-0000-0000-0000000ad3d1', '00000000-0000-0000-0000-0000000ad0f1', '00000000-0000-0000-0000-0000000ad1a2',
+   current_date, 'saliva', 'negative', 'lab', 'https://lab.example/r/1');
+update drug_tests set result = 'dilute', report_url = 'https://lab.example/r/1-corrected' where id = '00000000-0000-0000-0000-0000000ad3d1';
+reset request.jwt.claim.role;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000ad01';
+insert into drug_tests(id, family_id, member_id, day, kind, result, logged_by_member) values
+  ('00000000-0000-0000-0000-0000000ad3d2', '00000000-0000-0000-0000-0000000ad0f1', '00000000-0000-0000-0000-0000000ad1a2',
+   current_date, 'urine', 'negative', '00000000-0000-0000-0000-0000000ad1a1');
+update drug_tests set note = 'n', report_url = 'https://elsewhere.example/x' where id = '00000000-0000-0000-0000-0000000ad3d2';
+reset role;
+do $$ begin
+  assert (select result = 'dilute' and report_url = 'https://lab.example/r/1-corrected' from drug_tests
+          where id = '00000000-0000-0000-0000-0000000ad3d1'), 'lab correction replaces the report link';
+  assert (select note = 'n' and report_url is null from drug_tests where id = '00000000-0000-0000-0000-0000000ad3d2'),
+         'a family member can''t set a report link';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
