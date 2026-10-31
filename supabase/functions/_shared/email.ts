@@ -9,13 +9,23 @@ export async function sendEmail(to: string | string[], subject: string, html: st
   const key = Deno.env.get('RESEND_API_KEY');
   if (!key) return { ok: false, error: 'email not configured' };
   const from = Deno.env.get('EMAIL_FROM') ?? 'FamilyBridge <onboarding@resend.dev>';
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from, to: Array.isArray(to) ? to : [to], subject, html, text }),
-  });
-  if (res.ok) return { ok: true };
-  return { ok: false, error: `${res.status} ${(await res.text()).slice(0, 300)}` };
+  // Never throws: a network failure is reported like any other send failure, so a caller's other work
+  // (a crisis push, the next report in a batch) still happens.
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to: Array.isArray(to) ? to : [to], subject, html, text }),
+    });
+    if (res.ok) return { ok: true };
+    const error = `${res.status} ${(await res.text().catch(() => '')).slice(0, 300)}`;
+    console.error('sendEmail failed', error);
+    return { ok: false, error };
+  } catch (e) {
+    const error = `send failed: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300);
+    console.error('sendEmail failed', error);
+    return { ok: false, error };
+  }
 }
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);

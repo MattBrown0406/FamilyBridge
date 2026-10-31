@@ -97,6 +97,10 @@ Deno.serve(async (req) => {
 
   let senderUserId: string | null = userId;
   let emailTo: string[] = [];
+  // Emails are queued and sent alongside the push at the end, so a failed email never holds up or loses a push.
+  const emails: { to: string[]; subject: string; html: string; text: string }[] = [];
+  const queueEmail = (to: string[], appNote: string) =>
+    emails.push({ to, subject: copy.en.title, html: `<p><strong>${esc(copy.en.title)}</strong></p><p>${esc(copy.en.message)}</p><p style="color:#667384">${appNote}</p>`, text: `${copy.en.title}\n\n${copy.en.message}\n\n${appNote}` });
   const staffOf = async (orgId: string) => {
     const { data } = await admin.from('org_staff').select('id, user_id, name').eq('org_id', orgId).eq('status', 'active');
     return (data ?? []) as { id: string; user_id: string | null; name: string }[];
@@ -203,9 +207,7 @@ Deno.serve(async (req) => {
       }
     }
     if (emailTo.length) {
-      const subject = copy.en.title;
-      const appNote = 'Open FamilyBridge to reply.';
-      await sendEmail(emailTo, subject, `<p><strong>${esc(copy.en.title)}</strong></p><p>${esc(copy.en.message)}</p><p style="color:#667384">${appNote}</p>`, `${copy.en.title}\n\n${copy.en.message}\n\n${appNote}`);
+      queueEmail(emailTo, 'Open FamilyBridge to reply.');
       emailTo = [];
     }
   } else if (event === 'member_pending') {
@@ -329,27 +331,35 @@ Deno.serve(async (req) => {
     }
   }
 
-  if (emailTo.length) {
-    const appNote = 'Open FamilyBridge to reply. If anyone is in danger, the family has been shown 911 and 988.';
-    await sendEmail(emailTo, copy.en.title, `<p><strong>${esc(copy.en.title)}</strong></p><p>${esc(copy.en.message)}</p><p style="color:#667384">${appNote}</p>`, `${copy.en.title}\n\n${copy.en.message}\n\n${appNote}`);
-  }
-  const userIds = recipients.map((m) => m.user_id).filter((x): x is string => !!x && x !== senderUserId);
-  if (!userIds.length) return json({ sent: 0 });
-  const { data: tokens } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
-  const rows = (tokens ?? []) as { token: string; locale: 'en' | 'es' }[];
-  const list = rows.map((t) => t.token);
-  if (!list.length) return json({ sent: 0 });
+  if (emailTo.length) queueEmail(emailTo, 'Open FamilyBridge to reply. If anyone is in danger, the family has been shown 911 and 988.');
 
-  const res = await fetch('https://exp.host/--/api/v2/push/send', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify(rows.map((r) => ({ to: r.token, title: copy[r.locale === 'es' ? 'es' : 'en'].title, body: copy[r.locale === 'es' ? 'es' : 'en'].message.slice(0, 180), sound: 'default', data: { event, id } }))),
-  });
-  // Drop tokens Expo says are dead.
-  const out = await res.json().catch(() => ({}));
-  const dead = (out?.data ?? []).map((r: any, i: number) => (r?.details?.error === 'DeviceNotRegistered' ? list[i] : null)).filter(Boolean);
-  if (dead.length) await admin.from('push_tokens').delete().in('token', dead);
-  return json({ sent: list.length - dead.length });
+  const sendPush = async (): Promise<number> => {
+    const userIds = recipients.map((m) => m.user_id).filter((x): x is string => !!x && x !== senderUserId);
+    if (!userIds.length) return 0;
+    const { data: tokens } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
+    const rows = (tokens ?? []) as { token: string; locale: 'en' | 'es' }[];
+    const list = rows.map((t) => t.token);
+    if (!list.length) return 0;
+
+    const res = await fetch('https://exp.host/--/api/v2/push/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(rows.map((r) => ({ to: r.token, title: copy[r.locale === 'es' ? 'es' : 'en'].title, body: copy[r.locale === 'es' ? 'es' : 'en'].message.slice(0, 180), sound: 'default', data: { event, id } }))),
+    });
+    // Drop tokens Expo says are dead.
+    const out = await res.json().catch(() => ({}));
+    const dead = (out?.data ?? []).map((r: any, i: number) => (r?.details?.error === 'DeviceNotRegistered' ? list[i] : null)).filter(Boolean);
+    if (dead.length) await admin.from('push_tokens').delete().in('token', dead);
+    return list.length - dead.length;
+  };
+
+  // The push goes out first and on its own; emails go alongside it and can't stop it (or each other).
+  const [push] = await Promise.allSettled([sendPush(), ...emails.map((e) => sendEmail(e.to, e.subject, e.html, e.text))]);
+  if (push.status === 'rejected') {
+    console.error('notify push failed', push.reason);
+    return json({ error: 'push failed' }, 502);
+  }
+  return json({ sent: push.value });
 });
 
 function json(data: unknown, status = 200) {
