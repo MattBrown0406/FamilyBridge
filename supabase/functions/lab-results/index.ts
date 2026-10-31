@@ -24,7 +24,8 @@ Deno.serve(async (req) => {
 
   for (const r of results) {
     if (!r.kitCode) { out.push({ kit_code: '', ok: false, error: 'missing kit_code' }); continue; }
-    const { data: kit } = await admin.from('lab_kits').select('*').eq('lab_id', lab.id).eq('kit_code', r.kitCode).maybeSingle();
+    const { data: kit, error: kitError } = await admin.from('lab_kits').select('*').eq('lab_id', lab.id).eq('kit_code', r.kitCode).maybeSingle();
+    if (kitError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
     if (!kit) { out.push({ kit_code: r.kitCode, ok: false, error: 'unknown kit (not registered in FamilyBridge)' }); continue; }
 
     let testId: string | null = kit.test_id;
@@ -35,15 +36,29 @@ Deno.serve(async (req) => {
         result: r.result, substances: r.substances ?? [], observed: r.observed ?? false, note: r.note ?? null, report_url: r.reportUrl ?? null,
       };
       // Corrections from the lab update the same result.
-      const { data: t, error } = testId
-        ? await admin.from('drug_tests').update({ day: row.day, kind: row.kind, result: row.result, substances: row.substances, observed: row.observed, note: row.note }).eq('id', testId).select('id').single()
+      const correction = { day: row.day, kind: row.kind, result: row.result, substances: row.substances, observed: row.observed, note: row.note };
+      let first = !testId;
+      let { data: t, error } = testId
+        ? await admin.from('drug_tests').update(correction).eq('id', testId).select('id').single()
         : await admin.from('drug_tests').insert(row).select('id').single();
-      if (error) { out.push({ kit_code: r.kitCode, ok: false, error: error.message }); continue; }
-      const first = !testId;
+      if (error?.code === '23505') {
+        // The result was saved before but not linked to the kit (that save failed): link and update that one, for
+        // this kit's own family and member only. The family was already told about it.
+        const { data: had, error: findError } = await admin.from('drug_tests').select('id, family_id, member_id').eq('lab_id', lab.id).eq('external_ref', r.kitCode).maybeSingle();
+        if (!findError && had && had.family_id === kit.family_id && had.member_id === kit.member_id) {
+          ({ data: t, error } = await admin.from('drug_tests').update(correction).eq('id', had.id).select('id').single());
+          first = false;
+        } else if (!findError && had) {
+          error = { ...error, message: 'a result with this kit code belongs to another kit' };
+        }
+      }
+      if (error || !t) { out.push({ kit_code: r.kitCode, ok: false, error: error?.message ?? 'result not saved' }); continue; }
       testId = t.id;
       if (first) await notifyFamily(admin, kit.family_id, kit.member_id, t.id);
     }
-    await admin.from('lab_kits').update({ status: r.status, status_at: new Date().toISOString(), test_id: testId }).eq('id', kit.id);
+    // Unsaved, the next update for this kit wouldn't find its result: the lab is told to send it again.
+    const { error: kitSaveError } = await admin.from('lab_kits').update({ status: r.status, status_at: new Date().toISOString(), test_id: testId }).eq('id', kit.id);
+    if (kitSaveError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
     out.push({ kit_code: r.kitCode, ok: true });
   }
   return json({ lab: lab.name, processed: out.length, results: out }, out.every((o) => o.ok) ? 200 : 207);
