@@ -8,7 +8,7 @@ import { colors } from '@/theme';
 
 /**
  * A practice's connect link (…/connect/<code>, or familybridge://connect/<code>), e.g. from a QR code on discharge
- * papers. A family already in the app goes straight to Our Professionals with the code looked up; anyone else
+ * papers. A signed-in family goes straight to Our Professionals with the code looked up; anyone else
  * keeps the code until their family is set up (Today then shows "Connect with your provider").
  */
 export default function ConnectLink() {
@@ -18,7 +18,8 @@ export default function ConnectLink() {
     if (mode === 'loading') return;
     const c = codeFromPath(code);
     void (async () => {
-      if (c && (mode === 'synced' || mode === 'demo')) {
+      // In the demo the practice can't be found, so the code is kept for when they sign up.
+      if (c && mode === 'synced') {
         // Today first, so a link that opened the app still has somewhere to go back to.
         router.replace('/');
         router.push({ pathname: '/tools/professionals', params: { code: c } });

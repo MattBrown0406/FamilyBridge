@@ -10,6 +10,7 @@ import { ScopeToggles } from '@/components/care/ScopeToggles';
 import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
 import { clearPendingConnect, readPendingConnect } from '@/lib/pendingConnect';
+import { useFamily } from '@/store/FamilyStore';
 import { useCare } from '@/store/useCare';
 import { colors, radius, space } from '@/theme';
 import type { Organization, Scopes } from '@/types';
@@ -17,6 +18,8 @@ import type { Organization, Scopes } from '@/types';
 export default function Professionals() {
   const { t } = useTranslation('careTeam');
   const { care, canDecide, previewOrg, connect, defaultScopes } = useCare();
+  // The code saved from a link or at sign-up is for the real account, not the demo.
+  const synced = useFamily().mode === 'synced';
   // A code from sign-up or a provider's connect link arrives here ready to look up.
   const params = useLocalSearchParams<{ code?: string }>();
   const clean = (c?: string | null) => (c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
@@ -47,7 +50,7 @@ export default function Professionals() {
     else {
       setFound(null);
       setCode('');
-      void clearPendingConnect();
+      if (synced) void clearPendingConnect();
     }
   };
 
@@ -59,7 +62,7 @@ export default function Professionals() {
     if (p) {
       prefilled.current = p;
       setCode(p);
-    } else {
+    } else if (synced) {
       void readPendingConnect().then((c) => {
         const saved = clean(c);
         if (!saved) return;
@@ -70,7 +73,7 @@ export default function Professionals() {
         });
       });
     }
-  }, [params.code]);
+  }, [params.code, synced]);
 
   // Look the prefilled code up once this person can decide, so they only have to choose what to share.
   useEffect(() => {
