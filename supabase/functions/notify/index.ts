@@ -11,6 +11,9 @@ const CORS = {
 const APPROVER_ROLES = ['parent', 'spouse', 'grandparent'];
 /** Same as HUDDLE_SIGNS in src/lib/safety.ts. */
 const HUDDLE_SIGNS = 3;
+// Appointment types, as in the app's appointments.json (kinds), for unnamed appointments.
+const APPT_KIND_EN: Record<string, string> = { therapy: 'Therapy', psychiatry: 'Psychiatry', medical: 'Medical', 'family-therapy': 'Family therapy', IOP: 'IOP / program', 'drug-test': 'Drug test', sponsor: 'Sponsor' };
+const APPT_KIND_ES: Record<string, string> = { therapy: 'Terapia', psychiatry: 'Psiquiatría', medical: 'Médica', 'family-therapy': 'Terapia familiar', IOP: 'IOP / programa', 'drug-test': 'Prueba de drogas', sponsor: 'Padrino' };
 /** "What's happening right now?" situations, as the push notification names them. */
 const SITUATIONS: Record<string, [string, string]> = {
   unresponsive: ['Someone may be overdosing', 'Alguien podría estar teniendo una sobredosis'],
@@ -321,7 +324,14 @@ Deno.serve(async (req) => {
     } else if (event === 'appointment_missed') {
       if (row.status !== 'missed') return json({ sent: 0 });
       recipients = all;
-      set(['Missed appointment', `${name(row.member_id)} missed ${row.title}. A good moment for a calm check-in.`], ['Cita perdida', `${name(row.member_id)} faltó a ${row.title}. Buen momento para hablar con calma.`]);
+      // An unnamed appointment is saved with no title: name it by its type in each reader's language.
+      const kind = String(row.kind ?? '');
+      const title = String(row.title ?? '').trim();
+      // Older versions saved the type label (in the adder's language) or the type key when nothing was typed.
+      const typed = title && title !== kind && title !== APPT_KIND_EN[kind] && title !== APPT_KIND_ES[kind] ? title : '';
+      const enTitle = typed || (APPT_KIND_EN[kind] ?? 'an appointment');
+      const esTitle = typed || (APPT_KIND_ES[kind] ?? 'una cita');
+      set(['Missed appointment', `${name(row.member_id)} missed ${enTitle}. A good moment for a calm check-in.`], ['Cita perdida', `${name(row.member_id)} faltó a ${esTitle}. Buen momento para hablar con calma.`]);
     } else if (event === 'win') {
       recipients = all;
       set([`${name(row.member_id)} shared a win 🎉`, row.text], [`${name(row.member_id)} compartió un logro 🎉`, row.text]);

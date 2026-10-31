@@ -66,3 +66,20 @@ test('round 4: an appointment reminder is told the type, so an unnamed one is ti
   await reminders.syncReminders(state, 'm', text);
   assert.equal(scheduled[0].content.title, 'Psiquiatría');
 });
+
+test('a missed unnamed appointment on the caseload is named by its type in the reader\'s language', () => {
+  const signalText = loadModule('src/components/care/signalText.ts', { '@/lib/labels': labels }).signalText;
+  const t = (key: string, params?: Record<string, unknown>) => (key.startsWith('signals.') ? `Missed ${params?.title}` : tIn('es')(key));
+  assert.equal(signalText(t, { key: 'missedAppointment', level: 'high', params: { count: 1, title: '', kind: 'therapy' } }), 'Missed Terapia');
+  assert.equal(signalText(t, { key: 'missedAppointment', level: 'high', params: { count: 1, title: 'Dr. Lee', kind: 'therapy' } }), 'Missed Dr. Lee');
+});
+
+test('the notify push names a missed unnamed appointment by its type in each language', () => {
+  const src = readFileSync('supabase/functions/notify/index.ts', 'utf8');
+  for (const lng of ['en', 'es'] as const) {
+    const m = src.match(new RegExp(`const APPT_KIND_${lng.toUpperCase()}: Record<string, string> = (\\{[^}]*\\})`));
+    assert.ok(m, `APPT_KIND_${lng} missing`);
+    const kinds = Function(`return ${m![1]}`)() as Record<string, string>;
+    assert.deepEqual(kinds, locales[lng].appointments.kinds, `notify ${lng} kind labels match the app's`);
+  }
+});

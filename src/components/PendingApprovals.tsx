@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Avatar, Body, Button, Card, Row, Section, Small } from '@/components/ui';
+import { memberRelation } from '@/lib/labels';
 import { canManageFamily } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -32,7 +33,7 @@ export function PendingApprovals() {
             <Avatar member={m} />
             <View style={{ flex: 1 }}>
               <Body style={{ fontWeight: '800' }}>{m.name}</Body>
-              <Small>{t('wantsToJoinAs', { role: t(`common:roles.${m.role}`), relation: m.relation })}</Small>
+              <Small>{t('wantsToJoinAs', { role: t(`common:roles.${m.role}`), relation: memberRelation(m, t) })}</Small>
             </View>
           </Row>
           {canApprove ? (

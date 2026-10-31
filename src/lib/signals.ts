@@ -53,7 +53,7 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
 
   if (scopes.appointments) {
     const missed = s.appointments.filter((a) => a.status === 'missed' && new Date(a.at).getTime() >= since(7));
-    if (missed.length) out.push({ key: 'missedAppointment', level: 'high', params: { count: missed.length, title: missed[0].title } });
+    if (missed.length) out.push({ key: 'missedAppointment', level: 'high', params: { count: missed.length, title: missed[0].title, kind: missed[0].kind } });
   }
 
   if (scopes.tests && r) {
