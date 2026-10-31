@@ -44,6 +44,8 @@ export default function Outreach() {
   const [quick, setQuick] = useState<'call' | 'visit' | null>(null);
   const [quickNote, setQuickNote] = useState('');
   const [editDay, setEditDay] = useState<number | null>(null);
+  // One request at a time: the allowance check can await before the buttons show busy, so a double tap waits here.
+  const asking = useRef(false);
 
   if (!helper) {
     return (
@@ -62,8 +64,6 @@ export default function Outreach() {
   const helpers = state.members.filter((m) => m.role !== 'recovery' && m.role !== 'professional' && !m.left && m.status !== 'pending');
   const weekday = (d: number) => new Date(2026, 0, 4 + d).toLocaleDateString(i18n.language === 'es' ? 'es' : 'en-US', { weekday: 'short' });
 
-  // One request at a time: the allowance check can await before the buttons show busy, so a double tap waits here.
-  const asking = useRef(false);
   const ask = async (action: 'rewrite' | 'reply') => {
     if (asking.current) return;
     asking.current = true;
