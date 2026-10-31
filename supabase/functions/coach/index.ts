@@ -3,7 +3,7 @@
 // Secret: supabase secrets set ANTHROPIC_API_KEY=... --project-ref <ref>
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { freeLimitReached, refundFreeAi } from '../_shared/plus.ts';
+import { freeLimitReached, plusRequired, refundFreeAi, useFreeAi } from '../_shared/plus.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 
@@ -76,7 +76,7 @@ Deno.serve(async (req) => {
 
   // Count today's use only once the request is valid (a malformed request doesn't use up the allowance).
   // A free use is given back if the AI then fails, so an outage doesn't eat someone's free questions.
-  let usedFree = false;
+  let freePeriod: string | null = null;
   if (plus === true) {
     const { data: allowed, error: usageError } = await supabase.rpc('bump_coach_usage');
     if (usageError) {
@@ -85,13 +85,12 @@ Deno.serve(async (req) => {
     }
     if (allowed !== true) return json({ error: "You've reached today's coach limit. It resets tomorrow." }, 429);
   } else {
-    const { data: free, error: freeError } = await supabase.rpc('use_free_ai', { p_kind: 'coach' });
-    if (freeError) {
-      console.error('free allowance check failed', freeError.message);
-      return json({ error: 'The coach is busy. Try again in a minute.' }, 503);
-    }
-    if (free !== true) return freeLimitReached('coach', body.language, CORS);
-    usedFree = true;
+    const free = await useFreeAi(supabase, 'coach');
+    if (free.status === 'error') return json({ error: 'The coach is busy. Try again in a minute.' }, 503);
+    if (free.status === 'noFree') return plusRequired(body.language, CORS);
+    if (free.status === 'plusLimit') return json({ error: "You've reached today's coach limit. It resets tomorrow." }, 429);
+    if (free.status === 'none') return freeLimitReached('coach', body.language, CORS);
+    if (free.status === 'free') freePeriod = free.period;
   }
 
   // Family context rides in the first user turn (after the cached system prompt) so the prefix stays stable.
@@ -168,7 +167,7 @@ Deno.serve(async (req) => {
       .trim();
     return json({ reply });
   } catch (error) {
-    if (usedFree) await refundFreeAi('coach', userData.user.id);
+    if (freePeriod) await refundFreeAi('coach', userData.user.id, freePeriod);
     if (error instanceof Anthropic.RateLimitError) return json({ error: 'The coach is busy. Try again in a minute.' }, 429);
     if (error instanceof Anthropic.APIError) {
       console.error('Anthropic API error', error.status, error.message);

@@ -5,7 +5,9 @@ insert into auth.users(id) values ('00000000-0000-0000-0000-0000000000a1'), ('00
 insert into families(id, name) values ('00000000-0000-0000-0000-0000000000f1', 'Free family');
 insert into family_members(family_id, user_id, name, role) values
   ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a1', 'Mom', 'parent'),
-  ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a2', 'Son', 'recovery');
+  ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a2', 'Son', 'recovery'),
+  ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a3', 'Dad', 'parent');
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000000a4');
 update app_config set value = '{"coach": 2, "outreach": 1, "insights": 1}' where key = 'free_ai_limits';
 
 set local role authenticated;
@@ -16,28 +18,41 @@ begin
   a := ai_allowance('00000000-0000-0000-0000-0000000000f1');
   assert (a->>'plus')::boolean = false, 'free family is not Plus';
   assert (a->'coach'->>'remaining')::int = 2, 'two coach questions to start';
-  assert use_free_ai('coach') and use_free_ai('coach'), 'first two coach questions allowed';
-  assert not use_free_ai('coach'), 'third coach question refused';
+  assert use_free_ai('coach') is not null and use_free_ai('coach') is not null, 'first two coach questions allowed';
+  assert use_free_ai('coach') is null, 'third coach question refused';
   assert (ai_allowance()->'coach'->>'remaining')::int = 0, 'none left';
-  assert use_free_ai('outreach') and not use_free_ai('outreach'), 'outreach has its own allowance';
-  assert not use_free_ai('insights'), 'insights needs a family';
-  assert not use_free_ai('insights', '00000000-0000-0000-0000-0000000000f9'), 'insights needs your own family';
-  assert use_free_ai('insights', '00000000-0000-0000-0000-0000000000f1'), 'one insights read';
-  assert not use_free_ai('insights', '00000000-0000-0000-0000-0000000000f1'), 'second read refused this month';
-  assert not use_free_ai('bogus'), 'unknown kind refused';
+  assert use_free_ai('outreach') is not null and use_free_ai('outreach') is null, 'outreach has its own allowance';
+  assert use_free_ai('insights') is null, 'insights needs a family';
+  assert use_free_ai('insights', '00000000-0000-0000-0000-0000000000f9') is null, 'insights needs your own family';
+  assert use_free_ai('insights', '00000000-0000-0000-0000-0000000000f1') is not null, 'one insights read';
+  assert use_free_ai('insights', '00000000-0000-0000-0000-0000000000f1') is null, 'second read refused this month';
+  assert use_free_ai('bogus') is null, 'unknown kind refused';
 end $$;
 
 -- The person in recovery never gets Insights.
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a2';
 do $$ begin
-  assert not use_free_ai('insights', '00000000-0000-0000-0000-0000000000f1'), 'recovery member refused';
-  assert use_free_ai('coach'), 'but has their own coach questions';
+  assert use_free_ai('insights', '00000000-0000-0000-0000-0000000000f1') is null, 'recovery member refused';
+  assert use_free_ai('coach') is not null, 'but has their own coach questions';
+end $$;
+
+-- An account with no family gets no free AI.
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a4';
+do $$ begin
+  assert use_free_ai('coach') is null and use_free_ai('outreach') is null, 'no family, no free AI';
+  assert (ai_allowance()->'coach'->>'limit')::int = 0, 'no family shows none';
+end $$;
+
+-- What a free use returns: the counter and the period to give back.
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a2';
+do $$ begin
+  assert use_free_ai('outreach') = jsonb_build_object('charged', 'free', 'period', current_date), 'free use names its period';
 end $$;
 
 -- Signed out: nothing.
 set local request.jwt.claim.sub = '';
 do $$ begin
-  assert not use_free_ai('coach'), 'signed out refused';
+  assert use_free_ai('coach') is null, 'signed out refused';
   assert ai_allowance() is null, 'signed out has no allowance';
 end $$;
 
@@ -47,7 +62,7 @@ update app_config set value = '{"coach": 0}' where key = 'free_ai_limits';
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a3';
 do $$ begin
-  assert not use_free_ai('coach'), 'limit 0 means no free coach';
+  assert use_free_ai('coach') is null, 'limit 0 means no free coach';
   assert (ai_allowance()->'outreach'->>'limit')::int = 3, 'missing kinds fall back to the default';
 end $$;
 
@@ -74,15 +89,15 @@ end $$;
 -- Refunds: only edge functions (service role) can give a use back, and never below zero.
 do $$ begin
   begin
-    perform refund_free_ai('insights', '00000000-0000-0000-0000-0000000000f1');
+    perform refund_free_ai('insights', '00000000-0000-0000-0000-0000000000f1', date_trunc('month', current_date)::date);
     assert false, 'a signed-in person refunded their own use';
   exception when insufficient_privilege then null;
   end;
 end $$;
 reset role;
 set local role service_role;
-select refund_free_ai('insights', '00000000-0000-0000-0000-0000000000f1');
-select refund_free_ai('insights', '00000000-0000-0000-0000-0000000000f1');
+select refund_free_ai('insights', '00000000-0000-0000-0000-0000000000f1', date_trunc('month', current_date)::date);
+select refund_free_ai('insights', '00000000-0000-0000-0000-0000000000f1', date_trunc('month', current_date)::date);
 reset role;
 do $$ begin
   assert (select count from free_ai_usage where scope_id = '00000000-0000-0000-0000-0000000000f1' and kind = 'insights') = 0, 'refund floors at zero';
@@ -90,7 +105,7 @@ end $$;
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a1';
 do $$ begin
-  assert use_free_ai('insights', '00000000-0000-0000-0000-0000000000f1'), 'the refunded read can be used again';
+  assert use_free_ai('insights', '00000000-0000-0000-0000-0000000000f1') is not null, 'the refunded read can be used again';
 end $$;
 
 -- A Plus family: Insights goes by the family's Plus and uses the usual daily limit, not the free count.
@@ -101,8 +116,8 @@ set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a1';
 do $$ declare a jsonb; begin
   a := ai_allowance('00000000-0000-0000-0000-0000000000f1');
   assert (a->>'plus')::boolean and (a->>'family_plus')::boolean, 'Plus family';
-  assert use_free_ai('insights', '00000000-0000-0000-0000-0000000000f1'), 'Plus family reads Insights past the free read';
-  assert use_free_ai('coach'), 'Plus member asks the coach past the free questions';
+  assert use_free_ai('insights', '00000000-0000-0000-0000-0000000000f1') = '{"charged": "plus"}', 'Plus family reads Insights past the free read';
+  assert use_free_ai('coach') = '{"charged": "plus"}', 'Plus member asks the coach past the free questions';
 end $$;
 reset role;
 do $$ begin

@@ -60,7 +60,9 @@ begin
   out := jsonb_build_object('plus', user_has_plus(),
     'family_plus', case when p_family is not null and my_member_id(p_family) is not null then family_is_premium(p_family) else false end);
   foreach k in array array['coach', 'outreach', 'insights'] loop
-    scope := case when k = 'insights' then case when p_family is not null and my_member_id(p_family) is not null then p_family end else me end;
+    -- Coach and outreach are per person, for someone in a family (a signed-up account with no family gets none).
+    scope := case when k = 'insights' then case when p_family is not null and my_member_id(p_family) is not null then p_family end
+      when exists (select 1 from family_members where user_id = me and status = 'active') then me end;
     lim := free_ai_limit(k);
     used := coalesce((select count from free_ai_usage where scope_id = scope and kind = k and period = free_ai_period(k)), 0);
     if scope is null then lim := 0; used := 0; end if;
@@ -75,47 +77,58 @@ end $$;
 revoke all on function public.ai_allowance(uuid) from public, anon;
 grant execute on function public.ai_allowance(uuid) to authenticated;
 
--- Uses one free AI request. True if it was allowed. Plus members (for Insights: Plus families) are allowed within
--- their usual daily limit (bump_coach_usage). Insights needs a family the caller is an active helper in.
+-- Uses one AI request for someone on the free allowance. Returns null when refused, otherwise which counter it used:
+--   {"charged": "free", "period": "2026-10-31"}  one of the free uses (refund_free_ai gives it back, for that period)
+--   {"charged": "plus"}                          a Plus member (for Insights: Plus family), within the usual daily limit
+--   {"charged": "plus", "limit": true}           a Plus member past the usual daily limit (nothing used)
+-- The edge functions land on the Plus path only if their own Plus check failed. Coach and outreach need an active
+-- family membership; Insights needs a family the caller is an active helper in.
 create or replace function public.use_free_ai(p_kind text, p_family uuid default null)
-returns boolean language plpgsql security definer set search_path = public as $$
+returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   me uuid := auth.uid();
   scope uuid;
   lim int;
   n int;
+  per date := free_ai_period(p_kind);
 begin
-  if me is null or p_kind not in ('coach', 'outreach', 'insights') then return false; end if;
+  if me is null or p_kind not in ('coach', 'outreach', 'insights') then return null; end if;
   if p_kind = 'insights' then
     -- Insights is per family: Plus means this family has Plus, not that the caller has it somewhere else.
-    if p_family is null or my_member_id(p_family) is null then return false; end if;
-    -- Plus families keep their usual daily limit (the edge function lands here if its own Plus check failed).
-    if family_is_premium(p_family) then return bump_coach_usage(); end if;
+    if p_family is null or my_member_id(p_family) is null then return null; end if;
+    if family_is_premium(p_family) then
+      return case when bump_coach_usage() then '{"charged": "plus"}'::jsonb else '{"charged": "plus", "limit": true}'::jsonb end;
+    end if;
     if exists (select 1 from family_members where family_id = p_family and user_id = me and status = 'active' and role = 'recovery') then
-      return false;
+      return null;
     end if;
     scope := p_family;
   else
-    if user_has_plus() then return bump_coach_usage(); end if;
+    if user_has_plus() then
+      return case when bump_coach_usage() then '{"charged": "plus"}'::jsonb else '{"charged": "plus", "limit": true}'::jsonb end;
+    end if;
+    if not exists (select 1 from family_members where user_id = me and status = 'active') then return null; end if;
     scope := me;
   end if;
   lim := free_ai_limit(p_kind);
-  if lim <= 0 then return false; end if;
-  insert into free_ai_usage(scope_id, kind, period, count) values (scope, p_kind, free_ai_period(p_kind), 1)
+  if lim <= 0 then return null; end if;
+  insert into free_ai_usage(scope_id, kind, period, count) values (scope, p_kind, per, 1)
   on conflict (scope_id, kind, period) do update set count = free_ai_usage.count + 1
     where free_ai_usage.count < lim
   returning count into n;
-  return n is not null;
+  if n is null then return null; end if;
+  return jsonb_build_object('charged', 'free', 'period', per);
 end $$;
 revoke all on function public.use_free_ai(text, uuid) from public, anon;
 grant execute on function public.use_free_ai(text, uuid) to authenticated;
 
 -- Gives back a free use when the AI produced nothing (not enough family data yet, or the AI was busy or failed), so a
 -- free family doesn't lose its one monthly Insights read to an error. Edge functions only (service role).
-create or replace function public.refund_free_ai(p_kind text, p_scope uuid)
+-- p_period is the period use_free_ai charged (a request that fails just after midnight gives back yesterday's use).
+create or replace function public.refund_free_ai(p_kind text, p_scope uuid, p_period date)
 returns void language sql security definer set search_path = public as $$
   update free_ai_usage set count = greatest(0, count - 1)
-  where scope_id = p_scope and kind = p_kind and period = free_ai_period(p_kind);
+  where scope_id = p_scope and kind = p_kind and period = p_period;
 $$;
-revoke all on function public.refund_free_ai(text, uuid) from public, anon, authenticated;
-grant execute on function public.refund_free_ai(text, uuid) to service_role;
+revoke all on function public.refund_free_ai(text, uuid, date) from public, anon, authenticated;
+grant execute on function public.refund_free_ai(text, uuid, date) to service_role;

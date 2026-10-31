@@ -50,11 +50,38 @@ export function freeLimitReached(kind: FreeKind, language: string | undefined, h
   });
 }
 
+/**
+ * One request on the free allowance (use_free_ai), for someone whose Plus check came back no.
+ *   free       a free use was taken; give it back with refundFreeAi(kind, scope, period) if the AI produces nothing
+ *   plus       they have Plus after all (counted on the usual daily limit, nothing to give back)
+ *   plusLimit  Plus, but past the usual daily limit
+ *   none       no free use left (or none on offer)
+ *   noFree     the database predates the free allowance: everything AI needs Plus, as before
+ *   error      the check couldn't run
+ */
+export type FreeUse =
+  | { status: 'free'; period: string }
+  | { status: 'plus' | 'plusLimit' | 'none' | 'noFree' | 'error' };
+
+// deno-lint-ignore no-explicit-any
+export async function useFreeAi(client: any, kind: FreeKind, familyId?: string): Promise<FreeUse> {
+  const { data, error } = await client.rpc('use_free_ai', familyId ? { p_kind: kind, p_family: familyId } : { p_kind: kind });
+  if (error) {
+    const missing = error.code === 'PGRST202' || error.code === '42883' || /could not find the function/i.test(error.message ?? '');
+    if (!missing) console.error('free allowance check failed', error.message);
+    return { status: missing ? 'noFree' : 'error' };
+  }
+  if (!data || typeof data !== 'object') return { status: 'none' };
+  if (data.charged === 'free' && typeof data.period === 'string') return { status: 'free', period: data.period };
+  if (data.charged === 'plus') return { status: data.limit ? 'plusLimit' : 'plus' };
+  return { status: 'none' };
+}
+
 /** Gives back a free use (see refund_free_ai) when the AI produced nothing. Best effort: never throws. */
-export async function refundFreeAi(kind: FreeKind, scope: string): Promise<void> {
+export async function refundFreeAi(kind: FreeKind, scope: string, period: string): Promise<void> {
   try {
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-    const { error } = await admin.rpc('refund_free_ai', { p_kind: kind, p_scope: scope });
+    const { error } = await admin.rpc('refund_free_ai', { p_kind: kind, p_scope: scope, p_period: period });
     if (error) console.error('refund_free_ai failed', error.message);
   } catch (e) {
     console.error('refund_free_ai failed', e);

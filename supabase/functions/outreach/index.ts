@@ -3,7 +3,7 @@
 // Deploy: supabase functions deploy outreach --no-verify-jwt (auth is checked below). Uses ANTHROPIC_API_KEY.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { freeLimitReached, refundFreeAi } from '../_shared/plus.ts';
+import { freeLimitReached, plusRequired, refundFreeAi, useFreeAi } from '../_shared/plus.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 
@@ -93,18 +93,20 @@ Deno.serve(async (req) => {
   const { data: fam } = await sb.from('families').select('stage').eq('id', body.familyId).maybeSingle();
 
   // A free use is given back if the AI then produces nothing.
-  let usedFree = false;
+  let freePeriod: string | null = null;
   if (plus === true) {
     const { data: allowed, error: usageError } = await sb.rpc('bump_coach_usage');
     if (usageError) return json({ error: 'busy' }, 503);
     if (allowed !== true) return json({ error: 'limit' }, 429);
   } else {
-    const { data: free, error: freeError } = await sb.rpc('use_free_ai', { p_kind: 'outreach' });
-    if (freeError) return json({ error: 'busy' }, 503);
-    if (free !== true) return freeLimitReached('outreach', body.language, CORS);
-    usedFree = true;
+    const free = await useFreeAi(sb, 'outreach');
+    if (free.status === 'error') return json({ error: 'busy' }, 503);
+    if (free.status === 'noFree') return plusRequired(body.language, CORS);
+    if (free.status === 'plusLimit') return json({ error: 'limit' }, 429);
+    if (free.status === 'none') return freeLimitReached('outreach', body.language, CORS);
+    if (free.status === 'free') freePeriod = free.period;
   }
-  const giveBack = () => (usedFree ? refundFreeAi('outreach', u.user.id) : Promise.resolve());
+  const giveBack = () => (freePeriod ? refundFreeAi('outreach', u.user.id, freePeriod) : Promise.resolve());
 
   const stage = fam?.stage === 'treatment' ? 'in treatment' : fam?.stage === 'recovery' ? 'in early recovery' : 'still using / not in treatment';
   const lines = [

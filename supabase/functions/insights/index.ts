@@ -4,7 +4,7 @@
 // Called by the app (a family helper, never the person in recovery) or daily by pg_cron.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { freeLimitReached, refundFreeAi } from '../_shared/plus.ts';
+import { freeLimitReached, plusRequired, refundFreeAi, useFreeAi } from '../_shared/plus.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 const CORS = {
@@ -102,16 +102,19 @@ Deno.serve(async (req) => {
   // Family Insights is part of Family Plus. Free families get one on-demand read a month (use_free_ai), so they can
   // see what it does; the daily run stays Plus-only. Both checks fail closed.
   const { data: plus } = await admin.rpc('family_is_premium', { fid: body.familyId });
-  let usedFree = false;
+  let freePeriod: string | null = null;
   if (plus === true) {
     const { data: allowed } = await asUser.rpc('bump_coach_usage');
     if (allowed !== true) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429); // fails closed
   } else {
     // Check there's enough to read before using the family's one free read of the month.
     if (!(await hasEnoughData(admin, body.familyId))) return json({ error: 'not_enough' }, 422);
-    const { data: free } = await asUser.rpc('use_free_ai', { p_kind: 'insights', p_family: body.familyId });
-    if (free !== true) return freeLimitReached('insights', body.language, CORS);
-    usedFree = true;
+    const free = await useFreeAi(asUser, 'insights', body.familyId);
+    if (free.status === 'error') return json({ error: 'The AI is busy. Try again in a moment.' }, 503);
+    if (free.status === 'noFree') return plusRequired(body.language, CORS);
+    if (free.status === 'plusLimit') return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429);
+    if (free.status === 'none') return freeLimitReached('insights', body.language, CORS);
+    if (free.status === 'free') freePeriod = free.period;
   }
 
   try {
@@ -119,7 +122,7 @@ Deno.serve(async (req) => {
     return json({ insight: row });
   } catch (error) {
     // Nothing was read: give the free read back.
-    if (usedFree) await refundFreeAi('insights', body.familyId);
+    if (freePeriod) await refundFreeAi('insights', body.familyId, freePeriod);
     if (error instanceof Anthropic.RateLimitError) return json({ error: 'The AI is busy. Try again in a moment.' }, 429);
     if (error instanceof Error && error.message === 'not enough') return json({ error: 'not_enough' }, 422);
     console.error('insights error', error instanceof Anthropic.APIError ? `${error.status} ${error.message}` : error);
