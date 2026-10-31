@@ -159,9 +159,19 @@ function practiceClient(links: { family: string; status?: string; scopes?: any }
   } };
 }
 const unreadable = new Set<string>();
+/** Families the server refuses (pro_family gives nothing: the practice may not see them now). */
+const refused = new Set<string>();
+const realSync = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/store/careMap': careMap });
 const { loadPractice } = loadModule('src/store/proSync.ts', {
   '@/store/careMap': careMap,
-  '@/store/sync': { loadFamily: async (_sb: any, fid: string) => { if (unreadable.has(fid)) throw new Error('Network request failed'); return { familyName: `${fid} (fresh)` }; } },
+  '@/store/sync': {
+    isFamilyUnavailable: realSync.isFamilyUnavailable,
+    loadFamily: async (_sb: any, fid: string) => {
+      if (refused.has(fid)) throw new realSync.FamilyUnavailableError();
+      if (unreadable.has(fid)) throw new Error('Network request failed');
+      return { familyName: `${fid} (fresh)` };
+    },
+  },
 });
 const membership = { orgId: 'o', staffId: 's', status: 'active' };
 
@@ -186,4 +196,44 @@ test('round 2 M1: a failed family drops out when its link ended, when it shares 
   );
   unreadable.clear();
   assert.deepEqual(next.cases, []);
+});
+
+test('round 3 L3: a family the server refused drops out even with a copy on screen, and is not shown as a failed read', async () => {
+  const notes = [{ family: 'sos', id: 'note-sos' }, { family: 'other', id: 'note-other' }];
+  const first = await loadPractice(practiceClient([{ family: 'sos' }, { family: 'other' }], notes), membership, 'u', { assistant: [] });
+  // The SOS link ended on the server while this device's clock still reads it as live.
+  refused.add('sos');
+  const failed: string[][] = [];
+  const next = await loadPractice(practiceClient([{ family: 'sos' }, { family: 'other' }], notes), membership, 'u', { assistant: [] }, { prev: first, onUnreadable: (ids: string[]) => failed.push(ids) });
+  refused.clear();
+  assert.deepEqual(next.cases.map((c: any) => c.family.familyName), ['other (fresh)']);
+  assert.deepEqual(next.notes.map((n: any) => n.id), ['note-other']);
+  assert.deepEqual(failed, []);
+});
+
+test('round 3 L3: loadFamily marks a refused professional read (pro_family gives nothing) apart from other failures', async () => {
+  const client = (fam: { data: any; error: any }) => {
+    const query: any = new Proxy({}, { get: (_t, name) => (name === 'then' ? (resolve: (x: any) => void) => resolve({ data: [], error: null }) : () => query) });
+    return { from: () => query, rpc: async (fn: string) => (fn === 'pro_family' ? fam : { data: null, error: null }) };
+  };
+  const refusedRead = await realSync.loadFamily(client({ data: null, error: null }), 'f', 'u', { coach: [], chatBlockedCount: 0 }, { care: false, asPro: true }).catch((e: unknown) => e);
+  assert.equal(realSync.isFamilyUnavailable(refusedRead), true);
+  const failedRead = await realSync.loadFamily(client({ data: null, error: new Error('Network request failed') }), 'f', 'u', { coach: [], chatBlockedCount: 0 }, { care: false, asPro: true }).catch((e: unknown) => e);
+  assert.equal(realSync.isFamilyUnavailable(failedRead), false);
+  assert.equal(realSync.isFamilyUnavailable(new Error('family not available')), false, 'a message alone is not the marker');
+});
+
+test('round 3 L3: the rollback read after a rejected edit keeps only the copy from before that edit', async () => {
+  const h = proHarness();
+  const reads: any[] = [];
+  h.io.load = async (...args: any[]) => { reads.push(args[4]?.prev); return structuredClone(h.server); };
+  h.render();
+  await settle();
+  h.io.failNext = 1;
+  h.render().update(addNote('n1', 'rejected'));
+  await settle();
+  const rollback = reads.at(-1);
+  assert.ok(rollback, 'the rollback read gets an earlier copy');
+  assert.equal(rollback.notes.some((n: any) => n.id === 'n1'), false, 'not the state holding the rejected edit');
+  assert.equal(h.render().pro.notes.length, 0);
 });

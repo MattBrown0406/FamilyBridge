@@ -414,7 +414,7 @@ function practiceClient(families: string[]) {
 test('L1: one family that cannot be read drops out instead of taking down the whole caseload', async () => {
   const { loadPractice } = loadModule('src/store/proSync.ts', {
     '@/store/careMap': careMap,
-    '@/store/sync': { loadFamily: async (_sb: any, fid: string) => { if (fid === 'bad') throw new Error('permission denied'); return { familyName: fid }; } },
+    '@/store/sync': { isFamilyUnavailable: syncModule.isFamilyUnavailable, loadFamily: async (_sb: any, fid: string) => { if (fid === 'bad') throw new Error('permission denied'); return { familyName: fid }; } },
   });
   const result = await loadPractice(practiceClient(['good', 'bad', 'also-good']), { orgId: 'o', staffId: 's', status: 'active' }, 'u', { assistant: [] });
   assert.deepEqual(result.cases.map((c: any) => c.family.familyName), ['good', 'also-good']);

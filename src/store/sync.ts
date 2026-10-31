@@ -310,6 +310,22 @@ export interface LoadOptions {
   asPro?: boolean;
 }
 
+/**
+ * The server refused this family: pro_family gave nothing because the practice may not see it now (its link ended
+ * server-side, e.g. an SOS link past its end while the device clock lags, or the family stopped sharing). Unlike a
+ * transport error, an older copy must not stay on screen.
+ */
+export class FamilyUnavailableError extends Error {
+  readonly code = 'family_unavailable';
+  constructor() {
+    super('family not available');
+    this.name = 'FamilyUnavailableError';
+  }
+}
+/** A read the server refused (see FamilyUnavailableError), told apart from a network or server failure. */
+export const isFamilyUnavailable = (e: unknown): e is FamilyUnavailableError =>
+  e instanceof Error && (e as { code?: unknown }).code === 'family_unavailable';
+
 const NO_RELAPSE_PLAN = { warningSigns: [], steps: [], whatWeWillNotDo: [] };
 const DEFAULT_RULES = { monthlyCap: 600, noCash: true, requireReceipt: true, approvalsNeeded: 2 };
 
@@ -329,7 +345,7 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     ...KEYS.map((k) => sb.from(COLLECTIONS[k].table).select('*').eq('family_id', familyId)),
   ]);
   if (fam.error) throw fam.error;
-  if (!fam.data) throw new Error('family not available');
+  if (!fam.data) throw new FamilyUnavailableError();
   if (mem.error) throw mem.error;
   // A failed plan lookup must not look like "free" (a paying family would be shown upgrade prompts).
   if (sub.error) throw sub.error;

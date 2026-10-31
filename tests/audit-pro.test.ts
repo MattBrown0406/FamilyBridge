@@ -226,7 +226,7 @@ test('realtime refresh revalidates staff membership before publishing care data'
 function practiceLoader() {
   return loadModule('src/store/proSync.ts', {
     '@/store/careMap': careMap,
-    '@/store/sync': { loadFamily: async () => ({ familyName: 'fixture' }) },
+    '@/store/sync': { loadFamily: async () => ({ familyName: 'fixture' }), isFamilyUnavailable: () => false },
   }).loadPractice;
 }
 const membership = { orgId: 'o', staffId: 's', status: 'active' };

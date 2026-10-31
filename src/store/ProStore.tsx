@@ -76,8 +76,10 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
    * background: a poll or live-change reload; one that overlaps a local edit is dropped and read again later.
    * An explicit load (pull to refresh, after approving staff) waits for the edits to land and reads again, a few times.
    * rollbackOf: the read back after save number N failed; shown only while N is still the newest edit.
+   * keep: the copy a family whose read fails may keep (default: what's on screen). A rollback passes the state from
+   * before the failed edit, so a family that can't be read doesn't keep the rejected edit.
    */
-  const load = useCallback(async (opts: { background?: boolean; rollbackOf?: number; attempt?: number } = {}): Promise<void> => {
+  const load = useCallback(async (opts: { background?: boolean; rollbackOf?: number; attempt?: number; keep?: ProState | null } = {}): Promise<void> => {
     if (mode !== 'pro' || !supabase || !userId || !active.current) return;
     const request = ++loadSequence.current;
     const current = () => active.current && request === loadSequence.current;
@@ -97,7 +99,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     if (!current()) return;
     const local = ref.current ? { assistant: ref.current.assistant } : raw ? JSON.parse(raw) : { assistant: [] };
     let unreadable = false;
-    const next = await loadPractice(supabase, m, userId, local, { prev: ref.current, onUnreadable: () => { unreadable = true; } });
+    const next = await loadPractice(supabase, m, userId, local, { prev: opts.keep !== undefined ? opts.keep : ref.current, onUnreadable: () => { unreadable = true; } });
     if (!current()) return;
     if (ref.current) {
       // The rollback read runs inside the write queue, so its own save counts as in flight.
@@ -206,7 +208,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
             unresolvedFailure.current = true;
             // Undo what the server rejected, but only while this is the newest edit: a read now would also wipe
             // later edits that are still waiting to save (they reload once they land).
-            if (writeCount.current === write) await load({ rollbackOf: write }).catch(() => {});
+            if (writeCount.current === write) await load({ rollbackOf: write, keep: prev }).catch(() => {});
             else reloadSoon.current();
             // A successful rollback read does not mean the attempted save succeeded.
             if (active.current) setError(friendlyError(errors[0]));
