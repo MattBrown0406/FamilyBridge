@@ -16,6 +16,7 @@ import { familyMembers } from '@/lib/scores';
 import i18n from '@/i18n';
 import { dayKey } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { memberRelation } from '@/lib/labels';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 
@@ -78,7 +79,8 @@ export default function LiveCoach() {
       .finally(() => setConsentLoaded(true));
   }, []);
 
-  const talkingToName = talkingTo === 'other' ? t('someoneElse') : people.find((p) => p.id === talkingTo)?.relation ?? '';
+  const talkingToMember = talkingTo === 'other' ? undefined : people.find((p) => p.id === talkingTo);
+  const talkingToName = talkingTo === 'other' ? t('someoneElse') : talkingToMember ? memberRelation(talkingToMember, t) : '';
   const fullText = () => `${committed.current} ${interim.current}`.trim();
   const wordCount = (s: string) => (s ? s.split(/\s+/).length : 0);
 

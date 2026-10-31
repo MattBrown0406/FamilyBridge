@@ -8,6 +8,7 @@ import { ActivityIndicator, Switch, View } from 'react-native';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { memberRelation } from '@/lib/labels';
 import { friendlyError } from '@/lib/errors';
 import { InsightsFreeLimit, refreshInsights } from '@/lib/insights';
 import { supabase } from '@/lib/supabase';
@@ -239,7 +240,7 @@ export default function Insights() {
                           {i + 1}. {p?.name}
                           {m.memberId === me.id ? ` ${t('you')}` : ''}
                         </H2>
-                        <Small>{p?.relation}</Small>
+                        <Small>{p ? memberRelation(p, t) : null}</Small>
                       </View>
                     </Row>
                     <Small style={{ color: colors.ink }}>{m.why}</Small>

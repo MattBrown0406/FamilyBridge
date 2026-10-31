@@ -7,6 +7,7 @@ import { fmtDay } from '@/lib/dates';
 import { ActivityIndicator, AppState, Image, StyleSheet, Text, View } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { apptName } from '@/lib/labels';
 import { syncReminders } from '@/lib/reminders';
 import { FamilyProvider, useFamily } from '@/store/FamilyStore';
 import { ProProvider } from '@/store/ProStore';
@@ -89,7 +90,7 @@ function Gate() {
     syncReminders(state, me.id, {
       doseTitle: (med) => t('reminders:doseTitle', { med }),
       doseBody: (dose) => t('reminders:doseBody', { dose }),
-      apptTitle: (title) => t('reminders:apptTitle', { title }),
+      apptTitle: (title, kind) => t('reminders:apptTitle', { title: apptName({ title, kind }, t) }),
       apptBody: (provider) => t('reminders:apptBody', { provider }),
       kitTitle: () => t('safety:reminders.kitTitle'),
       kitBody: (where, day, today) => (today ? t('safety:reminders.kitExpiredBody', { where }) : t('safety:reminders.kitBody', { where, day: fmtDay(day) })),

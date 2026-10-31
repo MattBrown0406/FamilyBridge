@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { loadModule } from './helpers/module';
+
+const json = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
+const locales: Record<string, Record<string, any>> = {};
+for (const lng of ['en', 'es']) for (const ns of ['appointments', 'auth', 'common']) (locales[lng] ??= {})[ns] = json(`src/locales/${lng}/${ns}.json`);
+// The reader's t: "ns:a.b" looked up in that language's bundle.
+const tIn = (lng: string) => (key: string) => {
+  const [ns, path] = key.split(':');
+  const value = path.split('.').reduce((o: any, k) => o?.[k], locales[lng][ns]);
+  assert.equal(typeof value, 'string', `missing ${lng} key ${key}`);
+  return value as string;
+};
+const labels = loadModule('src/lib/labels.ts', {
+  '@/locales/en/appointments.json': locales.en.appointments, '@/locales/es/appointments.json': locales.es.appointments,
+  '@/locales/en/auth.json': locales.en.auth, '@/locales/es/auth.json': locales.es.auth,
+  '@/locales/en/common.json': locales.en.common, '@/locales/es/common.json': locales.es.common,
+});
+
+test('round 4: an unnamed appointment shows its type in the reader\'s language', () => {
+  assert.equal(labels.apptName({ title: '', kind: 'therapy' }, tIn('es')), 'Terapia');
+  assert.equal(labels.apptName({ title: '', kind: 'drug-test' }, tIn('en')), 'Drug test');
+  // Saved by older versions in the adder's language, or as the type key by a plan import.
+  for (const saved of ['Therapy', 'Terapia', 'therapy']) {
+    assert.equal(labels.apptName({ title: saved, kind: 'therapy' }, tIn('es')), 'Terapia');
+    assert.equal(labels.apptName({ title: saved, kind: 'therapy' }, tIn('en')), 'Therapy');
+  }
+  assert.equal(labels.apptName({ title: 'Dr. Lee check-up', kind: 'medical' }, tIn('es')), 'Dr. Lee check-up');
+  // Another type's label is a name someone typed.
+  assert.equal(labels.apptName({ title: 'Terapia', kind: 'medical' }, tIn('en')), 'Terapia');
+});
+
+test('round 4: a member with no relation typed shows their role in the reader\'s language', () => {
+  assert.equal(labels.memberRelation({ relation: '', role: 'parent' }, tIn('es')), 'Padre / madre');
+  for (const saved of ['Parent', 'Padre / madre']) assert.equal(labels.memberRelation({ relation: saved, role: 'parent' }, tIn('en')), 'Parent');
+  // Onboarding's default for someone in recovery.
+  assert.equal(labels.memberRelation({ relation: "I'm in recovery", role: 'recovery' }, tIn('es')), 'En recuperación');
+  assert.equal(labels.memberRelation({ relation: 'Estoy en recuperación', role: 'recovery' }, tIn('en')), 'In recovery');
+  assert.equal(labels.memberRelation({ relation: 'Mom', role: 'parent' }, tIn('es')), 'Mom');
+});
+
+test('round 4: save sites store only what was typed', () => {
+  const appts = readFileSync('app/tools/appointments.tsx', 'utf8');
+  assert.match(appts, /title: title\.trim\(\), provider/);
+  assert.doesNotMatch(appts, /title\.trim\(\) \|\|/);
+  assert.match(readFileSync('app/tools/family.tsx', 'utf8'), /relation: relation\.trim\(\), color/);
+  assert.match(readFileSync('app/onboarding.tsx', 'utf8'), /relation: relation\.trim\(\) \}/);
+});
+
+test('round 4: an appointment reminder is told the type, so an unnamed one is titled in the reader\'s language', async () => {
+  const scheduled: any[] = [];
+  const reminders = loadModule('src/lib/reminders.ts', {
+    'react-native': { Platform: { OS: 'ios' } },
+    '@/lib/dates': { dayKey: () => '2099-01-01', parseDay: (d: string) => new Date(d) },
+    '@/lib/safety': { kitsToRemind: () => [], myDays: () => [] },
+    'expo-notifications': { getPermissionsAsync: async () => ({ granted: true }), cancelAllScheduledNotificationsAsync: async () => {},
+      scheduleNotificationAsync: async (item: any) => { scheduled.push(item); return 'id'; },
+      SchedulableTriggerInputTypes: { DAILY: 'daily', DATE: 'date', WEEKLY: 'weekly' } },
+  });
+  const es = tIn('es');
+  const text = { doseTitle: (s: string) => s, doseBody: (s: string) => s, apptBody: (s: string) => s, kitTitle: () => '', kitBody: () => '', outreachTitle: () => '', outreachBody: () => '',
+    apptTitle: (title: string, kind: string) => labels.apptName({ title, kind }, es) };
+  const state = { familyId: 'f', members: [], medications: [], appointments: [{ id: 'a', memberId: 'm', kind: 'psychiatry', status: 'upcoming', title: '', provider: 'Clinic', at: '2099-01-01T10:00:00Z' }] };
+  await reminders.syncReminders(state, 'm', text);
+  assert.equal(scheduled[0].content.title, 'Psiquiatría');
+});

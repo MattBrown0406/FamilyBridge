@@ -9,6 +9,7 @@ import { PendingApprovals } from '@/components/PendingApprovals';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, parseDay, fmtDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { memberRelation } from '@/lib/labels';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, memberPalette, space } from '@/theme';
 import type { Role } from '@/types';
@@ -52,7 +53,7 @@ export default function Family() {
   const add = () => {
     if (!name.trim()) return;
     const color = memberPalette[state.members.length % memberPalette.length];
-    update((s) => ({ ...s, members: [...s.members, { id: uid(), name: name.trim(), role, relation: relation.trim() || roleLabel(role), color }] }));
+    update((s) => ({ ...s, members: [...s.members, { id: uid(), name: name.trim(), role, relation: relation.trim(), color }] }));
     setOpen(false);
     setName('');
     setRelation('');
@@ -113,7 +114,7 @@ export default function Family() {
               <Avatar member={m} size={40} />
               <View style={{ flex: 1 }}>
                 <H2 style={{ fontSize: 16 }}>{m.name}</H2>
-                <Small>{m.relation}</Small>
+                <Small>{memberRelation(m, t)}</Small>
               </View>
               {m.id === me.id ? <Pill text={synced ? t('common:you') : t('viewingAs')} color={m.color} /> : synced && !m.userId ? <Pill text={t('common:noAccount')} color={colors.muted} /> : <Pill text={roleLabel(m.role)} color={colors.muted} />}
             </Card>

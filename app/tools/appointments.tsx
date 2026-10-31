@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
 import { addDays, fmtClock, fmtWhen } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { apptName } from '@/lib/labels';
 import { apptAttendance, pct, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -44,7 +45,7 @@ export default function Appointments() {
     const d = addDays(new Date(), DAY_OFFSET[DAYS.indexOf(day)]);
     const [h, m] = time.split(':').map(Number);
     d.setHours(h, m, 0, 0);
-    update((s) => ({ ...s, appointments: [...s.appointments, { id: uid(), memberId: who, kind, title: title.trim() || KIND_LABEL[kind], provider: provider.trim(), at: d.toISOString(), status: 'upcoming' }] }));
+    update((s) => ({ ...s, appointments: [...s.appointments, { id: uid(), memberId: who, kind, title: title.trim(), provider: provider.trim(), at: d.toISOString(), status: 'upcoming' }] }));
     setOpen(false);
     setTitle('');
     setProvider('');
@@ -63,7 +64,7 @@ export default function Appointments() {
           <Row style={{ flex: 1 }}>
             <Avatar member={p} />
             <View style={{ flex: 1 }}>
-              <H2 style={{ fontSize: 15 }}>{a.title}</H2>
+              <H2 style={{ fontSize: 15 }}>{apptName(a, t)}</H2>
               <Small>
                 {p?.name} · {a.provider || KIND_LABEL[a.kind]}
               </Small>

@@ -17,6 +17,7 @@ import { DateTimeField } from '@/components/DateTimeField';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay, fmtWhen, isThisMonth, money, parseDay, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { apptName } from '@/lib/labels';
 import { apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
 import { medianReplyHours } from '@/lib/signals';
 import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
@@ -154,7 +155,7 @@ function Overview({ row: r }: { row: CaseRow }) {
     };
     const items: { at: string; icon: React.ComponentProps<typeof Ionicons>['name']; color: string; text: string }[] = [];
     if (s.meetings) f.meetings.forEach((m) => items.push({ at: onDay(m.date, 20), icon: 'people', color: colors.bridge, text: t('act.meeting', { name: memberName(m.memberId), type: t(`meetings:types.${m.type}`, { defaultValue: m.type }) }) }));
-    if (s.appointments) f.appointments.filter((a) => a.status !== 'upcoming').forEach((a) => items.push({ at: a.at, icon: 'calendar', color: a.status === 'missed' ? colors.coral : colors.sage, text: t(`act.appt_${a.status}`, { name: memberName(a.memberId), title: a.title }) }));
+    if (s.appointments) f.appointments.filter((a) => a.status !== 'upcoming').forEach((a) => items.push({ at: a.at, icon: 'calendar', color: a.status === 'missed' ? colors.coral : colors.sage, text: t(`act.appt_${a.status}`, { name: memberName(a.memberId), title: apptName(a, t) }) }));
     if (s.money) f.financeRequests.forEach((x) => items.push({ at: x.createdAt, icon: 'wallet', color: x.payTo === 'cash' ? colors.coral : colors.sage, text: t(`act.money_${x.status}`, { name: memberName(x.requesterId), amount: money(x.amount), purpose: x.purpose }) }));
     if (s.plan) {
       f.wins.forEach((w) => items.push({ at: w.at, icon: 'trophy', color: colors.sunrise, text: t('act.win', { name: memberName(w.memberId), text: w.text }) }));
@@ -163,7 +164,7 @@ function Overview({ row: r }: { row: CaseRow }) {
     if (s.checkins) f.checkIns.forEach((c) => items.push({ at: onDay(c.day, 21), icon: 'heart', color: (c.craving ?? 0) >= 7 ? colors.coral : colors.plum, text: c.craving === undefined ? t('act.checkinMood', { name: memberName(c.memberId), mood: c.mood }) : t('act.checkin', { name: memberName(c.memberId), mood: c.mood, craving: c.craving }) }));
     r.tasks.filter((x) => x.doneAt).forEach((x) => items.push({ at: x.doneAt!, icon: 'checkbox', color: colors.sage, text: t('act.task', { name: memberName(x.doneByMemberId), title: x.title }) }));
     return items.filter((i) => new Date(i.at).getTime() >= since).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 14);
-  }, [r]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [r, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <View style={{ gap: space(4) }}>

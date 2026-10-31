@@ -2,12 +2,13 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { dayKey, parseDay } from '@/lib/dates';
 import { kitsToRemind, myDays } from '@/lib/safety';
-import type { FamilyState } from '@/types';
+import type { ApptKind, FamilyState } from '@/types';
 
 export interface ReminderText {
   doseTitle: (med: string) => string;
   doseBody: (dose: string) => string;
-  apptTitle: (title: string) => string;
+  /** kind: an appointment saved without a name is called by its type, in the reader's language. */
+  apptTitle: (title: string, kind: ApptKind) => string;
   apptBody: (provider: string) => string;
   /** Naloxone expiring (two weeks before, and on the day). */
   kitTitle: () => string;
@@ -55,7 +56,7 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
     const outreachDays = state.outreachRotation && state.members.some((m) => m.role === 'recovery' && !m.left) ? myDays(state, memberId) : [];
     const signature = JSON.stringify([state.familyId, memberId,
       meds.map((m) => [m.id, text.doseTitle(m.name), text.doseBody(m.dose), m.times]),
-      appts.map((a) => [a.id, a.at, text.apptTitle(a.title), text.apptBody(a.provider)]),
+      appts.map((a) => [a.id, a.at, text.apptTitle(a.title, a.kind), text.apptBody(a.provider)]),
       kitAlerts.map((k) => [k.id, k.at.toISOString(), k.body, text.kitTitle()]),
       outreachDays, outreachDays.length ? [text.outreachTitle(), text.outreachBody()] : [],
     ]);
@@ -80,7 +81,7 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
     for (const a of appts.slice(0, 40)) {
       if (started !== generation) return;
       await Notifications.scheduleNotificationAsync({
-        content: { title: text.apptTitle(a.title), body: text.apptBody(a.provider), data: { route: '/tools/appointments' } },
+        content: { title: text.apptTitle(a.title, a.kind), body: text.apptBody(a.provider), data: { route: '/tools/appointments' } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(new Date(a.at).getTime() - 3600e3) },
       });
     }

@@ -16,7 +16,7 @@ import { uid } from '@/lib/id';
 import { recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
-import type { CoachMessage } from '@/types';
+import type { CoachMessage, Member } from '@/types';
 
 const TOPICS: { id: string; icon: React.ComponentProps<typeof Ionicons>['name'] }[] = [
   { id: 'communication', icon: 'chatbubble-ellipses' },
@@ -74,12 +74,14 @@ export default function Coach() {
   }, [params.ask]);
 
   const days = daysInRecovery(state);
+  // No relation typed: the role says it (this context is in English).
+  const relationOf = (m: Member) => m.relation.trim() || (m.role === 'recovery' ? 'a family member' : `a ${m.role}`);
   const context = [
-    `I am ${me.relation.toLowerCase()} (${me.role}).`,
+    `I am ${relationOf(me).toLowerCase()} (${me.role}).`,
     // No day count when no recovery start day is saved (for example while the loved one is still using).
-    r && r.id !== me.id ? (days === null ? `My family member with a substance use problem is ${r.relation.toLowerCase()}, not in recovery yet.` : `My family member in recovery is ${r.relation.toLowerCase()}, ${days} days into recovery.`) : null,
+    r && r.id !== me.id ? (days === null ? `My family member with a substance use problem is ${relationOf(r).toLowerCase()}, not in recovery yet.` : `My family member in recovery is ${relationOf(r).toLowerCase()}, ${days} days into recovery.`) : null,
     r && r.id === me.id ? (days === null ? `I am the one with the substance use problem, not in recovery yet.` : `I am the one in recovery, ${days} days in.`) : null,
-    `Our family: ${state.members.filter((m) => m.role !== 'professional').map((m) => m.relation).join(', ')}.`,
+    `Our family: ${state.members.filter((m) => m.role !== 'professional').map(relationOf).join(', ')}.`,
     // Keep the Coach consistent with the latest Family Insights (helpers only; never shown to the person in recovery).
     me.role !== 'recovery' && state.insights?.[0]
       ? (() => {

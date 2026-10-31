@@ -7,6 +7,7 @@ import { useAdminQuery } from '@/components/admin/useAdmin';
 import { Avatar, Body, Button, Card, Chips, H2, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { dayKey, fmtDay, fmtWhen } from '@/lib/dates';
 import type { AdminMember } from '@/lib/adminApi';
+import { memberRelation } from '@/lib/labels';
 import { colors, space } from '@/theme';
 import type { Role } from '@/types';
 import { ConfirmButton } from '@/components/ConfirmButton';
@@ -38,7 +39,7 @@ export default function AdminFamily() {
         <Avatar member={{ id: m.id, name: m.name, role: m.role, relation: m.relation, color: m.status === 'pending' ? colors.sunrise : colors.bridge }} />
         <View style={{ flex: 1 }}>
           <Body style={{ fontWeight: '800' }}>
-            {m.name} <Small>· {m.relation}</Small>
+            {m.name} <Small>· {memberRelation(m, t)}</Small>
           </Body>
           <Small>{m.email ?? t('noAccountPlaceholder')}</Small>
         </View>

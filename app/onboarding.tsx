@@ -62,7 +62,7 @@ export default function Onboarding() {
   const go = async () => {
     setBusy(true);
     setErr(null);
-    const you = { name, role, relation: relation.trim() || ROLE_LABEL[role] };
+    const you = { name, role, relation: relation.trim() };
     const n = Number(days);
     // Days only mean something once the loved one has stopped (in treatment or recovery).
     const start = stage !== 'active' && days.trim() && n >= 0 ? dayKey(addDays(new Date(), -n)) : undefined;

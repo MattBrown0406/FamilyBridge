@@ -9,6 +9,7 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Avatar, Body, Button, Card, H2, type IconName, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay, fmtWhen, money, parseDay, relTime } from '@/lib/dates';
+import { apptName } from '@/lib/labels';
 import { daysInRecovery } from '@/lib/recoveryDays';
 import { canManageFamily, isApprover, milestone, moneyThisMonth, pct, recoveryMember, unityScore, visibleMeds } from '@/lib/scores';
 import { useTogether } from '@/components/together/useTogether';
@@ -184,9 +185,9 @@ export default function Today() {
   for (const a of state.appointments) {
     const when = new Date(a.at);
     if (a.memberId === me.id && a.status === 'upcoming' && when < now) {
-      todos.push({ key: a.id, icon: 'calendar', color: colors.coral, title: t('todo.apptCheckIn', { title: a.title }), sub: t('todo.apptCheckInSub', { when: fmtWhen(a.at) }), href: '/tools/appointments' });
+      todos.push({ key: a.id, icon: 'calendar', color: colors.coral, title: t('todo.apptCheckIn', { title: apptName(a, t) }), sub: t('todo.apptCheckInSub', { when: fmtWhen(a.at) }), href: '/tools/appointments' });
     } else if (a.memberId === me.id && a.status === 'upcoming' && dayKey(when) === today) {
-      todos.push({ key: a.id, icon: 'calendar-outline', color: colors.bridge, title: a.title, sub: `${fmtWhen(a.at)} · ${a.provider}`, href: '/tools/appointments' });
+      todos.push({ key: a.id, icon: 'calendar-outline', color: colors.bridge, title: apptName(a, t), sub: `${fmtWhen(a.at)} · ${a.provider}`, href: '/tools/appointments' });
     }
   }
   for (const med of state.medications.filter((m) => m.memberId === me.id)) {
