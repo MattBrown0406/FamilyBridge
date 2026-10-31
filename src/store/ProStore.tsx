@@ -57,6 +57,8 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
   const writesInFlight = useRef(0);
   // A save failed and the screen hasn't been read back from the server since: keep the warning up until it is.
   const unresolvedFailure = useRef(false);
+  // The last read shown couldn't read some family (it shows an older copy or dropped out): keep saying so until one can.
+  const familiesUnreadable = useRef(false);
   // The newest state known to match the server: the last read shown, moved on by each save made on top of it. A failed
   // save doesn't move it; a save that lands on top of a failed one can't move it either, so it is then stale (misses
   // that saved edit) until a read is shown again.
@@ -140,6 +142,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     mixedFamilies.current.clear();
     unresolvedFailure.current = false;
     // A family that couldn't be read keeps its last copy (or drops out): say so instead of looking current.
+    familiesUnreadable.current = unreadable;
     setError(unreadable ? friendlyError(null, 'pro:loadFailed') : null);
     if (!channel.current) {
       let connected = false;
@@ -271,7 +274,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
               if (confirmedCases.current.get(fid) === before.get(fid)) confirmedCases.current.set(fid, c);
               else mixedFamilies.current.add(fid);
             }
-            if (!unresolvedFailure.current) setError(null);
+            if (!unresolvedFailure.current) setError(familiesUnreadable.current ? friendlyError(null, 'pro:loadFailed') : null);
           }
         } catch (e) {
           setError(friendlyError(e instanceof Error ? e.message : null));

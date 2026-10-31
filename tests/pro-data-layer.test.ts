@@ -441,3 +441,23 @@ test('round 6 L: after an unrelated rejected edit, saves to a family move its co
   const keep = reads.at(-1);
   assert.deepEqual(keep.cases[0].family.drugTests.map((t: any) => t.id), ['t2', 't3'], 'saved tests kept, the rejected one not');
 });
+
+test('round 7 L: a save elsewhere does not clear the warning that a family could not be read', async () => {
+  const h = proHarness();
+  h.render();
+  await settle();
+  // The next read can't read one family (it keeps an older copy).
+  h.io.load = async (...args: any[]) => { args[4]?.onUnreadable?.(['x']); return structuredClone(h.server); };
+  await h.poll();
+  await settle();
+  assert.equal(h.render().error, 'pro:loadFailed');
+  h.render().update(addNote('n1', 'on another family'));
+  await settle();
+  assert.equal(h.server.notes.length, 1, 'the note saved');
+  assert.equal(h.render().error, 'pro:loadFailed', 'the warning stays while that family shows an older copy');
+  // A read where every family loads clears it.
+  h.io.load = async () => structuredClone(h.server);
+  await h.poll();
+  await settle();
+  assert.equal(h.render().error, null);
+});
