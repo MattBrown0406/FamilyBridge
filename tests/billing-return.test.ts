@@ -90,3 +90,12 @@ test('practice-billing checkout: no new checkout while an earlier paid one is st
   const ok = await call(false)({ action: 'checkout', orgId: 'o1', plan: 'solo', period: 'monthly' });
   assert.deepEqual([ok.status, created], [200, 1]);
 });
+
+test('starting a checkout while the last payment is still being set up says so in both languages', () => {
+  const page = readFileSync('app/pro/billing.tsx', 'utf8');
+  assert.match(page, /code === 'checkout_finishing' \? t\('billing\.finishing'\)/);
+  for (const lng of ['en', 'es']) {
+    const pro = JSON.parse(readFileSync(`src/locales/${lng}/pro.json`, 'utf8'));
+    assert.equal(typeof pro.billing.finishing, 'string', `${lng} billing.finishing`);
+  }
+});

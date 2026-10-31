@@ -110,7 +110,7 @@ export default function PracticeBilling() {
     } catch (e) {
       const code = e instanceof Error ? e.message : '';
       // Known codes are translated; anything else (server or Square wording) gets the friendly line, never raw text.
-      setMsg(code === 'apple_active' ? t('billing.appleActive') : code === 'already_on_plan' ? t('billing.alreadyOnPlan') : t('billing.failed'));
+      setMsg(code === 'apple_active' ? t('billing.appleActive') : code === 'already_on_plan' ? t('billing.alreadyOnPlan') : code === 'checkout_finishing' ? t('billing.finishing') : t('billing.failed'));
       setBusy(null);
     }
   };

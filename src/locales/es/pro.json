@@ -442,6 +442,7 @@
     "onWebIos": "Tu plan se cobra fuera de la App Store, así que no se puede cambiar desde la app.",
     "appleActive": "Tu plan se cobra a través de la App Store. Para cambiar al cobro en línea, primero cancélalo en tu iPhone (Configuración → tu nombre → Suscripciones) y vuelve cuando termine.",
     "alreadyOnPlan": "Ya tienes este plan.",
+    "finishing": "Tu último pago todavía se está procesando y tu plan ya está activo. Inténtalo de nuevo en unos minutos.",
     "squareNotReady": "El pago en línea aún no está listo. Escribe a {{email}} y te ayudamos a empezar.",
     "choosePlan": "Plan",
     "choosePeriod": "Cobro",

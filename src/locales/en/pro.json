@@ -442,6 +442,7 @@
     "onWebIos": "Your plan is billed outside the App Store, so it can’t be changed in the app.",
     "appleActive": "Your plan is billed through the App Store. To switch to online billing, cancel it on your iPhone first (Settings → your name → Subscriptions), then come back when it ends.",
     "alreadyOnPlan": "You're already on this plan.",
+    "finishing": "Your last payment is still being set up, and your plan is already on. Try again in a few minutes.",
     "squareNotReady": "Online payment isn't set up yet. Email {{email}} and we'll get you started.",
     "choosePlan": "Plan",
     "choosePeriod": "Billing",
