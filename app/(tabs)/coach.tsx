@@ -13,6 +13,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { askCoach, coachConfigured, CoachError, looksLikeCrisis, type CoachImage } from '@/lib/coach';
 import { daysInRecovery } from '@/lib/recoveryDays';
 import { uid } from '@/lib/id';
+import { typedRelation } from '@/lib/labels';
 import { recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -75,7 +76,7 @@ export default function Coach() {
 
   const days = daysInRecovery(state);
   // No relation typed: the role says it (this context is in English).
-  const relationOf = (m: Member) => m.relation.trim() || (m.role === 'recovery' ? 'a family member' : `a ${m.role}`);
+  const relationOf = (m: Member) => typedRelation(m) || (m.role === 'recovery' ? 'a family member' : `a ${m.role}`);
   const context = [
     `I am ${relationOf(me).toLowerCase()} (${me.role}).`,
     // No day count when no recovery start day is saved (for example while the loved one is still using).

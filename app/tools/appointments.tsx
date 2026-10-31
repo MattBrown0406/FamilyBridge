@@ -45,7 +45,9 @@ export default function Appointments() {
     const d = addDays(new Date(), DAY_OFFSET[DAYS.indexOf(day)]);
     const [h, m] = time.split(':').map(Number);
     d.setHours(h, m, 0, 0);
-    update((s) => ({ ...s, appointments: [...s.appointments, { id: uid(), memberId: who, kind, title: title.trim(), provider: provider.trim(), at: d.toISOString(), status: 'upcoming' }] }));
+    // Nothing typed still saves the type label, so builds from before reader-language labels show a name; newer builds
+    // read a saved label as nothing typed and show it in the reader's language (src/lib/labels.ts).
+    update((s) => ({ ...s, appointments: [...s.appointments, { id: uid(), memberId: who, kind, title: title.trim() || KIND_LABEL[kind], provider: provider.trim(), at: d.toISOString(), status: 'upcoming' }] }));
     setOpen(false);
     setTitle('');
     setProvider('');

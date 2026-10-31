@@ -62,7 +62,9 @@ export default function Onboarding() {
   const go = async () => {
     setBusy(true);
     setErr(null);
-    const you = { name, role, relation: relation.trim() };
+    // Nothing typed still saves the role label, so builds from before reader-language labels show a name; newer builds
+    // read a saved label as nothing typed and show it in the reader's language (src/lib/labels.ts).
+    const you = { name, role, relation: relation.trim() || ROLE_LABEL[role] };
     const n = Number(days);
     // Days only mean something once the loved one has stopped (in treatment or recovery).
     const start = stage !== 'active' && days.trim() && n >= 0 ? dayKey(addDays(new Date(), -n)) : undefined;

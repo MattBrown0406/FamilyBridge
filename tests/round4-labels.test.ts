@@ -41,12 +41,17 @@ test('round 4: a member with no relation typed shows their role in the reader\'s
   assert.equal(labels.memberRelation({ relation: 'Mom', role: 'parent' }, tIn('es')), 'Mom');
 });
 
-test('round 4: save sites store only what was typed', () => {
-  const appts = readFileSync('app/tools/appointments.tsx', 'utf8');
-  assert.match(appts, /title: title\.trim\(\), provider/);
-  assert.doesNotMatch(appts, /title\.trim\(\) \|\|/);
-  assert.match(readFileSync('app/tools/family.tsx', 'utf8'), /relation: relation\.trim\(\), color/);
-  assert.match(readFileSync('app/onboarding.tsx', 'utf8'), /relation: relation\.trim\(\) \}/);
+test('save sites keep saving the label when nothing is typed (older builds show it as is)', () => {
+  assert.match(readFileSync('app/tools/appointments.tsx', 'utf8'), /title: title\.trim\(\) \|\| KIND_LABEL\[kind\], provider/);
+  assert.match(readFileSync('app/tools/family.tsx', 'utf8'), /relation: relation\.trim\(\) \|\| roleLabel\(role\), color/);
+  assert.match(readFileSync('app/onboarding.tsx', 'utf8'), /relation: relation\.trim\(\) \|\| ROLE_LABEL\[role\] \}/);
+});
+
+test('the Coach context leaves out a saved role label', () => {
+  for (const saved of ["I'm in recovery", 'Estoy en recuperación', 'In recovery', '', ' ']) assert.equal(labels.typedRelation({ relation: saved, role: 'recovery' }), '');
+  assert.equal(labels.typedRelation({ relation: 'Padre / madre', role: 'parent' }), '');
+  assert.equal(labels.typedRelation({ relation: 'Mom', role: 'parent' }), 'Mom');
+  assert.match(readFileSync('app/(tabs)/coach.tsx', 'utf8'), /relationOf = \(m: Member\) => typedRelation\(m\) \|\|/);
 });
 
 test('round 4: an appointment reminder is told the type, so an unnamed one is titled in the reader\'s language', async () => {

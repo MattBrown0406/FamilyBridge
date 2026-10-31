@@ -53,7 +53,9 @@ export default function Family() {
   const add = () => {
     if (!name.trim()) return;
     const color = memberPalette[state.members.length % memberPalette.length];
-    update((s) => ({ ...s, members: [...s.members, { id: uid(), name: name.trim(), role, relation: relation.trim(), color }] }));
+    // Nothing typed still saves the role label, so builds from before reader-language labels show a name; newer builds
+    // read a saved label as nothing typed and show it in the reader's language (src/lib/labels.ts).
+    update((s) => ({ ...s, members: [...s.members, { id: uid(), name: name.trim(), role, relation: relation.trim() || roleLabel(role), color }] }));
     setOpen(false);
     setName('');
     setRelation('');

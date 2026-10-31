@@ -24,6 +24,12 @@ export function apptName(a: { title?: string | null; kind: ApptKind }, t: Transl
   return title && !savedKindLabel(title, a.kind) ? title : t(`appointments:kinds.${a.kind}`);
 }
 
+/** What the member typed as their relation, or '' when nothing was (an empty or saved role label). */
+export function typedRelation(m: { relation?: string | null; role: Role }): string {
+  const relation = (m.relation ?? '').trim();
+  return relation && !savedRoleLabel(relation, m.role) ? relation : '';
+}
+
 /** How a member is related to the family: what they typed, else their role in the reader's language. */
 export function memberRelation(m: { relation?: string | null; role: Role }, t: Translate): string {
   const relation = (m.relation ?? '').trim();
