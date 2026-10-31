@@ -1,0 +1,303 @@
+-- Whole-app audit (database / RLS). Every function below is recreated from its latest definition with the same
+-- security definer / search_path / grants; only the lines each finding needs are changed.
+
+-- 1) Care history after a handoff is the history *at the time of the handoff*. can_read_history ignored granted_at,
+--    so a receiving practice kept reading the sending practice's new notes, messages, tasks and sessions for as long
+--    as both stayed connected. The check now takes the row's time and only rows from before the grant are readable.
+create or replace function public.can_read_history(fid uuid, source uuid, notes boolean, row_at timestamptz)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from care_history_access a
+    where a.family_id = fid and a.source_org = source and (not notes or a.include_notes)
+      and row_at <= a.granted_at
+      and is_org_staff(a.org_id)
+      and exists (select 1 from family_links l where l.family_id = fid and l.org_id = a.org_id and l.status = 'active'
+                  and l.kind = 'ongoing' and (l.expires_at is null or l.expires_at > now())));
+$$;
+revoke all on function public.can_read_history(uuid, uuid, boolean, timestamptz) from public, anon;
+grant execute on function public.can_read_history(uuid, uuid, boolean, timestamptz) to authenticated;
+
+drop policy if exists history_tasks on public.care_tasks;
+drop policy if exists history_messages on public.care_messages;
+drop policy if exists history_sessions on public.care_sessions;
+drop policy if exists history_notes on public.pro_notes;
+create policy history_tasks on public.care_tasks for select using (public.can_read_history(family_id, org_id, false, created_at));
+create policy history_messages on public.care_messages for select using (public.can_read_history(family_id, org_id, false, at));
+create policy history_sessions on public.care_sessions for select using (public.can_read_history(family_id, org_id, false, created_at));
+create policy history_notes on public.pro_notes for select using (public.can_read_history(family_id, org_id, true, created_at));
+-- The unbounded three-argument version was used only by those policies.
+drop function if exists public.can_read_history(uuid, uuid, boolean);
+
+-- 8) Capacity: two families connecting (or two handoffs being accepted) at the same moment both passed the count and
+--    the practice went over its plan. The check now locks the practice row first, so concurrent checks take turns
+--    and each one counts the links the one before it committed. (Volatile now: a stable function can't lock rows.)
+create or replace function public.assert_org_capacity(oid uuid, fid uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare lim int;
+begin
+  perform 1 from organizations where id = oid for update;
+  lim := org_family_limit(oid);
+  if lim is null then return; end if;
+  if exists (select 1 from family_links where org_id = oid and family_id = fid and status = 'active' and kind = 'ongoing') then return; end if;
+  if org_family_count(oid) >= lim then raise exception 'practice at capacity'; end if;
+end $$;
+
+-- 1, cont.) Accepting a handoff stamps the grant time, also when the practice already had this source's history
+--    (a new handoff is new consent for history up to now). History the sending practice had inherited keeps its own
+--    cut-off: the receiving practice sees no more of it than the sending practice could.
+create or replace function public.decide_handoff(p_handoff uuid, p_accept boolean, p_scopes jsonb)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare h record; scopes jsonb; lid uuid;
+begin
+  select * into h from care_handoffs where id = p_handoff for update;
+  if h.id is null or h.status <> 'pending' then raise exception 'not pending'; end if;
+  if not is_family_approver(h.family_id) then raise exception 'only a parent or partner can decide'; end if;
+
+  if not coalesce(p_accept, false) then
+    update care_handoffs set status = 'declined', decided_by = my_member_id(h.family_id), decided_at = now() where id = h.id;
+    return null;
+  end if;
+
+  perform assert_org_capacity(h.to_org, h.family_id);
+  scopes := coalesce(p_scopes, (select l.scopes from family_links l where l.family_id = h.family_id and l.org_id = h.from_org),
+            '{"money":true,"meetings":true,"appointments":true,"meds":true,"tests":true,"plan":true,"checkins":true,"chat":false}'::jsonb);
+  insert into family_links(family_id, org_id, status, kind, scopes, connected_by)
+  values (h.family_id, h.to_org, 'active', 'ongoing', scopes, my_member_id(h.family_id))
+  on conflict (family_id, org_id) do update set status = 'active', kind = 'ongoing', expires_at = null, scopes = excluded.scopes,
+    revoked_at = null, ended_by = null, end_note = null, connected_by = excluded.connected_by
+  returning id into lid;
+
+  if h.include_history and h.from_org is not null then
+    -- The sending practice's own history…
+    insert into care_history_access(family_id, org_id, source_org, source_org_name, include_notes, handoff_id, granted_at)
+    values (h.family_id, h.to_org, h.from_org, h.from_org_name, h.include_notes, h.id, now())
+    on conflict (family_id, org_id, source_org) do update set include_notes = care_history_access.include_notes or excluded.include_notes,
+      handoff_id = excluded.handoff_id, granted_at = now();
+    -- …and everything it had inherited, so the whole journey follows the family.
+    insert into care_history_access(family_id, org_id, source_org, source_org_name, include_notes, handoff_id, granted_at)
+    select a.family_id, h.to_org, a.source_org, a.source_org_name, a.include_notes and h.include_notes, h.id, a.granted_at
+    from care_history_access a where a.family_id = h.family_id and a.org_id = h.from_org and a.source_org <> h.to_org
+    on conflict (family_id, org_id, source_org) do nothing;
+  end if;
+
+  if h.end_my_care then
+    update family_links set status = 'revoked', revoked_at = now(), ended_by = 'handoff'
+    where family_id = h.family_id and org_id = h.from_org and status = 'active' and kind = 'ongoing';
+  end if;
+
+  update care_handoffs set status = 'accepted', decided_by = my_member_id(h.family_id), decided_at = now() where id = h.id;
+  perform call_edge('notify', jsonb_build_object('event', 'handoff_accepted', 'id', h.id, 'internal', true));
+  return lid;
+end $$;
+
+-- 2) Family Insights are written from chat, conversations, outreach (chat), boundaries, goals, moments and warning
+--    signs (plan), check-ins, money requests, appointments, drug tests and meetings. A practice could read them with
+--    only "chat" shared. It now needs every one of those shared, on one connection.
+create or replace function public.pro_can_view_all(fid uuid, p_scopes text[])
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from family_links l join org_staff s on s.org_id = l.org_id
+    where l.family_id = fid and l.status = 'active' and (l.expires_at is null or l.expires_at > now())
+      and s.user_id = auth.uid() and s.status = 'active'
+      and not exists (select 1 from unnest(p_scopes) k where not coalesce((l.scopes ->> k)::boolean, false))
+  );
+$$;
+revoke all on function public.pro_can_view_all(uuid, text[]) from public, anon;
+grant execute on function public.pro_can_view_all(uuid, text[]) to authenticated;
+
+drop policy if exists insights_read on public.family_insights;
+create policy insights_read on public.family_insights for select using (
+  (public.is_family_member(family_id) and not public.i_am_recovery(family_id))
+  or public.pro_can_view_all(family_id, array['chat', 'plan', 'checkins', 'money', 'appointments', 'tests', 'meetings']));
+
+-- 3) Letters shared with "your professional" are for a practice that's working with the family: an ongoing
+--    connection, not a 24-hour SOS session (which shares nothing).
+create or replace function public.pro_has_ongoing_link(fid uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from family_links l join org_staff s on s.org_id = l.org_id
+    where l.family_id = fid and l.status = 'active' and l.kind = 'ongoing' and (l.expires_at is null or l.expires_at > now())
+      and s.user_id = auth.uid() and s.status = 'active'
+  );
+$$;
+revoke all on function public.pro_has_ongoing_link(uuid) from public, anon;
+grant execute on function public.pro_has_ongoing_link(uuid) to authenticated;
+
+drop policy if exists letters_read on public.intervention_letters;
+create policy letters_read on public.intervention_letters for select using (
+  author_id = public.my_member_id(family_id)
+  or (share_family and public.is_family_member(family_id) and not public.i_am_recovery(family_id))
+  or (share_pro and public.pro_has_ongoing_link(family_id)));
+
+-- 4) Meetings and wins: anyone in the family could move someone's record to themselves (then delete it under
+--    owner_delete) or rewrite it. A record stays in its family; who it belongs to and what it says change only by
+--    that person (or whoever acts for them). Cheers on a win stay open to everyone (merge_win_cheers).
+--    Only direct app writes are checked (security-definer RPCs and the service role run as other roles).
+create or replace function public.guard_meeting_log_update()
+returns trigger language plpgsql set search_path = public as $$  -- runs as the caller, so it can tell app writes apart
+begin
+  if current_user not in ('authenticated', 'anon') then return new; end if;
+  new.family_id := old.family_id;
+  new.created_at := old.created_at;
+  if not can_act_for(old.member_id) then
+    new.member_id := old.member_id;
+    new.type := old.type; new.name := old.name; new.date := old.date;
+    new.verification := old.verification; new.takeaway := old.takeaway;
+  elsif new.member_id is distinct from old.member_id
+        and not (can_act_for(new.member_id)
+                 and exists (select 1 from family_members m where m.id = new.member_id and m.family_id = old.family_id)) then
+    new.member_id := old.member_id;
+  end if;
+  return new;
+end $$;
+drop trigger if exists guard_meeting_log_update on public.meeting_logs;
+create trigger guard_meeting_log_update before update on public.meeting_logs for each row execute function public.guard_meeting_log_update();
+
+create or replace function public.guard_win_update()
+returns trigger language plpgsql set search_path = public as $$  -- runs as the caller, so it can tell app writes apart
+begin
+  if current_user not in ('authenticated', 'anon') then return new; end if;
+  new.family_id := old.family_id;
+  if not can_act_for(old.member_id) then
+    new.member_id := old.member_id;
+    new.text := old.text; new.at := old.at;
+  elsif new.member_id is distinct from old.member_id
+        and not (can_act_for(new.member_id)
+                 and exists (select 1 from family_members m where m.id = new.member_id and m.family_id = old.family_id)) then
+    new.member_id := old.member_id;
+  end if;
+  return new;
+end $$;
+drop trigger if exists guard_win_update on public.wins;
+create trigger guard_win_update before update on public.wins for each row execute function public.guard_win_update();
+
+-- 5) Alignment Check: "never who" needs at least three answers. With two, each person could subtract their own
+--    answers from the counts (and see the one other shared need) and read the other's private answers exactly.
+create or replace function public.alignment_map(p_family uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare out jsonb;
+begin
+  if not (is_family_helper(p_family) or pro_can_view(p_family, 'plan')) then raise exception 'not allowed'; end if;
+  with r as (
+    select a.* from alignment_responses a
+    join family_members m on m.id = a.member_id and m.status = 'active' and m.left_at is null
+    where a.family_id = p_family
+  ), rounds as (
+    select round, count(*) n from r group by round order by round desc limit 12
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'round', x.round,
+      'respondents', x.n,
+      'counts', case when x.n >= 3 then (
+        select coalesce(jsonb_object_agg(q.key, q.counts), '{}') from (
+          select e.key, jsonb_build_array(
+                   count(*) filter (where e.value = '1'), count(*) filter (where e.value = '2'), count(*) filter (where e.value = '3'),
+                   count(*) filter (where e.value = '4'), count(*) filter (where e.value = '5')) counts
+            from r, jsonb_each_text(r.answers) e where r.round = x.round group by e.key) q) else '{}'::jsonb end,
+      'needs', case when x.n >= 3 then (
+        select coalesce(jsonb_agg(r.need order by md5(r.id::text)), '[]') from r
+         where r.round = x.round and r.share_need and r.need <> '') else '[]'::jsonb end
+    ) order by x.round desc), '[]')
+    into out from rounds x;
+  return out;
+end $$;
+
+-- 6) Family Pact: removing whoever last edited the pact cascades updated_by to null; the versioning trigger put the
+--    removed member's id back (body unchanged), leaving updated_by pointing at a member that no longer exists (the
+--    FK isn't rechecked when the key ends up unchanged). Only an app write keeps who changed it; a cascade or any
+--    other system write (nested trigger, definer, service role) is left as it is.
+create or replace function public.pact_versioning()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    new.version := 1;
+  else
+    new.family_id := old.family_id;
+    new.version := case when new.body is distinct from old.body then old.version + 1 else old.version end;
+    if new.body is not distinct from old.body then
+      if pg_trigger_depth() <= 1 and current_user in ('authenticated', 'anon') then
+        new.updated_by := old.updated_by;
+      end if;
+      new.updated_at := old.updated_at;
+      return new;
+    end if;
+  end if;
+  new.updated_at := now();
+  new.updated_by := coalesce(my_member_id(new.family_id), new.updated_by);
+  return new;
+end $$;
+
+-- One-time repair: pacts whose updated_by already points at a removed member.
+update public.family_pacts p set updated_by = null
+where p.updated_by is not null and not exists (select 1 from public.family_members m where m.id = p.updated_by);
+
+-- 7) Account deletion: a pending join request counted as "another account", so the last active account deleting
+--    itself left a family nobody could approve or open again. Only active accounts count; deleting the family
+--    removes pending requests with it (family_members cascades). Someone whose own request is still pending only
+--    withdraws it: their deletion never removes the family.
+create or replace function public.delete_account_membership(p_member uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare fid uuid; mine text;
+begin
+  select family_id into fid from family_members where id = p_member;
+  if fid is null then return 'gone'; end if;
+  perform 1 from families where id = fid for update;
+  select status into mine from family_members where id = p_member;
+  if mine is null then return 'gone'; end if;
+  if mine = 'active'
+     and not exists (select 1 from family_members where family_id = fid and id <> p_member and user_id is not null and status = 'active') then
+    delete from families where id = fid;
+    return 'family';
+  end if;
+  -- Their own words leave with them; shared family records they're part of are removed by cascade.
+  delete from chat_messages where member_id = p_member;
+  delete from care_messages where sender_member_id = p_member;
+  delete from family_members where id = p_member;
+  return 'member';
+end $$;
+
+-- 9) Drug tests a professional logged: correcting or removing one needs the family to still share tests with that
+--    professional (a revoked or expired link could blind-update or delete them).
+drop policy if exists tests_update on public.drug_tests;
+drop policy if exists tests_delete on public.drug_tests;
+create policy tests_update on public.drug_tests for update
+  using ((logged_by_member is not null and logged_by_member = public.my_member_id(family_id))
+         or (logged_by_staff is not null and public.is_my_staff_id(logged_by_staff) and public.pro_can_view(family_id, 'tests')))
+  with check ((logged_by_member is not null and logged_by_member = public.my_member_id(family_id))
+         or (logged_by_staff is not null and public.is_my_staff_id(logged_by_staff) and public.pro_can_view(family_id, 'tests')));
+create policy tests_delete on public.drug_tests for delete
+  using ((logged_by_member is not null and logged_by_member = public.my_member_id(family_id))
+         or (logged_by_staff is not null and public.is_my_staff_id(logged_by_staff) and public.pro_can_view(family_id, 'tests')));
+
+-- 10) Lead professional: set_link_guidance took any staff id, including another practice's. A lead from outside the
+--     family's practice is ignored (the current lead is kept).
+create or replace function public.set_link_guidance(p_link uuid, p_guidance text, p_lead uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare l family_links;
+begin
+  select * into l from family_links where id = p_link;
+  if l.id is null or not pro_linked(l.family_id, l.org_id) then raise exception 'not your family'; end if;
+  update family_links set guidance = left(coalesce(p_guidance, ''), 2000),
+    lead_staff_id = case when p_lead is not null and exists (select 1 from org_staff s where s.id = p_lead and s.org_id = l.org_id)
+                         then p_lead else lead_staff_id end
+  where id = p_link;
+end $$;
+
+-- 11) Boundaries: anyone could set or clear the agreement of someone who was removed from the family (their row has
+--     no account, like a no-account member). Only current no-account members are answered for by others.
+create or replace function public.merge_boundary_agreements()
+returns trigger language plpgsql set search_path = public as $$  -- runs as the caller, so it can tell app writes apart
+declare
+  me uuid := my_member_id(new.family_id);
+  merged jsonb := old.agreements;
+  k text;
+begin
+  if current_user not in ('authenticated', 'anon') then return new; end if;
+  for k in select key from jsonb_each(new.agreements) union select key from jsonb_each(old.agreements) loop
+    if k = me::text or exists (select 1 from family_members m where m.id::text = k and m.family_id = new.family_id and m.user_id is null and m.left_at is null) then
+      merged := case when new.agreements ? k then merged || jsonb_build_object(k, new.agreements -> k) else merged - k end;
+    end if;
+  end loop;
+  new.agreements := merged;
+  return new;
+end $$;
