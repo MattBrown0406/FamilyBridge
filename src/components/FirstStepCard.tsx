@@ -19,7 +19,7 @@ import { FAMILY_FOCUSES, type FamilyFocus } from '@/types';
  */
 export function FirstStepCard({ helper }: { helper: boolean }) {
   const { t } = useTranslation('auth');
-  const { state, update } = useFamily();
+  const { state, update, mode } = useFamily();
   const [code, setCode] = useState<string | null>(null);
   // Just created on this device (they may have skipped "What's hardest?"): the Coach is their first step.
   const [fresh, setFresh] = useState<string | null>(null);
@@ -35,7 +35,8 @@ export function FirstStepCard({ helper }: { helper: boolean }) {
   );
   const savedFocus = FAMILY_FOCUSES.includes(fresh as FamilyFocus) ? (fresh as FamilyFocus) : undefined;
   const focus = state.focus ?? savedFocus;
-  if (!helper || state.firstStepDoneAt || (!focus && !code && fresh === null)) return null;
+  // Not in the demo: a code saved from a real link stays for when they sign up.
+  if (mode !== 'synced' || !helper || state.firstStepDoneAt || (!focus && !code && fresh === null)) return null;
   // An AI step only once a free Coach question is known to be left (unknown counts as none, so nothing leads to a paywall).
   const step = firstStep(state.stage, focus, code, plus || (coach.left ?? 0) > 0);
   const done = () => {
