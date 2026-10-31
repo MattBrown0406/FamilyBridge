@@ -12,6 +12,7 @@ import { FamilyProvider, useFamily } from '@/store/FamilyStore';
 import { ProProvider } from '@/store/ProStore';
 import { AiConsentProvider } from '@/components/AiConsent';
 import { BrandProvider } from '@/components/BrandProvider';
+import { familyScreenLayout } from '@/components/FamilyScreenLayout';
 import { colors } from '@/theme';
 
 /** Web only: remember where a signed-out visitor was headed, and hand it back once after sign-in. */
@@ -128,6 +129,9 @@ export default function RootLayout() {
         {(brandKey) => (
         <Stack
           key={brandKey}
+          // Family screens (tabs, tools) wait for the real family and start over when it changes: their forms copy
+          // store data into their own state, and the store starts from demo data while it loads.
+          screenLayout={familyScreenLayout}
           screenOptions={{
             headerStyle: { backgroundColor: colors.bg },
             headerShadowVisible: false,
