@@ -46,7 +46,7 @@ export const currentRound = (now = new Date()) => dayKey(now).slice(0, 7);
 export const checkTakers = (s: FamilyState, demo = false) =>
   s.members.filter((m) => m.role !== 'recovery' && m.role !== 'professional' && m.status !== 'pending' && !m.left && (demo || !!m.userId));
 
-/** Demo: build the same combined map the server returns (counts only, and nothing until two people answered). */
+/** Demo: build the same combined map the server returns (counts only, and nothing until three people answered). */
 export function mapFromResponses(responses: AlignmentResponse[], members: Member[]): AlignmentRound[] {
   const live = new Set(members.filter((m) => !m.left && m.status !== 'pending').map((m) => m.id));
   const byRound = new Map<string, AlignmentResponse[]>();
@@ -56,7 +56,7 @@ export function mapFromResponses(responses: AlignmentResponse[], members: Member
     .slice(0, 12)
     .map(([round, rs]) => {
       const counts: Record<string, number[]> = {};
-      if (rs.length >= 2) {
+      if (rs.length >= 3) {
         for (const r of rs) {
           for (const [k, v] of Object.entries(r.answers)) {
             if (!(v >= 1 && v <= 5)) continue;
@@ -65,7 +65,7 @@ export function mapFromResponses(responses: AlignmentResponse[], members: Member
           }
         }
       }
-      return { round, respondents: rs.length, counts, needs: rs.length >= 2 ? rs.filter((r) => r.shareNeed && r.need).map((r) => r.need) : [] };
+      return { round, respondents: rs.length, counts, needs: rs.length >= 3 ? rs.filter((r) => r.shareNeed && r.need).map((r) => r.need) : [] };
     });
 }
 
@@ -87,7 +87,7 @@ export interface TopicResult {
 export interface AlignmentResult {
   round: string;
   respondents: number;
-  /** 0–100: how closely the family agrees on what to do (approach questions). Null until two people answered. */
+  /** 0–100: how closely the family agrees on what to do (approach questions). Null until three people answered. */
   score: number | null;
   topics: TopicResult[];
   needs: string[];
@@ -99,7 +99,7 @@ export function analyzeRound(r: AlignmentRound | undefined, stage: FamilyStage):
   for (const q of alignmentQuestions(stage)) {
     const c = r.counts[q.key];
     const n = c ? c.reduce((a, b) => a + b, 0) : 0;
-    if (!c || n < 2) continue;
+    if (!c || n < 3) continue;
     const given = c.map((x, i) => (x > 0 ? i + 1 : 0)).filter(Boolean);
     const min = Math.min(...given);
     const max = Math.max(...given);

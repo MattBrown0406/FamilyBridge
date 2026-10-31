@@ -21,14 +21,15 @@ function family(over: Record<string, unknown> = {}): any {
 }
 const answer = (memberId: string, answers: Record<string, number>, round = '2026-09') => ({ id: `${memberId}-${round}`, memberId, round, answers, need: '', shareNeed: false, updatedAt: '' });
 
-test('together: nothing is shown until two people have answered, and it never says who', () => {
-  const s = family({ alignment: [answer('mom', { money: 4 })] });
+test('together: nothing is shown until three people have answered (as on the server), and it never says who', () => {
+  const s = family({ alignment: [answer('mom', { money: 4 }), answer('dad', { money: 5 })] });
   const [r] = T.mapFromResponses(s.alignment, s.members);
-  assert.equal(r.respondents, 1);
+  assert.equal(r.respondents, 2);
   assert.deepEqual(r.counts, {});
-  const two = T.mapFromResponses([...s.alignment, answer('dad', { money: 5 })], s.members)[0];
-  assert.deepEqual(two.counts.money, [0, 0, 0, 1, 1]);
-  assert.ok(!JSON.stringify(two).includes('mom') && !JSON.stringify(two).includes('dad'));
+  assert.deepEqual(r.needs, []);
+  const three = T.mapFromResponses([...s.alignment, answer('sis', { money: 5 })], s.members)[0];
+  assert.deepEqual(three.counts.money, [0, 0, 0, 1, 2]);
+  assert.ok(!JSON.stringify(three).includes('mom') && !JSON.stringify(three).includes('dad') && !JSON.stringify(three).includes('sis'));
 });
 
 test('together: removed members and pending joiners do not count', () => {
@@ -38,7 +39,7 @@ test('together: removed members and pending joiners do not count', () => {
 });
 
 test('together: alignment score is how close answers are on what to do', () => {
-  const r = T.mapFromResponses([answer('mom', { money: 4, home: 5, united: 1 }), answer('dad', { money: 4, home: 2, united: 5 })], family().members)[0];
+  const r = T.mapFromResponses([answer('mom', { money: 4, home: 5, united: 1 }), answer('dad', { money: 4, home: 2, united: 5 }), answer('sis', { money: 4, home: 5, united: 3 })], family().members)[0];
   const res = T.analyzeRound(r, 'active');
   // money: same answer (100%), home: 3 apart (25%) — "united" is a feeling, not part of the score.
   assert.equal(res.score, Math.round(((1 + 0.25) / 2) * 100));
