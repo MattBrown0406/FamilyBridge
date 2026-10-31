@@ -217,7 +217,7 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
     if (later?.length) {
       // Bounded: past RESUME_MS this checkout reads as done above.
       if (!renewalRecorded(later[0], bill)) return { ok: false, pending: true, error: 'Still finishing this checkout.' };
-      await stopSuperseded(db, c, bill, by.paymentId);
+      await stopSuperseded(db, c, later[0], by.paymentId);
       return done;
     }
     // The plan is on but the renewal record isn't saved: the call that claimed the checkout may still be working.
@@ -278,12 +278,23 @@ async function completedPayment(c: Row, knownId?: string): Promise<{ ok: true; p
  * A subscription this checkout's first attempt already made for this customer, if any: created after the checkout was
  * claimed, or on this plan starting on `until`, and not ended. Throws if Square can't be searched.
  */
-async function findCheckoutSubscription(c: Row, customerId: string, locationId: string, variationId: string, until: Date): Promise<Row | null> {
+async function findCheckoutSubscription(db: SupabaseClient, c: Row, customerId: string, locationId: string, variationId: string, until: Date): Promise<Row | null> {
   const claimedAt = c.completed_at ? new Date(c.completed_at).getTime() : Date.now();
-  return (await customerSubscriptions(customerId, locationId)).find((s) =>
+  const candidates = (await customerSubscriptions(customerId, locationId)).filter((s) =>
     !subscriptionEnded(s) &&
     ((s.created_at && new Date(s.created_at).getTime() >= claimedAt - CLOCK_SKEW_MS) ||
-      (s.plan_variation_id === variationId && s.start_date === ymd(until)))) ?? null;
+      (s.plan_variation_id === variationId && s.start_date === ymd(until))));
+  // A Square customer can pay for more than one practice: a subscription on file for any practice isn't this one's.
+  const taken = await subscriptionsOnFile(db, candidates.map((s) => s.id));
+  return candidates.find((s) => !taken.has(s.id)) ?? null;
+}
+
+/** Which of these Square subscriptions are on any practice's billing record. Throws if that can't be read. */
+async function subscriptionsOnFile(db: SupabaseClient, ids: string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const { data, error } = await db.from('practice_billing').select('square_subscription_id').in('square_subscription_id', ids);
+  if (error) throw error;
+  return new Set((data ?? []).map((r: Row) => r.square_subscription_id));
 }
 
 const subscriptionEnded = (s: Row) => s.status === 'CANCELED' || s.status === 'DEACTIVATED';
@@ -303,11 +314,13 @@ async function customerSubscriptions(customerId: string, locationId: string): Pr
 }
 
 /**
- * A checkout superseded by a later, saved one before its own record was saved: cancel any live subscription it made
- * (this customer's, created after its claim, not the one on practice_billing). Without a customer to search, or if a
- * cancel fails, an admin is asked to check Square. Throws if Square or the note can't be reached, so it is retried.
+ * A checkout superseded by a later, saved one before its own record was saved: cancel a live subscription it made.
+ * Only one that can be this checkout's: this customer's, on this checkout's plan, created between its claim and the
+ * later checkout's claim (each with leeway: the attempts can overlap by seconds), and on no practice's billing record
+ * (a Square customer can pay for more than one practice). Without a customer to search, or if a cancel fails, an
+ * admin is asked to check Square. Throws if Square or the database can't be reached, so it is retried.
  */
-async function stopSuperseded(db: SupabaseClient, c: Row, bill: Row | null, paymentId?: string) {
+async function stopSuperseded(db: SupabaseClient, c: Row, later: Row, paymentId?: string) {
   const flag = async (note: string) => {
     // Only where there is no note: never overwrite another (e.g. an admin's) note.
     const { error } = await db.from('practice_billing').update({ note, updated_at: new Date().toISOString() }).eq('org_id', c.org_id).is('note', null);
@@ -318,9 +331,15 @@ async function stopSuperseded(db: SupabaseClient, c: Row, bill: Row | null, paym
   if (!pay.ok || !customerId) {
     return flag(`A payment (checkout ${c.id}) was replaced by a later one before its renewal was saved — check Square for an extra subscription for this practice and cancel it.`);
   }
-  const claimedAt = new Date(c.completed_at).getTime();
-  const stray = (await customerSubscriptions(customerId, pay.payment.location_id)).filter((s) =>
-    s.id !== bill?.square_subscription_id && !subscriptionEnded(s) && !s.canceled_date && s.created_at && new Date(s.created_at).getTime() >= claimedAt - CLOCK_SKEW_MS);
+  const from = new Date(c.completed_at).getTime() - CLOCK_SKEW_MS;
+  const to = new Date(later.completed_at).getTime() + CLOCK_SKEW_MS;
+  const variationId = await ensureVariation(db, c.plan as Plan, c.period as Period);
+  const candidates = (await customerSubscriptions(customerId, pay.payment.location_id)).filter((s) => {
+    const at = s.created_at ? new Date(s.created_at).getTime() : NaN;
+    return !subscriptionEnded(s) && !s.canceled_date && s.plan_variation_id === variationId && at >= from && at < to;
+  });
+  const taken = await subscriptionsOnFile(db, candidates.map((s) => s.id));
+  const stray = candidates.filter((s) => !taken.has(s.id));
   const failed: string[] = [];
   for (const s of stray) {
     await sq(`/v2/subscriptions/${s.id}/cancel`, { method: 'POST' }).catch((e) => {
@@ -349,7 +368,7 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
     note = `Paid, but renewal set-up was interrupted — check Square for a subscription for this practice (checkout ${c.id}) before setting one up.`;
   } else if (resume) {
     // Search failures throw: the retry comes back later rather than risk a second subscription.
-    existing = await findCheckoutSubscription(c, customerId!, payment.location_id, await ensureVariation(db, plan, period), until);
+    existing = await findCheckoutSubscription(db, c, customerId!, payment.location_id, await ensureVariation(db, plan, period), until);
     if (existing) {
       subscriptionId = existing.id;
       cardId = existing.card_id ?? null;

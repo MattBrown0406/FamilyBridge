@@ -310,8 +310,17 @@ test('finalizeCheckout: two checkouts opened at once — the later one is saved,
   assert.ok(h.subs.OLD.canceled_date);
   assert.equal(h.subs.NEW1.canceled_date, undefined, 'A\'s subscription is still live here');
 
+  // The same Square customer also pays for another practice, whose live subscription on A's plan was made in the
+  // same window; plus one on another plan, and one made after B: none of them can be A's.
+  const inWindow = new Date(Date.now() - 1000).toISOString();
+  h.subs.OTHER_ORG = { id: 'OTHER_ORG', status: 'ACTIVE', customer_id: 'CUST', location_id: 'LOC', plan_variation_id: 'VAR', created_at: inWindow };
+  h.tables.practice_billing.push({ org_id: 'org-2', source: 'square', square_subscription_id: 'OTHER_ORG' });
+  h.subs.OTHER_PLAN = { id: 'OTHER_PLAN', status: 'ACTIVE', customer_id: 'CUST', location_id: 'LOC', plan_variation_id: 'VAR_ORG', created_at: inWindow };
+  h.subs.AFTER_B = { id: 'AFTER_B', status: 'ACTIVE', customer_id: 'CUST', location_id: 'LOC', plan_variation_id: 'VAR', created_at: new Date(Date.now() + 3600e3).toISOString() };
+
   // A's retry: superseded by B, so B's record stays, and NEW1 is cancelled so it can't keep charging.
   assert.equal(await h.webhook(paidEvent), 200);
+  for (const id of ['OTHER_ORG', 'OTHER_PLAN', 'AFTER_B']) assert.equal(h.subs[id].canceled_date, undefined, `${id} untouched`);
   assert.ok(h.subs.NEW1.canceled_date, 'stray subscription stopped');
   assert.equal(h.subs.NEW2.canceled_date, undefined, 'the saved one keeps renewing');
   assert.deepEqual([h.bill().plan, h.bill().square_subscription_id, h.bill().note], ['practice', 'NEW2', null]);
@@ -331,4 +340,21 @@ test('finalizeCheckout: a superseded checkout waits for the later one\'s record,
   h.ageClaim(4 * DAY);
   h.tables.practice_checkouts[1].completed_at = new Date(Date.now() - 4 * DAY + 1000).toISOString();
   assert.equal((await h.finalize()).ok, true, 'no permanent block');
+});
+
+test("finalizeCheckout: a retry never reuses another practice's subscription of the same Square customer", async () => {
+  const h = harness({ forgetKeys: true });
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500);
+  delete h.subs.NEW1; // nothing of A's own was made
+  h.setFail();
+  // Another practice paid by the same customer has a live subscription made since A's claim.
+  h.subs.OTHER_ORG = { id: 'OTHER_ORG', status: 'ACTIVE', customer_id: 'CUST', location_id: 'LOC', plan_variation_id: 'VAR', created_at: new Date().toISOString() };
+  h.tables.practice_billing.push({ org_id: 'org-2', source: 'square', square_subscription_id: 'OTHER_ORG' });
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.webhook(paidEvent), 200);
+  const mine = h.tables.practice_billing.find((r) => r.org_id === O);
+  assert.notEqual(mine?.square_subscription_id, 'OTHER_ORG');
+  assert.ok(mine?.square_subscription_id && h.subs[mine.square_subscription_id], 'A gets its own subscription');
+  assert.equal(h.subs.OTHER_ORG.canceled_date, undefined);
 });
