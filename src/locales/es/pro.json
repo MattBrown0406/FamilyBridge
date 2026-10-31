@@ -498,5 +498,44 @@
     "subject": "Mantente en contacto con {{practice}} en FamilyBridge",
     "greeting": "Hola, {{name}}:\n\n",
     "message": "{{greeting}}{{practice}} usa FamilyBridge para mantenerse en contacto con las familias entre sesiones. Toca este enlace para conectarte con nosotros: {{link}}\n\nO abre FamilyBridge, ve a Recursos, luego a Nuestros profesionales, e ingresa el código {{code}}. Tú eliges lo que podemos ver, y puedes cambiarlo o desconectarte cuando quieras."
+  },
+  "report": {
+    "open": "Informe mensual de resultados",
+    "title": "Informe de resultados",
+    "intro": "Cómo les fue a tus familias este mes, según lo que cada familia eligió compartir contigo. Compártelo con tu equipo, financiadores o socios de referencia.",
+    "prev": "Antes",
+    "next": "Después",
+    "families": "Familias",
+    "newSub_one": "{{count}} nueva este mes",
+    "newSub_other": "{{count}} nuevas este mes",
+    "engaged": "Activas",
+    "engagedSub": "registraron su estado, una reunión o te escribieron",
+    "attendance": "Asistencia a sesiones",
+    "attendanceSub": "{{attended}} asistidas, {{missed}} perdidas",
+    "reply": "Tiempo de respuesta",
+    "replySub": "mediana, del mensaje de la familia a tu respuesta",
+    "hours_one": "{{count}} h",
+    "hours_other": "{{count}} h",
+    "activity": "Actividad de las familias",
+    "share": "Compartir este informe",
+    "shareTitle": "{{name}}: resultados de FamilyBridge de {{month}}",
+    "line": {
+      "families": "{{families}} familias conectadas ({{added}} nuevas); {{engaged}} activas este mes.",
+      "sessions": "Sesiones: {{attended}} asistidas, {{missed}} perdidas ({{rate}} de asistencia).",
+      "activity": "{{checkIns}} registros de estado y {{meetings}} reuniones; {{done}} tareas hechas de {{due}} pendientes.",
+      "tests": "Pruebas de drogas: {{negative}} negativas de {{total}} con resultado.",
+      "reply": "Tiempo de respuesta mediano: {{reply}}.",
+      "sober": "Mediana de días desde el inicio de la recuperación: {{days}}.",
+      "sos_one": "{{count}} sesión SOS de 24 horas iniciada.",
+      "sos_other": "{{count}} sesiones SOS de 24 horas iniciadas."
+    },
+    "footnote": "Solo incluye lo que las familias comparten con tu práctica, y las familias conectadas ahora.",
+    "integrity": {
+      "title": "Integrity Check de 13 semanas de Blueprint",
+      "body": "En qué punto está cada familia de sus primeras 13 semanas contigo, desde el día en que se conectó.",
+      "coming": "Contenido del check próximamente",
+      "none": "Ninguna familia está en sus primeras 13 semanas ahora.",
+      "week": "Semana {{week}} de 13"
+    }
   }
 }

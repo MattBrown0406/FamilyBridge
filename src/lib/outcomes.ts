@@ -1,0 +1,102 @@
+import { medianReplyHours } from '@/lib/signals';
+import type { CareMessage, CareSession, CareTask, ProCase } from '@/types';
+
+/**
+ * A practice's monthly outcomes report, built only from what families chose to share with the practice
+ * (a family that doesn't share check-ins adds nothing to the check-in numbers).
+ */
+export interface OutcomesReport {
+  month: string; // YYYY-MM
+  families: number;
+  newFamilies: number;
+  sosSessions: number;
+  /** Families with any check-in, meeting or message from them this month. */
+  engaged: number;
+  checkIns: number;
+  meetings: number;
+  sessions: { attended: number; missed: number; rate: number | null };
+  tasks: { done: number; due: number };
+  tests: { total: number; negative: number };
+  /** Median hours from a family's message to the practice's reply. */
+  medianReplyHours: number | null;
+  /** Median days since the recovery start date at the end of the month (families who set one). */
+  medianDaysSober: number | null;
+}
+
+const inMonth = (iso: string | undefined, month: string) => !!iso && iso.slice(0, 7) === month;
+const median = (xs: number[]) => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+/** The last day of `month` (YYYY-MM) as YYYY-MM-DD. */
+export function monthEnd(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m, 0));
+  return d.toISOString().slice(0, 10);
+}
+
+export function shiftMonth(month: string, by: number): string {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + by, 1));
+  return d.toISOString().slice(0, 7);
+}
+
+export function outcomesReport(input: { cases: ProCase[]; sessions: CareSession[]; tasks: CareTask[]; messages: CareMessage[] }, month: string): OutcomesReport {
+  const end = monthEnd(month);
+  const endMs = Date.parse(`${end}T23:59:59.999Z`);
+  const connected = input.cases.filter((c) => Date.parse(c.link.createdAt) <= endMs);
+  const ongoing = connected.filter((c) => c.link.kind !== 'crisis');
+  const ids = new Set(connected.map((c) => c.link.familyId));
+  const msgs = input.messages.filter((m) => ids.has(m.familyId) && inMonth(m.at, month));
+  const sessions = input.sessions.filter((s) => ids.has(s.familyId) && inMonth(s.at, month));
+  const attended = sessions.filter((s) => s.status === 'attended').length;
+  const missed = sessions.filter((s) => s.status === 'missed').length;
+  const tasks = input.tasks.filter((t) => ids.has(t.familyId));
+  const replies = [...ids].map((id) => medianReplyHours(msgs.filter((m) => m.familyId === id))).filter((x): x is number => x !== null);
+
+  let engaged = 0;
+  let checkIns = 0;
+  let meetings = 0;
+  let testsTotal = 0;
+  let negative = 0;
+  const sober: number[] = [];
+  for (const c of connected) {
+    const f = c.family;
+    const ci = f.checkIns.filter((x) => inMonth(x.day, month)).length;
+    const mt = f.meetings.filter((x) => inMonth(x.date, month)).length;
+    const fromFamily = msgs.some((m) => m.familyId === c.link.familyId && !m.senderStaffId);
+    if (ci || mt || fromFamily) engaged++;
+    checkIns += ci;
+    meetings += mt;
+    const tests = f.drugTests.filter((x) => inMonth(x.day, month) && x.result !== 'pending');
+    testsTotal += tests.length;
+    negative += tests.filter((x) => x.result === 'negative').length;
+    if (c.link.kind !== 'crisis' && f.recoveryStartDay && f.recoveryStartDay <= end) {
+      sober.push(Math.round((Date.parse(`${end}T12:00:00Z`) - Date.parse(`${f.recoveryStartDay}T12:00:00Z`)) / 864e5));
+    }
+  }
+
+  return {
+    month,
+    families: ongoing.length,
+    newFamilies: ongoing.filter((c) => inMonth(c.link.createdAt, month)).length,
+    sosSessions: connected.filter((c) => c.link.kind === 'crisis' && inMonth(c.link.createdAt, month)).length,
+    engaged,
+    checkIns,
+    meetings,
+    sessions: { attended, missed, rate: attended + missed ? attended / (attended + missed) : null },
+    tasks: { done: tasks.filter((t) => inMonth(t.doneAt, month)).length, due: tasks.filter((t) => inMonth(t.dueDay, month)).length },
+    tests: { total: testsTotal, negative },
+    medianReplyHours: median(replies),
+    medianDaysSober: median(sober),
+  };
+}
+
+/** Which week (1–13) of the Blueprint 13-week Integrity Check a family is in, or null once past week 13. */
+export function integrityWeek(connectedAt: string, now = Date.now()): number | null {
+  const w = Math.floor((now - Date.parse(connectedAt)) / (7 * 864e5)) + 1;
+  return w >= 1 && w <= 13 ? w : null;
+}

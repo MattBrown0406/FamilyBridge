@@ -83,3 +83,44 @@ test('QR code: the connect link encodes to a square grid of dark runs', async ()
   // Finder pattern: the top-left 7 modules of row 0 are dark.
   assert.deepEqual(q.rows[0][0], [0, 7]);
 });
+
+const signals = { medianReplyHours: (t: { at: string; senderStaffId?: string }[]) => (t.length >= 2 ? 2 : null) };
+const outcomes = loadModule('src/lib/outcomes.ts', { '@/lib/signals': signals });
+
+test('outcomes report: counts this month from shared data, and new, SOS and engaged families', () => {
+  const fam = (over: object = {}) => ({ familyName: 'F', recoveryStartDay: '2026-09-01', checkIns: [], meetings: [], drugTests: [], ...over });
+  const cases = [
+    { link: { id: 'a', familyId: 'a', createdAt: '2026-08-01T00:00:00Z', kind: 'ongoing' }, family: fam({ checkIns: [{ day: '2026-10-03' }, { day: '2026-09-30' }], drugTests: [{ day: '2026-10-05', result: 'negative' }, { day: '2026-10-06', result: 'pending' }] }) },
+    { link: { id: 'b', familyId: 'b', createdAt: '2026-10-10T00:00:00Z' }, family: fam({ recoveryStartDay: '', meetings: [{ date: '2026-10-11' }] }) },
+    { link: { id: 'c', familyId: 'c', createdAt: '2026-10-20T00:00:00Z', kind: 'crisis' }, family: fam() },
+    { link: { id: 'd', familyId: 'd', createdAt: '2026-11-02T00:00:00Z' }, family: fam({ checkIns: [{ day: '2026-10-01' }] }) },
+  ];
+  const sessions = [
+    { familyId: 'a', at: '2026-10-07T15:00:00Z', status: 'attended' },
+    { familyId: 'a', at: '2026-10-14T15:00:00Z', status: 'missed' },
+    { familyId: 'b', at: '2026-10-21T15:00:00Z', status: 'attended' },
+    { familyId: 'a', at: '2026-11-04T15:00:00Z', status: 'attended' },
+  ];
+  const tasks = [{ familyId: 'a', dueDay: '2026-10-09', doneAt: '2026-10-08T00:00:00Z' }, { familyId: 'b', dueDay: '2026-10-30' }];
+  const r = outcomes.outcomesReport({ cases, sessions, tasks, messages: [] }, '2026-10');
+  assert.equal(r.families, 2); // a and b; c is an SOS session, d connected later
+  assert.equal(r.newFamilies, 1);
+  assert.equal(r.sosSessions, 1);
+  assert.equal(r.engaged, 2);
+  assert.equal(r.checkIns, 1);
+  assert.equal(r.meetings, 1);
+  assert.deepEqual(r.sessions, { attended: 2, missed: 1, rate: 2 / 3 });
+  assert.deepEqual(r.tasks, { done: 1, due: 2 });
+  assert.deepEqual(r.tests, { total: 1, negative: 1 });
+  assert.equal(r.medianDaysSober, 60);
+  assert.equal(outcomes.shiftMonth('2026-01', -1), '2025-12');
+  assert.equal(outcomes.monthEnd('2028-02'), '2028-02-29');
+});
+
+test('Blueprint Integrity Check: week 1 to 13 from the day the family connected, then done', () => {
+  const now = Date.parse('2026-10-31T12:00:00Z');
+  assert.equal(outcomes.integrityWeek('2026-10-31T00:00:00Z', now), 1);
+  assert.equal(outcomes.integrityWeek('2026-10-17T00:00:00Z', now), 3);
+  assert.equal(outcomes.integrityWeek('2026-08-03T00:00:00Z', now), 13);
+  assert.equal(outcomes.integrityWeek('2026-07-01T00:00:00Z', now), null);
+});

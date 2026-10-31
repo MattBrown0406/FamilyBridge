@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -105,6 +106,8 @@ export default function Practice() {
         </>
       ) : null}
       {owner && code ? <CodeCard label={t('staffCodeLabel')} code={code} body={t('staffCodeBody')} share={t('staffShare', { name: pro.org.name, code })} /> : null}
+
+      <Button kind="secondary" icon="bar-chart" title={t('report.open')} onPress={() => router.push('/pro/report')} />
 
       {owner ? <PlanCard /> : null}
 

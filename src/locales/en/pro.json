@@ -498,5 +498,44 @@
     "subject": "Stay connected with {{practice}} on FamilyBridge",
     "greeting": "Hi {{name}},\n\n",
     "message": "{{greeting}}{{practice}} uses FamilyBridge to stay in touch with families between sessions. Tap this link to connect with us: {{link}}\n\nOr open FamilyBridge, go to Tools, then Our Professionals, and enter code {{code}}. You choose what we can see, and you can change it or disconnect anytime."
+  },
+  "report": {
+    "open": "Monthly outcomes report",
+    "title": "Outcomes report",
+    "intro": "How your families did this month, from what each family chose to share with you. Share it with your team, funders or referral partners.",
+    "prev": "Earlier",
+    "next": "Later",
+    "families": "Families",
+    "newSub_one": "{{count}} new this month",
+    "newSub_other": "{{count}} new this month",
+    "engaged": "Engaged",
+    "engagedSub": "checked in, logged a meeting or messaged you",
+    "attendance": "Session attendance",
+    "attendanceSub": "{{attended}} attended, {{missed}} missed",
+    "reply": "Reply time",
+    "replySub": "median, family message to your reply",
+    "hours_one": "{{count}} hr",
+    "hours_other": "{{count}} hrs",
+    "activity": "Family activity",
+    "share": "Share this report",
+    "shareTitle": "{{name}}: FamilyBridge outcomes for {{month}}",
+    "line": {
+      "families": "{{families}} families connected ({{added}} new); {{engaged}} engaged this month.",
+      "sessions": "Sessions: {{attended}} attended, {{missed}} missed ({{rate}} attendance).",
+      "activity": "{{checkIns}} check-ins and {{meetings}} meetings logged; {{done}} tasks done of {{due}} due.",
+      "tests": "Drug tests: {{negative}} negative of {{total}} with results.",
+      "reply": "Median reply time: {{reply}}.",
+      "sober": "Median days since recovery start: {{days}}.",
+      "sos_one": "{{count}} 24-hour SOS session started.",
+      "sos_other": "{{count}} 24-hour SOS sessions started."
+    },
+    "footnote": "Counts include only what families share with your practice, and families connected now.",
+    "integrity": {
+      "title": "Blueprint 13-week Integrity Check",
+      "body": "Where each family is in their first 13 weeks with you, counted from the day they connected.",
+      "coming": "Check content coming soon",
+      "none": "No families are in their first 13 weeks right now.",
+      "week": "Week {{week}} of 13"
+    }
   }
 }
