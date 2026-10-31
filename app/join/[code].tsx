@@ -19,7 +19,7 @@ export default function JoinLink() {
     void (async () => {
       // Kept in the demo too, so it's waiting once they sign up.
       // And offline: a first load that failed may still turn out to be a person with no family yet.
-      if (c && (mode === 'signedOut' || mode === 'noFamily' || mode === 'demo' || mode === 'offline')) await savePendingInvite(c);
+      if (c && (mode === 'signedOut' || mode === 'noFamily' || mode === 'demo' || mode === 'proDemo' || mode === 'adminDemo' || mode === 'offline')) await savePendingInvite(c);
       router.replace(mode === 'signedOut' ? '/welcome' : mode === 'noFamily' ? '/onboarding' : '/');
     })();
   }, [mode, code]);
