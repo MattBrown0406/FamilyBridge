@@ -40,6 +40,6 @@
     "failed": "No se pudo quitar. Inténtalo de nuevo."
   },
   "startTodayConfirm": "Esto reinicia el conteo de días para toda la familia desde hoy. ¿Continuar?",
-  "inviteHelpLink": "Comparte el enlace: abre FamilyBridge con \"Unirme a mi familia\" y tu código ya escrito. Cada persona crea su propia cuenta.",
-  "shareMessageLink": "Únete a nuestra familia en FamilyBridge: {{link}}\n\nSi el enlace no abre, descarga FamilyBridge, crea una cuenta, elige \"Unirme a mi familia\" y escribe el código {{code}}."
+  "inviteHelpLink": "Comparte el enlace: abre FamilyBridge en el navegador con \"Unirme a mi familia\" y tu código ya escrito. Cada persona crea su propia cuenta.",
+  "shareMessageLink": "Únete a nuestra familia en FamilyBridge: {{link}}\n\nO usa la app FamilyBridge: crea una cuenta, elige \"Unirme a mi familia\" y escribe el código {{code}}."
 }

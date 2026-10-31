@@ -29,12 +29,12 @@ export function paidPlanRequired(language: string | undefined, headers: Record<s
 type FreeKind = 'coach' | 'outreach' | 'insights';
 const FREE_LIMIT_MESSAGES: Record<FreeKind, { en: string; es: string }> = {
   coach: {
-    en: "You've used today's free AI Coach questions. They come back tomorrow, or Family Plus gives everyone in your family up to 60 a day.",
-    es: 'Ya usaste las preguntas gratis de hoy al Coach de IA. Vuelven mañana, o con Family Plus todos en tu familia tienen hasta 60 al día.',
+    en: "You've used today's free AI Coach questions. They come back with the new day, or Family Plus gives everyone in your family up to 60 a day.",
+    es: 'Ya usaste las preguntas gratis de hoy al Coach de IA. Vuelven con el nuevo día, o con Family Plus todos en tu familia tienen hasta 60 al día.',
   },
   outreach: {
-    en: "You've used today's free text rewrites. They come back tomorrow, or Family Plus makes them part of every day.",
-    es: 'Ya usaste las reescrituras de mensajes gratis de hoy. Vuelven mañana, o con Family Plus las tienes todos los días.',
+    en: "You've used today's free text rewrites. They come back with the new day, or Family Plus makes them part of every day.",
+    es: 'Ya usaste las reescrituras de mensajes gratis de hoy. Vuelven con el nuevo día, o con Family Plus las tienes todos los días.',
   },
   insights: {
     en: "Your family has used this month's free Family Insights read. Family Plus reads your family's week every day and tells you when a window is opening.",

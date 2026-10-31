@@ -484,7 +484,7 @@
   "declineConfirm": "Decline {{name}}’s request to join your practice?",
   "connectFamilies": {
     "title": "Connect link and QR code",
-    "body": "Put the QR code on intake packets, discharge papers or a waiting-room sign. Scanning it opens FamilyBridge with your code filled in.",
+    "body": "Put the QR code on intake packets, discharge papers or a waiting-room sign. Scanning it opens FamilyBridge in the browser with your code filled in.",
     "shareLink": "Share the link",
     "bulk": "Invite a list of families",
     "bulkBody": "Paste one family per line, as a name or a name and email. You'll get a personal message for each with your link. They go out from your own email or phone; FamilyBridge doesn't send anything.",
@@ -521,7 +521,7 @@
     "shareTitle": "{{name}}: FamilyBridge outcomes for {{month}}",
     "line": {
       "sessions": "Sessions: {{attended}} attended, {{missed}} missed ({{rate}} attendance).",
-      "activity": "{{checkIns}} check-ins and {{meetings}} meetings logged; tasks done: {{done}}; tasks due this month: {{due}}.",
+      "activity": "Check-ins: {{checkIns}}; meetings logged: {{meetings}}; tasks done: {{done}}; tasks due this month: {{due}}.",
       "tests": "Drug tests: {{negative}} negative of {{total}} with results.",
       "reply": "Median reply time: {{reply}}.",
       "sober": "Median days since recovery start: {{days}}.",
