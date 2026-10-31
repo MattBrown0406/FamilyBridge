@@ -7,7 +7,7 @@
 // In RevenueCat: Integrations → Webhooks → URL = <project>/functions/v1/revenuecat-webhook,
 // Authorization header = the REVENUECAT_WEBHOOK_SECRET value.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { cancelSquareSubscription } from '../_shared/square.ts';
+import { cancelSquareSubscription, paidThrough, sq, SQUARE_CANCEL_FAILED_NOTE } from '../_shared/square.ts';
 
 const CRISIS_PRODUCT = Deno.env.get('CRISIS_PRODUCT_ID') ?? 'com.familybridgeapp.app.crisis_moderation_daily';
 const ACTIVE = new Set(['INITIAL_PURCHASE', 'RENEWAL', 'PRODUCT_CHANGE', 'UNCANCELLATION', 'NON_RENEWING_PURCHASE', 'SUBSCRIPTION_EXTENDED', 'TEMPORARY_ENTITLEMENT_GRANT']);
@@ -17,6 +17,7 @@ const UUID = /^[0-9a-f-]{36}$/i;
 const APPLE_PAST_DUE_NOTE = 'App Store renewal payment failed.';
 /** square-webhook's PAST_DUE_NOTE: a failed Square renewal. Stale once the plan has moved to the App Store. */
 const SQUARE_PAST_DUE_NOTE = 'A renewal payment failed.';
+const REFUND_NOTE = 'Refunded through the App Store.';
 // App Store products that pay for a practice plan. Product IDs are permanent in App Store Connect.
 const PRACTICE_PRODUCTS: Record<string, { plan: 'solo' | 'practice'; period: 'monthly' | 'quarterly' }> = {
   'com.familybridgeapp.app.provider_monthly_v2': { plan: 'solo', period: 'monthly' },
@@ -67,7 +68,8 @@ Deno.serve(async (req) => {
     if (ev.type === 'CANCELLATION') {
       // Refund: take back the credit if it hasn't been used. Keyed on the transaction, so it works even after the
       // buyer has left every family.
-      await admin.from('crisis_credits').update({ refunded_at: new Date().toISOString() }).eq('transaction_id', txn).is('used_at', null);
+      const { error } = await admin.from('crisis_credits').update({ refunded_at: new Date().toISOString() }).eq('transaction_id', txn).is('used_at', null);
+      if (error) return new Response(error.message, { status: 500 }); // RevenueCat retries on 5xx
       return new Response('credit refunded');
     }
     return new Response('ignored');
@@ -154,18 +156,25 @@ async function transfer(admin: any, ev: any): Promise<Response> {
 
 // deno-lint-ignore no-explicit-any
 async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'solo' | 'practice'; period: 'monthly' | 'quarterly' }, refunded: boolean) {
-  const { data: staff } = await admin.from('org_staff').select('org_id').eq('user_id', userId).eq('role', 'owner').eq('status', 'active').order('created_at').limit(1);
+  // Every read and write is checked: a failure returns 500 so RevenueCat retries, and each step is safe to repeat.
+  const fail = (e: { message: string }) => new Response(e.message, { status: 500 });
+  const { data: staff, error: staffErr } = await admin.from('org_staff').select('org_id').eq('user_id', userId).eq('role', 'owner').eq('status', 'active').order('created_at').limit(1);
+  if (staffErr) return fail(staffErr);
   const orgId = staff?.[0]?.org_id;
   if (!orgId) return new Response('no practice', { status: 200 });
   const now = new Date().toISOString();
-  const { data: bill } = await admin.from('practice_billing').select('source, status').eq('org_id', orgId).maybeSingle();
+  const { data: bill, error: billErr } = await admin.from('practice_billing').select('source, status, square_subscription_id').eq('org_id', orgId).maybeSingle();
+  if (billErr) return fail(billErr);
   // A practice already renewing on Square keeps that; the App Store purchase is logged for follow-up.
-  const { data: orgNow } = await admin.from('organizations').select('plan_until').eq('id', orgId).maybeSingle();
+  const { data: orgNow, error: orgErr } = await admin.from('organizations').select('plan_until').eq('id', orgId).maybeSingle();
+  if (orgErr) return fail(orgErr);
   // Square only "owns" the plan while its paid time is still running. Once that has lapsed (e.g. a failed renewal),
   // an App Store purchase takes over — and the Square subscription is stopped so the card isn't charged as well.
   const squarePaid = bill?.source === 'square' && !!orgNow?.plan_until && new Date(orgNow.plan_until).getTime() > Date.now();
   if (squarePaid && ACTIVE.has(ev.type)) {
-    await admin.from('practice_billing').update({ note: `Also bought ${ev.new_product_id ?? ev.product_id} in the App Store — check for double billing.`, updated_at: now }).eq('org_id', orgId);
+    // Added only where there is no note, so a renewal never overwrites another (e.g. an admin's) note.
+    const { error } = await admin.from('practice_billing').update({ note: `Also bought ${ev.new_product_id ?? ev.product_id} in the App Store — check for double billing.`, updated_at: now }).eq('org_id', orgId).is('note', null);
+    if (error) return fail(error);
     return new Response('square active');
   }
   // Taking over from Square: stop the Square renewal. Only once it is stopped (cancelled now, or already canceled or
@@ -179,7 +188,7 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
       squareStopped = true;
     } catch (e) {
       console.error('cancel square on apple takeover', e);
-      squareNote = 'Moved to the App Store, but the Square subscription could not be cancelled — cancel it in Square.';
+      squareNote = SQUARE_CANCEL_FAILED_NOTE;
     }
   }
   // Once a practice has moved to Square, later App Store cancellations/expirations don't touch its plan.
@@ -187,29 +196,55 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   const until = ev.expiration_at_ms ? new Date(ev.expiration_at_ms).toISOString() : null;
   const base = { org_id: orgId, source: 'apple', apple_user_id: userId, plan: p.plan, period: p.period, updated_at: now };
   if (ACTIVE.has(ev.type)) {
-    const { error } = await admin.from('organizations').update({ plan: p.plan, plan_until: until, billing_period: p.period }).eq('id', orgId);
-    if (error) return new Response(error.message, { status: 500 });
+    // practice_billing first: until it says 'apple', a retry still takes over from Square (organizations is only
+    // updated after), so a failure part-way never leaves the plan on Square with App Store renewals ignored.
     // Other notes (an admin's double-billing note, "confirm who pays", a failed Square cancel) stay until resolved.
-    await admin.from('practice_billing').upsert({
+    const { error: upErr } = await admin.from('practice_billing').upsert({
       ...base, status: 'active', last_payment_at: now,
       ...(squareNote ? { note: squareNote } : {}), ...(squareStopped ? { square_subscription_id: null } : {}),
     });
+    if (upErr) return fail(upErr);
+    // A failed Square renewal's note is stale once Square is out of the picture (also on a retry of this event).
+    const squareGone = squareStopped || (bill?.source === 'apple' && !bill.square_subscription_id);
     if (!squareNote) {
-      await admin.from('practice_billing').update({ note: null }).eq('org_id', orgId)
-        .in('note', squareStopped ? [APPLE_PAST_DUE_NOTE, SQUARE_PAST_DUE_NOTE] : [APPLE_PAST_DUE_NOTE]);
+      const { error } = await admin.from('practice_billing').update({ note: null }).eq('org_id', orgId)
+        .in('note', squareGone ? [APPLE_PAST_DUE_NOTE, SQUARE_PAST_DUE_NOTE] : [APPLE_PAST_DUE_NOTE]);
+      if (error) return fail(error);
     }
-  } else if (refunded) {
-    await admin.from('organizations').update({ plan_until: now }).eq('id', orgId);
-    await admin.from('practice_billing').upsert({ ...base, status: 'canceled', note: 'Refunded through the App Store.' });
+    const { error } = await admin.from('organizations').update({ plan: p.plan, plan_until: until, billing_period: p.period }).eq('id', orgId);
+    if (error) return fail(error);
+  } else if (refunded || ENDED.has(ev.type)) {
+    // The App Store time ends now, but never time Square has been paid for: a Square subscription left behind by a
+    // takeover whose cancel failed may have charged for a period that is still running.
+    let endAt = now;
+    if (bill?.square_subscription_id) {
+      try {
+        const { subscription } = await sq(`/v2/subscriptions/${bill.square_subscription_id}`);
+        const paid = subscription?.charged_through_date ? paidThrough(subscription.charged_through_date) : null;
+        if (paid && new Date(paid).getTime() > Date.now()) endAt = paid;
+      } catch (e) {
+        console.error('square paid-through on apple end', e);
+        return new Response('square lookup failed', { status: 500 });
+      }
+    }
+    const { error: upErr } = await admin.from('practice_billing').upsert({ ...base, status: 'canceled' });
+    if (upErr) return fail(upErr);
+    if (refunded) {
+      // Added only where there is no note, so it never overwrites another (e.g. "cancel it in Square") note.
+      const { error } = await admin.from('practice_billing').update({ note: REFUND_NOTE }).eq('org_id', orgId).is('note', null);
+      if (error) return fail(error);
+    }
+    const { error } = await admin.from('organizations').update({ plan_until: endAt }).eq('id', orgId);
+    if (error) return fail(error);
   } else if (ev.type === 'CANCELLATION') {
-    await admin.from('practice_billing').upsert({ ...base, status: 'canceling' }); // runs to the expiration date
+    const { error } = await admin.from('practice_billing').upsert({ ...base, status: 'canceling' }); // runs to the expiration date
+    if (error) return fail(error);
   } else if (ev.type === 'BILLING_ISSUE') {
-    await admin.from('practice_billing').upsert({ ...base, status: 'past_due' });
+    const { error: upErr } = await admin.from('practice_billing').upsert({ ...base, status: 'past_due' });
+    if (upErr) return fail(upErr);
     // Added only where there is no note, so it never overwrites another (e.g. an admin's) note.
-    await admin.from('practice_billing').update({ note: APPLE_PAST_DUE_NOTE }).eq('org_id', orgId).is('note', null);
-  } else if (ENDED.has(ev.type)) {
-    await admin.from('organizations').update({ plan_until: now }).eq('id', orgId);
-    await admin.from('practice_billing').upsert({ ...base, status: 'canceled' });
+    const { error } = await admin.from('practice_billing').update({ note: APPLE_PAST_DUE_NOTE }).eq('org_id', orgId).is('note', null);
+    if (error) return fail(error);
   } else {
     return new Response('ignored');
   }
