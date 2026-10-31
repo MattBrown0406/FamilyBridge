@@ -522,6 +522,9 @@
   "naloxone": {
     "title": "Listos ante una sobredosis",
     "intro": "La naloxona (Narcan) revierte una sobredosis de opioides, incluido el fentanilo. Se vende sin receta y es fácil de usar. Guárdenla donde todos sepan, revisen que no esté vencida y practiquen una vez.",
+    "lowTitle": "Ahora mismo, la tolerancia de {{name}} puede ser más baja",
+    "lowCameHome": "Después de un tiempo sin consumir (tratamiento, desintoxicación, cárcel u hospital), la tolerancia de {{name}} es más baja: la misma cantidad puede causar una sobredosis. Ten naloxona a mano y asegúrate de que todos sepan dónde está y cómo usarla.",
+    "lowRelapse": "Si {{name}} volvió a consumir después de un tiempo sin hacerlo, su tolerancia puede ser más baja de lo que cree, así que el riesgo de sobredosis es mayor. Ten naloxona cerca y asegúrate de que todos sepan dónde está.",
     "whereTitle": "¿Dónde está nuestra naloxona?",
     "noLocation": "Sin lugar anotado",
     "heldBy": "La tiene {{name}}",
