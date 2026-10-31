@@ -93,7 +93,11 @@ test('QR code: the connect link encodes to a square grid of dark runs', async ()
 });
 
 const signals = { medianReplyHours: (t: { at: string; senderStaffId?: string }[]) => (t.length >= 2 ? 2 : null) };
-const outcomes = loadModule('src/lib/outcomes.ts', { '@/lib/signals': signals });
+const outcomeDayKeys = loadModule('src/lib/dayKeys.ts', {});
+const outcomeDates = { ...outcomeDayKeys, daysBetween: (a: Date, b: Date) => Math.round((outcomeDayKeys.parseDay(outcomeDayKeys.dayKey(b)).getTime() - outcomeDayKeys.parseDay(outcomeDayKeys.dayKey(a)).getTime()) / 864e5) };
+const outcomes = loadModule('src/lib/outcomes.ts', {
+  '@/lib/signals': signals, '@/lib/dates': outcomeDates, '@/lib/recoveryDays': loadModule('src/lib/recoveryDays.ts', { '@/lib/dates': outcomeDates }),
+});
 
 test('outcomes report: counts this month from shared data, and new, SOS and engaged families', () => {
   const fam = (over: object = {}) => ({ familyName: 'F', recoveryStartDay: '2026-09-01', checkIns: [], meetings: [], drugTests: [], ...over });
@@ -129,6 +133,14 @@ test('outcomes report: counts this month from shared data, and new, SOS and enga
   // A family still in "still using" without a focus (skipped in onboarding, or from before it) doesn't count either.
   const noFocus = { link: { id: 'g', familyId: 'g', createdAt: '2026-06-01T00:00:00Z' }, family: fam({ stage: 'active', recoveryStartDay: '2026-08-01' }) };
   assert.equal(outcomes.outcomesReport({ cases: [noFocus], sessions: [], tasks: [], messages: [] }, '2026-10', '2026-11-05').medianDaysSober, null);
+  // Days sober follow the saved start day, as the case card does: a family from before stage-first onboarding (stage
+  // "still using") with a saved day counts; one whose start day is only the load-day default doesn't, at any stage.
+  const one = (family: object, asOf = '2026-10-31') =>
+    outcomes.outcomesReport({ cases: [{ link: { id: 'h', familyId: 'h', createdAt: '2026-08-01T00:00:00Z', kind: 'ongoing' }, family: fam(family) }], sessions: [], tasks: [], messages: [] }, '2026-10', asOf).medianDaysSober;
+  assert.equal(one({ stage: 'active', recoveryStartDay: '2026-07-01', recoveryStartSaved: '2026-07-01' }), 122);
+  assert.equal(one({ stage: 'recovery', recoveryStartDay: '2026-10-31', recoveryStartSaved: null }), null);
+  assert.equal(one({ stage: 'recovery', recoveryStartDay: '2026-11-02', recoveryStartSaved: '2026-11-02' }), null);
+  assert.equal(one({ stage: 'recovery', recoveryStartDay: '2026-10-31', recoveryStartSaved: '2026-10-31' }), 0);
   assert.equal(outcomes.shiftMonth('2026-01', -1), '2025-12');
   assert.equal(outcomes.monthEnd('2028-02'), '2028-02-29');
 });

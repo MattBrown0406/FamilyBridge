@@ -5,7 +5,7 @@ import { loadModule } from './helpers/module';
 const dayKeys = loadModule('src/lib/dayKeys.ts', {});
 const daysBetween = (a: Date, b: Date) => Math.round((dayKeys.parseDay(dayKeys.dayKey(b)).getTime() - dayKeys.parseDay(dayKeys.dayKey(a)).getTime()) / 864e5);
 const dates = { ...dayKeys, daysBetween };
-const S = loadModule('src/lib/safety.ts', { '@/lib/dates': dates });
+const S = loadModule('src/lib/safety.ts', { '@/lib/dates': dates, '@/lib/recoveryDays': loadModule('src/lib/recoveryDays.ts', { '@/lib/dates': dates }) });
 
 // Thursday, October 15, 2026, noon local time.
 const NOW = new Date(2026, 9, 15, 12);
@@ -105,6 +105,9 @@ test('safety: coming home and relapse open a lower-tolerance window; early recov
   const early = family({ stage: 'recovery', recoveryStartDay: day(-20) });
   assert.ok(S.riskWindows(early, NOW).some((x: any) => x.kind === 'early' && x.daysIn === 20));
   assert.ok(!S.riskWindows(family({ stage: 'active', recoveryStartDay: day(-20) }), NOW).some((x: any) => x.kind === 'early'));
+  // Early recovery runs from the saved start day only: a family in recovery with nothing saved isn't "day 0" every day.
+  assert.ok(!S.riskWindows(family({ stage: 'recovery', recoveryStartDay: day(0), recoveryStartSaved: null }), NOW).some((x: any) => x.kind === 'early'));
+  assert.ok(S.riskWindows(family({ stage: 'recovery', recoveryStartDay: day(0), recoveryStartSaved: day(-5) }), NOW).some((x: any) => x.kind === 'early' && x.daysIn === 5));
   // Thanksgiving 2026 is November 26 (the fourth Thursday).
   assert.equal(S.holidays(2026).find((h: any) => h.key === 'thanksgiving').day, '2026-11-26');
   assert.ok(S.riskWindows(family(), new Date(2026, 10, 20, 12)).some((x: any) => x.kind === 'holiday' && x.key === 'thanksgiving' && x.daysAway === 6));
