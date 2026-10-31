@@ -7,6 +7,9 @@ import { deferred, loadModule, tick } from './helpers/module';
 // Supabase doubles (no network, no accounts).
 
 const syncModule = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/store/careMap': careMap });
+const dayKeys = loadModule('src/lib/dayKeys.ts', {});
+const recoveryDates = { ...dayKeys, dayKey: () => '2026-10-31', daysBetween: (a: Date, b: Date) => Math.round((dayKeys.parseDay(dayKeys.dayKey(b)).getTime() - a.getTime()) / 864e5) };
+const recoveryDays = loadModule('src/lib/recoveryDays.ts', { '@/lib/dates': recoveryDates });
 
 // A Supabase double that records every write pushDiff makes.
 function recordingSb(log: any[]) {
@@ -38,6 +41,7 @@ function familyHarness() {
   let authChange: any;
   let session: any = null;
   let onChange!: () => void;
+  let foreground: ((state: string) => void) | undefined;
   const timers = new Map<number, () => Promise<void>>();
   let id = 0;
   const react = {
@@ -54,6 +58,12 @@ function familyHarness() {
     failNext: 0,
     pushes: [] as any[][],
     pushRegistrations: 0,
+    /** What registerForPush returns (false: permission not given yet, or no network). */
+    pushOk: true,
+    /** Whether each registration was allowed to show the permission prompt. */
+    pushAsks: [] as boolean[],
+    /** Holds every save until resolved (a write in flight). */
+    pushHold: null as null | { promise: Promise<void> },
     familyWrites: [] as any[],
   };
   const sb = {
@@ -69,24 +79,27 @@ function familyHarness() {
   const mod = loadModule('src/store/FamilyStore.tsx', {
     '@/i18n': { t: (s: string) => s },
     '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => {}, removeItem: async () => {}, multiRemove: async () => {} },
-    'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } }, react, 'react/jsx-runtime': { jsx: (_: any, p: any) => ({ props: p }) },
+    'react-native': { AppState: { addEventListener: (_: string, cb: any) => { foreground = cb; return { remove() {} }; } } }, react, 'react/jsx-runtime': { jsx: (_: any, p: any) => ({ props: p }) },
     '@/data/seed': { seedFamily: () => ({ ...base(), familyId: undefined }) }, '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/lib/notify': { notifyFamily() {} },
     '@/lib/pendingConnect': { clearPendingCodes: async () => {} }, '@/lib/authErrors': { friendlyAuthError: (s: string) => s, CONFIRM_EMAIL: 'c' },
     '@/lib/errors': { friendlyError: (s: string | null, f?: string) => s ?? f, alreadySetUp: () => false },
     '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => {} },
     '@/lib/reminders': { clearReminders: async () => {}, retryReminderCleanup: async () => {} },
-    '@/lib/push': { registerForPush: async () => { io.pushRegistrations++; return true; }, unregisterPush: async () => {} },
+    '@/lib/push': { registerForPush: async (_uid: string, opts: any = {}) => { io.pushRegistrations++; io.pushAsks.push(opts.ask !== false); return io.pushOk; }, unregisterPush: async () => {} },
+    '@/lib/recoveryDays': recoveryDays,
     '@/lib/supabase': { supabase: sb }, '@/store/proSync': { findMyStaff: async () => null },
     '@/store/sync': {
       findMyFamily: async () => ({ familyId: 'fam', memberId: 'm1', status: 'active' }),
       loadFamily: () => io.load(),
       subscribeFamily: (_: any, __: any, cb: any) => { onChange = cb; return {}; },
       pushDiff: async (_sb: any, prev: any, next: any) => {
+        if (io.pushHold) await io.pushHold.promise;
         if (io.fail || (io.failNext > 0 && io.failNext--)) return { errors: ['Network request failed'], events: [] };
         const log: any[] = [];
         await syncModule.pushDiff(recordingSb(log), prev, next);
         io.pushes.push(log);
         for (const e of log) {
+          if (e.table === 'families' && 'recovery_start_day' in e.value) server.recoveryStartSaved = server.recoveryStartDay = e.value.recovery_start_day;
           if (e.table === 'goals' && e.op === 'update' && e.value.steps) server.goals.find((g: any) => g.id === e.where.id).steps = structuredClone(e.value.steps);
           if (e.table === 'dose_logs' && e.op === 'insert') server.doseLogs.push(e.value);
         }
@@ -98,6 +111,8 @@ function familyHarness() {
   render();
   return {
     render, server, io,
+    /** The app comes back to the foreground. */
+    foreground: () => foreground?.('active'),
     /** A change from another device: the debounced reload is scheduled; returns it so the test can run it. */
     remoteChange: () => { onChange(); return takeTimer(); },
     takeTimer: () => takeTimer(),
@@ -225,6 +240,65 @@ test('L3: push registration runs once per sign-in, not on every family reload', 
   assert.equal(h.io.pushRegistrations, 1);
 });
 
+test('round 2 L1: a push registration that did not go through is retried when the app comes back, without asking again', async () => {
+  const h = familyHarness();
+  h.render();
+  h.io.pushOk = false; // permission not given yet, or no network for the push token
+  await h.render().signIn('x', 'y');
+  await settle();
+  assert.deepEqual(h.io.pushAsks, [true]);
+  // Family reloads don't retry (or prompt) on every change.
+  await h.remoteChange()!();
+  await settle();
+  assert.equal(h.io.pushRegistrations, 1);
+  // Notifications turned on in Settings, then back to the app: registered, with no second prompt.
+  h.io.pushOk = true;
+  h.foreground();
+  await settle();
+  h.takeTimer(); // the foreground catch-up reload
+  assert.deepEqual(h.io.pushAsks, [true, false]);
+  // Once it went through, coming back again doesn't register again.
+  h.foreground();
+  await settle();
+  assert.equal(h.io.pushRegistrations, 2);
+});
+
+test('round 2 L2: refresh() that overlaps a local write waits for it and returns with the server change showing', async () => {
+  const h = familyHarness();
+  h.render();
+  await h.render().signIn('x', 'y');
+  await settle();
+  let release!: () => void;
+  h.io.pushHold = { promise: new Promise<void>((r) => { release = r; }) };
+  h.render().update(tickStep(0)); // a write in flight
+  await settle();
+  h.server.goals[0].title = 'Linked with the crisis team';
+  let done = false;
+  const refreshing = h.render().refresh().then(() => { done = true; });
+  await settle();
+  assert.equal(done, false, 'waits for the write instead of returning with nothing shown');
+  h.io.pushHold = null;
+  release();
+  await refreshing;
+  const v = h.render();
+  assert.equal(v.state.goals[0].title, 'Linked with the crisis team');
+  assert.equal(v.state.goals[0].steps[0].done, true, 'and the local edit is kept');
+});
+
+test('round 2 L2: an explicit refresh under a steady stream of edits stops after a few reads', async () => {
+  const h = familyHarness();
+  h.render();
+  await h.render().signIn('x', 'y');
+  await settle();
+  let reads = 0;
+  // Every read overlaps a new local edit.
+  h.io.load = async () => { reads++; h.render().update(tickStep(reads % 3)); return structuredClone(h.server); };
+  await h.render().refresh();
+  await settle();
+  assert.equal(reads, 3);
+  assert.ok(h.takeTimer(), 'a background read is left scheduled');
+});
+
 test('M3: a family that signs up while still using saves no recovery start day', async () => {
   for (const role of ['parent', 'recovery']) {
     const h = familyHarness();
@@ -245,34 +319,79 @@ test('M3: a family that signs up while still using saves no recovery start day',
   assert.equal(h.io.familyWrites.at(-1).value.recovery_start_day, '2026-10-31');
 });
 
-test('M3: leaving "still using" saves the start day the family sees, so the count does not reset every load', async () => {
+const familyPatch = async (prev: any, next: any) => {
   const log: any[] = [];
-  const prev = { ...base(), stage: 'active', recoveryStartDay: '2026-10-31' };
-  await syncModule.pushDiff(recordingSb(log), prev, { ...prev, stage: 'recovery' });
-  const fam = log.find((e) => e.table === 'families');
-  assert.deepEqual(fam.value, { stage: 'recovery', recovery_start_day: '2026-10-31' });
-  // A stage change between other stages leaves the date alone.
-  const log2: any[] = [];
-  const p2 = { ...base(), stage: 'treatment' };
-  await syncModule.pushDiff(recordingSb(log2), p2, { ...p2, stage: 'recovery' });
-  assert.deepEqual(log2.find((e) => e.table === 'families').value, { stage: 'recovery' });
+  await syncModule.pushDiff(recordingSb(log), prev, next);
+  return log.find((e) => e.table === 'families')?.value;
+};
+
+test('days rule: leaving "still using" with no saved day saves today, not the day the copy was loaded', async () => {
+  // Loaded on 10-20 with no saved day (the 10-20 is only the date setting's default); the helper moves on 10-31.
+  const prev = { ...base(), stage: 'active', recoveryStartDay: '2026-10-20', recoveryStartSaved: null };
+  const next = recoveryDays.pickStage(prev, 'recovery', '2026-10-31');
+  assert.equal(recoveryDays.daysInRecovery(prev), null);
+  assert.equal(next.recoveryStartSaved, '2026-10-31');
+  assert.deepEqual(await familyPatch(prev, next), { stage: 'recovery', recovery_start_day: '2026-10-31' });
+  // With a day already saved (a family from before stage-first onboarding), moving on keeps it.
+  const legacy = { ...base(), stage: 'active', recoveryStartDay: '2026-03-01', recoveryStartSaved: '2026-03-01' };
+  assert.deepEqual(await familyPatch(legacy, recoveryDays.pickStage(legacy, 'recovery', '2026-10-31')), { stage: 'recovery' });
+  // Between other stages the date is left alone.
+  const p2 = { ...base(), stage: 'treatment', recoveryStartSaved: '2026-10-01' };
+  assert.deepEqual(await familyPatch(p2, recoveryDays.pickStage(p2, 'recovery', '2026-10-31')), { stage: 'recovery' });
 });
 
-test('M3: the case card has no days-in-recovery count for a family still using', () => {
+test('days rule: a helper moving the stage back to "still using" clears the saved day', async () => {
+  const prev = { ...base(), stage: 'recovery', recoveryStartSaved: '2026-10-01' };
+  const next = recoveryDays.pickStage(prev, 'active', '2026-10-31');
+  assert.equal(recoveryDays.daysInRecovery(next), null);
+  assert.deepEqual(await familyPatch(prev, next), { stage: 'active', recovery_start_day: null });
+  // Moving on again starts a new count today.
+  assert.equal(recoveryDays.pickStage(next, 'treatment', '2026-11-05').recoveryStartSaved, '2026-11-05');
+});
+
+test('days rule (L3): a saved day is never written back from a stale copy by an unrelated edit', async () => {
+  const prev = { ...base(), stage: 'recovery', recoveryStartSaved: '2026-10-01' };
+  assert.equal(await familyPatch(prev, { ...prev, familyName: 'Renamed' }).then((v) => v.recovery_start_day), undefined);
+  assert.equal(await familyPatch(prev, { ...prev, stage: 'treatment' }).then((v) => 'recovery_start_day' in v), false);
+});
+
+test('days rule: the counter shows when a day is saved, whatever the stage, and never without one', () => {
+  const now = new Date(2026, 9, 31, 12);
+  assert.equal(recoveryDays.daysInRecovery({ stage: 'active', recoveryStartDay: '2026-10-21', recoveryStartSaved: '2026-10-21' }, now), 10);
+  assert.equal(recoveryDays.daysInRecovery({ stage: 'recovery', recoveryStartDay: '2026-10-21', recoveryStartSaved: null }, now), null);
+});
+
+test('days rule: changing the start day in the family settings saves it and the counter follows', async () => {
+  const h = familyHarness();
+  h.server.recoveryStartSaved = '2026-10-01';
+  h.render();
+  await h.render().signIn('x', 'y');
+  h.render().update((s: any) => ({ ...s, recoveryStartDay: '2026-10-11' }));
+  await settle();
+  assert.equal(h.render().state.recoveryStartSaved, '2026-10-11');
+  assert.equal(h.server.recoveryStartSaved, '2026-10-11');
+});
+
+test('days rule: the case card and brief count days only for a family with a saved start day', () => {
   const datesStub = loadModule('src/lib/dayKeys.ts', {});
-  const fam = (stage: string) => ({ ...base(), familyName: stage, stage, recoveryStartDay: '2026-10-01', members: [{ id: 'r', name: 'Sam', role: 'recovery' }] });
-  const pro = { org: { id: 'o' }, tasks: [], messages: [], sessions: [], cases: ['active', 'recovery'].map((stage) => ({ link: { familyId: stage, scopes: {} }, family: fam(stage) })) };
+  // "legacy": created before stage-first onboarding, stage "active" by default, with its saved day.
+  const facts: Record<string, any> = { legacy: { stage: 'active', recoveryStartSaved: '2026-10-01' }, using: { stage: 'active', recoveryStartSaved: null }, unsaved: { stage: 'recovery', recoveryStartSaved: null }, recovery: { stage: 'recovery', recoveryStartSaved: '2026-10-01' } };
+  const fam = (name: string) => ({ ...base(), familyName: name, recoveryStartDay: '2026-10-01', ...facts[name], members: [{ id: 'r', name: 'Sam', role: 'recovery' }] });
+  const pro = { org: { id: 'o' }, tasks: [], messages: [], sessions: [], cases: Object.keys(facts).map((name) => ({ link: { familyId: name, scopes: {} }, family: fam(name) })) };
   const { useCaseload } = loadModule('src/store/useCaseload.ts', {
-    react: { useMemo: (fn: any) => fn() }, '@/lib/dates': datesStub, '@/store/ProStore': { usePro: () => ({ pro }) },
+    react: { useMemo: (fn: any) => fn() }, '@/lib/dates': datesStub, '@/store/ProStore': { usePro: () => ({ pro }) }, '@/lib/recoveryDays': recoveryDays,
     '@/lib/signals': { awaitingReplySince: () => null, caseStatus: () => 'green', computeSignals: () => [], medianReplyHours: () => null },
   });
   const rows = useCaseload().rows;
-  assert.equal(rows.find((r: any) => r.c.family.stage === 'active').daysSober, null);
-  assert.ok(rows.find((r: any) => r.c.family.stage === 'recovery').daysSober > 0);
+  const row = (name: string) => rows.find((r: any) => r.c.family.familyName === name);
+  assert.equal(row('using').daysSober, null);
+  assert.equal(row('unsaved').daysSober, null);
+  assert.ok(row('legacy').daysSober > 0);
+  assert.ok(row('recovery').daysSober > 0);
   const { buildBrief } = loadModule('src/lib/brief.ts', { '@/lib/scores': { apptAttendance: () => 0, boundaryAlignment: () => 0, medAdherence: () => 0, meetingsThisWeek: () => 0, pct: () => '' } });
   const t = (k: string, o?: any) => `${k}${o?.count !== undefined ? `:${o.count}` : ''}`;
-  assert.ok(!buildBrief(rows.find((r: any) => r.c.family.stage === 'active'), t).includes('pro:brief.days'));
-  assert.ok(buildBrief(rows.find((r: any) => r.c.family.stage === 'recovery'), t).includes('pro:brief.days'));
+  assert.ok(!buildBrief(row('using'), t).includes('pro:brief.days'));
+  assert.ok(buildBrief(row('legacy'), t).includes('pro:brief.days'));
 });
 
 // ---------- Professional Hub ----------

@@ -12,6 +12,7 @@ import { configurePurchases, logOutPurchases } from '@/lib/purchases';
 import { AppState } from 'react-native';
 import { clearReminders, retryReminderCleanup } from '@/lib/reminders';
 import { registerForPush, unregisterPush } from '@/lib/push';
+import { withEditedStart } from '@/lib/recoveryDays';
 import { supabase } from '@/lib/supabase';
 import { findMyStaff } from '@/store/proSync';
 import { findMyFamily, loadFamily, pushDiff, subscribeFamily, type LocalPart } from '@/store/sync';
@@ -103,8 +104,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const writesInFlight = useRef(0);
   // A save failed and the screen couldn't be checked against the server: keep the warning until a read succeeds.
   const unresolvedFailure = useRef(false);
-  // Push registration runs once per signed-in account, not on every family reload.
+  // Push registration runs once per signed-in account, not on every family reload. Cleared when it doesn't go
+  // through (permission not given yet, no network), so a later reload or coming back to the app tries again.
   const pushFor = useRef<string | null>(null);
+  // The account whose permission prompt was already shown: a retry only checks, it never asks again.
+  const pushAsked = useRef<string | null>(null);
 
   const setBoth = useCallback((next: FamilyState) => {
     stateRef.current = next;
@@ -133,6 +137,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     if (identity.current) void clearPendingCodes();
     identity.current = null;
     pushFor.current = null;
+    pushAsked.current = null;
     unresolvedFailure.current = false;
     writesInFlight.current = 0;
     stopRealtime();
@@ -155,11 +160,24 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     return cleanupTail.current;
   }, [go, setBoth, stopRealtime]);
 
+  /** retry: coming back to the app after a registration that didn't go through (loads only make the first attempt). */
+  const registerPush = useCallback((uid: string, retry = false) => {
+    if (pushFor.current === uid || (!retry && pushAsked.current === uid)) return;
+    pushFor.current = uid;
+    const ask = pushAsked.current !== uid;
+    pushAsked.current = uid;
+    const retryLater = () => { if (pushFor.current === uid) pushFor.current = null; };
+    registerForPush(uid, { ask }).then((ok) => { if (!ok) retryLater(); }, retryLater);
+  }, []);
+
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
       if (next !== 'active') return;
       // Changes made while the app was in the background (or the socket was asleep) never arrived: catch up.
       if (modeRef.current === 'synced') reloadSoon.current?.();
+      // Notifications may have been turned on in Settings meanwhile, or the network is back: try a failed registration again.
+      const uid = identity.current;
+      if (uid && (modeRef.current === 'synced' || modeRef.current === 'pro') && pushFor.current !== uid) registerPush(uid, true);
       const started = epoch.current;
       void retryReminderCleanup().then(
         () => { if (epoch.current === started) setCleanupError(null); },
@@ -167,20 +185,15 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       );
     });
     return () => sub.remove();
-  }, []);
+  }, [registerPush]);
 
   const loadSynced = useCallback(
-    async (s: Session, background = false) => {
+    async (s: Session, background = false, attempt = 0): Promise<void> => {
       if (!supabase || identity.current !== s.user.id) return;
       const uid = s.user.id;
       const started = epoch.current;
       const request = ++loadSequence.current;
       const stale = () => epoch.current !== started || identity.current !== uid || request !== loadSequence.current;
-      const registerPush = () => {
-        if (pushFor.current === uid) return;
-        pushFor.current = uid;
-        registerForPush(uid).catch(() => {});
-      };
       // Off the family (practice, no family, waiting for approval): an earlier unchecked save no longer applies.
       const dropFailure = () => {
         if (!unresolvedFailure.current) return;
@@ -202,7 +215,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           setPendingFamilyName(staff.orgName ?? null);
           go(staff.status === 'active' ? 'pro' : 'proPending');
           if (staff.status === 'active') {
-            registerPush();
+            registerPush(uid);
             configurePurchases(uid).catch(() => {}); // practice owners can subscribe to a plan in the App Store
           }
           return;
@@ -237,14 +250,21 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         const loaded = await loadFamily(supabase, familyId, uid, local, { prevCare: showing ? stateRef.current.care : undefined });
         if (stale()) return;
         if (showing && modeRef.current === 'synced' && (busyBefore || writesInFlight.current > 0 || writeCount.current !== writesBefore)) {
-          reloadSoon.current?.(); // read again once the writes have landed
-          return;
+          // A background reload reads again once the writes have landed. An explicit one (after connecting, approving,
+          // starting a crisis session) waits for them and reads again, so its caller sees the change when it returns.
+          if (background || attempt >= 2) {
+            reloadSoon.current?.();
+            return;
+          }
+          await pending.current.catch(() => {});
+          if (stale()) return;
+          return loadSynced(s, false, attempt + 1);
         }
         setBoth(loaded);
         unresolvedFailure.current = false;
         setSyncError(null);
         go('synced');
-        registerPush();
+        registerPush(uid);
         configurePurchases(uid).catch(() => {});
         if (!channel.current) {
           const reload = () => {
@@ -277,7 +297,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         if (!background) go('offline');
       }
     },
-    [go, setBoth, stopRealtime],
+    [go, registerPush, setBoth, stopRealtime],
   );
 
   const acceptSession = useCallback((s: Session) => {
@@ -363,8 +383,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     (fn: (s: FamilyState) => FamilyState) => {
       if (epoch.current !== renderEpoch) return;
       const prev = stateRef.current;
-      const next = fn(prev);
-      if (next === prev) return;
+      const edited = fn(prev);
+      if (edited === prev) return;
+      const next = withEditedStart(prev, edited);
       setBoth(next);
       const write = ++writeCount.current;
       if (modeRef.current !== 'synced' || !supabase) return;

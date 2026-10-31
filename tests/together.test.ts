@@ -4,7 +4,9 @@ import { loadModule } from './helpers/module';
 
 const dayKeys = loadModule('src/lib/dayKeys.ts', {});
 const daysBetween = (a: Date, b: Date) => Math.round((dayKeys.parseDay(dayKeys.dayKey(b)).getTime() - dayKeys.parseDay(dayKeys.dayKey(a)).getTime()) / 864e5);
-const T = loadModule('src/lib/together.ts', { '@/lib/dates': { ...dayKeys, daysBetween } });
+const dates = { ...dayKeys, daysBetween };
+const recoveryDays = loadModule('src/lib/recoveryDays.ts', { '@/lib/dates': dates });
+const T = loadModule('src/lib/together.ts', { '@/lib/dates': dates, '@/lib/recoveryDays': recoveryDays });
 
 const NOW = new Date(2026, 8, 29, 12);
 const member = (id: string, role = 'parent', extra: Record<string, unknown> = {}) => ({ id, name: id, role, relation: '', color: '#000', userId: `u-${id}`, ...extra });
@@ -77,10 +79,14 @@ test('together: the week\'s lesson follows the calendar but waits for a lesson n
   assert.equal(T.lessonOpen('active', 'a4', false), false);
 });
 
-test('together: trust progress counts days in recovery; burnout needs repeated high stress', () => {
-  const s = family({ recoveryStartDay: dayKeys.dayKey(new Date(NOW.getTime() - 45 * 864e5)) });
+test('together: trust progress counts days from the saved start day; burnout needs repeated high stress', () => {
+  const day = dayKeys.dayKey(new Date(NOW.getTime() - 45 * 864e5));
+  // A family from before stage-first onboarding reads "still using" by default but has a saved day: it counts.
+  const s = family({ stage: 'active', recoveryStartDay: day, recoveryStartSaved: day });
   assert.equal(T.trustProgress({ days: 90 }, s, NOW), 0.5);
   assert.equal(T.trustProgress({}, s, NOW), null);
+  // No saved day (the loaded copy only shows a default): nothing is counted, whatever the stage.
+  for (const stage of ['active', 'recovery']) assert.equal(T.trustProgress({ days: 90 }, family({ stage, recoveryStartDay: day, recoveryStartSaved: null }), NOW), 0);
   const ci = (day: string, stress: number) => ({ id: day, memberId: 'mom', day, mood: 3, stress, selfCare: [] });
   assert.equal(T.carryingALot(family({ checkIns: [ci('2026-09-28', 5), ci('2026-09-27', 4), ci('2026-09-26', 2)] }), 'mom'), false);
   assert.equal(T.carryingALot(family({ checkIns: [ci('2026-09-28', 5), ci('2026-09-27', 4), ci('2026-09-26', 4)] }), 'mom'), true);

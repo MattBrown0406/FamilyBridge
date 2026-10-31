@@ -355,7 +355,10 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     inviteCode: f.invite_code,
     familyName: f.name,
     currentMemberId: me?.id ?? members[0]?.id ?? '',
+    // No saved day (a family that signed up while still using): nothing is counted. The fallback is only a default for
+    // the date setting and is never written back on its own.
     recoveryStartDay: f.recovery_start_day ?? dayKey(),
+    recoveryStartSaved: f.recovery_start_day ?? null,
     members,
     pendingMembers,
     premium: future(planStatus.ownUntil) || future(planStatus.sponsorUntil),
@@ -432,14 +435,15 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
 
   const famPatch: Row = {};
   if (prev.familyName !== next.familyName) famPatch.name = next.familyName;
-  if (prev.recoveryStartDay !== next.recoveryStartDay) famPatch.recovery_start_day = next.recoveryStartDay;
+  // The saved day is written only when an edit changed it (a date picked, a stage change that starts or clears the
+  // count), never copied back from what was loaded. States that don't track it (older callers) diff the day itself.
+  if (prev.recoveryStartSaved !== undefined || next.recoveryStartSaved !== undefined) {
+    if ((prev.recoveryStartSaved ?? null) !== (next.recoveryStartSaved ?? null)) famPatch.recovery_start_day = next.recoveryStartSaved ?? null;
+  } else if (prev.recoveryStartDay !== next.recoveryStartDay) famPatch.recovery_start_day = next.recoveryStartDay;
   if (!same(prev.financeRules, next.financeRules)) famPatch.finance_rules = next.financeRules;
   if (!same(prev.relapsePlan, next.relapsePlan)) famPatch.relapse_plan = next.relapsePlan;
   if (prev.nextFamilyMeeting !== next.nextFamilyMeeting) famPatch.next_family_meeting = next.nextFamilyMeeting ?? null;
   if (prev.stage !== next.stage) famPatch.stage = next.stage;
-  // A family that signed up while still using has no start day saved (it reads as today). Leaving that stage starts the
-  // count: save the day it shows, so it doesn't reset to today on every load. A saved day is written back unchanged.
-  if (prev.stage === 'active' && next.stage !== 'active' && !('recovery_start_day' in famPatch)) famPatch.recovery_start_day = next.recoveryStartDay;
   if (prev.focus !== next.focus) famPatch.focus = next.focus ?? null;
   if (prev.firstStepDoneAt !== next.firstStepDoneAt) famPatch.first_step_done_at = next.firstStepDoneAt ?? null;
   if (prev.programStartedAt !== next.programStartedAt) famPatch.program_started_at = next.programStartedAt ?? null;

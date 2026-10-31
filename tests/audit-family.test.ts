@@ -27,6 +27,8 @@ function deferred<T = any>() {
   return { promise, resolve };
 }
 const tick = () => new Promise<void>((r) => setImmediate(r));
+// Not in older baselines (nothing there imports it).
+const recoveryDays = (() => { try { return loadModule('src/lib/recoveryDays.ts', { '@/lib/dates': {} }); } catch { return {}; } })();
 const seed = (): any => ({ familyId: 'family-a', currentMemberId: 'member-a', members: [],
   coach: [], chatBlockedCount: 0, medications: [], appointments: [], meetingGoals: {},
   financeRequests: [], meetings: [], doseLogs: [], chat: [], boundaries: [], goals: [],
@@ -99,6 +101,7 @@ function storeHarness() {
     '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => {} },
     '@/lib/reminders': { clearReminders: () => { cleanupCalls++; return cleanup(); }, retryReminderCleanup: () => retryCleanup() },
     '@/lib/push': { registerForPush: async () => {}, unregisterPush: async () => {} },
+    '@/lib/recoveryDays': recoveryDays,
     '@/lib/supabase': { supabase: sb }, '@/store/proSync': { findMyStaff: async () => null },
     '@/store/sync': {
       findMyFamily: () => membership(),

@@ -1,4 +1,5 @@
-import { addDays, dayKey, daysBetween, parseDay } from '@/lib/dates';
+import { addDays, dayKey, daysBetween } from '@/lib/dates';
+import { daysInRecovery } from '@/lib/recoveryDays';
 import type { AlignmentResponse, AlignmentRound, Ask, FamilyStage, FamilyState, Member, Pact, TrustStep } from '@/types';
 
 /* ---------- Alignment Check ---------- */
@@ -172,7 +173,8 @@ export const doneBy = (s: FamilyState, lesson: string) => s.progress.filter((p) 
 /** 0–1 toward the step's day count (null when it isn't counted in days). */
 export function trustProgress(step: TrustStep, s: FamilyState, now = new Date()): number | null {
   if (!step.days) return null;
-  const sober = Math.max(0, daysBetween(parseDay(s.recoveryStartDay), now));
+  // Same rule as the days counter: nothing counted without a saved start day.
+  const sober = Math.max(0, daysInRecovery(s, now) ?? 0);
   return Math.min(1, sober / step.days);
 }
 export const everyoneAgrees = (step: TrustStep, people: Member[]) => people.length > 0 && people.every((p) => step.agreements[p.id] === 'agree');

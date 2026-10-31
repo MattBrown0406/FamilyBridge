@@ -8,7 +8,8 @@ import { router, type Href } from 'expo-router';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Avatar, Body, Button, Card, H2, type IconName, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
-import { addDays, dayKey, daysBetween, fmtDay, fmtWhen, money, parseDay, relTime } from '@/lib/dates';
+import { addDays, dayKey, fmtDay, fmtWhen, money, parseDay, relTime } from '@/lib/dates';
+import { daysInRecovery } from '@/lib/recoveryDays';
 import { canManageFamily, isApprover, milestone, moneyThisMonth, pct, recoveryMember, unityScore, visibleMeds } from '@/lib/scores';
 import { useTogether } from '@/components/together/useTogether';
 import { carryingALot, currentPact, doneBy, hasSignedLatest, helpRequest, lessonOfWeek, myResponse, signers, trackFor } from '@/lib/together';
@@ -111,10 +112,11 @@ export default function Today() {
   const now = new Date();
   const today = dayKey(now);
   const r = recoveryMember(state);
-  const sober = daysBetween(parseDay(state.recoveryStartDay), now);
-  // Still using (stage "active"): there's no recovery start yet, so no days counter. Families from before stage-first
-  // onboarding also read "active" until a helper sets their stage, and get the counter back then.
-  const counting = state.stage !== 'active';
+  // The days counter shows only when a start day is saved, whatever the stage: a family that signed up while still
+  // using has none until a helper moves the stage on; families from before stage-first onboarding keep theirs.
+  const days = daysInRecovery(state, now);
+  const counting = days !== null;
+  const sober = days ?? 0;
   const { next, prev } = milestone(sober);
   const baseUnity = unityScore(state, now);
   // "On the same page" comes from the Alignment Check once the family has taken it.

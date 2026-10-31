@@ -6,7 +6,8 @@ import { View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Field, H2, Intro, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
-import { daysBetween, fmtWhen, parseDay } from '@/lib/dates';
+import { fmtWhen } from '@/lib/dates';
+import { daysInRecovery } from '@/lib/recoveryDays';
 import { uid } from '@/lib/id';
 import { everyoneAgrees, signers, trustProgress } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
@@ -23,8 +24,8 @@ export default function TrustLadder() {
   const [requirement, setRequirement] = useState('');
   const [days, setDays] = useState('');
   const people = signers(state, demo);
-  // No sober days to count while the loved one is still using (stage "active").
-  const sober = state.stage === 'active' ? 0 : Math.max(0, daysBetween(parseDay(state.recoveryStartDay), new Date()));
+  // Days count only from a saved start day (none while the loved one is still using).
+  const sober = Math.max(0, daysInRecovery(state) ?? 0);
   const order = { working: 0, paused: 1, earned: 2 } as const;
   const steps = [...state.trustSteps].sort((a, b) => order[a.status] - order[b.status] || (a.days ?? 9999) - (b.days ?? 9999));
   const canAnswer = me.role !== 'professional';

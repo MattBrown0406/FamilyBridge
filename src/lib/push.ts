@@ -32,12 +32,16 @@ async function release(token: string): Promise<void> {
   }
 }
 
-/** Ask for permission (once) and register this device for the signed-in user (taking it over from anyone before). */
-export async function registerForPush(userId: string): Promise<boolean> {
+/**
+ * Ask for permission (once) and register this device for the signed-in user (taking it over from anyone before).
+ * ask: false only checks the permission (a retry after the person already saw the prompt), never asks again.
+ */
+export async function registerForPush(userId: string, opts: { ask?: boolean } = {}): Promise<boolean> {
   if (Platform.OS === 'web' || !Device.isDevice || !supabase) return false;
   const started = generation;
   try {
     const current = await Notifications.getPermissionsAsync();
+    if (!current.granted && opts.ask === false) return false;
     const status = current.granted ? 'granted' : (await Notifications.requestPermissionsAsync()).status;
     if (status !== 'granted' || started !== generation) return false;
     const projectId = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;

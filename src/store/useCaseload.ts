@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { daysBetween, dayKey, parseDay } from '@/lib/dates';
+import { dayKey } from '@/lib/dates';
+import { daysInRecovery } from '@/lib/recoveryDays';
 import { awaitingReplySince, caseStatus, computeSignals, medianReplyHours, type CaseStatus, type Signal } from '@/lib/signals';
 import { usePro } from '@/store/ProStore';
 import type { CareSession, CareTask, CareMessage, Member, ProCase } from '@/types';
@@ -9,7 +10,7 @@ export interface CaseRow {
   signals: Signal[];
   status: CaseStatus;
   lovedOne?: Member;
-  /** null while the loved one is still using (stage "active"): there's no recovery start to count from. */
+  /** null when the family has no saved recovery start day (still using): there's nothing to count from. */
   daysSober: number | null;
   awaitingSince: number | null;
   tasks: CareTask[];
@@ -48,7 +49,7 @@ export function useCaseload() {
         signals,
         status: caseStatus(signals),
         lovedOne,
-        daysSober: c.family.stage === 'active' ? null : daysBetween(parseDay(c.family.recoveryStartDay), now),
+        daysSober: daysInRecovery(c.family, now),
         awaitingSince: awaitingReplySince(messages),
         tasks,
         overdue: tasks.filter((x) => !x.doneAt && x.dueDay && x.dueDay < today).length,

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 import { useTogether } from '@/components/together/useTogether';
 import { Small } from '@/components/ui';
+import { pickStage } from '@/lib/recoveryDays';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import { FAMILY_STAGES, type FamilyStage } from '@/types';
@@ -15,7 +16,8 @@ export function StagePicker({ onPicked }: { onPicked?: () => void }) {
   const { state, update } = useFamily();
   const { lovedName, helper } = useTogether();
   const pick = (stage: FamilyStage) => {
-    if (helper && stage !== state.stage) update((s) => ({ ...s, stage }));
+    // Back to still using clears the saved start day; moving on with none saved starts the count today.
+    if (helper && stage !== state.stage) update((s) => pickStage(s, stage));
     onPicked?.();
   };
   return (
