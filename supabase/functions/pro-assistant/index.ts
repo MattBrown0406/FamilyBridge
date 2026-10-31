@@ -44,13 +44,17 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({}));
   const { family_id, task, question, language } = body as { family_id?: string; task?: string; question?: string; language?: string };
   if (!family_id) return json({ error: 'family_id required' }, 400);
-  // A 24-hour SOS link that has run out no longer counts.
+  // A 24-hour SOS link that has run out no longer counts. A family can have more than one live link (an SOS session
+  // and an ongoing practice): pick one deterministically, the ongoing link first, then the newest.
   const { data: link } = await sb
     .from('family_links')
     .select('org_id, scopes, guidance, organizations(name)')
     .eq('family_id', family_id)
     .eq('status', 'active')
     .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+    .order('kind', { ascending: false }) // 'ongoing' before 'crisis'
+    .order('created_at', { ascending: false })
+    .limit(1)
     .maybeSingle();
   if (!link) return json({ error: 'This family has not connected with your practice.' }, 403);
   // The AI Assistant is included with paid practice plans (fails closed).
