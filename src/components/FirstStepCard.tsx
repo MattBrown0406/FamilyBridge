@@ -5,31 +5,36 @@ import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import { Button, Card, Label, Row, Small } from '@/components/ui';
 import { firstStep } from '@/lib/firstStep';
-import { clearPendingConnect, readPendingConnect } from '@/lib/pendingConnect';
+import { clearFreshFamily, clearPendingConnect, readFreshFamily, readPendingConnect } from '@/lib/pendingConnect';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
 /**
  * Stage-first onboarding lands a new family on one first step, picked from where they are and what's hardest
  * (or connecting to their provider, if they entered a code). Shown to family helpers until someone starts or
- * dismisses it. Families that signed up before this (no focus, no code) don't see it.
+ * dismisses it. Families that signed up before this (no focus, no code, not just created here) don't see it.
  */
 export function FirstStepCard({ helper }: { helper: boolean }) {
   const { t } = useTranslation('auth');
   const { state, update } = useFamily();
   const [code, setCode] = useState<string | null>(null);
+  // Just created on this device (they may have skipped "What's hardest?"): the Coach is their first step.
+  const [fresh, setFresh] = useState(false);
   // Re-read on each visit: connecting in Our Professionals clears the saved code.
   useFocusEffect(
     useCallback(() => {
       void readPendingConnect().then(setCode);
+      void readFreshFamily().then(setFresh);
     }, []),
   );
-  if (!helper || state.firstStepDoneAt || (!state.focus && !code)) return null;
+  if (!helper || state.firstStepDoneAt || (!state.focus && !code && !fresh)) return null;
   const step = firstStep(state.stage, state.focus, code);
   const done = () => {
     // Started or dismissed: the saved code is forgotten (Start opens Our Professionals with it in the link).
     setCode(null);
+    setFresh(false);
     void clearPendingConnect();
+    void clearFreshFamily();
     // Only a code (no focus): the server may predate first_step_done_at, so the code was all there was to clear.
     if (state.focus) update((s) => ({ ...s, firstStepDoneAt: new Date().toISOString() }));
   };

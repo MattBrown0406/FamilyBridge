@@ -54,9 +54,11 @@ export function CoachingAfterSosOffer() {
 }
 
 /** Family Insights: a window may be opening, and a certified interventionist can help use it. */
-export function ConsultOffer({ window }: { window: 'closed' | 'opening' | 'open' | undefined }) {
+/** `readAt`: when that Insights read was made; a window from more than a week ago isn't offered on (pass it on Today). */
+export function ConsultOffer({ window, readAt }: { window: 'closed' | 'opening' | 'open' | undefined; readAt?: string }) {
   const { t } = useTranslation('tools');
   const { ok } = useOffers();
   if (!ok || !FREEDOM_CONSULT_URL || (window !== 'opening' && window !== 'open')) return null;
+  if (readAt && Date.now() - new Date(readAt).getTime() > 7 * 864e5) return null;
   return <Offer icon="call" color={colors.sage} title={t(`offers.consult.title_${window}`)} body={t('offers.consult.body')} cta={t('offers.consult.cta')} url={tracked(FREEDOM_CONSULT_URL, 'insights_window')} />;
 }

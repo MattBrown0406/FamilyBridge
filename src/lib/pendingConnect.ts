@@ -34,7 +34,22 @@ export async function clearPendingInvite(): Promise<void> {
   await AsyncStorage.removeItem(INVITE_KEY).catch(() => {});
 }
 
+/** Set when this person just created their family, so Today shows a first step even if they skipped "What's hardest?". */
+const FRESH_KEY = 'fb.freshFamily';
+
+export async function markFreshFamily(): Promise<void> {
+  await AsyncStorage.setItem(FRESH_KEY, '1').catch(() => {});
+}
+
+export async function readFreshFamily(): Promise<boolean> {
+  return (await AsyncStorage.getItem(FRESH_KEY).catch(() => null)) === '1';
+}
+
+export async function clearFreshFamily(): Promise<void> {
+  await AsyncStorage.removeItem(FRESH_KEY).catch(() => {});
+}
+
 /** On sign-out: a code saved on a shared device isn't carried into the next person's account. */
 export async function clearPendingCodes(): Promise<void> {
-  await AsyncStorage.multiRemove([KEY, INVITE_KEY]).catch(() => {});
+  await AsyncStorage.multiRemove([KEY, INVITE_KEY, FRESH_KEY]).catch(() => {});
 }

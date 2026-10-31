@@ -252,7 +252,7 @@ export default function Today() {
       ) : null}
 
       <InsightsCard />
-      <ConsultOffer window={state.insights?.[0]?.data?.window.state} />
+      <ConsultOffer window={state.insights?.[0]?.data?.window.state} readAt={state.insights?.[0]?.createdAt} />
 
       <Card>
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>

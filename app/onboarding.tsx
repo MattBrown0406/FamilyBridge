@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Body, Button, Card, Chips, Field, H1, Label, Small } from '@/components/ui';
 import { addDays, dayKey } from '@/lib/dates';
-import { clearPendingInvite, readPendingConnect, readPendingInvite, savePendingConnect } from '@/lib/pendingConnect';
+import { clearPendingInvite, markFreshFamily, readPendingConnect, readPendingInvite, savePendingConnect } from '@/lib/pendingConnect';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import { FAMILY_FOCUSES, FAMILY_STAGES, type FamilyFocus, type FamilyStage, type Role } from '@/types';
@@ -74,6 +74,7 @@ export default function Onboarding() {
     setBusy(false);
     // Joined, or made their own family instead: the invite from the link is used up either way.
     if (!e && (path === 'join' || path === 'create')) void clearPendingInvite();
+    if (!e && path === 'create' && role !== 'recovery') void markFreshFamily();
     // Already in the person's language (a wrong invite code and a wrong staff code each have their own message).
     if (e) setErr(e);
   };

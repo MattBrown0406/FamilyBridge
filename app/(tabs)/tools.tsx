@@ -23,9 +23,11 @@ export default function Tools() {
     void (on ? AsyncStorage.setItem(SHOW_ALL_KEY, '1') : AsyncStorage.removeItem(SHOW_ALL_KEY)).catch(() => {});
   };
   const { shown, hidden } = toolsFor(me.role, state.stage, showAll);
+  // Whether the stage filter hides anything for this person at all (never for the person in recovery).
+  const filters = toolsFor(me.role, state.stage, false).hidden > 0;
   return (
     <Screen>
-      {hidden || showAll ? <Small>{showAll ? t('filter.all') : t('filter.forStage', { stage: tg(`stage.${state.stage}.name`) })}</Small> : null}
+      {filters ? <Small>{showAll ? t('filter.all') : t('filter.forStage', { stage: tg(`stage.${state.stage}.name`) })}</Small> : null}
       {TOOL_GROUPS.map((g) => {
         const list = shown.filter((x) => x.group === g);
         if (!list.length) return null;
@@ -40,7 +42,7 @@ export default function Tools() {
         );
       })}
       {hidden ? <Button kind="secondary" icon="apps" title={t('filter.showAll', { count: hidden })} onPress={() => setShowAll(true)} /> : null}
-      {showAll ? <Button kind="ghost" icon="funnel" title={t('filter.showStage')} onPress={() => setShowAll(false)} /> : null}
+      {showAll && filters ? <Button kind="ghost" icon="funnel" title={t('filter.showStage')} onPress={() => setShowAll(false)} /> : null}
     </Screen>
   );
 }
