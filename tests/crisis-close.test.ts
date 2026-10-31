@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { loadModule } from './helpers/module';
+
+// Round-4 audit: crisis-close must never turn a failed read into a permanent "No messages were exchanged" report.
+// The real function runs against an in-memory database; one table's reads can be made to fail.
+type Row = Record<string, any>;
+
+function harness() {
+  const tables: Record<string, Row[]> = {
+    app_config: [],
+    crisis_sessions: [{ id: 's1', family_id: 'f1', link_id: 'l1', started_at: '2026-10-30T00:00:00Z', ends_at: '2026-10-31T00:00:00Z', reported_at: null }],
+    crisis_session_reports: [],
+    family_links: [{ id: 'l1', org_id: 'o1' }],
+    families: [{ id: 'f1', name: 'Fam' }],
+    family_members: [{ id: 'm1', family_id: 'f1', name: 'Ann', relation: 'mom', user_id: 'u1' }],
+    org_staff: [{ id: 'st1', org_id: 'o1', name: 'Pat' }],
+    care_messages: [{ family_id: 'f1', org_id: 'o1', at: '2026-10-30T01:00:00Z', text: 'he is not breathing', urgent: true, sender_member_id: 'm1' }],
+  };
+  let failing: string | null = null;
+  const from = (t: string) => {
+    let op = 'select', val: Row = {}, one = false;
+    const f: ((r: Row) => boolean)[] = [];
+    const q: any = {
+      select: () => q, order: () => q, limit: () => q, gte: () => q, lte: () => q, lt: () => q,
+      eq: (c: string, v: any) => (f.push((r) => r[c] === v), q),
+      is: (c: string, v: any) => (f.push((r) => (r[c] ?? null) === v), q),
+      in: (c: string, vs: any[]) => (f.push((r) => vs.includes(r[c])), q),
+      insert: (v: Row) => ((op = 'insert'), (val = v), q), update: (v: Row) => ((op = 'update'), (val = v), q),
+      maybeSingle: () => ((one = true), q), single: () => ((one = true), q),
+      then: (res: any) => {
+        if (t === failing && op === 'select') return res({ data: null, error: { message: 'canceling statement due to statement timeout' } });
+        const rows = (tables[t] ??= []);
+        if (op === 'insert') { rows.push({ id: 'r1', emailed_at: null, created_at: 'now', ...val }); return res({ data: null, error: null }); }
+        const m = rows.filter((r) => f.every((fn) => fn(r)));
+        if (op === 'update') { m.forEach((r) => Object.assign(r, val)); return res({ data: m, error: null }); }
+        return res({ data: one ? m[0] ?? null : m, error: null });
+      },
+    };
+    return q;
+  };
+  const db = { from, auth: { admin: { getUserById: async () => ({ data: { user: { user_metadata: {} } }, error: null }) } } };
+  let handler: any;
+  const sent: any[] = [];
+  loadModule('supabase/functions/crisis-close/index.ts', {
+    'npm:@anthropic-ai/sdk': { __esModule: true, default: class { messages = { create: async () => { throw new Error('should not be called'); } }; } },
+    'npm:@supabase/supabase-js@2': { createClient: () => db },
+    '../_shared/email.ts': { esc: (s: string) => s, sendEmail: async (...a: any[]) => (sent.push(a), { ok: true }) },
+  }, { Deno: { env: { get: (k: string) => (k === 'INTERNAL_HOOK_SECRET' ? 's' : k === 'ANTHROPIC_API_KEY' ? undefined : 'x') }, serve: (h: any) => { handler = h; } } });
+  const run = async () => {
+    const e = console.error;
+    console.error = () => {};
+    try {
+      const r = await handler(new Request('https://x', { method: 'POST', headers: { 'x-internal-secret': 's' } }));
+      return (await r.json()).results as string[];
+    } finally {
+      console.error = e;
+    }
+  };
+  return { tables, sent, run, setFailing: (t: string | null) => { failing = t; } };
+}
+
+for (const table of ['family_links', 'care_messages', 'family_members', 'org_staff']) {
+  test(`crisis-close: a failed ${table} read makes no report and retries on the next run`, async () => {
+    const h = harness();
+    h.setFailing(table);
+    const results = await h.run();
+    assert.ok(results.some((r) => /read failed, will retry/.test(r)), results.join('; '));
+    assert.equal(h.tables.crisis_session_reports.length, 0);
+    assert.equal(h.tables.crisis_sessions[0].reported_at, null);
+    assert.equal(h.sent.length, 0);
+
+    h.setFailing(null);
+    await h.run();
+    const rep = h.tables.crisis_session_reports[0];
+    assert.equal(rep.message_count, 1);
+    assert.equal(rep.transcript[0].from, 'Ann (mom)');
+    assert.ok(h.tables.crisis_sessions[0].reported_at);
+    assert.equal(h.sent.length, 1);
+  });
+}

@@ -36,15 +36,22 @@ Deno.serve(async (req) => {
   if (have.size) await db.from('crisis_sessions').update({ reported_at: new Date().toISOString() }).in('id', [...have]);
 
   for (const s of (done ?? []).filter((x: Row) => !have.has(x.id))) {
-    const { data: link } = await db.from('family_links').select('org_id').eq('id', s.link_id).maybeSingle();
+    // A failed read is never taken for "no messages" (or unknown senders): the report is made on a later run instead.
+    const { data: link, error: linkError } = await db.from('family_links').select('org_id').eq('id', s.link_id).maybeSingle();
     const orgId = link?.org_id ?? null;
     const { data: fam } = await db.from('families').select('name').eq('id', s.family_id).single();
-    const { data: members } = await db.from('family_members').select('id, name, relation, user_id').eq('family_id', s.family_id);
-    const { data: staff } = orgId ? await db.from('org_staff').select('id, name').eq('org_id', orgId) : { data: [] };
+    const { data: members, error: membersError } = await db.from('family_members').select('id, name, relation, user_id').eq('family_id', s.family_id);
+    const { data: staff, error: staffError } = orgId ? await db.from('org_staff').select('id, name').eq('org_id', orgId) : { data: [], error: null };
     const end = new Date(new Date(s.ends_at).getTime() + 5 * 60e3).toISOString();
-    const { data: msgs } = orgId
+    const { data: msgs, error: msgsError } = orgId
       ? await db.from('care_messages').select('at, text, urgent, sender_member_id, sender_staff_id').eq('family_id', s.family_id).eq('org_id', orgId).gte('at', s.started_at).lte('at', end).order('at')
-      : { data: [] };
+      : { data: [], error: null };
+    const readError = linkError ?? membersError ?? staffError ?? msgsError;
+    if (readError) {
+      console.error('crisis report read failed', s.id, readError);
+      results.push(`report ${s.id}: read failed, will retry`);
+      continue;
+    }
     const nameOf = (m: Row) =>
       !m.sender_staff_id && !m.sender_member_id
         ? 'Former team member'
