@@ -88,11 +88,11 @@ Deno.serve(async (req) => {
     if (r.stop_reason === 'refusal') return json({ state: 'tense', cue: 'Take a breath. You can pause the conversation and come back to it.' });
     const text = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('\n').trim();
     // The model sometimes wraps the STATE line in markdown (**STATE: tense**, ## STATE:, `STATE:`, > STATE:, - STATE:):
-    // read it without the markdown marks, anywhere on the first line. The cue drops punctuation left after the state
-    // ("STATE: tense." / "STATE: crisis — call 911"). Without a readable state, assume "tense" rather than telling
+    // read it without the markdown marks or brackets (STATE: <crisis>, STATE: [crisis]), anywhere on the first line.
+    // The cue drops punctuation left after the state ("STATE: tense." / "STATE: crisis — call 911"). Without a readable state, assume "tense" rather than telling
     // someone mid-conversation that all is calm.
     const nl = text.indexOf('\n');
-    const first = (nl < 0 ? text : text.slice(0, nl)).replace(/[*_`#>~]/g, '').trim();
+    const first = (nl < 0 ? text : text.slice(0, nl)).replace(/[*_`#>~<\[\]]/g, '').trim();
     const m = first.match(/STATE:\s*(calm|tense|escalating|crisis)\b(.*)$/i);
     const rest = m ? m[2].replace(/^[\s.,;:!|)\]\-–—]+/, '') : '';
     const cue = m ? `${rest}\n${nl < 0 ? '' : text.slice(nl + 1)}` : text;
