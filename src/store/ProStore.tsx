@@ -62,8 +62,13 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
   // that saved edit) until a read is shown again.
   const confirmed = useRef<ProState | null>(null);
   const confirmedStale = useRef(false);
+  // Each family's file as the server has it, moved on by each save that changed it on top of that copy.
+  const confirmedCases = useRef(new Map<string, ProCase>());
   // Families whose file a save the server rejected changed, since the last read shown.
   const rejectedFamilies = useRef(new Set<string>());
+  // Of those, the ones a save that succeeded changed on top of a rejected one: no copy matches the server, so keep the
+  // screen's (the saved edit stays visible; the rejected one stays until a read of that family works).
+  const mixedFamilies = useRef(new Set<string>());
 
   const set = useCallback((p: ProState | null) => {
     ref.current = p;
@@ -85,7 +90,9 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
    * rollbackOf: the read back after save number N failed; shown only while N is still the newest edit.
    * A family whose read fails keeps the copy on screen; while a failed save hasn't been read back, a family that a
    * rejected save changed keeps its last confirmed copy instead, so it never keeps an edit the server rejected (that
-   * edit's, or an earlier overlapping one's), and the other families don't lose edits that did save.
+   * edit's, or an earlier overlapping one's), and the other families don't lose edits that did save. Each family's
+   * confirmed copy moves on with the saves that changed it; one that a save changed on top of a rejected edit keeps the
+   * screen's copy, so the saved edit isn't hidden.
    */
   const load = useCallback(async (opts: { background?: boolean; rollbackOf?: number; attempt?: number } = {}): Promise<void> => {
     if (mode !== 'pro' || !supabase || !userId || !active.current) return;
@@ -128,7 +135,9 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     set(next);
     confirmed.current = next;
     confirmedStale.current = false;
+    confirmedCases.current = new Map(next.cases.map((c) => [c.link.familyId, c]));
     rejectedFamilies.current.clear();
+    mixedFamilies.current.clear();
     unresolvedFailure.current = false;
     // A family that couldn't be read keeps its last copy (or drops out): say so instead of looking current.
     setError(unreadable ? friendlyError(null, 'pro:loadFailed') : null);
@@ -148,10 +157,9 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     const screen = ref.current;
     const base = confirmed.current;
     if (!unresolvedFailure.current || !screen || !base) return screen;
-    const before = new Map(base.cases.map((c) => [c.link.familyId, c]));
     const cases = screen.cases.flatMap((c) => {
-      if (!rejectedFamilies.current.has(c.link.familyId)) return [c];
-      const kept = before.get(c.link.familyId);
+      if (!rejectedFamilies.current.has(c.link.familyId) || mixedFamilies.current.has(c.link.familyId)) return [c];
+      const kept = confirmedCases.current.get(c.link.familyId);
       return kept ? [kept] : [];
     });
     return { ...base, cases };
@@ -256,6 +264,13 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
           } else {
             if (confirmed.current === prev) confirmed.current = next;
             else confirmedStale.current = true;
+            const before = new Map(prev.cases.map((c) => [c.link.familyId, c]));
+            for (const c of next.cases) {
+              const fid = c.link.familyId;
+              if (before.get(fid) === c) continue;
+              if (confirmedCases.current.get(fid) === before.get(fid)) confirmedCases.current.set(fid, c);
+              else mixedFamilies.current.add(fid);
+            }
             if (!unresolvedFailure.current) setError(null);
           }
         } catch (e) {

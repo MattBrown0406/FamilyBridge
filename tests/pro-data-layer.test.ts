@@ -403,3 +403,41 @@ test('round 5 L: after a save on top of a rejected one, a family read that fails
   assert.deepEqual(tests('x'), [], 'the rejected drug test is not in the copy family x may keep');
   assert.deepEqual(tests('y'), ['t-saved'], 'the saved drug test is in the copy family y may keep');
 });
+
+test('round 6 L: a family with a rejected drug test and then a saved one keeps the saved one when its read fails', async () => {
+  const h = proHarness();
+  const kase = (fid: string) => ({ link: { id: `l-${fid}`, familyId: fid, scopes: {} }, family: { familyName: fid, drugTests: [] as any[] } });
+  h.server.cases = [kase('x')];
+  const reads: any[] = [];
+  h.io.load = async (...args: any[]) => { reads.push(args[4]?.prev); return structuredClone(h.server); };
+  h.render();
+  await settle();
+  const logTest = (id: string) => (s: any) => ({ ...s, cases: s.cases.map((c: any) => ({ ...c, family: { ...c.family, drugTests: [...c.family.drugTests, { id }] } })) });
+  h.io.plan = [true, false];
+  h.render().update(logTest('t1'));
+  h.render().update(logTest('t2'));
+  await settle();
+  await h.takeTimer()!();
+  await settle();
+  const keep = reads.at(-1);
+  assert.ok(keep.cases[0].family.drugTests.some((t: any) => t.id === 't2'), 'the saved drug test is in the copy the family may keep');
+});
+
+test('round 6 L: after an unrelated rejected edit, saves to a family move its confirmed copy on, so its rollback keeps them', async () => {
+  const h = proHarness();
+  const kase = (fid: string) => ({ link: { id: `l-${fid}`, familyId: fid, scopes: {} }, family: { familyName: fid, drugTests: [] as any[] } });
+  h.server.cases = [kase('x')];
+  const reads: any[] = [];
+  h.io.load = async (...args: any[]) => { reads.push(args[4]?.prev); return structuredClone(h.server); };
+  h.render();
+  await settle();
+  const logTest = (id: string) => (s: any) => ({ ...s, cases: s.cases.map((c: any) => ({ ...c, family: { ...c.family, drugTests: [...c.family.drugTests, { id }] } })) });
+  h.io.plan = [true, false, false, true];
+  h.render().update(addNote('n1', 'rejected'));
+  h.render().update(logTest('t2'));
+  h.render().update(logTest('t3'));
+  h.render().update(logTest('t4'));
+  await settle();
+  const keep = reads.at(-1);
+  assert.deepEqual(keep.cases[0].family.drugTests.map((t: any) => t.id), ['t2', 't3'], 'saved tests kept, the rejected one not');
+});
