@@ -61,7 +61,8 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
     // Receipts first while the family still exists, so a failure here can simply be retried. Only active account
     // holders keep a family going: someone still waiting to be approved doesn't. A pending request of this
     // person's own is only withdrawn by the same call below (it never removes the family), so its receipts stay.
-    if (m.status === 'active') {
+    // (status is 'active' or 'pending', not null: this is delete_account_membership's mine = 'active'.)
+    if (m.status !== 'pending') {
       const { data: others } = await admin.from('family_members').select('id').eq('family_id', m.family_id).neq('id', m.id).not('user_id', 'is', null).eq('status', 'active').throwOnError();
       if (!others?.length) await removeFolder(admin, 'receipts', m.family_id);
     }
