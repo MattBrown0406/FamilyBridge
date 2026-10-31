@@ -10,14 +10,24 @@ export interface FirstStep {
   ask?: string;
 }
 
+/** Steps that need AI (the Coach, or text rewrites). */
+const AI_STEPS = new Set(['askTreatment', 'askRelapse', 'askStart', 'outreach']);
+/** Without Plus or a free AI allowance, an AI step would open the upgrade screen: a check-in on yourself instead. */
+const NO_AI_STEP: FirstStep = { key: 'checkin', icon: 'heart', href: '/tools/check-in' };
+
 /**
  * A provider code wins (connecting is how their care team sees them). Otherwise safety first, then the step that
  * answers what they said is hardest, adjusted for the stage (e.g. "getting them help" means something different
  * when the loved one is already in treatment).
  */
-export function firstStep(stage: FamilyStage, focus: FamilyFocus | undefined, providerCode?: string | null): FirstStep {
+export function firstStep(stage: FamilyStage, focus: FamilyFocus | undefined, providerCode?: string | null, ai = true): FirstStep {
   const code = providerCode?.trim().toUpperCase();
   if (code) return { key: 'connect', icon: 'link', href: `/tools/professionals?code=${encodeURIComponent(code)}` };
+  const step = pick(stage, focus);
+  return !ai && AI_STEPS.has(step.key) ? NO_AI_STEP : step;
+}
+
+function pick(stage: FamilyStage, focus: FamilyFocus | undefined): FirstStep {
   switch (focus) {
     case 'safety':
       return { key: 'naloxone', icon: 'medkit', href: '/tools/naloxone' };

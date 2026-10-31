@@ -4,10 +4,13 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import { Button, Card, Label, Row, Small } from '@/components/ui';
+import { usePlus } from '@/components/PlusUpsell';
 import { firstStep } from '@/lib/firstStep';
+import { useFreeAi } from '@/lib/freeAi';
 import { clearFreshFamily, clearPendingConnect, readFreshFamily, readPendingConnect } from '@/lib/pendingConnect';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
+import { FAMILY_FOCUSES, type FamilyFocus } from '@/types';
 
 /**
  * Stage-first onboarding lands a new family on one first step, picked from where they are and what's hardest
@@ -19,7 +22,10 @@ export function FirstStepCard({ helper }: { helper: boolean }) {
   const { state, update } = useFamily();
   const [code, setCode] = useState<string | null>(null);
   // Just created on this device (they may have skipped "What's hardest?"): the Coach is their first step.
-  const [fresh, setFresh] = useState(false);
+  const [fresh, setFresh] = useState<string | null>(null);
+  // Without Plus or a free Coach question, an AI step would only open the upgrade screen.
+  const plus = usePlus();
+  const coach = useFreeAi('coach', plus);
   // Re-read on each visit: connecting in Our Professionals clears the saved code.
   useFocusEffect(
     useCallback(() => {
@@ -27,12 +33,14 @@ export function FirstStepCard({ helper }: { helper: boolean }) {
       void readFreshFamily().then(setFresh);
     }, []),
   );
-  if (!helper || state.firstStepDoneAt || (!state.focus && !code && !fresh)) return null;
-  const step = firstStep(state.stage, state.focus, code);
+  const savedFocus = FAMILY_FOCUSES.includes(fresh as FamilyFocus) ? (fresh as FamilyFocus) : undefined;
+  const focus = state.focus ?? savedFocus;
+  if (!helper || state.firstStepDoneAt || (!focus && !code && fresh === null)) return null;
+  const step = firstStep(state.stage, focus, code, plus || !coach.usedUp);
   const done = () => {
     // Started or dismissed: the saved code is forgotten (Start opens Our Professionals with it in the link).
     setCode(null);
-    setFresh(false);
+    setFresh(null);
     void clearPendingConnect();
     void clearFreshFamily();
     // Only a code (no focus): the server may predate first_step_done_at, so the code was all there was to clear.

@@ -20,6 +20,10 @@ test('first step: a provider code wins, then the step answers what is hardest fo
   assert.equal(firstStep('active', 'treatment').ask, 'getHelp');
   assert.equal(firstStep('treatment', undefined).ask, 'treatment');
   assert.equal(firstStep('treatment', 'treatment').href, '/tools/aftercare');
+  // Without Plus or a free AI allowance, AI steps become a check-in (not the upgrade screen); others stay.
+  assert.equal(firstStep('active', 'treatment', null, false).key, 'checkin');
+  assert.equal(firstStep('active', 'talking', null, false).key, 'checkin');
+  assert.equal(firstStep('active', 'safety', null, false).key, 'naloxone');
   assert.equal(firstStep('recovery', 'relapse').href, '/tools/relapse-plan');
   assert.equal(firstStep('active', 'relapse').ask, 'relapse');
   assert.equal(firstStep('recovery', undefined).key, 'askStart');
@@ -116,6 +120,9 @@ test('outcomes report: counts this month from shared data, and new, SOS and enga
   assert.equal(r.medianDaysSober, 60);
   // The month in progress counts days sober up to today, not to the month's end.
   assert.equal(outcomes.outcomesReport({ cases, sessions, tasks, messages: [] }, '2026-10', '2026-10-15').medianDaysSober, 44);
+  // A family whose loved one is still using doesn't count toward days sober (its start day is only sign-up).
+  const using = { link: { id: 'e', familyId: 'e', createdAt: '2026-06-01T00:00:00Z' }, family: fam({ stage: 'active', recoveryStartDay: '2026-06-01' }) };
+  assert.equal(outcomes.outcomesReport({ cases: [...cases, using], sessions, tasks, messages: [] }, '2026-10', '2026-11-05').medianDaysSober, 60);
   assert.equal(outcomes.shiftMonth('2026-01', -1), '2025-12');
   assert.equal(outcomes.monthEnd('2028-02'), '2028-02-29');
 });

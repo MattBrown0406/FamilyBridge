@@ -74,7 +74,7 @@ export default function Onboarding() {
     setBusy(false);
     // Joined, or made their own family instead: the invite from the link is used up either way.
     if (!e && (path === 'join' || path === 'create')) void clearPendingInvite();
-    if (!e && path === 'create' && role !== 'recovery') void markFreshFamily();
+    if (!e && path === 'create' && role !== 'recovery') void markFreshFamily(focus);
     // Already in the person's language (a wrong invite code and a wrong staff code each have their own message).
     if (e) setErr(e);
   };

@@ -34,15 +34,20 @@ export async function clearPendingInvite(): Promise<void> {
   await AsyncStorage.removeItem(INVITE_KEY).catch(() => {});
 }
 
-/** Set when this person just created their family, so Today shows a first step even if they skipped "What's hardest?". */
+/**
+ * Set when this person just created their family, so Today shows a first step even if they skipped "What's hardest?",
+ * with their answer kept here too (a server without the focus column can't save it).
+ */
 const FRESH_KEY = 'fb.freshFamily';
 
-export async function markFreshFamily(): Promise<void> {
-  await AsyncStorage.setItem(FRESH_KEY, '1').catch(() => {});
+export async function markFreshFamily(focus?: string | null): Promise<void> {
+  await AsyncStorage.setItem(FRESH_KEY, focus || '1').catch(() => {});
 }
 
-export async function readFreshFamily(): Promise<boolean> {
-  return (await AsyncStorage.getItem(FRESH_KEY).catch(() => null)) === '1';
+/** null: not just created here. Otherwise the focus they picked ('' if none). */
+export async function readFreshFamily(): Promise<string | null> {
+  const v = await AsyncStorage.getItem(FRESH_KEY).catch(() => null);
+  return v === null ? null : v === '1' ? '' : v;
 }
 
 export async function clearFreshFamily(): Promise<void> {
