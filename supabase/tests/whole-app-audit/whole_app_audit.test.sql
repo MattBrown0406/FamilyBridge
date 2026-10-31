@@ -14,6 +14,7 @@ insert into family_members(id, family_id, user_id, name, role, status) values
   ('00000000-0000-0000-0000-0000000aaa02', '00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-00000000aaa2', 'P2', 'spouse', 'active'),
   ('00000000-0000-0000-0000-0000000aaa03', '00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-00000000aaa3', 'R', 'recovery', 'active'),
   ('00000000-0000-0000-0000-0000000aaa04', '00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-00000000aaa4', 'Sib', 'sibling', 'active'),
+  ('00000000-0000-0000-0000-0000000aaa05', '00000000-0000-0000-0000-0000000aaaf1', null, 'Kid', 'child', 'active'),
   ('00000000-0000-0000-0000-0000000aab01', '00000000-0000-0000-0000-0000000aaaf2', '00000000-0000-0000-0000-00000000aab1', 'Q', 'parent', 'active'),
   ('00000000-0000-0000-0000-0000000aab02', '00000000-0000-0000-0000-0000000aaaf2', '00000000-0000-0000-0000-00000000aab2', 'New', 'sibling', 'pending');
 insert into organizations(id, name, kind, connect_code) values
@@ -30,9 +31,17 @@ insert into family_links(family_id, org_id, status, kind, scopes, expires_at) va
    '{"money":false,"meetings":false,"appointments":false,"meds":false,"plan":false,"checkins":false,"tests":false,"chat":false}', null),
   ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aad00', 'active', 'crisis',
    '{"money":false,"meetings":false,"appointments":false,"meds":false,"plan":false,"checkins":false,"tests":false,"chat":false}', now() + interval '1 day');
--- E inherited C's history an hour ago; C wrote one note before that and one after.
-insert into care_history_access(family_id, org_id, source_org, source_org_name, include_notes, granted_at) values
-  ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aae00', '00000000-0000-0000-0000-0000000aac00', 'Org C', true, now() - interval '1 hour');
+-- E inherited C's history an hour ago; C wrote one note before that and one after. C itself inherited the crisis
+-- line's history (notes included) three hours ago.
+insert into care_history_access(family_id, org_id, source_org, source_org_name, include_notes, granted_at, notes_granted_at) values
+  ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aae00', '00000000-0000-0000-0000-0000000aac00', 'Org C', true,
+   now() - interval '1 hour', now() - interval '1 hour'),
+  ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aac00', '00000000-0000-0000-0000-0000000aad00', 'Crisis', true,
+   now() - interval '3 hours', now() - interval '3 hours');
+-- C booked two sessions before the handoff: one held before it, one held after it.
+insert into care_sessions(family_id, org_id, at, created_at, summary) values
+  ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aac00', now() - interval '90 minutes', now() - interval '2 hours', 'held before'),
+  ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aac00', now() + interval '1 day', now() - interval '2 hours', 'held after');
 insert into pro_notes(family_id, org_id, author_staff_id, body, created_at) values
   ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aac00', '00000000-0000-0000-0000-0000000aac01', 'before', now() - interval '2 hours'),
   ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aac00', '00000000-0000-0000-0000-0000000aac01', 'after', now());
@@ -56,6 +65,40 @@ set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000aae1';
 do $$ begin
   assert (select string_agg(body, ',') from pro_notes) = 'before', 'E reads only the note written before the handoff';
+  -- A session booked before the handoff but held after it is after the handoff.
+  assert (select string_agg(summary, ',') from care_sessions) = 'held before', 'E reads only the session held before the handoff';
+end $$;
+
+-- 1b) A second handoff that shares history but not notes moves the history cut-off, not the notes one.
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000aac1';
+do $$ begin
+  perform set_config('audit.h', create_handoff('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aac00',
+    'AUDITEEE', 'again', true, false, false)::text, true);
+end $$;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000aaa1';
+do $$ begin perform decide_handoff(current_setting('audit.h')::uuid, true, null); end $$;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000aae1';
+do $$ begin
+  assert (select string_agg(body, ',') from pro_notes) = 'before', 'no-notes handoff keeps the notes cut-off';
+  assert (select granted_at = now() and notes_granted_at < now() - interval '59 minutes' from care_history_access
+          where org_id = '00000000-0000-0000-0000-0000000aae00' and source_org = '00000000-0000-0000-0000-0000000aac00'),
+         'history cut-off moved, notes cut-off kept';
+  -- What C had inherited keeps C's cut-off, and no notes when this handoff shares none.
+  assert (select granted_at < now() - interval '179 minutes' and not include_notes and notes_granted_at is null
+          from care_history_access where org_id = '00000000-0000-0000-0000-0000000aae00'
+          and source_org = '00000000-0000-0000-0000-0000000aad00'), 'inherited history keeps the sender''s cut-offs';
+end $$;
+-- A handoff that shares notes moves the notes cut-off too.
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000aac1';
+do $$ begin
+  perform set_config('audit.h', create_handoff('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aac00',
+    'AUDITEEE', 'with notes', true, true, false)::text, true);
+end $$;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000aaa1';
+do $$ begin perform decide_handoff(current_setting('audit.h')::uuid, true, null); end $$;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000aae1';
+do $$ begin
+  assert (select string_agg(body, ',' order by body desc) from pro_notes) = 'before,after', 'notes handoff moves the notes cut-off';
 end $$;
 
 -- 2) Insights need every source scope; C shares only tests + chat.
@@ -90,6 +133,41 @@ end $$;
 -- 5) Two answers show no counts.
 do $$ begin
   assert alignment_map('00000000-0000-0000-0000-0000000aaaf1') -> 0 -> 'counts' = '{}'::jsonb, 'two respondents: no counts';
+end $$;
+
+-- 4b) A new meeting or win is for someone in the same family; a win is your own (or a no-account member's) and
+--     starts with no one else's cheers.
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000aaa4';
+insert into meeting_logs(family_id, member_id, type, name, date) values
+  ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aaa03', 'AA', 'for R', '2026-10-30');
+insert into wins(id, family_id, member_id, text, cheers) values
+  ('00000000-0000-0000-0000-0000000aa902', '00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aaa04', 'own',
+   array['00000000-0000-0000-0000-0000000aaa01', '00000000-0000-0000-0000-0000000aaa04']::uuid[]),
+  ('00000000-0000-0000-0000-0000000aa903', '00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aaa05', 'for kid',
+   array['00000000-0000-0000-0000-0000000aaa01']::uuid[]);
+do $$ begin
+  assert exists (select 1 from meeting_logs where name = 'for R'), 'meeting logged for another member of the family';
+  assert (select cheers from wins where id = '00000000-0000-0000-0000-0000000aa902') = array['00000000-0000-0000-0000-0000000aaa04'::uuid],
+         'own win keeps only the author''s cheer';
+  assert (select cardinality(cheers) from wins where id = '00000000-0000-0000-0000-0000000aa903') = 0, 'no pre-filled cheers';
+  begin
+    insert into meeting_logs(family_id, member_id, type, name, date) values
+      ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aab01', 'AA', 'x', '2026-10-30');
+    raise exception 'meeting filed under another family''s member';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into wins(family_id, member_id, text) values
+      ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aab01', 'x');
+    raise exception 'win filed under another family''s member';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into wins(family_id, member_id, text) values
+      ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aaa01', 'x');
+    raise exception 'win filed under someone else with an account';
+  exception when insufficient_privilege then null;
+  end;
 end $$;
 
 reset role;

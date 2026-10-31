@@ -4,12 +4,17 @@
 -- 1) Care history after a handoff is the history *at the time of the handoff*. can_read_history ignored granted_at,
 --    so a receiving practice kept reading the sending practice's new notes, messages, tasks and sessions for as long
 --    as both stayed connected. The check now takes the row's time and only rows from before the grant are readable.
+--    Notes have their own cut-off (notes_granted_at): it moves only when a handoff shares notes, so a later handoff
+--    that shares history but not notes doesn't open the sending practice's newer private notes.
+alter table public.care_history_access add column if not exists notes_granted_at timestamptz;
+update public.care_history_access set notes_granted_at = granted_at where include_notes and notes_granted_at is null;
+
 create or replace function public.can_read_history(fid uuid, source uuid, notes boolean, row_at timestamptz)
 returns boolean language sql stable security definer set search_path = public as $$
   select exists (
     select 1 from care_history_access a
     where a.family_id = fid and a.source_org = source and (not notes or a.include_notes)
-      and row_at <= a.granted_at
+      and row_at <= case when notes then a.notes_granted_at else a.granted_at end
       and is_org_staff(a.org_id)
       and exists (select 1 from family_links l where l.family_id = fid and l.org_id = a.org_id and l.status = 'active'
                   and l.kind = 'ongoing' and (l.expires_at is null or l.expires_at > now())));
@@ -17,13 +22,16 @@ $$;
 revoke all on function public.can_read_history(uuid, uuid, boolean, timestamptz) from public, anon;
 grant execute on function public.can_read_history(uuid, uuid, boolean, timestamptz) to authenticated;
 
+-- A session is often booked before the handoff and held (and summarised) after it: it counts from whichever is
+-- later, when it was booked or when it takes place.
 drop policy if exists history_tasks on public.care_tasks;
 drop policy if exists history_messages on public.care_messages;
 drop policy if exists history_sessions on public.care_sessions;
 drop policy if exists history_notes on public.pro_notes;
 create policy history_tasks on public.care_tasks for select using (public.can_read_history(family_id, org_id, false, created_at));
 create policy history_messages on public.care_messages for select using (public.can_read_history(family_id, org_id, false, at));
-create policy history_sessions on public.care_sessions for select using (public.can_read_history(family_id, org_id, false, created_at));
+create policy history_sessions on public.care_sessions for select
+  using (public.can_read_history(family_id, org_id, false, greatest(created_at, at)));
 create policy history_notes on public.pro_notes for select using (public.can_read_history(family_id, org_id, true, created_at));
 -- The unbounded three-argument version was used only by those policies.
 drop function if exists public.can_read_history(uuid, uuid, boolean);
@@ -43,8 +51,9 @@ begin
 end $$;
 
 -- 1, cont.) Accepting a handoff stamps the grant time, also when the practice already had this source's history
---    (a new handoff is new consent for history up to now). History the sending practice had inherited keeps its own
---    cut-off: the receiving practice sees no more of it than the sending practice could.
+--    (a new handoff is new consent for history up to now). The notes cut-off moves only when this handoff shares
+--    notes. History the sending practice had inherited keeps its own cut-offs: the receiving practice sees no more
+--    of it than the sending practice could.
 create or replace function public.decide_handoff(p_handoff uuid, p_accept boolean, p_scopes jsonb)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare h record; scopes jsonb; lid uuid;
@@ -69,13 +78,15 @@ begin
 
   if h.include_history and h.from_org is not null then
     -- The sending practice's own history…
-    insert into care_history_access(family_id, org_id, source_org, source_org_name, include_notes, handoff_id, granted_at)
-    values (h.family_id, h.to_org, h.from_org, h.from_org_name, h.include_notes, h.id, now())
+    insert into care_history_access(family_id, org_id, source_org, source_org_name, include_notes, handoff_id, granted_at, notes_granted_at)
+    values (h.family_id, h.to_org, h.from_org, h.from_org_name, h.include_notes, h.id, now(), case when h.include_notes then now() end)
     on conflict (family_id, org_id, source_org) do update set include_notes = care_history_access.include_notes or excluded.include_notes,
-      handoff_id = excluded.handoff_id, granted_at = now();
+      handoff_id = excluded.handoff_id, granted_at = now(),
+      notes_granted_at = case when excluded.include_notes then now() else care_history_access.notes_granted_at end;
     -- …and everything it had inherited, so the whole journey follows the family.
-    insert into care_history_access(family_id, org_id, source_org, source_org_name, include_notes, handoff_id, granted_at)
-    select a.family_id, h.to_org, a.source_org, a.source_org_name, a.include_notes and h.include_notes, h.id, a.granted_at
+    insert into care_history_access(family_id, org_id, source_org, source_org_name, include_notes, handoff_id, granted_at, notes_granted_at)
+    select a.family_id, h.to_org, a.source_org, a.source_org_name, a.include_notes and h.include_notes, h.id, a.granted_at,
+           case when a.include_notes and h.include_notes then a.notes_granted_at end
     from care_history_access a where a.family_id = h.family_id and a.org_id = h.from_org and a.source_org <> h.to_org
     on conflict (family_id, org_id, source_org) do nothing;
   end if;
@@ -170,6 +181,30 @@ begin
 end $$;
 drop trigger if exists guard_win_update on public.wins;
 create trigger guard_win_update before update on public.wins for each row execute function public.guard_win_update();
+
+-- 4, cont.) Adding one: the person it's for must be in the same family (a member of two families could file a
+--    record under someone from the other one). Anyone can log a meeting for anyone in the family, as the app does;
+--    a win is your own, or a no-account member's you answer for. A new win starts with no cheers but the author's
+--    own: others cheer for themselves.
+drop policy if exists family_insert on public.meeting_logs;
+create policy family_insert on public.meeting_logs for insert with check (
+  public.is_family_member(family_id)
+  and exists (select 1 from public.family_members m where m.id = meeting_logs.member_id and m.family_id = meeting_logs.family_id));
+drop policy if exists family_insert on public.wins;
+create policy family_insert on public.wins for insert with check (
+  public.is_family_member(family_id) and public.can_act_for(member_id)
+  and exists (select 1 from public.family_members m where m.id = wins.member_id and m.family_id = wins.family_id));
+
+create or replace function public.guard_win_insert()
+returns trigger language plpgsql set search_path = public as $$  -- runs as the caller, so it can tell app writes apart
+declare me uuid := my_member_id(new.family_id);
+begin
+  if current_user not in ('authenticated', 'anon') then return new; end if;
+  new.cheers := case when me is not null and me = any(new.cheers) then array[me] else '{}'::uuid[] end;
+  return new;
+end $$;
+drop trigger if exists guard_win_insert on public.wins;
+create trigger guard_win_insert before insert on public.wins for each row execute function public.guard_win_insert();
 
 -- 5) Alignment Check: "never who" needs at least three answers. With two, each person could subtract their own
 --    answers from the counts (and see the one other shared need) and read the other's private answers exactly.
