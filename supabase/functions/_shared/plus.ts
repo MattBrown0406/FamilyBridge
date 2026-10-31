@@ -55,13 +55,14 @@ export function freeLimitReached(kind: FreeKind, language: string | undefined, h
  *   free       a free use was taken; give it back with refundFreeAi(kind, scope, period) if the AI produces nothing
  *   plus       they have Plus after all (counted on the usual daily limit, nothing to give back)
  *   plusLimit  Plus, but past the usual daily limit
- *   none       no free use left (or none on offer)
+ *   none       no free use left
+ *   notOffered no free allowance for this person (no family, or switched off): the plain upgrade answer
  *   noFree     the database predates the free allowance: everything AI needs Plus, as before
  *   error      the check couldn't run
  */
 export type FreeUse =
   | { status: 'free'; period: string }
-  | { status: 'plus' | 'plusLimit' | 'none' | 'noFree' | 'error' };
+  | { status: 'plus' | 'plusLimit' | 'none' | 'notOffered' | 'noFree' | 'error' };
 
 // deno-lint-ignore no-explicit-any
 export async function useFreeAi(client: any, kind: FreeKind, familyId?: string): Promise<FreeUse> {
@@ -74,6 +75,7 @@ export async function useFreeAi(client: any, kind: FreeKind, familyId?: string):
   if (!data || typeof data !== 'object') return { status: 'none' };
   if (data.charged === 'free' && typeof data.period === 'string') return { status: 'free', period: data.period };
   if (data.charged === 'plus') return { status: data.limit ? 'plusLimit' : 'plus' };
+  if (data.offered === false) return { status: 'notOffered' };
   return { status: 'none' };
 }
 

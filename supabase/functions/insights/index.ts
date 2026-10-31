@@ -107,14 +107,17 @@ Deno.serve(async (req) => {
     const { data: allowed } = await asUser.rpc('bump_coach_usage');
     if (allowed !== true) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429); // fails closed
   } else {
-    // Check there's enough to read before using the family's one free read of the month.
-    if (!(await hasEnoughData(admin, body.familyId))) return json({ error: 'not_enough' }, 422);
     const free = await useFreeAi(asUser, 'insights', body.familyId);
     if (free.status === 'error') return json({ error: 'The AI is busy. Try again in a moment.' }, 503);
-    if (free.status === 'noFree') return plusRequired(body.language, CORS);
+    if (free.status === 'noFree' || free.status === 'notOffered') return plusRequired(body.language, CORS);
     if (free.status === 'plusLimit') return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429);
     if (free.status === 'none') return freeLimitReached('insights', body.language, CORS);
     if (free.status === 'free') freePeriod = free.period;
+    // Not enough to read yet: the family keeps its one free read of the month.
+    if (!(await hasEnoughData(admin, body.familyId))) {
+      if (freePeriod) await refundFreeAi('insights', body.familyId, freePeriod);
+      return json({ error: 'not_enough' }, 422);
+    }
   }
 
   try {

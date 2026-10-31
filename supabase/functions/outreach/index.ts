@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
   } else {
     const free = await useFreeAi(sb, 'outreach');
     if (free.status === 'error') return json({ error: 'busy' }, 503);
-    if (free.status === 'noFree') return plusRequired(body.language, CORS);
+    if (free.status === 'noFree' || free.status === 'notOffered') return plusRequired(body.language, CORS);
     if (free.status === 'plusLimit') return json({ error: 'limit' }, 429);
     if (free.status === 'none') return freeLimitReached('outreach', body.language, CORS);
     if (free.status === 'free') freePeriod = free.period;
@@ -135,6 +135,10 @@ Deno.serve(async (req) => {
       .filter((v: { text?: unknown }) => typeof v?.text === 'string' && v.text.trim())
       .slice(0, 3)
       .map((v: { text: string; why?: string }) => ({ text: v.text.trim().slice(0, 600), why: String(v.why ?? '').slice(0, 300) }));
+    if (!versions.length) {
+      await giveBack();
+      return json({ error: 'unavailable' }, 422);
+    }
     return json({ safety: !!out.safety, safetyNote: String(out.safetyNote ?? '').slice(0, 400), versions, avoid: String(out.avoid ?? '').slice(0, 300) });
   } catch (error) {
     await giveBack();

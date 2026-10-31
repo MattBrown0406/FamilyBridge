@@ -81,6 +81,7 @@ grant execute on function public.ai_allowance(uuid) to authenticated;
 --   {"charged": "free", "period": "2026-10-31"}  one of the free uses (refund_free_ai gives it back, for that period)
 --   {"charged": "plus"}                          a Plus member (for Insights: Plus family), within the usual daily limit
 --   {"charged": "plus", "limit": true}           a Plus member past the usual daily limit (nothing used)
+--   {"charged": "none", "offered": false}        no free allowance for this person (no family, or the kind is set to 0)
 -- The edge functions land on the Plus path only if their own Plus check failed. Coach and outreach need an active
 -- family membership; Insights needs a family the caller is an active helper in.
 create or replace function public.use_free_ai(p_kind text, p_family uuid default null)
@@ -107,11 +108,13 @@ begin
     if user_has_plus() then
       return case when bump_coach_usage() then '{"charged": "plus"}'::jsonb else '{"charged": "plus", "limit": true}'::jsonb end;
     end if;
-    if not exists (select 1 from family_members where user_id = me and status = 'active') then return null; end if;
+    if not exists (select 1 from family_members where user_id = me and status = 'active') then
+      return '{"charged": "none", "offered": false}'::jsonb;
+    end if;
     scope := me;
   end if;
   lim := free_ai_limit(p_kind);
-  if lim <= 0 then return null; end if;
+  if lim <= 0 then return '{"charged": "none", "offered": false}'::jsonb; end if;
   insert into free_ai_usage(scope_id, kind, period, count) values (scope, p_kind, per, 1)
   on conflict (scope_id, kind, period) do update set count = free_ai_usage.count + 1
     where free_ai_usage.count < lim

@@ -39,7 +39,7 @@ end $$;
 -- An account with no family gets no free AI.
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a4';
 do $$ begin
-  assert use_free_ai('coach') is null and use_free_ai('outreach') is null, 'no family, no free AI';
+  assert use_free_ai('coach') = '{"charged": "none", "offered": false}' and use_free_ai('outreach') = '{"charged": "none", "offered": false}', 'no family, no free AI';
   assert (ai_allowance()->'coach'->>'limit')::int = 0, 'no family shows none';
 end $$;
 
@@ -62,7 +62,7 @@ update app_config set value = '{"coach": 0}' where key = 'free_ai_limits';
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a3';
 do $$ begin
-  assert use_free_ai('coach') is null, 'limit 0 means no free coach';
+  assert use_free_ai('coach') = '{"charged": "none", "offered": false}', 'limit 0 means no free coach (not offered, not used up)';
   assert (ai_allowance()->'outreach'->>'limit')::int = 3, 'missing kinds fall back to the default';
 end $$;
 

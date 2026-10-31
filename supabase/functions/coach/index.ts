@@ -87,7 +87,7 @@ Deno.serve(async (req) => {
   } else {
     const free = await useFreeAi(supabase, 'coach');
     if (free.status === 'error') return json({ error: 'The coach is busy. Try again in a minute.' }, 503);
-    if (free.status === 'noFree') return plusRequired(body.language, CORS);
+    if (free.status === 'noFree' || free.status === 'notOffered') return plusRequired(body.language, CORS);
     if (free.status === 'plusLimit') return json({ error: "You've reached today's coach limit. It resets tomorrow." }, 429);
     if (free.status === 'none') return freeLimitReached('coach', body.language, CORS);
     if (free.status === 'free') freePeriod = free.period;
@@ -155,6 +155,8 @@ Deno.serve(async (req) => {
     });
 
     if (response.stop_reason === 'refusal') {
+      // No real answer: the free question is given back.
+      if (freePeriod) await refundFreeAi('coach', userData.user.id, freePeriod);
       return json({
         reply:
           "I can't help with that one. If someone is in danger, call 911 or call/text 988. For treatment referrals, SAMHSA's free helpline is 1-800-662-4357.",
@@ -165,6 +167,11 @@ Deno.serve(async (req) => {
       .map((b) => b.text)
       .join('\n')
       .trim();
+    if (!reply) {
+      // All thinking, no answer (the app shows this as an error): give the free question back.
+      if (freePeriod) await refundFreeAi('coach', userData.user.id, freePeriod);
+      return json({ error: 'The coach is unavailable right now.' }, 502);
+    }
     return json({ reply });
   } catch (error) {
     if (freePeriod) await refundFreeAi('coach', userData.user.id, freePeriod);
