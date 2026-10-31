@@ -34,7 +34,8 @@ export default function Family() {
     const valid = /^\d{4}-\d{2}-\d{2}$/.test(v) && dayKey(parseDay(v)) === v && v <= dayKey();
     setStartError(!valid);
     if (valid) {
-      update((st) => ({ ...st, recoveryStartDay: v }));
+      // Saved explicitly: the day the field suggests (none saved yet) is still a choice, even when it doesn't change.
+      update((st) => ({ ...st, recoveryStartDay: v, recoveryStartSaved: v }));
       setStartDraft(null);
     }
   };
