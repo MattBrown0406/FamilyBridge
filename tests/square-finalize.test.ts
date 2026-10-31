@@ -59,6 +59,7 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
   };
   const created: Record<string, string> = {}; // idempotency key → id
   let made = 0;
+  const customers: Row[] = [];
   const once = (k: string, make: () => string) => (o.forgetKeys ? make() : (created[k] ??= make()));
   const fetch = async (url: string, init: { method?: string; body?: string }) => {
     const path = new URL(url).pathname;
@@ -70,7 +71,15 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
     if (path === '/v2/orders/ORDB') return Response.json({ order: { tenders: [{ payment_id: 'PAYB' }] } });
     if (path === '/v2/payments/PAY') return Response.json({ payment: { id: 'PAY', order_id: 'ORD', status: 'COMPLETED', amount_money: { amount: 14900 }, customer_id: o.noCustomer ? undefined : 'CUST', location_id: 'LOC' } });
     if (path === '/v2/payments/PAYB') return Response.json({ payment: { id: 'PAYB', order_id: 'ORDB', status: 'COMPLETED', amount_money: { amount: 39900 }, customer_id: 'CUST', location_id: 'LOC' } });
-    if (path === '/v2/customers') return Response.json({ customer: { id: once(body.idempotency_key, () => `CUST${++made}`) } });
+    if (path === '/v2/customers/search') {
+      const ref = body.query?.filter?.reference_id?.exact;
+      return Response.json({ customers: customers.filter((x) => x.reference_id === ref) });
+    }
+    if (path === '/v2/customers') {
+      const id = once(body.idempotency_key, () => `CUST${++made}`);
+      if (!customers.some((x) => x.id === id)) customers.push({ id, reference_id: body.reference_id });
+      return Response.json({ customer: { id } });
+    }
     if (path === '/v2/cards') return Response.json({ card: { id: once(body.idempotency_key, () => `CARD${++made}`) } });
     if (path === '/v2/subscriptions' && method === 'POST') {
       const id = once(body.idempotency_key, () => `NEW${Object.keys(subs).length}`);
@@ -357,4 +366,46 @@ test("finalizeCheckout: a retry never reuses another practice's subscription of 
   assert.notEqual(mine?.square_subscription_id, 'OTHER_ORG');
   assert.ok(mine?.square_subscription_id && h.subs[mine.square_subscription_id], 'A gets its own subscription');
   assert.equal(h.subs.OTHER_ORG.canceled_date, undefined);
+});
+
+test('finalizeCheckout: two checkouts on the same plan opened at once — the earlier one\'s subscription is still stopped', async () => {
+  const h = harness({ billing: { source: 'square', status: 'past_due', plan: 'solo', period: 'monthly', square_subscription_id: 'OLD', square_customer_id: 'CUST', last_payment_at: new Date(Date.now() - 30 * DAY).toISOString() } });
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500);
+  assert.ok(h.subs.NEW1);
+  h.setFail();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await h.finalize({ checkoutId: 'B' })).ok, true);
+  assert.equal(h.bill().square_subscription_id, 'NEW2');
+  // B's record is on the same plan, so it reads as A's too: A's retry must still see it is superseded.
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.ok(h.subs.NEW1.canceled_date, 'stray subscription stopped');
+  assert.equal(h.subs.NEW2.canceled_date, undefined);
+  assert.deepEqual([h.bill().square_subscription_id, h.bill().note], ['NEW2', null]);
+});
+
+test('finalizeCheckout: a superseded checkout without a payment customer finds the one it made, and an already settled one leaves no note', async () => {
+  const h = harness({ noCustomer: true });
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500);
+  const strayId = Object.keys(h.subs).find((k) => k !== 'OLD')!;
+  h.setFail();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await h.finalize({ checkoutId: 'B' })).ok, true);
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.ok(h.subs[strayId].canceled_date, 'found through the customer made for this practice');
+  assert.equal(h.bill().note, null);
+
+  // A recorded normally, then a later checkout: a repeated event for the earlier one changes nothing.
+  const h2 = harness({ noCustomer: true });
+  assert.equal(await h2.webhook(paidEvent), 200);
+  h2.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await h2.finalize({ checkoutId: 'B' })).ok, true);
+  const cancels = h2.square.filter((x) => x.endsWith('/cancel')).length;
+  assert.equal(await h2.webhook(paidEvent), 200);
+  assert.equal(h2.square.filter((x) => x.endsWith('/cancel')).length, cancels, 'nothing more cancelled');
+  assert.equal(h2.bill().note, null);
 });

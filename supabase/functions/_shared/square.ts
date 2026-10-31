@@ -207,19 +207,23 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
     if (billError) throw billError;
     const done = { ok: true as const, plan, period, until: org?.plan_until, renews: !!bill?.square_subscription_id };
     const age = Date.now() - (c.completed_at ? new Date(c.completed_at).getTime() : 0);
-    if (!c.completed_at || age > RESUME_MS || renewalRecorded(c, bill)) return done;
+    if (!c.completed_at || age > RESUME_MS) return done;
     // A later checkout for this practice has been paid since (e.g. both were opened at once): redoing this one would
-    // overwrite its record. Once that record is saved, a subscription this one made before its own record was lost
-    // is told apart from the later one's (which is on practice_billing) and stopped, so it can't keep charging.
+    // overwrite its record. Checked before this one's own record, because on the same plan the later record reads as
+    // this one's too. Once the later record is saved, a subscription this one made before its own record was lost is
+    // told apart from the later one's (which is on practice_billing) and stopped, so it can't keep charging.
     const { data: later, error: laterError } = await db.from('practice_checkouts').select('id, plan, period, completed_at').eq('org_id', c.org_id).eq('status', 'paid')
       .gt('completed_at', c.completed_at).order('completed_at', { ascending: false }).limit(1);
     if (laterError) throw laterError;
     if (later?.length) {
+      if (renewalRecorded(later[0], bill)) {
+        await stopSuperseded(db, c, later[0], by.paymentId);
+        return done;
+      }
       // Bounded: past RESUME_MS this checkout reads as done above.
-      if (!renewalRecorded(later[0], bill)) return { ok: false, pending: true, error: 'Still finishing this checkout.' };
-      await stopSuperseded(db, c, later[0], by.paymentId);
-      return done;
+      return renewalRecorded(c, bill) ? done : { ok: false, pending: true, error: 'Still finishing this checkout.' };
     }
+    if (renewalRecorded(c, bill)) return done;
     // The plan is on but the renewal record isn't saved: the call that claimed the checkout may still be working.
     if (age < FINISHING_MS) return { ok: false, pending: true, error: 'Still finishing this checkout.' };
     // That call failed after turning the plan on: set up the renewal, reusing a subscription it already made in
@@ -299,6 +303,18 @@ async function subscriptionsOnFile(db: SupabaseClient, ids: string[]): Promise<S
 
 const subscriptionEnded = (s: Row) => s.status === 'CANCELED' || s.status === 'DEACTIVATED';
 
+/** The Square customers made for this practice by a checkout (reference_id = the practice). Throws if Square can't be searched. */
+async function practiceCustomers(orgId: string): Promise<string[]> {
+  const ids: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const r = await sq('/v2/customers/search', { body: { cursor, query: { filter: { reference_id: { exact: orgId } } } } });
+    ids.push(...(r.customers ?? []).map((x: Row) => x.id));
+    cursor = r.cursor;
+  } while (cursor);
+  return ids;
+}
+
 /** Every Square subscription of a customer at a location. Throws if Square can't be searched. */
 async function customerSubscriptions(customerId: string, locationId: string): Promise<Row[]> {
   const all: Row[] = [];
@@ -317,8 +333,8 @@ async function customerSubscriptions(customerId: string, locationId: string): Pr
  * A checkout superseded by a later, saved one before its own record was saved: cancel a live subscription it made.
  * Only one that can be this checkout's: this customer's, on this checkout's plan, created between its claim and the
  * later checkout's claim (each with leeway: the attempts can overlap by seconds), and on no practice's billing record
- * (a Square customer can pay for more than one practice). Without a customer to search, or if a cancel fails, an
- * admin is asked to check Square. Throws if Square or the database can't be reached, so it is retried.
+ * (a Square customer can pay for more than one practice). If a cancel fails, an admin is asked to check Square.
+ * Throws if Square or the database can't be reached, so it is retried.
  */
 async function stopSuperseded(db: SupabaseClient, c: Row, later: Row, paymentId?: string) {
   const flag = async (note: string) => {
@@ -327,14 +343,19 @@ async function stopSuperseded(db: SupabaseClient, c: Row, later: Row, paymentId?
     if (error) throw error;
   };
   const pay = await completedPayment(c, paymentId);
-  const customerId: string | null = pay.ok ? pay.payment.customer_id ?? null : null;
-  if (!pay.ok || !customerId) {
-    return flag(`A payment (checkout ${c.id}) was replaced by a later one before its renewal was saved — check Square for an extra subscription for this practice and cancel it.`);
+  if (!pay.ok) {
+    console.error('superseded checkout: payment not found', c.id, pay.error);
+    return;
   }
+  // Without a customer on the payment, the first attempt made one for this practice (reference_id = the practice).
+  // Not found means it never got that far, so it made no subscription either.
+  const customerIds: string[] = pay.payment.customer_id ? [pay.payment.customer_id] : await practiceCustomers(c.org_id);
   const from = new Date(c.completed_at).getTime() - CLOCK_SKEW_MS;
   const to = new Date(later.completed_at).getTime() + CLOCK_SKEW_MS;
   const variationId = await ensureVariation(db, c.plan as Plan, c.period as Period);
-  const candidates = (await customerSubscriptions(customerId, pay.payment.location_id)).filter((s) => {
+  const subs: Row[] = [];
+  for (const id of customerIds) subs.push(...(await customerSubscriptions(id, pay.payment.location_id)));
+  const candidates = subs.filter((s) => {
     const at = s.created_at ? new Date(s.created_at).getTime() : NaN;
     return !subscriptionEnded(s) && !s.canceled_date && s.plan_variation_id === variationId && at >= from && at < to;
   });
