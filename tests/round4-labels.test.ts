@@ -100,3 +100,19 @@ test('an aftercare appointment with no title is named by its type, not its raw k
   assert.equal(next.goals[0].steps[0].text, 'Prueba de drogas · LabCorp');
   assert.match(readFileSync('app/tools/aftercare.tsx', 'utf8'), /kind: \(k\) => t\(`appointments:kinds\.\$\{k\}`\)/);
 });
+
+test('a relation saved with an earlier role reads as nothing typed after an admin changes the role', () => {
+  assert.equal(labels.memberRelation({ relation: 'Parent', role: 'spouse' }, tIn('es')), tIn('es')('common:roles.spouse'));
+  assert.equal(labels.typedRelation({ relation: 'Padre / madre', role: 'sibling' }), '');
+  assert.equal(labels.typedRelation({ relation: "I'm in recovery", role: 'parent' }), '');
+  assert.equal(labels.typedRelation({ relation: 'Stepdad', role: 'parent' }), 'Stepdad');
+});
+
+test('aftercare: a medication added from a plan starts today, and the review list names an untitled appointment', () => {
+  const aftercare = loadModule('src/lib/aftercare.ts', { '@/lib/id': { uid: () => 'id' }, '@/lib/dayKeys': { dayKey: () => '2026-10-31' } });
+  const s: any = { appointments: [], medications: [], goals: [], careTeam: [], meetingGoals: {}, relapsePlan: { warningSigns: [] } };
+  const plan: any = { appointments: [], medications: [{ name: 'Naltrexone', dose: '50 mg', purpose: '', times: ['08:00'] }], goals: [], warningSigns: [], contacts: [], meetingsPerWeek: null };
+  const next = aftercare.applyAftercare(s, plan, { m0: true }, 'loved-one', { setup: '', setupWhy: '' });
+  assert.equal(next.medications[0].startDay, '2026-10-31');
+  assert.match(readFileSync('app/tools/aftercare.tsx', 'utf8'), /title=\{apptName\(a, t\)\} sub=\{when\(a\)\}/);
+});

@@ -15,8 +15,9 @@ const ROLE_LABELS = [enCommon.roles, esCommon.roles] as Record<string, string>[]
 const RECOVERY_LABELS = [enAuth.onboarding.roleRecovery, esAuth.onboarding.roleRecovery];
 
 const savedKindLabel = (title: string, kind: ApptKind) => title === kind || KIND_LABELS.some((l) => l[kind] === title);
-const savedRoleLabel = (relation: string, role: Role) =>
-  ROLE_LABELS.some((l) => l[role] === relation) || (role === 'recovery' && RECOVERY_LABELS.includes(relation));
+// Any role's label counts: an admin can change someone's role, and the relation saved with the old role stays.
+const savedRoleLabel = (relation: string, _role: Role) =>
+  ROLE_LABELS.some((l) => Object.values(l).includes(relation)) || RECOVERY_LABELS.includes(relation);
 
 /** An appointment's name: what was typed, else its type in the reader's language. */
 export function apptName(a: { title?: string | null; kind: ApptKind }, t: Translate): string {

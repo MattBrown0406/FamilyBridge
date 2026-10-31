@@ -8,6 +8,7 @@ import { Pressable, View } from 'react-native';
 import { DocSource } from '@/components/docs/DocSource';
 import { Body, Button, Card, H2, Intro, isPickable, Label, MemberPicker, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
+import { apptName } from '@/lib/labels';
 import { readDocument, type AftercareReading, type DocFile } from '@/lib/docAi';
 import { addedCount, applyAftercare, aftercareDate, type Pick } from '@/lib/aftercare';
 import { recoveryMember } from '@/lib/scores';
@@ -139,7 +140,7 @@ export default function Aftercare() {
 
           {plan.appointments.length ? (
             <Section title={t('sections.appointments')}>
-              <Card>{plan.appointments.map((a, i) => <CheckRow key={`a${i}`} on={!!pick[`a${i}`]} onPress={() => toggle(`a${i}`)} title={a.title} sub={when(a)} />)}</Card>
+              <Card>{plan.appointments.map((a, i) => <CheckRow key={`a${i}`} on={!!pick[`a${i}`]} onPress={() => toggle(`a${i}`)} title={apptName(a, t)} sub={when(a)} />)}</Card>
               {plan.appointments.some((a) => !a.date) ? <Small>{t('undatedNote')}</Small> : null}
             </Section>
           ) : null}
