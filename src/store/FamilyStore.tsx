@@ -431,6 +431,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (signingOut.current) return;
       signingOut.current = true;
       const uid = identity.current;
+      // Before the welcome screen shows: it reads any saved invite code when it opens.
+      await clearPendingCodes().catch(() => {});
       const cleanup = teardownIdentity();
       try {
         await cleanup;
@@ -438,7 +440,6 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         const result = await supabase?.auth.signOut({ scope: 'global' });
         if (result?.error) setSyncError(i18n.t('common:signOutFailed'));
         if (uid && opts?.forget) await AsyncStorage.multiRemove([localKey(uid), `familybridge:proLocal:${uid}`]);
-        await clearPendingCodes();
       } catch {
         setSyncError(i18n.t('common:signOutFailed'));
       } finally {
