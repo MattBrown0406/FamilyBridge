@@ -90,7 +90,10 @@ export function outcomesReport(
     testsTotal += tests.length;
     negative += tests.filter((x) => x.result === 'negative').length;
     // Only families whose loved one has stopped (the start day of a family still in "still using" is just sign-up).
-    if (c.link.kind !== 'crisis' && f.stage !== 'active' && f.recoveryStartDay && f.recoveryStartDay <= asOf) {
+    // Families from before stage-first onboarding all read "still using" by default, so for them the recovery start
+    // day they set is what counts.
+    const stillUsing = f.stage === 'active' && !!f.focus;
+    if (c.link.kind !== 'crisis' && !stillUsing && f.recoveryStartDay && f.recoveryStartDay <= asOf) {
       sober.push(Math.round((Date.parse(`${asOf}T12:00:00Z`) - Date.parse(`${f.recoveryStartDay}T12:00:00Z`)) / 864e5));
     }
   }
