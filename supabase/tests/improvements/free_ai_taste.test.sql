@@ -108,8 +108,24 @@ do $$ begin
   assert use_free_ai('insights', '00000000-0000-0000-0000-0000000000f1') is not null, 'the refunded read can be used again';
 end $$;
 
--- A Plus family: Insights goes by the family's Plus and uses the usual daily limit, not the free count.
+-- Free uses count toward the usual daily cap on AI calls (10 a day without Plus); past it, nothing is used.
 reset role;
+insert into coach_usage(user_id, day, count) values ('00000000-0000-0000-0000-0000000000a3', current_date, 10);
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a3';
+do $$ begin
+  assert use_free_ai('coach') = '{"charged": "none", "limit": true}', 'free coach past the daily cap is refused';
+end $$;
+reset role;
+do $$ begin
+  assert not exists (select 1 from free_ai_usage where scope_id = '00000000-0000-0000-0000-0000000000a3' and kind = 'coach'), 'and none of its free questions is used';
+  assert (select count from coach_usage where user_id = '00000000-0000-0000-0000-0000000000a1' and day = current_date) = 5,
+    'each free coach or outreach attempt counts toward the daily cap (insights does not)';
+end $$;
+create temp table usage_before as select count from coach_usage where user_id = '00000000-0000-0000-0000-0000000000a1' and day = current_date;
+grant select on usage_before to authenticated;
+
+-- A Plus family: Insights goes by the family's Plus and uses the usual daily limit, not the free count.
 insert into family_subscriptions(family_id, active_until) values ('00000000-0000-0000-0000-0000000000f1', now() + interval '1 day');
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a1';
@@ -122,7 +138,8 @@ end $$;
 reset role;
 do $$ begin
   assert (select count from free_ai_usage where scope_id = '00000000-0000-0000-0000-0000000000f1' and kind = 'insights') = 1, 'Plus use is not counted as free';
-  assert (select count from coach_usage where user_id = '00000000-0000-0000-0000-0000000000a1' and day = current_date) = 2, 'Plus use counts toward the usual daily limit';
+  assert (select count from coach_usage where user_id = '00000000-0000-0000-0000-0000000000a1' and day = current_date)
+    = (select count from usage_before) + 2, 'Plus use counts toward the usual daily limit';
 end $$;
 select 'free_ai_taste: ok';
 rollback;

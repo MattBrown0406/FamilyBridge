@@ -4,7 +4,7 @@
 // Called by the app (a family helper, never the person in recovery) or daily by pg_cron.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { freeLimitReached, plusRequired, refundFreeAi, useFreeAi } from '../_shared/plus.ts';
+import { freeLimitReached, plusRequired, useFreeAi } from '../_shared/plus.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 const CORS = {
@@ -99,38 +99,44 @@ Deno.serve(async (req) => {
   if (!me || me.status !== 'active' || me.role === 'recovery') return json({ error: 'Family Insights are for family helpers.' }, 403);
   const { data: famRow } = await admin.from('families').select('insights_enabled').eq('id', body.familyId).single();
   if (!famRow?.insights_enabled) return json({ error: 'insights_off' }, 409);
-  // Family Insights is part of Family Plus. Free families get one on-demand read a month (use_free_ai), so they can
-  // see what it does; the daily run stays Plus-only. Both checks fail closed.
+  // Family Insights is part of Family Plus. Free families get one on-demand read a month, so they can see what it
+  // does; the daily run stays Plus-only. Both checks fail closed.
   const { data: plus } = await admin.rpc('family_is_premium', { fid: body.familyId });
-  let freePeriod: string | null = null;
-  if (plus === true) {
-    const { data: allowed } = await asUser.rpc('bump_coach_usage');
-    if (allowed !== true) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429); // fails closed
-  } else {
-    const free = await useFreeAi(asUser, 'insights', body.familyId);
-    if (free.status === 'error') return json({ error: 'The AI is busy. Try again in a moment.' }, 503);
-    if (free.status === 'noFree' || free.status === 'notOffered') return plusRequired(body.language, CORS);
-    if (free.status === 'plusLimit') return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429);
-    if (free.status === 'none') return freeLimitReached('insights', body.language, CORS);
-    if (free.status === 'free') freePeriod = free.period;
-    // Not enough to read yet: the family keeps its one free read of the month.
-    if (!(await hasEnoughData(admin, body.familyId))) {
-      if (freePeriod) await refundFreeAi('insights', body.familyId, freePeriod);
-      return json({ error: 'not_enough' }, 422);
+  let free = false;
+  if (plus !== true) {
+    // The free read is charged only once it's stored (below), so a read that's cut off mid-way costs nothing. Two
+    // helpers asking at the same moment may both get one; that's the only cost.
+    const { data: a, error: aErr } = await asUser.rpc('ai_allowance', { p_family: body.familyId });
+    const missing = aErr && (aErr.code === 'PGRST202' || aErr.code === '42883' || /could not find the function/i.test(aErr.message ?? ''));
+    if (missing) return plusRequired(body.language, CORS);
+    if (aErr || !a) return json({ error: 'The AI is busy. Try again in a moment.' }, 503);
+    if (!a.family_plus) {
+      const left = a.insights?.limit > 0 ? Number(a.insights.remaining ?? 0) : null;
+      if (left === null) return plusRequired(body.language, CORS);
+      if (left <= 0) return freeLimitReached('insights', body.language, CORS);
+      free = true;
     }
   }
+  // Not enough to read yet: nothing is used.
+  if (free && !(await hasEnoughData(admin, body.familyId))) return json({ error: 'not_enough' }, 422);
+  const { data: allowed } = await asUser.rpc('bump_coach_usage');
+  if (allowed !== true) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429); // fails closed
 
+  let row;
   try {
-    const row = await generate(admin, body.familyId, 'manual', body.language === 'es' ? 'es' : 'en');
-    return json({ insight: row });
+    row = await generate(admin, body.familyId, 'manual', body.language === 'es' ? 'es' : 'en');
   } catch (error) {
-    // Nothing was read: give the free read back.
-    if (freePeriod) await refundFreeAi('insights', body.familyId, freePeriod);
     if (error instanceof Anthropic.RateLimitError) return json({ error: 'The AI is busy. Try again in a moment.' }, 429);
     if (error instanceof Error && error.message === 'not enough') return json({ error: 'not_enough' }, 422);
     console.error('insights error', error instanceof Anthropic.APIError ? `${error.status} ${error.message}` : error);
     return json({ error: 'Insights are unavailable right now.' }, 502);
   }
+  if (free) {
+    // The read is stored: now it counts as this month's free read. If another helper's read just used it, keep this one.
+    const used = await useFreeAi(asUser, 'insights', body.familyId);
+    if (used.status === 'error') console.error('insights free read not counted');
+  }
+  return json({ insight: row });
 });
 
 /** The same "enough to read" test generate() applies, as cheap counts (last 30 days). */

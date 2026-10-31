@@ -82,8 +82,13 @@ grant execute on function public.ai_allowance(uuid) to authenticated;
 --   {"charged": "plus"}                          a Plus member (for Insights: Plus family), within the usual daily limit
 --   {"charged": "plus", "limit": true}           a Plus member past the usual daily limit (nothing used)
 --   {"charged": "none", "offered": false}        no free allowance for this person (no family, or the kind is set to 0)
+--   {"charged": "none", "limit": true}           free uses left, but past the usual daily cap on AI attempts (nothing used)
 -- The edge functions land on the Plus path only if their own Plus check failed. Coach and outreach need an active
 -- family membership; Insights needs a family the caller is an active helper in.
+-- Free Coach and outreach uses also count toward the usual daily cap (bump_coach_usage, 10 a day without Plus), which
+-- refunds don't give back: a refund returns the free use, but there's still a hard limit on AI calls a day.
+-- Insights is charged after the read is stored (so a read cut off mid-way costs nothing); its edge function applies
+-- the daily cap itself before the AI call.
 create or replace function public.use_free_ai(p_kind text, p_family uuid default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
@@ -115,6 +120,7 @@ begin
   end if;
   lim := free_ai_limit(p_kind);
   if lim <= 0 then return '{"charged": "none", "offered": false}'::jsonb; end if;
+  if p_kind <> 'insights' and not bump_coach_usage() then return '{"charged": "none", "limit": true}'::jsonb; end if;
   insert into free_ai_usage(scope_id, kind, period, count) values (scope, p_kind, per, 1)
   on conflict (scope_id, kind, period) do update set count = free_ai_usage.count + 1
     where free_ai_usage.count < lim
@@ -125,8 +131,8 @@ end $$;
 revoke all on function public.use_free_ai(text, uuid) from public, anon;
 grant execute on function public.use_free_ai(text, uuid) to authenticated;
 
--- Gives back a free use when the AI produced nothing (not enough family data yet, or the AI was busy or failed), so a
--- free family doesn't lose its one monthly Insights read to an error. Edge functions only (service role).
+-- Gives back a free Coach question or text rewrite when the AI produced nothing (busy, failed, refused or empty), so
+-- an outage doesn't eat someone's free uses. Edge functions only (service role).
 -- p_period is the period use_free_ai charged (a request that fails just after midnight gives back yesterday's use).
 create or replace function public.refund_free_ai(p_kind text, p_scope uuid, p_period date)
 returns void language sql security definer set search_path = public as $$
