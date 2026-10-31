@@ -320,12 +320,22 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     const started = epoch.current;
+    // The epoch a failed restore may still settle: the clean-up before a saved demo moves it on.
+    let restoring = started;
     (async () => {
       try {
       const savedMode = await AsyncStorage.getItem(MODE_KEY).catch(() => null);
       const s = supabase ? (await supabase.auth.getSession()).data.session : null;
       if (cancelled || epoch.current !== started) return;
-      if (!s) void teardownIdentity();
+      if (!s) {
+        void teardownIdentity();
+        // A saved demo is read back before it opens: stay on the splash meanwhile, so a link the app was opened
+        // with isn't sent to the welcome screen and then on to Today.
+        if (savedMode === 'demo') {
+          restoring = epoch.current;
+          go('loading');
+        }
+      }
       if (s) {
         await acceptSession(s);
       } else if (savedMode === 'proDemo') {
@@ -348,7 +358,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       }
       } catch {
         // A corrupt saved demo or storage error shouldn't leave the app on the splash screen.
-        if (!cancelled && epoch.current === started) go('signedOut');
+        if (!cancelled && epoch.current === restoring) go('signedOut');
       }
     })();
     const sub = supabase?.auth.onAuthStateChange((event, s) => {
