@@ -44,22 +44,30 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({}));
   const { family_id, task, question, language } = body as { family_id?: string; task?: string; question?: string; language?: string };
   if (!family_id) return json({ error: 'family_id required' }, 400);
-  // A 24-hour SOS link that has run out no longer counts. A family can have more than one live link (an SOS session
-  // and an ongoing practice): pick one deterministically, the ongoing link first, then the newest.
-  const { data: link } = await sb
+  // Only links to practices where the caller is active staff count: being staff somewhere never borrows another
+  // practice's link (or its paid plan). A 24-hour SOS link that has run out no longer counts. A family can have more
+  // than one live link (an SOS session and an ongoing practice, or two of the caller's practices): pick one
+  // deterministically, a practice on a paid plan first, then the ongoing link, then the newest.
+  const { data: mine } = await sb.from('org_staff').select('org_id').eq('user_id', u.user.id).eq('status', 'active');
+  const myOrgs = [...new Set(((mine ?? []) as { org_id: string }[]).map((s) => s.org_id))];
+  if (!myOrgs.length) return json({ error: 'This family has not connected with your practice.' }, 403);
+  const { data: links } = await sb
     .from('family_links')
     .select('org_id, scopes, guidance, organizations(name)')
     .eq('family_id', family_id)
     .eq('status', 'active')
+    .in('org_id', myOrgs)
     .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
     .order('kind', { ascending: false }) // 'ongoing' before 'crisis'
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (!link) return json({ error: 'This family has not connected with your practice.' }, 403);
+    .order('created_at', { ascending: false });
+  if (!links?.length) return json({ error: 'This family has not connected with your practice.' }, 403);
   // The AI Assistant is included with paid practice plans (fails closed).
-  const { data: org } = await sb.from('organizations').select('plan, plan_until').eq('id', link.org_id).maybeSingle();
-  if (!org || org.plan === 'none' || !org.plan_until || new Date(org.plan_until).getTime() <= Date.now()) return paidPlanRequired(language, CORS);
+  const { data: orgs } = await sb.from('organizations').select('id, plan, plan_until').in('id', [...new Set(links.map((l) => l.org_id))]);
+  const paid = new Set(((orgs ?? []) as { id: string; plan: string | null; plan_until: string | null }[])
+    .filter((o) => o.plan !== 'none' && !!o.plan_until && new Date(o.plan_until).getTime() > Date.now())
+    .map((o) => o.id));
+  const link = links.find((l) => paid.has(l.org_id));
+  if (!link) return paidPlanRequired(language, CORS);
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'The assistant is not configured yet.' }, 503);
   const { data: allowed } = await sb.rpc('bump_pro_usage');
   if (allowed !== true) return json({ error: "You've reached today's assistant limit." }, 429); // fails closed
