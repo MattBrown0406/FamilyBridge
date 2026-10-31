@@ -31,6 +31,7 @@ function makeDb(tables: Record<string, Row[]>, fail?: (table: string, op: string
       select: () => q, order: () => q,
       eq: (c: string, v: unknown) => (f.push((r) => r[c] === v), q),
       neq: (c: string, v: unknown) => (f.push((r) => r[c] !== v), q),
+      gt: (c: string, v: string) => (f.push((r) => r[c] != null && new Date(r[c]).getTime() > new Date(v).getTime()), q),
       delete: () => ((op = 'delete'), q),
       is: (c: string, v: unknown) => (f.push((r) => (r[c] ?? null) === v), q),
       in: (c: string, vs: unknown[]) => (f.push((r) => vs.includes(r[c])), q),
@@ -210,6 +211,66 @@ test('deleting a practice whose leftover Square subscription is already set to c
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.ok(!h.square.some((x) => x.endsWith('/cancel')), 'no second cancel');
   assert.equal(h.tables.organizations.length, 0);
+});
+
+test('deleting a practice waits (409) while a paid checkout is still being finished', async () => {
+  const h = harness({ billing: { source: 'square', status: 'active', square_subscription_id: 'SUB1', square_customer_id: 'C1', plan: 'solo', period: 'monthly', last_payment_at: new Date(Date.now() - 30 * DAY).toISOString() }, planUntil: Date.now() + 30 * DAY });
+  // Claimed 10 minutes ago; its renewal record was never saved (practice_billing is older than the claim).
+  h.tables.practice_checkouts = [{ id: 'ck', org_id: O, plan: 'solo', period: 'monthly', status: 'paid', completed_at: new Date(Date.now() - 10 * 60e3).toISOString() }];
+  const { deleteAccount } = loadModule('supabase/functions/_shared/deleteAccount.ts', { './square.ts': h.shared });
+  const client = {
+    ...h.db,
+    storage: { from: () => ({ list: async () => ({ data: [], error: null }), remove: async () => ({ error: null }) }) },
+    auth: { admin: { deleteUser: async () => ({ error: null }) } },
+  };
+  const r = await deleteAccount(client, U);
+  assert.deepEqual([r.status, r.body.error], [409, 'checkout_finishing']);
+  assert.equal(h.tables.organizations.length, 1);
+  assert.deepEqual(h.square, [], 'nothing cancelled either');
+
+  // Once it is finished (record saved after the claim), deletion goes ahead.
+  Object.assign(h.bill(), { last_payment_at: new Date().toISOString() });
+  assert.equal((await deleteAccount(client, U)).status, 200);
+  assert.equal(h.tables.organizations.length, 0);
+});
+
+test('admin practice.delete waits (409) while a paid checkout is still being finished', async () => {
+  let handler: any;
+  let deleted = 0, cancelled = 0;
+  const db = {
+    auth: { getUser: async () => ({ data: { user: { id: 'admin1' } } }) },
+    from: (t: string) => {
+      let op = 'select';
+      const q: any = {
+        select: () => q, eq: () => q, maybeSingle: () => q, single: () => q, insert: () => ((op = 'insert'), q), delete: () => ((op = 'delete'), q),
+        then: (res: any) => {
+          if (op === 'delete' && t === 'organizations') deleted++;
+          if (t === 'app_admins') return res({ data: { user_id: 'admin1', email: 'a@x.test' }, error: null });
+          if (t === 'organizations') return res({ data: { name: 'Practice' }, error: null });
+          return res({ data: null, error: null });
+        },
+      };
+      return q;
+    },
+    storage: { from: () => ({ list: async () => ({ data: [], error: null }), remove: async () => ({ error: null }) }) },
+  };
+  let unfinished = true;
+  loadModule('supabase/functions/admin/index.ts', {
+    'npm:@supabase/supabase-js@2': { createClient: () => db },
+    '../_shared/deleteAccount.ts': { deleteAccount: async () => ({ status: 200, body: {} }), removeFolder: async () => {} },
+    '../_shared/square.ts': { unfinishedCheckout: async () => unfinished, cancelSquareSubscription: async () => (cancelled++, true) },
+  }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });
+  const call = async () => {
+    const r = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ action: 'practice.delete', id: O, confirm: 'Practice' }) }));
+    return { status: r.status, body: await r.json() };
+  };
+  const r = await call();
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /still being set up/);
+  assert.deepEqual([deleted, cancelled], [0, 0]);
+  unfinished = false;
+  assert.equal((await call()).status, 200);
+  assert.deepEqual([deleted, cancelled], [1, 1]);
 });
 
 test('a failed practice_billing write on takeover returns 500 and leaves the plan for the retry', async () => {

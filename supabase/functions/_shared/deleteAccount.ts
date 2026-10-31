@@ -7,7 +7,7 @@
 // Subscriptions bought through Apple must be cancelled in the Apple ID settings (the app says so). A practice's Square
 // renewal is stopped when the practice itself is deleted.
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { cancelSquareSubscription } from './square.ts';
+import { cancelSquareSubscription, unfinishedCheckout } from './square.ts';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type DeleteResult = { status: number; body: Record<string, unknown> };
@@ -35,6 +35,9 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
     const { data: team } = await admin.from('org_staff').select('id, role, status, created_at').eq('org_id', s.org_id).neq('id', s.id).order('created_at').throwOnError();
     const others = ((team ?? []) as Row[]).filter((x) => x.status === 'active');
     if (!others.length) {
+      // A paid checkout still being finished may have started a Square subscription that isn't on file yet: deleting
+      // now would leave it charging with nothing to flag it. Wait for it (minutes; a retry finishes it).
+      if (await unfinishedCheckout(admin, s.org_id)) return json({ error: 'checkout_finishing' }, 409);
       // Stop the practice's Square renewal first; if that fails, don't delete (the card would keep being charged).
       try {
         await cancelSquareSubscription(admin, s.org_id);
