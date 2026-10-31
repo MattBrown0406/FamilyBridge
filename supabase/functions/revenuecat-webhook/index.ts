@@ -13,6 +13,10 @@ const CRISIS_PRODUCT = Deno.env.get('CRISIS_PRODUCT_ID') ?? 'com.familybridgeapp
 const ACTIVE = new Set(['INITIAL_PURCHASE', 'RENEWAL', 'PRODUCT_CHANGE', 'UNCANCELLATION', 'NON_RENEWING_PURCHASE', 'SUBSCRIPTION_EXTENDED', 'TEMPORARY_ENTITLEMENT_GRANT']);
 const ENDED = new Set(['EXPIRATION']);
 const UUID = /^[0-9a-f-]{36}$/i;
+/** The note a failed App Store renewal leaves; a later active event clears this one note and keeps any other. */
+const APPLE_PAST_DUE_NOTE = 'App Store renewal payment failed.';
+/** square-webhook's PAST_DUE_NOTE: a failed Square renewal. Stale once the plan has moved to the App Store. */
+const SQUARE_PAST_DUE_NOTE = 'A renewal payment failed.';
 // App Store products that pay for a practice plan. Product IDs are permanent in App Store Connect.
 const PRACTICE_PRODUCTS: Record<string, { plan: 'solo' | 'practice'; period: 'monthly' | 'quarterly' }> = {
   'com.familybridgeapp.app.provider_monthly_v2': { plan: 'solo', period: 'monthly' },
@@ -164,12 +168,19 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
     await admin.from('practice_billing').update({ note: `Also bought ${ev.new_product_id ?? ev.product_id} in the App Store — check for double billing.`, updated_at: now }).eq('org_id', orgId);
     return new Response('square active');
   }
+  // Taking over from Square: stop the Square renewal. Only once it is stopped (cancelled now, or already canceled or
+  // canceling, or none on file) is square_subscription_id forgotten; if the cancel fails, the id stays so the
+  // subscription can still be found, and a note asks for it to be cancelled in Square.
   let squareNote: string | null = null;
+  let squareStopped = false;
   if (bill?.source === 'square' && ACTIVE.has(ev.type)) {
-    await cancelSquareSubscription(admin, orgId).catch((e) => {
+    try {
+      await cancelSquareSubscription(admin, orgId);
+      squareStopped = true;
+    } catch (e) {
       console.error('cancel square on apple takeover', e);
       squareNote = 'Moved to the App Store, but the Square subscription could not be cancelled — cancel it in Square.';
-    });
+    }
   }
   // Once a practice has moved to Square, later App Store cancellations/expirations don't touch its plan.
   if (bill?.source === 'square' && !ACTIVE.has(ev.type)) return new Response('square owns this plan');
@@ -178,14 +189,24 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   if (ACTIVE.has(ev.type)) {
     const { error } = await admin.from('organizations').update({ plan: p.plan, plan_until: until, billing_period: p.period }).eq('id', orgId);
     if (error) return new Response(error.message, { status: 500 });
-    await admin.from('practice_billing').upsert({ ...base, status: 'active', last_payment_at: now, note: squareNote, ...(squareNote ? {} : { square_subscription_id: null }) });
+    // Other notes (an admin's double-billing note, "confirm who pays", a failed Square cancel) stay until resolved.
+    await admin.from('practice_billing').upsert({
+      ...base, status: 'active', last_payment_at: now,
+      ...(squareNote ? { note: squareNote } : {}), ...(squareStopped ? { square_subscription_id: null } : {}),
+    });
+    if (!squareNote) {
+      await admin.from('practice_billing').update({ note: null }).eq('org_id', orgId)
+        .in('note', squareStopped ? [APPLE_PAST_DUE_NOTE, SQUARE_PAST_DUE_NOTE] : [APPLE_PAST_DUE_NOTE]);
+    }
   } else if (refunded) {
     await admin.from('organizations').update({ plan_until: now }).eq('id', orgId);
     await admin.from('practice_billing').upsert({ ...base, status: 'canceled', note: 'Refunded through the App Store.' });
   } else if (ev.type === 'CANCELLATION') {
     await admin.from('practice_billing').upsert({ ...base, status: 'canceling' }); // runs to the expiration date
   } else if (ev.type === 'BILLING_ISSUE') {
-    await admin.from('practice_billing').upsert({ ...base, status: 'past_due', note: 'App Store renewal payment failed.' });
+    await admin.from('practice_billing').upsert({ ...base, status: 'past_due' });
+    // Added only where there is no note, so it never overwrites another (e.g. an admin's) note.
+    await admin.from('practice_billing').update({ note: APPLE_PAST_DUE_NOTE }).eq('org_id', orgId).is('note', null);
   } else if (ENDED.has(ev.type)) {
     await admin.from('organizations').update({ plan_until: now }).eq('id', orgId);
     await admin.from('practice_billing').upsert({ ...base, status: 'canceled' });
