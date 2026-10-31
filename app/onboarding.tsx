@@ -69,7 +69,7 @@ export default function Onboarding() {
     const pro = { name, title };
     if (path === 'create' && role !== 'recovery' && providerCode.trim()) await savePendingConnect(providerCode);
     const e =
-      path === 'create' ? await createFamily(familyName, you, start, stage ? { stage, focus: focus ?? undefined } : undefined)
+      path === 'create' ? await createFamily(familyName, you, start, stage ? { stage, focus: role !== 'recovery' ? focus ?? undefined : undefined } : undefined)
       : path === 'join' ? await joinFamily(code, you)
       : path === 'practice' ? await createOrg(orgName, orgKind, pro)
       : await joinOrg(staffCode, pro);
@@ -176,10 +176,15 @@ export default function Onboarding() {
                   ))}
                 </View>
                 {stage && stage !== 'active' ? (
-                  <Field label={t(stage === 'treatment' ? 'onboarding.daysTreatment' : 'onboarding.days')} value={days} onChangeText={setDays} keyboardType="number-pad" placeholder={t('onboarding.daysPlaceholder')} />
+                  <Field label={t(stage === 'treatment' ? (role === 'recovery' ? 'onboarding.daysTreatmentSelf' : 'onboarding.daysTreatment') : 'onboarding.days')} value={days} onChangeText={setDays} keyboardType="number-pad" placeholder={t('onboarding.daysPlaceholder')} />
                 ) : null}
-                <Label>{t('onboarding.focus.question')}</Label>
-                <Chips options={FAMILY_FOCUSES} value={focus} onChange={setFocus} labels={Object.fromEntries(FAMILY_FOCUSES.map((k) => [k, t(`onboarding.focus.${k}`)])) as Record<FamilyFocus, string>} />
+                {/* What's hardest is a helper's question (it picks the family helpers' first step). */}
+                {role !== 'recovery' ? (
+                  <>
+                    <Label>{t('onboarding.focus.question')}</Label>
+                    <Chips options={FAMILY_FOCUSES} value={focus} onChange={setFocus} labels={Object.fromEntries(FAMILY_FOCUSES.map((k) => [k, t(`onboarding.focus.${k}`)])) as Record<FamilyFocus, string>} />
+                  </>
+                ) : null}
                 {/* The connect step afterwards is for family helpers (the person in recovery doesn't choose what's shared). */}
                 {role !== 'recovery' ? (
                   <>
