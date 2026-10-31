@@ -93,12 +93,14 @@ Deno.serve(async (req) => {
         if (!b) break;
         if (b.source !== 'square') {
           // The subscription left behind by an App Store takeover is cancelled (or will be): drop the "cancel it in
-          // Square" note, then forget it (in that order, so a retry after a failure still finds the row). The App Store
-          // row's own status stays.
-          if (s.status === 'CANCELED' || s.status === 'DEACTIVATED' || s.canceled_date) {
+          // Square" note. While it is only set to cancel, it may still have paid for time that hasn't run out, so the id
+          // stays (an App Store expiration keeps that paid time); it is forgotten once Square has actually ended it.
+          // Note first, then the id, so a retry after a failure still finds the row. The App Store row's status stays.
+          const ended = s.status === 'CANCELED' || s.status === 'DEACTIVATED';
+          if (ended || s.canceled_date) {
             await db.from('practice_billing').update({ note: null }).eq('org_id', b.org_id).eq('note', SQUARE_CANCEL_FAILED_NOTE).throwOnError();
-            await db.from('practice_billing').update({ square_subscription_id: null, updated_at: now }).eq('org_id', b.org_id).throwOnError();
           }
+          if (ended) await db.from('practice_billing').update({ square_subscription_id: null, updated_at: now }).eq('org_id', b.org_id).throwOnError();
           break;
         }
         if (s.status === 'CANCELED' || s.status === 'DEACTIVATED') {

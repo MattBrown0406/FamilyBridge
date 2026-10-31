@@ -279,18 +279,35 @@ export async function cancelSquareSubscription(db: SupabaseClient, orgId: string
   if (!b?.square_subscription_id) return false;
   const square = b.source === 'square';
   // Already stopped (or stopping at the end of the paid period): nothing to do. On an App Store row the status is the
-  // App Store's, so it says nothing about the leftover Square subscription.
+  // App Store's, so it says nothing about the leftover Square subscription: Square itself is asked.
   if (square && (b.status === 'canceled' || b.status === 'canceling')) return false;
-  await sq(`/v2/subscriptions/${b.square_subscription_id}/cancel`, { method: 'POST' });
   const updatedAt = new Date().toISOString();
+  if (!square) {
+    // The leftover subscription keeps its id while it is only set to cancel: time it already paid for can still be
+    // running, and an App Store expiration keeps that time (revenuecat-webhook). Once Square has ended it, it's forgotten.
+    const { subscription } = await sq(`/v2/subscriptions/${b.square_subscription_id}`);
+    const ended = subscription?.status === 'CANCELED' || subscription?.status === 'DEACTIVATED';
+    if (ended || subscription?.canceled_date) {
+      // Already stopped or stopping (cancelled in Square, or by an earlier attempt): nothing to cancel, so a retry
+      // (e.g. of a practice deletion) goes on instead of failing on Square refusing a second cancel.
+      await forgetLeftover(db, orgId, ended, updatedAt);
+      return false;
+    }
+  }
+  await sq(`/v2/subscriptions/${b.square_subscription_id}/cancel`, { method: 'POST' });
   if (square) {
     const { error: e } = await db.from('practice_billing').update({ status: 'canceling', updated_at: updatedAt }).eq('org_id', orgId);
     if (e) console.error('cancelSquareSubscription: record canceling', orgId, e);
   } else {
     // The App Store row keeps its own status; the Square subscription is no longer something to follow up on.
-    const { error: e1 } = await db.from('practice_billing').update({ note: null }).eq('org_id', orgId).eq('note', SQUARE_CANCEL_FAILED_NOTE);
-    const { error: e2 } = await db.from('practice_billing').update({ square_subscription_id: null, updated_at: updatedAt }).eq('org_id', orgId);
-    if (e1 || e2) console.error('cancelSquareSubscription: forget leftover subscription', orgId, e1 ?? e2);
+    await forgetLeftover(db, orgId, false, updatedAt);
   }
   return true;
+}
+
+/** A leftover Square subscription on an App Store row is stopped: clear "cancel it in Square"; forget the id once it has ended. */
+async function forgetLeftover(db: SupabaseClient, orgId: string, ended: boolean, updatedAt: string) {
+  const { error: e1 } = await db.from('practice_billing').update({ note: null }).eq('org_id', orgId).eq('note', SQUARE_CANCEL_FAILED_NOTE);
+  const { error: e2 } = ended ? await db.from('practice_billing').update({ square_subscription_id: null, updated_at: updatedAt }).eq('org_id', orgId) : { error: null };
+  if (e1 || e2) console.error('cancelSquareSubscription: leftover subscription', orgId, e1 ?? e2);
 }
