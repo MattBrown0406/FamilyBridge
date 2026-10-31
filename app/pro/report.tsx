@@ -60,9 +60,9 @@ export default function OutcomesReportScreen() {
       <Intro icon="bar-chart" color={colors.bridge}>
         {t('report.intro')}
       </Intro>
+      <Text style={{ textAlign: 'center', fontWeight: '800', fontSize: 17, color: colors.ink }}>{label.charAt(0).toUpperCase() + label.slice(1)}</Text>
       <Row style={{ justifyContent: 'space-between' }}>
         <Button small kind="ghost" icon="chevron-back" title={t('report.prev')} onPress={() => setMonth((m) => shiftMonth(m, -1))} />
-        <Text numberOfLines={1} adjustsFontSizeToFit style={{ flex: 1, flexShrink: 1, textAlign: 'center', fontWeight: '800', color: colors.ink }}>{label.charAt(0).toUpperCase() + label.slice(1)}</Text>
         <Button small kind="ghost" icon="chevron-forward" title={t('report.next')} disabled={month >= thisMonth} onPress={() => setMonth((m) => shiftMonth(m, 1))} />
       </Row>
 
