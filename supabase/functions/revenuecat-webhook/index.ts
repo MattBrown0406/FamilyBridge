@@ -49,10 +49,10 @@ Deno.serve(async (req) => {
 
   // ---- Extra 24-hour crisis session (consumable) ----
   if (ev.product_id === CRISIS_PRODUCT) {
-    const { data: rows } = await admin.from('family_members').select('family_id').eq('user_id', userId).eq('status', 'active').order('created_at');
-    if (!rows?.length) return new Response('no family', { status: 200 });
     const txn = String(ev.transaction_id ?? ev.id);
     if (ev.type === 'NON_RENEWING_PURCHASE' || ev.type === 'INITIAL_PURCHASE') {
+      const { data: rows } = await admin.from('family_members').select('family_id').eq('user_id', userId).eq('status', 'active').order('created_at');
+      if (!rows?.length) return new Response('no family', { status: 200 });
       const { error } = await admin.from('crisis_credits').upsert(
         { family_id: rows[0].family_id, source: 'iap', purchased_by: userId, product_id: ev.product_id, transaction_id: txn },
         { onConflict: 'transaction_id', ignoreDuplicates: true },
@@ -61,7 +61,8 @@ Deno.serve(async (req) => {
       return new Response('credit granted');
     }
     if (ev.type === 'CANCELLATION') {
-      // Refund: take back the credit if it hasn't been used.
+      // Refund: take back the credit if it hasn't been used. Keyed on the transaction, so it works even after the
+      // buyer has left every family.
       await admin.from('crisis_credits').update({ refunded_at: new Date().toISOString() }).eq('transaction_id', txn).is('used_at', null);
       return new Response('credit refunded');
     }
@@ -84,6 +85,9 @@ Deno.serve(async (req) => {
     user_id: userId, product_id: product, active_until: activeUntil,
     ...(periodStart && !ended ? { period_start: periodStart } : {}), updated_at: new Date().toISOString(),
   });
+  // The account was deleted (plus_subscribers.user_id references auth.users): nothing to record, and a 5xx would make
+  // RevenueCat retry forever.
+  if (subErr?.code === '23503') return new Response('no such user', { status: 200 });
   if (subErr) return new Response(subErr.message, { status: 500 }); // RevenueCat retries on 5xx
   const failed = await recomputeFamilies(admin, [userId]);
   return failed ? new Response(failed, { status: 500 }) : new Response('ok');
