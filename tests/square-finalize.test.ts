@@ -1,0 +1,201 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { loadModule } from './helpers/module';
+
+// Round-4 audit: finalizeCheckout (a paid Square checkout → an active plan with renewal) must not report success when
+// its reads or writes fail, and a retry must finish a checkout whose plan was turned on but whose renewal wasn't saved.
+// The real shared billing code and square-webhook run against an in-memory database and a fake Square API.
+
+const O = 'org-1', CK = '11111111-1111-1111-1111-111111111111';
+const DAY = 864e5;
+type Row = Record<string, any>;
+
+function harness(o: { billing?: Row; planUntil?: number } = {}) {
+  const tables: Record<string, Row[]> = {
+    practice_checkouts: [{ id: CK, org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORD', status: 'pending', completed_at: null }],
+    organizations: [{ id: O, name: 'Practice', plan: 'solo', plan_until: new Date(o.planUntil ?? Date.now() + 10 * DAY).toISOString(), billing_period: 'monthly' }],
+    practice_billing: o.billing ? [{ org_id: O, ...o.billing }] : [],
+    square_plan_variations: [{ plan: 'solo', period: 'monthly', amount_cents: 14900, variation_id: 'VAR' }],
+  };
+  // fail(table, op, n) → true makes the n-th (1-based) call of that table/op fail.
+  let fail: ((t: string, op: string, n: number) => boolean) | undefined;
+  const calls: Record<string, number> = {};
+  const key: Record<string, string> = { practice_billing: 'org_id', square_plan_variations: 'variation_id' };
+  const from = (t: string) => {
+    const f: ((r: Row) => boolean)[] = [];
+    let op = 'select', val: Row = {}, one = false, thr = false, returning = false;
+    const run = () => {
+      const rows = (tables[t] ??= []);
+      const n = (calls[`${t}.${op}`] = (calls[`${t}.${op}`] ?? 0) + 1);
+      if (fail?.(t, op, n)) { const error = { message: `${t}.${op} failed`, code: '08006' }; if (thr) throw error; return { data: null, error }; }
+      const match = rows.filter((r) => f.every((fn) => fn(r)));
+      if (op === 'update') { match.forEach((r) => Object.assign(r, val)); return { data: returning ? match : null, error: null }; }
+      if (op === 'upsert') { const k = key[t] ?? 'id'; const ex = rows.find((r) => r[k] === val[k]); if (ex) Object.assign(ex, val); else rows.push({ ...val }); return { data: null, error: null }; }
+      return { data: one ? match[0] ?? null : match, error: null };
+    };
+    const q: any = {
+      select: () => { if (op !== 'select') returning = true; return q; },
+      order: () => q,
+      eq: (c: string, v: unknown) => (f.push((r) => r[c] === v), q),
+      is: (c: string, v: unknown) => (f.push((r) => (r[c] ?? null) === v), q),
+      in: (c: string, vs: unknown[]) => (f.push((r) => vs.includes(r[c])), q),
+      update: (v: Row) => ((op = 'update'), (val = v), q),
+      upsert: (v: Row) => ((op = 'upsert'), (val = v), q),
+      maybeSingle: () => ((one = true), q), single: () => ((one = true), q),
+      throwOnError: () => ((thr = true), q),
+      then: (res: any, rej: any) => { try { res(run()); } catch (e) { rej(e); } },
+    };
+    return q;
+  };
+  const db = { from };
+
+  const square: string[] = [];
+  const subs: Record<string, Row> = { OLD: { id: 'OLD', status: 'ACTIVE' } };
+  const created: Record<string, string> = {}; // idempotency key → subscription id
+  const fetch = async (url: string, init: { method?: string; body?: string }) => {
+    const path = new URL(url).pathname;
+    const method = init.method ?? 'GET';
+    square.push(`${method} ${path}`);
+    const body = init.body ? JSON.parse(init.body) : {};
+    if (path === '/v2/orders/ORD') return Response.json({ order: { tenders: [{ payment_id: 'PAY' }] } });
+    if (path === '/v2/payments/PAY') return Response.json({ payment: { id: 'PAY', order_id: 'ORD', status: 'COMPLETED', amount_money: { amount: 14900 }, customer_id: 'CUST', location_id: 'LOC' } });
+    if (path === '/v2/cards') return Response.json({ card: { id: 'CARD' } });
+    if (path === '/v2/subscriptions' && method === 'POST') {
+      const id = (created[body.idempotency_key] ??= `NEW${Object.keys(created).length + 1}`);
+      subs[id] ??= { id, status: 'ACTIVE', start_date: body.start_date };
+      return Response.json({ subscription: subs[id] });
+    }
+    const m = path.match(/^\/v2\/subscriptions\/([^/]+)(\/cancel)?$/);
+    if (m && subs[m[1]]) {
+      const s = subs[m[1]];
+      if (m[2]) {
+        if (s.canceled_date) return Response.json({ errors: [{ detail: 'already has a pending cancel' }] }, { status: 400 });
+        s.canceled_date = '2026-12-01';
+      }
+      return Response.json({ subscription: s });
+    }
+    return Response.json({ errors: [{ detail: `unexpected ${method} ${path}` }] }, { status: 404 });
+  };
+  const env: Record<string, string> = { SUPABASE_URL: 'https://x', SUPABASE_SERVICE_ROLE_KEY: 'k', SQUARE_WEBHOOK_SIGNATURE_KEY: 'sig', SQUARE_ACCESS_TOKEN: 't' };
+  let handler: (r: Request) => Promise<Response> = async () => new Response('none');
+  const deno = { env: { get: (k: string) => env[k] }, serve: (h: any) => { handler = h; } };
+  const shared = loadModule('supabase/functions/_shared/square.ts', {}, { Deno: deno, fetch });
+  loadModule('supabase/functions/square-webhook/index.ts', {
+    'npm:@supabase/supabase-js@2': { createClient: () => db },
+    '../_shared/square.ts': shared,
+  }, { Deno: deno });
+  const webhook = async (ev: Row) => {
+    const raw = JSON.stringify(ev);
+    const k = await crypto.subtle.importKey('raw', new TextEncoder().encode('sig'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const mac = new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode('https://x/functions/v1/square-webhook' + raw)));
+    const e = console.error;
+    console.error = () => {};
+    try {
+      return (await handler(new Request('https://x', { method: 'POST', headers: { 'x-square-hmacsha256-signature': btoa(String.fromCharCode(...mac)) }, body: raw }))).status;
+    } finally {
+      console.error = e;
+    }
+  };
+  const finalize = (by: Row = { checkoutId: CK }) => shared.finalizeCheckout(db, by);
+  return {
+    tables, square, subs, calls, finalize, webhook,
+    checkout: () => tables.practice_checkouts[0],
+    bill: () => tables.practice_billing[0],
+    planUntil: () => new Date(tables.organizations[0].plan_until).getTime(),
+    setFail: (fn?: (t: string, op: string, n: number) => boolean) => { fail = fn; },
+    /** As if the claim was made `ms` ago (the call that made it has long since stopped). */
+    ageClaim: (ms: number) => { tables.practice_checkouts[0].completed_at = new Date(Date.now() - ms).toISOString(); },
+  };
+}
+
+const paidEvent = { type: 'payment.updated', data: { object: { payment: { id: 'PAY', status: 'COMPLETED', order_id: 'ORD' } } } };
+const quiet = <T>(fn: () => Promise<T>) => { const e = console.error; console.error = () => {}; return fn().finally(() => { console.error = e; }); };
+
+test('finalizeCheckout: a failed renewal save fails the call, and a later retry saves it without extending the plan twice', async () => {
+  const h = harness();
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500, 'Square sends the event again');
+  assert.equal(h.checkout().status, 'paid');
+  const extended = h.planUntil();
+  assert.ok(extended > Date.now() + 35 * DAY, 'plan turned on for the paid period');
+  assert.equal(h.bill(), undefined);
+  h.setFail();
+
+  // Right away: the claiming call may still be working, so it isn't redone (the webhook keeps retrying).
+  assert.equal((await h.finalize()).pending, true);
+  assert.equal(await h.webhook(paidEvent), 500);
+  assert.equal(h.bill(), undefined);
+
+  // Later: the retry finishes it.
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.deepEqual([h.bill()?.source, h.bill()?.status, h.bill()?.square_subscription_id], ['square', 'active', 'NEW1']);
+  assert.equal(h.planUntil(), extended, 'plan not extended twice');
+  assert.equal(h.subs.NEW1.start_date, new Date(extended).toISOString().slice(0, 10));
+  assert.equal(h.square.filter((x) => x === 'POST /v2/subscriptions').length, 2, 'same idempotency key both times');
+  assert.deepEqual(Object.keys(h.subs).sort(), ['NEW1', 'OLD']);
+
+  // Done: later calls just report it.
+  const r = await h.finalize();
+  assert.deepEqual([r.ok, r.renews], [true, true]);
+});
+
+test('finalizeCheckout: a failed claim update throws instead of calling itself again', async () => {
+  const h = harness();
+  h.setFail((t, op, n) => t === 'practice_checkouts' && op === 'update' && n <= 3);
+  await assert.rejects(quiet(() => h.finalize()));
+  assert.equal(h.calls['practice_checkouts.update'], 1);
+  assert.equal(h.checkout().status, 'pending');
+  h.setFail();
+  assert.equal((await h.finalize()).ok, true);
+});
+
+test('finalizeCheckout: a failed read of the previous subscription never skips cancelling it', async () => {
+  const h = harness({ billing: { source: 'square', status: 'past_due', square_subscription_id: 'OLD', square_customer_id: 'CUST', last_payment_at: new Date(Date.now() - 30 * DAY).toISOString() } });
+  h.setFail((t, op) => t === 'practice_billing' && op === 'select');
+  assert.equal(await h.webhook(paidEvent), 500);
+  assert.equal(h.subs.OLD.canceled_date, undefined);
+  assert.equal(h.bill().square_subscription_id, 'OLD', 'the old subscription is still on file');
+  h.setFail();
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.ok(h.subs.OLD.canceled_date, 'old subscription cancelled');
+  assert.deepEqual([h.bill().square_subscription_id, h.bill().note], ['NEW1', null]);
+});
+
+test('finalizeCheckout: an earlier attempt that already cancelled the previous subscription leaves no "couldn\'t cancel" note', async () => {
+  const h = harness({ billing: { source: 'square', status: 'active', square_subscription_id: 'OLD', square_customer_id: 'CUST', last_payment_at: new Date(Date.now() - 30 * DAY).toISOString() } });
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500);
+  assert.ok(h.subs.OLD.canceled_date);
+  h.setFail();
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.deepEqual([h.bill().square_subscription_id, h.bill().note, h.bill().status], ['NEW1', null, 'active']);
+});
+
+test('finalizeCheckout: a failed checkout read throws (no "not found"), and a failed plan read releases the claim', async () => {
+  const h = harness();
+  h.setFail((t, op) => t === 'practice_checkouts' && op === 'select');
+  await assert.rejects(h.finalize());
+  assert.equal(await h.webhook(paidEvent), 500);
+
+  const h2 = harness();
+  const before = h2.planUntil();
+  h2.setFail((t, op, n) => t === 'organizations' && op === 'select' && n === 1);
+  await assert.rejects(quiet(() => h2.finalize()));
+  assert.deepEqual([h2.checkout().status, h2.planUntil()], ['pending', before]);
+  h2.setFail();
+  assert.equal((await h2.finalize()).ok, true);
+  assert.ok(h2.planUntil() > before + 25 * DAY, 'same plan: a period is added to what was paid');
+});
+
+test('finalizeCheckout: an old paid checkout is reported as it stands, never redone', async () => {
+  const h = harness({ billing: { source: 'apple', status: 'active', last_payment_at: new Date(Date.now() - 10 * DAY).toISOString() } });
+  h.tables.practice_checkouts[0].status = 'paid';
+  h.ageClaim(5 * DAY);
+  const r = await h.finalize();
+  assert.deepEqual([r.ok, r.renews], [true, false]);
+  assert.deepEqual(h.square, []);
+  assert.equal(h.bill().source, 'apple');
+});
