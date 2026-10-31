@@ -22,9 +22,12 @@ export default function Tools() {
     setShowAllState(on);
     void (on ? AsyncStorage.setItem(SHOW_ALL_KEY, '1') : AsyncStorage.removeItem(SHOW_ALL_KEY)).catch(() => {});
   };
-  const { shown, hidden } = toolsFor(me.role, state.stage, showAll);
+  // Every family created before stage-first onboarding has the default stage "still using", whatever their real
+  // stage is. Filter only when the family chose it: a stage other than the default, or the stage-first onboarding.
+  const stage = state.stage !== 'active' || state.focus ? state.stage : undefined;
+  const { shown, hidden } = toolsFor(me.role, stage, showAll);
   // Whether the stage filter hides anything for this person at all (never for the person in recovery).
-  const filters = toolsFor(me.role, state.stage, false).hidden > 0;
+  const filters = toolsFor(me.role, stage, false).hidden > 0;
   return (
     <Screen>
       {filters ? <Small>{showAll ? t('filter.all') : t('filter.forStage', { stage: tg(`stage.${state.stage}.name`) })}</Small> : null}
