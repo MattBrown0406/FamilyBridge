@@ -40,7 +40,7 @@ export interface FinanceRules {
   approvalsNeeded: number;
 }
 
-export type MeetingType = 'AA' | 'NA' | 'SMART' | 'Celebrate Recovery' | 'Al-Anon' | 'Nar-Anon' | 'CRAFT group' | 'Other';
+export type MeetingType = 'AA' | 'NA' | 'SMART' | 'Celebrate Recovery' | 'Al-Anon' | 'Nar-Anon' | 'CRAFT group' | 'Family Squares' | 'Other';
 export type Verification = 'self' | 'sponsor' | 'photo' | 'location';
 
 export interface MeetingLog {

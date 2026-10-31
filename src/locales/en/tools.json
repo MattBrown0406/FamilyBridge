@@ -130,5 +130,23 @@
       "title": "Overdose Ready",
       "blurb": "Narcan kits, practice, where to get it"
     }
+  },
+  "offers": {
+    "squares": {
+      "title": "Family Squares",
+      "body": "A support meeting for families going through this too. Log it here like any other meeting.",
+      "cta": "Find a Family Squares meeting"
+    },
+    "coaching": {
+      "title": "Keep the momentum after SOS",
+      "body": "Your 24-hour session ended. A family coach can help you hold the plan you made and decide the next step together.",
+      "cta": "Book a coaching session"
+    },
+    "consult": {
+      "title_opening": "A window may be opening",
+      "title_open": "This looks like a window",
+      "body": "When a loved one starts to open up, timing matters. A certified interventionist at Freedom Interventions can help your family plan how to use it.",
+      "cta": "Talk to an interventionist"
+    }
   }
 }

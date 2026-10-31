@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { HandoffReview } from '@/components/care/HandoffReview';
+import { CoachingAfterSosOffer, ConsultOffer } from '@/components/ServiceOffers';
 import { FirstStepCard } from '@/components/FirstStepCard';
 import { isLinkLive } from '@/store/careMap';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -231,6 +232,7 @@ export default function Today() {
       ) : null}
 
       <FirstStepCard helper={helper} />
+      <CoachingAfterSosOffer />
 
       {(state.care?.handoffs ?? []).filter((h) => h.status === 'pending').map((h) => (
         <HandoffReview key={h.id} h={h} compact />
@@ -250,6 +252,7 @@ export default function Today() {
       ) : null}
 
       <InsightsCard />
+      <ConsultOffer window={state.insights?.[0]?.data?.window.state} />
 
       <Card>
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>

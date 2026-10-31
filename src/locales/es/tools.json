@@ -130,5 +130,23 @@
       "title": "Listos ante una sobredosis",
       "blurb": "Kits de Narcan, práctica, dónde conseguirla"
     }
+  },
+  "offers": {
+    "squares": {
+      "title": "Family Squares",
+      "body": "Una reunión de apoyo para familias que también están pasando por esto. Regístrala aquí como cualquier otra reunión.",
+      "cta": "Buscar una reunión de Family Squares"
+    },
+    "coaching": {
+      "title": "Mantén el impulso después del SOS",
+      "body": "Tu sesión de 24 horas terminó. Un coach familiar puede ayudarles a sostener el plan que hicieron y decidir juntos el siguiente paso.",
+      "cta": "Reservar una sesión de coaching"
+    },
+    "consult": {
+      "title_opening": "Puede que se esté abriendo una ventana",
+      "title_open": "Esto parece una ventana",
+      "body": "Cuando un ser querido empieza a abrirse, el momento importa. Un intervencionista certificado de Freedom Interventions puede ayudar a tu familia a planear cómo aprovecharlo.",
+      "cta": "Hablar con un intervencionista"
+    }
   }
 }

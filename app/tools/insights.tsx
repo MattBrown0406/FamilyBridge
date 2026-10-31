@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { ConsultOffer } from '@/components/ServiceOffers';
 import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -206,6 +207,7 @@ export default function Insights() {
                 <Small style={{ color: colors.ink }}>{d.window.move}</Small>
               )}
             </Card>
+            <ConsultOffer window={d.window.state} />
           </Section>
 
           {d.messengers.length ? (

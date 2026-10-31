@@ -38,3 +38,25 @@ test('invite and connect links carry a clean code; only code-shaped paths are ac
   assert.equal(links.codeFromPath('<script>alert(1)</script>'), null);
   assert.equal(links.codeFromPath(undefined), null);
 });
+
+const careMap = { isLinkLive: (l: { status: string; expiresAt?: string }, now = Date.now()) => l.status === 'active' && (!l.expiresAt || new Date(l.expiresAt).getTime() > now) };
+const offers = loadModule('src/lib/serviceOffers.ts', { '@/store/careMap': careMap });
+
+test('service offers: hidden while a practice works with the family; coaching follows a recently ended SOS', () => {
+  const now = Date.parse('2026-10-31T12:00:00Z');
+  const ago = (days: number) => new Date(now - days * 864e5).toISOString();
+  const care = (links: object[]) => ({ links, orgs: [], staff: [], tasks: [], messages: [], sessions: [] });
+  assert.equal(offers.offersAllowed(undefined, now), true);
+  assert.equal(offers.offersAllowed(care([{ status: 'active', kind: 'ongoing' }]), now), false);
+  assert.equal(offers.offersAllowed(care([{ status: 'revoked', kind: 'ongoing', revokedAt: ago(30) }]), now), true);
+  assert.equal(offers.offersAllowed(care([{ status: 'active', kind: 'crisis', expiresAt: ago(-0.5) }]), now), true);
+  // An open SOS session is not "after SOS"; one that ended 3 days ago is; one from a month ago is not.
+  assert.equal(offers.recentSosEnded(care([{ status: 'active', kind: 'crisis', expiresAt: ago(-0.5) }]), now), false);
+  assert.equal(offers.recentSosEnded(care([{ status: 'active', kind: 'crisis', expiresAt: ago(3) }]), now), true);
+  assert.equal(offers.recentSosEnded(care([{ status: 'revoked', kind: 'crisis', revokedAt: ago(30) }]), now), false);
+});
+
+test('service links carry UTM tags so each brand can see which app moment sent the family', () => {
+  assert.equal(links.tracked('https://example.com/x', 'meetings'), 'https://example.com/x?utm_source=familybridge&utm_medium=app&utm_campaign=meetings');
+  assert.equal(links.tracked('https://example.com/x?a=1#top', 'after_sos'), 'https://example.com/x?a=1&utm_source=familybridge&utm_medium=app&utm_campaign=after_sos#top');
+});
