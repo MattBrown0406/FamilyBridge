@@ -385,3 +385,52 @@ begin
   new.agreements := merged;
   return new;
 end $$;
+
+-- 12) Like meetings and wins (4): check-ins, medications, boundaries, appointments, goals, drug tests, care-team
+--     contacts and care tasks took a member id from another family (a member of two families could file one under
+--     someone from the other, who could then read or remove it, and removing that person took the record with
+--     them). The person a record is for must be in the record's family, whoever writes it. Rows that already point
+--     elsewhere are left as they are and can still be edited; only setting or changing the person (or the family)
+--     is checked. Named to run after the other row triggers, so it checks what they leave.
+create or replace function public.verify_member_family()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare c text; v uuid;
+begin
+  foreach c in array tg_argv loop
+    v := (to_jsonb(new) ->> c)::uuid;
+    continue when v is null;
+    continue when tg_op = 'UPDATE' and new.family_id = old.family_id and v is not distinct from (to_jsonb(old) ->> c)::uuid;
+    if not exists (select 1 from family_members m where m.id = v and m.family_id = new.family_id) then
+      raise exception 'that person is not in this family' using errcode = '23514';
+    end if;
+  end loop;
+  return new;
+end $$;
+revoke all on function public.verify_member_family() from public, anon, authenticated;
+do $$
+declare t text[];
+begin
+  foreach t slice 1 in array array[['check_ins', 'member_id', null], ['medications', 'member_id', null],
+      ['boundaries', 'owner_id', null], ['appointments', 'member_id', null], ['goals', 'owner_id', null],
+      ['drug_tests', 'member_id', 'logged_by_member'], ['care_contacts', 'for_member_id', null],
+      ['care_tasks', 'assigned_member_id', 'done_by_member_id']] loop
+    execute format('drop trigger if exists verify_member_family on public.%I', t[1]);
+    execute format('create trigger verify_member_family before insert or update of family_id, %s on public.%I '
+                   'for each row execute function public.verify_member_family(%s)',
+                   concat_ws(', ', quote_ident(t[2]), quote_ident(t[3])), t[1],
+                   concat_ws(', ', quote_literal(t[2]), quote_literal(t[3])));
+  end loop;
+end $$;
+--     Medications and check-ins: changing or removing one also needs you to be in its family (reading one did
+--     too, through meds_write, for anyone who could act for the person it names).
+drop policy if exists meds_write on public.medications;
+create policy meds_write on public.medications for all
+  using (public.can_act_for(member_id) and public.is_family_member(family_id))
+  with check (public.can_act_for(member_id) and public.is_family_member(family_id));
+drop policy if exists checkins_update on public.check_ins;
+create policy checkins_update on public.check_ins for update
+  using (public.is_family_member(family_id) and public.can_act_for(member_id))
+  with check (public.is_family_member(family_id) and public.can_act_for(member_id));
+drop policy if exists checkins_delete on public.check_ins;
+create policy checkins_delete on public.check_ins for delete
+  using (public.is_family_member(family_id) and public.can_act_for(member_id));

@@ -339,5 +339,105 @@ do $$ begin
   assert not exists ((select * from audit_cutoffs except select * from audit_cutoffs_1)
                      union all (select * from audit_cutoffs_1 except select * from audit_cutoffs)), 're-run is a no-op';
 end $$;
+-- 12) A record's person must be in the record's family. U is a parent in families A and B; B has a child without
+--     an account (any B member acts for them); V is only in B; S works for a practice linked to A.
+insert into auth.users(id) values ('00000000-0000-0000-0000-00000000ac01'), ('00000000-0000-0000-0000-00000000ac02'),
+  ('00000000-0000-0000-0000-00000000ac03');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000ac0fa', 'X-A'), ('00000000-0000-0000-0000-0000000ac0fb', 'X-B');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000ac1a1', '00000000-0000-0000-0000-0000000ac0fa', '00000000-0000-0000-0000-00000000ac01', 'U', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000ac1ac', '00000000-0000-0000-0000-0000000ac0fa', null, 'Kid-A', 'child', 'active'),
+  ('00000000-0000-0000-0000-0000000ac1b1', '00000000-0000-0000-0000-0000000ac0fb', '00000000-0000-0000-0000-00000000ac01', 'U', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000ac1b2', '00000000-0000-0000-0000-0000000ac0fb', '00000000-0000-0000-0000-00000000ac02', 'V', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000ac1bc', '00000000-0000-0000-0000-0000000ac0fb', null, 'Kid-B', 'child', 'active');
+insert into organizations(id, name, kind) values ('00000000-0000-0000-0000-0000000ac0c0', 'X-Org', 'therapist');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000ac0c1', '00000000-0000-0000-0000-0000000ac0c0', '00000000-0000-0000-0000-00000000ac03', 'S', 'owner', 'active');
+insert into family_links(family_id, org_id, status, kind, scopes) values
+  ('00000000-0000-0000-0000-0000000ac0fa', '00000000-0000-0000-0000-0000000ac0c0', 'active', 'ongoing',
+   '{"money":false,"meetings":false,"appointments":false,"meds":false,"plan":false,"checkins":false,"tests":true,"chat":false}');
+-- Records already filed under Kid-B in A (from before the check) stay, but are A's: V can't see or remove them.
+set local session_replication_role = replica;
+insert into medications(id, family_id, member_id, name) values
+  ('00000000-0000-0000-0000-0000000ac2d1', '00000000-0000-0000-0000-0000000ac0fa', '00000000-0000-0000-0000-0000000ac1bc', 'old-med');
+insert into check_ins(family_id, member_id, day, mood, stress) values
+  ('00000000-0000-0000-0000-0000000ac0fa', '00000000-0000-0000-0000-0000000ac1bc', current_date - 1, 3, 3);
+set local session_replication_role = origin;
+create temp table x12(t text, ok boolean);
+grant all on x12 to authenticated;
+create function pg_temp.x12_try(label text, q text) returns void language plpgsql as $$
+begin
+  execute q;
+  insert into x12 values (label, true);
+exception when check_violation then
+  insert into x12 values (label, false);
+end $$;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000ac01';
+do $$
+declare A text := '''00000000-0000-0000-0000-0000000ac0fa'''; KA text := '''00000000-0000-0000-0000-0000000ac1ac''';
+        KB text := '''00000000-0000-0000-0000-0000000ac1bc'''; UA text := '''00000000-0000-0000-0000-0000000ac1a1''';
+        UB text := '''00000000-0000-0000-0000-0000000ac1b1''';
+begin
+  perform pg_temp.x12_try('checkin A', format('insert into check_ins(family_id, member_id, day, mood, stress) values (%s, %s, current_date, 3, 3)', A, UA));
+  perform pg_temp.x12_try('checkin B', format('insert into check_ins(family_id, member_id, day, mood, stress) values (%s, %s, current_date, 3, 3)', A, KB));
+  perform pg_temp.x12_try('checkin B self', format('insert into check_ins(family_id, member_id, day, mood, stress) values (%s, %s, current_date, 3, 3)', A, UB));
+  perform pg_temp.x12_try('med A', format('insert into medications(family_id, member_id, name) values (%s, %s, ''m'')', A, KA));
+  perform pg_temp.x12_try('med B', format('insert into medications(family_id, member_id, name) values (%s, %s, ''m'')', A, KB));
+  perform pg_temp.x12_try('boundary A', format('insert into boundaries(family_id, owner_id, category, if_text, then_text) values (%s, %s, ''money'', ''i'', ''t'')', A, UA));
+  perform pg_temp.x12_try('boundary B', format('insert into boundaries(family_id, owner_id, category, if_text, then_text) values (%s, %s, ''money'', ''i'', ''t'')', A, KB));
+  perform pg_temp.x12_try('appt A', format('insert into appointments(family_id, member_id, kind, title, at) values (%s, %s, ''therapy'', ''x'', now())', A, KA));
+  perform pg_temp.x12_try('appt B', format('insert into appointments(family_id, member_id, kind, title, at) values (%s, %s, ''therapy'', ''x'', now())', A, KB));
+  perform pg_temp.x12_try('goal A', format('insert into goals(family_id, owner_id, title) values (%s, %s, ''g'')', A, KA));
+  perform pg_temp.x12_try('goal none', format('insert into goals(family_id, owner_id, title) values (%s, null, ''g'')', A));
+  perform pg_temp.x12_try('goal B', format('insert into goals(family_id, owner_id, title) values (%s, %s, ''g'')', A, KB));
+  perform pg_temp.x12_try('contact A', format('insert into care_contacts(family_id, for_member_id, name) values (%s, %s, ''c'')', A, KA));
+  perform pg_temp.x12_try('contact B', format('insert into care_contacts(family_id, for_member_id, name) values (%s, %s, ''c'')', A, KB));
+  perform pg_temp.x12_try('test A', format('insert into drug_tests(family_id, member_id, day, kind, result, logged_by_member) values (%s, %s, current_date, ''saliva'', ''negative'', %s)', A, KA, UA));
+  perform pg_temp.x12_try('test B', format('insert into drug_tests(family_id, member_id, day, kind, result, logged_by_member) values (%s, %s, current_date, ''saliva'', ''negative'', %s)', A, KB, UA));
+  -- The old record: other edits still go through (and so does re-saving the same person); a new person is checked.
+  perform pg_temp.x12_try('old med rename', 'update medications set name = ''old-med-2'', member_id = member_id where id = ''00000000-0000-0000-0000-0000000ac2d1''');
+  perform pg_temp.x12_try('old med to B', format('update medications set member_id = %s where id = ''00000000-0000-0000-0000-0000000ac2d1''', UB));
+  perform pg_temp.x12_try('med A to B', format('update medications set member_id = %s where family_id = %s and name = ''m''', KB, A));
+end $$;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000ac03';
+do $$
+declare A text := '''00000000-0000-0000-0000-0000000ac0fa'''; KA text := '''00000000-0000-0000-0000-0000000ac1ac''';
+        KB text := '''00000000-0000-0000-0000-0000000ac1bc'''; O text := '''00000000-0000-0000-0000-0000000ac0c0''';
+        S text := '''00000000-0000-0000-0000-0000000ac0c1''';
+begin
+  perform pg_temp.x12_try('pro test A', format('insert into drug_tests(family_id, member_id, day, kind, result, logged_by_staff) values (%s, %s, current_date, ''urine'', ''negative'', %s)', A, KA, S));
+  perform pg_temp.x12_try('pro test B', format('insert into drug_tests(family_id, member_id, day, kind, result, logged_by_staff) values (%s, %s, current_date, ''urine'', ''negative'', %s)', A, KB, S));
+  perform pg_temp.x12_try('pro task A', format('insert into care_tasks(family_id, org_id, title, assigned_member_id, created_by_staff_id) values (%s, %s, ''t'', %s, %s)', A, O, KA, S));
+  perform pg_temp.x12_try('pro task none', format('insert into care_tasks(family_id, org_id, title, created_by_staff_id) values (%s, %s, ''t'', %s)', A, O, S));
+  perform pg_temp.x12_try('pro task B', format('insert into care_tasks(family_id, org_id, title, assigned_member_id, created_by_staff_id) values (%s, %s, ''t'', %s, %s)', A, O, KB, S));
+  perform pg_temp.x12_try('pro task to B', format('update care_tasks set assigned_member_id = %s where family_id = %s and assigned_member_id is null', KB, A));
+end $$;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000ac02';
+do $$ begin
+  assert not exists (select 1 from medications where family_id = '00000000-0000-0000-0000-0000000ac0fa'), 'V can''t see A''s medication';
+end $$;
+delete from medications where family_id = '00000000-0000-0000-0000-0000000ac0fa';
+delete from check_ins where family_id = '00000000-0000-0000-0000-0000000ac0fa';
+update check_ins set mood = 1 where family_id = '00000000-0000-0000-0000-0000000ac0fa';
+reset role;
+-- A lab result (written as the service role) is checked too.
+select pg_temp.x12_try('lab B', $q$insert into drug_tests(family_id, member_id, day, kind, result, source)
+  values ('00000000-0000-0000-0000-0000000ac0fa', '00000000-0000-0000-0000-0000000ac1bc', current_date, 'saliva', 'negative', 'lab')$q$);
+do $$ begin
+  assert (select string_agg(t || '=' || ok, ',' order by t) from x12) =
+    'appt A=true,appt B=false,boundary A=true,boundary B=false,checkin A=true,checkin B=false,checkin B self=false,'
+    'contact A=true,contact B=false,goal A=true,goal B=false,goal none=true,lab B=false,med A=true,med A to B=false,med B=false,'
+    'old med rename=true,old med to B=false,pro task A=true,pro task B=false,pro task none=true,pro task to B=false,'
+    'pro test A=true,pro test B=false,test A=true,test B=false',
+    (select string_agg(t || '=' || ok, ',' order by t) from x12);
+  assert (select name = 'old-med-2' and member_id = '00000000-0000-0000-0000-0000000ac1bc' from medications
+          where id = '00000000-0000-0000-0000-0000000ac2d1'), 'old record still editable, person unchanged';
+  assert (select count(*) from medications where family_id = '00000000-0000-0000-0000-0000000ac0fa') = 2, 'V removed none of A''s medications';
+  assert (select count(*) from check_ins where family_id = '00000000-0000-0000-0000-0000000ac0fa') = 2
+     and not exists (select 1 from check_ins where family_id = '00000000-0000-0000-0000-0000000ac0fa' and mood = 1),
+         'V removed or changed none of A''s check-ins';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
