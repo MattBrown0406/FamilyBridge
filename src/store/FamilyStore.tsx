@@ -120,6 +120,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   // No auth.signOut here: Supabase invokes its subscription while holding the auth lock.
   const teardownIdentity = useCallback(() => {
     epoch.current++;
+    // Leaving an account (sign-out, an expired or revoked session, another account signing in): codes saved on this
+    // device aren't carried to the next person. Started before the welcome screen opens and reads them. A cold start
+    // with no session keeps the code a join or connect link just saved.
+    if (identity.current) void clearPendingCodes();
     identity.current = null;
     stopRealtime();
     pending.current = Promise.resolve();
