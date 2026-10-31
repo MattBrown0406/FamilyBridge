@@ -58,8 +58,12 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
   // A save failed and the screen hasn't been read back from the server since: keep the warning up until it is.
   const unresolvedFailure = useRef(false);
   // The newest state known to match the server: the last read shown, moved on by each save made on top of it. A failed
-  // save breaks the chain (later saves don't move it) until a read is shown again.
+  // save doesn't move it; a save that lands on top of a failed one can't move it either, so it is then stale (misses
+  // that saved edit) until a read is shown again.
   const confirmed = useRef<ProState | null>(null);
+  const confirmedStale = useRef(false);
+  // Families whose file a save the server rejected changed, since the last read shown.
+  const rejectedFamilies = useRef(new Set<string>());
 
   const set = useCallback((p: ProState | null) => {
     ref.current = p;
@@ -79,8 +83,9 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
    * background: a poll or live-change reload; one that overlaps a local edit is dropped and read again later.
    * An explicit load (pull to refresh, after approving staff) waits for the edits to land and reads again, a few times.
    * rollbackOf: the read back after save number N failed; shown only while N is still the newest edit.
-   * A family whose read fails keeps the copy on screen, or, while a failed save hasn't been read back, the last
-   * confirmed copy, so it never keeps an edit the server rejected (that edit's, or an earlier overlapping one's).
+   * A family whose read fails keeps the copy on screen; while a failed save hasn't been read back, a family that a
+   * rejected save changed keeps its last confirmed copy instead, so it never keeps an edit the server rejected (that
+   * edit's, or an earlier overlapping one's), and the other families don't lose edits that did save.
    */
   const load = useCallback(async (opts: { background?: boolean; rollbackOf?: number; attempt?: number } = {}): Promise<void> => {
     if (mode !== 'pro' || !supabase || !userId || !active.current) return;
@@ -102,7 +107,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     if (!current()) return;
     const local = ref.current ? { assistant: ref.current.assistant } : raw ? JSON.parse(raw) : { assistant: [] };
     let unreadable = false;
-    const next = await loadPractice(supabase, m, userId, local, { prev: unresolvedFailure.current ? confirmed.current : ref.current, onUnreadable: () => { unreadable = true; } });
+    const next = await loadPractice(supabase, m, userId, local, { prev: keepCopy(), onUnreadable: () => { unreadable = true; } });
     if (!current()) return;
     if (ref.current) {
       // The rollback read runs inside the write queue, so its own save counts as in flight.
@@ -122,6 +127,8 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     }
     set(next);
     confirmed.current = next;
+    confirmedStale.current = false;
+    rejectedFamilies.current.clear();
     unresolvedFailure.current = false;
     // A family that couldn't be read keeps its last copy (or drops out): say so instead of looking current.
     setError(unreadable ? friendlyError(null, 'pro:loadFailed') : null);
@@ -135,6 +142,20 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       });
     }
   }, [mode, userId, set, stopRealtime]);
+
+  /** The copy loadPractice may keep for a family it can't read (see load). */
+  function keepCopy(): ProState | null {
+    const screen = ref.current;
+    const base = confirmed.current;
+    if (!unresolvedFailure.current || !screen || !base) return screen;
+    const before = new Map(base.cases.map((c) => [c.link.familyId, c]));
+    const cases = screen.cases.flatMap((c) => {
+      if (!rejectedFamilies.current.has(c.link.familyId)) return [c];
+      const kept = before.get(c.link.familyId);
+      return kept ? [kept] : [];
+    });
+    return { ...base, cases };
+  }
 
   // One debounced background reload for live changes, reconnects and coming back to the app.
   const reloadSoon = useRef(() => {});
@@ -210,15 +231,23 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
           if (errors.length) {
             setError(friendlyError(errors[0]));
             unresolvedFailure.current = true;
+            const before = new Map(prev.cases.map((c) => [c.link.familyId, c]));
+            for (const c of next.cases) if (before.get(c.link.familyId) !== c) rejectedFamilies.current.add(c.link.familyId);
             // Undo what the server rejected, but only while this is the newest edit: a read now would also wipe
             // later edits that are still waiting to save (they reload once they land).
             if (writeCount.current === write) {
               await load({ rollbackOf: write }).catch(() => {});
               // The read back failed too (offline): don't leave the unsaved edit looking saved, or the next edit would
-              // diff from it and never send it. Nothing was changed on top of it, so go back to the last confirmed
-              // copy (the state before this edit, unless an earlier overlapping save failed too) and read again later.
+              // diff from it and never send it. Nothing was changed on top of it, so go back to the last confirmed copy
+              // (the state before this edit, or before earlier overlapping saves that failed too). If a save landed on
+              // top of a failed one, that copy misses it: undo only this edit. Either way the assistant chat is
+              // local-only and stays as on screen. Read again later.
               if (active.current && ref.current === next) {
-                set(confirmed.current ?? prev);
+                const assistant = next.assistant;
+                if (confirmed.current && !confirmedStale.current) {
+                  confirmed.current = { ...confirmed.current, assistant };
+                  set(confirmed.current);
+                } else set({ ...prev, assistant });
                 reloadSoon.current();
               }
             } else reloadSoon.current();
@@ -226,6 +255,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
             if (active.current) setError(friendlyError(errors[0]));
           } else {
             if (confirmed.current === prev) confirmed.current = next;
+            else confirmedStale.current = true;
             if (!unresolvedFailure.current) setError(null);
           }
         } catch (e) {

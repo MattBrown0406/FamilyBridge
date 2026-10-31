@@ -38,7 +38,8 @@ function proHarness() {
       subscribePractice: () => ({}),
       pushProDiff: async (_sb: any, prev: any, next: any) => {
         if (io.hold) await io.hold;
-        if (io.failNext > 0 && io.failNext--) return { errors: ['Network request failed'], events: [] };
+        // plan: one entry per save, true = rejected; otherwise failNext rejects the next N saves.
+        if (io.plan?.length ? io.plan.shift() : (io.failNext > 0 && io.failNext--)) return { errors: ['Network request failed'], events: [] };
         server.notes = structuredClone(next.notes.filter((n: any) => !prev.notes.some((p: any) => p.id === n.id)).concat(server.notes));
         return { errors: [], events: [] };
       },
@@ -322,4 +323,83 @@ test('round 4 L: saves on top of the last read move the confirmed copy on, so a 
   await settle();
   assert.deepEqual(reads.at(-1).notes.map((n: any) => n.id), ['n1']);
   assert.deepEqual(h.render().pro.notes.map((n: any) => n.id), ['n1']);
+});
+
+// ---------- round 5: a save that landed on top of a rejected one ----------
+
+const ask = (id: string) => (s: any) => ({ ...s, assistant: [...s.assistant, { id, from: 'me', text: 'question' }] });
+const offline = async () => { throw new Error('Network request failed'); };
+
+test('round 5 L: rejected, saved, then rejected newest with no read back: the saved edit stays on screen', async () => {
+  const h = proHarness();
+  h.render();
+  await settle();
+  h.io.plan = [true, false, true];
+  h.render().update(addNote('n1', 'A rejected'));
+  h.render().update(addNote('n2', 'B saved'));
+  h.render().update(addNote('n3', 'C rejected'));
+  const online = h.io.load;
+  h.io.load = offline;
+  await settle();
+  assert.deepEqual(h.server.notes.map((n: any) => n.id), ['n2']);
+  const shown = h.render().pro.notes.map((n: any) => n.id);
+  assert.ok(shown.includes('n2'), 'the saved note is not taken off the screen');
+  assert.equal(shown.includes('n3'), false, 'the newest rejected edit is undone');
+  assert.equal(h.render().error, 'Network request failed');
+  // Once a read succeeds, the screen is the server copy.
+  h.io.load = online;
+  await h.takeTimer()!();
+  await settle();
+  assert.deepEqual(h.render().pro.notes.map((n: any) => n.id), ['n2']);
+});
+
+test('round 5 L: an assistant question asked between rejected saves survives the undo and the next read', async () => {
+  const h = proHarness();
+  h.render();
+  await settle();
+  h.io.plan = [true, false, true];
+  h.render().update(addNote('n1', 'A rejected'));
+  h.render().update(ask('q1'));
+  h.render().update(addNote('n3', 'C rejected'));
+  h.io.load = offline;
+  await settle();
+  assert.deepEqual(h.render().pro.assistant.map((m: any) => m.id), ['q1']);
+  // Like the real loadPractice, the read takes the assistant chat from the local copy it is given.
+  h.io.load = async (...args: any[]) => ({ ...structuredClone(h.server), assistant: args[3].assistant });
+  await h.takeTimer()!();
+  await settle();
+  assert.deepEqual(h.render().pro.assistant.map((m: any) => m.id), ['q1']);
+});
+
+test('round 5 L: undoing a rejected edit with no read back keeps the assistant chat as on screen', async () => {
+  const h = proHarness();
+  h.render();
+  await settle();
+  h.io.failNext = 1;
+  h.io.load = offline;
+  h.render().update((s: any) => ask('q1')(addNote('n1', 'rejected')(s)));
+  await settle();
+  assert.deepEqual(h.render().pro.notes, []);
+  assert.deepEqual(h.render().pro.assistant.map((m: any) => m.id), ['q1']);
+});
+
+test('round 5 L: after a save on top of a rejected one, a family read that fails keeps the saved edit but not the rejected one', async () => {
+  const h = proHarness();
+  const kase = (fid: string) => ({ link: { id: `l-${fid}`, familyId: fid, scopes: {} }, family: { familyName: fid, drugTests: [] as any[] } });
+  h.server.cases = [kase('x'), kase('y')];
+  const reads: any[] = [];
+  h.io.load = async (...args: any[]) => { reads.push(args[4]?.prev); return structuredClone(h.server); };
+  h.render();
+  await settle();
+  const logTest = (fid: string, id: string) => (s: any) => ({ ...s, cases: s.cases.map((c: any) => (c.link.familyId === fid ? { ...c, family: { ...c.family, drugTests: [{ id }] } } : c)) });
+  h.io.plan = [true, false];
+  h.render().update(logTest('x', 't-rejected'));
+  h.render().update(logTest('y', 't-saved'));
+  await settle();
+  await h.takeTimer()!();
+  await settle();
+  const keep = reads.at(-1);
+  const tests = (fid: string) => keep.cases.find((c: any) => c.link.familyId === fid)?.family.drugTests.map((t: any) => t.id);
+  assert.deepEqual(tests('x'), [], 'the rejected drug test is not in the copy family x may keep');
+  assert.deepEqual(tests('y'), ['t-saved'], 'the saved drug test is in the copy family y may keep');
 });
