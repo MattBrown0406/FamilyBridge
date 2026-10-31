@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
+import { FamilySquaresOffer } from '@/components/ServiceOffers';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
@@ -10,7 +11,7 @@ import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import type { MeetingType, Verification } from '@/types';
 
-const TYPES: readonly MeetingType[] = ['AA', 'NA', 'SMART', 'Celebrate Recovery', 'Al-Anon', 'Nar-Anon', 'CRAFT group', 'Other'];
+const TYPES: readonly MeetingType[] = ['AA', 'NA', 'SMART', 'Celebrate Recovery', 'Al-Anon', 'Nar-Anon', 'CRAFT group', 'Family Squares', 'Other'];
 const VERIFY: readonly Verification[] = ['self', 'sponsor', 'photo', 'location'];
 const WHEN = ['today', 'yesterday', 'twoDaysAgo'] as const;
 
@@ -48,6 +49,7 @@ export default function Meetings() {
         {t('intro')}
       </Intro>
       <Button title={t('logMeeting')} icon="add" onPress={() => setOpen(true)} />
+      <FamilySquaresOffer />
 
       <Section title={t('weeklyGoals')}>
         {people.map((p) => {

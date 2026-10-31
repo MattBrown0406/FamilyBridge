@@ -1,16 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
 import { AccountSection } from '@/components/AccountSection';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Body, Button, Card, Chips, Field, H1, Label, Small } from '@/components/ui';
 import { addDays, dayKey } from '@/lib/dates';
+import { clearPendingConnect, clearPendingInvite, markFreshFamily, readPendingConnect, readPendingInvite, savePendingConnect } from '@/lib/pendingConnect';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
-import type { Role } from '@/types';
+import { FAMILY_FOCUSES, FAMILY_STAGES, type FamilyFocus, type FamilyStage, type Role } from '@/types';
 
 const ROLES: readonly Role[] = ['parent', 'spouse', 'sibling', 'child', 'grandparent', 'recovery'];
+const STAGE_ICON: Record<FamilyStage, 'alert-circle' | 'medkit' | 'sunny'> = { active: 'alert-circle', treatment: 'medkit', recovery: 'sunny' };
 const ORG_KINDS = ['interventionist', 'treatment_center', 'outpatient', 'sober_living', 'therapist', 'coach', 'other'] as const;
 
 export default function Onboarding() {
@@ -31,31 +33,56 @@ export default function Onboarding() {
   const [title, setTitle] = useState('');
   const [familyName, setFamilyName] = useState('');
   const [code, setCode] = useState('');
+  // Its own field, so a family invite code from a link never lands in the practice staff code.
+  const [staffCode, setStaffCode] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('parent');
   const [relation, setRelation] = useState('');
   const [days, setDays] = useState('');
+  // Stage-first: where their loved one is, what's hardest, and an optional code from their provider.
+  const [stage, setStage] = useState<FamilyStage | null>(null);
+  const [focus, setFocus] = useState<FamilyFocus | null>(null);
+  const [providerCode, setProviderCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+
+  // Opened from a family invite link: "Join my family" with the code filled in.
+  useEffect(() => {
+    void readPendingInvite().then((c) => {
+      if (!c) return;
+      setPath((p) => p ?? 'join');
+      setCode((v) => v || c);
+    });
+    // Opened from a practice's connect link: the provider code is already filled in.
+    void readPendingConnect().then((c) => {
+      if (c) setProviderCode((v) => v || c);
+    });
+  }, []);
 
   const go = async () => {
     setBusy(true);
     setErr(null);
     const you = { name, role, relation: relation.trim() || ROLE_LABEL[role] };
     const n = Number(days);
-    const start = days.trim() && n >= 0 ? dayKey(addDays(new Date(), -n)) : undefined;
+    // Days only mean something once the loved one has stopped (in treatment or recovery).
+    const start = stage !== 'active' && days.trim() && n >= 0 ? dayKey(addDays(new Date(), -n)) : undefined;
     const pro = { name, title };
+    // A code they cleared from the field is forgotten, so Today doesn't offer it back.
+    if (path === 'create' && role !== 'recovery') await (providerCode.trim() ? savePendingConnect(providerCode) : clearPendingConnect());
     const e =
-      path === 'create' ? await createFamily(familyName, you, start)
+      path === 'create' ? await createFamily(familyName, you, start, stage ? { stage, focus: role !== 'recovery' ? focus ?? undefined : undefined } : undefined)
       : path === 'join' ? await joinFamily(code, you)
       : path === 'practice' ? await createOrg(orgName, orgKind, pro)
-      : await joinOrg(code, pro);
+      : await joinOrg(staffCode, pro);
     setBusy(false);
+    // Joined, or made their own family instead: the invite from the link is used up either way.
+    if (!e && (path === 'join' || path === 'create')) void clearPendingInvite();
+    if (!e && path === 'create' && role !== 'recovery') void markFreshFamily(focus);
     // Already in the person's language (a wrong invite code and a wrong staff code each have their own message).
     if (e) setErr(e);
   };
 
-  const valid = name.trim() && (path === 'create' ? familyName.trim() : path === 'practice' ? orgName.trim() : code.trim().length >= 6);
+  const valid = name.trim() && (path === 'create' ? familyName.trim() && stage : path === 'practice' ? orgName.trim() : (path === 'staff' ? staffCode : code).trim().length >= 6);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -111,7 +138,7 @@ export default function Onboarding() {
                 <Chips options={ORG_KINDS} value={orgKind} onChange={setOrgKind} labels={Object.fromEntries(ORG_KINDS.map((k) => [k, t(`pro:kinds.${k}`)])) as Record<(typeof ORG_KINDS)[number], string>} />
               </>
             ) : (
-              <Field label={t('pro:onboarding.staffCode')} value={code} onChangeText={(v) => setCode(v.toUpperCase())} autoCapitalize="characters" placeholder={t('pro:onboarding.staffCodePlaceholder')} />
+              <Field label={t('pro:onboarding.staffCode')} value={staffCode} onChangeText={(v) => setStaffCode(v.toUpperCase())} autoCapitalize="characters" placeholder={t('pro:onboarding.staffCodePlaceholder')} />
             )}
             <Field label={t('pro:onboarding.yourName')} value={name} onChangeText={setName} />
             <Field label={t('pro:onboarding.yourTitle')} value={title} onChangeText={setTitle} placeholder={t('pro:onboarding.titlePlaceholder')} />
@@ -130,7 +157,49 @@ export default function Onboarding() {
             <Chips options={ROLES} value={role} onChange={setRole} labels={ROLE_LABEL} />
             <Field label={t('onboarding.relation')} value={relation} onChangeText={setRelation} placeholder={t('onboarding.relationPlaceholder')} />
             {path === 'create' ? (
-              <Field label={t('onboarding.days')} value={days} onChangeText={setDays} keyboardType="number-pad" placeholder={t('onboarding.daysPlaceholder')} />
+              <>
+                <Label>{t('onboarding.stage.question')}</Label>
+                <View style={{ gap: 8 }} accessibilityRole="radiogroup">
+                  {FAMILY_STAGES.map((k) => (
+                    <Pressable
+                      key={k}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: stage === k }}
+                      onPress={() => setStage(k)}
+                      style={[styles.stage, stage === k && { borderColor: colors.bridge, backgroundColor: colors.bridgeSoft }]}
+                    >
+                      <Ionicons name={STAGE_ICON[k]} size={20} color={stage === k ? colors.bridge : colors.muted} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.choiceTitle}>{t(`onboarding.stage.${k}`)}</Text>
+                        <Small>{t(`onboarding.stage.${k}Sub`)}</Small>
+                      </View>
+                    </Pressable>
+                  ))}
+                </View>
+                {stage && stage !== 'active' ? (
+                  <Field label={t(stage === 'treatment' ? (role === 'recovery' ? 'onboarding.daysTreatmentSelf' : 'onboarding.daysTreatment') : 'onboarding.days')} value={days} onChangeText={setDays} keyboardType="number-pad" placeholder={t('onboarding.daysPlaceholder')} />
+                ) : null}
+                {/* What's hardest is a helper's question (it picks the family helpers' first step). */}
+                {role !== 'recovery' ? (
+                  <>
+                    <Label>{t('onboarding.focus.question')}</Label>
+                    <Chips options={FAMILY_FOCUSES} value={focus} onChange={setFocus} labels={Object.fromEntries(FAMILY_FOCUSES.map((k) => [k, t(`onboarding.focus.${k}`)])) as Record<FamilyFocus, string>} />
+                  </>
+                ) : null}
+                {/* The connect step afterwards is for family helpers (the person in recovery doesn't choose what's shared). */}
+                {role !== 'recovery' ? (
+                  <>
+                    <Field
+                      label={t('onboarding.providerCode')}
+                      value={providerCode}
+                      onChangeText={(v) => setProviderCode(v.toUpperCase())}
+                      autoCapitalize="characters"
+                      placeholder={t('onboarding.providerCodePlaceholder')}
+                    />
+                    <Small>{t('onboarding.providerCodeHint')}</Small>
+                  </>
+                ) : null}
+              </>
             ) : null}
             {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
             <Button title={busy ? t('common:actions.oneMoment') : path === 'create' ? t('onboarding.createSubmit') : t('onboarding.joinSubmit')} onPress={go} disabled={busy || !valid} />
@@ -149,4 +218,5 @@ const styles = StyleSheet.create({
   choice: { flexDirection: 'row', alignItems: 'center', gap: space(3), borderRadius: radius.md },
   choiceIcon: { width: 44, height: 44, borderRadius: 13, backgroundColor: colors.bridgeSoft, alignItems: 'center', justifyContent: 'center' },
   choiceTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
+  stage: { flexDirection: 'row', alignItems: 'center', gap: space(3), padding: space(3), borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card },
 });

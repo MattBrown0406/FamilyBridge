@@ -35,7 +35,9 @@
     "refillDue": "Toca resurtir {{med}}",
     "refillSub": "Resurtido de {{name}} · {{day}}",
     "checkin": "Registro diario",
-    "checkinSub": "¿Cómo estás hoy? 30 segundos."
+    "checkinSub": "¿Cómo estás hoy? 30 segundos.",
+    "invite": "Invita a tu familia",
+    "inviteSub": "Los votos, el acuerdo familiar y los registros funcionan mejor con todos aquí. Envíales un enlace."
   },
   "quick": {
     "title": "Acciones rápidas",

@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { CrisisReach } from '@/components/care/CrisisReach';
+import { CoachingAfterSosOffer } from '@/components/ServiceOffers';
 import { NaloxoneWhere } from '@/components/safety/SafetyBits';
 import { Body, Card, H2, Label, Screen, Section, Small } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
@@ -35,6 +36,7 @@ export default function Crisis() {
       ))}
 
       <CrisisReach />
+      <CoachingAfterSosOffer />
 
       <Section title={t('overdose.title')}>
         <Card style={{ gap: 10 }}>

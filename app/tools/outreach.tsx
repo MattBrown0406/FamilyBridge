@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, Share, StyleSheet, Switch, Text, View } from 'react-native';
 import { useAiConsent } from '@/components/AiConsent';
-import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
+import { FreeLeft, PlusUpsell, usePlus } from '@/components/PlusUpsell';
+import { useFreeAi } from '@/lib/freeAi';
 import { EmergencyButtons } from '@/components/safety/SafetyBits';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, type IconName, Intro, Label, MemberPicker, Row, Screen, Section, Sheet, Small } from '@/components/ui';
@@ -27,6 +28,8 @@ export default function Outreach() {
   const { state, me, member, update, mode } = useFamily();
   const { lovedName, helper } = useTogether();
   const plus = usePlus();
+  // Free families: a few rewrites a day, then the upgrade card.
+  const free = useFreeAi('outreach', plus);
   const ai = useAiConsent();
   const [draft, setDraft] = useState('');
   const [theirs, setTheirs] = useState('');
@@ -41,6 +44,8 @@ export default function Outreach() {
   const [quick, setQuick] = useState<'call' | 'visit' | null>(null);
   const [quickNote, setQuickNote] = useState('');
   const [editDay, setEditDay] = useState<number | null>(null);
+  // One request at a time: the allowance check can await before the buttons show busy, so a double tap waits here.
+  const asking = useRef(false);
 
   if (!helper) {
     return (
@@ -60,13 +65,23 @@ export default function Outreach() {
   const weekday = (d: number) => new Date(2026, 0, 4 + d).toLocaleDateString(i18n.language === 'es' ? 'es' : 'en-US', { weekday: 'short' });
 
   const ask = async (action: 'rewrite' | 'reply') => {
+    if (asking.current) return;
+    asking.current = true;
+    try {
+      await askNow(action);
+    } finally {
+      asking.current = false;
+    }
+  };
+  const askNow = async (action: 'rewrite' | 'reply') => {
     setErr(null);
     setUpsell(false);
     if (mode !== 'synced') {
       setIdeas({ action, s: demoSuggestion(action) });
       return;
     }
-    if (!plus) {
+    // Read the free allowance first if it isn't known yet, so someone with none left goes straight to the upgrade.
+    if (free.usedUp || (!plus && free.left === null && (await free.refresh()) === 0)) {
       setUpsell(true);
       return;
     }
@@ -77,9 +92,13 @@ export default function Outreach() {
       setIdeas({ action, s });
     } catch (e) {
       const code = e instanceof Error ? e.message : 'offline';
-      if (code === 'plus_required') setUpsell(true);
+      if (code === 'free_limit' || code === 'plus_required') {
+        free.markUsedUp(code === 'free_limit' ? 'free_limit' : null);
+        setUpsell(true);
+      }
       else setErr(t(`outreach.errors.${['limit', 'busy', 'ai_consent_required', 'not_configured'].includes(code) ? code : 'offline'}`));
     } finally {
+      if (!plus) void free.refresh();
       setBusy(null);
     }
   };
@@ -172,13 +191,14 @@ export default function Outreach() {
             </Row>
           ) : null}
           <Button kind="secondary" icon="sparkles" title={busy === 'rewrite' ? t('common:actions.oneMoment') : t('outreach.kinder')} disabled={!draft.trim() || !!busy} onPress={() => ask('rewrite')} />
+          {!plus && mode === 'synced' ? <FreeLeft kind="outreach" left={free.left} /> : null}
           <Button icon="send" title={t('outreach.send')} disabled={!draft.trim()} onPress={send} />
           {sent ? <Small style={{ color: colors.sage }}>{t('outreach.sent')}</Small> : null}
           <Small>{t('outreach.sendNote', { name: lovedName })}</Small>
         </Card>
       </Section>
 
-      {upsell ? <PlusUpsell feature="outreach" /> : null}
+      {upsell ? <PlusUpsell feature="outreach" usedUp={free.usedUp && free.hadFree} /> : null}
       {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
 
       {ideas ? (

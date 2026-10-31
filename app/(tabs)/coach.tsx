@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useAiConsent } from '@/components/AiConsent';
-import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
+import { FreeLeft, PlusUpsell, usePlus } from '@/components/PlusUpsell';
+import { useFreeAi } from '@/lib/freeAi';
 import { isLinkLive } from '@/store/careMap';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -9,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Body, Button, Card, H2, Label, Pill, Row, Small } from '@/components/ui';
 import * as ImagePicker from 'expo-image-picker';
-import { askCoach, coachConfigured, looksLikeCrisis, type CoachImage } from '@/lib/coach';
+import { askCoach, coachConfigured, CoachError, looksLikeCrisis, type CoachImage } from '@/lib/coach';
 import { daysBetween, parseDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { recoveryMember } from '@/lib/scores';
@@ -54,6 +55,8 @@ export default function Coach() {
   const scroll = useRef<ScrollView>(null);
   const sending = useRef(false);
   const plus = usePlus();
+  // Free families: a few questions a day, then the upgrade card.
+  const free = useFreeAi('coach', plus);
   const r = recoveryMember(state);
 
   useEffect(() => {
@@ -106,15 +109,18 @@ export default function Coach() {
     const attached = shots;
     const body = q.trim() || (attached.length ? t('live:shots.defaultQuestion') : '');
     if (!body || busy || sending.current) return;
-    if (!plus) {
-      // Safety first: crisis help is never behind the upgrade.
-      if (looksLikeCrisis(body)) setCrisis(true);
-      else router.push('/tools/subscription');
-      return;
-    }
-    // Guard against a double tap while the consent sheet or network call is pending.
+    // Guard against a double tap while the allowance read, consent sheet or network call is pending.
     sending.current = true;
+    // Crisis help shows right away, before anything else.
+    if (looksLikeCrisis(body)) setCrisis(true);
     try {
+      // Allowance not read yet (a quick first question): read it before the consent sheet or the network call.
+      const usedUp = free.usedUp || (!plus && mode === 'synced' && free.left === null && (await free.refresh()) === 0);
+      if (usedUp) {
+        // Safety first: crisis help is never behind the upgrade (the crisis card is already showing).
+        if (!looksLikeCrisis(body)) router.push('/tools/subscription');
+        return;
+      }
       if (mode === 'synced' && !(await ai.request())) return;
       await ask(body, attached);
     } finally {
@@ -138,8 +144,13 @@ export default function Coach() {
       const reply = await askCoach([...state.coach, mine], context, attached.map(({ media_type, data }) => ({ media_type, data })));
       push({ from: 'coach', text: reply });
     } catch (e) {
-      push({ from: 'coach', text: t('error', { message: e instanceof Error ? e.message : t('networkError') }) });
+      if (e instanceof CoachError && e.code === 'plus_required') {
+        // The server's sentence explains it; the upgrade card appears above.
+        free.markUsedUp(e.reason);
+        push({ from: 'coach', text: e.reason === 'free_limit' ? e.message : t('common:errors.plusRequired') });
+      } else push({ from: 'coach', text: t('error', { message: e instanceof Error ? e.message : t('networkError') }) });
     } finally {
+      if (!plus) void free.refresh();
       setBusy(false);
       setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     }
@@ -187,7 +198,8 @@ export default function Coach() {
             </Pressable>
           ) : null}
         </View>
-        {!plus ? <PlusUpsell feature="coach" /> : null}
+        {!plus && free.usedUp ? <PlusUpsell feature="coach" usedUp={free.hadFree} /> : null}
+        {!plus && mode === 'synced' ? <FreeLeft kind="coach" left={free.left} /> : null}
         {state.coach.length === 0 ? (
           <View style={{ gap: space(4) }}>
             <View style={{ alignItems: 'center', gap: space(2), paddingVertical: space(4) }}>

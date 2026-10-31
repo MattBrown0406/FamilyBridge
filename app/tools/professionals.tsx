@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { isLinkLive } from '@/store/careMap';
-import { Stack, router } from 'expo-router';
-import { useState } from 'react';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { CareJourney } from '@/components/care/CareJourney';
@@ -9,6 +9,8 @@ import { HandoffReview } from '@/components/care/HandoffReview';
 import { ScopeToggles } from '@/components/care/ScopeToggles';
 import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
+import { clearPendingConnect, readPendingConnect } from '@/lib/pendingConnect';
+import { useFamily } from '@/store/FamilyStore';
 import { useCare } from '@/store/useCare';
 import { colors, radius, space } from '@/theme';
 import type { Organization, Scopes } from '@/types';
@@ -16,7 +18,12 @@ import type { Organization, Scopes } from '@/types';
 export default function Professionals() {
   const { t } = useTranslation('careTeam');
   const { care, canDecide, previewOrg, connect, defaultScopes } = useCare();
-  const [code, setCode] = useState('');
+  // The code saved from a link or at sign-up is for the real account, not the demo.
+  const synced = useFamily().mode === 'synced';
+  // A code from sign-up or a provider's connect link arrives here ready to look up.
+  const params = useLocalSearchParams<{ code?: string }>();
+  const clean = (c?: string | null) => (c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  const [code, setCode] = useState(() => clean(params.code));
   const [found, setFound] = useState<Organization | null>(null);
   const [scopes, setScopes] = useState<Scopes>(defaultScopes);
   const [err, setErr] = useState<string | null>(null);
@@ -25,10 +32,10 @@ export default function Professionals() {
   const org = (id: string) => care.orgs.find((o) => o.id === id);
   const now = Date.now();
 
-  const lookUp = async () => {
+  const lookUp = async (c = code) => {
     setErr(null);
     setBusy(true);
-    const o = await previewOrg(code);
+    const o = await previewOrg(c);
     setBusy(false);
     if (!o) setErr(t('connect.notFound'));
     setFound(o);
@@ -43,8 +50,37 @@ export default function Professionals() {
     else {
       setFound(null);
       setCode('');
+      if (synced) void clearPendingConnect();
     }
   };
+
+  // A new code in the link replaces the one in the field; with none, the code saved at sign-up fills it.
+  // Only these prefilled codes are looked up by themselves (a typed code waits for the Look up button).
+  const prefilled = useRef<string | null>(clean(params.code) || null);
+  useEffect(() => {
+    const p = clean(params.code);
+    if (p) {
+      prefilled.current = p;
+      setCode(p);
+    } else if (synced) {
+      void readPendingConnect().then((c) => {
+        const saved = clean(c);
+        if (!saved) return;
+        setCode((v) => {
+          if (v) return v;
+          prefilled.current = saved;
+          return saved;
+        });
+      });
+    }
+  }, [params.code, synced]);
+
+  // Look the prefilled code up once this person can decide, so they only have to choose what to share.
+  useEffect(() => {
+    if (!canDecide || !prefilled.current || prefilled.current !== code || code.length < 6) return;
+    prefilled.current = null;
+    void lookUp(code);
+  }, [code, canDecide]);
 
   return (
     <Screen>
@@ -116,7 +152,7 @@ export default function Professionals() {
             <>
               <Small>{t('connect.howTo')}</Small>
               <Field value={code} onChangeText={(v) => setCode(v.toUpperCase())} placeholder={t('connect.placeholder')} autoCapitalize="characters" />
-              <Button title={t('connect.lookUp')} icon="search" disabled={busy || code.trim().length < 6} onPress={lookUp} />
+              <Button title={t('connect.lookUp')} icon="search" disabled={busy || code.trim().length < 6} onPress={() => lookUp()} />
             </>
           )}
           {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}

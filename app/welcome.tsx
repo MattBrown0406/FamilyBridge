@@ -1,11 +1,12 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import * as Linking from 'expo-linking';
 import { Image, Linking as RNLinking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, Field, Row, Small } from '@/components/ui';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
+import { readPendingInvite } from '@/lib/pendingConnect';
 import { CONFIRM_EMAIL, friendlyAuthError } from '@/lib/authErrors';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -20,6 +21,11 @@ export default function Welcome() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  // Opened from a family invite link: say so, and that the code is saved for after sign-up.
+  const [invite, setInvite] = useState<string | null>(null);
+  useEffect(() => {
+    void readPendingInvite().then(setInvite);
+  }, []);
 
   // Password reset: Supabase emails a link that opens the app on /reset-password.
   const forgot = async () => {
@@ -50,6 +56,12 @@ export default function Welcome() {
           <Text style={styles.title}>{t('common:appName')}</Text>
           <Text style={styles.tag}>{t('welcome.tagline')}</Text>
 
+          {invite ? (
+            <Card style={[styles.card, { gap: 4 }]}>
+              <Text style={{ fontWeight: '800', color: colors.ink, fontSize: 16 }}>{t('welcome.invited')}</Text>
+              <Small style={{ color: colors.ink }}>{t('welcome.invitedSub', { code: invite })}</Small>
+            </Card>
+          ) : null}
           {supabase ? (
           <Card style={styles.card}>
             <View style={styles.tabs}>

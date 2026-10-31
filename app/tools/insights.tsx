@@ -1,16 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
+import { ConsultOffer } from '@/components/ServiceOffers';
 import { Stack, router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Linking, Switch, View } from 'react-native';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { friendlyError } from '@/lib/errors';
-import { refreshInsights } from '@/lib/insights';
+import { InsightsFreeLimit, refreshInsights } from '@/lib/insights';
 import { supabase } from '@/lib/supabase';
 import { useAiConsent } from '@/components/AiConsent';
-import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
+import { FreeLeft, PlusUpsell, usePlus } from '@/components/PlusUpsell';
+import { useFreeAi } from '@/lib/freeAi';
 import { recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -51,6 +53,8 @@ export default function Insights() {
   const { state, me, member, mode, update, refresh: reload } = useFamily();
   const ai = useAiConsent();
   const plus = usePlus();
+  // Free families: one on-demand read a month, so they can see what Insights does.
+  const free = useFreeAi('insights', plus);
   const live = mode === 'synced';
   const loved = recoveryMember(state);
   const [busy, setBusy] = useState(false);
@@ -61,6 +65,8 @@ export default function Insights() {
   const [help, setHelp] = useState(false);
   const [summary, setSummary] = useState('');
   const [showAll, setShowAll] = useState(false);
+  // One read at a time: the allowance check can await before the button shows busy, so a double tap waits here.
+  const reading = useRef(false);
 
   if (me.role === 'recovery') {
     return (
@@ -87,8 +93,19 @@ export default function Insights() {
   };
 
   const refresh = async () => {
+    if (reading.current) return;
+    reading.current = true;
+    try {
+      await readNow();
+    } finally {
+      reading.current = false;
+    }
+  };
+
+  const readNow = async () => {
     setErr('');
-    if (live && !plus) {
+    // Read the free allowance first if it isn't known yet, so a family with none left goes straight to the upgrade.
+    if (live && (free.usedUp || (!plus && free.left === null && (await free.refresh()) === 0))) {
       router.push('/tools/subscription');
       return;
     }
@@ -102,9 +119,11 @@ export default function Insights() {
       const ins = await refreshInsights(state.familyId);
       update((s) => ({ ...s, insights: [ins, ...(s.insights ?? [])].slice(0, 5) }));
     } catch (e) {
+      if (e instanceof InsightsFreeLimit) free.markUsedUp(e.reason);
       const m = e instanceof Error ? e.message : '';
       setErr(m === 'not_enough' ? t('notEnough') : m === 'insights_off' ? t('off.body', { name: lovedName }) : m || t('failed'));
     } finally {
+      if (!plus) void free.refresh();
       setBusy(false);
     }
   };
@@ -113,8 +132,9 @@ export default function Insights() {
     const x: ConversationLog = { id: uid(), memberId: me.id, day: dayKey(), channel, theirMood: mood, helpMentioned: help, summary: summary.trim(), source: 'manual' };
     update((s) => ({ ...s, conversations: [x, ...(s.conversations ?? [])] }));
     setLogOpen(false);
-    // A mention of help can mean a window is opening — re-read the family's situation right away.
-    if (help && live) setTimeout(() => void refresh(), 1500);
+    // A mention of help can mean a window is opening: with Plus, re-read the family's situation right away. (A free
+    // family's one read a month stays theirs to start.)
+    if (help && live && plus && state.insightsEnabled) setTimeout(() => void refresh(), 1500);
     setSummary('');
     setHelp(false);
     setMood('calm');
@@ -130,7 +150,7 @@ export default function Insights() {
       <Intro icon="sparkles" color={colors.plum}>
         {t('intro', { name: lovedName })}
       </Intro>
-      {live && !plus ? <PlusUpsell feature="insights" /> : null}
+      {live && !plus ? (free.usedUp ? <PlusUpsell feature="insights" usedUp={free.hadFree} /> : <FreeLeft kind="insights" left={free.left} />) : null}
 
       {d?.safety ? (
         <Card tint={colors.coralSoft} style={{ gap: space(2), borderColor: colors.coral }}>
@@ -201,6 +221,7 @@ export default function Insights() {
                 <Small style={{ color: colors.ink }}>{d.window.move}</Small>
               )}
             </Card>
+            <ConsultOffer window={d.window.state} />
           </Section>
 
           {d.messengers.length ? (

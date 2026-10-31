@@ -2,7 +2,7 @@ import { Stack, router } from 'expo-router';
 import { AccountSection } from '@/components/AccountSection';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Platform, Pressable, Share, View } from 'react-native';
+import { Alert, Platform, Pressable, Share, Text, View } from 'react-native';
 import { AdminEntry } from '@/components/admin/AdminEntry';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { PendingApprovals } from '@/components/PendingApprovals';
@@ -16,6 +16,7 @@ import { supabase } from '@/lib/supabase';
 import { canManageFamily } from '@/lib/scores';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { StagePicker } from '@/components/together/StagePicker';
+import { inviteLink } from '@/lib/links';
 
 const ROLES: readonly Role[] = ['recovery', 'parent', 'spouse', 'sibling', 'child', 'grandparent', 'professional'];
 
@@ -62,7 +63,8 @@ export default function Family() {
   };
 
   const shareInvite = () => {
-    const message = t('shareMessage', { code: state.inviteCode });
+    // One tap for the relative: the link opens FamilyBridge with "Join my family" and the code filled in.
+    const message = t('shareMessageLink', { code: state.inviteCode, link: inviteLink(state.inviteCode ?? '') });
     if (Platform.OS === 'web') {
       const nav = globalThis.navigator as Navigator | undefined;
       if (nav?.share) nav.share({ text: message }).catch(() => {});
@@ -89,7 +91,8 @@ export default function Family() {
         <Card tint={colors.bridgeSoft} style={{ gap: space(2) }}>
           <Label>{t('inviteCode')}</Label>
           <H2 style={{ fontSize: 30, letterSpacing: 4, color: colors.bridgeDeep }}>{state.inviteCode}</H2>
-          <Small style={{ color: colors.ink }}>{t('inviteHelp')}</Small>
+          <Small style={{ color: colors.ink }}>{t('inviteHelpLink')}</Small>
+          <Text selectable style={{ color: colors.bridgeDeep, fontWeight: '700', fontSize: 13 }}>{inviteLink(state.inviteCode ?? '')}</Text>
           <Button small icon="share-outline" title={t('shareInvite')} onPress={shareInvite} />
           {copied ? <Small style={{ color: colors.ink }}>{t('copiedTitle')} · {t('copiedBody')}</Small> : null}
         </Card>

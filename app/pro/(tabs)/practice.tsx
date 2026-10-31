@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -7,6 +8,7 @@ import { AdminEntry } from '@/components/admin/AdminEntry';
 import { useBrand } from '@/components/BrandProvider';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { BrandingCard } from '@/components/pro/BrandingCard';
+import { ConnectFamilies } from '@/components/pro/ConnectFamilies';
 import { PlanCard } from '@/components/pro/PlanCard';
 import { Avatar, Body, Button, Card, H2, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { useFamily } from '@/store/FamilyStore';
@@ -98,9 +100,14 @@ export default function Practice() {
       </Card>
 
       {pro.org.connectCode ? (
-        <CodeCard label={t('connectCodeLabel')} code={pro.org.connectCode} body={t('connectCodeBody')} share={t('connectShare', { name: pro.org.name, code: pro.org.connectCode })} />
+        <>
+          <CodeCard label={t('connectCodeLabel')} code={pro.org.connectCode} body={t('connectCodeBody')} share={t('connectShare', { name: pro.org.name, code: pro.org.connectCode })} />
+          <ConnectFamilies code={pro.org.connectCode} practice={brand?.name ?? pro.org.brandName ?? pro.org.name} />
+        </>
       ) : null}
       {owner && code ? <CodeCard label={t('staffCodeLabel')} code={code} body={t('staffCodeBody')} share={t('staffShare', { name: pro.org.name, code })} /> : null}
+
+      <Button kind="secondary" icon="bar-chart" title={t('report.open')} onPress={() => router.push('/pro/report')} />
 
       {owner ? <PlanCard /> : null}
 

@@ -1,6 +1,7 @@
 import type { Href } from 'expo-router';
 import type { IconName } from '@/components/ui';
 import { colors } from '@/theme';
+import type { FamilyStage } from '@/types';
 
 /** Stable group ids; display text lives in the `tools` namespace under `groups.<id>`. */
 export type ToolGroup = 'accountability' | 'samePage' | 'wellbeing' | 'safety';
@@ -17,14 +18,27 @@ export interface ToolDef {
   group: ToolGroup;
   /** Hidden from the person in recovery (family-helper tools). */
   helpersOnly?: boolean;
+  /** Stages this tool is for; shown at every stage when absent. Others are one tap away under "Show all tools". */
+  stages?: FamilyStage[];
+}
+
+const LATER: FamilyStage[] = ['treatment', 'recovery'];
+
+/** The tools for this person and this stage, and how many more "Show all tools" would add. */
+export function toolsFor(role: string, stage: FamilyStage | undefined, showAll = false): { shown: ToolDef[]; hidden: number } {
+  const mine = TOOLS.filter((x) => !(x.helpersOnly && role === 'recovery'));
+  // The person in recovery always sees all of their own tools: they log tests, medicines and appointments
+  // themselves, and only helpers can change the family's stage.
+  const shown = showAll || !stage || role === 'recovery' ? mine : mine.filter((x) => !x.stages || x.stages.includes(stage));
+  return { shown, hidden: mine.length - shown.length };
 }
 
 export const TOOLS: ToolDef[] = [
   { key: 'finances', icon: 'wallet', color: colors.sage, href: '/tools/finances', group: 'accountability' },
   { key: 'meetings', icon: 'people', color: colors.bridge, href: '/tools/meetings', group: 'accountability' },
-  { key: 'tests', icon: 'flask', color: colors.plum, href: '/tools/drug-tests', group: 'accountability' },
-  { key: 'appointments', icon: 'calendar', color: colors.coral, href: '/tools/appointments', group: 'accountability' },
-  { key: 'medications', icon: 'medical', color: colors.plum, href: '/tools/medications', group: 'accountability' },
+  { key: 'tests', icon: 'flask', color: colors.plum, href: '/tools/drug-tests', group: 'accountability', stages: LATER },
+  { key: 'appointments', icon: 'calendar', color: colors.coral, href: '/tools/appointments', group: 'accountability', stages: LATER },
+  { key: 'medications', icon: 'medical', color: colors.plum, href: '/tools/medications', group: 'accountability', stages: LATER },
   { key: 'outreach', icon: 'chatbubbles', color: colors.bridge, href: '/tools/outreach', group: 'samePage', helpersOnly: true },
   { key: 'radar', icon: 'radio', color: colors.plum, href: '/tools/radar', group: 'samePage' },
   { key: 'alignment', icon: 'git-network', color: colors.plum, href: '/tools/alignment', group: 'samePage', helpersOnly: true },
@@ -34,20 +48,20 @@ export const TOOLS: ToolDef[] = [
   { key: 'insights', icon: 'sparkles', color: colors.plum, href: '/tools/insights', group: 'samePage', helpersOnly: true },
   { key: 'boundaries', icon: 'shield-checkmark', color: colors.plum, href: '/tools/boundaries', group: 'samePage' },
   { key: 'goals', icon: 'flag', color: colors.sunrise, href: '/tools/goals', group: 'samePage' },
-  { key: 'relapse', icon: 'git-branch', color: colors.coral, href: '/tools/relapse-plan', group: 'samePage' },
-  { key: 'aftercare', icon: 'document-text', color: colors.bridge, href: '/tools/aftercare', group: 'samePage' },
-  { key: 'letters', icon: 'mail', color: colors.plum, href: '/tools/letters', group: 'samePage', helpersOnly: true },
+  { key: 'relapse', icon: 'git-branch', color: colors.coral, href: '/tools/relapse-plan', group: 'samePage', stages: LATER },
+  { key: 'aftercare', icon: 'document-text', color: colors.bridge, href: '/tools/aftercare', group: 'samePage', stages: LATER },
+  { key: 'letters', icon: 'mail', color: colors.plum, href: '/tools/letters', group: 'samePage', helpersOnly: true, stages: ['active'] },
   { key: 'meeting', icon: 'people-circle', color: colors.bridge, href: '/tools/family-meeting', group: 'samePage' },
   { key: 'rehearse', icon: 'chatbubbles', color: colors.bridge, href: '/tools/rehearse', group: 'wellbeing', helpersOnly: true },
   { key: 'liveCoach', icon: 'ear', color: colors.plum, href: '/tools/live-coach', group: 'wellbeing' },
   { key: 'support', icon: 'heart-circle', color: colors.coral, href: '/tools/support', group: 'wellbeing' },
   { key: 'checkin', icon: 'heart', color: colors.coral, href: '/tools/check-in', group: 'wellbeing' },
-  { key: 'wins', icon: 'trophy', color: colors.sunrise, href: '/tools/wins', group: 'wellbeing' },
+  { key: 'wins', icon: 'trophy', color: colors.sunrise, href: '/tools/wins', group: 'wellbeing', stages: LATER },
   { key: 'professionals', icon: 'briefcase', color: colors.bridgeDeep, href: '/tools/professionals', group: 'samePage' },
   { key: 'rightNow', icon: 'flash', color: colors.coral, href: '/tools/right-now', group: 'safety', helpersOnly: true },
   { key: 'naloxone', icon: 'medkit', color: colors.sage, href: '/tools/naloxone', group: 'safety' },
-  { key: 'treatment', icon: 'medkit', color: colors.sage, href: '/tools/treatment-plan', group: 'safety', helpersOnly: true },
-  { key: 'trust', icon: 'trending-up', color: colors.sage, href: '/tools/trust', group: 'samePage' },
+  { key: 'treatment', icon: 'medkit', color: colors.sage, href: '/tools/treatment-plan', group: 'safety', helpersOnly: true, stages: ['active', 'recovery'] },
+  { key: 'trust', icon: 'trending-up', color: colors.sage, href: '/tools/trust', group: 'samePage', stages: LATER },
   { key: 'care', icon: 'call', color: colors.bridge, href: '/tools/care-team', group: 'safety' },
   { key: 'crisis', icon: 'medkit', color: colors.coral, href: '/tools/crisis', group: 'safety' },
   { key: 'family', icon: 'person-add', color: colors.muted, href: '/tools/family', group: 'safety' },

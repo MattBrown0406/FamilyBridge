@@ -3,7 +3,7 @@
 // Deploy: supabase functions deploy outreach --no-verify-jwt (auth is checked below). Uses ANTHROPIC_API_KEY.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { plusRequired } from '../_shared/plus.ts';
+import { freeLimitReached, plusRequired, refundFreeAi, useFreeAi } from '../_shared/plus.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 
@@ -73,10 +73,9 @@ Deno.serve(async (req) => {
   } catch {
     return json({ error: 'Invalid JSON' }, 400);
   }
-  // App Store 5.1.2: the person agreed to share data with the AI. AI features are part of Family Plus.
+  // App Store 5.1.2: the person agreed to share data with the AI. Family Plus, or a few free rewrites a day.
   if (!u.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
   const { data: plus } = await sb.rpc('user_has_plus');
-  if (plus !== true) return plusRequired(body.language, CORS);
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'not_configured' }, 503);
 
   const action = body.action === 'reply' ? 'reply' : 'rewrite';
@@ -93,9 +92,21 @@ Deno.serve(async (req) => {
   const loved = members.find((m) => m.role === 'recovery' && m.status === 'active');
   const { data: fam } = await sb.from('families').select('stage').eq('id', body.familyId).maybeSingle();
 
-  const { data: allowed, error: usageError } = await sb.rpc('bump_coach_usage');
-  if (usageError) return json({ error: 'busy' }, 503);
-  if (allowed !== true) return json({ error: 'limit' }, 429);
+  // A free use is given back if the AI then produces nothing.
+  let freePeriod: string | null = null;
+  if (plus === true) {
+    const { data: allowed, error: usageError } = await sb.rpc('bump_coach_usage');
+    if (usageError) return json({ error: 'busy' }, 503);
+    if (allowed !== true) return json({ error: 'limit' }, 429);
+  } else {
+    const free = await useFreeAi(sb, 'outreach');
+    if (free.status === 'error') return json({ error: 'busy' }, 503);
+    if (free.status === 'noFree' || free.status === 'notOffered') return plusRequired(body.language, CORS);
+    if (free.status === 'plusLimit') return json({ error: 'limit' }, 429);
+    if (free.status === 'none') return freeLimitReached('outreach', body.language, CORS);
+    if (free.status === 'free') freePeriod = free.period;
+  }
+  const giveBack = () => (freePeriod ? refundFreeAi('outreach', u.user.id, freePeriod) : Promise.resolve());
 
   const stage = fam?.stage === 'treatment' ? 'in treatment' : fam?.stage === 'recovery' ? 'in early recovery' : 'still using / not in treatment';
   const lines = [
@@ -115,14 +126,24 @@ Deno.serve(async (req) => {
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: lines.join('\n\n') }],
     });
-    if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') return json({ error: 'unavailable' }, 422);
+    if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') {
+      await giveBack();
+      return json({ error: 'unavailable' }, 422);
+    }
     const out = JSON.parse(r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join(''));
     const versions = (Array.isArray(out.versions) ? out.versions : [])
       .filter((v: { text?: unknown }) => typeof v?.text === 'string' && v.text.trim())
       .slice(0, 3)
       .map((v: { text: string; why?: string }) => ({ text: v.text.trim().slice(0, 600), why: String(v.why ?? '').slice(0, 300) }));
+    // A safety warning with no rewrites still goes back (it's the only crisis prompt on that screen); the free use is
+    // given back since there's nothing to send.
+    if (!versions.length) {
+      await giveBack();
+      if (!out.safety) return json({ error: 'unavailable' }, 422);
+    }
     return json({ safety: !!out.safety, safetyNote: String(out.safetyNote ?? '').slice(0, 400), versions, avoid: String(out.avoid ?? '').slice(0, 300) });
   } catch (error) {
+    await giveBack();
     if (error instanceof Anthropic.RateLimitError) return json({ error: 'busy' }, 429);
     console.error('outreach error', error instanceof Anthropic.APIError ? `${error.status} ${error.message}` : error);
     return json({ error: 'unavailable' }, 502);

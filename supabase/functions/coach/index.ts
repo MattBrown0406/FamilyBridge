@@ -3,7 +3,7 @@
 // Secret: supabase secrets set ANTHROPIC_API_KEY=... --project-ref <ref>
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { plusRequired } from '../_shared/plus.ts';
+import { freeLimitReached, plusRequired, refundFreeAi, useFreeAi } from '../_shared/plus.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 
@@ -55,9 +55,9 @@ Deno.serve(async (req) => {
   if (!userData?.user) return json({ error: 'Please sign in to use the coach.' }, 401);
   // App Store 5.1.2: the person must have agreed to share data with the AI (Settings → AI features).
   if (!userData.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
-  // AI Coach is part of Family Plus (fails closed if the check can't run).
+  // Family Plus: up to 60 questions a day (bump_coach_usage). Everyone else gets a few free questions a day
+  // (use_free_ai), then the upgrade screen. If the Plus check can't run, the person is treated as free.
   const { data: plus } = await supabase.rpc('user_has_plus');
-  if (plus !== true) return plusRequired(((await req.clone().json().catch(() => ({}))) as { language?: string }).language, CORS);
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'The coach is not configured yet.' }, 503);
 
   let body: Incoming;
@@ -75,12 +75,23 @@ Deno.serve(async (req) => {
   if (!history.length || history[0].role !== 'user') return json({ error: 'Conversation must start with a user message' }, 400);
 
   // Count today's use only once the request is valid (a malformed request doesn't use up the allowance).
-  const { data: allowed, error: usageError } = await supabase.rpc('bump_coach_usage');
-  if (usageError) {
-    console.error('usage check failed', usageError.message);
-    return json({ error: 'The coach is busy. Try again in a minute.' }, 503);
+  // A free use is given back if the AI then fails, so an outage doesn't eat someone's free questions.
+  let freePeriod: string | null = null;
+  if (plus === true) {
+    const { data: allowed, error: usageError } = await supabase.rpc('bump_coach_usage');
+    if (usageError) {
+      console.error('usage check failed', usageError.message);
+      return json({ error: 'The coach is busy. Try again in a minute.' }, 503);
+    }
+    if (allowed !== true) return json({ error: "You've reached today's coach limit. It resets tomorrow." }, 429);
+  } else {
+    const free = await useFreeAi(supabase, 'coach');
+    if (free.status === 'error') return json({ error: 'The coach is busy. Try again in a minute.' }, 503);
+    if (free.status === 'noFree' || free.status === 'notOffered') return plusRequired(body.language, CORS);
+    if (free.status === 'plusLimit') return json({ error: "You've reached today's coach limit. It resets tomorrow." }, 429);
+    if (free.status === 'none') return freeLimitReached('coach', body.language, CORS);
+    if (free.status === 'free') freePeriod = free.period;
   }
-  if (allowed !== true) return json({ error: "You've reached today's coach limit. It resets tomorrow — or upgrade your family plan for more." }, 429);
 
   // Family context rides in the first user turn (after the cached system prompt) so the prefix stays stable.
   if (body.context) {
@@ -144,6 +155,8 @@ Deno.serve(async (req) => {
     });
 
     if (response.stop_reason === 'refusal') {
+      // No real answer: the free question is given back.
+      if (freePeriod) await refundFreeAi('coach', userData.user.id, freePeriod);
       return json({
         reply:
           "I can't help with that one. If someone is in danger, call 911 or call/text 988. For treatment referrals, SAMHSA's free helpline is 1-800-662-4357.",
@@ -154,8 +167,14 @@ Deno.serve(async (req) => {
       .map((b) => b.text)
       .join('\n')
       .trim();
+    if (!reply) {
+      // All thinking, no answer (the app shows this as an error): give the free question back.
+      if (freePeriod) await refundFreeAi('coach', userData.user.id, freePeriod);
+      return json({ error: 'The coach is unavailable right now.' }, 502);
+    }
     return json({ reply });
   } catch (error) {
+    if (freePeriod) await refundFreeAi('coach', userData.user.id, freePeriod);
     if (error instanceof Anthropic.RateLimitError) return json({ error: 'The coach is busy. Try again in a minute.' }, 429);
     if (error instanceof Anthropic.APIError) {
       console.error('Anthropic API error', error.status, error.message);

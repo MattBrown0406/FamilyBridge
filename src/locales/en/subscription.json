@@ -49,7 +49,16 @@
     "includes": "Family Plus includes every AI feature, the full family program and a 24-hour SOS session each billing cycle — one subscription for the whole family. If you work with a professional on a paid plan, it may already be included.",
     "cta": "See Family Plus",
     "program": "The full family program — a new lesson every week, with practice and a question for your family meeting — is part of Family Plus. The first three lessons are free.",
-    "outreach": "Get three kinder ways to say it — or to answer what they sent — in the short, warm style that’s most likely to land. The writing tips are free."
+    "outreach": "Get three kinder ways to say it — or to answer what they sent — in the short, warm style that’s most likely to land. The writing tips are free.",
+    "usedUpTitle": "You've used your free tries for now",
+    "usedUpTitleInsights": "Your family's free read is used",
+    "usedUp": {
+      "coach_today": "Free families get a few AI Coach questions a day. Yours come back today at {{time}}.",
+      "coach_tomorrow": "Free families get a few AI Coach questions a day. Yours come back tomorrow at {{time}}.",
+      "outreach_today": "Free families get a few text rewrites a day. Yours come back today at {{time}}.",
+      "outreach_tomorrow": "Free families get a few text rewrites a day. Yours come back tomorrow at {{time}}.",
+      "insights": "Free families get one Family Insights read a month. Your family gets a new one next month."
+    }
   },
   "per": {
     "week": "/week",
@@ -60,5 +69,14 @@
     "year": "/year"
   },
   "sponsoredEndingPrice": "Family Plus was included by {{org}} and ends {{date}}. Subscribe to keep everything — {{price}} for your whole family.",
-  "received": "Purchase received — it can take a minute to show up."
+  "received": "Purchase received — it can take a minute to show up.",
+  "free": {
+    "coach_one": "{{count}} free question left",
+    "coach_other": "{{count}} free questions left",
+    "outreach_one": "{{count}} free rewrite left",
+    "outreach_other": "{{count}} free rewrites left",
+    "insights_one": "Your family has {{count}} free Insights read left this month",
+    "insights_other": "Your family has {{count}} free Insights reads left this month",
+    "seePlus": "See Plus"
+  }
 }

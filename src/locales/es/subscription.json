@@ -49,7 +49,20 @@
     "includes": "Family Plus incluye todas las funciones de IA, el programa familiar completo y una sesión SOS de 24 horas en cada ciclo de facturación, con una sola suscripción para toda la familia. Si trabajas con un profesional con un plan de pago, puede que ya esté incluido.",
     "cta": "Ver Family Plus",
     "program": "El programa familiar completo —una lección nueva cada semana, con práctica y una pregunta para su reunión familiar— es parte de Family Plus. Las primeras tres lecciones son gratis.",
-    "outreach": "Recibe tres maneras más amables de decirlo —o de responder a lo que te escribió— con el estilo breve y cálido que tiene más probabilidades de llegarle. Los consejos para escribir son gratis."
+    "outreach": "Recibe tres maneras más amables de decirlo —o de responder a lo que te escribió— con el estilo breve y cálido que tiene más probabilidades de llegarle. Los consejos para escribir son gratis.",
+    "usedUpTitle": "Se acabaron tus usos gratis por ahora",
+    "usedUpTitleInsights": "Tu familia ya usó su lectura gratis",
+    "usedUp": {
+      "coach_today_one": "Las familias sin Plus tienen algunas preguntas gratis al Coach de IA cada día. Las tuyas vuelven hoy a la {{time}}",
+      "coach_today_other": "Las familias sin Plus tienen algunas preguntas gratis al Coach de IA cada día. Las tuyas vuelven hoy a las {{time}}",
+      "coach_tomorrow_one": "Las familias sin Plus tienen algunas preguntas gratis al Coach de IA cada día. Las tuyas vuelven mañana a la {{time}}",
+      "coach_tomorrow_other": "Las familias sin Plus tienen algunas preguntas gratis al Coach de IA cada día. Las tuyas vuelven mañana a las {{time}}",
+      "outreach_today_one": "Las familias sin Plus tienen algunas reescrituras de mensajes gratis cada día. Las tuyas vuelven hoy a la {{time}}",
+      "outreach_today_other": "Las familias sin Plus tienen algunas reescrituras de mensajes gratis cada día. Las tuyas vuelven hoy a las {{time}}",
+      "outreach_tomorrow_one": "Las familias sin Plus tienen algunas reescrituras de mensajes gratis cada día. Las tuyas vuelven mañana a la {{time}}",
+      "outreach_tomorrow_other": "Las familias sin Plus tienen algunas reescrituras de mensajes gratis cada día. Las tuyas vuelven mañana a las {{time}}",
+      "insights": "Las familias sin Plus tienen una lectura gratis de Family Insights al mes. Tu familia tendrá otra el próximo mes."
+    }
   },
   "per": {
     "week": "/semana",
@@ -60,5 +73,14 @@
     "year": "/año"
   },
   "sponsoredEndingPrice": "Family Plus lo incluía {{org}} y termina el {{date}}. Suscríbete para conservar todo: {{price}} para toda tu familia.",
-  "received": "Recibimos tu compra: puede tardar un minuto en aparecer."
+  "received": "Recibimos tu compra: puede tardar un minuto en aparecer.",
+  "free": {
+    "coach_one": "Te queda {{count}} pregunta gratis",
+    "coach_other": "Te quedan {{count}} preguntas gratis",
+    "outreach_one": "Te queda {{count}} reescritura gratis",
+    "outreach_other": "Te quedan {{count}} reescrituras gratis",
+    "insights_one": "A tu familia le queda {{count}} lectura gratis de Insights este mes",
+    "insights_other": "A tu familia le quedan {{count}} lecturas gratis de Insights este mes",
+    "seePlus": "Ver Plus"
+  }
 }

@@ -481,5 +481,62 @@
     "confirm": "Remove {{name}} from your practice? They lose access to every family right away.",
     "failed": "Couldn’t remove them. Please try again."
   },
-  "declineConfirm": "Decline {{name}}’s request to join your practice?"
+  "declineConfirm": "Decline {{name}}’s request to join your practice?",
+  "connectFamilies": {
+    "title": "Connect link and QR code",
+    "body": "Put the QR code on intake packets, discharge papers or a waiting-room sign. Scanning it opens FamilyBridge in the browser with your code filled in.",
+    "shareLink": "Share the link",
+    "bulk": "Invite a list of families",
+    "bulkBody": "Paste one family per line, as a name or a name and email. You'll get a personal message for each with your link. They go out from your own email or phone; FamilyBridge doesn't send anything.",
+    "listLabel": "Families",
+    "listPlaceholder": "Jordan Lee, jordan@example.com\nRivera family",
+    "count_one": "{{count}} family",
+    "count_other": "{{count}} families",
+    "copyAll": "Copy all messages",
+    "email": "Email",
+    "share": "Share",
+    "subject": "Stay connected with {{practice}} on FamilyBridge",
+    "greeting": "Hi {{name}},\n\n",
+    "message": "{{greeting}}{{practice}} uses FamilyBridge to stay in touch with families between sessions. Tap this link to connect with us: {{link}}\n\nOr open FamilyBridge, go to Tools, then Our Professionals, and enter code {{code}}. You choose what we can see, and you can change it or disconnect anytime."
+  },
+  "report": {
+    "open": "Monthly outcomes report",
+    "title": "Outcomes report",
+    "intro": "How the families connected to you now did each month, from what each family chose to share with you. Share it with your team, funders or referral partners.",
+    "prev": "Earlier",
+    "next": "Later",
+    "families": "Families",
+    "newSub_one": "{{count}} new",
+    "newSub_other": "{{count}} new",
+    "engaged": "Engaged",
+    "engagedSub": "checked in, logged a meeting or messaged you",
+    "attendance": "Session attendance",
+    "attendanceSub": "{{attended}} attended, {{missed}} missed",
+    "reply": "Reply time",
+    "replySub": "median, family message to your reply",
+    "hours_one": "{{hours}} hr",
+    "hours_other": "{{hours}} hrs",
+    "activity": "Family activity",
+    "share": "Share this report",
+    "shareTitle": "{{name}}: FamilyBridge outcomes for {{month}}",
+    "line": {
+      "sessions": "Sessions: {{attended}} attended, {{missed}} missed ({{rate}} attendance).",
+      "activity": "Check-ins: {{checkIns}}; meetings logged: {{meetings}}; tasks done: {{done}}; tasks due: {{due}}.",
+      "tests": "Drug tests: {{negative}} negative of {{total}} with results.",
+      "reply": "Median reply time: {{reply}}.",
+      "sober": "Median days since recovery start: {{days}}.",
+      "sos_one": "{{count}} 24-hour SOS session open now.",
+      "sos_other": "{{count}} 24-hour SOS sessions open now.",
+      "families_one": "{{count}} family connected ({{added}} new); {{engaged}} engaged.",
+      "families_other": "{{count}} families connected ({{added}} new); {{engaged}} engaged."
+    },
+    "footnote": "Counts include only what families share with your practice, and families connected now.",
+    "integrity": {
+      "title": "Blueprint 13-week Integrity Check",
+      "body": "Where each family is in their first 13 weeks with you, counted from the day they connected.",
+      "coming": "Check content coming soon",
+      "none": "No families are in their first 13 weeks right now.",
+      "week": "Week {{week}} of 13"
+    }
+  }
 }

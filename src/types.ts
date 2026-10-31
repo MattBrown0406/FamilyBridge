@@ -40,7 +40,7 @@ export interface FinanceRules {
   approvalsNeeded: number;
 }
 
-export type MeetingType = 'AA' | 'NA' | 'SMART' | 'Celebrate Recovery' | 'Al-Anon' | 'Nar-Anon' | 'CRAFT group' | 'Other';
+export type MeetingType = 'AA' | 'NA' | 'SMART' | 'Celebrate Recovery' | 'Al-Anon' | 'Nar-Anon' | 'CRAFT group' | 'Family Squares' | 'Other';
 export type Verification = 'self' | 'sponsor' | 'photo' | 'location';
 
 export interface MeetingLog {
@@ -270,6 +270,10 @@ export interface FamilyInsight {
 export type FamilyStage = 'active' | 'treatment' | 'recovery';
 export const FAMILY_STAGES: FamilyStage[] = ['active', 'treatment', 'recovery'];
 
+/** What the family said is hardest right now, at sign-up. Picks their first step (src/lib/firstStep.ts). */
+export type FamilyFocus = 'safety' | 'treatment' | 'talking' | 'money' | 'boundaries' | 'relapse' | 'myself';
+export const FAMILY_FOCUSES: FamilyFocus[] = ['safety', 'treatment', 'talking', 'money', 'boundaries', 'relapse', 'myself'];
+
 /** One helper's private Alignment Check answers for a month (synced: only your own are ever loaded). */
 export interface AlignmentResponse {
   id: string;
@@ -443,6 +447,10 @@ export interface FamilyState {
   coach: CoachMessage[];
   /* Together */
   stage: FamilyStage;
+  /** What's hardest right now (asked at sign-up; picks the family's first step). */
+  focus?: FamilyFocus;
+  /** When someone finished or dismissed the family's first step on Today. */
+  firstStepDoneAt?: string;
   /** When the family started the program (its week count starts here). */
   programStartedAt?: string;
   /** Alignment Check answers (synced: only mine; demo: everyone's). */

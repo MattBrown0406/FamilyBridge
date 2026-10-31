@@ -4,7 +4,7 @@
 // Called by the app (a family helper, never the person in recovery) or daily by pg_cron.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { plusRequired } from '../_shared/plus.ts';
+import { freeLimitReached, plusRequired } from '../_shared/plus.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 const CORS = {
@@ -99,24 +99,66 @@ Deno.serve(async (req) => {
   if (!me || me.status !== 'active' || me.role === 'recovery') return json({ error: 'Family Insights are for family helpers.' }, 403);
   const { data: famRow } = await admin.from('families').select('insights_enabled').eq('id', body.familyId).single();
   if (!famRow?.insights_enabled) return json({ error: 'insights_off' }, 409);
-  // Family Insights is part of Family Plus (fails closed).
+  // Family Insights is part of Family Plus. Free families get one on-demand read a month, so they can see what it
+  // does; the daily run stays Plus-only. Both checks fail closed.
   const { data: plus } = await admin.rpc('family_is_premium', { fid: body.familyId });
-  if (plus !== true) return plusRequired(body.language, CORS);
+  let freePeriod: string | null = null;
+  if (plus !== true) {
+    // The free read is charged only once it's stored (below), so a read that's cut off mid-way costs nothing. Two
+    // helpers asking at the same moment may both get one; that's the only cost.
+    const { data: a, error: aErr } = await asUser.rpc('ai_allowance', { p_family: body.familyId });
+    const missing = aErr && (aErr.code === 'PGRST202' || aErr.code === '42883' || /could not find the function/i.test(aErr.message ?? ''));
+    if (missing) return plusRequired(body.language, CORS);
+    if (aErr || !a) return json({ error: 'The AI is busy. Try again in a moment.' }, 503);
+    if (!a.family_plus) {
+      const left = a.insights?.limit > 0 ? Number(a.insights.remaining ?? 0) : null;
+      if (left === null) return plusRequired(body.language, CORS);
+      if (left <= 0) return freeLimitReached('insights', body.language, CORS);
+      // The month that was checked, so the charge below lands on it even if the read finishes after the 1st.
+      freePeriod = typeof a.insights.period === 'string' ? a.insights.period : `${new Date().toISOString().slice(0, 7)}-01`;
+    }
+  }
+  // Not enough to read yet: nothing is used.
+  if (freePeriod && !(await hasEnoughData(admin, body.familyId))) return json({ error: 'not_enough' }, 422);
   const { data: allowed } = await asUser.rpc('bump_coach_usage');
   if (allowed !== true) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429); // fails closed
 
+  // Once the read is stored, it counts as the month's free read (with the service key, so it doesn't depend on the
+  // caller's sign-in still being valid), before any push goes out. If another helper's read just used it, keep this one.
+  const charge = freePeriod
+    ? async () => {
+        const { error } = await admin.rpc('charge_free_insights', { p_family: body.familyId, p_period: freePeriod });
+        if (error) console.error('insights free read not counted', error.message);
+      }
+    : undefined;
+  let row;
   try {
-    const row = await generate(admin, body.familyId, 'manual', body.language === 'es' ? 'es' : 'en');
-    return json({ insight: row });
+    row = await generate(admin, body.familyId, 'manual', body.language === 'es' ? 'es' : 'en', charge);
   } catch (error) {
     if (error instanceof Anthropic.RateLimitError) return json({ error: 'The AI is busy. Try again in a moment.' }, 429);
     if (error instanceof Error && error.message === 'not enough') return json({ error: 'not_enough' }, 422);
     console.error('insights error', error instanceof Anthropic.APIError ? `${error.status} ${error.message}` : error);
     return json({ error: 'Insights are unavailable right now.' }, 502);
   }
+  return json({ insight: row });
 });
 
-async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 'daily', lang: 'en' | 'es') {
+/** The same "enough to read" test generate() applies, as cheap counts (last 30 days). */
+async function hasEnoughData(admin: SupabaseClient, fid: string): Promise<boolean> {
+  const since = new Date(Date.now() - 30 * 86400_000);
+  const count = async (t: string, col: string, from: string) => {
+    const { count: n, error } = await admin.from(t).select('*', { count: 'exact', head: true }).eq('family_id', fid).gte(col, from);
+    return error ? Infinity : (n ?? 0); // can't tell: let generate() decide
+  };
+  const [chat, convos, checks] = await Promise.all([
+    count('chat_messages', 'at', since.toISOString()),
+    count('conversation_logs', 'day', since.toISOString().slice(0, 10)),
+    count('check_ins', 'day', since.toISOString().slice(0, 10)),
+  ]);
+  return chat + convos >= 2 || checks > 0;
+}
+
+async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 'daily', lang: 'en' | 'es', onStored?: () => Promise<void>) {
   const since = new Date(Date.now() - 30 * 86400_000);
   const sinceDay = since.toISOString().slice(0, 10);
   const q = (t: string) => admin.from(t).select('*').eq('family_id', fid);
@@ -200,6 +242,7 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
   };
   const { data: row, error } = await admin.from('family_insights').insert({ family_id: fid, trigger, window_state: data.window.state, data }).select().single();
   if (error) throw error;
+  if (onStored) await onStored();
 
   // Heads-up when a window starts to open (or safety), at most once every 3 days unless it's safety.
   const wasOpen = last && last.window_state !== 'closed' && Date.now() - new Date(last.created_at).getTime() < 3 * 86400_000;

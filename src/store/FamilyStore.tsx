@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { seedFamily } from '@/data/seed';
 import { dayKey } from '@/lib/dates';
 import { notifyFamily } from '@/lib/notify';
+import { clearPendingCodes } from '@/lib/pendingConnect';
 import { friendlyAuthError, CONFIRM_EMAIL } from '@/lib/authErrors';
 import { alreadySetUp, friendlyError } from '@/lib/errors';
 import { configurePurchases, logOutPurchases } from '@/lib/purchases';
@@ -14,7 +15,7 @@ import { registerForPush, unregisterPush } from '@/lib/push';
 import { supabase } from '@/lib/supabase';
 import { findMyStaff } from '@/store/proSync';
 import { findMyFamily, loadFamily, pushDiff, subscribeFamily, type LocalPart } from '@/store/sync';
-import type { FamilyState, Member, Role } from '@/types';
+import type { FamilyFocus, FamilyStage, FamilyState, Member, Role } from '@/types';
 
 const DEMO_KEY = 'familybridge:v1';
 const MODE_KEY = 'familybridge:mode';
@@ -66,7 +67,8 @@ interface Store {
   signUp: (email: string, password: string) => Promise<string | null>;
   /** forget: also remove this person's private data from the device (after deleting the account). */
   signOut: (opts?: { forget?: boolean }) => Promise<void>;
-  createFamily: (familyName: string, you: JoinInfo, recoveryStartDay?: string) => Promise<string | null>;
+  /** `start`: where the family is and what's hardest (stage-first onboarding). */
+  createFamily: (familyName: string, you: JoinInfo, recoveryStartDay?: string, start?: { stage: FamilyStage; focus?: FamilyFocus }) => Promise<string | null>;
   joinFamily: (code: string, you: JoinInfo) => Promise<string | null>;
 }
 
@@ -118,6 +120,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   // No auth.signOut here: Supabase invokes its subscription while holding the auth lock.
   const teardownIdentity = useCallback(() => {
     epoch.current++;
+    // Leaving an account (sign-out, an expired or revoked session, another account signing in): codes saved on this
+    // device aren't carried to the next person. Started before the welcome screen opens and reads them. A cold start
+    // with no session keeps the code a join or connect link just saved.
+    if (identity.current) void clearPendingCodes();
     identity.current = null;
     stopRealtime();
     pending.current = Promise.resolve();
@@ -429,6 +435,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (signingOut.current) return;
       signingOut.current = true;
       const uid = identity.current;
+      // Before the welcome screen shows: it reads any saved invite code when it opens.
+      await clearPendingCodes().catch(() => {});
       const cleanup = teardownIdentity();
       try {
         await cleanup;
@@ -446,7 +454,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   );
 
   const createFamily = useCallback(
-    async (familyName: string, you: JoinInfo, recoveryStartDay?: string) => {
+    async (familyName: string, you: JoinInfo, recoveryStartDay?: string, start?: { stage: FamilyStage; focus?: FamilyFocus }) => {
       if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return i18n.t('auth:errors.signInFirst');
       const stale = () => epoch.current !== renderEpoch || identity.current !== session.user.id;
       const { data: fid, error } = await supabase.rpc('create_family', { p_name: familyName.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
@@ -458,7 +466,19 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       }
       if (error) return friendlyError(error.message);
       if (stale()) return i18n.t('auth:errors.signInFirst');
-      const { error: dateError } = await supabase.from('families').update({ recovery_start_day: recoveryStartDay ?? dayKey() }).eq('id', fid);
+      const date = { recovery_start_day: recoveryStartDay ?? dayKey() };
+      // Only family helpers may set the stage and focus (guard_family_update), so the person in recovery saves the date.
+      // A server without the focus column yet (migration not applied) still keeps the date and stage.
+      const helper = you.role !== 'recovery';
+      const attempts = [
+        ...(start && helper ? [{ ...date, stage: start.stage, focus: start.focus ?? null }, { ...date, stage: start.stage }] : []),
+        date,
+      ];
+      let dateError: { message: string } | null = null;
+      for (const patch of attempts) {
+        ({ error: dateError } = await supabase.from('families').update(patch).eq('id', fid));
+        if (!dateError || stale()) break;
+      }
       if (stale()) return i18n.t('auth:errors.signInFirst');
       go('loading');
       await loadSynced(session);

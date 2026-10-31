@@ -1,5 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { HandoffReview } from '@/components/care/HandoffReview';
+import { CoachingAfterSosOffer, ConsultOffer } from '@/components/ServiceOffers';
+import { FirstStepCard } from '@/components/FirstStepCard';
 import { isLinkLive } from '@/store/careMap';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
@@ -154,6 +156,11 @@ export default function Today() {
   if (helper && carryingALot(state, me.id)) {
     todos.push({ key: 'carrying', icon: 'heart-circle', color: colors.coral, title: tt('today.carrying'), sub: tt('today.carryingSub'), href: '/tools/support' });
   }
+  // Money votes and the family agreement only work once relatives join: nudge until someone else has an account.
+  const others = state.members.filter((m) => m.id !== me.id && m.userId && !m.left && m.role !== 'professional');
+  if (mode === 'synced' && me.role !== 'professional' && !others.length && !(state.pendingMembers ?? []).length) {
+    todos.push({ key: 'invite', icon: 'person-add', color: colors.bridge, title: t('todo.invite'), sub: t('todo.inviteSub'), href: '/tools/family' });
+  }
   if (canManageFamily(me, state.members, mode === 'demo')) {
     for (const p of state.pendingMembers ?? []) {
       todos.push({ key: `join-${p.id}`, icon: 'person-add', color: colors.sunrise, title: t('todo.wantsToJoin', { name: p.name }), sub: t('todo.wantsToJoinSub'), href: '/tools/family' });
@@ -224,6 +231,9 @@ export default function Today() {
         </LinearGradient>
       ) : null}
 
+      <FirstStepCard helper={helper} />
+      <CoachingAfterSosOffer />
+
       {(state.care?.handoffs ?? []).filter((h) => h.status === 'pending').map((h) => (
         <HandoffReview key={h.id} h={h} compact />
       ))}
@@ -242,6 +252,7 @@ export default function Today() {
       ) : null}
 
       <InsightsCard />
+      <ConsultOffer window={state.insights?.[0]?.data?.window.state} readAt={state.insights?.[0]?.createdAt} />
 
       <Card>
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>

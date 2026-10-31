@@ -1,0 +1,115 @@
+import { Stack } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Platform, Share, Text, View } from 'react-native';
+import { Body, Button, Card, Intro, Label, Pill, Row, Screen, Section, Small, Stat } from '@/components/ui';
+import { INTEGRITY_CHECK, INTEGRITY_CHECK_READY } from '@/data/integrityCheck';
+import { dayKey } from '@/lib/dayKeys';
+import { integrityWeek, outcomesReport, shiftMonth } from '@/lib/outcomes';
+import { usePro } from '@/store/ProStore';
+import { colors, space } from '@/theme';
+
+const pct = (n: number | null) => (n === null ? '–' : `${Math.round(n * 100)}%`);
+
+/** The practice's monthly outcomes report, and where each family is in the Blueprint 13-week Integrity Check. */
+export default function OutcomesReportScreen() {
+  const { t, i18n } = useTranslation('pro');
+  const { pro } = usePro();
+  const [month, setMonth] = useState(() => dayKey().slice(0, 7));
+  const [copied, setCopied] = useState(false);
+  const r = useMemo(() => (pro ? outcomesReport(pro, month) : null), [pro, month]);
+  if (!pro || !r) return <Screen><Stack.Screen options={{ title: t('report.title') }} /></Screen>;
+  const thisMonth = dayKey().slice(0, 7);
+  // The practice only loads live links, so SOS sessions are reported as those open now, on this month's report.
+  const sos = month === thisMonth ? pro.cases.filter((c) => c.link.kind === 'crisis').length : 0;
+  const label = new Date(`${month}-15T12:00:00Z`).toLocaleDateString(i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const name = pro.org.brandName || pro.org.name;
+  const reply = r.medianReplyHours === null ? '–' : t('report.hours', { count: Math.round(r.medianReplyHours * 10) / 10, hours: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(r.medianReplyHours) });
+  const inCheck = pro.cases
+    .filter((c) => c.link.kind !== 'crisis')
+    .map((c) => ({ c, week: integrityWeek(c.link.createdAt) }))
+    .filter((x): x is { c: (typeof pro.cases)[number]; week: number } => x.week !== null)
+    .sort((a, b) => b.week - a.week);
+
+  const text = [
+    t('report.shareTitle', { name, month: label }),
+    t('report.line.families', { count: r.families, added: r.newFamilies, engaged: r.engaged }),
+    t('report.line.sessions', { attended: r.sessions.attended, missed: r.sessions.missed, rate: pct(r.sessions.rate) }),
+    t('report.line.activity', { checkIns: r.checkIns, meetings: r.meetings, done: r.tasks.done, due: r.tasks.due }),
+    r.tests.total ? t('report.line.tests', { negative: r.tests.negative, total: r.tests.total }) : null,
+    t('report.line.reply', { reply }),
+    r.medianDaysSober !== null ? t('report.line.sober', { days: r.medianDaysSober }) : null,
+    sos ? t('report.line.sos', { count: sos }) : null,
+    t('report.footnote'),
+  ].filter(Boolean).join('\n');
+
+  const share = async () => {
+    if (Platform.OS === 'web') {
+      try {
+        await navigator.clipboard.writeText(text);
+        setCopied(true);
+      } catch {
+        setCopied(false);
+      }
+    } else Share.share({ message: text }).catch(() => {});
+  };
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: t('report.title') }} />
+      <Intro icon="bar-chart" color={colors.bridge}>
+        {t('report.intro')}
+      </Intro>
+      <Text style={{ textAlign: 'center', fontWeight: '800', fontSize: 17, color: colors.ink }}>{label.charAt(0).toUpperCase() + label.slice(1)}</Text>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Button small kind="ghost" icon="chevron-back" title={t('report.prev')} onPress={() => setMonth((m) => shiftMonth(m, -1))} />
+        <Button small kind="ghost" icon="chevron-forward" title={t('report.next')} disabled={month >= thisMonth} onPress={() => setMonth((m) => shiftMonth(m, 1))} />
+      </Row>
+
+      <Row style={{ gap: space(2), flexWrap: 'wrap' }}>
+        <View style={{ flex: 1, minWidth: 140 }}>
+          <Stat icon="people" label={t('report.families')} value={String(r.families)} sub={t('report.newSub', { count: r.newFamilies })} />
+        </View>
+        <View style={{ flex: 1, minWidth: 140 }}>
+          <Stat icon="pulse" color={colors.sage} label={t('report.engaged')} value={String(r.engaged)} sub={t('report.engagedSub')} />
+        </View>
+        <View style={{ flex: 1, minWidth: 140 }}>
+          <Stat icon="calendar" color={colors.plum} label={t('report.attendance')} value={pct(r.sessions.rate)} sub={t('report.attendanceSub', { attended: r.sessions.attended, missed: r.sessions.missed })} />
+        </View>
+        <View style={{ flex: 1, minWidth: 140 }}>
+          <Stat icon="chatbubbles" color={colors.sunrise} label={t('report.reply')} value={reply} sub={t('report.replySub')} />
+        </View>
+      </Row>
+
+      <Card style={{ gap: space(1.5) }}>
+        <Label>{t('report.activity')}</Label>
+        <Body>{t('report.line.activity', { checkIns: r.checkIns, meetings: r.meetings, done: r.tasks.done, due: r.tasks.due })}</Body>
+        {r.tests.total ? <Body>{t('report.line.tests', { negative: r.tests.negative, total: r.tests.total })}</Body> : null}
+        {r.medianDaysSober !== null ? <Body>{t('report.line.sober', { days: r.medianDaysSober })}</Body> : null}
+        {sos ? <Body>{t('report.line.sos', { count: sos })}</Body> : null}
+        <Small>{t('report.footnote')}</Small>
+      </Card>
+      <Button small kind="secondary" icon={copied ? 'checkmark' : 'share-outline'} title={copied ? t('copied') : t('report.share')} onPress={share} />
+
+      <Section title={t('report.integrity.title')}>
+        <Card style={{ gap: space(2) }}>
+          <Small style={{ color: colors.ink }}>{t('report.integrity.body')}</Small>
+          {!INTEGRITY_CHECK_READY ? <Pill text={t('report.integrity.coming')} color={colors.sunrise} icon="construct" /> : null}
+          {inCheck.length === 0 ? <Small>{t('report.integrity.none')}</Small> : null}
+          {inCheck.map(({ c, week }) => {
+            const w = INTEGRITY_CHECK[week - 1];
+            return (
+              <View key={c.link.id} style={{ gap: 2 }}>
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <Text style={{ fontWeight: '700', color: colors.ink, flex: 1 }}>{c.family.familyName}</Text>
+                  <Pill text={t('report.integrity.week', { week })} color={colors.bridge} />
+                </Row>
+                {INTEGRITY_CHECK_READY && w.focus ? <Small>{w.focus}</Small> : null}
+              </View>
+            );
+          })}
+        </Card>
+      </Section>
+    </Screen>
+  );
+}

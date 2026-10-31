@@ -481,5 +481,62 @@
     "confirm": "¿Quitar a {{name}} de tu práctica? Pierde el acceso a todas las familias de inmediato.",
     "failed": "No se pudo quitar. Inténtalo de nuevo."
   },
-  "declineConfirm": "¿Rechazar la solicitud de {{name}} para unirse a tu práctica?"
+  "declineConfirm": "¿Rechazar la solicitud de {{name}} para unirse a tu práctica?",
+  "connectFamilies": {
+    "title": "Enlace de conexión y código QR",
+    "body": "Pon el código QR en los paquetes de admisión, los papeles de alta o un cartel en la sala de espera. Al escanearlo, se abre FamilyBridge en el navegador con tu código ya puesto.",
+    "shareLink": "Compartir el enlace",
+    "bulk": "Invitar a una lista de familias",
+    "bulkBody": "Pega una familia por línea, con un nombre o un nombre y un correo. Recibirás un mensaje personal para cada una con tu enlace. Se envían desde tu propio correo o teléfono; FamilyBridge no envía nada.",
+    "listLabel": "Familias",
+    "listPlaceholder": "Jordan Lee, jordan@example.com\nFamilia Rivera",
+    "count_one": "{{count}} familia",
+    "count_other": "{{count}} familias",
+    "copyAll": "Copiar todos los mensajes",
+    "email": "Correo",
+    "share": "Compartir",
+    "subject": "Mantente en contacto con {{practice}} en FamilyBridge",
+    "greeting": "Hola, {{name}}:\n\n",
+    "message": "{{greeting}}{{practice}} usa FamilyBridge para mantenerse en contacto con las familias entre sesiones. Toca este enlace para conectarte con nosotros: {{link}}\n\nO abre FamilyBridge, ve a Recursos, luego a Nuestros profesionales, e ingresa el código {{code}}. Tú eliges lo que podemos ver, y puedes cambiarlo o desconectarte cuando quieras."
+  },
+  "report": {
+    "open": "Informe mensual de resultados",
+    "title": "Informe de resultados",
+    "intro": "Cómo les fue cada mes a las familias conectadas contigo ahora, según lo que cada familia eligió compartir contigo. Compártelo con tu equipo, financiadores o quienes te refieren familias.",
+    "prev": "Anterior",
+    "next": "Siguiente",
+    "families": "Familias",
+    "newSub_one": "{{count}} nueva",
+    "newSub_other": "{{count}} nuevas",
+    "engaged": "Activas",
+    "engagedSub": "hicieron un registro, anotaron una reunión o te escribieron",
+    "attendance": "Asistencia a sesiones",
+    "attendanceSub": "{{attended}} asistidas, {{missed}} perdidas",
+    "reply": "Tiempo de respuesta",
+    "replySub": "mediana, del mensaje de la familia a tu respuesta",
+    "hours_one": "{{hours}} h",
+    "hours_other": "{{hours}} h",
+    "activity": "Actividad de las familias",
+    "share": "Compartir este informe",
+    "shareTitle": "{{name}}: resultados de FamilyBridge de {{month}}",
+    "line": {
+      "sessions": "Sesiones: {{attended}} asistidas y {{missed}} perdidas ({{rate}} de asistencia).",
+      "activity": "Registros: {{checkIns}}; reuniones: {{meetings}}; tareas hechas: {{done}}; tareas con fecha en el mes: {{due}}.",
+      "tests": "Pruebas de drogas: {{negative}} negativas de {{total}} con resultado.",
+      "reply": "Mediana del tiempo de respuesta: {{reply}}.",
+      "sober": "Mediana de días desde el inicio de la recuperación: {{days}}.",
+      "sos_one": "{{count}} sesión SOS de 24 horas abierta ahora.",
+      "sos_other": "{{count}} sesiones SOS de 24 horas abiertas ahora.",
+      "families_one": "{{count}} familia conectada (nuevas: {{added}}); activas: {{engaged}}.",
+      "families_other": "{{count}} familias conectadas (nuevas: {{added}}); activas: {{engaged}}."
+    },
+    "footnote": "Solo incluye lo que las familias comparten con tu práctica, y las familias conectadas ahora.",
+    "integrity": {
+      "title": "Integrity Check de 13 semanas de Blueprint",
+      "body": "En qué punto está cada familia de sus primeras 13 semanas contigo, desde el día en que se conectó.",
+      "coming": "Contenido de la evaluación próximamente",
+      "none": "Ninguna familia está en sus primeras 13 semanas ahora.",
+      "week": "Semana {{week}} de 13"
+    }
+  }
 }
