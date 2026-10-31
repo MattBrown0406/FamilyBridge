@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
+import { dayKey } from '@/lib/dayKeys';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 
@@ -86,11 +87,14 @@ export function useFreeAi(kind: FreeAiKind, plus: boolean) {
 
 /**
  * When today's free Coach questions and rewrites come back, in the person's own time zone: the server's day turns at
- * midnight UTC (e.g. "Saturday 5:00 PM").
+ * midnight UTC. `context` picks the "today at 5:00 PM" or "tomorrow at 5:00 PM" wording.
  */
-export function freeResetTime(language: string, now = new Date()): string {
+export function freeResetTime(language: string, now = new Date()): { time: string; context: 'today' | 'tomorrow' } {
   const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
-  return next.toLocaleString(language === 'es' ? 'es' : 'en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' });
+  return {
+    time: next.toLocaleTimeString(language === 'es' ? 'es-US' : 'en-US', { hour: 'numeric', minute: '2-digit' }),
+    context: dayKey(next) === dayKey(now) ? 'today' : 'tomorrow',
+  };
 }
 
 /** The server's answer when the free allowance ran out: plus_required with reason free_limit. */

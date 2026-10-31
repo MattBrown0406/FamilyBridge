@@ -31,7 +31,7 @@ export function PlusUpsell({ feature, usedUp = false }: { feature: PlusFeature; 
         <Ionicons name="star" size={20} color={colors.sunrise} />
         <H2 style={{ flex: 1, fontSize: 17 }}>{usedUp ? t('upsell.usedUpTitle') : t('upsell.title')}</H2>
       </Row>
-      {usedUp && (feature === 'coach' || feature === 'outreach' || feature === 'insights') ? <Body>{t(`upsell.usedUp.${feature}`, { time: freeResetTime(i18n.language) })}</Body> : null}
+      {usedUp && (feature === 'coach' || feature === 'outreach' || feature === 'insights') ? <Body>{t(`upsell.usedUp.${feature}`, freeResetTime(i18n.language))}</Body> : null}
       <Body>{t(`upsell.${feature}`)}</Body>
       <Small style={{ color: colors.ink }}>{t('upsell.includes')}</Small>
       <Button icon="star" title={t('upsell.cta')} onPress={() => router.push('/tools/subscription')} />

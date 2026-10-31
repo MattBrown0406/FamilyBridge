@@ -52,8 +52,10 @@
     "outreach": "Get three kinder ways to say it — or to answer what they sent — in the short, warm style that’s most likely to land. The writing tips are free.",
     "usedUpTitle": "You've used your free tries for now",
     "usedUp": {
-      "coach": "Free families get a few AI Coach questions a day. Yours come back {{time}}.",
-      "outreach": "Free families get a few text rewrites a day. Yours come back {{time}}.",
+      "coach_today": "Free families get a few AI Coach questions a day. Yours come back today at {{time}}.",
+      "coach_tomorrow": "Free families get a few AI Coach questions a day. Yours come back tomorrow at {{time}}.",
+      "outreach_today": "Free families get a few text rewrites a day. Yours come back today at {{time}}.",
+      "outreach_tomorrow": "Free families get a few text rewrites a day. Yours come back tomorrow at {{time}}.",
       "insights": "Free families get one Family Insights read a month. Your family gets a new one next month."
     }
   },
