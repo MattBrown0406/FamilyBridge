@@ -43,7 +43,10 @@ export default function LiveCoach() {
   const [logged, setLogged] = useState(false);
   const [setting, setSetting] = useState<Setting>('in_person');
   const people = familyMembers(state).filter((m) => m.id !== me.id);
-  const [talkingTo, setTalkingTo] = useState<string>(people.find((p) => p.role === 'recovery')?.id ?? 'other');
+  const defaultTalkingTo = people.find((p) => p.role === 'recovery')?.id ?? 'other';
+  const [pickedTalkingTo, setTalkingTo] = useState<string>(defaultTalkingTo);
+  // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
+  const talkingTo = pickedTalkingTo === 'other' || people.some((p) => p.id === pickedTalkingTo) ? pickedTalkingTo : defaultTalkingTo;
   const [consent, setConsent] = useState(false);
   const [consentLoaded, setConsentLoaded] = useState(false);
   const [cue, setCue] = useState<LiveCue | null>(null);

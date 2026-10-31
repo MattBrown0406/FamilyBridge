@@ -23,7 +23,10 @@ export default function MeetingRun() {
   const { lovedName, helper, current } = useTogether();
   const people = familyMembers(state).filter((m) => !m.left && m.status !== 'pending');
   const [step, setStep] = useState(0);
-  const [here, setHere] = useState<string[]>(people.map((p) => p.id));
+  // Track who is away rather than who is here: everyone starts as here, including people who only appear
+  // once the real family loads (the first render can run on demo data).
+  const [away, setAway] = useState<string[]>([]);
+  const here = people.filter((p) => !away.includes(p.id)).map((p) => p.id);
   const [speaker, setSpeaker] = useState(0);
   const [left, setLeft] = useState<number | null>(null);
   const split = splitTopic(current);
@@ -99,7 +102,7 @@ export default function MeetingRun() {
             {people.map((p) => {
               const on = here.includes(p.id);
               return (
-                <Pressable key={p.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => setHere((h) => (on ? h.filter((x) => x !== p.id) : [...h, p.id]))} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 10, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? p.color : colors.line, backgroundColor: on ? `${p.color}14` : colors.card }}>
+                <Pressable key={p.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => setAway((a) => (on ? [...a, p.id] : a.filter((x) => x !== p.id)))} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 10, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? p.color : colors.line, backgroundColor: on ? `${p.color}14` : colors.card }}>
                   <Avatar member={p} size={22} />
                   <Text style={{ fontWeight: '700', color: on ? p.color : colors.muted }}>{p.name}</Text>
                 </Pressable>

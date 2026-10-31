@@ -205,6 +205,12 @@ export function Empty({ icon, title, body }: { icon: IconName; title: string; bo
   );
 }
 
+/** Whether `id` is still a choice in a MemberPicker. A picker's starting value can come from demo data
+ *  shown before the real family loads, so screens check their picked id against this at render. */
+export function isPickable(members: Member[], id: string, includeProfessionals = false): boolean {
+  return members.some((m) => m.id === id && !m.left && (includeProfessionals || m.role !== 'professional'));
+}
+
 export function MemberPicker({ value, onChange, includeProfessionals = false, only }: { value: string; onChange: (id: string) => void; includeProfessionals?: boolean; only?: string[] }) {
   const { state } = useFamily();
   // People who were removed keep their history but aren't a choice any more.

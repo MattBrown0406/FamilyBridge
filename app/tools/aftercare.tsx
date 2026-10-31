@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { DocSource } from '@/components/docs/DocSource';
-import { Body, Button, Card, H2, Intro, Label, MemberPicker, Row, Screen, Section, Small } from '@/components/ui';
+import { Body, Button, Card, H2, Intro, isPickable, Label, MemberPicker, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
 import { readDocument, type AftercareReading, type DocFile } from '@/lib/docAi';
 import { addedCount, applyAftercare, aftercareDate, type Pick } from '@/lib/aftercare';
@@ -32,7 +32,9 @@ export default function Aftercare() {
   const { t } = useTranslation('aftercare');
   const { state, me, mode, update } = useFamily();
   const live = mode === 'synced';
-  const [forId, setForId] = useState(recoveryMember(state)?.id ?? me.id);
+  const [pickedFor, setForId] = useState(recoveryMember(state)?.id ?? me.id);
+  // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
+  const forId = isPickable(state.members, pickedFor) ? pickedFor : recoveryMember(state)?.id ?? me.id;
   // Medications can only be added for yourself or a family member without an account (as in Medications).
   const canAddMeds = !live || forId === me.id || state.members.some((m) => m.id === forId && !m.userId && !m.left);
   const forName = state.members.find((m) => m.id === forId)?.name ?? '';

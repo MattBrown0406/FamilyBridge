@@ -3,7 +3,7 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Switch, Text, View } from 'react-native';
-import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, daysBetween, fmtClock, parseDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { medAdherence, pct, recoveryMember, visibleMeds } from '@/lib/scores';
@@ -20,7 +20,10 @@ export default function Medications() {
   const SCHEDULE_LABEL = Object.fromEntries(SCHEDULES.map((k) => [k, t(`schedules.${k}`)])) as Record<(typeof SCHEDULES)[number], string>;
   const managed = mode === 'synced' ? state.members.filter((m) => m.id === me.id || (!m.userId && !m.left)).map((m) => m.id) : undefined;
   const [open, setOpen] = useState(false);
-  const [who, setWho] = useState(me.role === 'recovery' || mode === 'synced' ? me.id : recoveryMember(state)?.id ?? me.id);
+  const defaultWho = me.role === 'recovery' || mode === 'synced' ? me.id : recoveryMember(state)?.id ?? me.id;
+  const [pickedWho, setWho] = useState(defaultWho);
+  // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
+  const who = isPickable(state.members, pickedWho) && (!managed || managed.includes(pickedWho)) ? pickedWho : defaultWho;
   const [name, setName] = useState('');
   const [dose, setDose] = useState('');
   const [purpose, setPurpose] = useState('');

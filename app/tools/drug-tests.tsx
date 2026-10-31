@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, Switch, View } from 'react-native';
 import { DocSource } from '@/components/docs/DocSource';
-import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, IconButton, Intro, Label, MemberPicker, MultiChips, Pill, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
+import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, IconButton, Intro, isPickable, Label, MemberPicker, MultiChips, Pill, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
 import { labDay } from '@/lib/aftercare';
 import { addDays, dayKey, fmtDay, relTime } from '@/lib/dates';
 import { readDocument, type DocFile, type LabReading } from '@/lib/docAi';
@@ -31,7 +31,7 @@ export default function DrugTests() {
   const [open, setOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [kitOpen, setKitOpen] = useState(false);
-  const [who, setWho] = useState(r?.id ?? me.id);
+  const [pickedWho, setWho] = useState(r?.id ?? me.id);
   const [day, setDay] = useState(dayKey());
   const [kind, setKind] = useState<TestKind>('urine');
   const [source, setSource] = useState<TestSource>('home');
@@ -43,7 +43,7 @@ export default function DrugTests() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [kitCode, setKitCode] = useState('');
-  const [kitLab, setKitLab] = useState(state.labs?.[0]?.id ?? '');
+  const [pickedLab, setKitLab] = useState(state.labs?.[0]?.id ?? '');
   const [kitErr, setKitErr] = useState('');
 
   const tests = [...(state.drugTests ?? [])].sort((a, b) => b.day.localeCompare(a.day) || b.createdAt.localeCompare(a.createdAt));
@@ -53,6 +53,9 @@ export default function DrugTests() {
   const count30 = forR.filter((x) => x.day >= since30).length;
   const streak = negativeStreak(forR);
   const labs = state.labs ?? [];
+  // The first render can run on demo data; once the real family loads, its ids are no longer a choice.
+  const who = isPickable(state.members, pickedWho) ? pickedWho : r?.id ?? me.id;
+  const kitLab = labs.some((l) => l.id === pickedLab) ? pickedLab : labs[0]?.id ?? '';
   const kits = (state.labKits ?? []).filter((k) => k.status !== 'resulted');
 
   const dayOptions = [...new Set([...DAYS_BACK.map((n) => dayKey(addDays(new Date(), -n))), day])].sort().reverse();

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { FamilySquaresOffer } from '@/components/ServiceOffers';
-import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { familyMembers, meetingsThisWeek } from '@/lib/scores';
@@ -22,7 +22,10 @@ export default function Meetings() {
   const VERIFY_LABEL = Object.fromEntries(VERIFY.map((v) => [v, t(`verify.${v}`)])) as Record<Verification, string>;
   const WHEN_LABEL = Object.fromEntries(WHEN.map((w) => [w, t(`when.${w}`)])) as Record<(typeof WHEN)[number], string>;
   const [open, setOpen] = useState(false);
-  const [who, setWho] = useState(me.role === 'professional' ? familyMembers(state)[0]?.id ?? me.id : me.id);
+  const defaultWho = me.role === 'professional' ? familyMembers(state)[0]?.id ?? me.id : me.id;
+  const [pickedWho, setWho] = useState(defaultWho);
+  // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
+  const who = isPickable(state.members, pickedWho) ? pickedWho : defaultWho;
   const [kind, setKind] = useState<MeetingType>(me.role === 'recovery' ? 'AA' : 'Al-Anon');
   const [name, setName] = useState('');
   const [verification, setVerification] = useState<Verification>('self');

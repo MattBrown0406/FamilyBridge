@@ -3,7 +3,7 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
-import { Avatar, Body, Button, Card, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Sheet, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Progress, Row, Screen, Sheet, Small } from '@/components/ui';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -12,7 +12,9 @@ export default function Goals() {
   const { t } = useTranslation('goals');
   const { state, me, member, update } = useFamily();
   const [open, setOpen] = useState(false);
-  const [owner, setOwner] = useState<string>(me.id);
+  const [pickedOwner, setOwner] = useState<string>(me.id);
+  // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
+  const owner = isPickable(state.members, pickedOwner) ? pickedOwner : me.id;
   const [family, setFamily] = useState(false);
   const [title, setTitle] = useState('');
   const [why, setWhy] = useState('');

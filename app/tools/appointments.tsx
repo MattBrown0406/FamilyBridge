@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
-import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
+import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
 import { addDays, fmtClock, fmtWhen } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { apptAttendance, pct, recoveryMember } from '@/lib/scores';
@@ -23,7 +23,9 @@ export default function Appointments() {
   const DAY_LABEL = Object.fromEntries(DAYS.map((d) => [d, t(`days.${d}`)])) as Record<(typeof DAYS)[number], string>;
   const TIME_LABEL = Object.fromEntries(TIMES.map((tm) => [tm, fmtClock(tm)])) as Record<(typeof TIMES)[number], string>;
   const [open, setOpen] = useState(false);
-  const [who, setWho] = useState(recoveryMember(state)?.id ?? me.id);
+  const [pickedWho, setWho] = useState(recoveryMember(state)?.id ?? me.id);
+  // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
+  const who = isPickable(state.members, pickedWho) ? pickedWho : recoveryMember(state)?.id ?? me.id;
   const [kind, setKind] = useState<ApptKind>('therapy');
   const [title, setTitle] = useState('');
   const [provider, setProvider] = useState('');
