@@ -4,7 +4,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 // newer ones read `code` and show the upgrade screen.
 const MESSAGES = {
   en: 'AI features are part of Family Plus. You can upgrade in Tools → Family Members → FamilyBridge Plus.',
-  es: 'Las funciones de IA son parte de Family Plus. Puedes mejorar tu plan en Herramientas → Miembros de la familia → FamilyBridge Plus.',
+  es: 'Las funciones de IA son parte de Family Plus. Puedes mejorar tu plan en Recursos → Miembros de la familia → FamilyBridge Plus.',
 };
 const PRO_MESSAGES = {
   en: 'The AI Assistant is included with paid practice plans (Solo, Practice and Organization).',

@@ -4,7 +4,7 @@
 // Called by the app (a family helper, never the person in recovery) or daily by pg_cron.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { freeLimitReached, plusRequired, useFreeAi } from '../_shared/plus.ts';
+import { freeLimitReached, plusRequired } from '../_shared/plus.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 const CORS = {
@@ -102,7 +102,7 @@ Deno.serve(async (req) => {
   // Family Insights is part of Family Plus. Free families get one on-demand read a month, so they can see what it
   // does; the daily run stays Plus-only. Both checks fail closed.
   const { data: plus } = await admin.rpc('family_is_premium', { fid: body.familyId });
-  let free = false;
+  let freePeriod: string | null = null;
   if (plus !== true) {
     // The free read is charged only once it's stored (below), so a read that's cut off mid-way costs nothing. Two
     // helpers asking at the same moment may both get one; that's the only cost.
@@ -114,11 +114,12 @@ Deno.serve(async (req) => {
       const left = a.insights?.limit > 0 ? Number(a.insights.remaining ?? 0) : null;
       if (left === null) return plusRequired(body.language, CORS);
       if (left <= 0) return freeLimitReached('insights', body.language, CORS);
-      free = true;
+      // The month that was checked, so the charge below lands on it even if the read finishes after the 1st.
+      freePeriod = typeof a.insights.period === 'string' ? a.insights.period : `${new Date().toISOString().slice(0, 7)}-01`;
     }
   }
   // Not enough to read yet: nothing is used.
-  if (free && !(await hasEnoughData(admin, body.familyId))) return json({ error: 'not_enough' }, 422);
+  if (freePeriod && !(await hasEnoughData(admin, body.familyId))) return json({ error: 'not_enough' }, 422);
   const { data: allowed } = await asUser.rpc('bump_coach_usage');
   if (allowed !== true) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429); // fails closed
 
@@ -131,10 +132,11 @@ Deno.serve(async (req) => {
     console.error('insights error', error instanceof Anthropic.APIError ? `${error.status} ${error.message}` : error);
     return json({ error: 'Insights are unavailable right now.' }, 502);
   }
-  if (free) {
-    // The read is stored: now it counts as this month's free read. If another helper's read just used it, keep this one.
-    const used = await useFreeAi(asUser, 'insights', body.familyId);
-    if (used.status === 'error') console.error('insights free read not counted');
+  if (freePeriod) {
+    // The read is stored: now it counts as the month's free read (with the service key, so it doesn't depend on the
+    // caller's sign-in still being valid). If another helper's read just used it, keep this one.
+    const { error } = await admin.rpc('charge_free_insights', { p_family: body.familyId, p_period: freePeriod });
+    if (error) console.error('insights free read not counted', error.message);
   }
   return json({ insight: row });
 });

@@ -118,9 +118,9 @@ do $$ begin
 end $$;
 reset role;
 do $$ begin
-  assert not exists (select 1 from free_ai_usage where scope_id = '00000000-0000-0000-0000-0000000000a3' and kind = 'coach'), 'and none of its free questions is used';
-  assert (select count from coach_usage where user_id = '00000000-0000-0000-0000-0000000000a1' and day = current_date) = 5,
-    'each free coach or outreach attempt counts toward the daily cap (insights does not)';
+  assert coalesce((select count from free_ai_usage where scope_id = '00000000-0000-0000-0000-0000000000a3' and kind = 'coach'), 0) = 0, 'and none of its free questions is used';
+  assert (select count from coach_usage where user_id = '00000000-0000-0000-0000-0000000000a1' and day = current_date) = 3,
+    'each free coach or outreach use counts toward the daily cap; refused attempts and insights do not';
 end $$;
 create temp table usage_before as select count from coach_usage where user_id = '00000000-0000-0000-0000-0000000000a1' and day = current_date;
 grant select on usage_before to authenticated;
@@ -141,5 +141,28 @@ do $$ begin
   assert (select count from coach_usage where user_id = '00000000-0000-0000-0000-0000000000a1' and day = current_date)
     = (select count from usage_before) + 2, 'Plus use counts toward the usual daily limit';
 end $$;
+
+-- The Insights edge function charges the read once it's stored, for the month it checked (service role only).
+reset role;
+delete from family_subscriptions where family_id = '00000000-0000-0000-0000-0000000000f1';
+delete from free_ai_usage where scope_id = '00000000-0000-0000-0000-0000000000f1';
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a1';
+do $$ begin
+  assert (ai_allowance('00000000-0000-0000-0000-0000000000f1')->'insights'->>'period')::date = date_trunc('month', current_date)::date, 'allowance names the month';
+  begin
+    perform charge_free_insights('00000000-0000-0000-0000-0000000000f1', current_date);
+    assert false, 'a signed-in person charged a read';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+set local role service_role;
+do $$ begin
+  assert charge_free_insights('00000000-0000-0000-0000-0000000000f1', '2026-10-01'), 'first read charged to the month checked';
+  assert not charge_free_insights('00000000-0000-0000-0000-0000000000f1', '2026-10-01'), 'a second read that month is not counted twice';
+  assert charge_free_insights('00000000-0000-0000-0000-0000000000f1', '2026-11-01'), 'the next month is separate';
+end $$;
+reset role;
 select 'free_ai_taste: ok';
 rollback;

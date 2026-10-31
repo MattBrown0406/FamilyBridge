@@ -70,7 +70,7 @@ begin
     if k = 'insights' and scope is not null and exists (
       select 1 from family_members where family_id = p_family and user_id = me and status = 'active' and role = 'recovery'
     ) then lim := 0; used := 0; end if;
-    out := out || jsonb_build_object(k, jsonb_build_object('limit', lim, 'used', used, 'remaining', greatest(0, lim - used)));
+    out := out || jsonb_build_object(k, jsonb_build_object('limit', lim, 'used', used, 'remaining', greatest(0, lim - used), 'period', free_ai_period(k)));
   end loop;
   return out;
 end $$;
@@ -87,8 +87,8 @@ grant execute on function public.ai_allowance(uuid) to authenticated;
 -- family membership; Insights needs a family the caller is an active helper in.
 -- Free Coach and outreach uses also count toward the usual daily cap (bump_coach_usage, 10 a day without Plus), which
 -- refunds don't give back: a refund returns the free use, but there's still a hard limit on AI calls a day.
--- Insights is charged after the read is stored (so a read cut off mid-way costs nothing); its edge function applies
--- the daily cap itself before the AI call.
+-- The Insights edge function doesn't use this: it charges the read once it's stored (charge_free_insights below), so a
+-- read cut off mid-way costs nothing, and applies the daily cap itself before the AI call.
 create or replace function public.use_free_ai(p_kind text, p_family uuid default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
@@ -120,12 +120,16 @@ begin
   end if;
   lim := free_ai_limit(p_kind);
   if lim <= 0 then return '{"charged": "none", "offered": false}'::jsonb; end if;
-  if p_kind <> 'insights' and not bump_coach_usage() then return '{"charged": "none", "limit": true}'::jsonb; end if;
   insert into free_ai_usage(scope_id, kind, period, count) values (scope, p_kind, per, 1)
   on conflict (scope_id, kind, period) do update set count = free_ai_usage.count + 1
     where free_ai_usage.count < lim
   returning count into n;
   if n is null then return null; end if;
+  -- Only an attempt that got a free use counts toward the daily cap; past the cap, the free use is put back.
+  if p_kind <> 'insights' and not bump_coach_usage() then
+    update free_ai_usage set count = count - 1 where scope_id = scope and kind = p_kind and period = per;
+    return '{"charged": "none", "limit": true}'::jsonb;
+  end if;
   return jsonb_build_object('charged', 'free', 'period', per);
 end $$;
 revoke all on function public.use_free_ai(text, uuid) from public, anon;
@@ -141,3 +145,23 @@ returns void language sql security definer set search_path = public as $$
 $$;
 revoke all on function public.refund_free_ai(text, uuid, date) from public, anon, authenticated;
 grant execute on function public.refund_free_ai(text, uuid, date) to service_role;
+
+-- Charges a free family's monthly Insights read once the read is stored. p_period is the month the edge function
+-- checked (from ai_allowance), so a read that finishes just after midnight on the 1st counts for the month it was
+-- asked in. Returns false when another helper's read already used it (the read is kept). Edge functions only (service
+-- role), so an expired sign-in after a long read can't skip the charge.
+create or replace function public.charge_free_insights(p_family uuid, p_period date)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare
+  lim int := free_ai_limit('insights');
+  n int;
+begin
+  if p_family is null or p_period is null or lim <= 0 then return false; end if;
+  insert into free_ai_usage(scope_id, kind, period, count) values (p_family, 'insights', p_period, 1)
+  on conflict (scope_id, kind, period) do update set count = free_ai_usage.count + 1
+    where free_ai_usage.count < lim
+  returning count into n;
+  return n is not null;
+end $$;
+revoke all on function public.charge_free_insights(uuid, date) from public, anon, authenticated;
+grant execute on function public.charge_free_insights(uuid, date) to service_role;
