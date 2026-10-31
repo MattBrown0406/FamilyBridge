@@ -506,8 +506,8 @@
     "prev": "Earlier",
     "next": "Later",
     "families": "Families",
-    "newSub_one": "{{count}} new this month",
-    "newSub_other": "{{count}} new this month",
+    "newSub_one": "{{count}} new",
+    "newSub_other": "{{count}} new",
     "engaged": "Engaged",
     "engagedSub": "checked in, logged a meeting or messaged you",
     "attendance": "Session attendance",
@@ -521,14 +521,14 @@
     "shareTitle": "{{name}}: FamilyBridge outcomes for {{month}}",
     "line": {
       "sessions": "Sessions: {{attended}} attended, {{missed}} missed ({{rate}} attendance).",
-      "activity": "Check-ins: {{checkIns}}; meetings logged: {{meetings}}; tasks done: {{done}}; tasks due this month: {{due}}.",
+      "activity": "Check-ins: {{checkIns}}; meetings logged: {{meetings}}; tasks done: {{done}}; tasks due: {{due}}.",
       "tests": "Drug tests: {{negative}} negative of {{total}} with results.",
       "reply": "Median reply time: {{reply}}.",
       "sober": "Median days since recovery start: {{days}}.",
       "sos_one": "{{count}} 24-hour SOS session open now.",
       "sos_other": "{{count}} 24-hour SOS sessions open now.",
-      "families_one": "{{count}} family connected ({{added}} new); {{engaged}} engaged this month.",
-      "families_other": "{{count}} families connected ({{added}} new); {{engaged}} engaged this month."
+      "families_one": "{{count}} family connected ({{added}} new); {{engaged}} engaged.",
+      "families_other": "{{count}} families connected ({{added}} new); {{engaged}} engaged."
     },
     "footnote": "Counts include only what families share with your practice, and families connected now.",
     "integrity": {

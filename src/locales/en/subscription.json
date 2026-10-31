@@ -52,8 +52,8 @@
     "outreach": "Get three kinder ways to say it — or to answer what they sent — in the short, warm style that’s most likely to land. The writing tips are free.",
     "usedUpTitle": "You've used your free tries for now",
     "usedUp": {
-      "coach": "Free families get a few AI Coach questions a day. Yours come back with the new day.",
-      "outreach": "Free families get a few text rewrites a day. Yours come back with the new day.",
+      "coach": "Free families get a few AI Coach questions a day. Yours come back {{time}}.",
+      "outreach": "Free families get a few text rewrites a day. Yours come back {{time}}.",
       "insights": "Free families get one Family Insights read a month. Your family gets a new one next month."
     }
   },
@@ -68,10 +68,10 @@
   "sponsoredEndingPrice": "Family Plus was included by {{org}} and ends {{date}}. Subscribe to keep everything — {{price}} for your whole family.",
   "received": "Purchase received — it can take a minute to show up.",
   "free": {
-    "coach_one": "{{count}} free question left today",
-    "coach_other": "{{count}} free questions left today",
-    "outreach_one": "{{count}} free rewrite left today",
-    "outreach_other": "{{count}} free rewrites left today",
+    "coach_one": "{{count}} free question left",
+    "coach_other": "{{count}} free questions left",
+    "outreach_one": "{{count}} free rewrite left",
+    "outreach_other": "{{count}} free rewrites left",
     "insights_one": "Your family has {{count}} free Insights read left this month",
     "insights_other": "Your family has {{count}} free Insights reads left this month",
     "seePlus": "See Plus"

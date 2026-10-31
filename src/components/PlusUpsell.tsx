@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Pressable } from 'react-native';
 import { Body, Button, Card, H2, Row, Small } from '@/components/ui';
+import { freeResetTime } from '@/lib/freeAi';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
@@ -23,14 +24,14 @@ export function usePlus(): boolean {
  * `usedUp`: the family already tried it with the free allowance, so the card says that first.
  */
 export function PlusUpsell({ feature, usedUp = false }: { feature: PlusFeature; usedUp?: boolean }) {
-  const { t } = useTranslation('subscription');
+  const { t, i18n } = useTranslation('subscription');
   return (
     <Card tint={colors.sunriseSoft} style={{ gap: space(2) }}>
       <Row>
         <Ionicons name="star" size={20} color={colors.sunrise} />
         <H2 style={{ flex: 1, fontSize: 17 }}>{usedUp ? t('upsell.usedUpTitle') : t('upsell.title')}</H2>
       </Row>
-      {usedUp && (feature === 'coach' || feature === 'outreach' || feature === 'insights') ? <Body>{t(`upsell.usedUp.${feature}`)}</Body> : null}
+      {usedUp && (feature === 'coach' || feature === 'outreach' || feature === 'insights') ? <Body>{t(`upsell.usedUp.${feature}`, { time: freeResetTime(i18n.language) })}</Body> : null}
       <Body>{t(`upsell.${feature}`)}</Body>
       <Small style={{ color: colors.ink }}>{t('upsell.includes')}</Small>
       <Button icon="star" title={t('upsell.cta')} onPress={() => router.push('/tools/subscription')} />

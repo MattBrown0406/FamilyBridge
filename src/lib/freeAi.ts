@@ -84,5 +84,14 @@ export function useFreeAi(kind: FreeAiKind, plus: boolean) {
   };
 }
 
+/**
+ * When today's free Coach questions and rewrites come back, in the person's own time zone: the server's day turns at
+ * midnight UTC (e.g. "Saturday 5:00 PM").
+ */
+export function freeResetTime(language: string, now = new Date()): string {
+  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+  return next.toLocaleString(language === 'es' ? 'es' : 'en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' });
+}
+
 /** The server's answer when the free allowance ran out: plus_required with reason free_limit. */
 export const isFreeLimit = (reason: string | null | undefined) => reason === 'free_limit';
