@@ -51,6 +51,7 @@
     "program": "El programa familiar completo —una lección nueva cada semana, con práctica y una pregunta para su reunión familiar— es parte de Family Plus. Las primeras tres lecciones son gratis.",
     "outreach": "Recibe tres maneras más amables de decirlo —o de responder a lo que te escribió— con el estilo breve y cálido que tiene más probabilidades de llegarle. Los consejos para escribir son gratis.",
     "usedUpTitle": "Se acabaron tus usos gratis por ahora",
+    "usedUpTitleInsights": "Tu familia ya usó su lectura gratis",
     "usedUp": {
       "coach_today_one": "Las familias sin Plus tienen algunas preguntas gratis al Coach de IA cada día. Las tuyas vuelven hoy a la {{time}}",
       "coach_today_other": "Las familias sin Plus tienen algunas preguntas gratis al Coach de IA cada día. Las tuyas vuelven hoy a las {{time}}",

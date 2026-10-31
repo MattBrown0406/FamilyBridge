@@ -51,6 +51,7 @@
     "program": "The full family program — a new lesson every week, with practice and a question for your family meeting — is part of Family Plus. The first three lessons are free.",
     "outreach": "Get three kinder ways to say it — or to answer what they sent — in the short, warm style that’s most likely to land. The writing tips are free.",
     "usedUpTitle": "You've used your free tries for now",
+    "usedUpTitleInsights": "Your family's free read is used",
     "usedUp": {
       "coach_today": "Free families get a few AI Coach questions a day. Yours come back today at {{time}}.",
       "coach_tomorrow": "Free families get a few AI Coach questions a day. Yours come back tomorrow at {{time}}.",
