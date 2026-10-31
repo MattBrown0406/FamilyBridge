@@ -1,5 +1,5 @@
 import { Stack } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 import { Avatar, Body, Button, Card, Field, H2, Intro, Label, Row, Screen, Section, Small } from '@/components/ui';
@@ -43,12 +43,35 @@ export default function CheckIn() {
   const { state, me, member, update } = useFamily();
   const today = dayKey();
   const existing = state.checkIns.find((c) => c.memberId === me.id && c.day === today);
-  const [mood, setMood] = useState(existing?.mood ?? 3);
-  const [stress, setStress] = useState(existing?.stress ?? 3);
-  const [craving, setCraving] = useState(existing?.craving ?? 0);
-  const [care, setCare] = useState<string[]>(existing?.selfCare ?? []);
-  const [note, setNote] = useState(existing?.note ?? '');
+  const [mood, setMoodRaw] = useState(existing?.mood ?? 3);
+  const [stress, setStressRaw] = useState(existing?.stress ?? 3);
+  const [craving, setCravingRaw] = useState(existing?.craving ?? 0);
+  const [care, setCareRaw] = useState<string[]>(existing?.selfCare ?? []);
+  const [note, setNoteRaw] = useState(existing?.note ?? '');
   const [saved, setSaved] = useState(false);
+  // The store starts from the demo seed and loads the real family after the first render (web refresh, cold-start
+  // deep link). Until the person edits something, follow today's real entry when it appears so Save doesn't
+  // overwrite its self-care and note with the defaults.
+  const touched = useRef(false);
+  const touch = <T,>(set: (v: T) => void) => (v: T) => {
+    touched.current = true;
+    set(v);
+  };
+  const setMood = touch(setMoodRaw);
+  const setStress = touch(setStressRaw);
+  const setCraving = touch(setCravingRaw);
+  const setCare = touch(setCareRaw);
+  const setNote = touch(setNoteRaw);
+  const existingId = existing?.id;
+  useEffect(() => {
+    if (touched.current) return;
+    setMoodRaw(existing?.mood ?? 3);
+    setStressRaw(existing?.stress ?? 3);
+    setCravingRaw(existing?.craving ?? 0);
+    setCareRaw(existing?.selfCare ?? []);
+    setNoteRaw(existing?.note ?? '');
+    // Keyed on the entry's id: re-seed when a different entry (the real one) shows up, not on every store change.
+  }, [existingId]);
   const inRecovery = me.role === 'recovery';
 
   const save = () => {
