@@ -61,7 +61,7 @@
     },
     "chat": {
       "title": "Chat familiar",
-      "body": "Tu conversación familiar privada (pueden leerla y responder en ella), además de las notas de conversaciones y Family Insights (desactivado a menos que lo elijas)"
+      "body": "Tu conversación familiar privada (pueden leerla y responder en ella), además de las notas de conversaciones. Family Insights (desactivado a menos que lo elijas) solo se comparte si compartes todas las áreas excepto los medicamentos."
     }
   },
   "pastTitle": "Desconectados",
