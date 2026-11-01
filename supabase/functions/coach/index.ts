@@ -13,6 +13,8 @@ const cutEnd = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slic
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 // The platform ends a request at 150 s. The model call (with its retry, if any) gives up well before that, so a failure is
 // answered (and a free use given back) instead of the worker being stopped mid-call: 120 s, no retry.
+/** The largest screenshot sent, in base64 characters (the AI takes at most 5 MB per image). */
+const MAX_IMAGE_B64 = 5_000_000;
 const AI_REQUEST = { timeout: 120_000, maxRetries: 0 };
 
 const CORS = {
@@ -92,6 +94,11 @@ Deno.serve(async (req) => {
   // A joined turn keeps its latest 4k (the newest question).
   const history = recent.map((m) => ({ role: m.role, content: cutEnd(m.content, 4000) }));
   if (!history.length) return json({ error: 'Conversation must start with a user message' }, 400);
+  // A screenshot over the AI's 5 MB per image is refused, never dropped (the AI would answer as if none was attached),
+  // before any use is counted. Measured on the base64 itself, so it stays under the cap however it is counted.
+  if ((Array.isArray(body.images) ? body.images : []).some((im) => typeof im?.data === 'string' && im.data.length > MAX_IMAGE_B64)) {
+    return json({ error: 'That screenshot is too large. Try a smaller one.', code: 'too_large' }, 422);
+  }
 
   // Count today's use only once the request is valid (a malformed request doesn't use up the allowance).
   // A free use is given back if the AI then fails, so an outage doesn't eat someone's free questions.
@@ -149,7 +156,7 @@ Deno.serve(async (req) => {
   // Screenshots go on the latest question as image blocks.
   // The types the AI reads (as doc-ai takes them): a web screenshot is often WebP or GIF.
   const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-  const images = (body.images ?? []).filter((im) => IMAGE_TYPES.includes(im.media_type) && typeof im.data === 'string' && im.data.length < 6_000_000).slice(0, 3);
+  const images = (body.images ?? []).filter((im) => IMAGE_TYPES.includes(im.media_type) && typeof im.data === 'string' && im.data.length <= MAX_IMAGE_B64).slice(0, 3);
   const apiMessages: Anthropic.MessageParam[] = history.map((m, i) =>
     i === history.length - 1 && images.length && m.role === 'user'
       ? {
