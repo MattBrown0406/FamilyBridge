@@ -50,7 +50,7 @@ test('outreach: a long draft is cut on a character boundary before it is sent', 
   }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });
   await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ familyId: 'f1', draft: 'a'.repeat(1499) + '😊😊' }) }));
   const content = JSON.parse(sent[0]).messages[0].content as string;
-  assert.ok(content.includes('a'.repeat(1499) + '😊"""'), 'cut after the first emoji, whole');
+  assert.ok(content.includes('a'.repeat(1499) + '😊\n</draft>'), 'cut after the first emoji, whole');
   assert.doesNotMatch(content, lone);
 });
 
