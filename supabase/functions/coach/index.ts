@@ -169,8 +169,9 @@ Deno.serve(async (req) => {
       // No real answer: the free question is given back.
       if (freePeriod) await refundFreeAi('coach', userData.user.id, freePeriod);
       return json({
-        reply:
-          "I can't help with that one. If someone is in danger, call 911 or call/text 988. For treatment referrals, SAMHSA's free helpline is 1-800-662-4357.",
+        reply: body.language === 'es'
+          ? 'No puedo ayudarte con eso. Si alguien está en peligro, llama al 911 o llama o envía un mensaje de texto al 988. Para recibir referencias a tratamiento, la línea gratuita de SAMHSA es 1-800-662-4357.'
+          : "I can't help with that one. If someone is in danger, call 911 or call/text 988. For treatment referrals, SAMHSA's free helpline is 1-800-662-4357.",
       });
     }
     const reply = response.content

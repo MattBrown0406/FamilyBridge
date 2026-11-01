@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { loadModule } from './helpers/module';
+
+// When the model declines, coach and live-coach answer with a fixed safety text, in the language the person uses.
+function load(path: string) {
+  let handler: (r: Request) => Promise<Response> = async () => new Response('none');
+  const env: Record<string, string> = { SUPABASE_URL: 'https://x', SUPABASE_ANON_KEY: 'a', ANTHROPIC_API_KEY: 'k' };
+  const deno = { env: { get: (k: string) => env[k] }, serve: (h: any) => { handler = h; } };
+  const q: any = { select: () => q, eq: () => q, in: () => q, neq: () => q, or: () => q, then: (r: any) => r({ data: [], error: null }) };
+  const sb = { auth: { getUser: async () => ({ data: { user: { id: 'u1', user_metadata: { ai_consent_at: 'x' } } } }) }, rpc: async () => ({ data: true, error: null }), from: () => q };
+  class Anthropic {
+    static RateLimitError = class {}; static APIError = class {};
+    messages = { create: async () => ({ stop_reason: 'refusal', content: [] }) };
+  }
+  const plus = { freeLimitReached: () => new Response('x'), plusRequired: () => new Response('x'), refundFreeAi: async () => {}, useFreeAi: async () => ({ status: 'plus' }) };
+  loadModule(path, { 'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true }, 'npm:@supabase/supabase-js@2': { createClient: () => sb }, '../_shared/plus.ts': plus }, { Deno: deno });
+  return async (body: unknown) => {
+    const r = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify(body) }));
+    return { status: r.status, body: await r.json() };
+  };
+}
+
+test('coach: a declined question gets the safety text in Spanish for a Spanish user, English otherwise', async () => {
+  const call = load('supabase/functions/coach/index.ts');
+  const es = await call({ language: 'es', messages: [{ role: 'user', content: 'hola' }] });
+  assert.equal(es.status, 200);
+  assert.match(es.body.reply, /^No puedo ayudarte con eso\. .*911.*988.*1-800-662-4357/);
+  const en = await call({ language: 'en', messages: [{ role: 'user', content: 'hi' }] });
+  assert.match(en.body.reply, /^I can't help with that one\./);
+});
+
+test('live-coach: a declined cue is in Spanish for a Spanish user, English otherwise', async () => {
+  const call = load('supabase/functions/live-coach/index.ts');
+  const es = await call({ language: 'es', kind: 'cue', transcript: 'algo' });
+  assert.equal(es.status, 200);
+  assert.deepEqual(es.body, { state: 'tense', cue: 'Respira. Puedes pausar la conversación y retomarla después.' });
+  const en = await call({ kind: 'cue', transcript: 'something' });
+  assert.equal(en.body.cue, 'Take a breath. You can pause the conversation and come back to it.');
+});

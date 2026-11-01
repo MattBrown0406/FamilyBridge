@@ -85,7 +85,9 @@ Deno.serve(async (req) => {
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: prompt }],
     });
-    if (r.stop_reason === 'refusal') return json({ state: 'tense', cue: 'Take a breath. You can pause the conversation and come back to it.' });
+    if (r.stop_reason === 'refusal') {
+      return json({ state: 'tense', cue: body.language === 'es' ? 'Respira. Puedes pausar la conversación y retomarla después.' : 'Take a breath. You can pause the conversation and come back to it.' });
+    }
     const text = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('\n').trim();
     // The model sometimes wraps the STATE line in markdown (**STATE: tense**, ## STATE:, `STATE:`, > STATE:, - STATE:):
     // read it without the markdown marks or brackets (STATE: <crisis>, STATE: [crisis]), anywhere on the first line.
