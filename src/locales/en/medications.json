@@ -49,6 +49,7 @@
     "purposePlaceholder": "e.g. anxiety",
     "schedule": "Schedule",
     "refillIn": "Refill due in (days)",
+    "refillInvalid": "Enter 1 to 3650 days, or leave it blank for no refill date.",
     "shareProgress": "Share progress with family"
   },
   "remove": {

@@ -32,3 +32,15 @@ export const centsAmount = (n: number): number | null => {
   const c = Math.round(n * 100) / 100;
   return c >= MONEY.min && c <= MONEY.max ? c : null;
 };
+
+/** A medication's refill is at most ten years out, as trust steps' days are. */
+export const MAX_REFILL_DAYS = 3650;
+
+/** "Refill due in (days)": blank is no refill date, 1 to 3650 whole days is one, anything else is null (a mistake to show). */
+export const parseRefillDays = (input: string): number | undefined | null => {
+  const s = input.trim();
+  if (!s) return undefined;
+  if (!/^\d+$/.test(s)) return null;
+  const n = Number(s);
+  return n >= 1 && n <= MAX_REFILL_DAYS ? n : null;
+};

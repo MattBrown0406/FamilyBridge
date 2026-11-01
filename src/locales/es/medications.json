@@ -49,6 +49,7 @@
     "purposePlaceholder": "p. ej., ansiedad",
     "schedule": "Horario",
     "refillIn": "Resurtido en (días)",
+    "refillInvalid": "Escribe de 1 a 3650 días, o déjalo en blanco si no hay fecha de resurtido.",
     "shareProgress": "Compartir el progreso con la familia"
   },
   "remove": {

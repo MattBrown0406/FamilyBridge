@@ -7,6 +7,7 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, daysBetween, fmtClock, parseDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { MAX_REFILL_DAYS, parseRefillDays } from '@/lib/limits';
 import { useNow } from '@/lib/useNow';
 import { managesMedsFor, medAdherence, pct, recoveryDefault, visibleMeds } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
@@ -32,6 +33,7 @@ export default function Medications() {
   const [purpose, setPurpose] = useState('');
   const [sched, setSched] = useState<(typeof SCHEDULES)[number]>('morning');
   const [refillIn, setRefillIn] = useState('30');
+  const [refillErr, setRefillErr] = useState(false);
   const [share, setShare] = useState(true);
   // Re-render each minute so "today" moves on at midnight while the screen stays open.
   const now = useNow();
@@ -53,7 +55,10 @@ export default function Medications() {
 
   const save = () => {
     if (!name.trim()) return;
-    const refill = Number(refillIn) > 0 ? dayKey(addDays(new Date(), Number(refillIn))) : undefined;
+    // Up to ten years out; anything else keeps what was typed and says so.
+    const days = parseRefillDays(refillIn);
+    if (days === null) return setRefillErr(true);
+    const refill = days ? dayKey(addDays(new Date(), days)) : undefined;
     update((s) => ({ ...s, medications: [...s.medications, { id: uid(), memberId: who, name: name.trim(), dose: dose.trim(), purpose: purpose.trim(), times: SCHEDULE_TIMES[sched], refillDate: refill, shareWithFamily: share, startDay: dayKey() }] }));
     setOpen(false);
     setName('');
@@ -174,7 +179,17 @@ export default function Medications() {
         <Field label={t('sheet.purpose')} value={purpose} onChangeText={setPurpose} placeholder={t('sheet.purposePlaceholder')} />
         <Label>{t('sheet.schedule')}</Label>
         <Chips options={SCHEDULES} value={sched} onChange={setSched} labels={SCHEDULE_LABEL} />
-        <Field label={t('sheet.refillIn')} value={refillIn} onChangeText={setRefillIn} keyboardType="number-pad" />
+        <Field
+          label={t('sheet.refillIn')}
+          value={refillIn}
+          onChangeText={(v) => {
+            setRefillIn(v);
+            setRefillErr(false);
+          }}
+          keyboardType="number-pad"
+          maxLength={String(MAX_REFILL_DAYS).length}
+        />
+        {refillErr ? <Small style={{ color: colors.coral }}>{t('sheet.refillInvalid')}</Small> : null}
         <Row style={{ justifyContent: 'space-between' }}>
           <Body>{t('sheet.shareProgress')}</Body>
           <Switch accessibilityLabel={t('sheet.shareProgress')} value={share} onValueChange={setShare} />

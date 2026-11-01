@@ -897,3 +897,26 @@ test('round 25: money amounts must fit numeric(10,2) above 0, and a wrong one ke
   }
   for (const l of ['en', 'es']) assert.ok(JSON.parse(readFileSync(`src/locales/${l}/common.json`, 'utf8')).errors.amountRange);
 });
+
+test('round 25: a refill is due in 1 to 3650 days or not at all, and a wrong number keeps the text with a message', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { parseRefillDays, MAX_REFILL_DAYS } = loadModule('src/lib/limits.ts', {});
+  assert.equal(MAX_REFILL_DAYS, 3650);
+  assert.equal(parseRefillDays(''), undefined);
+  assert.equal(parseRefillDays('  '), undefined);
+  assert.equal(parseRefillDays('30'), 30);
+  assert.equal(parseRefillDays(' 1 '), 1);
+  assert.equal(parseRefillDays('3650'), 3650);
+  assert.equal(parseRefillDays('3651'), null);
+  assert.equal(parseRefillDays('9999'), null);
+  assert.equal(parseRefillDays('0'), null);
+  assert.equal(parseRefillDays('-5'), null);
+  assert.equal(parseRefillDays('1.5'), null);
+  assert.equal(parseRefillDays('1e3'), null);
+  const src = readFileSync('app/tools/medications.tsx', 'utf8');
+  assert.match(src, /maxLength=\{String\(MAX_REFILL_DAYS\)\.length\}/);
+  const save = src.slice(src.indexOf('const save = '), src.indexOf('const setShareFor'));
+  assert.ok(save.indexOf('if (days === null) return setRefillErr(true);') < save.indexOf('update('));
+  assert.match(src, /t\('sheet\.refillInvalid'\)/);
+  for (const l of ['en', 'es']) assert.match(JSON.parse(readFileSync(`src/locales/${l}/medications.json`, 'utf8')).sheet.refillInvalid, /3650/);
+});
