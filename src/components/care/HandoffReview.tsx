@@ -20,10 +20,9 @@ export function HandoffReview({ h, compact, quietRead }: { h: CareHandoff; compa
   const from = care.links.find((l) => l.orgId === h.fromOrgId);
   // An SOS session shares nothing, so an invitation starts from the usual defaults.
   const [scopes, setScopes] = useState(!invite && from?.scopes ? from.scopes : defaultScopes);
+  // Busy until the read after the decision has finished (decideHandoff waits for it), so the card goes away without
+  // offering the buttons again; if it is still pending after that read, the buttons work again.
   const [busy, setBusy] = useState(false);
-  // Decided: until the read that brings the decision in, the card stays without working buttons (a second tap would
-  // only be refused as "not pending").
-  const [decided, setDecided] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   const decide = async (accept: boolean) => {
@@ -32,7 +31,6 @@ export function HandoffReview({ h, compact, quietRead }: { h: CareHandoff; compa
     const e = await decideHandoff(h, accept, scopes, quietRead);
     setBusy(false);
     if (e) setErr(e);
-    else setDecided(true);
   };
 
   const header = (
@@ -101,8 +99,8 @@ export function HandoffReview({ h, compact, quietRead }: { h: CareHandoff; compa
           <Body>{t('handoff.chooseWhat', { to: h.toOrgName })}</Body>
           <ScopeToggles value={scopes} onChange={setScopes} />
           <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-            <Button title={busy ? t('common:actions.oneMoment') : invite ? t('invite.accept') : t('handoff.accept')} icon="checkmark" disabled={busy || decided} onPress={() => decide(true)} />
-            <Button kind="ghost" title={t('handoff.decline')} disabled={busy || decided} onPress={() => decide(false)} />
+            <Button title={busy ? t('common:actions.oneMoment') : invite ? t('invite.accept') : t('handoff.accept')} icon="checkmark" disabled={busy} onPress={() => decide(true)} />
+            <Button kind="ghost" title={t('handoff.decline')} disabled={busy} onPress={() => decide(false)} />
           </Row>
         </>
       ) : (

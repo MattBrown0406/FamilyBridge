@@ -105,8 +105,10 @@ interface Store {
    *  explicit read that can't reach the server shows the offline screen. */
   refresh: () => Promise<void>;
   /** For a screen that checks on a timer (waiting for approval): a quiet background read that joins one already
-   *  running instead of replacing it, and never fails. Stable across renders. Resolves when that read ends. */
-  poll: () => Promise<void>;
+   *  running instead of replacing it, and never fails. Stable across renders. Resolves when that read ends.
+   *  afterWrite (after the app's own write went through): a read already running may have read before the write, so
+   *  this waits for it and resolves with a quiet read that starts after it. Never fails or opens the offline screen. */
+  poll: (opts?: { afterWrite?: boolean }) => Promise<void>;
   approveMember: (memberId: string, approve: boolean) => Promise<string | null>;
   update: (fn: (s: FamilyState) => FamilyState) => void;
   member: (id: string) => Member | undefined;
@@ -184,6 +186,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   // for one more read instead, which the last running read starts as it ends. An earlier account's read holds nothing.
   const readsRunning = useRef(new Map<string, number>());
   const reloadAgain = useRef(false);
+  // poll({ afterWrite }) calls made while a read for that account was running (it may have read before the write): the
+  // last running read starts one quiet read as it ends and hands it to them (see freshRead).
+  const afterWriteWaits = useRef(new Map<string, ((read: Promise<void>) => void)[]>());
+  const freshRead = useRef<(uid: string) => Promise<void>>(() => Promise.resolve());
   // A new family's start (date, stage, focus) that couldn't be saved when it was made: saved after the next read that
   // shows the family still plainly as just made (see startFresh), with a warning until then. Never on an older family.
   const unsavedStart = useRef<UnsavedStart | null>(null);
@@ -469,8 +475,17 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         const left = (readsRunning.current.get(key) ?? 1) - 1;
         if (left > 0) readsRunning.current.set(key, left);
         else readsRunning.current.delete(key);
-        // The last read for this account ended and a live change came meanwhile: read once more.
-        if (left === 0 && reloadAgain.current && epoch.current === started && identity.current === uid) {
+        const waiting = left === 0 ? afterWriteWaits.current.get(key) : undefined;
+        if (waiting) {
+          // A write went through while this read ran: read once more, now, quietly. That read starts after the write and
+          // after any live change so far, so it also stands for a reload a live change asked for.
+          afterWriteWaits.current.delete(key);
+          const current = epoch.current === started && identity.current === uid;
+          if (current) reloadAgain.current = false;
+          const read = current ? freshRead.current(uid) : Promise.resolve();
+          for (const w of waiting) w(read);
+        } else if (left === 0 && reloadAgain.current && epoch.current === started && identity.current === uid) {
+          // The last read for this account ended and a live change came meanwhile: read once more.
           reloadAgain.current = false;
           reloadSoon.current?.();
         }
@@ -924,18 +939,36 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const loadSyncedRef = useRef(loadSynced);
   loadSyncedRef.current = loadSynced;
   const pollRead = useRef<{ key: string; read: Promise<void> } | null>(null);
-  const poll = useCallback((): Promise<void> => {
-    const s = sessionRef.current;
-    if (!s || identity.current !== s.user.id) return Promise.resolve();
-    const key = `${epoch.current}:${s.user.id}`;
-    if (pollRead.current?.key === key) return pollRead.current.read;
-    // Another read for this account is running (an explicit one): its answer is what this check would get.
-    if ((readsRunning.current.get(key) ?? 0) > 0) return Promise.resolve();
+  const quietRead = (s: Session, key: string): Promise<void> => {
     const read = loadSyncedRef.current(s, true).catch(() => {}).finally(() => {
       if (pollRead.current?.read === read) pollRead.current = null;
     });
     pollRead.current = { key, read };
     return read;
+  };
+  freshRead.current = (uid: string) => {
+    const s = sessionRef.current;
+    if (!s || s.user.id !== uid || identity.current !== uid) return Promise.resolve();
+    return quietRead(s, `${epoch.current}:${uid}`);
+  };
+  const poll = useCallback((opts?: { afterWrite?: boolean }): Promise<void> => {
+    const s = sessionRef.current;
+    if (!s || identity.current !== s.user.id) return Promise.resolve();
+    const key = `${epoch.current}:${s.user.id}`;
+    const running = (readsRunning.current.get(key) ?? 0) > 0;
+    // After a write: a read already running (a poll's too) may have read before it, so its answer isn't enough. Wait
+    // for the reads to end and take the quiet read the last one starts.
+    if (opts?.afterWrite && running) {
+      return new Promise<void>((resolve) => {
+        const list = afterWriteWaits.current.get(key) ?? [];
+        list.push((read) => void read.then(resolve, resolve));
+        afterWriteWaits.current.set(key, list);
+      });
+    }
+    if (pollRead.current?.key === key) return pollRead.current.read;
+    // Another read for this account is running (an explicit one): its answer is what this check would get.
+    if (running) return Promise.resolve();
+    return quietRead(s, key);
   }, []);
 
   const approveMember = useCallback(

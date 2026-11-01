@@ -48,10 +48,12 @@ function familyHarness(r: () => number) {
     io.busy++; io.loads++;
     try {
       await lag();
+      // snapshotEarly: the read's requests went out before it was held (it answers with what the server had then).
+      const early = io.snapshotEarly ? structuredClone(server) : null;
       if (io.loadHold) await io.loadHold;
       if (!io.online || io.failLoad) throw new Error('Network request failed');
       const careDown = io.careDown;
-      const s = structuredClone(server);
+      const s = early ?? structuredClone(server);
       s.familyId = _f;
       await lag();
       if (careDown) { s.care = opts.prevCare; opts.onCareUnreadable?.(); }
@@ -1384,4 +1386,72 @@ test('round 37: accepting the crisis team invite on the SOS screen, then a faile
     // The SOS screen's call is the quiet read; every other screen keeps the explicit one.
     assert.equal(h.render().mode, quiet ? 'synced' : 'offline');
   }
+});
+
+// Round 38: the read after the SOS screen's own write must start after it. A read already running (a live change's)
+// may have read before the write; with the channel down nothing else would bring the decision in.
+for (const quiet of [true, false]) test(`round 38: decideHandoff while an older read is running shows the decision when it returns (quietRead=${quiet})`, async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.server.care.handoffs = [{ id: 'h1', kind: 'invite', status: 'pending', toOrgId: 'crisis-org', toOrgName: 'C', toOrgKind: 'interventionist' }];
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  assert.equal(h.render().state.care.handoffs[0].status, 'pending');
+  const hold = deferred<void>();
+  h.io.loadHold = hold.promise;
+  h.io.snapshotEarly = true;
+  h.remoteChange();
+  const running = h.takeTimer()!();
+  await tick(); await tick();
+  assert.equal(h.io.busy, 1, 'an older read is running');
+  const sb = { rpc: async () => { h.server.care.handoffs[0].status = 'accepted'; return { error: null }; } };
+  const done = careFor(h, sb).decideHandoff(h.render().state.care.handoffs[0], true, {}, quiet);
+  await tick(); await tick();
+  h.io.loadHold = null;
+  h.io.snapshotEarly = false;
+  hold.resolve();
+  assert.equal(await done, null);
+  // No timer runs and no live event comes (the channel is down): what decideHandoff waited for is on screen.
+  assert.equal(h.render().state.care.handoffs[0].status, 'accepted');
+  await running;
+  await h.idle();
+  assert.equal(h.render().state.care.handoffs[0].status, 'accepted');
+  assert.equal(h.render().mode, 'synced');
+});
+
+test('round 38: poll({ afterWrite }) during a poll in flight waits for a read after it; a failed one never opens the offline screen', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  const hold = deferred<void>();
+  h.io.loadHold = hold.promise;
+  h.io.snapshotEarly = true;
+  const plain = h.render().poll();
+  await tick();
+  h.server.wins = [...h.server.wins, { id: 'w-after', memberId: 'm1', text: 'x', cheers: [], at: '2026-10-31T00:00:00.000Z' }];
+  const fresh = h.render().poll({ afterWrite: true });
+  const loads = h.io.loads;
+  h.io.loadHold = null;
+  h.io.snapshotEarly = false;
+  hold.resolve();
+  await plain;
+  await fresh;
+  assert.equal(h.io.loads, loads + 1, 'one more read, after the first');
+  assert.ok(h.render().state.wins.some((w: any) => w.id === 'w-after'));
+  // The same while offline: quiet.
+  const hold2 = deferred<void>();
+  h.io.loadHold = hold2.promise;
+  const plain2 = h.render().poll();
+  await tick();
+  const fresh2 = h.render().poll({ afterWrite: true });
+  h.io.online = false;
+  h.io.loadHold = null;
+  hold2.resolve();
+  await plain2;
+  await fresh2;
+  await h.idle();
+  assert.equal(h.render().mode, 'synced');
 });

@@ -115,7 +115,7 @@ export function useCare() {
       if (synced && supabase) {
         const { error } = await supabase.rpc('decide_handoff', { p_handoff: h.id, p_accept: accept, p_scopes: accept ? scopes : null });
         if (error) return error.message.includes('capacity') ? i18n.t('careTeam:handoff.capacity', { name: h.toOrgName }) : friendlyError(error.message);
-        await (quietRead ? poll() : refresh());
+        await (quietRead ? poll({ afterWrite: true }) : refresh());
         return null;
       }
       update((s) => {
@@ -188,9 +188,10 @@ export function useCare() {
       }
       bought.delete(state.familyId);
       // The session has started: a failed read now must not swap the SOS screen for the offline one (the caller opens
-      // the conversation from the link read below). A quiet read keeps the screen; the live change event and the
-      // reconnect catch-up read bring the new link in if this one doesn't.
-      await poll();
+      // the conversation from the link read below). A quiet read keeps the screen, and one that starts after this write
+      // (not a read already running from before it); the live change event and the reconnect catch-up read bring the
+      // new link in if it fails.
+      await poll({ afterWrite: true });
       const { data: link } = await supabase.from('family_links').select('org_id').eq('id', linkId as string).single();
       // Never "couldn't start": the session is open (and a credit may be used) even when this lookup fails. Calling
       // start_crisis_session again returns the same open session without spending another one.
@@ -282,8 +283,8 @@ export function useCare() {
         const error = refused?.code === '23505' ? null : refused;
         if (error) throw new Error(error.message || 'send failed');
         // The server has it and the practice was alerted: a failed read now must not send the person from the SOS screen
-        // (and its "sent" confirmation) to the offline one, so the follow-up read is the quiet one.
-        void poll();
+        // (and its "sent" confirmation) to the offline one, so the follow-up read is the quiet one (after this write).
+        void poll({ afterWrite: true });
         return true;
       }
       update((s) => {

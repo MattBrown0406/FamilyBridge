@@ -134,7 +134,33 @@ test('round 37: the SOS card hands its invite review the quiet read; the review 
   const render = () => { at = 0; return HandoffReview({ ...review }); };
   await r.findBy(render(), (p) => p.title === 'invite.accept').onPress();
   assert.equal(calls[0][3], true, 'decideHandoff gets the quiet read');
-  // Until the read brings the decision in, the buttons don't offer it again.
-  assert.equal(r.findBy(render(), (p) => p.title === 'invite.accept').disabled, true);
-  assert.equal(r.findBy(render(), (p) => p.title === 'handoff.decline').disabled, true);
+});
+
+test('round 38: the invite review is busy until the read after the decision ends, then works again if still pending', async () => {
+  const care: any = { links: [], orgs: [], staff: [], handoffs: [] };
+  const h = { id: 'h1', kind: 'invite', status: 'pending', toOrgId: 'crisis-org', toOrgName: 'C', toOrgKind: 'interventionist' };
+  const slots: any[] = [];
+  let at = 0;
+  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; } };
+  const el = (type: any, props: any) => ({ type, props });
+  let finishRead!: () => void;
+  const { HandoffReview } = loadModule('src/components/care/HandoffReview.tsx', {
+    '@expo/vector-icons': { Ionicons: 'Ionicons' }, 'expo-router': { router: { push: () => {} } },
+    react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'Fragment' },
+    'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
+    'react-native': { Pressable: 'Pressable', View: 'View' },
+    '@/components/care/ScopeToggles': { ScopeToggles: 'ScopeToggles' },
+    '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
+    // decideHandoff resolves once the read after the decision has ended (here: it failed, the card is still pending).
+    '@/store/useCare': { useCare: () => ({ care, canDecide: true, defaultScopes: {}, decideHandoff: () => new Promise((res) => { finishRead = () => res(null); }) }) },
+    '@/theme': { colors: {}, radius: {}, space: () => 0 },
+  });
+  const r = mountReach(care, {});
+  const render = () => { at = 0; return HandoffReview({ h, quietRead: true }); };
+  const accept = () => r.findBy(render(), (p) => p.title === 'invite.accept' || p.title === 'common:actions.oneMoment');
+  const pressed = accept().onPress();
+  assert.equal(accept().disabled, true, 'busy while the decision and its read run');
+  finishRead();
+  await pressed;
+  assert.equal(accept().disabled, false, 'never stuck disabled');
 });
