@@ -406,7 +406,7 @@ test('round 16: letter feedback lands on the latest text, and after Back on the 
 });
 
 test('round 16: the pact\'s "Also agreed: Boundaries" counts only members who can answer', () => {
-  const scores = loadModule('src/lib/scores.ts', {
+  const scores = loadModule('src/lib/scores.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}), 
     '@/lib/dates': { addDays: () => '', dayKey: () => '', isThisMonth: () => false, isThisWeek: () => false }, './milestone': { milestone: () => ({}) },
   });
   const m = (id: string, role: string, userId?: string) => ({ id, name: id, role, relation: '', color: '#000', userId });
@@ -452,7 +452,7 @@ test('round 17: a letter deleted during its AI read stays deleted', () => {
 });
 
 test('round 17: removed members are not part of the family the Coach is told about', () => {
-  const scores = loadModule('src/lib/scores.ts', {
+  const scores = loadModule('src/lib/scores.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}), 
     '@/lib/dates': { addDays: () => '', dayKey: () => '', isThisMonth: () => false, isThisWeek: () => false }, './milestone': { milestone: () => ({}) },
   });
   const state: any = { members: [
@@ -477,8 +477,8 @@ test('round 17: the person in recovery is not asked for a family stage that is n
 
 test('round 18: after a remove-and-rejoin the current person in recovery is used, not the old removed row', () => {
   const dk = loadModule('src/lib/dayKeys.ts', {});
-  const scores = loadModule('src/lib/scores.ts', { '@/lib/dates': { ...dk, isThisMonth: () => false, isThisWeek: () => false }, './milestone': loadModule('src/lib/milestone.ts', {}) });
-  const signals = loadModule('src/lib/signals.ts', { './dayKeys': dk });
+  const scores = loadModule('src/lib/scores.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}),  '@/lib/dates': { ...dk, isThisMonth: () => false, isThisWeek: () => false }, './milestone': loadModule('src/lib/milestone.ts', {}) });
+  const signals = loadModule('src/lib/signals.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}),  './dayKeys': dk });
   const now = new Date();
   const old = { id: 'old', name: 'Sam', role: 'recovery', relation: 'son', color: '#000', left: true };
   const cur = { id: 'new', name: 'Sam', role: 'recovery', relation: 'son', color: '#000', userId: 'u2' };
@@ -501,7 +501,7 @@ test('round 18: after a remove-and-rejoin the current person in recovery is used
 
 test('round 18: a private medication of a member you look after stays visible, and a removed one stops its reminders', async () => {
   const dk = loadModule('src/lib/dayKeys.ts', {});
-  const scores = loadModule('src/lib/scores.ts', { '@/lib/dates': { ...dk, isThisMonth: () => false, isThisWeek: () => false }, './milestone': loadModule('src/lib/milestone.ts', {}) });
+  const scores = loadModule('src/lib/scores.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}),  '@/lib/dates': { ...dk, isThisMonth: () => false, isThisWeek: () => false }, './milestone': loadModule('src/lib/milestone.ts', {}) });
   const p1 = { id: 'p1', name: 'Ann', role: 'parent', userId: 'u1' };
   const kid = { id: 'kid', name: 'Kid', role: 'sibling' };
   const gone = { id: 'gone', name: 'Old', role: 'sibling', left: true };
@@ -551,18 +551,43 @@ test('round 18: account search asks for the truncated flag and still reads an ol
 
 test('round 19: drug-test history and the 14-day signal span the person in recovery before and after a rejoin', () => {
   const dk = loadModule('src/lib/dayKeys.ts', {});
-  const scores = loadModule('src/lib/scores.ts', { '@/lib/dates': { ...dk, isThisMonth: () => false, isThisWeek: () => false }, './milestone': loadModule('src/lib/milestone.ts', {}) });
-  const signals = loadModule('src/lib/signals.ts', { './dayKeys': dk });
+  const scores = loadModule('src/lib/scores.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}),  '@/lib/dates': { ...dk, isThisMonth: () => false, isThisWeek: () => false }, './milestone': loadModule('src/lib/milestone.ts', {}) });
+  const signals = loadModule('src/lib/signals.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}),  './dayKeys': dk });
   const now = new Date();
   const s: any = {
-    members: [{ id: 'old', role: 'recovery', left: true }, { id: 'mom', role: 'parent', userId: 'u1' }, { id: 'new', role: 'recovery', userId: 'u2' }],
+    members: [{ id: 'old', name: 'Sam ', role: 'recovery', left: true }, { id: 'mom', name: 'Ann', role: 'parent', userId: 'u1' }, { id: 'new', name: 'sam', role: 'recovery', userId: 'u2' }],
     drugTests: [{ id: 't1', memberId: 'old', day: dk.dayKey(dk.addDays(now, -3)), result: 'positive', substances: ['opioids'] }, { id: 't2', memberId: 'mom', day: dk.dayKey(now), result: 'positive', substances: ['x'] }],
     appointments: [], medications: [], doseLogs: [], checkIns: [], meetings: [], meetingGoals: {},
   };
-  assert.deepEqual(scores.recoveryMemberIds(s), ['old', 'new']);
+  assert.deepEqual(scores.recoveryMemberIds(s), ['new', 'old']);
   // New tests still default to the current row.
   assert.equal(scores.recoveryMember(s).id, 'new');
   const pos = signals.computeSignals({ family: s, scopes: { tests: true }, tasks: [], messages: [], orgId: 'o', now }).find((x: any) => x.key === 'positiveTest');
   assert.ok(pos, 'a positive from before the rejoin still raises the signal');
   assert.equal(pos.params.count, 1); // a helper's own test isn't theirs
+});
+
+test('round 20: a rejoin keeps one person\'s test history, never another recovery member\'s', () => {
+  const dk = loadModule('src/lib/dayKeys.ts', {});
+  const rr = loadModule('src/lib/recoveryRows.ts', {});
+  const scores = loadModule('src/lib/scores.ts', { './recoveryRows': rr, '@/lib/dates': { ...dk, isThisMonth: () => false, isThisWeek: () => false }, './milestone': loadModule('src/lib/milestone.ts', {}) });
+  const signals = loadModule('src/lib/signals.ts', { './recoveryRows': rr, './dayKeys': dk });
+  const now = new Date();
+  const jake = { id: 'jake', name: 'Jake', role: 'recovery', left: true };
+  const emma = { id: 'emma', name: 'Emma', role: 'recovery', userId: 'u2' };
+  const emmaBefore = { id: 'emma0', name: ' EMMA', role: 'recovery', left: true };
+  const leo = { id: 'leo', name: 'Leo', role: 'recovery', userId: 'u3' };
+  // A removed row with another name is someone else; one with the same name (case and spaces aside) is her.
+  assert.deepEqual(scores.recoveryMemberIds({ members: [jake, emma] }), ['emma']);
+  assert.deepEqual(scores.recoveryMemberIds({ members: [jake, emmaBefore, emma] }), ['emma', 'emma0']);
+  // A second active recovery member is never merged in.
+  assert.deepEqual(scores.recoveryMemberIds({ members: [emma, leo] }), ['emma']);
+  // Nobody active: the removed row itself, and only that person's other rows.
+  assert.deepEqual(scores.recoveryMemberIds({ members: [jake, { ...emmaBefore, name: 'Jake' }] }), ['jake', 'emma0']);
+  assert.deepEqual(scores.recoveryMemberIds({ members: [] }), []);
+  // Jake's positive doesn't raise Emma's practice signal.
+  const s: any = { members: [jake, emma], appointments: [], medications: [], doseLogs: [], checkIns: [], meetings: [], meetingGoals: {},
+    drugTests: [{ id: 'b', memberId: 'jake', day: dk.dayKey(dk.addDays(now, -2)), result: 'positive', substances: ['fentanyl'] }, { id: 'a', memberId: 'emma', day: dk.dayKey(now), result: 'negative', substances: [] }] };
+  const keys = signals.computeSignals({ family: s, scopes: { tests: true }, tasks: [], messages: [], orgId: 'o', now }).map((x: any) => x.key);
+  assert.ok(!keys.includes('positiveTest'), keys.join(','));
 });

@@ -48,7 +48,7 @@ export default function DrugTests() {
   const [kitErr, setKitErr] = useState('');
 
   const tests = [...(state.drugTests ?? [])].sort((a, b) => b.day.localeCompare(a.day) || b.createdAt.localeCompare(a.createdAt));
-  // Their stats span every row they've had (a remove-and-rejoin doesn't reset them); new tests default to the current row.
+  // Their stats span their rows across a remove-and-rejoin (never another person's); new tests default to the current row.
   const rIds = recoveryMemberIds(state);
   const forR = r ? tests.filter((x) => rIds.includes(x.memberId)) : tests;
   const last = forR[0];

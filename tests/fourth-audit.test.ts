@@ -5,6 +5,7 @@ import * as days from '../src/lib/dayKeys';
 
 const t = (key: string) => key;
 const scores = loadModule('src/lib/scores.ts', {
+  './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}),
   '@/lib/dates': { addDays: days.addDays, dayKey: days.dayKey, isThisMonth: () => false, isThisWeek: () => true },
   './milestone': { milestone: () => ({}) },
 });
