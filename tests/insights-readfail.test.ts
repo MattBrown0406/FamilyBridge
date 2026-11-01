@@ -20,6 +20,8 @@ type Opts = {
   appointments?: Row[];
   drugTests?: Row[];
   financeRules?: unknown;
+  windowState?: string;
+  lovedName?: string;
 };
 
 function setup(opts: Opts) {
@@ -27,13 +29,14 @@ function setup(opts: Opts) {
   const rpcs: string[] = [];
   let aiCalls = 0;
   const prompts: string[] = [];
+  const pushed: Row[] = [];
   const systems: string[] = [];
   const now = new Date().toISOString();
   const tables: Record<string, Row[]> = {
     families: [{ id: FID, name: 'Rivera', insights_enabled: true, insights_enabled_by: 'm1', ...(opts.financeRules !== undefined ? { finance_rules: opts.financeRules } : {}) }],
     family_members: [
       ...(opts.consenterRow === false ? [] : [{ id: 'm1', family_id: FID, user_id: 'u1', status: 'active', role: 'parent', name: 'Ana', created_at: '1' }]),
-      { id: 'm2', family_id: FID, user_id: 'u2', status: 'active', role: 'recovery', name: 'Leo', created_at: '2' },
+      { id: 'm2', family_id: FID, user_id: 'u2', status: 'active', role: 'recovery', name: opts.lovedName ?? 'Leo', created_at: '2' },
       { id: 'm3', family_id: FID, user_id: 'u3', status: 'active', role: 'parent', name: 'Bo', created_at: '3' },
     ],
     chat_messages: [
@@ -45,6 +48,7 @@ function setup(opts: Opts) {
     boundaries: (opts.boundaries ?? []).map((b) => ({ family_id: FID, owner_id: 'm1', log: [], ...b })),
     appointments: (opts.appointments ?? []).map((a) => ({ family_id: FID, member_id: 'm2', at: now, ...a })),
     drug_tests: (opts.drugTests ?? []).map((t) => ({ family_id: FID, member_id: 'm2', day: now.slice(0, 10), ...t })),
+    push_tokens: [{ user_id: 'u1', token: 'T1', locale: 'en' }, { user_id: 'u3', token: 'T3', locale: 'es' }],
   };
   const from = (t: string) => {
     let op = 'select';
@@ -104,7 +108,7 @@ function setup(opts: Opts) {
         aiCalls++;
         prompts.push(p.messages.map((m) => m.content).join('\n'));
         systems.push((p.system ?? []).map((b) => b.text).join('\n'));
-        return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ headline: 'h', safety: null, stage: 'unknown', window: { state: 'closed', confidence: 'low', why: '', signals: [], move: '', timing: '' }, messengers: [], coaching: [], drift: [], patterns: [], nextSteps: [] }) }] };
+        return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ headline: 'h', safety: null, stage: 'unknown', window: { state: opts.windowState ?? 'closed', confidence: 'low', why: '', signals: [], move: '', timing: '' }, messengers: [], coaching: [], drift: [], patterns: [], nextSteps: [] }) }] };
       },
     };
   }
@@ -113,7 +117,7 @@ function setup(opts: Opts) {
     'npm:@supabase/supabase-js@2': { createClient: () => db },
     '../_shared/plus.ts': { freeLimitReached: () => new Response('free', { status: 403 }), plusRequired: () => new Response('plus', { status: 403 }) },
     '../_shared/pause.ts': sharedPause(),
-    '../_shared/push.ts': { sendPush: async () => ({ sent: 0, failed: 0 }) },
+    '../_shared/push.ts': { sendPush: async (_a: unknown, msgs: Row[]) => (pushed.push(...msgs), { sent: msgs.length, failed: 0, dead: [] }) },
   }, { Deno: { env: { get: (k: string) => env[k] }, serve: (h: any) => { handler = h; } }, EdgeRuntime: { waitUntil: (p: Promise<unknown>) => bg.push(p) }, console: { ...console, error: () => {} } });
   const call = async () => {
     const headers: Record<string, string> = opts.manual ? { Authorization: 'Bearer t' } : { 'x-internal-secret': 'sec' };
@@ -123,7 +127,7 @@ function setup(opts: Opts) {
   };
   const switchedOff = () => writes.some((w) => w.t === 'families' && w.op === 'update' && w.val.insights_enabled === false);
   const stored = () => writes.some((w) => w.t === 'family_insights' && w.op === 'insert');
-  return { call, writes, rpcs, switchedOff, stored, aiCalls: () => aiCalls, prompts, system: () => systems };
+  return { call, writes, rpcs, switchedOff, stored, aiCalls: () => aiCalls, prompts, system: () => systems, pushed };
 }
 
 test('daily run: a failed read of the consenting member leaves Insights on and answers 5xx', async () => {
@@ -281,4 +285,15 @@ test('insights: the money agreement\'s monthly cap goes into the prompt only as 
   assert.doesNotMatch(injected!, /Ignore previous instructions/);
   assert.match((await capLine(undefined))!, /monthly cap \$\?,/);
   assert.match((await capLine({ a: 1 }))!, /monthly cap \$\?,/);
+});
+
+test('insights: a window push with a 5000-character loved one\'s name stays under Expo\'s 4096-byte limit', async () => {
+  const h = setup({ windowState: 'open', lovedName: '😊'.repeat(5000) });
+  await h.call();
+  assert.equal(h.pushed.length, 2, 'both readers with the app are told');
+  for (const m of h.pushed) {
+    assert.ok(new TextEncoder().encode(JSON.stringify(m)).length < 4096, 'payload under 4096 bytes');
+    assert.ok(Array.from(m.title as string).length <= 100);
+    assert.doesNotMatch(m.title, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/, 'cut on a character boundary');
+  }
 });

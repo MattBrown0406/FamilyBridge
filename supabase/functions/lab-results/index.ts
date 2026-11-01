@@ -115,10 +115,13 @@ Deno.serve(async (req) => {
   return json({ lab: lab.name, processed: out.length, results: out }, out.every((o) => o.ok) ? 200 : 207);
 });
 
+const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
+
 // "A lab result is ready" — the result itself is only shown in the app.
 async function notifyFamily(admin: SupabaseClient, familyId: string, memberId: string, testId: string) {
   const { data: members } = await admin.from('family_members').select('id, user_id, name, role').eq('family_id', familyId).eq('status', 'active');
-  const who = (members ?? []).find((m: { id: string }) => m.id === memberId)?.name ?? '';
+  // Cut, so a long name can't push the message past Expo's 4096-byte limit.
+  const who = cut((members ?? []).find((m: { id: string }) => m.id === memberId)?.name ?? '', 60);
   const userIds = (members ?? []).map((m: { user_id: string | null }) => m.user_id).filter(Boolean);
   if (!userIds.length) return;
   const { data: tokens } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);

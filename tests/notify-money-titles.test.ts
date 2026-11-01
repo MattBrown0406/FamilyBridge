@@ -52,3 +52,14 @@ test('notify: a money request or vote shows cents when there are any, whole doll
   for (const id of ['r1', 'r2', 'r3']) await h.call({ Authorization: 'Bearer x' }, { event: 'finance_vote', id });
   assert.deepEqual(h.sent.map((m) => m.body.match(/Your (\S+) request/)?.[1]), ['$12.50', '$0.40', '$40']);
 });
+
+test('notify: a push whose title carries a 5000-character family name stays under Expo\'s 4096-byte limit', async () => {
+  const h = setup({ family_links: [{ id: 'l1', family_id: 'f1', org_id: 'o1', kind: 'crisis', connected_by: 'm1' }], families: [{ id: 'f1', name: '😊'.repeat(5000) }], family_members: members, org_staff: [{ id: 's1', org_id: 'o1', user_id: 'su', name: 'S', status: 'active' }], push_tokens: [{ user_id: 'su', token: 'TS', locale: 'en' }, { user_id: 'su', token: 'TE', locale: 'es' }] });
+  await h.call({ 'x-internal-secret': 'sec' }, { event: 'crisis_started', id: 'l1' });
+  assert.equal(h.sent.length, 2);
+  for (const m of h.sent) {
+    assert.ok(new TextEncoder().encode(JSON.stringify(m)).length < 4096, 'payload under 4096 bytes');
+    assert.ok(Array.from(m.title as string).length <= 100);
+    assert.doesNotMatch(m.title, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/, 'cut on a character boundary');
+  }
+});

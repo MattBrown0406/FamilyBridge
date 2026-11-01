@@ -424,8 +424,9 @@ async function handle(req: Request): Promise<Response> {
     if (tokensError) throw tokensError; // not "nobody has the app"
     const rows = (tokens ?? []) as { token: string; locale: 'en' | 'es' }[];
     if (!rows.length) return none;
-    // In chunks Expo accepts; tokens Expo says are dead are dropped.
-    return sendExpoPush(admin, rows.map((r) => ({ to: r.token, title: copy[r.locale === 'es' ? 'es' : 'en'].title, body: cut(copy[r.locale === 'es' ? 'es' : 'en'].message, 180), sound: 'default', data: { event, id } })));
+    // In chunks Expo accepts; tokens Expo says are dead are dropped. Title and body are cut (a long family, member or
+    // org name could otherwise push the message past Expo's 4096-byte limit and it would be lost).
+    return sendExpoPush(admin, rows.map((r) => ({ to: r.token, title: cut(copy[r.locale === 'es' ? 'es' : 'en'].title, 100), body: cut(copy[r.locale === 'es' ? 'es' : 'en'].message, 180), sound: 'default', data: { event, id } })));
   };
 
   // The push goes out first and on its own; emails go alongside it and can't stop it (or each other).

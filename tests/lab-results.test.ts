@@ -9,12 +9,12 @@ import { loadModule } from './helpers/module';
 type Row = Record<string, any>;
 const KEY = 'lab-key-0123456789abcdefghij';
 
-function harness(o: { drugTests?: Row[] } = {}) {
+function harness(o: { drugTests?: Row[]; memberName?: string } = {}) {
   const tables: Record<string, Row[]> = {
     lab_partners: [{ id: 'lab1', name: 'Lab', slug: 'generic', active: true, key_hash: createHash('sha256').update(KEY).digest('hex') }],
     lab_kits: [{ id: 'k1', family_id: 'f1', member_id: 'm1', lab_id: 'lab1', kit_code: 'KIT-1234', status: 'registered', test_id: null }],
     drug_tests: o.drugTests ?? [],
-    family_members: [{ id: 'm1', family_id: 'f1', user_id: 'u1', name: 'Sam', status: 'active' }],
+    family_members: [{ id: 'm1', family_id: 'f1', user_id: 'u1', name: o.memberName ?? 'Sam', status: 'active' }],
     push_tokens: [{ user_id: 'u1', token: 'tok', locale: 'en' }],
   };
   let failKitSave = false;
@@ -205,4 +205,14 @@ test('lab-results: a resulted kit with no result to save is left as it was and c
   // An earlier status with nothing to save still moves the kit on.
   assert.equal((await h.send({ kit_code: 'KIT-1234', status: 'received' })).status, 200);
   assert.equal(h.tables.lab_kits[0].status, 'received');
+});
+
+test('lab-results: the result push with a 5000-character member name stays under Expo\'s 4096-byte limit', async () => {
+  const h = harness({ memberName: '😊'.repeat(5000) });
+  const r = await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' });
+  assert.equal(r.status, 200);
+  const msgs = h.pushes.flat() as Row[];
+  assert.equal(msgs.length, 1);
+  assert.ok(new TextEncoder().encode(JSON.stringify(msgs[0])).length < 4096, 'payload under 4096 bytes');
+  assert.match(msgs[0].body, /^(😊){60}'s test result is in Drug Tests\.$/);
 });
