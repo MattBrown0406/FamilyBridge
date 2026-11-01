@@ -1476,5 +1476,17 @@ do $$ declare s text; begin
   end loop;
 end $$;
 
+-- 32c) "your trash / garbage / embarrassment" are ordinary; calling someone those still blocks.
+do $$ declare s text; begin
+  foreach s in array array['Can you take your trash out tonight?', 'Put your garbage by the curb Thursday',
+                           'I understand your embarrassment', 'Is ur trash day Monday?'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+  foreach s in array array['you''re trash', 'you are garbage', 'you''re such an embarrassment', 'you''re an embarrassment',
+                           'such a disgrace', 'your stupid', 'ur an idiot', 'your so pathetic', 'you garbage'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

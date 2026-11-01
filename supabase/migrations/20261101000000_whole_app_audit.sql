@@ -1346,6 +1346,7 @@ end $$;
 --     - A spaced-out word may end with a mark ("f.u.c.k. you", "k y s!"); "A.S.A.P." and "F.Y.I." stay ordinary.
 --     - "Hit you up" also blocks before -side, the head/face, (real/really) bad/badly/hard, till/until, "and hurt...",
 --       in your/his/... face; "hit you with" is friendly only before an everyday thing ("the address", "a text").
+--     - "your trash / garbage / embarrassment" are ordinary ("take your trash out"); "you're trash" still blocks.
 create or replace function public.chat_is_abusive(p text)
 returns boolean language plpgsql immutable as $$
 declare
@@ -1391,7 +1392,8 @@ begin
   end loop;
   return t ~ '\m(f+u+c*k+\w*|fck\w*|fuk\w*|motherf\w*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard\w*|a+s+s+h+o+l+e+\w*|dick(head)?s?|cunt\w*|whore\w*|slut\w*|twat\w*|stfu|gtfo|wtf)\M'
       or t ~ '\m(junkie|junky|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend)s?\M'
-      or t ~ '\m(you(''| a)?re|your|ur|you|such an?)\s+(a\s+|an\s+|so\s+|such\s+a\s+)?(worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*|trash|garbage)\M'
+      or t ~ '\m(you(''| a)?re|you|such an?)\s+(a\s+|an\s+|so\s+|such\s+a\s+)?(worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*|trash|garbage)\M'
+      or t ~ '\m(your|ur)\s+(a\s+|an\s+|so\s+|such\s+a\s+)?(worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|psycho|retard\w*)\M'
       or t ~ '\m(i(''| a)?ll|i will|i''m going to|im going to|gonna|going to)\s+((kill|hurt|punch|slap|destroy|end)\s+(you|u|him|her|them)\M|hit\s+(you|u|him|her|them)\M(?!\s+up\M(?!\s*-?\s*side\M|\s+(the\s+(side|head|face)|against|((so|real|really)\s+)?(bad|badly|hard)|till|until|and\s+(hurt|kill|beat|punch|slap)|in\s+(the|your|ur|his|her|their)\s+(face|head|mouth)|good)\M)|\s+with\s+(the|my|this|that|some|a|an)\s+(address|info|details|news|update|link|reminder|list|plan|number|time|times|schedule|question|questions|idea|ideas|text|call|email|pics|photos)\M)|beat\s+(you|u|him|her|them)\M(?!\s+(home|to\s+it)\M))'
       or t ~ '\m(kill|hurt) (yourself|urself)\M|\mkys\M|\mwatch your back\M'
       or t ~ '\m(shut up|shut your mouth|nobody (cares|loves you|wants you)|no one (cares|loves you|wants you)|i hate you|go to hell|drop dead|you disgust me|you make me sick)\M';
