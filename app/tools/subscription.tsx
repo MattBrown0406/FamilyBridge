@@ -23,7 +23,9 @@ export default function Subscription() {
   const future = (v?: string) => !!v && new Date(v).getTime() > serverNowMs();
   // Family Plus is either the family's own subscription or included by a practice they work with.
   const sponsored = future(state.plan?.sponsorUntil);
-  const ownActive = future(state.plan?.ownUntil) || (!!state.premium && !sponsored);
+  // Synced: the server's dates decide (premium is read from them, and goes stale once a sponsorship ends between
+  // reads). The demo has no dates, so its premium flag stands for its own subscription.
+  const ownActive = future(state.plan?.ownUntil) || (mode !== 'synced' && !!state.premium && !sponsored);
   const sponsorEndsSoon = sponsored && new Date(state.plan!.sponsorUntil!).getTime() - serverNowMs() < 15 * 864e5;
   // null while loading; loadFailed when the store couldn't be reached (a Retry, not "coming soon").
   const [pkgs, setPkgs] = useState<PurchasesPackage[] | null>(null);
