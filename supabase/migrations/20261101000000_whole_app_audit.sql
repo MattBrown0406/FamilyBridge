@@ -1997,3 +1997,12 @@ create policy sessions_write on public.care_sessions for all using (pro_linked(f
               and (staff_id is null or exists (select 1 from public.org_staff s
                                                where s.id = care_sessions.staff_id and s.org_id = care_sessions.org_id)));
 
+-- 40) Practice branding: storage.objects had insert, update and delete policies for the branding bucket but no select
+--     policy, and Storage's remove() deletes with RETURNING, which needs the row to be readable too. An owner's remove
+--     of a replaced logo matched nothing (0 rows, no error), so the old file stayed public. The owner can now read the
+--     objects under their practice's folder, with the same test as branding_delete. Public URLs don't go through this
+--     (the bucket is public); an upload, with or without upsert, only gains from it.
+drop policy if exists branding_read on storage.objects;
+create policy branding_read on storage.objects for select to authenticated
+  using (bucket_id = 'branding' and public.is_org_owner(((storage.foldername(name))[1])::uuid));
+

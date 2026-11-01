@@ -2138,5 +2138,55 @@ do $$ declare ok boolean; begin
 end $$;
 reset role;
 
+-- 40) Branding: an owner can read and remove their own practice's logo objects (remove() deletes with RETURNING); a
+--     non-owner and another practice's owner reach none. Upload (insert, and upsert) still works for the owner.
+reset role;
+grant usage on schema storage to authenticated;
+grant select, insert, update, delete on storage.objects to authenticated;
+alter table storage.objects enable row level security;  -- as on hosted Supabase
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000401a1'), ('00000000-0000-0000-0000-0000000401a2'),
+  ('00000000-0000-0000-0000-0000000401b1');
+insert into organizations(id, name, kind) values ('00000000-0000-0000-0000-00000040a000', 'Brand X', 'therapist'),
+  ('00000000-0000-0000-0000-00000040b000', 'Brand Y', 'therapist');
+insert into org_staff(org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-00000040a000', '00000000-0000-0000-0000-0000000401a1', 'X owner', 'owner', 'active'),
+  ('00000000-0000-0000-0000-00000040a000', '00000000-0000-0000-0000-0000000401a2', 'X staff', 'staff', 'active'),
+  ('00000000-0000-0000-0000-00000040b000', '00000000-0000-0000-0000-0000000401b1', 'Y owner', 'owner', 'active');
+insert into storage.objects(bucket_id, name) values ('branding', '00000000-0000-0000-0000-00000040a000/old.png'),
+  ('branding', '00000000-0000-0000-0000-00000040a000/new.png'), ('branding', '00000000-0000-0000-0000-00000040b000/y.png');
+create unique index on storage.objects(bucket_id, name);  -- as on hosted Supabase (Storage upserts on it)
+set local role authenticated;
+do $$ declare n int; u uuid; begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000401a2', true);
+  assert (select count(*) from storage.objects where bucket_id = 'branding') = 0, 'a non-owner reads no logo objects';
+  with d as (delete from storage.objects where bucket_id = 'branding' and name = '00000000-0000-0000-0000-00000040a000/old.png' returning 1)
+  select count(*) into n from d;
+  assert n = 0, 'a non-owner removes nothing';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000401b1', true);
+  with d as (delete from storage.objects where bucket_id = 'branding' and name = '00000000-0000-0000-0000-00000040a000/old.png' returning 1)
+  select count(*) into n from d;
+  assert n = 0, 'another practice''s owner removes nothing';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000401a1', true);
+  assert (select string_agg(name, ',' order by name) from storage.objects where bucket_id = 'branding')
+         = '00000000-0000-0000-0000-00000040a000/new.png,00000000-0000-0000-0000-00000040a000/old.png', 'the owner reads only their own';
+  with d as (delete from storage.objects where bucket_id = 'branding' and name in ('00000000-0000-0000-0000-00000040a000/old.png',
+             '00000000-0000-0000-0000-00000040b000/y.png') returning name)
+  select count(*) into n from d;
+  assert n = 1, format('the owner''s remove deletes their own replaced logo only, got %s', n);
+  -- Upload: a plain insert with RETURNING, and an upsert onto an existing name (needs the row readable, as Storage's
+  -- upsert does).
+  insert into storage.objects(bucket_id, name) values ('branding', '00000000-0000-0000-0000-00000040a000/third.png') returning id into u;
+  assert u is not null, 'the owner uploads a logo';
+  insert into storage.objects(bucket_id, name, owner) values ('branding', '00000000-0000-0000-0000-00000040a000/new.png', auth.uid())
+    on conflict (bucket_id, name) do update set owner = excluded.owner returning id into u;
+  assert (select owner from storage.objects where id = u) = auth.uid(), 'the owner overwrites their own logo with upsert';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000401b1', true);
+  begin
+    insert into storage.objects(bucket_id, name) values ('branding', '00000000-0000-0000-0000-00000040a000/evil.png');
+    raise exception 'another practice''s owner uploaded into X';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
 select 'whole_app_audit: ok';
 rollback;
