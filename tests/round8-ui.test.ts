@@ -401,7 +401,7 @@ test('round 16: letter feedback lands on the latest text, and after Back on the 
   assert.equal(r3.open, other);
   assert.equal(r3.letters[0].feedback, fb);
   // Never saved and closed: stored as it was sent for feedback.
-  const r4 = letters.withFeedback([], null, asked, fb, 'T');
+  const r4 = letters.withFeedback([], null, asked, fb, 'T', false);
   assert.deepEqual(r4.letters.map((x: any) => [x.id, x.body, x.feedback]), [['L', 'old text', fb]]);
 });
 
@@ -435,4 +435,18 @@ test('round 16: complete care leaves for the caseload only while that family\'s 
   assert.equal(shownFile.isFileShown('B'), true);
   leaveB();
   assert.equal(shownFile.isFileShown('B'), false);
+});
+
+test('round 17: a letter deleted during its AI read stays deleted', () => {
+  const fb = { tone: 'loving', at: 'T' };
+  const asked = { id: 'L1', authorId: 'me', recipient: 'Sam', body: 'dear sam', status: 'draft', shareFamily: true, sharePro: false, updatedAt: 'A' };
+  const other = { ...asked, id: 'L2', body: 'other' };
+  // Saved when the read started, deleted meanwhile (here or on another device): not re-added, feedback dropped.
+  const r = letters.withFeedback([other], null, asked, fb, 'T', true);
+  assert.deepEqual(r.letters.map((x: any) => x.id), ['L2']);
+  assert.equal(r.letters[0].feedback, undefined);
+  // Even with the editor still open on it.
+  assert.deepEqual(letters.withFeedback([], asked, asked, fb, 'T', true).letters, []);
+  // Never saved: stored as sent.
+  assert.deepEqual(letters.withFeedback([], null, asked, fb, 'T', false).letters.map((x: any) => x.id), ['L1']);
 });

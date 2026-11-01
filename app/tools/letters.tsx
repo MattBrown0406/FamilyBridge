@@ -27,8 +27,9 @@ export default function Letters() {
   const loved = recoveryMember(state);
   const [editing, setEditing] = useState<InterventionLetter | null>(null);
   const [guide, setGuide] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
+  // The letter whose AI read is running, and the last error with the letter it is about (another letter shows neither).
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [err, setErr] = useState<{ id: string; text: string } | null>(null);
   const [saved, setSaved] = useState(false);
   // The editor's latest letter, for feedback that arrives after more typing (or after Back).
   const editingNow = useRef<InterventionLetter | null>(null);
@@ -49,7 +50,7 @@ export default function Letters() {
 
   const startNew = () => {
     setEditing({ id: uid(), authorId: me.id, recipient: loved?.name ?? '', body: '', status: 'draft', shareFamily: false, sharePro: false, updatedAt: new Date().toISOString() });
-    setErr('');
+    setErr(null);
     setSaved(false);
     setGuide(true);
   };
@@ -62,35 +63,40 @@ export default function Letters() {
   };
 
   const feedback = async () => {
-    if (!editing) return;
+    if (!editing || busyId) return;
     if (live && !plus) {
       router.push('/tools/subscription');
       return;
     }
     if (live && !(await ai.request())) return;
-    setBusy(true);
-    setErr('');
+    const asked = editing;
+    // Saved before the read: if it is deleted meanwhile, the feedback must not bring it back.
+    const wasStored = (state.letters ?? []).some((x) => x.id === asked.id);
+    setBusyId(asked.id);
+    setErr(null);
     try {
-      const asked = editing;
       const f = await readDocument('letter', { text: asked.body, recipient: asked.recipient }, !live);
       const at = new Date().toISOString();
       const fb = { ...f, at };
       // On the latest text if this letter is still open, else on the stored letter; never reopens the editor.
       const stillOpen = editingNow.current?.id === asked.id;
       let opened: InterventionLetter | null = null;
+      let kept = true;
       update((s) => {
-        const r = withFeedback(s.letters ?? [], editingNow.current, asked, fb, at);
+        const r = withFeedback(s.letters ?? [], editingNow.current, asked, fb, at, wasStored);
+        kept = r.letters.some((x) => x.id === asked.id);
         opened = r.open && r.open.id === asked.id ? r.open : null;
         return { ...s, letters: r.letters };
       });
-      if (stillOpen) {
+      // Deleted meanwhile (another device): nothing to show it on.
+      if (stillOpen && kept) {
         setEditing((cur) => (cur && cur.id === asked.id ? (opened ?? { ...cur, feedback: fb, updatedAt: at }) : cur));
         setSaved(true);
       }
     } catch (e) {
-      setErr(e instanceof Error ? e.message : t('failed'));
+      setErr({ id: asked.id, text: e instanceof Error ? e.message : t('failed') });
     } finally {
-      setBusy(false);
+      setBusyId((cur) => (cur === asked.id ? null : cur));
     }
   };
 
@@ -138,18 +144,18 @@ export default function Letters() {
         <Field value={editing.body} onChangeText={(v) => set({ body: v })} multiline placeholder={t('bodyPlaceholder')} style={{ minHeight: 260 }} />
         <Small>{t('words', { count: words, minutes: Math.max(1, Math.round(words / 130)) })}</Small>
 
-        {busy ? (
+        {busyId === editing.id ? (
           <Card style={{ alignItems: 'center', gap: space(2) }}>
             <ActivityIndicator color={colors.bridge} />
             <Small>{t('reading')}</Small>
           </Card>
         ) : (
           <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-            <Button title={t('getFeedback')} icon="sparkles" disabled={words < 8} onPress={feedback} style={{ flexGrow: 1 }} />
+            <Button title={t('getFeedback')} icon="sparkles" disabled={words < 8 || !!busyId} onPress={feedback} style={{ flexGrow: 1 }} />
             <Button kind={saved ? 'success' : 'secondary'} icon={saved ? 'checkmark' : 'save'} title={saved ? t('saved') : t('save')} onPress={() => save(editing)} style={{ flexGrow: 1 }} />
           </Row>
         )}
-        {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+        {err && err.id === editing.id ? <Small style={{ color: colors.coral }}>{err.text}</Small> : null}
         {!live ? <Small>{t('demo')}</Small> : null}
 
         {f ? (
@@ -216,7 +222,8 @@ export default function Letters() {
           </Card>
         </Section>
         <Button kind="ghost" title={t('back')} onPress={() => setEditing(null)} />
-        {letters.some((x) => x.id === editing.id) ? <Button kind="danger" small icon="trash-outline" title={t('delete')} onPress={() => remove(editing.id)} /> : null}
+        {/* Not while its AI read runs. */}
+        {letters.some((x) => x.id === editing.id) && busyId !== editing.id ? <Button kind="danger" small icon="trash-outline" title={t('delete')} onPress={() => remove(editing.id)} /> : null}
       </Screen>
     );
   }
@@ -224,7 +231,7 @@ export default function Letters() {
   const row = (l: InterventionLetter, own: boolean) => {
     const a = member(l.authorId);
     return (
-      <Pressable key={l.id} onPress={own ? () => { setEditing(l); setSaved(true); setErr(''); setGuide(false); } : undefined}>
+      <Pressable key={l.id} onPress={own ? () => { setEditing(l); setSaved(true); setGuide(false); } : undefined}>
         <Card style={{ gap: space(1.5) }}>
           <Row style={{ justifyContent: 'space-between' }}>
             <Row style={{ flex: 1 }}>
