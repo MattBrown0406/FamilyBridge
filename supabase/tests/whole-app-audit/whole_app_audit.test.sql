@@ -2524,5 +2524,65 @@ do $$ declare O1 uuid := '00000000-0000-0000-0000-0000000431b1'; S2 uuid := '000
      and not has_function_privilege('anon', 'public.admin_set_staff(uuid, text, text)', 'execute'), 'app users can''t call it';
 end $$;
 
+-- 44) remove_member: the last account can't leave (or be removed from) its family; with another account it still
+--     works, also for leaving yourself, and a removed parent can't then remove anyone.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000441a1'), ('00000000-0000-0000-0000-0000000441a2'),
+  ('00000000-0000-0000-0000-0000000441a3'), ('00000000-0000-0000-0000-0000000441a4');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000441f1', 'Solo 44'), ('00000000-0000-0000-0000-0000000441f2', 'Two 44');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000441b1', '00000000-0000-0000-0000-0000000441f1', '00000000-0000-0000-0000-0000000441a1', 'Mom', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000441b9', '00000000-0000-0000-0000-0000000441f1', null, 'Sam', 'recovery', 'active'),
+  ('00000000-0000-0000-0000-0000000441b4', '00000000-0000-0000-0000-0000000441f1', '00000000-0000-0000-0000-0000000441a4', 'Asking', 'sibling', 'pending'),
+  ('00000000-0000-0000-0000-0000000441b2', '00000000-0000-0000-0000-0000000441f2', '00000000-0000-0000-0000-0000000441a2', 'Ma', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000441b3', '00000000-0000-0000-0000-0000000441f2', '00000000-0000-0000-0000-0000000441a3', 'Pa', 'parent', 'active');
+set local role authenticated;
+do $$ begin
+  -- The only account (a pending request and a member without an account don't count) can't leave.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000441a1', true);
+  begin
+    perform remove_member('00000000-0000-0000-0000-0000000441b1');
+    raise exception 'the last account left its family';
+  exception when raise_exception then
+    assert sqlerrm = 'last_account', sqlerrm;
+  end;
+  assert (select user_id = '00000000-0000-0000-0000-0000000441a1' and left_at is null from family_members
+          where id = '00000000-0000-0000-0000-0000000441b1'), 'Mom is still in the family';
+  -- A pending request can still be withdrawn (it never leaves the family without an account).
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000441a4', true);
+  perform remove_member('00000000-0000-0000-0000-0000000441b4');
+  -- With two accounts, one parent removes the other; the removed one can't then remove the remaining one (who is
+  -- now the last account either way).
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000441a2', true);
+  perform remove_member('00000000-0000-0000-0000-0000000441b3');
+  assert (select user_id is null from family_members where id = '00000000-0000-0000-0000-0000000441b3'), 'Ma removed Pa';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000441a3', true);
+  begin
+    perform remove_member('00000000-0000-0000-0000-0000000441b2');
+    raise exception 'a removed parent removed the last account';
+  exception when raise_exception then
+    assert sqlerrm = 'only a parent or partner can remove someone', sqlerrm;
+  end;
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000441a2', true);
+  begin
+    perform remove_member('00000000-0000-0000-0000-0000000441b2');
+    raise exception 'Ma, now the last account, left';
+  exception when raise_exception then
+    assert sqlerrm = 'last_account', sqlerrm;
+  end;
+end $$;
+reset role;
+-- Leaving yourself still works while another account stays.
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000441b5', '00000000-0000-0000-0000-0000000441f2', '00000000-0000-0000-0000-0000000441a3', 'Pa again', 'parent', 'active');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000441a3';
+select remove_member('00000000-0000-0000-0000-0000000441b5');
+reset role;
+do $$ begin
+  assert (select user_id is null and left_at is not null from family_members where id = '00000000-0000-0000-0000-0000000441b5'), 'Pa left';
+  assert (select user_id is null from family_members where id = '00000000-0000-0000-0000-0000000441b4'), 'a pending request is withdrawn';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

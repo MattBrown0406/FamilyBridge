@@ -2204,3 +2204,37 @@ begin
 end $$;
 revoke all on function public.admin_set_staff(uuid, text, text) from public, anon, authenticated;
 grant execute on function public.admin_set_staff(uuid, text, text) to service_role;
+
+-- 44) Leaving or removing a family member: remove_member let the last account leave its own family, and two parents
+--     removing each other at the same moment could both succeed. Either way the family was left with no account at
+--     all: its practice link stayed active (the practice kept reading and posting), pending join requests could
+--     never be approved, and a later Delete account found no membership, so the family's data was never deleted.
+--     remove_member now takes the family's lock first (as account deletion does), re-reads who is being removed and
+--     whether the caller may still remove them, and refuses with 'last_account' when no other active member with an
+--     account would remain. The last account leaves with Delete account instead, which deletes the family.
+create or replace function public.remove_member(p_member uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare fid uuid; target family_members;
+begin
+  select family_id into fid from family_members where id = p_member;
+  if fid is null then raise exception 'no such member'; end if;
+  perform 1 from families where id = fid for update;
+  select * into target from family_members where id = p_member;
+  if target.id is null or target.user_id is null then raise exception 'no such member'; end if;
+  if target.user_id <> auth.uid() and not is_family_approver(target.family_id) then
+    raise exception 'only a parent or partner can remove someone';
+  end if;
+  if target.status = 'active' and not exists (
+       select 1 from family_members m where m.family_id = target.family_id and m.id <> target.id
+         and m.user_id is not null and m.status = 'active') then
+    raise exception 'last_account'
+      using hint = 'You''re the last account in this family: use Delete account instead.';
+  end if;
+  perform set_config('familybridge.removing', 'on', true);
+  update family_members set user_id = null, left_at = now() where id = p_member;
+  delete from push_tokens where user_id = target.user_id
+    and not exists (select 1 from family_members m where m.user_id = target.user_id and m.status = 'active')
+    and not exists (select 1 from org_staff o where o.user_id = target.user_id and o.status = 'active');
+end $$;
+revoke all on function public.remove_member(uuid) from public, anon;
+grant execute on function public.remove_member(uuid) to authenticated;
