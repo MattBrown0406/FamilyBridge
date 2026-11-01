@@ -6,7 +6,7 @@
 // Secret: SQUARE_WEBHOOK_SIGNATURE_KEY (the subscription's signature key). SQUARE_WEBHOOK_URL overrides the URL
 // used for signing if it differs from the default.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { addNote, addWhereNoOtherNote, editNote, finalizeCheckout, paidThrough, sq, SQUARE_CANCEL_FAILED_NOTE, withoutNotes } from '../_shared/square.ts';
+import { addNote, editNote, finalizeCheckout, paidThrough, sq, SQUARE_CANCEL_FAILED_NOTE, withoutNotes } from '../_shared/square.ts';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -85,13 +85,13 @@ Deno.serve(async (req) => {
         break;
       }
       // A renewal charge failed: flag it. The plan keeps its current end date; Square retries per its settings.
-      // The note is added only where there is none, so it never overwrites another (e.g. an admin's) note.
+      // The note goes next to any other (e.g. an admin's) note, never in its place.
       case 'invoice.scheduled_charge_failed': {
         const b = await bySub(obj.invoice?.subscription_id);
         // On an App Store row a failed Square charge is no failed renewal: the App Store pays this plan.
         if (b && b.source === 'square') {
           await db.from('practice_billing').update({ status: 'past_due', updated_at: now }).eq('org_id', b.org_id).throwOnError();
-          await editNote(db, b.org_id, addWhereNoOtherNote(PAST_DUE_NOTE));
+          await editNote(db, b.org_id, addNote(PAST_DUE_NOTE));
         }
         break;
       }
@@ -132,9 +132,9 @@ async function flagUnknown(db: Row, invoice: Row | undefined, now: string) {
   const customer = invoice?.primary_recipient?.customer_id;
   console.error('square invoice for an untracked subscription', subId, customer);
   if (!subId || !customer) return;
-  // Only where there is no other note (or only "confirm who pays"): never overwrite another (e.g. an admin's) note.
+  // Next to any other (e.g. an admin's) note, never in its place: a stray subscription may charge every month.
   const { data: rows } = await db.from('practice_billing').select('org_id').eq('square_customer_id', customer).throwOnError();
   for (const r of (rows ?? []) as Row[]) {
-    await editNote(db, r.org_id, addWhereNoOtherNote(`Square charged a subscription FamilyBridge isn't tracking (${subId}) — cancel it in Square if it's a duplicate.`), { updated_at: now });
+    await editNote(db, r.org_id, addNote(`Square charged a subscription FamilyBridge isn't tracking (${subId}) — cancel it in Square if it's a duplicate.`), { updated_at: now });
   }
 }

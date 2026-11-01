@@ -412,19 +412,24 @@ test('SOS credit refund: a failed update returns 500', async () => {
   assert.equal((await h.rc({ type: 'CANCELLATION', product_id: 'com.familybridgeapp.app.crisis_moderation_daily', transaction_id: 't1' })).status, 500);
 });
 
-test('notes: refunds, double-billing renewals and untracked charges never overwrite another note', async () => {
+test('notes: refunds, double-billing renewals and untracked charges go next to another note, never in its place', async () => {
+  const nl = (n: string | null | undefined) => (n ?? '').split('\n').filter(Boolean);
   const h = harness({ billing: { source: 'apple', status: 'active', note: TAKEOVER_NOTE, square_subscription_id: 'SUB1' }, planUntil: Date.now() + DAY });
   assert.equal((await h.rc({ type: 'CANCELLATION', expiration_at_ms: Date.now() - 1000 })).status, 200);
-  assert.deepEqual([h.bill().status, h.bill().note], ['canceled', TAKEOVER_NOTE]);
+  assert.deepEqual([h.bill().status, nl(h.bill().note)], ['canceled', [TAKEOVER_NOTE, 'Refunded through the App Store.']]);
   const fresh = harness({ billing: { source: 'apple', status: 'active', note: null }, planUntil: Date.now() + DAY });
   await fresh.rc({ type: 'CANCELLATION', expiration_at_ms: Date.now() - 1000 });
   assert.equal(fresh.bill().note, 'Refunded through the App Store.');
 
   const sq = harness({ billing: { source: 'square', status: 'active', note: 'Admin: comped through March.', square_subscription_id: 'SUB1', square_customer_id: 'C1' }, planUntil: Date.now() + 10 * DAY });
   assert.equal((await sq.rc({ type: 'RENEWAL', expiration_at_ms: Date.now() + 30 * DAY })).text, 'square active');
-  assert.equal(sq.bill().note, 'Admin: comped through March.');
+  assert.deepEqual(nl(sq.bill().note), ['Admin: comped through March.', `Also bought ${MONTHLY} in the App Store — check for double billing.`]);
+  // The same renewal again doesn't add it twice.
+  await sq.rc({ type: 'RENEWAL', expiration_at_ms: Date.now() + 30 * DAY });
+  assert.equal(nl(sq.bill().note).length, 2);
   assert.equal(await sq.sqEvent({ type: 'invoice.payment_made', data: { object: { invoice: { subscription_id: 'OTHER', primary_recipient: { customer_id: 'C1' } } } } }), 200);
-  assert.equal(sq.bill().note, 'Admin: comped through March.');
+  assert.equal(nl(sq.bill().note)[0], 'Admin: comped through March.');
+  assert.match(nl(sq.bill().note)[2], /isn't tracking \(OTHER\)/);
 });
 
 test('live coach reads STATE: <crisis> and STATE: [crisis] as crisis', async () => {
@@ -634,4 +639,14 @@ test('the leftover subscription\'s charge after a takeover is flagged as double 
   // Square's next charge doesn't add it twice.
   assert.equal(await h.sqEvent(chargeSub1), 200);
   assert.deepEqual(lines(h.bill().note), after);
+});
+
+test('a failed Square or App Store renewal is noted next to an admin\'s note', async () => {
+  const admin = 'Admin: call them in May.';
+  const h = harness({ billing: { source: 'square', status: 'active', note: admin, square_subscription_id: 'SUB1', square_customer_id: 'C1' }, planUntil: Date.now() + 10 * DAY });
+  assert.equal(await h.sqEvent({ type: 'invoice.scheduled_charge_failed', data: { object: { invoice: { subscription_id: 'SUB1' } } } }), 200);
+  assert.deepEqual(lines(h.bill().note), [admin, 'A renewal payment failed.']);
+  const a = harness({ billing: { source: 'apple', status: 'active', note: admin }, planUntil: Date.now() + 10 * DAY });
+  assert.equal((await a.rc({ type: 'BILLING_ISSUE', expiration_at_ms: Date.now() + 10 * DAY })).status, 200);
+  assert.deepEqual(lines(a.bill().note), [admin, 'App Store renewal payment failed.']);
 });

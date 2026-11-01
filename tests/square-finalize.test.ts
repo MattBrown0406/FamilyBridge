@@ -907,3 +907,20 @@ test('a first billing record still gets its own note', async () => {
   assert.equal(((await quiet(() => h.finalize())) as Row).ok, true);
   assert.match(h.bill().note, /^Paid, but renewal couldn't be set up/);
 });
+
+test('finalizeCheckout: a superseded checkout\'s "check Square for an extra subscription" goes next to an admin\'s note', async () => {
+  const h = harness({ noCustomer: true });
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 500);
+  h.setFail();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(((await quiet(() => h.finalize({ checkoutId: 'B' }))) as Row).ok, true);
+  h.bill().note = 'Admin: call them in May.';
+  h.setCustomerSearchLag(true);
+  h.ageClaim(10 * 60e3);
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  const lines = String(h.bill().note).split('\n');
+  assert.equal(lines[0], 'Admin: call them in May.');
+  assert.match(lines[1] ?? '', /check Square for an extra subscription/);
+});

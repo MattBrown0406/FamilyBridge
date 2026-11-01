@@ -414,8 +414,8 @@ async function customerSubscriptions(customerId: string, locationId: string): Pr
  */
 async function stopSuperseded(db: SupabaseClient, c: Row, later: Row, paymentId?: string): Promise<boolean> {
   const flag = async (note: string) => {
-    // Only where there is no other note: never overwrite another (e.g. an admin's) note.
-    await editNote(db, c.org_id, addWhereNoOtherNote(note), { updated_at: new Date().toISOString() });
+    // Next to any other (e.g. an admin's) note, never in its place: a stray subscription may be charging the card.
+    await editNote(db, c.org_id, addNote(note), { updated_at: new Date().toISOString() });
   };
   const pay = await completedPayment(c, paymentId);
   if (!pay.ok) {
@@ -609,14 +609,6 @@ const RENEWAL_SETTLES = ['A renewal payment failed.', 'App Store renewal payment
  * time (editNote), so adding one never loses another and clearing one never wipes the rest.
  */
 export const noteLines = (note: string | null | undefined): string[] => (note ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
-/**
- * Whether the note holds nothing for an admin to act on besides `also`. The owner-left note never counts: a message
- * that would only be added "where there is no note" is still added next to it.
- */
-export const noOtherNote = (lines: string[], ...also: string[]) => lines.every((l) => l === OWNER_LEFT_NOTE || also.includes(l));
-/** Add `msg` where there is no other note, taking the place of any of `replaces`. */
-export const addWhereNoOtherNote = (msg: string, ...replaces: string[]) => (lines: string[]) =>
-  noOtherNote(lines, msg, ...replaces) ? [...lines.filter((l) => !replaces.includes(l)), msg] : lines;
 /** Add `msg` whatever else the note holds, taking the place of any of `replaces` (a repeat is dropped by editNote). */
 export const addNote = (msg: string, ...replaces: string[]) => (lines: string[]) => [...lines.filter((l) => !replaces.includes(l)), msg];
 /** Clear these messages only. */

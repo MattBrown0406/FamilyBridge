@@ -7,7 +7,7 @@
 // In RevenueCat: Integrations → Webhooks → URL = <project>/functions/v1/revenuecat-webhook,
 // Authorization header = the REVENUECAT_WEBHOOK_SECRET value.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { addNote, addWhereNoOtherNote, cancelSquareSubscription, editNote, paidThrough, sq, SQUARE_CANCEL_FAILED_NOTE, withoutNotes } from '../_shared/square.ts';
+import { addNote, cancelSquareSubscription, editNote, paidThrough, sq, SQUARE_CANCEL_FAILED_NOTE, withoutNotes } from '../_shared/square.ts';
 
 const CRISIS_PRODUCT = Deno.env.get('CRISIS_PRODUCT_ID') ?? 'com.familybridgeapp.app.crisis_moderation_daily';
 // REFUND_REVERSED: Apple took a refund back, so the purchase counts again (to its expiration_at_ms).
@@ -209,8 +209,8 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   // an App Store purchase takes over — and the Square subscription is stopped so the card isn't charged as well.
   const squarePaid = bill?.source === 'square' && !!orgNow?.plan_until && new Date(orgNow.plan_until).getTime() > Date.now();
   if (squarePaid && ACTIVE.has(ev.type)) {
-    // Added only where there is no other note, so a renewal never overwrites another (e.g. an admin's) note.
-    const error = await noteError(() => editNote(admin, orgId, addWhereNoOtherNote(`Also bought ${ev.new_product_id ?? ev.product_id} in the App Store — check for double billing.`), { updated_at: now }));
+    // Next to any other (e.g. an admin's) note, never in its place; a renewal of the same product doesn't add it twice.
+    const error = await noteError(() => editNote(admin, orgId, addNote(`Also bought ${ev.new_product_id ?? ev.product_id} in the App Store — check for double billing.`), { updated_at: now }));
     if (error) return fail(error);
     return new Response('square active');
   }
@@ -276,8 +276,8 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
     const { error: upErr } = await admin.from('practice_billing').upsert({ ...base, status: 'canceled' });
     if (upErr) return fail(upErr);
     if (refunded) {
-      // Added only where there is no other note, so it never overwrites another (e.g. "cancel it in Square") note.
-      const error = await noteError(() => editNote(admin, orgId, addWhereNoOtherNote(REFUND_NOTE)));
+      // Next to any other (e.g. "cancel it in Square") note, never in its place.
+      const error = await noteError(() => editNote(admin, orgId, addNote(REFUND_NOTE)));
       if (error) return fail(error);
     }
     const { error } = await admin.from('organizations').update({ plan_until: endAt }).eq('id', orgId);
@@ -288,8 +288,8 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   } else if (ev.type === 'BILLING_ISSUE') {
     const { error: upErr } = await admin.from('practice_billing').upsert({ ...base, status: 'past_due' });
     if (upErr) return fail(upErr);
-    // Added only where there is no other note, so it never overwrites another (e.g. an admin's) note.
-    const error = await noteError(() => editNote(admin, orgId, addWhereNoOtherNote(APPLE_PAST_DUE_NOTE)));
+    // Next to any other (e.g. an admin's) note, never in its place.
+    const error = await noteError(() => editNote(admin, orgId, addNote(APPLE_PAST_DUE_NOTE)));
     if (error) return fail(error);
   } else {
     return new Response('ignored');
