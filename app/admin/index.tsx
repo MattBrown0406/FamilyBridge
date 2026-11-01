@@ -213,10 +213,12 @@ function Accounts({ q }: { q: string }) {
   if (!data) return <Loading error={error} reload={reload} />;
   // The search stops at the server's bound: say so, so a miss isn't read as "no such account".
   const truncated = data.truncated ? <Small style={{ color: colors.ink }}>{t('accountsTruncated')}</Small> : null;
+  const capped = data.capped ? <Small style={{ color: colors.ink }}>{t('accountsCapped')}</Small> : null;
   if (!data.accounts.length) return <View style={{ gap: space(2.5) }}>{truncated}<Empty icon="person-outline" title={t('empty.accounts')} body={t('empty.search')} /></View>;
   return (
     <View style={{ gap: space(2.5) }}>
       <Small>{t('accountsIntro')}</Small>
+      {capped}
       {truncated}
       {data.accounts.map((a) => <AccountRow key={a.id} a={a} onChanged={reload} />)}
     </View>

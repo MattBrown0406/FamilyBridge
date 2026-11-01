@@ -53,13 +53,16 @@ export type AdminAction =
   | { action: 'account.ban' | 'account.unban' | 'account.resetPassword'; id: string }
   | { action: 'account.delete'; id: string; confirm: string };
 
-/** An account search, and whether it stopped at the server's bound before reading every account. */
-export interface AdminAccountSearch { accounts: AdminAccount[]; truncated: boolean }
-/** `withMeta` answers { accounts, truncated }; an older admin function answers the plain list. */
+/**
+ * An account search: whether it stopped at the server's bound before reading every account (truncated), and whether
+ * more matched than it returns (capped, the first 100).
+ */
+export interface AdminAccountSearch { accounts: AdminAccount[]; truncated: boolean; capped: boolean }
+/** `withMeta` answers { accounts, truncated, capped? }; an older admin function answers the plain list. */
 export function readAccountSearch(data: unknown): AdminAccountSearch {
-  if (Array.isArray(data)) return { accounts: data as AdminAccount[], truncated: false };
+  if (Array.isArray(data)) return { accounts: data as AdminAccount[], truncated: false, capped: false };
   const d = (data ?? {}) as Partial<AdminAccountSearch>;
-  return { accounts: Array.isArray(d.accounts) ? d.accounts : [], truncated: d.truncated === true };
+  return { accounts: Array.isArray(d.accounts) ? d.accounts : [], truncated: d.truncated === true, capped: d.capped === true };
 }
 
 export interface AdminApi {
@@ -208,7 +211,7 @@ export const demoAdmin: AdminApi = {
     if (!p) throw new Error(i18n.t('admin:errors.practiceNotFound'));
     return JSON.parse(JSON.stringify(p));
   },
-  accounts: async (q) => ({ accounts: JSON.parse(JSON.stringify(D().accounts.filter((a) => match(q)(a.email)))), truncated: false }),
+  accounts: async (q) => ({ accounts: JSON.parse(JSON.stringify(D().accounts.filter((a) => match(q)(a.email)))), truncated: false, capped: false }),
   audit: async () => [...D().audit],
   run: async (a) => {
     const d = D();

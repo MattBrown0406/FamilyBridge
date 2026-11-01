@@ -539,9 +539,12 @@ test('round 18: account search asks for the truncated flag and still reads an ol
     '@/lib/errors': { functionFailure: async () => ({ status: 500, error: null, code: null }) },
     '@/lib/supabase': { supabase: { functions: { invoke: async (_n: string, { body }: any) => { bodies.push(body); return { data: answer, error: null }; } } } },
   });
-  assert.deepEqual(await api.liveAdmin.accounts('ann@'), { accounts: [{ id: 'a' }], truncated: true });
+  assert.deepEqual(await api.liveAdmin.accounts('ann@'), { accounts: [{ id: 'a' }], truncated: true, capped: false });
   assert.deepEqual(bodies[0], { action: 'accounts', q: 'ann@', withMeta: true });
   answer = [{ id: 'b' }];
-  assert.deepEqual(await api.liveAdmin.accounts('b'), { accounts: [{ id: 'b' }], truncated: false });
-  assert.deepEqual(api.readAccountSearch(null), { accounts: [], truncated: false });
+  assert.deepEqual(await api.liveAdmin.accounts('b'), { accounts: [{ id: 'b' }], truncated: false, capped: false });
+  assert.deepEqual(api.readAccountSearch(null), { accounts: [], truncated: false, capped: false });
+  // Round 19: more than 100 matched (the first 100 are shown).
+  assert.deepEqual(api.readAccountSearch({ accounts: [], truncated: false, capped: true }), { accounts: [], truncated: false, capped: true });
+  assert.equal(api.readAccountSearch({ accounts: [], capped: 'yes' }).capped, false);
 });
