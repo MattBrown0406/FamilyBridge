@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { SCOPE_ICON } from '@/components/care/ScopeToggles';
 import { Segmented } from '@/components/care/Segmented';
 import { StatusPill } from '@/components/care/StatusPill';
@@ -13,12 +13,15 @@ import { ProInsights } from '@/components/pro/ProInsights';
 import { ProJourney } from '@/components/pro/ProJourney';
 import { ProTests } from '@/components/pro/ProTests';
 import { Thread } from '@/components/care/Thread';
+import { ConfirmButton } from '@/components/ConfirmButton';
 import { DateTimeField } from '@/components/DateTimeField';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay, fmtWhen, isThisMonth, money, parseDay, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { apptName } from '@/lib/labels';
 import { apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
 import { medianReplyHours } from '@/lib/signals';
+import { fileShown } from '@/lib/shownFile';
 import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
 import { usePro } from '@/store/ProStore';
 import { TogetherSummary } from '@/components/pro/TogetherSummary';
@@ -41,15 +44,26 @@ const defaultSessionTime = () => {
 export default function FamilyFile() {
   const { t } = useTranslation('pro');
   const { id, tab: initialTab } = useLocalSearchParams<{ id: string; tab?: Tab }>();
-  const { pro, update, staffName, logView } = usePro();
+  const { pro, update, staffName, logView, loading, error } = usePro();
   const { rows } = useCaseload();
   const row = rows.find((r) => r.c.link.familyId === id);
   const [tab, setTab] = useState<Tab>((initialTab as Tab) ?? 'overview');
+  // Which family's file is in front (complete care leaves for the caseload only if it still is).
+  useFocusEffect(useCallback(() => (id ? fileShown(id) : undefined), [id]));
 
   useEffect(() => {
     if (row && tab !== 'notes') logView(row.c.link.familyId, `viewed_${tab}`);
   }, [row?.c.link.familyId, tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The caseload's read is still running, or the first one failed (offline): say that, not "isn't connected".
+  if (!row && (loading || (!pro && error))) {
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: t('file') }} />
+        {loading ? <ActivityIndicator color={colors.bridge} style={{ marginTop: space(6) }} /> : <Small>{error}</Small>}
+      </Screen>
+    );
+  }
   if (!pro || !row) {
     return (
       <Screen>
@@ -71,7 +85,7 @@ export default function FamilyFile() {
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <View style={{ flex: 1, gap: 2 }}>
             <H2 style={{ fontSize: 19 }}>{f.familyName}</H2>
-            <Small>{row.lovedOne ? t('lovedOneDays', { name: row.lovedOne.name, count: row.daysSober }) : t('noLovedOne')}</Small>
+            <Small>{!row.lovedOne ? t('noLovedOne') : row.daysSober === null ? row.lovedOne.name : t('lovedOneDays', { name: row.lovedOne.name, count: row.daysSober })}</Small>
             <Small>{t('leadLine', { name: staffName(link.leadStaffId) || t('unassigned') })}</Small>
           </View>
           <StatusPill status={row.status} />
@@ -153,8 +167,8 @@ function Overview({ row: r }: { row: CaseRow }) {
       return d.toISOString();
     };
     const items: { at: string; icon: React.ComponentProps<typeof Ionicons>['name']; color: string; text: string }[] = [];
-    if (s.meetings) f.meetings.forEach((m) => items.push({ at: onDay(m.date, 20), icon: 'people', color: colors.bridge, text: t('act.meeting', { name: memberName(m.memberId), type: m.type }) }));
-    if (s.appointments) f.appointments.filter((a) => a.status !== 'upcoming').forEach((a) => items.push({ at: a.at, icon: 'calendar', color: a.status === 'missed' ? colors.coral : colors.sage, text: t(`act.appt_${a.status}`, { name: memberName(a.memberId), title: a.title }) }));
+    if (s.meetings) f.meetings.forEach((m) => items.push({ at: onDay(m.date, 20), icon: 'people', color: colors.bridge, text: t('act.meeting', { name: memberName(m.memberId), type: t(`meetings:types.${m.type}`, { defaultValue: m.type }) }) }));
+    if (s.appointments) f.appointments.filter((a) => a.status !== 'upcoming').forEach((a) => items.push({ at: a.at, icon: 'calendar', color: a.status === 'missed' ? colors.coral : colors.sage, text: t(`act.appt_${a.status}`, { name: memberName(a.memberId), title: apptName(a, t) }) }));
     if (s.money) f.financeRequests.forEach((x) => items.push({ at: x.createdAt, icon: 'wallet', color: x.payTo === 'cash' ? colors.coral : colors.sage, text: t(`act.money_${x.status}`, { name: memberName(x.requesterId), amount: money(x.amount), purpose: x.purpose }) }));
     if (s.plan) {
       f.wins.forEach((w) => items.push({ at: w.at, icon: 'trophy', color: colors.sunrise, text: t('act.win', { name: memberName(w.memberId), text: w.text }) }));
@@ -163,7 +177,7 @@ function Overview({ row: r }: { row: CaseRow }) {
     if (s.checkins) f.checkIns.forEach((c) => items.push({ at: onDay(c.day, 21), icon: 'heart', color: (c.craving ?? 0) >= 7 ? colors.coral : colors.plum, text: c.craving === undefined ? t('act.checkinMood', { name: memberName(c.memberId), mood: c.mood }) : t('act.checkin', { name: memberName(c.memberId), mood: c.mood, craving: c.craving }) }));
     r.tasks.filter((x) => x.doneAt).forEach((x) => items.push({ at: x.doneAt!, icon: 'checkbox', color: colors.sage, text: t('act.task', { name: memberName(x.doneByMemberId), title: x.title }) }));
     return items.filter((i) => new Date(i.at).getTime() >= since).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 14);
-  }, [r]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [r, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <View style={{ gap: space(4) }}>
@@ -381,7 +395,7 @@ function Tasks({ row: r }: { row: CaseRow }) {
 
 function Notes({ familyId }: { familyId: string }) {
   const { t } = useTranslation('pro');
-  const { pro, update, staffName } = usePro();
+  const { pro, me, update, staffName } = usePro();
   const [body, setBody] = useState('');
   const [confirmNote, setConfirmNote] = useState<string | null>(null);
   const notes = pro!.notes.filter((n) => n.familyId === familyId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -402,9 +416,11 @@ function Notes({ familyId }: { familyId: string }) {
           <Body>{n.body}</Body>
           <Row style={{ justifyContent: 'space-between' }}>
             <Small>
-              {staffName(n.authorStaffId)} · {relTime(n.createdAt)}
+              {/* A note by a team member removed since keeps a name: they're a former team member. */}
+              {staffName(n.authorStaffId) || t('common:formerStaff')} · {relTime(n.createdAt)}
             </Small>
-            {n.authorStaffId === pro!.meId ? (
+            {/* Your own notes, and (for an owner) notes whose author has been removed, as the notes_delete policy allows. */}
+            {n.authorStaffId === pro!.meId || (me?.role === 'owner' && !n.authorStaffId) ? (
               confirmNote === n.id ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.confirmDelete')} onPress={() => { setConfirmNote(null); update((s) => ({ ...s, notes: s.notes.filter((x) => x.id !== n.id) })); }}>
                   <Text style={{ color: colors.coral, fontWeight: '800' }}>{t('common:actions.confirmDelete')}</Text>
@@ -452,7 +468,7 @@ function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSess
               <Body style={{ fontWeight: '700' }}>{fmtWhen(s.at)}</Body>
               <Pill text={t(`sessionStatus.${s.status}`)} color={s.status === 'attended' ? colors.sage : s.status === 'missed' ? colors.coral : colors.bridge} />
             </Row>
-            <Small>{staffName(s.staffId)}</Small>
+            <Small>{staffName(s.staffId) || t('common:formerStaff')}</Small>
             {s.summary ? <Body style={{ color: colors.muted }}>{s.summary}</Body> : null}
             {s.status === 'upcoming' && past ? (
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
@@ -460,7 +476,7 @@ function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSess
                 <Button small kind="danger" title={t('markMissed')} onPress={() => setSession(s.id, { status: 'missed' })} />
               </Row>
             ) : null}
-            {s.status === 'upcoming' && !past ? <Button small kind="ghost" title={t('cancelSession')} onPress={() => setSession(s.id, { status: 'cancelled' })} /> : null}
+            {s.status === 'upcoming' && !past ? <ConfirmButton title={t('cancelSession')} message={t('cancelSessionConfirm', { when: fmtWhen(s.at) })} dismissTitle={t('keepSession')} onConfirm={() => setSession(s.id, { status: 'cancelled' })} /> : null}
             {s.status === 'attended' && !s.summary && recapFor !== s.id ? <Button small kind="secondary" icon="create" title={t('addRecap')} onPress={() => { setRecapFor(s.id); setRecap(''); }} /> : null}
             {recapFor === s.id ? (
               <View style={{ gap: 6 }}>

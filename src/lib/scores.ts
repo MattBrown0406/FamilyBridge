@@ -1,9 +1,15 @@
 import { addDays, dayKey, isThisMonth, isThisWeek } from '@/lib/dates';
-import type { FamilyState, Member } from '@/types';
+import type { DoseLog, FamilyState, Medication, Member } from '@/types';
+import { activeRecoveryId, currentRecovery, recoveryHistoryIds } from './recoveryRows';
 
 /** The family, without professionals or people who were removed (their history stays, but they're no longer a choice). */
 export const familyMembers = (s: FamilyState): Member[] => s.members.filter((m) => m.role !== 'professional' && !m.left);
-export const recoveryMember = (s: FamilyState): Member | undefined => s.members.find((m) => m.role === 'recovery');
+/** The person in recovery: after a remove-and-rejoin, the current member, not the old removed row (kept for its history). */
+export const recoveryMember = (s: FamilyState): Member | undefined => currentRecovery(s.members);
+/** The rows whose history is theirs: their own, plus removed recovery rows of the same person (see recoveryRows.ts). */
+export const recoveryMemberIds = (s: FamilyState): string[] => recoveryHistoryIds(s.members);
+/** The default "for" of a new item: the person in recovery while they're in the family, else `fallback` (usually you). */
+export const recoveryDefault = (s: FamilyState, fallback: string): string => activeRecoveryId(s.members) ?? fallback;
 
 /**
  * Someone who can answer for themselves: not removed, and with their own account. In the offline demo nobody has an
@@ -27,6 +33,33 @@ export function moneyThisMonth(s: FamilyState, now = new Date()): number {
  * Doses taken / doses expected over the last `days` full days (today excluded so it isn't penalized before bedtime).
  * Only shared medications count, so every phone shows the same family score; the owner can include their private ones.
  */
+/** Until this hour a dose from last night (18:00 on) can still be ticked off for last night. */
+export const LAST_NIGHT_UNTIL_HOUR = 4;
+const EVENING = '18:00';
+export interface DoseSlot {
+  day: string;
+  time: string;
+  lastNight: boolean;
+}
+/**
+ * The doses to show under Today: today's times, and until 04:00 last night's evening times (18:00 on) that are still
+ * open, so a 22:00 dose taken at 00:20 is filed under last night rather than tonight. One taken after midnight stays
+ * listed until 04:00, so a mistaken tap can be undone. Adherence and signals read the logs as they always did.
+ */
+export function doseSlots(med: Medication, logs: DoseLog[], now = new Date()): DoseSlot[] {
+  const today = dayKey(now);
+  const slots = med.times.map((time) => ({ day: today, time, lastNight: false }));
+  if (now.getHours() >= LAST_NIGHT_UNTIL_HOUR) return slots;
+  const yesterday = dayKey(addDays(now, -1));
+  if (med.startDay && yesterday < med.startDay) return slots;
+  const late = med.times.filter((time) => {
+    if (time < EVENING) return false;
+    const log = logs.find((l) => l.medId === med.id && l.day === yesterday && l.time === time);
+    return !log || (!!log.takenAt && dayKey(new Date(log.takenAt)) === today);
+  });
+  return [...late.map((time) => ({ day: yesterday, time, lastNight: true })), ...slots];
+}
+
 export function medAdherence(s: FamilyState, memberId: string, days = 7, now = new Date(), includePrivate = false): number | null {
   const meds = s.medications.filter((m) => m.memberId === memberId && (includePrivate || m.shareWithFamily));
   if (!meds.length) return null;
@@ -60,6 +93,13 @@ export function boundaryAlignment(s: FamilyState): number | null {
   let agree = 0;
   for (const b of s.boundaries) for (const p of people) if (b.agreements[p.id] === 'agree') agree++;
   return agree / (s.boundaries.length * people.length);
+}
+
+/** Boundaries every answering member agreed to (members without an account can't answer, so they don't hold it at 0). */
+export function agreedBoundaryCount(s: FamilyState): number {
+  const people = answeringMembers(s);
+  if (!people.length) return 0;
+  return s.boundaries.filter((b) => people.every((p) => b.agreements[p.id] === 'agree')).length;
 }
 
 export function meetingGoalProgress(s: FamilyState, now = new Date()): number | null {
@@ -108,7 +148,17 @@ export const canManageFamily = (me: Member, members: Member[], demo = false) => 
 
 export { milestone } from './milestone';
 
-/** Meds whose owner has opted in to sharing are visible to family; your own are always visible. */
-export function visibleMeds(s: FamilyState, viewerId: string) {
-  return s.medications.filter((m) => m.memberId === viewerId || m.shareWithFamily);
+/**
+ * Whose medications the viewer looks after: their own and, in a synced family, those of members without an account of
+ * their own (who aren't removed). Matches can_act_for; in the offline demo only your own.
+ */
+export function managesMedsFor(s: FamilyState, viewerId: string, synced: boolean, memberId: string) {
+  if (memberId === viewerId) return true;
+  const m = s.members.find((x) => x.id === memberId);
+  return synced && !!m && !m.userId && !m.left;
+}
+
+/** Meds whose owner has opted in to sharing are visible to family; the ones you look after are always visible. */
+export function visibleMeds(s: FamilyState, viewerId: string, synced = false) {
+  return s.medications.filter((m) => m.shareWithFamily || managesMedsFor(s, viewerId, synced, m.memberId));
 }

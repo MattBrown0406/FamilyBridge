@@ -7,11 +7,14 @@ import { fmtDay } from '@/lib/dates';
 import { ActivityIndicator, AppState, Image, StyleSheet, Text, View } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { apptName } from '@/lib/labels';
 import { syncReminders } from '@/lib/reminders';
+import { recoveryMember } from '@/lib/scores';
 import { FamilyProvider, useFamily } from '@/store/FamilyStore';
 import { ProProvider } from '@/store/ProStore';
 import { AiConsentProvider } from '@/components/AiConsent';
 import { BrandProvider } from '@/components/BrandProvider';
+import { familyScreenLayout } from '@/components/FamilyScreenLayout';
 import { colors } from '@/theme';
 
 /** Web only: remember where a signed-out visitor was headed, and hand it back once after sign-in. */
@@ -36,7 +39,7 @@ function takeNext(): string | null {
 
 /** Sends people to the right place for their state: welcome → onboarding → the app. */
 function Gate() {
-  const { mode, syncError, state, me, isAdmin } = useFamily();
+  const { mode, syncError, state, me, isAdmin, session } = useFamily();
   const { t } = useTranslation();
   const segments = useSegments();
   const seg = segments as string[];
@@ -50,8 +53,10 @@ function Gate() {
     if (at === 'billing-complete') return;
     // Invite and connect links keep their code, then send the person on themselves.
     if (at === 'join' || at === 'connect') return;
-    // Admins can open the portal from any signed-in state; the admin demo lives there.
-    if (at === 'admin' && (isAdmin || mode === 'adminDemo')) return;
+    // Admins can open the portal from any signed-in state; the admin demo lives there. The store's isAdmin check can
+    // still be in flight when mode settles, so any signed-in account is left on /admin: its layout runs its own
+    // is_app_admin check and shows non-admins an admins-only message.
+    if (at === 'admin' && (isAdmin || mode === 'adminDemo' || (!!session && mode !== 'signedOut' && mode !== 'offline'))) return;
     if (mode === 'adminDemo') {
       router.replace('/admin');
       return;
@@ -72,7 +77,7 @@ function Gate() {
     else if (mode === 'proPending' && !(at === 'pro' && seg[1] === 'pending')) router.replace('/pro/pending');
     else if ((mode === 'pro' || mode === 'proDemo') && (at !== 'pro' || seg[1] === 'pending')) router.replace((takeNext() ?? '/pro') as '/pro');
     else if ((mode === 'demo' || mode === 'synced') && (at === 'welcome' || at === 'onboarding' || at === 'pending' || at === 'pro' || at === 'offline')) router.replace('/');
-  }, [mode, at, segments, isAdmin]);
+  }, [mode, at, segments, isAdmin, session]);
 
   // Real accounts only: remind this person about their own doses and appointments. Also re-checked when the app
   // comes back to the foreground (e.g. right after they allow notifications).
@@ -86,12 +91,12 @@ function Gate() {
     syncReminders(state, me.id, {
       doseTitle: (med) => t('reminders:doseTitle', { med }),
       doseBody: (dose) => t('reminders:doseBody', { dose }),
-      apptTitle: (title) => t('reminders:apptTitle', { title }),
+      apptTitle: (title, kind) => t('reminders:apptTitle', { title: apptName({ title, kind }, t) }),
       apptBody: (provider) => t('reminders:apptBody', { provider }),
       kitTitle: () => t('safety:reminders.kitTitle'),
       kitBody: (where, day, today) => (today ? t('safety:reminders.kitExpiredBody', { where }) : t('safety:reminders.kitBody', { where, day: fmtDay(day) })),
       outreachTitle: () => t('safety:reminders.outreachTitle'),
-      outreachBody: () => t('safety:reminders.outreachBody', { name: state.members.find((m) => m.role === 'recovery')?.name.split(' ')[0] ?? '' }),
+      outreachBody: () => t('safety:reminders.outreachBody', { name: recoveryMember(state)?.name.split(' ')[0] ?? '' }),
     }).catch(() => { /* Next foreground/state change retries; never leak native error payloads. */ });
   }, [mode, me, state, t, foreground]);
 
@@ -126,6 +131,9 @@ export default function RootLayout() {
         {(brandKey) => (
         <Stack
           key={brandKey}
+          // Family screens (tabs, tools) wait for the real family and start over when it changes: their forms copy
+          // store data into their own state, and the store starts from demo data while it loads.
+          screenLayout={familyScreenLayout}
           screenOptions={{
             headerStyle: { backgroundColor: colors.bg },
             headerShadowVisible: false,

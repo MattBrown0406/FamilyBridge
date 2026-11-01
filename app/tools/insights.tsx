@@ -1,12 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
+import { callNumber } from '@/components/callNumber';
 import { ConsultOffer } from '@/components/ServiceOffers';
 import { Stack, router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Linking, Switch, View } from 'react-native';
+import { ActivityIndicator, Switch, View } from 'react-native';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { memberRelation } from '@/lib/labels';
+import { forFamily } from '@/lib/familyGuard';
+import { LIMITS, limitTyped } from '@/lib/limits';
 import { friendlyError } from '@/lib/errors';
 import { InsightsFreeLimit, refreshInsights } from '@/lib/insights';
 import { supabase } from '@/lib/supabase';
@@ -67,6 +71,9 @@ export default function Insights() {
   const [showAll, setShowAll] = useState(false);
   // One read at a time: the allowance check can await before the button shows busy, so a double tap waits here.
   const reading = useRef(false);
+  // The family open now, for the delayed re-read after a saved note.
+  const familyNow = useRef(state.familyId);
+  familyNow.current = state.familyId;
 
   if (me.role === 'recovery') {
     return (
@@ -83,13 +90,14 @@ export default function Insights() {
   const convos = [...(state.conversations ?? [])].sort((a, b) => b.day.localeCompare(a.day));
 
   const setEnabled = async (on: boolean) => {
+    const fid = state.familyId;
     setErr('');
     if (on && live && !(await ai.request())) return;
     if (live && supabase && state.familyId) {
       const { error } = await supabase.rpc('set_insights_enabled', { p_family: state.familyId, p_on: on });
       if (error) return setErr(friendlyError(error.message));
       await reload();
-    } else update((s) => ({ ...s, insightsEnabled: on }));
+    } else update(forFamily(fid, (s) => ({ ...s, insightsEnabled: on })));
   };
 
   const refresh = async () => {
@@ -103,6 +111,8 @@ export default function Insights() {
   };
 
   const readNow = async () => {
+    // The family this read is for: a read that ends after the person moved to another family is dropped.
+    const fid = state.familyId;
     setErr('');
     // Read the free allowance first if it isn't known yet, so a family with none left goes straight to the upgrade.
     if (live && (free.usedUp || (!plus && free.left === null && (await free.refresh()) === 0))) {
@@ -111,19 +121,21 @@ export default function Insights() {
     }
     if (live && !(await ai.request())) return;
     if (!live || !state.familyId) {
-      update((s) => ({ ...s, insights: (s.insights ?? []).map((x, i) => (i === 0 ? { ...x, createdAt: new Date().toISOString() } : x)) }));
+      update(forFamily(fid, (s) => ({ ...s, insights: (s.insights ?? []).map((x, i) => (i === 0 ? { ...x, createdAt: new Date().toISOString() } : x)) })));
       return;
     }
     setBusy(true);
     try {
       const ins = await refreshInsights(state.familyId);
-      update((s) => ({ ...s, insights: [ins, ...(s.insights ?? [])].slice(0, 5) }));
+      update(forFamily(fid, (s) => ({ ...s, insights: [ins, ...(s.insights ?? [])].slice(0, 5) })));
     } catch (e) {
+      // Another family is open now: its screen shows none of this read's count, upgrade card or error.
+      if (familyNow.current !== fid) return;
       if (e instanceof InsightsFreeLimit) free.markUsedUp(e.reason);
       const m = e instanceof Error ? e.message : '';
       setErr(m === 'not_enough' ? t('notEnough') : m === 'insights_off' ? t('off.body', { name: lovedName }) : m || t('failed'));
     } finally {
-      if (!plus) void free.refresh();
+      if (!plus && familyNow.current === fid) void free.refresh();
       setBusy(false);
     }
   };
@@ -134,7 +146,11 @@ export default function Insights() {
     setLogOpen(false);
     // A mention of help can mean a window is opening: with Plus, re-read the family's situation right away. (A free
     // family's one read a month stays theirs to start.)
-    if (help && live && plus && state.insightsEnabled) setTimeout(() => void refresh(), 1500);
+    // Only for the family the note was saved in: after a move to another family the read is not started at all.
+    const fid = state.familyId;
+    if (help && live && plus && state.insightsEnabled) setTimeout(() => {
+        if (familyNow.current === fid) void refresh();
+      }, 1500);
     setSummary('');
     setHelp(false);
     setMood('calm');
@@ -160,8 +176,8 @@ export default function Insights() {
           </Row>
           <Body>{d.safety}</Body>
           <Row style={{ gap: 8, flexWrap: 'wrap' }}>
-            <Button small kind="danger" icon="call" title="911" onPress={() => Linking.openURL('tel:911')} />
-            <Button small kind="danger" icon="chatbubble" title="988" onPress={() => Linking.openURL('tel:988')} />
+            <Button small kind="danger" icon="call" title="911" onPress={() => callNumber('911')} />
+            <Button small kind="danger" icon="chatbubble" title="988" onPress={() => callNumber('988')} />
           </Row>
         </Card>
       ) : null}
@@ -238,7 +254,7 @@ export default function Insights() {
                           {i + 1}. {p?.name}
                           {m.memberId === me.id ? ` ${t('you')}` : ''}
                         </H2>
-                        <Small>{p?.relation}</Small>
+                        <Small>{p ? memberRelation(p, t) : null}</Small>
                       </View>
                     </Row>
                     <Small style={{ color: colors.ink }}>{m.why}</Small>
@@ -368,7 +384,7 @@ export default function Insights() {
           </View>
           <Switch value={help} onValueChange={setHelp} accessibilityLabel={t('logs.help')} />
         </Row>
-        <Field label={t('logs.what')} value={summary} onChangeText={setSummary} multiline placeholder={t('logs.placeholder')} />
+        <Field label={t('logs.what')} value={summary} onChangeText={(v) => setSummary(limitTyped(summary, v, LIMITS.conversationSummary))} multiline placeholder={t('logs.placeholder')} />
         <Button title={t('common:actions.save')} disabled={!summary.trim()} onPress={saveLog} />
       </Sheet>
     </Screen>

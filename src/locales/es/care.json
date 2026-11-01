@@ -9,5 +9,7 @@
     "role": "Función",
     "rolePlaceholder": "Terapeuta, padrino/madrina, administrador/a de caso…",
     "phone": "Teléfono"
-  }
+  },
+  "editContact": "Editar contacto",
+  "removeConfirm": "¿Quitar a {{name}} de tus contactos de cuidado?"
 }

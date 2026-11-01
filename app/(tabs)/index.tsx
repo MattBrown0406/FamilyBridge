@@ -1,20 +1,22 @@
 import { Ionicons } from '@expo/vector-icons';
+import { CareTeamCard } from '@/components/care/CareTeamCard';
 import { HandoffReview } from '@/components/care/HandoffReview';
 import { CoachingAfterSosOffer, ConsultOffer } from '@/components/ServiceOffers';
 import { FirstStepCard } from '@/components/FirstStepCard';
-import { isLinkLive } from '@/store/careMap';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Avatar, Body, Button, Card, H2, type IconName, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
-import { addDays, dayKey, daysBetween, fmtDay, fmtWhen, money, parseDay, relTime } from '@/lib/dates';
+import { addDays, dayKey, fmtDay, fmtWhen, money, parseDay, relTime } from '@/lib/dates';
+import { apptName } from '@/lib/labels';
+import { familyPendingHandoffs } from '@/lib/handoffs';
+import { daysInRecovery } from '@/lib/recoveryDays';
 import { canManageFamily, isApprover, milestone, moneyThisMonth, pct, recoveryMember, unityScore, visibleMeds } from '@/lib/scores';
 import { useTogether } from '@/components/together/useTogether';
 import { carryingALot, currentPact, doneBy, hasSignedLatest, helpRequest, lessonOfWeek, myResponse, signers, trackFor } from '@/lib/together';
 import { kitStatus, lowerTolerance, onDuty, radar } from '@/lib/safety';
 import { useFamily } from '@/store/FamilyStore';
-import { useCare } from '@/store/useCare';
 import { colors, radius, space } from '@/theme';
 
 interface Todo {
@@ -24,44 +26,6 @@ interface Todo {
   title: string;
   sub: string;
   href: Href;
-}
-
-function CareTeamCard() {
-  const { t } = useTranslation('careTeam');
-  const { me } = useFamily();
-  const { care, canToggleTask } = useCare();
-  const links = care.links.filter((l) => isLinkLive(l));
-  if (!links.length) return null;
-  const now = Date.now();
-  const next = care.sessions.filter((s) => s.status === 'upcoming' && new Date(s.at).getTime() > now).sort((a, b) => a.at.localeCompare(b.at))[0];
-  const myTasks = care.tasks.filter((x) => !x.doneAt && canToggleTask(x));
-  const lastMine = care.messages.filter((m) => m.senderMemberId === me.id).map((m) => m.at).sort().pop() ?? '';
-  const fresh = care.messages.filter((m) => m.senderStaffId && m.at > lastMine).sort((a, b) => b.at.localeCompare(a.at))[0];
-  const org = care.orgs.find((o) => o.id === (fresh?.orgId ?? links[0].orgId));
-  const staff = (id?: string) => care.staff.find((s) => s.id === id)?.name ?? org?.name ?? '';
-  return (
-    <Section title={t('todayTitle')}>
-      <Pressable onPress={() => router.push(links.length === 1 ? { pathname: '/tools/professional/[orgId]', params: { orgId: links[0].orgId } } : '/tools/professionals')}>
-        <Card style={{ gap: space(2.5) }}>
-          <Row>
-            <Ionicons name="briefcase" size={18} color={colors.bridgeDeep} />
-            <Text style={{ flex: 1, fontWeight: '800', color: colors.ink }}>{links.length === 1 ? org?.name : t('practicesCount', { count: links.length })}</Text>
-            <Ionicons name="chevron-forward" size={16} color={colors.muted} />
-          </Row>
-          {fresh ? (
-            <View style={{ backgroundColor: colors.bridgeSoft, borderRadius: 12, padding: space(3), gap: 2 }}>
-              <Small style={{ fontWeight: '700', color: colors.bridgeDeep }}>{t('newFrom', { name: staff(fresh.senderStaffId) })}</Small>
-              <Small numberOfLines={2} style={{ color: colors.ink }}>{fresh.text}</Small>
-            </View>
-          ) : null}
-          <Row style={{ flexWrap: 'wrap', gap: 6 }}>
-            {next ? <Pill text={t('nextSession', { when: fmtWhen(next.at) })} icon="calendar" color={colors.bridge} /> : null}
-            {myTasks.length ? <Pill text={t('yourTasks', { count: myTasks.length })} icon="checkbox" color={colors.sunrise} /> : null}
-          </Row>
-        </Card>
-      </Pressable>
-    </Section>
-  );
 }
 
 /** FIIS on the dashboard: the readiness window, today's headline and this person's next line. */
@@ -111,7 +75,11 @@ export default function Today() {
   const now = new Date();
   const today = dayKey(now);
   const r = recoveryMember(state);
-  const sober = daysBetween(parseDay(state.recoveryStartDay), now);
+  // The days counter shows only when a start day is saved, whatever the stage: a family that signed up while still
+  // using has none until a helper moves the stage on; families from before stage-first onboarding keep theirs.
+  const days = daysInRecovery(state, now);
+  const counting = days !== null;
+  const sober = days ?? 0;
   const { next, prev } = milestone(sober);
   const baseUnity = unityScore(state, now);
   // "On the same page" comes from the Alignment Check once the family has taken it.
@@ -179,16 +147,16 @@ export default function Today() {
   for (const a of state.appointments) {
     const when = new Date(a.at);
     if (a.memberId === me.id && a.status === 'upcoming' && when < now) {
-      todos.push({ key: a.id, icon: 'calendar', color: colors.coral, title: t('todo.apptCheckIn', { title: a.title }), sub: t('todo.apptCheckInSub', { when: fmtWhen(a.at) }), href: '/tools/appointments' });
+      todos.push({ key: a.id, icon: 'calendar', color: colors.coral, title: t('todo.apptCheckIn', { title: apptName(a, t) }), sub: t('todo.apptCheckInSub', { when: fmtWhen(a.at) }), href: '/tools/appointments' });
     } else if (a.memberId === me.id && a.status === 'upcoming' && dayKey(when) === today) {
-      todos.push({ key: a.id, icon: 'calendar-outline', color: colors.bridge, title: a.title, sub: `${fmtWhen(a.at)} · ${a.provider}`, href: '/tools/appointments' });
+      todos.push({ key: a.id, icon: 'calendar-outline', color: colors.bridge, title: apptName(a, t), sub: `${fmtWhen(a.at)} · ${a.provider}`, href: '/tools/appointments' });
     }
   }
   for (const med of state.medications.filter((m) => m.memberId === me.id)) {
     const missing = med.times.filter((tm) => !state.doseLogs.some((l) => l.medId === med.id && l.day === today && l.time === tm));
     if (missing.length) todos.push({ key: med.id, icon: 'medical', color: colors.sage, title: `${med.name} ${med.dose}`, sub: t('todo.dosesLeft', { count: missing.length }), href: '/tools/medications' });
   }
-  for (const med of visibleMeds(state, me.id)) {
+  for (const med of visibleMeds(state, me.id, mode === 'synced')) {
     if (med.refillDate && parseDay(med.refillDate) <= addDays(now, 5)) {
       todos.push({ key: `refill-${med.id}`, icon: 'refresh-circle', color: colors.sunrise, title: t('todo.refillDue', { med: med.name }), sub: t('todo.refillSub', { name: member(med.memberId)?.name, day: fmtDay(med.refillDate) }), href: '/tools/medications' });
     }
@@ -212,7 +180,7 @@ export default function Today() {
         <Text style={styles.greeting}>{t(`greeting.${greeting}`, { name: me.name })}</Text>
       </View>
 
-      {r ? (
+      {r && counting ? (
         <LinearGradient colors={[colors.bridgeDeep, colors.bridge]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
           <Row style={{ justifyContent: 'space-between' }}>
             <View>
@@ -234,7 +202,7 @@ export default function Today() {
       <FirstStepCard helper={helper} />
       <CoachingAfterSosOffer />
 
-      {(state.care?.handoffs ?? []).filter((h) => h.status === 'pending').map((h) => (
+      {familyPendingHandoffs(state.care?.handoffs, state.care?.links).map((h) => (
         <HandoffReview key={h.id} h={h} compact />
       ))}
 

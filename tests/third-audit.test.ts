@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { loadModule } from './helpers/module';
 
 const scores = loadModule('src/lib/scores.ts', {
+  './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}),
   '@/lib/dates': { addDays: () => new Date(), dayKey: () => '2026-09-29', isThisMonth: () => false, isThisWeek: () => false },
   './milestone': { milestone: () => ({}) },
 });

@@ -27,6 +27,8 @@ function deferred<T = any>() {
   return { promise, resolve };
 }
 const tick = () => new Promise<void>((r) => setImmediate(r));
+// Not in older baselines (nothing there imports it).
+const recoveryDays = (() => { try { return loadModule('src/lib/recoveryDays.ts', { '@/lib/dates': {} }); } catch { return {}; } })();
 const seed = (): any => ({ familyId: 'family-a', currentMemberId: 'member-a', members: [],
   coach: [], chatBlockedCount: 0, medications: [], appointments: [], meetingGoals: {},
   financeRequests: [], meetings: [], doseLogs: [], chat: [], boundaries: [], goals: [],
@@ -99,6 +101,7 @@ function storeHarness() {
     '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => {} },
     '@/lib/reminders': { clearReminders: () => { cleanupCalls++; return cleanup(); }, retryReminderCleanup: () => retryCleanup() },
     '@/lib/push': { registerForPush: async () => {}, unregisterPush: async () => {} },
+    '@/lib/recoveryDays': recoveryDays,
     '@/lib/supabase': { supabase: sb }, '@/store/proSync': { findMyStaff: async () => null },
     '@/store/sync': {
       findMyFamily: () => membership(),
@@ -312,7 +315,7 @@ test('family store: a failed save still allows a later same-session save', async
 const text = { doseTitle: (s: string) => s, doseBody: (s: string) => s, apptTitle: (s: string) => s, apptBody: (s: string) => s, kitTitle: () => 'kit', kitBody: (w: string) => w, outreachTitle: () => 'reach out', outreachBody: () => 'reach out' };
 const dayKeysModule = loadModule('src/lib/dayKeys.ts', {});
 const datesForSafety = { ...dayKeysModule, daysBetween: (a: Date, b: Date) => Math.round((dayKeysModule.parseDay(dayKeysModule.dayKey(b)).getTime() - dayKeysModule.parseDay(dayKeysModule.dayKey(a)).getTime()) / 864e5) };
-const safetyModule = loadModule('src/lib/safety.ts', { '@/lib/dates': datesForSafety });
+const safetyModule = loadModule('src/lib/safety.ts', { '@/lib/dates': datesForSafety, '@/lib/recoveryDays': recoveryDays });
 function reminderHarness() {
   const scheduled: any[] = [];
   let permission = async () => ({ granted: true });

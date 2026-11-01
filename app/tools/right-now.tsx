@@ -8,6 +8,7 @@ import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Field, H1, H2, type IconName, Intro, Label, Row, Screen, Section, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { clip } from '@/lib/limits';
 import { boundariesFor, recentMoments, scriptsFor, SITUATION_DEFS, situationsFor, type SituationLink } from '@/lib/safety';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -67,7 +68,7 @@ export default function RightNow() {
   const save = () => {
     if (!sel) return;
     const told = tell && helpers.length > 0;
-    update((s) => ({ ...s, moments: [...s.moments, { id: uid(), memberId: me.id, situation: sel, note: note.trim().slice(0, 500), toldFamily: told, createdAt: new Date().toISOString() }] }));
+    update((s) => ({ ...s, moments: [...s.moments, { id: uid(), memberId: me.id, situation: sel, note: clip(note.trim(), 500), toldFamily: told, createdAt: new Date().toISOString() }] }));
     setSaved({ situation: sel, told });
     setNote('');
   };
@@ -179,7 +180,7 @@ export default function RightNow() {
             {say.map((line, i) => (
               <Body key={i} style={{ fontStyle: 'italic' }}>{line}</Body>
             ))}
-            {!def.danger ? <Button small kind="ghost" icon="chatbubbles" title={t('rightNow.practice')} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: label(sel).slice(0, 600) } })} /> : null}
+            {!def.danger ? <Button small kind="ghost" icon="chatbubbles" title={t('rightNow.practice')} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: clip(label(sel), 600) } })} /> : null}
           </Card>
         </Section>
       ) : null}

@@ -282,9 +282,13 @@
   "testsNotShared": "Esta familia no ha compartido las pruebas de drogas con tu práctica.",
   "logProgramTest": "Registrar una prueba de {{name}}",
   "programTestNote": "La familia verá tu resultado como registrado por tu práctica, y solo tu práctica puede cambiarlo.",
+  "correctTest": "Corregir",
+  "correctTestTitle": "Corregir este resultado",
+  "removeTest": "Quitar",
+  "removeTestConfirm": "¿Quitar esta prueba del registro de la familia? No se puede deshacer.",
   "saveResult": "Guardar resultado",
   "yourPractice": "tu práctica",
-  "insightsNotShared": "Family Insights incluye el chat de la familia, así que solo los verás si la familia comparte el chat familiar con tu práctica.",
+  "insightsNotShared": "Family Insights se basa en el chat, el plan, los registros diarios, el dinero, las citas, las pruebas y las reuniones de la familia, así que solo los verás si la familia comparte todo eso con tu práctica.",
   "insightsNone": "Aún no hay Family Insights. Se crean cuando la familia los pide, o automáticamente cada noche cuando hay actividad nueva.",
   "lettersTitle": "Cartas de intervención compartidas contigo",
   "lettersNone": "Aún no hay cartas compartidas. Los familiares pueden compartir una carta contigo desde Cartas de intervención.",
@@ -309,6 +313,7 @@
     "save": "Guardar marca",
     "savedLive": "Guardado. Las familias conectadas contigo lo verán la próxima vez que abran la app.",
     "failed": "No se pudo guardar. Inténtalo de nuevo.",
+    "changedElsewhere": "Tu marca se cambió en otro dispositivo o la cambió otro propietario, así que no se guardó nada. Esto es lo que está guardado ahora: vuelve a hacer tus cambios y guarda.",
     "included": "Incluida en todos los planes"
   },
   "journey": {
@@ -330,7 +335,8 @@
     "earlierPractice": "Proveedor anterior",
     "earlierTasks": "Tareas anteriores",
     "sharedNotes": "Notas compartidas contigo",
-    "earlierMessages": "{{count}} mensajes con proveedores anteriores forman parte del historial de esta familia.",
+    "earlierMessages_one": "{{count}} mensaje con proveedores anteriores forma parte del historial de esta familia.",
+    "earlierMessages_other": "{{count}} mensajes con proveedores anteriores forman parte del historial de esta familia.",
     "referBody": "Transfiere a esta familia al siguiente proveedor: un centro de tratamiento, vivienda sobria, IOP o terapeuta. La familia lo aprueba y elige qué puede ver el nuevo proveedor.",
     "theirCode": "El código de conexión familiar de la otra práctica",
     "demoCodes": "Demo: prueba PATHWAYS o SERENITY.",
@@ -350,7 +356,10 @@
     "completeBody": "Úsalo cuando la familia termine su etapa contigo: graduación, alta o paso a una vida independiente. Su historial se queda con la familia; Family Plus sigue activo 14 días y después pueden continuar con su propia suscripción.",
     "completeNote": "Un mensaje para la familia (opcional)",
     "completePlaceholder": "p. ej. Felicidades por 6 meses, estamos orgullosos de ustedes.",
-    "completeConfirm": "Completar el cuidado"
+    "completeConfirm": "Completar el cuidado",
+    "crisisOnly": "Esta es una sesión SOS de 24 horas, así que no se puede referir ni completar el cuidado. Para seguir trabajando con esta familia, usa «Invitar a ser cliente» arriba.",
+    "notOngoing": "Esta familia no es una de tus familias en seguimiento, así que no se puede hacer esto.",
+    "crisisPending": "Una invitación para continuar con tu práctica está esperando a la familia. Podrás referir y completar el cuidado cuando un padre, madre o pareja la acepte."
   },
   "plan": {
     "title": "Tu plan",
@@ -383,11 +392,12 @@
     "pending": "Invitación enviada: esperando que un padre, madre o pareja la acepte.",
     "sheetBody": "La familia recibe una invitación de un toque. Si un padre, madre o pareja acepta, siguen conectados después de las 24 horas y eligen qué compartir contigo.",
     "note": "Mensaje con la invitación",
-    "defaultNote": "Me encantaría seguir trabajando con tu familia después de hoy. Si lo desean, toquen Seguir conectados y organizaremos los siguientes pasos.",
+    "defaultNote": "Me encantaría seguir trabajando con su familia después de hoy. Si lo desean, toquen «Seguir conectados» y organizaremos los siguientes pasos.",
     "billing": "El cobro de tus servicios se hace fuera de FamilyBridge; a la familia se le indica que los costos se acuerdan directamente contigo.",
     "capacity": "Aceptar cuenta para el límite de familias de tu plan.",
     "already": "Esta familia ya tiene una invitación o ya es tu cliente.",
-    "send": "Enviar invitación"
+    "send": "Enviar invitación",
+    "pendingReferral": "Una referencia a tu práctica está esperando que un padre, madre o pareja la acepte."
   },
   "chat": {
     "notShared": "Esta familia no ha compartido su chat familiar con tu práctica. Un padre, madre o pareja puede activar “Chat familiar” en Nuestros profesionales.",
@@ -442,6 +452,7 @@
     "onWebIos": "Tu plan se cobra fuera de la App Store, así que no se puede cambiar desde la app.",
     "appleActive": "Tu plan se cobra a través de la App Store. Para cambiar al cobro en línea, primero cancélalo en tu iPhone (Configuración → tu nombre → Suscripciones) y vuelve cuando termine.",
     "alreadyOnPlan": "Ya tienes este plan.",
+    "finishing": "Tu último pago todavía se está procesando y tu plan ya está activo. Inténtalo de nuevo en unos minutos.",
     "squareNotReady": "El pago en línea aún no está listo. Escribe a {{email}} y te ayudamos a empezar.",
     "choosePlan": "Plan",
     "choosePeriod": "Cobro",
@@ -453,6 +464,7 @@
     "cancelYes": "Detener la renovación",
     "cancelNo": "Mantener mi plan",
     "cancelled": "Renovación detenida. Tu plan sigue activo hasta el final del periodo que pagaste.",
+    "changed": "Tu facturación acaba de cambiar. Este es tu plan actual. Cancela de nuevo si aún quieres detenerlo.",
     "back": "Volver",
     "done": {
       "checking": "Confirmando tu pago…",
@@ -479,7 +491,10 @@
   "removeStaff": {
     "button": "Quitar a {{name}}",
     "confirm": "¿Quitar a {{name}} de tu práctica? Pierde el acceso a todas las familias de inmediato.",
-    "failed": "No se pudo quitar. Inténtalo de nuevo."
+    "failed": "No se pudo quitar. Inténtalo de nuevo.",
+    "lastSeat": "Es el último miembro activo de tu práctica, así que no se puede quitar.",
+    "notOwner": "No se completó. Solo un titular puede quitar personal, y tu rol pudo haber cambiado. Revisa la lista del equipo.",
+    "changed": "No se completó porque el equipo cambió. Revisa la lista del equipo."
   },
   "declineConfirm": "¿Rechazar la solicitud de {{name}} para unirse a tu práctica?",
   "connectFamilies": {
@@ -538,5 +553,7 @@
       "none": "Ninguna familia está en sus primeras 13 semanas ahora.",
       "week": "Semana {{week}} de 13"
     }
-  }
+  },
+  "cancelSessionConfirm": "¿Cancelar esta sesión ({{when}})? No se puede reabrir; agenda una nueva si cambian los planes.",
+  "keepSession": "Mantenerla"
 }

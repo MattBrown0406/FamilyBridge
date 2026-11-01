@@ -1,0 +1,555 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as careMap from '../src/store/careMap';
+import { deferred, loadModule, tick } from './helpers/module';
+
+// Whole-app audit, client data layer: the real FamilyStore, sync.pushDiff, proSync and helpers run against recording
+// Supabase doubles (no network, no accounts).
+
+const syncModule = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/store/careMap': careMap });
+const dayKeys = loadModule('src/lib/dayKeys.ts', {});
+const recoveryDates = { ...dayKeys, dayKey: () => '2026-10-31', daysBetween: (a: Date, b: Date) => Math.round((dayKeys.parseDay(dayKeys.dayKey(b)).getTime() - a.getTime()) / 864e5) };
+const recoveryDays = loadModule('src/lib/recoveryDays.ts', { '@/lib/dates': recoveryDates });
+
+// A Supabase double that records every write pushDiff makes.
+function recordingSb(log: any[]) {
+  const q = (table: string, op: string, value?: any) => {
+    const entry: any = { table, op, value, where: {} };
+    log.push(entry);
+    const chain: any = { eq: (c: string, v: any) => { entry.where[c] = v; return chain; }, then: (r: any) => r({ error: null }) };
+    return chain;
+  };
+  return { from: (t: string) => ({ insert: (v: any) => q(t, 'insert', v), update: (v: any) => q(t, 'update', v), delete: () => q(t, 'delete') }) };
+}
+
+const KEYS = ['financeRequests', 'meetings', 'appointments', 'medications', 'doseLogs', 'chat', 'boundaries', 'goals', 'agenda', 'wins', 'checkIns', 'careTeam', 'drugTests', 'letters', 'conversations', 'alignment', 'asks', 'pacts', 'signatures', 'scripts', 'treatmentPlans', 'trustSteps', 'progress', 'familyMeetings', 'moments', 'outreach', 'observations', 'naloxoneKits', 'training'];
+const base = (): any => {
+  const s: any = { familyId: 'fam', currentMemberId: 'm1', members: [], meetingGoals: {}, coach: [], chatBlockedCount: 0, financeRules: {}, relapsePlan: {}, outreachRotation: {}, riskDates: [], stage: 'recovery', recoveryStartDay: '2026-10-01' };
+  for (const k of KEYS) s[k] = [];
+  s.goals = [{ id: 'g1', ownerId: 'family', title: 'Move home plan', why: '', steps: [{ text: 'a', done: false }, { text: 'b', done: false }, { text: 'c', done: false }] }];
+  return s;
+};
+const tickStep = (i: number) => (s: any) => ({ ...s, goals: s.goals.map((g: any) => ({ ...g, steps: g.steps.map((st: any, j: number) => (j === i ? { ...st, done: !st.done } : st)) })) });
+
+/** The real FamilyStore with hook doubles; pushDiff is the real one, and its goal and dose writes land in `server`. */
+function familyHarness() {
+  const slots: any[] = [];
+  let cursor = 0;
+  const effects: (() => void)[] = [];
+  const sameDeps = (a: any[], b: any[]) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+  const memo = (fn: any, deps: any[]) => { const i = cursor++; if (!slots[i] || !sameDeps(slots[i].deps, deps)) slots[i] = { deps, value: fn() }; return slots[i].value; };
+  let authChange: any;
+  let session: any = null;
+  let onChange!: () => void;
+  let foreground: ((state: string) => void) | undefined;
+  const timers = new Map<number, () => Promise<void>>();
+  let id = 0;
+  const react = {
+    createContext: () => ({}), useContext: () => null,
+    useState: (init: any) => { const i = cursor++; if (!(i in slots)) slots[i] = typeof init === 'function' ? init() : init; return [slots[i], (n: any) => { slots[i] = typeof n === 'function' ? n(slots[i]) : n; }]; },
+    useRef: (init: any) => { const i = cursor++; return slots[i] ?? (slots[i] = { current: init }); },
+    useCallback: (fn: any, deps: any[]) => memo(() => fn, deps), useMemo: memo,
+    useEffect: (fn: any, deps: any[]) => { const i = cursor++; if (!slots[i] || !sameDeps(slots[i].deps, deps)) effects.push(() => { slots[i]?.cleanup?.(); slots[i] = { deps, cleanup: fn() }; }); },
+  };
+  const server = base();
+  const io = {
+    load: async (): Promise<any> => structuredClone(server),
+    fail: false,
+    failNext: 0,
+    pushes: [] as any[][],
+    pushRegistrations: 0,
+    /** What registerForPush returns (false: permission not given yet, or no network). */
+    pushOk: true,
+    /** Whether each registration was allowed to show the permission prompt. */
+    pushAsks: [] as boolean[],
+    /** Holds every save until resolved (a write in flight). */
+    pushHold: null as null | { promise: Promise<void> },
+    /** One entry per save, true = rejected (overrides fail / failNext while it has entries). */
+    plan: [] as boolean[],
+    familyWrites: [] as any[],
+  };
+  const sb = {
+    rpc: async (name: string) => ({ data: name === 'create_family' ? 'fam' : false, error: null }),
+    from: (table: string) => ({ update: (value: any) => ({ eq: async () => { io.familyWrites.push({ table, value }); return { error: null }; } }) }),
+    removeChannel() {},
+    auth: {
+      signInWithPassword: async () => { session = { user: { id: 'u1' } }; authChange('SIGNED_IN', session); return { data: { session }, error: null }; },
+      getSession: async () => ({ data: { session } }), signOut: async () => ({ error: null }),
+      onAuthStateChange: (cb: any) => { authChange = cb; return { data: { subscription: { unsubscribe() {} } } }; },
+    },
+  };
+  const mod = loadModule('src/store/FamilyStore.tsx', {
+    '@/i18n': { t: (s: string) => s },
+    '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => {}, removeItem: async () => {}, multiRemove: async () => {} },
+    'react-native': { AppState: { addEventListener: (_: string, cb: any) => { foreground = cb; return { remove() {} }; } } }, react, 'react/jsx-runtime': { jsx: (_: any, p: any) => ({ props: p }) },
+    '@/data/seed': { seedFamily: () => ({ ...base(), familyId: undefined }) }, '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/lib/notify': { notifyFamily() {} },
+    '@/lib/pendingConnect': { clearPendingCodes: async () => {} }, '@/lib/authErrors': { friendlyAuthError: (s: string) => s, CONFIRM_EMAIL: 'c' },
+    '@/lib/errors': { friendlyError: (s: string | null, f?: string) => s ?? f, alreadySetUp: () => false },
+    '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => {} },
+    '@/lib/reminders': { clearReminders: async () => {}, retryReminderCleanup: async () => {} },
+    '@/lib/push': { registerForPush: async (_uid: string, opts: any = {}) => { io.pushRegistrations++; io.pushAsks.push(opts.ask !== false); return io.pushOk; }, unregisterPush: async () => {} },
+    '@/lib/recoveryDays': recoveryDays,
+    '@/lib/supabase': { supabase: sb }, '@/store/proSync': { findMyStaff: async () => null },
+    '@/store/sync': {
+      findMyFamily: async () => ({ familyId: 'fam', memberId: 'm1', status: 'active' }),
+      loadFamily: () => io.load(),
+      subscribeFamily: (_: any, __: any, cb: any) => { onChange = cb; return {}; },
+      pushDiff: async (_sb: any, prev: any, next: any) => {
+        if (io.pushHold) await io.pushHold.promise;
+        // plan: one entry per save, true = rejected; otherwise fail / failNext.
+        if (io.plan?.length ? io.plan.shift() : (io.fail || (io.failNext > 0 && io.failNext--))) return { errors: ['Network request failed'], events: [], sent: 1 };
+        const log: any[] = [];
+        const { sent } = await syncModule.pushDiff(recordingSb(log), prev, next);
+        io.pushes.push(log);
+        for (const e of log) {
+          if (e.table === 'families' && 'recovery_start_day' in e.value) server.recoveryStartSaved = server.recoveryStartDay = e.value.recovery_start_day;
+          if (e.table === 'goals' && e.op === 'update' && e.value.steps) server.goals.find((g: any) => g.id === e.where.id).steps = structuredClone(e.value.steps);
+          if (e.table === 'dose_logs' && e.op === 'insert') server.doseLogs.push(e.value);
+        }
+        return { errors: [], events: [], sent };
+      },
+    },
+  }, { setTimeout: (cb: any) => { timers.set(++id, cb); return id; }, clearTimeout: (i: number) => timers.delete(i) });
+  const render = () => { cursor = 0; const v = mod.FamilyProvider({ children: null }).props.value; effects.splice(0).forEach((f) => f()); return v; };
+  render();
+  return {
+    render, server, io,
+    /** The app comes back to the foreground. */
+    foreground: () => foreground?.('active'),
+    /** A change from another device: the debounced reload is scheduled; returns it so the test can run it. */
+    remoteChange: () => { onChange(); return takeTimer(); },
+    takeTimer: () => takeTimer(),
+  };
+  function takeTimer() { const cb = [...timers.values()].at(-1); timers.clear(); return cb; }
+}
+const settle = async () => { for (let i = 0; i < 6; i++) await tick(); };
+
+test('M1: a background reload that read before a local edit is dropped, and the next edit does not write the old column back', async () => {
+  const h = familyHarness();
+  h.render();
+  await h.render().signIn('x', 'y');
+  assert.equal(h.render().mode, 'synced');
+
+  // Someone else's change arrives: the debounced reload starts a slow read (its snapshot is taken now).
+  const slow = deferred<null>();
+  h.io.load = async () => { const snap = structuredClone(h.server); await slow.promise; return snap; };
+  const reloading = h.remoteChange()!();
+  await settle();
+  // While that read is in flight, the user ticks step A; its write lands.
+  h.render().update(tickStep(0));
+  await settle();
+  assert.equal(h.server.goals[0].steps[0].done, true, 'step A is saved');
+  // The stale read resolves: it predates the edit, so it must not replace the screen.
+  slow.resolve(null);
+  await reloading;
+  await settle();
+  h.io.load = async () => structuredClone(h.server);
+  assert.equal(h.render().state.goals[0].steps[0].done, true, 'step A still shows as done');
+  // The user ticks step B: the steps column is sent from the current copy, so step A survives.
+  h.render().update(tickStep(1));
+  await settle();
+  assert.deepEqual(h.server.goals[0].steps.map((s: any) => s.done), [true, true, false]);
+  // The dropped read is retried once the writes have landed, and the fresh copy is shown.
+  const retry = h.takeTimer();
+  assert.ok(retry, 'another reload is scheduled');
+  await retry!();
+  await settle();
+  assert.deepEqual(h.render().state.goals[0].steps.map((s: any) => s.done), [true, true, false]);
+});
+
+test('M1: a reload that read with no local edit in between still applies', async () => {
+  const h = familyHarness();
+  h.render();
+  await h.render().signIn('x', 'y');
+  h.server.goals[0].title = 'Changed on another phone';
+  await h.remoteChange()!();
+  await settle();
+  assert.equal(h.render().state.goals[0].title, 'Changed on another phone');
+});
+
+test('M1: a failed save does not roll back over a newer edit that is still waiting to save', async () => {
+  const h = familyHarness();
+  h.render();
+  await h.render().signIn('x', 'y');
+  h.io.failNext = 1;
+  h.render().update(tickStep(0)); // fails
+  h.render().update((s: any) => ({ ...s, goals: s.goals.map((g: any) => ({ ...g, title: 'newer' })) })); // queued behind it
+  await settle();
+  assert.equal(h.render().state.goals[0].title, 'newer', 'the rollback read did not wipe the queued edit');
+  // The failure isn't hidden by the queued edit's success; a read once the queue is done reconciles.
+  assert.equal(h.render().syncError, 'Network request failed');
+  await h.takeTimer()!();
+  await settle();
+  assert.equal(h.render().syncError, null);
+});
+
+test('M2: offline save with a failed read back undoes the unsaved edit and keeps the warning until the family is read again', async () => {
+  const h = familyHarness();
+  h.render();
+  await h.render().signIn('x', 'y');
+
+  // Offline: the write fails, and so does the rollback read.
+  h.io.fail = true;
+  h.io.load = async () => { throw new Error('Network request failed'); };
+  h.render().update((st: any) => ({ ...st, doseLogs: [...st.doseLogs, { medId: 'med1', day: '2026-10-31', time: '08:00', takenAt: '2026-10-31T15:00:00.000Z' }] }));
+  await settle();
+  let v = h.render();
+  assert.equal(v.syncError, 'Network request failed');
+  assert.equal(v.state.doseLogs.length, 0, 'the dose is not shown as taken when it was never saved');
+
+  // Back online: an unrelated save succeeds, but the failure was never checked, so the warning stays.
+  h.io.fail = false;
+  h.io.load = async () => structuredClone(h.server);
+  h.render().update(tickStep(1));
+  await settle();
+  v = h.render();
+  assert.equal(v.syncError, 'Network request failed', 'a later unrelated save does not hide the failure');
+  assert.equal(h.io.pushes.flat().filter((e: any) => e.table === 'dose_logs').length, 0);
+
+  // The retry read scheduled by the failure reconciles with the server and clears the warning.
+  const retry = h.takeTimer();
+  assert.ok(retry, 'a reload was scheduled after the failure');
+  await retry!();
+  await settle();
+  v = h.render();
+  assert.equal(v.syncError, null);
+  assert.equal(v.state.doseLogs.length, 0);
+  assert.equal(v.state.goals[0].steps[1].done, true);
+});
+
+test('M2: a failed save whose read back succeeds still lets the next save clear the warning', async () => {
+  const h = familyHarness();
+  h.render();
+  await h.render().signIn('x', 'y');
+  h.io.fail = true;
+  h.render().update(tickStep(0));
+  await settle();
+  assert.equal(h.render().syncError, 'Network request failed');
+  assert.equal(h.render().state.goals[0].steps[0].done, false, 'rolled back to the server copy');
+  h.io.fail = false;
+  h.render().update(tickStep(1));
+  await settle();
+  assert.equal(h.render().syncError, null);
+});
+
+test('L3: push registration runs once per sign-in, not on every family reload', async () => {
+  const h = familyHarness();
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.remoteChange()!();
+  await settle();
+  await h.remoteChange()!();
+  await settle();
+  assert.equal(h.io.pushRegistrations, 1);
+});
+
+test('round 2 L1: a push registration that did not go through is retried when the app comes back, without asking again', async () => {
+  const h = familyHarness();
+  h.render();
+  h.io.pushOk = false; // permission not given yet, or no network for the push token
+  await h.render().signIn('x', 'y');
+  await settle();
+  assert.deepEqual(h.io.pushAsks, [true]);
+  // Family reloads don't retry (or prompt) on every change.
+  await h.remoteChange()!();
+  await settle();
+  assert.equal(h.io.pushRegistrations, 1);
+  // Notifications turned on in Settings, then back to the app: registered, with no second prompt.
+  h.io.pushOk = true;
+  h.foreground();
+  await settle();
+  h.takeTimer(); // the foreground catch-up reload
+  assert.deepEqual(h.io.pushAsks, [true, false]);
+  // Once it went through, coming back again doesn't register again.
+  h.foreground();
+  await settle();
+  assert.equal(h.io.pushRegistrations, 2);
+});
+
+test('round 2 L2: refresh() that overlaps a local write waits for it and returns with the server change showing', async () => {
+  const h = familyHarness();
+  h.render();
+  await h.render().signIn('x', 'y');
+  await settle();
+  let release!: () => void;
+  h.io.pushHold = { promise: new Promise<void>((r) => { release = r; }) };
+  h.render().update(tickStep(0)); // a write in flight
+  await settle();
+  h.server.goals[0].title = 'Linked with the crisis team';
+  let done = false;
+  const refreshing = h.render().refresh().then(() => { done = true; });
+  await settle();
+  assert.equal(done, false, 'waits for the write instead of returning with nothing shown');
+  h.io.pushHold = null;
+  release();
+  await refreshing;
+  const v = h.render();
+  assert.equal(v.state.goals[0].title, 'Linked with the crisis team');
+  assert.equal(v.state.goals[0].steps[0].done, true, 'and the local edit is kept');
+});
+
+test('round 2 L2: an explicit refresh under a steady stream of edits stops after a few reads', async () => {
+  const h = familyHarness();
+  h.render();
+  await h.render().signIn('x', 'y');
+  await settle();
+  let reads = 0;
+  // Every read overlaps a new local edit.
+  h.io.load = async () => { reads++; h.render().update(tickStep(reads % 3)); return structuredClone(h.server); };
+  await h.render().refresh();
+  await settle();
+  assert.equal(reads, 3);
+  assert.ok(h.takeTimer(), 'a background read is left scheduled');
+});
+
+test('M3: a family that signs up while still using saves no recovery start day', async () => {
+  for (const role of ['parent', 'recovery']) {
+    const h = familyHarness();
+    h.render();
+    await h.render().signIn('x', 'y');
+    const writes = h.io.familyWrites.length;
+    const error = await h.render().createFamily('Fam', { name: 'A', role, relation: 'Mom' }, undefined, { stage: 'active' });
+    assert.equal(error, null);
+    const sent = h.io.familyWrites.slice(writes).map((w: any) => w.value);
+    assert.ok(sent.every((v: any) => !('recovery_start_day' in v)), `${role}: ${JSON.stringify(sent)}`);
+    if (role === 'parent') assert.equal(sent[0].stage, 'active');
+  }
+  // Other stages keep today as the default start.
+  const h = familyHarness();
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.render().createFamily('Fam', { name: 'A', role: 'parent', relation: 'Mom' }, undefined, { stage: 'recovery' });
+  assert.equal(h.io.familyWrites.at(-1).value.recovery_start_day, '2026-10-31');
+});
+
+const familyPatch = async (prev: any, next: any) => {
+  const log: any[] = [];
+  await syncModule.pushDiff(recordingSb(log), prev, next);
+  return log.find((e) => e.table === 'families')?.value;
+};
+
+test('days rule: leaving "still using" with no saved day saves today, not the day the copy was loaded', async () => {
+  // Loaded on 10-20 with no saved day (the 10-20 is only the date setting's default); the helper moves on 10-31.
+  const prev = { ...base(), stage: 'active', recoveryStartDay: '2026-10-20', recoveryStartSaved: null };
+  const next = recoveryDays.pickStage(prev, 'recovery', '2026-10-31');
+  assert.equal(recoveryDays.daysInRecovery(prev), null);
+  assert.equal(next.recoveryStartSaved, '2026-10-31');
+  assert.deepEqual(await familyPatch(prev, next), { stage: 'recovery', recovery_start_day: '2026-10-31' });
+  // With a day already saved (a family from before stage-first onboarding), moving on keeps it.
+  const legacy = { ...base(), stage: 'active', recoveryStartDay: '2026-03-01', recoveryStartSaved: '2026-03-01' };
+  assert.deepEqual(await familyPatch(legacy, recoveryDays.pickStage(legacy, 'recovery', '2026-10-31')), { stage: 'recovery' });
+  // Between other stages the date is left alone.
+  const p2 = { ...base(), stage: 'treatment', recoveryStartSaved: '2026-10-01' };
+  assert.deepEqual(await familyPatch(p2, recoveryDays.pickStage(p2, 'recovery', '2026-10-31')), { stage: 'recovery' });
+});
+
+test('days rule: a helper moving the stage back to "still using" clears the saved day', async () => {
+  const prev = { ...base(), stage: 'recovery', recoveryStartSaved: '2026-10-01' };
+  const next = recoveryDays.pickStage(prev, 'active', '2026-10-31');
+  assert.equal(recoveryDays.daysInRecovery(next), null);
+  assert.deepEqual(await familyPatch(prev, next), { stage: 'active', recovery_start_day: null });
+  // Moving on again starts a new count today.
+  assert.equal(recoveryDays.pickStage(next, 'treatment', '2026-11-05').recoveryStartSaved, '2026-11-05');
+});
+
+test('days rule (L3): a saved day is never written back from a stale copy by an unrelated edit', async () => {
+  const prev = { ...base(), stage: 'recovery', recoveryStartSaved: '2026-10-01' };
+  assert.equal(await familyPatch(prev, { ...prev, familyName: 'Renamed' }).then((v) => v.recovery_start_day), undefined);
+  assert.equal(await familyPatch(prev, { ...prev, stage: 'treatment' }).then((v) => 'recovery_start_day' in v), false);
+});
+
+test('days rule: the counter shows when a day is saved, whatever the stage, and never without one', () => {
+  const now = new Date(2026, 9, 31, 12);
+  assert.equal(recoveryDays.daysInRecovery({ stage: 'active', recoveryStartDay: '2026-10-21', recoveryStartSaved: '2026-10-21' }, now), 10);
+  assert.equal(recoveryDays.daysInRecovery({ stage: 'recovery', recoveryStartDay: '2026-10-21', recoveryStartSaved: null }, now), null);
+});
+
+test('days rule: changing the start day in the family settings saves it and the counter follows', async () => {
+  const h = familyHarness();
+  h.server.recoveryStartSaved = '2026-10-01';
+  h.render();
+  await h.render().signIn('x', 'y');
+  h.render().update((s: any) => ({ ...s, recoveryStartDay: '2026-10-11' }));
+  await settle();
+  assert.equal(h.render().state.recoveryStartSaved, '2026-10-11');
+  assert.equal(h.server.recoveryStartSaved, '2026-10-11');
+});
+
+test('days rule: the case card and brief count days only for a family with a saved start day', () => {
+  const datesStub = loadModule('src/lib/dayKeys.ts', {});
+  // "legacy": created before stage-first onboarding, stage "active" by default, with its saved day.
+  const facts: Record<string, any> = { legacy: { stage: 'active', recoveryStartSaved: '2026-10-01' }, using: { stage: 'active', recoveryStartSaved: null }, unsaved: { stage: 'recovery', recoveryStartSaved: null }, recovery: { stage: 'recovery', recoveryStartSaved: '2026-10-01' } };
+  const fam = (name: string) => ({ ...base(), familyName: name, recoveryStartDay: '2026-10-01', ...facts[name], members: [{ id: 'r', name: 'Sam', role: 'recovery' }] });
+  const pro = { org: { id: 'o' }, tasks: [], messages: [], sessions: [], cases: Object.keys(facts).map((name) => ({ link: { familyId: name, scopes: {} }, family: fam(name) })) };
+  const { useCaseload } = loadModule('src/store/useCaseload.ts', {
+    react: { useMemo: (fn: any) => fn() }, '@/lib/dates': datesStub, '@/store/ProStore': { usePro: () => ({ pro }) }, '@/lib/recoveryDays': recoveryDays,
+    '@/lib/signals': { awaitingReplySince: () => null, caseStatus: () => 'green', computeSignals: () => [], medianReplyHours: () => null },
+  });
+  const rows = useCaseload().rows;
+  const row = (name: string) => rows.find((r: any) => r.c.family.familyName === name);
+  assert.equal(row('using').daysSober, null);
+  assert.equal(row('unsaved').daysSober, null);
+  assert.ok(row('legacy').daysSober > 0);
+  assert.ok(row('recovery').daysSober > 0);
+  const { buildBrief } = loadModule('src/lib/brief.ts', { '@/lib/scores': { apptAttendance: () => 0, boundaryAlignment: () => 0, medAdherence: () => 0, meetingsThisWeek: () => 0, pct: () => '' } });
+  const t = (k: string, o?: any) => `${k}${o?.count !== undefined ? `:${o.count}` : ''}`;
+  assert.ok(!buildBrief(row('using'), t).includes('pro:brief.days'));
+  assert.ok(buildBrief(row('legacy'), t).includes('pro:brief.days'));
+});
+
+// ---------- Professional Hub ----------
+
+function practiceClient(families: string[]) {
+  return { from: (table: string) => {
+    const query: any = new Proxy({}, { get: (_t, name) => {
+      if (name === 'then') return (resolve: (x: any) => void) => resolve({
+        data: table === 'organizations' ? { id: 'o', name: 'Practice', kind: 'therapist' }
+          : table === 'family_links' ? families.map((f) => ({ id: `l-${f}`, family_id: f, org_id: 'o', status: 'active', created_at: '2026-09-01T00:00:00Z' }))
+          : [],
+        error: null,
+      });
+      return () => query;
+    } });
+    return query;
+  } };
+}
+
+test('L1: one family that cannot be read drops out instead of taking down the whole caseload', async () => {
+  const { loadPractice } = loadModule('src/store/proSync.ts', {
+    '@/store/careMap': careMap,
+    '@/store/sync': { readAll: syncModule.readAll, readAllIn: syncModule.readAllIn, isFamilyUnavailable: syncModule.isFamilyUnavailable, loadFamily: async (_sb: any, fid: string) => { if (fid === 'bad') throw new Error('permission denied'); return { familyName: fid }; } },
+  });
+  const result = await loadPractice(practiceClient(['good', 'bad', 'also-good']), { orgId: 'o', staffId: 's', status: 'active' }, 'u', { assistant: [] });
+  assert.deepEqual(result.cases.map((c: any) => c.family.familyName), ['good', 'also-good']);
+});
+
+test('L2: a professional edit writes only the columns it changed, not the whole row from a stale copy', async () => {
+  const { pushProDiff } = loadModule('src/store/proSync.ts', { '@/store/careMap': careMap, '@/store/sync': { loadFamily: async () => ({}) } });
+  const log: any[] = [];
+  const sb = { ...recordingSb(log), rpc: async () => ({ error: null }) };
+  const task = { id: 't1', familyId: 'f', orgId: 'o', title: 'Call the program', dueDay: '2026-11-02', createdByStaffId: 's', createdAt: '2026-10-30T00:00:00Z' };
+  const empty = { meId: 's', cases: [], messages: [], sessions: [], notes: [] };
+  await pushProDiff(sb, { ...empty, tasks: [task] }, { ...empty, tasks: [{ ...task, title: 'Call the IOP program' }] });
+  assert.deepEqual(log.map((e) => [e.table, e.op, e.value, e.where]), [['care_tasks', 'update', { title: 'Call the IOP program' }, { id: 't1' }]]);
+});
+
+// Round 18 (perf): every professional edit ran over every case's drug tests (a JSON copy per test) and chat ids.
+// Edits replace only the case they touch, so a case that is the same object as before is skipped.
+test('round 18 L: a professional edit skips the cases it left untouched, and still saves the one it changed', async () => {
+  const { pushProDiff } = loadModule('src/store/proSync.ts', { '@/store/careMap': careMap, '@/store/sync': { loadFamily: async () => ({}) } });
+  const log: any[] = [];
+  const sb = { ...recordingSb(log), rpc: async () => ({ error: null }) };
+  let reads = 0;
+  const family = (f: string) => ({
+    get drugTests() { reads++; return [{ id: `${f}-t`, memberId: 'm', day: '2026-10-30', kind: 'urine', source: 'lab', result: 'negative', substances: [], observed: false, loggedByStaffId: 's' }]; },
+    get chat() { reads++; return [{ id: `${f}-c`, memberId: 'm', text: 'hi', at: '2026-10-30T00:00:00Z' }]; },
+  });
+  const untouched = Array.from({ length: 20 }, (_, i) => ({ link: { id: `l${i}`, familyId: `f${i}`, guidance: '' }, family: family(`f${i}`) }));
+  const edited = { link: { id: 'lx', familyId: 'fx', guidance: '' }, family: { drugTests: [], chat: [] } };
+  const base = { meId: 's', tasks: [], messages: [], sessions: [], notes: [] };
+  const prev = { ...base, cases: [...untouched, edited] };
+  const test = { id: 'nt', memberId: 'm', day: '2026-10-31', kind: 'urine', source: 'lab', result: 'negative', substances: [], observed: false, loggedByStaffId: 's' };
+  const post = { id: 'np', senderStaffId: 's', text: 'hello', at: '2026-10-31T00:00:00Z' };
+  const next = { ...prev, cases: [...untouched, { ...edited, family: { drugTests: [test], chat: [post] } }] };
+  reads = 0;
+  const { errors } = await pushProDiff(sb, prev, next);
+  assert.deepEqual(errors, []);
+  assert.equal(reads, 0, 'untouched cases are not walked');
+  assert.deepEqual(log.map((e) => [e.table, e.op, e.value.id]), [['drug_tests', 'insert', 'nt'], ['chat_messages', 'insert', 'np']]);
+});
+
+// Round 33: saves that fail while a later edit waits aren't the newest, so they aren't undone then; the newest failed
+// save's offline undo takes them off with it (not only its own edit).
+const dose = (t: string) => (st: any) => ({ ...st, doseLogs: [...st.doseLogs, { medId: 'med1', day: '2026-10-31', time: t, takenAt: `2026-10-31T${t}:00.000Z` }] });
+const coachLine = (text: string) => (st: any) => ({ ...st, coach: [...st.coach, { id: text, from: 'me', text, at: '2026-10-31T00:00:00Z' }] });
+const times = (st: any) => st.doseLogs.map((d: any) => d.time);
+
+test('round 33 L: two queued saves that both fail offline are both undone (the coach chat stays)', async () => {
+  const h = familyHarness();
+  h.render();
+  await h.render().signIn('x', 'y');
+  await settle();
+  h.io.load = async () => { throw new Error('Network request failed'); };
+  // Dose 1 fails; a coach line (sends nothing); dose 2 fails, and its read back fails.
+  h.io.plan = [true, false, true];
+  h.render().update(dose('08:00'));
+  h.render().update(coachLine('question'));
+  h.render().update(dose('20:00'));
+  await settle();
+  assert.deepEqual(times(h.render().state), [], 'neither unsaved dose is shown as taken');
+  assert.deepEqual(h.render().state.coach.map((c: any) => c.text), ['question'], 'the coach chat stays');
+  assert.equal(h.render().syncError, 'Network request failed');
+  // Back online: a later edit doesn't treat the 08:00 dose as saved; the screen is what the server has.
+  h.io.plan = [false];
+  h.render().update(tickStep(1));
+  await settle();
+  assert.deepEqual(times(h.render().state), []);
+  assert.deepEqual(h.server.doseLogs, []);
+});
+
+test('round 33 L: a save that reached the server between two failed ones is not undone', async () => {
+  const h = familyHarness();
+  h.render();
+  await h.render().signIn('x', 'y');
+  await settle();
+  h.io.load = async () => { throw new Error('Network request failed'); };
+  h.io.plan = [true, false, true];
+  h.render().update(dose('08:00'));
+  h.render().update(tickStep(0));
+  h.render().update(dose('20:00'));
+  await settle();
+  assert.equal(h.server.goals[0].steps[0].done, true, 'the step was saved');
+  assert.equal(h.render().state.goals[0].steps[0].done, true, 'and stays on screen');
+  assert.equal(times(h.render().state).includes('20:00'), false, 'the newest failed dose is undone');
+});
+
+test('round 33 L: an edit made during a failed save\'s read back is not undone with it', async () => {
+  const h = familyHarness();
+  h.render();
+  await h.render().signIn('x', 'y');
+  await settle();
+  const gate = deferred<void>();
+  h.io.load = async () => { await gate.promise; throw new Error('Network request failed'); };
+  h.io.plan = [true, false];
+  h.render().update(dose('08:00'));
+  await settle();
+  // The read back is on its way; the person ticks a step.
+  h.render().update(tickStep(0));
+  await settle();
+  gate.resolve();
+  await settle();
+  assert.equal(h.render().state.goals[0].steps[0].done, true, 'the step stays on screen');
+  assert.equal(h.server.goals[0].steps[0].done, true, 'and was saved');
+});
+
+// Round 34: an edit that sends nothing but puts server data on screen (an insight read from the server) is not undone
+// by a later offline undo going back to the screen before an earlier failed save.
+test('round 34 L: an insight put on screen is not taken off by a later offline undo', async () => {
+  const h = familyHarness();
+  h.render();
+  await h.render().signIn('x', 'y');
+  await settle();
+  h.io.load = async () => { throw new Error('Network request failed'); };
+  const insight = (st: any) => ({ ...st, insights: [...(st.insights ?? []), { id: 'ins1', kind: 'weekly', text: 'saved on the server', at: '2026-10-31T00:00:00Z' }] });
+  // Dose 1 fails (an insight is shown behind it); dose 2 fails offline too and is undone.
+  h.io.plan = [true, false, true];
+  h.render().update(dose('08:00'));
+  h.render().update(insight);
+  h.render().update(dose('20:00'));
+  await settle();
+  assert.equal(h.io.pushes.at(-1)!.length, 0, 'the insight sent nothing');
+  assert.deepEqual(h.render().state.insights.map((x: any) => x.id), ['ins1'], 'the insight stays');
+  assert.equal(times(h.render().state).includes('20:00'), false, 'the newest failed dose is undone');
+});
+
+// ---------- Money ----------
+
+test('money keeps cents when an amount has them, whole dollars otherwise', () => {
+  const { money } = loadModule('src/lib/dates.ts', { '@/i18n': { language: 'en' }, './dayKeys': loadModule('src/lib/dayKeys.ts', {}) });
+  assert.equal(money(40), '$40');
+  assert.equal(money(1200), '$1,200');
+  assert.equal(money(12.5), '$12.50');
+  assert.equal(money(19.99), '$19.99');
+  assert.equal(money(0), '$0');
+  assert.equal(money(10.001), '$10');
+});

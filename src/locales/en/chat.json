@@ -19,7 +19,10 @@
       "24h": "24 hours"
     },
     "message": "{{name}} asked for a pause — {{window}}. Nobody is in trouble. We'll come back to it calmly.",
-    "messageTopic": "{{name}} asked for a pause on \"{{topic}}\" — {{window}}. Nobody is in trouble. We'll come back to it calmly."
+    "messageTopic": "{{name}} asked for a pause on \"{{topic}}\" — {{window}}. Nobody is in trouble. We'll come back to it calmly.",
+    "messagePlain": "{{name}} asked for a pause.",
+    "someone": "A family member",
+    "nameChanged": "Couldn't post the pause: your name was just changed. Try again in a moment."
   },
   "visibleTo": "Visible to {{names}}, who can also reply here.",
   "professional": "Professional"

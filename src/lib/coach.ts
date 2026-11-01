@@ -1,4 +1,5 @@
 import i18n from '@/i18n';
+import { aiFailureText } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 import type { CoachMessage } from '@/types';
 
@@ -14,11 +15,17 @@ export function looksLikeCrisis(text: string): boolean {
   return CRISIS.test(text) || CRISIS_ES.test(text.normalize('NFC'));
 }
 
-/** A coach failure, with the server's code and reason (plus_required + free_limit when the free questions ran out). */
+/** A coach failure, with the HTTP status (0 when there was no answer at all), the server's `error`, and its code and reason (plus_required + free_limit when the free questions ran out). */
 export class CoachError extends Error {
-  constructor(message: string, readonly code?: string, readonly reason?: string) {
+  constructor(message: string, readonly code?: string, readonly reason?: string, readonly status = 0, readonly serverError: string | null = null) {
     super(message);
   }
+}
+
+/** A failed coach question in the person's language — never the server's English sentence or a raw network error (except the free-limit sentence, which the server writes in their language). */
+export function coachFailureText(e: unknown): string {
+  if (e instanceof CoachError) return aiFailureText({ status: e.status, error: e.serverError, code: e.code ?? null, reason: e.reason ?? null });
+  return aiFailureText({ status: 0, error: null, code: null, reason: null });
 }
 
 export interface CoachImage {
@@ -27,20 +34,36 @@ export interface CoachImage {
 }
 
 export async function askCoach(history: CoachMessage[], context: string, images: CoachImage[] = []): Promise<string> {
-  if (!coachConfigured || !supabase) throw new Error('not-configured');
+  if (!coachConfigured || !supabase) throw new CoachError('not-configured', undefined, undefined, 503);
   const token = (await supabase.auth.getSession()).data.session?.access_token;
-  if (!token) throw new Error('sign-in-required');
-  const res = await fetch(`${URL_BASE}/functions/v1/coach`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, apikey: ANON! },
-    body: JSON.stringify({
-      context,
-      language: i18n.language === 'es' ? 'es' : 'en',
-      messages: history.map((m) => ({ role: m.from === 'me' ? 'user' : 'assistant', content: m.text })),
-      images,
-    }),
-  });
-  const data = (await res.json().catch(() => ({}))) as { reply?: string; error?: string; code?: string; reason?: string };
-  if (!res.ok || !data.reply) throw new CoachError(data.error ?? `Coach error ${res.status}`, data.code, data.reason);
+  if (!token) throw new CoachError('sign-in-required', undefined, undefined, 401);
+  let res: Response;
+  try {
+    res = await fetch(`${URL_BASE}/functions/v1/coach`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, apikey: ANON! },
+      body: JSON.stringify({
+        context,
+        language: i18n.language === 'es' ? 'es' : 'en',
+        messages: history.map((m) => ({ role: m.from === 'me' ? 'user' : 'assistant', content: m.text })),
+        images,
+      }),
+    });
+  } catch (e) {
+    // No answer at all (offline, timed out): status 0.
+    throw new CoachError(e instanceof Error ? e.message : 'network', undefined, undefined, 0);
+  }
+  const data = (await res.json().catch(() => ({}))) as { reply?: unknown; error?: unknown; code?: unknown; reason?: unknown };
+  if (!res.ok || typeof data.reply !== 'string' || !data.reply) {
+    const error = typeof data.error === 'string' ? data.error : null;
+    throw new CoachError(
+      error ?? `Coach error ${res.status}`,
+      typeof data.code === 'string' ? data.code : undefined,
+      typeof data.reason === 'string' ? data.reason : undefined,
+      // A 200 without a reply is still a failed answer.
+      res.ok ? 500 : res.status,
+      error,
+    );
+  }
   return data.reply;
 }

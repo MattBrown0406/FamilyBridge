@@ -1,4 +1,5 @@
 import { addDays, dayKey, daysBetween, parseDay } from '@/lib/dates';
+import { savedStartDay } from '@/lib/recoveryDays';
 import type {
   BoundaryCategory, ConversationLog, FamilyStage, FamilyState, Member, NaloxoneKit, OutreachMessage, ScriptKind, Situation,
 } from '@/types';
@@ -239,7 +240,9 @@ export function riskWindows(s: FamilyState, now = new Date(), horizon = 14): Ris
   if (low?.reason === 'cameHome' && s.cameHome) out.push({ kind: 'cameHome', from: s.cameHome.from, day: s.cameHome.day, daysIn: daysBetween(parseDay(s.cameHome.day), today), active: true });
   if (low?.reason === 'relapse') out.push({ kind: 'relapse', day: low.since, active: true });
   if (s.stage === 'recovery') {
-    const daysIn = daysBetween(parseDay(s.recoveryStartDay), today);
+    // Only from a start day the family saved: an unsaved start day is just the day the app loaded.
+    const start = savedStartDay(s);
+    const daysIn = start ? daysBetween(parseDay(start), today) : -1;
     if (daysIn >= 0 && daysIn < EARLY_RECOVERY_DAYS) out.push({ kind: 'early', daysIn, active: true });
   }
   const upcoming: RiskWindow[] = [];

@@ -61,7 +61,7 @@ export default function AlignmentMap() {
         <Button small kind={mine ? 'secondary' : 'primary'} icon="create-outline" title={mine ? t('check.retake') : t('check.take')} onPress={() => router.push('/tools/alignment-check')} />
       </Card>
 
-      {!current || current.respondents < 2 ? (
+      {!current || current.respondents < 3 ? (
         <Card tint={colors.plumSoft}>
           <Body>{t('map.waiting')}</Body>
         </Card>

@@ -2,10 +2,11 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
-import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
+import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
 import { addDays, fmtClock, fmtWhen } from '@/lib/dates';
 import { uid } from '@/lib/id';
-import { apptAttendance, pct, recoveryMember } from '@/lib/scores';
+import { apptName } from '@/lib/labels';
+import { apptAttendance, pct, recoveryDefault, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import type { ApptKind, ApptStatus, Appointment } from '@/types';
@@ -23,7 +24,9 @@ export default function Appointments() {
   const DAY_LABEL = Object.fromEntries(DAYS.map((d) => [d, t(`days.${d}`)])) as Record<(typeof DAYS)[number], string>;
   const TIME_LABEL = Object.fromEntries(TIMES.map((tm) => [tm, fmtClock(tm)])) as Record<(typeof TIMES)[number], string>;
   const [open, setOpen] = useState(false);
-  const [who, setWho] = useState(recoveryMember(state)?.id ?? me.id);
+  const [pickedWho, setWho] = useState(recoveryDefault(state, me.id));
+  // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
+  const who = isPickable(state.members, pickedWho) ? pickedWho : recoveryDefault(state, me.id);
   const [kind, setKind] = useState<ApptKind>('therapy');
   const [title, setTitle] = useState('');
   const [provider, setProvider] = useState('');
@@ -42,6 +45,8 @@ export default function Appointments() {
     const d = addDays(new Date(), DAY_OFFSET[DAYS.indexOf(day)]);
     const [h, m] = time.split(':').map(Number);
     d.setHours(h, m, 0, 0);
+    // Nothing typed still saves the type label, so builds from before reader-language labels show a name; newer builds
+    // read a saved label as nothing typed and show it in the reader's language (src/lib/labels.ts).
     update((s) => ({ ...s, appointments: [...s.appointments, { id: uid(), memberId: who, kind, title: title.trim() || KIND_LABEL[kind], provider: provider.trim(), at: d.toISOString(), status: 'upcoming' }] }));
     setOpen(false);
     setTitle('');
@@ -61,7 +66,7 @@ export default function Appointments() {
           <Row style={{ flex: 1 }}>
             <Avatar member={p} />
             <View style={{ flex: 1 }}>
-              <H2 style={{ fontSize: 15 }}>{a.title}</H2>
+              <H2 style={{ fontSize: 15 }}>{apptName(a, t)}</H2>
               <Small>
                 {p?.name} · {a.provider || KIND_LABEL[a.kind]}
               </Small>

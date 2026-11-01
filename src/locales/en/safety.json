@@ -522,6 +522,9 @@
   "naloxone": {
     "title": "Overdose Ready",
     "intro": "Naloxone (Narcan) reverses an opioid overdose, including fentanyl. It's sold without a prescription and is easy to use. Keep it where everyone knows, make sure it hasn't expired, and practice once.",
+    "lowTitle": "{{name}}'s tolerance may be lower right now",
+    "lowCameHome": "After time without using (treatment, detox, jail or a hospital stay), {{name}}'s tolerance is lower, so the same amount can cause an overdose. Keep naloxone close and make sure everyone knows where it is and how to use it.",
+    "lowRelapse": "If {{name}} used again after a break, their tolerance may be lower than they think, so overdose risk is higher. Keep naloxone close and make sure everyone knows where it is.",
     "whereTitle": "Where's our naloxone?",
     "noLocation": "No place noted",
     "heldBy": "{{name}} has it",
@@ -640,7 +643,8 @@
     "expires": "Expiration date (on the box)",
     "noDateToggle": "I don't know the date",
     "expiresTip": "You'll get a reminder before it expires.",
-    "noStates": "State resources aren't available in this version."
+    "noStates": "State resources aren't available in this version.",
+    "removeConfirm": "Remove the kit at {{where}}? Its expiry reminders stop."
   },
   "today": {
     "rightNow": "What's happening right now?",

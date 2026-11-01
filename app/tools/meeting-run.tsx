@@ -8,8 +8,9 @@ import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Field, H1, H2, Label, Pill, Progress, Row, Screen, Small } from '@/components/ui';
 import { addDays, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { clip } from '@/lib/limits';
 import { familyMembers } from '@/lib/scores';
-import { currentPact, splitTopic } from '@/lib/together';
+import { currentPact, PACT_LINES, splitTopic } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 
@@ -23,7 +24,10 @@ export default function MeetingRun() {
   const { lovedName, helper, current } = useTogether();
   const people = familyMembers(state).filter((m) => !m.left && m.status !== 'pending');
   const [step, setStep] = useState(0);
-  const [here, setHere] = useState<string[]>(people.map((p) => p.id));
+  // Track who is away rather than who is here: everyone starts as here, including people who only appear
+  // once the real family loads (the first render can run on demo data).
+  const [away, setAway] = useState<string[]>([]);
+  const here = people.filter((p) => !away.includes(p.id)).map((p) => p.id);
   const [speaker, setSpeaker] = useState(0);
   const [left, setLeft] = useState<number | null>(null);
   const split = splitTopic(current);
@@ -34,6 +38,9 @@ export default function MeetingRun() {
   const [done, setDone] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const pact = currentPact(state);
+  // The pact's "will" list holds PACT_LINES lines: once the ticked decisions would fill it, no more can be ticked
+  // (rather than some being dropped when the meeting is saved).
+  const pactFull = !!pact && pact.body.will.length + decisions.filter((d) => d.pact).length >= PACT_LINES;
   const s = STEPS[step];
   const attending = people.filter((p) => here.includes(p.id));
   const weekWins = [...state.wins].filter((w) => new Date(w.at) > addDays(new Date(), -7)).sort((a, b) => b.at.localeCompare(a.at));
@@ -56,12 +63,12 @@ export default function MeetingRun() {
     next.setDate(next.getDate() + 7);
     update((st) => {
       const cur = currentPact(st);
-      const toPact = agreed.filter((d) => d.pact).map((d) => d.text.slice(0, 200));
+      const toPact = agreed.filter((d) => d.pact).map((d) => clip(d.text, 200));
       return {
         ...st,
-        familyMeetings: [...st.familyMeetings, { id: uid(), heldAt: now.toISOString(), topic: topic.trim().slice(0, 300), decisions: agreed.map((d) => d.text.slice(0, 300)), attendees: here, createdBy: me.id }],
+        familyMeetings: [...st.familyMeetings, { id: uid(), heldAt: now.toISOString(), topic: clip(topic.trim(), 300), decisions: agreed.map((d) => clip(d.text, 300)), attendees: here, createdBy: me.id }],
         agenda: agendaId ? st.agenda.map((a) => (a.id === agendaId ? { ...a, done: true } : a)) : st.agenda,
-        pacts: cur && toPact.length && helper ? [{ ...cur, body: { ...cur.body, will: [...cur.body.will, ...toPact].slice(0, 20) }, version: cur.version + 1, updatedBy: me.id, updatedAt: now.toISOString() }] : st.pacts,
+        pacts: cur && toPact.length && helper ? [{ ...cur, body: { ...cur.body, will: [...cur.body.will, ...toPact] }, version: cur.version + 1, updatedBy: me.id, updatedAt: now.toISOString() }] : st.pacts,
         nextFamilyMeeting: !st.nextFamilyMeeting || new Date(st.nextFamilyMeeting) < now ? next.toISOString() : st.nextFamilyMeeting,
       };
     });
@@ -99,7 +106,7 @@ export default function MeetingRun() {
             {people.map((p) => {
               const on = here.includes(p.id);
               return (
-                <Pressable key={p.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => setHere((h) => (on ? h.filter((x) => x !== p.id) : [...h, p.id]))} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 10, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? p.color : colors.line, backgroundColor: on ? `${p.color}14` : colors.card }}>
+                <Pressable key={p.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => setAway((a) => (on ? [...a, p.id] : a.filter((x) => x !== p.id)))} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 10, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? p.color : colors.line, backgroundColor: on ? `${p.color}14` : colors.card }}>
                   <Avatar member={p} size={22} />
                   <Text style={{ fontWeight: '700', color: on ? p.color : colors.muted }}>{p.name}</Text>
                 </Pressable>
@@ -158,10 +165,13 @@ export default function MeetingRun() {
             <Card key={i} style={{ gap: space(2) }}>
               <Field placeholder={t('meeting.decisionPlaceholder')} value={d.text} onChangeText={(v) => setDecisions((ds) => ds.map((x, j) => (j === i ? { ...x, text: v } : x)))} multiline maxLength={300} />
               {pact && helper ? (
-                <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: d.pact }} onPress={() => setDecisions((ds) => ds.map((x, j) => (j === i ? { ...x, pact: !x.pact } : x)))} style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-                  <Ionicons name={d.pact ? 'checkbox' : 'square-outline'} size={20} color={colors.plum} />
-                  <Small style={{ color: colors.ink }}>{t('meeting.addToPact')}</Small>
-                </Pressable>
+                <>
+                  <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: d.pact, disabled: !d.pact && pactFull }} disabled={!d.pact && pactFull} onPress={() => setDecisions((ds) => ds.map((x, j) => (j === i ? { ...x, pact: !x.pact } : x)))} style={{ flexDirection: 'row', gap: 8, alignItems: 'center', opacity: !d.pact && pactFull ? 0.5 : 1 }}>
+                    <Ionicons name={d.pact ? 'checkbox' : 'square-outline'} size={20} color={colors.plum} />
+                    <Small style={{ color: colors.ink, flexShrink: 1 }}>{t('meeting.addToPact')}</Small>
+                  </Pressable>
+                  {!d.pact && pactFull ? <Small>{t('pact.full', { count: PACT_LINES })}</Small> : null}
+                </>
               ) : null}
             </Card>
           ))}

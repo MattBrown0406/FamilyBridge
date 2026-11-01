@@ -1,19 +1,21 @@
 import { Stack, router } from 'expo-router';
 import { useAiConsent } from '@/components/AiConsent';
 import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, Switch, View } from 'react-native';
 import { DocSource } from '@/components/docs/DocSource';
-import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, IconButton, Intro, Label, MemberPicker, MultiChips, Pill, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
+import { ConfirmButton } from '@/components/ConfirmButton';
+import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, MultiChips, Pill, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
 import { labDay } from '@/lib/aftercare';
 import { addDays, dayKey, fmtDay, relTime } from '@/lib/dates';
 import { readDocument, type DocFile, type LabReading } from '@/lib/docAi';
 import { uid } from '@/lib/id';
-import { recoveryMember } from '@/lib/scores';
+import { recoveryDefault, recoveryMember, recoveryMemberIds } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
-import { negativeStreak, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
+import { LIMITS, limitTyped } from '@/lib/limits';
+import { negativeStreak, newestFirst, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
 import { colors, space } from '@/theme';
 import type { DrugTest, LabKit, TestKind, TestResult, TestSource } from '@/types';
 
@@ -31,7 +33,11 @@ export default function DrugTests() {
   const [open, setOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [kitOpen, setKitOpen] = useState(false);
-  const [who, setWho] = useState(r?.id ?? me.id);
+  // A kit registration on its way: a second tap waits for it (and its reload), so it can't call this person's own
+  // kit "already registered" or wipe a code typed meanwhile. The ref also holds off a tap made before the re-render.
+  const [kitBusy, setKitBusy] = useState(false);
+  const kitSaving = useRef(false);
+  const [pickedWho, setWho] = useState(recoveryDefault(state, me.id));
   const [day, setDay] = useState(dayKey());
   const [kind, setKind] = useState<TestKind>('urine');
   const [source, setSource] = useState<TestSource>('home');
@@ -43,16 +49,21 @@ export default function DrugTests() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [kitCode, setKitCode] = useState('');
-  const [kitLab, setKitLab] = useState(state.labs?.[0]?.id ?? '');
+  const [pickedLab, setKitLab] = useState(state.labs?.[0]?.id ?? '');
   const [kitErr, setKitErr] = useState('');
 
-  const tests = [...(state.drugTests ?? [])].sort((a, b) => b.day.localeCompare(a.day) || b.createdAt.localeCompare(a.createdAt));
-  const forR = r ? tests.filter((x) => x.memberId === r.id) : tests;
+  const tests = [...(state.drugTests ?? [])].sort(newestFirst);
+  // Their stats span their rows across a remove-and-rejoin (never another person's); new tests default to the current row.
+  const rIds = recoveryMemberIds(state);
+  const forR = r ? tests.filter((x) => rIds.includes(x.memberId)) : tests;
   const last = forR[0];
   const since30 = dayKey(addDays(new Date(), -30));
   const count30 = forR.filter((x) => x.day >= since30).length;
   const streak = negativeStreak(forR);
   const labs = state.labs ?? [];
+  // The first render can run on demo data; once the real family loads, its ids are no longer a choice.
+  const who = isPickable(state.members, pickedWho) ? pickedWho : recoveryDefault(state, me.id);
+  const kitLab = labs.some((l) => l.id === pickedLab) ? pickedLab : labs[0]?.id ?? '';
   const kits = (state.labKits ?? []).filter((k) => k.status !== 'resulted');
 
   const dayOptions = [...new Set([...DAYS_BACK.map((n) => dayKey(addDays(new Date(), -n))), day])].sort().reverse();
@@ -111,23 +122,34 @@ export default function DrugTests() {
   };
 
   const registerKit = async () => {
+    if (kitSaving.current) return;
     const code = kitCode.trim().toUpperCase();
     setKitErr('');
     if (!/^[A-Z0-9-]{4,40}$/.test(code) || !kitLab) return setKitErr(t('kits.badCode'));
-    if (live && supabase && state.familyId) {
-      const { error } = await supabase.rpc('register_lab_kit', { p_family: state.familyId, p_member: who, p_lab: kitLab, p_code: code });
-      if (error) return setKitErr(error.message.includes('already') ? t('kits.duplicate') : t('kits.failed'));
-      await refresh();
-    } else {
-      const k: LabKit = { id: uid(), memberId: who, labId: kitLab, kitCode: code, status: 'registered', statusAt: new Date().toISOString(), registeredBy: me.id };
-      update((s) => ({ ...s, labKits: [k, ...(s.labKits ?? [])] }));
+    kitSaving.current = true;
+    setKitBusy(true);
+    try {
+      if (live && supabase && state.familyId) {
+        const { error } = await supabase.rpc('register_lab_kit', { p_family: state.familyId, p_member: who, p_lab: kitLab, p_code: code });
+        if (error) return setKitErr(error.message.includes('already') ? t('kits.duplicate') : t('kits.failed'));
+        // Registered: a reload that fails (offline) doesn't make it a failure.
+        await refresh().catch(() => {});
+      } else {
+        const k: LabKit = { id: uid(), memberId: who, labId: kitLab, kitCode: code, status: 'registered', statusAt: new Date().toISOString(), registeredBy: me.id };
+        update((s) => ({ ...s, labKits: [k, ...(s.labKits ?? [])] }));
+      }
+      setKitCode('');
+      setKitOpen(false);
+    } catch {
+      setKitErr(t('kits.failed'));
+    } finally {
+      kitSaving.current = false;
+      setKitBusy(false);
     }
-    setKitCode('');
-    setKitOpen(false);
   };
 
   const whoLogged = (x: DrugTest) =>
-    x.labId ? t('by.lab', { lab: labs.find((l) => l.id === x.labId)?.name ?? t('by.partnerLab') }) : x.loggedByStaffId ? t('by.professional') : x.loggedByMemberId ? t('by.member', { name: member(x.loggedByMemberId)?.name ?? '' }) : t('by.program');
+    x.labId ? t('by.lab', { lab: labs.find((l) => l.id === x.labId)?.name ?? t('by.partnerLab') }) : x.loggedByStaffId || x.loggedByOrgId ? t('by.professional') : x.loggedByMemberId ? t('by.member', { name: member(x.loggedByMemberId)?.name ?? '' }) : t('by.program');
 
   const card = (x: DrugTest) => {
     const p = member(x.memberId);
@@ -149,10 +171,10 @@ export default function DrugTests() {
         {x.substances.length ? <Small style={{ color: colors.coral }}>{t('card.positiveFor', { list: x.substances.map((s) => t(`substances.${s}`)).join(', ') })}</Small> : null}
         {x.note ? <Small style={{ color: colors.ink }}>{x.note}</Small> : null}
         <Row style={{ justifyContent: 'space-between' }}>
-          <Small>{whoLogged(x)}</Small>
-          <Row style={{ gap: 4 }}>
+          <Small style={{ flex: 1 }}>{whoLogged(x)}</Small>
+          <Row style={{ gap: 4, flexShrink: 0 }}>
             {x.reportUrl ? <Button small kind="ghost" icon="document-text" title={t('card.report')} onPress={() => Linking.openURL(x.reportUrl as string)} /> : null}
-            {mine ? <IconButton icon="trash-outline" color={colors.muted} label={t('common:actions.delete')} onPress={() => remove(x.id)} /> : null}
+            {mine ? <ConfirmButton icon="trash-outline" title={t('common:actions.delete')} message={t('deleteConfirm')} onConfirm={() => remove(x.id)} /> : null}
           </Row>
         </Row>
       </Card>
@@ -238,18 +260,19 @@ export default function DrugTests() {
           </View>
           <Switch value={observed} onValueChange={setObserved} accessibilityLabel={t('sheet.observed')} />
         </Row>
-        <Field label={t('sheet.note')} value={note} onChangeText={setNote} placeholder={t('sheet.notePlaceholder')} />
+        <Field label={t('sheet.note')} value={note} onChangeText={(v) => setNote(limitTyped(note, v, LIMITS.testNote))} placeholder={t('sheet.notePlaceholder')} />
         <Button title={t('common:actions.save')} onPress={save} />
       </Sheet>
 
-      <Sheet visible={kitOpen} onClose={() => setKitOpen(false)} title={t('kits.register')}>
+      {/* Stays open while a registration is on its way, so a failure is shown where it can be read. */}
+      <Sheet visible={kitOpen} onClose={() => { if (!kitSaving.current) setKitOpen(false); }} title={t('kits.register')}>
         <Body>{t('kits.body')}</Body>
         {labs.length > 1 ? <Chips options={labs.map((l) => l.id)} value={kitLab} onChange={setKitLab} labels={Object.fromEntries(labs.map((l) => [l.id, l.name]))} /> : null}
         <Label>{t('sheet.who')}</Label>
         <MemberPicker value={who} onChange={setWho} />
-        <Field label={t('kits.code')} value={kitCode} onChangeText={setKitCode} autoCapitalize="characters" autoCorrect={false} placeholder="SK-000000" />
+        <Field label={t('kits.code')} value={kitCode} onChangeText={setKitCode} editable={!kitBusy} autoCapitalize="characters" autoCorrect={false} placeholder="SK-000000" maxLength={LIMITS.kitCode} />
         {kitErr ? <Small style={{ color: colors.coral }}>{kitErr}</Small> : null}
-        <Button title={t('kits.save')} icon="checkmark" onPress={registerKit} />
+        <Button title={kitBusy ? t('common:actions.oneMoment') : t('kits.save')} icon="checkmark" disabled={kitBusy} onPress={registerKit} />
       </Sheet>
     </Screen>
   );

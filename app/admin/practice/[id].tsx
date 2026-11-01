@@ -11,6 +11,7 @@ import { BILLING_PERIODS, PERIOD_MONTHS, PLAN_PRICES, type BillingPeriod } from 
 import { ConfirmButton } from '@/components/ConfirmButton';
 
 const PLANS = ['none', 'solo', 'practice', 'organization'] as const;
+const FAMILY_PAGE = 50;
 
 /** `months` after the later of `d` and now — a new grant or an extension by one billing period. */
 const monthsFrom = (d: Date, months: number) => {
@@ -31,6 +32,8 @@ export default function AdminPractice() {
   const [msg, setMsg] = useState<string | null>(null);
   const [periodChoice, setPeriodChoice] = useState<BillingPeriod | null>(null);
   const [confirmNone, setConfirmNone] = useState(false);
+  // A practice can have thousands of connected families: show them a page at a time.
+  const [shownFamilies, setShownFamilies] = useState(FAMILY_PAGE);
   const act = async (fn: () => Promise<void>) => {
     setMsg(null);
     try {
@@ -164,7 +167,7 @@ export default function AdminPractice() {
 
       <Section title={t('connectedFamilies', { count: p.families.length })}>
         {p.families.length === 0 ? <Small>{t('noneConnected')}</Small> : null}
-        {p.families.map((f) => (
+        {p.families.slice(0, shownFamilies).map((f) => (
           <Card key={f.linkId} style={{ gap: 4 }}>
             <Row style={{ justifyContent: 'space-between' }}>
               <Body style={{ fontWeight: '700', flex: 1 }} >{f.name}</Body>
@@ -174,11 +177,14 @@ export default function AdminPractice() {
             <Button small kind="ghost" title={t('openFamily')} onPress={() => router.push({ pathname: '/admin/family/[id]', params: { id: f.familyId } })} />
           </Card>
         ))}
+        {p.families.length > shownFamilies ? (
+          <Button small kind="secondary" title={t('showMoreFamilies', { count: Math.min(FAMILY_PAGE, p.families.length - shownFamilies) })} onPress={() => setShownFamilies((n) => n + FAMILY_PAGE)} />
+        ) : null}
       </Section>
 
       {msg ? <Small style={{ color: colors.coral }}>{msg}</Small> : null}
       <Section title={t('dangerZone')}>
-        <DangerConfirm label={t('deletePractice')} expected={p.name} body={t('deletePracticeBody')} onConfirm={async (typed) => { await api.run({ action: 'practice.delete', id: p.id, confirm: typed }); router.back(); }} />
+        <DangerConfirm label={t('deletePractice')} expected={p.name} body={t('deletePracticeBody')} onConfirm={async (typed) => { await api.run({ action: 'practice.delete', id: p.id, confirm: typed }); if (router.canGoBack()) router.back(); else router.replace('/admin'); }} />
       </Section>
     </Screen>
   );

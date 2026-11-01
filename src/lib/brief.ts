@@ -9,7 +9,7 @@ export function buildBrief(row: CaseRow, t: TFunction): string {
   const r = row.lovedOne;
   const lines: string[] = [];
   lines.push(t('pro:brief.header', { family: f.familyName, status: t(`pro:status.${row.status}`) }));
-  if (r) lines.push(t('pro:brief.days', { name: r.name, count: row.daysSober }));
+  if (r && row.daysSober !== null) lines.push(t('pro:brief.days', { name: r.name, count: row.daysSober }));
   const attention = row.signals.filter((x) => x.level !== 'info');
   lines.push('', t('pro:brief.attention'));
   if (attention.length) attention.forEach((x) => lines.push(`• ${t(`pro:signals.${x.key}`, x.params)}`));

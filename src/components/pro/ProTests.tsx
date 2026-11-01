@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
+import { ConfirmButton } from '@/components/ConfirmButton';
 import { Body, Button, Card, Chips, Field, H2, Intro, Label, MultiChips, Pill, Row, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay } from '@/lib/dates';
-import { negativeStreak, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
+import { LIMITS, limitTyped } from '@/lib/limits';
+import { negativeStreak, newestFirst, practiceCanCorrect, RESULT_COLOR, SUBSTANCES, testLogger } from '@/lib/drugTests';
+import { recoveryMemberIds } from '@/lib/scores';
 import { uid } from '@/lib/id';
 import { usePro } from '@/store/ProStore';
 import type { CaseRow } from '@/store/useCaseload';
@@ -20,6 +23,8 @@ export function ProTests({ row }: { row: CaseRow }) {
   const { pro, update, staffName } = usePro();
   const f = row.c.family;
   const lo = row.lovedOne;
+  // A program test goes to the person in recovery only while they're in the family (not a removed row).
+  const logFor = lo && !lo.left ? lo : undefined;
   const [open, setOpen] = useState(false);
   const [day, setDay] = useState(dayKey());
   const [kind, setKind] = useState<TestKind>('urine');
@@ -27,18 +32,72 @@ export function ProTests({ row }: { row: CaseRow }) {
   const [subs, setSubs] = useState<string[]>([]);
   const [observed, setObserved] = useState(true);
   const [note, setNote] = useState('');
+  // The test being corrected (any logged at this practice, also by a team member removed since), or null for a new one.
+  const [editing, setEditing] = useState<DrugTest | null>(null);
+  // The kind and observed choice of the last new test: a correction fills the sheet with its test's own, and a new
+  // test afterwards starts again from these, not from the corrected test.
+  const lastNew = useRef<{ kind: TestKind; observed: boolean }>({ kind: 'urine', observed: true });
+  // Removed from the family while the sheet is open: close it (Save would have nobody to log the test for).
+  useEffect(() => {
+    if (!logFor && !editing) setOpen(false);
+  }, [logFor, editing]);
 
   if (!row.c.link.scopes.tests) return <Intro icon="lock-closed">{tp('testsNotShared')}</Intro>;
-  const tests = [...(f.drugTests ?? [])].sort((a, b) => b.day.localeCompare(a.day));
+  const tests = [...(f.drugTests ?? [])].sort(newestFirst);
+  // Stats are the person in recovery's, across a rejoin (as on the family's screen and in the caseload signal).
+  const ids = recoveryMemberIds(f);
+  const theirs = tests.filter((x) => ids.includes(x.memberId));
   const days = [0, 1, 2, 3, 4, 5, 6].map((n) => dayKey(addDays(new Date(), -n)));
-  const who = (x: DrugTest) =>
-    x.labId ? t('by.lab', { lab: t('by.partnerLab') }) : x.loggedByStaffId ? staffName(x.loggedByStaffId) || tp('yourPractice') : t('by.member', { name: f.members.find((m) => m.id === x.loggedByMemberId)?.name ?? '' });
+  const who = (x: DrugTest) => {
+    const l = testLogger(x, staffName, (id) => f.members.find((m) => m.id === id)?.name || undefined, pro?.org.id);
+    return l.by === 'lab' ? t('by.lab', { lab: t('by.partnerLab') })
+      : l.by === 'staff' ? l.name
+      : l.by === 'formerStaff' ? t('common:formerStaff')
+      : l.by === 'otherPro' ? tp('chat.otherPractice')
+      : l.by === 'member' ? t('by.member', { name: l.name })
+      : t('by.program');
+  };
+
+  const canCorrect = (x: DrugTest) => practiceCanCorrect(x, pro?.org.id, pro?.meId);
+  const onCase = (fn: (tests: DrugTest[]) => DrugTest[]) =>
+    update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === row.c.link.id ? { ...c, family: { ...c.family, drugTests: fn(c.family.drugTests ?? []) } } : c)) }));
+  const startCorrect = (x: DrugTest) => {
+    setEditing(x);
+    setDay(x.day);
+    setKind(x.kind);
+    setResult(x.result);
+    setSubs(x.substances);
+    setObserved(x.observed);
+    setNote(x.note ?? '');
+    setOpen(true);
+  };
+  const startNew = () => {
+    setEditing(null);
+    setDay(dayKey());
+    setKind(lastNew.current.kind);
+    setObserved(lastNew.current.observed);
+    setSubs([]);
+    setNote('');
+    setResult('negative');
+    setOpen(true);
+  };
+  const remove = (x: DrugTest) => onCase((tests) => tests.filter((y) => y.id !== x.id));
 
   const save = () => {
-    if (!lo || !pro) return;
-    const x: DrugTest = { id: uid(), memberId: lo.id, day, kind, source: 'program', result, substances: result === 'positive' ? subs : [], observed, note: note.trim() || undefined, loggedByStaffId: pro.meId, createdAt: new Date().toISOString() };
-    update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === row.c.link.id ? { ...c, family: { ...c.family, drugTests: [...(c.family.drugTests ?? []), x] } } : c)) }));
+    if (!pro) return;
+    const fields = { day, kind, result, substances: result === 'positive' ? subs : [], observed, note: note.trim() || undefined };
+    if (editing) {
+      // Who logged it and for whom stay as they are; only the result's own fields change.
+      const id = editing.id;
+      onCase((tests) => tests.map((y) => (y.id === id ? { ...y, ...fields } : y)));
+    } else {
+      if (!logFor) return;
+      const x: DrugTest = { id: uid(), memberId: logFor.id, source: 'program', ...fields, loggedByStaffId: pro.meId, createdAt: new Date().toISOString() };
+      onCase((tests) => [...tests, x]);
+      lastNew.current = { kind, observed };
+    }
     setOpen(false);
+    setEditing(null);
     setSubs([]);
     setNote('');
     setResult('negative');
@@ -47,10 +106,10 @@ export function ProTests({ row }: { row: CaseRow }) {
   return (
     <View style={{ gap: space(4) }}>
       <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-        <Pill text={t('stats.streak') + `: ${negativeStreak(tests.filter((x) => x.memberId === lo?.id))}`} color={colors.sage} icon="checkmark-done" />
-        <Pill text={t('stats.month') + `: ${tests.filter((x) => x.day >= dayKey(addDays(new Date(), -30))).length}`} color={colors.bridge} icon="calendar" />
+        <Pill text={t('stats.streak') + `: ${negativeStreak(theirs)}`} color={colors.sage} icon="checkmark-done" />
+        <Pill text={t('stats.month') + `: ${theirs.filter((x) => x.day >= dayKey(addDays(new Date(), -30))).length}`} color={colors.bridge} icon="calendar" />
       </Row>
-      {lo ? <Button title={tp('logProgramTest', { name: lo.name })} icon="add" onPress={() => setOpen(true)} /> : null}
+      {logFor ? <Button title={tp('logProgramTest', { name: logFor.name })} icon="add" onPress={startNew} /> : null}
       {(f.labKits ?? []).filter((k) => k.status !== 'resulted').map((k) => (
         <Card key={k.id} style={{ gap: 2 }}>
           <Row style={{ justifyContent: 'space-between' }}>
@@ -74,11 +133,17 @@ export function ProTests({ row }: { row: CaseRow }) {
             </Row>
             {x.substances.length ? <Small style={{ color: colors.coral }}>{t('card.positiveFor', { list: x.substances.map((s) => t(`substances.${s}`)).join(', ') })}</Small> : null}
             {x.note ? <Small style={{ color: colors.ink }}>{x.note}</Small> : null}
+            {canCorrect(x) ? (
+              <Row style={{ gap: 8 }}>
+                <Button small kind="secondary" icon="create-outline" title={tp('correctTest')} onPress={() => startCorrect(x)} />
+                <ConfirmButton icon="trash-outline" title={tp('removeTest')} message={tp('removeTestConfirm')} onConfirm={() => remove(x)} />
+              </Row>
+            ) : null}
           </Card>
         ))}
       </Section>
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title={tp('logProgramTest', { name: lo?.name ?? '' })}>
+      <Sheet visible={open && (!!editing || !!logFor)} onClose={() => { setOpen(false); setEditing(null); }} title={editing ? tp('correctTestTitle') : tp('logProgramTest', { name: logFor?.name ?? '' })}>
         <Label>{t('sheet.day')}</Label>
         <Chips options={days} value={day} onChange={setDay} labels={Object.fromEntries(days.map((d) => [d, fmtDay(d)]))} />
         <Label>{t('sheet.kind')}</Label>
@@ -92,7 +157,7 @@ export function ProTests({ row }: { row: CaseRow }) {
           <Body style={{ flex: 1 }}>{t('sheet.observed')}</Body>
           <Switch value={observed} onValueChange={setObserved} />
         </Row>
-        <Field label={t('sheet.note')} value={note} onChangeText={setNote} />
+        <Field label={t('sheet.note')} value={note} onChangeText={(v) => setNote(limitTyped(note, v, LIMITS.testNote))} />
         <Small>{tp('programTestNote')}</Small>
         <Button title={tp('saveResult')} onPress={save} />
       </Sheet>

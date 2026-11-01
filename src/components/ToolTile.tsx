@@ -8,7 +8,7 @@ import { colors, radius, space } from '@/theme';
 export function ToolTile({ tool, badge }: { tool: ToolDef; badge?: string }) {
   const { t } = useTranslation('tools');
   return (
-    <Pressable onPress={() => router.push(tool.href)} style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.75 : 1 }]}>
+    <Pressable accessibilityRole="button" onPress={() => router.push(tool.href)} style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.75 : 1 }]}>
       <View style={[styles.icon, { backgroundColor: `${tool.color}1C` }]}>
         <Ionicons name={tool.icon} size={22} color={tool.color} />
       </View>

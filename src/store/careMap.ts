@@ -22,7 +22,38 @@ export const linkFrom = (r: Row): FamilyLink => ({
   id: r.id, familyId: r.family_id, orgId: r.org_id, status: r.status, scopes: { ...DEFAULT_SCOPES, ...(r.scopes ?? {}) },
   leadStaffId: opt(r.lead_staff_id), guidance: r.guidance ?? '', createdAt: ts(r.created_at)!, kind: r.kind ?? 'ongoing', expiresAt: ts(r.expires_at),
   revokedAt: ts(r.revoked_at), endedBy: opt(r.ended_by), endNote: opt(r.end_note),
+  careEndedAt: ts(r.care_ended_at), careEndedBy: opt(r.care_ended_by), careEndNote: opt(r.care_end_note),
 });
+
+/** One practice on the family's care journey: when it started, and when and how it ended (none while current). */
+export interface JourneyStep {
+  id: string;
+  orgId: string;
+  createdAt: string;
+  current: boolean;
+  endedAt?: string;
+  endedBy?: FamilyLink['endedBy'];
+  endNote?: string;
+}
+
+/**
+ * The family's ongoing care, oldest first. A crisis row that took over a practice's ended ongoing care (an SOS with that
+ * practice afterwards) still shows that care as a past step, from its own care_ended_* columns.
+ */
+export function journeySteps(links: FamilyLink[]): JourneyStep[] {
+  const steps: JourneyStep[] = [];
+  for (const l of links) {
+    if ((l.kind ?? 'ongoing') === 'ongoing') {
+      steps.push({ id: l.id, orgId: l.orgId, createdAt: l.createdAt, current: l.status === 'active', endedAt: l.revokedAt, endedBy: l.endedBy, endNote: l.endNote });
+    } else if (l.kind === 'crisis' && l.careEndedAt) {
+      steps.push({ id: l.id, orgId: l.orgId, createdAt: l.createdAt, current: false, endedAt: l.careEndedAt, endedBy: l.careEndedBy, endNote: l.careEndNote });
+    }
+  }
+  return steps.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+/** Whether the family has a care journey to show (an ongoing practice, or ended care an SOS session took over). */
+export const hasCareJourney = (links: FamilyLink[]) => journeySteps(links).length > 0;
 
 /** Active, and (for 24-hour crisis sessions) not yet expired. */
 export const isLinkLive = (l: FamilyLink, now = Date.now()) => l.status === 'active' && (!l.expiresAt || new Date(l.expiresAt).getTime() > now);
@@ -36,11 +67,36 @@ export const taskTo = (x: CareTask): Row => ({
   due_day: x.dueDay ?? null, created_by_staff_id: x.createdByStaffId ?? null, done_at: x.doneAt ?? null,
 });
 
+/**
+ * The sender of a practice's message whose staff member has been removed since (remove_staff, account deletion, a
+ * deleted practice): sender_staff_id is set null on delete. A family member's own messages leave with them
+ * (delete_account_membership, the admin's member.remove) and removing a member keeps their row, so a message with no
+ * sender is taken as the practice's. It stays on the practice's side: answered, counted as a reply, never "the family".
+ *
+ * Known limit: the admin's member.remove released before this deleted only the member's row, so a family member
+ * removed that way left care messages with no sender behind (sender_member_id set null on delete). A care message
+ * always carries its practice (org_id), so those can't be told apart from a removed staff member's and read as the
+ * practice's too. Family chat can tell them apart (see FORMER_MEMBER_ID).
+ */
+export const FORMER_STAFF_ID = 'former-staff';
+export const isFormerStaff = (staffId?: string): boolean => staffId === FORMER_STAFF_ID;
+/**
+ * The poster of a family chat message whose family member was deleted by the admin's earlier member.remove (it left
+ * their chat rows behind with member_id set null). The server sets org_id on every professional's post, so a chat row
+ * with no member, no staff member and no practice, that isn't a pause notice, was a family member's. (A deleted
+ * practice's posts lose org_id too and land here: an accepted edge.) It shows as a former family member's message,
+ * never a notice and never the practice's.
+ */
+export const FORMER_MEMBER_ID = 'former-member';
+export const isFormerMember = (memberId?: string): boolean => memberId === FORMER_MEMBER_ID;
+
 export const messageFrom = (r: Row): CareMessage => ({
-  id: r.id, familyId: r.family_id, orgId: r.org_id, senderMemberId: opt(r.sender_member_id), senderStaffId: opt(r.sender_staff_id), text: r.text, at: ts(r.at)!, urgent: !!r.urgent,
+  id: r.id, familyId: r.family_id, orgId: r.org_id, senderMemberId: opt(r.sender_member_id),
+  senderStaffId: r.sender_staff_id ?? (r.sender_member_id ? undefined : FORMER_STAFF_ID), text: r.text, at: ts(r.at)!, urgent: !!r.urgent,
 });
 export const messageTo = (x: CareMessage): Row => ({
-  id: x.id, family_id: x.familyId, org_id: x.orgId, sender_member_id: x.senderMemberId ?? null, sender_staff_id: x.senderStaffId ?? null, text: x.text, urgent: !!x.urgent,
+  id: x.id, family_id: x.familyId, org_id: x.orgId, sender_member_id: x.senderMemberId ?? null,
+  sender_staff_id: x.senderStaffId && !isFormerStaff(x.senderStaffId) ? x.senderStaffId : null, text: x.text, urgent: !!x.urgent,
 });
 
 export const sessionFrom = (r: Row): CareSession => ({

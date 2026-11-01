@@ -14,5 +14,6 @@
   "whyLabel": "Why it matters",
   "stepsLabel": "Steps (one per line)",
   "stepsPlaceholder": "Find a meeting\nGo 3 times\nGet a sponsor",
-  "saveGoal": "Save goal"
+  "saveGoal": "Save goal",
+  "deleteConfirm": "Delete this goal for everyone in the family?"
 }

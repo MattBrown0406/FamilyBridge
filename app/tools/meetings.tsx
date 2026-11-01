@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { FamilySquaresOffer } from '@/components/ServiceOffers';
-import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
+import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { familyMembers, meetingsThisWeek } from '@/lib/scores';
@@ -22,8 +22,13 @@ export default function Meetings() {
   const VERIFY_LABEL = Object.fromEntries(VERIFY.map((v) => [v, t(`verify.${v}`)])) as Record<Verification, string>;
   const WHEN_LABEL = Object.fromEntries(WHEN.map((w) => [w, t(`when.${w}`)])) as Record<(typeof WHEN)[number], string>;
   const [open, setOpen] = useState(false);
-  const [who, setWho] = useState(me.role === 'professional' ? familyMembers(state)[0]?.id ?? me.id : me.id);
-  const [kind, setKind] = useState<MeetingType>(me.role === 'recovery' ? 'AA' : 'Al-Anon');
+  const defaultWho = me.role === 'professional' ? familyMembers(state)[0]?.id ?? me.id : me.id;
+  const [pickedWho, setWho] = useState(defaultWho);
+  // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
+  const who = isPickable(state.members, pickedWho) ? pickedWho : defaultWho;
+  // null until picked: the default follows whoever the meeting is for, worked out at render so it holds after a refresh.
+  const [kindPick, setKind] = useState<MeetingType | null>(null);
+  const kind: MeetingType = kindPick ?? ((member(who) ?? me).role === 'recovery' ? 'AA' : 'Al-Anon');
   const [name, setName] = useState('');
   const [verification, setVerification] = useState<Verification>('self');
   const [when, setWhen] = useState<(typeof WHEN)[number]>('today');
@@ -33,7 +38,7 @@ export default function Meetings() {
 
   const save = () => {
     const date = dayKey(addDays(new Date(), -WHEN.indexOf(when)));
-    update((s) => ({ ...s, meetings: [{ id: uid(), memberId: who, type: kind, name: name.trim() || kind, date, verification, takeaway: takeaway.trim() || undefined }, ...s.meetings] }));
+    update((s) => ({ ...s, meetings: [{ id: uid(), memberId: who, type: kind, name: name.trim(), date, verification, takeaway: takeaway.trim() || undefined }, ...s.meetings] }));
     setOpen(false);
     setName('');
     setTakeaway('');
@@ -58,14 +63,14 @@ export default function Meetings() {
           return (
             <Card key={p.id} style={{ gap: space(2) }}>
               <Row style={{ justifyContent: 'space-between' }}>
-                <Row>
+                <Row style={{ flex: 1, minWidth: 0 }}>
                   <Avatar member={p} />
-                  <View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <H2 style={{ fontSize: 15 }}>{p.name}</H2>
                     <Small>{t('progress', { done, count: goal })}</Small>
                   </View>
                 </Row>
-                <Row style={{ gap: 4 }}>
+                <Row style={{ gap: 4, flexShrink: 0 }}>
                   <Button small kind="secondary" title="−" onPress={() => setGoal(p.id, -1)} />
                   <Button small kind="secondary" title="+" onPress={() => setGoal(p.id, 1)} />
                 </Row>
@@ -79,12 +84,14 @@ export default function Meetings() {
       <Section title={t('recent')}>
         {logs.map((m) => {
           const p = member(m.memberId);
+          // No name given: show the meeting type in the reader's language (older logs saved the English type key as the name).
+          const title = m.name && m.name !== m.type ? m.name : TYPE_LABEL[m.type] ?? m.type;
           return (
             <Card key={m.id} style={{ gap: 6 }}>
               <Row style={{ justifyContent: 'space-between' }}>
                 <Row style={{ flex: 1 }}>
                   <Avatar member={p} size={28} />
-                  <Body style={{ fontWeight: '700', flex: 1 }}>{m.name}</Body>
+                  <Body style={{ fontWeight: '700', flex: 1 }}>{title}</Body>
                 </Row>
                 <Pill text={TYPE_LABEL[m.type] ?? m.type} color={p?.color} />
               </Row>

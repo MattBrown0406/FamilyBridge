@@ -5,30 +5,34 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 import { Avatar, Button, Intro, Row, Small } from '@/components/ui';
 import { dayKey, fmtDay, fmtTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { moderate } from '@/lib/moderation';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
 import type { CaseRow } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
 import type { ChatMessage } from '@/types';
+import { isFormerMember, isFormerStaff } from '@/store/careMap';
+import { pauseNoticeText } from '@/lib/pauseNotice';
 
 /** A practice observing a family's own chat (when shared) — and replying in it, clearly labeled. */
 export function ProChat({ row }: { row: CaseRow }) {
   const { t } = useTranslation('pro');
   const { mode } = useFamily();
-  const { pro, update, refresh, staffName } = usePro();
+  const { pro, update, poll, staffName } = usePro();
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [warn, setWarn] = useState<string | null>(null);
   const f = row.c.family;
   const shared = row.c.link.scopes.chat;
 
-  // Family chat isn't pushed to practices in real time; refresh while this tab is open.
+  // Family chat isn't pushed to practices in real time; re-read while this tab is open. poll(), not refresh(): a timer's
+  // read must wait for one already running rather than replace it.
   useEffect(() => {
     if (mode !== 'pro' || !shared) return;
-    const id = setInterval(() => void refresh(), 20000);
+    const id = setInterval(poll, 20000);
     return () => clearInterval(id);
-  }, [mode, shared, refresh]);
+  }, [mode, shared, poll]);
 
   if (!pro) return null;
   if (!shared) return <Intro icon="lock-closed">{t('chat.notShared')}</Intro>;
@@ -36,11 +40,19 @@ export function ProChat({ row }: { row: CaseRow }) {
   const messages = [...f.chat].sort((a, b) => a.at.localeCompare(b.at));
   const member = (id: string) => f.members.find((m) => m.id === id);
   const label = (m: ChatMessage) =>
-    m.senderStaffId ? (m.senderStaffId === pro.meId ? t('common:you') : staffName(m.senderStaffId) || t('chat.otherPractice')) : member(m.memberId)?.name ?? '';
+    m.senderStaffId
+      ? m.senderStaffId === pro.meId
+        ? t('common:you')
+        : isFormerStaff(m.senderStaffId)
+          ? m.orgId === pro.org.id ? t('common:formerStaff') : t('chat.otherPractice')
+          : staffName(m.senderStaffId) || t('chat.otherPractice')
+      : member(m.memberId)?.name ?? (isFormerMember(m.memberId) ? t('common:formerMember') : '');
 
   const send = () => {
     const body = text.trim();
     if (!body) return;
+    // Over the database's 4000 characters: keep the text and say so.
+    if (overLimit(body, LIMITS.message)) return setWarn(t('common:errors.tooLong', { max: LIMITS.message }));
     if (moderate(body).level === 'block') return setWarn(t('chat.blocked'));
     const msg: ChatMessage = { id: uid(), memberId: 'system', senderStaffId: pro.meId, orgId: pro.org.id, text: body, at: new Date().toISOString(), kind: 'message', replyTo: replyTo?.id };
     update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === row.c.link.id ? { ...c, family: { ...c.family, chat: [...c.family.chat, msg] } } : c)) }));
@@ -63,7 +75,7 @@ export function ProChat({ row }: { row: CaseRow }) {
               {dayLabel}
               <Row style={{ backgroundColor: colors.plumSoft, borderRadius: radius.sm, padding: 8, gap: 6 }}>
                 <Ionicons name="hand-left" size={14} color={colors.plum} />
-                <Small style={{ flex: 1, color: colors.plum }}>{m.text}</Small>
+                <Small style={{ flex: 1, color: colors.plum }}>{m.kind === 'pause' ? pauseNoticeText(m, f.members, t) : m.text}</Small>
               </Row>
             </View>
           );
@@ -121,7 +133,7 @@ export function ProChat({ row }: { row: CaseRow }) {
         ) : null}
         <TextInput
           value={text}
-          onChangeText={setText}
+          onChangeText={(v) => setText(limitTyped(text, v, LIMITS.message))}
           multiline
           placeholder={t('chat.placeholder')}
           placeholderTextColor="#9AA5B1"

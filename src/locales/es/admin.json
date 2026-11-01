@@ -4,6 +4,11 @@
   "adminPortalBody": "Administra las cuentas de familias y profesionales.",
   "privacyNote": "Solo administración de cuentas. Verás nombres, roles, correos y conexiones — nunca los chats, el dinero, los medicamentos ni los registros diarios de las familias. Cada cambio que hagas queda registrado en Actividad.",
   "privacyShort": "Aquí nunca se muestra contenido privado de las familias.",
+  "adminsOnly": {
+    "title": "Solo para administradores",
+    "body": "Esta página es para los administradores de FamilyBridge. Tu cuenta no tiene acceso de administrador.",
+    "back": "Volver a la app"
+  },
   "sections": {
     "overview": "Resumen",
     "families": "Familias",
@@ -59,6 +64,8 @@
   "lastSeen": "Último acceso {{when}}",
   "neverSignedIn": "Nunca inició sesión",
   "accountsIntro": "Toca una cuenta para desactivarla, enviar un restablecimiento de contraseña o eliminarla.",
+  "accountsTruncated": "Aquí solo se buscan las 50.000 cuentas más recientes, así que una cuenta más antigua no aparecerá.",
+  "accountsCapped": "Se muestran las primeras 100 coincidencias; escribe más del correo.",
   "enable": "Reactivar",
   "enabled": "Cuenta reactivada.",
   "disable": "Desactivar",
@@ -103,6 +110,8 @@
   "approve": "Aprobar",
   "changeRole": "Cambiar rol",
   "removeMember": "Quitar",
+  "formerMembers": "Antiguos miembros",
+  "removedOn": "Se le quitó de la familia el {{day}}",
   "roleWarning": "Los roles deciden quién aprueba el dinero. Cambia un rol solo para corregir un error que la familia te pidió corregir.",
   "connectedPractices": "Consultas conectadas",
   "noneConnected": "Ninguna",
@@ -127,6 +136,8 @@
   "removeStaff": "Quitar",
   "connectedFamilies_one": "Familias conectadas · {{count}}",
   "connectedFamilies_other": "Familias conectadas · {{count}}",
+  "showMoreFamilies_one": "Mostrar {{count}} familia más",
+  "showMoreFamilies_other": "Mostrar {{count}} familias más",
   "openFamily": "Abrir familia",
   "deletePractice": "Eliminar consulta",
   "deletePracticeBody": "Elimina esta consulta, su equipo, tareas, notas y conexiones con familias. Las familias conservan sus propios datos. No se puede deshacer.",
@@ -197,7 +208,11 @@
     "selfDisable": "No puedes desactivar tu propia cuenta.",
     "selfDelete": "No puedes eliminar tu propia cuenta desde aquí.",
     "squareCancel": "No se pudo cancelar la renovación de Square de esta práctica, así que no se eliminó. Cancélala primero en Square y vuelve a intentarlo.",
+    "checkoutFinishing": "Un pago de esta práctica todavía se está procesando, así que no se eliminó. Vuelve a intentarlo en unos minutos.",
     "noEmail": "Esta cuenta no tiene correo.",
-    "adminsOnly": "Solo los administradores de FamilyBridge pueden hacer esto."
-  }
+    "adminsOnly": "Solo los administradores de FamilyBridge pueden hacer esto.",
+    "lastSeat": "Es el último miembro activo de la consulta. Para quitarlo, elimina la consulta (o su cuenta).",
+    "lastOwner": "Es el único propietario activo de la consulta. Primero haz propietario a otra persona."
+  },
+  "checkFailed": "No se pudo comprobar el acceso de administrador"
 }

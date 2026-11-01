@@ -1,6 +1,6 @@
 import { dayKey } from '@/lib/dates';
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import { accessFrom, handoffFrom, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
+import { accessFrom, FORMER_MEMBER_ID, FORMER_STAFF_ID, handoffFrom, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
 import type {
   FamilyCare, FamilyFocus,
   AgendaItem, AlignmentResponse, AlignmentRound, Appointment, Ask, CareContact, ChatMessage, CheckIn, ConversationLog, DoseLog, DrugTest, FamilyInsight,
@@ -62,8 +62,18 @@ const doseLogs: Spec<DoseLog> = {
 const chat: Spec<ChatMessage> = {
   table: 'chat_messages',
   key: (x) => x.id,
-  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId === 'system' ? null : x.memberId, kind: x.kind ?? 'message', text: x.text, reply_to: x.replyTo ?? null }),
-  fromRow: (r) => ({ id: r.id, memberId: r.member_id ?? 'system', kind: r.kind, text: r.text, at: ts(r.at)!, senderStaffId: opt(r.sender_staff_id), orgId: opt(r.org_id), replyTo: opt(r.reply_to) }),
+  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId === 'system' || x.memberId === FORMER_MEMBER_ID ? null : x.memberId, kind: x.kind ?? 'message', text: x.text, reply_to: x.replyTo ?? null }),
+  // A post with neither a member nor a staff member: the app's own notices are pause notices only (guard_chat_message).
+  // Any other kind with a practice (org_id, which the server sets on every professional's post) is a professional's
+  // whose staff member was removed since (sender_staff_id is set null on delete): a practice post, from a former team
+  // member. With no practice either it was a family member's, left behind by the admin's earlier member.remove
+  // (member_id set null on delete): a former family member's message.
+  fromRow: (r) => ({
+    id: r.id, memberId: r.member_id ?? (r.kind !== 'pause' && !r.sender_staff_id && !r.org_id ? FORMER_MEMBER_ID : 'system'), kind: r.kind, text: r.text, at: ts(r.at)!,
+    senderStaffId: r.sender_staff_id ?? (!r.member_id && r.kind !== 'pause' && r.org_id ? FORMER_STAFF_ID : undefined), orgId: opt(r.org_id), replyTo: opt(r.reply_to),
+    // The server sets posted_by itself (never sent from here): a pause notice is shown as its poster's.
+    postedBy: opt(r.posted_by),
+  }),
   insertOnly: true,
 };
 const boundaries: Spec<Boundary> = {
@@ -107,7 +117,7 @@ const drugTests: Spec<DrugTest> = {
   table: 'drug_tests',
   key: (x) => x.id,
   toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, day: x.day, kind: x.kind, source: x.source, result: x.result, substances: x.substances, observed: x.observed, note: x.note ?? null, logged_by_member: x.loggedByMemberId ?? null, logged_by_staff: x.loggedByStaffId ?? null }),
-  fromRow: (r) => ({ id: r.id, memberId: r.member_id, day: r.day, kind: r.kind, source: r.source, result: r.result, substances: r.substances ?? [], observed: r.observed, note: opt(r.note), loggedByMemberId: opt(r.logged_by_member), loggedByStaffId: opt(r.logged_by_staff), labId: opt(r.lab_id), reportUrl: opt(r.report_url), createdAt: ts(r.created_at)! }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, day: r.day, kind: r.kind, source: r.source, result: r.result, substances: r.substances ?? [], observed: r.observed, note: opt(r.note), loggedByMemberId: opt(r.logged_by_member), loggedByStaffId: opt(r.logged_by_staff), loggedByOrgId: opt(r.logged_by_org), labId: opt(r.lab_id), reportUrl: opt(r.report_url), createdAt: ts(r.created_at)! }),
 };
 const letters: Spec<InterventionLetter> = {
   table: 'intervention_letters',
@@ -253,15 +263,23 @@ export async function loadCare(sb: SupabaseClient, familyId: string): Promise<Fa
   if (error) throw error;
   const links = (linkRows ?? []).map(linkFrom);
   const orgIds = [...new Set(links.map((l) => l.orgId))];
-  if (!orgIds.length) return { links: [], orgs: [], staff: [], tasks: [], messages: [], sessions: [], access: [] };
+  const readHandoffs = () => readAll(() => sb.from('care_handoffs').select('*').eq('family_id', familyId), { order: { column: 'created_at', ascending: false } });
+  if (!orgIds.length) {
+    // No practice now, but a referral can still wait for the family: one from a practice that was deleted since
+    // (its link went with it, from_org is null, the referral is still pending), which only the family can decide.
+    const handoffs = await readHandoffs();
+    if (handoffs.error) throw handoffs.error;
+    return { links: [], orgs: [], staff: [], tasks: [], messages: [], sessions: [], access: [], handoffs: (handoffs.data ?? []).map(handoffFrom) };
+  }
   const [orgs, staff, tasks, messages, sessions, access, handoffs] = await Promise.all([
     sb.from('organizations').select('id, name, kind, is_crisis_line, brand_name, brand_logo_path, brand_primary, brand_accent, white_label_until, plan, plan_until, billing_period').in('id', orgIds),
     sb.from('org_staff').select('id, org_id, name, title, role, status').in('org_id', orgIds).eq('status', 'active'),
-    sb.from('care_tasks').select('*').eq('family_id', familyId),
-    sb.from('care_messages').select('*').eq('family_id', familyId).order('at'),
-    sb.from('care_sessions').select('*').eq('family_id', familyId).order('at'),
+    // Every row, not the first max_rows (readAll): the newest messages come last.
+    readAll(() => sb.from('care_tasks').select('*').eq('family_id', familyId)),
+    readAll(() => sb.from('care_messages').select('*').eq('family_id', familyId), { order: { column: 'at' } }),
+    readAll(() => sb.from('care_sessions').select('*').eq('family_id', familyId), { order: { column: 'at' } }),
     sb.from('access_log').select('*').eq('family_id', familyId).order('at', { ascending: false }).limit(50),
-    sb.from('care_handoffs').select('*').eq('family_id', familyId).order('created_at', { ascending: false }),
+    readHandoffs(),
   ]);
   // A failed read is not an empty list (it would hide messages and tasks); the caller keeps what it had.
   for (const result of [orgs, staff, tasks, messages, sessions, access, handoffs]) {
@@ -306,17 +324,37 @@ export interface LoadOptions {
   care?: boolean;
   /** What was showing before: kept if the care read fails, so a hiccup never looks like "no professionals". */
   prevCare?: FamilyCare;
+  /** Called when the care read failed (prevCare kept, or none): that part of the read is not the server's copy. */
+  onCareUnreadable?: () => void;
   /** A professional reading a family they work with: only what the family shares (pro_family). */
   asPro?: boolean;
 }
+
+/**
+ * The server refused this family: pro_family gave nothing because the practice may not see it now (its link ended
+ * server-side, e.g. an SOS link past its end while the device clock lags, or the family stopped sharing). Unlike a
+ * transport error, an older copy must not stay on screen.
+ */
+export class FamilyUnavailableError extends Error {
+  readonly code = 'family_unavailable';
+  constructor() {
+    super('family not available');
+    this.name = 'FamilyUnavailableError';
+  }
+}
+/** A read the server refused (see FamilyUnavailableError), told apart from a network or server failure. */
+export const isFamilyUnavailable = (e: unknown): e is FamilyUnavailableError =>
+  e instanceof Error && (e as { code?: unknown }).code === 'family_unavailable';
 
 const NO_RELAPSE_PLAN = { warningSigns: [], steps: [], whatWeWillNotDo: [] };
 const DEFAULT_RULES = { monthlyCap: 600, noCash: true, requireReceipt: true, approvalsNeeded: 2 };
 
 export async function loadFamily(sb: SupabaseClient, familyId: string, userId: string, local: LocalPart, opts: LoadOptions = {}): Promise<FamilyState> {
-  const carePromise = (opts.care ?? !opts.asPro) ? loadCare(sb, familyId).catch(() => opts.prevCare) : Promise.resolve(undefined);
+  const carePromise = (opts.care ?? !opts.asPro) ? loadCare(sb, familyId).catch(() => { opts.onCareUnreadable?.(); return opts.prevCare; }) : Promise.resolve(undefined);
   // The combined Alignment Check map (family helpers and professionals with the plan; the person in recovery gets nothing).
   const alignmentPromise = loadAlignmentMap(sb, familyId);
+  // Awaited at the end; until then a failure must not count as unhandled if another part of the read fails first.
+  alignmentPromise.catch(() => {});
   const [fam, mem, sub, ins, labs, kits, ...rest] = await Promise.all([
     opts.asPro ? sb.rpc('pro_family', { fid: familyId }) : sb.from('families').select('*').eq('id', familyId).single(),
     sb.from('family_members').select('*').eq('family_id', familyId).order('created_at'),
@@ -325,14 +363,20 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     // Readable by family helpers (never the person in recovery) and by professionals the family shares chat with.
     sb.from('family_insights').select('id, created_at, trigger, data').eq('family_id', familyId).order('created_at', { ascending: false }).limit(5),
     sb.rpc('active_labs'),
-    sb.from('lab_kits').select('*').eq('family_id', familyId).order('created_at', { ascending: false }),
-    ...KEYS.map((k) => sb.from(COLLECTIONS[k].table).select('*').eq('family_id', familyId)),
+    readAll(() => sb.from('lab_kits').select('*').eq('family_id', familyId), { order: { column: 'created_at', ascending: false } }),
+    // Every row, not the first max_rows: a family with years of dose logs or check-ins must still read today's.
+    ...KEYS.map((k) => readAll(() => sb.from(COLLECTIONS[k].table).select('*').eq('family_id', familyId))),
   ]);
   if (fam.error) throw fam.error;
-  if (!fam.data) throw new Error('family not available');
+  if (!fam.data) throw new FamilyUnavailableError();
   if (mem.error) throw mem.error;
   // A failed plan lookup must not look like "free" (a paying family would be shown upgrade prompts).
   if (sub.error) throw sub.error;
+  // Nor may a failed insights or lab read look like none (the latest insight, or a practice's open-window signal, would
+  // vanish). Only a server too old to have the table or function reads as empty.
+  const insRows = rowsOrMissing(ins);
+  const labRows = rowsOrMissing(labs);
+  const kitRows = rowsOrMissing(kits);
   const f = fam.data as Row;
   const allRows = (mem.data ?? []) as Row[];
   const toMember = (r: Row): Member => ({ id: r.id, name: r.name, role: r.role, relation: r.relation, color: r.color, userId: opt(r.user_id), status: r.status, ...(r.left_at ? { left: true } : {}) });
@@ -355,7 +399,10 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     inviteCode: f.invite_code,
     familyName: f.name,
     currentMemberId: me?.id ?? members[0]?.id ?? '',
+    // No saved day (a family that signed up while still using): nothing is counted. The fallback is only a default for
+    // the date setting and is never written back on its own.
     recoveryStartDay: f.recovery_start_day ?? dayKey(),
+    recoveryStartSaved: f.recovery_start_day ?? null,
     members,
     pendingMembers,
     premium: future(planStatus.ownUntil) || future(planStatus.sponsorUntil),
@@ -377,9 +424,9 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     riskDates: Array.isArray(f.risk_dates) ? f.risk_dates : [],
     cameHome: f.came_home && typeof f.came_home === 'object' ? f.came_home : undefined,
     ...(collections as unknown as Pick<FamilyState, CollKey>),
-    insights: ((ins.data ?? []) as Row[]).map(insightFrom),
-    labs: ((labs.data ?? []) as Row[]).map((l) => ({ id: l.id, name: l.name, kitKinds: l.kit_kinds ?? [] })),
-    labKits: ((kits.data ?? []) as Row[]).map((k) => ({ id: k.id, memberId: k.member_id, labId: k.lab_id, kitCode: k.kit_code, status: k.status, statusAt: ts(k.status_at)!, testId: opt(k.test_id), registeredBy: opt(k.registered_by) })),
+    insights: insRows.map(insightFrom),
+    labs: labRows.map((l) => ({ id: l.id, name: l.name, kitKinds: l.kit_kinds ?? [] })),
+    labKits: kitRows.map((k) => ({ id: k.id, memberId: k.member_id, labId: k.lab_id, kitCode: k.kit_code, status: k.status, statusAt: ts(k.status_at)!, testId: opt(k.test_id), registeredBy: opt(k.registered_by) })),
     care: await carePromise,
     ...local,
   };
@@ -388,8 +435,27 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
 /** How the family answered the Alignment Check, month by month (counts only — never who). */
 export async function loadAlignmentMap(sb: SupabaseClient, familyId: string): Promise<AlignmentRound[] | undefined> {
   const { data, error } = await sb.rpc('alignment_map', { p_family: familyId });
-  if (error || !Array.isArray(data)) return undefined;
+  // Refused on purpose (the person in recovery, a practice without the plan scope), or an older server: no map.
+  // Any other failure fails the read, so a hiccup never looks like "no answers yet".
+  if (error) {
+    if (isAlignmentRefused(error) || isMissingOnServer(error)) return undefined;
+    throw error;
+  }
+  if (!Array.isArray(data)) return undefined;
   return (data as Row[]).map((r) => ({ round: r.round, respondents: Number(r.respondents) || 0, counts: r.counts ?? {}, needs: r.needs ?? [] }));
+}
+
+/** A table or function the server doesn't have (an older database): Postgres and PostgREST codes for each. */
+export const isMissingOnServer = (e: { code?: string } | null | undefined) =>
+  !!e && (e.code === '42P01' || e.code === 'PGRST205' || e.code === 'PGRST202' || e.code === '42883');
+
+/** alignment_map's own refusal: `raise exception 'not allowed'` (P0001) for those who may not see the map. */
+const isAlignmentRefused = (e: { code?: string; message?: string }) => e.code === 'P0001' && /not allowed/i.test(e.message ?? '');
+
+/** A read's rows; a failed read throws, except on a server that doesn't have the table or function (read as none). */
+function rowsOrMissing(res: { data: unknown; error: { code?: string } | null }): Row[] {
+  if (res.error && !isMissingOnServer(res.error)) throw res.error;
+  return res.error ? [] : ((res.data ?? []) as Row[]);
 }
 
 export const insightFrom = (r: Row): FamilyInsight => ({ id: r.id, createdAt: ts(r.created_at)!, trigger: r.trigger, data: r.data });
@@ -421,18 +487,24 @@ function eventsFor(k: CollKey, old: unknown, x: unknown): NotifyEvent | null {
 export interface PushResult {
   errors: string[];
   events: { event: NotifyEvent; id: string }[];
+  /** Requests sent. 0: nothing to save (a change kept on the phone only), so nothing was learned about the server. */
+  sent: number;
 }
 
 /** Write every difference between two states to the server. */
 export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: FamilyState): Promise<PushResult> {
   const fid = next.familyId;
-  if (!fid) return { errors: [], events: [] };
+  if (!fid) return { errors: [], events: [], sent: 0 };
   const ops: PromiseLike<{ error: { message: string } | null }>[] = [];
   const events: { event: NotifyEvent; id: string }[] = [];
 
   const famPatch: Row = {};
   if (prev.familyName !== next.familyName) famPatch.name = next.familyName;
-  if (prev.recoveryStartDay !== next.recoveryStartDay) famPatch.recovery_start_day = next.recoveryStartDay;
+  // The saved day is written only when an edit changed it (a date picked, a stage change that starts or clears the
+  // count), never copied back from what was loaded. States that don't track it (older callers) diff the day itself.
+  if (prev.recoveryStartSaved !== undefined || next.recoveryStartSaved !== undefined) {
+    if ((prev.recoveryStartSaved ?? null) !== (next.recoveryStartSaved ?? null)) famPatch.recovery_start_day = next.recoveryStartSaved ?? null;
+  } else if (prev.recoveryStartDay !== next.recoveryStartDay) famPatch.recovery_start_day = next.recoveryStartDay;
   if (!same(prev.financeRules, next.financeRules)) famPatch.finance_rules = next.financeRules;
   if (!same(prev.relapsePlan, next.relapsePlan)) famPatch.relapse_plan = next.relapsePlan;
   if (prev.nextFamilyMeeting !== next.nextFamilyMeeting) famPatch.next_family_meeting = next.nextFamilyMeeting ?? null;
@@ -506,15 +578,154 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
 
   const results = await Promise.all(ops);
   const errors = results.map((r) => r.error?.message).filter((m): m is string => !!m);
-  return { errors, events: errors.length ? [] : events };
+  return { errors, events: errors.length ? [] : events, sent: ops.length };
 }
 
-/** onStatus hears every channel status (e.g. SUBSCRIBED again after a reconnect, when changes may have been missed). */
-export function subscribeFamily(sb: SupabaseClient, familyId: string, onChange: () => void, onStatus?: (status: string) => void): RealtimeChannel {
-  let ch = sb.channel(`family:${familyId}`);
+/** The family's live channels: `main` for its tables, `events` for delete cues (see subscribeFamily). Remove both. */
+export interface FamilyChannels {
+  main: RealtimeChannel;
+  events: RealtimeChannel;
+}
+
+/**
+ * onChange is called on any change; onStatus hears every status of the main channel (e.g. SUBSCRIBED again after a
+ * reconnect, when changes may have been missed).
+ *
+ * Deletes: a removed row can't be matched by a family_id filter (realtime sends only its key), so the server adds a row
+ * to family_change_events for each family a delete statement removed rows from. That table is not family data to load
+ * (not in SYNCED_TABLES): only a cue to read again. It has a channel of its own: Realtime sets up all of a channel's
+ * postgres_changes bindings in one transaction, so on a server without that table yet (the app can ship before the
+ * migration) one shared channel would lose every table's changes, while still reporting SUBSCRIBED. Separate, a
+ * failure there loses only the delete cues. onChange is debounced by the caller, so a cascade's several rows are one read.
+ */
+export function subscribeFamily(sb: SupabaseClient, familyId: string, onChange: () => void, onStatus?: (status: string) => void): FamilyChannels {
+  let main = sb.channel(`family:${familyId}`);
   for (const table of SYNCED_TABLES) {
     const filter = table === 'families' ? `id=eq.${familyId}` : `family_id=eq.${familyId}`;
-    ch = ch.on('postgres_changes', { event: '*', schema: 'public', table, filter }, onChange);
+    main = main.on('postgres_changes', { event: '*', schema: 'public', table, filter }, onChange);
   }
-  return ch.subscribe((status) => onStatus?.(status));
+  const events = sb
+    .channel(`family-events:${familyId}`)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'family_change_events', filter: `family_id=eq.${familyId}` }, onChange);
+  return { main: main.subscribe((status) => onStatus?.(status)), events: events.subscribe() };
+}
+
+// ---- Reads that return every matching row ----
+
+/**
+ * Reads that return every matching row.
+ *
+ * PostgREST caps a select with no range of its own at max_rows (1000: supabase/config.toml and the hosted default),
+ * after ORDER BY and with no error. A read ordered oldest first loses the newest rows, every time it runs. These
+ * helpers read page by page until a short page, in a total order (the read's own order, then a unique key). Each page
+ * starts after the last row of the one before (keyset), not at an offset, so a row saved or deleted on another phone
+ * between pages can't make one repeat or go missing; rows are also kept once per key. A failed page fails the whole
+ * read: a partial set is never returned as all. Pages of one read go one after another, so a read takes one place in
+ * the request queue (see withRestTimeout).
+ */
+
+/** Rows per page. Matches max_rows: a full page means there may be more. */
+export const PAGE_ROWS = 1000;
+/** Ids per request for `.in(column, ids)`, so a large caseload can't make a URL too long for the server (414). */
+export const IN_CHUNK = 100;
+
+type ReadError = { message: string; code?: string };
+export type ReadResult<T = Row> = { data: T[]; error: null } | { data: null; error: ReadError };
+type Response = { data: unknown; error: ReadError | null };
+/** The part of a PostgREST filter builder these helpers use. */
+export interface PagedQuery extends PromiseLike<Response> {
+  order(column: string, options?: { ascending?: boolean }): PagedQuery;
+  or(filters: string): PagedQuery;
+  limit(count: number): PromiseLike<Response>;
+}
+
+export interface ReadAllOptions {
+  /** The read's own order (applied here, not by `query`). Without one, see readAll. */
+  order?: { column: string; ascending?: boolean };
+  /** A unique key, after the order (default id). */
+  key?: string[];
+  /** The read's own or() filter, if it has one (given here: a page's start is an or() filter too, and the two are
+   *  combined into one, since a second or= in the address would not be ANDed reliably). */
+  or?: string;
+}
+
+const rows = (data: unknown): Row[] => (Array.isArray(data) ? data : data == null ? [] : [data]);
+/** A value inside a PostgREST or=() filter: quoted, since timestamps hold the reserved . and : characters. */
+const quoted = (v: unknown) => `"${String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+
+/** The rows that sort after `last`: (c1 after v1) or (c1 = v1 and c2 after v2) or … */
+function after(columns: { column: string; ascending: boolean }[], last: Row): string {
+  const terms = columns.map(({ column, ascending }, i) => {
+    const same = columns.slice(0, i).map((c) => `${c.column}.eq.${quoted(last[c.column])}`);
+    const next = `${column}.${ascending ? 'gt' : 'lt'}.${quoted(last[column])}`;
+    return same.length ? `and(${[...same, next].join(',')})` : next;
+  });
+  return terms.join(',');
+}
+
+async function pages(query: () => PagedQuery, opts: ReadAllOptions): Promise<ReadResult> {
+  const columns = [
+    ...(opts.order ? [{ column: opts.order.column, ascending: opts.order.ascending !== false }] : []),
+    ...(opts.key ?? ['id']).map((column) => ({ column, ascending: true })),
+  ];
+  const out: Row[] = [];
+  const seen = new Set<string>();
+  let last: Row | null = null;
+  for (;;) {
+    let q = query();
+    // A key value the server left empty can't be paged after: fail rather than guess (none of these columns allow it).
+    if (last && columns.some((c) => last![c.column] == null)) return { data: null, error: { message: 'unpageable read: a sort column is empty' } };
+    if (last) q = q.or(opts.or ? `and(or(${opts.or}),or(${after(columns, last)}))` : after(columns, last));
+    else if (opts.or) q = q.or(opts.or);
+    for (const c of columns) q = q.order(c.column, { ascending: c.ascending });
+    const { data, error } = await q.limit(PAGE_ROWS);
+    if (error) return { data: null, error };
+    const page = rows(data);
+    for (const r of page) {
+      const k = JSON.stringify(columns.slice(opts.order ? 1 : 0).map((c) => r[c.column]));
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(r);
+    }
+    if (page.length < PAGE_ROWS) return { data: out, error: null };
+    last = page[page.length - 1];
+  }
+}
+
+/**
+ * Every row `query()` matches. `query` builds the read afresh each time, with its filters only (no order, no range):
+ * the order is given in `opts`.
+ *
+ * A read with no order keeps the server's order when it all fits in one page, exactly as before (so short lists read as
+ * they always have). Only when the first page is full is it read again in key order, page by page.
+ */
+export async function readAll(query: () => PagedQuery, opts: ReadAllOptions = {}): Promise<ReadResult> {
+  if (opts.order) return pages(query, opts);
+  const { data, error } = await (opts.or ? query().or(opts.or) : query()).limit(PAGE_ROWS);
+  if (error) return { data: null, error };
+  const first = rows(data);
+  if (first.length < PAGE_ROWS) return { data: first, error: null };
+  return pages(query, opts);
+}
+
+/**
+ * readAll over `ids` in chunks of IN_CHUNK (one chunk after another), merged. `query(chunk)` applies `.in(…, chunk)`.
+ * With an order, the merged rows are put back in it (each chunk is only ordered within itself).
+ */
+export async function readAllIn(ids: string[], query: (chunk: string[]) => PagedQuery, opts: ReadAllOptions = {}): Promise<ReadResult> {
+  const out: Row[] = [];
+  for (let i = 0; i < ids.length; i += IN_CHUNK) {
+    const chunk = ids.slice(i, i + IN_CHUNK);
+    const res = await readAll(() => query(chunk), opts);
+    if (res.error) return res;
+    out.push(...res.data);
+  }
+  const { order } = opts;
+  if (order && ids.length > IN_CHUNK) {
+    const dir = order.ascending === false ? -1 : 1;
+    const key = opts.key ?? ['id'];
+    const cmp = (a: unknown, b: unknown) => (a == null ? (b == null ? 0 : -1) : b == null ? 1 : a < b ? -1 : a > b ? 1 : 0);
+    out.sort((a, b) => cmp(a[order.column], b[order.column]) * dir || key.reduce((c, k) => c || cmp(a[k], b[k]), 0));
+  }
+  return { data: out, error: null };
 }

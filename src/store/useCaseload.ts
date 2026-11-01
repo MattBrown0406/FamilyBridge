@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { daysBetween, dayKey, parseDay } from '@/lib/dates';
+import { dayKey } from '@/lib/dates';
+import { daysInRecovery } from '@/lib/recoveryDays';
 import { awaitingReplySince, caseStatus, computeSignals, medianReplyHours, type CaseStatus, type Signal } from '@/lib/signals';
 import { usePro } from '@/store/ProStore';
 import type { CareSession, CareTask, CareMessage, Member, ProCase } from '@/types';
@@ -9,7 +10,8 @@ export interface CaseRow {
   signals: Signal[];
   status: CaseStatus;
   lovedOne?: Member;
-  daysSober: number;
+  /** null when the family has no saved recovery start day (still using): there's nothing to count from. */
+  daysSober: number | null;
   awaitingSince: number | null;
   tasks: CareTask[];
   overdue: number;
@@ -35,7 +37,7 @@ export function useCaseload() {
       const messages = pro.messages.filter((m) => m.familyId === fid);
       const sessions = pro.sessions.filter((s) => s.familyId === fid).sort((a, b) => a.at.localeCompare(b.at));
       const signals = computeSignals({ family: c.family, scopes: c.link.scopes, tasks, messages, orgId: pro.org.id, now });
-      const lovedOne = c.family.members.find((m) => m.role === 'recovery');
+      const lovedOne = c.family.members.find((m) => m.role === 'recovery' && !m.left) ?? c.family.members.find((m) => m.role === 'recovery');
       const stamps = [
         ...messages.map((m) => m.at),
         ...c.family.meetings.map((m) => `${m.date}T12:00:00.000Z`),
@@ -47,7 +49,7 @@ export function useCaseload() {
         signals,
         status: caseStatus(signals),
         lovedOne,
-        daysSober: daysBetween(parseDay(c.family.recoveryStartDay), now),
+        daysSober: daysInRecovery(c.family, now),
         awaitingSince: awaitingReplySince(messages),
         tasks,
         overdue: tasks.filter((x) => !x.doneAt && x.dueDay && x.dueDay < today).length,

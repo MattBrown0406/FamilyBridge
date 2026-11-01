@@ -7,20 +7,23 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { fmtWhen, money } from '@/lib/dates';
+import { neededWith } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
-import { familyMembers } from '@/lib/scores';
-import { currentPact, hasSignedLatest, signers } from '@/lib/together';
+import { clip } from '@/lib/limits';
+import { agreedBoundaryCount, isApprover } from '@/lib/scores';
+import { cleanPactLines, currentPact, hasSignedLatest, PACT_LINES, signers } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import { PACT_ANSWER_KINDS, type PactBody, type ScriptKind } from '@/types';
 
 const SCRIPT_KINDS: ScriptKind[] = ['money', 'housing', 'ride', 'bills', 'legal', 'use', 'help', 'other'];
-const clean = (lines: string[]) => lines.map((x) => x.trim()).filter(Boolean).slice(0, 12);
 
 /** The Family Pact: one living agreement, re-signed by everyone after every change. */
 export default function PactScreen() {
   const { t } = useTranslation('together');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, mode, update } = useFamily();
+  // Who can vote on money (as on the Finances screen): approvers still in the family, with an account when synced.
+  const approverCount = state.members.filter((m) => !m.left && isApprover(m) && (mode !== 'synced' || !!m.userId)).length;
   const { lovedName, helper, demo } = useTogether();
   const pact = currentPact(state);
   const [editing, setEditing] = useState<PactBody | null>(null);
@@ -29,8 +32,8 @@ export default function PactScreen() {
   const [situation, setSituation] = useState('');
   const [words, setWords] = useState('');
   const name = (s: string) => s.replace(/\{\{name\}\}/g, lovedName);
-  const people = familyMembers(state);
-  const agreedBoundaries = state.boundaries.filter((b) => people.filter((p) => !p.left).every((p) => b.agreements[p.id] === 'agree')).length;
+  // Only members who can answer (with an account) count, as on the Boundaries screen.
+  const agreedBoundaries = agreedBoundaryCount(state);
   const who = signers(state, demo);
   const iSigned = hasSignedLatest(state, me.id);
   const canSign = !!pact && who.some((p) => p.id === me.id);
@@ -45,11 +48,11 @@ export default function PactScreen() {
   const save = () => {
     if (!editing) return;
     const body: PactBody = {
-      goal: editing.goal.trim().slice(0, 300),
-      will: clean(editing.will),
-      wont: clean(editing.wont),
-      answers: Object.fromEntries(PACT_ANSWER_KINDS.map((k) => [k, (editing.answers[k] ?? '').trim().slice(0, 300)]).filter(([, v]) => v)),
-      invitation: editing.invitation.trim().slice(0, 600),
+      goal: clip(editing.goal.trim(), 300),
+      will: cleanPactLines(editing.will),
+      wont: cleanPactLines(editing.wont),
+      answers: Object.fromEntries(PACT_ANSWER_KINDS.map((k) => [k, clip((editing.answers[k] ?? '').trim(), 300)]).filter(([, v]) => v)),
+      invitation: clip(editing.invitation.trim(), 600),
     };
     const now = new Date().toISOString();
     update((s) => {
@@ -69,7 +72,7 @@ export default function PactScreen() {
     });
   const addScript = () => {
     if (!situation.trim() || !words.trim()) return;
-    update((s) => ({ ...s, scripts: [...s.scripts, { id: uid(), kind: sKind, situation: situation.trim().slice(0, 300), words: words.trim().slice(0, 600), createdBy: me.id, createdAt: new Date().toISOString() }] }));
+    update((s) => ({ ...s, scripts: [...s.scripts, { id: uid(), kind: sKind, situation: clip(situation.trim(), 300), words: clip(words.trim(), 600), createdBy: me.id, createdAt: new Date().toISOString() }] }));
     setSituation('');
     setWords('');
     setScriptOpen(false);
@@ -147,7 +150,7 @@ export default function PactScreen() {
 
       <Section title={t('pact.alsoAgreed')}>
         <Link icon="shield-checkmark" title={t('pact.boundaries')} sub={t('pact.boundariesSub', { count: agreedBoundaries })} href="/tools/boundaries" />
-        <Link icon="wallet" title={t('pact.moneyRules')} sub={t('pact.moneyRulesSub', { cap: money(state.financeRules.monthlyCap), approvals: state.financeRules.approvalsNeeded })} href="/tools/finances" />
+        <Link icon="wallet" title={t('pact.moneyRules')} sub={t('pact.moneyRulesSub', { cap: money(state.financeRules.monthlyCap), count: neededWith(state.financeRules, approverCount) })} href="/tools/finances" />
         <Link icon="git-branch" title={t('pact.relapsePlan')} href="/tools/relapse-plan" />
       </Section>
 
@@ -164,7 +167,7 @@ export default function PactScreen() {
               <Small style={{ fontWeight: '700', color: colors.ink }}>{w.situation}</Small>
               <Body style={{ fontStyle: 'italic' }}>“{w.words}”</Body>
               <Row style={{ justifyContent: 'space-between' }}>
-                <Button small kind="secondary" icon="chatbubbles" title={t('words.practice')} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: `${w.situation}: “${w.words}”`.slice(0, 600) } })} />
+                <Button small kind="secondary" icon="chatbubbles" title={t('words.practice')} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: clip(`${w.situation}: “${w.words}”`, 600) } })} />
                 <ConfirmButton title={t('common:actions.delete')} message={t('common:actions.confirmDelete')} icon="trash-outline" onConfirm={() => update((s) => ({ ...s, scripts: s.scripts.filter((x) => x.id !== w.id) }))} />
               </Row>
             </Card>
@@ -182,7 +185,11 @@ export default function PactScreen() {
                 {editing[k].map((line, i) => (
                   <Field key={i} value={line} onChangeText={(v) => edit(k, i, v)} maxLength={200} />
                 ))}
-                <Button small kind="ghost" icon="add" title={t('pact.addLine')} onPress={() => setEditing({ ...editing, [k]: [...editing[k], ''] })} />
+                {editing[k].length < PACT_LINES ? (
+                  <Button small kind="ghost" icon="add" title={t('pact.addLine')} onPress={() => setEditing({ ...editing, [k]: [...editing[k], ''] })} />
+                ) : (
+                  <Small>{t('pact.full', { count: PACT_LINES })}</Small>
+                )}
               </View>
             ))}
             <Label>{t('pact.answers', { name: lovedName })}</Label>

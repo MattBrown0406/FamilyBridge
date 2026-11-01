@@ -54,7 +54,7 @@ export default function Plan() {
       ) : null}
 
       {helper ? (
-        <Pressable accessibilityRole="button" onPress={() => router.push(current && current.respondents >= 2 ? '/tools/alignment' : '/tools/alignment-check')}>
+        <Pressable accessibilityRole="button" onPress={() => router.push(current && current.respondents >= 3 ? '/tools/alignment' : '/tools/alignment-check')}>
           <Card style={{ gap: space(2.5) }}>
             <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <View style={{ flex: 1, gap: 2 }}>
@@ -66,7 +66,7 @@ export default function Plan() {
                 {change !== null ? <Small style={{ color: change >= 0 ? colors.sage : colors.coral, fontWeight: '700' }}>{t('hub.trend', { change: `${change >= 0 ? '+' : ''}${change}` })}</Small> : null}
               </View>
             </Row>
-            {current && current.respondents >= 2 ? (
+            {current && current.respondents >= 3 ? (
               splits.length ? <Small style={{ color: colors.ink }}>{t('hub.splitOn', { topics: splits.slice(0, 3).map((x) => t(`map.topic.${x.key}`)).join(' · ') })}</Small> : null
             ) : (
               <Small>{current ? t('hub.alignmentWaiting') : t('hub.alignmentEmpty')}</Small>

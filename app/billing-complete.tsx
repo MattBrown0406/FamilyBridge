@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, View } from 'react-native';
 import { Body, Button, H1, Screen, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
-import { finalizeCheckout, type FinalizeResult } from '@/lib/practiceBilling';
+import { finishCheckout, type FinalizeResult } from '@/lib/practiceBilling';
 import { colors, space } from '@/theme';
 
 /** Square sends the practice owner here after paying. Opens signed in or out (Gate lets it through). */
@@ -18,16 +18,10 @@ export default function BillingComplete() {
     if (!checkout) return setResult({ ok: false, error: t('billing.done.missing') });
     let cancelled = false;
     (async () => {
-      // Square can take a few seconds to mark the payment complete.
-      for (let attempt = 0; attempt < 6 && !cancelled; attempt++) {
-        const r = await finalizeCheckout(checkout).catch((): FinalizeResult => ({ ok: false, error: '' }));
-        if (r.ok || !r.pending || attempt === 5) {
-          // Server wording is English (and technical); show the translated line instead.
-          if (!cancelled) setResult(r.ok || r.pending ? r : { ok: false, error: t('billing.failed') });
-          return;
-        }
-        await new Promise((res) => setTimeout(res, 2500));
-      }
+      // Square can take a few seconds to mark the payment complete; an error is retried and ends as "still processing".
+      const r = await finishCheckout(checkout, { cancelled: () => cancelled });
+      // Server wording is English (and technical); show the translated line instead.
+      if (r && !cancelled) setResult(r.ok || r.pending ? r : { ok: false, error: t('billing.failed') });
     })();
     return () => {
       cancelled = true;

@@ -2,7 +2,10 @@
   "title": "Medicamentos",
   "intro": "Los medicamentos psiquiátricos solo funcionan si se toman con constancia — y dejarlos de golpe puede aumentar el riesgo de recaída. Marca cada dosis; la familia ve tu progreso solo si decides compartirlo.",
   "add": "Agregar medicamento",
-  "empty": { "title": "Aún no hay medicamentos", "body": "Agrega recetas para llevar el control de dosis y resurtidos." },
+  "empty": {
+    "title": "Aún no hay medicamentos",
+    "body": "Agrega recetas para llevar el control de dosis y resurtidos."
+  },
   "mine": "Mis medicamentos",
   "theirs": "Medicamentos de {{name}}",
   "sevenDay": "7 días: {{rate}}",
@@ -13,12 +16,31 @@
     "pickedUp": "Ya recogí el resurtido"
   },
   "today": "Hoy",
-  "dose": { "taken": "Tomada · {{time}}", "take": "Tomar dosis de {{time}}", "notYet": "{{time}} · aún no" },
+  "dose": {
+    "taken": "Tomada · {{time}}",
+    "take": "Tomar dosis de {{time}}",
+    "lastNight": "{{time}} de anoche",
+    "notYet": "{{time}} · aún no"
+  },
+  "noTimes": "Sin horario fijo · según sea necesario",
   "last7": "Últimos 7 días",
-  "dow": { "0": "D", "1": "L", "2": "M", "3": "M", "4": "J", "5": "V", "6": "S" },
+  "dow": {
+    "0": "D",
+    "1": "L",
+    "2": "M",
+    "3": "M",
+    "4": "J",
+    "5": "V",
+    "6": "S"
+  },
   "shareWithFamily": "Compartir con la familia",
   "disclaimer": "Nunca empieces, dejes ni cambies una dosis sin hablar con quien te la recetó. ¿Se te pasó una dosis? Pregúntale al farmacéutico qué hacer en lugar de tomar doble.",
-  "schedules": { "morning": "Mañana", "evening": "Tarde", "morningEvening": "Mañana y noche", "bedtime": "Al acostarse" },
+  "schedules": {
+    "morning": "Mañana",
+    "evening": "Tarde",
+    "morningEvening": "Mañana y noche",
+    "bedtime": "Al acostarse"
+  },
   "sheet": {
     "whose": "¿De quién es el medicamento?",
     "name": "Medicamento",
@@ -29,6 +51,11 @@
     "purposePlaceholder": "p. ej., ansiedad",
     "schedule": "Horario",
     "refillIn": "Resurtido en (días)",
+    "refillInvalid": "Escribe de 1 a 3650 días, o déjalo en blanco si no hay fecha de resurtido.",
     "shareProgress": "Compartir el progreso con la familia"
+  },
+  "remove": {
+    "button": "Quitar",
+    "confirm": "¿Quitar {{name}}? Se detienen sus recordatorios y se borra su historial de dosis. Nunca dejes un medicamento sin hablar antes con quien lo recetó."
   }
 }

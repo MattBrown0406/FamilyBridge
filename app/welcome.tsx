@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as Linking from 'expo-linking';
 import { Image, Linking as RNLinking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -39,13 +39,23 @@ export default function Welcome() {
     else setNote(t('welcome.forgotSent', { email: email.trim() }));
   };
 
+  // The button's own checks, also for Enter in the password field (which bypassed them): one request at a time, and
+  // only with an email and a long enough password. The ref also holds off a second Enter before the re-render.
+  const submitting = useRef(false);
+  const canSubmit = email.includes('@') && password.length >= (tab === 'signup' ? 8 : 1);
   const submit = async () => {
+    if (busy || submitting.current || !canSubmit) return;
+    submitting.current = true;
     setBusy(true);
     setMsg(null);
-    const err = tab === 'signup' ? await signUp(email, password) : await signIn(email, password);
-    setBusy(false);
-    if (err === CONFIRM_EMAIL) setNote(t('welcome.confirmEmail'));
-    else if (err) setMsg(err);
+    try {
+      const err = tab === 'signup' ? await signUp(email, password) : await signIn(email, password);
+      if (err === CONFIRM_EMAIL) setNote(t('welcome.confirmEmail'));
+      else if (err) setMsg(err);
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
   };
 
   return (
@@ -75,7 +85,7 @@ export default function Welcome() {
             <Field label={t('welcome.password')} value={password} onChangeText={setPassword} secureTextEntry autoComplete={tab === 'signup' ? 'new-password' : 'current-password'} textContentType={tab === 'signup' ? 'newPassword' : 'password'} placeholder={tab === 'signup' ? t('welcome.passwordHint') : undefined} onSubmitEditing={submit} />
             {msg ? <Small style={{ color: colors.coral }}>{msg}</Small> : null}
             {note ? <Small style={{ color: colors.sage }}>{note}</Small> : null}
-            <Button title={busy ? t('common:actions.oneMoment') : tab === 'signup' ? t('welcome.createAccount') : t('welcome.signIn')} onPress={submit} disabled={busy || !email.includes('@') || password.length < (tab === 'signup' ? 8 : 1)} />
+            <Button title={busy ? t('common:actions.oneMoment') : tab === 'signup' ? t('welcome.createAccount') : t('welcome.signIn')} onPress={submit} disabled={busy || !canSubmit} />
             {tab === 'signin' ? <Button small kind="ghost" title={t('welcome.forgot')} onPress={forgot} disabled={busy} /> : null}
             <Small style={{ textAlign: 'center' }}>
               {t('welcome.agree')}{' '}

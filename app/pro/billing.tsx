@@ -44,14 +44,17 @@ export default function PracticeBilling() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!orgId || demo || !owner) return;
+  /** Reads the plan; false when it couldn't be read (the plan shown, if any, is then the one read before). */
+  const load = useCallback(async (): Promise<boolean> => {
+    if (!orgId || demo || !owner) return false;
     try {
       setStatus(await billingStatus(orgId));
       setLoadFailed(false);
+      return true;
     } catch {
       // Never the server's wording. Without the current plan, the App Store options stay hidden (no double billing).
       setLoadFailed(true);
+      return false;
     }
   }, [orgId, demo, owner]);
 
@@ -110,7 +113,7 @@ export default function PracticeBilling() {
     } catch (e) {
       const code = e instanceof Error ? e.message : '';
       // Known codes are translated; anything else (server or Square wording) gets the friendly line, never raw text.
-      setMsg(code === 'apple_active' ? t('billing.appleActive') : code === 'already_on_plan' ? t('billing.alreadyOnPlan') : t('billing.failed'));
+      setMsg(code === 'apple_active' ? t('billing.appleActive') : code === 'already_on_plan' ? t('billing.alreadyOnPlan') : code === 'checkout_finishing' ? t('billing.finishing') : t('billing.failed'));
       setBusy(null);
     }
   };
@@ -123,9 +126,23 @@ export default function PracticeBilling() {
       await cancelRenewal(orgId);
       setConfirmCancel(false);
       setMsg(t('billing.cancelled'));
-      await load();
-    } catch {
-      setMsg(t('billing.failed'));
+      // Stopped. If the plan can't be read again just now, show the one read before as not renewing, so the card
+      // doesn't still say it renews (with Stop renewal under "Renewal stopped").
+      if (!(await load())) setStatus((s) => s && { ...s, status: 'canceling' });
+    } catch (e) {
+      if (e instanceof Error && e.message === 'billing_changed') {
+        // The practice's billing moved to a newer subscription (a plan change just went through) and nothing was
+        // cancelled: show the plan as it is now, so a second Cancel is a choice about that plan, not the old one.
+        setConfirmCancel(false);
+        refresh().catch(() => {});
+        if (await load()) setMsg(t('billing.changed'));
+        else {
+          // The plan read before is no longer the current one: don't keep showing it (or its Cancel). The card says the
+          // plan couldn't be loaded, with Try again, and this Cancel didn't go through.
+          setStatus(null);
+          setMsg(t('billing.failed'));
+        }
+      } else setMsg(t('billing.failed'));
     } finally {
       setBusy(null);
     }

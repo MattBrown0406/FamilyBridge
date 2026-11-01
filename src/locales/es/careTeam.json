@@ -61,7 +61,7 @@
     },
     "chat": {
       "title": "Chat familiar",
-      "body": "Su conversación familiar privada (pueden leerla y responder en ella), más las notas de conversaciones y Family Insights (desactivado a menos que lo elijas)"
+      "body": "Tu conversación familiar privada (pueden leerla y responder en ella), además de las notas de conversaciones. Family Insights (desactivado a menos que lo elijas) solo se comparte si compartes todas las áreas excepto los medicamentos."
     }
   },
   "pastTitle": "Desconectados",
@@ -102,7 +102,11 @@
     "viewed_plan": "{{name}} vio tu plan",
     "viewed_tasks": "{{name}} vio tus tareas",
     "viewed_messages": "{{name}} leyó tus mensajes",
-    "viewed_sessions": "{{name}} vio tus sesiones"
+    "viewed_sessions": "{{name}} vio tus sesiones",
+    "viewed_chat": "{{name}} leyó tu chat familiar",
+    "viewed_tests": "{{name}} vio tus resultados de pruebas",
+    "viewed_insights": "{{name}} vio tus Family Insights",
+    "viewed_journey": "{{name}} vio tu camino"
   },
   "disconnect": "Desconectar",
   "disconnectConfirm": "¿Desconectar a {{name}}? Perderán de inmediato el acceso a todo, incluidos los mensajes. Puedes volver a conectarte más adelante con su código.",
@@ -135,6 +139,8 @@
     "notesYes": "También se compartirán las notas clínicas de {{from}}.",
     "fromSteps": "{{from}} se retirará cuando aceptes.",
     "fromStays": "{{from}} seguirá participando también.",
+    "fromGoneHistory": "{{to}} empezará desde cero: el historial de {{from}} ya no está disponible.",
+    "fromGone": "{{from}} ya no está en FamilyBridge.",
     "chooseWhat": "Elige qué puede ver {{to}} (puedes cambiarlo cuando quieras):",
     "accept": "Aceptar transferencia",
     "decline": "Ahora no",

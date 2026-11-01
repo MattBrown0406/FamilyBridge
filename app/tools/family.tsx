@@ -9,6 +9,7 @@ import { PendingApprovals } from '@/components/PendingApprovals';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, parseDay, fmtDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { memberRelation } from '@/lib/labels';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, memberPalette, space } from '@/theme';
 import type { Role } from '@/types';
@@ -17,6 +18,8 @@ import { canManageFamily } from '@/lib/scores';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { StagePicker } from '@/components/together/StagePicker';
 import { inviteLink } from '@/lib/links';
+import { savedStartDay } from '@/lib/recoveryDays';
+import { removeMemberErrorKey } from '@/lib/removeErrors';
 
 const ROLES: readonly Role[] = ['recovery', 'parent', 'spouse', 'sibling', 'child', 'grandparent', 'professional'];
 
@@ -33,7 +36,8 @@ export default function Family() {
     const valid = /^\d{4}-\d{2}-\d{2}$/.test(v) && dayKey(parseDay(v)) === v && v <= dayKey();
     setStartError(!valid);
     if (valid) {
-      update((st) => ({ ...st, recoveryStartDay: v }));
+      // Saved explicitly: the day the field suggests (none saved yet) is still a choice, even when it doesn't change.
+      update((st) => ({ ...st, recoveryStartDay: v, recoveryStartSaved: v }));
       setStartDraft(null);
     }
   };
@@ -50,6 +54,8 @@ export default function Family() {
   const add = () => {
     if (!name.trim()) return;
     const color = memberPalette[state.members.length % memberPalette.length];
+    // Nothing typed still saves the role label, so builds from before reader-language labels show a name; newer builds
+    // read a saved label as nothing typed and show it in the reader's language (src/lib/labels.ts).
     update((s) => ({ ...s, members: [...s.members, { id: uid(), name: name.trim(), role, relation: relation.trim() || roleLabel(role), color }] }));
     setOpen(false);
     setName('');
@@ -59,7 +65,8 @@ export default function Family() {
   const switchTo = (id: string) => {
     if (synced) return; // Real accounts: everyone sees the app as themselves.
     update((s) => ({ ...s, currentMemberId: id }));
-    router.back();
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
   };
 
   const shareInvite = () => {
@@ -103,14 +110,15 @@ export default function Family() {
       )}
       <PendingApprovals />
       <Section title={state.familyName}>
-        {state.members.map((m) => (
+        {/* People who were removed keep their history but aren't in the family any more. */}
+        {state.members.filter((m) => !m.left).map((m) => (
           <View key={m.id} style={{ gap: 6 }}>
           <Pressable onPress={() => switchTo(m.id)}>
             <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), borderColor: m.id === me.id ? m.color : colors.line, borderWidth: m.id === me.id ? 2 : 1 }}>
               <Avatar member={m} size={40} />
               <View style={{ flex: 1 }}>
                 <H2 style={{ fontSize: 16 }}>{m.name}</H2>
-                <Small>{m.relation}</Small>
+                <Small>{memberRelation(m, t)}</Small>
               </View>
               {m.id === me.id ? <Pill text={synced ? t('common:you') : t('viewingAs')} color={m.color} /> : synced && !m.userId ? <Pill text={t('common:noAccount')} color={colors.muted} /> : <Pill text={roleLabel(m.role)} color={colors.muted} />}
             </Card>
@@ -123,7 +131,7 @@ export default function Family() {
               onConfirm={async () => {
                 setRemoveErr(null);
                 const { error } = (await supabase?.rpc('remove_member', { p_member: m.id })) ?? { error: null };
-                if (error) setRemoveErr(t('remove.failed'));
+                if (error) setRemoveErr(t(removeMemberErrorKey(error.message)));
                 await refresh().catch(() => {});
               }}
             />
@@ -156,7 +164,8 @@ export default function Family() {
 
       <Section title={t('recoveryDate')}>
         <Card style={{ gap: 8 }}>
-          <Body>{t('countedFrom', { day: fmtDay(state.recoveryStartDay) })}</Body>
+          {/* With no saved start day there's no count yet; the field below only suggests a day. */}
+          {savedStartDay(state) !== null ? <Body>{t('countedFrom', { day: fmtDay(state.recoveryStartDay) })}</Body> : null}
           <Field
             value={startDraft ?? state.recoveryStartDay}
             onChangeText={setStartDraft}
@@ -175,7 +184,8 @@ export default function Family() {
             onConfirm={() => {
               setStartDraft(null);
               setStartError(false);
-              update((s) => ({ ...s, recoveryStartDay: dayKey() }));
+              const today = dayKey();
+              update((s) => ({ ...s, recoveryStartDay: today, recoveryStartSaved: today }));
             }}
           />
         </Card>

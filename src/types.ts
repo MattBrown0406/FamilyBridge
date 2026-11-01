@@ -98,6 +98,8 @@ export interface ChatMessage {
   orgId?: string;
   /** The message this one replies to (shown as a quote). */
   replyTo?: string;
+  /** Who posted it, as the server recorded it (posted_by): set on a pause notice posted since that was recorded. */
+  postedBy?: string;
 }
 
 export type BoundaryCategory = 'money' | 'home' | 'substances' | 'communication' | 'safety' | 'treatment';
@@ -187,6 +189,9 @@ export interface DrugTest {
   note?: string;
   loggedByMemberId?: string;
   loggedByStaffId?: string;
+  /** The practice whose professional logged it (logged_by_org, set by the server). It stays after that staff member is
+   *  removed (logged_by_staff is then empty), so the practice's active staff can still correct or remove it. */
+  loggedByOrgId?: string;
   /** Set when a partner lab sent this result (lab-verified; nobody in the family can edit it). */
   labId?: string;
   reportUrl?: string;
@@ -416,6 +421,11 @@ export interface FamilyState {
   familyName: string;
   currentMemberId: string;
   recoveryStartDay: string;
+  /**
+   * The recovery start day as saved for the family; null when none is saved (no days count is shown). Left out only
+   * by local data built before this was tracked (the demo), where the day counts unless the family is still using.
+   */
+  recoveryStartSaved?: string | null;
   members: Member[];
   financeRules: FinanceRules;
   financeRequests: FinanceRequest[];
@@ -661,6 +671,13 @@ export interface FamilyLink {
   /** Why the link ended: the family disconnected, the practice completed care, or it was handed off. */
   endedBy?: 'family' | 'practice' | 'handoff';
   endNote?: string;
+  /**
+   * Crisis rows only: an SOS session that took over this practice's ended ongoing care keeps that end here (when, who,
+   * the practice's note). Read only while kind is 'crisis'; undefined on an older server.
+   */
+  careEndedAt?: string;
+  careEndedBy?: 'family' | 'practice' | 'handoff';
+  careEndNote?: string;
 }
 
 export interface CareTask {

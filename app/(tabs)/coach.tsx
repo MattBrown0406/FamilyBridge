@@ -10,13 +10,16 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Body, Button, Card, H2, Label, Pill, Row, Small } from '@/components/ui';
 import * as ImagePicker from 'expo-image-picker';
-import { askCoach, coachConfigured, CoachError, looksLikeCrisis, type CoachImage } from '@/lib/coach';
-import { daysBetween, parseDay } from '@/lib/dates';
+import { askCoach, coachConfigured, CoachError, coachFailureText, looksLikeCrisis, type CoachImage } from '@/lib/coach';
+import { clip } from '@/lib/limits';
+import { daysInRecovery } from '@/lib/recoveryDays';
+import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
-import { recoveryMember } from '@/lib/scores';
+import { typedRelation } from '@/lib/labels';
+import { familyMembers, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
-import type { CoachMessage } from '@/types';
+import type { CoachMessage, Member } from '@/types';
 
 const TOPICS: { id: string; icon: React.ComponentProps<typeof Ionicons>['name'] }[] = [
   { id: 'communication', icon: 'chatbubble-ellipses' },
@@ -68,16 +71,21 @@ export default function Coach() {
   // A question started from another screen (e.g. "What's happening right now?"), ready to send or edit.
   useEffect(() => {
     if (params.ask) {
-      setText(params.ask.slice(0, 1500));
+      setText(clip(params.ask, 1500));
       router.setParams({ ask: undefined });
     }
   }, [params.ask]);
 
+  const days = daysInRecovery(state);
+  // No relation typed: the role says it (this context is in English).
+  const relationOf = (m: Member) => typedRelation(m) || (m.role === 'recovery' ? 'a family member' : `a ${m.role}`);
   const context = [
-    `I am ${me.relation.toLowerCase()} (${me.role}).`,
-    r && r.id !== me.id ? `My family member in recovery is ${r.relation.toLowerCase()}, ${daysBetween(parseDay(state.recoveryStartDay), new Date())} days into recovery.` : null,
-    r && r.id === me.id ? `I am the one in recovery, ${daysBetween(parseDay(state.recoveryStartDay), new Date())} days in.` : null,
-    `Our family: ${state.members.filter((m) => m.role !== 'professional').map((m) => m.relation).join(', ')}.`,
+    `I am ${relationOf(me).toLowerCase()} (${me.role}).`,
+    // No day count when no recovery start day is saved (for example while the loved one is still using).
+    r && r.id !== me.id ? (days === null ? `My family member with a substance use problem is ${relationOf(r).toLowerCase()}, not in recovery yet.` : `My family member in recovery is ${relationOf(r).toLowerCase()}, ${days} days into recovery.`) : null,
+    r && r.id === me.id ? (days === null ? `I am the one with the substance use problem, not in recovery yet.` : `I am the one in recovery, ${days} days in.`) : null,
+    // Removed members aren't named to the AI.
+    `Our family: ${familyMembers(state).map(relationOf).join(', ')}.`,
     // Keep the Coach consistent with the latest Family Insights (helpers only; never shown to the person in recovery).
     me.role !== 'recovery' && state.insights?.[0]
       ? (() => {
@@ -92,16 +100,17 @@ export default function Coach() {
       ? (() => {
           const b = state.pacts[0].body;
           const answers = Object.entries(b.answers).map(([k, v]) => `${k}: ${v}`).join('; ');
-          return `Our family pact — goal: ${b.goal}${b.wont.length ? ` We won't: ${b.wont.join('; ')}.` : ''}${answers ? ` Our answers: ${answers}.` : ''}`.slice(0, 600);
+          return clip(`Our family pact — goal: ${b.goal}${b.wont.length ? ` We won't: ${b.wont.join('; ')}.` : ''}${answers ? ` Our answers: ${answers}.` : ''}`, 600);
         })()
       : null,
   ]
     .filter(Boolean)
     .join(' ');
 
-  const push = (m: Omit<CoachMessage, 'id' | 'at'>) => {
+  // Into the family the question was asked in: a late answer after a move to another family is dropped.
+  const push = (m: Omit<CoachMessage, 'id' | 'at'>, fid = state.familyId) => {
     const msg = { ...m, id: uid(), at: new Date().toISOString() };
-    update((s) => ({ ...s, coach: [...s.coach, msg] }));
+    update(forFamily(fid, (s) => ({ ...s, coach: [...s.coach, msg] })));
     return msg;
   };
 
@@ -132,23 +141,24 @@ export default function Coach() {
     setText('');
     setShots([]);
     if (looksLikeCrisis(body)) setCrisis(true);
+    const fid = state.familyId;
     // Only a note about the screenshots is kept in history; the images themselves aren't stored.
     const mine = push({ from: 'me', text: attached.length ? `📎 ${t('live:shots.attached', { count: attached.length })}\n${body}` : body });
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     if (!coachConfigured || mode !== 'synced') {
-      push({ from: 'coach', text: mode === 'demo' ? t('demoUnavailable') : t('notConnected') });
+      push({ from: 'coach', text: mode === 'demo' ? t('demoUnavailable') : t('notConnected') }, fid);
       return;
     }
     setBusy(true);
     try {
       const reply = await askCoach([...state.coach, mine], context, attached.map(({ media_type, data }) => ({ media_type, data })));
-      push({ from: 'coach', text: reply });
+      push({ from: 'coach', text: reply }, fid);
     } catch (e) {
       if (e instanceof CoachError && e.code === 'plus_required') {
         // The server's sentence explains it; the upgrade card appears above.
         free.markUsedUp(e.reason);
-        push({ from: 'coach', text: e.reason === 'free_limit' ? e.message : t('common:errors.plusRequired') });
-      } else push({ from: 'coach', text: t('error', { message: e instanceof Error ? e.message : t('networkError') }) });
+        push({ from: 'coach', text: e.reason === 'free_limit' ? e.message : t('common:errors.plusRequired') }, fid);
+      } else push({ from: 'coach', text: coachFailureText(e) }, fid);
     } finally {
       if (!plus) void free.refresh();
       setBusy(false);
@@ -214,7 +224,7 @@ export default function Coach() {
             <Label>{t('empty.startWithTopic')}</Label>
             <View style={styles.topics}>
               {TOPICS.map((topic) => (
-                <Pressable key={topic.id} onPress={() => send(t(`topics.${topic.id}.q`))} style={({ pressed }) => [styles.topic, { opacity: pressed ? 0.7 : 1 }]}>
+                <Pressable key={topic.id} accessibilityRole="button" onPress={() => send(t(`topics.${topic.id}.q`))} style={({ pressed }) => [styles.topic, { opacity: pressed ? 0.7 : 1 }]}>
                   <Ionicons name={topic.icon} size={18} color={colors.bridge} />
                   <Text style={styles.topicText}>{t(`topics.${topic.id}.label`)}</Text>
                 </Pressable>
@@ -252,7 +262,7 @@ export default function Coach() {
           {shots.map((sh, i) => (
             <View key={sh.uri}>
               <Image source={{ uri: sh.uri }} style={styles.shot} />
-              <Pressable accessibilityLabel={t('common:actions.remove')} onPress={() => setShots((prev) => prev.filter((_, j) => j !== i))} style={styles.shotX}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.remove')} onPress={() => setShots((prev) => prev.filter((_, j) => j !== i))} style={styles.shotX}>
                 <Ionicons name="close" size={14} color="#fff" />
               </Pressable>
             </View>
@@ -261,11 +271,11 @@ export default function Coach() {
         </View>
       ) : null}
       <View style={styles.composer}>
-        <Pressable accessibilityLabel={t('live:shots.attach')} onPress={pickShots} disabled={busy} style={[styles.attachBtn, { backgroundColor: colors.bridgeSoft }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('live:shots.attach')} onPress={pickShots} disabled={busy} style={[styles.attachBtn, { backgroundColor: colors.bridgeSoft }]}>
           <Ionicons name="image-outline" size={22} color={colors.bridge} />
         </Pressable>
         <TextInput value={text} onChangeText={setText} placeholder={shots.length ? t('live:shots.placeholder') : t('placeholder')} placeholderTextColor="#9AA5B1" style={styles.input} multiline />
-        <Pressable accessibilityLabel={t('ask')} onPress={() => send()} disabled={(!text.trim() && !shots.length) || busy} style={[styles.sendBtn, { backgroundColor: colors.bridge }, ((!text.trim() && !shots.length) || busy) && { opacity: 0.4 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('ask')} onPress={() => send()} disabled={(!text.trim() && !shots.length) || busy} style={[styles.sendBtn, { backgroundColor: colors.bridge }, ((!text.trim() && !shots.length) || busy) && { opacity: 0.4 }]}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
       </View>

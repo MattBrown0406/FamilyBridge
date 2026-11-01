@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useAiConsent } from '@/components/AiConsent';
+import { callNumber } from '@/components/callNumber';
 import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Stack, router } from 'expo-router';
@@ -7,14 +8,17 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Body, Button, Card, Chips, H2, Intro, Label, Row, Screen, Small } from '@/components/ui';
 import { looksLikeCrisis } from '@/lib/coach';
+import { clip, LIMITS } from '@/lib/limits';
 import { askLive, demoScript, LiveError, type LiveCue, type LiveState } from '@/lib/liveCoach';
 import { familyMembers } from '@/lib/scores';
 import i18n from '@/i18n';
 import { dayKey } from '@/lib/dates';
+import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
+import { memberRelation } from '@/lib/labels';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 
@@ -43,7 +47,10 @@ export default function LiveCoach() {
   const [logged, setLogged] = useState(false);
   const [setting, setSetting] = useState<Setting>('in_person');
   const people = familyMembers(state).filter((m) => m.id !== me.id);
-  const [talkingTo, setTalkingTo] = useState<string>(people.find((p) => p.role === 'recovery')?.id ?? 'other');
+  const defaultTalkingTo = people.find((p) => p.role === 'recovery')?.id ?? 'other';
+  const [pickedTalkingTo, setTalkingTo] = useState<string>(defaultTalkingTo);
+  // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
+  const talkingTo = pickedTalkingTo === 'other' || people.some((p) => p.id === pickedTalkingTo) ? pickedTalkingTo : defaultTalkingTo;
   const [consent, setConsent] = useState(false);
   const [consentLoaded, setConsentLoaded] = useState(false);
   const [cue, setCue] = useState<LiveCue | null>(null);
@@ -64,6 +71,8 @@ export default function LiveCoach() {
   const lastCueAt = useRef(0);
   const inFlight = useRef(false);
   const startedAt = useRef(0);
+  // The family the session ran in: its debrief is saved there only (not after a move to another family).
+  const sessionFamily = useRef(state.familyId);
   // The sample's timers call onText from an earlier render, so whether this is the sample lives in a ref.
   const sampleRef = useRef(false);
 
@@ -74,7 +83,8 @@ export default function LiveCoach() {
       .finally(() => setConsentLoaded(true));
   }, []);
 
-  const talkingToName = talkingTo === 'other' ? t('someoneElse') : people.find((p) => p.id === talkingTo)?.relation ?? '';
+  const talkingToMember = talkingTo === 'other' ? undefined : people.find((p) => p.id === talkingTo);
+  const talkingToName = talkingTo === 'other' ? t('someoneElse') : talkingToMember ? memberRelation(talkingToMember, t) : '';
   const fullText = () => `${committed.current} ${interim.current}`.trim();
   const wordCount = (s: string) => (s ? s.split(/\s+/).length : 0);
 
@@ -165,6 +175,7 @@ export default function LiveCoach() {
     setLocalCrisis(false);
     setElapsed(0);
     startedAt.current = Date.now();
+    sessionFamily.current = state.familyId;
   };
 
   const start = async () => {
@@ -248,24 +259,24 @@ export default function LiveCoach() {
   const logToInsights = () => {
     if (!debrief) return;
     const mood = debrief.state === 'calm' ? 'calm' : debrief.state === 'tense' ? 'defensive' : 'angry';
-    update((s) => ({
+    update(forFamily(sessionFamily.current, (s) => ({
       ...s,
-      conversations: [{ id: uid(), memberId: me.id, day: dayKey(), channel: setting === 'phone' ? 'phone' : 'in_person', theirMood: mood, helpMentioned: false, summary: debrief.cue.slice(0, 4000), source: 'live_coach' }, ...(s.conversations ?? [])],
-    }));
+      conversations: [{ id: uid(), memberId: me.id, day: dayKey(), channel: setting === 'phone' ? 'phone' : 'in_person', theirMood: mood, helpMentioned: false, summary: clip(debrief.cue, LIMITS.conversationSummary), source: 'live_coach' }, ...(s.conversations ?? [])],
+    })));
     setLogged(true);
   };
 
   const saveToCoach = () => {
     if (!debrief) return;
     const now = new Date().toISOString();
-    update((s) => ({
+    update(forFamily(sessionFamily.current, (s) => ({
       ...s,
       coach: [
         ...s.coach,
         { id: uid(), from: 'me', text: t('savedPrompt', { who: talkingToName }), at: now },
         { id: uid(), from: 'coach', text: debrief.cue, at: now },
       ],
-    }));
+    })));
     setSaved(true);
   };
 
@@ -376,8 +387,8 @@ export default function LiveCoach() {
 
           {shown?.state === 'crisis' ? (
             <Row style={{ gap: 8, flexWrap: 'wrap' }}>
-              <Button kind="danger" icon="call" title="911" onPress={() => Linking.openURL('tel:911')} />
-              <Button kind="danger" icon="chatbubble-ellipses" title="988" onPress={() => Linking.openURL('tel:988')} />
+              <Button kind="danger" icon="call" title="911" onPress={() => callNumber('911')} />
+              <Button kind="danger" icon="chatbubble-ellipses" title="988" onPress={() => callNumber('988')} />
               <Button kind="ghost" title={t('openSos')} onPress={() => router.push('/tools/crisis')} />
             </Row>
           ) : null}
@@ -437,7 +448,7 @@ export default function LiveCoach() {
           {canLog ? <Button kind={logged ? 'success' : 'secondary'} icon={logged ? 'checkmark' : 'sparkles'} title={logged ? t('loggedDone') : t('logToInsights')} disabled={logged} onPress={logToInsights} /> : null}
           <Small>{t('privacySummary')}</Small>
           <Button icon="refresh" title={t('again')} onPress={() => { setDebrief(null); setPhase('setup'); }} />
-          <Button kind="ghost" title={t('common:actions.done')} onPress={() => router.back()} />
+          <Button kind="ghost" title={t('common:actions.done')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         </View>
       ) : null}
     </Screen>
