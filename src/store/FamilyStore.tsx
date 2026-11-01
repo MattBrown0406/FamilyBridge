@@ -324,6 +324,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             dropFailure();
             stopRealtime(); // a family's channels from before (this account is a professional now)
             loadedFamily.current = null;
+            failedBase.current = null;
             setPendingFamilyName(staff.orgName ?? null);
             go(staff.status === 'active' ? 'pro' : 'proPending');
             if (staff.status === 'active') {
@@ -338,6 +339,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             dropFailure();
             stopRealtime();
             loadedFamily.current = null;
+            failedBase.current = null;
             setBoth(seedFamily());
             void clearReminders().catch(() => { if (!stale()) setCleanupError(reminderCleanupError()); });
             go('noFamily');
@@ -347,6 +349,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             dropFailure();
             stopRealtime();
             loadedFamily.current = null;
+            failedBase.current = null;
             setBoth(seedFamily());
             void clearReminders().catch(() => { if (!stale()) setCleanupError(reminderCleanupError()); });
             setPendingFamilyName(membership.familyName ?? null);
@@ -631,8 +634,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
                 if (stateRef.current === next) {
                   const base = failedBase.current;
                   failedBase.current = null;
-                  setBoth(base ? { ...base, ...localPart(next) } : prev);
-                } else if (!failedBase.current) failedBase.current = prev;
+                  // Only a base of this same family (one shown before a switch is another family's whole state).
+                  setBoth(base && base.familyId === next.familyId ? { ...base, ...localPart(next) } : prev);
+                } else if (!failedBase.current && prev.familyId === stateRef.current.familyId) failedBase.current = prev;
               }
               reloadSoon.current?.();
             }
@@ -654,7 +658,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   );
 
   const reset = useCallback((next?: FamilyState) => {
-    if (epoch.current === renderEpoch) setBoth(next ?? seedFamily());
+    if (epoch.current !== renderEpoch) return;
+    failedBase.current = null;
+    setBoth(next ?? seedFamily());
   }, [setBoth, renderEpoch]);
 
   const startDemo = useCallback((kind: 'family' | 'pro' | 'admin' = 'family') => {

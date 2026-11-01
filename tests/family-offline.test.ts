@@ -1233,3 +1233,44 @@ test('round 28 L: a new tab\'s first read does not store back the conversation i
   a.render();
   assert.deepEqual(JSON.parse(b.io.store.get(LOCAL)).coach.map((c: any) => c.text), ['q1', 'qA']);
 });
+
+// Round 34: a family's failed save recorded after another family is on screen is that family's state: it is never put
+// on screen in the other one (that family's coach chat would then be stored under the first family's id, and lost).
+test('round 34: a failed save of the family left behind never undoes the new family on screen', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  // Removed from fam, now in fam2: the read that finds it is slow.
+  h.io.familyId = 'fam2';
+  const read = deferred<void>();
+  h.io.loadHold = read.promise;
+  h.foreground();
+  const reading = h.takeTimer()!();
+  await tick();
+  // Meanwhile a save in fam waits on the network.
+  const push = deferred<void>();
+  h.io.hold = push.promise;
+  h.render().update(msg('cm-fam'));
+  await tick();
+  h.io.loadHold = null;
+  read.resolve();
+  await reading;
+  await h.idle();
+  assert.equal(h.render().state.familyId, 'fam2');
+  // The connection drops: fam's save fails, and its read back.
+  h.io.online = false;
+  h.io.hold = null;
+  push.resolve();
+  await h.idle();
+  await h.takeTimer()?.();
+  await h.idle();
+  // In fam2, still offline: a coach line, then a save that fails and is undone.
+  h.render().update(coachLine('hi'));
+  h.render().update(msg('cm-fam2'));
+  await h.idle();
+  assert.equal(h.render().state.familyId, 'fam2', 'fam2 stays on screen');
+  assert.deepEqual(h.render().state.coach.map((c: any) => c.text), ['hi']);
+  assert.deepEqual(JSON.parse(h.io.store.get(LOCAL)), { familyId: 'fam2', coach: h.render().state.coach, chatBlockedCount: 3 }, "fam2's coach chat is stored as fam2's");
+});
