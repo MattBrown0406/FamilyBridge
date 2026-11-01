@@ -13,6 +13,11 @@ import type { ProCase, ProState, Staff } from '@/types';
 
 const DEMO_KEY = 'familybridge:proDemo:v1';
 const localKey = (u: string) => `familybridge:proLocal:${u}`;
+/** A staff request as the server has it after approve_staff: active when approved, gone when declined. */
+const withApproval = (p: ProState, staffId: string, approve: boolean): ProState => ({
+  ...p,
+  staff: approve ? p.staff.map((s) => (s.id === staffId ? { ...s, status: 'active' } : s)) : p.staff.filter((s) => s.id !== staffId),
+});
 
 interface ProStore {
   pro: ProState | null;
@@ -21,7 +26,11 @@ interface ProStore {
   clearError: () => void;
   me: Staff | null;
   update: (fn: (s: ProState) => ProState) => void;
+  /** A one-off read the person asked for (Retry, after a save): replaces a read already running, and can fail. */
   refresh: () => Promise<void>;
+  /** For a screen that re-reads on a timer: never replaces a running read (reads again once it ends) and never fails.
+   *  A timer must not call refresh(): on a caseload that reads slower than the timer, no read would ever finish. */
+  poll: () => void;
   caseById: (familyId: string) => ProCase | undefined;
   staffName: (id?: string) => string;
   /** Record that this professional opened a family's file (the family can see this). */
@@ -31,6 +40,8 @@ interface ProStore {
 }
 
 const Ctx = createContext<ProStore | null>(null);
+
+type LoadOptions = { background?: boolean; rollbackOf?: number; attempt?: number };
 
 export function ProProvider({ children }: { children: ReactNode }) {
   const { mode, session } = useFamily();
@@ -51,7 +62,35 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
   const ref = useRef<ProState | null>(null);
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   const channel = useRef<RealtimeChannel | null>(null);
+  // The practice that channel is for: a read that finds another one (removed from one, joined another) subscribes anew.
+  const channelOrg = useRef<string | null>(null);
+  // The assistant conversation this tab last stored (key and value): a write with nothing new is skipped, so a read
+  // in an idle second web tab can't put its older conversation over the one the other tab just stored.
+  const lastStored = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Bumped by every local edit; a practice read that overlaps one is older than the screen and is not shown.
+  const writeCount = useRef(0);
+  const writesInFlight = useRef(0);
+  // A save failed and the screen hasn't been read back from the server since: keep the warning up until it is.
+  const unresolvedFailure = useRef(false);
+  // The last read shown couldn't read some family (it shows an older copy or dropped out): keep saying so until one can.
+  const familiesUnreadable = useRef(false);
+  // The newest state known to match the server: the last read shown, moved on by each save made on top of it. A failed
+  // save doesn't move it; a save that lands on top of a failed one can't move it either, so it is then stale (misses
+  // that saved edit) until a read is shown again.
+  const confirmed = useRef<ProState | null>(null);
+  const confirmedStale = useRef(false);
+  // Each family's file as the server has it, moved on by each save that changed it on top of that copy.
+  const confirmedCases = useRef(new Map<string, ProCase>());
+  // The newest edit's state as on screen, moved along by approvals shown over it, so its undo still sees it unchanged.
+  const lastEdit = useRef<ProState | null>(null);
+  // Approvals the server has since the last read shown (staff id: approved): an undo to an older copy keeps them.
+  const approvals = useRef(new Map<string, boolean>());
+  // Families whose file a save the server rejected changed, since the last read shown.
+  const rejectedFamilies = useRef(new Set<string>());
+  // Of those, the ones a save that succeeded changed on top of a rejected one: no copy matches the server, so keep the
+  // screen's (the saved edit stays visible; the rejected one stays until a read of that family works).
+  const mixedFamilies = useRef(new Set<string>());
 
   const set = useCallback((p: ProState | null) => {
     ref.current = p;
@@ -65,12 +104,25 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     timer.current = null;
     if (channel.current && supabase) void supabase.removeChannel(channel.current);
     channel.current = null;
+    channelOrg.current = null;
   }, []);
 
-  const load = useCallback(async () => {
+  /**
+   * background: a poll or live-change reload; one that overlaps a local edit is dropped and read again later.
+   * An explicit load (pull to refresh, after approving staff) waits for the edits to land and reads again, a few times.
+   * rollbackOf: the read back after save number N failed; shown only while N is still the newest edit.
+   * A family whose read fails keeps the copy on screen; while a failed save hasn't been read back, a family that a
+   * rejected save changed keeps its last confirmed copy instead, so it never keeps an edit the server rejected (that
+   * edit's, or an earlier overlapping one's), and the other families don't lose edits that did save. Each family's
+   * confirmed copy moves on with the saves that changed it; one that a save changed on top of a rejected edit keeps the
+   * screen's copy, so the saved edit isn't hidden.
+   */
+  const loadOnce = useCallback(async (opts: LoadOptions = {}): Promise<void> => {
     if (mode !== 'pro' || !supabase || !userId || !active.current) return;
     const request = ++loadSequence.current;
     const current = () => active.current && request === loadSequence.current;
+    const writesBefore = writeCount.current;
+    const busyBefore = writesInFlight.current > 0;
     const m = await findMyStaff(supabase, userId);
     if (!current()) return;
     if (!m || m.status !== 'active') {
@@ -84,12 +136,50 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     const raw = await AsyncStorage.getItem(localKey(userId)).catch(() => null);
     if (!current()) return;
     const local = ref.current ? { assistant: ref.current.assistant } : raw ? JSON.parse(raw) : { assistant: [] };
-    const next = await loadPractice(supabase, m, userId, local);
+    // Read from storage exactly as the persist effect would store it: storing it back after the read is skipped, so a
+    // newly opened tab doesn't put it over a newer one another tab stores meanwhile.
+    if (!ref.current && raw && raw === JSON.stringify({ assistant: local.assistant })) lastStored.current = `${localKey(userId)}\n${raw}`;
+    let unreadable = false;
+    let next: ProState;
+    try {
+      // A read that a newer one replaced, or that outlived sign-out, stops starting families.
+      next = await loadPractice(supabase, m, userId, local, { prev: keepCopy(), onUnreadable: () => { unreadable = true; }, isWanted: current });
+    } catch (e) {
+      if (!current()) return;
+      throw e;
+    }
     if (!current()) return;
+    if (ref.current) {
+      // The rollback read runs inside the write queue, so its own save counts as in flight.
+      const overlapped = opts.rollbackOf !== undefined
+        ? writeCount.current !== opts.rollbackOf
+        : busyBefore || writesInFlight.current > 0 || writeCount.current !== writesBefore;
+      if (overlapped) {
+        const attempt = opts.attempt ?? 0;
+        if (opts.background || opts.rollbackOf !== undefined || attempt >= 2) {
+          reloadSoon.current(); // read again once the edits have landed
+          return;
+        }
+        await pending.current.catch(() => {});
+        if (!current()) return;
+        return load({ attempt: attempt + 1 });
+      }
+    }
     set(next);
-    setError(null);
+    confirmed.current = next;
+    confirmedStale.current = false;
+    approvals.current.clear();
+    confirmedCases.current = new Map(next.cases.map((c) => [c.link.familyId, c]));
+    rejectedFamilies.current.clear();
+    mixedFamilies.current.clear();
+    unresolvedFailure.current = false;
+    // A family that couldn't be read keeps its last copy (or drops out): say so instead of looking current.
+    familiesUnreadable.current = unreadable;
+    setError(unreadable ? friendlyError(null, 'pro:loadFailed') : null);
+    if (channel.current && channelOrg.current !== m.orgId) stopRealtime();
     if (!channel.current) {
       let connected = false;
+      channelOrg.current = m.orgId;
       channel.current = subscribePractice(supabase, m.orgId, () => reloadSoon.current(), (status) => {
         if (status !== 'SUBSCRIBED') return;
         // The first SUBSCRIBED is the connection we just loaded for; a later one is a reconnect that may have missed changes.
@@ -98,6 +188,35 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       });
     }
   }, [mode, userId, set, stopRealtime]);
+  // Reads running now (a large caseload can take a while): the minute poll doesn't start another on top.
+  const loadsRunning = useRef(0);
+  // A live change came in while a read was running: read once more when it ends (instead of a read on top of it).
+  const again = useRef(false);
+  const load = useCallback(async (opts: LoadOptions = {}): Promise<void> => {
+    loadsRunning.current++;
+    try {
+      await loadOnce(opts);
+    } finally {
+      loadsRunning.current--;
+      if (loadsRunning.current === 0 && again.current) {
+        again.current = false;
+        reloadSoon.current();
+      }
+    }
+  }, [loadOnce]);
+
+  /** The copy loadPractice may keep for a family it can't read (see load). */
+  function keepCopy(): ProState | null {
+    const screen = ref.current;
+    const base = confirmed.current;
+    if (!unresolvedFailure.current || !screen || !base) return screen;
+    const cases = screen.cases.flatMap((c) => {
+      if (!rejectedFamilies.current.has(c.link.familyId) || mixedFamilies.current.has(c.link.familyId)) return [c];
+      const kept = confirmedCases.current.get(c.link.familyId);
+      return kept ? [kept] : [];
+    });
+    return { ...base, cases };
+  }
 
   // One debounced background reload for live changes, reconnects and coming back to the app.
   const reloadSoon = useRef(() => {});
@@ -107,8 +226,14 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     timer.current = setTimeout(async () => {
       await pending.current.catch(() => {});
       if (!active.current || !ref.current) return;
+      // A read is running: one read starting now would replace it, and with changes coming faster than a caseload
+      // reads, none would ever finish. Read again once it's done instead.
+      if (loadsRunning.current > 0) {
+        again.current = true;
+        return;
+      }
       // Recheck membership too: a staff-removal event must clear cached access.
-      await load().catch(() => {});
+      await load({ background: true }).catch(() => {});
     }, 400);
   };
 
@@ -129,7 +254,19 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
         .catch((e) => live && setError(friendlyError(e instanceof Error ? e.message : null, 'pro:loadFailed')))
         .finally(() => live && setLoading(false));
       // Family-side data (meetings, meds…) doesn't stream to the practice channel; refresh it every minute.
-      poll = setInterval(() => load().catch(() => {}), 60000);
+      // Like a live change, it waits for queued edits and is dropped if one lands while it reads.
+      // A read still running (or still waiting for edits) when the next minute comes skips that minute.
+      let polling = false;
+      poll = setInterval(async () => {
+        if (polling || loadsRunning.current > 0) return;
+        polling = true;
+        try {
+          await pending.current.catch(() => {});
+          if (active.current && loadsRunning.current === 0) await load({ background: true }).catch(() => {});
+        } finally {
+          polling = false;
+        }
+      }, 60000);
     }
     // Back in the foreground: the minute poll and the socket were asleep, so catch up now.
     const foreground = mode === 'pro' ? AppState.addEventListener('change', (next) => next === 'active' && reloadSoon.current()) : null;
@@ -140,13 +277,20 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       if (poll) clearInterval(poll);
       foreground?.remove();
       stopRealtime();
+      lastStored.current = null;
     };
   }, [mode, load, set, stopRealtime]);
 
   useEffect(() => {
     if (!pro) return;
     if (mode === 'proDemo') AsyncStorage.setItem(DEMO_KEY, JSON.stringify(pro)).catch(() => {});
-    if (mode === 'pro' && session) AsyncStorage.setItem(localKey(session.user.id), JSON.stringify({ assistant: pro.assistant })).catch(() => {});
+    if (mode === 'pro' && session) {
+      const key = localKey(session.user.id);
+      const value = JSON.stringify({ assistant: pro.assistant });
+      if (lastStored.current === `${key}\n${value}`) return;
+      lastStored.current = `${key}\n${value}`;
+      AsyncStorage.setItem(key, value).catch(() => {});
+    }
   }, [pro, mode, session]);
 
   const update = useCallback(
@@ -156,8 +300,11 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       const next = fn(prev);
       if (next === prev) return;
       set(next);
+      lastEdit.current = next;
+      const write = ++writeCount.current;
       if (mode !== 'pro' || !supabase) return;
       const sb = supabase;
+      writesInFlight.current++;
       pending.current = pending.current.catch(() => {}).then(async () => {
         if (!active.current || !ref.current) return;
         try {
@@ -166,13 +313,52 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
           events.forEach((e) => notifyFamily(e.event, e.id));
           if (errors.length) {
             setError(friendlyError(errors[0]));
-            await load().catch(() => {});
+            unresolvedFailure.current = true;
+            const before = new Map(prev.cases.map((c) => [c.link.familyId, c]));
+            for (const c of next.cases) if (before.get(c.link.familyId) !== c) rejectedFamilies.current.add(c.link.familyId);
+            // Undo what the server rejected, but only while this is the newest edit: a read now would also wipe
+            // later edits that are still waiting to save (they reload once they land).
+            if (writeCount.current === write) {
+              await load({ rollbackOf: write }).catch(() => {});
+              // The read back failed too (offline): don't leave the unsaved edit looking saved, or the next edit would
+              // diff from it and never send it. Nothing was changed on top of it, so go back to the last confirmed copy
+              // (the state before this edit, or before earlier overlapping saves that failed too). If a save landed on
+              // top of a failed one, that copy misses it: undo only this edit. Either way the assistant chat is
+              // local-only and stays as on screen, and staff approvals shown since stay too. Read again later.
+              // Only while it is still the newest edit: one made during the read back saves (or is undone) on its own.
+              // (An approval shown over this edit moves lastEdit along: it is still this edit on screen.)
+              if (active.current && writeCount.current === write && ref.current === lastEdit.current) {
+                const assistant = next.assistant;
+                if (confirmed.current && !confirmedStale.current) {
+                  confirmed.current = { ...confirmed.current, assistant };
+                  set(confirmed.current);
+                } else {
+                  let undone: ProState = { ...prev, assistant };
+                  for (const [id, approve] of approvals.current) undone = withApproval(undone, id, approve);
+                  set(undone);
+                }
+              }
+              reloadSoon.current();
+            } else reloadSoon.current();
             // A successful rollback read does not mean the attempted save succeeded.
             if (active.current) setError(friendlyError(errors[0]));
-          } else setError(null);
+          } else {
+            if (confirmed.current === prev) confirmed.current = next;
+            else confirmedStale.current = true;
+            const before = new Map(prev.cases.map((c) => [c.link.familyId, c]));
+            for (const c of next.cases) {
+              const fid = c.link.familyId;
+              if (before.get(fid) === c) continue;
+              if (confirmedCases.current.get(fid) === before.get(fid)) confirmedCases.current.set(fid, c);
+              else mixedFamilies.current.add(fid);
+            }
+            if (!unresolvedFailure.current) setError(familiesUnreadable.current ? friendlyError(null, 'pro:loadFailed') : null);
+          }
         } catch (e) {
           setError(friendlyError(e instanceof Error ? e.message : null));
         }
+      }).finally(() => {
+        writesInFlight.current--;
       });
     },
     [mode, set, load],
@@ -194,19 +380,36 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
 
   const approveStaff = useCallback(
     async (staffId: string, approve: boolean) => {
+      const applied = (p: ProState) => withApproval(p, staffId, approve);
       if (mode === 'proDemo') {
         const p = ref.current;
-        if (p) set({ ...p, staff: approve ? p.staff.map((s) => (s.id === staffId ? { ...s, status: 'active' } : s)) : p.staff.filter((s) => s.id !== staffId) });
+        if (p) set(applied(p));
         return null;
       }
       if (!supabase) return friendlyError('offline');
       const { error: e } = await supabase.rpc('approve_staff', { p_staff: staffId, p_approve: approve });
       if (e) return friendlyError(e.message);
-      await load();
+      // The server has the change: show it as done now, so the request isn't offered again even if this read is
+      // replaced by another one that fails. In the confirmed copy too, so a failed save's undo keeps it: the same object
+      // when it was the one on screen, so later saves still move it along. A good read replaces both. A read that
+      // fails is no error of the approval: read again later.
+      const p = ref.current;
+      if (p) {
+        const shown = applied(p);
+        set(shown);
+        if (confirmed.current === p) confirmed.current = shown;
+        else if (confirmed.current) confirmed.current = applied(confirmed.current);
+        if (lastEdit.current === p) lastEdit.current = shown;
+        approvals.current.set(staffId, approve);
+      }
+      await load().catch(() => reloadSoon.current());
       return null;
     },
     [mode, set, load],
   );
+
+  // Stable, so a screen's interval keyed on it survives every update (the value below changes with each one).
+  const poll = useCallback(() => reloadSoon.current(), []);
 
   const value = useMemo<ProStore>(() => {
     const byFamily = new Map((pro?.cases ?? []).map((c) => [c.link.familyId, c]));
@@ -218,14 +421,15 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       clearError: () => setError(null),
       me: pro ? byStaff.get(pro.meId) ?? null : null,
       update,
-      refresh: load,
+      refresh: () => load(),
+      poll,
       caseById: (id) => byFamily.get(id),
       staffName: (id) => (id ? byStaff.get(id)?.name ?? '' : ''),
       logView,
       approveStaff,
       resetDemo: () => set(seedPractice()),
     };
-  }, [pro, loading, error, update, load, logView, approveStaff, set]);
+  }, [pro, loading, error, update, load, poll, logView, approveStaff, set]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { dayKey } from '@/lib/dayKeys';
 import { supabase } from '@/lib/supabase';
@@ -40,24 +40,28 @@ export async function fetchAllowance(familyId?: string | null): Promise<AiAllowa
  */
 export function useFreeAi(kind: FreeAiKind, plus: boolean) {
   const { state, mode } = useFamily();
-  const [left, setLeft] = useState<number | null>(null);
-  const [limit, setLimit] = useState<number | null>(null);
   const familyId = state.familyId;
+  // The count is kept with the family it was read for: another family open starts from unknown again, and a count
+  // (or a used-up mark) that arrives for the family before is never shown for this one.
+  const [read, setRead] = useState<{ familyId: string | undefined; left: number | null; limit: number | null }>({ familyId, left: null, limit: null });
+  const mine = read.familyId === familyId;
+  const left = mine ? read.left : null;
+  const limit = mine ? read.limit : null;
+  const familyNow = useRef(familyId);
+  familyNow.current = familyId;
 
-  /** Re-reads the allowance; resolves to the free uses left (null if unknown or not counted). */
+  /** Re-reads the allowance; resolves to the free uses left (null if unknown, not counted, or another family is open now). */
   const refresh = useCallback(async (): Promise<number | null> => {
     if (mode !== 'synced' || plus) return null;
     const a = await fetchAllowance(familyId);
-    if (!a) return null;
+    if (!a || familyNow.current !== familyId) return null;
     // Plus from somewhere the app doesn't know yet (another family, or a purchase still syncing): no free count to show.
     if (kind === 'insights' ? a.family_plus : a.plus) {
-      setLeft(null);
-      setLimit(null);
+      setRead({ familyId, left: null, limit: null });
       return null;
     }
     const remaining = a[kind]?.remaining ?? null;
-    setLeft(remaining);
-    setLimit(a[kind]?.limit ?? null);
+    setRead({ familyId, left: remaining, limit: a[kind]?.limit ?? null });
     return remaining;
   }, [mode, plus, familyId, kind]);
 
@@ -79,8 +83,8 @@ export function useFreeAi(kind: FreeAiKind, plus: boolean) {
     refresh,
     /** The server refused: with reason free_limit the allowance is used up; otherwise it offers none. */
     markUsedUp: (reason?: string | null) => {
-      setLeft(0);
-      if (reason !== 'free_limit') setLimit(0);
+      // For the family this render was for: a refusal that comes back after a move doesn't mark the new one.
+      setRead((r) => ({ familyId, left: 0, limit: reason !== 'free_limit' ? 0 : r.familyId === familyId ? r.limit : null }));
     },
   };
 }

@@ -17,7 +17,9 @@ export interface AdminOverview {
   config: Record<string, unknown>;
 }
 export interface AdminFamilyRow { id: string; name: string; createdAt: string; members: number; pending: number; practices: string[]; premium: boolean }
-export interface AdminMember { id: string; name: string; role: Role; relation: string; status: 'active' | 'pending'; userId: string | null; email: string | null; banned: boolean }
+export interface AdminMember { id: string; name: string; role: Role; relation: string; status: 'active' | 'pending'; userId: string | null; email: string | null; banned: boolean;
+  /** When the member was removed from the family (their row stays, with no account); null or absent while in it. */
+  leftAt?: string | null }
 export interface AdminLink { id: string; orgId: string; orgName?: string; kind: 'ongoing' | 'crisis'; status: 'active' | 'revoked'; expiresAt: string | null; createdAt: string }
 export interface AdminCrisis { includedRemaining: number; credits: number; sessions: { startedAt: string; endsAt: string; source: 'included' | 'purchased' }[] }
 export interface AdminFamily { id: string; name: string; inviteCode: string; createdAt: string; recoveryStartDay: string | null; members: AdminMember[]; links: AdminLink[]; crisis?: AdminCrisis }
@@ -53,13 +55,25 @@ export type AdminAction =
   | { action: 'account.ban' | 'account.unban' | 'account.resetPassword'; id: string }
   | { action: 'account.delete'; id: string; confirm: string };
 
+/**
+ * An account search: whether it stopped at the server's bound before reading every account (truncated), and whether
+ * more matched than it returns (capped, the first 100).
+ */
+export interface AdminAccountSearch { accounts: AdminAccount[]; truncated: boolean; capped: boolean }
+/** `withMeta` answers { accounts, truncated, capped? }; an older admin function answers the plain list. */
+export function readAccountSearch(data: unknown): AdminAccountSearch {
+  if (Array.isArray(data)) return { accounts: data as AdminAccount[], truncated: false, capped: false };
+  const d = (data ?? {}) as Partial<AdminAccountSearch>;
+  return { accounts: Array.isArray(d.accounts) ? d.accounts : [], truncated: d.truncated === true, capped: d.capped === true };
+}
+
 export interface AdminApi {
   overview(): Promise<AdminOverview>;
   families(q?: string): Promise<AdminFamilyRow[]>;
   family(id: string): Promise<AdminFamily>;
   practices(q?: string): Promise<AdminPracticeRow[]>;
   practice(id: string): Promise<AdminPractice>;
-  accounts(q?: string): Promise<AdminAccount[]>;
+  accounts(q?: string): Promise<AdminAccountSearch>;
   audit(): Promise<AdminAudit[]>;
   run(a: AdminAction): Promise<void>;
 }
@@ -76,6 +90,10 @@ const ADMIN_ERRORS: [RegExp, string][] = [
   [/no email on this account/i, 'admin:errors.noEmail'],
   [/^crisis_line$/, 'account:delete.crisisLine'],
   [/^billing_cancel_failed$/, 'account:delete.billingCancelFailed'],
+  [/still being set up/i, 'admin:errors.checkoutFinishing'],
+  [/^checkout_finishing$/, 'account:delete.checkoutFinishing'],
+  [/^last_seat$/, 'admin:errors.lastSeat'],
+  [/^last_owner$/, 'admin:errors.lastOwner'],
 ];
 function adminFailureText(f: FunctionFailure): string {
   if (f.status === 0) return i18n.t('auth:errors.network');
@@ -99,7 +117,7 @@ export const liveAdmin: AdminApi = {
   family: (id) => call({ action: 'family', id }),
   practices: (q) => call({ action: 'practices', q }),
   practice: (id) => call({ action: 'practice', id }),
-  accounts: (q) => call({ action: 'accounts', q }),
+  accounts: async (q) => readAccountSearch(await call({ action: 'accounts', q, withMeta: true })),
   audit: () => call({ action: 'audit' }),
   run: async (a) => {
     await call(a as unknown as Record<string, unknown>);
@@ -197,7 +215,7 @@ export const demoAdmin: AdminApi = {
     if (!p) throw new Error(i18n.t('admin:errors.practiceNotFound'));
     return JSON.parse(JSON.stringify(p));
   },
-  accounts: async (q) => JSON.parse(JSON.stringify(D().accounts.filter((a) => match(q)(a.email)))),
+  accounts: async (q) => ({ accounts: JSON.parse(JSON.stringify(D().accounts.filter((a) => match(q)(a.email)))), truncated: false, capped: false }),
   audit: async () => [...D().audit],
   run: async (a) => {
     const d = D();

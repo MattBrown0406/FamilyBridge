@@ -40,18 +40,26 @@ export interface CrisisLineStatus {
 
 /** Family-side actions for working with professionals. Consent changes go through server RPCs. */
 export function useCare() {
-  const { state, me, mode, update, refresh } = useFamily();
+  const { state, me, mode, update, refresh, poll } = useFamily();
   const care = state.care ?? EMPTY;
   const synced = mode === 'synced';
   const canDecide = canManageFamily(me, state.members, mode === 'demo');
 
+  /**
+   * The practice a connect code belongs to. A lookup that failed (offline, timed out) says so in `error`, so the screen
+   * doesn't say "no practice matches" for a correct code; `org: null` with no error is a real no-match.
+   */
   const previewOrg = useCallback(
-    async (code: string): Promise<Organization | null> => {
+    async (code: string): Promise<{ org: Organization | null; error: string | null }> => {
       const c = code.trim().toUpperCase();
-      if (!synced || !supabase) return DEMO_CODES[c] ?? null;
-      const { data } = await supabase.rpc('preview_org', { p_code: c });
+      if (!synced || !supabase) return { org: DEMO_CODES[c] ?? null, error: null };
+      const { data, error } = await supabase.rpc('preview_org', { p_code: c }).then(
+        (r) => r,
+        (e: unknown) => ({ data: null, error: { message: e instanceof Error ? e.message : '' } }),
+      );
+      if (error) return { org: null, error: friendlyError(error.message) };
       const r = (data as { id: string; name: string; kind: Organization['kind'] }[] | null)?.[0];
-      return r ? { id: r.id, name: r.name, kind: r.kind } : null;
+      return { org: r ? { id: r.id, name: r.name, kind: r.kind } : null, error: null };
     },
     [synced],
   );
@@ -105,13 +113,17 @@ export function useCare() {
     [synced, refresh, update],
   );
 
-  /** A parent/partner accepts (choosing what the new practice may see) or declines a handoff. */
+  /**
+   * A parent/partner accepts (choosing what the new practice may see) or declines a handoff. `quietRead`: the screen
+   * must not give way to the offline one if the read after the decision fails (the SOS screen); the live change event
+   * and the reconnect read bring the decision in then.
+   */
   const decideHandoff = useCallback(
-    async (h: CareHandoff, accept: boolean, scopes: Scopes): Promise<string | null> => {
+    async (h: CareHandoff, accept: boolean, scopes: Scopes, quietRead = false): Promise<string | null> => {
       if (synced && supabase) {
         const { error } = await supabase.rpc('decide_handoff', { p_handoff: h.id, p_accept: accept, p_scopes: accept ? scopes : null });
         if (error) return error.message.includes('capacity') ? i18n.t('careTeam:handoff.capacity', { name: h.toOrgName }) : friendlyError(error.message);
-        await refresh();
+        await (quietRead ? poll({ afterWrite: true }) : refresh());
         return null;
       }
       update((s) => {
@@ -129,7 +141,7 @@ export function useCare() {
       });
       return null;
     },
-    [synced, refresh, update],
+    [synced, refresh, poll, update],
   );
 
   const sendMessage = useCallback(
@@ -171,8 +183,11 @@ export function useCare() {
     return { configured: !!d.configured, requiresPlus: !!d.requires_plus, premium: !!d.premium, includedRemaining: d.included_remaining ?? 0, credits: d.credits ?? 0, cycleEndsAt: d.cycle_ends_at };
   }, [synced, state.familyId, state.premium, state.care?.demoAllowance]);
 
-  /** Start (or reopen) a 24-hour messaging session with the crisis line. Returns the crisis org id. */
-  const startCrisis = useCallback(async (): Promise<{ orgId?: string; error?: string }> => {
+  /**
+   * Start (or reopen) a 24-hour messaging session with the crisis line. Returns the crisis org id, or `started` when the
+   * session started but its org couldn't be read back (the connection dropped): it opens once the link is read.
+   */
+  const startCrisis = useCallback(async (): Promise<{ orgId?: string; error?: string; started?: boolean }> => {
     if (synced && supabase && state.familyId) {
       const { data: linkId, error } = await supabase.rpc('start_crisis_session', { p_family: state.familyId });
       if (error) {
@@ -180,9 +195,15 @@ export function useCare() {
         return { error: m.includes('purchase required') ? 'purchase-required' : m.includes('plus required') ? 'plus-required' : m.includes('not configured') ? 'not-configured' : 'error' };
       }
       bought.delete(state.familyId);
-      await refresh();
+      // The session has started: a failed read now must not swap the SOS screen for the offline one (the caller opens
+      // the conversation from the link read below). A quiet read keeps the screen, and one that starts after this write
+      // (not a read already running from before it); the live change event and the reconnect catch-up read bring the
+      // new link in if it fails.
+      await poll({ afterWrite: true });
       const { data: link } = await supabase.from('family_links').select('org_id').eq('id', linkId as string).single();
-      return { orgId: link?.org_id };
+      // Never "couldn't start": the session is open (and a credit may be used) even when this lookup fails. Calling
+      // start_crisis_session again returns the same open session without spending another one.
+      return link?.org_id ? { orgId: link.org_id as string } : { started: true };
     }
     // Demo: same allowance rules as the server (included first, then purchased credits).
     // Decided inside the updater so it always sees the latest state (e.g. right after a purchase).
@@ -213,7 +234,7 @@ export function useCare() {
     });
     if (blocked) return { error: 'purchase-required' };
     return { orgId: DEMO_CRISIS_ORG.id };
-  }, [synced, state.familyId, refresh, update]);
+  }, [synced, state.familyId, poll, update]);
 
   /** A purchase from this device whose credit hasn't reached the server yet (so don't offer to buy again). */
   const creditPending = useCallback(() => {
@@ -253,20 +274,34 @@ export function useCare() {
     return 'pending';
   }, [synced, update, crisisStatus, state.familyId]);
 
-  /** An urgent message to the family's professional. Resolves true once the server has it (and the practice was alerted). */
+  /**
+   * An urgent message to the family's professional. Resolves true once the server has it (and the practice was alerted).
+   * A refusal (the respect filter, a lost connection) rejects with the server's message, so the screen can say why; a
+   * caller that only wants yes or no can `.catch(() => false)`.
+   * `id`: the caller keeps one id across retries of the same message, so a retry after a timed-out send whose insert
+   * did land is refused as a duplicate (counted as delivered) instead of a second urgent row and a second alert.
+   */
   const sendUrgent = useCallback(
-    async (orgId: string, text: string): Promise<boolean> => {
-      const msg = { id: uid(), familyId: state.familyId ?? 'demo', orgId, senderMemberId: me.id, text, at: new Date().toISOString(), urgent: true };
+    async (orgId: string, text: string, id: string = uid()): Promise<boolean> => {
+      const msg = { id, familyId: state.familyId ?? 'demo', orgId, senderMemberId: me.id, text, at: new Date().toISOString(), urgent: true };
       if (synced && supabase) {
-        const { error } = await supabase.from('care_messages').insert(messageTo(msg));
-        if (error) return false;
-        void refresh().catch(() => {});
+        const { error: refused } = await supabase.from('care_messages').insert(messageTo(msg));
+        // 23505 on the id (the table's only unique key): the earlier try of this same message is already on the server,
+        // and the alert went with it. That counts as delivered.
+        const error = refused?.code === '23505' ? null : refused;
+        if (error) throw new Error(error.message || 'send failed');
+        // The server has it and the practice was alerted: a failed read now must not send the person from the SOS screen
+        // (and its "sent" confirmation) to the offline one, so the follow-up read is the quiet one (after this write).
+        void poll({ afterWrite: true });
         return true;
       }
-      update((s) => ({ ...s, care: { ...(s.care ?? EMPTY), messages: [...(s.care ?? EMPTY).messages, msg] } }));
+      update((s) => {
+        const c = s.care ?? EMPTY;
+        return c.messages.some((m) => m.id === id) ? s : { ...s, care: { ...c, messages: [...c.messages, msg] } };
+      });
       return true;
     },
-    [synced, state.familyId, update, refresh, me.id],
+    [synced, state.familyId, update, poll, me.id],
   );
 
   return { care, canDecide, previewOrg, connect, setScopes, disconnect, decideHandoff, sendMessage, toggleTask, canToggleTask, defaultScopes: DEFAULT_SCOPES, crisisStatus, startCrisis, sendUrgent, buyExtraSession, creditPending, creditArrived };
