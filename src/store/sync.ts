@@ -1,6 +1,6 @@
 import { dayKey } from '@/lib/dates';
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import { accessFrom, FORMER_MEMBER_ID, FORMER_STAFF_ID, handoffFrom, syncServerClock, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
+import { accessFrom, FORMER_MEMBER_ID, FORMER_STAFF_ID, handoffFrom, serverNowMs, syncServerClock, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
 import type {
   FamilyCare, FamilyFocus,
   AgendaItem, AlignmentResponse, AlignmentRound, Appointment, Ask, CareContact, ChatMessage, CheckIn, ConversationLog, DoseLog, DrugTest, FamilyInsight,
@@ -397,7 +397,8 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
   const plan = (sub.data ?? {}) as Row;
   const planStatus = { ownUntil: ts(plan.own_until), sponsorOrg: opt(plan.sponsor_org), sponsorUntil: ts(plan.sponsor_until) };
   await clock;
-  const future = (v?: string) => !!v && new Date(v).getTime() > Date.now();
+  // family_plan_status returns these only while they're after the server's now(); checked again with the same clock.
+  const future = (v?: string) => !!v && new Date(v).getTime() > serverNowMs();
   const me = memberRows.find((r) => r.user_id === userId);
   const collections = {} as Record<CollKey, unknown[]>;
   KEYS.forEach((k, i) => {

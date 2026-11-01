@@ -87,3 +87,16 @@ test('round 50: the offset is taken at the middle of the request', async (t) => 
   await serverClock.syncServerClock({ rpc: () => new Promise((r) => setTimeout(() => r({ data: new Date(at + 100).toISOString(), error: null }), 200)) });
   assert.ok(Math.abs(serverClock.clockOffset()) < 60, `about 0, not -100: ${serverClock.clockOffset()}`);
 });
+
+test('round 50: a plan the server says is current counts on a phone whose clock runs ahead', async (t) => {
+  t.after(() => serverClock.setClockOffset(0));
+  // family_plan_status returned own_until (an hour after the server's now) because it is still current there.
+  const plan = { own_until: new Date(Date.now() - FAST + H).toISOString(), sponsor_org: null, sponsor_until: null };
+  const rpc = (n: string) => (n === 'family_plan_status' ? { data: plan, error: null } : answer(n));
+  const loaded = await sync.loadFamily(table({ families: [{ id: 'f', name: 'F' }], family_members: [{ id: 'm', name: 'A', role: 'parent', status: 'active', user_id: 'u' }] }, rpc), 'f', 'u', { coach: [], chatBlockedCount: 0 }, { care: false });
+  assert.equal(loaded.premium, true);
+  // One that ended by the server's clock has ended.
+  plan.own_until = new Date(Date.now() - FAST - H).toISOString();
+  const ended = await sync.loadFamily(table({ families: [{ id: 'f', name: 'F' }], family_members: [{ id: 'm', name: 'A', role: 'parent', status: 'active', user_id: 'u' }] }, rpc), 'f', 'u', { coach: [], chatBlockedCount: 0 }, { care: false });
+  assert.equal(ended.premium, false);
+});
