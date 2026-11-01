@@ -206,3 +206,11 @@ test('round 11: an invite refusal says the family is already invited or a client
   assert.equal(handoffs.pendingToPractice([h({ status: 'declined' }), h({ familyId: 'g' }), h({ fromOrgId: 'me', toOrgId: 'next' })], 'f', 'me'), undefined);
   assert.equal(handoffs.pendingToPractice(undefined, 'f', 'me'), undefined);
 });
+
+test('round 11: an SOS case points to the invite, or says the invite is waiting once one is pending', () => {
+  const pending = { id: 'h', familyId: 'f', fromOrgId: 'me', toOrgId: 'me', status: 'pending', kind: 'invite' };
+  assert.equal(handoffs.crisisJourneyKey([], 'f', 'me'), 'journey.crisisOnly');
+  assert.equal(handoffs.crisisJourneyKey([pending], 'f', 'me'), 'journey.crisisPending');
+  assert.equal(handoffs.crisisJourneyKey([{ ...pending, kind: 'handoff', fromOrgId: 'other' }], 'f', 'me'), 'journey.crisisPending');
+  assert.equal(handoffs.crisisJourneyKey([{ ...pending, status: 'declined' }], 'f', 'me'), 'journey.crisisOnly');
+});

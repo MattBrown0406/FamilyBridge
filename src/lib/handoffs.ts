@@ -31,6 +31,10 @@ export function inviteFailure(e: unknown): { text: string; reload: boolean } {
 /** Refer and Complete care are offered only on ongoing care: create_handoff and complete_care refuse a 24-hour SOS (crisis) link. */
 export const offersReferAndComplete = (link: { kind?: string }) => (link.kind ?? 'ongoing') === 'ongoing';
 
+/** On an SOS case's Journey tab: point to "Invite to become a client", or, once an invite or referral waits, say so. */
+export const crisisJourneyKey = (handoffs: CareHandoff[] | undefined, familyId: string, orgId: string) =>
+  pendingToPractice(handoffs, familyId, orgId) ? 'journey.crisisPending' : 'journey.crisisOnly';
+
 /**
  * A failed cancel: what to say, and whether to reload. cancel_handoff says 'not found' once the handoff is no longer
  * pending (the family already decided, or it was cancelled elsewhere): that is "already handled", and the list reloads

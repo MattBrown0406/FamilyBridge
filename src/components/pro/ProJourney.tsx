@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Intro, Label, Pill, Row, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
-import { cancelFailure, handoffError, offersReferAndComplete, previewOutcome } from '@/lib/handoffs';
+import { cancelFailure, crisisJourneyKey, handoffError, offersReferAndComplete, previewOutcome } from '@/lib/handoffs';
 import { uid } from '@/lib/id';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -156,8 +156,8 @@ export function ProJourney({ row }: { row: CaseRow }) {
           <Button kind="secondary" icon="ribbon" title={t('journey.complete')} onPress={() => { setErr(null); setCancelErr(null); setDoneOpen(true); }} style={{ flexGrow: 1 }} />
         </Row>
       ) : (
-        // A 24-hour SOS session: the "Invite to become a client" card above is the way on.
-        <Small>{t('journey.crisisOnly')}</Small>
+        // A 24-hour SOS session: the "Invite to become a client" card above is the way on (or its invite is waiting).
+        <Small>{t(crisisJourneyKey(pro.handoffs, fid, pro.org.id))}</Small>
       )}
 
       {received.map((h) => (
