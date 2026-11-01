@@ -33,7 +33,8 @@ type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-ex
 
 /** FamilyBridge's own documented format (what we give a lab that has no format of its own). */
 function generic(p: Json): LabResult[] {
-  const items = Array.isArray(p.results) ? p.results : [p];
+  // One result, { results: [...] }, or a bare array of results.
+  const items = Array.isArray(p) ? p : Array.isArray(p.results) ? p.results : [p];
   const isObject = (x: unknown): x is Json => typeof x === 'object' && x !== null && !Array.isArray(x);
   return items.map((r: unknown): LabResult => {
     // One malformed entry is that entry's error, never the whole call's (the other kits are still saved).

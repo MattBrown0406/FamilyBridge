@@ -233,3 +233,13 @@ test('lab-results: with no collection time the test is dated by resulted_at, els
   await c.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative', collected_at: '2026-10-28T16:00:00Z', resulted_at: '2026-10-29T16:00:00Z' });
   assert.equal(c.tables.drug_tests[0].day, '2026-10-28', 'the collection day comes first');
 });
+
+test('lab-results: a bare JSON array of results is read as the results, not as one invalid entry', async () => {
+  const h = harness();
+  h.tables.lab_kits.push({ id: 'k2', family_id: 'f1', member_id: 'm1', lab_id: 'lab1', kit_code: 'KIT-5678', status: 'registered', test_id: null });
+  const r = await h.send([{ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' }, { kit_code: 'KIT-5678', status: 'received' }] as unknown as Row);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.results.map((x: Row) => [x.kit_code, x.ok]), [['KIT-1234', true], ['KIT-5678', true]]);
+  assert.equal(h.tables.drug_tests.length, 1);
+  assert.equal(h.tables.lab_kits.find((k) => k.id === 'k2')!.status, 'received');
+});
