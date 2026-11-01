@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadModule } from './helpers/module';
+import * as dayKeys from '../src/lib/dayKeys';
 
 const el = (type: any, props: any) => ({ type, props });
 const find = (n: any, pred: (p: any) => boolean): any => {
@@ -76,4 +77,36 @@ test('offline wording exists in English and Spanish', () => {
     assert.ok(auth.offline.emergency && auth.offline.crisisTools, lang);
     assert.ok(crisis.sos.offline, lang);
   }
+});
+
+// The real seed (its own imports stubbed): the state a cold start shows.
+const { DEMO_FAMILY_ID, seedFamily } = loadModule('src/data/seed.ts', {
+  '@/lib/dates': dayKeys, '@/lib/id': { uid: () => Math.random().toString(36).slice(2) }, '@/data/demoLogo': { DEMO_LOGO: '' }, '@/lib/safety': { emptySafety: () => ({ naloxoneKits: [] }) },
+});
+
+test('Crisis & Safety offline: no demo family kits, and nothing that leads off the screen', () => {
+  let ctx: any;
+  const { default: Crisis } = loadModule('app/tools/crisis.tsx', {
+    '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { Stack: { Screen: 'S' } },
+    'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
+    'react-native': { Pressable: 'P', Text: 'Text', View: 'View' }, '@/components/callNumber': { callNumber: () => {} },
+    '@/components/care/CrisisReach': { CrisisReach: 'CrisisReach' }, '@/components/ServiceOffers': { CoachingAfterSosOffer: 'CoachingAfterSosOffer' },
+    '@/components/safety/SafetyBits': { NaloxoneWhere: 'NaloxoneWhere' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
+    '@/data/seed': { DEMO_FAMILY_ID }, '@/store/FamilyStore': { useFamily: () => ctx }, '@/theme': { colors: {}, radius: {}, space: () => 0 },
+  });
+  const kits = () => find(Crisis(), (p) => p.$type === 'NaloxoneWhere');
+  const offer = () => find(Crisis(), (p) => p.$type === 'CoachingAfterSosOffer');
+  // A cold start behind the offline screen: still the demo family ("Kitchen drawer by the fridge" is not theirs).
+  assert.equal(seedFamily().familyId, DEMO_FAMILY_ID);
+  ctx = { mode: 'offline', state: seedFamily() };
+  assert.equal(kits(), null, 'the demo family\'s kits are not shown as theirs');
+  assert.equal(offer(), null);
+  // Their family was read before the connection dropped: its kits show, without Manage (that screen isn't open offline).
+  ctx = { mode: 'offline', state: { ...seedFamily(), familyId: 'fam-real' } };
+  assert.equal(kits()?.showManage, false);
+  assert.equal(offer(), null);
+  // Online: as before.
+  ctx = { mode: 'synced', state: { ...seedFamily(), familyId: 'fam-real' } };
+  assert.ok(kits() && kits().showManage === undefined);
+  assert.ok(offer());
 });

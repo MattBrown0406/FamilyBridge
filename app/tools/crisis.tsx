@@ -4,9 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 import { callNumber } from '@/components/callNumber';
 import { CrisisReach } from '@/components/care/CrisisReach';
+import { DEMO_FAMILY_ID } from '@/data/seed';
 import { CoachingAfterSosOffer } from '@/components/ServiceOffers';
 import { NaloxoneWhere } from '@/components/safety/SafetyBits';
 import { Body, Card, H2, Label, Screen, Section, Small } from '@/components/ui';
+import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 
 const LINES: { id: string; url: string; icon: React.ComponentProps<typeof Ionicons>['name']; color: string }[] = [
@@ -20,6 +22,12 @@ const NARCAN_STEPS = ['check', 'call', 'naloxone', 'breathing', 'secondDose', 's
 
 export default function Crisis() {
   const { t } = useTranslation('crisis');
+  const { mode, state } = useFamily();
+  // Offline (an account that couldn't be loaded) this screen is reachable from the offline screen, and the state may
+  // still be the demo family's from the cold start: show the family's kits only when a read loaded this family, and
+  // offer nothing that needs the connection or another screen (the Gate keeps the rest of the app on /offline).
+  const offline = mode === 'offline';
+  const familyLoaded = !!state.familyId && state.familyId !== DEMO_FAMILY_ID;
   return (
     <Screen>
       <Stack.Screen options={{ title: t('title') }} />
@@ -37,7 +45,7 @@ export default function Crisis() {
       ))}
 
       <CrisisReach />
-      <CoachingAfterSosOffer />
+      {offline ? null : <CoachingAfterSosOffer />}
 
       <Section title={t('overdose.title')}>
         <Card style={{ gap: 10 }}>
@@ -52,7 +60,7 @@ export default function Crisis() {
         </Card>
       </Section>
 
-      <NaloxoneWhere />
+      {!offline ? <NaloxoneWhere /> : familyLoaded ? <NaloxoneWhere showManage={false} /> : null}
 
       <Section title={t('withdrawal.title')}>
         <Card>

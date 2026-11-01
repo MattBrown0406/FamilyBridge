@@ -5,6 +5,9 @@ import { emptySafety } from '@/lib/safety';
 import type { FamilyCare, FamilyState } from '@/types';
 
 /** A realistic demo family so every tool has something to show on first launch. */
+/** The demo family's id: the state a cold start shows until a family is read (also behind the offline screen). */
+export const DEMO_FAMILY_ID = 'demo-family-carter';
+
 export function seedFamily(now: Date = new Date()): FamilyState {
   const d = (n: number) => dayKey(addDays(now, n));
   const at = (n: number, h: number, m = 0) => {
@@ -12,7 +15,7 @@ export function seedFamily(now: Date = new Date()): FamilyState {
     x.setHours(h, m, 0, 0);
     return x.toISOString();
   };
-  const familyKey = 'demo-family-carter';
+  const familyKey = DEMO_FAMILY_ID;
   const jordan = uid();
   const dana = uid();
   const mike = uid();
