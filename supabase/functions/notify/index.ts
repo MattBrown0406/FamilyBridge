@@ -38,7 +38,7 @@ const SITUATIONS: Record<string, [string, string]> = {
 };
 
 type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home';
-interface Member { id: string; user_id: string | null; name: string; role: string; status: string }
+interface Member { id: string; user_id: string | null; name: string; role: string; status: string; left_at?: string | null }
 
 /**
  * Who can approve new members and handoffs (mirrors is_family_approver): parents/partners with an account; with none,
@@ -97,7 +97,7 @@ async function handle(req: Request): Promise<Response> {
     return data as Record<string, any> | null;
   };
   const membersOf = async (fid: string) => {
-    const { data, error } = await admin.from('family_members').select('id, user_id, name, role, status').eq('family_id', fid);
+    const { data, error } = await admin.from('family_members').select('id, user_id, name, role, status, left_at').eq('family_id', fid);
     if (error) throw error;
     return (data ?? []) as Member[];
   };
@@ -265,9 +265,11 @@ async function handle(req: Request): Promise<Response> {
     familyId = row.family_id;
     const me = activeIn(familyId!);
     if (!me) return json({ error: 'forbidden' }, 403);
-    const everyone = (await membersOf(familyId!)).filter((m) => m.status === 'active' && m.user_id);
+    const current = (await membersOf(familyId!)).filter((m) => m.status === 'active' && !m.left_at);
+    const everyone = current.filter((m) => m.user_id);
     const helpers = everyone.filter((m) => m.role !== 'recovery' && m.id !== row.member_id);
-    const loved = everyone.find((m) => m.role === 'recovery');
+    // The loved one may have no account of their own: they're found among every current member.
+    const loved = current.find((m) => m.role === 'recovery');
     if (event === 'ask') {
       const kinds: Record<string, [string, string]> = { money: ['money', 'dinero'], housing: ['a place to stay', 'un lugar donde quedarse'], ride: ['a ride', 'que lo lleven'], bills: ['a bill to be paid', 'que le paguen una cuenta'], legal: ['legal help', 'ayuda legal'], other: ['something', 'algo'] };
       if (row.kind === 'help') {
@@ -340,8 +342,10 @@ async function handle(req: Request): Promise<Response> {
     const { data: fam } = await admin.from('families').select('came_home').eq('id', familyId).maybeSingle();
     const home = fam?.came_home as { from?: string; day?: string } | null;
     if (!home?.day || Math.abs(Date.now() - new Date(`${home.day}T12:00:00Z`).getTime()) > 4 * 864e5) return json({ sent: 0 });
-    const everyone = (await membersOf(familyId)).filter((m) => m.status === 'active' && m.user_id);
-    const loved = everyone.find((m) => m.role === 'recovery');
+    const current = (await membersOf(familyId)).filter((m) => m.status === 'active' && !m.left_at);
+    const everyone = current.filter((m) => m.user_id);
+    // The loved one may have no account of their own: they're found among every current member.
+    const loved = current.find((m) => m.role === 'recovery');
     recipients = everyone.filter((m) => m.role !== 'recovery');
     const from: Record<string, [string, string]> = { treatment: ['treatment', 'el tratamiento'], detox: ['detox', 'la desintoxicación'], jail: ['jail', 'la cárcel'], hospital: ['the hospital', 'el hospital'], other: ['time away', 'un tiempo fuera'] };
     const [fEn, fEs] = from[home.from ?? 'other'] ?? from.other;
