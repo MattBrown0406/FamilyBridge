@@ -172,7 +172,9 @@ async function transfer(admin: any, ev: any): Promise<Response> {
       const { error } = await admin.from('plus_subscribers').upsert({
         user_id: to, product_id: moved.product_id, active_until: moved.active_until, period_start: moved.period_start, updated_at: new Date().toISOString(),
       });
-      if (error) return new Response(error.message, { status: 500 }); // RevenueCat retries on 5xx
+      // 23503: the new account was deleted (as on the main path). Nothing to move it to, but the old account's
+      // subscription still goes and families are recomputed; anything else is retried (RevenueCat retries on 5xx).
+      if (error && error.code !== '23503') return new Response(error.message, { status: 500 });
     }
     const { error } = await admin.from('plus_subscribers').delete().in('user_id', from);
     if (error) return new Response(error.message, { status: 500 });

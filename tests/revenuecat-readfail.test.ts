@@ -8,7 +8,7 @@ type Row = Record<string, any>;
 const U = '00000000-0000-0000-0000-0000000000bb';
 const F = 'fam-1';
 
-function makeDb(tables: Record<string, Row[]>, fail: (t: string, op: string) => boolean) {
+function makeDb(tables: Record<string, Row[]>, fail: (t: string, op: string) => boolean | string) {
   const key: Record<string, string> = { plus_subscribers: 'user_id', family_subscriptions: 'family_id', crisis_credits: 'transaction_id' };
   const writes: string[] = [];
   const from = (t: string) => {
@@ -16,7 +16,8 @@ function makeDb(tables: Record<string, Row[]>, fail: (t: string, op: string) => 
     let op = 'select', val: Row = {}, one = false, lim = 0;
     const run = () => {
       const rows = (tables[t] ??= []);
-      if (fail(t, op)) return { data: null, error: { message: `${t}.${op} failed`, code: '57014' } };
+      const hit = fail(t, op); // true, or the error code to answer with
+      if (hit) return { data: null, error: { message: `${t}.${op} failed`, code: typeof hit === 'string' ? hit : '57014' } };
       if (op !== 'select') writes.push(`${op} ${t}`);
       const match = rows.filter((r) => f.every((fn) => fn(r)));
       if (op === 'update') { match.forEach((r) => Object.assign(r, val)); return { data: match, error: null }; }
@@ -42,7 +43,7 @@ function makeDb(tables: Record<string, Row[]>, fail: (t: string, op: string) => 
   return { db: { from, rpc: async () => ({ data: null, error: null }) }, writes };
 }
 
-function load(failing: (t: string, op: string, n: number) => boolean) {
+function load(failing: (t: string, op: string, n: number) => boolean | string) {
   const seen: Record<string, number> = {};
   const fail = (t: string, op: string) => failing(t, op, (seen[`${t}.${op}`] = (seen[`${t}.${op}`] ?? 0) + 1));
   const tables: Record<string, Row[]> = {
@@ -110,4 +111,21 @@ test('TRANSFER: with reads working, Plus moves to the receiving account', async 
   const r = await h.rc({ type: 'TRANSFER', app_user_id: undefined, transferred_from: [OTHER], transferred_to: [U] });
   assert.deepEqual([r.status, r.text], [200, 'transferred']);
   assert.ok(h.tables.plus_subscribers.some((s) => s.user_id === U));
+});
+
+test('TRANSFER to a deleted account (23503): the old subscription is still removed, families recomputed, answer 200', async () => {
+  const h = load((t, op) => (t === 'plus_subscribers' && op === 'upsert' ? '23503' : false));
+  h.tables.plus_subscribers.push({ user_id: OTHER, active_until: new Date(Date.now() + 20 * 864e5).toISOString(), product_id: 'p' });
+  const r = await quiet(() => h.rc({ type: 'TRANSFER', app_user_id: undefined, transferred_from: [OTHER], transferred_to: [U] }));
+  assert.equal(r.status, 200, r.text);
+  assert.ok(h.writes.includes('delete plus_subscribers'), h.writes.join(', '));
+  assert.ok(!h.tables.plus_subscribers.some((s) => s.user_id === U), 'nothing written for the deleted account');
+});
+
+test('TRANSFER: any other failed upsert still answers 500 and deletes nothing', async () => {
+  const h = load((t, op) => t === 'plus_subscribers' && op === 'upsert');
+  h.tables.plus_subscribers.push({ user_id: OTHER, active_until: new Date(Date.now() + 20 * 864e5).toISOString(), product_id: 'p' });
+  const r = await quiet(() => h.rc({ type: 'TRANSFER', app_user_id: undefined, transferred_from: [OTHER], transferred_to: [U] }));
+  assert.equal(r.status, 500);
+  assert.ok(!h.writes.includes('delete plus_subscribers'));
 });
