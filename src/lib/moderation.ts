@@ -134,6 +134,12 @@ const CLIENT_ONLY: [ModerationReason, RegExp][] = [
   ['profanity', new RegExp(`${CLAUSE}piss off\\b`)],
   // Labels aimed at a person: "you lush", "you're such a lush"; "addict scum" anywhere.
   ['stigma', /\byou('re| are)?\s+(a\s+|such\s+a\s+)?lush(es)?\b|\baddict\s+scum\b/],
+  // "Junky" aimed at a person, which the server's slur line no longer reads (section 38 dropped the everyday adjective):
+  // "you junky", "you're a junky", "ur such a junky", "once a junky always a junky". After your / ur only with a / such
+  // a / so ("your junky car" is a car), and after such / what / once / always only when no word follows, so "what a
+  // junky car" and "The old car is so junky" stay ordinary; never "junky-looking"
+  // or "Junkyard". Unicode boundaries, as on the server lines.
+  ['stigma', new RegExp(String.raw`(?<![\p{L}\p{N}_])((you('|\s+a)?re|you|u\s+r)\s+(an?\s+|such\s+an?\s+|so\s+|total\s+|real\s+)?junk(y|ies)(?![\p{L}\p{N}_-])|(your|ur)\s+(an?|such\s+an?|so)\s+junk(y|ies)(?![\p{L}\p{N}_-])|(such|what|once|always|be|being)\s+an?\s+junk(y|ies)(?![\p{L}\p{N}_-])(?!\s*[\p{L}\p{N}]))`, 'u')],
   // Said of the person ("you're so fat", "u r crazy"), not of their things ("your crazy ideas", "your ugly sweater party").
   ['insult', /\b(you('| a)?re|ur|u r)\s+(a\s+|an\s+|so\s+|such\s+a\s+)?(crazy|fat|ugly|piece of (crap|trash|garbage)|waste of (space|air|money))\b/],
   // The server's insult words after "u r", which it doesn't read as "you are".

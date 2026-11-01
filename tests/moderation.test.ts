@@ -525,3 +525,24 @@ test('round 35 (38): the everyday adjective "junky" passes; "junkie(s)" still bl
   for (const s of ['The old car is so junky, we need a new one', 'That motel was kind of junky but clean', 'junky', 'junkys']) assert.equal(moderate(s).level, 'ok', s);
   for (const s of ['junkie', 'you junkie', 'junkies', 'once a junkie always a junkie']) blocked(s);
 });
+
+test('round 36: "junky" aimed at a person warns (the server takes it since section 38); the adjective stays ordinary', () => {
+  for (const s of ['you junky', "you're a junky", 'You are such a junky', 'once a junky always a junky', 'ur such a junky', 'your a junky', 'what a junky!',
+    'stop being a junky', 'u r a junky']) warns(s, 'stigma');
+  for (const s of ['The old car is so junky, we need a new one', 'That motel was kind of junky but clean', 'junky-looking', 'That junky-looking lamp', 'Junkyard',
+    'We went to the junkyard', 'what a junky car', 'your junky car', 'Our junky old couch', 'you junkyard dog']) assert.equal(moderate(s).level, 'ok', s);
+  // "junkie(s)" is still the server's slur.
+  for (const s of ['junkie', 'you junkie', 'junkies', 'You junkies']) blocked(s);
+});
+
+test('round 36: no en / es locale string is flagged as aimed "junky"', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const strings: string[] = [];
+  const walk = (o: unknown): void => {
+    if (typeof o === 'string') strings.push(o);
+    else if (o && typeof o === 'object') for (const v of Object.values(o)) walk(v);
+  };
+  for (const l of ['en', 'es']) for (const f of readdirSync(`src/locales/${l}`)) walk(JSON.parse(readFileSync(`src/locales/${l}/${f}`, 'utf8')));
+  assert.ok(strings.length > 1000);
+  for (const s of strings.filter((x) => /junk/i.test(x))) assert.ok(!(moderate(s).level === 'nudge' && moderate(s).reasons.includes('stigma')), s);
+});
