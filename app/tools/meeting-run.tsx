@@ -57,7 +57,11 @@ export default function MeetingRun() {
     setLeft(null);
     setSpeaker((i) => (i + 1) % Math.max(1, attending.length));
   };
+  // A second tap on Finish before the saved screen shows must not save the meeting twice.
+  const finished = useRef(false);
   const finish = () => {
+    if (finished.current) return;
+    finished.current = true;
     const agreed = decisions.map((d) => ({ ...d, text: d.text.trim() })).filter((d) => d.text);
     const now = new Date();
     const next = new Date(now);

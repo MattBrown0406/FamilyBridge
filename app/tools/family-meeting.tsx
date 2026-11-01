@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { PastMeetings } from '@/components/together/PastMeetings';
@@ -24,8 +24,13 @@ export default function FamilyMeeting() {
   const done = state.agenda.filter((a) => a.done);
   const past = !!state.nextFamilyMeeting && meetingIsPast(state.nextFamilyMeeting);
 
+  // Enter and the Add button can both fire before the field clears: the text just added isn't added again
+  // until it's typed anew.
+  const added = useRef<string | null>(null);
+  const type = (v: string) => { added.current = null; setText(v); };
   const add = () => {
-    if (!text.trim()) return;
+    if (!text.trim() || added.current === text) return;
+    added.current = text;
     update((s) => ({ ...s, agenda: [...s.agenda, { id: uid(), text: text.trim(), addedBy: me.id, done: false, source: 'manual' }] }));
     setText('');
   };
@@ -71,7 +76,7 @@ export default function FamilyMeeting() {
         ))}
         <Row>
           <View style={{ flex: 1 }}>
-            <Field value={text} onChangeText={setText} placeholder={t('addPlaceholder')} onSubmitEditing={add} />
+            <Field value={text} onChangeText={type} placeholder={t('addPlaceholder')} onSubmitEditing={add} />
           </View>
           <Button small title={t('common:actions.add')} onPress={add} />
         </Row>
