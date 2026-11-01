@@ -209,11 +209,11 @@ export default function Finances() {
             <Field label={t('rules.monthlyLimit')} value={draft.cap} keyboardType="number-pad" onChangeText={(v) => setDraft({ ...draft, cap: v.replace(/\D/g, '') })} />
             <Field label={t('rules.approvalsNeeded')} value={draft.approvals} keyboardType="number-pad" maxLength={2} onChangeText={(v) => setDraft({ ...draft, approvals: v.replace(/\D/g, '') })} />
             <Row style={{ justifyContent: 'space-between' }}>
-              <Body>{t('rules.noCash')}</Body>
+              <Body style={{ flex: 1 }}>{t('rules.noCash')}</Body>
               <Switch accessibilityLabel={t('rules.noCash')} value={draft.noCash} onValueChange={(v) => setDraft({ ...draft, noCash: v })} />
             </Row>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Body>{t('rules.requireReceipt')}</Body>
+              <Body style={{ flex: 1 }}>{t('rules.requireReceipt')}</Body>
               <Switch accessibilityLabel={t('rules.requireReceipt')} value={draft.receipt} onValueChange={(v) => setDraft({ ...draft, receipt: v })} />
             </Row>
             <Button title={t('common:actions.save')} onPress={saveRules} />

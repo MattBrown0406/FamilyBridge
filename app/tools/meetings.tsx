@@ -63,14 +63,14 @@ export default function Meetings() {
           return (
             <Card key={p.id} style={{ gap: space(2) }}>
               <Row style={{ justifyContent: 'space-between' }}>
-                <Row>
+                <Row style={{ flex: 1, minWidth: 0 }}>
                   <Avatar member={p} />
-                  <View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <H2 style={{ fontSize: 15 }}>{p.name}</H2>
                     <Small>{t('progress', { done, count: goal })}</Small>
                   </View>
                 </Row>
-                <Row style={{ gap: 4 }}>
+                <Row style={{ gap: 4, flexShrink: 0 }}>
                   <Button small kind="secondary" title="−" onPress={() => setGoal(p.id, -1)} />
                   <Button small kind="secondary" title="+" onPress={() => setGoal(p.id, 1)} />
                 </Row>

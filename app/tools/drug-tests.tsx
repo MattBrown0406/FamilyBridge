@@ -171,8 +171,8 @@ export default function DrugTests() {
         {x.substances.length ? <Small style={{ color: colors.coral }}>{t('card.positiveFor', { list: x.substances.map((s) => t(`substances.${s}`)).join(', ') })}</Small> : null}
         {x.note ? <Small style={{ color: colors.ink }}>{x.note}</Small> : null}
         <Row style={{ justifyContent: 'space-between' }}>
-          <Small>{whoLogged(x)}</Small>
-          <Row style={{ gap: 4 }}>
+          <Small style={{ flex: 1 }}>{whoLogged(x)}</Small>
+          <Row style={{ gap: 4, flexShrink: 0 }}>
             {x.reportUrl ? <Button small kind="ghost" icon="document-text" title={t('card.report')} onPress={() => Linking.openURL(x.reportUrl as string)} /> : null}
             {mine ? <ConfirmButton icon="trash-outline" title={t('common:actions.delete')} message={t('deleteConfirm')} onConfirm={() => remove(x.id)} /> : null}
           </Row>

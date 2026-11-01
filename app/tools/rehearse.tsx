@@ -359,7 +359,7 @@ export default function Rehearse() {
       <Screen scroll={false}>
         <Stack.Screen options={{ title: t('chatTitle', { name: lovedName }) }} />
         <Row style={{ justifyContent: 'space-between', marginBottom: space(2) }}>
-          <Small>{t(`temperament.${temperament}.name`)} · {t('turnsLeft', { count: Math.max(0, turnsLeft) })}</Small>
+          <Small style={{ flex: 1 }}>{t(`temperament.${temperament}.name`)} · {t('turnsLeft', { count: Math.max(0, turnsLeft) })}</Small>
           <Button small kind="secondary" icon="flag" title={busy === 'debrief' ? t('common:actions.oneMoment') : t('finish')} disabled={userTurns < 2 || !!busy} onPress={finish} />
         </Row>
         <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={{ gap: space(2.5), paddingBottom: space(4) }}>
