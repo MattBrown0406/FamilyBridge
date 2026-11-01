@@ -66,18 +66,63 @@ test('round 50: a practice load reads the server clock once and keeps a fresh SO
   assert.equal(useCaseload().rows.length, 1, 'and stays on it');
 });
 
-test('round 50: a server without server_now (or refusing it, or any failure) means no correction', async (t) => {
+test('round 51: a server without server_now means no correction, and a failed read keeps the last good offset', async (t) => {
   t.after(() => serverClock.setClockOffset(0));
-  for (const fail of [{ code: 'PGRST202', message: 'Could not find the function public.server_now' }, { code: '42883', message: 'function does not exist' }, { code: '42501', message: 'permission denied' }, { message: 'Network request failed' }]) {
-    serverClock.setClockOffset(-FAST);
+  const fails = [{ code: 'PGRST202', message: 'Could not find the function public.server_now' }, { code: '42883', message: 'function does not exist' }, { code: '42501', message: 'permission denied' }, { message: 'Network request failed' }];
+  for (const fail of fails) {
+    // Never read: still the device's clock.
+    serverClock.setClockOffset(0);
     await serverClock.syncServerClock({ rpc: async () => ({ data: null, error: fail }) });
     assert.equal(serverClock.clockOffset(), 0, JSON.stringify(fail));
+    // Read before: one failure doesn't undo it.
+    serverClock.setClockOffset(-FAST);
+    await serverClock.syncServerClock({ rpc: async () => ({ data: null, error: fail }) });
+    assert.equal(serverClock.clockOffset(), -FAST, JSON.stringify(fail));
   }
-  serverClock.setClockOffset(-FAST);
   await serverClock.syncServerClock({ rpc: async () => { throw new Error('offline'); } });
-  assert.equal(serverClock.clockOffset(), 0);
+  assert.equal(serverClock.clockOffset(), -FAST);
   await serverClock.syncServerClock({ rpc: async () => ({ data: 'not a time', error: null }) });
-  assert.equal(serverClock.clockOffset(), 0);
+  assert.equal(serverClock.clockOffset(), -FAST);
+});
+
+test('round 51: an older read answering last does not overwrite a newer one, or a reset made while it was out', async (t) => {
+  t.after(() => serverClock.setClockOffset(0));
+  serverClock.setClockOffset(0);
+  const answerIn = (ms: number, offset: number) => ({ rpc: () => new Promise<{ data: unknown; error: unknown }>((r) => setTimeout(() => r({ data: new Date(Date.now() + offset).toISOString(), error: null }), ms)) });
+  const older = serverClock.syncServerClock(answerIn(120, -FAST));
+  const newer = serverClock.syncServerClock(answerIn(10, -2 * H));
+  await Promise.all([older, newer]);
+  assert.ok(Math.abs(serverClock.clockOffset() + 2 * H) < 5000, `newer read kept: ${serverClock.clockOffset()}`);
+  const late = serverClock.syncServerClock(answerIn(60, -FAST));
+  serverClock.setClockOffset(0); // signed out meanwhile
+  await late;
+  assert.equal(serverClock.clockOffset(), 0, 'a read from before the reset cannot set it afterwards');
+});
+
+test('round 51: one dropped server_now on a later load keeps the SOS family on the caseload, and Plus and the session on the family side', async (t) => {
+  t.after(() => serverClock.setClockOffset(0));
+  serverClock.setClockOffset(0);
+  const dropped = (n: string) => (n === 'server_now' ? { data: null, error: { message: 'Network request failed' } } : null);
+  const { loadPractice } = loadModule('src/store/proSync.ts', {
+    '@/store/careMap': careMap,
+    '@/store/sync': { readAll: sync.readAll, readAllIn: sync.readAllIn, isFamilyUnavailable: sync.isFamilyUnavailable, loadFamily: async () => ({ familyName: 'F', members: [] }) },
+  });
+  const link = sosLink();
+  const rows = { organizations: [{ id: 'o', name: 'P', kind: 'crisis' }], family_links: [{ id: 'l', family_id: 'f', org_id: 'o', status: 'active', kind: 'crisis', scopes: {}, created_at: link.createdAt, expires_at: link.expiresAt }] };
+  const staff = { orgId: 'o', staffId: 's', status: 'active' };
+  const first = await loadPractice(table(rows, answer), staff, 'u', { assistant: [] });
+  assert.equal(first.cases.length, 1);
+  const later = await loadPractice(table(rows, (n) => dropped(n) ?? answer(n)), staff, 'u', { assistant: [] }, { prev: first });
+  assert.equal(later.cases.length, 1, 'still on the caseload after one failed server_now');
+
+  const plan = { own_until: new Date(Date.now() - FAST + H).toISOString(), sponsor_org: null, sponsor_until: null };
+  const fam = { families: [{ id: 'f', name: 'F' }], family_members: [{ id: 'm', name: 'A', role: 'parent', status: 'active', user_id: 'u' }] };
+  const good = (n: string) => (n === 'family_plan_status' ? { data: plan, error: null } : answer(n));
+  const a = await sync.loadFamily(table(fam, good), 'f', 'u', { coach: [], chatBlockedCount: 0 }, { care: false });
+  const b = await sync.loadFamily(table(fam, (n) => dropped(n) ?? good(n)), 'f', 'u', { coach: [], chatBlockedCount: 0 }, { care: false });
+  assert.equal(a.premium, true);
+  assert.equal(b.premium, true, 'Plus stays after one failed server_now');
+  assert.equal(careMap.isLinkLive(link), true, 'and the fresh SOS session stays live');
 });
 
 test('round 50: the offset is taken at the middle of the request', async (t) => {
