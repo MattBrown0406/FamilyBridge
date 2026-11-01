@@ -66,3 +66,63 @@ test('third audit push: signing out offline releases the saved token without ask
   await h.unregisterPush();
   assert.deepEqual(h.released, ['test-token']);
 });
+
+test('round 26: changing the app language saves the new locale on this device’s push token, only while signed in', async () => {
+  const listeners: Record<string, (() => void)[]> = {};
+  const i18n = { language: 'en', on: (e: string, fn: () => void) => (listeners[e] ??= []).push(fn) };
+  const change = async (lng: string) => {
+    i18n.language = lng;
+    for (const fn of listeners.languageChanged ?? []) fn();
+    await tick();
+    await tick();
+  };
+  const claims: { token: string; locale: string }[] = [];
+  let fail = false;
+  const mod = loadModule('src/lib/push.ts', {
+    '@react-native-async-storage/async-storage': { getItem: async () => 'test-token', setItem: async () => {} },
+    'expo-constants': { expoConfig: {} }, 'expo-device': { isDevice: true },
+    'react-native': { Platform: { OS: 'ios' } }, '@/i18n': { __esModule: true, default: i18n },
+    'expo-notifications': { setNotificationHandler() {}, getPermissionsAsync: async () => ({ granted: true }),
+      requestPermissionsAsync: async () => ({ status: 'granted' }), getExpoPushTokenAsync: async () => ({ data: 'test-token' }) },
+    '@/lib/supabase': { supabase: {
+      rpc: async (name: string, args: any) => {
+        if (name !== 'claim_push_token') return { error: null };
+        if (fail) throw new Error('offline');
+        claims.push({ token: args.p_token, locale: args.p_locale });
+        return { error: null };
+      },
+    } },
+  });
+  // Not registered yet: a language change sends nothing.
+  await change('es');
+  assert.deepEqual(claims, []);
+  i18n.language = 'en';
+  assert.equal(await mod.registerForPush('user-1'), true);
+  assert.deepEqual(claims, [{ token: 'test-token', locale: 'en' }]);
+  // Switched to Spanish: the same token is claimed again with es.
+  await change('es');
+  assert.deepEqual(claims.at(-1), { token: 'test-token', locale: 'es' });
+  assert.equal(claims.length, 2);
+  // The same language again sends nothing.
+  await change('es');
+  assert.equal(claims.length, 2);
+  // Offline: no error shown (nothing throws), and the next change tries again.
+  fail = true;
+  await change('en');
+  fail = false;
+  assert.equal(claims.length, 2);
+  await change('en');
+  assert.deepEqual(claims.at(-1), { token: 'test-token', locale: 'en' });
+  // Quick switches end on the language picked last.
+  i18n.language = 'es';
+  for (const fn of listeners.languageChanged) fn();
+  i18n.language = 'en';
+  for (const fn of listeners.languageChanged) fn();
+  await tick(); await tick(); await tick();
+  assert.equal(claims.at(-1)!.locale, 'en');
+  // Signed out: the token is released and a language change claims nothing for anyone.
+  const before = claims.length;
+  await mod.unregisterPush();
+  await change('es');
+  assert.equal(claims.length, before);
+});
