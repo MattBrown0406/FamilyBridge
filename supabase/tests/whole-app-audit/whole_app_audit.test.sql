@@ -1483,7 +1483,7 @@ do $$ declare s text; begin
     assert not chat_is_abusive(s), 'allowed: ' || s;
   end loop;
   foreach s in array array['you''re trash', 'you are garbage', 'you''re such an embarrassment', 'you''re an embarrassment',
-                           'such a disgrace', 'your stupid', 'ur an idiot', 'your so pathetic', 'you garbage'] loop
+                           'you''re such a disgrace', 'your stupid', 'ur an idiot', 'your so pathetic', 'you garbage'] loop
     assert chat_is_abusive(s), 'blocked: ' || s;
   end loop;
 end $$;
@@ -1563,6 +1563,20 @@ do $$ declare s text; begin
   end loop;
   foreach s in array array['kys', 'go kill yourself', 'just kill yourself', 'you should kill yourself', 'kill yourself', 'Kill yourself.',
                            'why not kill yourself', 'why don''t you kill yourself', 'nobody would notice, kill yourself', 'go hurt yourself'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+end $$;
+
+-- 33e) "such a/an" is not a subject; "your/ur" blocks before an insulting adjective, or a noun only after a/an/so/such a.
+do $$ declare s text; begin
+  foreach s in array array['I feel like such a failure', 'I''m such an idiot, I left my keys', 'Sorry, I was such an idiot yesterday',
+                           'It wasn''t such a failure after all', 'such a failure of a cake lol', 'Your failure last year doesn''t define you',
+                           'Your idiot dog ate my shoe', 'Is ur trash day Monday?'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+  foreach s in array array['you''re such a failure', 'you are such an idiot', 'you''re such an embarrassment', 'your a liar', 'your an idiot',
+                           'ur a moron', 'your so pathetic', 'your stupid', 'ur worthless', 'your a psycho', 'your a retard',
+                           'your such a loser', 'you''re a loser', 'you idiot'] loop
     assert chat_is_abusive(s), 'blocked: ' || s;
   end loop;
 end $$;
