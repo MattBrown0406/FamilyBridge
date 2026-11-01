@@ -44,7 +44,8 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
       if (op === 'select' && max !== undefined) match = match.slice(0, max);
       if (op === 'update') { match.forEach((r) => Object.assign(r, val)); return { data: returning ? match : null, error: null }; }
       if (op === 'upsert') { const k = key[t] ?? 'id'; const ex = rows.find((r) => r[k] === val[k]); if (ex) Object.assign(ex, val); else rows.push({ ...val }); return { data: null, error: null }; }
-      return { data: one ? match[0] ?? null : match, error: null };
+      // Copies, like PostgREST: a row read earlier doesn't change when the table does.
+      return { data: structuredClone(one ? match[0] ?? null : match), error: null };
     };
     const q: any = {
       select: () => { if (op !== 'select') returning = true; return q; },
@@ -736,4 +737,75 @@ test("finalizeCheckout: an earlier checkout whose plan change lands after a late
   assert.equal(h.tables.organizations[0].plan, 'practice');
   assert.equal(h.bill().square_subscription_id, bSub);
   assert.equal(h.bill().note, null);
+});
+
+test("finalizeCheckout: a later checkout that finishes between an earlier one's read and its re-check doesn't lose its paid time", async () => {
+  const h = harness();
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'practice', period: 'monthly', amount_cents: 39900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  // CK has read the practice; its re-check for a later checkout stalls until B is done.
+  const orig = h.db.from;
+  let release!: () => void, reached!: () => void, armed = true;
+  const gate = new Promise<void>((r) => { release = r; }), at = new Promise<void>((r) => { reached = r; });
+  (h.db as any).from = (t: string) => {
+    const q = orig(t);
+    if (t !== 'practice_checkouts' || !armed) return q;
+    const sel = q.select;
+    q.select = (cols?: string) => {
+      const r = sel(cols);
+      if (cols === 'id' && armed && h.checkout().status === 'paid') {
+        const gt = r.gt;
+        r.gt = (c: string, v: string) => {
+          const rr = gt(c, v);
+          armed = false;
+          const then = rr.then;
+          rr.then = (res: any, rej: any) => { reached(); gate.then(() => then(res, rej)); };
+          return rr;
+        };
+      }
+      return r;
+    };
+    return q;
+  };
+  const ck = h.webhook(paidEvent);
+  await at;
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await h.finalize({ checkoutId: 'B' })).ok, true);
+  const afterB = h.planUntil();
+  release();
+  assert.equal(await ck, 500);
+  assert.equal(h.tables.organizations[0].plan, 'practice');
+  const added = (h.planUntil() - afterB) / DAY;
+  assert.ok(added > 10 && added < 12.5, `B's period kept and CK's month added at the Practice rate (added ${added} days)`);
+});
+
+test("finalizeCheckout: an earlier checkout's plan change that lands after a later one's is worked out again, not written over it", async () => {
+  const h = harness();
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'practice', period: 'monthly', amount_cents: 39900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  // B claims first and works out its plan change; its write stalls until CK (paid after it) is done.
+  const orig = h.db.from;
+  let release!: () => void, reached!: () => void, armed = true;
+  const gate = new Promise<void>((r) => { release = r; }), at = new Promise<void>((r) => { reached = r; });
+  (h.db as any).from = (t: string) => {
+    const q = orig(t);
+    if (t !== 'organizations' || !armed) return q;
+    const upd = q.update;
+    q.update = (v: Row) => {
+      const r = upd(v);
+      armed = false;
+      const then = r.then;
+      r.then = (res: any, rej: any) => { reached(); gate.then(() => then(res, rej)); };
+      return r;
+    };
+    return q;
+  };
+  const b = h.finalize({ checkoutId: 'B' });
+  await at;
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(await h.webhook(paidEvent), 200); // CK, the later one, finishes on Solo
+  const afterCk = h.planUntil(), ckSub = h.bill().square_subscription_id;
+  release();
+  assert.equal(((await quiet(() => b)) as Row).ok, false, 'B defers to the later checkout');
+  assert.equal(h.tables.organizations[0].plan, 'solo', "the practice stays on CK's plan, which Square bills");
+  assert.ok(h.planUntil() > afterCk, "B's payment adds time instead of replacing CK's");
+  assert.equal(h.bill().square_subscription_id, ckSub);
 });

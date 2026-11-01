@@ -253,27 +253,39 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
     if (error) console.error('finalizeCheckout: release claim', c.id, error);
     throw e;
   };
-  const { data: org, error: orgError } = await db.from('organizations').select('name, plan, plan_until, billing_period').eq('id', c.org_id).single();
-  if (orgError) return release(orgError);
-  // Buying the same plan again adds a period to what's already paid. A different plan starts today, and whatever was
-  // left of the old plan's paid time carries over as extra days at the new plan's rate (nothing prepaid is lost).
-  let until = addMonths(org?.plan === plan ? org?.plan_until : null, PERIOD_MONTHS[period]);
-  if (org?.plan !== plan) until.setTime(until.getTime() + carryOverMs(org, plan, period));
-  let change: Row = { plan, plan_until: until.toISOString(), billing_period: period };
-  // A later checkout was paid while this one was being claimed (e.g. this call was slow): the practice is (or will
-  // be) on that one's plan, so keep the plan and add this payment's time at that plan's rate; saveRenewal then leaves
-  // the later one's record alone.
-  const { data: later, error: laterError } = await db.from('practice_checkouts').select('id').eq('org_id', c.org_id).eq('status', 'paid')
-    .gt('completed_at', claimedAt).limit(1);
-  if (laterError) return release(laterError);
-  if (later?.length && org && isPlan(org.plan)) {
-    const paidMs = addMonths(null, PERIOD_MONTHS[period]).getTime() - Date.now();
-    const asCurrent = carryOverMs({ plan, billing_period: period, plan_until: new Date(Date.now() + paidMs).toISOString() }, org.plan, isPeriod(org.billing_period) ? org.billing_period : 'monthly');
-    until = new Date(Math.max(org.plan_until ? new Date(org.plan_until).getTime() : 0, Date.now()) + asCurrent);
-    change = { plan_until: until.toISOString() };
+  // The plan change is a compare-and-set on the plan and paid-through date it was worked out from: if another payment
+  // changed them meanwhile (e.g. a later checkout finished first), read again and work it out again.
+  let org: Row | null = null;
+  let until = new Date();
+  for (let attempt = 1; ; attempt++) {
+    const { data: read, error: orgError } = await db.from('organizations').select('name, plan, plan_until, billing_period').eq('id', c.org_id).single();
+    if (orgError) return release(orgError);
+    org = read;
+    // Buying the same plan again adds a period to what's already paid. A different plan starts today, and whatever was
+    // left of the old plan's paid time carries over as extra days at the new plan's rate (nothing prepaid is lost).
+    until = addMonths(org?.plan === plan ? org?.plan_until : null, PERIOD_MONTHS[period]);
+    if (org?.plan !== plan) until.setTime(until.getTime() + carryOverMs(org, plan, period));
+    let change: Row = { plan, plan_until: until.toISOString(), billing_period: period };
+    // A later checkout was paid while this one was being claimed (e.g. this call was slow): the practice is (or will
+    // be) on that one's plan, so keep the plan and add this payment's time at that plan's rate; saveRenewal then leaves
+    // the later one's record alone.
+    const { data: later, error: laterError } = await db.from('practice_checkouts').select('id').eq('org_id', c.org_id).eq('status', 'paid')
+      .gt('completed_at', claimedAt).limit(1);
+    if (laterError) return release(laterError);
+    if (later?.length && org && isPlan(org.plan)) {
+      const paidMs = addMonths(null, PERIOD_MONTHS[period]).getTime() - Date.now();
+      const asCurrent = carryOverMs({ plan, billing_period: period, plan_until: new Date(Date.now() + paidMs).toISOString() }, org.plan, isPeriod(org.billing_period) ? org.billing_period : 'monthly');
+      until = new Date(Math.max(org.plan_until ? new Date(org.plan_until).getTime() : 0, Date.now()) + asCurrent);
+      change = { plan_until: until.toISOString() };
+    }
+    let upd = db.from('organizations').update(change).eq('id', c.org_id);
+    upd = org?.plan_until == null ? upd.is('plan_until', null) : upd.eq('plan_until', org.plan_until);
+    upd = org?.plan == null ? upd.is('plan', null) : upd.eq('plan', org.plan);
+    const { data: changed, error: planError } = await upd.select('id');
+    if (planError) return release(planError);
+    if (changed?.length) break;
+    if (attempt >= 5) return release(new Error('The practice plan kept changing; try again.'));
   }
-  const { error: planError } = await db.from('organizations').update(change).eq('id', c.org_id);
-  if (planError) return release(planError);
   return saveRenewal(db, c, org, pay.payment, pay.paymentId, until);
 }
 
