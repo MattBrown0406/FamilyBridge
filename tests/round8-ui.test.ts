@@ -369,3 +369,12 @@ test('round 15: a re-invite whose reload failed still waits, though an earlier i
   assert.equal(handoffs.waitingAtPractice([old, fresh], 'f', 'me', 'crisis', t0 + 4 * 60e3), undefined);
   handoffs.forgetToldPending();
 });
+
+test('round 15: an is_app_admin call that failed offline is "couldn\'t check", not "admins only"', () => {
+  // supabase.rpc resolves with { data: null, error } offline; it doesn't reject.
+  assert.equal(admin.adminCheckResult({ data: null, error: { message: 'TypeError: Failed to fetch' } }), 'failed');
+  assert.equal(admin.adminCheckResult(null), 'failed');
+  assert.equal(admin.adminCheckResult({ data: true, error: null }), 'admin');
+  assert.equal(admin.adminCheckResult({ data: false, error: null }), 'notAdmin');
+  assert.equal(admin.adminCheckResult({ data: null, error: null }), 'notAdmin');
+});

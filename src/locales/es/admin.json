@@ -205,5 +205,6 @@
     "checkoutFinishing": "Un pago de esta práctica todavía se está procesando, así que no se eliminó. Vuelve a intentarlo en unos minutos.",
     "noEmail": "Esta cuenta no tiene correo.",
     "adminsOnly": "Solo los administradores de FamilyBridge pueden hacer esto."
-  }
+  },
+  "checkFailed": "No se pudo comprobar el acceso de administrador"
 }

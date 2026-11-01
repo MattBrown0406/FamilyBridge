@@ -2,7 +2,7 @@ import { Stack, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, View } from 'react-native';
-import { AdminVerified } from '@/components/admin/useAdmin';
+import { adminCheckResult, AdminVerified } from '@/components/admin/useAdmin';
 import { Button, Empty, Screen } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -14,20 +14,39 @@ export default function AdminLayout() {
   const uid = session?.user.id ?? null;
   // The store's isAdmin starts false and only turns true once its check returns, so check here too:
   // a signed-in account that isn't an admin gets a clear message instead of an endless spinner.
-  const [checked, setChecked] = useState<{ uid: string; admin: boolean } | null>(null);
+  // A failed check (offline) is neither answer: it offers Try again.
+  const [checked, setChecked] = useState<{ uid: string; admin: boolean; failed?: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!uid || !supabase || isAdmin || mode === 'adminDemo') return;
     let live = true;
     supabase.rpc('is_app_admin').then(
-      ({ data }) => { if (live) setChecked({ uid, admin: data === true }); },
-      () => { if (live) setChecked({ uid, admin: false }); },
+      (r) => {
+        if (!live) return;
+        const result = adminCheckResult(r);
+        setChecked({ uid, admin: result === 'admin', failed: result === 'failed' });
+      },
+      () => { if (live) setChecked({ uid, admin: false, failed: true }); },
     );
     return () => { live = false; };
-  }, [uid, isAdmin, mode]);
+  }, [uid, isAdmin, mode, attempt]);
 
   const verified = !!uid && checked?.uid === uid && checked.admin ? uid : null;
   const allowed = mode === 'adminDemo' || isAdmin || !!verified;
-  const denied = !allowed && mode !== 'loading' && (!uid || !supabase || (checked?.uid === uid && !checked.admin));
+  const failed = !allowed && !!uid && checked?.uid === uid && !!checked.failed;
+  const denied = !allowed && !failed && mode !== 'loading' && (!uid || !supabase || (checked?.uid === uid && !checked.admin));
+
+  if (failed) {
+    return (
+      <Screen>
+        <View style={{ marginTop: space(8), gap: space(4) }}>
+          <Empty icon="cloud-offline-outline" title={t('checkFailed')} body={t('auth:errors.network')} />
+          <Button icon="refresh" title={t('common:actions.tryAgain')} onPress={() => { setChecked(null); setAttempt((n) => n + 1); }} />
+          <Button kind="secondary" icon="arrow-back" title={t('adminsOnly.back')} onPress={() => router.replace('/')} />
+        </View>
+      </Screen>
+    );
+  }
 
   if (denied) {
     return (

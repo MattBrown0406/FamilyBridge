@@ -15,6 +15,12 @@ export function adminReady(mode: string, uid: string | null | undefined, isAdmin
   return mode === 'adminDemo' || (!!uid && (isAdmin || verifiedUid === uid));
 }
 
+/** What is_app_admin answered. Offline it resolves with an error (it doesn't reject): that is "couldn't check", not "not an admin". */
+export function adminCheckResult(r: { data: unknown; error: unknown } | null | undefined): 'admin' | 'notAdmin' | 'failed' {
+  if (!r || r.error) return 'failed';
+  return r.data === true ? 'admin' : 'notAdmin';
+}
+
 export function useAdminApi(): AdminApi {
   const { mode } = useFamily();
   return mode === 'adminDemo' ? demoAdmin : liveAdmin;

@@ -205,5 +205,6 @@
     "checkoutFinishing": "A payment for this practice is still being set up, so it wasn’t deleted. Try again in a few minutes.",
     "noEmail": "There’s no email on this account.",
     "adminsOnly": "Only FamilyBridge admins can do this."
-  }
+  },
+  "checkFailed": "Couldn’t check admin access"
 }
