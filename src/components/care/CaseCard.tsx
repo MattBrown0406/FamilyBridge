@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { STATUS_COLOR } from '@/components/care/StatusPill';
 import { Avatar, Pill, Row, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
+import { serverNowMs } from '@/lib/serverClock';
 import { usePro } from '@/store/ProStore';
 import type { CaseRow } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
@@ -30,7 +31,7 @@ export function CaseCard({ row }: { row: CaseRow }) {
           </View>
           <View style={{ alignItems: 'flex-end', gap: 4 }}>
             {row.c.link.kind === 'crisis' && row.c.link.expiresAt ? (
-              <Pill text={t('crisisPill', { count: Math.max(1, Math.ceil((new Date(row.c.link.expiresAt).getTime() - Date.now()) / 3600e3)) })} color={colors.coral} icon="time" />
+              <Pill text={t('crisisPill', { count: Math.max(1, Math.ceil((new Date(row.c.link.expiresAt).getTime() - serverNowMs()) / 3600e3)) })} color={colors.coral} icon="time" />
             ) : null}
             {waitingH !== null ? <Pill text={t('waitingHours', { count: waitingH })} color={waitingH >= 24 ? colors.coral : colors.sunrise} icon="mail-unread" /> : null}
           </View>

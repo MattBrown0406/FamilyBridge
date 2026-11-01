@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { isLinkLive } from '@/store/careMap';
+import { isLinkLive, serverNowMs } from '@/store/careMap';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -107,7 +107,7 @@ export default function ProfessionalDetail() {
           <Row>
             <Ionicons name="time" size={18} color={colors.plum} />
             <Body style={{ flex: 1, fontWeight: '800' }}>
-              {expired ? t('crisisEnded') : t('crisisBanner', { count: Math.max(1, Math.ceil((new Date(link.expiresAt ?? 0).getTime() - now) / 3600e3)) })}
+              {expired ? t('crisisEnded') : t('crisisBanner', { count: Math.max(1, Math.ceil((new Date(link.expiresAt ?? 0).getTime() - serverNowMs(now)) / 3600e3)) })}
             </Body>
           </Row>
           <Small style={{ color: colors.ink }}>{expired ? t('crisisEndedBody') : t('crisisBannerBody')}</Small>

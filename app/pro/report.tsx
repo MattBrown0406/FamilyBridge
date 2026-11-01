@@ -6,6 +6,7 @@ import { Body, Button, Card, Intro, Label, Pill, Row, Screen, Section, Small, St
 import { INTEGRITY_CHECK, INTEGRITY_CHECK_READY } from '@/data/integrityCheck';
 import { dayKey } from '@/lib/dayKeys';
 import { integrityWeek, outcomesReport, shiftMonth } from '@/lib/outcomes';
+import { serverNowMs } from '@/lib/serverClock';
 import { usePro } from '@/store/ProStore';
 import { colors, space } from '@/theme';
 
@@ -23,8 +24,9 @@ export default function OutcomesReportScreen() {
   if (!pro || !r) return <Screen><Stack.Screen options={{ title: t('report.title') }} /></Screen>;
   const thisMonth = dayKey().slice(0, 7);
   // The practice only loads live links, so SOS sessions are reported as those open now, on this month's report.
-  // A crisis link stays in the list until it is cleaned up after its 24 hours, so count only those still open.
-  const sos = month === thisMonth ? pro.cases.filter((c) => c.link.kind === 'crisis' && (!c.link.expiresAt || new Date(c.link.expiresAt).getTime() > Date.now())).length : 0;
+  // A crisis link stays in the list until it is cleaned up after its 24 hours, so count only those still open (by the
+  // server's clock, which set the expiry: serverClock.ts).
+  const sos = month === thisMonth ? pro.cases.filter((c) => c.link.kind === 'crisis' && (!c.link.expiresAt || new Date(c.link.expiresAt).getTime() > serverNowMs())).length : 0;
   const label = new Date(`${month}-15T12:00:00Z`).toLocaleDateString(i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const name = pro.org.brandName || pro.org.name;
   const reply = r.medianReplyHours === null ? '–' : t('report.hours', { count: Math.round(r.medianReplyHours * 10) / 10, hours: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(r.medianReplyHours) });

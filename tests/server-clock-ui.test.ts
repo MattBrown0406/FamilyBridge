@@ -1,0 +1,106 @@
+// The screens read SOS expiry against the server's clock (serverClock.ts), not the phone's. A phone whose clock runs a
+// day behind would otherwise count a fresh 24-hour session as 49 hours left; one that runs ahead would drop a live
+// practice link from the brand and the pending-invite list.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadModule } from './helpers/module';
+import * as serverClock from '../src/lib/serverClock';
+
+const H = 3600e3;
+const DEVICE = Date.parse('2026-11-01T00:00:00Z');
+const careMap = loadModule('src/store/careMap.ts', { '@/lib/serverClock': serverClock });
+const { familyBrand } = loadModule('src/lib/brand.ts', { './serverClock': serverClock });
+const handoffs = loadModule('src/lib/handoffs.ts', {
+  '@/i18n': { default: { t: (k: string) => k } }, '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/serverClock': serverClock,
+});
+
+const el = (type: any, props: any) => ({ type, props });
+// t() shows the count it was given, so the hours left can be read back.
+const t = (k: string, o?: any) => (o && 'count' in o ? `${k}#${o.count}` : k);
+const texts = (node: any): string[] => {
+  if (typeof node === 'string') return [node];
+  if (!node || typeof node !== 'object') return [];
+  if (Array.isArray(node)) return node.flatMap(texts);
+  return texts(node.props?.children);
+};
+const hooks = () => {
+  const slots: any[] = [];
+  let at = 0;
+  return {
+    reset: () => (at = 0),
+    react: {
+      useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; },
+      useRef: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; },
+      useEffect: () => { at++; },
+    },
+  };
+};
+
+/** A session the server started just now: it ends 24 hours after the server's clock, not the phone's. */
+const freshSession = () => ({
+  id: 'l1', familyId: 'f', orgId: 'crisis-org', status: 'active', kind: 'crisis', scopes: {}, guidance: '',
+  createdAt: new Date(serverClock.serverNowMs(DEVICE)).toISOString(), expiresAt: new Date(serverClock.serverNowMs(DEVICE) + 24 * H).toISOString(),
+});
+
+test('a phone 25 h behind the server: a just-started SOS session is live, about 24 h left (SOS card)', (t2) => {
+  t2.after(() => serverClock.setClockOffset(0));
+  serverClock.setClockOffset(25 * H);
+  const care: any = { links: [freshSession()], orgs: [{ id: 'crisis-org', name: 'Crisis' }], staff: [], handoffs: [] };
+  const h = hooks();
+  const { CrisisReach } = loadModule('src/components/care/CrisisReach.tsx', {
+    '@expo/vector-icons': { Ionicons: 'Ionicons' }, 'expo-router': { router: { push: () => {} } },
+    react: h.react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'Fragment' },
+    'react-i18next': { useTranslation: () => ({ t }) },
+    'react-native': { ActivityIndicator: 'AI', StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
+    '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
+    '@/lib/dates': { dayKey: () => '2026-11-01', fmtDay: (d: string) => d }, '@/lib/errors': { urgentSendFailure: () => 'x' },
+    '@/lib/id': { uid: () => 'id' }, '@/lib/limits': { LIMITS: { message: 4000 }, limitTyped: (_a: string, b: string) => b, overLimit: () => false },
+    '@/lib/purchases': { getCrisisPackage: async () => null }, '@/lib/useNow': { useNow: () => DEVICE },
+    '@/components/care/HandoffReview': { HandoffReview: 'HandoffReview' }, '@/store/careMap': careMap,
+    '@/store/FamilyStore': { useFamily: () => ({ mode: 'synced' }) },
+    '@/store/useCare': { useCare: () => ({ care, crisisStatus: async () => ({}), buyExtraSession: async () => 'cancelled', creditPending: () => false, creditArrived: () => {} }) },
+    '@/theme': { colors: {}, space: () => 0 },
+  });
+  h.reset();
+  const shown = texts(CrisisReach());
+  assert.ok(shown.includes('sos.sessionOpen#24'), `about 24 hours left, not 49: ${shown.filter((s) => s.startsWith('sos.sessionOpen'))}`);
+});
+
+test('a phone 25 h behind the server: the practice screen shows the fresh session as live, about 24 h left', (t2) => {
+  t2.after(() => serverClock.setClockOffset(0));
+  serverClock.setClockOffset(25 * H);
+  const care: any = { links: [freshSession()], orgs: [{ id: 'crisis-org', name: 'Crisis', kind: 'interventionist' }], staff: [], messages: [], tasks: [], sessions: [], access: [], handoffs: [] };
+  const h = hooks();
+  const { default: Screen } = loadModule('app/tools/professional/[orgId].tsx', {
+    '@expo/vector-icons': { Ionicons: 'I' }, '@/store/careMap': careMap,
+    'expo-router': { Stack: { Screen: 'S' }, router: { canGoBack: () => true, back: () => {}, replace: () => {} }, useLocalSearchParams: () => ({ orgId: 'crisis-org' }) },
+    react: h.react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
+    'react-i18next': { useTranslation: () => ({ t }) }, 'react-native': { View: 'V' },
+    '@/components/care/Segmented': { Segmented: 'Seg' }, '@/components/care/ScopeToggles': { ScopeToggles: 'ST' }, '@/components/care/TaskList': { TaskList: 'TL' }, '@/components/care/Thread': { Thread: 'TH' },
+    '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
+    '@/lib/dates': { fmtWhen: () => '', relTime: () => '' }, '@/lib/errors': { friendlyError: () => 'x' },
+    '@/lib/handoffs': { familyPendingHandoffs: () => [] }, '@/lib/signals': { medianReplyHours: () => null }, '@/lib/useNow': { useNow: () => DEVICE },
+    '@/store/FamilyStore': { useFamily: () => ({ member: () => undefined, me: { id: 'm1' } }) },
+    '@/components/care/HandoffReview': { HandoffReview: 'HR' },
+    '@/store/useCare': { useCare: () => ({ care, canDecide: true, sendMessage: async () => null, toggleTask: async () => null, canToggleTask: () => false, setScopes: async () => null, disconnect: async () => null }) },
+    '@/theme': { colors: {}, space: () => 0 },
+  });
+  h.reset();
+  const shown = texts(Screen());
+  assert.ok(!shown.includes('crisisEnded'), 'not shown as ended');
+  assert.ok(shown.includes('crisisBanner#24'), `about 24 hours left, not 49: ${shown.filter((s) => s.startsWith('crisisBanner'))}`);
+});
+
+test('a phone 25 h ahead of the server: a link with 20 h left still brands the app and hides the invite it covers', (t2) => {
+  t2.after(() => serverClock.setClockOffset(0));
+  serverClock.setClockOffset(-25 * H);
+  const now = Date.now();
+  const expiresAt = new Date(serverClock.serverNowMs(now) + 20 * H).toISOString(); // already past on this phone's clock
+  const link = { id: 'l2', familyId: 'f', orgId: 'o', status: 'active' as const, kind: 'ongoing' as const, scopes: {} as never, guidance: '', createdAt: '2026-01-01T00:00:00Z', expiresAt };
+  const org = { id: 'o', name: 'Harbor', kind: 'interventionist' as const, brandName: 'Harbor', brandPrimary: '#1F6F78' };
+  const care = { orgs: [org], links: [link], staff: [], tasks: [], messages: [], sessions: [], access: [] };
+  assert.equal(familyBrand(care, now)?.orgId, 'o', 'still the family brand');
+  const invite = { id: 'i', kind: 'invite', status: 'pending', familyId: 'f', toOrgId: 'o', fromOrgId: 'o', createdAt: '2026-01-01T00:00:00Z' };
+  assert.deepEqual(handoffs.familyPendingHandoffs([invite], [link], now), [], 'the invite is covered by the live link');
+  assert.equal(careMap.isLinkLive(link, now), true);
+});

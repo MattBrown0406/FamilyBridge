@@ -11,7 +11,7 @@ import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { getCrisisPackage } from '@/lib/purchases';
 import { useNow } from '@/lib/useNow';
 import { HandoffReview } from '@/components/care/HandoffReview';
-import { isLinkLive } from '@/store/careMap';
+import { isLinkLive, serverNowMs } from '@/store/careMap';
 import { useFamily } from '@/store/FamilyStore';
 import type { CrisisLineStatus } from '@/store/useCare';
 import { useCare } from '@/store/useCare';
@@ -165,7 +165,7 @@ export function CrisisReach() {
 
   // 2) A 24-hour crisis session is already open.
   if (crisis) {
-    const hours = Math.max(1, Math.ceil((new Date(crisis.expiresAt ?? 0).getTime() - now) / 3600e3));
+    const hours = Math.max(1, Math.ceil((new Date(crisis.expiresAt ?? 0).getTime() - serverNowMs(now)) / 3600e3));
     return (
       <Card tint={colors.plumSoft} style={styles.card}>
         <Row>

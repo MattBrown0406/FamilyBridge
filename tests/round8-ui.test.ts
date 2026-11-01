@@ -56,7 +56,7 @@ test('round 8: the coach free limit still carries its code, reason and server se
   assert.equal(plus.e.reason, undefined);
 });
 
-const handoffs = loadModule('src/lib/handoffs.ts', { '@/i18n': { __esModule: true, default: i18n }, '@/lib/errors': errors });
+const handoffs = loadModule('src/lib/handoffs.ts', { '@/i18n': { __esModule: true, default: i18n }, '@/lib/errors': errors, '@/lib/serverClock': serverClock });
 
 test('round 8: practice handoff errors are friendly text, never raw server or Postgres text', () => {
   assert.equal(handoffs.handoffError(new Error('TypeError: Failed to fetch')), 'auth:errors.network');

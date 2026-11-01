@@ -15,7 +15,7 @@ import { pauseNoticeText } from '@/lib/pauseNotice';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { ChatMessage } from '@/types';
-import { isFormerMember, isFormerStaff } from '@/store/careMap';
+import { isFormerMember, isFormerStaff, isLinkLive } from '@/store/careMap';
 
 const PAUSE_WINDOWS = ['1h', 'tonight', '24h'] as const;
 
@@ -39,7 +39,7 @@ export default function Chat() {
   const care = state.care;
   // Practices the family shares its chat with can read and post here — everyone should know.
   const watchers = (care?.links ?? [])
-    .filter((l) => l.status === 'active' && (!l.expiresAt || new Date(l.expiresAt).getTime() > Date.now()) && l.scopes.chat)
+    .filter((l) => isLinkLive(l) && l.scopes.chat)
     .map((l) => care?.orgs.find((o) => o.id === l.orgId))
     .filter(Boolean)
     .map((o) => o!.brandName || o!.name);

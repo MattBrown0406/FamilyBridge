@@ -5,6 +5,7 @@ import { Body, Button, Card, Field, H2, Pill, Row, Sheet, Small } from '@/compon
 import { cancelSent, inviteFailure, noteOwnInvite, pendingToPractice, waitingAtPractice } from '@/lib/handoffs';
 import { uid } from '@/lib/id';
 import { LIMITS, limitTyped } from '@/lib/limits';
+import { serverNowMs } from '@/lib/serverClock';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
@@ -32,7 +33,7 @@ export function InviteToPractice({ row }: { row: CaseRow }) {
     const h = pendingToPractice(pro.handoffs, fid, pro.org.id);
     return h && h.kind === 'invite' && h.fromOrgId === pro.org.id ? h : undefined;
   })();
-  const hoursLeft = Math.max(0, Math.ceil((new Date(row.c.link.expiresAt ?? 0).getTime() - Date.now()) / 3600e3));
+  const hoursLeft = Math.max(0, Math.ceil((new Date(row.c.link.expiresAt ?? 0).getTime() - serverNowMs()) / 3600e3));
 
   const send = async () => {
     setBusy(true);

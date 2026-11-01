@@ -14,7 +14,7 @@ function mount(disconnect: (id: string) => Promise<string | null>) {
   const care = { links: [link], orgs: [{ id: 'o1', name: 'Alpha', kind: 'therapist' }], staff: [], messages: [], tasks: [], sessions: [], access: [], handoffs: [] };
   const el = (type: any, props: any) => ({ type, props });
   const { default: Screen } = loadModule('app/tools/professional/[orgId].tsx', {
-    '@expo/vector-icons': { Ionicons: 'I' }, '@/store/careMap': { isLinkLive: () => true },
+    '@expo/vector-icons': { Ionicons: 'I' }, '@/store/careMap': { isLinkLive: () => true, serverNowMs: (n = Date.now()) => n },
     'expo-router': { Stack: { Screen: 'S' }, router: { canGoBack: () => true, back: () => nav.push('back'), replace: () => nav.push('replace') }, useLocalSearchParams: () => ({ orgId: 'o1' }) },
     react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, 'react-native': { View: 'V' },

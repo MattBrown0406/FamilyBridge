@@ -1,4 +1,5 @@
 import type { FamilyCare, Organization } from '../types';
+import { serverNowMs } from './serverClock';
 
 /** What a white-labeled family sees instead of FamilyBridge's own look. */
 export interface Brand {
@@ -61,7 +62,7 @@ export function brandFor(o: Organization): Brand | null {
 export function familyBrand(care: FamilyCare | undefined, now = Date.now()): Brand | null {
   if (!care) return null;
   const links = care.links
-    .filter((l) => l.status === 'active' && l.kind !== 'crisis' && (!l.expiresAt || new Date(l.expiresAt).getTime() > now))
+    .filter((l) => l.status === 'active' && l.kind !== 'crisis' && (!l.expiresAt || new Date(l.expiresAt).getTime() > serverNowMs(now)))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   for (const l of links) {
     const org = care.orgs.find((o) => o.id === l.orgId);
