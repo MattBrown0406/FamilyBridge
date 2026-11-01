@@ -421,3 +421,18 @@ test('round 16: the pact\'s "Also agreed: Boundaries" counts only members who ca
   assert.equal(scores.agreedBoundaryCount(demo), 0);
   assert.equal(scores.agreedBoundaryCount({ ...demo, boundaries: [{ id: 'b', agreements: { mom: 'agree', dad: 'agree', grandma: 'agree', sam: 'agree' } }] }), 1);
 });
+
+test('round 16: complete care leaves for the caseload only while that family\'s file is in front', () => {
+  const shownFile = loadModule('src/lib/shownFile.ts', {});
+  const leaveA = shownFile.fileShown('A');
+  assert.equal(shownFile.isFileShown('A'), true);
+  // Moved on to family B's file: A's result must not pull them back.
+  leaveA();
+  const leaveB = shownFile.fileShown('B');
+  assert.equal(shownFile.isFileShown('A'), false);
+  // A late cleanup from A doesn't clear B.
+  leaveA();
+  assert.equal(shownFile.isFileShown('B'), true);
+  leaveB();
+  assert.equal(shownFile.isFileShown('B'), false);
+});

@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { SCOPE_ICON } from '@/components/care/ScopeToggles';
 import { Segmented } from '@/components/care/Segmented';
 import { StatusPill } from '@/components/care/StatusPill';
@@ -20,6 +20,7 @@ import { uid } from '@/lib/id';
 import { apptName } from '@/lib/labels';
 import { apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
 import { medianReplyHours } from '@/lib/signals';
+import { fileShown } from '@/lib/shownFile';
 import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
 import { usePro } from '@/store/ProStore';
 import { TogetherSummary } from '@/components/pro/TogetherSummary';
@@ -42,15 +43,26 @@ const defaultSessionTime = () => {
 export default function FamilyFile() {
   const { t } = useTranslation('pro');
   const { id, tab: initialTab } = useLocalSearchParams<{ id: string; tab?: Tab }>();
-  const { pro, update, staffName, logView } = usePro();
+  const { pro, update, staffName, logView, loading, error } = usePro();
   const { rows } = useCaseload();
   const row = rows.find((r) => r.c.link.familyId === id);
   const [tab, setTab] = useState<Tab>((initialTab as Tab) ?? 'overview');
+  // Which family's file is in front (complete care leaves for the caseload only if it still is).
+  useFocusEffect(useCallback(() => (id ? fileShown(id) : undefined), [id]));
 
   useEffect(() => {
     if (row && tab !== 'notes') logView(row.c.link.familyId, `viewed_${tab}`);
   }, [row?.c.link.familyId, tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The caseload's read is still running, or the first one failed (offline): say that, not "isn't connected".
+  if (!row && (loading || (!pro && error))) {
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: t('file') }} />
+        {loading ? <ActivityIndicator color={colors.bridge} style={{ marginTop: space(6) }} /> : <Small>{error}</Small>}
+      </Screen>
+    );
+  }
   if (!pro || !row) {
     return (
       <Screen>

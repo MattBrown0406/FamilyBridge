@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Intro, Label, Pill, Row, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { cancelSent, crisisJourneyKey, handoffError, journeyHandoffs, noteOwnInvite, offersReferAndComplete, previewOutcome } from '@/lib/handoffs';
 import { uid } from '@/lib/id';
+import { isFileShown } from '@/lib/shownFile';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
@@ -53,11 +54,6 @@ export function ProJourney({ row }: { row: CaseRow }) {
   const [err, setErr] = useState<string | null>(null);
   // A failed cancel shows under the Sent list (err shows only inside the sheets, which are closed then).
   const [cancelErr, setCancelErr] = useState<string | null>(null);
-  // Which family this screen shows now, and whether it is still open: complete care leaves for the caseload only if so.
-  const shownFamily = useRef(fid);
-  shownFamily.current = fid;
-  const open = useRef(true);
-  useEffect(() => () => { open.current = false; }, []);
   if (!pro) return null;
 
   // The practice's own "Invite to become a client" is neither a referral received nor a handoff sent.
@@ -134,11 +130,12 @@ export function ProJourney({ row }: { row: CaseRow }) {
       if (live && supabase) {
         const { error } = await supabase.rpc('complete_care', { p_link: row.c.link.id, p_note: endNote });
         if (error) throw new Error(error.message);
-        // Completed: wait for the reload; one that fails (offline) doesn't make it a failure. If the practice moved on
-        // meanwhile, don't pull them back to the caseload.
+        // Completed: wait for the reload; one that fails (offline) doesn't make it a failure. Then leave for the caseload
+        // if this family's file is still in front — also once the ended link has dropped out of it (this tab is gone
+        // then) — but not if the practice moved on to another screen meanwhile.
         const forFamily = fid;
         await refresh().catch(() => {});
-        if (open.current && shownFamily.current === forFamily) router.replace('/pro');
+        if (isFileShown(forFamily)) router.replace('/pro');
       } else {
         update((s) => ({ ...s, cases: s.cases.filter((c) => c.link.id !== row.c.link.id) }));
         router.replace('/pro');
