@@ -544,6 +544,6 @@
       "week": "Semana {{week}} de 13"
     }
   },
-  "cancelSessionConfirm": "¿Cancelar la sesión del {{when}}? No se puede reabrir; agenda una nueva si cambian los planes.",
+  "cancelSessionConfirm": "¿Cancelar esta sesión ({{when}})? No se puede reabrir; agenda una nueva si cambian los planes.",
   "keepSession": "Mantenerla"
 }
