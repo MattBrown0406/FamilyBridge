@@ -80,7 +80,11 @@ Deno.serve(async (req) => {
           const { data: org } = await db.from('organizations').select('plan_until').eq('id', b.org_id).single().throwOnError();
           await db.from('organizations').update({ plan_until: later(org?.plan_until, paidThrough(subscription.charged_through_date)) }).eq('id', b.org_id).throwOnError();
         }
-        await db.from('practice_billing').update({ status: b.status === 'canceling' ? 'canceling' : 'active', last_payment_at: now, updated_at: now }).eq('org_id', b.org_id).throwOnError();
+        // The status follows the subscription Square just reported: one whose scheduled cancel was removed in Square
+        // renews again, so it is 'active' even if this row still says 'canceling'.
+        const subEnded = subscription?.status === 'CANCELED' || subscription?.status === 'DEACTIVATED';
+        const status = subEnded ? 'canceled' : subscription?.canceled_date ? 'canceling' : 'active';
+        await db.from('practice_billing').update({ status, last_payment_at: now, updated_at: now }).eq('org_id', b.org_id).throwOnError();
         // A paid Square renewal also settles a "moved to the App Store … cancel it in Square" left by a takeover attempt
         // whose record never saved: on a Square row it is never true.
         await editNote(db, b.org_id, withoutNotes(PAST_DUE_NOTE, SQUARE_CANCEL_FAILED_NOTE));
@@ -117,10 +121,18 @@ Deno.serve(async (req) => {
           if (ended) await db.from('practice_billing').update({ square_subscription_id: null, updated_at: now }).eq('org_id', b.org_id).throwOnError();
           break;
         }
+        // Only while the row is still this subscription's Square record (never an App Store row, or one a newer
+        // checkout has moved to another subscription in the meantime).
+        const setStatus = (status: string) => db.from('practice_billing').update({ status, updated_at: now })
+          .eq('org_id', b.org_id).eq('source', 'square').eq('square_subscription_id', s.id).throwOnError();
         if (s.status === 'CANCELED' || s.status === 'DEACTIVATED') {
-          await db.from('practice_billing').update({ status: 'canceled', updated_at: now }).eq('org_id', b.org_id).throwOnError();
+          await setStatus('canceled');
         } else if (s.canceled_date && b.status !== 'canceled') {
-          await db.from('practice_billing').update({ status: 'canceling', updated_at: now }).eq('org_id', b.org_id).throwOnError();
+          await setStatus('canceling');
+        } else if (!s.canceled_date && b.status === 'canceling') {
+          // The scheduled cancel was removed in Square: it renews again. Left 'canceling', a deletion or the in-app
+          // Cancel would treat it as already stopping and send no cancel while it keeps charging.
+          await setStatus('active');
         }
         break;
       }
