@@ -74,6 +74,7 @@ Deno.serve(async (req) => {
           await editNote(db, b.org_id, addNote(doubleBillingNote(subId), SQUARE_CANCEL_FAILED_NOTE), { updated_at: now });
           break;
         }
+        const readStatus: string = b.status; // as read, before Square is asked
         const { subscription } = await sq(`/v2/subscriptions/${subId}`);
         if (subscription?.charged_through_date) {
           // Never shorten: an admin extension or a longer paid period stays.
@@ -87,8 +88,12 @@ Deno.serve(async (req) => {
         // Only while the row is still this subscription's Square record: an App Store takeover may have saved it while
         // the subscription was being fetched, and its fields and its (then accurate) "cancel it in Square" stay.
         const stillSquare = { source: 'square', square_subscription_id: subId };
-        await db.from('practice_billing').update({ status, last_payment_at: now, updated_at: now }).eq('org_id', b.org_id)
+        await db.from('practice_billing').update({ last_payment_at: now, updated_at: now }).eq('org_id', b.org_id)
           .eq('source', 'square').eq('square_subscription_id', subId).throwOnError();
+        // The status only if nothing changed it while Square was asked (e.g. an in-app Cancel just made it 'canceling':
+        // the subscription read above may predate that cancel).
+        await db.from('practice_billing').update({ status }).eq('org_id', b.org_id)
+          .eq('source', 'square').eq('square_subscription_id', subId).eq('status', readStatus).throwOnError();
         // A paid Square renewal also settles a "moved to the App Store … cancel it in Square" left by a takeover attempt
         // whose record never saved: on a Square row it is never true.
         await editNote(db, b.org_id, withoutNotes(PAST_DUE_NOTE, SQUARE_CANCEL_FAILED_NOTE), {}, stillSquare);
@@ -110,9 +115,15 @@ Deno.serve(async (req) => {
         break;
       }
       case 'subscription.updated': {
-        const s = obj.subscription;
-        const b = await bySub(s?.id);
+        const subId = obj.subscription?.id;
+        const b = await bySub(subId);
         if (!b) break;
+        const readStatus: string = b.status; // as read, before Square is asked
+        // Square delivers events out of order and retries them, so the event's snapshot may be stale (e.g. taken
+        // before an in-app Cancel). Decide from the subscription as Square has it now; if it can't be read, this
+        // throws and Square retries the event rather than anything being guessed.
+        const { subscription: s } = await sq(`/v2/subscriptions/${subId}`);
+        if (!s) throw new Error(`subscription ${subId} not returned`);
         if (b.source !== 'square') {
           // The subscription left behind by an App Store takeover is cancelled (or will be): drop the "cancel it in
           // Square" note. While it is only set to cancel, it may still have paid for time that hasn't run out, so the id
@@ -128,12 +139,12 @@ Deno.serve(async (req) => {
         // Only while the row is still this subscription's Square record (never an App Store row, or one a newer
         // checkout has moved to another subscription in the meantime).
         const setStatus = (status: string) => db.from('practice_billing').update({ status, updated_at: now })
-          .eq('org_id', b.org_id).eq('source', 'square').eq('square_subscription_id', s.id).throwOnError();
+          .eq('org_id', b.org_id).eq('source', 'square').eq('square_subscription_id', subId).eq('status', readStatus).throwOnError();
         if (s.status === 'CANCELED' || s.status === 'DEACTIVATED') {
           await setStatus('canceled');
-        } else if (s.canceled_date && b.status !== 'canceled') {
+        } else if (s.canceled_date && readStatus !== 'canceled') {
           await setStatus('canceling');
-        } else if (!s.canceled_date && b.status === 'canceling') {
+        } else if (!s.canceled_date && readStatus === 'canceling') {
           // The scheduled cancel was removed in Square: it renews again. Left 'canceling', a deletion or the in-app
           // Cancel would treat it as already stopping and send no cancel while it keeps charging.
           await setStatus('active');
