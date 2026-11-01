@@ -7,7 +7,7 @@ import { loadModule } from './helpers/module';
 // an idempotency key and a failed "emailed" save is noticed.
 type Row = Record<string, any>;
 
-function harness(o: { messages?: number; sessions?: number; consent?: boolean; failMark?: boolean; emailMs?: number; failConfig?: boolean } = {}) {
+function harness(o: { messages?: number; sessions?: number; consent?: boolean; failMark?: boolean; emailMs?: number; failConfig?: boolean; email?: Row } = {}) {
   const sessions = Array.from({ length: o.sessions ?? 1 }, (_, i) => ({ id: `s${i}`, family_id: 'f1', link_id: 'l1', started_at: '2026-10-30T00:00:00Z', ends_at: '2026-10-31T00:00:00Z', reported_at: null }));
   // Several messages share a timestamp, so paging must break ties by id.
   const msgs = Array.from({ length: o.messages ?? 1 }, (_, i) => ({
@@ -72,7 +72,7 @@ function harness(o: { messages?: number; sessions?: number; consent?: boolean; f
   loadModule('supabase/functions/crisis-close/index.ts', {
     'npm:@anthropic-ai/sdk': { __esModule: true, default: Anthropic },
     'npm:@supabase/supabase-js@2': { createClient: () => db },
-    '../_shared/email.ts': { esc: (s: string) => s, sendEmail: async (...a: any[]) => (events.push('email'), sent.push(a), (offset += o.emailMs ?? 0), { ok: true }) },
+    '../_shared/email.ts': { esc: (s: string) => s, sendEmail: async (...a: any[]) => (events.push('email'), sent.push(a), (offset += o.emailMs ?? 0), o.email ?? { ok: true }) },
   }, { Deno: { env: { get: (k: string) => (k === 'INTERNAL_HOOK_SECRET' ? 's' : 'x') }, serve: (h: any) => { handler = h; } }, Date: FakeDate });
   const run = async () => {
     const e = console.error;
@@ -151,4 +151,31 @@ test('crisis-close: with no address configured, reports still go to the default 
   await h.run();
   assert.equal(h.sent.length, 1);
   assert.equal(h.sent[0][0], 'matt@freedominterventions.com');
+});
+
+const waiting = (n: number) => Array.from({ length: n }, (_, i) => ({ ...OLD_REPORT, id: `old${i}`, created_at: `2026-10-30T00:00:0${i}Z` }));
+
+test('crisis-close: a report email that timed out stops that pass; the second pass doesn\'t resend what the first tried', async () => {
+  const h = harness({ sessions: 0, email: { ok: false, error: 'send failed: Signal timed out.', timedOut: true } });
+  h.tables.crisis_session_reports.push(...waiting(3));
+  const results = await h.run();
+  const ids = h.sent.map((a) => a[4]?.idempotencyKey);
+  assert.deepEqual(ids, ['crisis-report-old0', 'crisis-report-old1'], 'one try per pass, never the same report twice');
+  assert.ok(results.some((r) => /timed out, the rest go out on the next run/.test(r)), results.join('; '));
+});
+
+test('crisis-close: a report whose send failed in the first pass isn\'t sent again in the second', async () => {
+  const h = harness({ sessions: 0, email: { ok: false, error: '422 bad address' } });
+  h.tables.crisis_session_reports.push(...waiting(2));
+  await h.run();
+  assert.equal(h.sent.length, 2, 'each tried once this run');
+});
+
+test('crisis-close: no report email starts late in a run (the rest wait for the next run)', async () => {
+  const h = harness({ sessions: 0, emailMs: 200_000 });
+  h.tables.crisis_session_reports.push(...waiting(3));
+  const results = await h.run();
+  assert.equal(h.sent.length, 2, 'the third would start 400 s in');
+  assert.ok(results.some((r) => /out of time/.test(r)), results.join('; '));
+  assert.equal(h.tables.crisis_session_reports.filter((r) => r.emailed_at == null).length, 1);
 });

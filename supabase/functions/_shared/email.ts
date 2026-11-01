@@ -3,6 +3,8 @@
 export interface EmailResult {
   ok: boolean;
   error?: string;
+  /** Resend didn't answer in time (SEND_TIMEOUT_MS): it may be stalled, so a caller with more to send can stop. */
+  timedOut?: boolean;
 }
 
 const RETRIES = 2;
@@ -16,7 +18,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * after the Retry-After it gives (at most MAX_WAIT_MS). Every try carries the same Idempotency-Key (made up when the
  * caller gave none), so a retry after a 5xx that did go through can't email twice.
  */
-async function post(path: string, body: unknown, idempotencyKey?: string): Promise<{ ok: true; res: Response } | { ok: false; error: string }> {
+async function post(path: string, body: unknown, idempotencyKey?: string): Promise<{ ok: true; res: Response } | { ok: false; error: string; timedOut?: boolean }> {
   const key = Deno.env.get('RESEND_API_KEY');
   if (!key) return { ok: false, error: 'email not configured' };
   const idem = idempotencyKey ?? crypto.randomUUID();
@@ -42,7 +44,7 @@ async function post(path: string, body: unknown, idempotencyKey?: string): Promi
     } catch (e) {
       const error = `send failed: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300);
       console.error('email send failed', error);
-      return { ok: false, error };
+      return { ok: false, error, ...((e as { name?: string })?.name === 'TimeoutError' ? { timedOut: true } : {}) };
     }
   }
 }
@@ -52,7 +54,7 @@ const sender = () => Deno.env.get('EMAIL_FROM') ?? 'FamilyBridge <onboarding@res
 // `idempotencyKey`: Resend sends at most one email per key (for a day), so a retried send can't email twice.
 export async function sendEmail(to: string | string[], subject: string, html: string, text: string, opts: { idempotencyKey?: string } = {}): Promise<EmailResult> {
   const r = await post('/emails', { from: sender(), to: Array.isArray(to) ? to : [to], subject, html, text }, opts.idempotencyKey);
-  return r.ok ? { ok: true } : { ok: false, error: r.error };
+  return r.ok ? { ok: true } : { ok: false, error: r.error, ...(r.timedOut ? { timedOut: true } : {}) };
 }
 
 /**

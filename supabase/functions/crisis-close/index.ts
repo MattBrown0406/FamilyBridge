@@ -32,6 +32,9 @@ const quote = (v: unknown) => JSON.stringify(String(v ?? '')).replace(/</g, '\\u
 // so each gets at most what is left (and no SDK retry), and none starts with less than MIN_SUMMARY_MS left.
 const SAFE_END_MS = 350_000;
 const MIN_SUMMARY_MS = 30_000;
+// A report email (up to three 15 s tries to Resend, with their waits) isn't started later than this into a run, so the
+// run ends inside the 400 s; and a pass stops at a send that timed out (Resend stalled). The rest go out next run.
+const EMAIL_LAST_START_MS = 340_000;
 const PAGE = 1000;
 // A session whose records still can't be read a day after it ended is saved with a report that says so (and marked
 // reported), so it can never hold one of each run's 20 places for good.
@@ -56,13 +59,20 @@ Deno.serve(async (req) => {
 
   // Email any report that hasn't been sent yet. Run first, so reports waiting from earlier runs go out even if this
   // run's summaries take long; then again for this run's new reports.
+  // Tried this run: the second pass doesn't send a report again that the first pass just failed to send.
+  const tried = new Set<string>();
   const emailUnsent = async () => {
     if (!reportTo) {
       results.push('email skipped: report address unavailable');
       return;
     }
-    const { data: unsent } = await db.from('crisis_session_reports').select('*, families(name)').is('emailed_at', null).order('created_at').limit(20);
-    for (const r of unsent ?? []) {
+    const { data: unsent } = await db.from('crisis_session_reports').select('*, families(name)').is('emailed_at', null).order('created_at').limit(20 + tried.size);
+    for (const r of (unsent ?? []).filter((x: Row) => !tried.has(x.id)).slice(0, 20)) {
+      if (Date.now() - startedAt > EMAIL_LAST_START_MS) {
+        results.push('email: out of time, the rest go out on the next run');
+        break;
+      }
+      tried.add(r.id);
       const fam = (Array.isArray(r.families) ? r.families[0] : r.families)?.name ?? 'A family';
       const when = (iso: string) => new Date(iso).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', dateStyle: 'medium', timeStyle: 'short' });
       const subject = `Crisis session report — ${fam} — ${when(r.started_at)}`;
@@ -83,6 +93,10 @@ Deno.serve(async (req) => {
       const { error: markError } = await db.from('crisis_session_reports').update(sent.ok ? { emailed_at: new Date().toISOString(), emailed_to: reportTo, email_error: null } : { email_error: sent.error }).eq('id', r.id);
       if (markError) console.error('crisis report email: could not save the send', r.id, markError);
       results.push(`email ${r.id}: ${sent.ok ? (markError ? 'sent, not marked' : 'sent') : sent.error}`);
+      if (!sent.ok && sent.timedOut) {
+        results.push('email: Resend timed out, the rest go out on the next run');
+        break;
+      }
     }
   };
   await emailUnsent();

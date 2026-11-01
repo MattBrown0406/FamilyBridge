@@ -46,3 +46,10 @@ test('Resend: a stalled send is reported as failed, not hung', async () => {
   assert.equal(r.ok, false);
   assert.ok(s.limits.length === 1 && s.limits[0] >= 10_000 && s.limits[0] <= 15_000, String(s.limits));
 });
+
+test('Resend: a timed-out send says so (timedOut), so a caller with more to send can stop', async () => {
+  const s = stalled();
+  const { sendEmail } = loadModule('supabase/functions/_shared/email.ts', {}, { ...s.globals, Deno: env({ RESEND_API_KEY: 'k' }) });
+  const r = await sendEmail('a@example.com', 's', '<p>h</p>', 'h');
+  assert.equal(r.timedOut, true);
+});
