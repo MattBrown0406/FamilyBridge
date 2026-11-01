@@ -183,8 +183,13 @@ async function handle(req: Request): Promise<Response> {
       if (h.kind === 'invite')
         set([`New client: ${fam?.name ?? 'A family'}`, `${fam?.name ?? 'A family'} accepted your invitation and is now an ongoing family in your caseload.`],
             [`Nuevo cliente: ${fam?.name ?? 'Una familia'}`, `${fam?.name ?? 'Una familia'} aceptó tu invitación y ya es una familia de tu cartera.`]);
-      else set([`New family: ${fam?.name ?? 'A family'}`, `${fam?.name ?? 'A family'} accepted the handoff from ${h.from_org_name} to ${h.to_org_name}. Their history is in their family file.`],
-          [`Nueva familia: ${fam?.name ?? 'Una familia'}`, `${fam?.name ?? 'Una familia'} aceptó la transferencia de ${h.from_org_name} a ${h.to_org_name}. Su historial está en su expediente.`]);
+      else {
+        // History is only shared when the referral included it and the referring practice still exists (accept_handoff
+        // grants it only then): a referral without history, or from a deleted practice, doesn't claim any.
+        const history = !!(h.include_history && h.from_org);
+        set([`New family: ${fam?.name ?? 'A family'}`, `${fam?.name ?? 'A family'} accepted the handoff from ${h.from_org_name} to ${h.to_org_name}.${history ? ' Their history is in their family file.' : ''}`],
+            [`Nueva familia: ${fam?.name ?? 'Una familia'}`, `${fam?.name ?? 'Una familia'} aceptó la transferencia de ${h.from_org_name} a ${h.to_org_name}.${history ? ' Su historial está en su expediente.' : ''}`]);
+      }
       // Nothing waits for a reply and nothing is urgent: a neutral note (the 911/988 one is for crisis sessions).
       if (emailTo.length) {
         queueEmail(emailTo, { en: 'Open FamilyBridge to see their family file.', es: 'Abre FamilyBridge para ver su expediente.' });
