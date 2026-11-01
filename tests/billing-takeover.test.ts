@@ -982,3 +982,11 @@ test('an ended App Store leftover is forgotten only while the row still holds it
   assert.ok(del.h.subs.SUB2.canceled_date, 'SUB2 cancelled');
   assert.deepEqual([del.h.bill().square_subscription_id, del.h.bill().status], ['SUB2', 'canceling']);
 });
+
+test('an owner\'s Cancel landing while a failed charge is handled stays canceling; the failed invoice is still noted', async () => {
+  const h = harness({ billing: { source: 'square', status: 'active', square_subscription_id: 'SUB1', square_customer_id: 'C1', note: null }, planUntil: Date.now() + 10 * DAY });
+  afterFirstRead(h, () => { h.bill().status = 'canceling'; });
+  assert.equal(await h.sqEvent(failedCharge), 200);
+  assert.equal(h.bill().status, 'canceling');
+  assert.deepEqual(lines(h.bill().note), ['A renewal payment failed.']);
+});

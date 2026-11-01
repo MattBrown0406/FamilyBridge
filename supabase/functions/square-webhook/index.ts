@@ -108,12 +108,14 @@ Deno.serve(async (req) => {
         if (b && b.source === 'square') {
           // A subscription set to cancel (or cancelled) keeps that status, as payment_made does: a late or retried
           // charge event never makes it look renewing again (cancelSquareSubscription would then cancel it twice).
+          // Only from the status as read: an owner's Cancel landing in between stays 'canceling'.
           if (b.status !== 'canceling' && b.status !== 'canceled') {
             await db.from('practice_billing').update({ status: 'past_due', updated_at: now }).eq('org_id', b.org_id)
-              .eq('source', 'square').eq('square_subscription_id', subId).throwOnError();
+              .eq('source', 'square').eq('square_subscription_id', subId).eq('status', b.status).throwOnError();
           }
           // Only while the row is still this subscription's Square record (an App Store takeover or a plan change may
-          // have saved it since it was read).
+          // have saved it since it was read). The note is kept whatever the status: this invoice really failed (a
+          // canceling row gets it too), and the next paid renewal clears it.
           await editNote(db, b.org_id, addNote(PAST_DUE_NOTE), {}, { source: 'square', square_subscription_id: subId });
         }
         break;
