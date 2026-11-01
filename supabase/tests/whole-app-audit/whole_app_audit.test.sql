@@ -1825,5 +1825,17 @@ do $$ declare s text; begin
   end loop;
 end $$;
 
+-- 35d) "dick": bare "you Dick" passes (the name); aimed at a person it still blocks.
+do $$ declare s text; begin
+  foreach s in array array['Proud of you Dick!', 'Told you Dick would love it', 'Did I tell you Dick called?', 'Are you Dick''s daughter?',
+                           'Bless you Dick', 'Thank you Dick!', 'Uncle Dick is coming Sunday'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+  foreach s in array array['you''re a dick', 'you a dick', 'your a dick', 'ur a dick', 'such a dick', 'what a dick', 'stop being a dick',
+                           'dickhead', 'you''re such a dick', 'your a total dick'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

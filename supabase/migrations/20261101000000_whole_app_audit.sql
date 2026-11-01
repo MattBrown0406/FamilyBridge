@@ -1622,6 +1622,7 @@ end $$;
 --       or other symbol (not a quote mark) before it, counts as a clause start.
 --     - Insults: not after make / call / said / think / believe / telling yourself ("One relapse doesn't make you a
 --       failure", "I'm sorry I called you a liar", "Stop telling yourself you're worthless").
+--     - "dick": bare "you dick" no longer blocks ("Proud of you Dick!", "Are you Dick's daughter?").
 --     The normalisation (apart from the line-break mark), the 4000-character cap, the grants and both guards are as
 --     in section 34.
 create or replace function public.chat_is_abusive(p text)
@@ -1674,7 +1675,7 @@ begin
     t := regexp_replace(t, c || '{3,}', c, 'g');
   end loop;
   return t ~ '\m(f+u+c*k+\w*|fck\w*|fuk\w*|motherf\w*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard\w*|a+s+s+h+o+l+e+\w*|dickhead\w*|cunt\w*|whore\w*|slut\w*|twat\w*|stfu|gtfo|wtf)\M'
-      or t ~ '(\m(you(''|\s+a)?re|your|ur)\s+(an?\s+|such\s+an?\s+|so\s+)?|(?<!\m(thank|thanks|love|miss|see|hug) )\myou\s+(an?\s+|such\s+an?\s+|so\s+)?|\m(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?\M'
+      or t ~ '(\myou(''|\s+a)?re\s+(an?\s+|such\s+an?\s+|so\s+)?|(you|your|ur)\s+(an?|such\s+an?)\s+|(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?\M'
       or t ~ '\m(junkie|junky|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend)s?\M'
       or t ~ '(?<!\m(make|makes|made|making|call|called|calling|said|say|says|think|thinks|thought|believe|believes|telling\s+yourself|tell\s+yourself)\s)\m(you(''|\s+a)?re|you)\s+(an?\s+|so\s+|such\s+an?\s+)?((worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*)\M|(trash|garbage)\M(?!\s+(the|it|that|those|this|these|my|our|them|all|your|talk\w*)\M))'
       or t ~ '(?<!\m(make|makes|made|making|call|called|calling|said|say|says|think|thinks|thought|believe|believes|telling\s+yourself|tell\s+yourself)\s)\m(your|ur)\s+((so\s+|such\s+an?\s+|an?\s+)?(worthless|pathetic|stupid|useless|disgusting|retard\w*)|(an?|so|such\s+an?)\s+(loser|idiot|moron|failure|disgrace|liar|embarrassment|psycho|trash|garbage))\M'
