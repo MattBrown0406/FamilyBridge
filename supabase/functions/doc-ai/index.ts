@@ -5,6 +5,10 @@ import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { plusRequired } from '../_shared/plus.ts';
 
+// Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
+// UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
+const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
+
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -92,7 +96,7 @@ Deno.serve(async (req) => {
   const files = (body.files ?? [])
     .filter((f) => typeof f?.data === 'string' && f.data.length < 7_000_000 && (IMAGE_TYPES.includes(f.media_type) || f.media_type === 'application/pdf'))
     .slice(0, 5);
-  const text = String(body.text ?? '').trim().slice(0, mode === 'letter' ? 20000 : 30000);
+  const text = cut(String(body.text ?? '').trim(), mode === 'letter' ? 20000 : 30000);
   if (mode === 'letter' && text.length < 40) return json({ error: 'Write a little more first.' }, 400);
   if (mode !== 'letter' && !files.length && !text) return json({ error: 'Add a photo, a PDF, or paste the text.' }, 400);
 
@@ -104,7 +108,7 @@ Deno.serve(async (req) => {
   const lang = body.language === 'es' ? 'Write every free-text field in Spanish (tú). Keep enum values and dates exactly as specified.' : '';
   const intro =
     mode === 'letter'
-      ? `Today is ${today}. ${lang}\nThe letter is to: ${String(body.recipient ?? 'their loved one').slice(0, 60)}.\n\nLetter:\n"""${text}"""`
+      ? `Today is ${today}. ${lang}\nThe letter is to: ${cut(String(body.recipient ?? 'their loved one'), 60)}.\n\nLetter:\n"""${text}"""`
       : `Today is ${today}. ${lang}\n${text ? `Pasted text:\n"""${text}"""` : 'Read the attached document.'}`;
 
   const content: Anthropic.ContentBlockParam[] = [

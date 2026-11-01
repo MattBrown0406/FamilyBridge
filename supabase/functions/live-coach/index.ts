@@ -4,6 +4,11 @@ import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { plusRequired } from '../_shared/plus.ts';
 
+// Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
+// UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
+const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
+const cutEnd = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(-n).join(''));
+
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -47,7 +52,7 @@ Deno.serve(async (req) => {
   const { data: plus } = await sb.rpc('user_has_plus');
   if (plus !== true) return plusRequired(body.language, CORS);
   const kind = body.kind === 'help' || body.kind === 'debrief' ? body.kind : 'cue';
-  const transcript = String(body.transcript ?? '').trim().slice(-3500);
+  const transcript = cutEnd(String(body.transcript ?? '').trim(), 3500);
   if (!transcript) return json({ error: 'Nothing heard yet.' }, 400);
 
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'Live Coaching is not configured yet.' }, 503);
@@ -63,10 +68,10 @@ Deno.serve(async (req) => {
   const { data: links } = familyIds.length
     ? await sb.from('family_links').select('guidance, expires_at').in('family_id', familyIds).eq('status', 'active').neq('guidance', '')
     : { data: [] };
-  const guidance = (links ?? []).filter((l: { expires_at: string | null }) => !l.expires_at || new Date(l.expires_at) > new Date()).map((l: { guidance: string }) => l.guidance).join('\n').slice(0, 1500);
+  const guidance = cut((links ?? []).filter((l: { expires_at: string | null }) => !l.expires_at || new Date(l.expires_at) > new Date()).map((l: { guidance: string }) => l.guidance).join('\n'), 1500);
 
   const setting = body.setting === 'in_person' ? 'in person, in the same room' : 'a phone call on speaker';
-  const who = body.talkingTo ? `They are talking with: ${String(body.talkingTo).slice(0, 60)}.` : '';
+  const who = body.talkingTo ? `They are talking with: ${cut(String(body.talkingTo), 60)}.` : '';
   const lang = body.language === 'es' ? 'Write the cue in Spanish (tú). Keep the "STATE:" line in English.' : '';
   const prompt = [
     `Request: ${kind}`,

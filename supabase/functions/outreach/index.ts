@@ -5,6 +5,10 @@ import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { freeLimitReached, plusRequired, refundFreeAi, useFreeAi } from '../_shared/plus.ts';
 
+// Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
+// UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
+const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
+
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 
 const CORS = {
@@ -79,8 +83,8 @@ Deno.serve(async (req) => {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'not_configured' }, 503);
 
   const action = body.action === 'reply' ? 'reply' : 'rewrite';
-  const draft = (body.draft ?? '').trim().slice(0, 1500);
-  const theirs = (body.theirMessage ?? '').trim().slice(0, 1500);
+  const draft = cut((body.draft ?? '').trim(), 1500);
+  const theirs = cut((body.theirMessage ?? '').trim(), 1500);
   if (action === 'rewrite' ? !draft : !theirs) return json({ error: 'empty' }, 400);
   if (!body.familyId) return json({ error: 'familyId required' }, 400);
 
@@ -137,14 +141,14 @@ Deno.serve(async (req) => {
     const versions = (Array.isArray(out.versions) ? out.versions : [])
       .filter((v: { text?: unknown }) => typeof v?.text === 'string' && v.text.trim())
       .slice(0, 3)
-      .map((v: { text: string; why?: string }) => ({ text: v.text.trim().slice(0, 600), why: String(v.why ?? '').slice(0, 300) }));
+      .map((v: { text: string; why?: string }) => ({ text: cut(v.text.trim(), 600), why: cut(String(v.why ?? ''), 300) }));
     // A safety warning with no rewrites still goes back (it's the only crisis prompt on that screen); the free use is
     // given back since there's nothing to send.
     if (!versions.length) {
       await giveBack();
       if (!out.safety) return json({ error: 'unavailable' }, 422);
     }
-    return json({ safety: !!out.safety, safetyNote: String(out.safetyNote ?? '').slice(0, 400), versions, avoid: String(out.avoid ?? '').slice(0, 300) });
+    return json({ safety: !!out.safety, safetyNote: cut(String(out.safetyNote ?? ''), 400), versions, avoid: cut(String(out.avoid ?? ''), 300) });
   } catch (error) {
     await giveBack();
     if (error instanceof Anthropic.RateLimitError) return json({ error: 'busy' }, 429);

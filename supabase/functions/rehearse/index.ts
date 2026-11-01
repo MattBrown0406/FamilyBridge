@@ -12,6 +12,10 @@ import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { plusRequired } from '../_shared/plus.ts';
 
+// Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
+// UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
+const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -165,7 +169,7 @@ async function start(db: Row, userId: string, body: Row) {
   const language = body.language === 'es' ? 'es' : 'en';
   const gender: Gender | null = body.gender === 'male' || body.gender === 'female' ? body.gender : null;
   const age: Age | null = body.age in AGES ? (body.age as Age) : null;
-  const topic = typeof body.topic === 'string' ? body.topic.trim().slice(0, 600) : '';
+  const topic = typeof body.topic === 'string' ? cut(body.topic.trim(), 600) : '';
 
   const { data: me } = await db.from('family_members').select('id, name, role, relation, family_id').eq('family_id', body.familyId).eq('user_id', userId).eq('status', 'active').maybeSingle();
   if (!me) return json({ error: 'not_in_family' }, 403);
@@ -189,7 +193,7 @@ async function start(db: Row, userId: string, body: Row) {
     lovedRelation: loved?.relation || (language === 'es' ? 'un familiar en recuperación' : 'a family member in recovery'),
     userName: first(me.name) || (language === 'es' ? 'su familiar' : 'their family member'),
     userRelation: me.relation || me.role,
-    boundaries: (bounds ?? []).map((b: Row) => `If ${b.if_text}, then ${b.then_text}.`.slice(0, 240)),
+    boundaries: (bounds ?? []).map((b: Row) => cut(`If ${b.if_text}, then ${b.then_text}.`, 240)),
     gender,
     age,
   };
@@ -208,7 +212,7 @@ async function start(db: Row, userId: string, body: Row) {
 }
 
 async function reply(db: Row, s: Row, body: Row) {
-  const text = typeof body.text === 'string' ? body.text.trim().slice(0, 800) : '';
+  const text = typeof body.text === 'string' ? cut(body.text.trim(), 800) : '';
   if (!text) return json({ error: 'empty' }, 400);
   if (s.ended_at || s.broke_character) return json({ error: 'ended' }, 409);
   const done = ((s.transcript ?? []) as Line[]).filter((l) => l.role === 'user').length;
@@ -260,7 +264,7 @@ async function reply(db: Row, s: Row, body: Row) {
   if (broke) out = out.slice(BREAK.length).trim() || (s.language === 'es'
     ? 'Pausemos la práctica. Si alguien puede estar en peligro, llama al 911. Para una crisis de salud mental, llama o envía un mensaje al 988.'
     : "Let's pause the practice. If anyone may be in danger, call 911. For a mental-health crisis, call or text 988.");
-  transcript.push({ role: 'partner', text: out.slice(0, 1200) });
+  transcript.push({ role: 'partner', text: cut(out, 1200) });
   await db
     .from('rehearsal_sessions')
     .update({ transcript, pending_at: null, broke_character: broke, ...(broke ? { ended_at: new Date().toISOString() } : {}) })
@@ -296,9 +300,9 @@ async function debrief(db: Row, s: Row) {
   const score = (v: unknown) => Math.min(5, Math.max(1, Math.round(Number(v) || 3)));
   const clean = {
     scores: { warmth: score(d.scores?.warmth), clarity: score(d.scores?.clarity), boundaries: score(d.scores?.boundaries), calm: score(d.scores?.calm) },
-    wentWell: (d.wentWell ?? []).slice(0, 3).map((x: string) => String(x).slice(0, 300)),
-    workOn: (d.workOn ?? []).slice(0, 3).map((x: string) => String(x).slice(0, 300)),
-    tryThis: String(d.tryThis ?? '').slice(0, 300),
+    wentWell: (d.wentWell ?? []).slice(0, 3).map((x: string) => cut(String(x), 300)),
+    workOn: (d.workOn ?? []).slice(0, 3).map((x: string) => cut(String(x), 300)),
+    tryThis: cut(String(d.tryThis ?? ''), 300),
   };
   await db.from('rehearsal_sessions').update({ debrief: clean, ended_at: new Date().toISOString() }).eq('id', s.id);
   return json(clean);
@@ -331,7 +335,7 @@ async function speak(db: Row, s: Row) {
       signal: AbortSignal.timeout(VOICE_TIMEOUT_MS),
       headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
       body: JSON.stringify({
-        text: last.text.slice(0, 1200),
+        text: cut(last.text, 1200),
         model_id: 'eleven_turbo_v2_5',
         language_code: s.language === 'es' ? 'es' : 'en',
         voice_settings: { stability: d.stability, similarity_boost: 0.75, style: d.style, use_speaker_boost: true },

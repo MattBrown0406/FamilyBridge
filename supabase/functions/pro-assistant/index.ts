@@ -4,6 +4,10 @@ import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { paidPlanRequired } from '../_shared/plus.ts';
 
+// Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
+// UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
+const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
+
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -131,7 +135,7 @@ Deno.serve(async (req) => {
     messages_with_us: msgs.data,
   };
   const doseLeftOut = Math.max(0, (doses.count ?? 0) - (doses.data?.length ?? 0));
-  const ask = question?.trim() ? question.trim().slice(0, 2000) : TASKS[task ?? 'summary'] ?? TASKS.summary;
+  const ask = question?.trim() ? cut(question.trim(), 2000) : TASKS[task ?? 'summary'] ?? TASKS.summary;
   const lang = language === 'es' ? '\n\nRespond in Spanish (tú).' : '';
 
   try {
@@ -167,7 +171,7 @@ const dated = (x: unknown) => {
   return String(r.at ?? r.day ?? r.date ?? r.created_at ?? '');
 };
 const capStrings = (v: unknown, max: number): unknown =>
-  typeof v === 'string' ? (v.length > max ? `${v.slice(0, max)}…` : v)
+  typeof v === 'string' ? (cut(v, max) === v ? v : `${cut(v, max)}…`)
     : Array.isArray(v) ? v.map((x) => capStrings(x, max))
     : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v as Json).map(([k, x]) => [k, capStrings(x, max)])) : v;
 

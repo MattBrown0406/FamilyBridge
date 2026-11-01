@@ -4,6 +4,10 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { esc, sendEach } from '../_shared/email.ts';
 import { sendPush as sendExpoPush, type PushResult } from '../_shared/push.ts';
 
+// Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
+// UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
+const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -377,7 +381,7 @@ Deno.serve(async (req) => {
     const rows = (tokens ?? []) as { token: string; locale: 'en' | 'es' }[];
     if (!rows.length) return none;
     // In chunks Expo accepts; tokens Expo says are dead are dropped.
-    return sendExpoPush(admin, rows.map((r) => ({ to: r.token, title: copy[r.locale === 'es' ? 'es' : 'en'].title, body: copy[r.locale === 'es' ? 'es' : 'en'].message.slice(0, 180), sound: 'default', data: { event, id } })));
+    return sendExpoPush(admin, rows.map((r) => ({ to: r.token, title: copy[r.locale === 'es' ? 'es' : 'en'].title, body: cut(copy[r.locale === 'es' ? 'es' : 'en'].message, 180), sound: 'default', data: { event, id } })));
   };
 
   // The push goes out first and on its own; emails go alongside it and can't stop it (or each other).

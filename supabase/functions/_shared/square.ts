@@ -5,6 +5,10 @@
 // Secrets: SQUARE_ACCESS_TOKEN (required), SQUARE_ENVIRONMENT = 'sandbox' to test (default production).
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
+// Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
+// UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
+const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
+
 export type Plan = 'solo' | 'practice' | 'organization';
 export type Period = 'monthly' | 'quarterly' | 'annual';
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -126,7 +130,7 @@ export async function createCheckout(db: SupabaseClient, o: { orgId: string; org
   const linkBody = (withEmail: boolean) => ({
       idempotency_key: withEmail ? checkout.id : `${checkout.id}-noemail`,
       quick_pay: {
-        name: `FamilyBridge ${PLAN_NAMES[o.plan]} plan — ${PERIOD_NAMES[o.period].toLowerCase()} (${o.orgName})`.slice(0, 255),
+        name: cut(`FamilyBridge ${PLAN_NAMES[o.plan]} plan — ${PERIOD_NAMES[o.period].toLowerCase()} (${o.orgName})`, 255),
         price_money: { amount: cents, currency: 'USD' },
         location_id: location,
       },

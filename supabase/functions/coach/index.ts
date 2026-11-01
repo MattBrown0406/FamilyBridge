@@ -5,6 +5,11 @@ import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { freeLimitReached, plusRequired, refundFreeAi, useFreeAi } from '../_shared/plus.ts';
 
+// Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
+// UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
+const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
+const cutEnd = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(-n).join(''));
+
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 
 const CORS = {
@@ -74,7 +79,7 @@ Deno.serve(async (req) => {
   for (const m of body.messages ?? []) {
     if ((m.role !== 'user' && m.role !== 'assistant') || typeof m.content !== 'string' || !m.content.trim()) continue;
     const last = turns[turns.length - 1];
-    const content = m.content.slice(0, 4000);
+    const content = cut(m.content, 4000);
     if (last?.role === m.role) last.content = `${last.content}\n\n${content}`;
     else turns.push({ role: m.role, content });
   }
@@ -82,7 +87,7 @@ Deno.serve(async (req) => {
   while (recent.length && recent[0].role !== 'user') recent.shift();
   while (recent.length && recent[recent.length - 1].role !== 'user') recent.pop();
   // A joined turn keeps its latest 4k (the newest question).
-  const history = recent.map((m) => ({ role: m.role, content: m.content.slice(-4000) }));
+  const history = recent.map((m) => ({ role: m.role, content: cutEnd(m.content, 4000) }));
   if (!history.length) return json({ error: 'Conversation must start with a user message' }, 400);
 
   // Count today's use only once the request is valid (a malformed request doesn't use up the allowance).
@@ -106,7 +111,7 @@ Deno.serve(async (req) => {
 
   // Family context rides in the first user turn (after the cached system prompt) so the prefix stays stable.
   if (body.context) {
-    history[0] = { role: 'user', content: `[About my family: ${body.context.slice(0, 1500)}]\n\n${history[0].content}` };
+    history[0] = { role: 'user', content: `[About my family: ${cut(body.context, 1500)}]\n\n${history[0].content}` };
   }
   // Guidance from professionals this family has connected (the family can see this text in the app).
   // Only this person's own families, and only links that are still live (a 24-hour SOS link's guidance ends with it;
@@ -131,7 +136,7 @@ Deno.serve(async (req) => {
   if (guidance) {
     history[0] = {
       role: 'user',
-      content: `[This family works with a professional. Stay consistent with their approach and encourage the family to bring bigger decisions to them. Guidance:\n${guidance.slice(0, 2500)}]\n\n${history[0].content}`,
+      content: `[This family works with a professional. Stay consistent with their approach and encourage the family to bring bigger decisions to them. Guidance:\n${cut(guidance, 2500)}]\n\n${history[0].content}`,
     };
   }
   if (body.language === 'es') {

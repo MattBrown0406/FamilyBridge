@@ -6,6 +6,10 @@ import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { esc, sendEmail } from '../_shared/email.ts';
 
+// Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
+// UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
+const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
+
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const SUMMARY_SYSTEM = `You write the post-session report for a certified interventionist after a 24-hour crisis messaging session with a family affected by addiction.
@@ -142,7 +146,7 @@ Deno.serve(async (req) => {
           thinking: { type: 'adaptive' },
           output_config: { effort: 'medium' },
           system: [{ type: 'text', text: SUMMARY_SYSTEM, cache_control: { type: 'ephemeral' } }],
-          messages: [{ role: 'user', content: `Family: ${fam?.name ?? 'Unknown'}\nSession: ${s.started_at} to ${s.ends_at}\n\nTranscript:\n${lines.slice(0, 150000)}` }],
+          messages: [{ role: 'user', content: `Family: ${fam?.name ?? 'Unknown'}\nSession: ${s.started_at} to ${s.ends_at}\n\nTranscript:\n${cut(lines, 150000)}` }],
         });
         if (r.stop_reason !== 'refusal') {
           summary = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('\n').trim() || UNAVAILABLE;

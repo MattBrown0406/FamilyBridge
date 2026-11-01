@@ -7,6 +7,10 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { freeLimitReached, plusRequired } from '../_shared/plus.ts';
 import { sendPush } from '../_shared/push.ts';
 
+// Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
+// UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
+const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
+
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -204,19 +208,19 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
   lines.push(`Members:\n${members.map((m) => `${code.get(m.id)} ${m.name} — ${m.role === 'recovery' ? 'THE LOVED ONE (person struggling with substance use)' : `${m.relation || m.role}`}${m.user_id ? '' : ' (no app account)'}`).join('\n')}`);
   if (!loved) lines.push('The loved one is not in the app; their words appear only through family conversation logs.');
   const guidance = ((links.data ?? []) as Row[]).filter((l) => !l.expires_at || new Date(l.expires_at) > new Date()).map((l) => l.guidance).join('\n');
-  if (guidance) lines.push(`Their professional's guidance (stay consistent with it):\n${guidance.slice(0, 1500)}`);
-  lines.push(`Family chat (last 30 days, oldest first):\n${chatRows.map((c) => `[${d(c.at)}] ${c.sender_staff_id ? 'Their professional' : who(c.member_id)}${c.kind === 'pause' ? ' (asked for a pause)' : ''}: ${String(c.text).slice(0, 400)}`).join('\n') || '(none)'}`);
-  lines.push(`Conversation logs — helpers' notes on talks with the loved one:\n${convoRows.map((v) => `[${v.day}] ${who(v.member_id)} via ${v.channel}; loved one seemed ${v.their_mood}${v.help_mentioned ? '; HELP/TREATMENT WAS MENTIONED' : ''}${v.source === 'live_coach' ? ' (Live Coaching debrief)' : ''}: ${String(v.summary).slice(0, 700)}`).join('\n') || '(none)'}`);
-  lines.push(`Hard moments helpers handled ("What's happening right now?"):\n${((moments.data ?? []) as Row[]).map((m) => `[${d(m.created_at)}] ${who(m.member_id)}: ${m.situation}${m.note ? ` — ${String(m.note).slice(0, 300)}` : ''}`).join('\n') || '(none)'}`);
-  lines.push(`Warning signs noticed (early-warning radar; "self" = the loved one reported it themselves):\n${((signs.data ?? []) as Row[]).map((o) => `[${d(o.created_at)}] ${who(o.member_id)}${o.self_report ? ' (self)' : ''}: ${String(o.sign).slice(0, 200)}${o.note ? ` — ${String(o.note).slice(0, 200)}` : ''}`).join('\n') || '(none)'}`);
-  lines.push(`Texts and calls helpers sent the loved one outside the app (one-voice outreach):\n${((outreach.data ?? []) as Row[]).map((o) => `[${d(o.sent_at)}] ${who(o.member_id)} via ${o.channel}: ${String(o.body).slice(0, 300)}`).join('\n') || '(none)'}`);
+  if (guidance) lines.push(`Their professional's guidance (stay consistent with it):\n${cut(guidance, 1500)}`);
+  lines.push(`Family chat (last 30 days, oldest first):\n${chatRows.map((c) => `[${d(c.at)}] ${c.sender_staff_id ? 'Their professional' : who(c.member_id)}${c.kind === 'pause' ? ' (asked for a pause)' : ''}: ${cut(String(c.text), 400)}`).join('\n') || '(none)'}`);
+  lines.push(`Conversation logs — helpers' notes on talks with the loved one:\n${convoRows.map((v) => `[${v.day}] ${who(v.member_id)} via ${v.channel}; loved one seemed ${v.their_mood}${v.help_mentioned ? '; HELP/TREATMENT WAS MENTIONED' : ''}${v.source === 'live_coach' ? ' (Live Coaching debrief)' : ''}: ${cut(String(v.summary), 700)}`).join('\n') || '(none)'}`);
+  lines.push(`Hard moments helpers handled ("What's happening right now?"):\n${((moments.data ?? []) as Row[]).map((m) => `[${d(m.created_at)}] ${who(m.member_id)}: ${m.situation}${m.note ? ` — ${cut(String(m.note), 300)}` : ''}`).join('\n') || '(none)'}`);
+  lines.push(`Warning signs noticed (early-warning radar; "self" = the loved one reported it themselves):\n${((signs.data ?? []) as Row[]).map((o) => `[${d(o.created_at)}] ${who(o.member_id)}${o.self_report ? ' (self)' : ''}: ${cut(String(o.sign), 200)}${o.note ? ` — ${cut(String(o.note), 200)}` : ''}`).join('\n') || '(none)'}`);
+  lines.push(`Texts and calls helpers sent the loved one outside the app (one-voice outreach):\n${((outreach.data ?? []) as Row[]).map((o) => `[${d(o.sent_at)}] ${who(o.member_id)} via ${o.channel}: ${cut(String(o.body), 300)}`).join('\n') || '(none)'}`);
   lines.push(`Boundaries (agreed):\n${((bounds.data ?? []) as Row[]).map((b) => {
     const recent = ((b.log ?? []) as Row[]).filter((l) => l.day >= sinceDay);
     const broken = recent.filter((l) => !l.held);
     return `- ${who(b.owner_id)}: If ${b.if_text}, then ${b.then_text}. Held ${recent.length - broken.length}/${recent.length} times this month${broken.length ? `; not held: ${broken.map((l) => `${l.day}${l.note ? ` (${l.note})` : ''}`).join(', ')}` : ''}`;
   }).join('\n') || '(none)'}`);
   lines.push(`Goals:\n${((goals.data ?? []) as Row[]).map((g) => { const s = (g.steps ?? []) as Row[]; return `- ${g.owner_id ? who(g.owner_id) : 'Family'}: ${g.title} — ${s.filter((x) => x.done).length}/${s.length} steps${g.due_day ? `, due ${g.due_day}` : ''}`; }).join('\n') || '(none)'}`);
-  lines.push(`Check-ins (mood 1–5, stress/obsessive thinking 0–10):\n${((checks.data ?? []) as Row[]).map((k) => `[${k.day}] ${who(k.member_id)} mood ${k.mood}, stress ${k.stress}${k.craving != null ? `, obsessive thinking ${k.craving}` : ''}${k.note ? `: ${String(k.note).slice(0, 200)}` : ''}`).join('\n') || '(none)'}`);
+  lines.push(`Check-ins (mood 1–5, stress/obsessive thinking 0–10):\n${((checks.data ?? []) as Row[]).map((k) => `[${k.day}] ${who(k.member_id)} mood ${k.mood}, stress ${k.stress}${k.craving != null ? `, obsessive thinking ${k.craving}` : ''}${k.note ? `: ${cut(String(k.note), 200)}` : ''}`).join('\n') || '(none)'}`);
   const rules = fam.data?.finance_rules ?? {};
   lines.push(`Money agreement: monthly cap $${rules.monthlyCap ?? '?'}, ${rules.noCash ? 'no cash' : 'cash allowed'}. Requests:\n${((money.data ?? []) as Row[]).map((f) => `[${d(f.created_at)}] ${who(f.requester_id)} $${f.amount} for ${f.purpose} (${f.pay_to}) — ${f.status}`).join('\n') || '(none)'}`);
   lines.push(`Appointments:\n${((appts.data ?? []) as Row[]).map((a) => `[${d(a.at)}] ${who(a.member_id)} ${a.kind} — ${a.status}`).join('\n') || '(none)'}`);

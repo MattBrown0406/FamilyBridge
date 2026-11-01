@@ -13,6 +13,9 @@ export interface LabResult {
   note?: string;
 }
 
+// Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
+// UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
+const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
 const KNOWN = ['alcohol', 'amphetamines', 'methamphetamine', 'benzodiazepines', 'buprenorphine', 'cocaine', 'fentanyl', 'marijuana', 'methadone', 'opiates', 'oxycodone', 'kratom'];
 const ALIASES: Record<string, string> = { thc: 'marijuana', cannabinoids: 'marijuana', amp: 'amphetamines', mamp: 'methamphetamine', bzo: 'benzodiazepines', coc: 'cocaine', bup: 'buprenorphine', mtd: 'methadone', opi: 'opiates', oxy: 'oxycodone', fyl: 'fentanyl', etg: 'alcohol', etoh: 'alcohol' };
 
@@ -41,7 +44,7 @@ function generic(p: Json): LabResult[] {
       substances: Array.isArray(r.analytes) ? ([...new Set(positives)] as string[]) : undefined,
       observed: r.observed === undefined ? undefined : !!r.observed,
       reportUrl: typeof r.report_url === 'string' && r.report_url.startsWith('https://') ? r.report_url : undefined,
-      note: typeof r.note === 'string' ? r.note.slice(0, 500) : undefined,
+      note: typeof r.note === 'string' ? cut(r.note, 500) : undefined,
     };
   });
 }
