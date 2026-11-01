@@ -14,7 +14,7 @@ export type ModerationReason = 'threat' | 'contempt' | 'insult' | 'stigma' | 'pr
 export interface ModerationResult {
   level: ModerationLevel;
   reasons: ModerationReason[];
-  /** When set, the UI should show the rewrite tip (t('moderation:suggestion')). */
+  /** When set, the UI should show the rewrite tip (t(`moderation:suggestions.${suggestion}`)). */
   suggestion?: 'iStatement';
 }
 
