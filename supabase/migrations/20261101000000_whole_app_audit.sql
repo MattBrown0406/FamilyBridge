@@ -1534,6 +1534,8 @@ end $$;
 --     - Dropped (client warns): third-person threats, every hit-you-up rule, "beat you" without a harm phrase,
 --       "watch your back", "hurt yourself", and the contempt line (shut up, i hate you, go to hell, drop dead, ...).
 --     - chat_is_abusive reads at most 4000 characters, and PUBLIC / anon can no longer call it through the API.
+--     - A family member's message to a crisis-line organisation skips the filter, like an urgent one: a family quoting
+--       a threat in the 24-hour crisis conversation must get through.
 create or replace function public.chat_is_abusive(p text)
 returns boolean language plpgsql immutable as $$
 declare
@@ -1590,3 +1592,25 @@ end $$;
 
 revoke all on function public.chat_is_abusive(text) from public, anon;
 grant execute on function public.chat_is_abusive(text) to authenticated, service_role;
+
+create or replace function public.guard_care_message()
+returns trigger language plpgsql as $$
+begin
+  -- Over the 4000-character limit: refuse before the filter runs, with the check constraint's own error.
+  if char_length(new.text) > 4000 then
+    raise exception using errcode = 'check_violation', table = 'care_messages', constraint = 'care_messages_text_check',
+      message = 'new row for relation "care_messages" violates check constraint "care_messages_text_check"';
+  end if;
+  -- Only families can mark a message urgent.
+  if new.sender_staff_id is not null then new.urgent := false; end if;
+  -- A family member's urgent message (SOS "Message lead"), or any message of theirs to a crisis-line organisation (the
+  -- 24-hour crisis conversation), always gets through: a family reporting danger quotes it. Every other message goes
+  -- through the filter. (The insert policy already requires an active link, which also lets the member read the org.)
+  if not (new.sender_member_id is not null and new.sender_staff_id is null
+          and (new.urgent or exists (select 1 from organizations o where o.id = new.org_id and o.is_crisis_line)))
+     and chat_is_abusive(new.text) then
+    raise exception 'blocked by the family respect filter';
+  end if;
+  new.at := now();
+  return new;
+end $$;

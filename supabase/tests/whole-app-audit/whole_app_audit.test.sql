@@ -1712,5 +1712,36 @@ do $$ declare s text; t0 timestamptz; ms numeric; begin
     'PUBLIC cannot call it';
 end $$;
 
+-- 34c) A family member quoting a threat in the crisis-line conversation gets through; the same text to another
+--      practice, or from crisis-line staff, still goes through the filter.
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000aaa1';
+insert into care_messages(family_id, org_id, sender_member_id, text) values
+  ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aad00', '00000000-0000-0000-0000-0000000aaa01',
+   'He just yelled "I''ll kill you, you junkie" at his brother');
+do $$ declare ok boolean := false; begin
+  begin
+    insert into care_messages(family_id, org_id, sender_member_id, text) values
+      ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aac00', '00000000-0000-0000-0000-0000000aaa01',
+       'He just yelled "I''ll kill you, you junkie" at his brother');
+  exception when others then ok := sqlerrm = 'blocked by the family respect filter';
+  end;
+  assert ok, 'the same text to a practice that is not a crisis line is still filtered';
+end $$;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000aad1';
+do $$ declare ok boolean := false; begin
+  begin
+    insert into care_messages(family_id, org_id, sender_staff_id, text) values
+      ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aad00', '00000000-0000-0000-0000-0000000aad01', 'you junkie');
+  exception when others then ok := sqlerrm = 'blocked by the family respect filter';
+  end;
+  assert ok, 'crisis-line staff messages are still filtered';
+end $$;
+reset role;
+do $$ begin
+  assert exists (select 1 from care_messages where org_id = '00000000-0000-0000-0000-0000000aad00' and text like 'He just yelled%'
+                 and not urgent), 'the crisis-line report was saved';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
