@@ -8,6 +8,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollVie
 import { Body, Button, Card, Chips, H2, Label, Row, Small } from '@/components/ui';
 import { buildBrief } from '@/lib/brief';
 import { uid } from '@/lib/id';
+import { serverNowMs } from '@/lib/serverClock';
 import { askProAssistant, type AssistantTask } from '@/lib/proAssistant';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
@@ -31,7 +32,7 @@ export default function Assistant() {
   const scroll = useRef<ScrollView>(null);
   const live = mode === 'pro';
   // The AI Assistant is included with paid practice plans (the demo shows it).
-  const paid = !live || (!!pro?.org.plan && pro.org.plan !== 'none' && !!pro.org.planUntil && new Date(pro.org.planUntil).getTime() > Date.now());
+  const paid = !live || (!!pro?.org.plan && pro.org.plan !== 'none' && !!pro.org.planUntil && new Date(pro.org.planUntil).getTime() > serverNowMs());
   // The caseload can load after this tab mounts: pick the first family once there is one.
   useEffect(() => {
     if (!familyId && rows[0]) setFamilyId(rows[0].c.link.familyId);

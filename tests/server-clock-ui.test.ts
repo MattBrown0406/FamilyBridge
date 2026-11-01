@@ -104,3 +104,23 @@ test('a phone 25 h ahead of the server: a link with 20 h left still brands the a
   assert.deepEqual(handoffs.familyPendingHandoffs([invite], [link], now), [], 'the invite is covered by the live link');
   assert.equal(careMap.isLinkLive(link, now), true);
 });
+
+test('a phone 25 h ahead of the server: a practice plan with 20 h left still reads as the paid plan', (t2) => {
+  t2.after(() => serverClock.setClockOffset(0));
+  serverClock.setClockOffset(-25 * H);
+  const planUntil = new Date(serverClock.serverNowMs() + 20 * H).toISOString(); // already past on this phone's clock
+  const pro = { org: { id: 'o', name: 'Harbor', plan: 'solo', planUntil, billingPeriod: 'monthly' }, cases: [] };
+  const { PlanCard } = loadModule('src/components/pro/PlanCard.tsx', {
+    'react-i18next': { useTranslation: () => ({ t }) }, 'expo-router': { router: { push: () => {} } },
+    'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-native': { Platform: { OS: 'ios' }, Text: 'Text', View: 'View' },
+    '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/dates': { dayKey: () => '2026-11-01', fmtDay: (d: string) => d },
+    '@/lib/serverClock': serverClock, '@/store/ProStore': { usePro: () => ({ pro }) }, '@/theme': { colors: {}, space: () => 0 },
+    '@/types': { PLAN_LIMITS: { none: 3, solo: 15 }, PLAN_PRICES: { solo: { monthly: 1 } } },
+  });
+  const pill = (function find(n: any): any {
+    if (!n || typeof n !== 'object') return null;
+    if (Array.isArray(n)) { for (const x of n) { const r = find(x); if (r) return r; } return null; }
+    return n.type === 'Pill' ? n.props : find(n.props?.children);
+  })(PlanCard());
+  assert.equal(pill?.text, 'plan.names.solo', 'not the trial');
+});

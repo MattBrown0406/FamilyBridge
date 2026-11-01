@@ -34,7 +34,7 @@ test('Plus screen: loading, failed with Try again, then empty shows coming soon'
     'react-native': { ActivityIndicator: 'AI', Linking: {}, Platform: { OS: 'ios' }, Text: 'T', View: 'V' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': { dayKey: () => '', fmtDay: () => '' }, '@/lib/legal': { PRIVACY_URL: '', TERMS_URL: '' },
-    '@/lib/purchases': { buy: async () => true, restore: async () => true, purchasesAvailable: true, getPackages: () => answers[calls++].promise },
+    '@/lib/purchases': { buy: async () => true, restore: async () => true, purchasesAvailable: true, getPackages: () => answers[calls++].promise }, '@/lib/serverClock': { serverNowMs: (n = Date.now()) => n },
     '@/store/FamilyStore': { useFamily: () => ({ state: {}, mode: 'synced', refresh: async () => {} }) },
     '@/theme': { colors: {}, space: () => 0 },
   });

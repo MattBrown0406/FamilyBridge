@@ -25,7 +25,7 @@ function mount() {
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react-native': { ActivityIndicator: 'AI', KeyboardAvoidingView: 'K', Platform: { OS: 'ios' }, Pressable: 'P', ScrollView: 'SV', StyleSheet: { create: (x: any) => x }, Text: 'T', TextInput: 'TI', View: 'V' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
-    '@/lib/brief': { buildBrief: () => '' }, '@/lib/id': { uid: () => Math.random().toString() },
+    '@/lib/brief': { buildBrief: () => '' }, '@/lib/id': { uid: () => Math.random().toString() }, '@/lib/serverClock': { serverNowMs: (n = Date.now()) => n },
     '@/lib/proAssistant': { askProAssistant: async (fam: string, task: string) => { runs.push(`${fam}:${task}`); return 'ok'; } },
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'pro' }) },
     '@/store/ProStore': { usePro: () => ({ pro, me: { role: 'owner' }, update: () => {} }) },

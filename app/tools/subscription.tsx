@@ -8,6 +8,7 @@ import { Body, Button, Card, H1, H2, Intro, Row, Screen, Small } from '@/compone
 import { dayKey, fmtDay } from '@/lib/dates';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
 import { buy, getPackages, purchasesAvailable, restore } from '@/lib/purchases';
+import { serverNowMs } from '@/lib/serverClock';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
@@ -18,11 +19,12 @@ const PERIODS: Partial<Record<string, string>> = { WEEKLY: 'week', MONTHLY: 'mon
 export default function Subscription() {
   const { t } = useTranslation('subscription');
   const { state, mode, refresh } = useFamily();
-  const future = (v?: string) => !!v && new Date(v).getTime() > Date.now();
+  // Plan dates are the server's, so they are read against its clock (serverClock.ts), as the store does.
+  const future = (v?: string) => !!v && new Date(v).getTime() > serverNowMs();
   // Family Plus is either the family's own subscription or included by a practice they work with.
   const sponsored = future(state.plan?.sponsorUntil);
   const ownActive = future(state.plan?.ownUntil) || (!!state.premium && !sponsored);
-  const sponsorEndsSoon = sponsored && new Date(state.plan!.sponsorUntil!).getTime() - Date.now() < 15 * 864e5;
+  const sponsorEndsSoon = sponsored && new Date(state.plan!.sponsorUntil!).getTime() - serverNowMs() < 15 * 864e5;
   // null while loading; loadFailed when the store couldn't be reached (a Retry, not "coming soon").
   const [pkgs, setPkgs] = useState<PurchasesPackage[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
