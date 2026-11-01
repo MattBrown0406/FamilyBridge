@@ -24,9 +24,14 @@ export class CoachError extends Error {
 
 /** A failed coach question in the person's language — never the server's English sentence or a raw network error (except the free-limit sentence, which the server writes in their language). */
 export function coachFailureText(e: unknown): string {
+  // A screenshot over the AI's size limit (any device): the same "too long" words the screen shows for a big file.
+  if (e instanceof CoachError && e.status === 422 && e.code === 'too_large') return i18n.t('common:errors.docTooLong');
   if (e instanceof CoachError) return aiFailureText({ status: e.status, error: e.serverError, code: e.code ?? null, reason: e.reason ?? null });
   return aiFailureText({ status: 0, error: null, code: null, reason: null });
 }
+
+/** The largest screenshot file picked on the web (raw bytes): its base64 stays under the server's 5,000,000 characters. */
+export const MAX_SHOT_BYTES = 3_700_000;
 
 export interface CoachImage {
   media_type: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';

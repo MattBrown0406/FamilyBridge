@@ -11,7 +11,7 @@ import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, Sc
 import { Body, Button, Card, H2, Label, Pill, Row, Small } from '@/components/ui';
 import * as ImagePicker from 'expo-image-picker';
 import { pickWebImages, WEB_IMAGE_TYPES, webBase64 } from '@/lib/webImagePick';
-import { askCoach, coachConfigured, CoachError, coachFailureText, looksLikeCrisis, type CoachImage } from '@/lib/coach';
+import { askCoach, coachConfigured, CoachError, coachFailureText, looksLikeCrisis, MAX_SHOT_BYTES, type CoachImage } from '@/lib/coach';
 import { clip } from '@/lib/limits';
 import { daysInRecovery } from '@/lib/recoveryDays';
 import { forFamily } from '@/lib/familyGuard';
@@ -55,10 +55,13 @@ export default function Coach() {
     if (Platform.OS === 'web') {
       try {
         const files = await pickWebImages(WEB_IMAGE_TYPES, true);
+        // Too big for the AI: refused here with the screen's "too long" words, before anything is read or sent.
+        if (files.some((f) => (f.size ?? 0) > MAX_SHOT_BYTES)) return setShotErr(t('common:errors.docTooLong'));
         const picked = await Promise.all(files.map(async (f) => ({ uri: f.uri, data: await webBase64(f.uri), media_type: f.mimeType as CoachImage['media_type'] })));
         setShots((prev) => [...prev, ...picked].slice(0, 3));
-      } catch {
-        setShotErr(t('common:errors.docUnreadable'));
+      } catch (e) {
+        // Not a photo: the image-only words; a photo that couldn't be read: the "couldn't be read" words.
+        setShotErr(t(e instanceof Error && e.message === 'unsupported' ? 'common:errors.imageOnly' : 'common:errors.docUnreadable'));
       }
       return;
     }
