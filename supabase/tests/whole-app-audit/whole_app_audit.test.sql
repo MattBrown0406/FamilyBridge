@@ -2409,5 +2409,59 @@ do $$ begin
     'an admin can repair logged_by_org';
 end $$;
 
+-- 43) admin_set_staff refuses to demote or un-activate a practice's only active owner; with a second active owner it
+--     goes through, and promoting someone to owner and changes to other staff still work. App users can't call it.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000431a1'), ('00000000-0000-0000-0000-0000000431a2'),
+  ('00000000-0000-0000-0000-0000000431a3');
+insert into organizations(id, name, kind) values ('00000000-0000-0000-0000-00000043a000', 'Org L', 'therapist');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000431b1', '00000000-0000-0000-0000-00000043a000', '00000000-0000-0000-0000-0000000431a1', 'Owner', 'owner', 'active'),
+  ('00000000-0000-0000-0000-0000000431b2', '00000000-0000-0000-0000-00000043a000', '00000000-0000-0000-0000-0000000431a2', 'Staff', 'staff', 'active'),
+  ('00000000-0000-0000-0000-0000000431b3', '00000000-0000-0000-0000-00000043a000', '00000000-0000-0000-0000-0000000431a3', 'Pending owner', 'owner', 'pending');
+do $$ declare O1 uuid := '00000000-0000-0000-0000-0000000431b1'; S2 uuid := '00000000-0000-0000-0000-0000000431b2';
+  O3 uuid := '00000000-0000-0000-0000-0000000431b3'; begin
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+  begin
+    perform admin_set_staff(O1, null, 'staff');
+    raise exception 'the only active owner was demoted';
+  exception when raise_exception then
+    assert sqlerrm = 'last_owner', sqlerrm;
+  end;
+  begin
+    perform admin_set_staff(O1, 'pending', null);
+    raise exception 'the only active owner was set back to pending';
+  exception when raise_exception then
+    assert sqlerrm = 'last_owner', sqlerrm;
+  end;
+  -- A pending owner doesn't count as the other owner.
+  begin
+    perform admin_set_staff(O1, 'pending', 'staff');
+    raise exception 'the only active owner was demoted beside a pending owner';
+  exception when raise_exception then
+    assert sqlerrm = 'last_owner', sqlerrm;
+  end;
+  assert (select role = 'owner' and status = 'active' from org_staff where id = O1), 'the owner is unchanged';
+  -- Leaving the owner as they are, other staff and the pending owner change as before.
+  perform admin_set_staff(O1, 'active', 'owner');
+  perform admin_set_staff(O3, null, 'staff');
+  perform admin_set_staff(O3, 'active', null);
+  assert (select role = 'staff' and status = 'active' from org_staff where id = O3), 'a pending owner can be changed';
+  -- Promote a second active owner (the hand-on path), then the first can step down.
+  perform admin_set_staff(S2, null, 'owner');
+  perform admin_set_staff(O1, null, 'staff');
+  assert (select role = 'staff' from org_staff where id = O1) and (select role = 'owner' and status = 'active' from org_staff where id = S2),
+    'with another active owner, the owner can be demoted';
+  begin
+    perform admin_set_staff(S2, 'pending', null);
+    raise exception 'the new only active owner was set back to pending';
+  exception when raise_exception then
+    assert sqlerrm = 'last_owner', sqlerrm;
+  end;
+  perform set_config('request.jwt.claim.role', '', true);
+  assert not has_function_privilege('authenticated', 'public.admin_set_staff(uuid, text, text)', 'execute')
+     and not has_function_privilege('anon', 'public.admin_set_staff(uuid, text, text)', 'execute'), 'app users can''t call it';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

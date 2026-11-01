@@ -2165,3 +2165,31 @@ create policy tests_delete on public.drug_tests for delete
   using ((logged_by_member is not null and logged_by_member = public.my_member_id(family_id))
          or (logged_by_staff is not null and public.is_my_staff_id(logged_by_staff) and public.pro_can_view(family_id, 'tests'))
          or (logged_by_org is not null and public.pro_org_can_view(family_id, logged_by_org, 'tests')));
+
+-- 43) Admin staff changes: the admin function refuses to demote (or set back to pending) a practice's only active
+--     owner (409 last_owner), but admin_set_staff itself didn't, so any other caller of the RPC could still leave a
+--     practice with nobody who can manage or cancel its plan. The RPC now refuses it too, unless another active owner
+--     exists. Changes to the same practice wait for each other (the practice row is locked), so two admins demoting
+--     its two owners at once can't both pass. Promoting someone to owner (as the hand-on when an owner leaves does)
+--     and every other change go through as before.
+create or replace function public.admin_set_staff(p_staff uuid, p_status text, p_role text)
+returns void language plpgsql security definer set search_path = public as $$
+declare o uuid; t org_staff;
+begin
+  select org_id into o from org_staff where id = p_staff;
+  if o is null then raise exception 'staff not found'; end if;
+  perform 1 from organizations where id = o for update;
+  select * into t from org_staff where id = p_staff;
+  if t.id is null then raise exception 'staff not found'; end if;
+  if t.role = 'owner' and t.status = 'active'
+     and (coalesce(p_role, t.role) <> 'owner' or coalesce(p_status, t.status) <> 'active')
+     and not exists (select 1 from org_staff s where s.org_id = t.org_id and s.id <> t.id and s.role = 'owner' and s.status = 'active') then
+    raise exception 'last_owner'
+      using hint = 'This is the practice''s only active owner: make another active member owner first.';
+  end if;
+  perform set_config('familybridge.approving', 'on', true);
+  update org_staff set status = coalesce(p_status, status), role = coalesce(p_role, role) where id = p_staff;
+  if not found then raise exception 'staff not found'; end if;
+end $$;
+revoke all on function public.admin_set_staff(uuid, text, text) from public, anon, authenticated;
+grant execute on function public.admin_set_staff(uuid, text, text) to service_role;
