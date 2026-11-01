@@ -23,6 +23,9 @@ const MODE_KEY = 'familybridge:mode';
 // Read at the moment it's shown, so it's in the current language.
 const reminderCleanupError = () => i18n.t('common:reminderCleanup');
 const localKey = (uid: string) => `familybridge:local:${uid}`;
+/** Between tries of the lookup after joining a family (1 s, then 2 s). */
+const JOIN_LOOKUP_RETRY_MS = 1000;
+
 /** A column the server doesn't have yet (migration not applied): PostgREST's schema cache, or Postgres itself. */
 const isMissingColumn = (e: { code?: string; message?: string }) =>
   e.code === 'PGRST204' || e.code === '42703' || /could not find the '.*' column|column .* does not exist/i.test(e.message ?? '');
@@ -688,12 +691,23 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     async (code: string, you: JoinInfo) => {
       if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return i18n.t('auth:errors.signInFirst');
       const stale = () => epoch.current !== renderEpoch || identity.current !== session.user.id;
-      const { error } = await supabase.rpc('join_family', { p_code: code.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
+      const { data: fid, error } = await supabase.rpc('join_family', { p_code: code.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
       if (error) return friendlyError(error.message);
       if (stale()) return i18n.t('auth:errors.signInFirst');
-      const mine = await findMyFamily(supabase, session.user.id).catch(() => null);
+      // The approvers' push needs the new member's id, which join_family doesn't return: look it up, a few times if the
+      // connection drops (nothing on the server sends this push).
+      let mine: Awaited<ReturnType<typeof findMyFamily>> = null;
+      for (let attempt = 0; attempt < 3 && !stale(); attempt++) {
+        if (attempt) await new Promise((r) => setTimeout(r, JOIN_LOOKUP_RETRY_MS * attempt));
+        try {
+          mine = await findMyFamily(supabase, session.user.id);
+          break;
+        } catch {
+          /* try again */
+        }
+      }
       if (stale()) return i18n.t('auth:errors.signInFirst');
-      if (mine?.status === 'pending') notifyFamily('member_pending', mine.memberId);
+      if (mine?.status === 'pending' && (!fid || mine.familyId === fid)) notifyFamily('member_pending', mine.memberId);
       go('loading');
       await loadSynced(session);
       return null;

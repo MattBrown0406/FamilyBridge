@@ -700,3 +700,22 @@ test('round 16 L: a create whose answer was lost saves the start on the retry, b
     else assert.deepEqual(h.io.updates, [], `${kind}: an existing family is never overwritten`);
   }
 });
+
+test('round 16 L: after joining, the approvers are told even if the first lookup of the new membership fails', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.takeTimer();
+  h.io.rpcs = { join_family: { data: 'fam', error: null } };
+  h.io.memberStatus = 'pending';
+  h.io.findFails = 1;
+  const joined = h.render().joinFamily('ABC123', you);
+  for (let i = 0; i < 20 && h.timerCount() === 0; i++) await tick();
+  assert.equal(h.timerCount(), 1, 'a short wait before trying the lookup again');
+  h.takeTimer()!();
+  assert.equal(await joined, null);
+  assert.deepEqual(h.io.notified, ['member_pending:m1']);
+  assert.equal(h.render().mode, 'pending');
+});
