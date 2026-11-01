@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useLocalSearchParams, type Href } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { EmergencyButtons, NaloxoneWhere, OverdoseSteps, SITUATION_ICON, type EmergencyLine } from '@/components/safety/SafetyBits';
@@ -44,10 +44,14 @@ export default function RightNow() {
   const [note, setNote] = useState('');
   const [tell, setTell] = useState(true);
   const [saved, setSaved] = useState<{ situation: Situation; told: boolean } | null>(null);
-  // The moment is on its way: "told" is only said once it has saved (the notification goes out with the save).
-  const [saving, setSaving] = useState(false);
-  // A save that didn't land (and was undone): no one was told. Kept per situation, with why.
-  const [failed, setFailed] = useState<{ situation: Situation; told: boolean; why: string } | null>(null);
+  // The moment on its way: "told" is only said once it has saved (the notification goes out with the save).
+  const [saving, setSaving] = useState<Situation | null>(null);
+  // Saves that didn't land (and were undone): no one was told. Kept per situation, with why, so picking another
+  // situation while one saves doesn't hide its failure.
+  const [failed, setFailed] = useState<Partial<Record<Situation, { told: boolean; why: string }>>>({});
+  // The situation on screen now: a save that ends after the person picked another one leaves that one's note alone.
+  const shown = useRef(sel);
+  shown.current = sel;
   // Other helpers who can get a notification (in the demo, everyone counts).
   const helpers = state.members.filter((m) => m.role !== 'recovery' && m.role !== 'professional' && !m.left && m.id !== me.id && (m.userId || demo));
 
@@ -67,7 +71,6 @@ export default function RightNow() {
   const choose = (s: Situation) => {
     setSel(s);
     setSaved(null);
-    setFailed(null);
     setNote('');
     setTell(true);
   };
@@ -75,16 +78,20 @@ export default function RightNow() {
     if (!sel || saving) return;
     const situation = sel;
     const told = tell && helpers.length > 0;
-    setSaving(true);
-    setFailed(null);
+    setSaving(situation);
+    setFailed((f) => {
+      const rest = { ...f };
+      delete rest[situation];
+      return rest;
+    });
     const refused = await saveFamily((s) => ({ ...s, moments: [...s.moments, { id: uid(), memberId: me.id, situation, note: clip(note.trim(), 500), toldFamily: told, createdAt: new Date().toISOString() }] }));
-    setSaving(false);
+    setSaving(null);
     if (refused) {
-      setFailed({ situation, told, why: friendlyError(refused) });
+      setFailed((f) => ({ ...f, [situation]: { told, why: friendlyError(refused) } }));
       return;
     }
     setSaved({ situation, told });
-    setNote('');
+    if (shown.current === situation) setNote('');
   };
   const recent = recentMoments(state, 30).slice(0, 8);
 
@@ -274,15 +281,15 @@ export default function RightNow() {
                 <Switch value={tell} onValueChange={setTell} accessibilityLabel={t('rightNow.tell', { name: lovedName })} />
               </Row>
             ) : null}
-            {failed?.situation === sel ? (
+            {failed[sel] ? (
               <View style={{ gap: space(2) }}>
                 <Body style={{ color: colors.coral }}>
-                  {failed.told ? t('rightNow.notToldFailed') : t('rightNow.notSavedFailed')} {failed.why}
+                  {failed[sel]!.told ? t('rightNow.notToldFailed') : t('rightNow.notSavedFailed')} {failed[sel]!.why}
                 </Body>
-                {failed.told ? <EmergencyButtons lines={['call911', 'call988']} /> : null}
+                {failed[sel]!.told ? <EmergencyButtons lines={['call911', 'call988']} /> : null}
               </View>
             ) : null}
-            <Button icon="bookmark" title={saving ? t('common:actions.oneMoment') : t('rightNow.save')} disabled={saving} onPress={save} />
+            <Button icon="bookmark" title={saving === sel ? t('common:actions.oneMoment') : t('rightNow.save')} disabled={!!saving} onPress={save} />
           </Card>
         )}
       </Section>
