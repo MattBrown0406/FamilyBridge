@@ -41,8 +41,8 @@ export function InviteToPractice({ row }: { row: CaseRow }) {
         const { error } = await supabase.rpc('invite_to_practice', { p_family: fid, p_org: pro.org.id, p_note: note });
         if (error) throw new Error(error.message);
         noteOwnInvite(fid, pro.org.id, true);
-        // Sent: a reload that fails afterwards (offline) doesn't make it a failure.
-        void refresh().catch(() => {});
+        // Sent: wait for the reload so the screen shows it; a reload that fails (offline) doesn't make it a failure.
+        await refresh().catch(() => {});
       } else {
         const name = pro.org.brandName || pro.org.name;
         update((s) => ({ ...s, handoffs: [{ id: uid(), familyId: fid, fromOrgId: s.org.id, toOrgId: s.org.id, fromOrgName: name, toOrgName: name, toOrgKind: s.org.kind, note: note.trim(), includeHistory: false, includeNotes: false, endMyCare: false, status: 'pending', createdAt: new Date().toISOString(), kind: 'invite' }, ...(s.handoffs ?? [])] }));

@@ -89,8 +89,8 @@ export function ProJourney({ row }: { row: CaseRow }) {
       if (live && supabase) {
         const { error } = await supabase.rpc('create_handoff', { p_family: fid, p_from_org: pro.org.id, p_to_code: code.trim().toUpperCase(), p_note: note, p_history: history, p_notes: history && notes, p_end: !stay });
         if (error) throw new Error(error.message);
-        // Sent: a reload that fails afterwards (offline) doesn't make it a failure.
-        void refresh().catch(() => {});
+        // Sent: wait for the reload so the screen shows it; a reload that fails (offline) doesn't make it a failure.
+        await refresh().catch(() => {});
       } else {
         const h: CareHandoff = { id: uid(), familyId: fid, fromOrgId: pro.org.id, toOrgId: target.id, fromOrgName: pro.org.brandName || pro.org.name, toOrgName: target.name, toOrgKind: target.kind, note: note.trim(), includeHistory: history, includeNotes: history && notes, endMyCare: !stay, status: 'pending', createdAt: new Date().toISOString() };
         update((s) => ({ ...s, handoffs: [h, ...(s.handoffs ?? [])] }));
@@ -129,8 +129,8 @@ export function ProJourney({ row }: { row: CaseRow }) {
       if (live && supabase) {
         const { error } = await supabase.rpc('complete_care', { p_link: row.c.link.id, p_note: endNote });
         if (error) throw new Error(error.message);
-        // Completed: a reload that fails afterwards (offline) doesn't make it a failure.
-        void refresh().catch(() => {});
+        // Completed: wait for the reload; one that fails (offline) doesn't make it a failure.
+        await refresh().catch(() => {});
         router.replace('/pro');
       } else {
         update((s) => ({ ...s, cases: s.cases.filter((c) => c.link.id !== row.c.link.id) }));
@@ -174,7 +174,7 @@ export function ProJourney({ row }: { row: CaseRow }) {
                 <Pill text={t(`journey.status.${h.status}`)} color={statusColor[h.status]} />
               </Row>
               <Small>{fmtDay(dayKey(new Date(h.createdAt)))} · {tc(`kinds.${h.toOrgKind}`)}</Small>
-              {h.status === 'pending' ? <Button small kind="ghost" title={t('journey.cancel')} onPress={() => cancel(h)} /> : null}
+              {h.status === 'pending' ? <Button small kind="ghost" title={t('journey.cancel')} disabled={busy} onPress={() => cancel(h)} /> : null}
             </Card>
           ))}
         </Section>

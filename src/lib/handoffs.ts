@@ -17,7 +17,27 @@ export function handoffError(e: unknown): string {
  * any pending handoff to the practice, its own invite or another practice's referral.
  */
 export function pendingToPractice(handoffs: CareHandoff[] | undefined, familyId: string, orgId: string): CareHandoff | undefined {
-  return (handoffs ?? []).find((h) => h.familyId === familyId && h.toOrgId === orgId && h.status === 'pending');
+  return current(handoffs).find((h) => h.familyId === familyId && h.toOrgId === orgId && h.status === 'pending');
+}
+
+/**
+ * Handoffs this practice cancelled in this session. Until a read shows them no longer pending (the reload after a cancel
+ * can fail, and practices get no live updates for handoffs), they read as cancelled, so a stale Cancel can't come back.
+ */
+const cancelledHere = new Set<string>();
+
+/** The handoffs as this session knows them: ones it cancelled read as cancelled until the server's read agrees. */
+function current(handoffs: CareHandoff[] | undefined): CareHandoff[] {
+  const out: CareHandoff[] = [];
+  for (const h of handoffs ?? []) {
+    if (!cancelledHere.has(h.id)) out.push(h);
+    else if (h.status === 'pending') out.push({ ...h, status: 'cancelled' });
+    else {
+      cancelledHere.delete(h.id);
+      out.push(h);
+    }
+  }
+  return out;
 }
 
 /**
@@ -37,6 +57,7 @@ const OWN_INVITE_WINDOW_MS = 10 * 60e3;
 export const forgetToldPending = () => {
   toldPending.clear();
   ownInviteSentAt.clear();
+  cancelledHere.clear();
 };
 
 /** This practice sent (true) or cancelled (false) its own invite to the family. */
@@ -56,6 +77,7 @@ export function waitingAtPractice(
   familyId: string,
   orgId: string,
   linkKind?: string,
+  now = Date.now(),
 ): { kind: 'invite' | 'handoff' } | undefined {
   const key = pendingKey(familyId, orgId);
   const told = toldPending.get(key);
@@ -67,6 +89,17 @@ export function waitingAtPractice(
     if ((linkKind ?? 'ongoing') === 'ongoing' || appeared) toldPending.delete(key);
   }
   if (real) return { kind: real.kind ?? 'handoff' };
+  // Its own invite was just sent and the read doesn't show it yet (slow or failed reload): it waits all the same.
+  const sentAt = ownInviteSentAt.get(key);
+  if (sentAt !== undefined) {
+    // A read showing that invite decided (created since it was sent, give or take clock drift), an ongoing link, or the
+    // window passing ends it.
+    const decided = current(handoffs).some(
+      (h) => h.familyId === familyId && h.kind === 'invite' && h.fromOrgId === orgId && h.toOrgId === orgId && new Date(h.createdAt).getTime() >= sentAt - 5 * 60e3,
+    );
+    if (decided || (linkKind ?? 'ongoing') === 'ongoing' || now - sentAt >= OWN_INVITE_WINDOW_MS) ownInviteSentAt.delete(key);
+    else return { kind: 'invite' };
+  }
   return toldPending.has(key) ? { kind: 'handoff' } : undefined;
 }
 
@@ -109,7 +142,7 @@ export const crisisJourneyKey = (handoffs: CareHandoff[] | undefined, familyId: 
  */
 export function journeyHandoffs(handoffs: CareHandoff[] | undefined, familyId: string, orgId: string, linkKind?: string) {
   const crisis = linkKind === 'crisis';
-  const mine = (handoffs ?? []).filter(
+  const mine = current(handoffs).filter(
     (h) => h.familyId === familyId && (h.kind !== 'invite' || (!crisis && h.status === 'pending' && h.fromOrgId === orgId)),
   );
   return {
@@ -145,7 +178,7 @@ export function cancelFailure(e: unknown): { text: string; reload: boolean } {
 }
 
 /**
- * Cancel a handoff or invite this practice sent, then reload (in the background). Returns null when it worked, or what to show when it
+ * Cancel a handoff or invite this practice sent, then reload (awaited, so the screen holds until the list shows it). Returns null when it worked, or what to show when it
  * didn't (see cancelFailure: an already-decided one reloads so it shows what happened).
  */
 export async function cancelSent(
@@ -161,8 +194,9 @@ export async function cancelSent(
     if (f.reload) await refresh().catch(() => {});
     return f.text;
   }
-  // Cancelled: a reload that fails afterwards (offline) doesn't make it a failure.
-  void refresh().catch(() => {});
+  // Cancelled: it reads as cancelled from now on, and a reload that fails afterwards (offline) doesn't make it a failure.
+  cancelledHere.add(handoffId);
+  await refresh().catch(() => {});
   return null;
 }
 

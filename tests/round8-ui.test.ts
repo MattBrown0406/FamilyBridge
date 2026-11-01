@@ -307,7 +307,8 @@ test('round 13: "already pending" right after the practice\'s own invite is not 
   // Just sent (the read hasn't caught up): not remembered.
   handoffs.noteOwnInvite('f', 'me', true, now);
   handoffs.inviteFailure(new Error('already pending'), { familyId: 'f', orgId: 'me', handoffs: [] }, now + 1000);
-  assert.equal(handoffs.waitingAtPractice([], 'f', 'me', 'crisis'), undefined);
+  // It waits as the practice's own invite (round 14), not as another practice's referral.
+  assert.deepEqual({ ...handoffs.waitingAtPractice([], 'f', 'me', 'crisis', now + 1000) }, { kind: 'invite' });
   // The own invite is visible as pending: not remembered either.
   handoffs.forgetToldPending();
   const own = { id: 'i', familyId: 'f', fromOrgId: 'me', toOrgId: 'me', status: 'pending', kind: 'invite', createdAt: '2026-11-01T11:00:00Z' };
@@ -321,6 +322,37 @@ test('round 13: "already pending" right after the practice\'s own invite is not 
   handoffs.forgetToldPending();
   handoffs.noteOwnInvite('f', 'me', true, now);
   handoffs.inviteFailure(new Error('already pending'), { familyId: 'f', orgId: 'me', handoffs: [] }, now + 60 * 60e3);
-  assert.deepEqual({ ...handoffs.waitingAtPractice([], 'f', 'me', 'crisis') }, { kind: 'handoff' });
+  assert.deepEqual({ ...handoffs.waitingAtPractice([], 'f', 'me', 'crisis', now + 60 * 60e3) }, { kind: 'handoff' });
+  handoffs.forgetToldPending();
+});
+
+test('round 14: a sent invite or cancel holds until the reload is done, and the screen can\'t fall back to the old state', async () => {
+  handoffs.forgetToldPending();
+  // cancelSent waits for the reload before it answers (busy and the sheet hold until the list shows it).
+  let reloaded = false;
+  const r = await handoffs.cancelSent('h', async () => ({ error: null }), () => new Promise<void>((done) => setTimeout(() => { reloaded = true; done(); }, 20)));
+  assert.equal(r, null);
+  assert.equal(reloaded, true);
+  // The reload failed: the stale list still has it pending, but it reads as cancelled (no Cancel to tap again).
+  const own = { id: 'h', familyId: 'f', fromOrgId: 'me', toOrgId: 'me', status: 'pending', kind: 'invite', createdAt: '2026-11-01T11:00:00Z' };
+  assert.equal(await handoffs.cancelSent('h', async () => ({ error: null }), async () => { throw new Error('offline'); }), null);
+  assert.equal(handoffs.pendingToPractice([own], 'f', 'me'), undefined);
+  assert.equal(handoffs.journeyHandoffs([own], 'f', 'me', 'ongoing').sent.length, 0);
+  // Once a read shows it no longer pending, the server's answer is used again.
+  assert.equal(handoffs.journeyHandoffs([{ ...own, status: 'cancelled' }], 'f', 'me', 'ongoing').sent.length, 0);
+  assert.equal(handoffs.pendingToPractice([own], 'f', 'me')?.id, 'h');
+  // A referral sent to another practice and cancelled with a failed reload shows as Cancelled (no Cancel button).
+  const ref = { ...own, id: 'ref', toOrgId: 'next', kind: 'handoff' };
+  await handoffs.cancelSent('ref', async () => ({ error: null }), async () => { throw new Error('offline'); });
+  assert.equal(handoffs.journeyHandoffs([ref], 'f', 'me', 'ongoing').sent[0]?.status, 'cancelled');
+  // An invite just sent, before (or without) a read showing it: waits as the practice's own invite, so no second invite button.
+  const now = Date.parse('2026-11-01T12:00:00Z');
+  handoffs.noteOwnInvite('g', 'me', true, now);
+  assert.deepEqual({ ...handoffs.waitingAtPractice([], 'g', 'me', 'crisis', now + 1000) }, { kind: 'invite' });
+  // A read showing that invite decided, or the window passing, ends it.
+  const decided = { ...own, id: 'x', familyId: 'g', status: 'declined', createdAt: '2026-11-01T12:00:01Z' };
+  assert.equal(handoffs.waitingAtPractice([decided], 'g', 'me', 'crisis', now + 2000), undefined);
+  handoffs.noteOwnInvite('g', 'me', true, now);
+  assert.equal(handoffs.waitingAtPractice([], 'g', 'me', 'crisis', now + 11 * 60e3), undefined);
   handoffs.forgetToldPending();
 });
