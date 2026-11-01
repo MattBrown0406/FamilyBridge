@@ -51,3 +51,24 @@ test('doc-ai: files under the cap together still go to the AI', async () => {
   assert.ok(h.rpcs.includes('bump_coach_usage'));
   assert.equal(h.asked.length, 1);
 });
+
+// A file doc-ai can't send is refused, not left out (the AI would answer as if it had read them all).
+test('doc-ai: a file of 7,000,000 base64 characters or more is refused as too long, not dropped', async () => {
+  const h = setup();
+  const r = await h.call([{ media_type: 'application/pdf', data: 'A'.repeat(7_000_000) }, pdf(1)]);
+  assert.equal(r.status, 422);
+  assert.match(r.body.error, /too long/, 'the app shows its "try fewer pages" message for this');
+  assert.ok(!h.rpcs.includes('bump_coach_usage'));
+  assert.equal(h.asked.length, 0);
+});
+
+test('doc-ai: a file of an unsupported type is refused with 400, not dropped', async () => {
+  for (const f of [{ media_type: 'image/heic', data: 'AAAA' }, { media_type: 'text/html', data: 'AAAA' }, { media_type: 'application/pdf', data: 42 }]) {
+    const h = setup();
+    const r = await h.call([pdf(1), f]);
+    assert.equal(r.status, 400, JSON.stringify(f));
+    assert.match(r.body.error, /couldn.t be read/, 'the app shows its "couldn\'t be read" message for this');
+    assert.ok(!h.rpcs.includes('bump_coach_usage'));
+    assert.equal(h.asked.length, 0);
+  }
+});

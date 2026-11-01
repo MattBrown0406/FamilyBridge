@@ -114,9 +114,16 @@ Deno.serve(async (req) => {
   const mode: Mode | null = body.mode === 'lab' || body.mode === 'aftercare' || body.mode === 'letter' ? body.mode : null;
   if (!mode) return json({ error: 'Unknown request.' }, 400);
 
-  const files = (body.files ?? [])
-    .filter((f) => typeof f?.data === 'string' && f.data.length < 7_000_000 && (IMAGE_TYPES.includes(f.media_type) || f.media_type === 'application/pdf'))
-    .slice(0, 5);
+  // A file that can't be sent is refused, never dropped (the AI would read the rest and answer as if it had them all):
+  // too big is 422 "too long" (the app's "try fewer pages"), an unsupported type is 400 "couldn't be read".
+  const sentFiles = (body.files ?? []).slice(0, 5);
+  if (sentFiles.some((f) => typeof f?.data !== 'string' || !(IMAGE_TYPES.includes(f.media_type) || f.media_type === 'application/pdf'))) {
+    return json({ error: "That file couldn't be read. Send a photo or a PDF.", code: 'unsupported_type' }, 400);
+  }
+  if (sentFiles.some((f) => f.data.length >= 7_000_000)) {
+    return json({ error: 'That file is too long to read. Try fewer pages.', code: 'too_large' }, 422);
+  }
+  const files = sentFiles;
   const text = cut(String(body.text ?? '').trim(), mode === 'letter' ? 20000 : 30000);
   if (mode === 'letter' && text.length < 40) return json({ error: 'Write a little more first.' }, 400);
   if (mode !== 'letter' && !files.length && !text) return json({ error: 'Add a photo, a PDF, or paste the text.' }, 400);
