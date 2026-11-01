@@ -348,8 +348,13 @@ async function stopSuperseded(db: SupabaseClient, c: Row, later: Row, paymentId?
     return;
   }
   // Without a customer on the payment, the first attempt made one for this practice (reference_id = the practice).
-  // Not found means it never got that far, so it made no subscription either.
   const customerIds: string[] = pay.payment.customer_id ? [pay.payment.customer_id] : await practiceCustomers(c.org_id);
+  if (!customerIds.length) {
+    // Square can take a minute or more before a new customer shows up in search: shortly after the claim, come back
+    // later (the webhook retries; the return page reads "still processing"). After that, an admin checks Square.
+    if (Date.now() - new Date(c.completed_at).getTime() < FINISHING_MS) throw new Error('Square customer not searchable yet');
+    return flag(`A payment (checkout ${c.id}) was replaced by a later one before its renewal was saved — check Square for an extra subscription for this practice and cancel it.`);
+  }
   const from = new Date(c.completed_at).getTime() - CLOCK_SKEW_MS;
   const to = new Date(later.completed_at).getTime() + CLOCK_SKEW_MS;
   const variationId = await ensureVariation(db, c.plan as Plan, c.period as Period);

@@ -13,6 +13,8 @@ type Row = Record<string, any>;
 // forgetKeys: Square no longer honours an idempotency key on a later call (it publishes no retention period).
 // noCustomer: the payment has no Square customer, so the first attempt creates one.
 function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; noCustomer?: boolean } = {}) {
+  // Square's customer search can lag behind a new customer (set true to find none yet).
+  let customerSearchLag = false;
   const tables: Record<string, Row[]> = {
     practice_checkouts: [{ id: CK, org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORD', status: 'pending', completed_at: null }],
     organizations: [{ id: O, name: 'Practice', plan: 'solo', plan_until: new Date(o.planUntil ?? Date.now() + 10 * DAY).toISOString(), billing_period: 'monthly' }],
@@ -73,7 +75,7 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
     if (path === '/v2/payments/PAYB') return Response.json({ payment: { id: 'PAYB', order_id: 'ORDB', status: 'COMPLETED', amount_money: { amount: 39900 }, customer_id: 'CUST', location_id: 'LOC' } });
     if (path === '/v2/customers/search') {
       const ref = body.query?.filter?.reference_id?.exact;
-      return Response.json({ customers: customers.filter((x) => x.reference_id === ref) });
+      return Response.json({ customers: customerSearchLag ? [] : customers.filter((x) => x.reference_id === ref) });
     }
     if (path === '/v2/customers') {
       const id = once(body.idempotency_key, () => `CUST${++made}`);
@@ -128,6 +130,7 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
   const finalize = (by: Row = { checkoutId: CK }) => shared.finalizeCheckout(db, by);
   return {
     tables, square, subs, calls, finalize, webhook, shared, db, errors,
+    setCustomerSearchLag: (v: boolean) => { customerSearchLag = v; },
     checkout: () => tables.practice_checkouts[0],
     bill: () => tables.practice_billing[0],
     planUntil: () => new Date(tables.organizations[0].plan_until).getTime(),
@@ -416,4 +419,27 @@ test('square-webhook: a completed payment that matches no checkout is logged wit
   h.tables.practice_checkouts = []; // e.g. the practice (and its checkouts) was deleted, then its link paid
   assert.equal(await h.webhook({ type: 'payment.updated', data: { object: { payment: { id: 'PAYX', status: 'COMPLETED', order_id: 'ORDX' } } } }), 200);
   assert.ok(h.errors.some((a) => JSON.stringify(a).includes('PAYX') && JSON.stringify(a).includes('ORDX')), JSON.stringify(h.errors));
+});
+
+test('finalizeCheckout: a superseded checkout whose new customer is not searchable yet retries, then flags it for an admin', async () => {
+  const h = harness({ noCustomer: true });
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500);
+  const strayId = Object.keys(h.subs).find((k) => k !== 'OLD')!;
+  h.setFail();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await h.finalize({ checkoutId: 'B' })).ok, true);
+  h.setCustomerSearchLag(true);
+  // Right after the claim: not "done" (Square retries).
+  assert.equal(await h.webhook(paidEvent), 500);
+  assert.equal(h.bill().note, null);
+  // Later and still not found: an admin is asked to check Square.
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.match(h.bill().note, /check Square for an extra subscription/);
+  // Once searchable, a later retry stops it.
+  h.setCustomerSearchLag(false);
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.ok(h.subs[strayId].canceled_date);
 });
