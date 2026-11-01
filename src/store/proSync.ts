@@ -28,6 +28,17 @@ export interface PracticeLoadOptions {
   prev?: ProState | null;
   /** Called with the families that couldn't be read this time (kept from `prev` or dropped); not those refused. */
   onUnreadable?: (familyIds: string[]) => void;
+  /** False once the caller no longer wants this read (a newer one replaced it, or the person signed out): it then
+   *  starts no more families and fails with PracticeReadAbandoned. */
+  isWanted?: () => boolean;
+}
+
+/** A practice read stopped because its caller no longer wanted it (see PracticeLoadOptions.isWanted). */
+export class PracticeReadAbandoned extends Error {
+  constructor() {
+    super('practice read no longer wanted');
+    this.name = 'PracticeReadAbandoned';
+  }
 }
 
 /** Shared before but not now: the family turned an area off, so an older copy may show what it no longer shares. */
@@ -36,12 +47,12 @@ const narrowed = (before: Scopes, now: Scopes) => (Object.keys(before) as (keyof
 /** Families read at once: each is a few dozen requests, and a caseload read must not crowd out the professional's saves. */
 export const FAMILIES_AT_ONCE = 3;
 
-/** `fn` over `xs`, at most `limit` at a time; results in the order of `xs`. */
-async function mapLimited<T, R>(xs: T[], limit: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+/** `fn` over `xs`, at most `limit` at a time; results in the order of `xs`. Starts no more once `wanted` says no. */
+async function mapLimited<T, R>(xs: T[], limit: number, fn: (x: T) => Promise<R>, wanted: () => boolean = () => true): Promise<R[]> {
   const out = new Array<R>(xs.length);
   let next = 0;
   const worker = async () => {
-    while (next < xs.length) {
+    while (next < xs.length && wanted()) {
       const i = next++;
       out[i] = await fn(xs[i]);
     }
@@ -52,6 +63,7 @@ async function mapLimited<T, R>(xs: T[], limit: number, fn: (x: T) => Promise<R>
 
 export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userId: string, local: Pick<ProState, 'assistant'>, opts: PracticeLoadOptions = {}): Promise<ProState> {
   const orgId = m.orgId;
+  const wanted = opts.isWanted ?? (() => true);
   const [org, staff, links, tasks, messages, sessions, notes, access] = await Promise.all([
     // Not '*': the staff code is readable by the owner only (org_staff_code).
     sb.from('organizations').select('id, name, kind, connect_code, is_crisis_line, brand_name, brand_logo_path, brand_primary, brand_accent, white_label_until, plan, plan_until, billing_period').eq('id', orgId).single(),
@@ -83,7 +95,8 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
       const kept = before.get(link.familyId);
       return kept && !narrowed(kept.link.scopes, link.scopes) ? { link, family: kept.family } : null;
     }
-  });
+  }, wanted);
+  if (!wanted()) throw new PracticeReadAbandoned();
   if (unreadable.length) opts.onUnreadable?.(unreadable);
   const cases = loadedCases.filter((c): c is NonNullable<typeof c> => c !== null);
   const activeFamilies = new Set(cases.map((c) => c.link.familyId));

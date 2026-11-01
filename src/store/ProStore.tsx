@@ -118,7 +118,14 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     if (!current()) return;
     const local = ref.current ? { assistant: ref.current.assistant } : raw ? JSON.parse(raw) : { assistant: [] };
     let unreadable = false;
-    const next = await loadPractice(supabase, m, userId, local, { prev: keepCopy(), onUnreadable: () => { unreadable = true; } });
+    let next: ProState;
+    try {
+      // A read that a newer one replaced, or that outlived sign-out, stops starting families.
+      next = await loadPractice(supabase, m, userId, local, { prev: keepCopy(), onUnreadable: () => { unreadable = true; }, isWanted: current });
+    } catch (e) {
+      if (!current()) return;
+      throw e;
+    }
     if (!current()) return;
     if (ref.current) {
       // The rollback read runs inside the write queue, so its own save counts as in flight.
@@ -158,12 +165,18 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
   }, [mode, userId, set, stopRealtime]);
   // Reads running now (a large caseload can take a while): the minute poll doesn't start another on top.
   const loadsRunning = useRef(0);
+  // A live change came in while a read was running: read once more when it ends (instead of a read on top of it).
+  const again = useRef(false);
   const load = useCallback(async (opts: LoadOptions = {}): Promise<void> => {
     loadsRunning.current++;
     try {
       await loadOnce(opts);
     } finally {
       loadsRunning.current--;
+      if (loadsRunning.current === 0 && again.current) {
+        again.current = false;
+        reloadSoon.current();
+      }
     }
   }, [loadOnce]);
 
@@ -188,6 +201,12 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     timer.current = setTimeout(async () => {
       await pending.current.catch(() => {});
       if (!active.current || !ref.current) return;
+      // A read is running: one read starting now would replace it, and with changes coming faster than a caseload
+      // reads, none would ever finish. Read again once it's done instead.
+      if (loadsRunning.current > 0) {
+        again.current = true;
+        return;
+      }
       // Recheck membership too: a staff-removal event must clear cached access.
       await load({ background: true }).catch(() => {});
     }, 400);
