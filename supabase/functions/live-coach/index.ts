@@ -100,6 +100,13 @@ Deno.serve(async (req) => {
     const m = first.match(/STATE:\s*(calm|tense|escalating|crisis)\b(.*)$/i);
     const rest = m ? m[2].replace(/^[\s.,;:!|)\]\-–—]+/, '') : '';
     const cue = m ? `${rest}\n${nl < 0 ? '' : text.slice(nl + 1)}` : text;
+    // Nothing to show: a debrief cut off at max_tokens or empty (the app would show a blank debrief and couldn't log
+    // it), or an empty cue or help (the card would go blank instead of keeping the last cue). The same 502 as when the
+    // AI can't answer; usage stays counted, as on that path.
+    if ((kind === 'debrief' && r.stop_reason === 'max_tokens') || !cue.trim()) {
+      console.error('live-coach empty answer', kind, r.stop_reason);
+      return json({ error: 'Live Coaching is unavailable right now.' }, 502);
+    }
     return json({ state: (m?.[1] ?? 'tense').toLowerCase(), cue: cue.trim() });
   } catch (error) {
     // The AI provider is busy, not the person's daily limit (429, above): 503, which the app shows as a passing failure.

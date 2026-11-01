@@ -79,3 +79,23 @@ test('live-coach: the AI provider being busy is a 503, not the 429 of the daily 
     assert.match(r.body.error, /busy/);
   } finally { console.error = e; }
 });
+
+test('live-coach: an empty answer (state only, or cut off) is the 502 error, not a blank debrief or cue', async () => {
+  const answers: [string, unknown][] = [
+    ['debrief', { stop_reason: 'end_turn', content: [{ type: 'text', text: 'STATE: calm' }] }],
+    ['debrief', { stop_reason: 'max_tokens', content: [] }],
+    ['debrief', { stop_reason: 'max_tokens', content: [{ type: 'text', text: 'STATE: calm\nYou stayed calm and' }] }],
+    ['cue', { stop_reason: 'end_turn', content: [{ type: 'text', text: '**STATE: tense**' }] }],
+    ['help', { stop_reason: 'max_tokens', content: [] }],
+  ];
+  const e = console.error; console.error = () => {};
+  try {
+    for (const [kind, answer] of answers) {
+      const r = await load('supabase/functions/live-coach/index.ts', {}, async () => answer)({ kind, transcript: 'something' });
+      assert.equal(r.status, 502, `${kind} ${JSON.stringify(answer)}`);
+      assert.equal(r.body.error, 'Live Coaching is unavailable right now.');
+    }
+    const ok = await load('supabase/functions/live-coach/index.ts', {}, async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'STATE: calm\nYou listened well.' }] }))({ kind: 'debrief', transcript: 'x' });
+    assert.deepEqual([ok.status, ok.body], [200, { state: 'calm', cue: 'You listened well.' }]);
+  } finally { console.error = e; }
+});
