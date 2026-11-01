@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { loadModule } from './helpers/module';
 
 // When the model declines, coach and live-coach answer with a fixed safety text, in the language the person uses.
-function load(path: string, tables: Record<string, unknown[]> = {}) {
+class RateLimitError extends Error {}
+function load(path: string, tables: Record<string, unknown[]> = {}, create?: () => Promise<unknown>) {
   let handler: (r: Request) => Promise<Response> = async () => new Response('none');
   const env: Record<string, string> = { SUPABASE_URL: 'https://x', SUPABASE_ANON_KEY: 'a', ANTHROPIC_API_KEY: 'k' };
   const deno = { env: { get: (k: string) => env[k] }, serve: (h: any) => { handler = h; } };
@@ -14,8 +15,8 @@ function load(path: string, tables: Record<string, unknown[]> = {}) {
   };
   const sb = { auth: { getUser: async () => ({ data: { user: { id: 'u1', user_metadata: { ai_consent_at: 'x' } } } }) }, rpc: async () => ({ data: true, error: null }), from };
   class Anthropic {
-    static RateLimitError = class {}; static APIError = class {};
-    messages = { create: async () => ({ stop_reason: 'refusal', content: [] }) };
+    static RateLimitError = RateLimitError; static APIError = class {};
+    messages = { create: create ?? (async () => ({ stop_reason: 'refusal', content: [] })) };
   }
   const plus = { freeLimitReached: () => new Response('x'), plusRequired: () => new Response('x'), refundFreeAi: async () => {}, useFreeAi: async () => ({ status: 'plus' }) };
   loadModule(path, { 'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true }, 'npm:@supabase/supabase-js@2': { createClient: () => sb }, '../_shared/plus.ts': plus }, { Deno: deno });
@@ -67,4 +68,14 @@ test('live-coach: a declined debrief is an error (nothing to show or save); a de
     assert.equal(r.status, 200, kind);
     assert.equal(r.body.state, 'tense');
   }
+});
+
+test('live-coach: the AI provider being busy is a 503, not the 429 of the daily limit', async () => {
+  const call = load('supabase/functions/live-coach/index.ts', {}, async () => { throw new RateLimitError('rate limited'); });
+  const e = console.error; console.error = () => {};
+  try {
+    const r = await call({ kind: 'cue', transcript: 'something' });
+    assert.equal(r.status, 503);
+    assert.match(r.body.error, /busy/);
+  } finally { console.error = e; }
 });

@@ -102,7 +102,8 @@ Deno.serve(async (req) => {
     const cue = m ? `${rest}\n${nl < 0 ? '' : text.slice(nl + 1)}` : text;
     return json({ state: (m?.[1] ?? 'tense').toLowerCase(), cue: cue.trim() });
   } catch (error) {
-    if (error instanceof Anthropic.RateLimitError) return json({ error: 'Live Coaching is busy. Try again in a moment.' }, 429);
+    // The AI provider is busy, not the person's daily limit (429, above): 503, which the app shows as a passing failure.
+    if (error instanceof Anthropic.RateLimitError) return json({ error: 'Live Coaching is busy. Try again in a moment.' }, 503);
     console.error('live-coach error', error instanceof Anthropic.APIError ? error.status : error);
     return json({ error: 'Live Coaching is unavailable right now.' }, 502);
   }
