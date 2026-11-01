@@ -163,6 +163,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   // The local part this tab last stored (key and value): a write with nothing new is skipped, so a mode change alone
   // (a failed refresh opening the offline screen) can't put this tab's copy over a newer one another tab stored.
   const lastStored = useRef<string | null>(null);
+  // The screen before saves that failed while a later edit waited (not the newest edit, so not undone then): the
+  // newest failed save's offline undo goes back here, not only to its own copy (which still holds those failed edits).
+  // Cleared by a read shown or a save that reached the server (it would undo that save too).
+  const failedBase = useRef<FamilyState | null>(null);
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The live channel's debounced background reload (also used when the app comes back to the foreground).
@@ -233,6 +237,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     writesInFlight.current = 0;
     loadedFamily.current = null;
     lastStored.current = null;
+    failedBase.current = null;
     stopRealtime();
     pending.current = Promise.resolve();
     setSession(null);
@@ -390,6 +395,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           }
           setBoth(loaded);
           loadedFamily.current = loaded.familyId ?? null;
+          failedBase.current = null;
           // The care part (professional messages, tasks) couldn't be read. With a save failed, it may still show what the
           // server rejected; with no earlier copy to keep, it shows nothing at all (no professionals, no messages). Either
           // way keep a warning up until a read where it loads.
@@ -592,6 +598,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             // Server is the source of truth: reload to undo anything it rejected. Only while this is the newest edit:
             // a read would also wipe later edits that are still waiting to save.
             let reconciled = false;
+            let shown = false;
             try {
               const s = (await sb.auth.getSession()).data.session;
               if (s && next.familyId && !stale() && writeCount.current === write) {
@@ -601,6 +608,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
                 if (!stale() && writeCount.current === write) {
                   setBoth(loaded);
                   loadedFamily.current = loaded.familyId ?? null;
+                  failedBase.current = null;
+                  shown = true;
                   // Shown: whether the care part is missing from screen now follows this read.
                   careMissing.current = careUnreadable && !loaded.care;
                   // Without the care part this read is not the server's copy: keep the warning and read again later.
@@ -615,14 +624,24 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
               unresolvedFailure.current = false;
             } else {
               // The read back failed too (offline): don't leave the unsaved edit looking saved. Undo it if nothing
-              // was changed on top of it, and keep the warning up until a later read of the family succeeds.
-              if (stateRef.current === next) setBoth(prev);
+              // was changed on top of it, and keep the warning up until a later read of the family succeeds. Earlier
+              // saves that failed while this one waited are undone with it (back to the screen before them); the
+              // coach chat, kept on the phone only, stays as on screen. Not the newest edit: leave it for that one.
+              if (!shown) {
+                if (stateRef.current === next) {
+                  const base = failedBase.current;
+                  failedBase.current = null;
+                  setBoth(base ? { ...base, ...localPart(next) } : prev);
+                } else if (!failedBase.current) failedBase.current = prev;
+              }
               reloadSoon.current?.();
             }
-          } else if (!unresolvedFailure.current && sent !== 0) {
-            // A save that reached the server (one that sent nothing, like a coach line, says nothing about a failed read's
-            // warning). The care part is still missing from screen: that warning stays until a read where it loads.
-            setSyncError(careMissing.current ? friendlyError(null, 'auth:errors.loadFailed') : null);
+          } else if (sent !== 0) {
+            // A save that reached the server: an undo back past it would undo it too.
+            failedBase.current = null;
+            // (One that sent nothing, like a coach line, says nothing about a failed read's warning.) The care part is
+            // still missing from screen: that warning stays until a read where it loads.
+            if (!unresolvedFailure.current) setSyncError(careMissing.current ? friendlyError(null, 'auth:errors.loadFailed') : null);
           }
         } catch (e) {
           if (!stale()) setSyncError(friendlyError(e instanceof Error ? e.message : null));

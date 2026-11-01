@@ -64,6 +64,8 @@ function familyHarness() {
     pushAsks: [] as boolean[],
     /** Holds every save until resolved (a write in flight). */
     pushHold: null as null | { promise: Promise<void> },
+    /** One entry per save, true = rejected (overrides fail / failNext while it has entries). */
+    plan: [] as boolean[],
     familyWrites: [] as any[],
   };
   const sb = {
@@ -94,16 +96,17 @@ function familyHarness() {
       subscribeFamily: (_: any, __: any, cb: any) => { onChange = cb; return {}; },
       pushDiff: async (_sb: any, prev: any, next: any) => {
         if (io.pushHold) await io.pushHold.promise;
-        if (io.fail || (io.failNext > 0 && io.failNext--)) return { errors: ['Network request failed'], events: [] };
+        // plan: one entry per save, true = rejected; otherwise fail / failNext.
+        if (io.plan?.length ? io.plan.shift() : (io.fail || (io.failNext > 0 && io.failNext--))) return { errors: ['Network request failed'], events: [], sent: 1 };
         const log: any[] = [];
-        await syncModule.pushDiff(recordingSb(log), prev, next);
+        const { sent } = await syncModule.pushDiff(recordingSb(log), prev, next);
         io.pushes.push(log);
         for (const e of log) {
           if (e.table === 'families' && 'recovery_start_day' in e.value) server.recoveryStartSaved = server.recoveryStartDay = e.value.recovery_start_day;
           if (e.table === 'goals' && e.op === 'update' && e.value.steps) server.goals.find((g: any) => g.id === e.where.id).steps = structuredClone(e.value.steps);
           if (e.table === 'dose_logs' && e.op === 'insert') server.doseLogs.push(e.value);
         }
-        return { errors: [], events: [] };
+        return { errors: [], events: [], sent };
       },
     },
   }, { setTimeout: (cb: any) => { timers.set(++id, cb); return id; }, clearTimeout: (i: number) => timers.delete(i) });
@@ -453,6 +456,70 @@ test('round 18 L: a professional edit skips the cases it left untouched, and sti
   assert.deepEqual(errors, []);
   assert.equal(reads, 0, 'untouched cases are not walked');
   assert.deepEqual(log.map((e) => [e.table, e.op, e.value.id]), [['drug_tests', 'insert', 'nt'], ['chat_messages', 'insert', 'np']]);
+});
+
+// Round 33: saves that fail while a later edit waits aren't the newest, so they aren't undone then; the newest failed
+// save's offline undo takes them off with it (not only its own edit).
+const dose = (t: string) => (st: any) => ({ ...st, doseLogs: [...st.doseLogs, { medId: 'med1', day: '2026-10-31', time: t, takenAt: `2026-10-31T${t}:00.000Z` }] });
+const coachLine = (text: string) => (st: any) => ({ ...st, coach: [...st.coach, { id: text, from: 'me', text, at: '2026-10-31T00:00:00Z' }] });
+const times = (st: any) => st.doseLogs.map((d: any) => d.time);
+
+test('round 33 L: two queued saves that both fail offline are both undone (the coach chat stays)', async () => {
+  const h = familyHarness();
+  h.render();
+  await h.render().signIn('x', 'y');
+  await settle();
+  h.io.load = async () => { throw new Error('Network request failed'); };
+  // Dose 1 fails; a coach line (sends nothing); dose 2 fails, and its read back fails.
+  h.io.plan = [true, false, true];
+  h.render().update(dose('08:00'));
+  h.render().update(coachLine('question'));
+  h.render().update(dose('20:00'));
+  await settle();
+  assert.deepEqual(times(h.render().state), [], 'neither unsaved dose is shown as taken');
+  assert.deepEqual(h.render().state.coach.map((c: any) => c.text), ['question'], 'the coach chat stays');
+  assert.equal(h.render().syncError, 'Network request failed');
+  // Back online: a later edit doesn't treat the 08:00 dose as saved; the screen is what the server has.
+  h.io.plan = [false];
+  h.render().update(tickStep(1));
+  await settle();
+  assert.deepEqual(times(h.render().state), []);
+  assert.deepEqual(h.server.doseLogs, []);
+});
+
+test('round 33 L: a save that reached the server between two failed ones is not undone', async () => {
+  const h = familyHarness();
+  h.render();
+  await h.render().signIn('x', 'y');
+  await settle();
+  h.io.load = async () => { throw new Error('Network request failed'); };
+  h.io.plan = [true, false, true];
+  h.render().update(dose('08:00'));
+  h.render().update(tickStep(0));
+  h.render().update(dose('20:00'));
+  await settle();
+  assert.equal(h.server.goals[0].steps[0].done, true, 'the step was saved');
+  assert.equal(h.render().state.goals[0].steps[0].done, true, 'and stays on screen');
+  assert.equal(times(h.render().state).includes('20:00'), false, 'the newest failed dose is undone');
+});
+
+test('round 33 L: an edit made during a failed save\'s read back is not undone with it', async () => {
+  const h = familyHarness();
+  h.render();
+  await h.render().signIn('x', 'y');
+  await settle();
+  const gate = deferred<void>();
+  h.io.load = async () => { await gate.promise; throw new Error('Network request failed'); };
+  h.io.plan = [true, false];
+  h.render().update(dose('08:00'));
+  await settle();
+  // The read back is on its way; the person ticks a step.
+  h.render().update(tickStep(0));
+  await settle();
+  gate.resolve();
+  await settle();
+  assert.equal(h.render().state.goals[0].steps[0].done, true, 'the step stays on screen');
+  assert.equal(h.server.goals[0].steps[0].done, true, 'and was saved');
 });
 
 // ---------- Money ----------
