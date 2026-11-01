@@ -83,15 +83,27 @@ export async function locationId(): Promise<string> {
   return (locationCache = loc.id);
 }
 
+async function readVariation(db: SupabaseClient, plan: Plan, period: Period): Promise<Row | null> {
+  const { data, error } = await db.from('square_plan_variations').select('variation_id, amount_cents').eq('plan', plan).eq('period', period).maybeSingle();
+  // A failed read is not "none yet": creating one now would leave a duplicate plan in the Square catalog.
+  if (error) throw new SquareError('Could not reach billing. Please try again.', error);
+  return data;
+}
+
+/** The saved variation for a plan × period at today's price, or null if there is none yet. Never creates one. */
+export async function knownVariation(db: SupabaseClient, plan: Plan, period: Period): Promise<string | null> {
+  const known = await readVariation(db, plan, period);
+  return known && known.amount_cents === PLAN_CENTS[plan][period] ? known.variation_id : null;
+}
+
 /**
  * The Square subscription-plan variation for a plan × period, created in the Square catalog on first use.
- * If the price changes, a new variation is created (existing subscribers keep theirs).
+ * If the price changes, a new variation is created (existing subscribers keep theirs). When two calls create one at
+ * once, the first saved wins and both use it (the other's catalog object is left unused).
  */
 export async function ensureVariation(db: SupabaseClient, plan: Plan, period: Period): Promise<string> {
   const cents = PLAN_CENTS[plan][period];
-  const { data: known, error: knownError } = await db.from('square_plan_variations').select('variation_id, amount_cents').eq('plan', plan).eq('period', period).maybeSingle();
-  // A failed read is not "none yet": creating one now would leave a duplicate plan in the Square catalog.
-  if (knownError) throw new SquareError('Could not reach billing. Please try again.', knownError);
+  const known = await readVariation(db, plan, period);
   if (known && known.amount_cents === cents) return known.variation_id;
 
   const { object: planObj } = await sq('/v2/catalog/object', {
@@ -114,10 +126,21 @@ export async function ensureVariation(db: SupabaseClient, plan: Plan, period: Pe
       },
     },
   });
-  const { error: saveError } = await db.from('square_plan_variations').upsert({ plan, period, amount_cents: cents, variation_id: variation.id });
-  // The variation exists in Square and works; not saving it only means the next call makes another one.
-  if (saveError) console.error('square: could not save the new plan variation', variation.id, saveError.message);
-  return variation.id;
+  // Saved only over what was read (insert when there was none, else a compare-and-set on the old id), so a call that
+  // lost a race never points the plan at its own variation.
+  const save = known
+    ? db.from('square_plan_variations').update({ amount_cents: cents, variation_id: variation.id }).eq('plan', plan).eq('period', period).eq('variation_id', known.variation_id).select('variation_id')
+    : db.from('square_plan_variations').insert({ plan, period, amount_cents: cents, variation_id: variation.id }).select('variation_id');
+  const { data: saved, error: saveError } = await save;
+  if (!saveError && saved?.length) return variation.id;
+  if (saveError && saveError.code !== '23505') {
+    // The variation exists in Square and works; not saving it only means the next call makes another one.
+    console.error('square: could not save the new plan variation', variation.id, saveError.message);
+    return variation.id;
+  }
+  // Another call saved one first: use that one.
+  const winner = await readVariation(db, plan, period).catch(() => null);
+  return winner && winner.amount_cents === cents ? winner.variation_id : variation.id;
 }
 
 /** Start a hosted checkout for the first period. Returns the Square URL the owner pays at. */
@@ -248,9 +271,10 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
 
   const pay = await completedPayment(c, by.paymentId);
   if (!pay.ok) return pay;
-  // The renewal's plan variation, before anything is claimed or changed: if it can't be read, this throws and the call
-  // is retried, rather than saveRenewal taking the failure as "renewal couldn't be set up" and saving the plan as manual.
-  const variationId = await ensureVariation(db, plan, period);
+  // The renewal's plan variation, read before anything is claimed or changed: if it can't be read, this throws and the
+  // call is retried, rather than saveRenewal taking the failure as "renewal couldn't be set up" and saving the plan as
+  // manual. A missing one is created only by the call that wins the claim (below), so two calls don't both make one.
+  let variationId = await knownVariation(db, plan, period);
 
   // Claim the checkout first so a concurrent call (return page + webhook) can't activate twice.
   const claimedAt = new Date().toISOString();
@@ -265,6 +289,14 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
     if (error) console.error('finalizeCheckout: release claim', c.id, error);
     throw e;
   };
+  // This plan's first purchase (or a new price): make the variation now, before any other write.
+  if (!variationId) {
+    try {
+      variationId = await ensureVariation(db, plan, period);
+    } catch (e) {
+      return release(e);
+    }
+  }
   // The plan change is a compare-and-set on the plan and paid-through date it was worked out from: if another payment
   // changed them meanwhile (e.g. a later checkout finished first), read again and work it out again.
   let org: Row | null = null;

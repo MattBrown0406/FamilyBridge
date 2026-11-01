@@ -44,6 +44,12 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
       if (op === 'select' && max !== undefined) match = match.slice(0, max);
       if (op === 'update') { match.forEach((r) => Object.assign(r, val)); return { data: returning ? match : null, error: null }; }
       if (op === 'upsert') { const k = key[t] ?? 'id'; const ex = rows.find((r) => r[k] === val[k]); if (ex) Object.assign(ex, val); else rows.push({ ...val }); return { data: null, error: null }; }
+      if (op === 'insert') {
+        // square_plan_variations' primary key is (plan, period).
+        if (t === 'square_plan_variations' && rows.some((r) => r.plan === val.plan && r.period === val.period)) return { data: null, error: { message: 'duplicate key', code: '23505' } };
+        rows.push({ ...val });
+        return { data: returning ? [structuredClone(val)] : null, error: null };
+      }
       // Copies, like PostgREST: a row read earlier doesn't change when the table does.
       return { data: structuredClone(one ? match[0] ?? null : match), error: null };
     };
@@ -57,6 +63,7 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
       limit: (n: number) => ((max = n), q),
       update: (v: Row) => ((op = 'update'), (val = v), q),
       upsert: (v: Row) => ((op = 'upsert'), (val = v), q),
+      insert: (v: Row) => ((op = 'insert'), (val = v), q),
       maybeSingle: () => ((one = true), q), single: () => ((one = true), q),
       throwOnError: () => ((thr = true), q),
       then: (res: any, rej: any) => { try { res(run()); } catch (e) { rej(e); } },
@@ -846,4 +853,32 @@ test('a failed plan-variation read while resuming an interrupted renewal changes
   h.setFail(undefined);
   assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
   assert.notEqual(h.bill().square_subscription_id, 'OLD');
+});
+
+test("a plan's first purchase: concurrent return page and webhook make one catalog variation, and the renewal uses it", async () => {
+  const h = harness();
+  h.tables.square_plan_variations.splice(0, h.tables.square_plan_variations.length, ...h.tables.square_plan_variations.filter((v) => v.plan !== 'solo'));
+  let made = 0;
+  h.setHook(async (path, body) => {
+    if (path !== '/v2/catalog/object') return;
+    made++;
+    await new Promise((r) => setTimeout(r, 5));
+    return Response.json({ object: { id: body.object.type === 'SUBSCRIPTION_PLAN' ? `PLAN${made}` : `VARIATION${made}` } });
+  });
+  await quiet(() => Promise.all([h.finalize().catch(() => null), h.webhook(paidEvent)]));
+  assert.equal(made, 2, 'one plan and one variation, made once');
+  const saved = h.tables.square_plan_variations.find((v) => v.plan === 'solo');
+  assert.ok(saved, 'the variation is saved');
+  const sub = h.subs[h.bill()?.square_subscription_id];
+  assert.equal(sub?.plan_variation_id, saved!.variation_id, 'the renewal is on the saved variation');
+});
+
+test("a plan's first purchase: a failed variation read still changes nothing", async () => {
+  const h = harness();
+  h.tables.square_plan_variations.splice(0, h.tables.square_plan_variations.length, ...h.tables.square_plan_variations.filter((v) => v.plan !== 'solo'));
+  h.setFail((t, op) => t === 'square_plan_variations' && op === 'select');
+  const status = await quiet(() => h.webhook(paidEvent));
+  assert.ok(status >= 500);
+  assert.equal(h.checkout().status, 'pending');
+  assert.ok(!h.square.some((c) => c === 'POST /v2/catalog/object'));
 });
