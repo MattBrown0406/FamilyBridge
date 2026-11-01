@@ -160,6 +160,9 @@ async function hasEnoughData(admin: SupabaseClient, fid: string): Promise<boolea
 }
 
 async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 'daily', lang: 'en' | 'es', onStored?: () => Promise<void>) {
+  // The read is stamped with when it started gathering, not when the AI finished (a minute or more later): anything
+  // saved meanwhile wasn't read, so families_needing_insights (which compares against this stamp) still sees it as new.
+  const startedAt = new Date().toISOString();
   const since = new Date(Date.now() - 30 * 86400_000);
   const sinceDay = since.toISOString().slice(0, 10);
   const q = (t: string) => admin.from(t).select('*').eq('family_id', fid);
@@ -246,7 +249,7 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
     drift: (out.drift ?? []).map((x: Row) => ({ ...x, member: undefined, memberId: mid(x.member) })),
     language: lang,
   };
-  const { data: row, error } = await admin.from('family_insights').insert({ family_id: fid, trigger, window_state: data.window.state, data }).select().single();
+  const { data: row, error } = await admin.from('family_insights').insert({ family_id: fid, trigger, window_state: data.window.state, data, created_at: startedAt }).select().single();
   if (error) throw error;
   if (onStored) await onStored();
 

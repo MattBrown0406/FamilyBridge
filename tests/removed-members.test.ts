@@ -166,3 +166,30 @@ test('rehearse: a pending join request in recovery is never the one played', asy
   h.tables.family_members = h.tables.family_members.filter((m) => m.id === 'req' || m.id === 'dad');
   assert.equal((await h.start())?.lovedName, 'your loved one');
 });
+
+test('insights: a read is stamped with when it started gathering data, not when the AI finished', async () => {
+  let calledAt = 0;
+  const tables: Record<string, Row[]> = {
+    family_members: MEMBERS, families: [{ id: 'f1', name: 'F', insights_enabled: true }],
+    check_ins: [{ family_id: 'f1', day: '2026-10-30', member_id: 'dad', mood: 3, stress: 2 }],
+  };
+  class Anthropic {
+    static RateLimitError = class {}; static APIError = class {};
+    messages = { create: async () => {
+      calledAt = Date.now();
+      await new Promise((r) => setTimeout(r, 30)); // the AI takes a while
+      return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ headline: 'h', window: { state: 'closed' }, messengers: [], coaching: [], drift: [], safety: null }) }] };
+    } };
+  }
+  let handler: any;
+  loadModule('supabase/functions/insights/index.ts', {
+    'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
+    'npm:@supabase/supabase-js@2': { createClient: () => db(tables) },
+    '../_shared/plus.ts': { freeLimitReached: () => null, plusRequired: () => null },
+    '../_shared/push.ts': { sendPush: async () => ({ sent: 0, failed: 0, dead: [] }) },
+  }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, EdgeRuntime: { waitUntil: () => {} } });
+  const out = await quiet(async () => (await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ familyId: 'f1' }) }))).json());
+  const stamp = new Date(out.insight?.created_at ?? NaN).getTime();
+  assert.ok(Number.isFinite(stamp), 'created_at is set by the function');
+  assert.ok(stamp <= calledAt, 'stamped before the AI call, not after it');
+});
