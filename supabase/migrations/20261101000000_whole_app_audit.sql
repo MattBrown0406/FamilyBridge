@@ -1282,3 +1282,44 @@ begin
       or t ~ '\m(kill|hurt) (yourself|urself)\M|\mkys\M|\mwatch your back\M'
       or t ~ '\m(shut up|shut your mouth|nobody (cares|loves you|wants you)|no one (cares|loves you|wants you)|i hate you|go to hell|drop dead|you disgust me|you make me sick)\M';
 end $$;
+
+-- 31) Respect filter: no back-reference. Collapsing letter runs with '([a-z])\1{2,}' backtracks badly on crafted
+--     input (repeat('ab', 2000) took ~80 s inside the chat insert trigger), so it is now 26 linear passes, one per
+--     letter, with the same results. The join of spaced-out letters and every other pattern stay linear in practice
+--     on 4000-character crafted input (measured: each well under 100 ms).
+create or replace function public.chat_is_abusive(p text)
+returns boolean language plpgsql immutable as $$
+declare
+  t text;
+  m text;
+  c text;
+begin
+  -- 1-3: lower case; apostrophe-likes (’ ‘ ´ ʼ ` ′ ＇) read as '; no-break and figure spaces read as a space.
+  t := lower(p);
+  t := translate(t, E'\u2019\u2018\u00b4\u02bc\u0060\u2032\uff07', repeat('''', 7));
+  t := translate(t, E'\u00a0\u2007\u202f', '   ');
+  loop
+    m := substring(t from '(?:^|[^a-z0-9@$!*])([a-z0-9@$!*](?:[.\-_* ][a-z0-9@$!*]){2,})(?:$|[^a-z0-9@$!*.\-_])');
+    exit when m is null;
+    t := replace(t, m, regexp_replace(m, '[.\-_* ]', '', 'g'));
+  end loop;
+  -- 4: digits as letters.
+  t := translate(t, '013457', 'oieast');
+  -- 5: @ $ ! as letters only inside a word (a letter follows, after any more of them): "sh!t", "$hit", "@sshole".
+  --    A trailing or standalone one stays, so "I'll kill you!" still ends the word.
+  t := regexp_replace(t, '@(?=[@$!]*[a-z])', 'a', 'g');
+  t := regexp_replace(t, '\$(?=[@$!]*[a-z])', 's', 'g');
+  t := regexp_replace(t, '!(?=[@$!]*[a-z])', 'i', 'g');
+  t := regexp_replace(t, '\*', '', 'g');
+  -- 6: a run of three or more of one letter reads as one ("fuuuck"). One linear pass per letter: the old
+  --    back-reference '([a-z])\1{2,}' sent the regex engine into backtracking (a 4000-character "abab..." took ~80 s).
+  foreach c in array regexp_split_to_array('abcdefghijklmnopqrstuvwxyz', '') loop
+    t := regexp_replace(t, c || '{3,}', c, 'g');
+  end loop;
+  return t ~ '\m(f+u+c*k+\w*|fck\w*|fuk\w*|motherf\w*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard\w*|a+s+s+h+o+l+e+\w*|dick(head)?s?|cunt\w*|whore\w*|slut\w*|twat\w*|stfu|gtfo|wtf)\M'
+      or t ~ '\m(junkie|junky|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend)s?\M'
+      or t ~ '\m(you(''| a)?re|your|ur|you|such an?)\s+(a\s+|an\s+|so\s+|such\s+a\s+)?(worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*|trash|garbage)\M'
+      or t ~ '\m(i(''| a)?ll|i will|i''m going to|im going to|gonna|going to)\s+((kill|hurt|punch|slap|destroy|end)\s+(you|u|him|her|them)\M|hit\s+(you|u|him|her|them)\M(?!\s+up(\s+(later|tomorrow|tonight|when|after|soon|sometime|on|at|with)\M|\s*[.,!?;:]|\s*$))|beat\s+(you|u|him|her|them)\M(?!\s+(home|to\s+it)\M))'
+      or t ~ '\m(kill|hurt) (yourself|urself)\M|\mkys\M|\mwatch your back\M'
+      or t ~ '\m(shut up|shut your mouth|nobody (cares|loves you|wants you)|no one (cares|loves you|wants you)|i hate you|go to hell|drop dead|you disgust me|you make me sick)\M';
+end $$;

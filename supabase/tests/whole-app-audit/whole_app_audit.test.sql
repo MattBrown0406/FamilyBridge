@@ -1340,5 +1340,26 @@ do $$ declare s text; begin
   end loop;
 end $$;
 
+-- 31) The respect filter stays fast on crafted 4000-character input (the old back-reference took ~80 s), and the
+--     run collapse gives the same results. The timeout only makes a regression fail quickly instead of hanging.
+set local statement_timeout = '10s';
+do $$ declare s text; t0 timestamptz; ms numeric; begin
+  foreach s in array array[repeat('ab', 2000), repeat('a b ', 1000), repeat('a.b.', 1000), repeat('abc ', 1000),
+                           repeat('a', 4000), repeat('ab!', 1333), repeat('x y z ', 666)] loop
+    t0 := clock_timestamp();
+    perform chat_is_abusive(s);
+    ms := extract(epoch from clock_timestamp() - t0) * 1000;
+    assert ms < 200, format('chat_is_abusive took %s ms on %s...', round(ms), left(s, 12));
+  end loop;
+  foreach s in array array['fuuuuck', 'shiiiit', 'Fuuuuuuck you', 'f u u u c k', 'I''ll kiiiill you', 'you''re sooo stupid',
+                           'biiiitch', 'shhhhut up'] loop
+    assert chat_is_abusive(s), 'run collapse still blocks: ' || s;
+  end loop;
+  foreach s in array array['Sooo proud of you!!!', 'Yesss, see you at 3', 'Hmmmm, ok', 'Zzz, so tired', 'aaaa'] loop
+    assert not chat_is_abusive(s), 'run collapse still allows: ' || s;
+  end loop;
+end $$;
+set local statement_timeout = 0;
+
 select 'whole_app_audit: ok';
 rollback;
