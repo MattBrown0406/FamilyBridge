@@ -2527,3 +2527,23 @@ begin
   return null;
 end $$;
 revoke all on function public.recheck_pending_money() from public, anon, authenticated;
+
+-- 55) Deleting a member who has pending money requests (account deletion, an admin removal) deleted those requests
+--     through the foreign-key cascade, in the order the table scan met them, while a re-check in the same family
+--     (section 54: a parent approved, a role changed, a pending joiner withdrew) locks the pending requests in id
+--     order. The two could each hold a request the other wanted and deadlock, failing one of them. A member's
+--     deletion now first locks the family's pending requests in id order, as the re-check does, so the cascade
+--     finds them already held and the two queue instead. A family that is being deleted is skipped (its requests
+--     go with it, and the re-check skips it too).
+create or replace function public.lock_pending_money_before_delete()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from families where id = old.family_id) then return old; end if;
+  perform 1 from finance_requests where family_id = old.family_id and status = 'pending' order by id for update;
+  return old;
+end $$;
+revoke all on function public.lock_pending_money_before_delete() from public, anon, authenticated;
+
+drop trigger if exists lock_pending_money_before_delete on public.family_members;
+create trigger lock_pending_money_before_delete before delete on public.family_members
+  for each row execute function public.lock_pending_money_before_delete();

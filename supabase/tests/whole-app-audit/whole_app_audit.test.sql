@@ -2924,5 +2924,44 @@ do $$ begin
   assert not exists (select 1 from finance_requests where family_id = '00000000-0000-0000-0000-0000000531f1'), 'family deleted with its requests';
 end $$;
 
+-- 55) Deleting a member first locks the family's pending money requests in id order (as the re-check does), so the
+--     cascade that deletes the member's own requests finds them already held: when the cascade reaches the
+--     member's first request, another member's pending request in the family is already locked by this
+--     transaction. A family delete skips the lock and still works.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000551a1'), ('00000000-0000-0000-0000-0000000551a2'),
+  ('00000000-0000-0000-0000-0000000551a3');
+insert into families(id, name, finance_rules) values ('00000000-0000-0000-0000-0000000551f1', 'Money 55', '{"approvalsNeeded": 2}');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000551b1', '00000000-0000-0000-0000-0000000551f1', '00000000-0000-0000-0000-0000000551a1', 'A', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000551b2', '00000000-0000-0000-0000-0000000551f1', '00000000-0000-0000-0000-0000000551a2', 'B', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000551b3', '00000000-0000-0000-0000-0000000551f1', '00000000-0000-0000-0000-0000000551a3', 'R', 'recovery', 'active');
+insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
+  ('00000000-0000-0000-0000-0000000551e1', '00000000-0000-0000-0000-0000000551f1', '00000000-0000-0000-0000-0000000551b3', 10, 'gas', 'transport', 'vendor'),
+  ('00000000-0000-0000-0000-0000000551e2', '00000000-0000-0000-0000-0000000551f1', '00000000-0000-0000-0000-0000000551b3', 20, 'food', 'food', 'vendor'),
+  ('00000000-0000-0000-0000-0000000551e3', '00000000-0000-0000-0000-0000000551f1', '00000000-0000-0000-0000-0000000551b2', 30, 'phone', 'bills', 'vendor');
+create function public.t55_probe() returns trigger language plpgsql as $$
+begin
+  if old.family_id = '00000000-0000-0000-0000-0000000551f1'
+     and (select xmax::text from finance_requests where id = '00000000-0000-0000-0000-0000000551e3') = '0' then
+    raise exception 't55: the cascade ran before the family''s pending requests were locked';
+  end if;
+  return old;
+end $$;
+create trigger t55_probe before delete on public.finance_requests for each row execute function public.t55_probe();
+delete from family_members where id = '00000000-0000-0000-0000-0000000551b3';
+drop trigger t55_probe on public.finance_requests;
+drop function public.t55_probe();
+do $$ begin
+  assert not exists (select 1 from finance_requests where requester_id = '00000000-0000-0000-0000-0000000551b3'), 'R''s requests went with R';
+  assert (select status from finance_requests where id = '00000000-0000-0000-0000-0000000551e3') = 'pending', 'B''s request stays pending';
+  assert (select tgtype & 1 = 1 and tgtype & 2 = 2 and tgtype & 8 = 8 from pg_trigger
+          where tgrelid = 'public.family_members'::regclass and tgname = 'lock_pending_money_before_delete'),
+    'a row-level BEFORE DELETE trigger';
+  assert not has_function_privilege('authenticated', 'public.lock_pending_money_before_delete()', 'execute'), 'not callable';
+  delete from families where id = '00000000-0000-0000-0000-0000000551f1';
+  assert not exists (select 1 from family_members where family_id = '00000000-0000-0000-0000-0000000551f1'), 'family deleted';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
