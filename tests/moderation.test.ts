@@ -145,3 +145,58 @@ test('round 27: the friendly exemptions are as narrow as on the server', () => {
     assert.ok(!moderate(m).reasons.includes('threat'), m);
   }
 });
+
+// The server's tests 31, 31b and 31c (section 31), on the client.
+test('round 28 (31): crafted 4000-character input finishes fast, and the run collapse gives the same results', () => {
+  for (const s of ['ab'.repeat(2000), 'a b '.repeat(1000), 'a.b.'.repeat(1000), 'abc '.repeat(1000), 'a'.repeat(4000), 'ab!'.repeat(1333), 'x y z '.repeat(666)]) {
+    const t0 = performance.now();
+    moderate(s);
+    const ms = performance.now() - t0;
+    assert.ok(ms < 200, `${Math.round(ms)} ms on ${s.slice(0, 12)}...`);
+  }
+  for (const s of ['fuuuuck', 'shiiiit', 'Fuuuuuuck you', 'f u u u c k', "I'll kiiiill you", "you're sooo stupid", 'biiiitch', 'shhhhut up']) assert.equal(moderate(s).level, 'block', s);
+  for (const s of ['Sooo proud of you!!!', 'Yesss, see you at 3', 'Hmmmm, ok', 'Zzz, so tired', 'aaaa']) assert.notEqual(moderate(s).level, 'block', s);
+  // One pass with a back-reference gives the text the server's per-letter passes give.
+  const perLetter = (t: string) => 'abcdefghijklmnopqrstuvwxyz'.split('').reduce((x, c) => x.replace(new RegExp(`${c}{3,}`, 'g'), c), t);
+  for (const s of ['fuuuuck', 'aaabbbccc', 'abbbbaaaa', 'zzz yyyy x', 'hmmmm, ok', 'aaaa'.repeat(10)]) assert.equal(normalize(s), perLetter(normalize(s)), s);
+});
+
+test('round 28 (31b): "hit you up" is blocked only before a violent tail', () => {
+  for (const s of ["I'll hit you up this weekend", "I'll hit you up in a bit", "I'll hit you up next week", "I'll hit you up tmrw", "I'll hit you up once I'm done", "I'll hit you up by text", "I'll hit you up 😊", "I'll hit you up…", 'gonna hit you up before dinner']) {
+    assert.ok(!moderate(s).reasons.includes('threat'), s);
+    assert.notEqual(moderate(s).level, 'block', s);
+  }
+  for (const s of ["I'm going to hit you up the side of the head", "I'll hit you up the side of the head", "I'll hit you upside the head", "I'll hit you up against the wall", "I'll hit you up so bad", "I'll hit you up so hard", "I'll hit you up in the face", "I'll hit you up good", "I'll hit you", "I'll hit you!"]) {
+    assert.equal(moderate(s).level, 'block', s);
+    assert.ok(moderate(s).reasons.includes('threat'), s);
+  }
+});
+
+test('round 28 (31c): NFKC, invisible characters, apostrophes and whitespace runs read as the server reads them', () => {
+  for (const s of [
+    "I'll kill you!1",
+    'you are an idiot!1',
+    'kill  yourself',
+    'kill\nyourself',
+    'kill\tyourself',
+    'shut  up',
+    'I  hate you',
+    'I  hate you',
+    "I'll k​i​l​l you",
+    "I'll kill​ you",
+    'f‍u‌c⁠k you',
+    '﻿fuck you',
+    "I'll kil­l you",
+    'fu­ck you',
+    'Ｉ＇ｌｌ　ｋｉｌｌ　ｙｏｕ',
+    'ｆｕｃｋ　ｙｏｕ',
+    'I´ll kill you',
+  ]) assert.equal(moderate(s).level, 'block', JSON.stringify(s));
+  for (const s of ['See you at 7!', 'Proud of you!1', 'Call me at 555-0100', 'Good\n\nnight', 'Café at 3?']) assert.notEqual(moderate(s).level, 'block', JSON.stringify(s));
+  // The steps themselves.
+  assert.equal(normalize('I´ll'), "i'll");
+  assert.equal(normalize('ﬁne'), 'fine');
+  assert.equal(normalize('a \t\n b'), 'a b');
+  assert.equal(normalize('you!1'), 'you!i');
+  assert.equal(normalize('sh!t'), 'shit');
+});

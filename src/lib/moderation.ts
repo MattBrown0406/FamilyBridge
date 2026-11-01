@@ -18,28 +18,36 @@ export interface ModerationResult {
 }
 
 const LEET_DIGITS: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't' };
-const LEET_SYMBOLS: Record<string, string> = { '@': 'a', $: 's', '!': 'i' };
 
 /**
  * The text as the filter reads it. The server's chat_is_abusive does the same steps in the same order, so client and
  * server block the same messages.
  */
 export function normalize(text: string): string {
-  // 1. Lowercase.
-  let t = text.toLowerCase();
-  // 2. Apostrophe-likes (’ ‘ ´ ʼ ` ′ ＇; iPhone keyboards type ’ by default) count as ', so "I’ll" reads as "I'll".
+  // 1. Compatibility forms read as plain ones (fullwidth "ｋｉｌｌ", ligatures, superscript digits), then lower case.
+  let t = text.normalize('NFKC').toLowerCase();
+  // 2. Invisible characters go: zero-width space / non-joiner / joiner, word joiner, byte-order mark, soft hyphen.
+  t = t.replace(/[\u200b\u200c\u200d\u2060\ufeff\u00ad]/g, '');
+  // 3. Apostrophe-likes (’ ‘ ´ ʼ ` ′ ＇; iPhone keyboards type ’ by default) read as '. NFKC has already turned ´ into a
+  //    space and a combining acute (U+0301), so that pair is mapped too.
+  t = t.replace(/ \u0301/g, "'");
   t = t.replace(/[\u2019\u2018\u00b4\u02bc\u0060\u2032\uff07]/g, "'");
-  // 3. No-break and narrow spaces count as a plain space.
+  // 4. No-break, figure and narrow no-break spaces read as a space; then every run of space, tab, newline, carriage
+  //    return, form feed or vertical tab reads as one plain space ("kill  yourself", "kill\nyourself").
   t = t.replace(/[\u00a0\u2007\u202f]/g, ' ');
-  // Join letters split by dots/dashes/spaces/asterisks: "f.u.c.k", "s h i t"
+  t = t.replace(/[ \t\n\r\f\v]+/g, ' ');
+  // 5. Spaced-out letters join up ("f.u.c.k", "s h i t").
   t = t.replace(/\b(?:[a-z0-9@$!*][.\-_* ]){2,}[a-z0-9@$!*]\b/g, (m) => m.replace(/[.\-_* ]/g, ''));
-  // 4. Digits as letters.
+  // 6. @ $ ! as letters only inside a word ("sh!t", "$hit", "@sshole"): followed, after any more of them, by a letter.
+  //    Before the digits, so "I'll kill you!1" keeps its "!", which still ends the word.
+  t = t.replace(/@(?=[@$!]*[a-z])/g, 'a');
+  t = t.replace(/\$(?=[@$!]*[a-z])/g, 's');
+  t = t.replace(/!(?=[@$!]*[a-z])/g, 'i');
+  // 7. Digits as letters.
   t = t.replace(/[013457]/g, (ch) => LEET_DIGITS[ch]);
-  // 5. @ $ ! as letters only inside a word ("sh!t", "@ss", "$hit"): followed, after any more of them, by a letter.
-  // A trailing or standalone one stays, so "I'll kill you!" still reads "you".
-  t = t.replace(/[@$!](?=[@$!]*[a-z])/g, (ch) => LEET_SYMBOLS[ch]);
+  // 8. "*" goes; then a run of three or more of one letter reads as one ("shiiiit"). (The server does one linear pass
+  //    per letter; this one pass gives the same text and stays linear in JS engines.)
   t = t.replace(/\*/g, '');
-  // Collapse 3+ repeated letters: "shiiiit" -> "shit"
   t = t.replace(/([a-z])\1{2,}/g, '$1');
   return t;
 }
@@ -54,7 +62,7 @@ const INSULT =
 // The first part is the server's chat_is_abusive threat pattern exactly (\m and \M there are \b here): "hit you up" and
 // "beat you home / there / to it" are everyday phrases, not threats.
 const THREAT =
-  /\b(i('| a)?ll|i will|i'm going to|im going to|gonna|going to)\s+((kill|hurt|punch|slap|destroy|end)\s+(you|u|him|her|them)\b|hit\s+(you|u|him|her|them)\b(?!\s+up(\s+(later|tomorrow|tonight|when|after|soon|sometime|on|at|with)\b|\s*[.,!?;:]|\s*$))|beat\s+(you|u|him|her|them)\b(?!\s+(home|to\s+it)\b))|\b(you('| wi)ll|u will|you're going to)\s+(regret|pay for)\b|\bwatch your back\b|\b(kill|hurt) (yourself|urself)\b|\bkys\b/;
+  /\b(i('| a)?ll|i will|i'm going to|im going to|gonna|going to)\s+((kill|hurt|punch|slap|destroy|end)\s+(you|u|him|her|them)\b|hit\s+(you|u|him|her|them)\b(?!\s+up\b(?!\s+(side|the\s+side|against|so\s+(bad|hard)|good|in\s+the\s+(face|head|mouth))\b))|beat\s+(you|u|him|her|them)\b(?!\s+(home|to\s+it)\b))|\b(you('| wi)ll|u will|you're going to)\s+(regret|pay for)\b|\bwatch your back\b|\b(kill|hurt) (yourself|urself)\b|\bkys\b/;
 
 const CONTEMPT = /\b(shut up|shut your mouth|nobody (cares|loves you|wants you)|no one (cares|loves you|wants you)|i hate you|go to hell|drop dead|you disgust me|you make me sick|wish you were (dead|never born)|get lost)\b/;
 
