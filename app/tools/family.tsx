@@ -19,6 +19,7 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { StagePicker } from '@/components/together/StagePicker';
 import { inviteLink } from '@/lib/links';
 import { savedStartDay } from '@/lib/recoveryDays';
+import { removeMemberErrorKey } from '@/lib/removeErrors';
 
 const ROLES: readonly Role[] = ['recovery', 'parent', 'spouse', 'sibling', 'child', 'grandparent', 'professional'];
 
@@ -130,7 +131,7 @@ export default function Family() {
               onConfirm={async () => {
                 setRemoveErr(null);
                 const { error } = (await supabase?.rpc('remove_member', { p_member: m.id })) ?? { error: null };
-                if (error) setRemoveErr(t('remove.failed'));
+                if (error) setRemoveErr(t(removeMemberErrorKey(error.message)));
                 await refresh().catch(() => {});
               }}
             />

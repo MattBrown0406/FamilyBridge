@@ -37,7 +37,9 @@
   "remove": {
     "button": "Remove {{name}}",
     "confirm": "Remove {{name}} from the family? Their account loses access right away. What they’ve added stays in the family’s history.",
-    "failed": "Couldn’t remove them. Please try again."
+    "failed": "Couldn’t remove them. Please try again.",
+    "lastAccount": "You're the last account in this family. To leave, use Delete my account under Privacy & account, which deletes the family's data.",
+    "changed": "That didn't go through because the family changed. Check the member list."
   },
   "startTodayConfirm": "This restarts the day count for the whole family, starting today. Continue?",
   "inviteHelpLink": "Share the link: it opens FamilyBridge in the browser with \"Join my family\" and your code filled in. Each person creates their own account.",
