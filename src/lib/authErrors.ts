@@ -19,3 +19,14 @@ export function friendlyAuthError(message?: string | null): string {
 
 /** Returned by signUp when the account needs email confirmation (shown as a note, not an error). */
 export const CONFIRM_EMAIL = 'confirm-email';
+
+/**
+ * True when the auth server says the signed-in user no longer exists (getUser's error after the account was deleted).
+ * A network failure, a missing session or any other error is not proof of that.
+ */
+export function userGone(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const e = error as { code?: unknown; status?: unknown; message?: unknown };
+  if (e.code === 'user_not_found') return true;
+  return (e.status === 403 || e.status === 404) && typeof e.message === 'string' && /user .*(does not exist|not found)/i.test(e.message);
+}

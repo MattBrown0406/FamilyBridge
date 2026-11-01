@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Linking, Switch, View } from 'react-native';
 import { useAiConsent } from '@/components/AiConsent';
 import { Body, Button, Card, Field, Intro, Row, Section, Sheet, Small } from '@/components/ui';
-import { friendlyAuthError } from '@/lib/authErrors';
+import { friendlyAuthError, userGone } from '@/lib/authErrors';
 import { functionFailure } from '@/lib/errors';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
 import { supabase } from '@/lib/supabase';
@@ -31,15 +31,32 @@ export function AccountSection() {
     }
   };
 
+  // A delete can finish on the server with its answer lost; every retry then gets 401 because the user is gone.
+  // Ask the auth server: only its word that the user doesn't exist counts as deleted, never a network failure.
+  const deletedAfterAll = async () => {
+    try {
+      const { error } = await supabase!.auth.getUser();
+      return userGone(error);
+    } catch {
+      return false;
+    }
+  };
+
   const remove = async () => {
     if (!supabase) return;
     setBusy(true);
     setErr(null);
     try {
-      const { error } = await supabase.functions.invoke('delete-account', { body: { confirm: 'DELETE' } });
-      if (error) {
-        const f = await functionFailure(error);
-        return setErr(f.error === 'crisis_line' ? t('delete.crisisLine') : f.error === 'billing_cancel_failed' ? t('delete.billingCancelFailed') : f.error === 'checkout_finishing' ? t('delete.checkoutFinishing') : t('delete.failed'));
+      try {
+        const { error } = await supabase.functions.invoke('delete-account', { body: { confirm: 'DELETE' } });
+        if (error) {
+          const f = await functionFailure(error);
+          if (!((f.status === 0 || f.status === 401) && (await deletedAfterAll()))) {
+            return setErr(f.error === 'crisis_line' ? t('delete.crisisLine') : f.error === 'billing_cancel_failed' ? t('delete.billingCancelFailed') : f.error === 'checkout_finishing' ? t('delete.checkoutFinishing') : t('delete.failed'));
+          }
+        }
+      } catch {
+        if (!(await deletedAfterAll())) return setErr(t('delete.failed'));
       }
       setOpen(false);
       await signOut({ forget: true });
