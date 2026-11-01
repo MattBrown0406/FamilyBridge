@@ -53,7 +53,7 @@ test('round 26: everyday "hit you up" and "beat you home" pass, as on the server
   for (const m of [
     "I'll hit you",
     'I will hit you so hard',
-    'going to hit her',
+    'going to hit you', // was 'going to hit her': since section 33 a subject-less third-person form is a report
     "I'll hit you upside the head",
     "I'm going to beat you",
     'gonna beat you up',
@@ -84,7 +84,7 @@ test('round 26: every blocking pattern is the server one, word for word, and not
   const src = readFileSync('src/lib/moderation.ts', 'utf8');
   const block = src.slice(src.indexOf('const SERVER'), src.indexOf('];', src.indexOf('const SERVER')));
   const client = [...block.matchAll(/^\s*\['\w+', \/(.*)\/\],$/gm)].map((m) => m[1]).sort();
-  assert.equal(server.length, 7);
+  assert.equal(server.length, 8);
   assert.deepEqual(client, server);
 });
 
@@ -259,11 +259,25 @@ test('round 29 (32a): digits before symbols, bounded lookaheads, the wider strip
 });
 
 test('round 29 (32b): "hit you up" blocks before more violent tails, and "hit you with" is friendly before an everyday thing', () => {
-  for (const s of ["I'll hit you up-side the head", "I'll hit you up side the head", "I'll hit you up the head", "I'll hit you up the face", "I'll hit you up hard", "I'll hit you up real bad", "I'll hit you up really hard", 'gonna hit him up badly', "I'll hit you up so badly", "I'll hit you up till you bleed", "I'll hit you up until you cry", "I'll hit you up and hurt you", "I'll hit you up and kill you", "I'll hit you up in your face", "I'll hit her up in her mouth", "I'll hit you up good", "I'll hit you up against the wall", "I'll hit you with a bat", "I'll hit you with my fist", "I'll hit you with"]) blocked(s);
+  for (const s of ["I'll hit you up-side the head", "I'll hit you up side the head", "I'll hit you up the head", "I'll hit you up the face", "I'll hit you up hard", "I'll hit you up real bad", "I'll hit you up really hard", 'gonna hit you up badly', "I'm gonna hit him up badly", "I'll hit you up so badly", "I'll hit you up till you bleed", "I'll hit you up until you cry", "I'll hit you up and hurt you", "I'll hit you up and kill you", "I'll hit you up in your face", "I'll hit her up in her mouth", "I'll hit you up good", "I'll hit you up against the wall", "I'll hit you with a bat", "I'll hit you with my fist", "I'll hit you with"]) blocked(s);
   for (const s of ["I'll hit you with the address later", "I'll hit you with the details tonight", 'gonna hit him with a text', "I'll hit them with an update after the meeting", "I'll hit you with some ideas", "I'll hit you with my number", "I'll hit you up this weekend", "I'll hit you up later", "I'll hit you up with the address"]) allowed(s);
 });
 
 test('round 29 (32c): "your trash / garbage / embarrassment" are ordinary; calling someone those still blocks', () => {
   for (const s of ['Can you take your trash out tonight?', 'Put your garbage by the curb Thursday', 'I understand your embarrassment', 'Is ur trash day Monday?', 'ur trash day']) allowed(s);
-  for (const s of ["you're trash", 'you are garbage', "you're such an embarrassment", "you're an embarrassment", 'such a disgrace', 'your stupid', 'ur an idiot', 'your so pathetic', 'you garbage']) blocked(s);
+  for (const s of ["you're trash", 'you are garbage', "you're such an embarrassment", "you're an embarrassment", "you're such a disgrace", 'your stupid', 'ur an idiot', 'your so pathetic', 'you garbage']) blocked(s);
+});
+
+// The server's test 33b (section 33), on the client, and the round 30 phrases.
+test('round 30 (33b): subject-less "gonna" / "going to" block only against you/u; him/her/them only after a first-person subject', () => {
+  for (const s of ["He's drunk and says he's going to hurt them, please call.", "he's going to hurt them", "Dad said he's going to kill her", "she's going to end them", "He says he's going to hurt them", "They're going to beat him", 'going to hit her', 'gonna punch him', "I'm going to end the call now"]) allowed(s);
+  for (const s of ["I'm going to hurt him", 'gonna kill you', 'going to hurt u', "he's gonna kill you", "I'll kill her", 'i will end them', 'im going to slap her', 'I am going to kill him', "I'm gonna hurt them", 'im gonna punch him', 'I am gonna beat her', 'Ill kill him', "I'll hit them", 'gonna hit you', "I'm going to beat him to death"]) blocked(s);
+});
+
+test('round 30: reports, worries, self-talk and everyday words pass; threats and name-calling still block', () => {
+  const ok = ["He's going to hurt them", "I'm going to hit him up until he answers", 'Did you hurt yourself?', "Please don't kill yourself", 'I feel like such a failure', 'I hate you have to go through this alone', "Your failure last year doesn't define you", 'Can you trash the old boxes?', 'Uncle Dick is coming Sunday', 'You look drop dead gorgeous!', 'Mom, watch your back lifting those boxes', "Let's go to Hell's Kitchen for dinner"];
+  for (const s of ok) allowed(s);
+  // The client-only patterns may only warn, never block, and none of them warns on these.
+  for (const s of ok) assert.equal(moderate(s).level, 'ok', `no nudge: ${JSON.stringify(s)}`);
+  for (const s of ["I'm going to hurt him", 'gonna kill you', 'kill yourself', 'kys', "you're such an idiot", 'your a liar', "you're a dick"]) blocked(s);
 });
