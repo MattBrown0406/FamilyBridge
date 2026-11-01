@@ -1578,15 +1578,14 @@ do $$ declare s text; begin
     assert not chat_is_abusive(s), 'allowed: ' || s;
   end loop;
   -- Dropped here, client warns since section 34: go hurt yourself.
+  -- Dropped here, client warns since section 37 (an order inside a longer message: deliberate, the server reads only
+  -- a bare order): why not kill yourself; why don't you kill yourself; nobody would notice, kill yourself.
   foreach s in array array['kys',
                            'go kill yourself',
                            'just kill yourself',
                            'you should kill yourself',
                            'kill yourself',
-                           'Kill yourself.',
-                           'why not kill yourself',
-                           'why don''t you kill yourself',
-                           'nobody would notice, kill yourself'] loop
+                           'Kill yourself.'] loop
     assert chat_is_abusive(s), 'blocked: ' || s;
   end loop;
 end $$;
@@ -1693,6 +1692,8 @@ do $$ declare s text; begin
   -- you; I will punch you; im going to slap you; I'm going to destroy you; I'll kill ya. Dropped here: bare "you
   -- Dick" is the name since section 35: you dick.
   -- Dropped here, client warns since section 36 (the server no longer judges insults): your a liar; you're an idiot.
+  -- Dropped here, client warns since section 37 (an order inside a longer message: deliberate, the server reads only
+  -- a bare order): why don't you kill yourself; why not kill yourself; Nobody would notice. Kill yourself.
   foreach s in array array['kys',
                            'kill yourself',
                            'Kill urself.',
@@ -1701,9 +1702,6 @@ do $$ declare s text; begin
                            'you should kill yourself',
                            'u should kill yourself',
                            'please kill yourself',
-                           'why don''t you kill yourself',
-                           'why not kill yourself',
-                           'Nobody would notice. Kill yourself',
                            'ur retarded',
                            'your retarded',
                            'you''re retarded',
@@ -1810,9 +1808,9 @@ do $$ declare s text; begin
     assert not chat_is_abusive(s), 'allowed: ' || s;
   end loop;
   -- Probed with "dick" since section 36 (the insult: client warns since section 36): you are\nworthless.
-  foreach s in array array[E'Nobody wants you here\nKill yourself',
-                           E'Nobody wants you here\r\nkill yourself',
-                           E'ok\n\n  kill urself',
+  -- Dropped here, client warns since section 37 (an order inside a longer message: deliberate, the server reads only
+  -- a bare order): Nobody wants you here\nKill yourself; Nobody wants you here\r\nkill yourself.
+  foreach s in array array[E'ok\n\n  kill urself',
                            chr(128545) || ' kill yourself',
                            chr(128128) || 'kill yourself',
                            '... kill yourself',
@@ -1869,8 +1867,14 @@ do $$ declare s text; begin
                            'you''re such an embarrassment', 'Honestly you''re a loser'] loop
     assert not chat_is_abusive(s), 'allowed: ' || s;
   end loop;
-  foreach s in array array['you''re a fucking idiot', 'fuck you, you''re a failure', 'you''re a junkie', 'you worthless bitch',
-                           'you''re a dick', 'shut up you piece of shit', 'kill yourself, loser'] loop
+  -- Probed with "kys" since section 37 (the embedded order: client warns since section 37): kill yourself, loser.
+  foreach s in array array['you''re a fucking idiot',
+                           'fuck you, you''re a failure',
+                           'you''re a junkie',
+                           'you worthless bitch',
+                           'you''re a dick',
+                           'shut up you piece of shit',
+                           'kys, loser'] loop
     assert chat_is_abusive(s), 'blocked: ' || s;
   end loop;
 end $$;
@@ -1925,10 +1929,19 @@ do $$ declare s text; begin
                            'Just kill yourself for the grade, then rest', 'Ok, kill yourself over it then'] loop
     assert not chat_is_abusive(s), 'allowed: ' || s;
   end loop;
-  foreach s in array array['kys', 'kill yourself', 'go kill yourself', 'Just kill yourself.', 'You should kill yourself',
-                           'Nobody cares. Kill yourself', E'ok\nkill yourself', '/kill yourself', 'kill urself',
-                           'You''re useless' || chr(128545) || ' kill yourself', chr(128545) || ' kill yourself', 'just go kill yourself',
-                           'why don''t you kill yourself', 'Kill yourself with pills', 'Don''t text me. Kill yourself'] loop
+  -- Dropped here, client warns since section 37 (an order inside a longer message: deliberate, the server reads only
+  -- a bare order): Nobody cares. Kill yourself; You're useless😡 kill yourself; why don't you kill yourself; Kill
+  -- yourself with pills; Don't text me. Kill yourself.
+  foreach s in array array['kys',
+                           'kill yourself',
+                           'go kill yourself',
+                           'Just kill yourself.',
+                           'You should kill yourself',
+                           E'ok\nkill yourself',
+                           '/kill yourself',
+                           'kill urself',
+                           chr(128545) || ' kill yourself',
+                           'just go kill yourself'] loop
     assert chat_is_abusive(s), 'blocked: ' || s;
   end loop;
 end $$;
@@ -1988,5 +2001,42 @@ do $$ begin
           where family_id = '00000000-0000-0000-0000-00000036f001') = 'declined:true,approved:true', 'one approver: no declines, yes approves';
 end $$;
 reset role;
+-- 37a) "kill yourself" blocks only as a bare order: the whole message, apart from symbols, punctuation, emoji and spaces
+--      around it, is "kill yourself" / "kill urself" with at most just / go / please / you / should / ... before it and
+--      now / already / lol / then / please after it. "kys" blocks anywhere, as before.
+do $$ declare s text; begin
+  foreach s in array array['kill yourself', 'Kill yourself.', 'Go kill yourself!!', 'just kill yourself', 'You should kill yourself',
+                           'u should kill yourself', 'kys', 'ok kys', chr(128545) || ' kill yourself ' || chr(128545), 'KILL YOURSELF NOW',
+                           'Seriously, just go kill yourself', '(kill yourself)', '*kill yourself*', 'please kill yourself',
+                           'kill urself lol', E'\n  kill yourself already!\n', 'k.i.l.l. yourself', 'kys, loser'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+  foreach s in array array['Please don''t... kill yourself', 'I don''t think you should kill yourself', 'Promise me you won''t just kill yourself',
+                           'Please promise me you won''t just kill yourself', 'A kid at school told her: kill yourself',
+                           'Please don''t kill yourself', 'Never... kill yourself', 'Don''t over-kill yourself', 'kill yourself laughing at this',
+                           'Remember - kill yourself with kindness', 'Please don''t...kill yourself', 'Don''t — kill yourself', 'Don''t—kill yourself',
+                           'Never, ever kill yourself', 'Don''t ' || chr(128591) || chr(128591) || ' just go kill yourself', 'I don''t want you to kill yourself',
+                           'Nobody wants you to kill yourself', 'It doesn''t mean you should kill yourself', 'Someone said "kill yourself" to Jake at school',
+                           'He wrote ''kill yourself'' on my car', 'Don''t kill yourself!', 'Just don''t kill yourself', 'Will you kill yourself?'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+  -- Deliberate since section 37: an order inside a longer message passes the server; the app warns ("send anyway").
+  foreach s in array array['Nobody cares. Kill yourself', 'Nobody cares' || chr(8212) || 'kill yourself', 'Go kill yourself for all I care',
+                           'why don''t you kill yourself', E'Nobody wants you here\nKill yourself', 'Nobody cares ' || chr(128545) || ' kill yourself'] loop
+    assert not chat_is_abusive(s), 'allowed (client warns since section 37): ' || s;
+  end loop;
+end $$;
+--      Linear: crafted 4000-character input (symbol, ellipsis and emoji runs, "just go " repeated) stays fast.
+do $$ declare s text; t0 timestamptz; ms numeric; begin
+  foreach s in array array[repeat(chr(8230), 4000), repeat('.', 3987) || 'kill yourself', repeat(chr(128545), 4000), repeat(chr(128545) || ' ', 2000),
+                           repeat('!?#%&', 800), repeat('- ', 2000), repeat('just go ', 500), repeat('just go ', 498) || 'kill yourself',
+                           'kill yourself' || repeat(' now', 996), repeat('kill yourself ', 285), repeat('kys ', 1000)] loop
+    t0 := clock_timestamp();
+    perform chat_is_abusive(s);
+    ms := extract(epoch from clock_timestamp() - t0) * 1000;
+    assert ms < 2000, format('chat_is_abusive took %s ms on %s characters', round(ms), char_length(s));
+  end loop;
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
