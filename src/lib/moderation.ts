@@ -25,7 +25,7 @@ const LEET_DIGITS: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4':
  * server block the same messages.
  */
 /** Step 5's spaced-out letters ("f.u.c.k.", "k y s!"), as the server's substring loop finds them. */
-const SPACED = /(?:^|[^a-z0-9@$!*])([a-z0-9@$!*](?:[.\-_* ][a-z0-9@$!*]){2,}[.\-_*]?)(?:$|[^a-z0-9@$!*]|[@$!*]+(?:$|[^a-z0-9@$!*]))/;
+const SPACED = /(?:^|[^a-z0-9@$!*])([a-z0-9@$!*](?:[.\-_* \n][a-z0-9@$!*]){2,}[.\-_*]?)(?:$|[^a-z0-9@$!*]|[@$!*]+(?:$|[^a-z0-9@$!*]))/;
 
 /** The server reads at most this many characters (code points, as Postgres counts them): the message limit. */
 const READ_LIMIT = 4000;
@@ -45,13 +45,16 @@ export function normalize(text: string): string {
   //    space and a combining acute (U+0301), so that pair is mapped too.
   t = t.replace(/ \u0301/g, "'");
   t = t.replace(/[\u2019\u2018\u00b4\u02bc`\u2032\uff07]/g, "'");
-  // 4. No-break, figure and narrow no-break spaces read as a space; then every run of space, tab, newline, carriage
-  //    return, form feed, vertical tab, next line, ogham space, line or paragraph separator reads as one plain space.
+  // 4. No-break, figure and narrow no-break spaces read as a space; then a run of whitespace that holds a line break
+  //    (newline, carriage return, next line, line or paragraph separator) reads as one newline, and any other run of
+  //    space, tab, form feed, vertical tab or ogham space as one plain space (section 35). The newline starts a clause
+  //    for the "kill yourself" line; the other lines read it through \s or \b, as they read a space.
   t = t.replace(/[\u00a0\u2007\u202f]/g, ' ');
-  t = t.replace(/[ \t\n\r\f\v\u0085\u1680\u2028\u2029]+/g, ' ');
-  // 5. Spaced-out letters join up, also before a closing mark ("f.u.c.k.", "k y s!", "k.i.l.l. yourself"): the first
-  //    such run, and every copy of it, until none is left (as the server's loop).
-  for (let m = SPACED.exec(t)?.[1]; m !== undefined; m = SPACED.exec(t)?.[1]) t = t.split(m).join(m.replace(/[.\-_* ]/g, ''));
+  t = t.replace(/[ \t\f\v\u1680]*[\n\r\u0085\u2028\u2029][ \t\n\r\f\v\u0085\u1680\u2028\u2029]*/g, '\n');
+  t = t.replace(/[ \t\f\v\u1680]+/g, ' ');
+  // 5. Spaced-out letters join up, also before a closing mark ("f.u.c.k.", "k y s!", "k.i.l.l. yourself", one letter a
+  //    line): the first such run, and every copy of it, until none is left (as the server's loop).
+  for (let m = SPACED.exec(t)?.[1]; m !== undefined; m = SPACED.exec(t)?.[1]) t = t.split(m).join(m.replace(/[.\-_* \n]/g, ''));
   // 6. Digits other than 1 read as letters first, so a symbol before one still sits inside a word ("sh!7", "b!7ch").
   t = t.replace(/[03457]/g, (ch) => LEET_DIGITS[ch]);
   // 7. @ $ ! as letters only inside a word (a letter follows within the next 8 symbols). 1 reads as i only after this,
@@ -73,17 +76,16 @@ export function normalize(text: string): string {
  * on the client. tests/moderation.test.ts compares them with the newest migration.
  */
 const SERVER: [ModerationReason, RegExp][] = [
-  ['threat', /\b(i('| a)?ll|i will|we'll|we will)(\s+(really|seriously|literally|just|totally|actually|definitely|honestly|so|gonna?))?\s+((kill|hurt|punch|slap|stab|strangle|choke|murder|end|destroy)\s+(you(\s+all)?|u|y'all|ya)\b|shoot\s+(you(\s+all)?|u|y'all|ya)\b(?!\s+(a|an|the|some|my|this|that|over|back)\b)|beat\s+the\s+(crap|hell|shit|life)\s+out\s+of\s+(you(\s+all)?|u|y'all|ya)\b)|\b(i'm|im|i am|we're|we are)(\s+(really|seriously|literally|just|totally|actually|definitely|honestly|so|gonna?))?\s+(going to|gonna)\s+((kill|hurt|punch|slap|stab|strangle|choke|murder|end|destroy)\s+(you(\s+all)?|u|y'all|ya)\b|shoot\s+(you(\s+all)?|u|y'all|ya)\b(?!\s+(a|an|the|some|my|this|that|over|back)\b)|beat\s+the\s+(crap|hell|shit|life)\s+out\s+of\s+(you(\s+all)?|u|y'all|ya)\b)|(^|[.!?;:,]) ?(gonna|going to)\s+((kill|hurt|punch|slap|stab|strangle|choke|murder|end|destroy)\s+(you(\s+all)?|u|y'all|ya)\b|shoot\s+(you(\s+all)?|u|y'all|ya)\b(?!\s+(a|an|the|some|my|this|that|over|back)\b)|beat\s+the\s+(crap|hell|shit|life)\s+out\s+of\s+(you(\s+all)?|u|y'all|ya)\b)/],
-  ['threat', /\bkys\b|((^|[.!?;:,]) ?|\b(go|just|should|please|why don't you|why dont you|why not) )kill (yourself|urself)\b/],
-  ['insult', /(\b(you('| a)?re|your|ur)\s+(an?\s+|such\s+an?\s+|so\s+)?|(?<!\b(thank|thanks|love|miss|see|hug) )\byou\s+(an?\s+|such\s+an?\s+|so\s+)?|\b(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?\b/],
-  ['insult', /\b(you('| a)?re|you)\s+(an?\s+|so\s+|such\s+an?\s+)?((worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*)\b|(trash|garbage)\b(?!\s+(the|it|that|those|this|these|my|our|them|all|your|talk\w*)\b))/],
-  ['insult', /\b(your|ur)\s+((so\s+|such\s+an?\s+|an?\s+)?(worthless|pathetic|stupid|useless|disgusting|retard\w*)|(an?|so|such\s+an?)\s+(loser|idiot|moron|failure|disgrace|liar|embarrassment|psycho|trash|garbage))\b/],
+  ['threat', /\bkys\b|((^|[.!?;:,\n]|[^\p{L}\p{N}\s'"“”«»„])\s?|\b(go|just|should|please|why\s+don't\s+you|why\s+dont\s+you|why\s+not)\s)(?<!\b(don't|dont|do\s+not|never)\s(just\s|go\s)?)kill\s+(yourself|urself)\b/u],
+  ['insult', /(\byou('|\s+a)?re\s+(an?\s+|such\s+an?\s+|so\s+)?|(you|your|ur)\s+(an?|such\s+an?)\s+|(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?\b/],
+  ['insult', /(?<!\b(make|makes|made|making|call|called|calling|said|say|says|think|thinks|thought|believe|believes|telling\s+yourself|tell\s+yourself)\s)\b(you('|\s+a)?re|you)\s+(an?\s+|so\s+|such\s+an?\s+)?((worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*)\b|(trash|garbage)\b(?!\s+(the|it|that|those|this|these|my|our|them|all|your|talk\w*)\b))/],
+  ['insult', /(?<!\b(make|makes|made|making|call|called|calling|said|say|says|think|thinks|thought|believe|believes|telling\s+yourself|tell\s+yourself)\s)\b(your|ur)\s+((so\s+|such\s+an?\s+|an?\s+)?(worthless|pathetic|stupid|useless|disgusting|retard\w*)|(an?|so|such\s+an?)\s+(loser|idiot|moron|failure|disgrace|liar|embarrassment|psycho|trash|garbage))\b/],
   ['stigma', /\b(junkie|junky|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend)s?\b/],
   ['profanity', /\b(f+u+c*k+\w*|fck\w*|fuk\w*|motherf\w*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard\w*|a+s+s+h+o+l+e+\w*|dickhead\w*|cunt\w*|whore\w*|slut\w*|twat\w*|stfu|gtfo|wtf)\b/],
 ];
 
-/** Where a clause starts: the start of the message, or after . ! ? ; , or a dash. */
-const CLAUSE = String.raw`(?:^|[.!?;,—-]\s*)`;
+/** Where a clause starts: the start of the message, or after . ! ? ; , a dash or a line break. */
+const CLAUSE = String.raw`(?:^|[.!?;,—\n-]\s*)`;
 
 // The pieces of the client-only threat patterns (roughly the server's section 33 threat lines, which section 34 dropped).
 const ADV = String.raw`(\s+(really|seriously|literally|just|totally|actually|definitely|honestly|so))?`;
@@ -92,12 +94,14 @@ const ME = String.raw`\b((i('| a)?ll|i will|we'll|we will)${ADV}|(i'm|im|i am|we
 /** Who: the reader, or a third person ("hurt her feelings", "kill them with kindness" are not threats). */
 const WHO = String.raw`(you(\s+all)?|u|y'all|ya|him|her|them)\b(?!\s+(feelings|with\s+kindness)\b)`;
 const YOU = String.raw`(you(\s+all)?|u|y'all|ya)\b`;
-const HARM = String.raw`(kill|hurt|punch|slap|stab|strangle|choke|murder|end|destroy)`;
+const HARM = String.raw`(kill|hurt|punch|slap|stab|strangle|murder|end|destroy)`;
 /** "Hit you up" / "hit you back" / "hit you with the address" are friendly unless a violent tail follows. */
 const HIT_OK = String.raw`(?!\s+back\b|\s+up\b(?!\s*-?\s*side\b|\s+(the\s+(side|head|face)|against|((so|real|really)\s+)?(bad|badly|hard)|(till|until)\s+(you|u|he|she|they)\s+((bleed|cry|scream|beg|die)s?|pass(es)?\s+out|can'?t\s+(walk|breathe|move))|and\s+(hurt|kill|beat|punch|slap)\s+(you|u|him|her|them)|in\s+(the|your|ur|his|her|their)\s+(face|head|mouth)|good)\b)|\s+with\s+(the|my|this|that|some|a|an)\s+(address|info|details|news|update|link|reminder|list|plan|number|time|times|schedule|question|questions|idea|ideas|text|call|email|pics|photos)\b)`;
-const SHOOT_OK = String.raw`(?!\s+(a|an|the|some|my|this|that|over|back)\b)`;
+/** "Shoot you (guys) a text" is friendly. */
+const SHOOT_OK = String.raw`(?!(\s+(guys|all))?\s+(a|an|the|some|my|this|that|over|back)\b)`;
 const BEAT_OK = String.raw`(?!\s+(home|to\s+it|at)\b)`;
-const ACT = (who: string) => String.raw`(${HARM}\s+${who}|shoot\s+${who}${SHOOT_OK}|hit\s+${who}${HIT_OK}|beat\s+${who}${BEAT_OK})`;
+const ACT = (who: string) =>
+  String.raw`(${HARM}\s+${who}|choke\s+${who}(?!\s+up\b)|shoot\s+${who}${SHOOT_OK}|hit\s+${who}${HIT_OK}|beat\s+${who}${BEAT_OK}|beat\s+the\s+(crap|hell|shit|life)\s+out\s+of\s+${who})`;
 
 /**
  * Patterns only the client has. They only warn (the sender can send anyway), and are narrowed so ordinary sentences
@@ -117,10 +121,13 @@ const CLIENT_ONLY: [ModerationReason, RegExp][] = [
   ['contempt', /\bwish you were (dead|never born)\b/],
   // "Get lost" said to someone: at the start of a clause or alone, not "if you get lost on the way".
   ['contempt', new RegExp(`${CLAUSE}get lost\\b`)],
-  // Threats the server no longer blocks (section 34): against a third person, with a word between ("I'll seriously hurt
-  // him"), "hit you up" with a violent tail, "beat you"; "I'll hit you back later" and "hit you up later" stay ordinary.
+  // Threats: the server judges none since section 35 (a regex can't tell "Drinking is going to kill you" from one), so
+  // the client warns on them: against the reader or a third person ("I'm going to kill you", "I'll seriously hurt him"),
+  // "hit you up" with a violent tail, "beat you"; "I'll hit you back later", "I'll shoot you guys a text" and
+  // "I'll choke you up with this video" stay ordinary.
   ['threat', new RegExp(`${ME}\\s+${ACT(WHO)}`)],
-  // "Gonna / going to ... you" with no subject ("he's gonna kill you"), but not "it's not going to hurt you".
+  // "Gonna / going to ... you" with no subject of its own ("he's gonna kill you", "Dad and I are going to kill you",
+  // "Ok\ngonna kill you"), but not "it's not going to hurt you". ("Drinking is going to kill you" warns: acceptable.)
   ['threat', new RegExp(String.raw`(?<!\b(not|never|isn't|isnt|won't|wont|ain't|aint) )\b(gonna|going to)${ADV}\s+${ACT(YOU)}`)],
   // "Hurt / kill yourself" outside the server's order forms, but not worry or care ("Please don't kill yourself", "Did
   // you hurt yourself?", "You'll hurt yourself!", "Are you going to hurt yourself?").
@@ -128,6 +135,10 @@ const CLIENT_ONLY: [ModerationReason, RegExp][] = [
   // "Watch your back" as a warning, not "watch your back lifting those boxes".
   ['threat', /(^|[.!?;:] ?)watch your back\b(?! (lifting|carrying|bending|when|while)\b)|\bbetter watch your back\b/],
   // The server's old contempt line, now a warning: "shut up", "nobody loves you", "I hate you", "go to hell", "drop dead".
+  // Contempt reported as others' verdict, which the server's insult lines let through after think / said (section 35):
+  // "everyone thinks you're a loser", "they all said you're worthless". Not "Nobody thinks you're a failure" or "I'm
+  // sorry I called you a liar": only a sweeping subject warns.
+  ['insult', /\b(everyone|everybody|they|people|we)(\s+all)?\s+(think|thinks|thought|said|say|says|know|knows|knew|believe|believes)\s+(that\s+)?(you('|\s+a)?re|ur|your)\s+(an?\s+|so\s+|such\s+an?\s+)?(worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*|trash|garbage)\b/],
   ['contempt', /\b(shut up|shut your mouth|(nobody|no one) (loves you|wants you)|(nobody|no one) cares(?! (more|as much|about you (more|as much))\b)|i hate you(?!'re| (have|had|has|are|were|feel|felt|went|got|need|lost|can't|cant|couldn't|couldnt|could not|didn't|didnt|won't|wont|missed|aren't|arent)\b)|go to hell(?!'s\b| kitchen\b)|drop dead(?! (gorgeous|beautiful|handsome|funny|sexy)\b)|you disgust me|you make me sick)\b/],
 ];
 
@@ -141,13 +152,15 @@ export function moderate(text: string): ModerationResult {
   const nudge: ModerationReason[] = [];
 
   for (const [reason, re] of SERVER) if (re.test(t) && !block.includes(reason)) block.push(reason);
-  // Client-only patterns warn, never block: the server would take the message.
-  for (const [reason, re] of CLIENT_ONLY) if (re.test(t) && !block.includes(reason) && !nudge.includes(reason)) nudge.push(reason);
+  // Client-only patterns warn, never block: the server would take the message. They read a line break as a space too
+  // ("shut\nup"), as the server did before section 35 kept it.
+  const flat = t.replace(/\n/g, ' ');
+  for (const [reason, re] of CLIENT_ONLY) if ((re.test(t) || re.test(flat)) && !block.includes(reason) && !nudge.includes(reason)) nudge.push(reason);
 
   const letters = raw.replace(/[^A-Za-z]/g, '');
   const upper = raw.replace(/[^A-Z]/g, '');
   if (letters.length >= 12 && upper.length / letters.length > 0.7) nudge.push('shouting');
-  if (ABSOLUTE.test(t)) nudge.push('absolute');
+  if (ABSOLUTE.test(flat)) nudge.push('absolute');
   if ((raw.match(/!/g) ?? []).length >= 4) nudge.push('exclamation');
 
   if (block.length) return { level: 'block', reasons: block, suggestion: suggestRewrite() };
