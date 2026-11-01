@@ -73,6 +73,7 @@
     "letterTooShort": "Write a little more first.",
     "aiRefused": "The AI couldn’t help with this one.",
     "callFailed": "This device can't place the call. Dial {{number}} from a phone.",
-    "tooLong": "That’s too long to send. Keep it to {{max}} characters."
+    "tooLong": "That’s too long to send. Keep it to {{max}} characters.",
+    "amountRange": "Enter an amount from 0.01 to 99,999,999.99."
   }
 }

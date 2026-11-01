@@ -865,3 +865,35 @@ test('round 25: late Insights reads, the re-read after a note, letter feedback a
   assert.equal(ran, false);
   assert.equal(write({ familyId: 'fam', letters: [] }).letters.length, 1);
 });
+
+test('round 25: money amounts must fit numeric(10,2) above 0, and a wrong one keeps the text with a message', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { centsAmount, MONEY } = loadModule('src/lib/limits.ts', {});
+  const { parseAmount } = loadModule('src/components/amount.ts', {});
+  const read = (s: string) => centsAmount(parseAmount(s));
+  assert.equal(read('12,50'), 12.5);
+  assert.equal(read('0.01'), 0.01);
+  assert.equal(read('99,999,999.99'), 99999999.99);
+  assert.equal(read('99.999.999,99'), 99999999.99);
+  // Rounded to cents first, as the column stores it.
+  assert.equal(read('10.456'), 10.46);
+  assert.equal(read('0.004'), null);
+  assert.equal(read('0'), null);
+  assert.equal(read(''), null);
+  assert.equal(read('abc'), null);
+  assert.equal(read('100000000'), null);
+  assert.equal(read('99999999.996'), null);
+  assert.equal(centsAmount(Infinity), null);
+  assert.deepEqual({ ...MONEY }, { min: 0.01, max: 99999999.99 });
+  const sql = readFileSync('supabase/migrations/20260923000000_familybridge_core.sql', 'utf8') + readFileSync('supabase/migrations/20261013000000_together.sql', 'utf8');
+  assert.match(sql, /amount numeric\(10,\s*2\)/);
+  for (const f of ['app/tools/finances.tsx', 'app/tools/ask.tsx']) {
+    const src = readFileSync(f, 'utf8');
+    assert.match(src, /centsAmount\(parseAmount\(amount\)\)/, f);
+    assert.match(src, /if \(n === null\) return setAmountErr\(true\);/, f);
+    assert.match(src, /t\('common:errors\.amountRange'\)/, f);
+    // The guard comes before the write and before the field is emptied.
+    assert.ok(src.indexOf('setAmountErr(true)') < src.indexOf("setAmount('')"), f);
+  }
+  for (const l of ['en', 'es']) assert.ok(JSON.parse(readFileSync(`src/locales/${l}/common.json`, 'utf8')).errors.amountRange);
+});

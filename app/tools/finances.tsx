@@ -8,6 +8,7 @@ import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Memb
 import { money, relTime } from '@/lib/dates';
 import { approvalsNeeded, MAX_APPROVALS, neededWith, parseApprovals } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
+import { centsAmount } from '@/lib/limits';
 import { canManageFamily, isApprover, moneyThisMonth, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -25,6 +26,7 @@ export default function Finances() {
   const [open, setOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [amount, setAmount] = useState('');
+  const [amountErr, setAmountErr] = useState(false);
   const [purpose, setPurpose] = useState('');
   const [cat, setCat] = useState<(typeof CATS)[number]>('transport');
   const [pay, setPay] = useState<PayMethod>('vendor');
@@ -66,8 +68,10 @@ export default function Finances() {
   const history = state.financeRequests.filter((r) => r.status !== 'pending').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   const submit = () => {
-    const n = parseAmount(amount);
-    if (!n || !purpose.trim()) return;
+    if (!purpose.trim()) return;
+    // The column takes 0.01 to 99,999,999.99: anything else keeps what was typed and says so.
+    const n = centsAmount(parseAmount(amount));
+    if (n === null) return setAmountErr(true);
     const req: FinanceRequest = { id: uid(), requesterId: requester, amount: n, purpose: purpose.trim(), category: cat, payTo: pay, status: 'pending', votes: {}, receiptConfirmed: false, createdAt: new Date().toISOString() };
     update((s) => ({ ...s, financeRequests: [req, ...s.financeRequests] }));
     setOpen(false);
@@ -179,7 +183,17 @@ export default function Finances() {
       <Sheet visible={open} onClose={() => setOpen(false)} title={t('sheet.title')}>
         <Label>{t('sheet.whoAsking')}</Label>
         <MemberPicker value={requester} onChange={setRequester} only={askers} />
-        <Field label={t('sheet.amount')} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="$0" />
+        <Field
+          label={t('sheet.amount')}
+          value={amount}
+          onChangeText={(v) => {
+            setAmount(v);
+            setAmountErr(false);
+          }}
+          keyboardType="decimal-pad"
+          placeholder="$0"
+        />
+        {amountErr ? <Small style={{ color: colors.coral }}>{t('common:errors.amountRange')}</Small> : null}
         <Field label={t('sheet.purpose')} value={purpose} onChangeText={setPurpose} placeholder={t('sheet.purposePlaceholder')} />
         <Label>{t('sheet.category')}</Label>
         <Chips options={CATS} value={cat} onChange={setCat} labels={CAT_LABEL} />

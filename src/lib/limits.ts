@@ -22,3 +22,13 @@ export const LIMITS = {
 
 /** Longer than the database takes. It counts characters as Postgres does (code points), not UTF-16 units. */
 export const overLimit = (text: string, max: number) => Array.from(text).length > max;
+
+/** finance_requests.amount and asks.amount are numeric(10,2) and above 0: 0.01 to 99,999,999.99 once rounded to cents. */
+export const MONEY = { min: 0.01, max: 99_999_999.99 } as const;
+
+/** The amount the database would store, rounded to cents, or null when it is outside what the column takes. */
+export const centsAmount = (n: number): number | null => {
+  if (!Number.isFinite(n)) return null;
+  const c = Math.round(n * 100) / 100;
+  return c >= MONEY.min && c <= MONEY.max ? c : null;
+};

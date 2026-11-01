@@ -73,6 +73,7 @@
     "letterTooShort": "Escribe un poco más primero.",
     "aiRefused": "La IA no pudo ayudar con esto.",
     "callFailed": "Este dispositivo no puede hacer la llamada. Marca el {{number}} desde un teléfono.",
-    "tooLong": "Es demasiado largo para enviarlo. Mantenlo en {{max}} caracteres."
+    "tooLong": "Es demasiado largo para enviarlo. Mantenlo en {{max}} caracteres.",
+    "amountRange": "Escribe una cantidad entre 0,01 y 99.999.999,99."
   }
 }
