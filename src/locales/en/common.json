@@ -62,6 +62,7 @@
     "parentsOnly": "Only a parent or partner can do that.",
     "notYours": "Only the person it belongs to can change that.",
     "changedElsewhere": "This was changed or removed on another device.",
+    "savedByAnother": "Someone else in your family saved a change while you were editing, so nothing was saved. This is their version now: make your change again and save.",
     "notInFamily": "You're no longer in this family.",
     "alreadyHandled": "Someone already took care of this.",
     "aiConsent": "Turn on AI features in Settings to use this.",

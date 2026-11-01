@@ -74,16 +74,21 @@ export default function PactScreen() {
       setStale(true);
       return;
     }
-    // Nothing changed from what the sheet started with: no new version for everyone to sign again.
-    if (outcome === 'unchanged') return setEditing(null);
+    // Nothing changed from what the sheet started with: no new version for everyone to sign again. Right after a
+    // stale save that is the other helper's version, so the sheet stays open with its note: nothing of this edit
+    // was saved, and closing it as if it were would hide that.
+    if (outcome === 'unchanged') return stale ? undefined : setEditing(null);
     const now = new Date().toISOString();
     const draft = editing;
     const from = base;
     let wrote = false;
+    let theirs: ReturnType<typeof currentPact> | null = null;
     setEditing(null);
     const refused = await saveEdit((s) => {
       const cur = currentPact(s);
-      if (pactSaveOutcome(cur, from, body) !== 'save') return s;
+      const now2 = pactSaveOutcome(cur, from, body);
+      if (now2 === 'stale') theirs = cur ?? null;
+      if (now2 !== 'save') return s;
       wrote = true;
       // The server sets the real version; showing the next one right away makes it clear everyone signs again.
       return { ...s, pacts: cur ? [{ ...cur, body, version: cur.version + 1, updatedBy: me.id, updatedAt: now }] : [{ id: uid(), body, version: 1, updatedBy: me.id, updatedAt: now }] };
@@ -95,6 +100,10 @@ export default function PactScreen() {
       setEditing(draft);
       setStale(false);
       setFailed(friendlyError(refused));
+    } else if (!wrote && theirs !== null) {
+      // Another helper's save came in just before this one went out: nothing was saved; show theirs to redo it on.
+      open(theirs);
+      setStale(true);
     }
   };
   const sign = () =>
@@ -232,7 +241,7 @@ export default function PactScreen() {
               <Field key={k} label={t(`ask.kinds.${k}`)} placeholder={t('pact.answerPlaceholder')} value={editing.answers[k] ?? ''} onChangeText={(v) => setEditing({ ...editing, answers: { ...editing.answers, [k]: v } })} maxLength={300} />
             ))}
             <Field label={t('pact.invitation', { name: lovedName })} placeholder={t('pact.invitationPlaceholder', { name: lovedName })} value={editing.invitation} onChangeText={(v) => setEditing({ ...editing, invitation: v })} multiline maxLength={600} />
-            {stale ? <Small style={{ color: colors.coral }}>{t('common:errors.changedElsewhere')}</Small> : null}
+            {stale ? <Small style={{ color: colors.coral }}>{t('common:errors.savedByAnother')}</Small> : null}
             {failed ? <Small style={{ color: colors.coral }}>{failed}</Small> : null}
             <Button icon="ribbon" title={t('pact.save')} disabled={!editing.goal.trim()} onPress={save} />
           </>

@@ -10,7 +10,7 @@ import { relTime } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
-import { helpRequest, planChangedSince } from '@/lib/together';
+import { helpRequest, planChangedSince, samePactBody } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import type { TreatmentOption, TreatmentPlanData } from '@/types';
@@ -48,9 +48,13 @@ export default function TreatmentPlanScreen() {
     setDraft((d) => ({ ...d, ...patch }));
     setSaved(false);
   };
+  const tidy = (d: TreatmentPlanData): TreatmentPlanData => ({ ...d, bag: d.bag.map((b) => b.trim()).filter(Boolean).slice(0, 30), insurance: clip(d.insurance.trim(), 500), driver: clip(d.driver.trim(), 200), invitation: clip(d.invitation.trim(), 600) });
   const save = async () => {
-    const data: TreatmentPlanData = { ...draft, bag: draft.bag.map((b) => b.trim()).filter(Boolean).slice(0, 30), insurance: clip(draft.insurance.trim(), 500), driver: clip(draft.driver.trim(), 200), invitation: clip(draft.invitation.trim(), 600) };
+    const data = tidy(draft);
     const cur = state.treatmentPlans[0];
+    // Right after a stale save the draft is the other helper's plan: saving it unchanged would show Saved though
+    // nothing of this edit was saved. Keep the note until there is a change of one's own to save.
+    if (stale && !planChangedSince(cur, base) && samePactBody(data, tidy(cur?.data ?? blank))) return;
     if (planChangedSince(cur, base)) {
       // Another helper saved the plan since this draft was taken: saving would erase it. Show theirs to redo the edit.
       setDraft(cur?.data ?? blank);
@@ -169,7 +173,7 @@ export default function TreatmentPlanScreen() {
       </Section>
 
       {saved ? <Pill text={t('treatment.saved')} color={colors.sage} icon="checkmark" /> : null}
-      {stale ? <Small style={{ color: colors.coral }}>{t('common:errors.changedElsewhere')}</Small> : null}
+      {stale ? <Small style={{ color: colors.coral }}>{t('common:errors.savedByAnother')}</Small> : null}
       {failed ? <Small style={{ color: colors.coral }}>{failed}</Small> : null}
       <Button icon="save" title={t('treatment.save')} onPress={save} />
 

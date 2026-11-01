@@ -58,7 +58,7 @@ test('round 55: a pact sheet whose pact another helper saved meanwhile saves not
     f.state = { ...f.state, pacts: [{ id: 'p1', body: { ...v3, will: ['a', 'B added this'] }, version: 4, updatedAt: '' }] };
     press(h, 'pact.save');
     assert.equal(h.updates.length, 0, `nothing saved (${change ? 'edited' : 'unchanged'})`);
-    assert.ok(h.words().includes('common:errors.changedElsewhere'));
+    assert.ok(h.words().includes('common:errors.savedByAnother'));
     // The sheet stays open on B's version, so the edit can be made again on top of it, and then it saves.
     assert.ok(h.nodes().some((n) => n.props?.value === 'B added this'));
     h.find((n) => n.props?.label === 'pact.goal').props.onChangeText('mine');
@@ -79,7 +79,7 @@ test('round 55: Start from the template saves nothing if another helper created 
   press(h, 'pact.save');
   assert.equal(h.updates.length, 0);
   assert.equal(f.state.pacts[0].body.goal, 'original');
-  assert.ok(h.words().includes('common:errors.changedElsewhere'));
+  assert.ok(h.words().includes('common:errors.savedByAnother'));
 });
 
 test('round 55: with no one else saving, an unchanged pact saves nothing and an edit saves the next version', () => {
@@ -100,7 +100,7 @@ test('round 55: with no one else saving, an unchanged pact saves nothing and an 
   assert.deepEqual(lines.map((n) => n.props.accessibilityLabel), ['pact.will 1']);
 });
 
-test('round 55: a treatment-plan draft whose plan another helper saved meanwhile saves nothing and shows theirs', () => {
+test('round 55: a treatment-plan draft whose plan another helper saved meanwhile saves nothing and shows theirs', async () => {
   const plan = (driver: string, at: string) => ({ id: 'tp', data: { options: [], insurance: '', driver, bag: [], invitation: '' }, updatedAt: at });
   const f = { state: { members: [], asks: [], treatmentPlans: [plan('Ann', '2026-11-01T10:00:00.000Z')] } };
   const h = mount('app/tools/treatment-plan.tsx', f);
@@ -109,11 +109,19 @@ test('round 55: a treatment-plan draft whose plan another helper saved meanwhile
   press(h, 'treatment.save');
   assert.equal(h.updates.length, 0);
   assert.equal(f.state.treatmentPlans[0].data.driver, 'Bo');
-  assert.ok(h.words().includes('common:errors.changedElsewhere'));
-  // The draft is now theirs; saving again (nothing changed meanwhile) goes through.
-  press(h, 'treatment.save');
+  assert.ok(h.words().includes('common:errors.savedByAnother'));
+  // The draft is now theirs. Saving it unchanged saves nothing and shows no Saved (round 56); an edit of one's own on
+  // top of it saves.
+  await press(h, 'treatment.save');
+  assert.equal(h.updates.length, 0);
+  assert.ok(!h.nodes().some((n) => n.props?.text === 'treatment.saved'));
+  assert.ok(h.words().includes('common:errors.savedByAnother'), 'the note stays');
+  h.find((n) => n.props?.value === 'Bo').props.onChangeText('Bo, then me');
+  await press(h, 'treatment.save');
   assert.equal(h.updates.length, 1);
-  assert.equal(f.state.treatmentPlans[0].data.driver, 'Bo');
+  assert.equal(f.state.treatmentPlans[0].data.driver, 'Bo, then me');
+  assert.ok(h.nodes().some((n) => n.props?.text === 'treatment.saved'));
+  assert.ok(!h.words().includes('common:errors.savedByAnother'));
 });
 
 const plan = (driver: string, at: string) => ({ id: 'tp', data: { options: [], insurance: '', driver, bag: [], invitation: '' }, updatedAt: at });
@@ -134,13 +142,13 @@ test('round 56: a refused treatment-plan save keeps the draft and its base, so t
   assert.equal(f.state.treatmentPlans[0], original, 'the store went back to the plan from before');
   assert.ok(!h.nodes().some((n) => n.props?.text === 'treatment.saved'), 'no Saved for a refused save');
   assert.ok(h.words().includes('friendly:network request failed'), 'says why');
-  assert.ok(!h.words().includes('common:errors.changedElsewhere'));
+  assert.ok(!h.words().includes('common:errors.savedByAnother'));
   assert.ok(fields(h).includes('Me, driving'), 'draft kept');
   // Back online: Save again sends the same draft, built on the same plan.
   f.refuse = null;
   await press(h, 'treatment.save');
   assert.equal(h.updates.length, 2);
-  assert.ok(!h.words().includes('common:errors.changedElsewhere'));
+  assert.ok(!h.words().includes('common:errors.savedByAnother'));
   assert.equal(f.state.treatmentPlans[0].data.driver, 'Me, driving');
   assert.ok(h.nodes().some((n) => n.props?.text === 'treatment.saved'));
   assert.ok(!h.words().includes('friendly:network request failed'));
@@ -158,7 +166,7 @@ test('round 56: a plan save the update declines (another helper saved just befor
   await save();
   assert.equal(f.state.treatmentPlans[0], theirs, 'B kept');
   assert.ok(!h.nodes().some((n) => n.props?.text === 'treatment.saved'), 'no Saved for a save that never went out');
-  assert.ok(h.words().includes('common:errors.changedElsewhere'));
+  assert.ok(h.words().includes('common:errors.savedByAnother'));
   assert.ok(fields(h).includes('Me, driving'), 'draft kept until the next Save shows theirs');
 });
 
@@ -172,10 +180,48 @@ test('round 56: a refused pact save opens the sheet again with the draft, and th
   assert.ok(h.nodes().some((n) => n.props?.title === 'pact.save'), 'sheet open again');
   assert.equal(h.find((n) => n.props?.label === 'pact.goal').props.value, 'mine', 'draft kept');
   assert.ok(h.words().includes('friendly:network request failed'));
-  assert.ok(!h.words().includes('common:errors.changedElsewhere'));
+  assert.ok(!h.words().includes('common:errors.savedByAnother'));
   f.refuse = null;
   await press(h, 'pact.save');
   assert.equal(f.state.pacts[0].version, 4);
   assert.equal(f.state.pacts[0].body.goal, 'mine');
   assert.ok(!h.nodes().some((n) => n.props?.title === 'pact.save'), 'sheet closed');
+});
+
+// Round 56: the stale note said only "changed on another device", and Save on the other helper's version then closed
+// the pact sheet as unchanged (or showed Saved on the plan), so it looked as if one's own edit had landed.
+test('round 56: after a stale pact save, Save on their version keeps the sheet open with the note; an edit saves', async () => {
+  const f = fam([{ id: 'p1', body: v3, version: 3, updatedAt: '' }]);
+  const h = mount('app/tools/pact.tsx', f);
+  press(h, 'pact.edit');
+  h.find((n) => n.props?.label === 'pact.goal').props.onChangeText('mine');
+  f.state = { ...f.state, pacts: [{ id: 'p1', body: { ...v3, goal: 'theirs' }, version: 4, updatedAt: '' }] };
+  await press(h, 'pact.save');
+  await press(h, 'pact.save');
+  assert.equal(h.updates.length, 0);
+  assert.ok(h.nodes().some((n) => n.props?.title === 'pact.save'), 'sheet still open');
+  assert.ok(h.words().includes('common:errors.savedByAnother'));
+  h.find((n) => n.props?.label === 'pact.goal').props.onChangeText('mine again');
+  await press(h, 'pact.save');
+  assert.equal(f.state.pacts[0].version, 5);
+  assert.equal(f.state.pacts[0].body.goal, 'mine again');
+  for (const l of ['en', 'es']) assert.match(JSON.parse(require('node:fs').readFileSync(`src/locales/${l}/common.json`, 'utf8')).errors.savedByAnother, /\S/);
+});
+
+// Round 56: the stale check compared only the version. A sheet opened on this device's own optimistic v2 (its save on
+// the way) matched another helper's real v2 once that save was refused, and the next save erased their pact.
+test('round 56: a pact with the same version but another body counts as changed', async () => {
+  const body = (goal: string) => ({ goal, will: [], wont: [], answers: {}, invitation: '' });
+  assert.equal(together.pactSaveOutcome({ id: 'p', body: body('B'), version: 2, updatedAt: 'x' }, { version: 2, body: body('A') }, body('A2')), 'stale');
+  assert.equal(together.pactSaveOutcome({ id: 'p', body: body('A'), version: 2, updatedAt: 'x' }, { version: 2, body: body('A') }, body('A2')), 'save');
+  // On the screen: Edit while the optimistic v2 is shown, the save is refused, and the reload brings B's v2.
+  const f = fam([{ id: 'p1', body: body('A'), version: 2, updatedAt: '' }]);
+  const h = mount('app/tools/pact.tsx', f);
+  press(h, 'pact.edit');
+  h.find((n) => n.props?.label === 'pact.goal').props.onChangeText('A2');
+  f.state = { ...f.state, pacts: [{ id: 'p1', body: body('B'), version: 2, updatedAt: '' }] };
+  await press(h, 'pact.save');
+  assert.equal(h.updates.length, 0);
+  assert.equal(f.state.pacts[0].body.goal, 'B', 'B kept');
+  assert.ok(h.words().includes('common:errors.savedByAnother'));
 });

@@ -253,9 +253,11 @@ export type PactBase = { version: number; body: PactBody } | null;
  * What saving `body` from a sheet opened on `base` does, now that the pact is `cur`. 'stale': the pact changed since
  * (another helper saved, or created one, and a reload brought it here), so saving would erase their change; nothing is
  * saved. 'unchanged': the same as the sheet started from, so no new version to sign. Otherwise 'save'.
+ * The body is compared as well as the version: a sheet opened on this device's own version while its save was on its
+ * way has the same number as another helper's real one if that save was refused, and saving would erase theirs.
  */
 export function pactSaveOutcome(cur: Pact | undefined, base: PactBase, body: PactBody): 'stale' | 'unchanged' | 'save' {
-  if (base === null ? !!cur : !cur || cur.version !== base.version) return 'stale';
+  if (base === null ? !!cur : !cur || cur.version !== base.version || !samePactBody(cur.body, base.body)) return 'stale';
   return base && samePactBody(base.body, body) ? 'unchanged' : 'save';
 }
 /** Whether the treatment plan changed since a draft was taken from it (`base`: its updatedAt then, or null: none). */
