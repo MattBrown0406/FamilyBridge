@@ -1401,5 +1401,63 @@ do $$ declare s text; begin
   end loop;
 end $$;
 
+-- 32a) Normalisation, round two: digits other than 1 before @ $ !; the lookaheads are bounded; a wider strip of
+--      invisible and format characters; more whitespace; a spaced-out word may end with a mark.
+set local statement_timeout = '10s';
+do $$ declare s text; t0 timestamptz; ms numeric; begin
+  foreach s in array array[repeat(E'\u203c', 3999) || 'a', repeat(E'\u203c', 4000), repeat(E'\u203c$@', 1333) || 'a',
+                           repeat('!', 3999) || 'a', repeat('f.u.c.k. ', 444), repeat('a. ', 1333), repeat('a b c' || repeat('!', 60) || 'x ', 60), repeat('a b c!', 666), repeat(E'\u200b', 4000)] loop
+    t0 := clock_timestamp();
+    perform chat_is_abusive(s);
+    ms := extract(epoch from clock_timestamp() - t0) * 1000;
+    assert ms < 200, format('chat_is_abusive took %s ms on %s...', round(ms), left(s, 12));
+  end loop;
+  foreach s in array array['sh!7', '$h!7', 'b!7ch', 'what a b!7ch', 'you''re $7up!d', 'you''re an !d!07', 'I''ll kill you!1',
+                           'f.u.c.k. you', 'f u c k!', 'f u c k!!!', 's h i t.', 'k y s!', 'k y s', 'f-u-c-k you', 'you''re an i.d.i.o.t.', 'k.i.l.l. yourself',
+                           'go to h.e.l.l.',
+                           E'fu\u00adck you',
+                           E'fu\u034fck you',
+                           E'fu\u061cck you',
+                           E'fu\u115fck you',
+                           E'fu\u1160ck you',
+                           E'fu\u17b4ck you',
+                           E'fu\u17b5ck you',
+                           E'fu\u180bck you',
+                           E'fu\u180eck you',
+                           E'fu\u180fck you',
+                           E'fu\u200bck you',
+                           E'fu\u200eck you',
+                           E'fu\u200fck you',
+                           E'fu\u202ack you',
+                           E'fu\u202eck you',
+                           E'fu\u2060ck you',
+                           E'fu\u2062ck you',
+                           E'fu\u2066ck you',
+                           E'fu\u2069ck you',
+                           E'fu\u206fck you',
+                           E'fu\u3164ck you',
+                           E'fu\ufe00ck you',
+                           E'fu\ufe0fck you',
+                           E'fu\ufeffck you',
+                           E'fu\uffa0ck you',
+                           E'fu\U000e0001ck you',
+                           E'fu\U000e0020ck you',
+                           E'fu\U000e007fck you',
+                           E'fu\U000e0fffck you',
+                           E'kill\u0085yourself', E'shut\u0085up',
+                           E'kill\u1680yourself', E'shut\u1680up',
+                           E'kill\u2028yourself', E'shut\u2028up',
+                           E'kill\u2029yourself', E'shut\u2029up'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+  foreach s in array array['Proud of you!1', 'Proud of you!!!1', '$5 for gas', 'Call me @ 5:15', 'Pick up at 3:45!!',
+                           'A.S.A.P. please', 'F.Y.I. the meeting moved', 'S.O.S. call me', 'kids: A. B. C.', 'e.g. the blue one', 'a b c!d', 'Plan A.B.C. works',
+                           E'Te quiero mucho, mam\u00e1 \u2764\ufe0f', E'Grocery list:\n- eggs\n- milk',
+                           'Llego a las 7:30!!1'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+end $$;
+set local statement_timeout = 0;
+
 select 'whole_app_audit: ok';
 rollback;
