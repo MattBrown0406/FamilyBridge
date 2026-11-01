@@ -1274,3 +1274,57 @@ test('round 34: a failed save of the family left behind never undoes the new fam
   assert.deepEqual(h.render().state.coach.map((c: any) => c.text), ['hi']);
   assert.deepEqual(JSON.parse(h.io.store.get(LOCAL)), { familyId: 'fam2', coach: h.render().state.coach, chatBlockedCount: 3 }, "fam2's coach chat is stored as fam2's");
 });
+
+// Round 36: the SOS screen's two sends are followed by a read. The urgent message (or the crisis session) is already on
+// the server when that read runs, so a failed read must not swap the SOS screen for the offline one.
+function careFor(h: ReturnType<typeof familyHarness>, sb: any) {
+  return loadModule('src/store/useCare.ts', {
+    react: { useCallback: (f: any) => f },
+    '@/i18n': { t: (s: string) => s },
+    '@/lib/errors': { friendlyError: (s: string) => s },
+    '@/lib/id': { uid: () => 'urgent-1' },
+    '@/lib/scores': { canManageFamily: () => true },
+    '@/lib/supabase': { supabase: sb },
+    '@/store/careMap': careMap,
+    '@/lib/purchases': { buyCrisisSession: async () => false, getCrisisPackage: async () => null },
+    '@/store/FamilyStore': { useFamily: () => ({ ...h.render(), me: { id: 'm1' } }) },
+  }).useCare();
+}
+
+test('round 36: a delivered urgent SOS message and a failed follow-up read keep the SOS screen (no offline screen)', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  assert.equal(h.render().mode, 'synced');
+  const inserted: any[] = [];
+  const care = careFor(h, { from: (t: string) => ({ insert: async (row: any) => { inserted.push({ t, row }); return { error: null }; } }) });
+  const sent = care.sendUrgent('o1', 'help');
+  h.io.online = false; // the connection drops right after the insert lands
+  assert.equal(await sent, true);
+  assert.equal(inserted.length, 1, 'the server has the urgent message');
+  await h.idle();
+  assert.equal(h.render().mode, 'synced', 'the "sent" confirmation stays on screen');
+});
+
+test('round 36: a started crisis session and a failed follow-up read keep the SOS screen and still open the session', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  assert.equal(h.render().mode, 'synced');
+  const sb = {
+    rpc: async (name: string) => { assert.equal(name, 'start_crisis_session'); h.io.online = false; return { data: 'link-9', error: null }; },
+    from: (t: string) => {
+      assert.equal(t, 'family_links');
+      const q: any = { select: () => q, eq: (_: string, v: string) => { assert.equal(v, 'link-9'); return q; }, single: async () => ({ data: { org_id: 'crisis-org' }, error: null }) };
+      return q;
+    },
+  };
+  const r = await careFor(h, sb).startCrisis();
+  assert.deepEqual(r, { orgId: 'crisis-org' }, 'the caller can open the conversation');
+  await h.idle();
+  assert.equal(h.render().mode, 'synced');
+});

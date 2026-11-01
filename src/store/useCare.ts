@@ -40,7 +40,7 @@ export interface CrisisLineStatus {
 
 /** Family-side actions for working with professionals. Consent changes go through server RPCs. */
 export function useCare() {
-  const { state, me, mode, update, refresh } = useFamily();
+  const { state, me, mode, update, refresh, poll } = useFamily();
   const care = state.care ?? EMPTY;
   const synced = mode === 'synced';
   const canDecide = canManageFamily(me, state.members, mode === 'demo');
@@ -180,7 +180,10 @@ export function useCare() {
         return { error: m.includes('purchase required') ? 'purchase-required' : m.includes('plus required') ? 'plus-required' : m.includes('not configured') ? 'not-configured' : 'error' };
       }
       bought.delete(state.familyId);
-      await refresh();
+      // The session has started: a failed read now must not swap the SOS screen for the offline one (the caller opens
+      // the conversation from the link read below). A quiet read keeps the screen; the live change event and the
+      // reconnect catch-up read bring the new link in if this one doesn't.
+      await poll();
       const { data: link } = await supabase.from('family_links').select('org_id').eq('id', linkId as string).single();
       return { orgId: link?.org_id };
     }
@@ -213,7 +216,7 @@ export function useCare() {
     });
     if (blocked) return { error: 'purchase-required' };
     return { orgId: DEMO_CRISIS_ORG.id };
-  }, [synced, state.familyId, refresh, update]);
+  }, [synced, state.familyId, poll, update]);
 
   /** A purchase from this device whose credit hasn't reached the server yet (so don't offer to buy again). */
   const creditPending = useCallback(() => {
@@ -264,13 +267,15 @@ export function useCare() {
       if (synced && supabase) {
         const { error } = await supabase.from('care_messages').insert(messageTo(msg));
         if (error) throw new Error(error.message || 'send failed');
-        void refresh().catch(() => {});
+        // The server has it and the practice was alerted: a failed read now must not send the person from the SOS screen
+        // (and its "sent" confirmation) to the offline one, so the follow-up read is the quiet one.
+        void poll();
         return true;
       }
       update((s) => ({ ...s, care: { ...(s.care ?? EMPTY), messages: [...(s.care ?? EMPTY).messages, msg] } }));
       return true;
     },
-    [synced, state.familyId, update, refresh, me.id],
+    [synced, state.familyId, update, poll, me.id],
   );
 
   return { care, canDecide, previewOrg, connect, setScopes, disconnect, decideHandoff, sendMessage, toggleTask, canToggleTask, defaultScopes: DEFAULT_SCOPES, crisisStatus, startCrisis, sendUrgent, buyExtraSession, creditPending, creditArrived };
