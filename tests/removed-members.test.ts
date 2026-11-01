@@ -71,9 +71,9 @@ test('insights: removed members are not listed, coded or ranked; no one in recov
   const out = await quiet(async () => (await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ familyId: 'f1' }) }))).json());
   const members = sent[0].split('\n\n').find((b) => b.startsWith('Members:'))!;
   assert.doesNotMatch(members, /Mom|Jake/);
-  assert.match(members, /M1 Dad/);
-  assert.match(members, /M2 Sam New — THE LOVED ONE/);
-  assert.match(sent[0], /A former member: from before I left/);
+  assert.match(members, /M1 "Dad"/);
+  assert.match(members, /M2 "Sam New" — THE LOVED ONE/);
+  assert.match(sent[0], /A former member: "from before I left"/);
   assert.deepEqual(out.insight.data.messengers.map((m: Row) => m.memberId), ['dad']);
   assert.deepEqual(out.insight.data.coaching.map((c: Row) => c.memberId), ['dad']);
   assert.match(pushes[0]?.title ?? '', /with Sam New$/);

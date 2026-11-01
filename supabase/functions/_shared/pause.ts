@@ -51,8 +51,8 @@ export function pauseText(lang: 'en' | 'es', name: string, text: string): string
 }
 
 /** A pause in one line for a reader that isn't a family member (insights' model): "<name> asked for a pause on "<topic>" — <window>". */
-export function pauseSummary(name: string, text: string): string {
+export function pauseSummary(name: string, text: string, quoteTopic: (t: string) => string = (t) => `"${t}"`): string {
   const parts = parsePause(text);
   if (!parts?.window) return `${name} asked for a pause`;
-  return `${name} asked for a pause${parts.topic ? ` on "${parts.topic}"` : ''} — ${PAUSE_COPY.en.windows[parts.window].toLowerCase()}`;
+  return `${name} asked for a pause${parts.topic ? ` on ${quoteTopic(parts.topic)}` : ''} — ${PAUSE_COPY.en.windows[parts.window].toLowerCase()}`;
 }
