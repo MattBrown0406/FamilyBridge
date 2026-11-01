@@ -4,7 +4,9 @@ import { loadModule } from './helpers/module';
 
 const dayKeys = loadModule('src/lib/dayKeys.ts', {});
 const daysBetween = (a: Date, b: Date) => Math.round((dayKeys.parseDay(dayKeys.dayKey(b)).getTime() - dayKeys.parseDay(dayKeys.dayKey(a)).getTime()) / 864e5);
-const T = loadModule('src/lib/together.ts', { '@/lib/dates': { ...dayKeys, daysBetween } });
+const dates = { ...dayKeys, daysBetween };
+const recoveryDays = loadModule('src/lib/recoveryDays.ts', { '@/lib/dates': dates });
+const T = loadModule('src/lib/together.ts', { '@/lib/dates': dates, '@/lib/recoveryDays': recoveryDays });
 
 const NOW = new Date(2026, 8, 29, 12);
 const member = (id: string, role = 'parent', extra: Record<string, unknown> = {}) => ({ id, name: id, role, relation: '', color: '#000', userId: `u-${id}`, ...extra });
@@ -21,14 +23,15 @@ function family(over: Record<string, unknown> = {}): any {
 }
 const answer = (memberId: string, answers: Record<string, number>, round = '2026-09') => ({ id: `${memberId}-${round}`, memberId, round, answers, need: '', shareNeed: false, updatedAt: '' });
 
-test('together: nothing is shown until two people have answered, and it never says who', () => {
-  const s = family({ alignment: [answer('mom', { money: 4 })] });
+test('together: nothing is shown until three people have answered (as on the server), and it never says who', () => {
+  const s = family({ alignment: [answer('mom', { money: 4 }), answer('dad', { money: 5 })] });
   const [r] = T.mapFromResponses(s.alignment, s.members);
-  assert.equal(r.respondents, 1);
+  assert.equal(r.respondents, 2);
   assert.deepEqual(r.counts, {});
-  const two = T.mapFromResponses([...s.alignment, answer('dad', { money: 5 })], s.members)[0];
-  assert.deepEqual(two.counts.money, [0, 0, 0, 1, 1]);
-  assert.ok(!JSON.stringify(two).includes('mom') && !JSON.stringify(two).includes('dad'));
+  assert.deepEqual(r.needs, []);
+  const three = T.mapFromResponses([...s.alignment, answer('sis', { money: 5 })], s.members)[0];
+  assert.deepEqual(three.counts.money, [0, 0, 0, 1, 2]);
+  assert.ok(!JSON.stringify(three).includes('mom') && !JSON.stringify(three).includes('dad') && !JSON.stringify(three).includes('sis'));
 });
 
 test('together: removed members and pending joiners do not count', () => {
@@ -38,7 +41,7 @@ test('together: removed members and pending joiners do not count', () => {
 });
 
 test('together: alignment score is how close answers are on what to do', () => {
-  const r = T.mapFromResponses([answer('mom', { money: 4, home: 5, united: 1 }), answer('dad', { money: 4, home: 2, united: 5 })], family().members)[0];
+  const r = T.mapFromResponses([answer('mom', { money: 4, home: 5, united: 1 }), answer('dad', { money: 4, home: 2, united: 5 }), answer('sis', { money: 4, home: 5, united: 3 })], family().members)[0];
   const res = T.analyzeRound(r, 'active');
   // money: same answer (100%), home: 3 apart (25%) — "united" is a feeling, not part of the score.
   assert.equal(res.score, Math.round(((1 + 0.25) / 2) * 100));
@@ -76,10 +79,14 @@ test('together: the week\'s lesson follows the calendar but waits for a lesson n
   assert.equal(T.lessonOpen('active', 'a4', false), false);
 });
 
-test('together: trust progress counts days in recovery; burnout needs repeated high stress', () => {
-  const s = family({ recoveryStartDay: dayKeys.dayKey(new Date(NOW.getTime() - 45 * 864e5)) });
+test('together: trust progress counts days from the saved start day; burnout needs repeated high stress', () => {
+  const day = dayKeys.dayKey(new Date(NOW.getTime() - 45 * 864e5));
+  // A family from before stage-first onboarding reads "still using" by default but has a saved day: it counts.
+  const s = family({ stage: 'active', recoveryStartDay: day, recoveryStartSaved: day });
   assert.equal(T.trustProgress({ days: 90 }, s, NOW), 0.5);
   assert.equal(T.trustProgress({}, s, NOW), null);
+  // No saved day (the loaded copy only shows a default): nothing is counted, whatever the stage.
+  for (const stage of ['active', 'recovery']) assert.equal(T.trustProgress({ days: 90 }, family({ stage, recoveryStartDay: day, recoveryStartSaved: null }), NOW), 0);
   const ci = (day: string, stress: number) => ({ id: day, memberId: 'mom', day, mood: 3, stress, selfCare: [] });
   assert.equal(T.carryingALot(family({ checkIns: [ci('2026-09-28', 5), ci('2026-09-27', 4), ci('2026-09-26', 2)] }), 'mom'), false);
   assert.equal(T.carryingALot(family({ checkIns: [ci('2026-09-28', 5), ci('2026-09-27', 4), ci('2026-09-26', 4)] }), 'mom'), true);

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { brandPalette, contrast, familyBrand, readable } from '../src/lib/brand';
+import { readFileSync } from 'node:fs';
+import { brandPalette, contrast, familyBrand, readable, staleLogos } from '../src/lib/brand';
 import type { FamilyCare, Organization } from '../src/types';
 
 const NOW = Date.UTC(2026, 8, 25);
@@ -35,4 +36,36 @@ test('the longest-connected branded practice wins; SOS sessions and revoked link
 test("the crisis-line practice brands the app for its ongoing clients", () => {
   const f = org('f', { brandPrimary: '#0E5A8A', isCrisisLine: true });
   assert.equal(familyBrand(care([f], [link('f', '2026-01-01')]), NOW)?.orgId, 'f');
+});
+
+test('a saved logo change deletes the old logo files, never the one in use or anything outside the practice folder', () => {
+  const O = '6f1c0a52-0000-4000-8000-000000000001';
+  // Replace: the old saved logo and an unkept pick go; the new one stays.
+  assert.deepEqual(staleLogos(O, `${O}/logo-3.png`, `${O}/logo-1.png`, null, `${O}/logo-2.png`, `${O}/logo-3.png`), [`${O}/logo-1.png`, `${O}/logo-2.png`]);
+  // Remove: nothing is in use, so the old logo goes.
+  assert.deepEqual(staleLogos(O, null, `${O}/logo-1.png`), [`${O}/logo-1.png`]);
+  // Saving with the same logo deletes nothing; duplicates are named once.
+  assert.deepEqual(staleLogos(O, `${O}/logo-1.png`, `${O}/logo-1.png`, `${O}/logo-1.png`), []);
+  assert.deepEqual(staleLogos(O, null, `${O}/a.png`, `${O}/a.png`), [`${O}/a.png`]);
+  // Demo URIs, another practice's folder and paths that climb out are never deleted.
+  assert.deepEqual(staleLogos(O, null, 'https://example.org/logo.png', 'file:///tmp/x.jpg', `other/logo.png`, `${O}/../other/logo.png`, undefined, ''), []);
+});
+
+test('BrandingCard deletes replaced and removed logos only after the save, best-effort, as the owner the policy allows', () => {
+  const src = readFileSync('src/components/pro/BrandingCard.tsx', 'utf8');
+  const save = src.slice(src.indexOf('const save = async'));
+  const update = save.indexOf(".from('organizations')");
+  const remove = save.indexOf(".from('branding').remove(");
+  assert.ok(update > 0 && remove > update, 'the delete comes after the organization row is saved');
+  assert.ok(save.slice(update, remove).includes('if (error) throw error;'), 'a failed save deletes nothing');
+  assert.match(save, /\.select\('brand_logo_path'\)/, 'the delete goes by the path the row now holds');
+  assert.match(save, /staleLogos\(org\.id, inUse,/);
+  assert.match(save, /void sb\.storage\.from\('branding'\)\.remove\(stale\)\.then\(\(\) => undefined, \(\) => undefined\)/, 'not awaited, and a failed delete is swallowed');
+  assert.match(src, /uploaded\.current\.push\(path\)/, 'picks that are replaced before a save are cleaned up too');
+  // The storage layout and policy: logos live under <org id>/, and only that practice's owners may delete there,
+  // the same people the org_update policy and this card (shown to owners only) allow to change branding.
+  const wl = readFileSync('supabase/migrations/20261002000000_white_label.sql', 'utf8');
+  assert.match(wl, /create policy branding_delete on storage\.objects for delete to authenticated\s+using \(bucket_id = 'branding' and public\.is_org_owner\(\(\(storage\.foldername\(name\)\)\[1\]\)::uuid\)\)/);
+  assert.match(src, /const path = `\$\{org\.id\}\/logo-/);
+  assert.match(readFileSync('app/pro/(tabs)/practice.tsx', 'utf8'), /owner \? <BrandingCard \/> : null/);
 });

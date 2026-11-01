@@ -1,0 +1,28 @@
+// Rows where long (often Spanish) text sat beside a control: the text takes the room left and wraps, so the switch
+// or button stays on screen.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const src = (p: string) => readFileSync(p, 'utf8');
+
+test('money rules: the No-cash and receipt labels wrap beside their switches', () => {
+  const s = src('app/tools/finances.tsx');
+  assert.match(s, /<Body style=\{\{ flex: 1 \}\}>\{t\('rules\.noCash'\)\}<\/Body>/);
+  assert.match(s, /<Body style=\{\{ flex: 1 \}\}>\{t\('rules\.requireReceipt'\)\}<\/Body>/);
+});
+
+test('rehearse: the turns line wraps beside Finish', () => {
+  assert.match(src('app/tools/rehearse.tsx'), /<Small style=\{\{ flex: 1 \}\}>\{t\(`temperament\.\$\{temperament\}\.name`\)\} · \{t\('turnsLeft'/);
+});
+
+test('drug tests: who logged it wraps beside the report and delete buttons', () => {
+  const s = src('app/tools/drug-tests.tsx');
+  assert.match(s, /<Small style=\{\{ flex: 1 \}\}>\{whoLogged\(x\)\}<\/Small>\s+<Row style=\{\{ gap: 4, flexShrink: 0 \}\}>/);
+});
+
+test('meetings: a long name wraps beside the goal − and + buttons', () => {
+  const s = src('app/tools/meetings.tsx');
+  assert.match(s, /<Row style=\{\{ flex: 1, minWidth: 0 \}\}>\s+<Avatar member=\{p\} \/>\s+<View style=\{\{ flex: 1, minWidth: 0 \}\}>/);
+  assert.match(s, /<Row style=\{\{ gap: 4, flexShrink: 0 \}\}>\s+<Button small kind="secondary" title="−"/);
+});
