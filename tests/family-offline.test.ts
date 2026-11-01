@@ -98,6 +98,9 @@ function familyHarness(r: () => number) {
     } else if (e.table === 'wins' && e.op === 'update') {
       const w = server.wins.find((x: any) => x.id === e.where.id);
       if (w && e.value.cheers) w.cheers = structuredClone(e.value.cheers);
+    } else if (e.table === 'families' && e.op === 'update') {
+      (io.edits ??= []).push(e.value);
+      applyFamilyPatch(e.value);
     } else if (e.table === 'families') {
       // ignore
     } else {
@@ -105,12 +108,36 @@ function familyHarness(r: () => number) {
     }
     return null;
   }
+  function applyFamilyPatch(v: any) {
+    if ('stage' in v) server.stage = v.stage;
+    if ('focus' in v) server.focus = v.focus ?? undefined;
+    if ('recovery_start_day' in v) server.recoveryStartSaved = v.recovery_start_day;
+  }
   const sb = {
     rpc: async (fn: string) => io.rpcs?.[fn] ?? { data: false, error: null },
-    from: (table: string) => ({ update: (patch: any) => ({ eq: async (_c: string, id: string) => {
-      (io.updates ??= []).push({ table, patch, id });
-      return { error: io.updateErrors?.length ? io.updateErrors.shift() : null };
-    } }) }),
+    // families.update(patch).eq('id', …), with any further .eq/.is conditions checked against the server's family.
+    from: (table: string) => ({ update: (patch: any) => {
+      const conds: [string, any][] = [];
+      let id = '';
+      const run = async () => {
+        (io.updates ??= []).push({ table, patch, id, ...(conds.length ? { conds: Object.fromEntries(conds) } : {}) });
+        if (io.updateHold) await io.updateHold;
+        const error = io.updateErrors?.length ? io.updateErrors.shift() : null;
+        if (error) return { error };
+        const column = { stage: server.stage, focus: server.focus ?? null, recovery_start_day: server.recoveryStartSaved ?? null } as any;
+        if (conds.every(([c, v]) => column[c] === v)) {
+          (io.applied ??= []).push(patch);
+          if (io.applyUpdates) applyFamilyPatch(patch);
+        }
+        return { error: null };
+      };
+      const chain: any = {
+        eq: (c: string, v: any) => { if (c === 'id') id = v; else conds.push([c, v]); return chain; },
+        is: (c: string, v: any) => { conds.push([c, v]); return chain; },
+        then: (a: any, b: any) => run().then(a, b),
+      };
+      return chain;
+    } }),
     removeChannel() {},
     auth: {
       signInWithPassword: async () => { session = { user: { id: 'u1' } }; authChange('SIGNED_IN', session); return { data: { session }, error: null }; },
@@ -696,7 +723,7 @@ test('round 16 L: a create whose answer was lost saves the start on the retry, b
     assert.equal(await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' }), null, kind);
     await h.idle();
     assert.equal(h.render().mode, 'synced');
-    if (kind === 'fresh') assert.deepEqual(h.io.updates, [{ table: 'families', id: 'fam', patch: { recovery_start_day: '2026-10-31', stage: 'recovery', focus: 'staying' } }]);
+    if (kind === 'fresh') assert.deepEqual(h.io.updates, [{ table: 'families', id: 'fam', patch: { recovery_start_day: '2026-10-31', stage: 'recovery', focus: 'staying' }, conds: { stage: 'active', focus: null, recovery_start_day: null } }]);
     else assert.deepEqual(h.io.updates, [], `${kind}: an existing family is never overwritten`);
   }
 });
@@ -770,7 +797,7 @@ test('round 17 L: a retry whose read can\'t reach the server still saves the sta
   h.io.failLoad = false;
   await h.render().refresh();
   await h.idle();
-  assert.deepEqual(h.io.updates, [{ table: 'families', id: 'fam', patch: start }]);
+  assert.deepEqual(h.io.updates, [{ table: 'families', id: 'fam', patch: start, conds: { stage: 'active', focus: null, recovery_start_day: null } }]);
 });
 
 test('round 17 L: an unsaved start is dropped, not written, once the family no longer looks just made', async () => {
@@ -795,4 +822,89 @@ test('round 17 L: an unsaved start is dropped, not written, once the family no l
   await h.idle();
   assert.deepEqual(h.io.updates, []);
   assert.equal(h.render().syncError, null);
+});
+
+// Round 18: the start's retry is a write like any edit, and never overwrites what the person picked meanwhile.
+test('round 18 L: a slow start retry waits behind the person\'s own edits, and only applies while the family is still as just made', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.io.applyUpdates = true;
+  freshFamily(h);
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.takeTimer();
+  h.io.rpcs = { create_family: { data: 'fam', error: null } };
+  h.io.updates = [];
+  // The save when it's made drops; the retry after the read that follows is slow.
+  h.io.updateErrors = [network];
+  const hold = deferred<void>();
+  h.io.hold = hold.promise; // the person's edit, queued behind the retry, waits too
+  let calls = 0;
+  Object.defineProperty(h.io, 'updateHold', { get: () => (calls++ === 0 ? undefined : hold.promise) });
+  const created = h.render().createFamily('Brown', you, undefined, { stage: 'active', focus: 'safety' });
+  for (let i = 0; i < 50 && h.io.updates.length < 2; i++) await tick();
+  assert.equal(h.io.updates.length, 2, 'the retry is on its way');
+  assert.deepEqual(h.io.updates[1].conds, { stage: 'active', focus: null });
+  // Counted as a write in flight: a live-change reload waits for it instead of reading over it.
+  h.remoteChange();
+  const loadsBefore = h.io.loads;
+  await h.takeTimer()!();
+  assert.equal(h.io.loads, loadsBefore, 'no read while the retry is saving');
+  // The person picks a focus now: it saves after the retry, so it is what stays.
+  h.render().update((s: any) => ({ ...s, focus: 'money' }));
+  h.io.hold = null;
+  hold.resolve();
+  await created;
+  for (let i = 0; i < 50 && !h.io.edits; i++) await tick();
+  await h.idle();
+  assert.deepEqual(h.io.applied, [{ stage: 'active', focus: 'safety' }], 'the retry applied first');
+  assert.deepEqual(h.io.edits, [{ focus: 'money' }], 'then the person\'s own choice');
+  assert.equal(h.server.focus, 'money');
+});
+
+test('round 18 L: a start retry finding the family already set on the server writes nothing and drops the start', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  freshFamily(h);
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.takeTimer();
+  h.io.rpcs = { create_family: { data: 'fam', error: null } };
+  h.io.updates = [];
+  h.io.updateErrors = [network];
+  // Between the read and the retry, another phone sets the focus on the server.
+  let calls = 0;
+  Object.defineProperty(h.io, 'updateHold', { get: () => { if (calls++ === 1) h.server.focus = 'money'; return undefined; } });
+  await h.render().createFamily('Brown', you, undefined, { stage: 'active', focus: 'safety' });
+  await h.idle();
+  assert.deepEqual(h.io.applied ?? [], [], 'nothing applied');
+  assert.equal(h.timerCount(), 1, 'a read to show what the server has');
+  await h.takeTimer()!();
+  await h.idle();
+  assert.equal(h.render().syncError, null);
+  assert.equal(h.render().state.focus, 'money');
+});
+
+test('round 18 L: the warning while a lost create\'s start is saved says the start isn\'t saved, not "already in a family"', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  freshFamily(h);
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.io.rpcs = { create_family: { data: null, error: { message: 'already a member of a family' } } };
+  // The retry after the read is slow: the banner shown meanwhile is the kept start's own warning.
+  const hold = deferred<void>();
+  h.io.updateHold = hold.promise;
+  h.io.updates = [];
+  assert.equal(await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' }), null);
+  for (let i = 0; i < 50 && h.io.updates.length < 1; i++) await tick();
+  assert.equal(h.io.updates.length, 1, 'the retry is on its way');
+  assert.notEqual(h.render().syncError, 'already a member of a family');
+  assert.ok(/network|connect/i.test(h.render().syncError ?? ''), String(h.render().syncError));
+  h.io.updateHold = null;
+  hold.resolve();
+  await h.idle();
 });

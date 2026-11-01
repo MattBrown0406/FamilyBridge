@@ -41,6 +41,25 @@ async function saveStartPatch(sb: SupabaseClient, familyId: string, attempts: St
   return saveError;
 }
 
+/** The "still just made" condition for each column a start patch sets (a person's own choice is never overwritten). */
+const STILL_DEFAULT: Record<keyof StartPatch, (q: any) => any> = {
+  stage: (q) => q.eq('stage', 'active'),
+  focus: (q) => q.is('focus', null),
+  recovery_start_day: (q) => q.is('recovery_start_day', null),
+};
+
+/** saveStartPatch for a later retry: each column only where it is still unset. Nothing applying is not an error. */
+async function saveStartIfFresh(sb: SupabaseClient, familyId: string, attempts: StartPatch[], stop: () => boolean) {
+  let saveError: { message: string } | null = null;
+  for (const patch of attempts) {
+    let q: any = sb.from('families').update(patch).eq('id', familyId);
+    for (const k of Object.keys(patch) as (keyof StartPatch)[]) q = STILL_DEFAULT[k](q);
+    ({ error: saveError } = await q);
+    if (!saveError || stop() || !isMissingColumn(saveError)) break;
+  }
+  return saveError;
+}
+
 /** Between tries of the lookup after joining a family (1 s, then 2 s). */
 const JOIN_LOOKUP_RETRY_MS = 1000;
 
@@ -666,21 +685,32 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     setSyncError(u.error);
     if (savingStart.current) return;
     savingStart.current = true;
+    const sb = supabase;
+    const familyId = loaded.familyId!;
     const started = epoch.current;
     const stop = () => epoch.current !== started || identity.current !== uid;
-    saveStartPatch(supabase, loaded.familyId!, u.attempts, stop)
-      .then((err) => {
-        if (stop() || unsavedStart.current !== u) return;
-        if (err) {
-          u.error = friendlyError(err.message);
-          setSyncError(u.error);
-          return;
-        }
-        unsavedStart.current = null;
-        // Show it (and clear the warning) with a fresh read.
-        reloadSoon.current?.();
-      }, () => {})
-      .finally(() => { savingStart.current = false; });
+    // A save like any edit: in the write queue (after edits already waiting, before later ones) and counted, so a read
+    // that overlaps it is dropped and read again. And only while the family is still as just made on the server: a
+    // stage or focus the person picked meanwhile is never overwritten.
+    ++writeCount.current;
+    writesInFlight.current++;
+    pending.current = pending.current.catch(() => {}).then(async () => {
+      if (stop() || unsavedStart.current !== u) return;
+      const err = await saveStartIfFresh(sb, familyId, u.attempts, stop);
+      if (stop() || unsavedStart.current !== u) return;
+      if (err) {
+        u.error = friendlyError(err.message);
+        setSyncError(u.error);
+        return;
+      }
+      // Saved, or set on the server meanwhile (nothing applied): nothing left to save either way.
+      unsavedStart.current = null;
+      // Show it (and clear the warning) with a fresh read.
+      reloadSoon.current?.();
+    }).catch(() => {}).finally(() => {
+      savingStart.current = false;
+      if (epoch.current === started) writesInFlight.current--;
+    });
   };
 
   const createFamily = useCallback(
@@ -709,7 +739,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         // A retry after the first attempt went through (e.g. a dropped response): open the family that exists.
         // Its start (date, stage, focus) was never saved. Keep it, so the read below (or, if that one can't reach the
         // server, the next one that does) saves it when the family is plainly the one that attempt just made.
-        keepStart(error.message);
+        // Its warning says the start isn't saved (a lost connection), not create_family's "already in a family".
+        keepStart('Network request failed');
         go('loading');
         await loadSynced(session);
         if (stale()) return i18n.t('auth:errors.signInFirst');
