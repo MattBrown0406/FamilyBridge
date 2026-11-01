@@ -27,7 +27,8 @@ export default function Professionals() {
   const params = useLocalSearchParams<{ code?: string }>();
   const clean = (c?: string | null) => (c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
   const [code, setCode] = useState(() => clean(params.code));
-  const [found, setFound] = useState<Organization | null>(null);
+  // The practice a lookup found, with the code it was found by: Connect sends that code, never the field's.
+  const [found, setFound] = useState<{ org: Organization; code: string } | null>(null);
   const [scopes, setScopes] = useState<Scopes>(defaultScopes);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -35,19 +36,34 @@ export default function Professionals() {
   const org = (id: string) => care.orgs.find((o) => o.id === id);
   const now = Date.now();
 
+  // The field as it is now (read when a lookup answers) and the latest lookup: an answer for a code the field no
+  // longer holds, or for an older lookup, is dropped, so the practice shown is always the one the code connects to.
+  const current = useRef(code);
+  current.current = code;
+  const latest = useRef(0);
+  const editCode = (v: string) => {
+    const next = v.toUpperCase();
+    current.current = next;
+    setCode(next);
+    setFound((f) => (f && f.code !== next ? null : f));
+  };
+
   const lookUp = async (c = code) => {
+    const n = ++latest.current;
     setErr(null);
     setBusy(true);
     const o = await previewOrg(c);
+    if (n !== latest.current) return;
     setBusy(false);
+    if (current.current !== c) return;
     if (!o) setErr(t('connect.notFound'));
-    setFound(o);
+    setFound(o ? { org: o, code: c } : null);
   };
 
   const doConnect = async () => {
     if (!found) return;
     setBusy(true);
-    const e = await connect(code, scopes, found);
+    const e = await connect(found.code, scopes, found.org);
     setBusy(false);
     if (e) setErr(e);
     else {
@@ -141,21 +157,21 @@ export default function Professionals() {
           ) : found ? (
             <>
               <View style={{ backgroundColor: colors.bridgeSoft, borderRadius: radius.md, padding: space(3), gap: 2 }}>
-                <H2>{found.name}</H2>
-                <Small>{t(`kinds.${found.kind}`)}</Small>
+                <H2>{found.org.name}</H2>
+                <Small>{t(`kinds.${found.org.kind}`)}</Small>
               </View>
               <Body>{t('connect.chooseWhat')}</Body>
               <ScopeToggles value={scopes} onChange={setScopes} />
               <Small>{t('connect.alwaysShared')}</Small>
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-                <Button title={busy ? t('common:actions.oneMoment') : t('connect.confirm', { name: found.name })} icon="link" disabled={busy} onPress={doConnect} />
+                <Button title={busy ? t('common:actions.oneMoment') : t('connect.confirm', { name: found.org.name })} icon="link" disabled={busy} onPress={doConnect} />
                 <Button kind="ghost" title={t('common:actions.cancel')} onPress={() => setFound(null)} />
               </Row>
             </>
           ) : (
             <>
               <Small>{t('connect.howTo')}</Small>
-              <Field value={code} onChangeText={(v) => setCode(v.toUpperCase())} placeholder={t('connect.placeholder')} autoCapitalize="characters" />
+              <Field value={code} onChangeText={editCode} editable={!busy} placeholder={t('connect.placeholder')} autoCapitalize="characters" />
               <Button title={t('connect.lookUp')} icon="search" disabled={busy || code.trim().length < 6} onPress={() => lookUp()} />
             </>
           )}
