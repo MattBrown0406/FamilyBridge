@@ -114,16 +114,18 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
 }
 
 /**
- * Removes the receipt photos of one member's own money requests (requester_id = that member), only paths inside the
- * family's folder. Never throws: a failed read or removal is logged.
+ * Removes the receipt photos of one member's own money requests (requester_id = that member): only each request's own
+ * photo, the path the app uploads for it (`<familyId>/<request id>-…`). A path saved before the database checked it
+ * could name another request's photo in the same folder, which isn't theirs to remove. Never throws: a failed read or
+ * removal is logged.
  */
 export async function removeOwnReceipts(admin: SupabaseClient, memberId: string, familyId: string) {
   try {
-    const { data, error } = await admin.from('finance_requests').select('receipt_path').eq('requester_id', memberId).eq('family_id', familyId);
+    const { data, error } = await admin.from('finance_requests').select('id, receipt_path').eq('requester_id', memberId).eq('family_id', familyId);
     if (error) throw error;
-    const paths = [...new Set(((data ?? []) as { receipt_path: string | null }[])
-      .map((r) => r.receipt_path)
-      .filter((p): p is string => typeof p === 'string' && p.startsWith(`${familyId}/`) && !p.includes('..')))];
+    const paths = [...new Set(((data ?? []) as { id: string; receipt_path: string | null }[])
+      .filter((r) => typeof r.receipt_path === 'string' && r.receipt_path.startsWith(`${familyId}/${r.id}-`) && !r.receipt_path.includes('..'))
+      .map((r) => r.receipt_path as string))];
     for (let i = 0; i < paths.length; i += 1000) {
       const { error: removeError } = await admin.storage.from('receipts').remove(paths.slice(i, i + 1000));
       if (removeError) throw removeError;

@@ -18,6 +18,8 @@ function harness(o: { readFails?: boolean; removeFails?: boolean; alone?: boolea
       { id: 'r2', family_id: 'f1', requester_id: 'me', receipt_path: null },
       { id: 'r3', family_id: 'f1', requester_id: 'me', receipt_path: 'file:///local/r3.jpg' }, // kept on the phone only
       { id: 'r4', family_id: 'f1', requester_id: 'me', receipt_path: 'f1/r4-1.jpg' },
+      { id: 'r5', family_id: 'f1', requester_id: 'me', receipt_path: 'f1/r9-1.jpg' }, // saved before the check: r9's photo
+      { id: 'r6', family_id: 'f1', requester_id: 'me', receipt_path: 'f1/r6-1.jpg/../r9-1.jpg' },
       { id: 'r9', family_id: 'f1', requester_id: 'other', receipt_path: 'f1/r9-1.jpg' },
     ],
   };
@@ -60,7 +62,7 @@ function harness(o: { readFails?: boolean; removeFails?: boolean; alone?: boolea
   return { run, removed, events };
 }
 
-test('delete account: a leaving member\'s own receipt photos are removed before they leave; no one else\'s', async () => {
+test('delete account: a leaving member\'s own receipt photos are removed before they leave; no one else\'s (not even one their own request names)', async () => {
   const h = harness();
   const r = await h.run();
   assert.equal(r.status, 200);
