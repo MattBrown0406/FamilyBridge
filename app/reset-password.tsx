@@ -1,21 +1,14 @@
 import * as Linking from 'expo-linking';
 import { router, Stack } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Platform } from 'react-native';
 import { Body, Button, Card, Field, H2, Intro, Screen, Small } from '@/components/ui';
 import { friendlyAuthError } from '@/lib/authErrors';
+import { parseResetLink, resetLinkKey, sessionFromResetLink } from '@/lib/resetLink';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
-
-/** Tokens from the reset link: implicit flow puts them in the #fragment, PKCE sends ?code=. */
-function parseLink(url: string | null) {
-  if (!url) return {};
-  const raw = [url.split('#')[1] ?? '', url.split('?')[1]?.split('#')[0] ?? ''].join('&');
-  const p = new URLSearchParams(raw);
-  return { access: p.get('access_token'), refresh: p.get('refresh_token'), code: p.get('code'), error: p.get('error_description') };
-}
 
 export default function ResetPassword() {
   const { t } = useTranslation('auth');
@@ -27,20 +20,26 @@ export default function ResetPassword() {
   const [pw2, setPw2] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // The link's sign-in, tried once: this effect runs again when useURL catches up, and a code can't be exchanged twice.
+  const tried = useRef<{ key: string; session: ReturnType<typeof sessionFromResetLink> } | null>(null);
 
   useEffect(() => {
     if (!supabase) return setReady('invalid');
     let cancelled = false;
     (async () => {
       const link = url ?? (Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.href : await Linking.getInitialURL());
-      const { access, refresh, code, error } = parseLink(link);
-      if (error) return !cancelled && setReady('invalid');
-      if (access && refresh) await supabase!.auth.setSession({ access_token: access, refresh_token: refresh });
-      else if (code) await supabase!.auth.exchangeCodeForSession(code).catch(() => null);
-      const { data } = await supabase!.auth.getSession();
+      const parsed = parseResetLink(link);
+      if (parsed.error) return !cancelled && setReady('invalid');
+      const key = resetLinkKey(parsed);
+      let session;
+      if (key) {
+        // A link that didn't work is invalid — never the account already signed in on this browser.
+        if (tried.current?.key !== key) tried.current = { key, session: sessionFromResetLink(supabase!.auth, parsed) };
+        session = await tried.current.session;
+      } else session = (await supabase!.auth.getSession()).data.session;
       if (cancelled) return;
-      setEmail(data.session?.user.email ?? null);
-      setReady(data.session ? 'ok' : 'invalid');
+      setEmail(session?.user.email ?? null);
+      setReady(session ? 'ok' : 'invalid');
     })();
     return () => {
       cancelled = true;

@@ -93,3 +93,29 @@ test('round 8: admin screens load when the admin layout verified the account, ev
   assert.equal(admin.adminReady('noFamily', 'u2', false, 'u1'), false);
   assert.equal(admin.adminReady('noFamily', null, true, null), false);
 });
+
+const resetLink = loadModule('src/lib/resetLink.ts', {});
+
+test('round 8: a reset link that fails never offers a new password for whoever is already signed in', async () => {
+  const other = { user: { email: 'someone-else@example.test' } };
+  const mine = { user: { email: 'me@example.test' } };
+  const calls: string[] = [];
+  const auth = (outcome: 'ok' | 'error' | 'throw') => ({
+    setSession: async () => { calls.push('setSession'); if (outcome === 'throw') throw new Error('offline'); return outcome === 'ok' ? { data: { session: mine }, error: null } : { data: { session: null }, error: { message: 'Invalid Refresh Token' } }; },
+    exchangeCodeForSession: async () => { calls.push('exchange'); if (outcome === 'throw') throw new Error('offline'); return outcome === 'ok' ? { data: { session: mine }, error: null } : { data: { session: null }, error: { message: 'code verifier not found' } }; },
+    // Someone else is signed in on this shared browser: never asked.
+    getSession: async () => { calls.push('getSession'); return { data: { session: other } }; },
+  });
+  const code = resetLink.parseResetLink('https://app.test/reset-password?code=abc123');
+  const tokens = resetLink.parseResetLink('https://app.test/reset-password#access_token=at&refresh_token=rt&type=recovery');
+  assert.equal(resetLink.resetLinkKey(code), 'code:abc123');
+  assert.equal(resetLink.resetLinkKey(tokens), 'tokens:at');
+  assert.equal(resetLink.resetLinkKey(resetLink.parseResetLink('https://app.test/reset-password')), null);
+  for (const link of [code, tokens]) {
+    assert.equal(await resetLink.sessionFromResetLink(auth('error'), link), null);
+    assert.equal(await resetLink.sessionFromResetLink(auth('throw'), link), null);
+    assert.equal(await resetLink.sessionFromResetLink(auth('ok'), link), mine);
+  }
+  assert.ok(!calls.includes('getSession'));
+  assert.equal(resetLink.parseResetLink('https://app.test/reset-password#error_description=Email+link+is+invalid').error, 'Email link is invalid');
+});
