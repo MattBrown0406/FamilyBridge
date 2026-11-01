@@ -32,7 +32,8 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
     // The family the request is in: a photo picked or uploaded after a move to another family is not stored there.
     const fid = state.familyId;
     setErr(null);
-    const uri = await pickReceipt(source).catch(() => null);
+    // A file that isn't a photo the receipts take (on the web) says so, instead of nothing happening.
+    const uri = await pickReceipt(source).catch((e) => (e instanceof Error && e.message === 'unsupported' && setErr(t('common:errors.docUnreadable')), null));
     if (!uri || !stillOpen(fid)()) return;
     setBusy(true);
     try {

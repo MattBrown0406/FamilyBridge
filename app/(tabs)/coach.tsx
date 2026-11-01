@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Body, Button, Card, H2, Label, Pill, Row, Small } from '@/components/ui';
 import * as ImagePicker from 'expo-image-picker';
+import { pickWebImages, WEB_IMAGE_TYPES, webBase64 } from '@/lib/webImagePick';
 import { askCoach, coachConfigured, CoachError, coachFailureText, looksLikeCrisis, type CoachImage } from '@/lib/coach';
 import { clip } from '@/lib/limits';
 import { daysInRecovery } from '@/lib/recoveryDays';
@@ -46,7 +47,21 @@ export default function Coach() {
   const [shots, setShots] = useState<(CoachImage & { uri: string })[]>([]);
 
   // Screenshots of texts or emails (up to 3) sent with the next question.
+  const [shotErr, setShotErr] = useState('');
   const pickShots = async () => {
+    setShotErr('');
+    // On the web, through the file picker (the image picker never settles on a non-image), each with its real type;
+    // a file the Coach can't read is refused with a message instead of nothing happening.
+    if (Platform.OS === 'web') {
+      try {
+        const files = await pickWebImages(WEB_IMAGE_TYPES, true);
+        const picked = await Promise.all(files.map(async (f) => ({ uri: f.uri, data: await webBase64(f.uri), media_type: f.mimeType as CoachImage['media_type'] })));
+        setShots((prev) => [...prev, ...picked].slice(0, 3));
+      } catch {
+        setShotErr(t('common:errors.docUnreadable'));
+      }
+      return;
+    }
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 3, quality: 0.6, base64: true }).catch(() => null);
     if (!r || r.canceled) return;
     const picked = r.assets
@@ -257,6 +272,7 @@ export default function Coach() {
           {t('disclaimer')}
         </Small>
       </ScrollView>
+      {shotErr ? <Small style={{ color: colors.coral, paddingHorizontal: space(3), paddingTop: space(2) }}>{shotErr}</Small> : null}
       {shots.length ? (
         <View style={styles.shotsRow}>
           {shots.map((sh, i) => (

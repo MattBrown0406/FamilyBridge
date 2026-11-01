@@ -968,6 +968,8 @@ test('round 26: a receipt photo is not uploaded once another family is open', as
     'src/lib/receipts.ts',
     {
       'expo-image-picker': {},
+      'react-native': { Platform: { OS: 'ios' } },
+      '@/lib/webImagePick': { pickWebImages: async () => [] },
       '@/lib/supabase': { supabase: { storage: { from: () => ({ upload: async (path: string) => (uploads.push(path), { error: null }) }) } } },
     },
     { fetch: async () => ({ arrayBuffer: async () => new ArrayBuffer(4) }) },

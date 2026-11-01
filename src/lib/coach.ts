@@ -29,7 +29,7 @@ export function coachFailureText(e: unknown): string {
 }
 
 export interface CoachImage {
-  media_type: 'image/jpeg' | 'image/png';
+  media_type: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
   data: string;
 }
 

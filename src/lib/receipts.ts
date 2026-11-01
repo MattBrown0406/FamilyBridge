@@ -1,5 +1,10 @@
 import * as ImagePicker from 'expo-image-picker';
+import { Platform } from 'react-native';
 import { supabase } from '@/lib/supabase';
+import { pickWebImages } from '@/lib/webImagePick';
+
+/** The receipt photo types the receipts bucket takes (and a browser can show). */
+const RECEIPT_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 /** Let the user take or choose a photo. Returns a local URI, or null if cancelled. */
 export async function pickReceipt(source: 'camera' | 'library'): Promise<string | null> {
@@ -10,6 +15,9 @@ export async function pickReceipt(source: 'camera' | 'library'): Promise<string 
     const r = await ImagePicker.launchCameraAsync(opts);
     return r.canceled ? null : r.assets[0]?.uri ?? null;
   }
+  // On the web, through the file picker: the image picker never settles on a non-image, which now fails as
+  // Error('unsupported') instead.
+  if (Platform.OS === 'web') return (await pickWebImages(RECEIPT_TYPES, false))[0]?.uri ?? null;
   const r = await ImagePicker.launchImageLibraryAsync(opts);
   return r.canceled ? null : r.assets[0]?.uri ?? null;
 }
