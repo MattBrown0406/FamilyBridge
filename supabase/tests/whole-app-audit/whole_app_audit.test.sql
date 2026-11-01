@@ -303,6 +303,9 @@ do $$ begin
   update organizations set plan = 'organization', plan_until = now() + interval '1 year' where id = '00000000-0000-0000-0000-0000000aad00';
   assert not exists (select 1 from family_sponsor('00000000-0000-0000-0000-0000000af0f3')), 'the move opens no sponsored Plus';
   assert not family_is_premium('00000000-0000-0000-0000-0000000af0f3'), 'not Family Plus from the move alone';
+  -- Past any reader's 14-day window, whatever its time zone (a DST change moves it by at most an hour).
+  assert (select care_ended_at <= now() - interval '338 hours' from family_links where id = '00000000-0000-0000-0000-0000000af2e3'),
+         'old crisis row dated outside every 14-day window';
   assert (select end_note is null and care_end_note = 'Stepped down to IOP' and care_ended_by = 'practice' and care_ended_at is null
           from family_links where id = '00000000-0000-0000-0000-0000000af2e4'), 'old crisis row without a session: note moved, no date';
 end $$;
@@ -686,6 +689,58 @@ do $$ begin
   assert (select status = 'accepted' from care_handoffs where id = '00000000-0000-0000-0000-0000000b0304'), 'the referral is accepted';
   assert (select status = 'cancelled' from care_handoffs where id = '00000000-0000-0000-0000-0000000b0303'),
          'accepting a referral to the practice answers its invite';
+end $$;
+
+-- 17) A money request can't be moved to another family to be approved there: U is a parent in A (two other parents)
+--     and the only approver in B; R is in recovery in A and a parent in C (one approval needed).
+insert into auth.users(id) values ('00000000-0000-0000-0000-00000000b101'), ('00000000-0000-0000-0000-00000000b102'),
+  ('00000000-0000-0000-0000-00000000b103'), ('00000000-0000-0000-0000-00000000b104'), ('00000000-0000-0000-0000-00000000b105');
+insert into families(id, name, finance_rules) values ('00000000-0000-0000-0000-0000000b10fa', 'Money A', '{"approvalsNeeded": 2}'),
+  ('00000000-0000-0000-0000-0000000b10fb', 'Money B', '{}'), ('00000000-0000-0000-0000-0000000b10fc', 'Money C', '{"approvalsNeeded": 1}');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000b11a1', '00000000-0000-0000-0000-0000000b10fa', '00000000-0000-0000-0000-00000000b101', 'P1', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000b11a2', '00000000-0000-0000-0000-0000000b10fa', '00000000-0000-0000-0000-00000000b102', 'P2', 'spouse', 'active'),
+  ('00000000-0000-0000-0000-0000000b11a3', '00000000-0000-0000-0000-0000000b10fa', '00000000-0000-0000-0000-00000000b103', 'U', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000b11a4', '00000000-0000-0000-0000-0000000b10fa', '00000000-0000-0000-0000-00000000b104', 'R', 'recovery', 'active'),
+  ('00000000-0000-0000-0000-0000000b11b3', '00000000-0000-0000-0000-0000000b10fb', '00000000-0000-0000-0000-00000000b103', 'U', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000b11c4', '00000000-0000-0000-0000-0000000b10fc', '00000000-0000-0000-0000-00000000b104', 'R', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000b11c5', '00000000-0000-0000-0000-0000000b10fc', '00000000-0000-0000-0000-00000000b105', 'Alt', 'parent', 'active');
+create function pg_temp.f17_move(req uuid, fam uuid, voter uuid) returns text language plpgsql as $$
+begin
+  update finance_requests set family_id = fam, votes = jsonb_build_object(voter::text, 'yes') where id = req;
+  update finance_requests set family_id = '00000000-0000-0000-0000-0000000b10fa' where id = req;
+  return 'moved';
+exception when others then
+  return sqlerrm;
+end $$;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000b103';
+insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
+  ('00000000-0000-0000-0000-0000000b12f1', '00000000-0000-0000-0000-0000000b10fa', '00000000-0000-0000-0000-0000000b11a3', 500, 'rent', 'housing', 'cash');
+do $$ begin
+  assert pg_temp.f17_move('00000000-0000-0000-0000-0000000b12f1', '00000000-0000-0000-0000-0000000b10fb', '00000000-0000-0000-0000-0000000b11b3')
+         = 'a money request stays in its family', 'a parent can''t move their request to another family';
+end $$;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000b104';
+insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
+  ('00000000-0000-0000-0000-0000000b12f2', '00000000-0000-0000-0000-0000000b10fa', '00000000-0000-0000-0000-0000000b11a4', 500, 'rent', 'housing', 'cash');
+do $$ begin
+  assert pg_temp.f17_move('00000000-0000-0000-0000-0000000b12f2', '00000000-0000-0000-0000-0000000b10fc', '00000000-0000-0000-0000-0000000b11c4')
+         = 'a money request stays in its family', 'the person in recovery can''t move their request to another family';
+end $$;
+-- Voting in the request's own family still works.
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000b101';
+update finance_requests set family_id = '00000000-0000-0000-0000-0000000b10fa', votes = '{"00000000-0000-0000-0000-0000000b11a1":"yes"}'
+ where id = '00000000-0000-0000-0000-0000000b12f2';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000b102';
+update finance_requests set votes = votes || '{"00000000-0000-0000-0000-0000000b11a2":"yes"}' where id = '00000000-0000-0000-0000-0000000b12f2';
+reset role;
+do $$ begin
+  assert (select family_id = '00000000-0000-0000-0000-0000000b10fa' and status = 'pending' and votes = '{}' and decided_at is null
+          from finance_requests where id = '00000000-0000-0000-0000-0000000b12f1'), 'the parent''s request stays pending in A';
+  assert (select family_id = '00000000-0000-0000-0000-0000000b10fa' and status = 'approved'
+                 and votes = '{"00000000-0000-0000-0000-0000000b11a1":"yes","00000000-0000-0000-0000-0000000b11a2":"yes"}'
+          from finance_requests where id = '00000000-0000-0000-0000-0000000b12f2'), 'two of A''s parents approve it in A';
 end $$;
 
 select 'whole_app_audit: ok';
