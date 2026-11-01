@@ -34,11 +34,22 @@ export default function Lesson() {
     AsyncStorage.getItem(noteKey).then((v) => setNote(v ?? '')).catch(() => {});
   }, [noteKey]);
 
-  if (!helper || !valid) {
+  // The program is for the family's helpers; the person in recovery is told who it's for, not that it's the Alignment Check.
+  if (!helper) {
     return (
       <Screen>
         <Stack.Screen options={{ title: t('program.title') }} />
-        <Empty icon="school" title={t('program.title')} body={t('check.helpersOnly', { name: lovedName })} />
+        <Empty icon="school" title={t('program.title')} body={me.role === 'recovery' ? t('program.forRecovery') : t('program.helpersOnly', { name: lovedName })} />
+      </Screen>
+    );
+  }
+  // A lesson from another track (an old link, or the family's stage changed since).
+  if (!valid) {
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: t('program.title') }} />
+        <Empty icon="school" title={t('program.title')} body={t('program.notInTrack')} />
+        <Button kind="secondary" icon="school" title={t('program.seeProgram')} onPress={() => router.replace('/tools/program')} />
       </Screen>
     );
   }

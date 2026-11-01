@@ -401,7 +401,11 @@
     "addToMeeting": "Add to the meeting agenda",
     "added": "Added to the agenda",
     "locked": "Part of Family Plus",
-    "safety": "If anyone is in danger right now, call 911. For a mental-health crisis, call or text 988."
+    "safety": "If anyone is in danger right now, call 911. For a mental-health crisis, call or text 988.",
+    "forRecovery": "The family program is for the people supporting you. They'll bring what they learn to your family meetings.",
+    "helpersOnly": "The family program is for family helpers. {{name}}'s voice comes in at the family meeting.",
+    "notInTrack": "This lesson isn't part of your family's program right now.",
+    "seeProgram": "See your family's program"
   },
   "treatment": {
     "title": "Treatment plan",

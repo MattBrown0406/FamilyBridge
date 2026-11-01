@@ -401,7 +401,11 @@
     "addToMeeting": "Agregar a la agenda de la reunión",
     "added": "Agregado a la agenda",
     "locked": "Parte de Family Plus",
-    "safety": "Si alguien está en peligro ahora mismo, llama al 911. Para una crisis de salud mental, llama o envía un mensaje al 988."
+    "safety": "Si alguien está en peligro ahora mismo, llama al 911. Para una crisis de salud mental, llama o envía un mensaje al 988.",
+    "forRecovery": "El programa familiar es para quienes te apoyan. Traerán lo que aprendan a sus reuniones familiares.",
+    "helpersOnly": "El programa familiar es para los familiares que apoyan. La voz de {{name}} se escucha en la reunión familiar.",
+    "notInTrack": "Esta lección no es parte del programa de tu familia por ahora.",
+    "seeProgram": "Ver el programa de tu familia"
   },
   "treatment": {
     "title": "Plan de tratamiento",
