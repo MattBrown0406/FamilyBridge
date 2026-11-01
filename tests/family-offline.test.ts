@@ -154,6 +154,7 @@ function familyHarness(r: () => number) {
     '@react-native-async-storage/async-storage': {
       getItem: async (k: string) => io.store.get(k) ?? null, setItem: async (k: string, v: string) => { io.store.set(k, v); },
       removeItem: async (k: string) => { io.store.delete(k); }, multiRemove: async (ks: string[]) => { ks.forEach((k) => io.store.delete(k)); },
+      getAllKeys: async () => [...io.store.keys()],
     },
     'react-native': { AppState: { addEventListener: (_: string, cb: any) => { foreground = cb; return { remove() {} }; } } }, react, 'react/jsx-runtime': { jsx: (_: any, p: any) => ({ props: p }) },
     '@/data/seed': { seedFamily: () => ({ ...base(), familyId: undefined }) }, '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/lib/notify': { notifyFamily: (kind: string, id: string) => (io.notified ??= []).push(`${kind}:${id}`) },
@@ -1471,4 +1472,35 @@ test('round 43: save() resolves with the server\'s refusal of that edit (and the
   assert.equal(await h.render().save(pauseRow('p2')), null);
   await h.idle();
   assert.ok(h.render().state.chat.some((m: any) => m.id === 'p2'));
+});
+
+// Round 46: "Delete my account" left this person's private lesson reflections and the family's rehearsal settings on
+// the device (they're kept under the member and family, not the account).
+test('round 46: signing out with forget removes the account\'s reflections and rehearsal settings; others stay', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  Object.assign(h.server, { members: [{ id: 'm1', name: 'A', role: 'parent', userId: 'u1' }, { id: 'm2', name: 'B', role: 'parent', userId: 'u2' }] });
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  assert.equal(h.render().me.id, 'm1');
+  for (const k of ['familybridge:reflect:m1:a1', 'familybridge:reflect:m1:r12', 'familybridge:reflect:m2:a1', 'familybridge:practice:fam', 'familybridge:practice:other', 'familybridge:language'])
+    h.io.store.set(k, 'x');
+  await h.render().signOut({ forget: true });
+  await h.idle();
+  assert.deepEqual([...h.io.store.keys()].filter((k: string) => /reflect|practice|language/.test(k)).sort(), ['familybridge:language', 'familybridge:practice:other', 'familybridge:reflect:m2:a1']);
+  assert.ok(!h.io.store.has('familybridge:local:u1'));
+});
+
+test('round 46: a plain sign-out keeps the reflections', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  Object.assign(h.server, { members: [{ id: 'm1', name: 'A', role: 'parent', userId: 'u1' }] });
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.io.store.set('familybridge:reflect:m1:a1', 'x');
+  await h.render().signOut();
+  await h.idle();
+  assert.ok(h.io.store.has('familybridge:reflect:m1:a1'));
 });

@@ -23,6 +23,17 @@ const MODE_KEY = 'familybridge:mode';
 // Read at the moment it's shown, so it's in the current language.
 const reminderCleanupError = () => i18n.t('common:reminderCleanup');
 const localKey = (uid: string) => `familybridge:local:${uid}`;
+/**
+ * What "Delete my account" removes from this device besides the cached family: the account's own cached data, its
+ * private lesson reflections (familybridge:reflect:<member id>:<lesson>, written by the lesson screen) and the family's
+ * rehearsal settings (familybridge:practice:<family id>, written by the rehearse screen). Settings of the device itself
+ * (language, the tools list, live-coach consent) stay.
+ */
+export function privateKeysToForget(allKeys: readonly string[], uid: string, memberId?: string, familyId?: string): string[] {
+  const own = [localKey(uid), `familybridge:proLocal:${uid}`, ...(familyId ? [`familybridge:practice:${familyId}`] : [])];
+  const reflections = memberId ? allKeys.filter((k) => k.startsWith(`familybridge:reflect:${memberId}:`)) : [];
+  return [...new Set([...own, ...reflections])];
+}
 type StartPatch = { recovery_start_day?: string; stage?: FamilyStage; focus?: FamilyFocus | null };
 type UnsavedStart = { uid: string; familyName: string; familyId?: string; attempts: StartPatch[]; error: string };
 
@@ -762,6 +773,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (signingOut.current) return;
       signingOut.current = true;
       const uid = identity.current;
+      // Taken before the teardown resets the state: whose private notes on this device go with the account.
+      const shown = stateRef.current;
+      // Only the account's own member row: never a demo family or another account's still on screen.
+      const memberId = shown.members.find((m) => m.id === shown.currentMemberId && !!uid && m.userId === uid)?.id;
+      const familyId = memberId ? shown.familyId : undefined;
       // Before the welcome screen shows: it reads any saved invite code when it opens.
       await clearPendingCodes().catch(() => {});
       const cleanup = teardownIdentity();
@@ -770,7 +786,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         // Native cleanup failure is visible but must not trap the user in the old account.
         const result = await supabase?.auth.signOut({ scope: 'global' });
         if (result?.error) setSyncError(i18n.t('common:signOutFailed'));
-        if (uid && opts?.forget) await AsyncStorage.multiRemove([localKey(uid), `familybridge:proLocal:${uid}`]);
+        if (uid && opts?.forget) {
+          const keys = await Promise.resolve(AsyncStorage.getAllKeys?.()).catch(() => undefined);
+          await AsyncStorage.multiRemove(privateKeysToForget(keys ?? [], uid, memberId, familyId));
+        }
       } catch {
         setSyncError(i18n.t('common:signOutFailed'));
       } finally {
