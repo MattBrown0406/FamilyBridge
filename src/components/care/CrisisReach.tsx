@@ -91,6 +91,16 @@ export function CrisisReach() {
     return care.staff.find((s) => s.id === l?.leadStaffId)?.name ?? orgName(id);
   };
 
+  // 0) The account couldn't be loaded (offline): no message or session can go out, and the store's offline answers are
+  // the demo's, so nothing here would be real. Say so quietly; the phone lines above still work.
+  if (mode === 'offline') {
+    return (
+      <Card tint={colors.plumSoft} style={styles.card}>
+        <Small style={{ color: colors.ink }}>{t('sos.offline')}</Small>
+      </Card>
+    );
+  }
+
   // 1) Families working with a professional: one tap to reach them, marked urgent.
   if (ongoing.length) {
     return (

@@ -8,6 +8,7 @@ import { ActivityIndicator, AppState, Image, StyleSheet, Text, View } from 'reac
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { apptName } from '@/lib/labels';
+import { openWhileOffline } from '@/lib/offlineRoutes';
 import { syncReminders } from '@/lib/reminders';
 import { recoveryMember } from '@/lib/scores';
 import { FamilyProvider, useFamily } from '@/store/FamilyStore';
@@ -68,7 +69,8 @@ function Gate() {
     // Web: a plan picked on familybridgeapp.com (/pro/billing?plan=…) survives the sign-in.
     if (mode === 'signedOut' && at === 'pro' && seg[1] === 'billing') rememberNext();
     if (mode === 'offline') {
-      if (at !== 'offline') router.replace('/offline');
+      // Crisis & Safety stays reachable: its call buttons and overdose steps need no connection.
+      if (!openWhileOffline(seg)) router.replace('/offline');
       return;
     }
     if (mode === 'signedOut' && at !== 'welcome') router.replace('/welcome');

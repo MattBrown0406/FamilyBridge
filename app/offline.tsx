@@ -1,12 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
-import { Body, Button, H1, Screen } from '@/components/ui';
+import { EmergencyButtons } from '@/components/safety/SafetyBits';
+import { Body, Button, H1, Screen, Small } from '@/components/ui';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
-/** Shown when a signed-in account couldn't be loaded (usually no connection). */
+/** Shown when a signed-in account couldn't be loaded (usually no connection). Emergency help stays one tap away. */
 export default function Offline() {
   const { t } = useTranslation('auth');
   const { refresh, signOut } = useFamily();
@@ -24,6 +26,12 @@ export default function Offline() {
         <Body style={{ textAlign: 'center', maxWidth: 420 }}>{t('offline.body')}</Body>
         <Button icon="refresh" title={busy ? t('common:actions.oneMoment') : t('offline.retry')} disabled={busy} onPress={retry} />
         <Button kind="ghost" title={t('offline.signOut')} onPress={() => signOut()} />
+      </View>
+      {/* Help in an emergency doesn't wait for the connection: the phone lines and Crisis & Safety work offline. */}
+      <View style={{ gap: space(2) }}>
+        <Small style={{ textAlign: 'center' }}>{t('offline.emergency')}</Small>
+        <EmergencyButtons lines={['call911', 'call988']} />
+        <Button kind="secondary" icon="medkit" title={t('offline.crisisTools')} onPress={() => router.push('/tools/crisis')} />
       </View>
     </Screen>
   );
