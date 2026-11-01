@@ -6,7 +6,6 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Row, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { urgentSendFailure } from '@/lib/errors';
-import { moderate } from '@/lib/moderation';
 import { getCrisisPackage } from '@/lib/purchases';
 import { useNow } from '@/lib/useNow';
 import { HandoffReview } from '@/components/care/HandoffReview';
@@ -99,13 +98,9 @@ export function CrisisReach() {
                   disabled={busy || !text.trim()}
                   onPress={async () => {
                     const body = text.trim();
-                    // The respect filter, as in the care thread: a block stops here with why and where to call; a
-                    // warning still sends (this is an emergency).
-                    const r = moderate(body);
-                    if (r.level === 'block') {
-                      setSendFailed([t('sos.filtered'), r.reasons.map((x) => t(`moderation:reasons.${x}`)).join(' · ')].join('\n'));
-                      return;
-                    }
+                    // No respect-filter check here: an urgent message from family often has to quote the threat
+                    // ("he says he'll kill her"), and the server lets urgent family messages through the filter. If
+                    // the server still refuses it, urgentSendFailure says so and points to Call 911.
                     setBusy(true);
                     setSendFailed(null);
                     // "Sent" only once the server has it — that's when the practice is alerted.

@@ -1197,7 +1197,7 @@ test('round 28: without Unicode property escapes the emoji-safe cut still loads 
   for (const e of ['👍🏽', '🇺🇸', '👨‍👩‍👧', '❤️']) assert.equal(clip(`xy${e}z`, 2 + Array.from(e).length - 1), 'xy', e);
 });
 
-test('round 30: an SOS urgent message the respect filter refuses says so and points to Call 911, not "check your connection"', async () => {
+test('round 30: an SOS urgent message is never stopped by the client filter; a server refusal says so and points to Call 911, not "check your connection"', async () => {
   const { readFileSync } = await import('node:fs');
   const errs = loadModule('src/lib/errors.ts', { '@/i18n': { __esModule: true, default: { t: (k: string) => k } } });
   assert.equal(errs.urgentSendFailure('blocked by the family respect filter'), 'crisis:sos.filtered');
@@ -1214,13 +1214,13 @@ test('round 30: an SOS urgent message the respect filter refuses says so and poi
   assert.match(send, /if \(error\) throw new Error\(error\.message/);
   assert.ok(!/if \(error\) return false/.test(send));
 
-  // The screen checks the wording first, as the care thread does: a block stops with why; a warning still sends.
+  // Round 30 part 2: the screen does not run the client filter at all, since the server lets an urgent family message
+  // through it (feff819); the message always goes, and only a real server refusal shows sos.filtered.
   const src = readFileSync('src/components/care/CrisisReach.tsx', 'utf8');
   const press = src.slice(src.indexOf("title={busy ? t('common:actions.oneMoment') : t('sos.sendUrgent')}"), src.indexOf('setSentTo(l.orgId)'));
-  const mod = press.indexOf('const r = moderate(body);');
-  assert.ok(mod > 0 && mod < press.indexOf('sendUrgent('));
-  assert.match(press, /if \(r\.level === 'block'\) \{\s*setSendFailed\(\[t\('sos\.filtered'\), r\.reasons\.map/);
-  assert.ok(!/r\.level === 'nudge'/.test(press));
+  assert.ok(press.indexOf('sendUrgent(l.orgId, body)') > 0);
+  assert.ok(!/moderate\(/.test(src), 'no client filter on the urgent send');
+  assert.ok(!/return;\s*\}\s*setBusy\(true\)/.test(press), 'nothing returns before the send');
   assert.match(press, /\(e: unknown\) => urgentSendFailure\(e instanceof Error \? e\.message : null\)/);
   assert.match(src, /\{sendFailed \? <Small style=\{\{ color: colors\.coral \}\}>\{sendFailed\}<\/Small> : null\}/);
   for (const l of ['en', 'es']) {
