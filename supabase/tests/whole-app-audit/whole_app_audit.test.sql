@@ -2963,5 +2963,37 @@ do $$ begin
   assert not exists (select 1 from family_members where family_id = '00000000-0000-0000-0000-0000000551f1'), 'family deleted';
 end $$;
 
+-- 55b) One statement deleting several members of a family that stays, one of them with pending requests, works:
+--      the re-check for the other member leaves the gone member's requests to the cascade, and still decides the
+--      rest (B's request, which A had said yes to, is approved once C is gone and A is the only one left to vote).
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000552a1'), ('00000000-0000-0000-0000-0000000552a2'),
+  ('00000000-0000-0000-0000-0000000552a3'), ('00000000-0000-0000-0000-0000000552a4');
+insert into families(id, name, finance_rules) values ('00000000-0000-0000-0000-0000000552f1', 'Money 55b', '{"approvalsNeeded": 2}');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000552b1', '00000000-0000-0000-0000-0000000552f1', '00000000-0000-0000-0000-0000000552a1', 'A', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000552b2', '00000000-0000-0000-0000-0000000552f1', '00000000-0000-0000-0000-0000000552a2', 'B', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000552b3', '00000000-0000-0000-0000-0000000552f1', '00000000-0000-0000-0000-0000000552a3', 'C', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000552b4', '00000000-0000-0000-0000-0000000552f1', '00000000-0000-0000-0000-0000000552a4', 'R', 'recovery', 'active');
+insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
+  ('00000000-0000-0000-0000-0000000552e1', '00000000-0000-0000-0000-0000000552f1', '00000000-0000-0000-0000-0000000552b4', 10, 'gas', 'transport', 'vendor'),
+  ('00000000-0000-0000-0000-0000000552e2', '00000000-0000-0000-0000-0000000552f1', '00000000-0000-0000-0000-0000000552b4', 20, 'food', 'food', 'vendor'),
+  ('00000000-0000-0000-0000-0000000552e3', '00000000-0000-0000-0000-0000000552f1', '00000000-0000-0000-0000-0000000552b2', 30, 'phone', 'bills', 'vendor');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000552a1';
+update finance_requests set votes = jsonb_build_object('00000000-0000-0000-0000-0000000552b1', 'yes') where id = '00000000-0000-0000-0000-0000000552e3';
+reset role;
+do $$ begin
+  assert (select status from finance_requests where id = '00000000-0000-0000-0000-0000000552e3') = 'pending', 'e3 pending with A''s yes';
+end $$;
+-- C first, then R, in one statement (C's row is met first, so its re-check runs before R's cascade).
+delete from family_members where id in ('00000000-0000-0000-0000-0000000552b3', '00000000-0000-0000-0000-0000000552b4');
+do $$ begin
+  assert not exists (select 1 from family_members where id in ('00000000-0000-0000-0000-0000000552b3', '00000000-0000-0000-0000-0000000552b4')), 'both deleted';
+  assert not exists (select 1 from finance_requests where requester_id = '00000000-0000-0000-0000-0000000552b4'), 'R''s requests went with R';
+  -- The one approver left for B's request is A (B can't vote on it), so A's yes now meets the rule.
+  assert (select status from finance_requests where id = '00000000-0000-0000-0000-0000000552e3') = 'approved', 'e3 approved';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

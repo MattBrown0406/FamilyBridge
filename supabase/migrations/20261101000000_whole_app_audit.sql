@@ -2547,3 +2547,23 @@ revoke all on function public.lock_pending_money_before_delete() from public, an
 drop trigger if exists lock_pending_money_before_delete on public.family_members;
 create trigger lock_pending_money_before_delete before delete on public.family_members
   for each row execute function public.lock_pending_money_before_delete();
+
+-- 55b) One statement that deleted several members of a family that stays (a bulk delete), one of whom had pending
+--     requests, failed: the re-check (section 53) run for an earlier row of the statement updated that member's
+--     requests before the cascade for the member's own row had deleted them, and the update's foreign-key check
+--     found the member gone. The re-check now leaves out requests whose requester is gone; the cascade deletes them.
+create or replace function public.recheck_pending_money()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare fid uuid;
+begin
+  if tg_table_name = 'families' then fid := new.id;
+  elsif tg_op = 'DELETE' then fid := old.family_id;
+  else fid := new.family_id;
+  end if;
+  if fid is null or not exists (select 1 from families where id = fid) then return null; end if;
+  perform 1 from finance_requests where family_id = fid and status = 'pending' order by id for update;
+  update finance_requests f set votes = votes where f.family_id = fid and f.status = 'pending'
+    and exists (select 1 from family_members m where m.id = f.requester_id);
+  return null;
+end $$;
+revoke all on function public.recheck_pending_money() from public, anon, authenticated;
