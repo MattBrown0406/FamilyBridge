@@ -1943,5 +1943,50 @@ do $$ declare s text; t0 timestamptz; ms numeric; begin
   end loop;
 end $$;
 
+-- 36e) Money requests in a family with no one eligible to vote stay pending on every update (they were declined on the
+--      first one, e.g. attaching a receipt: 0 noes > 0 approvers - 1 needed). With one approver a "no" still declines and
+--      a "yes" still approves.
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000361a1'), ('00000000-0000-0000-0000-0000000361a2'),
+  ('00000000-0000-0000-0000-0000000361a3');
+insert into families(id, name) values ('00000000-0000-0000-0000-00000036f001', 'Audit 36');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-00000036b001', '00000000-0000-0000-0000-00000036f001', '00000000-0000-0000-0000-0000000361a1', 'R', 'recovery', 'active'),
+  ('00000000-0000-0000-0000-00000036b002', '00000000-0000-0000-0000-00000036f001', '00000000-0000-0000-0000-0000000361a2', 'Sib', 'sibling', 'active'),
+  ('00000000-0000-0000-0000-00000036b004', '00000000-0000-0000-0000-00000036f001', null, 'Mom', 'parent', 'active');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000361a1';
+insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
+  ('00000000-0000-0000-0000-00000036c001', '00000000-0000-0000-0000-00000036f001', '00000000-0000-0000-0000-00000036b001', 40, 'bus pass', 'transport', 'vendor'),
+  ('00000000-0000-0000-0000-00000036c002', '00000000-0000-0000-0000-00000036f001', '00000000-0000-0000-0000-00000036b001', 15, 'lunch', 'food', 'vendor');
+update finance_requests set receipt_path = 'r/bus.jpg' where id = '00000000-0000-0000-0000-00000036c001';
+update finance_requests set votes = '{"00000000-0000-0000-0000-00000036b004": "no"}' where id = '00000000-0000-0000-0000-00000036c001';
+do $$ begin
+  assert (select status = 'pending' and decided_at is null and receipt_path = 'r/bus.jpg' from finance_requests
+          where id = '00000000-0000-0000-0000-00000036c001'), 'no approvers: a receipt (and a vote from no one) leaves it pending';
+end $$;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000361a2';
+do $$ declare ok boolean := false; begin
+  begin
+    update finance_requests set votes = '{"00000000-0000-0000-0000-00000036b002": "yes"}' where id = '00000000-0000-0000-0000-00000036c001';
+  exception when others then ok := sqlerrm = 'only parents or partners vote on money';
+  end;
+  assert ok, 'a sibling still cannot vote';
+  update finance_requests set receipt_path = 'r/lunch.jpg' where id = '00000000-0000-0000-0000-00000036c002';
+  assert (select string_agg(status, ',' order by id) from finance_requests where family_id = '00000000-0000-0000-0000-00000036f001')
+         = 'pending,pending', 'no approvers: nothing is approved or declined';
+end $$;
+reset role;
+-- One approver joins: a "no" declines the first request, a "yes" approves the second.
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-00000036b003', '00000000-0000-0000-0000-00000036f001', '00000000-0000-0000-0000-0000000361a3', 'Dad', 'parent', 'active');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000361a3';
+update finance_requests set votes = votes || '{"00000000-0000-0000-0000-00000036b003": "no"}' where id = '00000000-0000-0000-0000-00000036c001';
+update finance_requests set votes = votes || '{"00000000-0000-0000-0000-00000036b003": "yes"}' where id = '00000000-0000-0000-0000-00000036c002';
+do $$ begin
+  assert (select string_agg(status || ':' || (decided_at is not null)::text, ',' order by id) from finance_requests
+          where family_id = '00000000-0000-0000-0000-00000036f001') = 'declined:true,approved:true', 'one approver: no declines, yes approves';
+end $$;
+reset role;
 select 'whole_app_audit: ok';
 rollback;
