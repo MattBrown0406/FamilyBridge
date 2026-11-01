@@ -24,6 +24,11 @@ interface Spec<T> {
   fromRow: (r: Row) => T;
   /** Rows that are never edited after creation (chat) or have a composite identity (doses). */
   insertOnly?: boolean;
+  /**
+   * The row's identity is its unique key (not an id the app makes): another phone may have saved the same row first.
+   * Its insert then meets the unique key (23505), which means the row is already saved, not a failed save.
+   */
+  sameRowSaved?: boolean;
   deleteMatch?: (x: T) => Row;
 }
 
@@ -57,6 +62,7 @@ const doseLogs: Spec<DoseLog> = {
   toRow: (x, f) => ({ family_id: f, med_id: x.medId, day: x.day, time: x.time, taken_at: x.takenAt }),
   fromRow: (r) => ({ medId: r.med_id, day: r.day, time: r.time, takenAt: ts(r.taken_at)! }),
   insertOnly: true,
+  sameRowSaved: true,
   deleteMatch: (x) => ({ med_id: x.medId, day: x.day, time: x.time }),
 };
 const chat: Spec<ChatMessage> = {
@@ -183,6 +189,7 @@ const progress: Spec<ProgramProgress> = {
   toRow: (x, f) => ({ family_id: f, member_id: x.memberId, lesson: x.lesson, done_at: x.doneAt }),
   fromRow: (r) => ({ memberId: r.member_id, lesson: r.lesson, doneAt: ts(r.done_at)! }),
   insertOnly: true,
+  sameRowSaved: true,
   deleteMatch: (x) => ({ member_id: x.memberId, lesson: x.lesson }),
 };
 const familyMeetings: Spec<FamilyMeetingRecord> = {
@@ -223,6 +230,7 @@ const training: Spec<SafetyTraining> = {
   toRow: (x, f) => ({ family_id: f, member_id: x.memberId, kind: x.kind, done_at: x.doneAt }),
   fromRow: (r) => ({ memberId: r.member_id, kind: r.kind, doneAt: ts(r.done_at)! }),
   insertOnly: true,
+  sameRowSaved: true,
   deleteMatch: (x) => ({ member_id: x.memberId, kind: x.kind }),
 };
 
@@ -545,7 +553,11 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
       const old = before.get(key);
       const ev = eventsFor(k, old, x);
       if (ev) events.push({ event: ev, id: key });
-      if (!old) ops.push(sb.from(spec.table).insert(spec.toRow(x, fid)));
+      if (!old) {
+        const insert = sb.from(spec.table).insert(spec.toRow(x, fid));
+        // unique (med_id, day, time) / (member_id, lesson) / (member_id, kind): saved already, by another phone.
+        ops.push(spec.sameRowSaved ? Promise.resolve(insert).then((r) => (r.error?.code === '23505' ? { ...r, error: null } : r)) : insert);
+      }
       else if (!spec.insertOnly && !same(spec.toRow(old, fid), spec.toRow(x, fid))) {
         const row = spec.toRow(x, fid);
         const { id, family_id, ...patch } = changedColumns(spec.toRow(old, fid), row);
