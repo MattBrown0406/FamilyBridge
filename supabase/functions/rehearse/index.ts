@@ -171,7 +171,9 @@ async function start(db: Row, userId: string, body: Row) {
   const age: Age | null = body.age in AGES ? (body.age as Age) : null;
   const topic = typeof body.topic === 'string' ? cut(body.topic.trim(), 600) : '';
 
-  const { data: me } = await db.from('family_members').select('id, name, role, relation, family_id').eq('family_id', body.familyId).eq('user_id', userId).eq('status', 'active').maybeSingle();
+  // A failed read is not an empty one: each read error below throws (502), before any session is saved.
+  const { data: me, error: meErr } = await db.from('family_members').select('id, name, role, relation, family_id').eq('family_id', body.familyId).eq('user_id', userId).eq('status', 'active').maybeSingle();
+  if (meErr) throw meErr;
   if (!me) return json({ error: 'not_in_family' }, 403);
   if (me.role === 'recovery') return json({ error: 'not_for_recovery' }, 403);
 
@@ -179,14 +181,20 @@ async function start(db: Row, userId: string, body: Row) {
   const { data: premium } = await db.rpc('family_is_premium', { fid: me.family_id });
   if (premium !== true) return plusRequired(language, CORS);
   const since = new Date(Date.now() - 864e5).toISOString();
-  const countToday = async () => (await db.from('rehearsal_sessions').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('created_at', since)).count ?? 0;
+  const countToday = async () => {
+    const { count, error } = await db.from('rehearsal_sessions').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('created_at', since);
+    if (error) throw error; // not 0: the daily limit can't be checked
+    return count ?? 0;
+  };
   if ((await countToday()) >= PLUS_PER_DAY) return json({ error: 'limit_plus' }, 429);
 
   // The current person in recovery (a removed row keeps status 'active' with left_at set), else the oldest removed one.
   // Pending join requests (status 'pending') are nobody yet.
-  const { data: recRows } = await db.from('family_members').select('name, relation, left_at').eq('family_id', me.family_id).eq('role', 'recovery').eq('status', 'active').order('created_at');
+  const { data: recRows, error: recErr } = await db.from('family_members').select('name, relation, left_at').eq('family_id', me.family_id).eq('role', 'recovery').eq('status', 'active').order('created_at');
+  if (recErr) throw recErr;
   const loved = ((recRows ?? []) as Row[]).find((r) => !r.left_at) ?? (recRows ?? [])[0];
-  const { data: bounds } = await db.from('boundaries').select('if_text, then_text').eq('family_id', me.family_id).order('created_at', { ascending: false }).limit(6);
+  const { data: bounds, error: boundsErr } = await db.from('boundaries').select('if_text, then_text').eq('family_id', me.family_id).order('created_at', { ascending: false }).limit(6);
+  if (boundsErr) throw boundsErr;
   const first = (n?: string | null) => (n ?? '').trim().split(/\s+/)[0] || '';
   const ctx = {
     lovedName: first(loved?.name) || (language === 'es' ? 'tu ser querido' : 'your loved one'),
@@ -203,8 +211,12 @@ async function start(db: Row, userId: string, body: Row) {
     .select('id')
     .single();
   if (error) throw error;
-  // Re-check after inserting, so parallel starts can't slip past the daily limit.
-  if ((await countToday()) > PLUS_PER_DAY) {
+  // Re-check after inserting, so parallel starts can't slip past the daily limit (a failed re-check removes it too).
+  const after = await countToday().catch(async (e) => {
+    await db.from('rehearsal_sessions').delete().eq('id', s.id);
+    throw e;
+  });
+  if (after > PLUS_PER_DAY) {
     await db.from('rehearsal_sessions').delete().eq('id', s.id);
     return json({ error: 'limit_plus' }, 429);
   }
