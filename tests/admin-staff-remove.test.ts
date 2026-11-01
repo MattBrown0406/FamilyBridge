@@ -52,6 +52,17 @@ function setup(staff: Row[], billing: Row | null = { org_id: 'o1', note: null },
         r = { data: null, error: { message: 'last_owner', hint: 'This is the practice\'s only active owner: make another active member owner first.' } };
       } else if (t) { if (args.p_role) t.role = args.p_role; if (args.p_status) t.status = args.p_status; }
     }
+    if (name === 'admin_remove_member') {
+      // As the RPC does, under the family's lock: 'gone', refused as the last active account, or removed with its rows.
+      const m = (tables.family_members ?? []).find((x) => x.id === args.p_member);
+      if (!m) r = { data: 'gone', error: null };
+      else if (m.status === 'active' && m.user_id && !tables.family_members.some((x) => x.family_id === m.family_id && x.id !== m.id && x.user_id && x.status === 'active')) {
+        r = { data: null, error: { message: 'last_account' } };
+      } else {
+        tables.family_members = tables.family_members.filter((x) => x !== m);
+        r = { data: 'removed', error: null };
+      }
+    }
     return { then: (f: any) => Promise.resolve(r).then(f), throwOnError: () => (r.error ? Promise.reject(r.error) : Promise.resolve(r)) };
   };
   const resets: Row[] = [];

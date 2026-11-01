@@ -16,14 +16,20 @@ function setup(fail: (t: string, op: string, n: number) => boolean) {
     organizations: [{ id: 'o1', name: 'P' }],
     org_staff: [{ id: 's1', org_id: 'o1', name: 'Pat', role: 'owner', status: 'active', user_id: null }],
     practice_billing: [{ org_id: 'o1', source: 'square', status: 'active' }],
-    finance_requests: [{ family_id: 'f1', requester_id: 'm1', receipt_path: 'f1/r1.jpg' }],
+    finance_requests: [{ id: 'r1', family_id: 'f1', requester_id: 'm1', receipt_path: 'f1/r1-1.jpg' }],
     chat_messages: [{ id: 'c1', member_id: 'm1' }], care_messages: [], admin_audit: [],
   };
   const d = failDb(tables, fail);
   const removed: string[] = [];
   const db = {
     from: d.from,
-    rpc: async () => ({ data: false, error: null }),
+    // admin_remove_member deletes the member row (as the RPC does, with their chat lines); the others answer false.
+    rpc: async (name: string, args: Row) => {
+      if (name !== 'admin_remove_member') return { data: false, error: null };
+      tables.family_members = tables.family_members.filter((m) => m.id !== args.p_member);
+      tables.chat_messages = tables.chat_messages.filter((c) => c.member_id !== args.p_member);
+      return { data: 'removed', error: null };
+    },
     auth: { getUser: async () => ({ data: { user: { id: 'a1' } } }), admin: { getUserById: async () => ({ data: { user: null }, error: null }) } },
     storage: { from: () => ({ remove: async (p: string[]) => (removed.push(...p), { error: null }), list: async () => ({ data: [], error: null }) }) },
   };
@@ -53,7 +59,7 @@ test('admin member.remove: with the read working, receipts go before the row', a
   const h = setup(() => false);
   const r = await h.call({ action: 'member.remove', id: 'm1' });
   assert.equal(r.status, 200);
-  assert.deepEqual(h.removed, ['f1/r1.jpg']);
+  assert.deepEqual(h.removed, ['f1/r1-1.jpg']);
   assert.equal(h.tables.family_members.length, 0);
 });
 

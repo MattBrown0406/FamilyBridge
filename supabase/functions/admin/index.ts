@@ -255,14 +255,15 @@ Deno.serve(async (req) => {
         const { family_id, name } = m;
         // Their requests go with the row: remove those requests' receipt photos first (best effort, never throws).
         if (m?.family_id) await removeOwnReceipts(db, body.id, m.family_id);
-        // As delete_account_membership does: their own words leave with them (otherwise chat lines would show with no
-        // author, as system notices, and practice messages with no sender).
-        const { error: chatError } = await db.from('chat_messages').delete().eq('member_id', body.id);
-        if (chatError) return fail(chatError);
-        const { error: careError } = await db.from('care_messages').delete().eq('sender_member_id', body.id);
-        if (careError) return fail(careError);
-        const { error } = await db.from('family_members').delete().eq('id', body.id);
+        // One transaction under the family's lock, as delete_account_membership: their own words leave with them
+        // (otherwise chat lines would show with no author, as system notices, and practice messages with no sender),
+        // then the row. Without the lock it could deadlock with an account deletion or a rule change in the family.
+        // It re-checks the last account under that lock (another member may have left since the check above).
+        const { data: outcome, error } = await db.rpc('admin_remove_member', { p_member: body.id });
+        if (error?.message === 'last_account') return json({ error: 'last_account' }, 409);
         if (error) return fail(error);
+        // Removed meanwhile by someone else: nothing was changed here, so nothing is audited.
+        if (outcome === 'gone') return json({ ok: true });
         await audit('member.remove', 'family_member', body.id, { name, family_id });
         return json({ ok: true });
       }

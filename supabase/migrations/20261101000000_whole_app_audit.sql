@@ -2677,3 +2677,32 @@ end $$;
 drop policy if exists meds_read on public.medications;
 create policy meds_read on public.medications for select
   using (public.is_family_member(family_id) and (share_with_family or public.can_act_for(member_id)));
+
+-- 56b) The admin portal's member removal deleted the member row (and their chat and practice messages) with plain
+--     deletes and no family lock. When the member was the one who turned insights on, the delete's
+--     "on delete set null" updates the family row after the member's requests are locked (section 55), while
+--     account deletion, remove_member and a finance-rules change lock the family row first and the requests after:
+--     the two could deadlock. admin_remove_member does the removal in one transaction under the family's lock,
+--     taken first as delete_account_membership and remove_member do. Under that lock it also re-checks that the
+--     family keeps another active account ('last_account', as the portal's own check said before the delete).
+--     Only the service role (the admin function) may call it. It answers 'gone' when there is no such member.
+create or replace function public.admin_remove_member(p_member uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare fid uuid; target family_members;
+begin
+  select family_id into fid from family_members where id = p_member;
+  if fid is null then return 'gone'; end if;
+  perform 1 from families where id = fid for update;
+  select * into target from family_members where id = p_member;
+  if target.id is null then return 'gone'; end if;
+  if target.status = 'active' and target.user_id is not null and not exists (
+       select 1 from family_members m where m.family_id = fid and m.id <> p_member and m.user_id is not null and m.status = 'active') then
+    raise exception 'last_account';
+  end if;
+  delete from chat_messages where member_id = p_member;
+  delete from care_messages where sender_member_id = p_member;
+  delete from family_members where id = p_member;
+  return 'removed';
+end $$;
+revoke all on function public.admin_remove_member(uuid) from public, anon, authenticated;
+grant execute on function public.admin_remove_member(uuid) to service_role;

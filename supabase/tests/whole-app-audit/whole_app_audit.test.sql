@@ -3115,5 +3115,42 @@ do $$ declare n int; begin
 end $$;
 reset role;
 
+-- 56b) admin_remove_member (the admin portal's removal): service role only; removes the member with their own chat
+--      lines, under the family's lock; the family's insights_enabled_by is cleared; 'gone' for no such member; the
+--      family's last active account is refused ('last_account') and nothing changes.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000562a1'), ('00000000-0000-0000-0000-0000000562a2');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000562f1', 'Admin 56b');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000562b1', '00000000-0000-0000-0000-0000000562f1', '00000000-0000-0000-0000-0000000562a1', 'A', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000562b2', '00000000-0000-0000-0000-0000000562f1', '00000000-0000-0000-0000-0000000562a2', 'B', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000562b3', '00000000-0000-0000-0000-0000000562f1', null, 'Kid', 'child', 'active');
+update families set insights_enabled = true, insights_enabled_by = '00000000-0000-0000-0000-0000000562b2'
+  where id = '00000000-0000-0000-0000-0000000562f1';
+insert into chat_messages(family_id, member_id, text) values
+  ('00000000-0000-0000-0000-0000000562f1', '00000000-0000-0000-0000-0000000562b2', 'from B'),
+  ('00000000-0000-0000-0000-0000000562f1', '00000000-0000-0000-0000-0000000562b1', 'from A');
+do $$ declare ok boolean := false; begin
+  assert not has_function_privilege('authenticated', 'public.admin_remove_member(uuid)', 'execute'), 'not for signed-in users';
+  assert not has_function_privilege('anon', 'public.admin_remove_member(uuid)', 'execute'), 'not for anon';
+  assert has_function_privilege('service_role', 'public.admin_remove_member(uuid)', 'execute'), 'for the admin function';
+  assert admin_remove_member('00000000-0000-0000-0000-0000000562ff') = 'gone', 'no such member';
+  assert admin_remove_member('00000000-0000-0000-0000-0000000562b2') = 'removed', 'B removed';
+  assert not exists (select 1 from family_members where id = '00000000-0000-0000-0000-0000000562b2'), 'B''s row is gone';
+  assert (select string_agg(text, ',') from chat_messages where family_id = '00000000-0000-0000-0000-0000000562f1') = 'from A',
+    'B''s own chat lines go with B';
+  assert (select insights_enabled_by is null from families where id = '00000000-0000-0000-0000-0000000562f1'), 'insights_enabled_by cleared';
+  assert admin_remove_member('00000000-0000-0000-0000-0000000562b2') = 'gone', 'a repeated removal';
+  -- A is now the only active account (Kid has none): refused, and A stays.
+  begin
+    perform admin_remove_member('00000000-0000-0000-0000-0000000562b1');
+  exception when others then ok := sqlerrm = 'last_account';
+  end;
+  assert ok, 'the last active account is refused';
+  assert exists (select 1 from family_members where id = '00000000-0000-0000-0000-0000000562b1'), 'A stays';
+  -- A member without an account can be removed.
+  assert admin_remove_member('00000000-0000-0000-0000-0000000562b3') = 'removed', 'Kid removed';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
