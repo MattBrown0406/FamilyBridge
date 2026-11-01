@@ -498,3 +498,35 @@ test('round 18: after a remove-and-rejoin the current person in recovery is used
   });
   assert.equal(useCaseload().rows[0].lovedOne.id, 'new');
 });
+
+test('round 18: a private medication of a member you look after stays visible, and a removed one stops its reminders', async () => {
+  const dk = loadModule('src/lib/dayKeys.ts', {});
+  const scores = loadModule('src/lib/scores.ts', { '@/lib/dates': { ...dk, isThisMonth: () => false, isThisWeek: () => false }, './milestone': loadModule('src/lib/milestone.ts', {}) });
+  const p1 = { id: 'p1', name: 'Ann', role: 'parent', userId: 'u1' };
+  const kid = { id: 'kid', name: 'Kid', role: 'sibling' };
+  const gone = { id: 'gone', name: 'Old', role: 'sibling', left: true };
+  const p2 = { id: 'p2', name: 'Bo', role: 'parent', userId: 'u2' };
+  const med = (id: string, memberId: string, shareWithFamily: boolean) => ({ id, memberId, name: id, dose: '', purpose: '', times: ['08:00'], shareWithFamily });
+  const s: any = { members: [p1, kid, gone, p2], medications: [med('kidMed', 'kid', false), med('goneMed', 'gone', false), med('p2Med', 'p2', false), med('p2Shared', 'p2', true), med('mine', 'p1', false)] };
+  assert.deepEqual(scores.visibleMeds(s, 'p1', true).map((m: any) => m.id), ['kidMed', 'p2Shared', 'mine']);
+  // The offline demo (nobody has an account): only your own private ones.
+  assert.deepEqual(scores.visibleMeds(s, 'p1').map((m: any) => m.id), ['p2Shared', 'mine']);
+  assert.equal(scores.managesMedsFor(s, 'p1', true, 'kid'), true);
+  assert.equal(scores.managesMedsFor(s, 'p1', true, 'p2'), false);
+  assert.equal(scores.managesMedsFor(s, 'p1', true, 'gone'), false);
+
+  const scheduled: any[] = [];
+  const R = loadModule('src/lib/reminders.ts', {
+    'react-native': { Platform: { OS: 'ios' } }, '@/lib/dates': dk, '@/lib/safety': { kitsToRemind: () => [], myDays: () => [] },
+    'expo-notifications': {
+      getPermissionsAsync: async () => ({ granted: true }), cancelAllScheduledNotificationsAsync: async () => { scheduled.length = 0; },
+      scheduleNotificationAsync: async (item: any) => { scheduled.push(item); return 'id'; }, SchedulableTriggerInputTypes: { DAILY: 'daily', DATE: 'date', WEEKLY: 'weekly' },
+    },
+  });
+  const text = { doseTitle: (x: string) => x, doseBody: (x: string) => x, apptTitle: (x: string) => x, apptBody: (x: string) => x, kitTitle: () => '', kitBody: () => '', outreachTitle: () => '', outreachBody: () => '' };
+  const fam: any = { familyId: 'f', members: [p1], medications: [med('mine', 'p1', false)], appointments: [] };
+  await R.syncReminders(fam, 'p1', text);
+  assert.deepEqual(scheduled.map((x) => x.content.title), ['mine']);
+  await R.syncReminders({ ...fam, medications: [] }, 'p1', text);
+  assert.deepEqual(scheduled, []);
+});

@@ -195,7 +195,7 @@ export default function Today() {
     const missing = med.times.filter((tm) => !state.doseLogs.some((l) => l.medId === med.id && l.day === today && l.time === tm));
     if (missing.length) todos.push({ key: med.id, icon: 'medical', color: colors.sage, title: `${med.name} ${med.dose}`, sub: t('todo.dosesLeft', { count: missing.length }), href: '/tools/medications' });
   }
-  for (const med of visibleMeds(state, me.id)) {
+  for (const med of visibleMeds(state, me.id, mode === 'synced')) {
     if (med.refillDate && parseDay(med.refillDate) <= addDays(now, 5)) {
       todos.push({ key: `refill-${med.id}`, icon: 'refresh-circle', color: colors.sunrise, title: t('todo.refillDue', { med: med.name }), sub: t('todo.refillSub', { name: member(med.memberId)?.name, day: fmtDay(med.refillDate) }), href: '/tools/medications' });
     }

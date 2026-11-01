@@ -117,7 +117,17 @@ export const canManageFamily = (me: Member, members: Member[], demo = false) => 
 
 export { milestone } from './milestone';
 
-/** Meds whose owner has opted in to sharing are visible to family; your own are always visible. */
-export function visibleMeds(s: FamilyState, viewerId: string) {
-  return s.medications.filter((m) => m.memberId === viewerId || m.shareWithFamily);
+/**
+ * Whose medications the viewer looks after: their own and, in a synced family, those of members without an account of
+ * their own (who aren't removed). Matches can_act_for; in the offline demo only your own.
+ */
+export function managesMedsFor(s: FamilyState, viewerId: string, synced: boolean, memberId: string) {
+  if (memberId === viewerId) return true;
+  const m = s.members.find((x) => x.id === memberId);
+  return synced && !!m && !m.userId && !m.left;
+}
+
+/** Meds whose owner has opted in to sharing are visible to family; the ones you look after are always visible. */
+export function visibleMeds(s: FamilyState, viewerId: string, synced = false) {
+  return s.medications.filter((m) => m.shareWithFamily || managesMedsFor(s, viewerId, synced, m.memberId));
 }

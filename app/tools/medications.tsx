@@ -3,11 +3,12 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Switch, Text, View } from 'react-native';
+import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, daysBetween, fmtClock, parseDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { useNow } from '@/lib/useNow';
-import { medAdherence, pct, recoveryMember, visibleMeds } from '@/lib/scores';
+import { managesMedsFor, medAdherence, pct, recoveryMember, visibleMeds } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { Medication } from '@/types';
@@ -19,7 +20,8 @@ export default function Medications() {
   const { t } = useTranslation('medications');
   const { state, me, mode, member, update } = useFamily();
   const SCHEDULE_LABEL = Object.fromEntries(SCHEDULES.map((k) => [k, t(`schedules.${k}`)])) as Record<(typeof SCHEDULES)[number], string>;
-  const managed = mode === 'synced' ? state.members.filter((m) => m.id === me.id || (!m.userId && !m.left)).map((m) => m.id) : undefined;
+  const synced = mode === 'synced';
+  const managed = synced ? state.members.filter((m) => managesMedsFor(state, me.id, true, m.id)).map((m) => m.id) : undefined;
   const [open, setOpen] = useState(false);
   const defaultWho = me.role === 'recovery' || mode === 'synced' ? me.id : recoveryMember(state)?.id ?? me.id;
   const [pickedWho, setWho] = useState(defaultWho);
@@ -34,7 +36,7 @@ export default function Medications() {
   // Re-render each minute so "today" moves on at midnight while the screen stays open.
   const now = useNow();
   const today = dayKey(new Date(now));
-  const meds = visibleMeds(state, me.id);
+  const meds = visibleMeds(state, me.id, synced);
   const owners = [...new Set(meds.map((m) => m.memberId))];
 
   const taken = (med: Medication, day: string, time: string) => state.doseLogs.some((l) => l.medId === med.id && l.day === day && l.time === time);
@@ -60,6 +62,9 @@ export default function Medications() {
   };
 
   const setShareFor = (id: string, v: boolean) => update((s) => ({ ...s, medications: s.medications.map((m) => (m.id === id ? { ...m, shareWithFamily: v } : m)) }));
+  // Stopped or added by mistake: gone from the list, Today and the scores; its reminders go on the next reminder sync
+  // (and its dose history with it on the server).
+  const removeMed = (id: string) => update((s) => ({ ...s, medications: s.medications.filter((m) => m.id !== id) }));
   const markRefilled = (id: string) => update((s) => ({ ...s, medications: s.medications.map((m) => (m.id === id ? { ...m, refillDate: dayKey(addDays(new Date(), 30)) } : m)) }));
 
   return (
@@ -74,7 +79,7 @@ export default function Medications() {
 
       {owners.map((ownerId) => {
         const owner = member(ownerId);
-        const isMine = ownerId === me.id || (mode === 'synced' && !!member(ownerId) && !member(ownerId)?.userId && !member(ownerId)?.left);
+        const isMine = managesMedsFor(state, me.id, synced, ownerId);
         // Your own section counts your private medications too; the family's score only counts shared ones.
         const rate = medAdherence(state, ownerId, 7, new Date(), isMine);
         return (
@@ -145,6 +150,7 @@ export default function Medications() {
                           <Small style={{ color: colors.ink }}>{t('shareWithFamily')}</Small>
                         </Row>
                         {refillDays !== null && refillDays <= 5 ? <Button small kind="secondary" title={t('refill.pickedUp')} onPress={() => markRefilled(med.id)} /> : null}
+                        <ConfirmButton icon="trash-outline" title={t('remove.button')} message={t('remove.confirm', { name: med.name })} onConfirm={() => removeMed(med.id)} />
                       </Row>
                     ) : null}
                   </Card>
