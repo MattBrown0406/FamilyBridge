@@ -259,10 +259,10 @@ export async function loadCare(sb: SupabaseClient, familyId: string): Promise<Fa
     sb.from('org_staff').select('id, org_id, name, title, role, status').in('org_id', orgIds).eq('status', 'active'),
     // Every row, not the first max_rows (readAll): the newest messages come last.
     readAll(() => sb.from('care_tasks').select('*').eq('family_id', familyId)),
-    readAll(() => sb.from('care_messages').select('*').eq('family_id', familyId).order('at'), { ordered: true }),
-    readAll(() => sb.from('care_sessions').select('*').eq('family_id', familyId).order('at'), { ordered: true }),
+    readAll(() => sb.from('care_messages').select('*').eq('family_id', familyId), { order: { column: 'at' } }),
+    readAll(() => sb.from('care_sessions').select('*').eq('family_id', familyId), { order: { column: 'at' } }),
     sb.from('access_log').select('*').eq('family_id', familyId).order('at', { ascending: false }).limit(50),
-    readAll(() => sb.from('care_handoffs').select('*').eq('family_id', familyId).order('created_at', { ascending: false }), { ordered: true }),
+    readAll(() => sb.from('care_handoffs').select('*').eq('family_id', familyId), { order: { column: 'created_at', ascending: false } }),
   ]);
   // A failed read is not an empty list (it would hide messages and tasks); the caller keeps what it had.
   for (const result of [orgs, staff, tasks, messages, sessions, access, handoffs]) {
@@ -346,7 +346,7 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     // Readable by family helpers (never the person in recovery) and by professionals the family shares chat with.
     sb.from('family_insights').select('id, created_at, trigger, data').eq('family_id', familyId).order('created_at', { ascending: false }).limit(5),
     sb.rpc('active_labs'),
-    readAll(() => sb.from('lab_kits').select('*').eq('family_id', familyId).order('created_at', { ascending: false }), { ordered: true }),
+    readAll(() => sb.from('lab_kits').select('*').eq('family_id', familyId), { order: { column: 'created_at', ascending: false } }),
     // Every row, not the first max_rows: a family with years of dose logs or check-ins must still read today's.
     ...KEYS.map((k) => readAll(() => sb.from(COLLECTIONS[k].table).select('*').eq('family_id', familyId))),
   ]);
@@ -579,9 +579,11 @@ export function subscribeFamily(sb: SupabaseClient, familyId: string, onChange: 
  *
  * PostgREST caps a select with no range of its own at max_rows (1000: supabase/config.toml and the hosted default),
  * after ORDER BY and with no error. A read ordered oldest first loses the newest rows, every time it runs. These
- * helpers read page by page with .range() until a short page, with a total order (the read's own order, then a unique
- * key) so pages neither overlap nor skip. A failed page fails the whole read: a partial set is never returned as all.
- * Pages of one read go one after another, so a read takes one place in the request queue (see withRestTimeout).
+ * helpers read page by page until a short page, in a total order (the read's own order, then a unique key). Each page
+ * starts after the last row of the one before (keyset), not at an offset, so a row saved or deleted on another phone
+ * between pages can't make one repeat or go missing; rows are also kept once per key. A failed page fails the whole
+ * read: a partial set is never returned as all. Pages of one read go one after another, so a read takes one place in
+ * the request queue (see withRestTimeout).
  */
 
 /** Rows per page. Matches max_rows: a full page means there may be more. */
@@ -595,56 +597,84 @@ type Response = { data: unknown; error: ReadError | null };
 /** The part of a PostgREST filter builder these helpers use. */
 export interface PagedQuery extends PromiseLike<Response> {
   order(column: string, options?: { ascending?: boolean }): PagedQuery;
-  range(from: number, to: number): PromiseLike<Response>;
+  or(filters: string): PagedQuery;
+  limit(count: number): PromiseLike<Response>;
 }
 
 export interface ReadAllOptions {
-  /** The read already has an .order(); the key below only breaks its ties. Without one, see readAll. */
-  ordered?: boolean;
-  /** A unique key for the tiebreak (default id). */
+  /** The read's own order (applied here, not by `query`). Without one, see readAll. */
+  order?: { column: string; ascending?: boolean };
+  /** A unique key, after the order (default id). */
   key?: string[];
+  /** The read's own or() filter, if it has one (given here: a page's start is an or() filter too, and the two are
+   *  combined into one, since a second or= in the address would not be ANDed reliably). */
+  or?: string;
 }
 
 const rows = (data: unknown): Row[] => (Array.isArray(data) ? data : data == null ? [] : [data]);
+/** A value inside a PostgREST or=() filter: quoted, since timestamps hold the reserved . and : characters. */
+const quoted = (v: unknown) => `"${String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
-async function pages(query: () => PagedQuery, key: string[]): Promise<ReadResult> {
+/** The rows that sort after `last`: (c1 after v1) or (c1 = v1 and c2 after v2) or … */
+function after(columns: { column: string; ascending: boolean }[], last: Row): string {
+  const terms = columns.map(({ column, ascending }, i) => {
+    const same = columns.slice(0, i).map((c) => `${c.column}.eq.${quoted(last[c.column])}`);
+    const next = `${column}.${ascending ? 'gt' : 'lt'}.${quoted(last[column])}`;
+    return same.length ? `and(${[...same, next].join(',')})` : next;
+  });
+  return terms.join(',');
+}
+
+async function pages(query: () => PagedQuery, opts: ReadAllOptions): Promise<ReadResult> {
+  const columns = [
+    ...(opts.order ? [{ column: opts.order.column, ascending: opts.order.ascending !== false }] : []),
+    ...(opts.key ?? ['id']).map((column) => ({ column, ascending: true })),
+  ];
   const out: Row[] = [];
-  for (let from = 0; ; from += PAGE_ROWS) {
+  const seen = new Set<string>();
+  let last: Row | null = null;
+  for (;;) {
     let q = query();
-    for (const k of key) q = q.order(k);
-    const { data, error } = await q.range(from, from + PAGE_ROWS - 1);
+    // A key value the server left empty can't be paged after: fail rather than guess (none of these columns allow it).
+    if (last && columns.some((c) => last![c.column] == null)) return { data: null, error: { message: 'unpageable read: a sort column is empty' } };
+    if (last) q = q.or(opts.or ? `and(or(${opts.or}),or(${after(columns, last)}))` : after(columns, last));
+    else if (opts.or) q = q.or(opts.or);
+    for (const c of columns) q = q.order(c.column, { ascending: c.ascending });
+    const { data, error } = await q.limit(PAGE_ROWS);
     if (error) return { data: null, error };
     const page = rows(data);
-    out.push(...page);
+    for (const r of page) {
+      const k = JSON.stringify(columns.slice(opts.order ? 1 : 0).map((c) => r[c.column]));
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(r);
+    }
     if (page.length < PAGE_ROWS) return { data: out, error: null };
+    last = page[page.length - 1];
   }
 }
 
 /**
- * Every row `query()` matches. `query` builds the read afresh each time (filters and any order of its own, no range).
+ * Every row `query()` matches. `query` builds the read afresh each time, with its filters only (no order, no range):
+ * the order is given in `opts`.
  *
- * A read with no order of its own keeps the server's order when it all fits in one page, exactly as before (so short
- * lists read as they always have). Only when the first page is full is it read again in key order, page by page.
+ * A read with no order keeps the server's order when it all fits in one page, exactly as before (so short lists read as
+ * they always have). Only when the first page is full is it read again in key order, page by page.
  */
 export async function readAll(query: () => PagedQuery, opts: ReadAllOptions = {}): Promise<ReadResult> {
-  const key = opts.key ?? ['id'];
-  if (opts.ordered) return pages(query, key);
-  const { data, error } = await query().range(0, PAGE_ROWS - 1);
+  if (opts.order) return pages(query, opts);
+  const { data, error } = await (opts.or ? query().or(opts.or) : query()).limit(PAGE_ROWS);
   if (error) return { data: null, error };
   const first = rows(data);
   if (first.length < PAGE_ROWS) return { data: first, error: null };
-  return pages(query, key);
+  return pages(query, opts);
 }
 
 /**
  * readAll over `ids` in chunks of IN_CHUNK (one chunk after another), merged. `query(chunk)` applies `.in(…, chunk)`.
- * With `sort`, the merged rows are put back in that order (each chunk is only ordered within itself).
+ * With an order, the merged rows are put back in it (each chunk is only ordered within itself).
  */
-export async function readAllIn(
-  ids: string[],
-  query: (chunk: string[]) => PagedQuery,
-  opts: ReadAllOptions & { sort?: { column: string; ascending?: boolean } } = {},
-): Promise<ReadResult> {
+export async function readAllIn(ids: string[], query: (chunk: string[]) => PagedQuery, opts: ReadAllOptions = {}): Promise<ReadResult> {
   const out: Row[] = [];
   for (let i = 0; i < ids.length; i += IN_CHUNK) {
     const chunk = ids.slice(i, i + IN_CHUNK);
@@ -652,12 +682,12 @@ export async function readAllIn(
     if (res.error) return res;
     out.push(...res.data);
   }
-  const { sort } = opts;
-  if (sort && ids.length > IN_CHUNK) {
-    const dir = sort.ascending === false ? -1 : 1;
+  const { order } = opts;
+  if (order && ids.length > IN_CHUNK) {
+    const dir = order.ascending === false ? -1 : 1;
     const key = opts.key ?? ['id'];
     const cmp = (a: unknown, b: unknown) => (a == null ? (b == null ? 0 : -1) : b == null ? 1 : a < b ? -1 : a > b ? 1 : 0);
-    out.sort((a, b) => cmp(a[sort.column], b[sort.column]) * dir || key.reduce((c, k) => c || cmp(a[k], b[k]), 0));
+    out.sort((a, b) => cmp(a[order.column], b[order.column]) * dir || key.reduce((c, k) => c || cmp(a[k], b[k]), 0));
   }
   return { data: out, error: null };
 }

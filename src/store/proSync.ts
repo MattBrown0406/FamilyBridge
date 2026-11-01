@@ -68,12 +68,12 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
     // Not '*': the staff code is readable by the owner only (org_staff_code).
     sb.from('organizations').select('id, name, kind, connect_code, is_crisis_line, brand_name, brand_logo_path, brand_primary, brand_accent, white_label_until, plan, plan_until, billing_period').eq('id', orgId).single(),
     // Every row, not the first max_rows (readAll): a busy practice's newest messages come last.
-    readAll(() => sb.from('org_staff').select('*').eq('org_id', orgId).order('created_at'), { ordered: true }),
+    readAll(() => sb.from('org_staff').select('*').eq('org_id', orgId), { order: { column: 'created_at' } }),
     readAll(() => sb.from('family_links').select('*').eq('org_id', orgId).eq('status', 'active')),
     readAll(() => sb.from('care_tasks').select('*').eq('org_id', orgId)),
-    readAll(() => sb.from('care_messages').select('*').eq('org_id', orgId).order('at'), { ordered: true }),
-    readAll(() => sb.from('care_sessions').select('*').eq('org_id', orgId).order('at'), { ordered: true }),
-    readAll(() => sb.from('pro_notes').select('*').eq('org_id', orgId).order('created_at', { ascending: false }), { ordered: true }),
+    readAll(() => sb.from('care_messages').select('*').eq('org_id', orgId), { order: { column: 'at' } }),
+    readAll(() => sb.from('care_sessions').select('*').eq('org_id', orgId), { order: { column: 'at' } }),
+    readAll(() => sb.from('pro_notes').select('*').eq('org_id', orgId), { order: { column: 'created_at', ascending: false } }),
     sb.from('access_log').select('*').eq('org_id', orgId).order('at', { ascending: false }).limit(200),
   ]);
   // A failed read is not an empty list: publishing it hides urgent messages/tasks.
@@ -106,13 +106,13 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
   const famIds = [...activeFamilies];
   const [handoffs, grants, hTasks, hMsgs, hSessions, hNotes] = famIds.length
     ? await Promise.all([
-        readAll(() => sb.from('care_handoffs').select('*').or(`from_org.eq.${orgId},to_org.eq.${orgId}`).order('created_at', { ascending: false }), { ordered: true }),
+        readAll(() => sb.from('care_handoffs').select('*'), { or: `from_org.eq.${orgId},to_org.eq.${orgId}`, order: { column: 'created_at', ascending: false } }),
         readAll(() => sb.from('care_history_access').select('*').eq('org_id', orgId), { key: ['family_id', 'source_org'] }),
         // The caseload's ids go IN_CHUNK at a time: all of them in one address could be too long for the server.
         readAllIn(famIds, (ids) => sb.from('care_tasks').select('*').in('family_id', ids).neq('org_id', orgId)),
-        readAllIn(famIds, (ids) => sb.from('care_messages').select('*').in('family_id', ids).neq('org_id', orgId).order('at'), { ordered: true, sort: { column: 'at' } }),
-        readAllIn(famIds, (ids) => sb.from('care_sessions').select('*').in('family_id', ids).neq('org_id', orgId).order('at'), { ordered: true, sort: { column: 'at' } }),
-        readAllIn(famIds, (ids) => sb.from('pro_notes').select('*').in('family_id', ids).neq('org_id', orgId).order('created_at', { ascending: false }), { ordered: true, sort: { column: 'created_at', ascending: false } }),
+        readAllIn(famIds, (ids) => sb.from('care_messages').select('*').in('family_id', ids).neq('org_id', orgId), { order: { column: 'at' } }),
+        readAllIn(famIds, (ids) => sb.from('care_sessions').select('*').in('family_id', ids).neq('org_id', orgId), { order: { column: 'at' } }),
+        readAllIn(famIds, (ids) => sb.from('pro_notes').select('*').in('family_id', ids).neq('org_id', orgId), { order: { column: 'created_at', ascending: false } }),
       ])
     : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }, { data: [] }, { data: [] }];
   for (const result of [handoffs, grants, hTasks, hMsgs, hSessions, hNotes]) {
