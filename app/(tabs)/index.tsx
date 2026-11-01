@@ -228,7 +228,8 @@ export default function Today() {
             <Label>{t('unity.title')}</Label>
             <Small>{t('unity.sub')}</Small>
           </View>
-          <Text style={[styles.score, { color: unity.score >= 75 ? colors.sage : unity.score >= 50 ? colors.sunrise : colors.coral }]}>{unity.score}</Text>
+          {/* Nothing known yet (a new family): a neutral dash, not a red 0. */}
+          <Text style={[styles.score, { color: unity.score === null ? colors.muted : unity.score >= 75 ? colors.sage : unity.score >= 50 ? colors.sunrise : colors.coral }]}>{unity.score ?? '—'}</Text>
         </Row>
         <View style={{ gap: space(2.5), marginTop: space(3) }}>
           {unity.parts.map((p) => (

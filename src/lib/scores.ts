@@ -126,7 +126,8 @@ export function meetingGoalProgress(s: FamilyState, now = new Date()): number | 
 }
 
 export interface UnityBreakdown {
-  score: number;
+  /** 0–100, or null while no part is known yet (a new family): nothing to score, not a score of 0. */
+  score: number | null;
   parts: { key: string; label: string; value: number | null }[];
 }
 
@@ -140,7 +141,7 @@ export function unityScore(s: FamilyState, now = new Date()): UnityBreakdown {
     { key: 'align', label: 'On the same page', value: boundaryAlignment(s) },
   ];
   const known = parts.filter((p) => p.value !== null) as { value: number }[];
-  const score = known.length ? Math.round((known.reduce((a, p) => a + p.value, 0) / known.length) * 100) : 0;
+  const score = known.length ? Math.round((known.reduce((a, p) => a + p.value, 0) / known.length) * 100) : null;
   return { score, parts };
 }
 

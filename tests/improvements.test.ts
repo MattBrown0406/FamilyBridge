@@ -212,3 +212,16 @@ test('round 53: a refused urgent SOS message keeps the call-911 wording', () => 
   assert.equal(u('Network request failed'), 'crisis:sos.sendFailed');
   assert.equal(u('boom'), 'crisis:sos.sendFailed');
 });
+
+test('round 53: a family with nothing to score yet has no unity score, not 0', () => {
+  const dk = loadModule('src/lib/dayKeys.ts', {});
+  const scores = loadModule('src/lib/scores.ts', { '@/lib/dates': { ...dk, isThisMonth: () => false, isThisWeek: () => false }, './milestone': loadModule('src/lib/milestone.ts', {}), './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}) });
+  const s: any = { members: [], medications: [], doseLogs: [], appointments: [], meetings: [], meetingGoals: {}, boundaries: [], checkIns: [], wins: [] };
+  const empty = scores.unityScore(s);
+  assert.equal(empty.score, null);
+  assert.ok(empty.parts.every((p: any) => p.value === null));
+  // One known part scores as before.
+  const now = new Date();
+  const kept = scores.unityScore({ ...s, appointments: [{ id: 'a', at: new Date(now.getTime() - 864e5).toISOString(), status: 'attended' }] }, now);
+  assert.equal(kept.score, 100);
+});
