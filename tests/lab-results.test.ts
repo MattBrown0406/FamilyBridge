@@ -250,3 +250,12 @@ test('lab-results: the member name in the push is cut at 60 characters without s
   const msg = (h.pushes.flat() as Row[])[0];
   assert.equal(msg.body, `${'a'.repeat(59)}'s test result is in Drug Tests.`);
 });
+
+test('lab-results: a resulted_at that isn\'t a real YYYY-MM-DD date is ignored and the day is today in US Pacific time', async () => {
+  for (const resulted_at of ['Sep 22, 2026 8:00 AM', 1761876000, '2026-02-30T10:00:00Z', '20261029']) {
+    const h = harness({ now: '2026-10-31T02:00:00Z' });
+    const r = await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative', resulted_at });
+    assert.equal(r.status, 200, `${resulted_at}: ${JSON.stringify(r.body)}`);
+    assert.equal(h.tables.drug_tests[0].day, '2026-10-30', String(resulted_at));
+  }
+});

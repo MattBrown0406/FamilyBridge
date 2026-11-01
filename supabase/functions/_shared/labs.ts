@@ -29,6 +29,15 @@ export function substanceName(raw: string): string {
   return KNOWN.find((s) => k.includes(s)) ?? 'other';
 }
 
+/** The YYYY-MM-DD a timestamp starts with, when it is a real calendar day; otherwise undefined (not "Sep 22, 20", an
+ * epoch number or 2026-02-30). */
+function isoDay(v: unknown): string | undefined {
+  const d = String(v).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return undefined;
+  const t = new Date(`${d}T00:00:00Z`);
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d ? d : undefined;
+}
+
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** FamilyBridge's own documented format (what we give a lab that has no format of its own). */
@@ -59,7 +68,7 @@ function generic(p: Json): LabResult[] {
       kitCode,
       status: (['collected', 'received', 'resulted', 'rejected'].includes(status) ? status : 'resulted') as LabResult['status'],
       collectedOn: r.collected_at ? String(r.collected_at).slice(0, 10) : undefined,
-      resultedOn: r.resulted_at ? String(r.resulted_at).slice(0, 10) : undefined,
+      resultedOn: r.resulted_at ? isoDay(r.resulted_at) : undefined,
       kind: (['saliva', 'urine', 'hair', 'blood'].includes(specimen) ? specimen : undefined) as LabResult['kind'],
       result: (['negative', 'positive', 'dilute', 'pending'].includes(overall) ? overall : 'pending') as LabResult['result'],
       // Only when the lab sent analytes: without them a later update says nothing about substances.
