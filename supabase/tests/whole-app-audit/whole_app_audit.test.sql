@@ -1273,5 +1273,20 @@ do $$ begin
     'created_at defaults to now() and is required';
 end $$;
 
+-- 29) The respect filter lets everyday phrases through and still blocks threats.
+do $$ begin
+  assert not chat_is_abusive('I''ll hit you up when I''m out of the meeting'), 'hit you up';
+  assert not chat_is_abusive('I will hit you up later'), 'hit you up later';
+  assert not chat_is_abusive('gonna beat you home tonight'), 'beat you home';
+  assert not chat_is_abusive('I''ll beat you there') and not chat_is_abusive('I''m going to beat you to it'), 'beat you there / to it';
+  assert chat_is_abusive('I''ll hit you') and chat_is_abusive('I will hit you so hard') and chat_is_abusive('going to hit her'),
+    'hitting threats';
+  assert chat_is_abusive('I''ll hit you upside the head'), 'hit you upside the head';
+  assert chat_is_abusive('I''m going to beat you') and chat_is_abusive('gonna beat you up') and chat_is_abusive('I''ll beat him to death')
+     and chat_is_abusive('gonna beat you to a pulp'), 'beating threats';
+  assert chat_is_abusive('I''ll kill you') and chat_is_abusive('i''m going to hurt them') and chat_is_abusive('gonna slap u'),
+    'other threats unchanged';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
