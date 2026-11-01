@@ -72,11 +72,7 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
       continue;
     }
     if (s.role === 'owner' && !others.some((x) => x.role === 'owner')) {
-      // The departing owner's card may still be paying for the plan: flag it for an admin, next to any note already
-      // there (e.g. "cancel it in Square"), never in its place; a second run doesn't add it twice. Before the next owner
-      // is named: a retry after a failed note write then still sees no owner and writes it.
-      await editNote(admin, s.org_id, addNote(OWNER_LEFT_NOTE), { updated_at: new Date().toISOString() });
-      await admin.rpc('admin_set_staff', { p_staff: others[0].id, p_status: null, p_role: 'owner' }).throwOnError();
+      await handOnOwnership(admin, s.org_id, others[0].id);
     }
     await admin.from('org_staff').delete().eq('id', s.id).throwOnError();
     removed.staff++;
@@ -135,6 +131,17 @@ export async function removeOwnReceipts(admin: SupabaseClient, memberId: string,
   } catch (e) {
     console.error('remove receipts on delete', e);
   }
+}
+
+/**
+ * A practice's last active owner is leaving while others stay on: the next active member becomes owner. The departing
+ * owner's card may still be paying for the plan, so an admin is asked to confirm who pays, next to any note already
+ * there (e.g. "cancel it in Square"), never in its place; a second run doesn't add it twice. The note goes before the
+ * next owner is named: a retry after a failed note write then still sees no owner and writes it. Throws on failure.
+ */
+export async function handOnOwnership(admin: SupabaseClient, orgId: string, nextStaffId: string) {
+  await editNote(admin, orgId, addNote(OWNER_LEFT_NOTE), { updated_at: new Date().toISOString() });
+  await admin.rpc('admin_set_staff', { p_staff: nextStaffId, p_status: null, p_role: 'owner' }).throwOnError();
 }
 
 /** Removes every file in a family's (receipts) or practice's (branding) storage folder. Throws on failure. */

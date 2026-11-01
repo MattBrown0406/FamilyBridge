@@ -2,7 +2,7 @@
 // (chat, money, meds, check-ins). Every request re-checks that the caller is an app admin, and every
 // change is written to admin_audit.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { deleteAccount, removeFolder, removeOwnReceipts } from '../_shared/deleteAccount.ts';
+import { deleteAccount, handOnOwnership, removeFolder, removeOwnReceipts } from '../_shared/deleteAccount.ts';
 import { cancelSquareSubscription, closeOpenCheckouts, paidOpenCheckout, settlePaidCheckouts, unfinishedCheckout } from '../_shared/square.ts';
 
 const CORS = {
@@ -271,7 +271,27 @@ Deno.serve(async (req) => {
         return json({ ok: true });
       }
       case 'staff.remove': {
-        const { data: s } = await db.from('org_staff').select('name, org_id').eq('id', body.id).single();
+        const { data: s, error: readError } = await db.from('org_staff').select('name, org_id, role, status').eq('id', body.id).maybeSingle();
+        if (readError) return fail(readError);
+        if (!s) return json({ error: 'not found' }, 404);
+        if (s.status === 'active') {
+          // As when someone deletes their own account: the last active member can't be removed (the practice would
+          // keep renewing, and sponsoring families, with nobody in it); delete the practice or the account instead.
+          // The last active owner hands the practice on to the next active member first, so someone can still manage
+          // and cancel the plan, and an admin is asked to confirm who pays.
+          const { data: team, error: teamError } = await db.from('org_staff').select('id, role, status, created_at').eq('org_id', s.org_id).neq('id', body.id).order('created_at');
+          if (teamError) return fail(teamError);
+          const others = ((team ?? []) as { id: string; role: string; status: string }[]).filter((x) => x.status === 'active');
+          if (!others.length) return json({ error: 'last_seat' }, 409);
+          if (s.role === 'owner' && !others.some((x) => x.role === 'owner')) {
+            try {
+              await handOnOwnership(db, s.org_id, others[0].id);
+            } catch (e) {
+              console.error('staff.remove: hand on ownership', e);
+              return json({ error: 'Could not hand the practice on to another owner. Please try again.' }, 500);
+            }
+          }
+        }
         const { error } = await db.from('org_staff').delete().eq('id', body.id);
         if (error) return fail(error);
         await audit('staff.remove', 'staff', body.id, s ?? {});
