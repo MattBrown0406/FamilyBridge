@@ -44,14 +44,17 @@ export default function PracticeBilling() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!orgId || demo || !owner) return;
+  /** Reads the plan; false when it couldn't be read (the plan shown, if any, is then the one read before). */
+  const load = useCallback(async (): Promise<boolean> => {
+    if (!orgId || demo || !owner) return false;
     try {
       setStatus(await billingStatus(orgId));
       setLoadFailed(false);
+      return true;
     } catch {
       // Never the server's wording. Without the current plan, the App Store options stay hidden (no double billing).
       setLoadFailed(true);
+      return false;
     }
   }, [orgId, demo, owner]);
 
@@ -129,9 +132,14 @@ export default function PracticeBilling() {
         // The practice's billing moved to a newer subscription (a plan change just went through) and nothing was
         // cancelled: show the plan as it is now, so a second Cancel is a choice about that plan, not the old one.
         setConfirmCancel(false);
-        setMsg(t('billing.changed'));
-        await load();
         refresh().catch(() => {});
+        if (await load()) setMsg(t('billing.changed'));
+        else {
+          // The plan read before is no longer the current one: don't keep showing it (or its Cancel). The card says the
+          // plan couldn't be loaded, with Try again, and this Cancel didn't go through.
+          setStatus(null);
+          setMsg(t('billing.failed'));
+        }
       } else setMsg(t('billing.failed'));
     } finally {
       setBusy(null);

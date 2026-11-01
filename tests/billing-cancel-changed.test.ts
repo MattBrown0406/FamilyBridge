@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { loadModule, tick } from './helpers/module';
 import * as types from '../src/types';
 
-function mount(cancel: () => Promise<unknown>) {
+function mount(cancel: () => Promise<unknown>, opts: { failReload?: boolean } = {}) {
   const slots: any[] = []; let at = 0; let effects: any[] = []; const prev: Record<number, any[]> = {};
   const react = {
     useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => { slots[k] = typeof v === 'function' ? v(slots[k]) : v; }]; },
@@ -28,7 +28,7 @@ function mount(cancel: () => Promise<unknown>) {
     'react-native': { ActivityIndicator: 'AI', Linking: {}, Platform: { OS: 'web' }, Text: 'T', View: 'V' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': { dayKey: () => '', fmtDay: () => '' }, '@/lib/legal': { PRIVACY_URL: 'p', TERMS_URL: 't' },
-    '@/lib/practiceBilling': { billingStatus: async () => { const s = statuses[Math.min(reads.length, 1)]; reads.push(s.plan); return s; }, cancelRenewal: cancel, startCheckout: async () => ({ url: '' }) },
+    '@/lib/practiceBilling': { billingStatus: async () => { if (opts.failReload && reads.length) { reads.push('failed'); throw new Error('offline'); } const s = statuses[Math.min(reads.length, 1)]; reads.push(s.plan); return s; }, cancelRenewal: cancel, startCheckout: async () => ({ url: '' }) },
     '@/lib/purchases': { buyStoreProduct: async () => false, getPracticeProducts: async () => [], PRACTICE_PRODUCTS: [], purchasesAvailable: false },
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'pro' }) },
     '@/store/ProStore': { usePro: () => ({ pro: { org: { id: 'o1' } }, me: { role: 'owner' }, refresh: async () => { refreshed++; } }) },
@@ -69,4 +69,18 @@ test('billing.changed is in en and es, with no dashes', () => {
     assert.ok(typeof v === 'string' && v.length > 20, l);
     assert.doesNotMatch(v, /[—–-]/);
   }
+});
+
+test('billing_changed and then the reload fails: the old plan and its Cancel are not left on screen as the current one', async () => {
+  const s = mount(async () => { throw new Error('billing_changed'); }, { failReload: true });
+  s.render(); await tick();
+  s.find(s.render(), (p) => p.title === 'billing.cancel').onPress();
+  await s.find(s.render(), (p) => p.title === 'billing.cancelYes').onPress(); await tick();
+  assert.deepEqual(s.reads, ['solo', 'failed']);
+  assert.ok(!s.shown('plan.names.solo'), 'the old plan is not shown');
+  assert.ok(s.shown('billing.loadFailed'), 'the card says the plan could not be loaded');
+  assert.ok(s.find(s.render(), (p) => p.title === 'common:actions.tryAgain'), 'with Try again');
+  assert.equal(s.find(s.render(), (p) => p.title === 'billing.cancel'), null, 'no Cancel row for a plan that is not known');
+  assert.ok(!s.shown('billing.changed'), 'not "here is your current plan"');
+  assert.ok(s.shown('billing.failed'));
 });
