@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Row, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { urgentSendFailure } from '@/lib/errors';
+import { uid } from '@/lib/id';
 import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { getCrisisPackage } from '@/lib/purchases';
 import { useNow } from '@/lib/useNow';
@@ -32,6 +33,9 @@ export function CrisisReach() {
   const [sentTo, setSentTo] = useState<string | null>(null);
   // Why the urgent message didn't go (the respect filter, a lost connection), shown under it.
   const [sendFailed, setSendFailed] = useState<string | null>(null);
+  // The urgent message being sent, with the id it keeps across retries: a retry after a send that timed out but landed
+  // is then the same row (refused as a duplicate) and alerts the practice once. A changed text is a new message.
+  const pendingUrgent = useRef<{ orgId: string; text: string; id: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<'plus' | 'notConfigured' | 'error' | 'unavailable' | 'pending' | 'started' | null>(null);
   const [status, setStatus] = useState<CrisisLineStatus | null>(null);
@@ -112,13 +116,17 @@ export function CrisisReach() {
                     // the server still refuses it, urgentSendFailure says so and points to Call 911.
                     setBusy(true);
                     setSendFailed(null);
+                    const p = pendingUrgent.current;
+                    const id = p && p.orgId === l.orgId && p.text === body ? p.id : uid();
+                    pendingUrgent.current = { orgId: l.orgId, text: body, id };
                     // "Sent" only once the server has it — that's when the practice is alerted.
-                    const failure = await sendUrgent(l.orgId, body).then(
+                    const failure = await sendUrgent(l.orgId, body, id).then(
                       (ok) => (ok ? null : t('sos.sendFailed')),
                       (e: unknown) => urgentSendFailure(e instanceof Error ? e.message : null),
                     );
                     setBusy(false);
                     if (failure) return setSendFailed(failure);
+                    if (pendingUrgent.current?.id === id) pendingUrgent.current = null;
                     setComposeFor(null);
                     setSentTo(l.orgId);
                   }}

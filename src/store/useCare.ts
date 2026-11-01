@@ -265,19 +265,27 @@ export function useCare() {
    * An urgent message to the family's professional. Resolves true once the server has it (and the practice was alerted).
    * A refusal (the respect filter, a lost connection) rejects with the server's message, so the screen can say why; a
    * caller that only wants yes or no can `.catch(() => false)`.
+   * `id`: the caller keeps one id across retries of the same message, so a retry after a timed-out send whose insert
+   * did land is refused as a duplicate (counted as delivered) instead of a second urgent row and a second alert.
    */
   const sendUrgent = useCallback(
-    async (orgId: string, text: string): Promise<boolean> => {
-      const msg = { id: uid(), familyId: state.familyId ?? 'demo', orgId, senderMemberId: me.id, text, at: new Date().toISOString(), urgent: true };
+    async (orgId: string, text: string, id: string = uid()): Promise<boolean> => {
+      const msg = { id, familyId: state.familyId ?? 'demo', orgId, senderMemberId: me.id, text, at: new Date().toISOString(), urgent: true };
       if (synced && supabase) {
-        const { error } = await supabase.from('care_messages').insert(messageTo(msg));
+        const { error: refused } = await supabase.from('care_messages').insert(messageTo(msg));
+        // 23505 on the id (the table's only unique key): the earlier try of this same message is already on the server,
+        // and the alert went with it. That counts as delivered.
+        const error = refused?.code === '23505' ? null : refused;
         if (error) throw new Error(error.message || 'send failed');
         // The server has it and the practice was alerted: a failed read now must not send the person from the SOS screen
         // (and its "sent" confirmation) to the offline one, so the follow-up read is the quiet one.
         void poll();
         return true;
       }
-      update((s) => ({ ...s, care: { ...(s.care ?? EMPTY), messages: [...(s.care ?? EMPTY).messages, msg] } }));
+      update((s) => {
+        const c = s.care ?? EMPTY;
+        return c.messages.some((m) => m.id === id) ? s : { ...s, care: { ...c, messages: [...c.messages, msg] } };
+      });
       return true;
     },
     [synced, state.familyId, update, poll, me.id],

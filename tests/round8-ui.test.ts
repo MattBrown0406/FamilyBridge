@@ -1218,7 +1218,7 @@ test('round 30: an SOS urgent message is never stopped by the client filter; a s
   // through it (feff819); the message always goes, and only a real server refusal shows sos.filtered.
   const src = readFileSync('src/components/care/CrisisReach.tsx', 'utf8');
   const press = src.slice(src.indexOf("title={busy ? t('common:actions.oneMoment') : t('sos.sendUrgent')}"), src.indexOf('setSentTo(l.orgId)'));
-  assert.ok(press.indexOf('sendUrgent(l.orgId, body)') > 0);
+  assert.ok(press.indexOf('sendUrgent(l.orgId, body, id)') > 0);
   assert.ok(!/moderate\(/.test(src), 'no client filter on the urgent send');
   assert.ok(!/return;\s*\}\s*setBusy\(true\)/.test(press), 'nothing returns before the send');
   assert.match(press, /\(e: unknown\) => urgentSendFailure\(e instanceof Error \? e\.message : null\)/);

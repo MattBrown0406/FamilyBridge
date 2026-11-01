@@ -39,12 +39,13 @@ function mountReach(care: any, actions: Record<string, any>) {
     '@/theme': { colors: {}, space: () => 0 },
   });
   const render = () => { at = 0; const tree = CrisisReach(); const run = effects; effects = []; run.forEach((f) => f()); return tree; };
-  const find = (node: any, title: string): any => {
+  const findBy = (node: any, hit: (props: any) => boolean): any => {
     if (!node || typeof node !== 'object') return null;
-    if (Array.isArray(node)) { for (const n of node) { const r = find(n, title); if (r) return r; } return null; }
-    if (node.props?.title === title) return node.props;
-    return find(node.props?.children, title);
+    if (Array.isArray(node)) { for (const n of node) { const r = findBy(n, hit); if (r) return r; } return null; }
+    if (node.props && hit(node.props)) return node.props;
+    return findBy(node.props?.children, hit);
   };
+  const find = (node: any, title: string): any => findBy(node, (p) => p.title === title);
   const texts = (node: any): string[] => {
     if (typeof node === 'string') return [node];
     if (!node || typeof node !== 'object') return [];
@@ -52,7 +53,7 @@ function mountReach(care: any, actions: Record<string, any>) {
     return texts(node.props?.children);
   };
   render();
-  return { render, find, shows: (key: string) => texts(render()).includes(key) };
+  return { render, find, findBy, shows: (key: string) => texts(render()).includes(key) };
 }
 
 test('round 37 A1: a crisis session that started but could not be opened says so (no error), then shows as open', async () => {
@@ -71,4 +72,36 @@ test('round 37 A1: a crisis session that started but could not be opened says so
   r.render();
   assert.ok(!r.shows('sos.startedOffline'));
   assert.ok(r.find(r.render(), 'sos.founderButton'));
+});
+
+test('round 37 B1: a retried urgent message keeps its id (one row, one alert); an edited text gets a new one', async () => {
+  const care: any = { links: [{ id: 'l1', orgId: 'o1', status: 'active', kind: 'ongoing', scopes: {} }], orgs: [{ id: 'o1', name: 'P' }], staff: [], handoffs: [] };
+  const sent: { text: string; id: string }[] = [];
+  let fail = true;
+  const r = mountReach(care, {
+    sendUrgent: async (_org: string, text: string, id: string) => {
+      sent.push({ text, id });
+      // The 20-second timeout: the insert may well have landed, the answer never came.
+      if (fail) throw new Error('timeout');
+      return true;
+    },
+  });
+  const open = () => r.find(r.render(), 'sos.messageLead').onPress();
+  const send = async () => { await r.find(r.render(), 'sos.sendUrgent').onPress(); for (let i = 0; i < 3; i++) await tick(); };
+  const type = (v: string) => r.findBy(r.render(), (p) => p.accessibilityLabel === 'sos.messageLabel').onChangeText(v);
+  open();
+  await send();
+  assert.ok(r.shows('crisis:sos.sendFailed'));
+  await send();
+  assert.equal(sent.length, 2);
+  assert.ok(sent[0].id, 'sent with an id');
+  assert.equal(sent[1].id, sent[0].id, 'the retry is the same message');
+  // Edited before retrying: a different message, so a new id.
+  type('He took pills');
+  await send();
+  assert.notEqual(sent[2].id, sent[0].id);
+  fail = false;
+  await send();
+  assert.equal(sent[3].id, sent[2].id, 'the retry of the edited text keeps its id');
+  assert.ok(r.shows('sos.sent'));
 });

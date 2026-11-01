@@ -1345,3 +1345,27 @@ test('round 37 A1: start_crisis_session goes through and the connection drops be
   await h.idle();
   assert.equal(h.render().mode, 'synced');
 });
+
+test('round 37 B1: an urgent retry refused as a duplicate of its own id counts as delivered (the first try landed)', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  const rows = new Map<string, any>();
+  const sb = { from: () => ({ insert: async (row: any) => {
+    if (rows.has(row.id)) return { error: { code: '23505', message: 'duplicate key value violates unique constraint "care_messages_pkey"' } };
+    rows.set(row.id, row);
+    return { error: null };
+  } }) };
+  const care = careFor(h, sb);
+  assert.equal(await care.sendUrgent('o1', 'help', 'msg-a'), true);
+  // The first answer was lost to the timeout; the screen retries with the same id.
+  assert.equal(await care.sendUrgent('o1', 'help', 'msg-a'), true);
+  assert.equal(rows.size, 1, 'one urgent row, so one alert');
+  // Any other refusal still rejects with the server's words.
+  const refused = careFor(h, { from: () => ({ insert: async () => ({ error: { code: '23514', message: 'violates check constraint' } }) }) });
+  await assert.rejects(refused.sendUrgent('o1', 'x', 'msg-b'), /violates check constraint/);
+  await h.idle();
+  assert.equal(h.render().mode, 'synced');
+});
