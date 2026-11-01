@@ -40,13 +40,15 @@ function generic(p: Json): LabResult[] {
     // A result whose analytes can't all be read isn't saved at all (a positive could be the unreadable one).
     if (Array.isArray(r.analytes) && !r.analytes.every(isObject)) return { kitCode, status: 'resulted', invalid: 'invalid entry: every analyte must be an object' };
     const analytes = Array.isArray(r.analytes) ? (r.analytes as Json[]) : [];
-    const positives = analytes.filter((a) => String(a.result).toLowerCase() === 'positive' && !a.prescribed).map((a) => substanceName(String(a.name)));
+    // Results are read as the lab may write them (" Positive", "NEGATIVE ").
+    const value = (v: unknown) => String(v ?? '').trim().toLowerCase();
+    const positives = analytes.filter((a) => value(a.result) === 'positive' && !a.prescribed).map((a) => substanceName(String(a.name)));
     // With no overall result from the lab: positive when an analyte is (and not prescribed), negative only when every
     // analyte is negative or a prescribed positive. Anything else (pending, inconclusive, no result, no analytes) is
     // pending, which isn't saved as a verified result.
-    const settled = (a: Json) => { const v = String(a.result ?? '').trim().toLowerCase(); return v === 'negative' || (v === 'positive' && !!a.prescribed); };
+    const settled = (a: Json) => { const v = value(a.result); return v === 'negative' || (v === 'positive' && !!a.prescribed); };
     const derived = positives.length ? 'positive' : analytes.length && analytes.every(settled) ? 'negative' : 'pending';
-    const overall = String(r.result ?? derived).toLowerCase();
+    const overall = r.result == null ? derived : value(r.result);
     // Read as the lab may write them ("Urine", " RESULTED"), before they're checked against the known values.
     const status = String(r.status ?? '').trim().toLowerCase();
     const specimen = String(r.specimen ?? '').trim().toLowerCase();

@@ -29,3 +29,10 @@ test('labs: specimen and status are read whatever their case or spacing', () => 
   const u = one({ kit_code: 'k1', status: 'shipped', specimen: 'sweat' });
   assert.deepEqual([u.status, u.kind], ['resulted', undefined]);
 });
+
+test('labs: the overall result and each analyte\'s result are read whatever their case or spacing', () => {
+  assert.equal(one({ kit_code: 'k1', status: 'resulted', result: ' Negative ' }).result, 'negative');
+  assert.equal(one({ kit_code: 'k1', status: 'resulted', result: 'POSITIVE\n' }).result, 'positive');
+  const r = one({ kit_code: 'k1', status: 'resulted', analytes: [{ name: 'Cocaine', result: ' Positive ' }, { name: 'THC', result: 'negative' }] });
+  assert.deepEqual([r.result, r.substances], ['positive', ['cocaine']]);
+});
