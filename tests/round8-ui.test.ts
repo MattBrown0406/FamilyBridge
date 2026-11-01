@@ -656,3 +656,15 @@ test('round 22: approvals needed is saved between 1 and 10 and a stored value re
   assert.equal(fr.neededWith({ approvalsNeeded: 2 }, 0), 1);
   assert.equal(fr.neededWith({ approvalsNeeded: 'x' }, 4), 2);
 });
+
+test('round 23: the Pact money line says "1 approval", not "1 approvals", in both languages', async () => {
+  const { readFileSync } = await import('node:fs');
+  const i18next = (await import('i18next')).default.createInstance();
+  const res = (l: string) => ({ together: JSON.parse(readFileSync(`src/locales/${l}/together.json`, 'utf8')) });
+  await i18next.init({ lng: 'en', fallbackLng: 'en', resources: { en: res('en'), es: res('es') }, interpolation: { escapeValue: false } });
+  const line = (lng: string, count: number) => i18next.getFixedT(lng, 'together')('pact.moneyRulesSub', { cap: '$600', count });
+  assert.equal(line('en', 1), 'Up to $600 a month · 1 approval');
+  assert.equal(line('en', 2), 'Up to $600 a month · 2 approvals');
+  assert.equal(line('es', 1), 'Hasta $600 al mes · 1 aprobación');
+  assert.equal(line('es', 3), 'Hasta $600 al mes · 3 aprobaciones');
+});

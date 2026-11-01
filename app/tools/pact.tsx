@@ -150,7 +150,7 @@ export default function PactScreen() {
 
       <Section title={t('pact.alsoAgreed')}>
         <Link icon="shield-checkmark" title={t('pact.boundaries')} sub={t('pact.boundariesSub', { count: agreedBoundaries })} href="/tools/boundaries" />
-        <Link icon="wallet" title={t('pact.moneyRules')} sub={t('pact.moneyRulesSub', { cap: money(state.financeRules.monthlyCap), approvals: neededWith(state.financeRules, approverCount) })} href="/tools/finances" />
+        <Link icon="wallet" title={t('pact.moneyRules')} sub={t('pact.moneyRulesSub', { cap: money(state.financeRules.monthlyCap), count: neededWith(state.financeRules, approverCount) })} href="/tools/finances" />
         <Link icon="git-branch" title={t('pact.relapsePlan')} href="/tools/relapse-plan" />
       </Section>
 
