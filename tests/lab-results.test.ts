@@ -97,3 +97,14 @@ test('lab-results: a corrected result takes the new report link, and an update w
   await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'positive' });
   assert.equal(h.tables.drug_tests[0].report_url, 'https://lab.test/r/2');
 });
+
+test('lab-results: a correction keeps collection day, specimen and observed unless the lab sends them', async () => {
+  const h = harness();
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative', specimen: 'urine', collected_at: '2026-09-22T15:00:00Z', observed: true, note: 'screen' });
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'positive', analytes: [{ name: 'Fentanyl', result: 'positive' }] });
+  const t = h.tables.drug_tests[0];
+  assert.deepEqual([t.day, t.kind, t.observed, t.result, t.substances], ['2026-09-22', 'urine', true, 'positive', ['fentanyl']]);
+  // Sent: they change.
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'positive', specimen: 'hair', collected_at: '2026-09-23T10:00:00Z', observed: false });
+  assert.deepEqual([h.tables.drug_tests[0].day, h.tables.drug_tests[0].kind, h.tables.drug_tests[0].observed], ['2026-09-23', 'hair', false]);
+});

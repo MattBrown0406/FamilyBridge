@@ -35,9 +35,15 @@ Deno.serve(async (req) => {
         day: r.collectedOn ?? new Date().toISOString().slice(0, 10), kind: r.kind ?? 'saliva', source: 'lab',
         result: r.result, substances: r.substances ?? [], observed: r.observed ?? false, note: r.note ?? null, report_url: r.reportUrl ?? null,
       };
-      // Corrections from the lab update the same result.
-      // A new report link replaces the old one; an update without one keeps it.
-      const correction = { day: row.day, kind: row.kind, result: row.result, substances: row.substances, observed: row.observed, note: row.note, ...(r.reportUrl ? { report_url: r.reportUrl } : {}) };
+      // Corrections from the lab update the same result. Collection day, specimen, observed and the report link change
+      // only when the lab sends them (the defaults above are for a new result, not a reason to rewrite a saved one).
+      const correction = {
+        result: row.result, substances: row.substances, note: row.note,
+        ...(r.collectedOn ? { day: r.collectedOn } : {}),
+        ...(r.kind ? { kind: r.kind } : {}),
+        ...(r.observed !== undefined ? { observed: r.observed } : {}),
+        ...(r.reportUrl ? { report_url: r.reportUrl } : {}),
+      };
       let first = !testId;
       let { data: t, error } = testId
         ? await admin.from('drug_tests').update(correction).eq('id', testId).select('id').single()
