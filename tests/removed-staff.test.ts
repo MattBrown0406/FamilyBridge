@@ -11,7 +11,7 @@ const dk = loadModule('src/lib/dayKeys.ts', {});
 const signals = loadModule('src/lib/signals.ts', { './serverClock': serverClock, './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}), './dayKeys': dk });
 const outcomeDates = { ...dk, daysBetween: (a: Date, b: Date) => Math.round((dk.parseDay(dk.dayKey(b)).getTime() - dk.parseDay(dk.dayKey(a)).getTime()) / 864e5) };
 const outcomes = loadModule('src/lib/outcomes.ts', {
-  '@/lib/signals': signals, '@/lib/dates': outcomeDates, '@/lib/recoveryDays': loadModule('src/lib/recoveryDays.ts', { '@/lib/dates': outcomeDates }),
+  '@/lib/serverClock': serverClock, '@/lib/signals': signals, '@/lib/dates': outcomeDates, '@/lib/recoveryDays': loadModule('src/lib/recoveryDays.ts', { '@/lib/dates': outcomeDates }),
 });
 const sync = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-11-01' }, '@/store/careMap': careMap });
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadModule } from './helpers/module';
+import * as serverClock from '../src/lib/serverClock';
 
 const i18n = { t: (k: string) => k, language: 'en' };
 const errors = loadModule('src/lib/errors.ts', { '@/i18n': { __esModule: true, default: i18n } });
@@ -96,7 +97,7 @@ const signals = { medianReplyHours: (t: { at: string; senderStaffId?: string }[]
 const outcomeDayKeys = loadModule('src/lib/dayKeys.ts', {});
 const outcomeDates = { ...outcomeDayKeys, daysBetween: (a: Date, b: Date) => Math.round((outcomeDayKeys.parseDay(outcomeDayKeys.dayKey(b)).getTime() - outcomeDayKeys.parseDay(outcomeDayKeys.dayKey(a)).getTime()) / 864e5) };
 const outcomes = loadModule('src/lib/outcomes.ts', {
-  '@/lib/signals': signals, '@/lib/dates': outcomeDates, '@/lib/recoveryDays': loadModule('src/lib/recoveryDays.ts', { '@/lib/dates': outcomeDates }),
+  '@/lib/serverClock': serverClock, '@/lib/signals': signals, '@/lib/dates': outcomeDates, '@/lib/recoveryDays': loadModule('src/lib/recoveryDays.ts', { '@/lib/dates': outcomeDates }),
 });
 
 test('outcomes report: counts this month from shared data, and new, SOS and engaged families', () => {
@@ -151,6 +152,17 @@ test('Blueprint Integrity Check: week 1 to 13 from the day the family connected,
   assert.equal(outcomes.integrityWeek('2026-10-17T00:00:00Z', now), 3);
   assert.equal(outcomes.integrityWeek('2026-08-03T00:00:00Z', now), 13);
   assert.equal(outcomes.integrityWeek('2026-07-01T00:00:00Z', now), null);
+});
+
+test('round 52: the Integrity Check week counts from the server\'s connect time on the server\'s clock', (t) => {
+  t.after(() => serverClock.setClockOffset(0));
+  // Connected 6.5 days ago by the server; this phone runs a day fast, so by its clock alone it would be week 2.
+  serverClock.setClockOffset(-864e5);
+  const connected = new Date(Date.now() - 864e5 - 6.5 * 864e5).toISOString();
+  assert.equal(outcomes.integrityWeek(connected), 1);
+  // And on a phone a day slow, a family 13.5 weeks in by the server is past week 13.
+  serverClock.setClockOffset(864e5);
+  assert.equal(outcomes.integrityWeek(new Date(Date.now() + 864e5 - 13.5 * 7 * 864e5).toISOString()), null);
 });
 
 test('tools tab: filtered by stage and role, with everything one tap away', async () => {

@@ -1,5 +1,6 @@
 import { parseDay } from '@/lib/dates';
 import { daysInRecovery } from '@/lib/recoveryDays';
+import { serverNowMs } from '@/lib/serverClock';
 import { medianReplyHours } from '@/lib/signals';
 import type { CareMessage, CareSession, CareTask, ProCase } from '@/types';
 
@@ -114,8 +115,11 @@ export function outcomesReport(
   };
 }
 
-/** Which week (1–13) of the Blueprint 13-week Integrity Check a family is in, or null once past week 13. */
-export function integrityWeek(connectedAt: string, now = Date.now()): number | null {
+/**
+ * Which week (1–13) of the Blueprint 13-week Integrity Check a family is in, or null once past week 13. `connectedAt`
+ * is the server's time, so `now` is too: the server's clock by default, not a phone's that may be off.
+ */
+export function integrityWeek(connectedAt: string, now = serverNowMs()): number | null {
   const w = Math.floor((now - Date.parse(connectedAt)) / (7 * 864e5)) + 1;
   return w >= 1 && w <= 13 ? w : null;
 }
