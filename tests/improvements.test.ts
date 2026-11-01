@@ -47,7 +47,7 @@ test('invite and connect links carry a clean code; only code-shaped paths are ac
   assert.equal(links.codeFromPath(undefined), null);
 });
 
-const careMap = { isLinkLive: (l: { status: string; expiresAt?: string }, now = Date.now()) => l.status === 'active' && (!l.expiresAt || new Date(l.expiresAt).getTime() > now) };
+const careMap = { isLinkLive: (l: { status: string; expiresAt?: string }, now = Date.now()) => l.status === 'active' && (!l.expiresAt || new Date(l.expiresAt).getTime() > now), serverNowMs: (now = Date.now()) => now };
 const offers = loadModule('src/lib/serviceOffers.ts', { '@/store/careMap': careMap });
 
 test('service offers: hidden while a practice works with the family; coaching follows a recently ended SOS', () => {

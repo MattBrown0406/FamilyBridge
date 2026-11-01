@@ -145,3 +145,18 @@ test('round 50: a plan the server says is current counts on a phone whose clock 
   const ended = await sync.loadFamily(table({ families: [{ id: 'f', name: 'F' }], family_members: [{ id: 'm', name: 'A', role: 'parent', status: 'active', user_id: 'u' }] }, rpc), 'f', 'u', { coach: [], chatBlockedCount: 0 }, { care: false });
   assert.equal(ended.premium, false);
 });
+
+test('round 51: the coaching offer after an SOS session counts its two weeks on the server clock', (t) => {
+  t.after(() => serverClock.setClockOffset(0));
+  const offers = loadModule('src/lib/serviceOffers.ts', { '@/store/careMap': careMap });
+  const care = (links: object[]) => ({ links, orgs: [], staff: [], tasks: [], messages: [], sessions: [] }) as any;
+  const D = 864e5;
+  const server = Date.now() - FAST; // the server's now; the phone runs 25 h ahead
+  serverClock.setClockOffset(-FAST);
+  // Ended 13.5 days ago by the server: still offered (the phone alone would say 14.5 days).
+  assert.equal(offers.recentSosEnded(care([{ status: 'revoked', kind: 'crisis', revokedAt: new Date(server - 13.5 * D).toISOString() }])), true);
+  // Revoked 2 hours ago by the server: ended, by either clock.
+  assert.equal(offers.recentSosEnded(care([{ status: 'revoked', kind: 'crisis', revokedAt: new Date(server - 2 * H).toISOString() }])), true);
+  // A time after the server's now hasn't ended yet (by the phone alone it ended a day ago).
+  assert.equal(offers.recentSosEnded(care([{ status: 'revoked', kind: 'crisis', revokedAt: new Date(server + 30 * 60e3).toISOString() }])), false);
+});
