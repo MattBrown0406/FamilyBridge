@@ -633,3 +633,30 @@ test('round 50: a staff update of a task, session, note or drug test that change
   const ok = await pushProDiff({ ...rowsSb((t) => [{ id: t }]), rpc: async () => ({ error: null }) }, prev, next);
   assert.deepEqual(ok.errors, []);
 });
+
+// Round 54: a pact edit saved the sheet's body from when Edit was pressed, with no version check, so it silently
+// erased another helper's pact saved meanwhile. treatment_plans.data is a whole document too.
+test('round 54: a pact or plan saved from a stale copy changes no row and is not saved', async () => {
+  const pact = { id: 'p1', body: { goal: 'g', will: ['a'], wont: [], answers: {}, invitation: '' }, version: 3, updatedAt: '' };
+  const plan = { id: 'tp1', data: { options: [], insurance: '', driver: '', bag: [], invitation: '' }, updatedAt: '2026-11-01T10:00:00.123Z' };
+  const prev = { ...base(), pacts: [pact], treatmentPlans: [plan] };
+  // The pact sheet's save, and meeting-run's (it appends agreed decisions to will), both bump the version locally.
+  const edited = { ...prev, pacts: [{ ...pact, body: { ...pact.body, goal: 'mine' }, version: 4 }], treatmentPlans: [{ ...plan, data: { ...plan.data, driver: 'Me' }, updatedAt: '2026-11-01T11:00:00.000Z' }] };
+  const log: any[] = [];
+  // Another helper saved first: the server has version 4 and a newer plan, so neither update matches a row.
+  const stale = await syncModule.pushDiff(rowsSb(() => [], log), prev, edited);
+  const updates = log.filter((e) => e.op === 'update');
+  assert.deepEqual(updates.find((e) => e.table === 'family_pacts').where, { id: 'p1', version: 3 });
+  assert.deepEqual(updates.find((e) => e.table === 'treatment_plans').where, { id: 'tp1', updated_at: '2026-11-01T10:00:00.123Z' });
+  assert.equal(stale.errors.length, 2);
+  const { friendlyError } = loadModule('src/lib/errors.ts', { '@/i18n': { __esModule: true, default: { t: (k: string) => k } } });
+  assert.ok(stale.errors.every((e: string) => friendlyError(e) === 'common:errors.changedElsewhere'));
+  assert.deepEqual(stale.events, [], 'no pact_updated push for a save that did not land');
+  // Not stale: saved, and the next edit on top of it matches the version the server moved to.
+  const ok = await syncModule.pushDiff(rowsSb((t) => [{ id: t }]), prev, edited);
+  assert.deepEqual(ok.errors, []);
+  const again: any[] = [];
+  const meeting = { ...edited, pacts: [{ ...edited.pacts[0], body: { ...edited.pacts[0].body, will: ['a', 'Dinner on Sundays'] }, version: 5 }] };
+  await syncModule.pushDiff(rowsSb((t) => [{ id: t }], again), edited, meeting);
+  assert.deepEqual(again.find((e) => e.table === 'family_pacts').where, { id: 'p1', version: 4 });
+});

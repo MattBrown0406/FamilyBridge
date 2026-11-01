@@ -30,6 +30,12 @@ interface Spec<T> {
    */
   sameRowSaved?: boolean;
   deleteMatch?: (x: T) => Row;
+  /**
+   * A whole-document row (its body replaced by each save): an update also matches these columns of the copy it was
+   * edited from. A save from a stale copy (another helper saved meanwhile) then changes no row and, on a READ_BACK
+   * table, fails, is undone and read again, instead of overwriting their save.
+   */
+  updateMatch?: (old: T) => Row;
 }
 
 const finance: Spec<FinanceRequest> = {
@@ -156,6 +162,8 @@ const pacts: Spec<Pact> = {
   key: (x) => x.id,
   // The server sets the version (every change is a new version to sign) and who changed it.
   toRow: (x, f) => ({ id: x.id, family_id: f, body: x.body }),
+  // pact_versioning moves the version on with every body change, as the screens do locally (pact.tsx, meeting-run.tsx).
+  updateMatch: (old) => ({ version: old.version }),
   fromRow: (r) => ({ id: r.id, body: { goal: '', will: [], wont: [], answers: {}, invitation: '', ...(r.body ?? {}) }, version: r.version, updatedBy: opt(r.updated_by), updatedAt: ts(r.updated_at)! }),
 };
 const signatures: Spec<PactSignature> = {
@@ -175,6 +183,8 @@ const treatmentPlans: Spec<TreatmentPlan> = {
   table: 'treatment_plans',
   key: (x) => x.id,
   toRow: (x, f) => ({ id: x.id, family_id: f, data: x.data, updated_at: x.updatedAt }),
+  // Only the app writes treatment_plans, and every save sends updated_at (millisecond ISO, as ts() reads it back).
+  updateMatch: (old) => ({ updated_at: old.updatedAt }),
   fromRow: (r) => ({ id: r.id, data: { options: [], insurance: '', driver: '', bag: [], invitation: '', ...(r.data ?? {}) }, updatedAt: ts(r.updated_at)! }),
 };
 const trustSteps: Spec<TrustStep> = {
@@ -594,7 +604,9 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
         const { id, family_id, ...patch } = changedColumns(spec.toRow(old, fid), row);
         void id;
         void family_id;
-        ops.push(changedRow(spec.table, sb.from(spec.table).update(patch).eq('id', row.id)));
+        let q = sb.from(spec.table).update(patch).eq('id', row.id);
+        for (const [col, val] of Object.entries(spec.updateMatch ? spec.updateMatch(old) : {})) q = q.eq(col, val);
+        ops.push(changedRow(spec.table, q));
       }
       if (ev) events.push({ event: ev, id: key, op: ops.length > at ? at : undefined });
     }
