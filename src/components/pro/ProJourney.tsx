@@ -157,7 +157,7 @@ export function ProJourney({ row }: { row: CaseRow }) {
         </Row>
       ) : (
         // A 24-hour SOS session: the "Invite to become a client" card above is the way on (or its invite is waiting).
-        <Small>{t(crisisJourneyKey(pro.handoffs, fid, pro.org.id))}</Small>
+        <Small>{t(crisisJourneyKey(pro.handoffs, fid, pro.org.id, row.c.link.kind))}</Small>
       )}
 
       {received.map((h) => (

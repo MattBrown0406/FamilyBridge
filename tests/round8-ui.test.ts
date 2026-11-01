@@ -214,3 +214,34 @@ test('round 11: an SOS case points to the invite, or says the invite is waiting 
   assert.equal(handoffs.crisisJourneyKey([{ ...pending, kind: 'handoff', fromOrgId: 'other' }], 'f', 'me'), 'journey.crisisPending');
   assert.equal(handoffs.crisisJourneyKey([{ ...pending, status: 'declined' }], 'f', 'me'), 'journey.crisisOnly');
 });
+
+test('round 12: another practice\'s hidden pending referral, revealed by "already pending", counts as waiting until a read shows it', () => {
+  handoffs.forgetToldPending();
+  const at = { familyId: 'f', orgId: 'me' };
+  // Live mode: the receiving practice can't see the other practice's pending referral (RLS), so nothing waits yet.
+  assert.equal(handoffs.waitingAtPractice([], 'f', 'me', 'crisis'), undefined);
+  assert.equal(handoffs.crisisJourneyKey([], 'f', 'me', 'crisis'), 'journey.crisisOnly');
+  // The invite is refused with 'already pending': remembered for this family and practice.
+  const told = Date.parse('2026-11-01T12:00:00Z');
+  assert.deepEqual({ ...handoffs.inviteFailure(new Error('already pending'), at, told) }, { text: 'pro:invite.already', reload: true });
+  assert.deepEqual({ ...handoffs.waitingAtPractice([], 'f', 'me', 'crisis') }, { kind: 'handoff' });
+  assert.equal(handoffs.crisisJourneyKey([], 'f', 'me', 'crisis'), 'journey.crisisPending');
+  // Another family or practice is unaffected; 'already a client' remembers nothing.
+  assert.equal(handoffs.waitingAtPractice([], 'g', 'me', 'crisis'), undefined);
+  handoffs.inviteFailure(new Error('already a client'), { familyId: 'g', orgId: 'me' }, told);
+  assert.equal(handoffs.waitingAtPractice([], 'g', 'me', 'crisis'), undefined);
+  // An old accepted handoff from before the refusal doesn't clear it.
+  const old = { id: 'o', familyId: 'f', fromOrgId: 'x', toOrgId: 'me', status: 'accepted', kind: 'handoff', createdAt: '2026-01-01T00:00:00Z', decidedAt: '2026-01-02T00:00:00Z' };
+  assert.deepEqual({ ...handoffs.waitingAtPractice([old], 'f', 'me', 'crisis') }, { kind: 'handoff' });
+  // The referral shows up accepted after the refusal: the read takes over (nothing pending any more).
+  assert.equal(handoffs.waitingAtPractice([{ ...old, id: 'n', decidedAt: '2026-11-01T13:00:00Z' }], 'f', 'me', 'crisis'), undefined);
+  assert.equal(handoffs.waitingAtPractice([], 'f', 'me', 'crisis'), undefined);
+  // The link turned ongoing: forgotten too.
+  handoffs.inviteFailure(new Error('already pending'), at, told);
+  assert.equal(handoffs.waitingAtPractice([], 'f', 'me', 'ongoing'), undefined);
+  assert.equal(handoffs.waitingAtPractice([], 'f', 'me', 'crisis'), undefined);
+  // A visible pending own invite wins as itself.
+  handoffs.inviteFailure(new Error('already pending'), at, told);
+  assert.deepEqual({ ...handoffs.waitingAtPractice([{ ...old, id: 'i', fromOrgId: 'me', status: 'pending', kind: 'invite' }], 'f', 'me', 'crisis') }, { kind: 'invite' });
+  handoffs.forgetToldPending();
+});

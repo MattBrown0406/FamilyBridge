@@ -20,10 +20,49 @@ export function pendingToPractice(handoffs: CareHandoff[] | undefined, familyId:
   return (handoffs ?? []).find((h) => h.familyId === familyId && h.toOrgId === orgId && h.status === 'pending');
 }
 
-/** A failed "Invite to become a client": already invited/referred or already a client says so (and reloads); others are friendly text. */
-export function inviteFailure(e: unknown): { text: string; reload: boolean } {
+/**
+ * Families this practice was told already have a pending handoff to it ('already pending' from invite_to_practice), with
+ * when it was told. Another practice's pending referral is hidden from the receiving practice until accepted (RLS), so
+ * this is the only sign of it; kept for the session.
+ */
+const toldPending = new Map<string, number>();
+const pendingKey = (familyId: string, orgId: string) => `${familyId}:${orgId}`;
+
+/** Test hook: forget what invite refusals said. */
+export const forgetToldPending = () => toldPending.clear();
+
+/**
+ * What waits at this practice for this family: a pending handoff it can see, or one invite_to_practice said exists.
+ * The remembered one is dropped once the link is ongoing or a handoff to this practice shows up (pending, or decided
+ * after the refusal).
+ */
+export function waitingAtPractice(
+  handoffs: CareHandoff[] | undefined,
+  familyId: string,
+  orgId: string,
+  linkKind?: string,
+): { kind: 'invite' | 'handoff' } | undefined {
+  const key = pendingKey(familyId, orgId);
+  const told = toldPending.get(key);
+  const real = pendingToPractice(handoffs, familyId, orgId);
+  if (told !== undefined) {
+    const appeared = (handoffs ?? []).some(
+      (h) => h.familyId === familyId && h.toOrgId === orgId && (h.status === 'pending' || new Date(h.decidedAt ?? h.createdAt).getTime() >= told),
+    );
+    if ((linkKind ?? 'ongoing') === 'ongoing' || appeared) toldPending.delete(key);
+  }
+  if (real) return { kind: real.kind ?? 'handoff' };
+  return toldPending.has(key) ? { kind: 'handoff' } : undefined;
+}
+
+/**
+ * A failed "Invite to become a client": already invited/referred or already a client says so (and reloads); others are
+ * friendly text. 'already pending' is remembered for this family and practice (see waitingAtPractice).
+ */
+export function inviteFailure(e: unknown, at?: { familyId: string; orgId: string }, now = Date.now()): { text: string; reload: boolean } {
   const raw = (e as { message?: unknown } | null)?.message;
   const message = typeof raw === 'string' ? raw : null;
+  if (message && /already pending/i.test(message) && at) toldPending.set(pendingKey(at.familyId, at.orgId), now);
   if (message && /already pending|already a client/i.test(message)) return { text: i18n.t('pro:invite.already'), reload: true };
   return { text: friendlyError(message), reload: false };
 }
@@ -32,8 +71,8 @@ export function inviteFailure(e: unknown): { text: string; reload: boolean } {
 export const offersReferAndComplete = (link: { kind?: string }) => (link.kind ?? 'ongoing') === 'ongoing';
 
 /** On an SOS case's Journey tab: point to "Invite to become a client", or, once an invite or referral waits, say so. */
-export const crisisJourneyKey = (handoffs: CareHandoff[] | undefined, familyId: string, orgId: string) =>
-  pendingToPractice(handoffs, familyId, orgId) ? 'journey.crisisPending' : 'journey.crisisOnly';
+export const crisisJourneyKey = (handoffs: CareHandoff[] | undefined, familyId: string, orgId: string, linkKind?: string) =>
+  waitingAtPractice(handoffs, familyId, orgId, linkKind) ? 'journey.crisisPending' : 'journey.crisisOnly';
 
 /**
  * A failed cancel: what to say, and whether to reload. cancel_handoff says 'not found' once the handoff is no longer
