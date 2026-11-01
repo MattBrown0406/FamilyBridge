@@ -8,6 +8,7 @@ import { ActivityIndicator, Pressable, Switch, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
+import { LIMITS, overLimit } from '@/lib/limits';
 import { readDocument } from '@/lib/docAi';
 import { uid } from '@/lib/id';
 import { withFeedback } from '@/lib/letters';
@@ -64,6 +65,13 @@ export default function Letters() {
   };
 
   const save = (l: InterventionLetter) => {
+    // Over the letters.body check the sync would fail later: keep the text and say so now.
+    if (overLimit(l.body, LIMITS.letterBody)) {
+      setErr({ id: l.id, text: t('common:errors.tooLong', { max: LIMITS.letterBody }) });
+      setSaved(false);
+      return;
+    }
+    if (err?.id === l.id) setErr(null);
     const next = { ...l, updatedAt: new Date().toISOString() };
     update((s) => ({ ...s, letters: (s.letters ?? []).some((x) => x.id === l.id) ? (s.letters ?? []).map((x) => (x.id === l.id ? next : x)) : [...(s.letters ?? []), next] }));
     setEditing(next);
@@ -130,7 +138,7 @@ export default function Letters() {
     return (
       <Screen>
         <Stack.Screen options={{ title: t('editTitle') }} />
-        <Field label={t('to')} value={editing.recipient} onChangeText={(v) => set({ recipient: v.slice(0, 80) })} placeholder={t('toPlaceholder')} />
+        <Field label={t('to')} value={editing.recipient} onChangeText={(v) => set({ recipient: v.slice(0, LIMITS.letterRecipient) })} placeholder={t('toPlaceholder')} maxLength={LIMITS.letterRecipient} />
         <Pressable onPress={() => setGuide((g) => !g)} accessibilityRole="button">
           <Row>
             <Ionicons name={guide ? 'chevron-down' : 'chevron-forward'} size={16} color={colors.bridge} />
@@ -149,7 +157,7 @@ export default function Letters() {
             ))}
           </Card>
         ) : null}
-        <Field value={editing.body} onChangeText={(v) => set({ body: v })} multiline placeholder={t('bodyPlaceholder')} style={{ minHeight: 260 }} />
+        <Field value={editing.body} onChangeText={(v) => set({ body: v })} multiline maxLength={LIMITS.letterBody} placeholder={t('bodyPlaceholder')} style={{ minHeight: 260 }} />
         <Small>{t('words', { count: words, minutes: Math.max(1, Math.round(words / 130)) })}</Small>
 
         {busyId === editing.id ? (

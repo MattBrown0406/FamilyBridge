@@ -14,6 +14,7 @@ import { uid } from '@/lib/id';
 import { recoveryDefault, recoveryMember, recoveryMemberIds } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
+import { LIMITS } from '@/lib/limits';
 import { negativeStreak, newestFirst, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
 import { colors, space } from '@/theme';
 import type { DrugTest, LabKit, TestKind, TestResult, TestSource } from '@/types';
@@ -244,7 +245,7 @@ export default function DrugTests() {
           </View>
           <Switch value={observed} onValueChange={setObserved} accessibilityLabel={t('sheet.observed')} />
         </Row>
-        <Field label={t('sheet.note')} value={note} onChangeText={setNote} placeholder={t('sheet.notePlaceholder')} />
+        <Field label={t('sheet.note')} value={note} onChangeText={setNote} placeholder={t('sheet.notePlaceholder')} maxLength={LIMITS.testNote} />
         <Button title={t('common:actions.save')} onPress={save} />
       </Sheet>
 
@@ -253,7 +254,7 @@ export default function DrugTests() {
         {labs.length > 1 ? <Chips options={labs.map((l) => l.id)} value={kitLab} onChange={setKitLab} labels={Object.fromEntries(labs.map((l) => [l.id, l.name]))} /> : null}
         <Label>{t('sheet.who')}</Label>
         <MemberPicker value={who} onChange={setWho} />
-        <Field label={t('kits.code')} value={kitCode} onChangeText={setKitCode} autoCapitalize="characters" autoCorrect={false} placeholder="SK-000000" />
+        <Field label={t('kits.code')} value={kitCode} onChangeText={setKitCode} autoCapitalize="characters" autoCorrect={false} placeholder="SK-000000" maxLength={LIMITS.kitCode} />
         {kitErr ? <Small style={{ color: colors.coral }}>{kitErr}</Small> : null}
         <Button title={t('kits.save')} icon="checkmark" onPress={registerKit} />
       </Sheet>

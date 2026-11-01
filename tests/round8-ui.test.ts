@@ -792,3 +792,37 @@ test('round 25: message composers stop at 4000 characters and keep longer text w
   }
   for (const l of ['en', 'es']) assert.match(JSON.parse(readFileSync(`src/locales/${l}/common.json`, 'utf8')).errors.tooLong, /\{\{max\}\}/);
 });
+
+test('round 25: every typed field with a database length check stops at the same length', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const { LIMITS } = loadModule('src/lib/limits.ts', {});
+  const sql = readdirSync('supabase/migrations').map((f) => readFileSync(`supabase/migrations/${f}`, 'utf8')).join('\n');
+  // The limits are the migrations' own numbers.
+  assert.match(sql, new RegExp(`char_length\\(note\\) <= ${LIMITS.testNote}`));
+  assert.match(sql, new RegExp(`char_length\\(recipient\\) <= ${LIMITS.letterRecipient}`));
+  assert.match(sql, new RegExp(`char_length\\(body\\) <= ${LIMITS.letterBody}`));
+  assert.match(sql, new RegExp(`char_length\\(summary\\) between 1 and ${LIMITS.conversationSummary}`));
+  assert.match(sql, new RegExp(`char_length\\(note\\) <= ${LIMITS.handoffNote}`));
+  assert.match(sql, new RegExp(`char_length\\(care_end_note\\) <= ${LIMITS.careEndNote}`));
+  assert.match(sql, new RegExp(`\\{4,${LIMITS.kitCode}\\}`));
+  const fields: [string, string, number][] = [
+    ['app/tools/drug-tests.tsx', 'LIMITS.testNote', 1],
+    ['app/tools/drug-tests.tsx', 'LIMITS.kitCode', 1],
+    ['src/components/pro/ProTests.tsx', 'LIMITS.testNote', 1],
+    ['app/tools/letters.tsx', 'LIMITS.letterBody', 1],
+    ['app/tools/letters.tsx', 'LIMITS.letterRecipient', 1],
+    ['app/tools/insights.tsx', 'LIMITS.conversationSummary', 1],
+    ['src/components/pro/ProJourney.tsx', 'LIMITS.handoffNote', 1],
+    ['src/components/pro/ProJourney.tsx', 'LIMITS.careEndNote', 1],
+    ['src/components/pro/InviteToPractice.tsx', 'LIMITS.handoffNote', 1],
+  ];
+  for (const [f, lim, n] of fields) {
+    const src = readFileSync(f, 'utf8');
+    assert.equal(src.split(`maxLength={${lim}}`).length - 1, n, `${f} ${lim}`);
+  }
+  // A suggestion swapped into a letter can grow it past what was typed: the save keeps the text and says so.
+  const letters = readFileSync('app/tools/letters.tsx', 'utf8');
+  const save = letters.slice(letters.indexOf('const save = '), letters.indexOf('const feedback'));
+  assert.ok(save.indexOf('overLimit(l.body, LIMITS.letterBody)') > 0 && save.indexOf('overLimit(l.body') < save.indexOf('update('));
+  assert.match(save, /common:errors\.tooLong/);
+});

@@ -8,6 +8,7 @@ import { dayKey, fmtDay } from '@/lib/dates';
 import { cancelSent, crisisJourneyKey, handoffError, journeyHandoffs, noteOwnInvite, offersReferAndComplete, previewOutcome } from '@/lib/handoffs';
 import { uid } from '@/lib/id';
 import { isFileShown } from '@/lib/shownFile';
+import { LIMITS } from '@/lib/limits';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
@@ -234,7 +235,7 @@ export function ProJourney({ row }: { row: CaseRow }) {
               <H2>{target.name}</H2>
               <Small>{tc(`kinds.${target.kind}`)}</Small>
             </View>
-            <Field label={t('journey.note')} value={note} onChangeText={setNote} multiline placeholder={t('journey.notePlaceholder')} style={{ minHeight: 120 }} />
+            <Field label={t('journey.note')} value={note} onChangeText={setNote} multiline maxLength={LIMITS.handoffNote} placeholder={t('journey.notePlaceholder')} style={{ minHeight: 120 }} />
             <Button small kind="ghost" icon="sparkles" title={t('journey.draftWithAi')} onPress={() => { setReferOpen(false); router.push({ pathname: '/pro/assistant', params: { family: fid, task: 'handoff' } }); }} />
             <Toggle title={t('journey.includeHistory')} body={t('journey.includeHistoryBody')} value={history} onChange={setHistory} />
             {history ? <Toggle title={t('journey.includeNotes')} body={t('journey.includeNotesBody')} value={notes} onChange={setNotes} /> : null}
@@ -252,7 +253,7 @@ export function ProJourney({ row }: { row: CaseRow }) {
         <Intro icon="ribbon" color={colors.sage}>
           {t('journey.completeBody')}
         </Intro>
-        <Field label={t('journey.completeNote')} value={endNote} onChangeText={setEndNote} multiline placeholder={t('journey.completePlaceholder')} />
+        <Field label={t('journey.completeNote')} value={endNote} onChangeText={setEndNote} multiline maxLength={LIMITS.careEndNote} placeholder={t('journey.completePlaceholder')} />
         {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
         <Button kind="success" icon="ribbon" title={busy ? t('common:actions.oneMoment') : t('journey.completeConfirm')} disabled={busy} onPress={complete} />
       </Sheet>

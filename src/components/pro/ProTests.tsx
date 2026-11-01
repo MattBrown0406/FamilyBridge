@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { Body, Button, Card, Chips, Field, H2, Intro, Label, MultiChips, Pill, Row, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay } from '@/lib/dates';
+import { LIMITS } from '@/lib/limits';
 import { negativeStreak, newestFirst, RESULT_COLOR, SUBSTANCES, testLogger } from '@/lib/drugTests';
 import { recoveryMemberIds } from '@/lib/scores';
 import { uid } from '@/lib/id';
@@ -108,7 +109,7 @@ export function ProTests({ row }: { row: CaseRow }) {
           <Body style={{ flex: 1 }}>{t('sheet.observed')}</Body>
           <Switch value={observed} onValueChange={setObserved} />
         </Row>
-        <Field label={t('sheet.note')} value={note} onChangeText={setNote} />
+        <Field label={t('sheet.note')} value={note} onChangeText={setNote} maxLength={LIMITS.testNote} />
         <Small>{tp('programTestNote')}</Small>
         <Button title={tp('saveResult')} onPress={save} />
       </Sheet>
