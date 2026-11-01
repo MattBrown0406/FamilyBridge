@@ -632,3 +632,48 @@ test('round 29 L: a failed save after an offline approval does not bring the req
   assert.deepEqual(h.render().pro.notes.map((n: any) => n.id), ['n2']);
   assert.deepEqual(staff(), [['s', 'active'], ['s2', 'active']]);
 });
+
+// Round 30: an approval's own read can be replaced by a newer one (a second approval, a Retry or pull to refresh).
+// If that one fails, nothing throws for the first: it shows as done as soon as the server has it.
+test('round 30 L: an approval whose read is replaced by a newer read that fails still shows as done', async () => {
+  const pendingStaff = [{ id: 's', name: 'Pro', status: 'active' }, { id: 's2', name: 'New', status: 'pending' }, { id: 's3', name: 'Other', status: 'pending' }];
+  const setup = async () => {
+    const h = proHarness();
+    h.server.staff = structuredClone(pendingStaff);
+    h.render();
+    await settle();
+    // The first read after this is slow (and answers with the old copy); every later one fails (offline).
+    const slow = deferred<void>();
+    let reads = 0;
+    h.io.load = async () => {
+      if (reads++ === 0) { const snap = structuredClone(h.server); await slow.promise; return snap; }
+      throw new Error('Network request failed');
+    };
+    return { h, release: () => slow.resolve() };
+  };
+  const staff = (h: any) => h.render().pro.staff.map((s: any) => [s.id, s.status]);
+
+  // A1: two approvals in quick succession; the second's read replaces the first's, and fails.
+  {
+    const { h, release } = await setup();
+    const first = h.render().approveStaff('s2', true);
+    await settle();
+    const second = h.render().approveStaff('s3', true);
+    assert.equal(await second, null);
+    release();
+    assert.equal(await first, null);
+    await settle();
+    assert.deepEqual(staff(h), [['s', 'active'], ['s2', 'active'], ['s3', 'active']], 'both show as approved');
+  }
+  // A5: an approval, then Retry / pull to refresh, whose read replaces the approval's, and fails.
+  {
+    const { h, release } = await setup();
+    const approval = h.render().approveStaff('s2', true);
+    await settle();
+    await assert.rejects(h.render().refresh(), /Network request failed/);
+    release();
+    assert.equal(await approval, null);
+    await settle();
+    assert.deepEqual(staff(h), [['s', 'active'], ['s2', 'active'], ['s3', 'pending']]);
+  }
+});

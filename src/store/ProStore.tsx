@@ -373,20 +373,18 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       if (!supabase) return friendlyError('offline');
       const { error: e } = await supabase.rpc('approve_staff', { p_staff: staffId, p_approve: approve });
       if (e) return friendlyError(e.message);
-      // The server has the change: a read that fails now (offline) is no error of the approval. Show it as done (so
-      // the request isn't offered again) and read again later.
-      await load().catch(() => {
-        const p = ref.current;
-        if (p) {
-          const shown = applied(p);
-          set(shown);
-          // It is the server's copy too: a failed save's undo, which goes back to the confirmed copy, must keep it.
-          // The same object when it was the confirmed one, so the next save still moves the confirmed copy along.
-          if (confirmed.current === p) confirmed.current = shown;
-          else if (confirmed.current) confirmed.current = applied(confirmed.current);
-        }
-        reloadSoon.current();
-      });
+      // The server has the change: show it as done now, so the request isn't offered again even if this read is
+      // replaced by another one that fails. In the confirmed copy too, so a failed save's undo keeps it: the same object
+      // when it was the one on screen, so later saves still move it along. A good read replaces both. A read that
+      // fails is no error of the approval: read again later.
+      const p = ref.current;
+      if (p) {
+        const shown = applied(p);
+        set(shown);
+        if (confirmed.current === p) confirmed.current = shown;
+        else if (confirmed.current) confirmed.current = applied(confirmed.current);
+      }
+      await load().catch(() => reloadSoon.current());
       return null;
     },
     [mode, set, load],
