@@ -1035,11 +1035,13 @@ do $$ declare r record; begin
     ('care_tasks_org_id_idx', 'care_tasks', 'org_id'),
     ('pro_notes_org_id_idx', 'pro_notes', 'org_id'),
     ('family_links_org_id_idx', 'family_links', 'org_id'),
-    ('access_log_org_id_idx', 'access_log', 'org_id')) v(idx, tbl, cols) loop
+    ('access_log_org_id_at_idx', 'access_log', 'org_id, at DESC'),
+    ('access_log_family_id_at_idx', 'access_log', 'family_id, at DESC')) v(idx, tbl, cols) loop
     assert exists (select 1 from pg_index i where i.indexrelid = to_regclass('public.' || r.idx)
                    and i.indrelid = to_regclass('public.' || r.tbl)
                    and pg_get_indexdef(i.indexrelid) like '%(' || r.cols || ')'), 'missing index ' || r.idx;
   end loop;
+  assert to_regclass('public.access_log_org_id_idx') is null, 'the plain access_log org index is replaced';
 end $$;
 
 select 'whole_app_audit: ok';

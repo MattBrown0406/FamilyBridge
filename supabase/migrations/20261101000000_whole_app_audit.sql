@@ -1005,4 +1005,9 @@ create index if not exists care_sessions_org_id_at_idx on public.care_sessions (
 create index if not exists care_tasks_org_id_idx on public.care_tasks (org_id);
 create index if not exists pro_notes_org_id_idx on public.pro_notes (org_id);
 create index if not exists family_links_org_id_idx on public.family_links (org_id);
-create index if not exists access_log_org_id_idx on public.access_log (org_id);
+-- The access log is read newest first (a family's last 50, a practice's last 200), and log_access looks for a
+-- recent duplicate by family, so both of its indexes end in at desc. An earlier draft of this section had a plain
+-- (org_id) index; the (org_id, at desc) one replaces it.
+drop index if exists public.access_log_org_id_idx;
+create index if not exists access_log_org_id_at_idx on public.access_log (org_id, at desc);
+create index if not exists access_log_family_id_at_idx on public.access_log (family_id, at desc);
