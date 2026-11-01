@@ -6,7 +6,7 @@ import { loadModule } from './helpers/module';
 // search reads past the newest 4000 accounts, saying so when it stops at its bound.
 type Row = Record<string, any>;
 
-function setup(o: { links?: number; users?: number }) {
+function setup(o: { links?: number; users?: number; growLinks?: boolean; growUsers?: boolean }) {
   const links: Row[] = Array.from({ length: o.links ?? 0 }, (_, i) => ({
     id: `l${String(i).padStart(5, '0')}`, org_id: 'o1', family_id: `f${i}`, kind: 'crisis', status: 'active', expires_at: null,
     created_at: new Date(Date.UTC(2026, 0, 1) + Math.floor(i / 3) * 60e3).toISOString(), families: { name: `F${i}` },
@@ -18,28 +18,46 @@ function setup(o: { links?: number; users?: number }) {
     auth: {
       getUser: async () => ({ data: { user: { id: 'admin1' } } }),
       admin: {
-        listUsers: async ({ page, perPage }: { page: number; perPage: number }) => (listCalls++, { data: { users: users.slice((page - 1) * perPage, page * perPage) }, error: null }),
+        listUsers: async ({ page, perPage }: { page: number; perPage: number }) => {
+          listCalls++;
+          const out = users.slice((page - 1) * perPage, page * perPage);
+          // A new account made between pages lands at the front and shifts the rest by one.
+          if (o.growUsers && page === 1) users.unshift({ id: 'new-user', email: 'brand-new@example.com', created_at: '2026-11-01' });
+          return { data: { users: out }, error: null };
+        },
         getUserById: async () => ({ data: { user: null } }),
       },
     },
     from: (t: string) => {
-      let range: [number, number] | null = null, one = false;
+      let range: [number, number] | null = null, one = false, lim = 0;
+      const keys: ((r: Row) => boolean)[] = [];
       const orders: [string, boolean][] = [];
       const q: any = {
         select: () => q, eq: () => q, in: () => q, maybeSingle: () => ((one = true), q), single: () => ((one = true), q),
         order: (c: string, opt?: { ascending?: boolean }) => (orders.push([c, opt?.ascending !== false]), q),
         range: (a: number, b: number) => ((range = [a, b]), q),
+        limit: (n: number) => ((lim = n), q),
+        // Only the keyset filter used for family_links: created_at.lt."X",and(created_at.eq."X",id.lt.Y)
+        or: (f: string) => {
+          const m = f.match(/^created_at\.lt\."([^"]+)",and\(created_at\.eq\."([^"]+)",id\.lt\.([^)]+)\)$/);
+          assert.ok(m, `unexpected or(): ${f}`);
+          keys.push((r) => r.created_at < m![1] || (r.created_at === m![1] && r.id < m![3]));
+          return q;
+        },
         then: (res: any) => {
           if (t === 'app_admins') { const a = { user_id: 'admin1', email: 'a@x.test' }; return res({ data: one ? a : [a], error: null }); }
           if (t === 'organizations') return res({ data: { id: 'o1', name: 'Crisis line' }, error: null });
           if (t === 'family_links') {
-            const sorted = [...links].sort((a, b) => {
+            const sorted = links.filter((r) => keys.every((k) => k(r))).sort((a, b) => {
               for (const [c, asc] of orders) { if (a[c] !== b[c]) return (a[c] < b[c] ? -1 : 1) * (asc ? 1 : -1); }
               return 0;
             });
             // Like PostgREST: never more than 1000 rows in one read.
-            const [a, b] = range ?? [0, 999];
-            return res({ data: sorted.slice(a, Math.min(b + 1, a + 1000)), error: null });
+            const [a, b] = range ?? [0, (lim || 1000) - 1];
+            const page = sorted.slice(a, Math.min(b + 1, a + 1000));
+            // A family connecting between pages is the newest row.
+            if (o.growLinks && !keys.length) links.push({ id: 'zzz-new', org_id: 'o1', family_id: 'fnew', kind: 'ongoing', status: 'active', expires_at: null, created_at: '2027-01-01T00:00:00.000Z', families: { name: 'New' } });
+            return res({ data: page, error: null });
           }
           return res({ data: [], error: null });
         },
@@ -92,4 +110,22 @@ test('admin account search reads past the newest 4000 accounts and reports when 
   const big = setup({ users: 250 * 200 + 1 });
   const far = await big.call({ action: 'accounts', q: 'oldest@', withMeta: true });
   assert.deepEqual([far.body.accounts.length, far.body.truncated], [0, true]);
+});
+
+test('admin: a family or account added between pages repeats nothing and hides nothing; more than 100 matches is flagged', async () => {
+  const h = setup({ links: 2500, growLinks: true });
+  const r = await h.call({ action: 'practice', id: 'o1' });
+  const ids = r.body.families.map((f: Row) => f.linkId);
+  assert.equal(new Set(ids).size, ids.length, 'no row twice');
+  assert.equal(ids.filter((x: string) => x !== 'zzz-new').length, 2500, 'every family that was there is listed');
+
+  // user199 (a match, last on page 1) is shifted onto page 2 by the new account.
+  const u = setup({ users: 450, growUsers: true });
+  const found = await u.call({ action: 'accounts', q: '9@', withMeta: true });
+  const accts = found.body.accounts.map((a: Row) => a.id);
+  assert.equal(new Set(accts).size, accts.length, 'no account twice');
+  assert.equal(accts.length, 44); // user9 … user439 (the last account is oldest@)
+  assert.equal(found.body.capped, false);
+  const many = await setup({ users: 450 }).call({ action: 'accounts', q: 'user', withMeta: true });
+  assert.deepEqual([many.body.accounts.length, many.body.capped], [100, true], 'more than 100 matches is flagged');
 });
