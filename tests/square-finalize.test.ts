@@ -939,3 +939,49 @@ test('finalizeCheckout: a retry that cancels the previous subscription drops the
   assert.ok(h.subs.OLD.canceled_date);
   assert.deepEqual(String(h.bill().note).split('\n'), ['Admin: call them in May.', older]);
 });
+
+test('finalizeCheckout: a subscription POST that Square completes but answers after the timeout is found by the retry, not saved as manual', async () => {
+  const h = harness();
+  h.setHook(async (path, body) => {
+    if (path === '/v2/subscriptions' && body.idempotency_key) {
+      // Square makes the subscription, but its answer comes too late: sq() throws TimeoutError.
+      h.subs.SLOW = { id: 'SLOW', status: 'ACTIVE', customer_id: body.customer_id, location_id: body.location_id, plan_variation_id: body.plan_variation_id, card_id: body.card_id, start_date: body.start_date, created_at: new Date().toISOString() };
+      throw new DOMException('Signal timed out.', 'TimeoutError');
+    }
+  });
+  assert.equal(await h.webhook(paidEvent), 500, 'outcome unknown: Square sends the event again');
+  assert.equal(h.checkout().status, 'paid', 'the claim stays');
+  assert.notEqual(h.bill()?.status, 'manual');
+  h.setHook();
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.equal(h.bill().square_subscription_id, 'SLOW', 'the subscription Square made is the one on file');
+  assert.equal(h.bill().status, 'active');
+  assert.deepEqual(Object.values(h.subs).filter((s: Row) => s.status === 'ACTIVE' && !s.canceled_date && s.id !== 'OLD').map((s: Row) => s.id), ['SLOW'], 'no second subscription');
+});
+
+test('finalizeCheckout: a 2xx subscription answer whose body can\'t be read is an unknown outcome too (retried, not manual)', async () => {
+  const h = harness();
+  h.setHook(async (path, body) => {
+    if (path === '/v2/subscriptions' && body.idempotency_key) {
+      h.subs.MADE = { id: 'MADE', status: 'ACTIVE', customer_id: body.customer_id, location_id: body.location_id, plan_variation_id: body.plan_variation_id, card_id: body.card_id, start_date: body.start_date, created_at: new Date().toISOString() };
+      return new Response('{"subscription": {"id": "MA', { status: 200 });
+    }
+  });
+  assert.equal(await h.webhook(paidEvent), 500);
+  assert.notEqual(h.bill()?.status, 'manual');
+  h.setHook();
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.equal(h.bill().square_subscription_id, 'MADE');
+});
+
+test('finalizeCheckout: Square refusing the subscription still saves the plan as manual for an admin', async () => {
+  const h = harness();
+  h.setHook(async (path, body) => {
+    if (path === '/v2/subscriptions' && body.idempotency_key) return Response.json({ errors: [{ detail: 'card declined' }] }, { status: 400 });
+  });
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  assert.equal(h.bill().status, 'manual');
+  assert.match(h.bill().note ?? '', /renewal couldn't be set up/);
+});

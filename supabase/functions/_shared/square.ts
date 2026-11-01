@@ -58,7 +58,12 @@ export async function sq(path: string, init: { method?: string; body?: unknown }
     body: init.body ? JSON.stringify(init.body) : undefined,
     signal: AbortSignal.timeout(SQUARE_TIMEOUT_MS),
   });
-  const json = await res.json().catch(() => ({}));
+  // An unreadable answer is only taken as empty on a refusal. A 2xx whose body can't be read may have created
+  // something: thrown as a plain error (outcome unknown), never as an empty success.
+  const json = await res.json().catch((e) => {
+    if (res.ok) throw new Error(`Square answered ${res.status} but its reply couldn't be read: ${e instanceof Error ? e.message : String(e)}`);
+    return {};
+  });
   if (!res.ok || json.errors?.length) throw new SquareError(`Square: ${json.errors?.[0]?.detail ?? res.statusText}`, json.errors);
   return json;
 }
@@ -531,6 +536,14 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
       });
       subscriptionId = subscription.id;
     } catch (e) {
+      // Only Square's own refusal means nothing was made. A timeout, a network failure or an unreadable answer may have
+      // made the customer, card or subscription: nothing is saved, the claim stays, and a retry after FINISHING_MS
+      // finds what was made (findCheckoutSubscription) instead of saving the plan as manual with a subscription
+      // charging untracked.
+      if (!(e instanceof SquareError)) {
+        console.error('square renewal setup: outcome unknown, left for a retry', c.id, e);
+        throw e;
+      }
       note = `Paid, but renewal couldn't be set up: ${e instanceof Error ? e.message : String(e)}`;
       console.error('square renewal setup', c.id, e);
       // No customer was made for this checkout, so it can have no subscription either: noted on the checkout, so a
