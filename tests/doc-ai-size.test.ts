@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { loadModule } from './helpers/module';
+
+// Five PDFs at the app's 5 MB each are over the AI's request limit: doc-ai refuses files that come to more than about
+// 24 MB together, before today's AI use is counted, with an answer the app shows as "try fewer pages".
+type Row = Record<string, any>;
+
+function setup() {
+  const rpcs: string[] = [];
+  const asked: Row[] = [];
+  const sb = {
+    auth: { getUser: async () => ({ data: { user: { id: 'u1', user_metadata: { ai_consent_at: 'x' } } } }) },
+    rpc: async (name: string) => (rpcs.push(name), { data: true, error: null }),
+  };
+  class Anthropic {
+    static RateLimitError = class extends Error {};
+    static BadRequestError = class extends Error {};
+    static APIError = class extends Error {};
+    messages = { create: async (p: Row) => (asked.push(p), { stop_reason: 'end_turn', content: [{ type: 'text', text: '{"readable":true}' }] }) };
+  }
+  let handler: any;
+  loadModule('supabase/functions/doc-ai/index.ts', {
+    'npm:@anthropic-ai/sdk': { __esModule: true, default: Anthropic },
+    'npm:@supabase/supabase-js@2': { createClient: () => sb },
+    '../_shared/plus.ts': { plusRequired: () => new Response('plus', { status: 403 }) },
+  }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });
+  const call = async (files: Row[]) => {
+    const r: Response = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ mode: 'lab', files }) }));
+    return { status: r.status, body: await r.json() };
+  };
+  return { call, rpcs, asked };
+}
+// A base64 file of about `mb` MB decoded.
+const pdf = (mb: number) => ({ media_type: 'application/pdf', data: 'A'.repeat(Math.ceil((mb * 1_000_000 * 4) / 3)) });
+
+test('doc-ai: files over about 24 MB together are refused before the AI use is counted', async () => {
+  const h = setup();
+  const r = await h.call([pdf(5), pdf(5), pdf(5), pdf(5), pdf(5)]);
+  assert.equal(r.status, 422);
+  assert.equal(r.body.code, 'too_large');
+  assert.match(r.body.error, /too long/, 'the app shows its "try fewer pages" message for this');
+  assert.ok(!h.rpcs.includes('bump_coach_usage'));
+  assert.equal(h.asked.length, 0);
+});
+
+test('doc-ai: files under the cap together still go to the AI', async () => {
+  const h = setup();
+  const r = await h.call([pdf(5), pdf(5), pdf(5), pdf(5)]);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.ok(h.rpcs.includes('bump_coach_usage'));
+  assert.equal(h.asked.length, 1);
+});

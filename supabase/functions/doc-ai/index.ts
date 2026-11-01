@@ -78,6 +78,9 @@ const SYSTEM: Record<Mode, string> = {
 Review honestly and kindly. "overall" is 2 sentences. "strengths" are 2–4 specific things that work, quoting briefly. "concerns" are up to 5 specific passages to change: "quote" is the exact short phrase from the letter, "issue" names the problem in a few words, "suggestion" is a rewritten line in the writer's voice. "missing" lists which parts the letter lacks. "readMinutes" estimates reading-aloud time. Don't rewrite the whole letter. If the letter contains a threat of violence or self-harm, say so first in "overall".`,
 };
 
+/** The most the attached files may come to together, decoded (five 5 MB PDFs would be over the AI's request limit). */
+const MAX_DECODED_BYTES = 24_000_000;
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const auth = req.headers.get('Authorization') ?? '';
@@ -99,6 +102,11 @@ Deno.serve(async (req) => {
   const text = cut(String(body.text ?? '').trim(), mode === 'letter' ? 20000 : 30000);
   if (mode === 'letter' && text.length < 40) return json({ error: 'Write a little more first.' }, 400);
   if (mode !== 'letter' && !files.length && !text) return json({ error: 'Add a photo, a PDF, or paste the text.' }, 400);
+
+  // The AI's request limit is about 32 MB, and base64 grows a file by a third: files over MAX_DECODED_BYTES together
+  // are refused before today's AI use is counted. 422 with "too long", which the app shows as "try fewer pages".
+  const decoded = files.reduce((n, f) => n + Math.floor((f.data.length * 3) / 4) - (f.data.endsWith('==') ? 2 : f.data.endsWith('=') ? 1 : 0), 0);
+  if (decoded > MAX_DECODED_BYTES) return json({ error: 'Those files are too long to read together. Try fewer pages or files.', code: 'too_large' }, 422);
 
   const { data: allowed } = await sb.rpc('bump_coach_usage');
   if (allowed !== true) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429); // fails closed
