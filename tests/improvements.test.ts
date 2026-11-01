@@ -183,3 +183,21 @@ test('tools tab: filtered by stage and role, with everything one tap away', asyn
   const own = toolsFor('recovery', 'active');
   assert.ok(keys(own).includes('tests') && keys(own).includes('medications') && own.hidden === 0);
 });
+
+test('round 52: a post after leaving the family, and a write row security refused, get their own wording', () => {
+  const f = errors.friendlyError;
+  assert.equal(f('you can only post in your own family'), 'common:errors.notInFamily');
+  // The same text for a member posting as someone else and a professional no longer on the team: stays "not yours".
+  assert.equal(f('you can only post as yourself'), 'common:errors.notYours');
+  assert.equal(f('you can only cast your own vote'), 'common:errors.notYours');
+  assert.equal(f('only the person who proposed a boundary can change it'), 'common:errors.notYours');
+  assert.equal(f('new row violates row-level security policy for table "chat_messages"'), 'common:errors.changedElsewhere');
+  // Mappings before it still win; unknown text still gets the fallback.
+  assert.equal(f('Network request failed'), 'auth:errors.network');
+  assert.equal(f('JWT expired'), 'auth:errors.signInFirst');
+  assert.equal(f('permission denied for table x'), 'auth:errors.generic');
+  for (const l of ['en', 'es']) {
+    const e = JSON.parse(require('node:fs').readFileSync(`src/locales/${l}/common.json`, 'utf8')).errors;
+    assert.ok(e.notInFamily && e.changedElsewhere, l);
+  }
+});

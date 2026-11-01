@@ -15,10 +15,17 @@ const KNOWN: [RegExp, string][] = [
   [/practice at capacity/i, 'careTeam:connect.capacity'],
   [/respect filter/i, 'common:errors.respectFilter'],
   [/only a parent or partner|only parents or partners/i, 'common:errors.parentsOnly'],
+  // A family member's post after they left or were removed from the family (guard_chat_message): before notYours.
+  [/you can only post in your own family/i, 'common:errors.notInFamily'],
+  // "you can only post as yourself" stays here: the server sends it both when a member posts as someone else and when a
+  // professional who is no longer active on the team posts, and the message doesn't say which.
   [/only the person|only that person|you can only|as yourself/i, 'common:errors.notYours'],
   [/no pending request|not pending/i, 'common:errors.alreadyHandled'],
   // pushDiff: an update that changed no row (another phone removed it, or this phone is no longer in the family).
   [/^not saved: no \w+ row was changed$/, 'common:errors.changedElsewhere'],
+  // A write row security refused ("new row violates row-level security policy for table …"): the row or this person's
+  // access to it changed on another device (removed from the family, a link ended), not a problem to report as unknown.
+  [/violates row-level security/i, 'common:errors.changedElsewhere'],
   [/ai consent required/i, 'common:errors.aiConsent'],
 ];
 

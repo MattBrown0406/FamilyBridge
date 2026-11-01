@@ -62,6 +62,7 @@
     "parentsOnly": "Only a parent or partner can do that.",
     "notYours": "Only the person it belongs to can change that.",
     "changedElsewhere": "This was changed or removed on another device.",
+    "notInFamily": "You're no longer in this family.",
     "alreadyHandled": "Someone already took care of this.",
     "aiConsent": "Turn on AI features in Settings to use this.",
     "plusRequired": "AI features are part of Family Plus.",
