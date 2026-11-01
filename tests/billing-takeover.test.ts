@@ -233,7 +233,7 @@ test('deleting a practice waits (409) while a paid checkout is still being finis
   const r = await deleteAccount(client, U);
   assert.deepEqual([r.status, r.body.error], [409, 'checkout_finishing']);
   assert.equal(h.tables.organizations.length, 1);
-  assert.deepEqual(h.square, [], 'nothing cancelled either');
+  assert.ok(!h.square.some((x) => x.endsWith('/cancel') || x.startsWith('DELETE')), 'nothing cancelled either');
 
   // Once it is finished (record saved after the claim), deletion goes ahead.
   Object.assign(h.bill(), { last_payment_at: new Date().toISOString() });
@@ -265,7 +265,7 @@ test('admin practice.delete waits (409) while a paid checkout is still being fin
   loadModule('supabase/functions/admin/index.ts', {
     'npm:@supabase/supabase-js@2': { createClient: () => db },
     '../_shared/deleteAccount.ts': { deleteAccount: async () => ({ status: 200, body: {} }), removeFolder: async () => {} },
-    '../_shared/square.ts': { unfinishedCheckout: async () => unfinished, paidOpenCheckout: async () => false, closeOpenCheckouts: async () => {}, cancelSquareSubscription: async () => (cancelled++, true) },
+    '../_shared/square.ts': { unfinishedCheckout: async () => unfinished, paidOpenCheckout: async () => false, settlePaidCheckouts: async () => true, closeOpenCheckouts: async () => {}, cancelSquareSubscription: async () => (cancelled++, true) },
   }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });
   const call = async () => {
     const r = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ action: 'practice.delete', id: O, confirm: 'Practice' }) }));

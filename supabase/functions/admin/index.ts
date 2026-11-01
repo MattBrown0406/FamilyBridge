@@ -3,7 +3,7 @@
 // change is written to admin_audit.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { deleteAccount, removeFolder } from '../_shared/deleteAccount.ts';
-import { cancelSquareSubscription, closeOpenCheckouts, paidOpenCheckout, unfinishedCheckout } from '../_shared/square.ts';
+import { cancelSquareSubscription, closeOpenCheckouts, paidOpenCheckout, settlePaidCheckouts, unfinishedCheckout } from '../_shared/square.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -255,7 +255,8 @@ Deno.serve(async (req) => {
         if (!o || body.confirm !== o.name) return json({ error: 'Type the practice name exactly to confirm.' }, 400);
         // A paid checkout still being finished may have started a Square subscription that isn't on file yet.
         // So may a payment link that was paid but not processed yet (the money would stay with a deleted practice).
-        if ((await unfinishedCheckout(db, body.id)) || (await paidOpenCheckout(db, body.id))) return json({ error: "A payment for this practice is still being set up, so it wasn't deleted. Try again in a few minutes." }, 409);
+        // Recent paid checkouts get one more finalize first, so a superseded one stops its stray subscription.
+        if (!(await settlePaidCheckouts(db, body.id)) || (await unfinishedCheckout(db, body.id)) || (await paidOpenCheckout(db, body.id))) return json({ error: "A payment for this practice is still being set up, so it wasn't deleted. Try again in a few minutes." }, 409);
         try {
           // Open payment links are closed too, so none can be paid once the practice is gone.
           await closeOpenCheckouts(db, body.id);

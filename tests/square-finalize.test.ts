@@ -477,3 +477,26 @@ test("finalizeCheckout: an older customer of the practice doesn't count as findi
   assert.equal(await h.webhook(paidEvent), 200);
   assert.ok(h.subs[strayId].canceled_date);
 });
+
+test("settlePaidCheckouts: before a practice is deleted, a superseded checkout's stray subscription is stopped", async () => {
+  const h = harness();
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500); // CK claimed, its subscription made, record not saved
+  const strayId = Object.keys(h.subs).find((k) => k !== 'OLD')!;
+  h.setFail();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await h.finalize({ checkoutId: 'B' })).ok, true);
+  // The owner deletes the practice before CK's webhook retry comes back.
+  assert.equal(await h.shared.settlePaidCheckouts(h.db, O), true);
+  assert.ok(h.subs[strayId].canceled_date, 'stray stopped while the checkouts still exist');
+
+  // One that can't be settled yet holds the deletion back; one past the resume window never does.
+  const h2 = harness();
+  h2.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h2.webhook(paidEvent), 500);
+  h2.setFail();
+  assert.equal(await h2.shared.settlePaidCheckouts(h2.db, O), false, 'still being finished');
+  h2.ageClaim(4 * DAY);
+  assert.equal(await h2.shared.settlePaidCheckouts(h2.db, O), true, 'never blocked for good');
+});

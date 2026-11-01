@@ -482,6 +482,28 @@ export const paidThrough = (ymd: string) => {
   return d.toISOString();
 };
 
+/**
+ * Before a practice is deleted: give each of its paid checkouts from the resume window one more finalize (idempotent),
+ * so a superseded one stops its stray subscription and an unfinished one saves its record while the checkouts still
+ * exist. False if any can't be settled now (it threw or is still pending). Older checkouts read as done, so this can't
+ * hold a deletion back for good.
+ */
+export async function settlePaidCheckouts(db: SupabaseClient, orgId: string): Promise<boolean> {
+  const { data, error } = await db.from('practice_checkouts').select('id').eq('org_id', orgId).eq('status', 'paid')
+    .gt('completed_at', new Date(Date.now() - RESUME_MS).toISOString()).order('completed_at');
+  if (error) throw error;
+  for (const c of (data ?? []) as Row[]) {
+    try {
+      const r = await finalizeCheckout(db, { checkoutId: c.id });
+      if (!r.ok && r.pending) return false;
+    } catch (e) {
+      console.error('settle checkout before deleting practice', orgId, c.id, e);
+      return false;
+    }
+  }
+  return true;
+}
+
 const notFound = (e: unknown) => e instanceof SquareError && Array.isArray(e.detail) && e.detail.some((d: Row) => d?.code === 'NOT_FOUND');
 
 /**
