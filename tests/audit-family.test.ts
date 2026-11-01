@@ -38,7 +38,7 @@ const seed = (): any => ({ familyId: 'family-a', currentMemberId: 'member-a', me
   financeRequests: [], meetings: [], doseLogs: [], chat: [], boundaries: [], goals: [],
   agenda: [], wins: [], checkIns: [], careTeam: [], drugTests: [], letters: [], conversations: [] });
 
-function storeHarness() {
+function storeHarness(opts: { getSession?: () => Promise<any> } = {}) {
   const slots: any[] = [];
   let cursor = 0;
   const effects: (() => any)[] = [];
@@ -59,6 +59,8 @@ function storeHarness() {
   const timers = new Map<number, () => Promise<void>>();
   let timerId = 0;
   let session: any = null;
+  // What supabase.auth.getSession answers: the session, unless a test makes the token refresh fail.
+  let getSession: () => Promise<any> = opts.getSession ?? (async () => ({ data: { session }, error: null }));
   const admin = deferred();
   let load: (...args: any[]) => Promise<any> = async () => seed();
   let push: (...args: any[]) => Promise<any> = async () => ({ errors: [], events: [] });
@@ -89,7 +91,7 @@ function storeHarness() {
     from: () => ({ update: (value: any) => selectable({ eq: async () => { followupWrites.push(value); return { error: followupError }; } }) }),
     removeChannel: () => {}, auth: {
     signInWithPassword: async () => { session = { user: { id: 'user-a' } }; authChange('SIGNED_IN', session); return { data: { session }, error: null }; },
-    getSession: async () => ({ data: { session } }), signOut: async () => { signOutCalls++; session = null; authChange('SIGNED_OUT', null); return { error: null }; },
+    getSession: () => getSession(), signOut: async () => { signOutCalls++; session = null; authChange('SIGNED_OUT', null); return { error: null }; },
     onAuthStateChange: (cb: typeof authChange) => { authChange = cb; return { data: { subscription: { unsubscribe() {} } } }; },
   } };
   const module = loadModule('src/store/FamilyStore.tsx', {
@@ -117,6 +119,7 @@ function storeHarness() {
   const render = () => { cursor = 0; const result = module.FamilyProvider({ children: null }).props.value; effects.splice(0).forEach((fn) => fn()); return result; };
   render();
   return { render, admin, followupWrites, setFollowupError: (error: any) => { followupError = error; }, setRpc: (fn: typeof rpc) => { rpc = fn; },
+    setGetSession: (fn: typeof getSession) => { getSession = fn; }, mySession: async () => ({ data: { session }, error: null }),
     setStorageRead: (fn: typeof storageRead) => { storageRead = fn; }, setMembership: (fn: typeof membership) => { membership = fn; }, setLoad: (fn: typeof load) => { load = fn; }, setPush: (fn: typeof push) => { push = fn; },
     emit: (event: string, next: any) => { session = next; authChange(event, next); },
     foreground: () => foreground('active'), persisted,
@@ -232,6 +235,76 @@ test('second audit: revoked family membership clears cached state on realtime re
   await h.realtime();
   assert.equal(h.render().mode, 'noFamily');
   assert.equal(h.render().state.familyId, undefined);
+});
+
+// Round 52: once the access token expired and its refresh failed, supabase-js drops the session (getSession: null, or
+// an error) and reads go out with the anon key; row security answers with empty lists, so no family is found. That
+// is a failed read, not "no family": no onboarding screen and no clearing of reminders.
+const refreshFailed = [
+  async () => ({ data: { session: null }, error: { name: 'AuthRetryableFetchError', message: 'Network request failed' } }),
+  async () => ({ data: { session: null }, error: null }),
+];
+test('round 52: no family found while the session cannot be confirmed keeps the family on a live change, then reads again on TOKEN_REFRESHED', async () => {
+  for (const failed of refreshFailed) {
+    const h = storeHarness();
+    await h.render().signIn('a@example.invalid', 'test-only');
+    assert.equal(h.render().mode, 'synced');
+    const cleanups = h.cleanupCalls();
+    h.setMembership(async () => null);
+    h.setGetSession(failed);
+    await h.realtime();
+    assert.equal(h.render().mode, 'synced');
+    assert.equal(h.render().state.familyId, 'family-a');
+    assert.equal(h.cleanupCalls(), cleanups, 'reminders kept');
+    // The token is refreshed: read again (with this account's session the family is found).
+    h.setMembership(async () => ({ familyId: 'family-a', status: 'active' }));
+    h.setGetSession(h.mySession);
+    let loads = 0;
+    h.setLoad(async () => { loads++; return seed(); });
+    h.emit('TOKEN_REFRESHED', { user: { id: 'user-a' }, access_token: 'refreshed' });
+    for (let i = 0; i < 5; i++) await tick();
+    assert.equal(loads, 1, 'read again after the token refresh');
+    assert.equal(h.render().mode, 'synced');
+  }
+});
+
+test('round 52: an explicit read with an unconfirmed session opens the offline screen, not onboarding', async () => {
+  for (const failed of refreshFailed) {
+    const h = storeHarness();
+    await h.render().signIn('a@example.invalid', 'test-only');
+    const cleanups = h.cleanupCalls();
+    h.setMembership(async () => null);
+    h.setGetSession(failed);
+    await h.render().refresh();
+    assert.equal(h.render().mode, 'offline');
+    assert.equal(h.cleanupCalls(), cleanups);
+    // Retry from the offline screen once the session is back.
+    h.setMembership(async () => ({ familyId: 'family-a', status: 'active' }));
+    h.setGetSession(h.mySession);
+    await h.render().refresh();
+    assert.equal(h.render().mode, 'synced');
+  }
+  // With this account's session confirmed, no family found is still "no family".
+  const h = storeHarness();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  h.setMembership(async () => null);
+  await h.render().refresh();
+  assert.equal(h.render().mode, 'noFamily');
+});
+
+test('round 52: a stored session that cannot be restored at boot shows the offline screen; Retry or TOKEN_REFRESHED loads it', async () => {
+  for (const later of ['retry', 'event'] as const) {
+    let answer: () => Promise<any> = async () => ({ data: { session: null }, error: { name: 'AuthRetryableFetchError', message: 'Network request failed' } });
+    const h = storeHarness({ getSession: () => answer() });
+    for (let i = 0; i < 5; i++) { await tick(); h.render(); }
+    assert.equal(h.render().mode, 'offline');
+    const session = { user: { id: 'user-a' } };
+    answer = async () => ({ data: { session }, error: null });
+    if (later === 'retry') await h.render().refresh();
+    else h.emit('TOKEN_REFRESHED', session);
+    for (let i = 0; i < 8; i++) { await tick(); h.render(); }
+    assert.equal(h.render().mode, 'synced', later);
+  }
 });
 
 test('second audit: older family refresh cannot undo a newer membership revocation', async () => {

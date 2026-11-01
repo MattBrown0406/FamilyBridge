@@ -215,6 +215,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const identityWork = useRef<Promise<void>>(Promise.resolve());
   const cleanupTail = useRef<Promise<void>>(Promise.resolve());
   const signingOut = useRef(false);
+  // A read found no family or practice while the client couldn't confirm this account's session (see confirmSession):
+  // read again as soon as the token is refreshed, whichever screen is up.
+  const sessionUnconfirmed = useRef(false);
   // Bumped by every local edit; a server read that overlaps one is older than the screen and is dropped.
   const writeCount = useRef(0);
   const writesInFlight = useRef(0);
@@ -261,6 +264,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     // The server clock offset was this account's reads: the next account's first read (or the demo, all device times)
     // starts from the device's clock, and a read still in flight can't set it afterwards.
     setClockOffset(0);
+    sessionUnconfirmed.current = false;
     pushFor.current = null;
     pushAsked.current = null;
     unresolvedFailure.current = false;
@@ -324,6 +328,19 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     });
   }), []);
 
+  /**
+   * After a failed token refresh supabase-js drops the session (getSession: null, or an error) and database reads go
+   * out with the anon key, which row security answers with empty lists. So an empty membership read counts only while
+   * the client still holds this account's session; otherwise it is a network failure (the screen stays, or the offline
+   * screen opens), never "no family" and never clearing reminders.
+   */
+  const confirmSession = useCallback(async (uid: string): Promise<void> => {
+    const got = await supabase?.auth.getSession().catch(() => null);
+    if (got && !got.error && got.data.session?.user.id === uid) return;
+    sessionUnconfirmed.current = true;
+    throw new Error('Network request failed: session not confirmed');
+  }, []);
+
   const loadSynced = useCallback(
     async (s: Session, background = false, attempt = 0): Promise<void> => {
       if (!supabase || identity.current !== s.user.id) return;
@@ -364,6 +381,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             return;
           }
           const membership = await findMyFamily(supabase, uid);
+          if (stale()) return;
+          if (!membership) await confirmSession(uid);
           if (stale()) return;
           if (!membership) {
             dropFailure();
@@ -510,7 +529,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [go, registerPush, setBoth, stopRealtime, writesLanded],
+    [confirmSession, go, registerPush, setBoth, stopRealtime, writesLanded],
   );
 
   const acceptSession = useCallback((s: Session) => {
@@ -538,8 +557,15 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     (async () => {
       try {
       const savedMode = await AsyncStorage.getItem(MODE_KEY).catch(() => null);
-      const s = supabase ? (await supabase.auth.getSession()).data.session : null;
+      const got = supabase ? await supabase.auth.getSession().catch((error: unknown) => ({ data: { session: null }, error })) : null;
+      const s = got?.data.session ?? null;
       if (cancelled || epoch.current !== started) return;
+      // A stored session that couldn't be restored (its token expired and the refresh failed, e.g. no connection) is
+      // not a sign-out: show the offline screen. Retry reads the session again, and a later TOKEN_REFRESHED loads it.
+      if (!s && got?.error) {
+        go('offline');
+        return;
+      }
       if (!s) {
         void teardownIdentity();
         // A saved demo is read back before it opens: stay on the splash meanwhile, so a link the app was opened
@@ -582,8 +608,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       } else if (s && !signingOut.current) {
         const sameIdentity = identity.current === s.user.id;
         void acceptSession(s).catch(() => {});
-        if (sameIdentity && event === 'TOKEN_REFRESHED' && modeRef.current === 'offline') {
-          void loadSynced(s).catch(() => {});
+        if (sameIdentity && event === 'TOKEN_REFRESHED' && (modeRef.current === 'offline' || sessionUnconfirmed.current)) {
+          // Offline: an explicit read (it can leave the offline screen). Otherwise a quiet one that keeps the screen.
+          const quiet = modeRef.current !== 'offline';
+          sessionUnconfirmed.current = false;
+          void loadSynced(s, quiet).catch(() => {});
         }
       }
     });
@@ -962,8 +991,15 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   );
 
   const refresh = useCallback(async () => {
-    if (session) await loadSynced(session);
-  }, [loadSynced, session]);
+    if (session) return loadSynced(session);
+    // Offline at boot, before any session could be restored: read it again (a sign-in loads it; none means signed out).
+    if (!supabase || identity.current || modeRef.current !== 'offline') return;
+    const started = epoch.current;
+    const got = await supabase.auth.getSession().catch((error: unknown) => ({ data: { session: null }, error }));
+    if (epoch.current !== started || identity.current || modeRef.current !== 'offline') return;
+    if (got.data.session) await acceptSession(got.data.session);
+    else if (!got.error) teardownIdentity();
+  }, [acceptSession, loadSynced, session, teardownIdentity]);
 
   // A timer's check must not replace a read still running: on a slow connection each would be dropped by the next tick
   // and none would ever finish (an approved member would wait forever). Refs keep poll stable across renders.

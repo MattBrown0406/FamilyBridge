@@ -48,6 +48,8 @@ function storeHarness() {
     membership: async (_sb: unknown, id: string): Promise<any> => ({ orgId: id, staffId: id, status: 'active' }),
     load: async (_sb: unknown, m: any): Promise<any> => practice(m.orgId),
     push: async (..._args: any[]): Promise<any> => ({ errors: [], events: [] }),
+    // The client's session (supabase.auth.getSession): this account's, unless a test makes the token refresh fail.
+    getSession: async (): Promise<any> => ({ data: { session: family.session }, error: null }),
   };
   const same = (a: any[], b: any[]) => a?.length === b?.length && a.every((x, i) => Object.is(x, b[i]));
   const memo = (fn: () => any, deps: any[]) => {
@@ -91,7 +93,7 @@ function storeHarness() {
     },
     '@/data/proSeed': { seedPractice: () => practice('demo') }, '@/lib/id': { uid: () => 'id' },
     '@/lib/serverClock': serverClock, '@/lib/notify': { notifyFamily: () => {} }, '@/store/FamilyStore': { useFamily: () => family },
-    '@/lib/supabase': { supabase: { removeChannel: (ch: any) => { ch.removed = true; return Promise.resolve(); } } },
+    '@/lib/supabase': { supabase: { removeChannel: (ch: any) => { ch.removed = true; return Promise.resolve(); }, auth: { getSession: async () => io.getSession() } } },
     '@/store/proSync': {
       findMyStaff: (...args: [unknown, string]) => io.membership(...args),
       loadPractice: (...args: [unknown, any]) => io.load(...args),
@@ -263,4 +265,23 @@ test('practice loader rejects partial handoff/history reads', async () => {
 test('legitimate empty practice reads remain valid', async () => {
   const result = await practiceLoader()(queryClient(), membership, 'u', { assistant: [] });
   assert.deepEqual(result.cases, []); assert.deepEqual(result.messages, []);
+});
+
+// Round 52: once the token expired and its refresh failed, supabase-js drops the session and reads go out as anon:
+// findMyStaff finds no team. That must not clear the caseload or reroute the professional (to onboarding).
+test('round 52: no team found while the session cannot be confirmed keeps the caseload and does not reroute', async () => {
+  for (const got of [{ data: { session: null }, error: { name: 'AuthRetryableFetchError' } }, { data: { session: null }, error: null }, { data: { session: { user: { id: 'B' } } }, error: null }]) {
+    const h = storeHarness(); h.render(); await h.flush();
+    h.io.membership = async () => null;
+    h.io.getSession = async () => got;
+    await h.value.refresh().catch(() => {}); await h.flush();
+    assert.equal(h.value.pro?.org.id, 'A', JSON.stringify(got));
+    assert.equal(h.family.reroutes, 0);
+    assert.equal(h.channels[0].removed, false);
+    // The token is refreshed: the next read, with this account's session, finds the team again.
+    h.io.membership = async (_sb: unknown, id: string) => ({ orgId: id, staffId: id, status: 'active' });
+    h.io.getSession = async () => ({ data: { session: h.family.session }, error: null });
+    await h.value.refresh(); await h.flush();
+    assert.equal(h.value.pro?.org.id, 'A'); h.unmount();
+  }
 });
