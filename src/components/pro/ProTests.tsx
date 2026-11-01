@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { Body, Button, Card, Chips, Field, H2, Intro, Label, MultiChips, Pill, Row, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay } from '@/lib/dates';
-import { negativeStreak, newestFirst, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
+import { negativeStreak, newestFirst, RESULT_COLOR, SUBSTANCES, testLogger } from '@/lib/drugTests';
 import { recoveryMemberIds } from '@/lib/scores';
 import { uid } from '@/lib/id';
 import { usePro } from '@/store/ProStore';
@@ -37,8 +37,14 @@ export function ProTests({ row }: { row: CaseRow }) {
   const ids = recoveryMemberIds(f);
   const theirs = tests.filter((x) => ids.includes(x.memberId));
   const days = [0, 1, 2, 3, 4, 5, 6].map((n) => dayKey(addDays(new Date(), -n)));
-  const who = (x: DrugTest) =>
-    x.labId ? t('by.lab', { lab: t('by.partnerLab') }) : x.loggedByStaffId ? staffName(x.loggedByStaffId) || tp('yourPractice') : t('by.member', { name: f.members.find((m) => m.id === x.loggedByMemberId)?.name ?? '' });
+  const who = (x: DrugTest) => {
+    const l = testLogger(x, staffName, (id) => f.members.find((m) => m.id === id)?.name || undefined);
+    return l.by === 'lab' ? t('by.lab', { lab: t('by.partnerLab') })
+      : l.by === 'staff' ? l.name
+      : l.by === 'otherPro' ? tp('chat.otherPractice')
+      : l.by === 'member' ? t('by.member', { name: l.name })
+      : t('by.program');
+  };
 
   const save = () => {
     if (!logFor || !pro) return;

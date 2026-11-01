@@ -616,3 +616,18 @@ test('round 21: the negative streak and test history order do not depend on the 
   const later = { ...neg, createdAt: '2026-10-31T20:00:00Z' };
   for (const o of [[pos, later, prev], [later, pos, prev], [prev, pos, later]]) assert.equal(dt.negativeStreak(o), 1);
 });
+
+test('round 22: a practice sees who logged a test without crediting itself or leaving a blank name', () => {
+  const dt = loadModule('src/lib/drugTests.ts', { '@/theme': { colors: {} } });
+  const staff = (id: string) => (id === 'mine' ? 'Dr. Lee' : '');
+  const member = (id: string) => (id === 'mom' ? 'Ann' : undefined);
+  const base = { id: 'x', memberId: 'r', day: '2026-10-31', result: 'negative', createdAt: '' };
+  assert.deepEqual(dt.testLogger({ ...base, labId: 'l', loggedByStaffId: 'mine' }, staff, member), { by: 'lab' });
+  assert.deepEqual(dt.testLogger({ ...base, loggedByStaffId: 'mine' }, staff, member), { by: 'staff', name: 'Dr. Lee' });
+  // Another practice's staff (not in this practice's list): not "your practice".
+  assert.deepEqual(dt.testLogger({ ...base, loggedByStaffId: 'theirs' }, staff, member), { by: 'otherPro' });
+  assert.deepEqual(dt.testLogger({ ...base, loggedByMemberId: 'mom' }, staff, member), { by: 'member', name: 'Ann' });
+  // A deleted member row, or nobody recorded: the program, never "Logged by " with no name.
+  assert.deepEqual(dt.testLogger({ ...base, loggedByMemberId: 'gone' }, staff, member), { by: 'program' });
+  assert.deepEqual(dt.testLogger(base, staff, member), { by: 'program' });
+});

@@ -8,6 +8,21 @@ export const RESULT_COLOR: Record<TestResult, string> = { negative: colors.sage,
 export const newestFirst = (a: DrugTest, b: DrugTest) =>
   b.day.localeCompare(a.day) || (b.createdAt ?? '').localeCompare(a.createdAt ?? '') || b.id.localeCompare(a.id);
 
+/**
+ * Who logged a test, as a practice sees it: a lab, one of its own staff (by name), another practice's professional
+ * (whose staff it can't see), a family member, or the program when nobody is recorded (or the member row is gone).
+ */
+export type TestLogger = { by: 'lab' } | { by: 'staff'; name: string } | { by: 'otherPro' } | { by: 'member'; name: string } | { by: 'program' };
+export function testLogger(x: DrugTest, staffName: (id: string) => string | undefined, memberName: (id: string) => string | undefined): TestLogger {
+  if (x.labId) return { by: 'lab' };
+  if (x.loggedByStaffId) {
+    const name = staffName(x.loggedByStaffId);
+    return name ? { by: 'staff', name } : { by: 'otherPro' };
+  }
+  const name = x.loggedByMemberId ? memberName(x.loggedByMemberId) : undefined;
+  return name ? { by: 'member', name } : { by: 'program' };
+}
+
 /** Consecutive negative results, newest first. */
 export function negativeStreak(tests: DrugTest[]): number {
   let n = 0;
