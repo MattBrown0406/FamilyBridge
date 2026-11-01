@@ -58,7 +58,9 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
   }
 
   if (scopes.tests && r) {
-    const recent = (s.drugTests ?? []).filter((x) => x.memberId === r.id && parseDay(x.day).getTime() >= since(14));
+    // Their tests from before a remove-and-rejoin count too (every row with role 'recovery').
+    const theirs = new Set(s.members.filter((m) => m.role === 'recovery').map((m) => m.id));
+    const recent = (s.drugTests ?? []).filter((x) => theirs.has(x.memberId) && parseDay(x.day).getTime() >= since(14));
     const pos = recent.filter((x) => x.result === 'positive');
     if (pos.length) out.push({ key: 'positiveTest', level: 'high', params: { count: pos.length, substances: [...new Set(pos.flatMap((x) => x.substances))].join(', ') } });
     const missed = recent.filter((x) => x.result === 'missed' || x.result === 'refused');

@@ -6,6 +6,8 @@ export const familyMembers = (s: FamilyState): Member[] => s.members.filter((m) 
 /** The person in recovery: after a remove-and-rejoin, the current member, not the old removed row (kept for its history). */
 export const recoveryMember = (s: FamilyState): Member | undefined =>
   s.members.find((m) => m.role === 'recovery' && !m.left) ?? s.members.find((m) => m.role === 'recovery');
+/** Every row the person in recovery has had (current and removed, after a remove-and-rejoin): their history spans them all. */
+export const recoveryMemberIds = (s: FamilyState): string[] => s.members.filter((m) => m.role === 'recovery').map((m) => m.id);
 
 /**
  * Someone who can answer for themselves: not removed, and with their own account. In the offline demo nobody has an

@@ -11,7 +11,7 @@ import { labDay } from '@/lib/aftercare';
 import { addDays, dayKey, fmtDay, relTime } from '@/lib/dates';
 import { readDocument, type DocFile, type LabReading } from '@/lib/docAi';
 import { uid } from '@/lib/id';
-import { recoveryMember } from '@/lib/scores';
+import { recoveryMember, recoveryMemberIds } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { negativeStreak, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
@@ -48,7 +48,9 @@ export default function DrugTests() {
   const [kitErr, setKitErr] = useState('');
 
   const tests = [...(state.drugTests ?? [])].sort((a, b) => b.day.localeCompare(a.day) || b.createdAt.localeCompare(a.createdAt));
-  const forR = r ? tests.filter((x) => x.memberId === r.id) : tests;
+  // Their stats span every row they've had (a remove-and-rejoin doesn't reset them); new tests default to the current row.
+  const rIds = recoveryMemberIds(state);
+  const forR = r ? tests.filter((x) => rIds.includes(x.memberId)) : tests;
   const last = forR[0];
   const since30 = dayKey(addDays(new Date(), -30));
   const count30 = forR.filter((x) => x.day >= since30).length;

@@ -548,3 +548,21 @@ test('round 18: account search asks for the truncated flag and still reads an ol
   assert.deepEqual(api.readAccountSearch({ accounts: [], truncated: false, capped: true }), { accounts: [], truncated: false, capped: true });
   assert.equal(api.readAccountSearch({ accounts: [], capped: 'yes' }).capped, false);
 });
+
+test('round 19: drug-test history and the 14-day signal span the person in recovery before and after a rejoin', () => {
+  const dk = loadModule('src/lib/dayKeys.ts', {});
+  const scores = loadModule('src/lib/scores.ts', { '@/lib/dates': { ...dk, isThisMonth: () => false, isThisWeek: () => false }, './milestone': loadModule('src/lib/milestone.ts', {}) });
+  const signals = loadModule('src/lib/signals.ts', { './dayKeys': dk });
+  const now = new Date();
+  const s: any = {
+    members: [{ id: 'old', role: 'recovery', left: true }, { id: 'mom', role: 'parent', userId: 'u1' }, { id: 'new', role: 'recovery', userId: 'u2' }],
+    drugTests: [{ id: 't1', memberId: 'old', day: dk.dayKey(dk.addDays(now, -3)), result: 'positive', substances: ['opioids'] }, { id: 't2', memberId: 'mom', day: dk.dayKey(now), result: 'positive', substances: ['x'] }],
+    appointments: [], medications: [], doseLogs: [], checkIns: [], meetings: [], meetingGoals: {},
+  };
+  assert.deepEqual(scores.recoveryMemberIds(s), ['old', 'new']);
+  // New tests still default to the current row.
+  assert.equal(scores.recoveryMember(s).id, 'new');
+  const pos = signals.computeSignals({ family: s, scopes: { tests: true }, tasks: [], messages: [], orgId: 'o', now }).find((x: any) => x.key === 'positiveTest');
+  assert.ok(pos, 'a positive from before the rejoin still raises the signal');
+  assert.equal(pos.params.count, 1); // a helper's own test isn't theirs
+});
