@@ -171,8 +171,12 @@ const capStrings = (v: unknown, max: number): unknown =>
     : Array.isArray(v) ? v.map((x) => capStrings(x, max))
     : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v as Json).map(([k, x]) => [k, capStrings(x, max)])) : v;
 
-// Kept whole (no text cap, no trimming) unless everything else is already gone.
+// Kept first: their texts get a larger cap, and they lose entries only when they alone would take more than KEEP_SHARE
+// of the budget, or once everything else is gone.
 const KEEP = ['our_private_notes', 'sessions_newest_first', 'upcoming_sessions', 'members'];
+const KEEP_TEXT = 4000;
+const OTHER_TEXT = 2000;
+const KEEP_SHARE = 2 / 3;
 // Open tasks first, then newest first; a list with undated entries keeps the order it was read in (newest first).
 const keepOrder = (list: unknown[]) => {
   const byDate = list.every((x) => dated(x)) ? [...list].sort((a, b) => dated(b).localeCompare(dated(a))) : [...list];
@@ -181,18 +185,19 @@ const keepOrder = (list: unknown[]) => {
 };
 
 /**
- * The snapshot as JSON within `budget` characters, still valid JSON: long texts are capped, then the longest lists
- * lose their oldest entries first (a `trimmed` entry says how many), instead of the string being cut mid-way.
- * The KEEP parts are left alone until nothing else is left to cut. `alreadyTrimmed` counts entries left out at read time.
+ * The snapshot as JSON within `budget` characters, still valid JSON: every text is capped up front, then the longest
+ * lists lose their oldest entries first (a `trimmed` entry says how many), instead of the string being cut mid-way.
+ * The KEEP parts are held to KEEP_SHARE of the budget first, so a huge note can't empty the other lists; past that
+ * they are trimmed only after the rest is gone. `alreadyTrimmed` counts entries left out at read time.
  */
 export function fitSnapshot(snapshot: Json, budget: number, alreadyTrimmed: Record<string, number> = {}): string {
   const s: Json = {};
-  for (const [k, v] of Object.entries(snapshot)) s[k] = KEEP.includes(k) ? v : capStrings(v, 2000);
+  for (const [k, v] of Object.entries(snapshot)) s[k] = capStrings(v, KEEP.includes(k) ? KEEP_TEXT : OTHER_TEXT);
   const trimmed: Record<string, number> = { ...alreadyTrimmed };
   const text = () => JSON.stringify(Object.keys(trimmed).length ? { ...s, trimmed_oldest_entries: trimmed } : s);
-  let out = text();
-  const trim = (keys: string[]) => {
-    while (out.length > budget) {
+  const size = (keys: string[]) => JSON.stringify(Object.fromEntries(keys.filter((k) => k in s).map((k) => [k, s[k]]))).length;
+  const trim = (keys: string[], over: () => boolean) => {
+    while (over()) {
       const lists = Object.entries(s).filter(([k, v]) => keys.includes(k) && Array.isArray(v) && v.length) as [string, unknown[]][];
       if (!lists.length) return;
       const [key, list] = lists.reduce((a, b) => (JSON.stringify(b[1]).length > JSON.stringify(a[1]).length ? b : a));
@@ -200,15 +205,12 @@ export function fitSnapshot(snapshot: Json, budget: number, alreadyTrimmed: Reco
       const drop = Math.max(1, Math.ceil(sorted.length / 4));
       s[key] = sorted.slice(0, sorted.length - drop);
       trimmed[key] = (trimmed[key] ?? 0) + drop;
-      out = text();
     }
   };
-  trim(Object.keys(s).filter((k) => !KEEP.includes(k)));
-  if (out.length > budget) {
-    for (const k of KEEP) if (k in s) s[k] = capStrings(s[k], 2000);
-    out = text();
-    trim(KEEP);
-  }
+  trim(KEEP, () => size(KEEP) > budget * KEEP_SHARE);
+  trim(Object.keys(s).filter((k) => !KEEP.includes(k)), () => text().length > budget);
+  trim(KEEP, () => text().length > budget);
+  const out = text();
   return out.length > budget ? JSON.stringify({ note: 'Family data too large to include.' }) : out;
 }
 

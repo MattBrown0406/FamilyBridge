@@ -109,16 +109,16 @@ test('pro assistant: tasks, boundaries and medications are read newest first, an
   assert.ok(!kept.includes(10), 'oldest done task dropped');
 });
 
-test('pro assistant: private notes, sessions and members are neither capped nor trimmed while other lists can be', () => {
+test('pro assistant: private notes, sessions and members keep their entries (and texts up to 4000) while other lists are trimmed', () => {
   const { fitSnapshot } = setup({}).pa();
   const iso = (i: number) => new Date(Date.now() - i * DAY).toISOString();
   const notes = Array.from({ length: 10 }, (_, i) => ({ body: `note ${i} ` + 'n'.repeat(1900) + (i === 0 ? 'm'.repeat(1500) + 'END' : ''), created_at: iso(i) }));
   const msgs = Array.from({ length: 200 }, (_, i) => ({ sender_member_id: 'm1', text: 't'.repeat(300), at: iso(i % 21) }));
-  const sessions = Array.from({ length: 10 }, (_, i) => ({ at: iso(i * 7), status: 'done', summary: 's'.repeat(2500) }));
+  const sessions = Array.from({ length: 6 }, (_, i) => ({ at: iso(i * 7), status: 'done', summary: 's'.repeat(2500) }));
   const out = JSON.parse(fitSnapshot({ today: 'x', our_private_notes: notes, sessions_newest_first: sessions, members: [{ id: 'm1', name: 'A' }], messages_with_us: msgs }, 60000));
   assert.equal(out.our_private_notes.length, 10);
   assert.ok(out.our_private_notes[0].body.endsWith('END'), 'a long note is not cut');
-  assert.equal(out.sessions_newest_first.length, 10);
+  assert.equal(out.sessions_newest_first.length, 6);
   assert.equal(out.sessions_newest_first[0].summary.length, 2500);
   assert.equal(out.members.length, 1);
   assert.ok(out.trimmed_oldest_entries.messages_with_us > 0);
@@ -147,4 +147,36 @@ test('pro assistant: dose logs are read newest day first with a limit, and the r
   assert.equal(snap.doses_logged.length, 1000);
   assert.equal(snap.doses_logged[0].day, new Date().toISOString().slice(0, 10));
   assert.equal(snap.trimmed_oldest_entries.doses_logged, 500);
+});
+
+test('pro assistant: one huge private note is cut and does not empty the other lists', () => {
+  const { fitSnapshot } = setup({}).pa();
+  const iso = (i: number) => new Date(Date.now() - i * DAY).toISOString();
+  const out = JSON.parse(fitSnapshot({
+    today: 'x',
+    our_private_notes: [{ body: 'n'.repeat(65000) + 'END', created_at: iso(0) }],
+    members: [{ id: 'm1', name: 'A' }],
+    medications: [{ id: 'med1', name: 'Naltrexone', dose: '50mg', created_at: iso(30) }],
+    check_ins: Array.from({ length: 21 }, (_, i) => ({ member_id: 'm1', day: iso(i).slice(0, 10), mood: 3 })),
+  }, 60000));
+  assert.equal(out.our_private_notes.length, 1);
+  assert.ok(!out.our_private_notes[0].body.includes('END'), 'the note is cut');
+  assert.equal(out.medications.length, 1);
+  assert.equal(out.check_ins.length, 21);
+  assert.equal(out.members.length, 1);
+  assert.equal(out.trimmed_oldest_entries, undefined);
+});
+
+test('pro assistant: many long session recaps are held to their share, leaving room for the rest', () => {
+  const { fitSnapshot } = setup({}).pa();
+  const iso = (i: number) => new Date(Date.now() - i * DAY).toISOString();
+  const sessions = Array.from({ length: 20 }, (_, i) => ({ at: iso(i * 7), status: 'done', summary: `s${i} ` + 's'.repeat(3900) }));
+  const out = JSON.parse(fitSnapshot({
+    today: 'x', sessions_newest_first: sessions,
+    check_ins: Array.from({ length: 21 }, (_, i) => ({ member_id: 'm1', day: iso(i).slice(0, 10), mood: 3 })),
+  }, 60000));
+  assert.ok(JSON.stringify(out).length <= 60000);
+  assert.equal(out.check_ins.length, 21);
+  assert.match(out.sessions_newest_first[0].summary, /^s0 /, 'the latest recap is kept');
+  assert.ok(out.trimmed_oldest_entries.sessions_newest_first > 0);
 });
