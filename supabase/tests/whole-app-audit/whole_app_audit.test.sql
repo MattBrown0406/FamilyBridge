@@ -297,16 +297,22 @@ insert into crisis_sessions(family_id, link_id, started_at, ends_at, source) val
 \ir ../../migrations/20261101000000_whole_app_audit.sql
 do $$ begin
   assert (select end_note is null and care_end_note = 'Graduated - keep going to Al-Anon' and care_ended_by = 'practice'
-                 and care_ended_at = now() - interval '14 days'
-          from family_links where id = '00000000-0000-0000-0000-0000000af2e3'), 'old crisis row: note moved, dated no later than 14 days ago';
+                 and care_ended_at = now() - interval '15 days'
+          from family_links where id = '00000000-0000-0000-0000-0000000af2e3'), 'old crisis row: note moved, dated no later than 15 days ago';
   -- The crisis-line practice is on a paid plan here, so this would show any sponsored Plus the move opened.
   update organizations set plan = 'organization', plan_until = now() + interval '1 year' where id = '00000000-0000-0000-0000-0000000aad00';
   assert not exists (select 1 from family_sponsor('00000000-0000-0000-0000-0000000af0f3')), 'the move opens no sponsored Plus';
   assert not family_is_premium('00000000-0000-0000-0000-0000000af0f3'), 'not Family Plus from the move alone';
-  update organizations set plan = 'none', plan_until = null where id = '00000000-0000-0000-0000-0000000aad00';
   assert (select end_note is null and care_end_note = 'Stepped down to IOP' and care_ended_by = 'practice' and care_ended_at is null
           from family_links where id = '00000000-0000-0000-0000-0000000af2e4'), 'old crisis row without a session: note moved, no date';
 end $$;
+-- Nor when read in a time zone whose clocks went back in the last two weeks (a request can pick its zone).
+set local timezone = 'Europe/Berlin';
+do $$ begin
+  assert not exists (select 1 from family_sponsor('00000000-0000-0000-0000-0000000af0f3')), 'no sponsored Plus in another time zone';
+end $$;
+reset timezone;
+update organizations set plan = 'none', plan_until = null where id = '00000000-0000-0000-0000-0000000aad00';
 create temp view audit_cutoffs as
   select right(a.family_id::text, 1) || ':' || o.name || '/' || a.source_org_name k,
          extract(epoch from now() - a.granted_at)::int / 3600 g, extract(epoch from now() - a.notes_granted_at)::int / 3600 n,
@@ -360,7 +366,7 @@ reset role;
 do $$ begin
   assert not exists ((select * from audit_cutoffs except select * from audit_cutoffs_1)
                      union all (select * from audit_cutoffs_1 except select * from audit_cutoffs)), 're-run is a no-op';
-  assert (select end_note is null and care_end_note = 'Graduated - keep going to Al-Anon' and care_ended_at = now() - interval '14 days'
+  assert (select end_note is null and care_end_note = 'Graduated - keep going to Al-Anon' and care_ended_at = now() - interval '15 days'
           from family_links where id = '00000000-0000-0000-0000-0000000af2e3'), 'old crisis row unchanged by the re-run';
 end $$;
 -- 12) A record's person must be in the record's family. U is a parent in families A and B; B has a child without
