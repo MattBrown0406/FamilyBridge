@@ -928,3 +928,34 @@ test('the owner\'s Cancel racing a plan change leaves the new subscription alone
   assert.equal(await quiet(() => d.shared.cancelSquareSubscription(d.db, O)), true);
   assert.ok(d.subs.SUB2.canceled_date);
 });
+
+// Round 41: the remaining Square webhook writes act only on the row that still holds that subscription.
+// After the handler's first practice_billing read, `change` runs: a concurrent writer saved the row meanwhile.
+function afterFirstRead(h: ReturnType<typeof harness>, change: () => void) {
+  const realFrom = h.db.from;
+  let done = false;
+  (h.db as any).from = (t: string) => {
+    const q = realFrom(t);
+    if (t === 'practice_billing' && !done) {
+      done = true;
+      const then = q.then;
+      q.then = (res: any, rej: any) => then((r: any) => { const snap = { ...r, data: r.data && !Array.isArray(r.data) ? { ...r.data } : r.data }; change(); res(snap); }, rej);
+    }
+    return q;
+  };
+}
+
+test('a failed Square charge never marks an App Store row that a takeover saved meanwhile', async () => {
+  const h = harness({ billing: { source: 'square', status: 'active', square_subscription_id: 'SUB1', square_customer_id: 'C1', note: null }, planUntil: Date.now() + DAY });
+  afterFirstRead(h, () => Object.assign(h.bill(), { source: 'apple', status: 'active', square_subscription_id: null, note: null }));
+  assert.equal(await h.sqEvent(failedCharge), 200);
+  assert.deepEqual([h.bill().source, h.bill().status, h.bill().note], ['apple', 'active', null]);
+});
+
+test('an ended App Store leftover never wipes the subscription id of a new Square checkout saved meanwhile', async () => {
+  const opts: Parameters<typeof harness>[0] = { billing: { source: 'apple', status: 'canceled', square_subscription_id: 'SUB1', square_customer_id: 'C1', note: null }, planUntil: Date.now() - DAY, sub: { status: 'CANCELED' } };
+  const h = harness(opts);
+  afterFirstRead(h, () => Object.assign(h.bill(), { source: 'square', status: 'active', square_subscription_id: 'SUB2', note: TAKEOVER_NOTE }));
+  assert.equal(await h.sqEvent({ type: 'subscription.updated', data: { object: { subscription: { id: 'SUB1', status: 'CANCELED' } } } }), 200);
+  assert.deepEqual([h.bill().source, h.bill().square_subscription_id, h.bill().note], ['square', 'SUB2', TAKEOVER_NOTE]);
+});

@@ -102,15 +102,19 @@ Deno.serve(async (req) => {
       // A renewal charge failed: flag it. The plan keeps its current end date; Square retries per its settings.
       // The note goes next to any other (e.g. an admin's) note, never in its place.
       case 'invoice.scheduled_charge_failed': {
-        const b = await bySub(obj.invoice?.subscription_id);
+        const subId = obj.invoice?.subscription_id;
+        const b = await bySub(subId);
         // On an App Store row a failed Square charge is no failed renewal: the App Store pays this plan.
         if (b && b.source === 'square') {
           // A subscription set to cancel (or cancelled) keeps that status, as payment_made does: a late or retried
           // charge event never makes it look renewing again (cancelSquareSubscription would then cancel it twice).
           if (b.status !== 'canceling' && b.status !== 'canceled') {
-            await db.from('practice_billing').update({ status: 'past_due', updated_at: now }).eq('org_id', b.org_id).throwOnError();
+            await db.from('practice_billing').update({ status: 'past_due', updated_at: now }).eq('org_id', b.org_id)
+              .eq('source', 'square').eq('square_subscription_id', subId).throwOnError();
           }
-          await editNote(db, b.org_id, addNote(PAST_DUE_NOTE));
+          // Only while the row is still this subscription's Square record (an App Store takeover or a plan change may
+          // have saved it since it was read).
+          await editNote(db, b.org_id, addNote(PAST_DUE_NOTE), {}, { source: 'square', square_subscription_id: subId });
         }
         break;
       }
@@ -130,10 +134,16 @@ Deno.serve(async (req) => {
           // stays (an App Store expiration keeps that paid time); it is forgotten once Square has actually ended it.
           // Note first, then the id, so a retry after a failure still finds the row. The App Store row's status stays.
           const ended = s.status === 'CANCELED' || s.status === 'DEACTIVATED';
+          // Only while the row is still the App Store row holding this leftover: a new Square checkout may have saved its
+          // own subscription since it was read, and that id and its notes stay.
+          const leftover = { source: 'apple', square_subscription_id: subId };
           if (ended || s.canceled_date) {
-            await editNote(db, b.org_id, withoutNotes(SQUARE_CANCEL_FAILED_NOTE));
+            await editNote(db, b.org_id, withoutNotes(SQUARE_CANCEL_FAILED_NOTE), {}, leftover);
           }
-          if (ended) await db.from('practice_billing').update({ square_subscription_id: null, updated_at: now }).eq('org_id', b.org_id).throwOnError();
+          if (ended) {
+            await db.from('practice_billing').update({ square_subscription_id: null, updated_at: now }).eq('org_id', b.org_id)
+              .eq('source', 'apple').eq('square_subscription_id', subId).throwOnError();
+          }
           break;
         }
         // Only while the row is still this subscription's Square record (never an App Store row, or one a newer
