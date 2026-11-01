@@ -216,7 +216,7 @@ export default function RadarScreen() {
         <Label>{t('radar.cameHomeFrom')}</Label>
         <Chips options={CAME_HOME_FROM} value={homeFrom} onChange={setHomeFrom} labels={Object.fromEntries(CAME_HOME_FROM.map((f) => [f, t(`radar.fromLabel.${f}`)]))} />
         <Label>{t('radar.cameHomeDay')}</Label>
-        <DateTimeField value={homeDay} onChange={setHomeDay} />
+        <DateTimeField value={homeDay} onChange={setHomeDay} label={t('radar.cameHomeDay')} />
         <Small>{t('radar.cameHomeWhy', { name: lovedName })}</Small>
         <Button icon="home" title={t('radar.cameHomeSave')} disabled={!homeFrom} onPress={() => {
           if (!homeFrom) return;
@@ -228,7 +228,7 @@ export default function RadarScreen() {
 
       <Sheet visible={dateOpen} onClose={() => setDateOpen(false)} title={t('radar.addDate')}>
         <Field label={t('radar.dateLabel')} placeholder={t('radar.datePlaceholder', { name: lovedName })} value={dateLabel} onChangeText={setDateLabel} maxLength={80} />
-        <DateTimeField value={dateDay} onChange={setDateDay} />
+        <DateTimeField value={dateDay} onChange={setDateDay} label={t('radar.addDate')} />
         <Row>
           <Body style={{ flex: 1 }}>{t('radar.yearly')}</Body>
           <Switch value={yearly} onValueChange={setYearly} accessibilityLabel={t('radar.yearly')} />

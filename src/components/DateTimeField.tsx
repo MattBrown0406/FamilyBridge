@@ -5,11 +5,11 @@ import { fmtDay, fmtTime, dayKey } from '@/lib/dates';
 import { colors, radius } from '@/theme';
 
 /** Native date + time picker (iOS compact, Android dialogs). The web version lives in DateTimeField.web.tsx. */
-export function DateTimeField({ value, onChange, minimumDate }: { value: Date; onChange: (d: Date) => void; minimumDate?: Date }) {
+export function DateTimeField({ value, onChange, minimumDate, label }: { value: Date; onChange: (d: Date) => void; minimumDate?: Date; label?: string }) {
   if (Platform.OS === 'ios') {
     return (
       <View style={styles.iosRow}>
-        <DateTimePicker value={value} mode="datetime" display="compact" minimumDate={minimumDate} minuteInterval={5} onChange={(_e: DateTimePickerEvent, d?: Date) => d && onChange(d)} />
+        <DateTimePicker accessibilityLabel={label} value={value} mode="datetime" display="compact" minimumDate={minimumDate} minuteInterval={5} onChange={(_e: DateTimePickerEvent, d?: Date) => d && onChange(d)} />
       </View>
     );
   }
@@ -30,11 +30,11 @@ export function DateTimeField({ value, onChange, minimumDate }: { value: Date; o
     });
   return (
     <View style={styles.row}>
-      <Pressable accessibilityRole="button" onPress={() => open('date')} style={styles.field}>
+      <Pressable accessibilityRole="button" accessibilityLabel={label ? `${label}: ${fmtDay(dayKey(value))}` : undefined} onPress={() => open('date')} style={styles.field}>
         <Ionicons name="calendar-outline" size={18} color={colors.bridge} />
         <Text style={styles.text}>{fmtDay(dayKey(value))}</Text>
       </Pressable>
-      <Pressable accessibilityRole="button" onPress={() => open('time')} style={styles.field}>
+      <Pressable accessibilityRole="button" accessibilityLabel={label ? `${label}: ${fmtTime(value.toISOString())}` : undefined} onPress={() => open('time')} style={styles.field}>
         <Ionicons name="time-outline" size={18} color={colors.bridge} />
         <Text style={styles.text}>{fmtTime(value.toISOString())}</Text>
       </Pressable>

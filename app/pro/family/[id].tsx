@@ -459,7 +459,7 @@ function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSess
     <View style={{ gap: space(3) }}>
       <Card style={{ gap: space(2.5) }}>
         <Label>{t('scheduleTitle')}</Label>
-        <DateTimeField value={when} onChange={setWhen} minimumDate={new Date()} />
+        <DateTimeField value={when} onChange={setWhen} minimumDate={new Date()} label={t('scheduleTitle')} />
         {inPast ? <Small style={{ color: colors.coral }}>{t('sessionInPast')}</Small> : null}
         <Button small icon="calendar" title={t('scheduleAt', { when: fmtWhen(when.toISOString()) })} disabled={inPast} onPress={schedule} />
       </Card>

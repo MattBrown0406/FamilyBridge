@@ -269,7 +269,7 @@ export default function Naloxone() {
         <Label>{t('naloxone.kind')}</Label>
         <Chips options={KINDS} value={kind} onChange={setKind} labels={Object.fromEntries(KINDS.map((k) => [k, t(`naloxone.kinds.${k}`)]))} />
         <Label>{t('naloxone.expires')}</Label>
-        {noDate ? null : <DateTimeField value={expires} onChange={setExpires} />}
+        {noDate ? null : <DateTimeField value={expires} onChange={setExpires} label={t('naloxone.expires')} />}
         <Row>
           <Body style={{ flex: 1 }}>{t('naloxone.noDateToggle')}</Body>
           <Switch value={noDate} onValueChange={setNoDate} accessibilityLabel={t('naloxone.noDateToggle')} />
