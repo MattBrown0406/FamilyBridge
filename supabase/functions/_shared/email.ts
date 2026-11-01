@@ -5,7 +5,8 @@ export interface EmailResult {
   error?: string;
 }
 
-export async function sendEmail(to: string | string[], subject: string, html: string, text: string): Promise<EmailResult> {
+// `idempotencyKey`: Resend sends at most one email per key (for a day), so a retried send can't email twice.
+export async function sendEmail(to: string | string[], subject: string, html: string, text: string, opts: { idempotencyKey?: string } = {}): Promise<EmailResult> {
   const key = Deno.env.get('RESEND_API_KEY');
   if (!key) return { ok: false, error: 'email not configured' };
   const from = Deno.env.get('EMAIL_FROM') ?? 'FamilyBridge <onboarding@resend.dev>';
@@ -14,7 +15,7 @@ export async function sendEmail(to: string | string[], subject: string, html: st
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...(opts.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : {}) },
       body: JSON.stringify({ from, to: Array.isArray(to) ? to : [to], subject, html, text }),
     });
     if (res.ok) return { ok: true };
@@ -26,6 +27,21 @@ export async function sendEmail(to: string | string[], subject: string, html: st
     console.error('sendEmail failed', error);
     return { ok: false, error };
   }
+}
+
+/**
+ * The same email to each address on its own (Resend takes at most 50 recipients per email, and nobody sees the others'
+ * addresses), a few at a time. Never throws; failures are logged and counted.
+ */
+export async function sendEach(to: string[], subject: string, html: string, text: string): Promise<{ sent: number; failed: number }> {
+  const list = [...new Set(to.filter(Boolean))];
+  let sent = 0, failed = 0;
+  for (let i = 0; i < list.length; i += 5) {
+    const results = await Promise.all(list.slice(i, i + 5).map((addr) => sendEmail(addr, subject, html, text)));
+    for (const r of results) r.ok ? sent++ : failed++;
+  }
+  if (failed) console.error('email not sent to', failed, 'of', list.length);
+  return { sent, failed };
 }
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);

@@ -52,7 +52,7 @@ function setup(answer: (msgs: Row[], n: number) => { ok: boolean; status: number
   try { push = loadModule('supabase/functions/_shared/push.ts', {}, { fetch }); } catch { /* older baseline */ }
   loadModule('supabase/functions/notify/index.ts', {
     'npm:@supabase/supabase-js@2': { createClient: () => db(tables, deleted) },
-    '../_shared/email.ts': { esc: (s: string) => s, sendEmail: async () => ({ ok: true }) },
+    '../_shared/email.ts': { esc: (s: string) => s, sendEmail: async () => ({ ok: true }), sendEach: async () => ({ sent: 0, failed: 0 }) },
     '../_shared/push.ts': push,
   }, { Deno: { serve: (h: any) => (handler = h), env: { get: (k: string) => env[k] } }, fetch });
   const call = async () => {

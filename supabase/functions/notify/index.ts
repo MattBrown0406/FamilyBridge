@@ -1,7 +1,7 @@
 // Sends push notifications for family events. The client says WHAT happened (event + row id);
 // the message and recipients are built here from the real row, so it can't be used to spam text.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { esc, sendEmail } from '../_shared/email.ts';
+import { esc, sendEach } from '../_shared/email.ts';
 import { sendPush as sendExpoPush, type PushResult } from '../_shared/push.ts';
 
 const CORS = {
@@ -356,7 +356,8 @@ Deno.serve(async (req) => {
   };
 
   // The push goes out first and on its own; emails go alongside it and can't stop it (or each other).
-  const [push] = await Promise.allSettled([sendPush(), ...emails.map((e) => sendEmail(e.to, e.subject, e.html, e.text))]);
+  // One email per address (Resend takes at most 50 recipients, and staff don't see each other's addresses).
+  const [push] = await Promise.allSettled([sendPush(), ...emails.map((e) => sendEach(e.to, e.subject, e.html, e.text))]);
   if (push.status === 'rejected') {
     console.error('notify push failed', push.reason);
     return json({ error: 'push failed' }, 502);
