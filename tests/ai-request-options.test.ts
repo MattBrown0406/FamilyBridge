@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { failDb } from './helpers/faildb';
 import { loadModule } from './helpers/module';
 
 // The platform ends a request at 150 s. Each model call passes a timeout and a retry count that end before that, so a
@@ -43,3 +44,39 @@ for (const [fn, body, tables] of cases) {
     assert.ok(o!.timeout * (1 + o!.maxRetries) <= 130_000, `${o!.timeout} ms × ${1 + o!.maxRetries} tries`);
   });
 }
+
+test('rehearse: start, each reply and the debrief end before the platform\'s 150 s limit', async () => {
+  const d = failDb({
+    family_members: [
+      { id: 'me', family_id: 'f1', user_id: 'u1', name: 'Pat', role: 'parent', relation: 'Mom', status: 'active', left_at: null },
+      { id: 'lo', family_id: 'f1', user_id: null, name: 'Jo', role: 'recovery', relation: 'son', status: 'active', left_at: null },
+    ],
+    boundaries: [],
+    rehearsal_sessions: [],
+  });
+  const client = { from: d.from, rpc: async () => ({ data: true, error: null }), auth: { getUser: async () => ({ data: { user: { id: 'u1', user_metadata: { ai_consent_at: 'x' } } } }) } };
+  const options: (Row | undefined)[] = [];
+  class Anthropic {
+    static RateLimitError = class extends Error {};
+    messages = { create: async (p: Row, o?: Row) => (options.push(o), { stop_reason: 'end_turn', content: [{ type: 'text', text: p.output_config?.format ? JSON.stringify({ scores: { warmth: 3, clarity: 3, boundaries: 3, calm: 3 }, wentWell: [], workOn: [], tryThis: 'x' }) : 'Whatever.' }] }) };
+  }
+  let handler: any;
+  loadModule('supabase/functions/rehearse/index.ts', {
+    'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
+    'npm:@supabase/supabase-js@2': { createClient: () => client },
+    '../_shared/plus.ts': { plusRequired: () => new Response('plus', { status: 403 }) },
+  }, { Deno: { env: { get: (k: string) => (k === 'ELEVENLABS_VOICES' ? undefined : 'x') }, serve: (h: any) => { handler = h; } }, console: { ...console, error: () => {} } });
+  const call = async (body: Row) => {
+    const r: Response = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ familyId: 'f1', ...body }) }));
+    assert.equal(r.status, 200, `${body.action}: ${r.status}`);
+    return r.json();
+  };
+  const s = await call({ action: 'start', temperament: 'defensive', topic: '' });
+  for (const text of ['Hi', 'Can we talk?']) await call({ action: 'reply', sessionId: s.sessionId, text });
+  await call({ action: 'debrief', sessionId: s.sessionId });
+  assert.ok(options.length >= 3, 'two replies and the debrief asked the AI');
+  for (const o of options) {
+    assert.ok(o && o.timeout > 0 && o.maxRetries >= 0, 'request options are passed');
+    assert.ok(o!.timeout * (1 + o!.maxRetries) <= 130_000, `${o!.timeout} ms × ${1 + o!.maxRetries} tries`);
+  }
+});

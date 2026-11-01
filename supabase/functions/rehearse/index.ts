@@ -323,7 +323,8 @@ async function debrief(db: Row, s: Row) {
       system: debriefPrompt(s.context, s.temperament, s.language),
       messages: [{ role: 'user', content: `The practice conversation:\n\n<conversation>\n${transcriptText(transcript, s.context).replace(/<\/?conversation>/gi, '')}\n</conversation>` }],
     },
-    { timeout: 90_000, maxRetries: 1 },
+    // Ends well before the platform's 150 s limit: one try of up to 120 s, like the other long calls.
+    { timeout: 120_000, maxRetries: 0 },
   );
   const raw = res.content.find((b): b is Anthropic.TextBlock => b.type === 'text')?.text ?? '';
   let d: Row;
