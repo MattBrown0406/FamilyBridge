@@ -809,3 +809,89 @@ returns table (family_id uuid) language sql stable security definer set search_p
   limit p_limit;
 $$;
 revoke all on function public.families_needing_insights(int) from public, anon, authenticated;
+
+-- 20) Trust steps and boundaries say who agreed, and only each person's own answer was protected on update. A new
+--     row could arrive with everyone's "agree" already filled in (and a trust step already earned); a helper could
+--     reword a trust step the person in recovery had agreed to and keep that "agree"; and a helper could mark a step
+--     earned while someone still wanted to talk about it. Now:
+--       - a new row keeps only the writer's own answer (plus, on boundaries, answers for members without an account,
+--         which the writer can give for them), as the update merges do;
+--       - new wording on a trust step (title, requirement, days) is a new agreement: everyone else answers again,
+--         as protect_boundary does for boundaries;
+--       - a step only becomes earned when every member with an account who answers (not professionals, not pending,
+--         not gone) has said "agree", the app's own everyoneAgrees rule. Otherwise the status stays as it was.
+--     Writes without a signed-in person (service role, migrations) are left alone.
+create or replace function public.trust_step_agreed(p_family uuid, p_agreements jsonb)
+returns boolean language sql stable set search_path = public as $$
+  select exists (select 1 from family_members m where m.family_id = p_family and m.status = 'active' and m.left_at is null
+                 and m.user_id is not null and m.role <> 'professional')
+     and not exists (select 1 from family_members m where m.family_id = p_family and m.status = 'active' and m.left_at is null
+                     and m.user_id is not null and m.role <> 'professional'
+                     and (case when jsonb_typeof(p_agreements) = 'object' then p_agreements ->> m.id::text end) is distinct from 'agree');
+$$;
+revoke all on function public.trust_step_agreed(uuid, jsonb) from public, anon;
+grant execute on function public.trust_step_agreed(uuid, jsonb) to authenticated;
+
+create or replace function public.start_trust_step()
+returns trigger language plpgsql set search_path = public as $$  -- runs as the caller, so it can tell app writes apart
+declare me uuid;
+begin
+  if current_user not in ('authenticated', 'anon') or auth.uid() is null then return new; end if;
+  me := my_member_id(new.family_id);
+  new.agreements := case when me is not null and jsonb_typeof(new.agreements) = 'object' and new.agreements ? me::text
+                         then jsonb_build_object(me::text, new.agreements -> me::text) else '{}'::jsonb end;
+  if me is not null then new.created_by := me; end if;
+  if new.status = 'earned' and not trust_step_agreed(new.family_id, new.agreements) then new.status := 'working'; end if;
+  new.earned_at := case when new.status = 'earned' then now() end;
+  return new;
+end $$;
+drop trigger if exists start_trust_step on public.trust_steps;
+create trigger start_trust_step before insert on public.trust_steps for each row execute function public.start_trust_step();
+
+create or replace function public.merge_trust_step()
+returns trigger language plpgsql set search_path = public as $$  -- runs as the caller, so it can tell app writes apart
+declare me uuid := my_member_id(new.family_id); merged jsonb := old.agreements;
+begin
+  if current_user not in ('authenticated', 'anon') then return new; end if;
+  if me is null then raise exception 'not a member of this family'; end if;
+  merged := case when new.agreements ? me::text then merged || jsonb_build_object(me::text, new.agreements -> me::text) else merged - me::text end;
+  new.agreements := merged;
+  new.family_id := old.family_id; new.created_by := old.created_by; new.created_at := old.created_at;
+  if not is_family_helper(old.family_id) then
+    new.title := old.title; new.requirement := old.requirement; new.days := old.days;
+    new.status := old.status; new.earned_at := old.earned_at;
+  else
+    -- New wording is a new agreement: everyone else answers again.
+    if new.title is distinct from old.title or new.requirement is distinct from old.requirement or new.days is distinct from old.days then
+      new.agreements := case when merged ? me::text then jsonb_build_object(me::text, merged -> me::text) else '{}'::jsonb end;
+    end if;
+    -- Earned only once everyone agrees.
+    if new.status = 'earned' and old.status <> 'earned' and not trust_step_agreed(old.family_id, new.agreements) then
+      new.status := old.status; new.earned_at := old.earned_at;
+    elsif new.status = 'earned' and old.status <> 'earned' then
+      new.earned_at := now();
+    elsif new.status <> 'earned' then
+      new.earned_at := null;
+    end if;
+  end if;
+  return new;
+end $$;
+
+create or replace function public.start_boundary_agreements()
+returns trigger language plpgsql set search_path = public as $$  -- runs as the caller, so it can tell app writes apart
+declare me uuid; kept jsonb := '{}'::jsonb; k text;
+begin
+  if current_user not in ('authenticated', 'anon') or auth.uid() is null then return new; end if;
+  if jsonb_typeof(new.agreements) is distinct from 'object' then new.agreements := '{}'::jsonb; return new; end if;
+  me := my_member_id(new.family_id);
+  for k in select key from jsonb_each(new.agreements) loop
+    if k = me::text or exists (select 1 from family_members m where m.id::text = k and m.family_id = new.family_id
+                                 and m.user_id is null and m.left_at is null) then
+      kept := kept || jsonb_build_object(k, new.agreements -> k);
+    end if;
+  end loop;
+  new.agreements := kept;
+  return new;
+end $$;
+drop trigger if exists start_boundary_agreements on public.boundaries;
+create trigger start_boundary_agreements before insert on public.boundaries for each row execute function public.start_boundary_agreements();

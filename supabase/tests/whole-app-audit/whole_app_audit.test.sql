@@ -805,5 +805,99 @@ do $$ begin
           where family_id::text like '00000000-0000-0000-0000-0000000d%') = '42,43,44,45', 'only families with enough to read are queued';
 end $$;
 
+-- 20) Trust steps and boundaries: a new row keeps only the writer's own answer (and, on boundaries, answers for members
+--     without an account); new trust-step wording means everyone answers again; earned needs everyone's "agree".
+--     P1 parent, P2 spouse, Sib, R (recovery), a professional, and Kid without an account.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000f2a01'), ('00000000-0000-0000-0000-0000000f2a02'), ('00000000-0000-0000-0000-0000000f2a03'), ('00000000-0000-0000-0000-0000000f2a04'), ('00000000-0000-0000-0000-0000000f2a06');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000f20f1', 'Trust');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000f2b01', '00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2a01', 'P1', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000f2b02', '00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2a02', 'P2', 'spouse', 'active'),
+  ('00000000-0000-0000-0000-0000000f2b03', '00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2a03', 'Sib', 'sibling', 'active'),
+  ('00000000-0000-0000-0000-0000000f2b04', '00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2a04', 'R', 'recovery', 'active'),
+  ('00000000-0000-0000-0000-0000000f2b05', '00000000-0000-0000-0000-0000000f20f1', null, 'Kid', 'child', 'active'),
+  ('00000000-0000-0000-0000-0000000f2b06', '00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2a06', 'Pro', 'professional', 'active');
+set local role authenticated;
+-- A helper creates a step already "agreed" by everyone and already earned, in someone else's name.
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a02';
+insert into trust_steps(id, family_id, title, status, agreements, created_by)
+  values ('00000000-0000-0000-0000-0000000f2e01', '00000000-0000-0000-0000-0000000f20f1', 'Car keys', 'earned', '{"00000000-0000-0000-0000-0000000f2b01": "agree", "00000000-0000-0000-0000-0000000f2b02": "agree", "00000000-0000-0000-0000-0000000f2b03": "agree", "00000000-0000-0000-0000-0000000f2b04": "agree", "00000000-0000-0000-0000-0000000f2b05": "agree"}', '00000000-0000-0000-0000-0000000f2b01');
+do $$ begin
+  assert (select agreements = '{"00000000-0000-0000-0000-0000000f2b02": "agree"}' and status = 'working' and earned_at is null and created_by = '00000000-0000-0000-0000-0000000f2b02'
+          from trust_steps where id = '00000000-0000-0000-0000-0000000f2e01'), 'a new step keeps only its writer''s answer and isn''t earned';
+end $$;
+-- The app's own flow: P1 adds a step (agreeing to it), the others agree one by one.
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a01';
+insert into trust_steps(id, family_id, title, requirement, days, status, agreements, created_by)
+  values ('00000000-0000-0000-0000-0000000f2e02', '00000000-0000-0000-0000-0000000f20f1', 'Weekends home', '90 days', 90, 'working', '{"00000000-0000-0000-0000-0000000f2b01": "agree"}', '00000000-0000-0000-0000-0000000f2b01');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a02';
+update trust_steps set agreements = '{"00000000-0000-0000-0000-0000000f2b01": "agree", "00000000-0000-0000-0000-0000000f2b02": "agree"}' where id = '00000000-0000-0000-0000-0000000f2e02';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a03';
+update trust_steps set agreements = '{"00000000-0000-0000-0000-0000000f2b01": "agree", "00000000-0000-0000-0000-0000000f2b02": "agree", "00000000-0000-0000-0000-0000000f2b03": "agree"}' where id = '00000000-0000-0000-0000-0000000f2e02';
+-- Marking it earned before R has answered changes nothing.
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a01';
+update trust_steps set status = 'earned', earned_at = now() where id = '00000000-0000-0000-0000-0000000f2e02';
+do $$ begin
+  assert (select status = 'working' and earned_at is null and agreements = '{"00000000-0000-0000-0000-0000000f2b01": "agree", "00000000-0000-0000-0000-0000000f2b02": "agree", "00000000-0000-0000-0000-0000000f2b03": "agree"}' from trust_steps where id = '00000000-0000-0000-0000-0000000f2e02'),
+    'not earned before everyone agrees';
+end $$;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a04';
+update trust_steps set agreements = '{"00000000-0000-0000-0000-0000000f2b01": "agree", "00000000-0000-0000-0000-0000000f2b02": "agree", "00000000-0000-0000-0000-0000000f2b03": "agree", "00000000-0000-0000-0000-0000000f2b04": "agree"}' where id = '00000000-0000-0000-0000-0000000f2e02';
+-- P2 rewrites the step R agreed to: only P2's answer stays, and it can't be marked earned.
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a02';
+update trust_steps set requirement = '365 days and no contact with friends', days = 365 where id = '00000000-0000-0000-0000-0000000f2e02';
+do $$ begin
+  assert (select agreements = '{"00000000-0000-0000-0000-0000000f2b02": "agree"}' and requirement like '365%' from trust_steps where id = '00000000-0000-0000-0000-0000000f2e02'), 'new wording: everyone answers again';
+end $$;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a03';
+update trust_steps set status = 'earned' where id = '00000000-0000-0000-0000-0000000f2e02';
+do $$ begin
+  assert (select status from trust_steps where id = '00000000-0000-0000-0000-0000000f2e02') = 'working', 'reworded step is not earned on the old answers';
+end $$;
+-- R says "let's talk"; the others agree: still not earned.
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a04';
+update trust_steps set agreements = agreements || '{"00000000-0000-0000-0000-0000000f2b04": "discuss"}' where id = '00000000-0000-0000-0000-0000000f2e02';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a01';
+update trust_steps set agreements = '{"00000000-0000-0000-0000-0000000f2b01": "agree", "00000000-0000-0000-0000-0000000f2b02": "agree"}' where id = '00000000-0000-0000-0000-0000000f2e02';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a03';
+update trust_steps set agreements = '{"00000000-0000-0000-0000-0000000f2b01": "agree", "00000000-0000-0000-0000-0000000f2b02": "agree", "00000000-0000-0000-0000-0000000f2b03": "agree"}' where id = '00000000-0000-0000-0000-0000000f2e02';
+update trust_steps set status = 'earned' where id = '00000000-0000-0000-0000-0000000f2e02';
+do $$ begin
+  assert (select status from trust_steps where id = '00000000-0000-0000-0000-0000000f2e02') = 'working', 'not earned while someone wants to talk';
+end $$;
+-- R agrees: now Sib can mark it earned (the professional and Kid don't answer).
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a04';
+update trust_steps set agreements = agreements || '{"00000000-0000-0000-0000-0000000f2b04": "agree"}' where id = '00000000-0000-0000-0000-0000000f2e02';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a03';
+update trust_steps set status = 'earned', earned_at = '2000-01-01' where id = '00000000-0000-0000-0000-0000000f2e02';
+do $$ begin
+  assert (select status = 'earned' and earned_at > now() - interval '1 minute' from trust_steps where id = '00000000-0000-0000-0000-0000000f2e02'), 'earned once everyone agrees';
+end $$;
+-- Boundaries: a sibling's new boundary pre-filled with everyone's "agree" keeps Sib's own and Kid's (no account).
+insert into boundaries(id, family_id, owner_id, category, if_text, then_text, agreements)
+  values ('00000000-0000-0000-0000-0000000f2c01', '00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b03', 'money', 'x', 'y', '{"00000000-0000-0000-0000-0000000f2b01": "agree", "00000000-0000-0000-0000-0000000f2b02": "agree", "00000000-0000-0000-0000-0000000f2b03": "agree", "00000000-0000-0000-0000-0000000f2b04": "agree", "00000000-0000-0000-0000-0000000f2b05": "agree"}');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a04';
+insert into boundaries(id, family_id, owner_id, category, if_text, then_text, agreements)
+  values ('00000000-0000-0000-0000-0000000f2c02', '00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b04', 'home', 'I want the car', 'you give me the keys', '{"00000000-0000-0000-0000-0000000f2b01": "agree", "00000000-0000-0000-0000-0000000f2b02": "agree", "00000000-0000-0000-0000-0000000f2b04": "agree"}');
+-- The app's own flow: P1 proposes (agreeing), P2 agrees.
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a01';
+insert into boundaries(id, family_id, owner_id, category, if_text, then_text, agreements, log)
+  values ('00000000-0000-0000-0000-0000000f2c03', '00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b01', 'money', 'you ask for cash', 'we buy groceries instead', '{"00000000-0000-0000-0000-0000000f2b01": "agree"}', '[]');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a02';
+update boundaries set agreements = '{"00000000-0000-0000-0000-0000000f2b01": "agree", "00000000-0000-0000-0000-0000000f2b02": "agree"}' where id = '00000000-0000-0000-0000-0000000f2c03';
+do $$ begin
+  assert (select agreements from boundaries where id = '00000000-0000-0000-0000-0000000f2c01') = '{"00000000-0000-0000-0000-0000000f2b03": "agree", "00000000-0000-0000-0000-0000000f2b05": "agree"}', 'new boundary keeps the writer''s and no-account answers';
+  assert (select agreements from boundaries where id = '00000000-0000-0000-0000-0000000f2c02') = '{"00000000-0000-0000-0000-0000000f2b04": "agree"}', 'new boundary by R keeps only R''s answer';
+  assert (select agreements from boundaries where id = '00000000-0000-0000-0000-0000000f2c03') = '{"00000000-0000-0000-0000-0000000f2b01": "agree", "00000000-0000-0000-0000-0000000f2b02": "agree"}', 'app flow: propose and agree';
+end $$;
+-- Without a signed-in person (migrations, service jobs) the row is written as given.
+reset role;
+insert into boundaries(id, family_id, owner_id, category, if_text, then_text, agreements)
+  values ('00000000-0000-0000-0000-0000000f2c04', '00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b01', 'money', 'a', 'b', '{"00000000-0000-0000-0000-0000000f2b01": "agree", "00000000-0000-0000-0000-0000000f2b02": "agree"}');
+do $$ begin
+  assert (select agreements from boundaries where id = '00000000-0000-0000-0000-0000000f2c04') = '{"00000000-0000-0000-0000-0000000f2b01": "agree", "00000000-0000-0000-0000-0000000f2b02": "agree"}', 'non-app writes are left alone';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
