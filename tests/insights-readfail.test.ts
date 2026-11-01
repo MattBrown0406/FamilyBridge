@@ -16,6 +16,7 @@ type Opts = {
   manual?: boolean;
   free?: boolean;
   chat?: Row[];
+  boundaries?: Row[];
 };
 
 function setup(opts: Opts) {
@@ -37,6 +38,7 @@ function setup(opts: Opts) {
       ...(opts.chat ?? []).map((c) => ({ family_id: FID, at: now, ...c })),
     ],
     check_ins: [{ family_id: FID, day: now.slice(0, 10), member_id: 'm2', mood: 2, stress: 8 }],
+    boundaries: (opts.boundaries ?? []).map((b) => ({ family_id: FID, owner_id: 'm1', log: [], ...b })),
   };
   const from = (t: string) => {
     let op = 'select';
@@ -208,4 +210,20 @@ test('a pause with a recorded poster reads as the poster asking for a pause, wit
   assert.match(p, /\] M1 Ana asked for a pause on "el carro" — tonight\n/);
   // One from before posters were recorded keeps its stored text.
   assert.match(p, /\] System \(asked for a pause\): Bo asked for a pause — 1 hour\. Nobody is in trouble\./);
+});
+
+test('insights: a boundary is "agreed by everyone" only when every answering member agreed, as the app counts it', async () => {
+  const all = { m1: 'agree', m2: 'agree', m3: 'agree' };
+  const h = setup({ boundaries: [
+    { id: 'b1', if_text: 'you ask for cash', then_text: 'we buy groceries', agreements: all },
+    { id: 'b2', if_text: 'you come home high', then_text: 'you sleep elsewhere', agreements: { m1: 'agree', m3: 'agree' } },
+    { id: 'b3', if_text: 'you miss a test', then_text: 'no car', agreements: { ...all, m2: 'disagree' } },
+  ] });
+  assert.ok((await h.call()).status < 300);
+  const lines = h.prompts.join('\n').split('\n');
+  const line = (t: string) => lines.find((l) => l.includes(t)) ?? '';
+  assert.match(line('ask for cash'), /\(agreed by everyone\)/);
+  assert.match(line('come home high'), /\(proposed, still under discussion\)/);
+  assert.match(line('miss a test'), /\(proposed, still under discussion\)/);
+  assert.ok(!lines.includes('Boundaries (agreed):'));
 });

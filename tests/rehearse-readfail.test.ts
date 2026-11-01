@@ -13,7 +13,10 @@ function setup(fail: (t: string, op: string, n: number) => boolean) {
       { id: 'me', family_id: 'f1', user_id: 'u1', name: 'Pat Lee', role: 'parent', relation: 'Mom', status: 'active' },
       { id: 'lo', family_id: 'f1', user_id: null, name: 'Jordan Lee', role: 'recovery', relation: 'son', status: 'active', left_at: null },
     ],
-    boundaries: [{ family_id: 'f1', if_text: 'you ask for cash', then_text: 'I will buy groceries instead' }],
+    boundaries: [
+      { family_id: 'f1', if_text: 'you ask for cash', then_text: 'I will buy groceries instead', agreements: { me: 'agree' } },
+      { family_id: 'f1', if_text: 'you come home high', then_text: 'you sleep elsewhere', agreements: { me: 'disagree' } },
+    ],
     rehearsal_sessions: [],
   };
   const d = failDb(tables, fail);
@@ -39,6 +42,7 @@ function setup(fail: (t: string, op: string, n: number) => boolean) {
 const cases: [string, (t: string, op: string, n: number) => boolean][] = [
   ['the recovery-member read', (t, op, n) => t === 'family_members' && op === 'select' && n === 2],
   ['the boundaries read', (t, op) => t === 'boundaries' && op === 'select'],
+  ['the family members read (for agreements)', (t, op, n) => t === 'family_members' && op === 'select' && n === 3],
   ['the daily count', (t, op, n) => t === 'rehearsal_sessions' && op === 'select' && n === 1],
   ['the re-count after saving', (t, op, n) => t === 'rehearsal_sessions' && op === 'select' && n === 2],
 ];
@@ -56,4 +60,23 @@ test('rehearse start: with reads working, the session keeps the loved one and th
   const ctx = h.tables.rehearsal_sessions[0].context;
   assert.equal(ctx.lovedName, 'Jordan');
   assert.equal(ctx.boundaries.length, 1);
+});
+
+test('rehearse start: only boundaries every answering member agreed to count as agreed; the rest are proposed', async () => {
+  const h = setup(() => false);
+  // A second member with an account who hasn't answered: nothing is agreed by everyone yet.
+  h.tables.family_members.push({ id: 'dad', family_id: 'f1', user_id: 'u2', name: 'Sam', role: 'parent', status: 'active', left_at: null });
+  assert.equal(await h.call(), 200);
+  const ctx = h.tables.rehearsal_sessions[0].context;
+  assert.deepEqual(ctx.boundaries, []);
+  assert.equal(ctx.proposed.length, 2);
+  // Once they agree too (a removed member and someone without an account don't count), the first is agreed.
+  const k = setup(() => false);
+  k.tables.family_members.push({ id: 'dad', family_id: 'f1', user_id: 'u2', name: 'Sam', role: 'parent', status: 'active', left_at: null },
+    { id: 'gone', family_id: 'f1', user_id: 'u3', name: 'Al', role: 'parent', status: 'active', left_at: '2026-10-01' });
+  k.tables.boundaries[0].agreements.dad = 'agree';
+  assert.equal(await k.call(), 200);
+  const c2 = k.tables.rehearsal_sessions[0].context;
+  assert.deepEqual(c2.boundaries, ['If you ask for cash, then I will buy groceries instead.']);
+  assert.deepEqual(c2.proposed, ['If you come home high, then you sleep elsewhere.']);
 });

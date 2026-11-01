@@ -244,10 +244,15 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
   lines.push(`Hard moments helpers handled ("What's happening right now?"):\n${((moments.data ?? []) as Row[]).map((m) => `[${d(m.created_at)}] ${who(m.member_id)}: ${m.situation}${m.note ? ` — ${cut(String(m.note), 300)}` : ''}`).join('\n') || '(none)'}`);
   lines.push(`Warning signs noticed (early-warning radar; "self" = the loved one reported it themselves):\n${((signs.data ?? []) as Row[]).map((o) => `[${d(o.created_at)}] ${who(o.member_id)}${o.self_report ? ' (self)' : ''}: ${cut(String(o.sign), 200)}${o.note ? ` — ${cut(String(o.note), 200)}` : ''}`).join('\n') || '(none)'}`);
   lines.push(`Texts and calls helpers sent the loved one outside the app (one-voice outreach):\n${((outreach.data ?? []) as Row[]).map((o) => `[${d(o.sent_at)}] ${who(o.member_id)} via ${o.channel}: ${cut(String(o.body), 300)}`).join('\n') || '(none)'}`);
-  lines.push(`Boundaries (agreed):\n${((bounds.data ?? []) as Row[]).map((b) => {
+  // As the app counts it (src/lib/scores.ts): a boundary is agreed once every member who can answer (not a
+  // professional, and with an account, unless nobody in the family has one) chose 'agree'.
+  const anyAccount = allMembers.some((m) => m.user_id);
+  const answering = members.filter((m) => m.role !== 'professional' && (m.user_id || !anyAccount));
+  const agreed = (b: Row) => answering.length > 0 && answering.every((m) => (b.agreements ?? {})[m.id] === 'agree');
+  lines.push(`Boundaries:\n${((bounds.data ?? []) as Row[]).map((b) => {
     const recent = ((b.log ?? []) as Row[]).filter((l) => l.day >= sinceDay);
     const broken = recent.filter((l) => !l.held);
-    return `- ${who(b.owner_id)}: If ${b.if_text}, then ${b.then_text}. Held ${recent.length - broken.length}/${recent.length} times this month${broken.length ? `; not held: ${broken.map((l) => `${l.day}${l.note ? ` (${l.note})` : ''}`).join(', ')}` : ''}`;
+    return `- ${who(b.owner_id)} (${agreed(b) ? 'agreed by everyone' : 'proposed, still under discussion'}): If ${b.if_text}, then ${b.then_text}. Held ${recent.length - broken.length}/${recent.length} times this month${broken.length ? `; not held: ${broken.map((l) => `${l.day}${l.note ? ` (${l.note})` : ''}`).join(', ')}` : ''}`;
   }).join('\n') || '(none)'}`);
   lines.push(`Goals:\n${((goals.data ?? []) as Row[]).map((g) => { const s = (g.steps ?? []) as Row[]; return `- ${g.owner_id ? who(g.owner_id) : 'Family'}: ${g.title} — ${s.filter((x) => x.done).length}/${s.length} steps${g.due_day ? `, due ${g.due_day}` : ''}`; }).join('\n') || '(none)'}`);
   lines.push(`Check-ins (mood 1–5, stress/obsessive thinking 0–10):\n${((checks.data ?? []) as Row[]).map((k) => `[${k.day}] ${who(k.member_id)} mood ${k.mood}, stress ${k.stress}${k.craving != null ? `, obsessive thinking ${k.craving}` : ''}${k.note ? `: ${cut(String(k.note), 200)}` : ''}`).join('\n') || '(none)'}`);

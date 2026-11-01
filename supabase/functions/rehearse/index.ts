@@ -77,12 +77,14 @@ const TEMPERAMENTS: Record<Temperament, string> = {
 
 function partnerPrompt(ctx: Row, temperament: Temperament, topic: string, language: string): string {
   const boundaries = (ctx.boundaries ?? []).map((b: string) => `- ${b}`).join('\n');
+  const proposed = (ctx.proposed ?? []).map((b: string) => `- ${b}`).join('\n');
   const who = [ctx.gender === 'female' ? 'a woman' : ctx.gender === 'male' ? 'a man' : '', ctx.age ? AGES[ctx.age as Age] : ''].filter(Boolean).join(', ');
   return `You are role-playing ${ctx.lovedName}, ${ctx.lovedRelation}${who ? ` — ${who}` : ''}, in a practice conversation. The person talking to you is ${ctx.userName}, ${ctx.userRelation}. ${ctx.userName} is a family member rehearsing a hard conversation about ${ctx.lovedName}'s substance use so they can handle the real one better. Help them practice by being realistic.
 
 Your temperament: ${TEMPERAMENTS[temperament]}
 ${topic ? `What ${ctx.userName} wants to talk about: ${topic}` : ''}
-${boundaries ? `Boundaries this family has agreed on (you know about these and may push against them):\n${boundaries}` : ''}
+${boundaries ? `Boundaries everyone in this family has agreed on (you know about these and may push against them):\n${boundaries}` : ''}
+${proposed ? `Boundaries proposed in this family but not agreed by everyone yet (still under discussion; you may know about them and argue they don't count yet):\n${proposed}` : ''}
 
 How to play it:
 - Stay in character as ${ctx.lovedName}. Speak in first person, like a real person talking — 1 to 3 short sentences. No stage directions, narration, emojis or lists (your words are read aloud).
@@ -193,15 +195,25 @@ async function start(db: Row, userId: string, body: Row) {
   const { data: recRows, error: recErr } = await db.from('family_members').select('name, relation, left_at').eq('family_id', me.family_id).eq('role', 'recovery').eq('status', 'active').order('created_at');
   if (recErr) throw recErr;
   const loved = ((recRows ?? []) as Row[]).find((r) => !r.left_at) ?? (recRows ?? [])[0];
-  const { data: bounds, error: boundsErr } = await db.from('boundaries').select('if_text, then_text').eq('family_id', me.family_id).order('created_at', { ascending: false }).limit(6);
+  const { data: bounds, error: boundsErr } = await db.from('boundaries').select('if_text, then_text, agreements').eq('family_id', me.family_id).order('created_at', { ascending: false }).limit(6);
   if (boundsErr) throw boundsErr;
+  // As the app counts it (src/lib/scores.ts): a boundary is agreed once every member who can answer (a current family
+  // member, not a professional, with an account unless nobody in the family has one) chose 'agree'.
+  const { data: fam, error: famErr } = await db.from('family_members').select('id, role, user_id, left_at').eq('family_id', me.family_id).eq('status', 'active');
+  if (famErr) throw famErr;
+  const famRows = (fam ?? []) as Row[];
+  const anyAccount = famRows.some((m) => m.user_id);
+  const answering = famRows.filter((m) => !m.left_at && m.role !== 'professional' && (m.user_id || !anyAccount));
+  const agreed = (b: Row) => answering.length > 0 && answering.every((m) => (b.agreements ?? {})[m.id] === 'agree');
+  const boundaryText = (b: Row) => cut(`If ${b.if_text}, then ${b.then_text}.`, 240);
   const first = (n?: string | null) => (n ?? '').trim().split(/\s+/)[0] || '';
   const ctx = {
     lovedName: first(loved?.name) || (language === 'es' ? 'tu ser querido' : 'your loved one'),
     lovedRelation: loved?.relation || (language === 'es' ? 'un familiar en recuperación' : 'a family member in recovery'),
     userName: first(me.name) || (language === 'es' ? 'su familiar' : 'their family member'),
     userRelation: me.relation || me.role,
-    boundaries: (bounds ?? []).map((b: Row) => cut(`If ${b.if_text}, then ${b.then_text}.`, 240)),
+    boundaries: ((bounds ?? []) as Row[]).filter(agreed).map(boundaryText),
+    proposed: ((bounds ?? []) as Row[]).filter((b) => !agreed(b)).map(boundaryText),
     gender,
     age,
   };
