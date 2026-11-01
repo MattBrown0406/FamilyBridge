@@ -528,7 +528,7 @@ test('round 35 (38): the everyday adjective "junky" passes; "junkie(s)" still bl
 
 test('round 36: "junky" aimed at a person warns (the server takes it since section 38); the adjective stays ordinary', () => {
   for (const s of ['you junky', "you're a junky", 'You are such a junky', 'once a junky always a junky', 'ur such a junky', 'your a junky', 'what a junky!',
-    'stop being a junky', 'u r a junky']) warns(s, 'stigma');
+    'stop being a junky', 'u r junky']) warns(s, 'stigma');
   for (const s of ['The old car is so junky, we need a new one', 'That motel was kind of junky but clean', 'junky-looking', 'That junky-looking lamp', 'Junkyard',
     'We went to the junkyard', 'what a junky car', 'your junky car', 'Our junky old couch', 'you junkyard dog']) assert.equal(moderate(s).level, 'ok', s);
   // "junkie(s)" is still the server's slur.
