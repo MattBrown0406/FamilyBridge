@@ -70,3 +70,13 @@ export function familyBrand(care: FamilyCare | undefined, now = Date.now()): Bra
   }
   return null;
 }
+
+/**
+ * Logo files that a just-saved branding change left behind: the logo that was saved before and any picked in this
+ * session but not kept. Only the practice's own storage paths (`<org id>/…`, the folder its owners may delete in), never
+ * a URI or a path that climbs out of the folder, and never the logo now in use.
+ */
+export function staleLogos(orgId: string, inUse: string | null | undefined, ...candidates: (string | null | undefined)[]): string[] {
+  const own = (p: string | null | undefined): p is string => !!p && p.startsWith(`${orgId}/`) && !p.includes('..') && !/^[a-z]+:/i.test(p);
+  return [...new Set(candidates.filter(own))].filter((p) => p !== inUse);
+}

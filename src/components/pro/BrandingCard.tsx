@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 import { Body, Button, Card, Field, Label, Pill, Row, Section, Small } from '@/components/ui';
-import { brandPalette, isHex, logoUrl } from '@/lib/brand';
+import { brandPalette, isHex, logoUrl, staleLogos } from '@/lib/brand';
 import { friendlyError } from '@/lib/errors';
 import { clip, LIMITS, limitTyped } from '@/lib/limits';
 import { supabase } from '@/lib/supabase';
@@ -57,6 +57,9 @@ export function BrandingCard() {
   const [hex, setHex] = useState(primary);
   const [busy, setBusy] = useState<'logo' | 'save' | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // Logos uploaded here and not saved yet, and the last logo this card saved: a save deletes the ones it left behind.
+  const uploaded = useRef<string[]>([]);
+  const lastSaved = useRef<string | null>(null);
   if (!org) return null;
   const live = mode === 'pro';
   const adjusted = brandPalette(primary).primary !== primary.toUpperCase();
@@ -84,6 +87,7 @@ export function BrandingCard() {
       const path = `${org.id}/logo-${Date.now()}.${type.split('/')[1]}`;
       const { error } = await supabase.storage.from('branding').upload(path, body, { contentType: type, upsert: false });
       if (error) throw error;
+      uploaded.current.push(path);
       setLogoPath(path);
     } catch (e) {
       setMsg({ ok: false, text: friendlyError(e instanceof Error ? e.message : null, 'pro:brand.failed') });
@@ -98,11 +102,24 @@ export function BrandingCard() {
     setMsg(null);
     try {
       if (live && supabase) {
-        const { error } = await supabase
+        const before = org.brandLogoPath;
+        const { data, error } = await supabase
           .from('organizations')
           .update({ brand_name: patch.brandName ?? null, brand_logo_path: patch.brandLogoPath ?? null, brand_primary: patch.brandPrimary })
-          .eq('id', org.id);
+          .eq('id', org.id)
+          .select('brand_logo_path');
         if (error) throw error;
+        const row = (data as { brand_logo_path: string | null }[] | null)?.[0];
+        if (row) {
+          // Replaced or removed logos would stay public at their URL: delete them once the new path (or none) is saved.
+          // Best-effort and not awaited, so a failed delete never undoes or holds up the save; the logo the row now
+          // points at is never among them. Owners may delete in their practice's folder (branding_delete).
+          const inUse = row.brand_logo_path;
+          const stale = staleLogos(org.id, inUse, before, lastSaved.current, ...uploaded.current);
+          uploaded.current = [];
+          lastSaved.current = inUse;
+          if (stale.length) void supabase.storage.from('branding').remove(stale).then(() => undefined, () => undefined);
+        }
         await refresh();
       } else {
         update((s) => ({ ...s, org: { ...s.org, ...patch } }));
