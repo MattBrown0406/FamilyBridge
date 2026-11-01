@@ -47,6 +47,7 @@ function familyHarness(r: () => number) {
     io.busy++; io.loads++;
     try {
       await lag();
+      if (io.loadHold) await io.loadHold;
       if (!io.online || io.failLoad) throw new Error('Network request failed');
       const careDown = io.careDown;
       const s = structuredClone(server);
@@ -499,4 +500,38 @@ test('round 10 L: a failed save whose read back loads the care part clears the c
   await h.idle();
   assert.deepEqual(h.server.wins.map((w: any) => w.id), ['w2']);
   assert.equal(h.render().syncError, null);
+});
+
+test('round 11 M: a live change while a reload is reading waits for it, then reads once more, instead of replacing it', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  const loadsBefore = h.io.loads;
+  const hold = deferred<void>();
+  h.io.loadHold = hold.promise;
+  h.remoteChange();
+  const first = h.takeTimer()!();
+  for (let i = 0; i < 20 && h.io.busy === 0; i++) await tick();
+  assert.equal(h.io.busy, 1, 'the first reload is reading');
+  // Two more changes while it reads: no read starts on top of it.
+  h.remoteChange();
+  await h.takeTimer()!();
+  h.remoteChange();
+  await h.takeTimer()!();
+  assert.equal(h.io.loads, loadsBefore + 1, 'no second read while the first runs');
+  assert.equal(h.timerCount(), 0);
+  h.io.loadHold = null;
+  hold.resolve();
+  await first;
+  await h.idle();
+  // Once it's done, one more read picks up what changed meanwhile.
+  assert.equal(h.timerCount(), 1, 'one reload queued for the changes that came meanwhile');
+  h.server.wins = [...h.server.wins, { id: 'w-late', memberId: 'm1', text: 'late', at: '2026-10-31T00:00:00.000Z' }];
+  await h.takeTimer()!();
+  await h.idle();
+  assert.equal(h.io.loads, loadsBefore + 2);
+  assert.ok(h.render().state.wins.some((w: any) => w.id === 'w-late'), 'the change made meanwhile is shown');
+  assert.equal(h.timerCount(), 0, 'and nothing more is queued');
 });

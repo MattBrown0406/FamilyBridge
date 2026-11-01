@@ -302,6 +302,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         registerPush(uid);
         configurePurchases(uid).catch(() => {});
         if (!channel.current) {
+          // A change that comes while a reload is reading waits for it and reads once more, instead of replacing it:
+          // with changes coming faster than a family reads, replaced reads would never show anything.
+          let reading = false;
+          let again = false;
           const reload = () => {
             if (reloadTimer.current) clearTimeout(reloadTimer.current);
             reloadTimer.current = setTimeout(async () => {
@@ -313,10 +317,21 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
                 void pending.current.catch(() => {}).then(() => { if (epoch.current === started && identity.current === uid) reloadSoon.current?.(); });
                 return;
               }
+              if (reading) {
+                again = true;
+                return;
+              }
+              reading = true;
               try {
                 await loadSynced(s, true);
               } catch {
                 /* keep showing what we have; next change retries */
+              } finally {
+                reading = false;
+                if (again) {
+                  again = false;
+                  reload();
+                }
               }
             }, 350);
           };
