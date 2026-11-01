@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Body, Button, Card, H2, Label, Pill, Row, Small } from '@/components/ui';
 import * as ImagePicker from 'expo-image-picker';
-import { askCoach, coachConfigured, CoachError, looksLikeCrisis, type CoachImage } from '@/lib/coach';
+import { askCoach, coachConfigured, CoachError, coachFailureText, looksLikeCrisis, type CoachImage } from '@/lib/coach';
 import { daysInRecovery } from '@/lib/recoveryDays';
 import { uid } from '@/lib/id';
 import { typedRelation } from '@/lib/labels';
@@ -153,7 +153,7 @@ export default function Coach() {
         // The server's sentence explains it; the upgrade card appears above.
         free.markUsedUp(e.reason);
         push({ from: 'coach', text: e.reason === 'free_limit' ? e.message : t('common:errors.plusRequired') });
-      } else push({ from: 'coach', text: t('error', { message: e instanceof Error ? e.message : t('networkError') }) });
+      } else push({ from: 'coach', text: coachFailureText(e) });
     } finally {
       if (!plus) void free.refresh();
       setBusy(false);
