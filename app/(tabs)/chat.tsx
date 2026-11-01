@@ -8,7 +8,7 @@ import { Avatar, Body, Button, Chips, Field, Row, Sheet, Small } from '@/compone
 import { dayKey, fmtDay, fmtTime } from '@/lib/dates';
 import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
-import { LIMITS, overLimit } from '@/lib/limits';
+import { clip, LIMITS, overLimit } from '@/lib/limits';
 import { moderate, type ModerationResult } from '@/lib/moderation';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -196,8 +196,7 @@ export default function Chat() {
         </Pressable>
         <TextInput
           value={text}
-          onChangeText={(v) => { setText(v); if (check) setCheck(null); setTooLong(false); }}
-          maxLength={LIMITS.message}
+          onChangeText={(v) => { setText(clip(v, LIMITS.message)); if (check) setCheck(null); setTooLong(false); }}
           placeholder={t('placeholder')}
           placeholderTextColor="#9AA5B1"
           style={styles.input}

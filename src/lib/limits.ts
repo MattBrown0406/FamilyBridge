@@ -23,6 +23,12 @@ export const LIMITS = {
 /** Longer than the database takes. It counts characters as Postgres does (code points), not UTF-16 units. */
 export const overLimit = (text: string, max: number) => Array.from(text).length > max;
 
+/**
+ * Typed text cut to `max` characters as the database counts them (code points). A native maxLength counts UTF-16
+ * units, so an emoji would use two and stop a message the server would take.
+ */
+export const clip = (text: string, max: number) => (overLimit(text, max) ? Array.from(text).slice(0, max).join('') : text);
+
 /** finance_requests.amount and asks.amount are numeric(10,2) and above 0: 0.01 to 99,999,999.99 once rounded to cents. */
 export const MONEY = { min: 0.01, max: 99_999_999.99 } as const;
 

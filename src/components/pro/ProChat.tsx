@@ -5,7 +5,7 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 import { Avatar, Button, Intro, Row, Small } from '@/components/ui';
 import { dayKey, fmtDay, fmtTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
-import { LIMITS, overLimit } from '@/lib/limits';
+import { clip, LIMITS, overLimit } from '@/lib/limits';
 import { moderate } from '@/lib/moderation';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
@@ -125,8 +125,7 @@ export function ProChat({ row }: { row: CaseRow }) {
         ) : null}
         <TextInput
           value={text}
-          onChangeText={setText}
-          maxLength={LIMITS.message}
+          onChangeText={(v) => setText(clip(v, LIMITS.message))}
           multiline
           placeholder={t('chat.placeholder')}
           placeholderTextColor="#9AA5B1"

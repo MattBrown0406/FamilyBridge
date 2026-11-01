@@ -10,7 +10,7 @@ import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { memberRelation } from '@/lib/labels';
 import { forFamily } from '@/lib/familyGuard';
-import { LIMITS } from '@/lib/limits';
+import { clip, LIMITS } from '@/lib/limits';
 import { friendlyError } from '@/lib/errors';
 import { InsightsFreeLimit, refreshInsights } from '@/lib/insights';
 import { supabase } from '@/lib/supabase';
@@ -382,7 +382,7 @@ export default function Insights() {
           </View>
           <Switch value={help} onValueChange={setHelp} accessibilityLabel={t('logs.help')} />
         </Row>
-        <Field label={t('logs.what')} value={summary} onChangeText={setSummary} multiline maxLength={LIMITS.conversationSummary} placeholder={t('logs.placeholder')} />
+        <Field label={t('logs.what')} value={summary} onChangeText={(v) => setSummary(clip(v, LIMITS.conversationSummary))} multiline placeholder={t('logs.placeholder')} />
         <Button title={t('common:actions.save')} disabled={!summary.trim()} onPress={saveLog} />
       </Sheet>
     </Screen>

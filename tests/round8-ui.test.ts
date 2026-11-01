@@ -785,7 +785,8 @@ test('round 25: message composers stop at 4000 characters and keep longer text w
   const { readFileSync } = await import('node:fs');
   for (const f of ['app/(tabs)/chat.tsx', 'src/components/care/Thread.tsx', 'src/components/pro/ProChat.tsx']) {
     const src = readFileSync(f, 'utf8');
-    assert.ok(src.includes('maxLength={LIMITS.message}'), f);
+    // Cut in code points as typed (round 26), not by a native maxLength that counts UTF-16 units.
+    assert.ok(src.includes('clip(v, LIMITS.message)') && !src.includes('maxLength={LIMITS.message}'), f);
     // The guard runs before the text is cleared or sent.
     const send = src.slice(src.indexOf('const send'));
     assert.ok(send.indexOf('overLimit(body, LIMITS.message)') > 0 && send.indexOf('overLimit(body, LIMITS.message)') < send.indexOf("setText('')"), f);
@@ -807,7 +808,6 @@ test('round 25: every typed field with a database length check stops at the same
   assert.match(sql, new RegExp(`\\{4,${LIMITS.kitCode}\\}`));
   const fields: [string, string, number][] = [
     ['app/tools/drug-tests.tsx', 'LIMITS.testNote', 1],
-    ['app/tools/drug-tests.tsx', 'LIMITS.kitCode', 1],
     ['src/components/pro/ProTests.tsx', 'LIMITS.testNote', 1],
     ['app/tools/letters.tsx', 'LIMITS.letterBody', 1],
     ['app/tools/letters.tsx', 'LIMITS.letterRecipient', 1],
@@ -818,8 +818,11 @@ test('round 25: every typed field with a database length check stops at the same
   ];
   for (const [f, lim, n] of fields) {
     const src = readFileSync(f, 'utf8');
-    assert.equal(src.split(`maxLength={${lim}}`).length - 1, n, `${f} ${lim}`);
+    assert.equal(src.split(`clip(v, ${lim})`).length - 1, n, `${f} ${lim}`);
+    assert.ok(!src.includes(`maxLength={${lim}}`), `${f} ${lim}`);
   }
+  // A kit code is plain ASCII by its pattern, so a native maxLength counts it right.
+  assert.ok(readFileSync('app/tools/drug-tests.tsx', 'utf8').includes('maxLength={LIMITS.kitCode}'));
   // A suggestion swapped into a letter can grow it past what was typed: the save keeps the text and says so.
   const letters = readFileSync('app/tools/letters.tsx', 'utf8');
   const save = letters.slice(letters.indexOf('const save = '), letters.indexOf('const feedback'));
@@ -929,4 +932,29 @@ test('round 25: a JSON number never turns a setting on, only JSON true and the o
   assert.equal(flagOn(JSON.parse('true')), true);
   assert.equal(flagOn(JSON.parse('"1"')), true);
   assert.equal(flagOn(JSON.parse('"on"')), true);
+});
+
+test('round 26: limited fields cut typed text in code points, so emoji count once as the database counts them', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { clip, overLimit, LIMITS } = loadModule('src/lib/limits.ts', {});
+  // 3980 letters and 20 emoji are 4000 characters for char_length (4020 UTF-16 units): all kept.
+  const msg = 'a'.repeat(3980) + '😀'.repeat(20);
+  assert.equal(msg.length, 4020);
+  assert.equal(clip(msg, LIMITS.message), msg);
+  assert.equal(overLimit(msg, LIMITS.message), false);
+  // One more is cut at a whole emoji, never half of one.
+  const over = clip(msg + '😀', LIMITS.message);
+  assert.equal(Array.from(over).length, 4000);
+  assert.equal(over, msg);
+  assert.equal(clip('ab😀c', 3), 'ab😀');
+  assert.equal(clip('abc', 3), 'abc');
+  // No LIMITS field left on a native maxLength, except the ASCII kit code.
+  for (const f of ['app/(tabs)/chat.tsx', 'src/components/care/Thread.tsx', 'src/components/pro/ProChat.tsx', 'app/tools/letters.tsx', 'app/tools/insights.tsx', 'app/tools/drug-tests.tsx', 'src/components/pro/ProTests.tsx', 'src/components/pro/ProJourney.tsx', 'src/components/pro/InviteToPractice.tsx']) {
+    const src = readFileSync(f, 'utf8');
+    const native = src.match(/maxLength=\{LIMITS\.(\w+)\}/g) ?? [];
+    assert.deepEqual(native.filter((m) => m !== 'maxLength={LIMITS.kitCode}'), [], f);
+    assert.match(src, /clip\(v, LIMITS\.\w+\)/, f);
+  }
+  // The letter's recipient is cut the same way, not with a UTF-16 slice.
+  assert.match(readFileSync('app/tools/letters.tsx', 'utf8'), /recipient: clip\(v, LIMITS\.letterRecipient\)/);
 });

@@ -9,7 +9,7 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
 import { forFamily } from '@/lib/familyGuard';
-import { LIMITS, overLimit } from '@/lib/limits';
+import { clip, LIMITS, overLimit } from '@/lib/limits';
 import { readDocument } from '@/lib/docAi';
 import { uid } from '@/lib/id';
 import { withFeedback } from '@/lib/letters';
@@ -143,7 +143,7 @@ export default function Letters() {
     return (
       <Screen>
         <Stack.Screen options={{ title: t('editTitle') }} />
-        <Field label={t('to')} value={editing.recipient} onChangeText={(v) => set({ recipient: v.slice(0, LIMITS.letterRecipient) })} placeholder={t('toPlaceholder')} maxLength={LIMITS.letterRecipient} />
+        <Field label={t('to')} value={editing.recipient} onChangeText={(v) => set({ recipient: clip(v, LIMITS.letterRecipient) })} placeholder={t('toPlaceholder')} />
         <Pressable onPress={() => setGuide((g) => !g)} accessibilityRole="button">
           <Row>
             <Ionicons name={guide ? 'chevron-down' : 'chevron-forward'} size={16} color={colors.bridge} />
@@ -162,7 +162,7 @@ export default function Letters() {
             ))}
           </Card>
         ) : null}
-        <Field value={editing.body} onChangeText={(v) => set({ body: v })} multiline maxLength={LIMITS.letterBody} placeholder={t('bodyPlaceholder')} style={{ minHeight: 260 }} />
+        <Field value={editing.body} onChangeText={(v) => set({ body: clip(v, LIMITS.letterBody) })} multiline placeholder={t('bodyPlaceholder')} style={{ minHeight: 260 }} />
         <Small>{t('words', { count: words, minutes: Math.max(1, Math.round(words / 130)) })}</Small>
 
         {busyId === editing.id ? (
