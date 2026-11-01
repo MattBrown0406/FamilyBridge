@@ -2828,5 +2828,31 @@ do $$ begin
      and not (select prosecdef from pg_proc where oid = 'public.server_now()'::regprocedure), 'grants and no definer rights';
 end $$;
 
+-- 52) radar_is_shared answers only for the caller's own family: a non-member gets false, a member the real value.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000521a1'), ('00000000-0000-0000-0000-0000000521a2');
+insert into families(id, name, radar_shared) values ('00000000-0000-0000-0000-0000000521f1', 'Radar A', true),
+  ('00000000-0000-0000-0000-0000000521f2', 'Radar B', true);
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000521b1', '00000000-0000-0000-0000-0000000521f1', '00000000-0000-0000-0000-0000000521a1', 'RA', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000521b2', '00000000-0000-0000-0000-0000000521f2', '00000000-0000-0000-0000-0000000521a2', 'RB', 'parent', 'active');
+set local role authenticated;
+do $$ begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000521a1', true);
+  assert radar_is_shared('00000000-0000-0000-0000-0000000521f1'), 'a member reads their family''s radar setting';
+  assert not radar_is_shared('00000000-0000-0000-0000-0000000521f2'), 'a non-member learns nothing about another family';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000521a2', true);
+  assert radar_is_shared('00000000-0000-0000-0000-0000000521f2') and not radar_is_shared('00000000-0000-0000-0000-0000000521f1'),
+    'the other family reads only its own';
+end $$;
+reset role;
+update families set radar_shared = false where id = '00000000-0000-0000-0000-0000000521f1';
+set local role authenticated;
+do $$ begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000521a1', true);
+  assert not radar_is_shared('00000000-0000-0000-0000-0000000521f1'), 'a member reads false when it isn''t shared';
+end $$;
+reset role;
+
 select 'whole_app_audit: ok';
 rollback;

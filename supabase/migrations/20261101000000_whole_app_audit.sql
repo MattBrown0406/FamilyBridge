@@ -2460,3 +2460,13 @@ returns timestamptz language sql stable as $$
 $$;
 revoke all on function public.server_now() from public, anon;
 grant execute on function public.server_now() to authenticated;
+
+-- 52) radar_is_shared answered for any family to any signed-in user, so someone outside a family could learn whether
+--     it shares its warning-signs radar. It now answers only for a family the caller is an active member of (false
+--     otherwise). Its one caller, the warning_observations read policy, already requires membership.
+create or replace function public.radar_is_shared(fid uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select radar_shared from families where id = fid and is_family_member(fid)), false);
+$$;
+revoke all on function public.radar_is_shared(uuid) from public, anon;
+grant execute on function public.radar_is_shared(uuid) to authenticated;
