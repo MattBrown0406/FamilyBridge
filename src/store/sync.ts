@@ -54,7 +54,7 @@ const medications: Spec<Medication> = {
   table: 'medications',
   key: (x) => x.id,
   toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, name: x.name, dose: x.dose, purpose: x.purpose, times: x.times, refill_date: x.refillDate ?? null, share_with_family: x.shareWithFamily }),
-  fromRow: (r) => ({ id: r.id, memberId: r.member_id, name: r.name, dose: r.dose, purpose: r.purpose, times: r.times ?? [], refillDate: opt(r.refill_date), shareWithFamily: r.share_with_family, startDay: r.created_at ? dayKey(new Date(r.created_at)) : undefined }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, name: r.name, dose: r.dose, purpose: r.purpose, times: r.times ?? [], refillDate: opt(r.refill_date), shareWithFamily: r.share_with_family, startDay: r.created_at ? dayKey(new Date(r.created_at)) : undefined, startedAt: ts(r.created_at) }),
 };
 const doseLogs: Spec<DoseLog> = {
   table: 'dose_logs',

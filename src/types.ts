@@ -78,6 +78,8 @@ export interface Medication {
   shareWithFamily: boolean;
   /** Day it was added (YYYY-MM-DD, local): adherence starts counting from here. */
   startDay?: string;
+  /** When it was added (ISO): on startDay, a dose time before this wasn't due yet. Absent on older data. */
+  startedAt?: string;
 }
 
 export interface DoseLog {

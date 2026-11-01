@@ -38,7 +38,7 @@ function mountMeds(state: any, now: Date, scores: any) {
     '@/lib/id': { uid: () => 'new' },
     '@/lib/limits': { MAX_REFILL_DAYS: 3650, parseRefillDays: () => 30 },
     '@/lib/useNow': { useNow: () => now.getTime() },
-    '@/lib/scores': { managesMedsFor: () => true, medAdherence: () => null, pct: () => '-', recoveryDefault: () => 'me', visibleMeds: (s: any) => s.medications, ...scores },
+    '@/lib/scores': { beforeMedStart: () => false, managesMedsFor: () => true, medAdherence: () => null, pct: () => '-', recoveryDefault: () => 'me', visibleMeds: (s: any) => s.medications, ...scores },
     '@/store/FamilyStore': { useFamily: () => store },
     '@/theme': { colors, radius: {}, space: () => 0 },
   }).default;

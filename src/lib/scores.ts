@@ -60,6 +60,19 @@ export function doseSlots(med: Medication, logs: DoseLog[], now = new Date()): D
   return [...late.map((time) => ({ day: yesterday, time, lastNight: true })), ...slots];
 }
 
+/**
+ * A dose time on a day before the medication was added: not due. A medication added Monday at 21:00 with a morning
+ * dose doesn't miss Monday's 08:00. Older data has no startedAt and counts its whole start day, as before.
+ */
+export function beforeMedStart(med: Pick<Medication, 'startedAt'>, day: string, time: string): boolean {
+  if (!med.startedAt) return false;
+  const [y, mo, d] = day.split('-').map(Number);
+  const [h, mi] = time.split(':').map(Number);
+  const at = new Date(y, mo - 1, d, h || 0, mi || 0).getTime();
+  const started = Date.parse(med.startedAt);
+  return Number.isFinite(at) && Number.isFinite(started) && at < started;
+}
+
 export function medAdherence(s: FamilyState, memberId: string, days = 7, now = new Date(), includePrivate = false): number | null {
   const meds = s.medications.filter((m) => m.memberId === memberId && (includePrivate || m.shareWithFamily));
   if (!meds.length) return null;
@@ -70,8 +83,10 @@ export function medAdherence(s: FamilyState, memberId: string, days = 7, now = n
     for (const med of meds) {
       if (med.startDay && day < med.startDay) continue; // not taking it yet
       for (const time of med.times) {
+        const logged = s.doseLogs.some((l) => l.medId === med.id && l.day === day && l.time === time);
+        if (!logged && beforeMedStart(med, day, time)) continue; // added after this time that day
         expected++;
-        if (s.doseLogs.some((l) => l.medId === med.id && l.day === day && l.time === time)) taken++;
+        if (logged) taken++;
       }
     }
   }

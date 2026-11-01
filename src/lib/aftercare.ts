@@ -62,7 +62,7 @@ export function applyAftercare(s: FamilyState, plan: AftercareReading, pick: Pic
   });
   const meds: Medication[] = plan.medications
     .filter((_, i) => withMeds && pick[`m${i}`])
-    .map((m) => ({ id: uid(), memberId: forId, name: m.name, dose: m.dose, purpose: m.purpose, times: medTimes(m.times), shareWithFamily: true, startDay: dayKey() }));
+    .map((m) => ({ id: uid(), memberId: forId, name: m.name, dose: m.dose, purpose: m.purpose, times: medTimes(m.times), shareWithFamily: true, startDay: dayKey(), startedAt: new Date().toISOString() }));
   const goals: Goal[] = plan.goals.filter((_, i) => pick[`g${i}`]).map((g) => ({ id: uid(), title: g.title, ownerId: forId, why: g.why, steps: g.steps.map((text) => ({ text, done: false })) }));
   if (setupSteps.length) goals.unshift({ id: uid(), title: labels.setup, ownerId: 'family', why: labels.setupWhy, steps: setupSteps });
   const signs = plan.warningSigns.filter((_, i) => pick[`w${i}`]);

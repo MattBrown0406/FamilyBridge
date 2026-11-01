@@ -9,7 +9,7 @@ import { addDays, dayKey, daysBetween, fmtClock, parseDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { MAX_REFILL_DAYS, parseRefillDays } from '@/lib/limits';
 import { useNow } from '@/lib/useNow';
-import { doseSlots, managesMedsFor, medAdherence, pct, recoveryDefault, visibleMeds } from '@/lib/scores';
+import { beforeMedStart, doseSlots, managesMedsFor, medAdherence, pct, recoveryDefault, visibleMeds } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { Medication } from '@/types';
@@ -62,7 +62,7 @@ export default function Medications() {
     const days = parseRefillDays(refillIn);
     if (days === null) return setRefillErr(true);
     const refill = days ? dayKey(addDays(new Date(), days)) : undefined;
-    update((s) => ({ ...s, medications: [...s.medications, { id: uid(), memberId: who, name: name.trim(), dose: dose.trim(), purpose: purpose.trim(), times: SCHEDULE_TIMES[sched], refillDate: refill, shareWithFamily: share, startDay: dayKey() }] }));
+    update((s) => ({ ...s, medications: [...s.medications, { id: uid(), memberId: who, name: name.trim(), dose: dose.trim(), purpose: purpose.trim(), times: SCHEDULE_TIMES[sched], refillDate: refill, shareWithFamily: share, startDay: dayKey(), startedAt: new Date().toISOString() }] }));
     setOpen(false);
     setName('');
     setDose('');
@@ -147,10 +147,12 @@ export default function Medications() {
                           const day = dayKey(d);
                           // With no set times there is nothing to have taken: every day stays neutral.
                           const scheduled = med.times.length > 0;
-                          const all = scheduled && med.times.every((tm) => taken(med, day, tm));
+                          // On the day it was added, a time before it was added wasn't due (unless taken anyway).
+                          const due = med.times.filter((tm) => !beforeMedStart(med, day, tm) || taken(med, day, tm));
+                          const all = scheduled && due.every((tm) => taken(med, day, tm));
                           const some = med.times.some((tm) => taken(med, day, tm));
                           const isToday = day === today;
-                          const before = !!med.startDay && day < med.startDay;
+                          const before = (!!med.startDay && day < med.startDay) || (scheduled && !due.length);
                           return (
                             <View key={day} style={{ alignItems: 'center', gap: 4, flex: 1 }}>
                               <View style={{ width: '100%', maxWidth: 36, aspectRatio: 1, borderRadius: 8, backgroundColor: before || !scheduled ? colors.bg : all ? colors.sage : some ? colors.sunrise : isToday ? colors.bg : colors.coralSoft, borderWidth: isToday ? 1.5 : 0, borderColor: colors.line }} />

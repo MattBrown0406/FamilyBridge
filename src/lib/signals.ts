@@ -79,6 +79,15 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
     out.push({ key: 'windowOpen', level: insight.data.window.state === 'open' ? 'high' : 'medium', params: { context: insight.data.window.state } });
   }
 
+  // As scores.ts beforeMedStart (kept here so this module needs only its relative imports).
+  const beforeStart = (startedAt: string | undefined, day: string, time: string) => {
+    if (!startedAt) return false;
+    const [y, mo, d] = day.split('-').map(Number);
+    const [h, mi] = time.split(':').map(Number);
+    const at = new Date(y, mo - 1, d, h || 0, mi || 0).getTime();
+    const started = Date.parse(startedAt);
+    return Number.isFinite(at) && Number.isFinite(started) && at < started;
+  };
   if (scopes.meds && r) {
     const meds = s.medications.filter((m) => m.memberId === r.id && m.shareWithFamily);
     let expected = 0;
@@ -87,8 +96,10 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
       const day = dayKey(addDays(now, -i));
       for (const m of meds) for (const time of m.times) {
         if (m.startDay && day < m.startDay) continue; // not taking it yet
+        const logged = s.doseLogs.some((l) => l.medId === m.id && l.day === day && l.time === time);
+        if (!logged && beforeStart(m.startedAt, day, time)) continue; // added after this time that day
         expected++;
-        if (s.doseLogs.some((l) => l.medId === m.id && l.day === day && l.time === time)) taken++;
+        if (logged) taken++;
       }
     }
     if (expected) {
