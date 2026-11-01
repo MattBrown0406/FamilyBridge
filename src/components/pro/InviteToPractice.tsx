@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Body, Button, Card, Field, H2, Pill, Row, Sheet, Small } from '@/components/ui';
-import { inviteFailure, waitingAtPractice } from '@/lib/handoffs';
+import { cancelSent, inviteFailure, pendingToPractice, waitingAtPractice } from '@/lib/handoffs';
 import { uid } from '@/lib/id';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -19,12 +19,18 @@ export function InviteToPractice({ row }: { row: CaseRow }) {
   const [note, setNote] = useState(t('invite.defaultNote'));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [cancelErr, setCancelErr] = useState<string | null>(null);
   if (!pro) return null;
   const fid = row.c.link.familyId;
   // Any pending handoff to this practice (its own invite, or another practice's referral, which only the server's
   // 'already pending' reveals) blocks a new invite. Read before the kind check so an ongoing link clears what was remembered.
   const pending = waitingAtPractice(pro.handoffs, fid, pro.org.id, row.c.link.kind);
   if (row.c.link.kind !== 'crisis') return null;
+  // This practice's own pending invite can be cancelled here (it isn't listed under "Handoffs you sent").
+  const ownInvite = (() => {
+    const h = pendingToPractice(pro.handoffs, fid, pro.org.id);
+    return h && h.kind === 'invite' && h.fromOrgId === pro.org.id ? h : undefined;
+  })();
   const hoursLeft = Math.max(0, Math.ceil((new Date(row.c.link.expiresAt ?? 0).getTime() - Date.now()) / 3600e3));
 
   const send = async () => {
@@ -50,6 +56,20 @@ export function InviteToPractice({ row }: { row: CaseRow }) {
     }
   };
 
+  const cancelInvite = async () => {
+    if (busy || !ownInvite) return;
+    setCancelErr(null);
+    if (mode === 'pro' && supabase) {
+      setBusy(true);
+      try {
+        // On success it reloads, so the card offers the invite button again; already decided reloads too.
+        setCancelErr(await cancelSent(ownInvite.id, (id) => supabase!.rpc('cancel_handoff', { p_handoff: id }), refresh));
+      } finally {
+        setBusy(false);
+      }
+    } else update((s) => ({ ...s, handoffs: (s.handoffs ?? []).map((x) => (x.id === ownInvite.id ? { ...x, status: 'cancelled' as const } : x)) }));
+  };
+
   return (
     <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
       <Row style={{ justifyContent: 'space-between' }}>
@@ -57,13 +77,17 @@ export function InviteToPractice({ row }: { row: CaseRow }) {
         <Pill text={t('invite.hoursLeft', { count: hoursLeft })} color={colors.coral} icon="time" />
       </Row>
       {pending ? (
-        <Small style={{ color: colors.ink }}>{t(pending.kind === 'invite' ? 'invite.pending' : 'invite.pendingReferral')}</Small>
+        <>
+          <Small style={{ color: colors.ink }}>{t(pending.kind === 'invite' ? 'invite.pending' : 'invite.pendingReferral')}</Small>
+          {ownInvite ? <Button small kind="ghost" title={busy ? t('common:actions.oneMoment') : t('common:actions.cancel')} disabled={busy} onPress={cancelInvite} /> : null}
+        </>
       ) : (
         <>
           <Small style={{ color: colors.ink }}>{t('invite.sosBody')}</Small>
-          <Button icon="person-add" title={t('invite.button')} onPress={() => { setErr(null); setOpen(true); }} />
+          <Button icon="person-add" title={t('invite.button')} onPress={() => { setErr(null); setCancelErr(null); setOpen(true); }} />
         </>
       )}
+      {cancelErr ? <Small style={{ color: colors.coral }}>{cancelErr}</Small> : null}
       <Sheet visible={open} onClose={() => setOpen(false)} title={t('invite.button')}>
         <Body>{t('invite.sheetBody')}</Body>
         <Field label={t('invite.note')} value={note} onChangeText={setNote} multiline style={{ minHeight: 100 }} />

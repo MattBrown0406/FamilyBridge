@@ -258,3 +258,20 @@ test('round 12: the practice\'s own accepted invite is not "Referred by" itself 
   // A pending referral received is not shown as received until accepted.
   assert.equal(handoffs.journeyHandoffs([{ ...receivedRef, status: 'pending' }], 'f', 'me').received.length, 0);
 });
+
+test('round 12: cancelling a sent handoff or own invite reloads on success, and on "already handled" says so and reloads', async () => {
+  let reloads = 0;
+  const refresh = async () => { reloads++; };
+  const called: string[] = [];
+  // Success: no message, one reload (the invite card offers the invite button again).
+  assert.equal(await handoffs.cancelSent('inv', async (id: string) => { called.push(id); return { error: null }; }, refresh), null);
+  assert.deepEqual(called, ['inv']);
+  assert.equal(reloads, 1);
+  // The family already decided: cancel_handoff raises 'not found' (a PostgrestError, not an Error).
+  assert.equal(await handoffs.cancelSent('inv', async () => ({ error: { message: 'not found', code: 'P0001' } }), refresh), 'common:errors.alreadyHandled');
+  assert.equal(reloads, 2);
+  // Offline: the network text, no reload; a failing reload after "already handled" still shows the message.
+  assert.equal(await handoffs.cancelSent('inv', async () => { throw new TypeError('Failed to fetch'); }, refresh), 'auth:errors.network');
+  assert.equal(reloads, 2);
+  assert.equal(await handoffs.cancelSent('inv', async () => ({ error: { message: 'not found' } }), async () => { throw new Error('offline'); }), 'common:errors.alreadyHandled');
+});

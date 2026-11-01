@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Intro, Label, Pill, Row, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
-import { cancelFailure, crisisJourneyKey, handoffError, journeyHandoffs, offersReferAndComplete, previewOutcome } from '@/lib/handoffs';
+import { cancelSent, crisisJourneyKey, handoffError, journeyHandoffs, offersReferAndComplete, previewOutcome } from '@/lib/handoffs';
 import { uid } from '@/lib/id';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -111,14 +111,8 @@ export function ProJourney({ row }: { row: CaseRow }) {
       setBusy(true);
       setCancelErr(null);
       try {
-        const { error } = await supabase.rpc('cancel_handoff', { p_handoff: h.id });
-        if (error) throw error;
-        await refresh();
-      } catch (e) {
-        const f = cancelFailure(e);
-        setCancelErr(f.text);
-        // Already decided by the family: reload so the list shows what happened.
-        if (f.reload) await refresh().catch(() => {});
+        // Already decided by the family: reloads so the list shows what happened.
+        setCancelErr(await cancelSent(h.id, (id) => supabase!.rpc('cancel_handoff', { p_handoff: id }), refresh));
       } finally {
         setBusy(false);
       }

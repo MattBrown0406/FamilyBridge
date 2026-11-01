@@ -98,6 +98,27 @@ export function cancelFailure(e: unknown): { text: string; reload: boolean } {
   return { text: handoffError(e), reload: false };
 }
 
+/**
+ * Cancel a handoff or invite this practice sent, then reload. Returns null when it worked, or what to show when it
+ * didn't (see cancelFailure: an already-decided one reloads so it shows what happened).
+ */
+export async function cancelSent(
+  handoffId: string,
+  cancel: (id: string) => PromiseLike<{ error: unknown }>,
+  refresh: () => Promise<void>,
+): Promise<string | null> {
+  try {
+    const { error } = await cancel(handoffId);
+    if (error) throw error;
+    await refresh();
+    return null;
+  } catch (e) {
+    const f = cancelFailure(e);
+    if (f.reload) await refresh().catch(() => {});
+    return f.text;
+  }
+}
+
 /** What a practice-code lookup found: the practice to refer to, or why not. A failed lookup (offline) is that error, not "no practice matches". */
 export function previewOutcome(
   data: unknown,
