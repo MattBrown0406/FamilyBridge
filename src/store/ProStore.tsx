@@ -363,16 +363,23 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
 
   const approveStaff = useCallback(
     async (staffId: string, approve: boolean) => {
+      // Approved: active; declined: gone.
+      const applied = (p: ProState): ProState => ({ ...p, staff: approve ? p.staff.map((s) => (s.id === staffId ? { ...s, status: 'active' } : s)) : p.staff.filter((s) => s.id !== staffId) });
       if (mode === 'proDemo') {
         const p = ref.current;
-        if (p) set({ ...p, staff: approve ? p.staff.map((s) => (s.id === staffId ? { ...s, status: 'active' } : s)) : p.staff.filter((s) => s.id !== staffId) });
+        if (p) set(applied(p));
         return null;
       }
       if (!supabase) return friendlyError('offline');
       const { error: e } = await supabase.rpc('approve_staff', { p_staff: staffId, p_approve: approve });
       if (e) return friendlyError(e.message);
-      // The server has the change: a read that fails now (offline) is no error of the approval. Read again later.
-      await load().catch(() => reloadSoon.current());
+      // The server has the change: a read that fails now (offline) is no error of the approval. Show it as done (so
+      // the request isn't offered again) and read again later.
+      await load().catch(() => {
+        const p = ref.current;
+        if (p) set(applied(p));
+        reloadSoon.current();
+      });
       return null;
     },
     [mode, set, load],

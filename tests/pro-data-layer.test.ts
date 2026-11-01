@@ -585,3 +585,22 @@ test('round 28 L: a new tab\'s first practice read does not store back the assis
   assert.deepEqual(a.render().pro.assistant.map((x: any) => x.id), ['b1'], 'tab A shows what it read');
   assert.deepEqual(stored(), ['b1', 'b2'], "tab B's turn stays stored");
 });
+
+// Round 28: with the read back failed, the approval shows as done (not offered again, which the server would refuse).
+test('round 28 L: approved or declined staff whose read back fails show as done until the next read', async () => {
+  const h = proHarness();
+  h.server.staff = [{ id: 's', name: 'Pro', status: 'active' }, { id: 's2', name: 'New', status: 'pending' }, { id: 's3', name: 'Other', status: 'pending' }];
+  h.render();
+  await settle();
+  const online = h.io.load;
+  h.io.load = offline;
+  assert.equal(await h.render().approveStaff('s2', true), null);
+  assert.equal(await h.render().approveStaff('s3', false), null);
+  assert.deepEqual(h.render().pro.staff.map((s: any) => [s.id, s.status]), [['s', 'active'], ['s2', 'active']]);
+  // The next read shows the server's copy.
+  h.server.staff = [{ id: 's', name: 'Pro', status: 'active' }, { id: 's2', name: 'New', status: 'active' }];
+  h.io.load = online;
+  await h.takeTimer()!();
+  await settle();
+  assert.deepEqual(h.render().pro.staff.map((s: any) => [s.id, s.status]), [['s', 'active'], ['s2', 'active']]);
+});
