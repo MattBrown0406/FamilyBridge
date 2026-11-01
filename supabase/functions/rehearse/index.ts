@@ -318,18 +318,28 @@ async function speak(db: Row, s: Row) {
   const age: Age = s.context?.age in AGES ? s.context.age : 'youngAdult';
   const voice = VOICES[gender]?.[age] ?? DEFAULT_VOICES[gender][age];
   const d = DELIVERY[s.temperament as Temperament] ?? DELIVERY.defensive;
-  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_64`, {
-    method: 'POST',
-    headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
-    body: JSON.stringify({
-      text: last.text.slice(0, 1200),
-      model_id: 'eleven_turbo_v2_5',
-      language_code: s.language === 'es' ? 'es' : 'en',
-      voice_settings: { stability: d.stability, similarity_boost: 0.75, style: d.style, use_speaker_boost: true },
-    }),
-  });
+  // A clip that couldn't be made is given back (only if no other request has claimed one since).
+  const giveBack = () => db.from('rehearsal_sessions').update({ spoken }).eq('id', s.id).eq('spoken', spoken + 1);
+  let res: Response;
+  try {
+    res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_64`, {
+      method: 'POST',
+      headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+      body: JSON.stringify({
+        text: last.text.slice(0, 1200),
+        model_id: 'eleven_turbo_v2_5',
+        language_code: s.language === 'es' ? 'es' : 'en',
+        voice_settings: { stability: d.stability, similarity_boost: 0.75, style: d.style, use_speaker_boost: true },
+      }),
+    });
+  } catch (e) {
+    console.error('elevenlabs', e);
+    await giveBack();
+    return json({ error: 'voice_unavailable' }, 502);
+  }
   if (!res.ok) {
-    console.error('elevenlabs', res.status, (await res.text()).slice(0, 300));
+    console.error('elevenlabs', res.status, (await res.text().catch(() => '')).slice(0, 300));
+    await giveBack();
     return json({ error: 'voice_unavailable' }, 502);
   }
   const bytes = new Uint8Array(await res.arrayBuffer());
