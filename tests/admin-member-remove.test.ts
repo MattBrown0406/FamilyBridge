@@ -52,13 +52,13 @@ function setup(rpcAnswer: { data: unknown; error: { message: string } | null } =
   return { run, events };
 }
 
-test('admin member.remove: the member\'s own receipt photos go first, then admin_remove_member deletes the row; audited', async () => {
+test('admin member.remove: admin_remove_member deletes the row, then the member\'s own receipt photos go; audited', async () => {
   const h = setup();
   const r = await h.run();
   assert.equal(r.status, 200);
   assert.deepEqual(h.events, [
-    'receipts.remove f1/r1-1.jpg', // not f1/r2-1.jpg: that's r2's photo, though Mom's r5 names it too
     'rpc admin_remove_member m1', // their chat and care messages, then the row, under the family's lock
+    'receipts.remove f1/r1-1.jpg', // not f1/r2-1.jpg: that's r2's photo, though Mom's r5 names it too
     'admin_audit.insert',
   ]);
   assert.ok(!h.events.some((e) => e.includes('.delete')), 'no plain deletes outside the RPC');
@@ -69,11 +69,13 @@ test('admin member.remove: the RPC refusing the last active account (someone lef
   const r = await h.run();
   assert.deepEqual([r.status, r.body.error], [409, 'last_account']);
   assert.ok(!h.events.includes('admin_audit.insert'), 'nothing audited');
+  assert.ok(!h.events.some((e) => e.startsWith('receipts.remove')), 'a member who stays keeps their receipt photos');
 });
 
 test('admin member.remove: removed by someone else meanwhile (gone) is ok, with nothing audited', async () => {
   const h = setup({ data: 'gone', error: null });
   const r = await h.run();
   assert.equal(r.status, 200);
+  assert.ok(!h.events.some((e) => e.startsWith('receipts.remove')), 'not removed here: nothing of theirs is touched');
   assert.ok(!h.events.includes('admin_audit.insert'));
 });

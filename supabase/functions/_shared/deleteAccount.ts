@@ -120,12 +120,24 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
  * removal is logged.
  */
 export async function removeOwnReceipts(admin: SupabaseClient, memberId: string, familyId: string) {
+  await removeReceiptPaths(admin, await ownReceiptPaths(admin, memberId, familyId));
+}
+
+/** The paths removeOwnReceipts would remove, read now (before the requests go with the member's row). [] on a failed read (logged). */
+export async function ownReceiptPaths(admin: SupabaseClient, memberId: string, familyId: string): Promise<string[]> {
+  const { data, error } = await admin.from('finance_requests').select('id, receipt_path').eq('requester_id', memberId).eq('family_id', familyId);
+  if (error) {
+    console.error('remove receipts on delete: read', error.message);
+    return [];
+  }
+  return [...new Set(((data ?? []) as { id: string; receipt_path: string | null }[])
+    .filter((r) => typeof r.receipt_path === 'string' && r.receipt_path.startsWith(`${familyId}/${r.id}-`) && !r.receipt_path.includes('..'))
+    .map((r) => r.receipt_path as string))];
+}
+
+/** Removes those receipt photos. Never throws: a failed removal is logged. */
+export async function removeReceiptPaths(admin: SupabaseClient, paths: string[]) {
   try {
-    const { data, error } = await admin.from('finance_requests').select('id, receipt_path').eq('requester_id', memberId).eq('family_id', familyId);
-    if (error) throw error;
-    const paths = [...new Set(((data ?? []) as { id: string; receipt_path: string | null }[])
-      .filter((r) => typeof r.receipt_path === 'string' && r.receipt_path.startsWith(`${familyId}/${r.id}-`) && !r.receipt_path.includes('..'))
-      .map((r) => r.receipt_path as string))];
     for (let i = 0; i < paths.length; i += 1000) {
       const { error: removeError } = await admin.storage.from('receipts').remove(paths.slice(i, i + 1000));
       if (removeError) throw removeError;

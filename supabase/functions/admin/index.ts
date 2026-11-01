@@ -2,7 +2,7 @@
 // (chat, money, meds, check-ins). Every request re-checks that the caller is an app admin, and every
 // change is written to admin_audit.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { deleteAccount, handOnOwnership, removeFolder, removeOwnReceipts } from '../_shared/deleteAccount.ts';
+import { deleteAccount, handOnOwnership, ownReceiptPaths, removeFolder, removeReceiptPaths } from '../_shared/deleteAccount.ts';
 import { cancelSquareSubscription, closeOpenCheckouts, OWNER_REMOVED_NOTE, paidOpenCheckout, settlePaidCheckouts, unfinishedCheckout } from '../_shared/square.ts';
 
 const CORS = {
@@ -253,8 +253,9 @@ Deno.serve(async (req) => {
           if (!others?.length) return json({ error: 'last_account' }, 409);
         }
         const { family_id, name } = m;
-        // Their requests go with the row: remove those requests' receipt photos first (best effort, never throws).
-        if (m?.family_id) await removeOwnReceipts(db, body.id, m.family_id);
+        // Their requests go with the row: their receipt photos' paths are read now and the photos removed only once the
+        // row is gone (best effort, never throws), so a refusal below (last_account) leaves a member with their photos.
+        const receipts = m.family_id ? await ownReceiptPaths(db, body.id, m.family_id) : [];
         // One transaction under the family's lock, as delete_account_membership: their own words leave with them
         // (otherwise chat lines would show with no author, as system notices, and practice messages with no sender),
         // then the row. Without the lock it could deadlock with an account deletion or a rule change in the family.
@@ -264,6 +265,7 @@ Deno.serve(async (req) => {
         if (error) return fail(error);
         // Removed meanwhile by someone else: nothing was changed here, so nothing is audited.
         if (outcome === 'gone') return json({ ok: true });
+        if (outcome === 'removed') await removeReceiptPaths(db, receipts);
         await audit('member.remove', 'family_member', body.id, { name, family_id });
         return json({ ok: true });
       }
