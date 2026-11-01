@@ -61,6 +61,12 @@ export default function Onboarding() {
     });
   }, []);
 
+  // Another path starts clean: an error from the one left (a bad code, days out of range) is about that one.
+  const choosePath = (k: NonNullable<typeof path>) => {
+    setPath(k);
+    setErr(null);
+  };
+
   const go = async () => {
     // The person in recovery isn't asked the stage (they can't set it); only their start day is saved.
     const chosen = stageFor(role, stage);
@@ -104,7 +110,7 @@ export default function Onboarding() {
             ['create', 'home', t('onboarding.createTitle'), t('onboarding.createSub')],
             ['join', 'key', t('onboarding.joinTitle'), t('onboarding.joinSub')],
           ] as const).map(([k, icon, title, sub]) => (
-            <ChoicePressable key={k} accessibilityRole="radio" aria-checked={path === k} onPress={() => setPath(k)}>
+            <ChoicePressable key={k} accessibilityRole="radio" aria-checked={path === k} onPress={() => choosePath(k)}>
               <Card style={[styles.choice, path === k && { borderColor: colors.bridge, borderWidth: 2 }]}>
                 <View style={styles.choiceIcon}>
                   <Ionicons name={icon} size={22} color={colors.bridge} />
@@ -122,7 +128,7 @@ export default function Onboarding() {
             ['practice', 'business', t('pro:onboarding.practiceTitle'), t('pro:onboarding.practiceSub')],
             ['staff', 'id-card', t('pro:onboarding.staffTitle'), t('pro:onboarding.staffSub')],
           ] as const).map(([k, icon, ttl, sub]) => (
-            <ChoicePressable key={k} accessibilityRole="radio" aria-checked={path === k} onPress={() => setPath(k)}>
+            <ChoicePressable key={k} accessibilityRole="radio" aria-checked={path === k} onPress={() => choosePath(k)}>
               <Card style={[styles.choice, path === k && { borderColor: colors.bridgeDeep, borderWidth: 2 }]}>
                 <View style={[styles.choiceIcon, { backgroundColor: colors.plumSoft }]}>
                   <Ionicons name={icon} size={22} color={colors.plum} />
