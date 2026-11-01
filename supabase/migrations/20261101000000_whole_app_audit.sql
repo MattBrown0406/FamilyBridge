@@ -2006,3 +2006,20 @@ drop policy if exists branding_read on storage.objects;
 create policy branding_read on storage.objects for select to authenticated
   using (bucket_id = 'branding' and public.is_org_owner(((storage.foldername(name))[1])::uuid));
 
+-- 40b) Practice staff: staff_update_self let a staff member change their own created_at, and deleteAccount hands a
+--      departing sole owner's practice to the earliest-joined active colleague, so backdating it jumped the queue. A
+--      staff row's created_at now stays as it was, like role / status / user_id / org_id, unless the owner's approval
+--      path (familybridge.approving) or the service role changes it. Name and title edits are unchanged.
+create or replace function public.guard_staff_update()
+returns trigger language plpgsql as $$
+begin
+  if coalesce(current_setting('familybridge.approving', true), '') <> 'on'
+     and (new.role <> old.role or new.status <> old.status or new.user_id is distinct from old.user_id or new.org_id <> old.org_id) then
+    raise exception 'staff role and status are managed by the practice owner';
+  end if;
+  if coalesce(current_setting('familybridge.approving', true), '') <> 'on' and coalesce(auth.role(), '') <> 'service_role' then
+    new.created_at := old.created_at;
+  end if;
+  return new;
+end $$;
+

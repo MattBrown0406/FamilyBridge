@@ -2188,5 +2188,30 @@ do $$ declare n int; u uuid; begin
   end;
 end $$;
 reset role;
+-- 40b) A staff member can't backdate their own created_at (who takes over a practice goes by it); name and title still
+--      save. The owner's approval path and the service role can still set it.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000402a1'), ('00000000-0000-0000-0000-0000000402a2');
+insert into organizations(id, name, kind) values ('00000000-0000-0000-0000-00000040e000', 'Staff E', 'therapist');
+insert into org_staff(id, org_id, user_id, name, role, status, created_at) values
+  ('00000000-0000-0000-0000-00000040e001', '00000000-0000-0000-0000-00000040e000', '00000000-0000-0000-0000-0000000402a1', 'Owner', 'owner', 'active', now() - interval '3 years'),
+  ('00000000-0000-0000-0000-00000040e002', '00000000-0000-0000-0000-00000040e000', '00000000-0000-0000-0000-0000000402a2', 'New', 'staff', 'active', now() - interval '1 day');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000402a2';
+update org_staff set created_at = '2000-01-01', name = 'New Name', title = 'LCSW' where user_id = auth.uid();
+reset role;
+do $$ begin
+  assert (select created_at > now() - interval '2 days' and name = 'New Name' and title = 'LCSW' from org_staff
+          where id = '00000000-0000-0000-0000-00000040e002'), 'created_at kept; name and title saved';
+  perform set_config('familybridge.approving', 'on', true);
+  update org_staff set created_at = '2020-01-01' where id = '00000000-0000-0000-0000-00000040e002';
+  perform set_config('familybridge.approving', '', true);
+  assert (select created_at = '2020-01-01' from org_staff where id = '00000000-0000-0000-0000-00000040e002'), 'the approval path can set it';
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+  update org_staff set created_at = '2019-01-01' where id = '00000000-0000-0000-0000-00000040e002';
+  perform set_config('request.jwt.claim.role', '', true);
+  assert (select created_at = '2019-01-01' from org_staff where id = '00000000-0000-0000-0000-00000040e002'), 'the service role can set it';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
