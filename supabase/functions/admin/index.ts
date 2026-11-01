@@ -265,6 +265,17 @@ Deno.serve(async (req) => {
       case 'staff.update': {
         if (body.role && !['owner', 'staff'].includes(body.role)) return json({ error: 'Unknown role' }, 400);
         if (body.status && !['active', 'pending'].includes(body.status)) return json({ error: 'Unknown status' }, 400);
+        // A practice keeps an active owner: demoting (or setting back to pending) its only active owner would leave
+        // nobody who can manage or cancel its plan. Another active owner must exist first.
+        const { data: s, error: readError } = await db.from('org_staff').select('org_id, role, status').eq('id', body.id).maybeSingle();
+        if (readError) return fail(readError);
+        if (!s) return json({ error: 'not found' }, 404);
+        const stopsOwning = s.role === 'owner' && s.status === 'active' && ((body.role && body.role !== 'owner') || (body.status && body.status !== 'active'));
+        if (stopsOwning) {
+          const { data: owners, error: ownersError } = await db.from('org_staff').select('id').eq('org_id', s.org_id).eq('role', 'owner').eq('status', 'active').neq('id', body.id);
+          if (ownersError) return fail(ownersError);
+          if (!owners?.length) return json({ error: 'last_owner' }, 409);
+        }
         const { error } = await db.rpc('admin_set_staff', { p_staff: body.id, p_status: body.status ?? null, p_role: body.role ?? null });
         if (error) return fail(error);
         await audit('staff.update', 'staff', body.id, { status: body.status, role: body.role });

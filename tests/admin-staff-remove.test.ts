@@ -38,7 +38,7 @@ function setup(staff: Row[], billing: Row | null = { org_id: 'o1', note: null })
   };
   const rpc = (name: string, args: Row) => {
     rpcs.push({ name, ...args });
-    if (name === 'admin_set_staff') tables.org_staff.filter((s) => s.id === args.p_staff).forEach((s) => { if (args.p_role) s.role = args.p_role; });
+    if (name === 'admin_set_staff') tables.org_staff.filter((s) => s.id === args.p_staff).forEach((s) => { if (args.p_role) s.role = args.p_role; if (args.p_status) s.status = args.p_status; });
     const r = { data: null, error: null };
     return { then: (f: any) => Promise.resolve(r).then(f), throwOnError: () => Promise.resolve(r) };
   };
@@ -51,11 +51,12 @@ function setup(staff: Row[], billing: Row | null = { org_id: 'o1', note: null })
     '../_shared/deleteAccount.ts': shared,
     '../_shared/square.ts': square,
   }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });
-  const remove = async (id: string) => {
-    const r: Response = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ action: 'staff.remove', id }) }));
+  const run = async (body: Row) => {
+    const r: Response = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify(body) }));
     return { status: r.status, body: await r.json() };
   };
-  return { tables, rpcs, remove, staff: () => tables.org_staff, note: () => tables.practice_billing[0]?.note ?? null };
+  const remove = (id: string) => run({ action: 'staff.remove', id });
+  return { tables, rpcs, run, remove, staff: () => tables.org_staff, note: () => tables.practice_billing[0]?.note ?? null };
 }
 
 test('admin staff.remove: the practice\'s last active member is not removed', async () => {
@@ -84,4 +85,27 @@ test('admin staff.remove: the last active owner hands the practice on to the nex
   assert.deepEqual([k.rpcs, k.note()], [[], null]);
   assert.equal((await k.remove('s3')).status, 200);
   assert.deepEqual(k.staff().map((s) => s.id), ['s2']);
+});
+
+test('admin staff.update: the only active owner can\'t be demoted or set back to pending; with another active owner they can', async () => {
+  const update = async (h: ReturnType<typeof setup>, id: string, change: Row) => {
+    return h.run({ action: 'staff.update', id, ...change });
+  };
+  const h = setup([
+    { id: 's1', role: 'owner', status: 'active', created_at: '1' },
+    { id: 's2', role: 'owner', status: 'pending', created_at: '2' },
+    { id: 's3', role: 'staff', status: 'active', created_at: '3' },
+  ]);
+  for (const change of [{ role: 'staff' }, { status: 'pending' }, { role: 'staff', status: 'active' }]) {
+    const r = await update(h, 's1', change);
+    assert.deepEqual([r.status, r.body.error], [409, 'last_owner'], JSON.stringify(change));
+  }
+  assert.deepEqual(h.rpcs, []);
+  // Other changes still go through: promoting someone, changing a non-owner, a no-op "owner, active" on the owner.
+  assert.equal((await update(h, 's3', { role: 'owner' })).status, 200);
+  // Now there are two active owners: either may step down.
+  assert.equal((await update(h, 's1', { role: 'staff' })).status, 200);
+  assert.deepEqual(h.staff().map((s) => [s.id, s.role]), [['s1', 'staff'], ['s2', 'owner'], ['s3', 'owner']]);
+  assert.deepEqual([(await update(h, 's3', { status: 'pending' })).body.error], ['last_owner'], 'a pending owner doesn\'t count');
+  assert.equal((await update(h, 's3', { role: 'owner', status: 'active' })).status, 200);
 });
