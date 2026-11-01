@@ -887,7 +887,7 @@ test('a new paid checkout keeps notes it does not own and clears the ones its pa
   const stray = "Square charged a subscription FamilyBridge isn't tracking (STRAY) — cancel it in Square if it's a duplicate.";
   const ownerLeft = 'The owner who set up billing deleted their account — confirm who pays.';
   const h = harness({ billing: { ...ON_OLD, note: ['Admin: call them in May.', stray, 'A renewal payment failed.', ownerLeft].join('\n') } });
-  assert.equal((await quiet(() => h.finalize())).ok, true);
+  assert.equal(((await quiet(() => h.finalize())) as Row).ok, true);
   assert.deepEqual(h.bill().note.split('\n'), ['Admin: call them in May.', stray]);
   assert.equal(h.bill().status, 'active');
 });
@@ -895,7 +895,7 @@ test('a new paid checkout keeps notes it does not own and clears the ones its pa
 test("a new paid checkout whose previous subscription can't be cancelled adds that note next to an admin's", async () => {
   const h = harness({ billing: { ...ON_OLD, note: 'Admin: call them in May.' } });
   h.setHook(async (path) => (path === '/v2/subscriptions/OLD/cancel' ? Response.json({ errors: [{ detail: 'down' }] }, { status: 503 }) : undefined));
-  assert.equal((await quiet(() => h.finalize())).ok, true);
+  assert.equal(((await quiet(() => h.finalize())) as Row).ok, true);
   const note: string[] = h.bill().note.split('\n');
   assert.equal(note[0], 'Admin: call them in May.');
   assert.match(note[1], /previous Square subscription \(OLD\) couldn't be cancelled/);
@@ -904,6 +904,6 @@ test("a new paid checkout whose previous subscription can't be cancelled adds th
 test('a first billing record still gets its own note', async () => {
   const h = harness({ noCustomer: true });
   h.setHook(async (path) => (path === '/v2/customers' ? Response.json({ errors: [{ detail: 'down' }] }, { status: 503 }) : undefined));
-  assert.equal((await quiet(() => h.finalize())).ok, true);
+  assert.equal(((await quiet(() => h.finalize())) as Row).ok, true);
   assert.match(h.bill().note, /^Paid, but renewal couldn't be set up/);
 });
