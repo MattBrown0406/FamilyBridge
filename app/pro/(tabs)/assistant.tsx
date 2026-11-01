@@ -63,18 +63,25 @@ export default function Assistant() {
     }
   };
 
-  // Deep link from a family file ("Weekly summary", etc.): select that family and run the task once.
+  // Deep link from a family file ("Weekly summary", etc.): select that family and run the task once. Each new
+  // shortcut selects its family again, also when it's the family of the last one and another chip was picked since.
   const handled = useRef<string | null>(null);
+  const shortcutTask = params.task && TASKS.includes(params.task) ? params.task : null;
   useEffect(() => {
     if (params.family && params.family !== familyId) setFamilyId(params.family);
-  }, [params.family]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params.family, params.task]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const key = params.family && params.task ? `${params.family}:${params.task}` : null;
+    // A task this screen doesn't know (an old or mistyped link) runs nothing.
+    if (params.task && !shortcutTask) {
+      router.setParams({ task: undefined });
+      return;
+    }
+    const key = params.family && shortcutTask ? `${params.family}:${shortcutTask}` : null;
     if (!key || handled.current === key || !row || row.c.link.familyId !== params.family) return;
     handled.current = key;
-    run(params.task as AssistantTask);
-    // Clear the task so the same shortcut works again later.
-    router.setParams({ task: undefined });
+    run(shortcutTask);
+    // Clear the shortcut (family and task) so the same one, or another for this family, works again later.
+    router.setParams({ family: undefined, task: undefined });
     handled.current = null;
   }, [params.family, params.task, row]); // eslint-disable-line react-hooks/exhaustive-deps
 
