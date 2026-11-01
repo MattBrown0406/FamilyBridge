@@ -733,3 +733,22 @@ test('round 24: onboarding takes 0 to 36500 days, and an impossible count stops 
   assert.equal(form.parseDays('36500'), 36500);
   for (const bad of ['36501', '1000000', '20230115', '1e12', '-3', '2.5', 'abc', 'Infinity']) assert.equal(form.parseDays(bad), null, bad);
 });
+
+test('round 24: the practice header counts the families the caseload shows (not an SOS link that ran out)', async () => {
+  const dk = loadModule('src/lib/dayKeys.ts', {});
+  const fam = (name: string) => ({ familyName: name, members: [], meetings: [], checkIns: [], wins: [], drugTests: [], appointments: [], medications: [], doseLogs: [] });
+  const link = (familyId: string, extra: any = {}) => ({ id: familyId, familyId, status: 'active', kind: 'ongoing', scopes: {}, ...extra });
+  const past = new Date(Date.now() - 3600e3).toISOString();
+  const future = new Date(Date.now() + 3600e3).toISOString();
+  const pro = { org: { id: 'o' }, tasks: [], messages: [], sessions: [],
+    cases: [{ link: link('a'), family: fam('A') }, { link: link('b', { kind: 'crisis', expiresAt: past }), family: fam('B') }, { link: link('c', { kind: 'crisis', expiresAt: future }), family: fam('C') }] };
+  const { useCaseload } = loadModule('src/store/useCaseload.ts', {
+    react: { useMemo: (fn: any) => fn() }, '@/lib/dates': dk, '@/store/ProStore': { usePro: () => ({ pro }) }, '@/lib/recoveryDays': { daysInRecovery: () => null },
+    '@/lib/signals': { awaitingReplySince: () => null, caseStatus: () => 'green', computeSignals: () => [], medianReplyHours: () => null },
+  });
+  assert.deepEqual(useCaseload().rows.map((r: any) => r.c.family.familyName), ['A', 'C']);
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync('app/pro/(tabs)/practice.tsx', 'utf8');
+  assert.ok(src.includes("t('familiesCount', { count: rows.length })"));
+  assert.ok(!src.includes('pro.cases.length'));
+});

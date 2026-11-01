@@ -94,7 +94,7 @@ export default function Practice() {
         <View style={{ flex: 1 }}>
           <H2 style={{ color: colors.bridgeDeep }}>{brand?.name ?? pro.org.name}</H2>
           <Small>
-            {t(`kinds.${pro.org.kind}`)} · {t('familiesCount', { count: pro.cases.length })}
+            {t(`kinds.${pro.org.kind}`)} · {t('familiesCount', { count: rows.length })}
           </Small>
         </View>
       </Card>
