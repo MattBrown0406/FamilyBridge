@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Intro, Label, Pill, Row, Section, Sheet, Small } from '@/components/ui';
@@ -45,7 +45,9 @@ export function ProJourney({ row }: { row: CaseRow }) {
   const [referOpen, setReferOpen] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
   const [code, setCode] = useState('');
-  const [target, setTarget] = useState<Organization | null>(null);
+  // The practice a lookup found, with the code it was found by: Send hands off to that code, never the field's.
+  const [target, setTarget] = useState<{ org: Organization; code: string } | null>(null);
+  const [looking, setLooking] = useState(false);
   const [note, setNote] = useState('');
   const [history, setHistory] = useState(true);
   const [notes, setNotes] = useState(false);
@@ -55,6 +57,11 @@ export function ProJourney({ row }: { row: CaseRow }) {
   const [err, setErr] = useState<string | null>(null);
   // A failed cancel shows under the Sent list (err shows only inside the sheets, which are closed then).
   const [cancelErr, setCancelErr] = useState<string | null>(null);
+  // The field as it is now (read when a lookup answers) and the latest lookup: an answer for a code the field no
+  // longer holds, or for an older lookup, is dropped, so the practice shown is always the one the handoff goes to.
+  const current = useRef(code);
+  current.current = code;
+  const latest = useRef(0);
   if (!pro) return null;
 
   // The practice's own "Invite to become a client" is neither a referral received nor a handoff sent.
@@ -67,20 +74,33 @@ export function ProJourney({ row }: { row: CaseRow }) {
   const notesIn = (hist?.notes ?? []).filter((s) => s.familyId === fid);
   const msgs = (hist?.messages ?? []).filter((s) => s.familyId === fid);
 
+  const editCode = (v: string) => {
+    const next = v.toUpperCase();
+    current.current = next;
+    setCode(next);
+    setTarget(null);
+  };
+
   const lookUp = async () => {
     setErr(null);
-    const c = code.trim().toUpperCase();
+    const typed = code;
+    const c = typed.trim().toUpperCase();
     if (!live || !supabase) {
       const o = DEMO_TARGETS[c];
-      setTarget(o ?? null);
+      setTarget(o ? { org: o, code: c } : null);
       if (!o) setErr(t('journey.demoCodes'));
       return;
     }
+    const n = ++latest.current;
+    setLooking(true);
     // A failed lookup (offline) says so, not "no practice matches".
-    const { data, error } = await supabase.rpc('preview_org', { p_code: c });
+    const { data, error } = await supabase.rpc('preview_org', { p_code: c }).then((r) => r, (e: unknown) => ({ data: null, error: e as Error }));
+    if (n !== latest.current) return;
+    setLooking(false);
+    if (current.current !== typed) return;
     const found = previewOutcome(data, error, pro.org.id);
     setErr(found.err);
-    setTarget(found.target);
+    setTarget(found.target ? { org: found.target, code: c } : null);
   };
 
   const send = async () => {
@@ -89,12 +109,12 @@ export function ProJourney({ row }: { row: CaseRow }) {
     setErr(null);
     try {
       if (live && supabase) {
-        const { error } = await supabase.rpc('create_handoff', { p_family: fid, p_from_org: pro.org.id, p_to_code: code.trim().toUpperCase(), p_note: note, p_history: history, p_notes: history && notes, p_end: !stay });
+        const { error } = await supabase.rpc('create_handoff', { p_family: fid, p_from_org: pro.org.id, p_to_code: target.code, p_note: note, p_history: history, p_notes: history && notes, p_end: !stay });
         if (error) throw new Error(error.message);
         // Sent: wait for the reload so the screen shows it; a reload that fails (offline) doesn't make it a failure.
         await refresh().catch(() => {});
       } else {
-        const h: CareHandoff = { id: uid(), familyId: fid, fromOrgId: pro.org.id, toOrgId: target.id, fromOrgName: pro.org.brandName || pro.org.name, toOrgName: target.name, toOrgKind: target.kind, note: note.trim(), includeHistory: history, includeNotes: history && notes, endMyCare: !stay, status: 'pending', createdAt: new Date().toISOString() };
+        const h: CareHandoff = { id: uid(), familyId: fid, fromOrgId: pro.org.id, toOrgId: target.org.id, fromOrgName: pro.org.brandName || pro.org.name, toOrgName: target.org.name, toOrgKind: target.org.kind, note: note.trim(), includeHistory: history, includeNotes: history && notes, endMyCare: !stay, status: 'pending', createdAt: new Date().toISOString() };
         update((s) => ({ ...s, handoffs: [h, ...(s.handoffs ?? [])] }));
       }
       setReferOpen(false);
@@ -225,15 +245,15 @@ export function ProJourney({ row }: { row: CaseRow }) {
         <Body>{t('journey.referBody')}</Body>
         {!target ? (
           <>
-            <Field label={t('journey.theirCode')} value={code} onChangeText={(v) => setCode(v.toUpperCase())} autoCapitalize="characters" placeholder="ABCD1234" />
+            <Field label={t('journey.theirCode')} value={code} onChangeText={editCode} editable={!looking} autoCapitalize="characters" placeholder="ABCD1234" />
             {!live ? <Small>{t('journey.demoCodes')}</Small> : null}
-            <Button title={tc('connect.lookUp')} icon="search" disabled={code.trim().length < 6} onPress={lookUp} />
+            <Button title={tc('connect.lookUp')} icon="search" disabled={looking || code.trim().length < 6} onPress={lookUp} />
           </>
         ) : (
           <>
             <View style={{ backgroundColor: colors.bridgeSoft, borderRadius: radius.md, padding: space(3), gap: 2 }}>
-              <H2>{target.name}</H2>
-              <Small>{tc(`kinds.${target.kind}`)}</Small>
+              <H2>{target.org.name}</H2>
+              <Small>{tc(`kinds.${target.org.kind}`)}</Small>
             </View>
             <Field label={t('journey.note')} value={note} onChangeText={(v) => setNote(limitTyped(note, v, LIMITS.handoffNote))} multiline placeholder={t('journey.notePlaceholder')} style={{ minHeight: 120 }} />
             <Button small kind="ghost" icon="sparkles" title={t('journey.draftWithAi')} onPress={() => { setReferOpen(false); router.push({ pathname: '/pro/assistant', params: { family: fid, task: 'handoff' } }); }} />
