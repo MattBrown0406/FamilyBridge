@@ -1,6 +1,6 @@
 import i18n from '@/i18n';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { RealtimeChannel, Session, SupabaseClient } from '@supabase/supabase-js';
+import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { seedFamily } from '@/data/seed';
 import { dayKey } from '@/lib/dates';
@@ -15,7 +15,7 @@ import { registerForPush, unregisterPush } from '@/lib/push';
 import { withEditedStart } from '@/lib/recoveryDays';
 import { supabase } from '@/lib/supabase';
 import { findMyStaff } from '@/store/proSync';
-import { findMyFamily, loadFamily, pushDiff, subscribeFamily, type LocalPart } from '@/store/sync';
+import { findMyFamily, loadFamily, pushDiff, subscribeFamily, type FamilyChannels, type LocalPart } from '@/store/sync';
 import type { FamilyFocus, FamilyStage, FamilyState, Member, Role } from '@/types';
 
 const DEMO_KEY = 'familybridge:v1';
@@ -138,7 +138,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const stateRef = useRef(state);
   const modeRef = useRef<Mode>('loading');
-  const channel = useRef<RealtimeChannel | null>(null);
+  const channel = useRef<FamilyChannels | null>(null);
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The live channel's debounced background reload (also used when the app comes back to the foreground).
@@ -187,8 +187,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     reloadTimer.current = null;
     reloadSoon.current = null;
     reloadAgain.current = false;
-    if (channel.current && supabase) supabase.removeChannel(channel.current);
+    // Both of the family's channels (its tables, and the delete cues).
+    const chans = channel.current;
     channel.current = null;
+    if (chans && supabase) for (const ch of [chans.main, chans.events]) if (ch) supabase.removeChannel(ch);
   }, []);
 
   // Synchronous local boundary shared by explicit logout and auth-driven identity changes.

@@ -562,18 +562,33 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
   return { errors, events: errors.length ? [] : events };
 }
 
-/** onStatus hears every channel status (e.g. SUBSCRIBED again after a reconnect, when changes may have been missed). */
-export function subscribeFamily(sb: SupabaseClient, familyId: string, onChange: () => void, onStatus?: (status: string) => void): RealtimeChannel {
-  let ch = sb.channel(`family:${familyId}`);
+/** The family's live channels: `main` for its tables, `events` for delete cues (see subscribeFamily). Remove both. */
+export interface FamilyChannels {
+  main: RealtimeChannel;
+  events: RealtimeChannel;
+}
+
+/**
+ * onChange is called on any change; onStatus hears every status of the main channel (e.g. SUBSCRIBED again after a
+ * reconnect, when changes may have been missed).
+ *
+ * Deletes: a removed row can't be matched by a family_id filter (realtime sends only its key), so the server adds a row
+ * to family_change_events for each family a delete statement removed rows from. That table is not family data to load
+ * (not in SYNCED_TABLES): only a cue to read again. It has a channel of its own: Realtime sets up all of a channel's
+ * postgres_changes bindings in one transaction, so on a server without that table yet (the app can ship before the
+ * migration) one shared channel would lose every table's changes, while still reporting SUBSCRIBED. Separate, a
+ * failure there loses only the delete cues. onChange is debounced by the caller, so a cascade's several rows are one read.
+ */
+export function subscribeFamily(sb: SupabaseClient, familyId: string, onChange: () => void, onStatus?: (status: string) => void): FamilyChannels {
+  let main = sb.channel(`family:${familyId}`);
   for (const table of SYNCED_TABLES) {
     const filter = table === 'families' ? `id=eq.${familyId}` : `family_id=eq.${familyId}`;
-    ch = ch.on('postgres_changes', { event: '*', schema: 'public', table, filter }, onChange);
+    main = main.on('postgres_changes', { event: '*', schema: 'public', table, filter }, onChange);
   }
-  // Deletes: a removed row can't be matched by a family_id filter (realtime sends only its key), so the server adds a
-  // row here for each family a delete statement removed rows from. Not family data to load (not in SYNCED_TABLES): only
-  // a cue to read again. onChange is debounced by the caller, so a cascade's several rows are one read.
-  ch = ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'family_change_events', filter: `family_id=eq.${familyId}` }, onChange);
-  return ch.subscribe((status) => onStatus?.(status));
+  const events = sb
+    .channel(`family-events:${familyId}`)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'family_change_events', filter: `family_id=eq.${familyId}` }, onChange);
+  return { main: main.subscribe((status) => onStatus?.(status)), events: events.subscribe() };
 }
 
 // ---- Reads that return every matching row ----

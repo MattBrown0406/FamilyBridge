@@ -138,7 +138,7 @@ function familyHarness(r: () => number) {
       };
       return chain;
     } }),
-    removeChannel() {},
+    removeChannel(ch: any) { (io.removed ??= []).push(ch.name); },
     auth: {
       signInWithPassword: async () => { session = { user: { id: 'u1' } }; authChange('SIGNED_IN', session); return { data: { session }, error: null }; },
       getSession: async () => ({ data: { session } }), signOut: async () => ({ error: null }),
@@ -160,15 +160,19 @@ function familyHarness(r: () => number) {
     '@/store/sync': {
       findMyFamily: async () => { await lag(); if (!io.online || (io.findFails > 0 && io.findFails--)) throw new Error('Network request failed'); return { familyId: 'fam', memberId: 'm1', status: io.memberStatus ?? 'active' }; },
       loadFamily: load,
-      // The real subscribeFamily on a recording channel: io.channel lists what it registers, io.on(table) is its handler.
+      // The real subscribeFamily on recording channels: io.channels[name] lists what each registers, io.on(table) is the
+      // handler for a table; supabase.removeChannel records into io.removed.
       subscribeFamily: (_: any, familyId: string, cb: any, status?: (s: string) => void) => {
         onChange = cb; onStatus = status;
-        const ons: { filter: any; handler: () => void }[] = [];
-        const ch: any = { on: (_kind: string, filter: any, handler: () => void) => { ons.push({ filter, handler }); return ch; }, subscribe: () => ch };
-        io.channel = { name: familyId, ons };
-        io.on = (table: string) => ons.find((o) => o.filter.table === table)?.handler;
-        syncModule.subscribeFamily({ channel: () => ch }, familyId, cb, status);
-        return {};
+        io.channels = {};
+        const channel = (name: string) => {
+          const ons: { filter: any; handler: () => void }[] = [];
+          const ch: any = { name, ons, on: (_kind: string, filter: any, handler: () => void) => { ons.push({ filter, handler }); return ch; }, subscribe: () => ch };
+          io.channels[name] = ch;
+          return ch;
+        };
+        io.on = (table: string) => Object.values(io.channels).flatMap((c: any) => c.ons).find((o: any) => o.filter.table === table)?.handler;
+        return syncModule.subscribeFamily({ channel }, familyId, cb, status);
       },
       pushDiff: async (_sb: any, prev: any, next: any) => {
         const mode = io.plan.length ? io.plan.shift() : 'S';
@@ -929,8 +933,14 @@ test('round 20: a delete event on family_change_events reads the family again, o
   h.channelStatus('SUBSCRIBED');
   await h.takeTimer()?.();
   await h.idle();
-  const events = h.io.channel.ons.filter((o: any) => o.filter.table === 'family_change_events');
-  assert.deepEqual(events.map((o: any) => o.filter), [{ event: 'INSERT', schema: 'public', table: 'family_change_events', filter: 'family_id=eq.fam' }]);
+  // Two channels: the family's tables, and the delete cues on their own (a server without that table yet fails only
+  // that channel's setup, not every table's).
+  const { 'family:fam': main, 'family-events:fam': events } = h.io.channels;
+  assert.deepEqual(Object.keys(h.io.channels), ['family:fam', 'family-events:fam']);
+  assert.deepEqual(events.ons.map((o: any) => o.filter), [{ event: 'INSERT', schema: 'public', table: 'family_change_events', filter: 'family_id=eq.fam' }]);
+  assert.ok(!main.ons.some((o: any) => o.filter.table === 'family_change_events'), 'not on the tables\' channel');
+  assert.deepEqual(main.ons.map((o: any) => o.filter.table), syncModule.SYNCED_TABLES);
+  assert.ok(main.ons.every((o: any) => o.filter.filter === (o.filter.table === 'families' ? 'id=eq.fam' : 'family_id=eq.fam')));
   assert.ok(!syncModule.SYNCED_TABLES.includes('family_change_events'), 'not family data to read');
   assert.deepEqual(h.render().state.wins.map((w: any) => w.id), ['w1']);
   // Another phone deletes it; a cascade adds several rows in one go: one read.
@@ -943,4 +953,8 @@ test('round 20: a delete event on family_change_events reads the family again, o
   await h.idle();
   assert.equal(h.io.loads, loadsBefore + 1);
   assert.deepEqual(h.render().state.wins, []);
+  // Signing out removes both channels.
+  await h.render().signOut();
+  await h.idle();
+  assert.deepEqual([...(h.io.removed ?? [])].sort(), ['family-events:fam', 'family:fam']);
 });
