@@ -95,7 +95,7 @@ test('round 26: changing the app language saves the new locale on this device’
   });
   // Not registered yet: a language change sends nothing.
   await change('es');
-  assert.deepEqual(claims, []);
+  assert.equal(claims.length, 0);
   i18n.language = 'en';
   assert.equal(await mod.registerForPush('user-1'), true);
   assert.deepEqual(claims, [{ token: 'test-token', locale: 'en' }]);
@@ -119,7 +119,7 @@ test('round 26: changing the app language saves the new locale on this device’
   i18n.language = 'en';
   for (const fn of listeners.languageChanged) fn();
   await tick(); await tick(); await tick();
-  assert.equal(claims.at(-1)!.locale, 'en');
+  assert.equal(claims[claims.length - 1].locale, 'en');
   // Signed out: the token is released and a language change claims nothing for anyone.
   const before = claims.length;
   await mod.unregisterPush();
