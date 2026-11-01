@@ -67,12 +67,23 @@ Deno.serve(async (req) => {
     return json({ error: 'Invalid JSON' }, 400);
   }
 
-  // Bound cost and abuse: last 20 turns, 4k chars each.
-  const history = (body.messages ?? [])
-    .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
-    .slice(-20)
-    .map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
-  if (!history.length || history[0].role !== 'user') return json({ error: 'Conversation must start with a user message' }, 400);
+  // Bound cost and abuse: last 20 turns, 4k chars each. The app sends the whole conversation, so the window can begin
+  // on a coach turn: it starts at the first question in it and ends on the latest one. Back-to-back turns from the
+  // same side (e.g. two questions after a failed answer) are joined, so user and coach always alternate.
+  const turns: { role: 'user' | 'assistant'; content: string }[] = [];
+  for (const m of body.messages ?? []) {
+    if ((m.role !== 'user' && m.role !== 'assistant') || typeof m.content !== 'string' || !m.content.trim()) continue;
+    const last = turns[turns.length - 1];
+    const content = m.content.slice(0, 4000);
+    if (last?.role === m.role) last.content = `${last.content}\n\n${content}`;
+    else turns.push({ role: m.role, content });
+  }
+  const recent = turns.slice(-20);
+  while (recent.length && recent[0].role !== 'user') recent.shift();
+  while (recent.length && recent[recent.length - 1].role !== 'user') recent.pop();
+  // A joined turn keeps its latest 4k (the newest question).
+  const history = recent.map((m) => ({ role: m.role, content: m.content.slice(-4000) }));
+  if (!history.length) return json({ error: 'Conversation must start with a user message' }, 400);
 
   // Count today's use only once the request is valid (a malformed request doesn't use up the allowance).
   // A free use is given back if the AI then fails, so an outage doesn't eat someone's free questions.
