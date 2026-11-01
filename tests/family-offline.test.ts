@@ -1171,3 +1171,26 @@ test('round 26 L: going offline alone stores nothing, so another tab\'s newer co
   a.render();
   assert.deepEqual(texts(), ['qA', 'answer in A']);
 });
+
+// Round 26: a coach line is kept on the phone only, so its "save" sends nothing and says nothing about the server.
+test('round 26 L: a coach line while a background read is failing leaves the warning up; a real save clears it', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.io.online = false;
+  h.remoteChange();
+  await h.takeTimer()!();
+  await h.idle();
+  assert.equal(h.render().mode, 'synced');
+  const warning = h.render().syncError;
+  assert.ok(warning, 'the failed read is reported');
+  h.render().update(coachLine('question'));
+  await h.idle();
+  assert.equal(h.render().syncError, warning, 'nothing was sent: the warning stays');
+  h.io.online = true;
+  h.render().update(msg('cm1'));
+  await h.idle();
+  assert.equal(h.render().syncError, null, 'a save that reached the server clears it');
+});

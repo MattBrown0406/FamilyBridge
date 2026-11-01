@@ -580,7 +580,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       pending.current = pending.current.catch(() => {}).then(async () => {
         if (stale()) return;
         try {
-          const { errors, events } = await pushDiff(sb, prev, next).catch((e: Error) => ({ errors: [e.message], events: [] }));
+          const { errors, events, sent } = await pushDiff(sb, prev, next).catch((e: Error) => ({ errors: [e.message], events: [], sent: 1 }));
           if (stale()) return;
           events.forEach((e) => notifyFamily(e.event, e.id));
           if (errors.length) {
@@ -616,8 +616,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
               if (stateRef.current === next) setBoth(prev);
               reloadSoon.current?.();
             }
-          } else if (!unresolvedFailure.current) {
-            // The care part is still missing from screen: that warning stays until a read where it loads.
+          } else if (!unresolvedFailure.current && sent !== 0) {
+            // A save that reached the server (one that sent nothing, like a coach line, says nothing about a failed read's
+            // warning). The care part is still missing from screen: that warning stays until a read where it loads.
             setSyncError(careMissing.current ? friendlyError(null, 'auth:errors.loadFailed') : null);
           }
         } catch (e) {

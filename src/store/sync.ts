@@ -470,12 +470,14 @@ function eventsFor(k: CollKey, old: unknown, x: unknown): NotifyEvent | null {
 export interface PushResult {
   errors: string[];
   events: { event: NotifyEvent; id: string }[];
+  /** Requests sent. 0: nothing to save (a change kept on the phone only), so nothing was learned about the server. */
+  sent: number;
 }
 
 /** Write every difference between two states to the server. */
 export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: FamilyState): Promise<PushResult> {
   const fid = next.familyId;
-  if (!fid) return { errors: [], events: [] };
+  if (!fid) return { errors: [], events: [], sent: 0 };
   const ops: PromiseLike<{ error: { message: string } | null }>[] = [];
   const events: { event: NotifyEvent; id: string }[] = [];
 
@@ -559,7 +561,7 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
 
   const results = await Promise.all(ops);
   const errors = results.map((r) => r.error?.message).filter((m): m is string => !!m);
-  return { errors, events: errors.length ? [] : events };
+  return { errors, events: errors.length ? [] : events, sent: ops.length };
 }
 
 /** The family's live channels: `main` for its tables, `events` for delete cues (see subscribeFamily). Remove both. */
