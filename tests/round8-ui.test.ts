@@ -460,3 +460,17 @@ test('round 17: removed members are not part of the family the Coach is told abo
   ] };
   assert.deepEqual(scores.familyMembers(state).map((m: any) => m.id), ['a', 'd']);
 });
+
+test('round 17: the person in recovery is not asked for a family stage that is never saved', () => {
+  const form = loadModule('src/lib/onboardingForm.ts', {});
+  assert.equal(form.asksStage('recovery'), false);
+  assert.equal(form.asksStage('parent'), true);
+  // Recovery can create a family with no stage picked; a helper still needs one.
+  assert.equal(form.createReady('Sam', 'The Lees', 'recovery', null), true);
+  assert.equal(form.createReady('Ana', 'The Lees', 'parent', null), false);
+  assert.equal(form.createReady('Ana', 'The Lees', 'parent', 'treatment'), true);
+  assert.equal(form.createReady(' ', 'The Lees', 'recovery', null), false);
+  // A stale pick from before switching to recovery is not sent.
+  assert.equal(form.stageFor('recovery', 'treatment'), null);
+  assert.equal(form.stageFor('spouse', 'treatment'), 'treatment');
+});
