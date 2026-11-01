@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as serverClock from '../src/lib/serverClock';
 import { createClient } from '@supabase/supabase-js';
 import * as careMap from '../src/store/careMap';
 import { loadModule } from './helpers/module';
@@ -70,7 +71,7 @@ function practiceHarness(FAMILIES: number) {
     '@supabase/supabase-js': {}, react, 'react/jsx-runtime': { jsx: (type: any, p: any) => ({ type, props: p }) },
     'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
     '@/data/proSeed': { seedPractice: () => null }, '@/lib/errors': { friendlyError: (s: any, f?: string) => s ?? f }, '@/lib/id': { uid: () => 'x' },
-    '@/lib/notify': { notifyFamily() {} }, '@/lib/supabase': { supabase: sb },
+    '@/lib/serverClock': serverClock, '@/lib/notify': { notifyFamily() {} }, '@/lib/supabase': { supabase: sb },
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'pro', session: { user: { id: 'u' } }, refresh: async () => {} }) },
     '@/store/proSync': proSync,
   }, {

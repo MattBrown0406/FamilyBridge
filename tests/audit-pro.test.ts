@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as serverClock from '../src/lib/serverClock';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import ts from 'typescript';
@@ -89,7 +90,7 @@ function storeHarness() {
       setItem: async (key: string, text: string) => { disk.set(key, text); writes.push([key, text]); },
     },
     '@/data/proSeed': { seedPractice: () => practice('demo') }, '@/lib/id': { uid: () => 'id' },
-    '@/lib/notify': { notifyFamily: () => {} }, '@/store/FamilyStore': { useFamily: () => family },
+    '@/lib/serverClock': serverClock, '@/lib/notify': { notifyFamily: () => {} }, '@/store/FamilyStore': { useFamily: () => family },
     '@/lib/supabase': { supabase: { removeChannel: (ch: any) => { ch.removed = true; return Promise.resolve(); } } },
     '@/store/proSync': {
       findMyStaff: (...args: [unknown, string]) => io.membership(...args),

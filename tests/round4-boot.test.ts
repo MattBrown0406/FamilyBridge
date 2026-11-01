@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as serverClock from '../src/lib/serverClock';
 import { deferred, loadModule, tick } from './helpers/module';
 
 // FamilyStore with boundary doubles (as in audit-family.test.ts), signed out, with a saved mode on the device.
@@ -39,7 +40,7 @@ function bootHarness(savedMode: string | null) {
     'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
     react, 'react/jsx-runtime': { jsx: (_: any, props: any) => ({ props }) },
     '@/data/seed': { seedFamily: seed },
-    '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/lib/notify': { notifyFamily() {} },
+    '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/lib/serverClock': serverClock, '@/lib/notify': { notifyFamily() {} },
     '@/lib/pendingConnect': { clearPendingCodes: async () => {} },
     '@/lib/authErrors': { friendlyAuthError: (s: string) => s },
     '@/lib/errors': { friendlyError: (s: string | null, fallback?: string) => s ?? fallback, alreadySetUp: () => false },
@@ -89,3 +90,31 @@ for (const [saved, mode] of [[null, 'signedOut'], ['proDemo', 'proDemo'], ['admi
     assert.equal(h.render().mode, mode);
   });
 }
+
+// Round 51: the server clock offset is module state. After a real account on a phone 25 h slow, signing out and
+// tapping SOS in the demo (whose times are all this device's) showed the session as ended at once.
+test('round 51: signing out and starting the demo drop the last account\'s server clock offset', async (t) => {
+  t.after(() => serverClock.setClockOffset(0));
+  const careMap = loadModule('src/store/careMap.ts', { '@/lib/serverClock': serverClock });
+  const demoSos = () => ({ id: 'd', familyId: 'demo', orgId: 'x', status: 'active', kind: 'crisis', scopes: {}, guidance: '', createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 24 * 3600e3).toISOString() });
+  for (const kind of ['family', 'pro', 'admin'] as const) {
+    const h = bootHarness(null);
+    await settle(h);
+    await serverClock.syncServerClock({ rpc: async () => ({ data: new Date(Date.now() + 25 * 3600e3).toISOString(), error: null }) });
+    assert.ok(serverClock.clockOffset() > 24 * 3600e3);
+    h.render().startDemo(kind);
+    assert.equal(serverClock.clockOffset(), 0, kind);
+    assert.equal(careMap.isLinkLive(demoSos()), true, `${kind}: a demo SOS just opened is live`);
+  }
+  const h = bootHarness(null);
+  await settle(h);
+  // A read still out when the account signs out can't set it afterwards.
+  let answer!: (v: any) => void;
+  const late = serverClock.syncServerClock({ rpc: () => new Promise((r) => { answer = r; }) });
+  serverClock.setClockOffset(5 * 3600e3);
+  await h.render().signOut();
+  assert.equal(serverClock.clockOffset(), 0, 'sign-out');
+  answer({ data: new Date(Date.now() + 25 * 3600e3).toISOString(), error: null });
+  await late;
+  assert.equal(serverClock.clockOffset(), 0, 'the read from before sign-out is ignored');
+});

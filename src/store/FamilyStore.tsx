@@ -11,6 +11,7 @@ import { alreadySetUp, friendlyError } from '@/lib/errors';
 import { configurePurchases, logOutPurchases } from '@/lib/purchases';
 import { AppState } from 'react-native';
 import { clearReminders, retryReminderCleanup } from '@/lib/reminders';
+import { setClockOffset } from '@/lib/serverClock';
 import { registerForPush, unregisterPush } from '@/lib/push';
 import { withEditedStart } from '@/lib/recoveryDays';
 import { supabase } from '@/lib/supabase';
@@ -257,6 +258,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     // with no session keeps the code a join or connect link just saved.
     if (identity.current) void clearPendingCodes();
     identity.current = null;
+    // The server clock offset was this account's reads: the next account's first read (or the demo, all device times)
+    // starts from the device's clock, and a read still in flight can't set it afterwards.
+    setClockOffset(0);
     pushFor.current = null;
     pushAsked.current = null;
     unresolvedFailure.current = false;
@@ -707,6 +711,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const startDemo = useCallback((kind: 'family' | 'pro' | 'admin' = 'family') => {
     if (identity.current) return;
     const started = ++epoch.current;
+    // Demo times are all this device's: no server clock correction.
+    setClockOffset(0);
     if (kind === 'admin') {
       AsyncStorage.setItem(MODE_KEY, 'adminDemo').catch(() => {});
       go('adminDemo');

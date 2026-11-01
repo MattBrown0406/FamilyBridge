@@ -6,6 +6,7 @@ import { seedPractice } from '@/data/proSeed';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { notifyFamily } from '@/lib/notify';
+import { setClockOffset } from '@/lib/serverClock';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { findMyStaff, loadPractice, pushProDiff, subscribePractice } from '@/store/proSync';
@@ -242,6 +243,8 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     active.current = true;
     let poll: ReturnType<typeof setInterval> | undefined;
     if (mode === 'proDemo') {
+      // Demo times are all this device's: no server clock correction from an account used before.
+      setClockOffset(0);
       AsyncStorage.getItem(DEMO_KEY)
         .then((raw) => {
           const saved = raw ? (JSON.parse(raw) as ProState) : null;
