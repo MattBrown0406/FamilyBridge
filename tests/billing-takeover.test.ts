@@ -122,11 +122,13 @@ test('takeover whose Square cancel failed: later Square events leave the App Sto
   assert.equal(h.bill().note, TAKEOVER_NOTE);
 
   // Square's retry of the failed renewal goes through: double billing, flagged; status and plan_until stay Apple's.
+  // (The takeover itself asked Square about SUB1 after its cancel failed; only calls from here on count.)
+  const seen = h.square.length;
   assert.equal(await h.sqEvent({ type: 'invoice.payment_made', data: { object: { invoice: { subscription_id: 'SUB1' } } } }), 200);
   assert.equal(h.bill().status, 'active');
   assert.equal(h.planUntil(), appleUntil);
   assert.match(h.bill().note, /double billing/);
-  assert.ok(!h.square.some((s) => s.startsWith('GET /v2/subscriptions/SUB1')), 'no Square plan extension');
+  assert.ok(!h.square.slice(seen).some((s) => s.startsWith('GET /v2/subscriptions/SUB1')), 'no Square plan extension');
 
   // A failed Square charge is not an App Store renewal failure.
   assert.equal(await h.sqEvent({ type: 'invoice.scheduled_charge_failed', data: { object: { invoice: { subscription_id: 'SUB1' } } } }), 200);
@@ -676,4 +678,40 @@ test('owner leaving: a failed "confirm who pays" write is retried, not skipped b
   assert.equal(((await quiet(() => deleteAccount(client, U))) as Row).status, 200);
   assert.deepEqual(lines(h.bill().note), [OWNER_LEFT]);
   assert.equal(h.tables.org_staff.find((x) => x.id === 'sO2')?.role, 'owner');
+});
+
+// Round 39: a Square subscription already set to cancel is never treated as one that can't be cancelled.
+const failedCharge = { type: 'invoice.scheduled_charge_failed', data: { object: { invoice: { subscription_id: 'SUB1' } } } };
+test('a late "charge failed" event keeps a cancelled-to-period-end subscription canceling; deletion still goes ahead', async () => {
+  const h = harness({ billing: { source: 'square', status: 'active', square_subscription_id: 'SUB1', square_customer_id: 'C1', note: null }, planUntil: Date.now() + 10 * DAY, chargedThrough: Date.now() + 8 * DAY });
+  assert.equal(await h.shared.cancelSquareSubscription(h.db, O), true);
+  assert.equal(h.bill().status, 'canceling');
+  assert.equal(await h.sqEvent(failedCharge), 200);
+  assert.equal(h.bill().status, 'canceling');
+  assert.equal(await h.sqEvent(chargeSub1), 200);
+  assert.equal(h.bill().status, 'canceling');
+  assert.equal((await quiet(() => deletion(h).run())).status, 200);
+  assert.equal(h.square.filter((x) => x.endsWith('/cancel')).length, 1, 'no second cancel');
+});
+
+test('cancelling a Square row whose status lost "canceling" asks Square, records it and counts it as stopped', async () => {
+  const stopping = () => harness({ billing: { source: 'square', status: 'past_due', square_subscription_id: 'SUB1', square_customer_id: 'C1', note: null }, planUntil: Date.now() + 10 * DAY, chargedThrough: Date.now() + 8 * DAY, sub: { canceled_date: '2026-11-09' } });
+  const h = stopping();
+  assert.equal(await quiet(() => h.shared.cancelSquareSubscription(h.db, O)), false);
+  assert.equal(h.bill().status, 'canceling');
+  // Account deletion is no longer refused with billing_cancel_failed.
+  const d = stopping();
+  assert.equal((await quiet(() => deletion(d).run())).status, 200);
+  // An ended one is recorded as canceled.
+  const ended = harness({ billing: { source: 'square', status: 'active', square_subscription_id: 'SUB1', square_customer_id: 'C1', note: null }, planUntil: Date.now() + 10 * DAY, sub: { status: 'CANCELED' } });
+  assert.equal(await quiet(() => ended.shared.cancelSquareSubscription(ended.db, O)), false);
+  assert.equal(ended.bill().status, 'canceled');
+  // A takeover of a lapsed practice whose subscription is already stopping writes no "could not be cancelled" note.
+  const t = harness({ billing: { ...lapsedSquare, note: null }, planUntil: Date.now() - DAY, sub: { canceled_date: '2026-11-09' } });
+  assert.equal((await quiet(() => t.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: Date.now() + 30 * DAY }))).status, 200);
+  assert.equal(t.bill().source, 'apple');
+  assert.equal(t.bill().note, null);
+  // A cancel Square really can't do (it is still active) still throws.
+  const live = harness({ billing: { source: 'square', status: 'active', square_subscription_id: 'SUB1', square_customer_id: 'C1', note: null }, planUntil: Date.now() + 10 * DAY, cancelFails: true });
+  await assert.rejects(quiet(() => live.shared.cancelSquareSubscription(live.db, O)));
 });

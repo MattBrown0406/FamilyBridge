@@ -747,7 +747,19 @@ export async function cancelSquareSubscription(db: SupabaseClient, orgId: string
       return false;
     }
   }
-  await sq(`/v2/subscriptions/${b.square_subscription_id}/cancel`, { method: 'POST' });
+  try {
+    await sq(`/v2/subscriptions/${b.square_subscription_id}/cancel`, { method: 'POST' });
+  } catch (e) {
+    // Square refuses a second cancel. On a Square row whose status lost 'canceling' (e.g. a late charge event), ask
+    // Square: one already stopped or stopping is recorded as such and counts as stopped, like the App Store branch.
+    if (!square) throw e;
+    const s = await sq(`/v2/subscriptions/${b.square_subscription_id}`).then((r) => r.subscription, () => null);
+    const ended = s?.status === 'CANCELED' || s?.status === 'DEACTIVATED';
+    if (!s || !(ended || s.canceled_date)) throw e;
+    const { error: e2 } = await db.from('practice_billing').update({ status: ended ? 'canceled' : 'canceling', updated_at: updatedAt }).eq('org_id', orgId);
+    if (e2) console.error('cancelSquareSubscription: record already stopped', orgId, e2);
+    return false;
+  }
   if (square) {
     const { error: e } = await db.from('practice_billing').update({ status: 'canceling', updated_at: updatedAt }).eq('org_id', orgId);
     if (e) console.error('cancelSquareSubscription: record canceling', orgId, e);

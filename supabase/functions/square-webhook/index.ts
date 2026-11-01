@@ -90,7 +90,11 @@ Deno.serve(async (req) => {
         const b = await bySub(obj.invoice?.subscription_id);
         // On an App Store row a failed Square charge is no failed renewal: the App Store pays this plan.
         if (b && b.source === 'square') {
-          await db.from('practice_billing').update({ status: 'past_due', updated_at: now }).eq('org_id', b.org_id).throwOnError();
+          // A subscription set to cancel (or cancelled) keeps that status, as payment_made does: a late or retried
+          // charge event never makes it look renewing again (cancelSquareSubscription would then cancel it twice).
+          if (b.status !== 'canceling' && b.status !== 'canceled') {
+            await db.from('practice_billing').update({ status: 'past_due', updated_at: now }).eq('org_id', b.org_id).throwOnError();
+          }
           await editNote(db, b.org_id, addNote(PAST_DUE_NOTE));
         }
         break;
