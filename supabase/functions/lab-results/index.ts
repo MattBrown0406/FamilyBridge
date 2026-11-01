@@ -12,6 +12,10 @@ const RANK: Record<string, number> = { registered: 0, collected: 1, received: 2,
 // A save the data itself can never pass (a bad date, number or value, a failed check): resending it won't help, so it
 // says what's wrong. Anything else (a lost connection, a timeout, a lookup that failed) is worth sending again.
 const PERMANENT_CODES = new Set(['23502', '23514']);
+// A result sent with no collection or result time is dated today in US Pacific time (the app's families are in the
+// US): a UTC date would put a result that arrives on a US evening on the next day.
+const usToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+
 function saveFailure(e: { code?: string; message?: string } | null): string {
   if (e?.code && (e.code.startsWith('22') || PERMANENT_CODES.has(e.code))) return `invalid result data: ${e.message ?? e.code}`;
   return 'temporary error, please retry';
@@ -64,7 +68,7 @@ Deno.serve(async (req) => {
     if (r.status === 'resulted' && r.result && r.result !== 'pending') {
       const row = {
         family_id: kit.family_id, member_id: kit.member_id, lab_id: lab.id, external_ref: r.kitCode,
-        day: r.collectedOn ?? new Date().toISOString().slice(0, 10), kind: r.kind ?? 'saliva', source: 'lab',
+        day: r.collectedOn ?? r.resultedOn ?? usToday(), kind: r.kind ?? 'saliva', source: 'lab',
         result: r.result, substances: r.substances ?? [], observed: r.observed ?? false, note: r.note ?? null, report_url: r.reportUrl ?? null,
       };
       // Corrections from the lab update the same result. Collection day, specimen, observed, substances (analytes),

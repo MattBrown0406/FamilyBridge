@@ -9,7 +9,7 @@ import { loadModule } from './helpers/module';
 type Row = Record<string, any>;
 const KEY = 'lab-key-0123456789abcdefghij';
 
-function harness(o: { drugTests?: Row[]; memberName?: string } = {}) {
+function harness(o: { drugTests?: Row[]; memberName?: string; now?: string } = {}) {
   const tables: Record<string, Row[]> = {
     lab_partners: [{ id: 'lab1', name: 'Lab', slug: 'generic', active: true, key_hash: createHash('sha256').update(KEY).digest('hex') }],
     lab_kits: [{ id: 'k1', family_id: 'f1', member_id: 'm1', lab_id: 'lab1', kit_code: 'KIT-1234', status: 'registered', test_id: null }],
@@ -54,11 +54,14 @@ function harness(o: { drugTests?: Row[]; memberName?: string } = {}) {
     return Response.json({ data: msgs.map(() => ({ status: 'ok' })) });
   };
   const push = loadModule('supabase/functions/_shared/push.ts', {}, { fetch });
+  // A fixed clock when the test sets one.
+  const RealDate = Date;
+  const FixedDate = o.now ? class extends RealDate { constructor(...a: any[]) { super(...((a.length ? a : [o.now]) as [])); } static now() { return new RealDate(o.now!).getTime(); } } : RealDate;
   loadModule('supabase/functions/lab-results/index.ts', {
     'npm:@supabase/supabase-js@2': { createClient: () => ({ from }) },
     '../_shared/labs.ts': labs,
     '../_shared/push.ts': push,
-  }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, fetch });
+  }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, fetch, Date: FixedDate });
   const send = async (body: Row) => {
     const r = await handler(new Request('https://x', { method: 'POST', headers: { 'x-lab-key': KEY }, body: JSON.stringify(body) }));
     return { status: r.status, body: await r.json() };
@@ -215,4 +218,18 @@ test('lab-results: the result push with a 5000-character member name stays under
   assert.equal(msgs.length, 1);
   assert.ok(new TextEncoder().encode(JSON.stringify(msgs[0])).length < 4096, 'payload under 4096 bytes');
   assert.match(msgs[0].body, /^(😊){60}'s test result is in Drug Tests\.$/);
+});
+
+test('lab-results: with no collection time the test is dated by resulted_at, else today in US Pacific time (not UTC)', async () => {
+  // 7 pm in California on Oct 30 is already Oct 31 in UTC.
+  const evening = '2026-10-31T02:00:00Z';
+  const a = harness({ now: evening });
+  await a.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' });
+  assert.equal(a.tables.drug_tests[0].day, '2026-10-30');
+  const b = harness({ now: evening });
+  await b.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative', resulted_at: '2026-10-29T16:00:00Z' });
+  assert.equal(b.tables.drug_tests[0].day, '2026-10-29');
+  const c = harness({ now: evening });
+  await c.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative', collected_at: '2026-10-28T16:00:00Z', resulted_at: '2026-10-29T16:00:00Z' });
+  assert.equal(c.tables.drug_tests[0].day, '2026-10-28', 'the collection day comes first');
 });

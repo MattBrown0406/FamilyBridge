@@ -5,6 +5,8 @@ export interface LabResult {
   kitCode: string;
   status: 'collected' | 'received' | 'resulted' | 'rejected';
   collectedOn?: string; // YYYY-MM-DD
+  /** When the lab resulted it (YYYY-MM-DD): the test's day when no collection time was sent. */
+  resultedOn?: string;
   kind?: 'saliva' | 'urine' | 'hair' | 'blood';
   result?: 'negative' | 'positive' | 'dilute' | 'pending';
   substances?: string[];
@@ -56,6 +58,7 @@ function generic(p: Json): LabResult[] {
       kitCode,
       status: (['collected', 'received', 'resulted', 'rejected'].includes(status) ? status : 'resulted') as LabResult['status'],
       collectedOn: r.collected_at ? String(r.collected_at).slice(0, 10) : undefined,
+      resultedOn: r.resulted_at ? String(r.resulted_at).slice(0, 10) : undefined,
       kind: (['saliva', 'urine', 'hair', 'blood'].includes(specimen) ? specimen : undefined) as LabResult['kind'],
       result: (['negative', 'positive', 'dilute', 'pending'].includes(overall) ? overall : 'pending') as LabResult['result'],
       // Only when the lab sent analytes: without them a later update says nothing about substances.
