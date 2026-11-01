@@ -2065,5 +2065,26 @@ do $$ declare n int; begin
      and not has_function_privilege('service_role', 'public.reopen_bug_declined_finance_requests()', 'execute'), 'only the owner can run it';
 end $$;
 
+-- 37c) The slur line leaves Spanish "retardar" alone ("retardó", "retardé": the accent is a letter, so the word goes on).
+do $$ declare s text; begin
+  foreach s in array array['retardó', 'retardé', 'Me retardé un poco', 'El vuelo se retardó dos horas', 'se retardó el pago',
+                           'retardo' || chr(769), 'No te retardés'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+end $$;
+--      Step 4 on its own: letters spaced out by a tab, vertical tab, form feed, ogham space, a double space, CRLF, next
+--      line or a line/paragraph separator are joined only because step 4 turns the run into one space or newline (NFKC
+--      leaves each of them as it is). A copy of the function without step 4 misses every one.
+do $$ declare sep text; src text; cut text; begin
+  src := (select prosrc from pg_proc where oid = 'public.chat_is_abusive(text)'::regprocedure);
+  cut := regexp_replace(src, E'\\n[^\\n]*t := (translate\\(t, E''\\\\u00a0|regexp_replace\\(t, E''\\[ \\\\t)[^\\n]*', '', 'g');
+  assert length(src) - length(cut) > 100 and cut !~ 'E''\[ \\t', 'the copy has no step 4';
+  execute 'create function pg_temp.no_step4(p text) returns boolean language plpgsql immutable as ' || quote_literal(cut);
+  foreach sep in array array[E'\t', chr(11), chr(12), chr(5760), '  ', E'\r\n', chr(133), chr(8232), chr(8233)] loop
+    assert normalize(sep, NFKC) <> ' ' and normalize(sep, NFKC) <> E'\n', 'NFKC keeps ' || to_hex(ascii(sep));
+    assert chat_is_abusive('f' || sep || 'u' || sep || 'c' || sep || 'k'), 'joined across ' || to_hex(ascii(sep));
+    assert not pg_temp.no_step4('f' || sep || 'u' || sep || 'c' || sep || 'k'), 'only step 4 joins across ' || to_hex(ascii(sep));
+  end loop;
+end $$;
 select 'whole_app_audit: ok';
 rollback;
