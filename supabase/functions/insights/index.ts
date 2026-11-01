@@ -142,9 +142,18 @@ Deno.serve(async (req) => {
   if (!u?.user) return json({ error: 'Please sign in first.' }, 401);
   // App Store 5.1.2: the person must have agreed to share data with the AI (Settings → AI features).
   if (!u.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
-  const { data: me } = await admin.from('family_members').select('role, status').eq('family_id', body.familyId).eq('user_id', u.user.id).maybeSingle();
+  // A failed read is not "not a helper" or "Insights off": it is answered 503, which the app shows as try again later.
+  const { data: me, error: meError } = await admin.from('family_members').select('role, status').eq('family_id', body.familyId).eq('user_id', u.user.id).maybeSingle();
+  if (meError) {
+    console.error('insights member read', meError.message);
+    return json({ error: 'Insights are unavailable right now.' }, 503);
+  }
   if (!me || me.status !== 'active' || me.role === 'recovery') return json({ error: 'Family Insights are for family helpers.' }, 403);
-  const { data: famRow } = await admin.from('families').select('insights_enabled').eq('id', body.familyId).single();
+  const { data: famRow, error: famError } = await admin.from('families').select('insights_enabled').eq('id', body.familyId).maybeSingle();
+  if (famError) {
+    console.error('insights family read', famError.message);
+    return json({ error: 'Insights are unavailable right now.' }, 503);
+  }
   if (!famRow?.insights_enabled) return json({ error: 'insights_off' }, 409);
   // Family Insights is part of Family Plus. Free families get one on-demand read a month, so they can see what it
   // does; the daily run stays Plus-only. Both checks fail closed.

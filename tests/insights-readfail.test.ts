@@ -10,6 +10,7 @@ const FID = 'fam-1';
 
 type Opts = {
   memberReadFails?: boolean;
+  familyReadFails?: boolean;
   userLookup?: 'ok' | 'error' | 'gone';
   consenterRow?: boolean;
   chatReadFails?: boolean;
@@ -60,6 +61,7 @@ function setup(opts: Opts) {
     let head = false;
     const run = () => {
       if (op === 'select' && t === 'family_members' && opts.memberReadFails) return { data: null, error: { message: 'timeout' } };
+      if (op === 'select' && t === 'families' && opts.familyReadFails) return { data: null, error: { message: 'timeout' } };
       if (op === 'select' && t === 'chat_messages' && opts.chatReadFails && !head) return { data: null, error: { message: 'timeout' } };
       if (op !== 'select') writes.push({ t, op, val });
       const rows = (tables[t] ?? []).filter((r) => f.every((fn) => fn(r)));
@@ -319,4 +321,20 @@ test('manual read with nothing to read: neither a Plus nor a free family uses an
     assert.ok(!h.rpcs.includes('charge_free_insights'), `free ${free}: no free read`);
     assert.equal(h.aiCalls(), 0);
   }
+});
+
+test('manual read: a failed member or family read answers 503 (try again), not "Insights off" or "helpers only"', async () => {
+  for (const o of [{ familyReadFails: true }, { memberReadFails: true }]) {
+    const h = setup({ manual: true, ...o });
+    const r = await h.call();
+    assert.equal(r.status, 503, JSON.stringify(o));
+    assert.notEqual(r.body?.error, 'insights_off');
+    assert.ok(!h.rpcs.includes('bump_coach_usage'));
+    assert.equal(h.aiCalls(), 0);
+  }
+});
+
+test('app: a 503 from Insights shows the try-again message', () => {
+  const errors = loadModule('src/lib/errors.ts', { '@/i18n': { __esModule: true, default: { t: (k: string) => k, language: 'en' } } });
+  assert.equal(errors.aiFailureText({ status: 503, error: 'Insights are unavailable right now.' }), 'common:errors.aiNotReady');
 });
