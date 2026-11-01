@@ -19,7 +19,9 @@ Deno.serve(async (req) => {
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const key = req.headers.get('x-lab-key') ?? '';
   if (key.length < 24) return json({ error: 'unauthorized' }, 401);
-  const { data: lab } = await admin.from('lab_partners').select('id, name, slug, active').eq('key_hash', await sha256(key)).maybeSingle();
+  const { data: lab, error: labError } = await admin.from('lab_partners').select('id, name, slug, active').eq('key_hash', await sha256(key)).maybeSingle();
+  // A failed lookup is not a bad key: a 401 tells the lab to stop, and the result would be lost. 503 asks it to retry.
+  if (labError) return json({ error: 'temporary error, please retry' }, 503);
   if (!lab || !lab.active) return json({ error: 'unauthorized' }, 401);
 
   const payload = await req.json().catch(() => null);
