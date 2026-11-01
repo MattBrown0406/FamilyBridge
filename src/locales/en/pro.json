@@ -282,9 +282,13 @@
   "testsNotShared": "This family hasn't shared drug tests with your practice.",
   "logProgramTest": "Log a test for {{name}}",
   "programTestNote": "Your result is shown to the family as logged by your practice, and only your practice can change it.",
+  "correctTest": "Correct",
+  "correctTestTitle": "Correct this result",
+  "removeTest": "Remove",
+  "removeTestConfirm": "Remove this test from the family's record? This can't be undone.",
   "saveResult": "Save result",
   "yourPractice": "your practice",
-  "insightsNotShared": "Family Insights include the family's chat, so you'll see them only if the family shares Family chat with your practice.",
+  "insightsNotShared": "Family Insights draw on the family's chat, plan, check-ins, money, appointments, tests and meetings, so you'll see them only if the family shares all of those with your practice.",
   "insightsNone": "No Family Insights yet. They're created when the family asks, or automatically each evening when there's new activity.",
   "lettersTitle": "Intervention letters shared with you",
   "lettersNone": "No letters shared yet. Family members can share a letter with you from Intervention Letters.",
@@ -309,6 +313,7 @@
     "save": "Save branding",
     "savedLive": "Saved. Families connected to you will see it next time they open the app.",
     "failed": "Couldn't save. Try again.",
+    "changedElsewhere": "Your branding was changed on another device or by another owner, so nothing was saved. This is what's saved now: make your changes again and save.",
     "included": "Included with every plan"
   },
   "journey": {
@@ -330,7 +335,8 @@
     "earlierPractice": "Earlier provider",
     "earlierTasks": "Earlier tasks",
     "sharedNotes": "Notes shared with you",
-    "earlierMessages": "{{count}} earlier messages with previous providers are part of this family's history.",
+    "earlierMessages_one": "{{count}} earlier message with previous providers is part of this family's history.",
+    "earlierMessages_other": "{{count}} earlier messages with previous providers are part of this family's history.",
     "referBody": "Hand this family on to the next provider — a treatment center, sober living, IOP or therapist. The family approves it and chooses what the new provider can see.",
     "theirCode": "The other practice's family connect code",
     "demoCodes": "Demo: try PATHWAYS or SERENITY.",
@@ -350,7 +356,10 @@
     "completeBody": "Use this when the family steps down from your care — graduation, discharge or moving on to independent living. Their history stays with the family; Family Plus stays on for 14 days, then they can continue on their own subscription.",
     "completeNote": "A note to the family (optional)",
     "completePlaceholder": "e.g. Congratulations on 6 months — we're proud of you.",
-    "completeConfirm": "Complete care"
+    "completeConfirm": "Complete care",
+    "crisisOnly": "This is a 24-hour SOS session, so referring or completing care isn’t available. To keep working with this family, use “Invite to become a client” above.",
+    "notOngoing": "This family isn’t one of your ongoing clients, so this can’t be done for them.",
+    "crisisPending": "An invitation to continue with your practice is waiting for the family. Refer and Complete care become available once a parent or partner accepts."
   },
   "plan": {
     "title": "Your plan",
@@ -387,7 +396,8 @@
     "billing": "Billing for your services happens outside FamilyBridge — the family is told fees are arranged directly with you.",
     "capacity": "Accepting counts toward your plan's family limit.",
     "already": "This family already has an invitation or is already your client.",
-    "send": "Send invitation"
+    "send": "Send invitation",
+    "pendingReferral": "A referral to your practice is waiting for a parent or partner to accept."
   },
   "chat": {
     "notShared": "This family hasn't shared their family chat with your practice. A parent or partner can turn on “Family chat” in Our Professionals.",
@@ -442,6 +452,7 @@
     "onWebIos": "Your plan is billed outside the App Store, so it can’t be changed in the app.",
     "appleActive": "Your plan is billed through the App Store. To switch to online billing, cancel it on your iPhone first (Settings → your name → Subscriptions), then come back when it ends.",
     "alreadyOnPlan": "You're already on this plan.",
+    "finishing": "Your last payment is still being set up, and your plan is already on. Try again in a few minutes.",
     "squareNotReady": "Online payment isn't set up yet. Email {{email}} and we'll get you started.",
     "choosePlan": "Plan",
     "choosePeriod": "Billing",
@@ -453,6 +464,7 @@
     "cancelYes": "Stop renewing",
     "cancelNo": "Keep my plan",
     "cancelled": "Renewal stopped. Your plan stays active until the end of the period you've paid for.",
+    "changed": "Your billing just changed. Here's your current plan. Cancel again if you still want to stop it.",
     "back": "Back",
     "done": {
       "checking": "Confirming your payment…",
@@ -479,7 +491,10 @@
   "removeStaff": {
     "button": "Remove {{name}}",
     "confirm": "Remove {{name}} from your practice? They lose access to every family right away.",
-    "failed": "Couldn’t remove them. Please try again."
+    "failed": "Couldn’t remove them. Please try again.",
+    "lastSeat": "They're the practice's last active member, so they can't be removed.",
+    "notOwner": "That didn't go through. Only an owner can remove staff, and your role may have changed. Check the team list.",
+    "changed": "That didn't go through because the team changed. Check the team list."
   },
   "declineConfirm": "Decline {{name}}’s request to join your practice?",
   "connectFamilies": {
@@ -538,5 +553,7 @@
       "none": "No families are in their first 13 weeks right now.",
       "week": "Week {{week}} of 13"
     }
-  }
+  },
+  "cancelSessionConfirm": "Cancel this session ({{when}})? It can't be reopened; book a new one if plans change.",
+  "keepSession": "Keep it"
 }

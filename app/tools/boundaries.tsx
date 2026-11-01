@@ -109,10 +109,10 @@ export default function Boundaries() {
               <View style={{ borderTopWidth: 1, borderTopColor: colors.line, paddingTop: space(3), gap: 8 }}>
                 <Small>{t('followThrough', { held, count: b.log.length })}</Small>
                 <Row style={{ gap: 8, flexWrap: 'wrap' }}>
-                  <Pressable onPress={() => log(b, true)}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={t('heldIt')} onPress={() => log(b, true)}>
                     <Pill text={t('heldIt')} icon="thumbs-up" color={colors.sage} />
                   </Pressable>
-                  <Pressable onPress={() => log(b, false)}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={t('didntHold')} onPress={() => log(b, false)}>
                     <Pill text={t('didntHold')} icon="refresh" color={colors.coral} />
                   </Pressable>
                 </Row>

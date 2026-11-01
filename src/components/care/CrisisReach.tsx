@@ -1,10 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Row, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
+import { urgentSendFailure } from '@/lib/errors';
+import { uid } from '@/lib/id';
+import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { getCrisisPackage } from '@/lib/purchases';
 import { useNow } from '@/lib/useNow';
 import { HandoffReview } from '@/components/care/HandoffReview';
@@ -28,9 +31,14 @@ export function CrisisReach() {
   const [composeFor, setComposeFor] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
-  const [sendFailed, setSendFailed] = useState(false);
+  // Why the urgent message didn't go (the respect filter, a lost connection), shown under it.
+  const [sendFailed, setSendFailed] = useState<string | null>(null);
+  // Each practice's urgent message being sent, with the id it keeps across retries: a retry after a send that timed out
+  // but landed is then the same row (refused as a duplicate) and alerts that practice once, even after trying another
+  // practice in between. A changed text is a new message.
+  const pendingUrgent = useRef(new Map<string, { text: string; id: string }>());
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<'plus' | 'notConfigured' | 'error' | 'unavailable' | 'pending' | null>(null);
+  const [note, setNote] = useState<'plus' | 'notConfigured' | 'error' | 'unavailable' | 'pending' | 'started' | null>(null);
   const [status, setStatus] = useState<CrisisLineStatus | null>(null);
   // The store's own price: no buy button until it has loaded ('none' = not sold here, e.g. on the web).
   const [price, setPrice] = useState<string | null | 'none'>(null);
@@ -70,6 +78,13 @@ export function CrisisReach() {
   const live = care.links.filter((l) => isLinkLive(l, now));
   const ongoing = live.filter((l) => l.kind !== 'crisis');
   const crisis = live.find((l) => l.kind === 'crisis');
+  // A session that started while offline: once its link is read the card shows it as open, so the note has done its job
+  // (and must not come back when that session later ends). Checked on both: the link can be read before the note is
+  // set (the quiet read brought it in, then the org lookup failed).
+  const crisisId = crisis?.id;
+  useEffect(() => {
+    if (crisisId && note === 'started') setNote(null);
+  }, [crisisId, note]);
   const orgName = (id: string) => care.orgs.find((o) => o.id === id)?.name ?? '';
   const leadName = (id: string) => {
     const l = live.find((x) => x.orgId === id);
@@ -87,7 +102,7 @@ export function CrisisReach() {
         {ongoing.map((l) =>
           composeFor === l.orgId ? (
             <View key={l.id} style={{ gap: space(2) }}>
-              <Field value={text} onChangeText={setText} multiline accessibilityLabel={t('sos.messageLabel')} />
+              <Field value={text} onChangeText={(v) => setText(limitTyped(text, v, LIMITS.message))} multiline accessibilityLabel={t('sos.messageLabel')} />
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
                 <Button
                   icon="alert-circle"
@@ -95,19 +110,32 @@ export function CrisisReach() {
                   title={busy ? t('common:actions.oneMoment') : t('sos.sendUrgent')}
                   disabled={busy || !text.trim()}
                   onPress={async () => {
+                    const body = text.trim();
+                    // Over the database's 4000 characters: keep the text and say so (not "check your connection").
+                    if (overLimit(body, LIMITS.message)) return setSendFailed(t('common:errors.tooLong', { max: LIMITS.message }));
+                    // No respect-filter check here: an urgent message from family often has to quote the threat
+                    // ("he says he'll kill her"), and the server lets urgent family messages through the filter. If
+                    // the server still refuses it, urgentSendFailure says so and points to Call 911.
                     setBusy(true);
-                    setSendFailed(false);
+                    setSendFailed(null);
+                    const p = pendingUrgent.current.get(l.orgId);
+                    const id = p && p.text === body ? p.id : uid();
+                    pendingUrgent.current.set(l.orgId, { text: body, id });
                     // "Sent" only once the server has it — that's when the practice is alerted.
-                    const ok = await sendUrgent(l.orgId, text.trim()).catch(() => false);
+                    const failure = await sendUrgent(l.orgId, body, id).then(
+                      (ok) => (ok ? null : t('sos.sendFailed')),
+                      (e: unknown) => urgentSendFailure(e instanceof Error ? e.message : null),
+                    );
                     setBusy(false);
-                    if (!ok) return setSendFailed(true);
+                    if (failure) return setSendFailed(failure);
+                    if (pendingUrgent.current.get(l.orgId)?.id === id) pendingUrgent.current.delete(l.orgId);
                     setComposeFor(null);
                     setSentTo(l.orgId);
                   }}
                 />
                 <Button kind="ghost" title={t('common:actions.cancel')} onPress={() => setComposeFor(null)} />
               </Row>
-              {sendFailed ? <Small style={{ color: colors.coral }}>{t('sos.sendFailed')}</Small> : null}
+              {sendFailed ? <Small style={{ color: colors.coral }}>{sendFailed}</Small> : null}
             </View>
           ) : sentTo === l.orgId ? (
             <View key={l.id} style={{ gap: space(2) }}>
@@ -124,7 +152,7 @@ export function CrisisReach() {
               title={t('sos.messageLead', { name: leadName(l.orgId) })}
               onPress={() => {
                 setText(t('sos.urgentDefault'));
-                setSendFailed(false);
+                setSendFailed(null);
                 setComposeFor(l.orgId);
               }}
             />
@@ -147,7 +175,7 @@ export function CrisisReach() {
         <Small style={{ color: colors.ink }}>{t('sos.sessionOpenBody')}</Small>
         <Button icon="chatbubbles" title={t('sos.openConversation')} onPress={() => openThread(crisis.orgId)} />
         {(care.handoffs ?? []).filter((h) => h.kind === 'invite' && h.status === 'pending' && h.toOrgId === crisis.orgId).map((h) => (
-          <HandoffReview key={h.id} h={h} />
+          <HandoffReview key={h.id} h={h} quietRead />
         ))}
       </Card>
     );
@@ -169,6 +197,10 @@ export function CrisisReach() {
         if (r.orgId) {
           setAwaitingCredit(false);
           openThread(r.orgId);
+        } else if (r.started) {
+          // Started, but the connection dropped before it could be opened: not an error.
+          setAwaitingCredit(false);
+          setNote('started');
         } else if (r.error === 'purchase-required') {
           setStatus({ ...st, includedRemaining: 0, credits: 0 });
           // Paid a moment ago: the credit is still on its way.
@@ -259,6 +291,7 @@ export function CrisisReach() {
       {note === 'notConfigured' ? <Small style={{ color: colors.coral }}>{t('sos.notConfigured')}</Small> : null}
       {note === 'unavailable' ? <Small style={{ color: colors.coral }}>{t('sos.purchaseUnavailable')}</Small> : null}
       {note === 'pending' && !(needsPurchase && awaitingCredit) ? <Small style={{ color: colors.ink }}>{t('sos.purchasePending')}</Small> : null}
+      {note === 'started' ? <Small style={{ color: colors.ink }}>{t('sos.startedOffline')}</Small> : null}
       {note === 'error' ? <Small style={{ color: colors.coral }}>{t('sos.error')}</Small> : null}
       <Small>{t('sos.founderFine')}</Small>
     </Card>

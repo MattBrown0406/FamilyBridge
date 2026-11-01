@@ -16,12 +16,41 @@
     "title": "No results yet",
     "body": "Log a home test, snap a lab report, or ask your program to add their screens."
   },
-  "kinds": { "urine": "Urine", "saliva": "Saliva", "breath": "Breath", "hair": "Hair", "blood": "Blood", "patch": "Sweat patch" },
-  "sources": { "home": "Home test", "lab": "Lab", "program": "Program screen" },
-  "results": { "negative": "Negative", "positive": "Positive", "dilute": "Dilute/invalid", "missed": "Missed", "refused": "Refused", "pending": "Pending" },
+  "kinds": {
+    "urine": "Urine",
+    "saliva": "Saliva",
+    "breath": "Breath",
+    "hair": "Hair",
+    "blood": "Blood",
+    "patch": "Sweat patch"
+  },
+  "sources": {
+    "home": "Home test",
+    "lab": "Lab",
+    "program": "Program screen"
+  },
+  "results": {
+    "negative": "Negative",
+    "positive": "Positive",
+    "dilute": "Dilute/invalid",
+    "missed": "Missed",
+    "refused": "Refused",
+    "pending": "Pending"
+  },
   "substances": {
-    "alcohol": "Alcohol", "amphetamines": "Amphetamines", "methamphetamine": "Methamphetamine", "benzodiazepines": "Benzodiazepines", "buprenorphine": "Buprenorphine",
-    "cocaine": "Cocaine", "fentanyl": "Fentanyl", "marijuana": "Marijuana (THC)", "methadone": "Methadone", "opiates": "Opiates", "oxycodone": "Oxycodone", "kratom": "Kratom", "other": "Other"
+    "alcohol": "Alcohol",
+    "amphetamines": "Amphetamines",
+    "methamphetamine": "Methamphetamine",
+    "benzodiazepines": "Benzodiazepines",
+    "buprenorphine": "Buprenorphine",
+    "cocaine": "Cocaine",
+    "fentanyl": "Fentanyl",
+    "marijuana": "Marijuana (THC)",
+    "methadone": "Methadone",
+    "opiates": "Opiates",
+    "oxycodone": "Oxycodone",
+    "kratom": "Kratom",
+    "other": "Other"
   },
   "card": {
     "title": "{{kind}} · {{day}}",
@@ -71,6 +100,13 @@
     "badCode": "Enter the code exactly as it's printed on the kit.",
     "duplicate": "That kit is already registered.",
     "failed": "Couldn't register the kit. Try again.",
-    "status": { "registered": "Registered", "collected": "Collected", "received": "At the lab", "resulted": "Result ready", "rejected": "Rejected by lab" }
-  }
+    "status": {
+      "registered": "Registered",
+      "collected": "Collected",
+      "received": "At the lab",
+      "resulted": "Result ready",
+      "rejected": "Rejected by lab"
+    }
+  },
+  "deleteConfirm": "Delete this test from the family's record? This can't be undone."
 }

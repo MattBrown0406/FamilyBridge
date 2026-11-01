@@ -4,6 +4,11 @@
   "adminPortalBody": "Manage family and professional accounts.",
   "privacyNote": "Account management only. You'll see names, roles, emails and connections — never families' chats, money, medications or check-ins. Every change you make is recorded in Activity.",
   "privacyShort": "Private family content is never shown here.",
+  "adminsOnly": {
+    "title": "Admins only",
+    "body": "This page is for FamilyBridge admins. Your account doesn't have admin access.",
+    "back": "Back to the app"
+  },
   "sections": {
     "overview": "Overview",
     "families": "Families",
@@ -59,6 +64,8 @@
   "lastSeen": "Last signed in {{when}}",
   "neverSignedIn": "Never signed in",
   "accountsIntro": "Tap an account to disable it, send a password reset, or delete it.",
+  "accountsTruncated": "Only the newest 50,000 accounts are searched here, so an older account won't show up.",
+  "accountsCapped": "Showing the first 100 matches; type more of the email.",
   "enable": "Re-enable",
   "enabled": "Account re-enabled.",
   "disable": "Disable",
@@ -103,6 +110,8 @@
   "approve": "Approve",
   "changeRole": "Change role",
   "removeMember": "Remove",
+  "formerMembers": "Former members",
+  "removedOn": "Removed {{day}}",
   "roleWarning": "Roles decide who can approve money. Only change a role to fix a mistake the family has asked you to fix.",
   "connectedPractices": "Connected practices",
   "noneConnected": "None",
@@ -127,6 +136,8 @@
   "removeStaff": "Remove",
   "connectedFamilies_one": "Connected families · {{count}}",
   "connectedFamilies_other": "Connected families · {{count}}",
+  "showMoreFamilies_one": "Show {{count}} more family",
+  "showMoreFamilies_other": "Show {{count}} more families",
   "openFamily": "Open family",
   "deletePractice": "Delete practice",
   "deletePracticeBody": "Deletes this practice, its staff list, tasks, notes and connections to families. Families keep their own data. This can't be undone.",
@@ -197,7 +208,11 @@
     "selfDisable": "You can’t disable your own account.",
     "selfDelete": "You can’t delete your own account here.",
     "squareCancel": "Couldn’t cancel this practice’s Square renewal, so it wasn’t deleted. Cancel it in Square first, then try again.",
+    "checkoutFinishing": "A payment for this practice is still being set up, so it wasn’t deleted. Try again in a few minutes.",
     "noEmail": "There’s no email on this account.",
-    "adminsOnly": "Only FamilyBridge admins can do this."
-  }
+    "adminsOnly": "Only FamilyBridge admins can do this.",
+    "lastSeat": "This is the practice's last active member. To remove them, delete the practice (or their account) instead.",
+    "lastOwner": "This is the practice's only active owner. Make someone else an owner first."
+  },
+  "checkFailed": "Couldn’t check admin access"
 }

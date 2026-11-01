@@ -39,7 +39,7 @@ export function AccountSection() {
       const { error } = await supabase.functions.invoke('delete-account', { body: { confirm: 'DELETE' } });
       if (error) {
         const f = await functionFailure(error);
-        return setErr(f.error === 'crisis_line' ? t('delete.crisisLine') : f.error === 'billing_cancel_failed' ? t('delete.billingCancelFailed') : t('delete.failed'));
+        return setErr(f.error === 'crisis_line' ? t('delete.crisisLine') : f.error === 'billing_cancel_failed' ? t('delete.billingCancelFailed') : f.error === 'checkout_finishing' ? t('delete.checkoutFinishing') : t('delete.failed'));
       }
       setOpen(false);
       await signOut({ forget: true });

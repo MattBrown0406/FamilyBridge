@@ -7,6 +7,8 @@ import { useAdminQuery } from '@/components/admin/useAdmin';
 import { Avatar, Body, Button, Card, Chips, H2, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { dayKey, fmtDay, fmtWhen } from '@/lib/dates';
 import type { AdminMember } from '@/lib/adminApi';
+import { splitMembers } from '@/lib/adminMembers';
+import { memberRelation } from '@/lib/labels';
 import { colors, space } from '@/theme';
 import type { Role } from '@/types';
 import { ConfirmButton } from '@/components/ConfirmButton';
@@ -32,13 +34,30 @@ export default function AdminFamily() {
 
   if (!f) return <Screen>{error ? <Small style={{ color: colors.coral }}>{error}</Small> : <ActivityIndicator color={colors.ink} />}</Screen>;
 
+  const { current, former } = splitMembers(f.members);
+
+  // Removed from the family: shown for the record, with no role and nothing to change.
+  const formerCard = (m: AdminMember) => (
+    <Card key={m.id} style={{ gap: 4 }}>
+      <Row>
+        <Avatar member={{ id: m.id, name: m.name, role: m.role, relation: m.relation, color: colors.muted }} />
+        <View style={{ flex: 1 }}>
+          <Body style={{ fontWeight: '800' }}>
+            {m.name} <Small>· {memberRelation(m, t)}</Small>
+          </Body>
+          <Small>{t('removedOn', { day: fmtDay(dayKey(new Date(m.leftAt!))) })}</Small>
+        </View>
+      </Row>
+    </Card>
+  );
+
   const memberCard = (m: AdminMember) => (
     <Card key={m.id} style={{ gap: 8, borderColor: m.status === 'pending' ? colors.sunrise : colors.line }}>
       <Row>
         <Avatar member={{ id: m.id, name: m.name, role: m.role, relation: m.relation, color: m.status === 'pending' ? colors.sunrise : colors.bridge }} />
         <View style={{ flex: 1 }}>
           <Body style={{ fontWeight: '800' }}>
-            {m.name} <Small>· {m.relation}</Small>
+            {m.name} <Small>· {memberRelation(m, t)}</Small>
           </Body>
           <Small>{m.email ?? t('noAccountPlaceholder')}</Small>
         </View>
@@ -72,7 +91,8 @@ export default function AdminFamily() {
           {t('inviteCode')}: <Small style={{ fontWeight: '800', color: colors.ink }}>{f.inviteCode}</Small>
         </Small>
       </Card>
-      <Section title={t('members')}>{f.members.map(memberCard)}</Section>
+      <Section title={t('members')}>{current.map(memberCard)}</Section>
+      {former.length ? <Section title={t('formerMembers')}>{former.map(formerCard)}</Section> : null}
       {f.crisis ? (
         <Section title={t('crisis.title')}>
           <Card style={{ gap: 6 }}>
@@ -102,7 +122,7 @@ export default function AdminFamily() {
       </Section>
       {msg ? <Small style={{ color: colors.coral }}>{msg}</Small> : null}
       <Section title={t('dangerZone')}>
-        <DangerConfirm label={t('deleteFamily')} expected={f.name} body={t('deleteFamilyBody')} onConfirm={async (typed) => { await api.run({ action: 'family.delete', id: f.id, confirm: typed }); router.back(); }} />
+        <DangerConfirm label={t('deleteFamily')} expected={f.name} body={t('deleteFamilyBody')} onConfirm={async (typed) => { await api.run({ action: 'family.delete', id: f.id, confirm: typed }); if (router.canGoBack()) router.back(); else router.replace('/admin'); }} />
       </Section>
       <Label style={{ marginTop: space(4) }}>{t('privacyShort')}</Label>
     </Screen>

@@ -6,11 +6,12 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { DocSource } from '@/components/docs/DocSource';
-import { Body, Button, Card, H2, Intro, Label, MemberPicker, Row, Screen, Section, Small } from '@/components/ui';
+import { Body, Button, Card, H2, Intro, isPickable, Label, MemberPicker, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
+import { apptName } from '@/lib/labels';
 import { readDocument, type AftercareReading, type DocFile } from '@/lib/docAi';
-import { addedCount, applyAftercare, aftercareDate, type Pick } from '@/lib/aftercare';
-import { recoveryMember } from '@/lib/scores';
+import { addedCount, applyAftercare, aftercareDate, medTimes, type Pick } from '@/lib/aftercare';
+import { recoveryDefault } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
@@ -32,7 +33,9 @@ export default function Aftercare() {
   const { t } = useTranslation('aftercare');
   const { state, me, mode, update } = useFamily();
   const live = mode === 'synced';
-  const [forId, setForId] = useState(recoveryMember(state)?.id ?? me.id);
+  const [pickedFor, setForId] = useState(recoveryDefault(state, me.id));
+  // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
+  const forId = isPickable(state.members, pickedFor) ? pickedFor : recoveryDefault(state, me.id);
   // Medications can only be added for yourself or a family member without an account (as in Medications).
   const canAddMeds = !live || forId === me.id || state.members.some((m) => m.id === forId && !m.userId && !m.left);
   const forName = state.members.find((m) => m.id === forId)?.name ?? '';
@@ -75,7 +78,7 @@ export default function Aftercare() {
     if (!plan) return;
     let n = 0;
     update((s) => {
-      const next = applyAftercare(s, plan, pick, forId, { setup: t('setupGoal'), setupWhy: t('setupWhy') }, canAddMeds);
+      const next = applyAftercare(s, plan, pick, forId, { setup: t('setupGoal'), setupWhy: t('setupWhy'), kind: (k) => t(`appointments:kinds.${k}`) }, canAddMeds);
       n = addedCount(s, next);
       return next;
     });
@@ -137,13 +140,13 @@ export default function Aftercare() {
 
           {plan.appointments.length ? (
             <Section title={t('sections.appointments')}>
-              <Card>{plan.appointments.map((a, i) => <CheckRow key={`a${i}`} on={!!pick[`a${i}`]} onPress={() => toggle(`a${i}`)} title={a.title} sub={when(a)} />)}</Card>
+              <Card>{plan.appointments.map((a, i) => <CheckRow key={`a${i}`} on={!!pick[`a${i}`]} onPress={() => toggle(`a${i}`)} title={apptName(a, t)} sub={when(a)} />)}</Card>
               {plan.appointments.some((a) => !a.date) ? <Small>{t('undatedNote')}</Small> : null}
             </Section>
           ) : null}
           {plan.medications.length && canAddMeds ? (
             <Section title={t('sections.meds')}>
-              <Card>{plan.medications.map((m, i) => <CheckRow key={`m${i}`} on={!!pick[`m${i}`]} onPress={() => toggle(`m${i}`)} title={`${m.name} ${m.dose}`.trim()} sub={[m.purpose, m.times.join(', ')].filter(Boolean).join(' · ')} />)}</Card>
+              <Card>{plan.medications.map((m, i) => <CheckRow key={`m${i}`} on={!!pick[`m${i}`]} onPress={() => toggle(`m${i}`)} title={`${m.name} ${m.dose}`.trim()} sub={[m.purpose, medTimes(m.times).join(', ') || t('medications:noTimes')].filter(Boolean).join(' · ')} />)}</Card>
             </Section>
           ) : plan.medications.length ? (
             <Section title={t('sections.meds')}>

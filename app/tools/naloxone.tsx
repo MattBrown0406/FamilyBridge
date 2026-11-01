@@ -3,13 +3,16 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { callNumber } from '@/components/callNumber';
 import { DateTimeField } from '@/components/DateTimeField';
 import { KIT_STATUS_COLOR, OverdoseSteps } from '@/components/safety/SafetyBits';
 import { useTogether } from '@/components/together/useTogether';
-import { Avatar, Body, Button, Card, Chips, Field, H2, IconButton, Intro, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
+import { ConfirmButton } from '@/components/ConfirmButton';
+import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { NALOXONE_NATIONAL, NALOXONE_STATES, nextDistroFor, RESOURCES_VERIFIED_ON, STATE_CODES, type ResourceLink } from '@/data/naloxone';
 import { addDays, dayKey, fmtDay, parseDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { clip } from '@/lib/limits';
 import { kitStatus, lowerTolerance, naloxoneReadiness } from '@/lib/safety';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -70,7 +73,7 @@ export default function Naloxone() {
     const kit: NaloxoneKit = {
       id: edit.id || uid(),
       holderId: holder || undefined,
-      location: where.trim().slice(0, 200),
+      location: clip(where.trim(), 200),
       expiresOn: noDate ? undefined : dayKey(expires),
       kind,
       createdBy: edit.createdBy ?? me.id,
@@ -121,7 +124,7 @@ export default function Naloxone() {
                       <Pill text={status === 'noDate' ? t('naloxone.status.noDate') : t(`naloxone.status.${status}`, { day: fmtDay(k.expiresOn!) })} color={KIT_STATUS_COLOR[status]} />
                     </View>
                   </Pressable>
-                  <IconButton icon="trash-outline" color={colors.muted} label={t('common:actions.remove')} onPress={() => removeKit(k.id)} />
+                  <ConfirmButton icon="trash-outline" title={t('common:actions.remove')} message={t('naloxone.removeConfirm', { where: k.location || t('naloxone.noLocation') })} onConfirm={() => removeKit(k.id)} />
                 </Row>
               );
             })}
@@ -218,7 +221,7 @@ export default function Naloxone() {
               <H2 style={{ fontSize: 16 }}>{t('naloxone.nationalTitle')}</H2>
               {nd ? <LinkRow link={nd} icon="mail" sub={t('naloxone.nextDistroSub')} /> : null}
               {NALOXONE_NATIONAL.samhsaNaloxone ? <LinkRow link={NALOXONE_NATIONAL.samhsaNaloxone} icon="book" sub={t('naloxone.samhsaSub')} /> : null}
-              <Pressable accessibilityRole="button" onPress={() => Linking.openURL('tel:18006624357')} style={styles.link}>
+              <Pressable accessibilityRole="button" onPress={() => callNumber('18006624357')} style={styles.link}>
                 <Ionicons name="call" size={20} color={colors.bridge} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.linkTitle}>{t('naloxone.helpline')}</Text>

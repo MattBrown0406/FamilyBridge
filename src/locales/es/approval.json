@@ -10,5 +10,6 @@
   "approve": "Aprobar",
   "decline": "Rechazar",
   "onlyParents": "Un padre, madre o pareja tiene que aprobar esto.",
-  "checkRole": "Asegúrate de conocer a esta persona y de que su rol sea correcto — los roles no se pueden cambiar después."
+  "checkRole": "Asegúrate de conocer a esta persona y de que su rol sea correcto — los roles no se pueden cambiar después.",
+  "declineConfirm": "¿Rechazar la solicitud de {{name}} para unirse a la familia?"
 }

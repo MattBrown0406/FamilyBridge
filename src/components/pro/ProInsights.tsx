@@ -2,13 +2,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Body, Card, H2, Intro, Label, Pill, Row, Section, Small } from '@/components/ui';
-import { fmtDay, relTime } from '@/lib/dates';
+import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import type { CaseRow } from '@/store/useCaseload';
+import type { Scope } from '@/types';
 import { colors, space } from '@/theme';
 
 const WIN = { closed: colors.muted, opening: colors.sunrise, open: colors.sage };
 
 /** Family Insights (when the family shares chat) and letters the family chose to share. */
+const INSIGHT_SCOPES: Scope[] = ['chat', 'plan', 'checkins', 'money', 'appointments', 'tests', 'meetings'];
+
 export function ProInsights({ row }: { row: CaseRow }) {
   const { t } = useTranslation('insights');
   const { t: tp } = useTranslation('pro');
@@ -19,10 +22,12 @@ export function ProInsights({ row }: { row: CaseRow }) {
   const d = ins?.data;
   const letters = (f.letters ?? []).filter((l) => l.sharePro);
   const memberName = (id?: string | null) => f.members.find((m) => m.id === id)?.name ?? '';
+  // Insights are built from all of these, so a practice reads them only when the family shares every one.
+  const insightsShared = INSIGHT_SCOPES.every((k) => row.c.link.scopes[k]);
 
   return (
     <View style={{ gap: space(4) }}>
-      {!row.c.link.scopes.chat ? (
+      {!insightsShared ? (
         <Intro icon="lock-closed">{tp('insightsNotShared')}</Intro>
       ) : !d ? (
         <Small>{tp('insightsNone')}</Small>
@@ -80,7 +85,7 @@ export function ProInsights({ row }: { row: CaseRow }) {
               <H2 style={{ fontSize: 15, flex: 1 }}>{tp('letterFrom', { from: memberName(l.authorId), to: l.recipient || name })}</H2>
               <Pill text={tl(`status.${l.status}`)} color={l.status === 'ready' ? colors.sage : colors.muted} />
             </Row>
-            <Small>{fmtDay(l.updatedAt.slice(0, 10))}</Small>
+            <Small>{fmtDay(dayKey(new Date(l.updatedAt)))}</Small>
             <Body>{l.body}</Body>
             {l.feedback ? <Pill text={tl(`fb.tone.${l.feedback.tone}`)} icon="sparkles" color={colors.plum} /> : null}
           </Card>

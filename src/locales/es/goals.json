@@ -14,5 +14,6 @@
   "whyLabel": "Por qué es importante",
   "stepsLabel": "Pasos (uno por línea)",
   "stepsPlaceholder": "Buscar una reunión\nIr 3 veces\nConseguir un padrino o madrina",
-  "saveGoal": "Guardar meta"
+  "saveGoal": "Guardar meta",
+  "deleteConfirm": "¿Eliminar esta meta para toda la familia?"
 }

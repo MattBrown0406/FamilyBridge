@@ -1,15 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useHeaderHeight } from '@react-navigation/elements';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useAiConsent } from '@/components/AiConsent';
 import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Progress, Row, Screen, Small } from '@/components/ui';
 import i18n from '@/i18n';
 import { looksLikeCrisis } from '@/lib/coach';
+import { clip } from '@/lib/limits';
 import { playMp3, speakWithDevice, stopVoice } from '@/lib/practiceVoice';
 import { AGES, demoDebrief, demoReply, fetchVoice, GENDERS, getDebrief, guessAge, guessGender, loadPractice, MAX_TURNS, sendLine, startPractice, TEMPERAMENTS, type Age, type Gender, type PracticeDebrief, type PracticeLine, type Temperament } from '@/lib/rehearse';
 import { recoveryMember } from '@/lib/scores';
@@ -31,12 +33,13 @@ export default function Rehearse() {
   const ai = useAiConsent();
   const plus = usePlus();
   const params = useLocalSearchParams<{ topic?: string }>();
+  const headerHeight = useHeaderHeight();
   const demo = mode === 'demo';
   const loved = recoveryMember(state);
   const lovedName = loved?.name?.split(' ')[0] || t('lovedOne');
 
   const [phase, setPhase] = useState<Phase>('setup');
-  const [topic, setTopic] = useState(typeof params.topic === 'string' ? params.topic.slice(0, 600) : '');
+  const [topic, setTopic] = useState(typeof params.topic === 'string' ? clip(params.topic, 600) : '');
   const [temperament, setTemperament] = useState<Temperament>('defensive');
   const [gender, setGender] = useState<Gender>(guessGender(loved?.relation) ?? 'male');
   const [age, setAge] = useState<Age>(guessAge(loved?.relation));
@@ -352,63 +355,65 @@ export default function Rehearse() {
 
   // ---- Chat ----
   return (
-    <Screen scroll={false}>
-      <Stack.Screen options={{ title: t('chatTitle', { name: lovedName }) }} />
-      <Row style={{ justifyContent: 'space-between', marginBottom: space(2) }}>
-        <Small>{t(`temperament.${temperament}.name`)} · {t('turnsLeft', { count: Math.max(0, turnsLeft) })}</Small>
-        <Button small kind="secondary" icon="flag" title={busy === 'debrief' ? t('common:actions.oneMoment') : t('finish')} disabled={userTurns < 2 || !!busy} onPress={finish} />
-      </Row>
-      <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={{ gap: space(2.5), paddingBottom: space(4) }}>
-        {lines.length === 0 ? <Intro icon="mic">{t('youFirst', { name: lovedName })}</Intro> : null}
-        {lines.map((l, i) => (
-          <View key={i} style={[styles.bubble, l.role === 'user' ? [styles.mine, { backgroundColor: colors.bridge }] : styles.theirs]}>
-            {l.role === 'partner' ? <Text style={styles.who}>{l.coach ? t('coachLabel') : lovedName}</Text> : null}
-            <Text style={[styles.text, l.role === 'user' && { color: '#fff' }]}>{l.text}</Text>
-          </View>
-        ))}
-        {busy === 'reply' ? (
-          <View style={[styles.bubble, styles.theirs]}>
-            <ActivityIndicator color={colors.muted} />
-          </View>
-        ) : null}
-        {crisis ? (
-          <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
-            <Body style={{ fontWeight: '800' }}>{ended ? t('crisis.title') : t('crisis.tipTitle')}</Body>
-            <Small style={{ color: colors.ink }}>{t('crisis.body')}</Small>
-            <Button small kind="danger" icon="call" title={t('crisis.open')} onPress={() => router.push('/tools/crisis')} />
-            {ended ? (
-              <Button small kind="ghost" icon="refresh" title={t('again')} onPress={() => setPhase('setup')} />
-            ) : (
-              <Small style={{ color: colors.ink }}>{t('crisis.keepGoing')}</Small>
-            )}
-          </Card>
-        ) : null}
-        {err ? <Body style={{ color: colors.coral }}>{err}</Body> : null}
-      </ScrollView>
-      {!ended && turnsLeft > 0 ? (
-        <View style={styles.composer}>
-          {Platform.OS !== 'web' ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={listening ? t('micStop') : t('micStart')} onPress={toggleMic} style={[styles.mic, listening && { backgroundColor: colors.coral }]}>
-              <Ionicons name={listening ? 'stop' : 'mic'} size={20} color="#fff" />
-            </Pressable>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={headerHeight}>
+      <Screen scroll={false}>
+        <Stack.Screen options={{ title: t('chatTitle', { name: lovedName }) }} />
+        <Row style={{ justifyContent: 'space-between', marginBottom: space(2) }}>
+          <Small style={{ flex: 1 }}>{t(`temperament.${temperament}.name`)} · {t('turnsLeft', { count: Math.max(0, turnsLeft) })}</Small>
+          <Button small kind="secondary" icon="flag" title={busy === 'debrief' ? t('common:actions.oneMoment') : t('finish')} disabled={userTurns < 2 || !!busy} onPress={finish} />
+        </Row>
+        <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={{ gap: space(2.5), paddingBottom: space(4) }}>
+          {lines.length === 0 ? <Intro icon="mic">{t('youFirst', { name: lovedName })}</Intro> : null}
+          {lines.map((l, i) => (
+            <View key={i} style={[styles.bubble, l.role === 'user' ? [styles.mine, { backgroundColor: colors.bridge }] : styles.theirs]}>
+              {l.role === 'partner' ? <Text style={styles.who}>{l.coach ? t('coachLabel') : lovedName}</Text> : null}
+              <Text style={[styles.text, l.role === 'user' && { color: '#fff' }]}>{l.text}</Text>
+            </View>
+          ))}
+          {busy === 'reply' ? (
+            <View style={[styles.bubble, styles.theirs]}>
+              <ActivityIndicator color={colors.muted} />
+            </View>
           ) : null}
-          <TextInput
-            style={styles.input}
-            placeholder={listening ? t('listening') : t('placeholder', { name: lovedName })}
-            placeholderTextColor="#9AA5B1"
-            value={draft}
-            onChangeText={setDraft}
-            multiline
-            maxLength={800}
-          />
-          <Pressable accessibilityRole="button" accessibilityLabel={t('send')} onPress={send} disabled={!draft.trim() || !!busy} style={[styles.send, { backgroundColor: colors.bridge }, (!draft.trim() || !!busy) && { opacity: 0.4 }]}>
-            <Ionicons name="arrow-up" size={20} color="#fff" />
-          </Pressable>
-        </View>
-      ) : !ended ? (
-        <Button icon="flag" title={t('finish')} onPress={finish} disabled={!!busy} />
-      ) : null}
-    </Screen>
+          {crisis ? (
+            <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
+              <Body style={{ fontWeight: '800' }}>{ended ? t('crisis.title') : t('crisis.tipTitle')}</Body>
+              <Small style={{ color: colors.ink }}>{t('crisis.body')}</Small>
+              <Button small kind="danger" icon="call" title={t('crisis.open')} onPress={() => router.push('/tools/crisis')} />
+              {ended ? (
+                <Button small kind="ghost" icon="refresh" title={t('again')} onPress={() => setPhase('setup')} />
+              ) : (
+                <Small style={{ color: colors.ink }}>{t('crisis.keepGoing')}</Small>
+              )}
+            </Card>
+          ) : null}
+          {err ? <Body style={{ color: colors.coral }}>{err}</Body> : null}
+        </ScrollView>
+        {!ended && turnsLeft > 0 ? (
+          <View style={styles.composer}>
+            {Platform.OS !== 'web' ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={listening ? t('micStop') : t('micStart')} onPress={toggleMic} style={[styles.mic, listening && { backgroundColor: colors.coral }]}>
+                <Ionicons name={listening ? 'stop' : 'mic'} size={20} color="#fff" />
+              </Pressable>
+            ) : null}
+            <TextInput
+              style={styles.input}
+              placeholder={listening ? t('listening') : t('placeholder', { name: lovedName })}
+              placeholderTextColor="#9AA5B1"
+              value={draft}
+              onChangeText={setDraft}
+              multiline
+              maxLength={800}
+            />
+            <Pressable accessibilityRole="button" accessibilityLabel={t('send')} onPress={send} disabled={!draft.trim() || !!busy} style={[styles.send, { backgroundColor: colors.bridge }, (!draft.trim() || !!busy) && { opacity: 0.4 }]}>
+              <Ionicons name="arrow-up" size={20} color="#fff" />
+            </Pressable>
+          </View>
+        ) : !ended ? (
+          <Button icon="flag" title={t('finish')} onPress={finish} disabled={!!busy} />
+        ) : null}
+      </Screen>
+    </KeyboardAvoidingView>
   );
 }
 

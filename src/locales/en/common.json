@@ -51,9 +51,12 @@
   "syncError": "Couldn't save a change: {{message}}",
   "noAccount": "No account",
   "you": "You",
+  "formerMember": "Former family member",
+  "formerStaff": "Former team member",
   "poweredBy": "with FamilyBridge",
   "reminderCleanup": "Private reminders could not be removed from this device. We will retry when the app returns to the foreground.",
   "signOutFailed": "Sign-out could not be completed. Please try signing out again.",
+  "callConfirm": "Call {{number}}?\n\nCalling from a computer needs a phone or calling app linked to it (like iPhone calls on a Mac). Choose OK to open it, or dial {{number}} from a phone.",
   "errors": {
     "respectFilter": "Not sent — the family respect filter flagged the wording. Try saying it another way.",
     "parentsOnly": "Only a parent or partner can do that.",
@@ -70,6 +73,9 @@
     "docTooLong": "That document is too long. Try fewer pages.",
     "docEmpty": "Add a photo, a PDF, or paste the text.",
     "letterTooShort": "Write a little more first.",
-    "aiRefused": "The AI couldn’t help with this one."
+    "aiRefused": "The AI couldn’t help with this one.",
+    "callFailed": "This device can't place the call. Dial {{number}} from a phone.",
+    "tooLong": "That’s too long to send. Keep it to {{max}} characters.",
+    "amountRange": "Enter an amount from 0.01 to 99,999,999.99."
   }
 }

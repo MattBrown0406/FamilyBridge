@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { AccountSection } from '@/components/AccountSection';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Body, Button, Card, H1, Small } from '@/components/ui';
 import { useFamily } from '@/store/FamilyStore';
@@ -10,18 +10,20 @@ import { colors, space } from '@/theme';
 
 export default function Pending() {
   const { t } = useTranslation('approval');
-  const { pendingFamilyName, refresh, signOut } = useFamily();
+  const { pendingFamilyName, refresh, poll, signOut } = useFamily();
   const [checking, setChecking] = useState(false);
 
-  // Check quietly every 15 seconds so the app opens as soon as someone approves.
+  // Check quietly every 15 seconds so the app opens as soon as someone approves. poll(), not refresh(): on a slow
+  // connection a check can take longer than that, and each new explicit read would drop the one still running.
   useEffect(() => {
-    const id = setInterval(() => refresh().catch(() => {}), 15000);
+    const id = setInterval(() => void poll(), 15000);
     return () => clearInterval(id);
-  }, [refresh]);
+  }, [poll]);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
-      <View style={{ flex: 1, padding: space(6), justifyContent: 'center', gap: space(4), maxWidth: 520, width: '100%', alignSelf: 'center' }}>
+      {/* Scrolls on a short screen (an iPhone SE, or a short browser window) so Sign out and Delete stay reachable. */}
+      <ScrollView contentContainerStyle={{ flexGrow: 1, padding: space(6), justifyContent: 'center', gap: space(4), maxWidth: 520, width: '100%', alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
         <View style={{ alignItems: 'center' }}>
           <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.sunriseSoft, alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name="hourglass" size={32} color={colors.sunrise} />
@@ -35,15 +37,22 @@ export default function Pending() {
         <Button
           title={checking ? t('common:actions.oneMoment') : t('checkAgain')}
           icon="refresh"
+          disabled={checking}
           onPress={async () => {
+            if (checking) return;
             setChecking(true);
-            await refresh();
-            setChecking(false);
+            try {
+              await refresh();
+            } catch {
+              /* the store shows the offline screen */
+            } finally {
+              setChecking(false);
+            }
           }}
         />
         <AccountSection />
         <Button title={t('signOut')} kind="ghost" onPress={signOut} />
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }

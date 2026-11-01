@@ -1,4 +1,5 @@
-import { addDays, dayKey, daysBetween, parseDay } from '@/lib/dates';
+import { addDays, dayKey, daysBetween } from '@/lib/dates';
+import { daysInRecovery } from '@/lib/recoveryDays';
 import type { AlignmentResponse, AlignmentRound, Ask, FamilyStage, FamilyState, Member, Pact, TrustStep } from '@/types';
 
 /* ---------- Alignment Check ---------- */
@@ -46,7 +47,7 @@ export const currentRound = (now = new Date()) => dayKey(now).slice(0, 7);
 export const checkTakers = (s: FamilyState, demo = false) =>
   s.members.filter((m) => m.role !== 'recovery' && m.role !== 'professional' && m.status !== 'pending' && !m.left && (demo || !!m.userId));
 
-/** Demo: build the same combined map the server returns (counts only, and nothing until two people answered). */
+/** Demo: build the same combined map the server returns (counts only, and nothing until three people answered). */
 export function mapFromResponses(responses: AlignmentResponse[], members: Member[]): AlignmentRound[] {
   const live = new Set(members.filter((m) => !m.left && m.status !== 'pending').map((m) => m.id));
   const byRound = new Map<string, AlignmentResponse[]>();
@@ -56,7 +57,7 @@ export function mapFromResponses(responses: AlignmentResponse[], members: Member
     .slice(0, 12)
     .map(([round, rs]) => {
       const counts: Record<string, number[]> = {};
-      if (rs.length >= 2) {
+      if (rs.length >= 3) {
         for (const r of rs) {
           for (const [k, v] of Object.entries(r.answers)) {
             if (!(v >= 1 && v <= 5)) continue;
@@ -65,7 +66,7 @@ export function mapFromResponses(responses: AlignmentResponse[], members: Member
           }
         }
       }
-      return { round, respondents: rs.length, counts, needs: rs.length >= 2 ? rs.filter((r) => r.shareNeed && r.need).map((r) => r.need) : [] };
+      return { round, respondents: rs.length, counts, needs: rs.length >= 3 ? rs.filter((r) => r.shareNeed && r.need).map((r) => r.need) : [] };
     });
 }
 
@@ -87,7 +88,7 @@ export interface TopicResult {
 export interface AlignmentResult {
   round: string;
   respondents: number;
-  /** 0–100: how closely the family agrees on what to do (approach questions). Null until two people answered. */
+  /** 0–100: how closely the family agrees on what to do (approach questions). Null until three people answered. */
   score: number | null;
   topics: TopicResult[];
   needs: string[];
@@ -99,7 +100,7 @@ export function analyzeRound(r: AlignmentRound | undefined, stage: FamilyStage):
   for (const q of alignmentQuestions(stage)) {
     const c = r.counts[q.key];
     const n = c ? c.reduce((a, b) => a + b, 0) : 0;
-    if (!c || n < 2) continue;
+    if (!c || n < 3) continue;
     const given = c.map((x, i) => (x > 0 ? i + 1 : 0)).filter(Boolean);
     const min = Math.min(...given);
     const max = Math.max(...given);
@@ -172,7 +173,8 @@ export const doneBy = (s: FamilyState, lesson: string) => s.progress.filter((p) 
 /** 0–1 toward the step's day count (null when it isn't counted in days). */
 export function trustProgress(step: TrustStep, s: FamilyState, now = new Date()): number | null {
   if (!step.days) return null;
-  const sober = Math.max(0, daysBetween(parseDay(s.recoveryStartDay), now));
+  // Same rule as the days counter: nothing counted without a saved start day.
+  const sober = Math.max(0, daysInRecovery(s, now) ?? 0);
   return Math.min(1, sober / step.days);
 }
 export const everyoneAgrees = (step: TrustStep, people: Member[]) => people.length > 0 && people.every((p) => step.agreements[p.id] === 'agree');
@@ -226,3 +228,12 @@ export function weekSummary(s: FamilyState, current: AlignmentResult | null, dem
     lesson: lessonOfWeek(s, now),
   };
 }
+
+/**
+ * The most lines a pact list (will / won't) takes: the editor stops offering "Add a line" and a meeting stops
+ * offering "Add to our pact" there. Never used to cut lines: a pact already over it keeps them all.
+ */
+export const PACT_LINES = 20;
+
+/** A pact list as saved: lines trimmed, empty ones dropped, and every other line kept. */
+export const cleanPactLines = (lines: string[]) => lines.map((x) => x.trim()).filter(Boolean);

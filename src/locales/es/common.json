@@ -51,9 +51,12 @@
   "syncError": "No se pudo guardar un cambio: {{message}}",
   "noAccount": "Sin cuenta",
   "you": "Tú",
+  "formerMember": "Antiguo miembro de la familia",
+  "formerStaff": "Antiguo miembro del equipo",
   "poweredBy": "con FamilyBridge",
   "reminderCleanup": "No se pudieron quitar los recordatorios privados de este dispositivo. Lo intentaremos de nuevo cuando vuelvas a abrir la app.",
   "signOutFailed": "No se pudo cerrar la sesión. Inténtalo de nuevo.",
+  "callConfirm": "¿Llamar al {{number}}?\n\nPara llamar desde una computadora necesitas un teléfono o una app de llamadas vinculada (como las llamadas del iPhone en una Mac). Elige Aceptar para abrirla, o marca el {{number}} desde un teléfono.",
   "errors": {
     "respectFilter": "No se envió: el filtro de respeto de la familia marcó estas palabras. Intenta decirlo de otra forma.",
     "parentsOnly": "Solo un padre, una madre o una pareja puede hacer eso.",
@@ -70,6 +73,9 @@
     "docTooLong": "Ese documento es demasiado largo. Intenta con menos páginas.",
     "docEmpty": "Agrega una foto, un PDF o pega el texto.",
     "letterTooShort": "Escribe un poco más primero.",
-    "aiRefused": "La IA no pudo ayudar con esto."
+    "aiRefused": "La IA no pudo ayudar con esto.",
+    "callFailed": "Este dispositivo no puede hacer la llamada. Marca el {{number}} desde un teléfono.",
+    "tooLong": "Es demasiado largo para enviarlo. Mantenlo en {{max}} caracteres.",
+    "amountRange": "Escribe una cantidad entre 0,01 y 99.999.999,99."
   }
 }

@@ -3,10 +3,12 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { parseAmount } from '@/components/amount';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, type IconName, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { money, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { centsAmount, clip } from '@/lib/limits';
 import { asksSince, currentPact } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -25,6 +27,7 @@ export default function BeforeYouSayYes() {
   const [kind, setKind] = useState<AskKind | null>(ASK_KINDS.includes(params.kind as AskKind) ? (params.kind as AskKind) : null);
   const [note, setNote] = useState('');
   const [amount, setAmount] = useState('');
+  const [amountErr, setAmountErr] = useState(false);
   const [response, setResponse] = useState<AskResponse | null>(null);
   const [saved, setSaved] = useState<{ kind: AskKind; response: AskResponse } | null>(null);
   const pact = currentPact(state);
@@ -45,15 +48,18 @@ export default function BeforeYouSayYes() {
 
   const save = () => {
     if (!kind || !response) return;
-    const n = Number(amount.replace(/[^0-9.]/g, ''));
-    update((s) => ({ ...s, asks: [...s.asks, { id: uid(), memberId: me.id, kind, note: note.trim().slice(0, 500), amount: withAmount && n > 0 ? n : undefined, response, createdAt: new Date().toISOString() }] }));
+    // Optional, but a typed amount must be one the column takes (0.01 to 99,999,999.99): else keep it and say so.
+    const n = withAmount && amount.trim() ? centsAmount(parseAmount(amount)) : undefined;
+    if (n === null) return setAmountErr(true);
+    update((s) => ({ ...s, asks: [...s.asks, { id: uid(), memberId: me.id, kind, note: clip(note.trim(), 500), amount: n, response, createdAt: new Date().toISOString() }] }));
     setSaved({ kind, response });
     setKind(null);
     setNote('');
     setAmount('');
+    setAmountErr(false);
     setResponse(null);
   };
-  const practice = (line: string) => router.push({ pathname: '/tools/rehearse', params: { topic: line.slice(0, 600) } });
+  const practice = (line: string) => router.push({ pathname: '/tools/rehearse', params: { topic: clip(line, 600) } });
 
   return (
     <Screen>
@@ -89,7 +95,19 @@ export default function BeforeYouSayYes() {
       {kind ? (
         <>
           <Field label={t('ask.note')} placeholder={t('ask.notePlaceholder')} value={note} onChangeText={setNote} maxLength={500} />
-          {withAmount ? <Field label={t('ask.amount')} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="$0" /> : null}
+          {withAmount ? (
+            <Field
+              label={t('ask.amount')}
+              value={amount}
+              onChangeText={(v) => {
+                setAmount(v);
+                setAmountErr(false);
+              }}
+              keyboardType="decimal-pad"
+              placeholder="$0"
+            />
+          ) : null}
+          {withAmount && amountErr ? <Small style={{ color: colors.coral }}>{t('common:errors.amountRange')}</Small> : null}
 
           <Card tint={colors.plumSoft} style={{ gap: space(2) }}>
             <Label>{t('ask.ourAnswer')}</Label>

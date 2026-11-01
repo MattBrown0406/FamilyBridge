@@ -123,7 +123,7 @@
           "No te subas a un auto que esté manejando."
         ],
         "after": [
-          "Hablen mañana, cuando esté sobrio y tú tengas calma. Sé breve: lo que viste, cómo te sentiste, lo que te gustaría.",
+          "Habla mañana, cuando esté sobrio y tú tengas calma. Sé breve: lo que viste, cómo te sentiste, lo que te gustaría.",
           "Guarda este momento, para que tu familia pueda ver el patrón."
         ]
       },
@@ -174,7 +174,7 @@
         "now": [
           "Si crees que podría estar teniendo una sobredosis, estar herido o en peligro, llama al 911. Si no, la línea de la policía para casos que no son emergencias puede ir a verificar que esté bien.",
           "Llama a las personas con quienes es más probable que esté y revisa los lugares donde suele estar.",
-          "Elijan a una sola persona para hacer las llamadas, para no saturar su teléfono."
+          "Elige a una sola persona para hacer las llamadas, para no saturar su teléfono."
         ],
         "say": [
           "Mensaje: «Solo quiero saber si estás bien. Sin presión: con un pulgar arriba me basta»."
@@ -215,7 +215,7 @@
         "now": [
           "Primero la seguridad: después de un tiempo sin consumir, la tolerancia baja, así que una cantidad que antes usaba ahora puede causar una sobredosis. Asegúrate de tener naloxona cerca.",
           "Respira. Las recaídas son comunes y no son el fin de la recuperación.",
-          "Sigan el plan ante una recaída que tu familia preparó para este momento."
+          "Sigue el plan ante una recaída que tu familia preparó para este momento."
         ],
         "say": [
           "«Te quiero. Un tropiezo no borra tu progreso. ¿Qué necesitas ahora mismo?».",
@@ -236,7 +236,7 @@
         "now": [
           "Es normal, y no es tu última oportunidad. La mayoría de las personas dicen que no antes de decir que sí.",
           "Mantén la calma y deja la puerta abierta.",
-          "Sigan haciendo que el tiempo sin consumir valga la pena, y tengan listo su plan de tratamiento para cuando se abra una ventana."
+          "Sigue haciendo que el tiempo sin consumir valga la pena, y ten listo tu plan de tratamiento para cuando se abra una ventana."
         ],
         "say": [
           "«Está bien. No voy a presionarte. Te quiero, y si algún día quieres hablar de esto, aquí estoy».",
@@ -429,7 +429,7 @@
       "selfReport_other": "{{name}} reportó {{count}} señales por su cuenta: es una buena señal de honestidad"
     },
     "huddleTitle": "Su conversación en familia",
-    "huddleBody": "Habla primero con los demás familiares que apoyan, sin {{name}}. Acuerden un mensaje tranquilo y un siguiente paso.",
+    "huddleBody": "Habla primero con los demás familiares que apoyan, sin {{name}}. Acuerda con ellos un mensaje tranquilo y un siguiente paso.",
     "agreedResponse": "Lo que acordaron hacer",
     "noPlan": "Todavía no tienen un plan ante una recaída. Hacerlo juntos es una excelente manera de aprovechar esta conversación.",
     "toAgenda": "Agregar a nuestra reunión familiar",
@@ -522,6 +522,9 @@
   "naloxone": {
     "title": "Listos ante una sobredosis",
     "intro": "La naloxona (Narcan) revierte una sobredosis de opioides, incluido el fentanilo. Se vende sin receta y es fácil de usar. Guárdenla donde todos sepan, revisen que no esté vencida y practiquen una vez.",
+    "lowTitle": "Ahora mismo, la tolerancia de {{name}} puede ser más baja",
+    "lowCameHome": "Después de un tiempo sin consumir (tratamiento, desintoxicación, cárcel u hospital), la tolerancia de {{name}} es más baja: la misma cantidad puede causar una sobredosis. Tengan naloxona a mano y asegúrense de que todos sepan dónde está y cómo usarla.",
+    "lowRelapse": "Si {{name}} volvió a consumir después de un tiempo sin hacerlo, su tolerancia puede ser más baja de lo que cree, así que el riesgo de sobredosis es mayor. Tengan naloxona cerca y asegúrense de que todos sepan dónde está.",
     "whereTitle": "¿Dónde está nuestra naloxona?",
     "noLocation": "Sin lugar anotado",
     "heldBy": "La tiene {{name}}",
@@ -640,7 +643,8 @@
     "expires": "Fecha de vencimiento (en la caja)",
     "noDateToggle": "No sé la fecha",
     "expiresTip": "Recibirás un recordatorio antes de que venza.",
-    "noStates": "Los recursos por estado no están disponibles en esta versión."
+    "noStates": "Los recursos por estado no están disponibles en esta versión.",
+    "removeConfirm": "¿Quitar el kit de {{where}}? Se detienen sus recordatorios de vencimiento."
   },
   "today": {
     "rightNow": "¿Qué está pasando ahora mismo?",

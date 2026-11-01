@@ -10,6 +10,8 @@ import { TaskList } from '@/components/care/TaskList';
 import { Thread } from '@/components/care/Thread';
 import { Avatar, Body, Button, Card, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen, relTime } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
+import { familyPendingHandoffs } from '@/lib/handoffs';
 import { medianReplyHours } from '@/lib/signals';
 import { useNow } from '@/lib/useNow';
 import { useFamily } from '@/store/FamilyStore';
@@ -35,6 +37,10 @@ export default function ProfessionalDetail() {
   const [draftScopes, setDraftScopes] = useState<Scopes | null>(null);
   const nextScopes = useRef<Scopes | null>(null);
   const savingScopes = useRef(false);
+  // A disconnect on its way: a second tap is ignored, so revoke_link runs once and the screen goes back once (a second
+  // back would pop Our Professionals too). The ref also holds off a tap made before the re-render.
+  const [disconnecting, setDisconnecting] = useState(false);
+  const leaving = useRef(false);
   const now = useNow();
   // An SOS session that just ran out stays on screen (read-only), so nothing typed is lost.
   const link = care.links.find((l) => l.orgId === orgId && (isLinkLive(l, now) || (l.kind === 'crisis' && l.status === 'active')));
@@ -71,7 +77,7 @@ export default function ProfessionalDetail() {
       <Screen>
         <Stack.Screen options={{ title: t('title') }} />
         <Intro icon="unlink">{t('notConnected')}</Intro>
-        <Button title={t('common:actions.back')} onPress={() => router.back()} />
+        <Button title={t('common:actions.back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/tools/professionals'))} />
       </Screen>
     );
   }
@@ -79,7 +85,7 @@ export default function ProfessionalDetail() {
   return (
     <Screen>
       <Stack.Screen options={{ title: org.name }} />
-      {(care.handoffs ?? []).filter((h) => h.kind === 'invite' && h.status === 'pending' && h.toOrgId === org.id).map((h) => (
+      {familyPendingHandoffs(care.handoffs, care.links).filter((h) => h.kind === 'invite' && h.toOrgId === org.id).map((h) => (
         <HandoffReview key={h.id} h={h} />
       ))}
       <Card style={{ gap: space(2) }}>
@@ -189,12 +195,30 @@ export default function ProfessionalDetail() {
               <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
                 <Body>{t('disconnectConfirm', { name: org.name })}</Body>
                 <Row style={{ gap: 8, flexWrap: 'wrap' }}>
-                  <Button kind="danger" icon="unlink" title={t('disconnect')} onPress={async () => {
-                    const e = await disconnect(link.id);
-                    if (e) setErr(e);
-                    else router.back();
+                  <Button kind="danger" icon="unlink" title={disconnecting ? t('common:actions.oneMoment') : t('disconnect')} disabled={disconnecting} onPress={async () => {
+                    if (leaving.current) return;
+                    leaving.current = true;
+                    setDisconnecting(true);
+                    let left = false;
+                    try {
+                      const e = await disconnect(link.id);
+                      if (e) setErr(e);
+                      else {
+                        left = true;
+                        if (router.canGoBack()) router.back();
+                        else router.replace('/tools/professionals');
+                      }
+                    } catch (x) {
+                      setErr(friendlyError(x instanceof Error ? x.message : null));
+                    } finally {
+                      // Disconnected: the screen is on its way back and takes no more taps. Otherwise it can be tried again.
+                      if (!left) {
+                        leaving.current = false;
+                        setDisconnecting(false);
+                      }
+                    }
                   }} />
-                  <Button kind="ghost" title={t('common:actions.cancel')} onPress={() => setConfirmOff(false)} />
+                  <Button kind="ghost" title={t('common:actions.cancel')} disabled={disconnecting} onPress={() => setConfirmOff(false)} />
                 </Row>
               </Card>
             ) : (

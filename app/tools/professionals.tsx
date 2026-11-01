@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { isLinkLive } from '@/store/careMap';
+import { hasCareJourney, isLinkLive } from '@/store/careMap';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +9,7 @@ import { HandoffReview } from '@/components/care/HandoffReview';
 import { ScopeToggles } from '@/components/care/ScopeToggles';
 import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
+import { familyPendingHandoffs } from '@/lib/handoffs';
 import { clearPendingConnect, readPendingConnect } from '@/lib/pendingConnect';
 import { useFamily } from '@/store/FamilyStore';
 import { useCare } from '@/store/useCare';
@@ -19,12 +20,15 @@ export default function Professionals() {
   const { t } = useTranslation('careTeam');
   const { care, canDecide, previewOrg, connect, defaultScopes } = useCare();
   // The code saved from a link or at sign-up is for the real account, not the demo.
-  const synced = useFamily().mode === 'synced';
+  const { mode } = useFamily();
+  const synced = mode === 'synced';
+  const loaded = mode !== 'loading';
   // A code from sign-up or a provider's connect link arrives here ready to look up.
   const params = useLocalSearchParams<{ code?: string }>();
   const clean = (c?: string | null) => (c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
   const [code, setCode] = useState(() => clean(params.code));
-  const [found, setFound] = useState<Organization | null>(null);
+  // The practice a lookup found, with the code it was found by: Connect sends that code, never the field's.
+  const [found, setFound] = useState<{ org: Organization; code: string } | null>(null);
   const [scopes, setScopes] = useState<Scopes>(defaultScopes);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -32,19 +36,36 @@ export default function Professionals() {
   const org = (id: string) => care.orgs.find((o) => o.id === id);
   const now = Date.now();
 
+  // The field as it is now (read when a lookup answers) and the latest lookup: an answer for a code the field no
+  // longer holds, or for an older lookup, is dropped, so the practice shown is always the one the code connects to.
+  const current = useRef(code);
+  current.current = code;
+  const latest = useRef(0);
+  const editCode = (v: string) => {
+    const next = v.toUpperCase();
+    current.current = next;
+    setCode(next);
+    setFound((f) => (f && f.code !== next ? null : f));
+  };
+
   const lookUp = async (c = code) => {
+    const n = ++latest.current;
     setErr(null);
     setBusy(true);
-    const o = await previewOrg(c);
+    const { org: o, error } = await previewOrg(c);
+    if (n !== latest.current) return;
     setBusy(false);
-    if (!o) setErr(t('connect.notFound'));
-    setFound(o);
+    if (current.current !== c) return;
+    // A lookup that failed says why (the code stays in the field to try again); only a real no-match is "not found".
+    if (error) setErr(error);
+    else if (!o) setErr(t('connect.notFound'));
+    setFound(o ? { org: o, code: c } : null);
   };
 
   const doConnect = async () => {
     if (!found) return;
     setBusy(true);
-    const e = await connect(code, scopes, found);
+    const e = await connect(found.code, scopes, found.org);
     setBusy(false);
     if (e) setErr(e);
     else {
@@ -77,10 +98,11 @@ export default function Professionals() {
 
   // Look the prefilled code up once this person can decide, so they only have to choose what to share.
   useEffect(() => {
-    if (!canDecide || !prefilled.current || prefilled.current !== code || code.length < 6) return;
+    // Wait for the account to load: before then, canDecide and the lookup run against the demo family.
+    if (!loaded || !canDecide || !prefilled.current || prefilled.current !== code || code.length < 6) return;
     prefilled.current = null;
     void lookUp(code);
-  }, [code, canDecide]);
+  }, [code, canDecide, loaded]);
 
   return (
     <Screen>
@@ -89,7 +111,7 @@ export default function Professionals() {
         {t('intro')}
       </Intro>
 
-      {(care.handoffs ?? []).filter((h) => h.status === 'pending').map((h) => (
+      {familyPendingHandoffs(care.handoffs, care.links).map((h) => (
         <HandoffReview key={h.id} h={h} />
       ))}
 
@@ -137,21 +159,21 @@ export default function Professionals() {
           ) : found ? (
             <>
               <View style={{ backgroundColor: colors.bridgeSoft, borderRadius: radius.md, padding: space(3), gap: 2 }}>
-                <H2>{found.name}</H2>
-                <Small>{t(`kinds.${found.kind}`)}</Small>
+                <H2>{found.org.name}</H2>
+                <Small>{t(`kinds.${found.org.kind}`)}</Small>
               </View>
               <Body>{t('connect.chooseWhat')}</Body>
               <ScopeToggles value={scopes} onChange={setScopes} />
               <Small>{t('connect.alwaysShared')}</Small>
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-                <Button title={busy ? t('common:actions.oneMoment') : t('connect.confirm', { name: found.name })} icon="link" disabled={busy} onPress={doConnect} />
+                <Button title={busy ? t('common:actions.oneMoment') : t('connect.confirm', { name: found.org.name })} icon="link" disabled={busy} onPress={doConnect} />
                 <Button kind="ghost" title={t('common:actions.cancel')} onPress={() => setFound(null)} />
               </Row>
             </>
           ) : (
             <>
               <Small>{t('connect.howTo')}</Small>
-              <Field value={code} onChangeText={(v) => setCode(v.toUpperCase())} placeholder={t('connect.placeholder')} autoCapitalize="characters" />
+              <Field value={code} onChangeText={editCode} editable={!busy} placeholder={t('connect.placeholder')} autoCapitalize="characters" />
               <Button title={t('connect.lookUp')} icon="search" disabled={busy || code.trim().length < 6} onPress={() => lookUp()} />
             </>
           )}
@@ -159,7 +181,7 @@ export default function Professionals() {
         </Card>
       </Section>
 
-      {care.links.some((l) => (l.kind ?? 'ongoing') === 'ongoing') ? (
+      {hasCareJourney(care.links) ? (
         <Section title={t('journey.title')}>
           <Small>{t('journey.body')}</Small>
           <CareJourney care={care} />

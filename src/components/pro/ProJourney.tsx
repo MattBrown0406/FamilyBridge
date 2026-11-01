@@ -1,11 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Intro, Label, Pill, Row, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
+import { cancelSent, crisisJourneyKey, handoffError, journeyHandoffs, noteOwnInvite, offersReferAndComplete, previewOutcome } from '@/lib/handoffs';
 import { uid } from '@/lib/id';
+import { isFileShown } from '@/lib/shownFile';
+import { LIMITS, limitTyped } from '@/lib/limits';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
@@ -42,7 +45,9 @@ export function ProJourney({ row }: { row: CaseRow }) {
   const [referOpen, setReferOpen] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
   const [code, setCode] = useState('');
-  const [target, setTarget] = useState<Organization | null>(null);
+  // The practice a lookup found, with the code it was found by: Send hands off to that code, never the field's.
+  const [target, setTarget] = useState<{ org: Organization; code: string } | null>(null);
+  const [looking, setLooking] = useState(false);
   const [note, setNote] = useState('');
   const [history, setHistory] = useState(true);
   const [notes, setNotes] = useState(false);
@@ -50,11 +55,17 @@ export function ProJourney({ row }: { row: CaseRow }) {
   const [endNote, setEndNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // A failed cancel shows under the Sent list (err shows only inside the sheets, which are closed then).
+  const [cancelErr, setCancelErr] = useState<string | null>(null);
+  // The field as it is now (read when a lookup answers) and the latest lookup: an answer for a code the field no
+  // longer holds, or for an older lookup, is dropped, so the practice shown is always the one the handoff goes to.
+  const current = useRef(code);
+  current.current = code;
+  const latest = useRef(0);
   if (!pro) return null;
 
-  const handoffs = (pro.handoffs ?? []).filter((h) => h.familyId === fid);
-  const received = handoffs.filter((h) => h.toOrgId === pro.org.id && h.status === 'accepted');
-  const sent = handoffs.filter((h) => h.fromOrgId === pro.org.id);
+  // The practice's own "Invite to become a client" is neither a referral received nor a handoff sent.
+  const { received, sent } = journeyHandoffs(pro.handoffs, fid, pro.org.id, row.c.link.kind);
   const hist = pro.history;
   const grants = (hist?.grants ?? []).filter((g) => g.familyId === fid);
   const sourceName = (orgId: string) => grants.find((g) => g.sourceOrgId === orgId)?.sourceOrgName ?? t('journey.earlierPractice');
@@ -63,20 +74,33 @@ export function ProJourney({ row }: { row: CaseRow }) {
   const notesIn = (hist?.notes ?? []).filter((s) => s.familyId === fid);
   const msgs = (hist?.messages ?? []).filter((s) => s.familyId === fid);
 
+  const editCode = (v: string) => {
+    const next = v.toUpperCase();
+    current.current = next;
+    setCode(next);
+    setTarget(null);
+  };
+
   const lookUp = async () => {
     setErr(null);
-    const c = code.trim().toUpperCase();
+    const typed = code;
+    const c = typed.trim().toUpperCase();
     if (!live || !supabase) {
       const o = DEMO_TARGETS[c];
-      setTarget(o ?? null);
+      setTarget(o ? { org: o, code: c } : null);
       if (!o) setErr(t('journey.demoCodes'));
       return;
     }
-    const { data } = await supabase.rpc('preview_org', { p_code: c });
-    const r = (data as { id: string; name: string; kind: Organization['kind'] }[] | null)?.[0];
-    if (!r) setErr(tc('connect.notFound'));
-    else if (r.id === pro.org.id) setErr(t('journey.notYourself'));
-    setTarget(r && r.id !== pro.org.id ? { id: r.id, name: r.name, kind: r.kind } : null);
+    const n = ++latest.current;
+    setLooking(true);
+    // A failed lookup (offline) says so, not "no practice matches".
+    const { data, error } = await supabase.rpc('preview_org', { p_code: c }).then((r) => r, (e: unknown) => ({ data: null, error: e as Error }));
+    if (n !== latest.current) return;
+    setLooking(false);
+    if (current.current !== typed) return;
+    const found = previewOutcome(data, error, pro.org.id);
+    setErr(found.err);
+    setTarget(found.target ? { org: found.target, code: c } : null);
   };
 
   const send = async () => {
@@ -85,11 +109,12 @@ export function ProJourney({ row }: { row: CaseRow }) {
     setErr(null);
     try {
       if (live && supabase) {
-        const { error } = await supabase.rpc('create_handoff', { p_family: fid, p_from_org: pro.org.id, p_to_code: code.trim().toUpperCase(), p_note: note, p_history: history, p_notes: history && notes, p_end: !stay });
-        if (error) throw new Error(error.message.includes('already pending') ? t('journey.alreadyPending') : error.message);
-        await refresh();
+        const { error } = await supabase.rpc('create_handoff', { p_family: fid, p_from_org: pro.org.id, p_to_code: target.code, p_note: note, p_history: history, p_notes: history && notes, p_end: !stay });
+        if (error) throw new Error(error.message);
+        // Sent: wait for the reload so the screen shows it; a reload that fails (offline) doesn't make it a failure.
+        await refresh().catch(() => {});
       } else {
-        const h: CareHandoff = { id: uid(), familyId: fid, fromOrgId: pro.org.id, toOrgId: target.id, fromOrgName: pro.org.brandName || pro.org.name, toOrgName: target.name, toOrgKind: target.kind, note: note.trim(), includeHistory: history, includeNotes: history && notes, endMyCare: !stay, status: 'pending', createdAt: new Date().toISOString() };
+        const h: CareHandoff = { id: uid(), familyId: fid, fromOrgId: pro.org.id, toOrgId: target.org.id, fromOrgName: pro.org.brandName || pro.org.name, toOrgName: target.org.name, toOrgKind: target.org.kind, note: note.trim(), includeHistory: history, includeNotes: history && notes, endMyCare: !stay, status: 'pending', createdAt: new Date().toISOString() };
         update((s) => ({ ...s, handoffs: [h, ...(s.handoffs ?? [])] }));
       }
       setReferOpen(false);
@@ -97,7 +122,7 @@ export function ProJourney({ row }: { row: CaseRow }) {
       setCode('');
       setNote('');
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(handoffError(e));
     } finally {
       setBusy(false);
     }
@@ -107,13 +132,12 @@ export function ProJourney({ row }: { row: CaseRow }) {
     if (busy) return;
     if (live && supabase) {
       setBusy(true);
-      setErr(null);
+      setCancelErr(null);
       try {
-        const { error } = await supabase.rpc('cancel_handoff', { p_handoff: h.id });
-        if (error) throw error;
-        await refresh();
-      } catch (e) {
-        setErr(e instanceof Error ? e.message : String(e));
+        // Already decided by the family: reloads so the list shows what happened.
+        const failed = await cancelSent(h.id, (id) => supabase!.rpc('cancel_handoff', { p_handoff: id }), refresh);
+        if (!failed && h.kind === 'invite') noteOwnInvite(fid, pro.org.id, false);
+        setCancelErr(failed);
       } finally {
         setBusy(false);
       }
@@ -127,14 +151,18 @@ export function ProJourney({ row }: { row: CaseRow }) {
       if (live && supabase) {
         const { error } = await supabase.rpc('complete_care', { p_link: row.c.link.id, p_note: endNote });
         if (error) throw new Error(error.message);
-        await refresh();
-        router.replace('/pro');
+        // Completed: wait for the reload; one that fails (offline) doesn't make it a failure. Then leave for the caseload
+        // if this family's file is still in front — also once the ended link has dropped out of it (this tab is gone
+        // then) — but not if the practice moved on to another screen meanwhile.
+        const forFamily = fid;
+        await refresh().catch(() => {});
+        if (isFileShown(forFamily)) router.replace('/pro');
       } else {
         update((s) => ({ ...s, cases: s.cases.filter((c) => c.link.id !== row.c.link.id) }));
         router.replace('/pro');
       }
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(handoffError(e));
     } finally {
       setBusy(false);
     }
@@ -144,10 +172,15 @@ export function ProJourney({ row }: { row: CaseRow }) {
 
   return (
     <View style={{ gap: space(4) }}>
-      <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-        <Button icon="swap-horizontal" title={t('journey.refer')} onPress={() => { setErr(null); setReferOpen(true); }} style={{ flexGrow: 1 }} />
-        <Button kind="secondary" icon="ribbon" title={t('journey.complete')} onPress={() => { setErr(null); setDoneOpen(true); }} style={{ flexGrow: 1 }} />
-      </Row>
+      {offersReferAndComplete(row.c.link) ? (
+        <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+          <Button icon="swap-horizontal" title={t('journey.refer')} onPress={() => { setErr(null); setCancelErr(null); setReferOpen(true); }} style={{ flexGrow: 1 }} />
+          <Button kind="secondary" icon="ribbon" title={t('journey.complete')} onPress={() => { setErr(null); setCancelErr(null); setDoneOpen(true); }} style={{ flexGrow: 1 }} />
+        </Row>
+      ) : (
+        // A 24-hour SOS session: the "Invite to become a client" card above is the way on (or its invite is waiting).
+        <Small>{t(crisisJourneyKey(pro.handoffs, fid, pro.org.id, row.c.link.kind))}</Small>
+      )}
 
       {received.map((h) => (
         <Card key={h.id} tint={colors.bridgeSoft} style={{ gap: space(2) }}>
@@ -166,11 +199,12 @@ export function ProJourney({ row }: { row: CaseRow }) {
                 <Pill text={t(`journey.status.${h.status}`)} color={statusColor[h.status]} />
               </Row>
               <Small>{fmtDay(dayKey(new Date(h.createdAt)))} · {tc(`kinds.${h.toOrgKind}`)}</Small>
-              {h.status === 'pending' ? <Button small kind="ghost" title={t('journey.cancel')} onPress={() => cancel(h)} /> : null}
+              {h.status === 'pending' ? <Button small kind="ghost" title={t('journey.cancel')} disabled={busy} onPress={() => cancel(h)} /> : null}
             </Card>
           ))}
         </Section>
       ) : null}
+      {cancelErr && !referOpen && !doneOpen ? <Small style={{ color: colors.coral }}>{cancelErr}</Small> : null}
 
       <Section title={t('journey.earlierCare')}>
         {!grants.length && !sessions.length ? <Small>{t('journey.noHistory')}</Small> : null}
@@ -211,17 +245,17 @@ export function ProJourney({ row }: { row: CaseRow }) {
         <Body>{t('journey.referBody')}</Body>
         {!target ? (
           <>
-            <Field label={t('journey.theirCode')} value={code} onChangeText={(v) => setCode(v.toUpperCase())} autoCapitalize="characters" placeholder="ABCD1234" />
+            <Field label={t('journey.theirCode')} value={code} onChangeText={editCode} editable={!looking} autoCapitalize="characters" placeholder="ABCD1234" />
             {!live ? <Small>{t('journey.demoCodes')}</Small> : null}
-            <Button title={tc('connect.lookUp')} icon="search" disabled={code.trim().length < 6} onPress={lookUp} />
+            <Button title={tc('connect.lookUp')} icon="search" disabled={looking || code.trim().length < 6} onPress={lookUp} />
           </>
         ) : (
           <>
             <View style={{ backgroundColor: colors.bridgeSoft, borderRadius: radius.md, padding: space(3), gap: 2 }}>
-              <H2>{target.name}</H2>
-              <Small>{tc(`kinds.${target.kind}`)}</Small>
+              <H2>{target.org.name}</H2>
+              <Small>{tc(`kinds.${target.org.kind}`)}</Small>
             </View>
-            <Field label={t('journey.note')} value={note} onChangeText={setNote} multiline placeholder={t('journey.notePlaceholder')} style={{ minHeight: 120 }} />
+            <Field label={t('journey.note')} value={note} onChangeText={(v) => setNote(limitTyped(note, v, LIMITS.handoffNote))} multiline placeholder={t('journey.notePlaceholder')} style={{ minHeight: 120 }} />
             <Button small kind="ghost" icon="sparkles" title={t('journey.draftWithAi')} onPress={() => { setReferOpen(false); router.push({ pathname: '/pro/assistant', params: { family: fid, task: 'handoff' } }); }} />
             <Toggle title={t('journey.includeHistory')} body={t('journey.includeHistoryBody')} value={history} onChange={setHistory} />
             {history ? <Toggle title={t('journey.includeNotes')} body={t('journey.includeNotesBody')} value={notes} onChange={setNotes} /> : null}
@@ -234,11 +268,12 @@ export function ProJourney({ row }: { row: CaseRow }) {
         {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
       </Sheet>
 
-      <Sheet visible={doneOpen} onClose={() => setDoneOpen(false)} title={t('journey.complete')}>
+      {/* Stays open while completing: it leaves for the caseload once done. */}
+      <Sheet visible={doneOpen} onClose={() => { if (!busy) setDoneOpen(false); }} title={t('journey.complete')}>
         <Intro icon="ribbon" color={colors.sage}>
           {t('journey.completeBody')}
         </Intro>
-        <Field label={t('journey.completeNote')} value={endNote} onChangeText={setEndNote} multiline placeholder={t('journey.completePlaceholder')} />
+        <Field label={t('journey.completeNote')} value={endNote} onChangeText={(v) => setEndNote(limitTyped(endNote, v, LIMITS.careEndNote))} multiline placeholder={t('journey.completePlaceholder')} />
         {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
         <Button kind="success" icon="ribbon" title={busy ? t('common:actions.oneMoment') : t('journey.completeConfirm')} disabled={busy} onPress={complete} />
       </Sheet>

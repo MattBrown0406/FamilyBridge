@@ -9,21 +9,29 @@ import { useCare } from '@/store/useCare';
 import { colors, radius, space } from '@/theme';
 import type { CareHandoff } from '@/types';
 
-/** A practice recommends continuing care with another practice; a parent/partner decides and chooses what to share. */
-export function HandoffReview({ h, compact }: { h: CareHandoff; compact?: boolean }) {
+/**
+ * A practice recommends continuing care with another practice; a parent/partner decides and chooses what to share.
+ * quietRead: a failed read after the decision keeps this screen (the SOS screen) instead of opening the offline one.
+ */
+export function HandoffReview({ h, compact, quietRead }: { h: CareHandoff; compact?: boolean; quietRead?: boolean }) {
   const { t } = useTranslation('careTeam');
   const { care, canDecide, decideHandoff, defaultScopes } = useCare();
   const invite = h.kind === 'invite';
   const from = care.links.find((l) => l.orgId === h.fromOrgId);
+  // The sending practice was deleted (only its stored name is left): none of its history or notes goes along, and
+  // there is no care with it to end, whatever the referral asked for.
+  const fromGone = !h.fromOrgId;
   // An SOS session shares nothing, so an invitation starts from the usual defaults.
   const [scopes, setScopes] = useState(!invite && from?.scopes ? from.scopes : defaultScopes);
+  // Busy until the read after the decision has finished (decideHandoff waits for it), so the card goes away without
+  // offering the buttons again; if it is still pending after that read, the buttons work again.
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   const decide = async (accept: boolean) => {
     setBusy(true);
     setErr(null);
-    const e = await decideHandoff(h, accept, scopes);
+    const e = await decideHandoff(h, accept, scopes, quietRead);
     setBusy(false);
     if (e) setErr(e);
   };
@@ -75,17 +83,17 @@ export function HandoffReview({ h, compact }: { h: CareHandoff; compact?: boolea
       <View style={{ gap: 6 }}>
         <Row style={{ alignItems: 'flex-start' }}>
           <Ionicons name="time" size={16} color={colors.bridge} style={{ marginTop: 2 }} />
-          <Small style={{ flex: 1, color: colors.ink }}>{h.includeHistory ? t('handoff.historyYes', { from: h.fromOrgName, to: h.toOrgName }) : t('handoff.historyNo', { to: h.toOrgName })}</Small>
+          <Small style={{ flex: 1, color: colors.ink }}>{fromGone ? t('handoff.fromGoneHistory', { from: h.fromOrgName, to: h.toOrgName }) : h.includeHistory ? t('handoff.historyYes', { from: h.fromOrgName, to: h.toOrgName }) : t('handoff.historyNo', { to: h.toOrgName })}</Small>
         </Row>
-        {h.includeHistory && h.includeNotes ? (
+        {!fromGone && h.includeHistory && h.includeNotes ? (
           <Row style={{ alignItems: 'flex-start' }}>
             <Ionicons name="document-lock" size={16} color={colors.bridge} style={{ marginTop: 2 }} />
             <Small style={{ flex: 1, color: colors.ink }}>{t('handoff.notesYes', { from: h.fromOrgName })}</Small>
           </Row>
         ) : null}
         <Row style={{ alignItems: 'flex-start' }}>
-          <Ionicons name={h.endMyCare ? 'log-out' : 'people'} size={16} color={colors.bridge} style={{ marginTop: 2 }} />
-          <Small style={{ flex: 1, color: colors.ink }}>{h.endMyCare ? t('handoff.fromSteps', { from: h.fromOrgName }) : t('handoff.fromStays', { from: h.fromOrgName })}</Small>
+          <Ionicons name={fromGone ? 'information-circle' : h.endMyCare ? 'log-out' : 'people'} size={16} color={colors.bridge} style={{ marginTop: 2 }} />
+          <Small style={{ flex: 1, color: colors.ink }}>{fromGone ? t('handoff.fromGone', { from: h.fromOrgName }) : h.endMyCare ? t('handoff.fromSteps', { from: h.fromOrgName }) : t('handoff.fromStays', { from: h.fromOrgName })}</Small>
         </Row>
       </View>
       )}

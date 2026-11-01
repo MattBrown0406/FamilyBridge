@@ -61,7 +61,7 @@
     },
     "chat": {
       "title": "Family chat",
-      "body": "Your private family conversation — they can read it and reply in it — plus conversation notes and Family Insights (off unless you choose)"
+      "body": "Your private family conversation — they can read it and reply in it — plus conversation notes. Family Insights (off unless you choose) are shared only if you share every area except medications."
     }
   },
   "pastTitle": "Disconnected",
@@ -102,7 +102,11 @@
     "viewed_plan": "{{name}} viewed your plan",
     "viewed_tasks": "{{name}} viewed your tasks",
     "viewed_messages": "{{name}} read your messages",
-    "viewed_sessions": "{{name}} viewed your sessions"
+    "viewed_sessions": "{{name}} viewed your sessions",
+    "viewed_chat": "{{name}} read your family chat",
+    "viewed_tests": "{{name}} viewed your test results",
+    "viewed_insights": "{{name}} viewed your Family Insights",
+    "viewed_journey": "{{name}} viewed your journey"
   },
   "disconnect": "Disconnect",
   "disconnectConfirm": "Disconnect {{name}}? They'll immediately lose access to everything, including messages. You can reconnect later with their code.",
@@ -123,7 +127,7 @@
   "crisisBanner_one": "24-hour crisis session · {{count}} hour left",
   "crisisBanner_other": "24-hour crisis session · {{count}} hours left",
   "crisisBannerBody": "Messages only — they can't see anything else unless you choose to share it (Privacy). This conversation is saved for your family's care. If anyone is in danger, call 911.",
-  "crisisEmpty": "Tell him what's happening, in your own words. He'll reply here.",
+  "crisisEmpty": "Tell them what's happening, in your own words. They'll reply here.",
   "handoff": {
     "label": "Recommended next step",
     "title": "{{from}} recommends {{to}}",
@@ -135,6 +139,8 @@
     "notesYes": "{{from}}'s clinical notes will be shared too.",
     "fromSteps": "{{from}} will step back once you accept.",
     "fromStays": "{{from}} will stay involved too.",
+    "fromGoneHistory": "{{to}} will start fresh: {{from}}'s history isn't available any more.",
+    "fromGone": "{{from}} is no longer on FamilyBridge.",
     "chooseWhat": "Choose what {{to}} can see (you can change this anytime):",
     "accept": "Accept handoff",
     "decline": "Not now",

@@ -8,6 +8,7 @@ import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Chips, Field, H2, IconButton, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { clip } from '@/lib/limits';
 import { radar, type RadarLevel, type RadarReason, riskWindows, type RiskWindow } from '@/lib/safety';
 import { isApprover } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
@@ -37,16 +38,18 @@ export default function RadarScreen() {
 
   const self = me.role === 'recovery';
   const fullView = helper || (self && state.radarShared);
-  const r = radar(state);
+  // The person in recovery sees only their own observations unless the family shares the radar. The database
+  // enforces this for real accounts; the demo holds everyone's, so filter here too.
+  const r = radar(self && !state.radarShared ? { ...state, observations: state.observations.filter((o) => o.memberId === me.id) } : state);
   const windows = riskWindows(state);
   const plan = state.relapsePlan;
   const signs = plan.warningSigns.length ? plan.warningSigns : list(t('radar.commonSigns', { returnObjects: true }));
   const usingCommon = !plan.warningSigns.length;
 
   const observe = (sign: string) => {
-    const clean = sign.trim().slice(0, 200);
+    const clean = clip(sign.trim(), 200);
     if (!clean) return;
-    update((s) => ({ ...s, observations: [...s.observations, { id: uid(), memberId: me.id, sign: clean, note: note.trim().slice(0, 500), selfReport: self, createdAt: new Date().toISOString() }] }));
+    update((s) => ({ ...s, observations: [...s.observations, { id: uid(), memberId: me.id, sign: clean, note: clip(note.trim(), 500), selfReport: self, createdAt: new Date().toISOString() }] }));
     setSavedSign(clean);
     setPicked(null);
     setOther('');
@@ -54,7 +57,7 @@ export default function RadarScreen() {
   };
   const addToPlan = (sign: string) => update((s) => ({ ...s, relapsePlan: { ...s.relapsePlan, warningSigns: [...s.relapsePlan.warningSigns, sign], updatedAt: new Date().toISOString() } }));
   const toAgenda = () => {
-    const text = t('radar.agendaItem', { signs: r.signs.map((x) => x.sign).join(', ') }).slice(0, 300);
+    const text = clip(t('radar.agendaItem', { signs: r.signs.map((x) => x.sign).join(', ') }), 300);
     update((s) => ({ ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'manual' }] }));
     router.push('/tools/family-meeting');
   };
@@ -106,7 +109,7 @@ export default function RadarScreen() {
             ))}
             {!plan.steps.length ? <Small>{t('radar.noPlan')}</Small> : null}
             <Button small icon="people-circle" title={t('radar.toAgenda')} onPress={toAgenda} />
-            <Button small kind="secondary" icon="chatbubbles" title={t('radar.practice')} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: t('radar.practiceTopic', { name: lovedName }) } })} />
+            <Button small kind="secondary" icon="chatbubbles" title={t('radar.practice', { name: lovedName })} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: t('radar.practiceTopic', { name: lovedName }) } })} />
             <Button small kind="ghost" icon="git-branch" title={t('radar.openPlan')} onPress={() => router.push('/tools/relapse-plan')} />
           </Card>
         </Section>
@@ -231,7 +234,7 @@ export default function RadarScreen() {
           <Switch value={yearly} onValueChange={setYearly} accessibilityLabel={t('radar.yearly')} />
         </Row>
         <Button icon="calendar" title={t('radar.dateSave')} disabled={!dateLabel.trim() || state.riskDates.length >= 30} onPress={() => {
-          update((s) => ({ ...s, riskDates: [...s.riskDates, { id: uid(), day: dayKey(dateDay), label: dateLabel.trim().slice(0, 80), yearly }] }));
+          update((s) => ({ ...s, riskDates: [...s.riskDates, { id: uid(), day: dayKey(dateDay), label: clip(dateLabel.trim(), 80), yearly }] }));
           setDateOpen(false);
         }} />
       </Sheet>

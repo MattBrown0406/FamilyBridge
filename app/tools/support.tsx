@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Linking, View } from 'react-native';
+import { callNumber } from '@/components/callNumber';
 import { Body, Button, Card, H2, Intro, Row, Screen, Section, Small } from '@/components/ui';
 import { carryingALot } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
@@ -56,8 +57,8 @@ export default function Support() {
             <Body style={{ flex: 1 }}>{t('support.call988')}</Body>
           </Row>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button small kind="danger" icon="call" title="911" onPress={() => Linking.openURL('tel:911').catch(() => {})} />
-            <Button small kind="secondary" icon="call" title="988" onPress={() => Linking.openURL('tel:988').catch(() => {})} />
+            <Button small kind="danger" icon="call" title="911" onPress={() => callNumber('911')} />
+            <Button small kind="secondary" icon="call" title="988" onPress={() => callNumber('988')} />
           </View>
         </Card>
       </Section>

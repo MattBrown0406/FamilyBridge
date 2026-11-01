@@ -2,10 +2,13 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
+import { parseAmount } from '@/components/amount';
 import { ReceiptAttach } from '@/components/ReceiptAttach';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
 import { money, relTime } from '@/lib/dates';
+import { approvalsNeeded, MAX_APPROVALS, neededWith, parseApprovals } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
+import { centsAmount } from '@/lib/limits';
 import { canManageFamily, isApprover, moneyThisMonth, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -23,22 +26,26 @@ export default function Finances() {
   const [open, setOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [amount, setAmount] = useState('');
+  const [amountErr, setAmountErr] = useState(false);
   const [purpose, setPurpose] = useState('');
   const [cat, setCat] = useState<(typeof CATS)[number]>('transport');
   const [pay, setPay] = useState<PayMethod>('vendor');
-  const [requester, setRequester] = useState(recoveryMember(state)?.id ?? me.id);
+  // null until picked: the default is worked out at render, so it follows the real family once it loads.
+  const [requesterPick, setRequester] = useState<string | null>(null);
   // Only approvers with an account can vote (a no-account placeholder never can), matching the server.
-  const approvers = state.members.filter((m) => isApprover(m) && (mode !== 'synced' || !!m.userId));
+  const approvers = state.members.filter((m) => !m.left && isApprover(m) && (mode !== 'synced' || !!m.userId));
   // Money rules are for parents/partners (or, while no parent/partner has an account, others — not the person in recovery).
   const canEditRules = mode !== 'synced' || canManageFamily(me, state.members);
   // Someone logs a request for themselves, the person in recovery, or a no-account member — never as another
   // parent/partner (that would take away their vote; the server enforces this too).
   const askers = state.members.filter((m) => m.id === me.id || (!m.left && !(mode === 'synced' && isApprover(m) && m.userId))).map((m) => m.id);
+  const lovedOneId = recoveryMember(state)?.id;
+  const requester = requesterPick && askers.includes(requesterPick) ? requesterPick : lovedOneId && askers.includes(lovedOneId) ? lovedOneId : me.id;
   type RulesDraft = { cap: string; approvals: string; noCash: boolean; receipt: boolean };
   const [draft, setDraft] = useState<RulesDraft | null>(null);
   const [base, setBase] = useState<RulesDraft | null>(null);
   const openRules = () => {
-    const now = { cap: String(rules.monthlyCap), approvals: String(rules.approvalsNeeded), noCash: rules.noCash, receipt: rules.requireReceipt };
+    const now = { cap: String(rules.monthlyCap), approvals: String(Math.min(approvalsNeeded(rules), MAX_APPROVALS)), noCash: rules.noCash, receipt: rules.requireReceipt };
     setDraft(now);
     setBase(now);
     setRulesOpen(true);
@@ -48,7 +55,8 @@ export default function Finances() {
     if (draft && base) {
       const patch: Partial<typeof rules> = {};
       if (draft.cap !== base.cap) patch.monthlyCap = Number(draft.cap.replace(/\D/g, '')) || 0;
-      if (draft.approvals !== base.approvals) patch.approvalsNeeded = Math.max(1, Number(draft.approvals.replace(/\D/g, '')) || 1);
+      // 1 to 10 (a typo like 3000000000 can't lock every request out of approval).
+      if (draft.approvals !== base.approvals) patch.approvalsNeeded = parseApprovals(draft.approvals);
       if (draft.noCash !== base.noCash) patch.noCash = draft.noCash;
       if (draft.receipt !== base.receipt) patch.requireReceipt = draft.receipt;
       if (Object.keys(patch).length) update((s) => ({ ...s, financeRules: { ...s.financeRules, ...patch } }));
@@ -60,9 +68,11 @@ export default function Finances() {
   const history = state.financeRequests.filter((r) => r.status !== 'pending').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   const submit = () => {
-    const n = Number(amount.replace(/[^0-9.]/g, ''));
-    if (!n || !purpose.trim()) return;
-    const req: FinanceRequest = { id: uid(), requesterId: askers.includes(requester) ? requester : me.id, amount: n, purpose: purpose.trim(), category: cat, payTo: pay, status: 'pending', votes: {}, receiptConfirmed: false, createdAt: new Date().toISOString() };
+    if (!purpose.trim()) return;
+    // The column takes 0.01 to 99,999,999.99: anything else keeps what was typed and says so.
+    const n = centsAmount(parseAmount(amount));
+    if (n === null) return setAmountErr(true);
+    const req: FinanceRequest = { id: uid(), requesterId: requester, amount: n, purpose: purpose.trim(), category: cat, payTo: pay, status: 'pending', votes: {}, receiptConfirmed: false, createdAt: new Date().toISOString() };
     update((s) => ({ ...s, financeRequests: [req, ...s.financeRequests] }));
     setOpen(false);
     setAmount('');
@@ -78,7 +88,7 @@ export default function Finances() {
         const eligible = approvers.filter((a) => a.id !== r.requesterId);
         const yes = eligible.filter((a) => votes[a.id] === 'yes').length;
         const no = eligible.filter((a) => votes[a.id] === 'no').length;
-        const needed = Math.min(s.financeRules.approvalsNeeded, eligible.length || 1);
+        const needed = neededWith(s.financeRules, eligible.length);
         const status = yes >= needed ? 'approved' : no > eligible.length - needed ? 'declined' : 'pending';
         return { ...r, votes, status, decidedAt: status !== 'pending' ? new Date().toISOString() : undefined };
       }),
@@ -102,7 +112,7 @@ export default function Finances() {
 
       <Row style={{ flexWrap: 'wrap' }}>
         <Stat label={t('stats.thisMonth')} value={money(spent)} sub={t('stats.ofLimit', { limit: money(rules.monthlyCap) })} color={spent > rules.monthlyCap ? colors.coral : colors.sage} icon="stats-chart" />
-        <Stat label={t('stats.awaitingVote')} value={`${pending.length}`} sub={t('stats.approvalsNeeded', { count: rules.approvalsNeeded })} color={colors.sunrise} icon="hourglass" />
+        <Stat label={t('stats.awaitingVote')} value={`${pending.length}`} sub={t('stats.approvalsNeeded', { count: neededWith(rules, approvers.length) })} color={colors.sunrise} icon="hourglass" />
       </Row>
       <Progress value={rules.monthlyCap ? spent / rules.monthlyCap : 0} color={spent > rules.monthlyCap ? colors.coral : colors.sage} />
 
@@ -172,8 +182,18 @@ export default function Finances() {
 
       <Sheet visible={open} onClose={() => setOpen(false)} title={t('sheet.title')}>
         <Label>{t('sheet.whoAsking')}</Label>
-        <MemberPicker value={askers.includes(requester) ? requester : me.id} onChange={setRequester} only={askers} />
-        <Field label={t('sheet.amount')} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="$0" />
+        <MemberPicker value={requester} onChange={setRequester} only={askers} />
+        <Field
+          label={t('sheet.amount')}
+          value={amount}
+          onChangeText={(v) => {
+            setAmount(v);
+            setAmountErr(false);
+          }}
+          keyboardType="decimal-pad"
+          placeholder="$0"
+        />
+        {amountErr ? <Small style={{ color: colors.coral }}>{t('common:errors.amountRange')}</Small> : null}
         <Field label={t('sheet.purpose')} value={purpose} onChangeText={setPurpose} placeholder={t('sheet.purposePlaceholder')} />
         <Label>{t('sheet.category')}</Label>
         <Chips options={CATS} value={cat} onChange={setCat} labels={CAT_LABEL} />
@@ -187,13 +207,13 @@ export default function Finances() {
         {draft ? (
           <>
             <Field label={t('rules.monthlyLimit')} value={draft.cap} keyboardType="number-pad" onChangeText={(v) => setDraft({ ...draft, cap: v.replace(/\D/g, '') })} />
-            <Field label={t('rules.approvalsNeeded')} value={draft.approvals} keyboardType="number-pad" onChangeText={(v) => setDraft({ ...draft, approvals: v.replace(/\D/g, '') })} />
+            <Field label={t('rules.approvalsNeeded')} value={draft.approvals} keyboardType="number-pad" maxLength={2} onChangeText={(v) => setDraft({ ...draft, approvals: v.replace(/\D/g, '') })} />
             <Row style={{ justifyContent: 'space-between' }}>
-              <Body>{t('rules.noCash')}</Body>
+              <Body style={{ flex: 1 }}>{t('rules.noCash')}</Body>
               <Switch accessibilityLabel={t('rules.noCash')} value={draft.noCash} onValueChange={(v) => setDraft({ ...draft, noCash: v })} />
             </Row>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Body>{t('rules.requireReceipt')}</Body>
+              <Body style={{ flex: 1 }}>{t('rules.requireReceipt')}</Body>
               <Switch accessibilityLabel={t('rules.requireReceipt')} value={draft.receipt} onValueChange={(v) => setDraft({ ...draft, receipt: v })} />
             </Row>
             <Button title={t('common:actions.save')} onPress={saveRules} />

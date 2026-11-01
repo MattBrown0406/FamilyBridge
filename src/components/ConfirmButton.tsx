@@ -9,13 +9,18 @@ export function ConfirmButton({
   title,
   message,
   confirmTitle,
+  dismissTitle,
   onConfirm,
   icon,
   kind = 'ghost',
+  disabled,
 }: {
   title: string;
   message: string;
   confirmTitle?: string;
+  /** The button that backs out (default "Cancel"; give another when the action itself is a cancel). */
+  dismissTitle?: string;
+  disabled?: boolean;
   onConfirm: () => void | Promise<unknown>;
   icon?: IconName;
   kind?: 'ghost' | 'secondary' | 'danger';
@@ -23,7 +28,7 @@ export function ConfirmButton({
   const { t } = useTranslation();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  if (!asking) return <Button small kind={kind} icon={icon} title={title} onPress={() => setAsking(true)} />;
+  if (!asking) return <Button small kind={kind} icon={icon} title={title} disabled={disabled} onPress={() => setAsking(true)} />;
   return (
     <View style={{ gap: space(1.5), flexShrink: 1 }}>
       <Small style={{ color: colors.ink }}>{message}</Small>
@@ -32,7 +37,7 @@ export function ConfirmButton({
           small
           kind="danger"
           title={busy ? t('actions.oneMoment') : confirmTitle ?? title}
-          disabled={busy}
+          disabled={busy || disabled}
           onPress={async () => {
             setBusy(true);
             try {
@@ -43,7 +48,7 @@ export function ConfirmButton({
             }
           }}
         />
-        <Button small kind="ghost" title={t('actions.cancel')} onPress={() => setAsking(false)} />
+        <Button small kind="ghost" title={dismissTitle ?? t('actions.cancel')} onPress={() => setAsking(false)} />
       </View>
     </View>
   );

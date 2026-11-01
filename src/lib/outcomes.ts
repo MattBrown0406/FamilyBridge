@@ -1,3 +1,5 @@
+import { parseDay } from '@/lib/dates';
+import { daysInRecovery } from '@/lib/recoveryDays';
 import { medianReplyHours } from '@/lib/signals';
 import type { CareMessage, CareSession, CareTask, ProCase } from '@/types';
 
@@ -89,12 +91,11 @@ export function outcomesReport(
     const tests = f.drugTests.filter((x) => dayIn(x.day, month) && x.result !== 'pending');
     testsTotal += tests.length;
     negative += tests.filter((x) => x.result === 'negative').length;
-    // Only families whose loved one has stopped: the start day of a family still in "still using" may be just its
-    // sign-up day. Families from before stage-first onboarding read "still using" until a helper sets their stage, and
-    // their start day can't be told apart from sign-up either, so they count once the stage is set.
-    if (c.link.kind !== 'crisis' && f.stage !== 'active' && f.recoveryStartDay && f.recoveryStartDay <= asOf) {
-      sober.push(Math.round((Date.parse(`${asOf}T12:00:00Z`) - Date.parse(`${f.recoveryStartDay}T12:00:00Z`)) / 864e5));
-    }
+    // Days sober count the same way the family's case card does: from the start day the family saved, whatever its
+    // stage (families from before stage-first onboarding read "still using" but keep their saved day). A family with no
+    // saved day (still using, or a start day that is only the load-day default) adds nothing.
+    const days = c.link.kind !== 'crisis' ? daysInRecovery(f, parseDay(asOf)) : null;
+    if (days !== null && days >= 0) sober.push(days);
   }
 
   return {

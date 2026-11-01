@@ -5,6 +5,13 @@ import { colors, radius } from '@/theme';
 const pad = (n: number) => String(n).padStart(2, '0');
 const toLocalInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
+const STEP_MS = 5 * 60_000;
+/**
+ * The browser counts the 5-minute steps from `min`: a min of "now" (say 6:03) makes 6:08, 6:13… the only valid
+ * times, and a value on the hour a step mismatch. Rounded up to a 5-minute boundary, the steps fall on :00, :05…
+ */
+export const stepMin = (d: Date) => new Date(Math.ceil(d.getTime() / STEP_MS) * STEP_MS);
+
 /** Web: the browser's own date/time picker. */
 export function DateTimeField({ value, onChange, minimumDate }: { value: Date; onChange: (d: Date) => void; minimumDate?: Date }) {
   return (
@@ -12,7 +19,7 @@ export function DateTimeField({ value, onChange, minimumDate }: { value: Date; o
       {createElement('input', {
         type: 'datetime-local',
         value: toLocalInput(value),
-        min: minimumDate ? toLocalInput(minimumDate) : undefined,
+        min: minimumDate ? toLocalInput(stepMin(minimumDate)) : undefined,
         step: 300,
         onChange: (e: { target: { value: string } }) => {
           const d = new Date(e.target.value);

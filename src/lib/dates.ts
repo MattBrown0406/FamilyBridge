@@ -59,6 +59,8 @@ export function meetingIsPast(iso: string, now: Date = new Date()): boolean {
   return new Date(iso).getTime() + 2 * 3600e3 < now.getTime();
 }
 
+/** Whole dollars as "$40"; an amount with cents keeps them ("$12.50"), so a request or cap isn't shown rounded. */
 export function money(n: number): string {
-  return `$${n.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+  const cents = Math.round(n * 100) % 100 !== 0;
+  return `$${n.toLocaleString('en-US', cents ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 })}`;
 }

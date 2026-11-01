@@ -37,7 +37,9 @@
   "remove": {
     "button": "Quitar a {{name}}",
     "confirm": "¿Quitar a {{name}} de la familia? Su cuenta pierde el acceso de inmediato. Lo que agregó se queda en el historial de la familia.",
-    "failed": "No se pudo quitar. Inténtalo de nuevo."
+    "failed": "No se pudo quitar. Inténtalo de nuevo.",
+    "lastAccount": "Eres la última cuenta de esta familia. Para salir, usa Eliminar mi cuenta en Privacidad y cuenta, que elimina los datos de la familia.",
+    "changed": "No se completó porque la familia cambió. Revisa la lista de miembros."
   },
   "startTodayConfirm": "Esto reinicia el conteo de días para toda la familia desde hoy. ¿Continuar?",
   "inviteHelpLink": "Comparte el enlace: abre FamilyBridge en el navegador con \"Unirme a mi familia\" y tu código ya escrito. Cada persona crea su propia cuenta.",

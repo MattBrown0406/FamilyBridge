@@ -2,13 +2,17 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAiConsent } from '@/components/AiConsent';
 import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { Stack, router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, Switch, View } from 'react-native';
+import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
+import { forFamily } from '@/lib/familyGuard';
+import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { readDocument } from '@/lib/docAi';
 import { uid } from '@/lib/id';
+import { withFeedback } from '@/lib/letters';
 import { recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -26,9 +30,20 @@ export default function Letters() {
   const loved = recoveryMember(state);
   const [editing, setEditing] = useState<InterventionLetter | null>(null);
   const [guide, setGuide] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
+  // The letter whose AI read is running, and the last error with the letter it is about (another letter shows neither).
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [err, setErr] = useState<{ id: string; text: string } | null>(null);
   const [saved, setSaved] = useState(false);
+  // The editor's latest letter, for feedback that arrives after more typing (or after Back).
+  const editingNow = useRef<InterventionLetter | null>(null);
+  editingNow.current = editing;
+  // Left (header Back) mid-read: the abandoned, unsaved edits must not be written into the stored letter.
+  useEffect(
+    () => () => {
+      editingNow.current = null;
+    },
+    [],
+  );
 
   if (me.role === 'recovery') {
     return (
@@ -45,12 +60,22 @@ export default function Letters() {
 
   const startNew = () => {
     setEditing({ id: uid(), authorId: me.id, recipient: loved?.name ?? '', body: '', status: 'draft', shareFamily: false, sharePro: false, updatedAt: new Date().toISOString() });
-    setErr('');
+    setErr(null);
     setSaved(false);
     setGuide(true);
   };
 
+  // Over the letters.body check the sync would refuse it: the text stays as it is, with this message.
+  const tooLong = (id: string) => setErr({ id, text: t('common:errors.tooLong', { max: LIMITS.letterBody }) });
+
   const save = (l: InterventionLetter) => {
+    // Over the letters.body check the sync would fail later: keep the text and say so now.
+    if (overLimit(l.body, LIMITS.letterBody)) {
+      tooLong(l.id);
+      setSaved(false);
+      return;
+    }
+    if (err?.id === l.id) setErr(null);
     const next = { ...l, updatedAt: new Date().toISOString() };
     update((s) => ({ ...s, letters: (s.letters ?? []).some((x) => x.id === l.id) ? (s.letters ?? []).map((x) => (x.id === l.id ? next : x)) : [...(s.letters ?? []), next] }));
     setEditing(next);
@@ -58,27 +83,57 @@ export default function Letters() {
   };
 
   const feedback = async () => {
-    if (!editing) return;
+    if (!editing || busyId) return;
+    // Feedback stores the letter, and the sync would refuse one over the letters.body check: say so first.
+    if (overLimit(editing.body, LIMITS.letterBody)) return tooLong(editing.id);
     if (live && !plus) {
       router.push('/tools/subscription');
       return;
     }
     if (live && !(await ai.request())) return;
-    setBusy(true);
-    setErr('');
+    const asked = editing;
+    // The family the letter is in: feedback that comes back after a move to another family is dropped.
+    const fid = state.familyId;
+    // Saved before the read: if it is deleted meanwhile, the feedback must not bring it back.
+    const wasStored = (state.letters ?? []).some((x) => x.id === asked.id);
+    setBusyId(asked.id);
+    setErr(null);
     try {
-      const f = await readDocument('letter', { text: editing.body, recipient: editing.recipient }, !live);
-      save({ ...editing, feedback: { ...f, at: new Date().toISOString() } });
+      const f = await readDocument('letter', { text: asked.body, recipient: asked.recipient }, !live);
+      const at = new Date().toISOString();
+      const fb = { ...f, at };
+      // On the latest text if this letter is still open, else on the stored letter; never reopens the editor.
+      const stillOpen = editingNow.current?.id === asked.id;
+      // The latest text is what gets stored: over the limit, nothing is stored and the text stays as it is.
+      if (stillOpen && editingNow.current && overLimit(editingNow.current.body, LIMITS.letterBody)) return tooLong(asked.id);
+      let opened: InterventionLetter | null = null;
+      let kept = false;
+      update(
+        forFamily(fid, (s) => {
+          const r = withFeedback(s.letters ?? [], editingNow.current, asked, fb, at, wasStored);
+          kept = r.letters.some((x) => x.id === asked.id);
+          opened = r.open && r.open.id === asked.id ? r.open : null;
+          return { ...s, letters: r.letters };
+        }),
+      );
+      // Deleted meanwhile (another device), or another family is open now: nothing to show it on.
+      if (stillOpen && kept) {
+        setEditing((cur) => (cur && cur.id === asked.id ? (opened ?? { ...cur, feedback: fb, updatedAt: at }) : cur));
+        setSaved(true);
+      }
     } catch (e) {
-      setErr(e instanceof Error ? e.message : t('failed'));
+      setErr({ id: asked.id, text: e instanceof Error ? e.message : t('failed') });
     } finally {
-      setBusy(false);
+      setBusyId((cur) => (cur === asked.id ? null : cur));
     }
   };
 
   const useSuggestion = (quote: string, suggestion: string) => {
     if (!editing || !editing.body.includes(quote)) return;
-    setEditing({ ...editing, body: editing.body.replace(quote, suggestion) });
+    const body = editing.body.replace(quote, suggestion);
+    // A longer suggestion could take the letter past what it can hold: keep the text as it is and say so.
+    if (overLimit(body, LIMITS.letterBody)) return tooLong(editing.id);
+    setEditing({ ...editing, body });
     setSaved(false);
   };
 
@@ -98,7 +153,7 @@ export default function Letters() {
     return (
       <Screen>
         <Stack.Screen options={{ title: t('editTitle') }} />
-        <Field label={t('to')} value={editing.recipient} onChangeText={(v) => set({ recipient: v.slice(0, 80) })} placeholder={t('toPlaceholder')} />
+        <Field label={t('to')} value={editing.recipient} onChangeText={(v) => set({ recipient: limitTyped(editing.recipient, v, LIMITS.letterRecipient) })} placeholder={t('toPlaceholder')} />
         <Pressable onPress={() => setGuide((g) => !g)} accessibilityRole="button">
           <Row>
             <Ionicons name={guide ? 'chevron-down' : 'chevron-forward'} size={16} color={colors.bridge} />
@@ -117,21 +172,21 @@ export default function Letters() {
             ))}
           </Card>
         ) : null}
-        <Field value={editing.body} onChangeText={(v) => set({ body: v })} multiline placeholder={t('bodyPlaceholder')} style={{ minHeight: 260 }} />
+        <Field value={editing.body} onChangeText={(v) => set({ body: limitTyped(editing.body, v, LIMITS.letterBody) })} multiline placeholder={t('bodyPlaceholder')} style={{ minHeight: 260 }} />
         <Small>{t('words', { count: words, minutes: Math.max(1, Math.round(words / 130)) })}</Small>
 
-        {busy ? (
+        {busyId === editing.id ? (
           <Card style={{ alignItems: 'center', gap: space(2) }}>
             <ActivityIndicator color={colors.bridge} />
             <Small>{t('reading')}</Small>
           </Card>
         ) : (
           <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-            <Button title={t('getFeedback')} icon="sparkles" disabled={words < 8} onPress={feedback} style={{ flexGrow: 1 }} />
+            <Button title={t('getFeedback')} icon="sparkles" disabled={words < 8 || !!busyId} onPress={feedback} style={{ flexGrow: 1 }} />
             <Button kind={saved ? 'success' : 'secondary'} icon={saved ? 'checkmark' : 'save'} title={saved ? t('saved') : t('save')} onPress={() => save(editing)} style={{ flexGrow: 1 }} />
           </Row>
         )}
-        {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+        {err && err.id === editing.id ? <Small style={{ color: colors.coral }}>{err.text}</Small> : null}
         {!live ? <Small>{t('demo')}</Small> : null}
 
         {f ? (
@@ -198,7 +253,8 @@ export default function Letters() {
           </Card>
         </Section>
         <Button kind="ghost" title={t('back')} onPress={() => setEditing(null)} />
-        {letters.some((x) => x.id === editing.id) ? <Button kind="danger" small icon="trash-outline" title={t('delete')} onPress={() => remove(editing.id)} /> : null}
+        {/* Not while its AI read runs. */}
+        {letters.some((x) => x.id === editing.id) && busyId !== editing.id ? <ConfirmButton kind="danger" icon="trash-outline" title={t('delete')} message={t('deleteConfirm')} onConfirm={() => remove(editing.id)} /> : null}
       </Screen>
     );
   }
@@ -206,7 +262,7 @@ export default function Letters() {
   const row = (l: InterventionLetter, own: boolean) => {
     const a = member(l.authorId);
     return (
-      <Pressable key={l.id} onPress={own ? () => { setEditing(l); setSaved(true); setErr(''); setGuide(false); } : undefined}>
+      <Pressable key={l.id} onPress={own ? () => { setEditing(l); setSaved(true); setGuide(false); } : undefined}>
         <Card style={{ gap: space(1.5) }}>
           <Row style={{ justifyContent: 'space-between' }}>
             <Row style={{ flex: 1 }}>

@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useTogether } from '@/components/together/useTogether';
 import { Body, Button, Card, Empty, Field, H2, Intro, Progress, Row, Screen, Small } from '@/components/ui';
 import { uid } from '@/lib/id';
+import { clip } from '@/lib/limits';
 import { alignmentQuestions, checkTakers, myResponse } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -37,13 +38,15 @@ export default function AlignmentCheck() {
   const q = questions[step];
   const choose = (v: number) => {
     setAnswers((a) => ({ ...a, [q.key]: v }));
-    setTimeout(() => setStep((s) => Math.min(s + 1, total - 1)), 180);
+    // Advance once from the question answered: a double tap or a quick change doesn't skip the next one.
+    const answered = step;
+    setTimeout(() => setStep((s) => (s === answered ? Math.min(s + 1, total - 1) : s)), 180);
   };
   const save = () => {
     const now = new Date().toISOString();
     update((s) => {
       const existing = s.alignment.find((r) => r.memberId === me.id && r.round === round);
-      const next = { id: existing?.id ?? uid(), memberId: me.id, round, answers, need: need.trim().slice(0, 500), shareNeed: shareNeed && !!need.trim(), updatedAt: now };
+      const next = { id: existing?.id ?? uid(), memberId: me.id, round, answers, need: clip(need.trim(), 500), shareNeed: shareNeed && !!need.trim(), updatedAt: now };
       return { ...s, alignment: existing ? s.alignment.map((r) => (r.id === existing.id ? next : r)) : [...s.alignment, next] };
     });
     router.replace('/tools/alignment');

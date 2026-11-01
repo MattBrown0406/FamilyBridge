@@ -1,4 +1,5 @@
 import { addDays, dayKey, daysBetween, parseDay } from './dayKeys';
+import { currentRecovery, recoveryHistoryIds } from './recoveryRows';
 import type { CareMessage, CareTask, FamilyState, Scopes } from '../types';
 
 /**
@@ -48,16 +49,19 @@ export interface SignalInput {
 export function computeSignals({ family: s, scopes, tasks, messages, orgId, now = new Date() }: SignalInput): Signal[] {
   const out: Signal[] = [];
   const t = now.getTime();
-  const r = s.members.find((m) => m.role === 'recovery');
+  // The current person in recovery, not an old removed row (the same rule as recoveryMember in scores.ts).
+  const r = currentRecovery(s.members);
   const since = (days: number) => t - days * DAY;
 
   if (scopes.appointments) {
     const missed = s.appointments.filter((a) => a.status === 'missed' && new Date(a.at).getTime() >= since(7));
-    if (missed.length) out.push({ key: 'missedAppointment', level: 'high', params: { count: missed.length, title: missed[0].title } });
+    if (missed.length) out.push({ key: 'missedAppointment', level: 'high', params: { count: missed.length, title: missed[0].title, kind: missed[0].kind } });
   }
 
   if (scopes.tests && r) {
-    const recent = (s.drugTests ?? []).filter((x) => x.memberId === r.id && parseDay(x.day).getTime() >= since(14));
+    // Their tests from before a remove-and-rejoin count too, never another person's (recoveryRows.ts).
+    const theirs = new Set(recoveryHistoryIds(s.members));
+    const recent = (s.drugTests ?? []).filter((x) => theirs.has(x.memberId) && parseDay(x.day).getTime() >= since(14));
     const pos = recent.filter((x) => x.result === 'positive');
     if (pos.length) out.push({ key: 'positiveTest', level: 'high', params: { count: pos.length, substances: [...new Set(pos.flatMap((x) => x.substances))].join(', ') } });
     const missed = recent.filter((x) => x.result === 'missed' || x.result === 'refused');
