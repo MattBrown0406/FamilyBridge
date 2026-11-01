@@ -9,7 +9,7 @@ import { addDays, dayKey, daysBetween, fmtClock, parseDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { MAX_REFILL_DAYS, parseRefillDays } from '@/lib/limits';
 import { useNow } from '@/lib/useNow';
-import { beforeMedStart, doseSlots, managesMedsFor, medAdherence, pct, recoveryDefault, visibleMeds } from '@/lib/scores';
+import { beforeMedStart, doseSlots, managesMedsFor, medAdherence, pct, visibleMeds } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { Medication } from '@/types';
@@ -23,12 +23,14 @@ export default function Medications() {
   const { state, me, mode, member, update } = useFamily();
   const SCHEDULE_LABEL = Object.fromEntries(SCHEDULES.map((k) => [k, t(`schedules.${k}`)])) as Record<(typeof SCHEDULES)[number], string>;
   const synced = mode === 'synced';
-  const managed = synced ? state.members.filter((m) => managesMedsFor(state, me.id, true, m.id)).map((m) => m.id) : undefined;
+  // Only whose meds you look after can be picked: in the demo that's your own, so a med you add stays on the list
+  // with its dose ticks, share switch and Remove (one added for Jordan would vanish, or show none of them).
+  const managed = state.members.filter((m) => managesMedsFor(state, me.id, synced, m.id)).map((m) => m.id);
   const [open, setOpen] = useState(false);
-  const defaultWho = me.role === 'recovery' || mode === 'synced' ? me.id : recoveryDefault(state, me.id);
+  const defaultWho = me.id;
   const [pickedWho, setWho] = useState(defaultWho);
   // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
-  const who = isPickable(state.members, pickedWho) && (!managed || managed.includes(pickedWho)) ? pickedWho : defaultWho;
+  const who = isPickable(state.members, pickedWho) && managed.includes(pickedWho) ? pickedWho : defaultWho;
   const [name, setName] = useState('');
   const [dose, setDose] = useState('');
   const [purpose, setPurpose] = useState('');
