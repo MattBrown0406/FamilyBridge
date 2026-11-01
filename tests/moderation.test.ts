@@ -43,3 +43,43 @@ test('nudges shouting and absolutes without blocking', () => {
 test('normalize collapses leetspeak and repeats', () => {
   assert.equal(normalize('Sh1iiit'), 'shit');
 });
+
+test('round 26: everyday "hit you up" and "beat you home" pass, as on the server; threats are still blocked', () => {
+  // The same phrases as the server's chat_is_abusive test (63d4462).
+  for (const m of ["I'll hit you up when I'm out of the meeting", 'I will hit you up later', 'gonna beat you home tonight', "I'll beat you there", "I'm going to beat you to it"]) {
+    const r = moderate(m);
+    assert.ok(!r.reasons.includes('threat'), m);
+    assert.notEqual(r.level, 'block', m);
+  }
+  for (const m of [
+    "I'll hit you",
+    'I will hit you so hard',
+    'going to hit her',
+    "I'll hit you upside the head",
+    "I'm going to beat you",
+    'gonna beat you up',
+    "I'll beat him to death",
+    'gonna beat you to a pulp',
+    "I'll kill you",
+    "i'm going to hurt them",
+    'gonna slap u',
+  ]) {
+    const r = moderate(m);
+    assert.equal(r.level, 'block', m);
+    assert.ok(r.reasons.includes('threat'), m);
+  }
+  // The word end after "up" / "home" counts the same as Postgres's \M: "up" inside a longer word is no exception.
+  assert.equal(moderate('I will hit you upfront').level, 'block');
+  assert.equal(moderate('gonna beat you homeward').level, 'block');
+  assert.equal(moderate("I'll hit you up, ok?").level, 'ok');
+});
+
+test('round 26: the client threat pattern starts with the server one, word for word', async () => {
+  const { readFileSync } = await import('node:fs');
+  const sql = readFileSync('supabase/migrations/20261101000000_whole_app_audit.sql', 'utf8');
+  const fn = sql.slice(sql.lastIndexOf('create or replace function public.chat_is_abusive'));
+  const server = fn.match(/or t ~ '(\\m\(i\(''\| a\)\?ll[^\n]*?)'\n/)![1].replace(/''/g, "'").replace(/\\[mM]/g, '\\b');
+  const src = readFileSync('src/lib/moderation.ts', 'utf8');
+  const client = src.match(/const THREAT =\s*\/(.*)\/;/)![1];
+  assert.ok(client.startsWith(server + '|'), `${client}\n!=\n${server}`);
+});
