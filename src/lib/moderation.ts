@@ -74,15 +74,21 @@ export function normalize(text: string): string {
  * The server's chat_is_abusive patterns, each exactly as its section 38 line has it, with the u flag: Postgres's word
  * characters are Unicode letters, digits and _, so \w is [\p{L}\p{N}_] and \m / \M are lookarounds on those (a plain
  * JS \b would end a word at "ó" and block "retardó": round 34); [:alnum:] is \p{L}\p{N} and [:space:] is \s. ^ and $ are
- * the whole message (no m flag). Since section 37 the server blocks only clear-cut abuse. Only these block: a message
+ * the whole message (no m flag). Built with new RegExp(String.raw`...`, 'u'), not as literals: Babel's Unicode-regex
+ * transform would rewrite a u-flag literal into a huge non-u pattern for the native bundle (about 125 KB for the
+ * profanity line, round 35), while Hermes and browsers run \p{...} in u mode themselves. Since section 37 the server
+ * blocks only clear-cut abuse. Only these block: a message
  * the server would take is never stopped on the client. tests/moderation.test.ts compares them with the newest migration.
  */
 const SERVER: [ModerationReason, RegExp][] = [
-  ['threat', /^[^\p{L}\p{N}]*((just|go|please|plz|pls|u|you|should|now|seriously|literally|so|then|ok|okay)[^\p{L}\p{N}]+)*(kill\s+(yourself|urself)|kys)([^\p{L}\p{N}]+(now|already|lol|then|please|pls|plz))*[^\p{L}\p{N}]*$/u],
-  ['insult', /((?<![\p{L}\p{N}_])you('|\s+a)?re\s+(an?\s+|such\s+an?\s+|so\s+)?|(?<![\p{L}\p{N}_])(you|your|ur)\s+(an?|such\s+an?)\s+|(?<![\p{L}\p{N}_])(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?(?![\p{L}\p{N}_])(?!'s(?![\p{L}\p{N}_]))/u],
-  ['stigma', /(?<![\p{L}\p{N}_])(junkie|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend|retard|retarded)s?(?![\p{L}\p{N}_])/u],
-  ['profanity', /(?<![\p{L}\p{N}_])(f+u+c*k+[\p{L}\p{N}_]*|fck[\p{L}\p{N}_]*|fuk[\p{L}\p{N}_]*|motherf[\p{L}\p{N}_]*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard[\p{L}\p{N}_]*|a+s+s+h+o+l+e+[\p{L}\p{N}_]*|dickhead[\p{L}\p{N}_]*|cunt[\p{L}\p{N}_]*|whore[\p{L}\p{N}_]*|slut[\p{L}\p{N}_]*|twat[\p{L}\p{N}_]*|stfu|gtfo|wtf)(?![\p{L}\p{N}_])/u],
+  ['threat', new RegExp(String.raw`^[^\p{L}\p{N}]*((just|go|please|plz|pls|u|you|should|now|seriously|literally|so|then|ok|okay)[^\p{L}\p{N}]+)*(kill\s+(yourself|urself)|kys)([^\p{L}\p{N}]+(now|already|lol|then|please|pls|plz))*[^\p{L}\p{N}]*$`, 'u')],
+  ['insult', new RegExp(String.raw`((?<![\p{L}\p{N}_])you('|\s+a)?re\s+(an?\s+|such\s+an?\s+|so\s+)?|(?<![\p{L}\p{N}_])(you|your|ur)\s+(an?|such\s+an?)\s+|(?<![\p{L}\p{N}_])(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?(?![\p{L}\p{N}_])(?!'s(?![\p{L}\p{N}_]))`, 'u')],
+  ['stigma', new RegExp(String.raw`(?<![\p{L}\p{N}_])(junkie|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend|retard|retarded)s?(?![\p{L}\p{N}_])`, 'u')],
+  ['profanity', new RegExp(String.raw`(?<![\p{L}\p{N}_])(f+u+c*k+[\p{L}\p{N}_]*|fck[\p{L}\p{N}_]*|fuk[\p{L}\p{N}_]*|motherf[\p{L}\p{N}_]*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard[\p{L}\p{N}_]*|a+s+s+h+o+l+e+[\p{L}\p{N}_]*|dickhead[\p{L}\p{N}_]*|cunt[\p{L}\p{N}_]*|whore[\p{L}\p{N}_]*|slut[\p{L}\p{N}_]*|twat[\p{L}\p{N}_]*|stfu|gtfo|wtf)(?![\p{L}\p{N}_])`, 'u')],
 ];
+
+/** The server patterns as compiled, for the parity test (tests/moderation.test.ts compares .source and .flags). */
+export const SERVER_PATTERNS: readonly RegExp[] = SERVER.map(([, re]) => re);
 
 /** Where a clause starts: the start of the message, or after . ! ? ; , a dash or a line break. */
 const CLAUSE = String.raw`(?:^|[.!?;,—\n-]\s*)`;

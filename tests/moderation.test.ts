@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { moderate, normalize, type ModerationReason } from '../src/lib/moderation';
+import { moderate, normalize, SERVER_PATTERNS, type ModerationReason } from '../src/lib/moderation';
 
 /** Since section 34 the server drops context-dependent phrases; the client only warns on them ("send anyway"). */
 function warns(s: string, reason?: ModerationReason) {
@@ -87,14 +87,18 @@ test('round 26: every blocking pattern is the server one, word for word, and not
     .map((m) => m[1].replace(/''/g, "'").replace(/\\m/g, `(?<!${W})`).replace(/\\M/g, `(?!${W})`).replace(/\\w/g, W)
       .replace(/\[:alnum:\]/g, '\\p{L}\\p{N}').replace(/\[:space:\]/g, '\\s'))
     .sort();
-  const src = readFileSync('src/lib/moderation.ts', 'utf8');
-  const block = src.slice(src.indexOf('const SERVER'), src.indexOf('];', src.indexOf('const SERVER')));
-  const lines = [...block.matchAll(/^\s*\['\w+', \/(.*)\/(u?)\],$/gm)];
-  const client = lines.map((m) => m[1]).sort();
+  // The compiled patterns themselves: their source and the u flag (without it \p{L} would read as "p{L}").
+  const client = SERVER_PATTERNS.map((re) => re.source).sort();
   assert.equal(server.length, 4);
   assert.deepEqual(client, server);
-  // A line with a Unicode property needs the u flag, or \p{L} would read as "p{L}".
-  for (const m of lines) assert.equal(m[2] === 'u', m[1].includes('\\p{'), m[1]);
+  for (const re of SERVER_PATTERNS) assert.equal(re.flags, 'u', re.source);
+  // Built as new RegExp(String.raw`...`, 'u'), never as u-flag literals, which Babel rewrites for the native bundle
+  // (round 35): no regex literal in the file uses \p{...}.
+  const src = readFileSync('src/lib/moderation.ts', 'utf8');
+  const block = src.slice(src.indexOf('const SERVER'), src.indexOf('];', src.indexOf('const SERVER')));
+  assert.equal([...block.matchAll(/^\s*\['\w+', new RegExp\(String\.raw`.*`, 'u'\)\],$/gm)].length, 4);
+  const code = src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*\*)/.test(l)).join('\n');
+  assert.ok(!/(^|[=(,:\[]\s*)\/[^/\n*][^\n]*\\p\{[^\n]*\/[gimsy]*u/m.test(code), 'a u-flag regex literal with \\p{...}');
 });
 
 test('round 26: curly quotes read as straight ones, so "you’re a dick" is caught as on the server', () => {
