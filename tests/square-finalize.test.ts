@@ -16,6 +16,8 @@ type Row = Record<string, any>;
 function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; noCustomer?: boolean; laterNoCustomer?: boolean; laterCustomer?: { id?: string } } = {}) {
   // Square's customer search can lag behind a new customer (set true to find none yet).
   let customerSearchLag = false;
+  // A hook can answer (or delay) one Square call before the fake does.
+  let hook: ((path: string, body: Row) => Promise<Response | void>) | undefined;
   const tables: Record<string, Row[]> = {
     practice_checkouts: [{ id: CK, org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORD', status: 'pending', completed_at: null }],
     organizations: [{ id: O, name: 'Practice', plan: 'solo', plan_until: new Date(o.planUntil ?? Date.now() + 10 * DAY).toISOString(), billing_period: 'monthly' }],
@@ -74,6 +76,8 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
     const path = new URL(url).pathname;
     const method = init.method ?? 'GET';
     square.push(`${method} ${path}`);
+    const hooked = await hook?.(path, init.body ? JSON.parse(init.body) : {});
+    if (hooked) return hooked;
     const body = init.body ? JSON.parse(init.body) : {};
     // Checkout CK pays order ORD with PAY; a second checkout B (Practice plan) pays ORDB with PAYB.
     if (path === '/v2/orders/ORD') return Response.json({ order: { tenders: [{ payment_id: 'PAY' }] } });
@@ -139,6 +143,7 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
   return {
     tables, square, subs, calls, finalize, webhook, shared, db, errors, customers,
     setCustomerSearchLag: (v: boolean) => { customerSearchLag = v; },
+    setHook: (fn?: (path: string, body: Row) => Promise<Response | void>) => { hook = fn; },
     /** A customer an earlier no-customer checkout of this practice made long ago. */
     addOldCustomer: () => { customers.push({ id: 'CUSTOLD', reference_id: O, old: true, created_at: new Date(Date.now() - 60 * DAY).toISOString() }); },
     checkout: () => tables.practice_checkouts[0],
@@ -458,6 +463,7 @@ test('finalizeCheckout: a superseded checkout whose new customer is not searchab
   h.ageClaim(10 * 60e3);
   assert.equal(await h.webhook(paidEvent), 200);
   assert.match(h.bill().note, /check Square for an extra subscription/);
+  assert.equal(await quiet(() => h.shared.settlePaidCheckouts(h.db, O)), false, 'the practice is not deleted with the note');
   // Once searchable, a later retry stops it.
   h.setCustomerSearchLag(false);
   assert.equal(await h.webhook(paidEvent), 200);
@@ -598,4 +604,69 @@ test('settlePaidCheckouts: a later unfinished checkout is still finished when an
   // Newest first: B is finished, then CK (which waited on B) settles, in one call.
   assert.equal(await quiet(() => h.shared.settlePaidCheckouts(h.db, O)), true, 'deletion can go ahead');
   assert.equal(h.bill()?.plan, 'practice', "B's renewal saved");
+});
+
+test("finalizeCheckout: a replaced checkout whose renewal set-up stopped before a subscription leaves no note on the later record", async () => {
+  const h = harness({ noCustomer: true });
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'practice', period: 'monthly', amount_cents: 39900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  // CK's first attempt makes its customer, then the card can't be saved: the plan is on, renewal 'manual'.
+  h.setHook(async (path, body) => { if (path === '/v2/cards' && body.idempotency_key === `card-${CK}`) return Response.json({ errors: [{ detail: 'card cannot be saved' }] }, { status: 400 }); });
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  assert.equal(h.bill().status, 'manual');
+  h.setHook();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await h.finalize({ checkoutId: 'B' })).ok, true);
+  assert.equal(h.bill().note, null);
+  // Right after the claim the subscription search may lag: retried.
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 500);
+  // After that: done, with no false note on B's healthy record.
+  h.ageClaim(10 * 60e3);
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  assert.equal(h.bill().note, null);
+  assert.equal(await h.shared.settlePaidCheckouts(h.db, O), true);
+});
+
+test("finalizeCheckout: a slow first attempt of an earlier checkout leaves the later checkout's record and subscription alone", async () => {
+  const h = harness();
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  let release!: () => void, reached!: () => void;
+  const gate = new Promise<void>((r) => { release = r; }), at = new Promise<void>((r) => { reached = r; });
+  // CK's first attempt stalls at its subscription; B is paid and saved meanwhile.
+  h.setHook(async (path, body) => { if (path === '/v2/subscriptions' && body.idempotency_key === `sub-${CK}`) { reached(); await gate; } });
+  const ck = h.webhook(paidEvent);
+  await at;
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await h.finalize({ checkoutId: 'B' })).ok, true);
+  const bSub = h.bill().square_subscription_id, bRecord = { ...h.bill() };
+  release();
+  assert.equal(await ck, 500, 'not done: Square comes back once B is settled');
+  assert.equal(h.bill().square_subscription_id, bSub, "B's record kept");
+  assert.equal(h.bill().last_payment_at, bRecord.last_payment_at);
+  assert.equal(h.subs[bSub].canceled_date, undefined, "B's subscription not cancelled");
+  const ckSub = Object.keys(h.subs).find((k) => k !== 'OLD' && k !== bSub)!;
+  assert.ok(h.subs[ckSub].canceled_date, "CK's own new subscription stopped");
+  h.setHook();
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  assert.equal(h.bill().square_subscription_id, bSub);
+  assert.equal(h.bill().note, null);
+});
+
+test("settlePaidCheckouts: a replaced checkout's stray that can't be cancelled holds the deletion back; the webhook still answers done", async () => {
+  const h = harness();
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  await quiet(() => h.webhook(paidEvent)); // CK: subscription S made, record not saved
+  const stray = Object.keys(h.subs).find((k) => k !== 'OLD')!;
+  h.setFail();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await h.finalize({ checkoutId: 'B' })).ok, true);
+  h.ageClaim(10 * 60e3);
+  h.setHook(async (path) => { if (path === `/v2/subscriptions/${stray}/cancel`) return Response.json({ errors: [{ detail: 'service unavailable' }] }, { status: 503 }); });
+  assert.equal(await quiet(() => h.shared.settlePaidCheckouts(h.db, O)), false, 'deletion waits');
+  assert.match(h.bill().note, /couldn't be cancelled/);
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200, 'the webhook still answers done once an admin is asked');
+  // Once Square answers again, the next try settles it.
+  h.setHook();
+  assert.equal(await quiet(() => h.shared.settlePaidCheckouts(h.db, O)), true);
+  assert.ok(h.subs[stray].canceled_date);
 });
