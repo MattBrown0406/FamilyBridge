@@ -63,7 +63,9 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
     const theirs = new Set(recoveryHistoryIds(s.members));
     const recent = (s.drugTests ?? []).filter((x) => theirs.has(x.memberId) && parseDay(x.day).getTime() >= since(14));
     const pos = recent.filter((x) => x.result === 'positive');
-    if (pos.length) out.push({ key: 'positiveTest', level: 'high', params: { count: pos.length, substances: [...new Set(pos.flatMap((x) => x.substances))].join(', ') } });
+    // No substances recorded: left out, so the text says no "()" (signalText picks the wording without them).
+    const substances = [...new Set(pos.flatMap((x) => x.substances))].join(', ');
+    if (pos.length) out.push({ key: 'positiveTest', level: 'high', params: { count: pos.length, ...(substances ? { substances } : {}) } });
     const missed = recent.filter((x) => x.result === 'missed' || x.result === 'refused');
     if (missed.length) out.push({ key: 'testMissed', level: 'high', params: { count: missed.length } });
     const dilute = recent.filter((x) => x.result === 'dilute');

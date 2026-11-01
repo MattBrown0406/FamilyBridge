@@ -67,6 +67,8 @@
     "urgentMessage": "Urgent SOS message — waiting {{hours}}h for a reply",
     "positiveTest_one": "Positive drug test in the last 2 weeks ({{substances}})",
     "positiveTest_other": "{{count}} positive drug tests in the last 2 weeks ({{substances}})",
+    "positiveTestNoSubstances_one": "Positive drug test in the last 2 weeks",
+    "positiveTestNoSubstances_other": "{{count}} positive drug tests in the last 2 weeks",
     "testMissed_one": "Missed or refused a drug test",
     "testMissed_other": "Missed or refused {{count}} drug tests",
     "testDilute_one": "Dilute/invalid drug test — consider a retest",

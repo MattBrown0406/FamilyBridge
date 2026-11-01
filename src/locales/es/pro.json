@@ -67,6 +67,8 @@
     "urgentMessage": "Mensaje urgente (SOS) — esperando respuesta hace {{hours}} h",
     "positiveTest_one": "Prueba de drogas positiva en las últimas 2 semanas ({{substances}})",
     "positiveTest_other": "{{count}} pruebas de drogas positivas en las últimas 2 semanas ({{substances}})",
+    "positiveTestNoSubstances_one": "Prueba de drogas positiva en las últimas 2 semanas",
+    "positiveTestNoSubstances_other": "{{count}} pruebas de drogas positivas en las últimas 2 semanas",
     "testMissed_one": "No se hizo o rechazó una prueba de drogas",
     "testMissed_other": "No se hizo o rechazó {{count}} pruebas de drogas",
     "testDilute_one": "Prueba diluida/inválida: considera repetirla",
