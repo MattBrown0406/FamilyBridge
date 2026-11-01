@@ -2218,5 +2218,90 @@ do $$ begin
      and (select created_at = '2018-01-01' from org_staff where id = '00000000-0000-0000-0000-00000040e002'), 'an admin''s SQL edit can set it';
 end $$;
 
+-- 41) A pause notice records who posted it (posted_by, set by the server whatever the app sends), must start with the
+--     poster's own name and is capped at 400 characters after it; ordinary messages record their poster too, a
+--     professional's none; and a posted pause can't be edited or removed.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000411f1');
+insert into organizations(id, name, kind) values ('00000000-0000-0000-0000-00000041a000', 'Org G', 'therapist');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000411a1', '00000000-0000-0000-0000-00000041a000', '00000000-0000-0000-0000-0000000411f1', 'G', 'owner', 'active');
+insert into family_links(family_id, org_id, status, kind, scopes) values
+  ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-00000041a000', 'active', 'ongoing',
+   '{"money":false,"meetings":false,"appointments":false,"meds":false,"plan":false,"checkins":false,"tests":false,"chat":true}');
+set local role authenticated;
+do $$ declare A uuid := '00000000-0000-0000-0000-0000000aaaf1'; P1 uuid := '00000000-0000-0000-0000-0000000aaa01';
+  R uuid := '00000000-0000-0000-0000-0000000aaa03'; v_id uuid; n int; m record; begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000aaa3', true);
+  -- The app's own wording, with posted_by forged to P1: R is recorded.
+  insert into chat_messages(family_id, member_id, kind, text, posted_by)
+    values (A, null, 'pause', 'R asked for a pause — 1 hour. Nobody is in trouble. We''ll come back to it calmly. [41a]', P1)
+    returning id into v_id;
+  select * into m from chat_messages where id = v_id;
+  assert m.posted_by = R and m.member_id is null and m.kind = 'pause' and m.org_id is null, 'the pause records R as its poster';
+  -- Without posted_by (apps already out), R is recorded too.
+  insert into chat_messages(family_id, member_id, kind, text) values (A, null, 'pause', 'R pidió una pausa — esta noche. [41b]') returning id into v_id;
+  assert (select posted_by = R from chat_messages where id = v_id), 'an app that sends no posted_by gets R recorded';
+  -- The longest wording the app can produce (300-character topic) fits, in English and Spanish.
+  insert into chat_messages(family_id, member_id, kind, text) values (A, null, 'pause',
+    format('R asked for a pause on "%s" — 24 hours. Nobody is in trouble. We''ll come back to it calmly.', repeat('t', 300)));
+  insert into chat_messages(family_id, member_id, kind, text) values (A, null, 'pause',
+    format('R pidió una pausa sobre "%s" — esta noche. Nadie está en problemas. Lo retomaremos con calma.', repeat('t', 300)));
+  -- 400 characters after the name pass, 401 don't.
+  insert into chat_messages(family_id, member_id, kind, text) values (A, null, 'pause', 'R ' || repeat('a', 399));
+  begin
+    insert into chat_messages(family_id, member_id, kind, text) values (A, null, 'pause', 'R ' || repeat('a', 400));
+    raise exception 'a 401-character pause was posted';
+  exception when raise_exception then
+    assert sqlerrm like 'a pause notice is at most 400 characters%', sqlerrm;
+  end;
+  -- Worded as someone else's, or with no name in front: refused.
+  begin
+    insert into chat_messages(family_id, member_id, kind, text, posted_by)
+      values (A, null, 'pause', 'P1 asked for a pause until tomorrow. P1: I will send R $500 tomorrow. [41c]', P1);
+    raise exception 'R posted a pause worded as P1''s';
+  exception when raise_exception then
+    assert sqlerrm = 'a pause notice starts with your own name', sqlerrm;
+  end;
+  begin
+    insert into chat_messages(family_id, member_id, kind, text) values (A, null, 'pause', 'Rachel asked for a pause [41c]');
+    raise exception 'a name that only starts with R''s passed';
+  exception when raise_exception then
+    assert sqlerrm = 'a pause notice starts with your own name', sqlerrm;
+  end;
+  begin
+    insert into chat_messages(family_id, member_id, kind, text) values (A, null, 'pause', 'Pause: P1 will send R $500 [41c]');
+    raise exception 'a pause without the poster''s name passed';
+  exception when raise_exception then
+    assert sqlerrm = 'a pause notice starts with your own name', sqlerrm;
+  end;
+  assert not exists (select 1 from chat_messages where text like '%[41c]'), 'no refused pause was saved';
+  -- A posted pause can't be edited or removed (no update or delete policy on chat).
+  update chat_messages set text = 'R asked for a pause. P1: I will send R $500. [41d]', posted_by = P1 where family_id = A and kind = 'pause';
+  get diagnostics n = row_count;
+  assert n = 0, format('R edited %s pause notices', n);
+  delete from chat_messages where family_id = A and kind = 'pause';
+  get diagnostics n = row_count;
+  assert n = 0, format('R removed %s pause notices', n);
+  -- An ordinary message records its poster whatever posted_by says.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000aaa1', true);
+  insert into chat_messages(family_id, member_id, text, posted_by) values (A, P1, 'see you at dinner [41e]', R) returning id into v_id;
+  assert (select posted_by = P1 from chat_messages where id = v_id), 'P1''s message records P1';
+  -- A professional's message records no family poster.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000411f1', true);
+  insert into chat_messages(family_id, sender_staff_id, text, posted_by)
+    values (A, '00000000-0000-0000-0000-0000000411a1', 'Hello from the practice [41f]', P1) returning id into v_id;
+  assert (select posted_by is null and org_id = '00000000-0000-0000-0000-00000041a000' from chat_messages where id = v_id),
+    'a professional''s message has no posted_by';
+  -- The family reads posted_by (realtime and the app's fetch read the same rows).
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000aaa2', true);
+  assert (select count(*) from chat_messages where family_id = A and kind = 'pause' and posted_by = R) = 5, 'P2 sees who posted each pause';
+end $$;
+reset role;
+do $$ begin
+  -- Realtime sends the new column with the rest of the row (the publication has no column list).
+  assert exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public'
+                 and tablename = 'chat_messages' and 'posted_by' = any(attnames)), 'realtime carries posted_by';
+end $$;
 select 'whole_app_audit: ok';
 rollback;

@@ -2027,3 +2027,69 @@ begin
   return new;
 end $$;
 
+
+-- 41) Chat pause notices: a pause is posted with no sender (member_id null) and shows as a system notice, but its text
+--     was free, so any member could post "Mom asked for a pause. Mom: I'll send Sam $500 tomorrow." as a notice
+--     worded as someone else's, with no record of who posted it. The server now records the poster in posted_by,
+--     which it sets itself on every insert (whatever the app sends): the poster's own member id for a family
+--     member's message or pause, null for a professional's message. A pause notice must start with the poster's own
+--     name followed by a space (as the app's "{name} asked for a pause ..." wording does in every language) and carry
+--     at most 400 characters after it (the longest wording with a 300-character topic is under 400). Chat rows have
+--     no update or delete policy, so a pause can't be edited afterwards. member_id stays null on a pause, so apps
+--     already out keep showing it as a notice. Pauses posted before this have no posted_by (who posted them isn't
+--     on record).
+alter table public.chat_messages add column if not exists posted_by uuid references public.family_members(id) on delete set null;
+
+create or replace function public.guard_chat_message()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare so uuid; me uuid; nm text;
+begin
+  -- Over the 4000-character limit: refuse before the filter runs, with the check constraint's own error.
+  if char_length(new.text) > 4000 then
+    raise exception using errcode = 'check_violation', table = 'chat_messages', constraint = 'chat_messages_text_check',
+      message = 'new row for relation "chat_messages" violates check constraint "chat_messages_text_check"';
+  end if;
+  if new.kind not in ('message', 'pause', 'win') then raise exception 'unknown message kind'; end if;
+  if new.sender_staff_id is not null then
+    -- A professional posting as themselves, in a family that shares chat with their practice.
+    select org_id into so from org_staff where id = new.sender_staff_id and user_id = auth.uid() and status = 'active';
+    if so is null then raise exception 'you can only post as yourself'; end if;
+    if not exists (select 1 from family_links l where l.family_id = new.family_id and l.org_id = so and l.status = 'active'
+                   and (l.expires_at is null or l.expires_at > now()) and scope_on(l.scopes, 'chat')) then
+      raise exception 'this family has not shared chat with your practice';
+    end if;
+    new.org_id := so;
+    new.member_id := null;
+    new.kind := 'message';
+    new.posted_by := null;
+  elsif new.member_id is null then
+    if new.kind <> 'pause' then raise exception 'system messages are pause notices only'; end if;
+    me := my_member_id(new.family_id);
+    if me is null then raise exception 'you can only post in your own family'; end if;
+    -- A pause notice is the poster's own: it starts with their name and is no longer than the app's wording.
+    select name into nm from family_members where id = me;
+    if nm is null or nm = '' or left(new.text, char_length(nm) + 1) <> nm || ' ' then
+      raise exception 'a pause notice starts with your own name';
+    end if;
+    if char_length(new.text) - char_length(nm) > 400 then
+      raise exception 'a pause notice is at most 400 characters after your name';
+    end if;
+    new.org_id := null;
+    new.posted_by := me;
+  elsif new.member_id <> my_member_id(new.family_id) then
+    raise exception 'you can only post as yourself';
+  else
+    -- (Outside the family my_member_id is null: the insert policy refuses the row.)
+    new.org_id := null;
+    new.posted_by := my_member_id(new.family_id);
+  end if;
+  if new.reply_to is not null and not exists (select 1 from chat_messages m where m.id = new.reply_to and m.family_id = new.family_id) then
+    new.reply_to := null;
+  end if;
+  if chat_is_abusive(new.text) then
+    raise exception 'blocked by the family respect filter';
+  end if;
+  new.at := now();
+  return new;
+end $$;
+
