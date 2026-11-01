@@ -13,6 +13,11 @@ import type { ProCase, ProState, Staff } from '@/types';
 
 const DEMO_KEY = 'familybridge:proDemo:v1';
 const localKey = (u: string) => `familybridge:proLocal:${u}`;
+/** A staff request as the server has it after approve_staff: active when approved, gone when declined. */
+const withApproval = (p: ProState, staffId: string, approve: boolean): ProState => ({
+  ...p,
+  staff: approve ? p.staff.map((s) => (s.id === staffId ? { ...s, status: 'active' } : s)) : p.staff.filter((s) => s.id !== staffId),
+});
 
 interface ProStore {
   pro: ProState | null;
@@ -77,6 +82,10 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
   const confirmedStale = useRef(false);
   // Each family's file as the server has it, moved on by each save that changed it on top of that copy.
   const confirmedCases = useRef(new Map<string, ProCase>());
+  // The newest edit's state as on screen, moved along by approvals shown over it, so its undo still sees it unchanged.
+  const lastEdit = useRef<ProState | null>(null);
+  // Approvals the server has since the last read shown (staff id: approved): an undo to an older copy keeps them.
+  const approvals = useRef(new Map<string, boolean>());
   // Families whose file a save the server rejected changed, since the last read shown.
   const rejectedFamilies = useRef(new Set<string>());
   // Of those, the ones a save that succeeded changed on top of a rejected one: no copy matches the server, so keep the
@@ -159,6 +168,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     set(next);
     confirmed.current = next;
     confirmedStale.current = false;
+    approvals.current.clear();
     confirmedCases.current = new Map(next.cases.map((c) => [c.link.familyId, c]));
     rejectedFamilies.current.clear();
     mixedFamilies.current.clear();
@@ -290,6 +300,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       const next = fn(prev);
       if (next === prev) return;
       set(next);
+      lastEdit.current = next;
       const write = ++writeCount.current;
       if (mode !== 'pro' || !supabase) return;
       const sb = supabase;
@@ -313,15 +324,20 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
               // diff from it and never send it. Nothing was changed on top of it, so go back to the last confirmed copy
               // (the state before this edit, or before earlier overlapping saves that failed too). If a save landed on
               // top of a failed one, that copy misses it: undo only this edit. Either way the assistant chat is
-              // local-only and stays as on screen. Read again later.
-              if (active.current && ref.current === next) {
+              // local-only and stays as on screen, and staff approvals shown since stay too. Read again later.
+              // (An approval shown over this edit moves lastEdit along: it is still this edit on screen.)
+              if (active.current && ref.current === lastEdit.current) {
                 const assistant = next.assistant;
                 if (confirmed.current && !confirmedStale.current) {
                   confirmed.current = { ...confirmed.current, assistant };
                   set(confirmed.current);
-                } else set({ ...prev, assistant });
-                reloadSoon.current();
+                } else {
+                  let undone: ProState = { ...prev, assistant };
+                  for (const [id, approve] of approvals.current) undone = withApproval(undone, id, approve);
+                  set(undone);
+                }
               }
+              reloadSoon.current();
             } else reloadSoon.current();
             // A successful rollback read does not mean the attempted save succeeded.
             if (active.current) setError(friendlyError(errors[0]));
@@ -363,8 +379,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
 
   const approveStaff = useCallback(
     async (staffId: string, approve: boolean) => {
-      // Approved: active; declined: gone.
-      const applied = (p: ProState): ProState => ({ ...p, staff: approve ? p.staff.map((s) => (s.id === staffId ? { ...s, status: 'active' } : s)) : p.staff.filter((s) => s.id !== staffId) });
+      const applied = (p: ProState) => withApproval(p, staffId, approve);
       if (mode === 'proDemo') {
         const p = ref.current;
         if (p) set(applied(p));
@@ -383,6 +398,8 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
         set(shown);
         if (confirmed.current === p) confirmed.current = shown;
         else if (confirmed.current) confirmed.current = applied(confirmed.current);
+        if (lastEdit.current === p) lastEdit.current = shown;
+        approvals.current.set(staffId, approve);
       }
       await load().catch(() => reloadSoon.current());
       return null;

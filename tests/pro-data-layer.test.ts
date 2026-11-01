@@ -677,3 +677,57 @@ test('round 30 L: an approval whose read is replaced by a newer read that fails 
     assert.deepEqual(staff(h), [['s', 'active'], ['s2', 'active'], ['s3', 'pending']]);
   }
 });
+
+// Round 31: an approval shown while a save is on its way replaces the screen object; when that save is then
+// rejected and its read back fails, it is still undone (keeping the approval), and a read is scheduled.
+test('round 31 L: a rejected save is undone even when a staff approval was shown while it was saving', async () => {
+  const setup = async () => {
+    const h = proHarness();
+    h.server.staff = [{ id: 's', name: 'Pro', status: 'active' }, { id: 's2', name: 'New', status: 'pending' }];
+    h.render();
+    await settle();
+    const hold = deferred<void>();
+    h.io.hold = hold.promise;
+    h.io.plan = [true];
+    h.render().update(addNote('n1', 'rejected'));
+    await settle();
+    return { h, release: () => { h.io.hold = null; hold.resolve(); } };
+  };
+  const notes = (h: any) => h.render().pro.notes.map((n: any) => n.id);
+  const staff = (h: any) => h.render().pro.staff.map((s: any) => [s.id, s.status]);
+
+  // B1: the approval's read is slow; the failed save's read back replaces it and fails (the connection drops).
+  {
+    const { h, release } = await setup();
+    const gate = deferred<void>();
+    let reads = 0;
+    h.io.load = async () => { if (reads++ === 0) { const snap = structuredClone(h.server); await gate.promise; return snap; } throw new Error('Network request failed'); };
+    const approval = h.render().approveStaff('s2', true);
+    await settle();
+    release();
+    await settle();
+    gate.resolve();
+    assert.equal(await approval, null);
+    await settle();
+    assert.deepEqual(notes(h), [], 'the rejected note is undone');
+    assert.deepEqual(staff(h), [['s', 'active'], ['s2', 'active']], 'the approval stays');
+    assert.ok(h.takeTimer(), 'a read is scheduled');
+    // The next save sends what is new, and the screen shows only what the server has.
+    h.io.load = offline;
+    h.io.plan = [false];
+    h.render().update(addNote('n2', 'saved'));
+    await settle();
+    assert.deepEqual(notes(h), ['n2']);
+    assert.deepEqual(h.server.notes.map((n: any) => n.id), ['n2']);
+  }
+  // A2: the approval's own read fails while the save is still queued; the save then fails offline.
+  {
+    const { h, release } = await setup();
+    h.io.load = offline;
+    assert.equal(await h.render().approveStaff('s2', true), null);
+    release();
+    await settle();
+    assert.deepEqual(notes(h), [], 'the rejected note is undone');
+    assert.deepEqual(staff(h), [['s', 'active'], ['s2', 'active']], 'the approval stays');
+  }
+});
