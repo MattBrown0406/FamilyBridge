@@ -10,5 +10,6 @@
   "approve": "Approve",
   "decline": "Decline",
   "onlyParents": "A parent or partner needs to approve this.",
-  "checkRole": "Make sure you know this person and their role is right — roles can't be changed later."
+  "checkRole": "Make sure you know this person and their role is right — roles can't be changed later.",
+  "declineConfirm": "Decline {{name}}'s request to join the family?"
 }

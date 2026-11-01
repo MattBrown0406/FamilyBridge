@@ -643,7 +643,8 @@
     "expires": "Expiration date (on the box)",
     "noDateToggle": "I don't know the date",
     "expiresTip": "You'll get a reminder before it expires.",
-    "noStates": "State resources aren't available in this version."
+    "noStates": "State resources aren't available in this version.",
+    "removeConfirm": "Remove the kit at {{where}}? Its expiry reminders stop."
   },
   "today": {
     "rightNow": "What's happening right now?",

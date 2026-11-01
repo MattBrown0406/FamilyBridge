@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
+import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Row, Section, Small } from '@/components/ui';
 import { memberRelation } from '@/lib/labels';
 import { canManageFamily } from '@/lib/scores';
@@ -39,7 +40,7 @@ export function PendingApprovals() {
           {canApprove ? (
             <Row style={{ flexWrap: 'wrap', gap: 8 }}>
               <Button small kind="success" icon="checkmark" title={t('approve')} disabled={busy === m.id} onPress={() => act(m.id, true)} />
-              <Button small kind="danger" icon="close" title={t('decline')} disabled={busy === m.id} onPress={() => act(m.id, false)} />
+              <ConfirmButton kind="danger" icon="close" title={t('decline')} message={t('declineConfirm', { name: m.name })} disabled={busy === m.id} onConfirm={() => act(m.id, false)} />
             </Row>
           ) : (
             <Small>{t('onlyParents')}</Small>

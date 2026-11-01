@@ -5,6 +5,7 @@ import { Stack, router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, Switch, View } from 'react-native';
+import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
 import { readDocument } from '@/lib/docAi';
@@ -230,7 +231,7 @@ export default function Letters() {
         </Section>
         <Button kind="ghost" title={t('back')} onPress={() => setEditing(null)} />
         {/* Not while its AI read runs. */}
-        {letters.some((x) => x.id === editing.id) && busyId !== editing.id ? <Button kind="danger" small icon="trash-outline" title={t('delete')} onPress={() => remove(editing.id)} /> : null}
+        {letters.some((x) => x.id === editing.id) && busyId !== editing.id ? <ConfirmButton kind="danger" icon="trash-outline" title={t('delete')} message={t('deleteConfirm')} onConfirm={() => remove(editing.id)} /> : null}
       </Screen>
     );
   }

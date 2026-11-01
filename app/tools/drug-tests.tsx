@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, Switch, View } from 'react-native';
 import { DocSource } from '@/components/docs/DocSource';
-import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, IconButton, Intro, isPickable, Label, MemberPicker, MultiChips, Pill, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
+import { ConfirmButton } from '@/components/ConfirmButton';
+import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, MultiChips, Pill, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
 import { labDay } from '@/lib/aftercare';
 import { addDays, dayKey, fmtDay, relTime } from '@/lib/dates';
 import { readDocument, type DocFile, type LabReading } from '@/lib/docAi';
@@ -155,7 +156,7 @@ export default function DrugTests() {
           <Small>{whoLogged(x)}</Small>
           <Row style={{ gap: 4 }}>
             {x.reportUrl ? <Button small kind="ghost" icon="document-text" title={t('card.report')} onPress={() => Linking.openURL(x.reportUrl as string)} /> : null}
-            {mine ? <IconButton icon="trash-outline" color={colors.muted} label={t('common:actions.delete')} onPress={() => remove(x.id)} /> : null}
+            {mine ? <ConfirmButton icon="trash-outline" title={t('common:actions.delete')} message={t('deleteConfirm')} onConfirm={() => remove(x.id)} /> : null}
           </Row>
         </Row>
       </Card>

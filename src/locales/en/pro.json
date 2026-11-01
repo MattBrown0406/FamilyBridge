@@ -543,5 +543,7 @@
       "none": "No families are in their first 13 weeks right now.",
       "week": "Week {{week}} of 13"
     }
-  }
+  },
+  "cancelSessionConfirm": "Cancel the session on {{when}}? It can't be reopened; book a new one if plans change.",
+  "keepSession": "Keep it"
 }

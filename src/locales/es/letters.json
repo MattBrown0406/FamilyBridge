@@ -28,19 +28,44 @@
   "delete": "Eliminar carta",
   "failed": "No se pudieron obtener comentarios. Inténtalo de nuevo.",
   "demo": "Demo: comentarios de ejemplo.",
-  "status": { "draft": "Borrador", "ready": "Lista" },
+  "status": {
+    "draft": "Borrador",
+    "ready": "Lista"
+  },
   "guide": {
     "toggle": "Cómo escribirla (6 partes)",
-    "love": { "title": "Empieza con amor", "body": "Di claramente que lo/la amas y por qué estás ahí." },
-    "memories": { "title": "Un buen recuerdo", "body": "Uno o dos momentos concretos que le recuerden quién es para ti." },
-    "impact": { "title": "Lo que has visto", "body": "Momentos concretos en que la adicción dolió, contados con “Yo sentí…”, no “Tú siempre…”." },
-    "noBlame": { "title": "Sin etiquetas ni culpas", "body": "Deja fuera palabras como adicto o borracho, el sarcasmo y las viejas discusiones." },
-    "ask": { "title": "La petición", "body": "Una petición clara y amorosa: “¿Aceptarías hoy la ayuda que está lista para ti?”" },
-    "bottomLine": { "title": "Tu límite", "body": "Solo si tu familia lo acordó: qué harás diferente si dice que no. Sobre tus acciones, no una amenaza." }
+    "love": {
+      "title": "Empieza con amor",
+      "body": "Di claramente que lo/la amas y por qué estás ahí."
+    },
+    "memories": {
+      "title": "Un buen recuerdo",
+      "body": "Uno o dos momentos concretos que le recuerden quién es para ti."
+    },
+    "impact": {
+      "title": "Lo que has visto",
+      "body": "Momentos concretos en que la adicción dolió, contados con “Yo sentí…”, no “Tú siempre…”."
+    },
+    "noBlame": {
+      "title": "Sin etiquetas ni culpas",
+      "body": "Deja fuera palabras como adicto o borracho, el sarcasmo y las viejas discusiones."
+    },
+    "ask": {
+      "title": "La petición",
+      "body": "Una petición clara y amorosa: “¿Aceptarías hoy la ayuda que está lista para ti?”"
+    },
+    "bottomLine": {
+      "title": "Tu límite",
+      "body": "Solo si tu familia lo acordó: qué harás diferente si dice que no. Sobre tus acciones, no una amenaza."
+    }
   },
   "fb": {
     "title": "Comentarios de la IA",
-    "tone": { "loving": "Tono amoroso", "mixed": "Tono mixto", "harsh": "Tono duro" },
+    "tone": {
+      "loving": "Tono amoroso",
+      "mixed": "Tono mixto",
+      "harsh": "Tono duro"
+    },
     "readTime": "~{{minutes}} min en voz alta",
     "strengths": "Lo que funciona",
     "missing": "Considera agregar",
@@ -56,5 +81,6 @@
     "proHint": "Tu intervencionista o coach puede leerla y ayudarte.",
     "ready": "Lista para leer",
     "readyHint": "Márcala como final para que tu equipo lo sepa."
-  }
+  },
+  "deleteConfirm": "¿Eliminar esta carta? No se puede deshacer."
 }

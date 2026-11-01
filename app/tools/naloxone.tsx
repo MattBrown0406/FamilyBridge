@@ -7,7 +7,8 @@ import { callNumber } from '@/components/callNumber';
 import { DateTimeField } from '@/components/DateTimeField';
 import { KIT_STATUS_COLOR, OverdoseSteps } from '@/components/safety/SafetyBits';
 import { useTogether } from '@/components/together/useTogether';
-import { Avatar, Body, Button, Card, Chips, Field, H2, IconButton, Intro, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
+import { ConfirmButton } from '@/components/ConfirmButton';
+import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { NALOXONE_NATIONAL, NALOXONE_STATES, nextDistroFor, RESOURCES_VERIFIED_ON, STATE_CODES, type ResourceLink } from '@/data/naloxone';
 import { addDays, dayKey, fmtDay, parseDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
@@ -122,7 +123,7 @@ export default function Naloxone() {
                       <Pill text={status === 'noDate' ? t('naloxone.status.noDate') : t(`naloxone.status.${status}`, { day: fmtDay(k.expiresOn!) })} color={KIT_STATUS_COLOR[status]} />
                     </View>
                   </Pressable>
-                  <IconButton icon="trash-outline" color={colors.muted} label={t('common:actions.remove')} onPress={() => removeKit(k.id)} />
+                  <ConfirmButton icon="trash-outline" title={t('common:actions.remove')} message={t('naloxone.removeConfirm', { where: k.location || t('naloxone.noLocation') })} onConfirm={() => removeKit(k.id)} />
                 </Row>
               );
             })}

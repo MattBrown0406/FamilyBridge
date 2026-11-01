@@ -16,12 +16,41 @@
     "title": "Aún no hay resultados",
     "body": "Registra una prueba casera, toma foto de un informe de laboratorio o pide a tu programa que agregue sus pruebas."
   },
-  "kinds": { "urine": "Orina", "saliva": "Saliva", "breath": "Aliento", "hair": "Cabello", "blood": "Sangre", "patch": "Parche de sudor" },
-  "sources": { "home": "Prueba casera", "lab": "Laboratorio", "program": "Prueba del programa" },
-  "results": { "negative": "Negativo", "positive": "Positivo", "dilute": "Diluida/inválida", "missed": "No se hizo", "refused": "Se negó", "pending": "Pendiente" },
+  "kinds": {
+    "urine": "Orina",
+    "saliva": "Saliva",
+    "breath": "Aliento",
+    "hair": "Cabello",
+    "blood": "Sangre",
+    "patch": "Parche de sudor"
+  },
+  "sources": {
+    "home": "Prueba casera",
+    "lab": "Laboratorio",
+    "program": "Prueba del programa"
+  },
+  "results": {
+    "negative": "Negativo",
+    "positive": "Positivo",
+    "dilute": "Diluida/inválida",
+    "missed": "No se hizo",
+    "refused": "Se negó",
+    "pending": "Pendiente"
+  },
   "substances": {
-    "alcohol": "Alcohol", "amphetamines": "Anfetaminas", "methamphetamine": "Metanfetamina", "benzodiazepines": "Benzodiacepinas", "buprenorphine": "Buprenorfina",
-    "cocaine": "Cocaína", "fentanyl": "Fentanilo", "marijuana": "Marihuana (THC)", "methadone": "Metadona", "opiates": "Opiáceos", "oxycodone": "Oxicodona", "kratom": "Kratom", "other": "Otra"
+    "alcohol": "Alcohol",
+    "amphetamines": "Anfetaminas",
+    "methamphetamine": "Metanfetamina",
+    "benzodiazepines": "Benzodiacepinas",
+    "buprenorphine": "Buprenorfina",
+    "cocaine": "Cocaína",
+    "fentanyl": "Fentanilo",
+    "marijuana": "Marihuana (THC)",
+    "methadone": "Metadona",
+    "opiates": "Opiáceos",
+    "oxycodone": "Oxicodona",
+    "kratom": "Kratom",
+    "other": "Otra"
   },
   "card": {
     "title": "{{kind}} · {{day}}",
@@ -71,6 +100,13 @@
     "badCode": "Escribe el código tal como está impreso en el kit.",
     "duplicate": "Ese kit ya está registrado.",
     "failed": "No se pudo registrar el kit. Inténtalo de nuevo.",
-    "status": { "registered": "Registrado", "collected": "Muestra tomada", "received": "En el laboratorio", "resulted": "Resultado listo", "rejected": "Rechazado por el laboratorio" }
-  }
+    "status": {
+      "registered": "Registrado",
+      "collected": "Muestra tomada",
+      "received": "En el laboratorio",
+      "resulted": "Resultado listo",
+      "rejected": "Rechazado por el laboratorio"
+    }
+  },
+  "deleteConfirm": "¿Eliminar esta prueba del registro de la familia? No se puede deshacer."
 }

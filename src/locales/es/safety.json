@@ -643,7 +643,8 @@
     "expires": "Fecha de vencimiento (en la caja)",
     "noDateToggle": "No sé la fecha",
     "expiresTip": "Recibirás un recordatorio antes de que venza.",
-    "noStates": "Los recursos por estado no están disponibles en esta versión."
+    "noStates": "Los recursos por estado no están disponibles en esta versión.",
+    "removeConfirm": "¿Quitar el kit de {{where}}? Se detienen sus recordatorios de vencimiento."
   },
   "today": {
     "rightNow": "¿Qué está pasando ahora mismo?",
