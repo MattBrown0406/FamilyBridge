@@ -4,6 +4,7 @@ import { Switch, View } from 'react-native';
 import { Body, Button, Card, Chips, Field, H2, Intro, Label, MultiChips, Pill, Row, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay } from '@/lib/dates';
 import { negativeStreak, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
+import { recoveryMemberIds } from '@/lib/scores';
 import { uid } from '@/lib/id';
 import { usePro } from '@/store/ProStore';
 import type { CaseRow } from '@/store/useCaseload';
@@ -30,6 +31,9 @@ export function ProTests({ row }: { row: CaseRow }) {
 
   if (!row.c.link.scopes.tests) return <Intro icon="lock-closed">{tp('testsNotShared')}</Intro>;
   const tests = [...(f.drugTests ?? [])].sort((a, b) => b.day.localeCompare(a.day));
+  // Stats are the person in recovery's, across a rejoin (as on the family's screen and in the caseload signal).
+  const ids = recoveryMemberIds(f);
+  const theirs = tests.filter((x) => ids.includes(x.memberId));
   const days = [0, 1, 2, 3, 4, 5, 6].map((n) => dayKey(addDays(new Date(), -n)));
   const who = (x: DrugTest) =>
     x.labId ? t('by.lab', { lab: t('by.partnerLab') }) : x.loggedByStaffId ? staffName(x.loggedByStaffId) || tp('yourPractice') : t('by.member', { name: f.members.find((m) => m.id === x.loggedByMemberId)?.name ?? '' });
@@ -47,8 +51,8 @@ export function ProTests({ row }: { row: CaseRow }) {
   return (
     <View style={{ gap: space(4) }}>
       <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-        <Pill text={t('stats.streak') + `: ${negativeStreak(tests.filter((x) => x.memberId === lo?.id))}`} color={colors.sage} icon="checkmark-done" />
-        <Pill text={t('stats.month') + `: ${tests.filter((x) => x.day >= dayKey(addDays(new Date(), -30))).length}`} color={colors.bridge} icon="calendar" />
+        <Pill text={t('stats.streak') + `: ${negativeStreak(theirs)}`} color={colors.sage} icon="checkmark-done" />
+        <Pill text={t('stats.month') + `: ${theirs.filter((x) => x.day >= dayKey(addDays(new Date(), -30))).length}`} color={colors.bridge} icon="calendar" />
       </Row>
       {lo ? <Button title={tp('logProgramTest', { name: lo.name })} icon="add" onPress={() => setOpen(true)} /> : null}
       {(f.labKits ?? []).filter((k) => k.status !== 'resulted').map((k) => (
