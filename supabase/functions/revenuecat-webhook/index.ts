@@ -10,7 +10,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { cancelSquareSubscription, paidThrough, sq, SQUARE_CANCEL_FAILED_NOTE } from '../_shared/square.ts';
 
 const CRISIS_PRODUCT = Deno.env.get('CRISIS_PRODUCT_ID') ?? 'com.familybridgeapp.app.crisis_moderation_daily';
-const ACTIVE = new Set(['INITIAL_PURCHASE', 'RENEWAL', 'PRODUCT_CHANGE', 'UNCANCELLATION', 'NON_RENEWING_PURCHASE', 'SUBSCRIPTION_EXTENDED', 'TEMPORARY_ENTITLEMENT_GRANT']);
+// REFUND_REVERSED: Apple took a refund back, so the purchase counts again (to its expiration_at_ms).
+const ACTIVE = new Set(['INITIAL_PURCHASE', 'RENEWAL', 'PRODUCT_CHANGE', 'UNCANCELLATION', 'NON_RENEWING_PURCHASE', 'SUBSCRIPTION_EXTENDED', 'TEMPORARY_ENTITLEMENT_GRANT', 'REFUND_REVERSED']);
 const ENDED = new Set(['EXPIRATION']);
 const UUID = /^[0-9a-f-]{36}$/i;
 /** The note a failed App Store renewal leaves; a later active event clears this one note and keeps any other. */
@@ -40,6 +41,9 @@ Deno.serve(async (req) => {
   const userId: string | undefined = [ev.app_user_id, ev.original_app_user_id, ...(ev.aliases ?? [])].find((x: string) => UUID.test(x ?? ''));
   if (!userId) return new Response('no supabase user id', { status: 200 });
 
+  // A reversed refund of a subscription or plan without an expiration can't say how long it runs: it isn't taken as
+  // a lifetime purchase.
+  if (ev.type === 'REFUND_REVERSED' && ev.product_id !== CRISIS_PRODUCT && !ev.expiration_at_ms) return new Response('ignored: no expiration');
   // A refund ends access now (CANCELLATION with an expiration at or before now); a plain cancellation runs to the end.
   const refunded = ev.type === 'CANCELLATION' && !!ev.expiration_at_ms && ev.expiration_at_ms <= Date.now();
 
@@ -71,6 +75,12 @@ Deno.serve(async (req) => {
       const { error } = await admin.from('crisis_credits').update({ refunded_at: new Date().toISOString() }).eq('transaction_id', txn).is('used_at', null);
       if (error) return new Response(error.message, { status: 500 }); // RevenueCat retries on 5xx
       return new Response('credit refunded');
+    }
+    if (ev.type === 'REFUND_REVERSED') {
+      // The refund was taken back: the credit is usable again.
+      const { error } = await admin.from('crisis_credits').update({ refunded_at: null }).eq('transaction_id', txn);
+      if (error) return new Response(error.message, { status: 500 }); // RevenueCat retries on 5xx
+      return new Response('credit restored');
     }
     return new Response('ignored');
   }
@@ -204,11 +214,12 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
       ...(squareNote ? { note: squareNote } : {}), ...(squareStopped ? { square_subscription_id: null } : {}),
     });
     if (upErr) return fail(upErr);
-    // A failed Square renewal's note is stale once Square is out of the picture (also on a retry of this event).
+    // A failed Square renewal's note is stale once Square is out of the picture (also on a retry of this event), and a
+    // refund's once the App Store plan is paid again (e.g. the refund was reversed).
     const squareGone = squareStopped || (bill?.source === 'apple' && !bill.square_subscription_id);
     if (!squareNote) {
       const { error } = await admin.from('practice_billing').update({ note: null }).eq('org_id', orgId)
-        .in('note', squareGone ? [APPLE_PAST_DUE_NOTE, SQUARE_PAST_DUE_NOTE] : [APPLE_PAST_DUE_NOTE]);
+        .in('note', squareGone ? [APPLE_PAST_DUE_NOTE, SQUARE_PAST_DUE_NOTE, REFUND_NOTE] : [APPLE_PAST_DUE_NOTE, REFUND_NOTE]);
       if (error) return fail(error);
     }
     const { error } = await admin.from('organizations').update({ plan: p.plan, plan_until: until, billing_period: p.period }).eq('id', orgId);

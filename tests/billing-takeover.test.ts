@@ -13,7 +13,7 @@ const MONTHLY = 'com.familybridgeapp.app.provider_monthly_v2';
 type Row = Record<string, any>;
 
 function makeDb(tables: Record<string, Row[]>, fail?: (table: string, op: string) => boolean) {
-  const key: Record<string, string> = { practice_billing: 'org_id' };
+  const key: Record<string, string> = { practice_billing: 'org_id', plus_subscribers: 'user_id', family_subscriptions: 'family_id' };
   const from = (t: string) => {
     const f: ((r: Row) => boolean)[] = [];
     let op = 'select', val: Row = {}, one = false, thr = false, lim = 0;
@@ -31,6 +31,7 @@ function makeDb(tables: Record<string, Row[]>, fail?: (table: string, op: string
       select: () => q, order: () => q,
       eq: (c: string, v: unknown) => (f.push((r) => r[c] === v), q),
       neq: (c: string, v: unknown) => (f.push((r) => r[c] !== v), q),
+      not: (c: string, o: string, v: unknown) => (f.push((r) => !(o === 'is' ? (r[c] ?? null) === v : r[c] === v)), q),
       gt: (c: string, v: string) => (f.push((r) => r[c] != null && new Date(r[c]).getTime() > new Date(v).getTime()), q),
       delete: () => ((op = 'delete'), q),
       is: (c: string, v: unknown) => (f.push((r) => (r[c] ?? null) === v), q),
@@ -449,4 +450,41 @@ test('live coach reads STATE: <crisis> and STATE: [crisis] as crisis', async () 
     assert.equal(body.state, state, line);
     if (state !== 'tense') assert.equal(body.cue, 'Call 911 now.');
   }
+});
+
+test('a reversed App Store refund turns the practice plan back on to its expiration and clears the refund note', async () => {
+  const h = harness({ billing: { source: 'apple', status: 'active', note: null }, planUntil: Date.now() + 20 * DAY });
+  await h.rc({ type: 'CANCELLATION', expiration_at_ms: Date.now() - 1000 });
+  assert.deepEqual([h.bill().status, h.bill().note], ['canceled', 'Refunded through the App Store.']);
+  const until = Date.now() + 20 * DAY;
+  assert.equal((await h.rc({ type: 'REFUND_REVERSED', expiration_at_ms: until })).status, 200);
+  assert.deepEqual([h.bill().status, h.bill().note], ['active', null]);
+  assert.equal(h.planUntil(), until);
+  // Another note (e.g. an admin's) stays; one without an expiration is ignored rather than taken as lifetime.
+  const other = harness({ billing: { source: 'apple', status: 'canceled', note: 'Admin: call them.' }, planUntil: Date.now() });
+  await other.rc({ type: 'REFUND_REVERSED', expiration_at_ms: until });
+  assert.equal(other.bill().note, 'Admin: call them.');
+  const none = harness({ billing: { source: 'apple', status: 'canceled', note: null }, planUntil: Date.now() - 1000 });
+  assert.match((await none.rc({ type: 'REFUND_REVERSED' })).text, /ignored/);
+  assert.equal(none.bill().status, 'canceled');
+});
+
+test('a reversed App Store refund gives the family Plus back and makes an SOS credit usable again', async () => {
+  const PLUS = 'com.familybridgeapp.app.plus_monthly';
+  const h = harness({ billing: { source: 'apple' }, planUntil: Date.now() });
+  h.tables.family_members = [{ family_id: 'f1', user_id: U, status: 'active' }];
+  await h.rc({ type: 'CANCELLATION', product_id: PLUS, expiration_at_ms: Date.now() - 1000 });
+  assert.ok(new Date(h.tables.family_subscriptions[0].active_until).getTime() <= Date.now());
+  const until = Date.now() + 25 * DAY;
+  assert.equal((await h.rc({ type: 'REFUND_REVERSED', product_id: PLUS, expiration_at_ms: until })).status, 200);
+  assert.equal(new Date(h.tables.plus_subscribers[0].active_until).getTime(), until);
+  assert.equal(new Date(h.tables.family_subscriptions[0].active_until).getTime(), until);
+
+  const CRISIS = 'com.familybridgeapp.app.crisis_moderation_daily';
+  h.tables.crisis_credits = [{ id: 'c1', transaction_id: 't1', used_at: null, refunded_at: null }, { id: 'c2', transaction_id: 't2', used_at: null, refunded_at: '2026-10-01T00:00:00Z' }];
+  await h.rc({ type: 'CANCELLATION', product_id: CRISIS, transaction_id: 't1' });
+  assert.ok(h.tables.crisis_credits[0].refunded_at);
+  assert.equal((await h.rc({ type: 'REFUND_REVERSED', product_id: CRISIS, transaction_id: 't1' })).text, 'credit restored');
+  assert.equal(h.tables.crisis_credits[0].refunded_at, null);
+  assert.equal(h.tables.crisis_credits[1].refunded_at, '2026-10-01T00:00:00Z', 'only that transaction');
 });
