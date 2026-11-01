@@ -5,9 +5,10 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { ScopeToggles } from '@/components/care/ScopeToggles';
 import { Body, Button, Card, H2, Label, Row, Small } from '@/components/ui';
+import { isLinkLive } from '@/store/careMap';
 import { useCare } from '@/store/useCare';
 import { colors, radius, space } from '@/theme';
-import type { CareHandoff } from '@/types';
+import type { CareHandoff, Scopes } from '@/types';
 
 /**
  * A practice recommends continuing care with another practice; a parent/partner decides and chooses what to share.
@@ -21,8 +22,13 @@ export function HandoffReview({ h, compact, quietRead }: { h: CareHandoff; compa
   // The sending practice was deleted (only its stored name is left): none of its history or notes goes along, and
   // there is no care with it to end, whatever the referral asked for.
   const fromGone = !h.fromOrgId;
-  // An SOS session shares nothing, so an invitation starts from the usual defaults.
-  const [scopes, setScopes] = useState(!invite && from?.scopes ? from.scopes : defaultScopes);
+  // The family already works with the receiving practice: accepting writes the toggles over that link's scopes, so
+  // they start from what it can see now, not from the sender's.
+  const existing = care.links.find((l) => l.orgId === h.toOrgId && l.kind !== 'crisis' && isLinkLive(l));
+  // An SOS session shares nothing, so an invitation starts from the usual defaults. Until a toggle is touched the
+  // default follows the family's links as they load.
+  const [picked, setScopes] = useState<Scopes | null>(null);
+  const scopes = picked ?? existing?.scopes ?? (!invite && from?.scopes ? from.scopes : defaultScopes);
   // Busy until the read after the decision has finished (decideHandoff waits for it), so the card goes away without
   // offering the buttons again; if it is still pending after that read, the buttons work again.
   const [busy, setBusy] = useState(false);
@@ -97,6 +103,12 @@ export function HandoffReview({ h, compact, quietRead }: { h: CareHandoff; compa
         </Row>
       </View>
       )}
+      {existing ? (
+        <Row style={{ alignItems: 'flex-start' }}>
+          <Ionicons name="people-circle" size={16} color={colors.bridge} style={{ marginTop: 2 }} />
+          <Small style={{ flex: 1, color: colors.ink }}>{t('handoff.alreadyWorks', { to: h.toOrgName })}</Small>
+        </Row>
+      ) : null}
       {canDecide ? (
         <>
           <Body>{t('handoff.chooseWhat', { to: h.toOrgName })}</Body>

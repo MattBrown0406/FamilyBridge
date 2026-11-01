@@ -139,6 +139,7 @@
     "notesYes": "{{from}}'s clinical notes will be shared too.",
     "fromSteps": "{{from}} will step back once you accept.",
     "fromStays": "{{from}} will stay involved too.",
+    "alreadyWorks": "{{to}} already works with your family, so it keeps what it can see now unless you change it.",
     "fromGoneHistory": "{{to}} will start fresh: {{from}}'s history isn't available any more.",
     "fromGone": "{{from}} is no longer on FamilyBridge.",
     "chooseWhat": "Choose what {{to}} can see (you can change this anytime):",

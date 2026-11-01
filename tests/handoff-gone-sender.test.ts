@@ -14,6 +14,7 @@ function texts(h: any): string[] {
     react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, 'react-native': { Pressable: 'P', View: 'V' },
     '@/components/care/ScopeToggles': { ScopeToggles: 'ST' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
+    '@/store/careMap': { isLinkLive: (l: any) => l.status === 'active' },
     '@/store/useCare': { useCare: () => ({ care: { links: [] }, canDecide: true, decideHandoff: async () => null, defaultScopes: {} }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 },
   });

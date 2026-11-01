@@ -128,6 +128,7 @@ test('round 37: the SOS card hands its invite review the quiet read; the review 
     'react-native': { Pressable: 'Pressable', View: 'View' },
     '@/components/care/ScopeToggles': { ScopeToggles: 'ScopeToggles' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
+    '@/store/careMap': { isLinkLive: (l: any) => l.status === 'active' },
     '@/store/useCare': { useCare: () => ({ care, canDecide: true, defaultScopes: {}, decideHandoff: async (...a: any[]) => { calls.push(a); return null; } }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 },
   });
@@ -151,6 +152,7 @@ test('round 38: the invite review is busy until the read after the decision ends
     'react-native': { Pressable: 'Pressable', View: 'View' },
     '@/components/care/ScopeToggles': { ScopeToggles: 'ScopeToggles' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
+    '@/store/careMap': { isLinkLive: (l: any) => l.status === 'active' },
     // decideHandoff resolves once the read after the decision has ended (here: it failed, the card is still pending).
     '@/store/useCare': { useCare: () => ({ care, canDecide: true, defaultScopes: {}, decideHandoff: () => new Promise((res) => { finishRead = () => res(null); }) }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 },
