@@ -2306,3 +2306,72 @@ end $$;
 drop trigger if exists guard_pro_note on public.pro_notes;
 create trigger guard_pro_note before insert or update on public.pro_notes
   for each row execute function public.guard_pro_note();
+
+-- 47) Deleting an account, a family or a practice member walked unindexed foreign keys: every deleted chat message
+--     scanned the whole chat table for replies to it (reply_to, on delete set null), and every deleted member,
+--     family, staff member or practice scanned each table that points at it, all while the family's (or practice's)
+--     lock was held. A family with about 2,000 messages in a 200,000-row chat table took 212 s to delete; with the
+--     reply_to index, about 1.4 s. Every foreign key that references family_members, families, org_staff or
+--     organizations (each one a delete cascades through or sets to null) now has an index that starts with its
+--     column, as does chat_messages.reply_to. Plain create index (the migration runs in one transaction); re-running
+--     creates nothing new.
+create index if not exists chat_messages_reply_to_idx on public.chat_messages (reply_to) where reply_to is not null;
+-- Pointing at families:
+create index if not exists crisis_credits_family_id_idx on public.crisis_credits (family_id);
+create index if not exists crisis_session_reports_family_id_idx on public.crisis_session_reports (family_id);
+create index if not exists crisis_sessions_family_id_idx on public.crisis_sessions (family_id);
+create index if not exists rehearsal_sessions_family_id_idx on public.rehearsal_sessions (family_id);
+-- Pointing at family_members:
+create index if not exists agenda_items_added_by_idx on public.agenda_items (added_by);
+create index if not exists appointments_member_id_idx on public.appointments (member_id);
+create index if not exists asks_member_id_idx on public.asks (member_id);
+create index if not exists boundaries_owner_id_idx on public.boundaries (owner_id);
+create index if not exists care_contacts_for_member_id_idx on public.care_contacts (for_member_id);
+create index if not exists care_handoffs_decided_by_idx on public.care_handoffs (decided_by);
+create index if not exists care_messages_sender_member_id_idx on public.care_messages (sender_member_id);
+create index if not exists care_tasks_assigned_member_id_idx on public.care_tasks (assigned_member_id);
+create index if not exists care_tasks_done_by_member_id_idx on public.care_tasks (done_by_member_id);
+create index if not exists chat_messages_member_id_idx on public.chat_messages (member_id);
+create index if not exists chat_messages_posted_by_idx on public.chat_messages (posted_by);
+create index if not exists conversation_logs_member_id_idx on public.conversation_logs (member_id);
+create index if not exists crisis_sessions_started_by_idx on public.crisis_sessions (started_by);
+create index if not exists drug_tests_logged_by_member_idx on public.drug_tests (logged_by_member);
+create index if not exists drug_tests_member_id_idx on public.drug_tests (member_id);
+create index if not exists families_insights_enabled_by_idx on public.families (insights_enabled_by);
+create index if not exists family_links_connected_by_idx on public.family_links (connected_by);
+create index if not exists family_meetings_created_by_idx on public.family_meetings (created_by);
+create index if not exists family_moments_member_id_idx on public.family_moments (member_id);
+create index if not exists family_pacts_updated_by_idx on public.family_pacts (updated_by);
+create index if not exists family_scripts_created_by_idx on public.family_scripts (created_by);
+create index if not exists finance_requests_requester_id_idx on public.finance_requests (requester_id);
+create index if not exists goals_owner_id_idx on public.goals (owner_id);
+create index if not exists intervention_letters_author_id_idx on public.intervention_letters (author_id);
+create index if not exists lab_kits_member_id_idx on public.lab_kits (member_id);
+create index if not exists lab_kits_registered_by_idx on public.lab_kits (registered_by);
+create index if not exists medications_member_id_idx on public.medications (member_id);
+create index if not exists meeting_logs_member_id_idx on public.meeting_logs (member_id);
+create index if not exists naloxone_kits_created_by_idx on public.naloxone_kits (created_by);
+create index if not exists naloxone_kits_holder_id_idx on public.naloxone_kits (holder_id);
+create index if not exists outreach_messages_member_id_idx on public.outreach_messages (member_id);
+create index if not exists pact_signatures_member_id_idx on public.pact_signatures (member_id);
+create index if not exists trust_steps_created_by_idx on public.trust_steps (created_by);
+create index if not exists warning_observations_member_id_idx on public.warning_observations (member_id);
+create index if not exists wins_member_id_idx on public.wins (member_id);
+-- Pointing at org_staff:
+create index if not exists access_log_staff_id_idx on public.access_log (staff_id);
+create index if not exists care_handoffs_created_by_staff_idx on public.care_handoffs (created_by_staff);
+create index if not exists care_messages_sender_staff_id_idx on public.care_messages (sender_staff_id);
+create index if not exists care_sessions_staff_id_idx on public.care_sessions (staff_id);
+create index if not exists care_tasks_created_by_staff_id_idx on public.care_tasks (created_by_staff_id);
+create index if not exists chat_messages_sender_staff_id_idx on public.chat_messages (sender_staff_id);
+create index if not exists drug_tests_logged_by_staff_idx on public.drug_tests (logged_by_staff);
+create index if not exists family_links_lead_staff_id_idx on public.family_links (lead_staff_id);
+create index if not exists pro_notes_author_staff_id_idx on public.pro_notes (author_staff_id);
+-- Pointing at organizations:
+create index if not exists care_handoffs_from_org_idx on public.care_handoffs (from_org);
+create index if not exists care_handoffs_to_org_idx on public.care_handoffs (to_org);
+create index if not exists care_history_access_org_id_idx on public.care_history_access (org_id);
+create index if not exists care_history_access_source_org_idx on public.care_history_access (source_org);
+create index if not exists chat_messages_org_id_idx on public.chat_messages (org_id);
+create index if not exists crisis_session_reports_org_id_idx on public.crisis_session_reports (org_id);
+create index if not exists drug_tests_logged_by_org_idx on public.drug_tests (logged_by_org);
