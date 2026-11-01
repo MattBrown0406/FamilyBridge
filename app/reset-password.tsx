@@ -2,10 +2,10 @@ import * as Linking from 'expo-linking';
 import { router, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Platform } from 'react-native';
+import { ActivityIndicator } from 'react-native';
 import { Body, Button, Card, Field, H2, Intro, Screen, Small } from '@/components/ui';
 import { friendlyAuthError } from '@/lib/authErrors';
-import { parseResetLink, resetLinkKey, sessionFromResetLink } from '@/lib/resetLink';
+import { pickResetLink, resetLinkKey, sessionFromResetLink } from '@/lib/resetLink';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -13,30 +13,31 @@ import { colors, space } from '@/theme';
 export default function ResetPassword() {
   const { t } = useTranslation('auth');
   const { signIn } = useFamily();
-  const url = Linking.useURL();
+  // useLinkingURL starts from the URL the app was last opened with, so a link opened while the app was already running
+  // (whose 'url' event expo-router consumed before this screen mounted) is still seen. useURL would miss it.
+  const url = Linking.useLinkingURL();
   const [ready, setReady] = useState<'checking' | 'ok' | 'invalid'>('checking');
   const [email, setEmail] = useState<string | null>(null);
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  // The link's sign-in, tried once: this effect runs again when useURL catches up, and a code can't be exchanged twice.
+  // The link's sign-in, tried once: this effect runs again when another URL arrives, and a code can't be exchanged twice.
   const tried = useRef<{ key: string; session: ReturnType<typeof sessionFromResetLink> } | null>(null);
 
   useEffect(() => {
     if (!supabase) return setReady('invalid');
     let cancelled = false;
     (async () => {
-      const link = url ?? (Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.href : await Linking.getInitialURL());
-      const parsed = parseResetLink(link);
-      if (parsed.error) return !cancelled && setReady('invalid');
+      // getLinkingURL (not getInitialURL): on web the page's URL, on iOS/Android the latest link the app was opened with.
+      const parsed = pickResetLink(url, Linking.getLinkingURL());
       const key = resetLinkKey(parsed);
-      let session;
-      if (key) {
-        // A link that didn't work is invalid — never the account already signed in on this browser.
-        if (tried.current?.key !== key) tried.current = { key, session: sessionFromResetLink(supabase!.auth, parsed) };
-        session = await tried.current.session;
-      } else session = (await supabase!.auth.getSession()).data.session;
+      // This page is reached only from an emailed reset link. No link (or a link error) is invalid: never a new
+      // password for the account already signed in here.
+      if (parsed.error || !key) return !cancelled && setReady('invalid');
+      // A link that didn't work is invalid too.
+      if (tried.current?.key !== key) tried.current = { key, session: sessionFromResetLink(supabase!.auth, parsed) };
+      const session = await tried.current.session;
       if (cancelled) return;
       setEmail(session?.user.email ?? null);
       setReady(session ? 'ok' : 'invalid');

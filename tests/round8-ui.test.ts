@@ -119,3 +119,19 @@ test('round 8: a reset link that fails never offers a new password for whoever i
   assert.ok(!calls.includes('getSession'));
   assert.equal(resetLink.parseResetLink('https://app.test/reset-password#error_description=Email+link+is+invalid').error, 'Email link is invalid');
 });
+
+test('round 9: the reset page picks the link that carries the sign-in, from useLinkingURL then getLinkingURL', () => {
+  const hook = 'familybridge://reset-password?code=fresh';
+  const latest = 'familybridge://reset-password#access_token=at&refresh_token=rt';
+  // The hook's URL wins when it carries the sign-in.
+  assert.equal(resetLink.pickResetLink(hook, latest).code, 'fresh');
+  // The hook has nothing yet (or a plain URL): the latest link the app was opened with (opened while running) is used.
+  assert.equal(resetLink.pickResetLink(null, latest).access, 'at');
+  assert.equal(resetLink.pickResetLink('familybridge://', latest).access, 'at');
+  // A link error counts as the link (the page then says invalid).
+  assert.equal(resetLink.pickResetLink('familybridge://reset-password#error_description=Link+expired', latest).error, 'Link expired');
+  // Opened from the icon / no link at all: no sign-in key, so the page is invalid rather than using the signed-in account.
+  const none = resetLink.pickResetLink(null, '');
+  assert.equal(resetLink.resetLinkKey(none), null);
+  assert.equal(resetLink.resetLinkKey(resetLink.pickResetLink(undefined, 'https://app.test/reset-password')), null);
+});

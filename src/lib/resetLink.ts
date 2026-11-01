@@ -23,6 +23,19 @@ export function resetLinkKey(link: ResetLink): string | null {
 }
 
 /**
+ * The reset link this page uses, from the URLs it can see (newest first): useLinkingURL's, then getLinkingURL's. Unlike
+ * getInitialURL (launch URL only), these also see a link opened while the app was already running. The first URL that
+ * carries a sign-in (tokens or a code) or an error wins; with none, the link is empty and the page is invalid.
+ */
+export function pickResetLink(...urls: (string | null | undefined)[]): ResetLink {
+  for (const url of urls) {
+    const link = parseResetLink(url ?? null);
+    if (link.error || resetLinkKey(link)) return link;
+  }
+  return {};
+}
+
+/**
  * The session a reset link signs in, or null when the link didn't work (expired, already used, offline).
  * Never falls back to whoever is already signed in on this browser: the new password would go to their account.
  */
