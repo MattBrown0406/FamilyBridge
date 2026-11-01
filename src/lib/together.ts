@@ -237,3 +237,12 @@ export const PACT_LINES = 20;
 
 /** A pact list as saved: lines trimmed, empty ones dropped, and every other line kept. */
 export const cleanPactLines = (lines: string[]) => lines.map((x) => x.trim()).filter(Boolean);
+
+/** The same value with every object's keys in order, so two copies that differ only in key order compare equal. */
+function sortedKeys(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(sortedKeys);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, sortedKeys((v as Record<string, unknown>)[k])]));
+  return v;
+}
+/** Whether two pact bodies say the same thing (key order aside): saving one over the other changes nothing. */
+export const samePactBody = (a: unknown, b: unknown): boolean => JSON.stringify(sortedKeys(a)) === JSON.stringify(sortedKeys(b));

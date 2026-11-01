@@ -11,7 +11,7 @@ import { neededWith } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { agreedBoundaryCount, isApprover } from '@/lib/scores';
-import { cleanPactLines, currentPact, hasSignedLatest, PACT_LINES, signers } from '@/lib/together';
+import { cleanPactLines, currentPact, hasSignedLatest, PACT_LINES, samePactBody, signers } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import { PACT_ANSWER_KINDS, type PactBody, type ScriptKind } from '@/types';
@@ -57,6 +57,8 @@ export default function PactScreen() {
     const now = new Date().toISOString();
     update((s) => {
       const cur = currentPact(s);
+      // Nothing changed: no new version for everyone to sign again (the server keeps the version too).
+      if (cur && samePactBody(cur.body, body)) return s;
       // The server sets the real version; showing the next one right away makes it clear everyone signs again.
       return { ...s, pacts: cur ? [{ ...cur, body, version: cur.version + 1, updatedBy: me.id, updatedAt: now }] : [{ id: uid(), body, version: 1, updatedBy: me.id, updatedAt: now }] };
     });

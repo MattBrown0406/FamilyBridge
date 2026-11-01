@@ -30,3 +30,14 @@ test('the editor and the meeting use the shared cap, stop offering more lines th
   assert.match(run, /\{!d\.pact && pactFull \? <Small>\{t\('pact\.full', \{ count: PACT_LINES \}\)\}<\/Small> : null\}/);
   for (const l of ['en', 'es']) assert.match(JSON.parse(readFileSync(`src/locales/${l}/together.json`, 'utf8')).pact.full, /\{\{count\}\}/, l);
 });
+
+// Round 54: saving the pact sheet with nothing changed bumped the version, so everyone was asked to sign again.
+test('round 54: a pact saved unchanged (keys in another order) is not a new version', () => {
+  const { samePactBody } = together();
+  const a = { goal: 'g', will: ['x', 'y'], wont: [], answers: { why: 'w', how: 'h' }, invitation: 'i' };
+  assert.equal(samePactBody(a, { invitation: 'i', answers: { how: 'h', why: 'w' }, wont: [], will: ['x', 'y'], goal: 'g' }), true);
+  assert.equal(samePactBody(a, { ...a, will: ['y', 'x'] }), false, 'line order is content');
+  assert.equal(samePactBody(a, { ...a, answers: { why: 'w' } }), false);
+  const pact = readFileSync('app/tools/pact.tsx', 'utf8');
+  assert.match(pact, /const cur = currentPact\(s\);\s+\/\/[^\n]*\n\s+if \(cur && samePactBody\(cur\.body, body\)\) return s;/);
+});
