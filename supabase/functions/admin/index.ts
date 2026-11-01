@@ -41,8 +41,13 @@ Deno.serve(async (req) => {
 
   const body = (await req.json().catch(() => ({}))) as Row;
   const { action } = body;
-  const audit = (act: string, targetType: string, targetId: string | null, detail: Row = {}) =>
-    db.from('admin_audit').insert({ admin_user_id: u.user!.id, admin_email: adminRow.email, action: act, target_type: targetType, target_id: targetId, detail });
+  // The change has already been made when this runs: a failed audit write is logged, never reported as a failed change.
+  const audit = async (act: string, targetType: string, targetId: string | null, detail: Row = {}) => {
+    const { error } = await db.from('admin_audit').insert({ admin_user_id: u.user!.id, admin_email: adminRow.email, action: act, target_type: targetType, target_id: targetId, detail });
+    if (error) console.error('admin audit not saved', act, targetType, targetId, error.message);
+  };
+  // An update that matched no practice (deleted meanwhile) is a 404, not "ok" with an audit row.
+  const NO_PRACTICE = () => json({ error: 'Practice not found.' }, 404);
   const fail = (e: { message: string }) => json({ error: e.message }, 400); // callers check `if (error)` first
   // Files left behind by a deleted family (receipt photos) or practice (logo). Best effort: the delete itself has
   // already happened, so a storage failure is logged rather than reported as a failed delete.
@@ -320,8 +325,9 @@ Deno.serve(async (req) => {
         return json({ ok: true });
       }
       case 'practice.crisisLine': {
-        const { error } = await db.from('organizations').update({ is_crisis_line: !!body.value }).eq('id', body.id);
+        const { data: updated, error } = await db.from('organizations').update({ is_crisis_line: !!body.value }).eq('id', body.id).select('id');
         if (error) return fail(error);
+        if (!updated?.length) return NO_PRACTICE();
         await audit('practice.crisisLine', 'practice', body.id, { value: !!body.value });
         return json({ ok: true });
       }
@@ -334,8 +340,9 @@ Deno.serve(async (req) => {
         if (until && isNaN(until.getTime())) return json({ error: 'bad date' }, 400);
         if (body.period != null && !['monthly', 'quarterly', 'annual'].includes(body.period)) return json({ error: 'bad period' }, 400);
         const period = plan === 'none' ? null : (body.period ?? null);
-        const { error } = await db.from('organizations').update({ plan, plan_until: until ? until.toISOString() : null, billing_period: period }).eq('id', body.id);
+        const { data: updated, error } = await db.from('organizations').update({ plan, plan_until: until ? until.toISOString() : null, billing_period: period }).eq('id', body.id).select('id');
         if (error) return fail(error);
+        if (!updated?.length) return NO_PRACTICE();
         await audit('practice.plan', 'practice', body.id, { plan, until: until?.toISOString() ?? null, period });
         return json({ ok: true });
       }
@@ -343,12 +350,17 @@ Deno.serve(async (req) => {
         // until = ISO date to turn on / extend, null to turn off.
         const until = body.until ? new Date(body.until) : null;
         if (until && isNaN(until.getTime())) return json({ error: 'bad date' }, 400);
-        const { error } = await db.from('organizations').update({ white_label_until: until ? until.toISOString() : null }).eq('id', body.id);
+        const { data: updated, error } = await db.from('organizations').update({ white_label_until: until ? until.toISOString() : null }).eq('id', body.id).select('id');
         if (error) return fail(error);
+        if (!updated?.length) return NO_PRACTICE();
         await audit('practice.whiteLabel', 'practice', body.id, { until: until?.toISOString() ?? null });
         return json({ ok: true });
       }
       case 'practice.regenerateCodes': {
+        // The RPC returns nothing either way, so the practice is looked up first.
+        const { data: org, error: orgError } = await db.from('organizations').select('id').eq('id', body.id).maybeSingle();
+        if (orgError) return fail(orgError);
+        if (!org) return NO_PRACTICE();
         const { error } = await db.rpc('admin_regenerate_codes', { p_org: body.id });
         if (error) return fail(error);
         await audit('practice.regenerateCodes', 'practice', body.id);
