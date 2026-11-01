@@ -126,7 +126,9 @@ export default function PracticeBilling() {
       await cancelRenewal(orgId);
       setConfirmCancel(false);
       setMsg(t('billing.cancelled'));
-      await load();
+      // Stopped. If the plan can't be read again just now, show the one read before as not renewing, so the card
+      // doesn't still say it renews (with Stop renewal under "Renewal stopped").
+      if (!(await load())) setStatus((s) => s && { ...s, status: 'canceling' });
     } catch (e) {
       if (e instanceof Error && e.message === 'billing_changed') {
         // The practice's billing moved to a newer subscription (a plan change just went through) and nothing was

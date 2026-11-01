@@ -84,3 +84,17 @@ test('billing_changed and then the reload fails: the old plan and its Cancel are
   assert.ok(!s.shown('billing.changed'), 'not "here is your current plan"');
   assert.ok(s.shown('billing.failed'));
 });
+
+test("a Cancel that went through and then a reload that fails: the card says it won't renew, with no Cancel row", async () => {
+  const s = mount(async () => ({ ok: true }), { failReload: true });
+  s.render(); await tick();
+  assert.ok(s.shown('billing.status.active'));
+  s.find(s.render(), (p) => p.title === 'billing.cancel').onPress();
+  await s.find(s.render(), (p) => p.title === 'billing.cancelYes').onPress(); await tick();
+  assert.deepEqual(s.reads, ['solo', 'failed']);
+  assert.ok(s.shown('billing.cancelled'), 'the renewal-stopped message stays');
+  assert.ok(s.shown('billing.status.canceling'), "won't renew");
+  assert.ok(!s.shown('billing.status.active'));
+  assert.ok(s.shown('plan.names.solo'), 'the plan read before, with its date');
+  assert.equal(s.find(s.render(), (p) => p.title === 'billing.cancel'), null, 'no Stop renewal under "Renewal stopped"');
+});
