@@ -16,19 +16,20 @@ import type { ChatMessage } from '@/types';
 export function ProChat({ row }: { row: CaseRow }) {
   const { t } = useTranslation('pro');
   const { mode } = useFamily();
-  const { pro, update, refresh, staffName } = usePro();
+  const { pro, update, poll, staffName } = usePro();
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [warn, setWarn] = useState<string | null>(null);
   const f = row.c.family;
   const shared = row.c.link.scopes.chat;
 
-  // Family chat isn't pushed to practices in real time; refresh while this tab is open.
+  // Family chat isn't pushed to practices in real time; re-read while this tab is open. poll(), not refresh(): a timer's
+  // read must wait for one already running rather than replace it.
   useEffect(() => {
     if (mode !== 'pro' || !shared) return;
-    const id = setInterval(() => void refresh(), 20000);
+    const id = setInterval(poll, 20000);
     return () => clearInterval(id);
-  }, [mode, shared, refresh]);
+  }, [mode, shared, poll]);
 
   if (!pro) return null;
   if (!shared) return <Intro icon="lock-closed">{t('chat.notShared')}</Intro>;

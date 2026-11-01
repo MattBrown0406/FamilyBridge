@@ -21,7 +21,11 @@ interface ProStore {
   clearError: () => void;
   me: Staff | null;
   update: (fn: (s: ProState) => ProState) => void;
+  /** A one-off read the person asked for (Retry, after a save): replaces a read already running, and can fail. */
   refresh: () => Promise<void>;
+  /** For a screen that re-reads on a timer: never replaces a running read (reads again once it ends) and never fails.
+   *  A timer must not call refresh(): on a caseload that reads slower than the timer, no read would ever finish. */
+  poll: () => void;
   caseById: (familyId: string) => ProCase | undefined;
   staffName: (id?: string) => string;
   /** Record that this professional opened a family's file (the family can see this). */
@@ -366,6 +370,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       me: pro ? byStaff.get(pro.meId) ?? null : null,
       update,
       refresh: () => load(),
+      poll: () => reloadSoon.current(),
       caseById: (id) => byFamily.get(id),
       staffName: (id) => (id ? byStaff.get(id)?.name ?? '' : ''),
       logView,
