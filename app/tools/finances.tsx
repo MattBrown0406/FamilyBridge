@@ -131,9 +131,9 @@ export default function Finances() {
           return (
             <Card key={r.id} style={{ gap: space(2.5) }}>
               <Row style={{ justifyContent: 'space-between' }}>
-                <Row>
+                <Row style={{ flex: 1, minWidth: 0 }}>
                   <Avatar member={who} />
-                  <View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <H2>{money(r.amount)}</H2>
                     <Small>
                       {who?.name} · {relTime(r.createdAt)}

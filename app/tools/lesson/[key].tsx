@@ -125,7 +125,7 @@ export default function Lesson() {
         {who.length ? (
           <>
             {who.map((id) => <Avatar key={id} member={member(id)} size={24} />)}
-            <Small>{t('program.doneBy', { names: who.map((id) => member(id)?.name ?? '').join(', ') })}</Small>
+            <Small style={{ flex: 1 }}>{t('program.doneBy', { names: who.map((id) => member(id)?.name ?? '').join(', ') })}</Small>
           </>
         ) : (
           <Small>{t('program.nobodyYet')}</Small>

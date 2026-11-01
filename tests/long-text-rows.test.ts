@@ -30,3 +30,11 @@ test('meetings: a long name wraps beside the goal − and + buttons', () => {
 test('medications: the share-progress label wraps beside its switch', () => {
   assert.match(src('app/tools/medications.tsx'), /<Body style=\{\{ flex: 1 \}\}>\{t\('sheet\.shareProgress'\)\}<\/Body>\s+<Switch accessibilityLabel=\{t\('sheet\.shareProgress'\)\}/);
 });
+
+test('lesson: the "Done by" names wrap beside the avatars', () => {
+  assert.match(src('app/tools/lesson/[key].tsx'), /<Small style=\{\{ flex: 1 \}\}>\{t\('program\.doneBy'/);
+});
+
+test('money card: a long name and time wrap beside the pay-to pill (as on the meetings card)', () => {
+  assert.match(src('app/tools/finances.tsx'), /<Row style=\{\{ flex: 1, minWidth: 0 \}\}>\s*<Avatar member=\{who\} \/>\s*<View style=\{\{ flex: 1, minWidth: 0 \}\}>\s*<H2>\{money\(r\.amount\)\}<\/H2>/);
+});
