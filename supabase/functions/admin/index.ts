@@ -132,7 +132,16 @@ Deno.serve(async (req) => {
         const { data: o, error } = await db.from('organizations').select('*').eq('id', body.id).single();
         if (error) return fail(error);
         const { data: staff } = await db.from('org_staff').select('id, name, title, role, status, user_id, created_at').eq('org_id', body.id).order('created_at');
-        const { data: links } = await db.from('family_links').select('id, family_id, kind, status, expires_at, created_at, families(name)').eq('org_id', body.id).order('created_at', { ascending: false });
+        // Every connected family, newest first, a page at a time (a read returns at most 1000 rows; the crisis-line
+        // practice has more). The id breaks ties so no row is skipped or repeated between pages.
+        const links: Row[] = [];
+        for (let from = 0, pages = 0; pages < 100; pages++, from += 1000) {
+          const { data, error: linksError } = await db.from('family_links').select('id, family_id, kind, status, expires_at, created_at, families(name)').eq('org_id', body.id)
+            .order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, from + 999);
+          if (linksError) return fail(linksError);
+          links.push(...(data ?? []));
+          if ((data ?? []).length < 1000) break;
+        }
         const emails = await emailsFor((staff ?? []).map((s: Row) => s.user_id));
         const { data: bill } = await db.from('practice_billing').select('source, status, note, last_payment_at').eq('org_id', body.id).maybeSingle();
         return json({
@@ -144,15 +153,19 @@ Deno.serve(async (req) => {
       }
 
       case 'accounts': {
+        // The first 100 matches, newest first: pages are read until there are 100 or the list ends. A generous bound
+        // keeps one search from running too long; hitting it is reported (truncated), not hidden.
         const needle = String(body.q ?? '').trim().toLowerCase();
-        const all: Row[] = [];
-        for (let page = 1; page <= 20; page++) {
+        const users: Row[] = [];
+        let truncated = true;
+        for (let page = 1; page <= 250; page++) {
           const { data, error } = await db.auth.admin.listUsers({ page, perPage: 200 });
           if (error) return fail(error);
-          all.push(...data.users);
-          if (data.users.length < 200) break;
+          users.push(...data.users.filter((x: Row) => !needle || (x.email ?? '').toLowerCase().includes(needle)));
+          if (users.length >= 100 || data.users.length < 200) { truncated = false; break; }
         }
-        const users = all.filter((x) => !needle || (x.email ?? '').toLowerCase().includes(needle)).slice(0, 100);
+        users.splice(100);
+        if (truncated) console.error('admin account search stopped at the page bound', needle);
         const ids = users.map((x) => x.id);
         const [{ data: fm }, { data: st }, { data: ad }] = await Promise.all([
           db.from('family_members').select('user_id, status, role, families(id, name)').in('user_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']),
@@ -160,13 +173,15 @@ Deno.serve(async (req) => {
           db.from('app_admins').select('user_id'),
         ]);
         const admins = new Set((ad ?? []).map((a: Row) => a.user_id));
-        return json(users.map((x: Row) => ({
+        const accounts = users.map((x: Row) => ({
           id: x.id, email: x.email, createdAt: x.created_at, lastSignIn: x.last_sign_in_at,
           banned: !!x.banned_until && new Date(x.banned_until) > new Date(),
           isAdmin: admins.has(x.id),
           families: (fm ?? []).filter((m: Row) => m.user_id === x.id).map((m: Row) => ({ id: m.families?.id, name: m.families?.name, role: m.role, status: m.status })),
           practices: (st ?? []).filter((s: Row) => s.user_id === x.id).map((s: Row) => ({ id: s.organizations?.id, name: s.organizations?.name, role: s.role, status: s.status })),
-        })));
+        }));
+        // The app reads the plain list; `withMeta` asks for { accounts, truncated } instead.
+        return json(body.withMeta ? { accounts, truncated } : accounts);
       }
 
       case 'audit': {
