@@ -8,7 +8,7 @@ import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { fmtWhen, money } from '@/lib/dates';
 import { uid } from '@/lib/id';
-import { familyMembers } from '@/lib/scores';
+import { agreedBoundaryCount } from '@/lib/scores';
 import { currentPact, hasSignedLatest, signers } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -29,8 +29,8 @@ export default function PactScreen() {
   const [situation, setSituation] = useState('');
   const [words, setWords] = useState('');
   const name = (s: string) => s.replace(/\{\{name\}\}/g, lovedName);
-  const people = familyMembers(state);
-  const agreedBoundaries = state.boundaries.filter((b) => people.filter((p) => !p.left).every((p) => b.agreements[p.id] === 'agree')).length;
+  // Only members who can answer (with an account) count, as on the Boundaries screen.
+  const agreedBoundaries = agreedBoundaryCount(state);
   const who = signers(state, demo);
   const iSigned = hasSignedLatest(state, me.id);
   const canSign = !!pact && who.some((p) => p.id === me.id);

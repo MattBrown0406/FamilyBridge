@@ -1,5 +1,5 @@
 import { Stack } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Share, Text, View } from 'react-native';
 import { Body, Button, Card, Intro, Label, Pill, Row, Screen, Section, Small, Stat } from '@/components/ui';
@@ -17,6 +17,8 @@ export default function OutcomesReportScreen() {
   const { pro } = usePro();
   const [month, setMonth] = useState(() => dayKey().slice(0, 7));
   const [copied, setCopied] = useState(false);
+  // "Copied" is about the month that was copied.
+  useEffect(() => setCopied(false), [month]);
   const r = useMemo(() => (pro ? outcomesReport(pro, month) : null), [pro, month]);
   if (!pro || !r) return <Screen><Stack.Screen options={{ title: t('report.title') }} /></Screen>;
   const thisMonth = dayKey().slice(0, 7);

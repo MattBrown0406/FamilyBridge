@@ -62,6 +62,13 @@ export function boundaryAlignment(s: FamilyState): number | null {
   return agree / (s.boundaries.length * people.length);
 }
 
+/** Boundaries every answering member agreed to (members without an account can't answer, so they don't hold it at 0). */
+export function agreedBoundaryCount(s: FamilyState): number {
+  const people = answeringMembers(s);
+  if (!people.length) return 0;
+  return s.boundaries.filter((b) => people.every((p) => b.agreements[p.id] === 'agree')).length;
+}
+
 export function meetingGoalProgress(s: FamilyState, now = new Date()): number | null {
   const counted = new Set(answeringMembers(s).map((m) => m.id));
   const goals = Object.entries(s.meetingGoals).filter(([id, g]) => g > 0 && counted.has(id));

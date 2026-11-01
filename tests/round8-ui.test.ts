@@ -404,3 +404,20 @@ test('round 16: letter feedback lands on the latest text, and after Back on the 
   const r4 = letters.withFeedback([], null, asked, fb, 'T');
   assert.deepEqual(r4.letters.map((x: any) => [x.id, x.body, x.feedback]), [['L', 'old text', fb]]);
 });
+
+test('round 16: the pact\'s "Also agreed: Boundaries" counts only members who can answer', () => {
+  const scores = loadModule('src/lib/scores.ts', {
+    '@/lib/dates': { addDays: () => '', dayKey: () => '', isThisMonth: () => false, isThisWeek: () => false }, './milestone': { milestone: () => ({}) },
+  });
+  const m = (id: string, role: string, userId?: string) => ({ id, name: id, role, relation: '', color: '#000', userId });
+  const state: any = {
+    members: [m('mom', 'parent', 'u1'), m('dad', 'parent', 'u2'), m('grandma', 'grandparent'), m('sam', 'recovery', 'u3')],
+    boundaries: [{ id: 'b1', agreements: { mom: 'agree', dad: 'agree', sam: 'agree' } }, { id: 'b2', agreements: { mom: 'agree', sam: 'agree' } }],
+  };
+  // Grandma has no account, so she can't answer and doesn't hold the count at 0.
+  assert.equal(scores.agreedBoundaryCount(state), 1);
+  // No accounts at all (demo): everyone counts.
+  const demo: any = { members: state.members.map((x: any) => ({ ...x, userId: undefined })), boundaries: state.boundaries };
+  assert.equal(scores.agreedBoundaryCount(demo), 0);
+  assert.equal(scores.agreedBoundaryCount({ ...demo, boundaries: [{ id: 'b', agreements: { mom: 'agree', dad: 'agree', grandma: 'agree', sam: 'agree' } }] }), 1);
+});

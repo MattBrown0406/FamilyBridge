@@ -55,6 +55,8 @@ export default function CheckIn() {
   const touched = useRef(false);
   const touch = <T,>(set: (v: T) => void) => (v: T) => {
     touched.current = true;
+    // An edit after saving: the button offers Save again.
+    setSaved(false);
     set(v);
   };
   const setMood = touch(setMoodRaw);
