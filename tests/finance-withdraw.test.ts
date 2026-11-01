@@ -47,10 +47,11 @@ test('withdraw: offered on your own pending request, with a confirm, and removes
   // The save sends a delete of that row to finance_requests (the store's existing delete path).
   const { pushDiff } = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-11-01' }, '@/store/careMap': careMap });
   const deletes: any[] = [];
-  const sb = { from: (table: string) => ({ delete: () => { const q: any = { eq: (col: string, val: string) => { deletes.push({ table, col, val }); return q; }, then: (r: any) => r({ error: null }) }; return q; } }) };
+  // Round 55: only while it is still pending there (status matched), and read back (select).
+  const sb = { from: (table: string) => ({ delete: () => { const q: any = { eq: (col: string, val: string) => { deletes.push({ table, col, val }); return q; }, select: () => ({ then: (r: any) => r({ error: null, data: [{ id: 'mine' }] }) }), then: (r: any) => r({ error: null }) }; return q; } }) };
   const { errors } = await pushDiff(sb, state, next);
   assert.deepEqual(errors, []);
-  assert.deepEqual(deletes, [{ table: 'finance_requests', col: 'id', val: 'mine' }]);
+  assert.deepEqual(deletes, [{ table: 'finance_requests', col: 'id', val: 'mine' }, { table: 'finance_requests', col: 'status', val: 'pending' }]);
 
   assert.equal(screen(state, 'mom').withdraw().length, 1, 'Ana sees it on her own request only');
 });
