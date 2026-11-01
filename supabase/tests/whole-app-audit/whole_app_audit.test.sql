@@ -1459,5 +1459,22 @@ do $$ declare s text; t0 timestamptz; ms numeric; begin
 end $$;
 set local statement_timeout = 0;
 
+-- 32b) "Hit you up" blocks before a wider set of violent tails; "hit you with" is friendly only before an everyday thing.
+do $$ declare s text; begin
+  foreach s in array array['I''ll hit you up-side the head', 'I''ll hit you up side the head', 'I''ll hit you up the head',
+                           'I''ll hit you up the face', 'I''ll hit you up hard', 'I''ll hit you up real bad', 'I''ll hit you up really hard',
+                           'gonna hit him up badly', 'I''ll hit you up so badly', 'I''ll hit you up till you bleed',
+                           'I''ll hit you up until you cry', 'I''ll hit you up and hurt you', 'I''ll hit you up and kill you',
+                           'I''ll hit you up in your face', 'I''ll hit her up in her mouth', 'I''ll hit you up good',
+                           'I''ll hit you up against the wall', 'I''ll hit you with a bat', 'I''ll hit you with my fist', 'I''ll hit you with'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+  foreach s in array array['I''ll hit you with the address later', 'I''ll hit you with the details tonight', 'gonna hit him with a text',
+                           'I''ll hit them with an update after the meeting', 'I''ll hit you with some ideas', 'I''ll hit you with my number',
+                           'I''ll hit you up this weekend', 'I''ll hit you up later', 'I''ll hit you up with the address'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
