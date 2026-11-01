@@ -484,6 +484,7 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
   let cardId: string | null = null;
   let subscriptionId: string | null = null;
   let note: string | null = null;
+  let prevNote: string | null = null;
   let existing: Row | null = null;
   if (resume && !customerId) {
     // The first attempt may have created a customer and a subscription that can't be found again reliably: no new
@@ -555,9 +556,20 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
       if (s && (s.canceled_date || s.status === 'CANCELED' || s.status === 'DEACTIVATED')) return;
       // Don't lose track of a subscription that may keep charging the card.
       console.error('cancel previous', e);
-      note = `${note ? `${note} ` : ''}The previous Square subscription (${prevId}) couldn't be cancelled — cancel it in Square so the card isn't charged twice.`;
+      prevNote = `The previous Square subscription (${prevId}) couldn't be cancelled — cancel it in Square so the card isn't charged twice.`;
     });
   }
+  // The note keeps every message this flow doesn't own (an admin's, a stray-subscription or double-billing warning, an
+  // earlier "previous subscription couldn't be cancelled"). It clears what this payment settles: a failed or refunded
+  // renewal, "confirm who pays" (an owner just paid), a takeover's "cancel it in Square" (that subscription is now the
+  // previous one, cancelled above or noted), and an earlier "renewal couldn't be set up"; then adds its own. Saved
+  // before the record, so a failure is retried with the whole call rather than losing a warning.
+  const own = [note, prevNote].filter((x): x is string => !!x).map((x) => x.replace(/\s*\n\s*/g, ' '));
+  const noteEdit = (lines: string[]) => [
+    ...lines.filter((l) => !RENEWAL_SETTLES.includes(l) && !l.startsWith(RENEWAL_FAILED_PREFIX) && !(l.startsWith('Paid, but renewal') && l.includes(`(checkout ${c.id})`))),
+    ...own,
+  ];
+  if (prev) await editNote(db, c.org_id, noteEdit);
   const { error: saveError } = await db.from('practice_billing').upsert({
     org_id: c.org_id,
     source: 'square',
@@ -570,7 +582,8 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
     plan,
     period,
     last_payment_at: new Date().toISOString(),
-    note,
+    // A first billing record starts with this flow's own note.
+    ...(prev ? {} : { note: own.length ? own.join('\n') : null }),
     updated_at: new Date().toISOString(),
   });
   // The plan is on; a later call (Square's retry of the webhook, or the return page) saves this record.
@@ -584,8 +597,12 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
  */
 export const SQUARE_CANCEL_FAILED_NOTE = 'Moved to the App Store, but the Square subscription could not be cancelled — cancel it in Square.';
 
+/** saveRenewal's own note when a renewal couldn't be set up; a later paid checkout's renewal replaces it. */
+const RENEWAL_FAILED_PREFIX = "Paid, but renewal couldn't be set up:";
+
 /** Left when a practice's last owner deletes their account while others stay on (deleteAccount). */
 export const OWNER_LEFT_NOTE = 'The owner who set up billing deleted their account — confirm who pays.';
+const RENEWAL_SETTLES = ['A renewal payment failed.', 'App Store renewal payment failed.', 'Refunded through the App Store.', OWNER_LEFT_NOTE, SQUARE_CANCEL_FAILED_NOTE];
 
 /**
  * practice_billing.note holds one or more messages for an admin, one per line. Messages are added and cleared one at a

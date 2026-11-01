@@ -21,7 +21,7 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
   const tables: Record<string, Row[]> = {
     practice_checkouts: [{ id: CK, org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORD', status: 'pending', completed_at: null }],
     organizations: [{ id: O, name: 'Practice', plan: 'solo', plan_until: new Date(o.planUntil ?? Date.now() + 10 * DAY).toISOString(), billing_period: 'monthly' }],
-    practice_billing: o.billing ? [{ org_id: O, ...o.billing }] : [],
+    practice_billing: o.billing ? [{ org_id: O, note: null, ...o.billing }] : [], // the column is always there (null when empty)
     square_plan_variations: [{ plan: 'solo', period: 'monthly', amount_cents: 14900, variation_id: 'VAR' }, { plan: 'practice', period: 'monthly', amount_cents: 39900, variation_id: 'VARP' }],
   };
   // fail(table, op, n) → true makes the n-th (1-based) call of that table/op fail.
@@ -881,4 +881,29 @@ test("a plan's first purchase: a failed variation read still changes nothing", a
   assert.ok(status >= 500);
   assert.equal(h.checkout().status, 'pending');
   assert.ok(!h.square.some((c) => c === 'POST /v2/catalog/object'));
+});
+
+test('a new paid checkout keeps notes it does not own and clears the ones its payment settles', async () => {
+  const stray = "Square charged a subscription FamilyBridge isn't tracking (STRAY) — cancel it in Square if it's a duplicate.";
+  const ownerLeft = 'The owner who set up billing deleted their account — confirm who pays.';
+  const h = harness({ billing: { ...ON_OLD, note: ['Admin: call them in May.', stray, 'A renewal payment failed.', ownerLeft].join('\n') } });
+  assert.equal((await quiet(() => h.finalize())).ok, true);
+  assert.deepEqual(h.bill().note.split('\n'), ['Admin: call them in May.', stray]);
+  assert.equal(h.bill().status, 'active');
+});
+
+test("a new paid checkout whose previous subscription can't be cancelled adds that note next to an admin's", async () => {
+  const h = harness({ billing: { ...ON_OLD, note: 'Admin: call them in May.' } });
+  h.setHook(async (path) => (path === '/v2/subscriptions/OLD/cancel' ? Response.json({ errors: [{ detail: 'down' }] }, { status: 503 }) : undefined));
+  assert.equal((await quiet(() => h.finalize())).ok, true);
+  const note: string[] = h.bill().note.split('\n');
+  assert.equal(note[0], 'Admin: call them in May.');
+  assert.match(note[1], /previous Square subscription \(OLD\) couldn't be cancelled/);
+});
+
+test('a first billing record still gets its own note', async () => {
+  const h = harness({ noCustomer: true });
+  h.setHook(async (path) => (path === '/v2/customers' ? Response.json({ errors: [{ detail: 'down' }] }, { status: 503 }) : undefined));
+  assert.equal((await quiet(() => h.finalize())).ok, true);
+  assert.match(h.bill().note, /^Paid, but renewal couldn't be set up/);
 });
