@@ -64,7 +64,7 @@ function mountCard(server: Server, opts: { slowUpdate?: boolean; failUpdate?: bo
     'expo-image-picker': { launchImageLibraryAsync: async () => ({ canceled: false, assets: [{ uri: nextPick, mimeType: 'image/png' }] }) },
     react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'Fragment' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
-    'react-native': { ActivityIndicator: 'AI', Image: 'Image', Pressable: 'Pressable', Text: 'Text', View: 'View' },
+    '@/components/ChoicePressable': { ChoicePressable: 'Pressable' }, 'react-native': { ActivityIndicator: 'AI', Image: 'Image', Pressable: 'Pressable', Text: 'Text', View: 'View' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/brand': brand, '@/lib/errors': { friendlyError: (_m: unknown, k: string) => k },
     '@/lib/limits': { clip: (s: string) => s, LIMITS: { brandName: 40 }, limitTyped: (_a: string, b: string) => b },

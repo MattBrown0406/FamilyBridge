@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useTogether } from '@/components/together/useTogether';
 import { Button, Small } from '@/components/ui';
 import { pickStage, savedStartDay } from '@/lib/recoveryDays';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import { FAMILY_STAGES, type FamilyStage } from '@/types';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 const ICON: Record<FamilyStage, 'alert-circle' | 'medkit' | 'sunny'> = { active: 'alert-circle', treatment: 'medkit', recovery: 'sunny' };
 
@@ -38,7 +39,7 @@ export function StagePicker({ onPicked }: { onPicked?: () => void }) {
       {FAMILY_STAGES.map((k) => {
         const on = state.stage === k;
         return (
-          <Pressable
+          <ChoicePressable
             key={k}
             accessibilityRole="radio"
             aria-checked={on} aria-disabled={!helper}
@@ -52,7 +53,7 @@ export function StagePicker({ onPicked }: { onPicked?: () => void }) {
               <Small>{t(`stage.${k}.desc`, { name: lovedName })}</Small>
             </View>
             {on ? <Ionicons name="checkmark-circle" size={20} color={colors.plum} /> : null}
-          </Pressable>
+          </ChoicePressable>
         );
       })}
     </View>

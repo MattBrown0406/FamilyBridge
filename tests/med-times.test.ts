@@ -31,7 +31,7 @@ function mountMeds(state: any, now: Date, scores: any) {
     '@expo/vector-icons': { Ionicons: 'Ionicons' }, 'expo-router': { Stack: { Screen: 'Screen' } },
     react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'Fragment' },
     'react-i18next': { useTranslation: () => ({ t: (k: string, o?: any) => (o?.time ? `${k}|${o.time}` : k) }) },
-    'react-native': { Pressable: 'Pressable', Switch: 'Switch', Text: 'Text', View: 'View' },
+    '@/components/ChoicePressable': { ChoicePressable: 'Pressable' }, 'react-native': { Pressable: 'Pressable', Switch: 'Switch', Text: 'Text', View: 'View' },
     '@/components/ConfirmButton': { ConfirmButton: 'ConfirmButton' },
     '@/components/ui': new Proxy({ isPickable: () => true }, { get: (o: any, k) => (k in o ? o[k] : String(k)) }),
     '@/lib/dates': { ...dayKeys, daysBetween: () => 0, fmtClock: (x: string) => x },

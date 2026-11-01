@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { PastMeetings } from '@/components/together/PastMeetings';
 import { WeekSummaryCard } from '@/components/together/WeekSummaryCard';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
@@ -10,6 +10,7 @@ import { addDays, fmtWhen, meetingIsPast } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 const FORMAT = ['checkin', 'review', 'agenda', 'appreciations'] as const;
 const WHEN = ['in2', 'in3', 'nextWeek'] as const;
@@ -54,7 +55,7 @@ export default function FamilyMeeting() {
 
       <Section title={t('agendaTitle', { n: open.length })}>
         {open.map((a) => (
-          <Pressable key={a.id} accessibilityRole="checkbox" aria-checked={a.done} accessibilityLabel={a.text} onPress={() => toggle(a.id)}>
+          <ChoicePressable key={a.id} accessibilityRole="checkbox" aria-checked={a.done} accessibilityLabel={a.text} onPress={() => toggle(a.id)}>
             <Card style={{ flexDirection: 'row', gap: space(3), alignItems: 'center' }}>
               <Ionicons name="square-outline" size={22} color={colors.muted} />
               <View style={{ flex: 1, gap: 4 }}>
@@ -66,7 +67,7 @@ export default function FamilyMeeting() {
                 </Row>
               </View>
             </Card>
-          </Pressable>
+          </ChoicePressable>
         ))}
         <Row>
           <View style={{ flex: 1 }}>

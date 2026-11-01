@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, Switch, Text, View } from 'react-native';
+import { Switch, Text, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, daysBetween, fmtClock, parseDay } from '@/lib/dates';
@@ -13,6 +13,7 @@ import { doseSlots, managesMedsFor, medAdherence, pct, recoveryDefault, visibleM
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { Medication } from '@/types';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 const SCHEDULES = ['morning', 'evening', 'morningEvening', 'bedtime'] as const;
 const SCHEDULE_TIMES: Record<(typeof SCHEDULES)[number], string[]> = { morning: ['08:00'], evening: ['18:00'], morningEvening: ['08:00', '20:00'], bedtime: ['22:00'] };
@@ -121,7 +122,7 @@ export default function Medications() {
                           const time = lastNight ? t('dose.lastNight', { time: fmtClock(tm) }) : fmtClock(tm);
                           const label = on ? t('dose.taken', { time }) : isMine ? t('dose.take', { time }) : t('dose.notYet', { time });
                           return (
-                            <Pressable
+                            <ChoicePressable
                               key={`${day}-${tm}`}
                               accessibilityRole="checkbox"
                               aria-checked={on} aria-disabled={!isMine}
@@ -132,7 +133,7 @@ export default function Medications() {
                             >
                               <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={on ? '#fff' : colors.muted} />
                               <Text style={{ fontWeight: '700', color: on ? '#fff' : colors.ink }}>{label}</Text>
-                            </Pressable>
+                            </ChoicePressable>
                           );
                         })}
                       </Row>

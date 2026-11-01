@@ -19,7 +19,7 @@ function welcome(os: string) {
   const { default: Welcome } = loadModule('app/welcome.tsx', {
     'expo-linear-gradient': { LinearGradient: 'LG' }, react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'expo-linking': { createURL: () => '' },
-    'react-native': { Image: 'Img', Linking: { openURL: async (u: string) => { opened.push(u); } }, Platform: { OS: os }, Pressable: 'P', ScrollView: 'SV', StyleSheet: { create: (x: any) => x }, Text: 'T', View: 'V' },
+    '@/components/ChoicePressable': { ChoicePressable: 'P' }, 'react-native': { Image: 'Img', Linking: { openURL: async (u: string) => { opened.push(u); } }, Platform: { OS: os }, Pressable: 'P', ScrollView: 'SV', StyleSheet: { create: (x: any) => x }, Text: 'T', View: 'V' },
     'react-native-safe-area-context': { SafeAreaView: 'SA' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/legal': { PRIVACY_URL: 'https://x/privacy', TERMS_URL: 'https://x/terms' },
     '@/lib/pendingConnect': { readPendingInvite: async () => null }, '@/lib/authErrors': { CONFIRM_EMAIL: 'c', friendlyAuthError: (m: string) => m },

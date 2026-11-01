@@ -6,6 +6,7 @@ import { Body, Card, Pill, Row, Small } from '@/components/ui';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { colors, space } from '@/theme';
 import type { CareTask } from '@/types';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 /** Tasks a professional assigned. `canToggle` decides who may check a task off. */
 export function TaskList({ tasks, assigneeName, doneByName, canToggle, onToggle, onDelete, empty }: {
@@ -30,9 +31,9 @@ export function TaskList({ tasks, assigneeName, doneByName, canToggle, onToggle,
     const toggle = canToggle(x);
     return (
       <Card key={x.id} style={{ flexDirection: 'row', gap: space(3), alignItems: 'flex-start', borderColor: overdue ? colors.coral : colors.line }}>
-        <Pressable accessibilityRole="checkbox" accessibilityLabel={x.title} aria-checked={!!x.doneAt} aria-disabled={!toggle} disabled={!toggle} onPress={() => onToggle(x)} hitSlop={8}>
+        <ChoicePressable accessibilityRole="checkbox" accessibilityLabel={x.title} aria-checked={!!x.doneAt} aria-disabled={!toggle} disabled={!toggle} onPress={() => onToggle(x)} hitSlop={8}>
           <Ionicons name={x.doneAt ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={x.doneAt ? colors.sage : toggle ? colors.bridge : colors.line} />
-        </Pressable>
+        </ChoicePressable>
         <View style={{ flex: 1, gap: 4 }}>
           <Body style={[{ fontWeight: '700' }, x.doneAt ? { color: colors.muted, textDecorationLine: 'line-through' } : null]}>{x.title}</Body>
           {x.detail ? <Small>{x.detail}</Small> : null}

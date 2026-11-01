@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import * as Linking from 'expo-linking';
-import { Image, Platform, Pressable, Linking as RNLinking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, Linking as RNLinking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, Field, Row, Small } from '@/components/ui';
@@ -11,6 +11,7 @@ import { CONFIRM_EMAIL, friendlyAuthError } from '@/lib/authErrors';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 /**
  * The Terms and Privacy links: a real link on the web (an <a> with its own tab stop, opened with Enter, in a new tab),
@@ -81,12 +82,13 @@ export default function Welcome() {
           ) : null}
           {supabase ? (
           <Card style={styles.card}>
-            {/* Pressables, not Text with onPress: on the web only these get a tab stop and answer Enter and Space. */}
+            {/* Pressables, not Text with onPress: on the web only these get a tab stop and answer Enter (and Space, which
+                react-native-web gives buttons alone, through ChoicePressable). */}
             <View style={styles.tabs} role="tablist">
               {(['signup', 'signin'] as const).map((k) => (
-                <Pressable key={k} role="tab" aria-selected={tab === k} onPress={() => { setTab(k); setMsg(null); setNote(null); }} style={[styles.tab, tab === k && styles.tabOn]}>
+                <ChoicePressable key={k} role="tab" aria-selected={tab === k} onPress={() => { setTab(k); setMsg(null); setNote(null); }} style={[styles.tab, tab === k && styles.tabOn]}>
                   <Text style={[styles.tabText, tab === k && styles.tabTextOn]}>{k === 'signup' ? t('welcome.createAccount') : t('welcome.signIn')}</Text>
-                </Pressable>
+                </ChoicePressable>
               ))}
             </View>
             <Field label={t('welcome.email')} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" textContentType="emailAddress" />

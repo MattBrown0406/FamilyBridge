@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { parseAmount } from '@/components/amount';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, type IconName, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
@@ -13,6 +13,7 @@ import { asksSince, currentPact } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import { ASK_KINDS, PACT_ANSWER_KINDS, type AskKind, type AskResponse, type PactAnswerKind } from '@/types';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 const KIND_ICON: Record<AskKind, IconName> = { money: 'cash', housing: 'home', ride: 'car', bills: 'receipt', legal: 'hammer', help: 'heart', other: 'ellipsis-horizontal-circle' };
 const RESPONSES: AskResponse[] = ['holding', 'family', 'yes', 'struggling'];
@@ -83,10 +84,10 @@ export default function BeforeYouSayYes() {
           {ASK_KINDS.map((k) => {
             const on = kind === k;
             return (
-              <Pressable key={k} accessibilityRole="radio" aria-checked={on} onPress={() => { setKind(k); setSaved(null); }} style={[styles.kind, on && { borderColor: colors.plum, backgroundColor: colors.plumSoft }]}>
+              <ChoicePressable key={k} accessibilityRole="radio" aria-checked={on} onPress={() => { setKind(k); setSaved(null); }} style={[styles.kind, on && { borderColor: colors.plum, backgroundColor: colors.plumSoft }]}>
                 <Ionicons name={KIND_ICON[k]} size={20} color={on ? colors.plum : colors.muted} />
                 <Text style={[styles.kindText, on && { color: colors.plum }]}>{t(`ask.kinds.${k}`)}</Text>
-              </Pressable>
+              </ChoicePressable>
             );
           })}
         </View>
@@ -129,13 +130,13 @@ export default function BeforeYouSayYes() {
               {RESPONSES.map((r) => {
                 const on = response === r;
                 return (
-                  <Pressable key={r} accessibilityRole="radio" aria-checked={on} onPress={() => setResponse(r)} style={[styles.response, on && { borderColor: RESPONSE_COLOR[r], backgroundColor: `${RESPONSE_COLOR[r]}14` }]}>
+                  <ChoicePressable key={r} accessibilityRole="radio" aria-checked={on} onPress={() => setResponse(r)} style={[styles.response, on && { borderColor: RESPONSE_COLOR[r], backgroundColor: `${RESPONSE_COLOR[r]}14` }]}>
                     <View style={[styles.dot, on && { borderColor: RESPONSE_COLOR[r], backgroundColor: RESPONSE_COLOR[r] }]} />
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.responseTitle, on && { color: RESPONSE_COLOR[r] }]}>{t(`ask.responses.${r}.title`)}</Text>
                       <Small>{t(`ask.responses.${r}.desc`)}</Small>
                     </View>
-                  </Pressable>
+                  </ChoicePressable>
                 );
               })}
             </View>

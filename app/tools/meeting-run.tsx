@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { WeekSummaryCard } from '@/components/together/WeekSummaryCard';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Field, H1, H2, Label, Pill, Progress, Row, Screen, Small } from '@/components/ui';
@@ -13,6 +13,7 @@ import { familyMembers } from '@/lib/scores';
 import { currentPact, PACT_LINES, splitTopic } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 const STEPS = ['checkin', 'wins', 'week', 'topic', 'decide', 'thanks'] as const;
 const TURN = 120;
@@ -106,10 +107,10 @@ export default function MeetingRun() {
             {people.map((p) => {
               const on = here.includes(p.id);
               return (
-                <Pressable key={p.id} accessibilityRole="checkbox" aria-checked={on} onPress={() => setAway((a) => (on ? [...a, p.id] : a.filter((x) => x !== p.id)))} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 10, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? p.color : colors.line, backgroundColor: on ? `${p.color}14` : colors.card }}>
+                <ChoicePressable key={p.id} accessibilityRole="checkbox" aria-checked={on} onPress={() => setAway((a) => (on ? [...a, p.id] : a.filter((x) => x !== p.id)))} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 10, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? p.color : colors.line, backgroundColor: on ? `${p.color}14` : colors.card }}>
                   <Avatar member={p} size={22} />
                   <Text style={{ fontWeight: '700', color: on ? p.color : colors.muted }}>{p.name}</Text>
-                </Pressable>
+                </ChoicePressable>
               );
             })}
           </Row>
@@ -148,12 +149,12 @@ export default function MeetingRun() {
         <>
           <Field label={t('meeting.topicLabel')} placeholder={t('meeting.topicPlaceholder')} value={topic} onChangeText={(v) => { setTopic(v); setAgendaId(null); }} multiline maxLength={300} />
           {openAgenda.map((a) => (
-            <Pressable key={a.id} accessibilityRole="radio" aria-checked={agendaId === a.id} onPress={() => { setTopic(a.text); setAgendaId(a.id); }}>
+            <ChoicePressable key={a.id} accessibilityRole="radio" aria-checked={agendaId === a.id} onPress={() => { setTopic(a.text); setAgendaId(a.id); }}>
               <Card style={{ flexDirection: 'row', gap: space(3), alignItems: 'center', borderColor: agendaId === a.id ? colors.bridge : colors.line }}>
                 <Ionicons name={agendaId === a.id ? 'radio-button-on' : 'radio-button-off'} size={18} color={colors.bridge} />
                 <Body style={{ flex: 1 }}>{a.text}</Body>
               </Card>
-            </Pressable>
+            </ChoicePressable>
           ))}
         </>
       ) : null}
@@ -166,10 +167,10 @@ export default function MeetingRun() {
               <Field placeholder={t('meeting.decisionPlaceholder')} value={d.text} onChangeText={(v) => setDecisions((ds) => ds.map((x, j) => (j === i ? { ...x, text: v } : x)))} multiline maxLength={300} />
               {pact && helper ? (
                 <>
-                  <Pressable accessibilityRole="checkbox" aria-checked={d.pact} aria-disabled={!d.pact && pactFull} disabled={!d.pact && pactFull} onPress={() => setDecisions((ds) => ds.map((x, j) => (j === i ? { ...x, pact: !x.pact } : x)))} style={{ flexDirection: 'row', gap: 8, alignItems: 'center', opacity: !d.pact && pactFull ? 0.5 : 1 }}>
+                  <ChoicePressable accessibilityRole="checkbox" aria-checked={d.pact} aria-disabled={!d.pact && pactFull} disabled={!d.pact && pactFull} onPress={() => setDecisions((ds) => ds.map((x, j) => (j === i ? { ...x, pact: !x.pact } : x)))} style={{ flexDirection: 'row', gap: 8, alignItems: 'center', opacity: !d.pact && pactFull ? 0.5 : 1 }}>
                     <Ionicons name={d.pact ? 'checkbox' : 'square-outline'} size={20} color={colors.plum} />
                     <Small style={{ color: colors.ink, flexShrink: 1 }}>{t('meeting.addToPact')}</Small>
-                  </Pressable>
+                  </ChoicePressable>
                   {!d.pact && pactFull ? <Small>{t('pact.full', { count: PACT_LINES })}</Small> : null}
                 </>
               ) : null}

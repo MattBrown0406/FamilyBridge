@@ -24,7 +24,7 @@ test('welcome: a double Enter signs up once, and Enter with a short password doe
   const { default: Welcome } = loadModule('app/welcome.tsx', {
     'expo-linear-gradient': { LinearGradient: 'LG' }, react: h.react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'expo-linking': { createURL: () => '' },
-    'react-native': { Image: 'Img', Linking: {}, Platform: { OS: 'ios' }, Pressable: 'P', ScrollView: 'SV', StyleSheet: { create: (x: any) => x }, Text: 'T', View: 'V' },
+    '@/components/ChoicePressable': { ChoicePressable: 'P' }, 'react-native': { Image: 'Img', Linking: {}, Platform: { OS: 'ios' }, Pressable: 'P', ScrollView: 'SV', StyleSheet: { create: (x: any) => x }, Text: 'T', View: 'V' },
     'react-native-safe-area-context': { SafeAreaView: 'SA' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/legal': { PRIVACY_URL: 'p', TERMS_URL: 't' },
     '@/lib/pendingConnect': { readPendingInvite: async () => null }, '@/lib/authErrors': { CONFIRM_EMAIL: 'confirm', friendlyAuthError: (m: string) => m },

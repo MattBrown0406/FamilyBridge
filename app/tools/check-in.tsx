@@ -1,12 +1,13 @@
 import { Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Avatar, Body, Button, Card, Field, H2, Intro, Label, Row, Screen, Section, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 const MOODS = ['😞', '😕', '😐', '🙂', '😄'];
 // Stored values — saved in check-in data, so they must never change. Display labels come from the `checkin` namespace.
@@ -29,9 +30,9 @@ function Scale({ value, onChange, max = 10, color, label }: { value: number; onC
   return (
     <Row style={{ gap: 4, flexWrap: 'wrap' }}>
       {Array.from({ length: max + 1 }, (_, n) => (
-        <Pressable key={n} accessibilityRole="radio" aria-checked={n === value} accessibilityLabel={t('scaleA11y', { label, value: n })} onPress={() => onChange(n)} style={{ width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: n === value ? color : colors.card, borderWidth: 1, borderColor: n === value ? color : colors.line }}>
+        <ChoicePressable key={n} accessibilityRole="radio" aria-checked={n === value} accessibilityLabel={t('scaleA11y', { label, value: n })} onPress={() => onChange(n)} style={{ width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: n === value ? color : colors.card, borderWidth: 1, borderColor: n === value ? color : colors.line }}>
           <Text style={{ fontWeight: '700', color: n === value ? '#fff' : colors.ink }}>{n}</Text>
-        </Pressable>
+        </ChoicePressable>
       ))}
     </Row>
   );
@@ -100,9 +101,9 @@ export default function CheckIn() {
           <Label>{t('moodToday')}</Label>
           <Row style={{ gap: 8 }}>
             {MOODS.map((m, i) => (
-              <Pressable key={m} accessibilityRole="radio" aria-checked={mood === i + 1} accessibilityLabel={t(`moods.${i + 1}`)} onPress={() => setMood(i + 1)} style={{ padding: 8, borderRadius: radius.md, backgroundColor: mood === i + 1 ? colors.sunriseSoft : 'transparent', borderWidth: 1.5, borderColor: mood === i + 1 ? colors.sunrise : 'transparent' }}>
+              <ChoicePressable key={m} accessibilityRole="radio" aria-checked={mood === i + 1} accessibilityLabel={t(`moods.${i + 1}`)} onPress={() => setMood(i + 1)} style={{ padding: 8, borderRadius: radius.md, backgroundColor: mood === i + 1 ? colors.sunriseSoft : 'transparent', borderWidth: 1.5, borderColor: mood === i + 1 ? colors.sunrise : 'transparent' }}>
                 <Text style={{ fontSize: 30 }}>{m}</Text>
-              </Pressable>
+              </ChoicePressable>
             ))}
           </Row>
         </View>
@@ -124,9 +125,9 @@ export default function CheckIn() {
             {SELF_CARE.map((c) => {
               const on = care.includes(c);
               return (
-                <Pressable key={c} accessibilityRole="checkbox" aria-checked={on} onPress={() => setCare(on ? care.filter((x) => x !== c) : [...care, c])} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: on ? colors.sage : colors.card, borderWidth: 1, borderColor: on ? colors.sage : colors.line }}>
+                <ChoicePressable key={c} accessibilityRole="checkbox" aria-checked={on} onPress={() => setCare(on ? care.filter((x) => x !== c) : [...care, c])} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: on ? colors.sage : colors.card, borderWidth: 1, borderColor: on ? colors.sage : colors.line }}>
                   <Text style={{ fontWeight: '600', color: on ? '#fff' : colors.ink, fontSize: 13 }}>{selfCareLabel(c)}</Text>
-                </Pressable>
+                </ChoicePressable>
               );
             })}
           </Row>

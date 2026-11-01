@@ -19,7 +19,8 @@ function pressables(src: string): { line: number; tag: string }[] {
 }
 
 test('every Pressable with onPress has a role (accessibilityRole or role)', () => {
-  const missing = [...walk('app'), ...walk('src')].flatMap((p) => pressables(readFileSync(p, 'utf8')).filter((x) => /onPress/.test(x.tag) && !/\b(?:accessibilityRole|role)=/.test(x.tag)).map((x) => `${p}:${x.line}`));
+  // A wrapper that spreads its caller's props (ChoicePressable) gets the role from the caller, whose tag is checked.
+  const missing = [...walk('app'), ...walk('src')].flatMap((p) => pressables(readFileSync(p, 'utf8')).filter((x) => !/\{\.\.\.props\}/.test(x.tag) && /onPress/.test(x.tag) && !/\b(?:accessibilityRole|role)=/.test(x.tag)).map((x) => `${p}:${x.line}`));
   assert.deepEqual(missing, []);
 });
 

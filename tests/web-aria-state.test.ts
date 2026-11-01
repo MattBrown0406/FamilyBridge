@@ -12,12 +12,13 @@ const { renderToStaticMarkup } = req('react-dom/server');
 const rnw = req('react-native-web/dist/cjs/index.js');
 const jsx = req('react/jsx-runtime');
 const theme = { colors: new Proxy({}, { get: () => '#336699' }), radius: new Proxy({}, { get: () => 8 }), space: (n: number) => n * 4, type: new Proxy({}, { get: () => ({}) }) };
+const choice = loadModule('src/components/ChoicePressable.tsx', { react: React, 'react/jsx-runtime': jsx, 'react-native': rnw });
 const members = [{ id: 'm1', name: 'Ana', role: 'parent', color: '#336699' }, { id: 'm2', name: 'Ben', role: 'parent', color: '#336699' }];
 const ui = loadModule('src/components/ui.tsx', {
   '@expo/vector-icons': { Ionicons: () => null }, react: React, 'react/jsx-runtime': jsx, 'react-native': rnw,
   'react-native-safe-area-context': { SafeAreaView: rnw.View }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
   'react-native-keyboard-controller': { KeyboardAwareScrollView: rnw.ScrollView },
-  '@/store/FamilyStore': { useFamily: () => ({ state: { members } }) }, '@/theme': theme,
+  '@/store/FamilyStore': { useFamily: () => ({ state: { members } }) }, '@/theme': theme, '@/components/ChoicePressable': choice,
 });
 const html = (C: any, props: any) => renderToStaticMarkup(React.createElement(C, props));
 const chips = (h: string) => [...h.matchAll(/<div ([^>]*role="(?:radio|checkbox|tab)"[^>]*)>/g)].map((m) => m[1]);
@@ -38,7 +39,7 @@ test('MultiChips, MemberPicker and Segmented say which are chosen on the web', (
   const pick = html(ui.MemberPicker, { value: 'm2', onChange: () => {} });
   assert.match(pick, /role="radiogroup"/);
   assert.deepEqual(chips(pick).map((x) => /aria-checked="true"/.test(x)), [false, true]);
-  const { Segmented } = loadModule('src/components/care/Segmented.tsx', { 'react/jsx-runtime': jsx, 'react-native': rnw, '@/theme': theme });
+  const { Segmented } = loadModule('src/components/care/Segmented.tsx', { 'react/jsx-runtime': jsx, 'react-native': rnw, '@/theme': theme, '@/components/ChoicePressable': choice });
   const seg = html(Segmented, { options: ['x', 'y'], value: 'y', onChange: () => {}, labels: { x: 'X', y: 'Y' } });
   assert.match(seg, /role="tablist"/);
   assert.deepEqual(chips(seg).map((x) => /aria-selected="true"/.test(x)), [false, true]);

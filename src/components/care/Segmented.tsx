@@ -1,5 +1,6 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors, radius } from '@/theme';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 /** Horizontal section switcher; badges show counts that need attention. */
 export function Segmented<T extends string>({ options, value, onChange, labels, badges }: {
@@ -15,14 +16,14 @@ export function Segmented<T extends string>({ options, value, onChange, labels, 
         const on = o === value;
         const b = badges?.[o] ?? 0;
         return (
-          <Pressable key={o} accessibilityRole="tab" aria-selected={on} onPress={() => onChange(o)} style={[styles.seg, on && styles.segOn, on && { backgroundColor: colors.bridgeDeep, borderColor: colors.bridgeDeep }]}>
+          <ChoicePressable key={o} accessibilityRole="tab" aria-selected={on} onPress={() => onChange(o)} style={[styles.seg, on && styles.segOn, on && { backgroundColor: colors.bridgeDeep, borderColor: colors.bridgeDeep }]}>
             <Text style={[styles.text, on && styles.textOn]}>{labels[o]}</Text>
             {b > 0 ? (
               <View style={[styles.badge, on && { backgroundColor: '#fff' }]}>
                 <Text style={[styles.badgeText, on && { color: colors.bridgeDeep }]}>{b}</Text>
               </View>
             ) : null}
-          </Pressable>
+          </ChoicePressable>
         );
       })}
     </ScrollView>

@@ -19,6 +19,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space, type } from '@/theme';
 import type { Member } from '@/types';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -148,9 +149,9 @@ export function Chips<T extends string>({ options, value, onChange, labels, disa
       {options.map((o) => {
         const on = o === value;
         return (
-          <Pressable key={o} accessibilityRole="radio" aria-checked={on} aria-disabled={!!disabled} disabled={disabled} onPress={() => onChange(o)} style={[s.chip, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
+          <ChoicePressable key={o} accessibilityRole="radio" aria-checked={on} aria-disabled={!!disabled} disabled={disabled} onPress={() => onChange(o)} style={[s.chip, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
             <Text style={[s.chipText, on && { color: '#fff' }]}>{labels?.[o] ?? o}</Text>
-          </Pressable>
+          </ChoicePressable>
         );
       })}
     </View>
@@ -163,9 +164,9 @@ export function MultiChips<T extends string>({ options, values, onToggle, labels
       {options.map((o) => {
         const on = values.includes(o);
         return (
-          <Pressable key={o} accessibilityRole="checkbox" aria-checked={on} onPress={() => onToggle(o)} style={[s.chip, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
+          <ChoicePressable key={o} accessibilityRole="checkbox" aria-checked={on} onPress={() => onToggle(o)} style={[s.chip, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
             <Text style={[s.chipText, on && { color: '#fff' }]}>{labels?.[o] ?? o}</Text>
-          </Pressable>
+          </ChoicePressable>
         );
       })}
     </View>
@@ -224,10 +225,10 @@ export function MemberPicker({ value, onChange, includeProfessionals = false, on
       {list.map((m) => {
         const on = m.id === value;
         return (
-          <Pressable key={m.id} accessibilityRole="radio" aria-checked={on} accessibilityLabel={m.name} onPress={() => onChange(m.id)} style={[s.memberChip, on && { borderColor: m.color, backgroundColor: `${m.color}14` }]}>
+          <ChoicePressable key={m.id} accessibilityRole="radio" aria-checked={on} accessibilityLabel={m.name} onPress={() => onChange(m.id)} style={[s.memberChip, on && { borderColor: m.color, backgroundColor: `${m.color}14` }]}>
             <Avatar member={m} size={22} />
             <Text style={[s.chipText, on && { color: m.color }]}>{m.name}</Text>
-          </Pressable>
+          </ChoicePressable>
         );
       })}
     </View>

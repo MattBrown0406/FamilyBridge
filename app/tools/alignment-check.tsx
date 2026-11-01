@@ -1,7 +1,7 @@
 import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 import { useTogether } from '@/components/together/useTogether';
 import { Body, Button, Card, Empty, Field, H2, Intro, Progress, Row, Screen, Small } from '@/components/ui';
 import { uid } from '@/lib/id';
@@ -9,6 +9,7 @@ import { clip } from '@/lib/limits';
 import { alignmentQuestions, checkTakers, myResponse } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 const OPTIONS = [1, 2, 3, 4, 5] as const;
 
@@ -69,7 +70,7 @@ export default function AlignmentCheck() {
             {OPTIONS.map((v) => {
               const on = answers[q.key] === v;
               return (
-                <Pressable
+                <ChoicePressable
                   key={v}
                   accessibilityRole="radio"
                   aria-checked={on}
@@ -78,7 +79,7 @@ export default function AlignmentCheck() {
                 >
                   <View style={[styles.dot, on && { backgroundColor: colors.plum, borderColor: colors.plum }]} />
                   <Text style={[styles.optionText, on && { color: colors.plum, fontWeight: '800' }]}>{t(`check.q.${q.key}.${v}`)}</Text>
-                </Pressable>
+                </ChoicePressable>
               );
             })}
           </View>

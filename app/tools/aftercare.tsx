@@ -4,7 +4,7 @@ import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { DocSource } from '@/components/docs/DocSource';
 import { Body, Button, Card, H2, Intro, isPickable, Label, MemberPicker, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
@@ -14,16 +14,17 @@ import { addedCount, applyAftercare, aftercareDate, medTimes, type Pick } from '
 import { recoveryDefault } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 function CheckRow({ on, onPress, title, sub }: { on: boolean; onPress: () => void; title: string; sub?: string }) {
   return (
-    <Pressable accessibilityRole="checkbox" aria-checked={on} onPress={onPress} style={{ flexDirection: 'row', gap: space(3), alignItems: 'flex-start', paddingVertical: space(1.5) }}>
+    <ChoicePressable accessibilityRole="checkbox" aria-checked={on} onPress={onPress} style={{ flexDirection: 'row', gap: space(3), alignItems: 'flex-start', paddingVertical: space(1.5) }}>
       <Ionicons name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? colors.bridge : colors.muted} />
       <View style={{ flex: 1 }}>
         <Body>{title}</Body>
         {sub ? <Small>{sub}</Small> : null}
       </View>
-    </Pressable>
+    </ChoicePressable>
   );
 }
 

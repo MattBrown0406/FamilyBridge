@@ -20,7 +20,7 @@ test('each goal card has a Delete that asks first and removes only that goal', (
     '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { Stack: { Screen: 'S' } },
     react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
-    'react-native': { Pressable: 'P', View: 'V' },
+    '@/components/ChoicePressable': { ChoicePressable: 'P' }, 'react-native': { Pressable: 'P', View: 'V' },
     '@/components/ConfirmButton': { ConfirmButton: 'CB' },
     '@/components/ui': new Proxy({ isPickable: () => true }, { get: (o: any, k) => (k in o ? o[k] : String(k)) }),
     '@/lib/id': { uid: () => 'id' },

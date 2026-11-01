@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Text, View } from 'react-native';
 import { Body, Button, Card, Field, Label, Pill, Row, Section, Small } from '@/components/ui';
 import { brandPalette, isHex, logoUrl, staleLogos } from '@/lib/brand';
 import { friendlyError } from '@/lib/errors';
@@ -11,6 +11,7 @@ import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
 import { colors, radius, space } from '@/theme';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 const SWATCHES = ['#1F6F78', '#2B4C8C', '#3E6FB0', '#5B3E96', '#8E3B5E', '#B4432F', '#C97B1A', '#2E7D4F', '#37474F', '#0E5A8A'];
 
@@ -225,10 +226,10 @@ export function BrandingCard() {
         <Label>{t('brand.color')}</Label>
         <Row style={{ flexWrap: 'wrap', gap: 10 }}>
           {SWATCHES.map((c) => (
-            <Pressable key={c} accessibilityRole="radio" aria-checked={c === primary.toUpperCase()} accessibilityLabel={c} onPress={() => pickColor(c)}
+            <ChoicePressable key={c} accessibilityRole="radio" aria-checked={c === primary.toUpperCase()} accessibilityLabel={c} onPress={() => pickColor(c)}
               style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: c, alignItems: 'center', justifyContent: 'center', borderWidth: c === primary.toUpperCase() ? 3 : 0, borderColor: colors.ink }}>
               {c === primary.toUpperCase() ? <Ionicons name="checkmark" size={16} color="#fff" /> : null}
-            </Pressable>
+            </ChoicePressable>
           ))}
         </Row>
         <Field

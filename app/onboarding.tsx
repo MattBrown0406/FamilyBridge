@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { AccountSection } from '@/components/AccountSection';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Body, Button, Card, Chips, Field, H1, Label, Small } from '@/components/ui';
@@ -11,6 +11,7 @@ import { asksStage, createReady, MAX_DAYS, parseDays, stageFor } from '@/lib/onb
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import { FAMILY_FOCUSES, FAMILY_STAGES, type FamilyFocus, type FamilyStage, type Role } from '@/types';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 const ROLES: readonly Role[] = ['parent', 'spouse', 'sibling', 'child', 'grandparent', 'recovery'];
 const STAGE_ICON: Record<FamilyStage, 'alert-circle' | 'medkit' | 'sunny'> = { active: 'alert-circle', treatment: 'medkit', recovery: 'sunny' };
@@ -103,7 +104,7 @@ export default function Onboarding() {
             ['create', 'home', t('onboarding.createTitle'), t('onboarding.createSub')],
             ['join', 'key', t('onboarding.joinTitle'), t('onboarding.joinSub')],
           ] as const).map(([k, icon, title, sub]) => (
-            <Pressable key={k} accessibilityRole="radio" aria-checked={path === k} onPress={() => setPath(k)}>
+            <ChoicePressable key={k} accessibilityRole="radio" aria-checked={path === k} onPress={() => setPath(k)}>
               <Card style={[styles.choice, path === k && { borderColor: colors.bridge, borderWidth: 2 }]}>
                 <View style={styles.choiceIcon}>
                   <Ionicons name={icon} size={22} color={colors.bridge} />
@@ -114,14 +115,14 @@ export default function Onboarding() {
                 </View>
                 <Ionicons name={path === k ? 'radio-button-on' : 'radio-button-off'} size={22} color={path === k ? colors.bridge : colors.muted} />
               </Card>
-            </Pressable>
+            </ChoicePressable>
           ))}
           <Label style={{ marginTop: space(2) }}>{t('pro:onboarding.forPros')}</Label>
           {([
             ['practice', 'business', t('pro:onboarding.practiceTitle'), t('pro:onboarding.practiceSub')],
             ['staff', 'id-card', t('pro:onboarding.staffTitle'), t('pro:onboarding.staffSub')],
           ] as const).map(([k, icon, ttl, sub]) => (
-            <Pressable key={k} accessibilityRole="radio" aria-checked={path === k} onPress={() => setPath(k)}>
+            <ChoicePressable key={k} accessibilityRole="radio" aria-checked={path === k} onPress={() => setPath(k)}>
               <Card style={[styles.choice, path === k && { borderColor: colors.bridgeDeep, borderWidth: 2 }]}>
                 <View style={[styles.choiceIcon, { backgroundColor: colors.plumSoft }]}>
                   <Ionicons name={icon} size={22} color={colors.plum} />
@@ -132,7 +133,7 @@ export default function Onboarding() {
                 </View>
                 <Ionicons name={path === k ? 'radio-button-on' : 'radio-button-off'} size={22} color={path === k ? colors.bridgeDeep : colors.muted} />
               </Card>
-            </Pressable>
+            </ChoicePressable>
           ))}
         </View>
 
@@ -172,7 +173,7 @@ export default function Onboarding() {
                 <Label>{t('onboarding.stage.question')}</Label>
                 <View style={{ gap: 8 }} accessibilityRole="radiogroup">
                   {FAMILY_STAGES.map((k) => (
-                    <Pressable
+                    <ChoicePressable
                       key={k}
                       accessibilityRole="radio"
                       aria-checked={stage === k}
@@ -184,7 +185,7 @@ export default function Onboarding() {
                         <Text style={styles.choiceTitle}>{t(`onboarding.stage.${k}`)}</Text>
                         <Small>{t(`onboarding.stage.${k}Sub`)}</Small>
                       </View>
-                    </Pressable>
+                    </ChoicePressable>
                   ))}
                 </View>
                 {stage && stage !== 'active' ? (
