@@ -22,6 +22,7 @@ type Opts = {
   financeRules?: unknown;
   windowState?: string;
   lovedName?: string;
+  empty?: boolean;
 };
 
 function setup(opts: Opts) {
@@ -40,12 +41,12 @@ function setup(opts: Opts) {
       { id: 'm2', family_id: FID, user_id: 'u2', status: 'active', role: 'recovery', name: opts.lovedName ?? 'Leo', created_at: '2' },
       { id: 'm3', family_id: FID, user_id: 'u3', status: 'active', role: 'parent', name: 'Bo', created_at: '3' },
     ],
-    chat_messages: [
+    chat_messages: opts.empty ? [] : [
       { id: 'c1', family_id: FID, at: now, member_id: 'm1', text: 'love you' },
       { id: 'c2', family_id: FID, at: now, member_id: 'm2', text: 'hard week' },
       ...(opts.chat ?? []).map((c) => ({ family_id: FID, at: now, ...c })),
     ],
-    check_ins: [{ family_id: FID, day: now.slice(0, 10), member_id: 'm2', mood: 2, stress: 8 }],
+    check_ins: opts.empty ? [] : [{ family_id: FID, day: now.slice(0, 10), member_id: 'm2', mood: 2, stress: 8 }],
     boundaries: (opts.boundaries ?? []).map((b) => ({ family_id: FID, owner_id: 'm1', log: [], ...b })),
     appointments: (opts.appointments ?? []).map((a) => ({ family_id: FID, member_id: 'm2', at: now, ...a })),
     drug_tests: (opts.drugTests ?? []).map((t) => ({ family_id: FID, member_id: 'm2', day: now.slice(0, 10), ...t })),
@@ -306,4 +307,16 @@ test('insights: the model call has a timeout and retries that end before the pla
   const o = h.options[0];
   assert.ok(o && o.timeout > 0 && o.maxRetries >= 0, 'request options are passed');
   assert.ok(o!.timeout * (1 + o!.maxRetries) <= 130_000, `${o!.timeout} ms × ${1 + o!.maxRetries} tries`);
+});
+
+test('manual read with nothing to read: neither a Plus nor a free family uses an AI use', async () => {
+  for (const free of [false, true]) {
+    const h = setup({ manual: true, empty: true, free });
+    const r = await h.call();
+    assert.equal(r.status, 422, `free ${free}`);
+    assert.equal(r.body?.error, 'not_enough');
+    assert.ok(!h.rpcs.includes('bump_coach_usage'), `free ${free}: no daily AI use`);
+    assert.ok(!h.rpcs.includes('charge_free_insights'), `free ${free}: no free read`);
+    assert.equal(h.aiCalls(), 0);
+  }
 });

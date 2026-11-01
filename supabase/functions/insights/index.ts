@@ -165,8 +165,8 @@ Deno.serve(async (req) => {
       freePeriod = typeof a.insights.period === 'string' ? a.insights.period : `${new Date().toISOString().slice(0, 7)}-01`;
     }
   }
-  // Not enough to read yet: nothing is used.
-  if (freePeriod && !(await hasEnoughData(admin, body.familyId))) return json({ error: 'not_enough' }, 422);
+  // Not enough to read yet: nothing is used, neither a free read nor (for any family) a daily AI use.
+  if (!(await hasEnoughData(admin, body.familyId))) return json({ error: 'not_enough' }, 422);
   const { data: allowed } = await asUser.rpc('bump_coach_usage');
   if (allowed !== true) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429); // fails closed
 
