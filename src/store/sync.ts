@@ -1,6 +1,6 @@
 import { dayKey } from '@/lib/dates';
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import { accessFrom, FORMER_STAFF_ID, handoffFrom, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
+import { accessFrom, FORMER_MEMBER_ID, FORMER_STAFF_ID, handoffFrom, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
 import type {
   FamilyCare, FamilyFocus,
   AgendaItem, AlignmentResponse, AlignmentRound, Appointment, Ask, CareContact, ChatMessage, CheckIn, ConversationLog, DoseLog, DrugTest, FamilyInsight,
@@ -62,13 +62,15 @@ const doseLogs: Spec<DoseLog> = {
 const chat: Spec<ChatMessage> = {
   table: 'chat_messages',
   key: (x) => x.id,
-  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId === 'system' ? null : x.memberId, kind: x.kind ?? 'message', text: x.text, reply_to: x.replyTo ?? null }),
-  // A post with neither a member nor a staff member: the app's own notices are pause notices only (guard_chat_message),
-  // and a member's posts leave with them, so any other kind is a professional's post whose staff member (or practice)
-  // was removed since (sender_staff_id is set null on delete). It stays a practice post, from a former team member.
+  toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId === 'system' || x.memberId === FORMER_MEMBER_ID ? null : x.memberId, kind: x.kind ?? 'message', text: x.text, reply_to: x.replyTo ?? null }),
+  // A post with neither a member nor a staff member: the app's own notices are pause notices only (guard_chat_message).
+  // Any other kind with a practice (org_id, which the server sets on every professional's post) is a professional's
+  // whose staff member was removed since (sender_staff_id is set null on delete): a practice post, from a former team
+  // member. With no practice either it was a family member's, left behind by the admin's earlier member.remove
+  // (member_id set null on delete): a former family member's message.
   fromRow: (r) => ({
-    id: r.id, memberId: r.member_id ?? 'system', kind: r.kind, text: r.text, at: ts(r.at)!,
-    senderStaffId: r.sender_staff_id ?? (!r.member_id && r.kind !== 'pause' ? FORMER_STAFF_ID : undefined), orgId: opt(r.org_id), replyTo: opt(r.reply_to),
+    id: r.id, memberId: r.member_id ?? (r.kind !== 'pause' && !r.sender_staff_id && !r.org_id ? FORMER_MEMBER_ID : 'system'), kind: r.kind, text: r.text, at: ts(r.at)!,
+    senderStaffId: r.sender_staff_id ?? (!r.member_id && r.kind !== 'pause' && r.org_id ? FORMER_STAFF_ID : undefined), orgId: opt(r.org_id), replyTo: opt(r.reply_to),
     // The server sets posted_by itself (never sent from here): a pause notice is shown as its poster's.
     postedBy: opt(r.posted_by),
   }),

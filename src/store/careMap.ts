@@ -71,10 +71,24 @@ export const taskTo = (x: CareTask): Row => ({
  * The sender of a practice's message whose staff member has been removed since (remove_staff, account deletion, a
  * deleted practice): sender_staff_id is set null on delete. A family member's own messages leave with them
  * (delete_account_membership, the admin's member.remove) and removing a member keeps their row, so a message with no
- * sender is always the practice's. It stays on the practice's side: answered, counted as a reply, never "the family".
+ * sender is taken as the practice's. It stays on the practice's side: answered, counted as a reply, never "the family".
+ *
+ * Known limit: the admin's member.remove released before this deleted only the member's row, so a family member
+ * removed that way left care messages with no sender behind (sender_member_id set null on delete). A care message
+ * always carries its practice (org_id), so those can't be told apart from a removed staff member's and read as the
+ * practice's too. Family chat can tell them apart (see FORMER_MEMBER_ID).
  */
 export const FORMER_STAFF_ID = 'former-staff';
 export const isFormerStaff = (staffId?: string): boolean => staffId === FORMER_STAFF_ID;
+/**
+ * The poster of a family chat message whose family member was deleted by the admin's earlier member.remove (it left
+ * their chat rows behind with member_id set null). The server sets org_id on every professional's post, so a chat row
+ * with no member, no staff member and no practice, that isn't a pause notice, was a family member's. (A deleted
+ * practice's posts lose org_id too and land here: an accepted edge.) It shows as a former family member's message,
+ * never a notice and never the practice's.
+ */
+export const FORMER_MEMBER_ID = 'former-member';
+export const isFormerMember = (memberId?: string): boolean => memberId === FORMER_MEMBER_ID;
 
 export const messageFrom = (r: Row): CareMessage => ({
   id: r.id, familyId: r.family_id, orgId: r.org_id, senderMemberId: opt(r.sender_member_id),

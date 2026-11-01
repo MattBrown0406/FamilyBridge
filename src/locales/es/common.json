@@ -51,6 +51,7 @@
   "syncError": "No se pudo guardar un cambio: {{message}}",
   "noAccount": "Sin cuenta",
   "you": "Tú",
+  "formerMember": "Antiguo miembro de la familia",
   "formerStaff": "Antiguo miembro del equipo",
   "poweredBy": "con FamilyBridge",
   "reminderCleanup": "No se pudieron quitar los recordatorios privados de este dispositivo. Lo intentaremos de nuevo cuando vuelvas a abrir la app.",

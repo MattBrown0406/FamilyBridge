@@ -78,6 +78,7 @@ test('round 43: the practice\'s tests view offers Correct and Remove on its test
   let at = 0;
   const react = {
     useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; },
+    useRef: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; },
     useEffect: () => { at++; },
   };
   const el = (type: any, props: any, key?: string) => ({ type, props, key });

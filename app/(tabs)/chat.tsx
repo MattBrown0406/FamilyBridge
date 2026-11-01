@@ -15,7 +15,7 @@ import { pauseNoticeText } from '@/lib/pauseNotice';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { ChatMessage } from '@/types';
-import { isFormerStaff } from '@/store/careMap';
+import { isFormerMember, isFormerStaff } from '@/store/careMap';
 
 const PAUSE_WINDOWS = ['1h', 'tonight', '24h'] as const;
 
@@ -50,10 +50,12 @@ export default function Chat() {
     const name = isFormerStaff(m.senderStaffId) ? t('common:formerStaff') : st?.name;
     return [name, org?.brandName || org?.name].filter(Boolean).join(' · ') || t('professional');
   };
+  // A family member deleted since (their old posts kept, with no member): named neutrally.
+  const memberName = (id: string) => member(id)?.name ?? (isFormerMember(id) ? t('common:formerMember') : '');
   const quoteOf = (id?: string) => {
     const q = id ? state.chat.find((m) => m.id === id) : undefined;
     if (!q) return null;
-    const who = q.senderStaffId ? staffLabel(q) : member(q.memberId)?.name ?? '';
+    const who = q.senderStaffId ? staffLabel(q) : memberName(q.memberId);
     return (
       <View style={styles.quote}>
         <Small numberOfLines={2} style={{ color: colors.ink }}>
@@ -176,7 +178,7 @@ export default function Chat() {
               <View style={[styles.msgRow, mine && { flexDirection: 'row-reverse' }]}>
                 {!mine ? <Avatar member={who} size={28} /> : null}
                 <View style={{ maxWidth: '78%', gap: 2, alignItems: mine ? 'flex-end' : 'flex-start' }}>
-                  {!mine ? <Small style={{ fontWeight: '700', color: who?.color }}>{who?.name}</Small> : null}
+                  {!mine ? <Small style={{ fontWeight: '700', color: who?.color }}>{memberName(item.memberId)}</Small> : null}
                   <View style={[styles.bubble, mine ? [styles.mine, { backgroundColor: colors.bridge }] : styles.theirs]}>
                     <Text style={{ color: mine ? '#fff' : colors.ink, fontSize: 15, lineHeight: 20 }}>{item.text}</Text>
                   </View>

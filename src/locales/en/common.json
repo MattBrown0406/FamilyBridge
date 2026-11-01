@@ -51,6 +51,7 @@
   "syncError": "Couldn't save a change: {{message}}",
   "noAccount": "No account",
   "you": "You",
+  "formerMember": "Former family member",
   "formerStaff": "Former team member",
   "poweredBy": "with FamilyBridge",
   "reminderCleanup": "Private reminders could not be removed from this device. We will retry when the app returns to the foreground.",
