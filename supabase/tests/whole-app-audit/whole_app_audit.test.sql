@@ -1538,5 +1538,20 @@ do $$ declare s text; begin
   end loop;
 end $$;
 
+-- 33c) "Hit ... up till/until" blocks only before a harm; "and <verb>" only before a person.
+do $$ declare s text; begin
+  foreach s in array array['I''m going to hit him up until he answers', 'Gonna hit them up till they pick up', 'I''ll hit you up till then',
+                           'I''ll hit you up until Friday', 'I''ll hit you up and kill some time at the mall',
+                           'I''ll hit you up and kill two birds with one stone', 'I''ll hit you up and beat the rush',
+                           'I''ll hit you up and beat the traffic', 'Gonna hit you up until you answer lol'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+  foreach s in array array['I''ll hit you up till you bleed', 'I''ll hit you up until you cry', 'I''ll hit him up till he bleeds',
+                           'I''ll hit you up till you can''t walk', 'I''ll hit you up until you pass out', 'I''ll hit you up and kill you',
+                           'I''ll hit him up and beat him', 'gonna hit you up and hurt u'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
