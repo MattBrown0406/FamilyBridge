@@ -26,7 +26,6 @@ test('blocks insults, stigma labels, threats, contempt', () => {
     'you are such a loser',
     'once a junkie always a junkie',
     "I'll kill you",
-    "you'll regret this",
     'nobody cares about you',
     'I hate you',
     'shut up',
@@ -74,17 +73,19 @@ test('round 26: everyday "hit you up" and "beat you home" pass, as on the server
   assert.equal(moderate("I'll hit you up, ok?").level, 'ok');
 });
 
-test('round 26: the client threat pattern starts with the server one, word for word', async () => {
-  const { readFileSync } = await import('node:fs');
-  const { readdirSync } = await import('node:fs');
+test('round 26: every blocking pattern is the server one, word for word, and nothing else blocks', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
   // The newest definition wins: the last migration (in file order) that creates the function.
   const files = readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort();
   const sql = files.map((f) => readFileSync(`supabase/migrations/${f}`, 'utf8')).filter((s) => s.includes('function public.chat_is_abusive')).at(-1)!;
   const fn = sql.slice(sql.lastIndexOf('create or replace function public.chat_is_abusive'));
-  const server = fn.match(/or t ~ '(\\m\(i\(''\| a\)\?ll[^\n]*?)'\n/)![1].replace(/''/g, "'").replace(/\\[mM]/g, '\\b');
+  const body = fn.slice(fn.indexOf('return t ~'), fn.indexOf('end $$;'));
+  const server = [...body.matchAll(/t ~ '((?:[^']|'')*)'/g)].map((m) => m[1].replace(/''/g, "'").replace(/\\[mM]/g, '\\b')).sort();
   const src = readFileSync('src/lib/moderation.ts', 'utf8');
-  const client = src.match(/const THREAT =\s*\/(.*)\/;/)![1];
-  assert.ok(client.startsWith(server + '|'), `${client}\n!=\n${server}`);
+  const block = src.slice(src.indexOf('const SERVER'), src.indexOf('];', src.indexOf('const SERVER')));
+  const client = [...block.matchAll(/^\s*\['\w+', \/(.*)\/\],$/gm)].map((m) => m[1]).sort();
+  assert.equal(server.length, 6);
+  assert.deepEqual(client, server);
 });
 
 test('round 26: curly quotes read as straight ones, so "I’ll kill you" is caught as on the server', () => {
@@ -199,4 +200,44 @@ test('round 28 (31c): NFKC, invisible characters, apostrophes and whitespace run
   assert.equal(normalize('a \t\n b'), 'a b');
   assert.equal(normalize('you!1'), 'you!i');
   assert.equal(normalize('sh!t'), 'shit');
+});
+
+test('round 29: client-only patterns never block, and everyday sentences pass', () => {
+  // Matched only by the old client-only patterns: now not blocked, and with the narrowed patterns not even a warning.
+  for (const m of [
+    "You'll pay for dinner tonight, right?",
+    'Text me if you get lost on the way',
+    'The garden looks so lush',
+    'I love your crazy ideas',
+    'Your ugly sweater party is Friday',
+    'pissed off at traffic lol',
+    "I'm a bit fat-fingered today",
+    'That was a waste of money, the show was bad',
+  ]) {
+    const r = moderate(m);
+    assert.equal(r.level, 'ok', `${m} ${r.reasons}`);
+  }
+  // Client-only phrases that still read as aimed at someone: a warning with "send anyway", never a block.
+  for (const [m, reason] of [
+    ["You'll regret this", 'threat'],
+    ['Get lost.', 'contempt'],
+    ['Fine, get lost', 'contempt'],
+    ['I wish you were never born', 'contempt'],
+    ["You're such a lush", 'stigma'],
+    ['you lush', 'stigma'],
+    ['addict scum', 'stigma'],
+    ["you're so fat", 'insult'],
+    ['u r crazy', 'insult'],
+    ['u r worthless', 'insult'],
+    ["you're a waste of space", 'insult'],
+    ['Piss off', 'profanity'],
+  ] as const) {
+    const r = moderate(m);
+    assert.equal(r.level, 'nudge', `${m} ${r.reasons}`);
+    assert.ok(r.reasons.includes(reason), `${m} ${r.reasons}`);
+  }
+  // What the server blocks still blocks, client-only reasons riding along don't soften it.
+  for (const m of ["I'll kill you", "you're worthless", 'once a junkie always a junkie', 'I hate you', 'shut up', 'kill yourself', 'fuck you', "you're a stupid lush"]) {
+    assert.equal(moderate(m).level, 'block', m);
+  }
 });

@@ -52,19 +52,42 @@ export function normalize(text: string): string {
   return t;
 }
 
-const PROFANITY = /\b(f+u+c*k+\w*|fck\w*|fuk\w*|motherf\w*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard\w*|a+s+s+h+o+l+e+\w*|dick(head)?s?|cunt\w*|whore\w*|slut\w*|twat\w*|piss(ed)?\s+off|stfu|gtfo|wtf)\b/;
+/**
+ * The server's chat_is_abusive patterns, each exactly as its section 31 line has it (\m and \M there are \b here). Only
+ * these block: a message the server would take is never stopped on the client. tests/moderation.test.ts compares them
+ * with the newest migration.
+ */
+const SERVER: [ModerationReason, RegExp][] = [
+  ['threat', /\b(i('| a)?ll|i will|i'm going to|im going to|gonna|going to)\s+((kill|hurt|punch|slap|destroy|end)\s+(you|u|him|her|them)\b|hit\s+(you|u|him|her|them)\b(?!\s+up\b(?!\s+(side|the\s+side|against|so\s+(bad|hard)|good|in\s+the\s+(face|head|mouth))\b))|beat\s+(you|u|him|her|them)\b(?!\s+(home|to\s+it)\b))/],
+  ['threat', /\b(kill|hurt) (yourself|urself)\b|\bkys\b|\bwatch your back\b/],
+  ['contempt', /\b(shut up|shut your mouth|nobody (cares|loves you|wants you)|no one (cares|loves you|wants you)|i hate you|go to hell|drop dead|you disgust me|you make me sick)\b/],
+  ['insult', /\b(you('| a)?re|your|ur|you|such an?)\s+(a\s+|an\s+|so\s+|such\s+a\s+)?(worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*|trash|garbage)\b/],
+  ['stigma', /\b(junkie|junky|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend)s?\b/],
+  ['profanity', /\b(f+u+c*k+\w*|fck\w*|fuk\w*|motherf\w*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard\w*|a+s+s+h+o+l+e+\w*|dick(head)?s?|cunt\w*|whore\w*|slut\w*|twat\w*|stfu|gtfo|wtf)\b/],
+];
 
-const STIGMA = /\b(junkie|junky|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|lush|addict\s+scum|dope\s*fiend)s?\b/;
+/** Where a clause starts: the start of the message, or after . ! ? ; , or a dash. */
+const CLAUSE = String.raw`(?:^|[.!?;,—-]\s*)`;
 
-const INSULT =
-  /\b(you('| a)?re|your|ur|u r|you|such an?)\s+(a\s+|an\s+|so\s+|such\s+a\s+)?(worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|piece of (crap|trash|garbage)|waste of (space|air|money)|embarrassment|psycho|crazy|retard\w*|fat|ugly|trash|garbage)\b/;
-
-// The first part is the server's chat_is_abusive threat pattern exactly (\m and \M there are \b here): "hit you up" and
-// "beat you home / there / to it" are everyday phrases, not threats.
-const THREAT =
-  /\b(i('| a)?ll|i will|i'm going to|im going to|gonna|going to)\s+((kill|hurt|punch|slap|destroy|end)\s+(you|u|him|her|them)\b|hit\s+(you|u|him|her|them)\b(?!\s+up\b(?!\s+(side|the\s+side|against|so\s+(bad|hard)|good|in\s+the\s+(face|head|mouth))\b))|beat\s+(you|u|him|her|them)\b(?!\s+(home|to\s+it)\b))|\b(you('| wi)ll|u will|you're going to)\s+(regret|pay for)\b|\bwatch your back\b|\b(kill|hurt) (yourself|urself)\b|\bkys\b/;
-
-const CONTEMPT = /\b(shut up|shut your mouth|nobody (cares|loves you|wants you)|no one (cares|loves you|wants you)|i hate you|go to hell|drop dead|you disgust me|you make me sick|wish you were (dead|never born)|get lost)\b/;
+/**
+ * Patterns only the client has. They only warn (the sender can send anyway), and are narrowed so ordinary sentences
+ * don't even do that: "The garden looks so lush", "Text me if you get lost", "I love your crazy ideas".
+ */
+const CLIENT_ONLY: [ModerationReason, RegExp][] = [
+  // Telling someone off, at the start of a clause ("Piss off.", "Fine, piss off"), not "pissed off at traffic".
+  ['profanity', new RegExp(`${CLAUSE}piss off\\b`)],
+  // Labels aimed at a person: "you lush", "you're such a lush"; "addict scum" anywhere.
+  ['stigma', /\byou('re| are)?\s+(a\s+|such\s+a\s+)?lush(es)?\b|\baddict\s+scum\b/],
+  // Said of the person ("you're so fat", "u r crazy"), not of their things ("your crazy ideas", "your ugly sweater party").
+  ['insult', /\b(you('| a)?re|ur|u r)\s+(a\s+|an\s+|so\s+|such\s+a\s+)?(crazy|fat|ugly|piece of (crap|trash|garbage)|waste of (space|air|money))\b/],
+  // The server's insult words after "u r", which it doesn't read as "you are".
+  ['insult', /\bu r\s+(a\s+|an\s+|so\s+|such\s+a\s+)?(worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*|trash|garbage)\b/],
+  // "You'll regret this" (not "you'll pay for dinner").
+  ['threat', /\b(you('| wi)ll|u will|you're going to)\s+regret\b/],
+  ['contempt', /\bwish you were (dead|never born)\b/],
+  // "Get lost" said to someone: at the start of a clause or alone, not "if you get lost on the way".
+  ['contempt', new RegExp(`${CLAUSE}get lost\\b`)],
+];
 
 const ABSOLUTE = /\byou (always|never)\b/;
 
@@ -75,11 +98,9 @@ export function moderate(text: string): ModerationResult {
   const block: ModerationReason[] = [];
   const nudge: ModerationReason[] = [];
 
-  if (THREAT.test(t)) block.push('threat');
-  if (CONTEMPT.test(t)) block.push('contempt');
-  if (INSULT.test(t)) block.push('insult');
-  if (STIGMA.test(t)) block.push('stigma');
-  if (PROFANITY.test(t)) block.push('profanity');
+  for (const [reason, re] of SERVER) if (re.test(t) && !block.includes(reason)) block.push(reason);
+  // Client-only patterns warn, never block: the server would take the message.
+  for (const [reason, re] of CLIENT_ONLY) if (re.test(t) && !block.includes(reason) && !nudge.includes(reason)) nudge.push(reason);
 
   const letters = raw.replace(/[^A-Za-z]/g, '');
   const upper = raw.replace(/[^A-Z]/g, '');
