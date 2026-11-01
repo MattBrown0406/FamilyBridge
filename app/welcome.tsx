@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import * as Linking from 'expo-linking';
-import { Image, Linking as RNLinking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, Pressable, Linking as RNLinking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, Field, Row, Small } from '@/components/ui';
@@ -11,6 +11,13 @@ import { CONFIRM_EMAIL, friendlyAuthError } from '@/lib/authErrors';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
+
+/**
+ * The Terms and Privacy links: a real link on the web (an <a> with its own tab stop, opened with Enter, in a new tab),
+ * a tap that opens the browser on a phone.
+ */
+const legalLink = (url: string) =>
+  Platform.OS === 'web' ? ({ href: url, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } } as object) : { onPress: () => void RNLinking.openURL(url) };
 
 export default function Welcome() {
   const { t } = useTranslation('auth');
@@ -74,11 +81,12 @@ export default function Welcome() {
           ) : null}
           {supabase ? (
           <Card style={styles.card}>
-            <View style={styles.tabs}>
+            {/* Pressables, not Text with onPress: on the web only these get a tab stop and answer Enter and Space. */}
+            <View style={styles.tabs} role="tablist">
               {(['signup', 'signin'] as const).map((k) => (
-                <Text key={k} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} onPress={() => { setTab(k); setMsg(null); setNote(null); }} style={[styles.tab, tab === k && styles.tabOn]}>
-                  {k === 'signup' ? t('welcome.createAccount') : t('welcome.signIn')}
-                </Text>
+                <Pressable key={k} role="tab" aria-selected={tab === k} onPress={() => { setTab(k); setMsg(null); setNote(null); }} style={[styles.tab, tab === k && styles.tabOn]}>
+                  <Text style={[styles.tabText, tab === k && styles.tabTextOn]}>{k === 'signup' ? t('welcome.createAccount') : t('welcome.signIn')}</Text>
+                </Pressable>
               ))}
             </View>
             <Field label={t('welcome.email')} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" textContentType="emailAddress" />
@@ -89,9 +97,9 @@ export default function Welcome() {
             {tab === 'signin' ? <Button small kind="ghost" title={t('welcome.forgot')} onPress={forgot} disabled={busy} /> : null}
             <Small style={{ textAlign: 'center' }}>
               {t('welcome.agree')}{' '}
-              <Text style={styles.link} onPress={() => RNLinking.openURL(TERMS_URL)}>{t('welcome.terms')}</Text>
+              <Text role="link" style={styles.link} {...legalLink(TERMS_URL)}>{t('welcome.terms')}</Text>
               {' · '}
-              <Text style={styles.link} onPress={() => RNLinking.openURL(PRIVACY_URL)}>{t('welcome.privacy')}</Text>
+              <Text role="link" style={styles.link} {...legalLink(PRIVACY_URL)}>{t('welcome.privacy')}</Text>
             </Small>
           </Card>
           ) : null}
@@ -117,8 +125,10 @@ const styles = StyleSheet.create({
   tag: { color: 'rgba(255,255,255,0.88)', fontSize: 16, textAlign: 'center', lineHeight: 23, marginBottom: space(4) },
   card: { width: '100%', gap: space(3), borderRadius: radius.lg, padding: space(5) },
   tabs: { flexDirection: 'row', backgroundColor: colors.bg, borderRadius: 999, padding: 4 },
-  tab: { flex: 1, textAlign: 'center', paddingVertical: 9, borderRadius: 999, fontWeight: '700', color: colors.muted, overflow: 'hidden' },
-  tabOn: { backgroundColor: colors.card, color: colors.bridgeDeep },
+  tab: { flex: 1, paddingVertical: 9, borderRadius: 999, overflow: 'hidden' },
+  tabOn: { backgroundColor: colors.card },
+  tabText: { textAlign: 'center', fontWeight: '700', color: colors.muted },
+  tabTextOn: { color: colors.bridgeDeep },
   demoLabel: { color: 'rgba(255,255,255,0.85)', fontWeight: '700', fontSize: 13, marginTop: space(5), marginBottom: space(1) },
   foot: { color: 'rgba(255,255,255,0.75)', fontSize: 12, textAlign: 'center', marginTop: space(6) },
 });
