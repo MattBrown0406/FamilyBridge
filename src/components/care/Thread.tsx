@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Pill, Row, Small } from '@/components/ui';
 import { fmtTime, relTime } from '@/lib/dates';
-import { clip, LIMITS, overLimit } from '@/lib/limits';
+import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { moderate } from '@/lib/moderation';
 import { colors, radius, space } from '@/theme';
 import type { CareMessage } from '@/types';
@@ -77,7 +77,7 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
         <TextInput
           value={text}
           onChangeText={(v) => {
-            setText(clip(v, LIMITS.message));
+            setText(limitTyped(text, v, LIMITS.message));
             if (blocked) setBlocked(null);
             setTooLong(false);
           }}

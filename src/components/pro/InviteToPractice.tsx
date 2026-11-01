@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { Body, Button, Card, Field, H2, Pill, Row, Sheet, Small } from '@/components/ui';
 import { cancelSent, inviteFailure, noteOwnInvite, pendingToPractice, waitingAtPractice } from '@/lib/handoffs';
 import { uid } from '@/lib/id';
-import { clip, LIMITS } from '@/lib/limits';
+import { LIMITS, limitTyped } from '@/lib/limits';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
@@ -96,7 +96,7 @@ export function InviteToPractice({ row }: { row: CaseRow }) {
       {cancelErr ? <Small style={{ color: colors.coral }}>{cancelErr}</Small> : null}
       <Sheet visible={open} onClose={() => setOpen(false)} title={t('invite.button')}>
         <Body>{t('invite.sheetBody')}</Body>
-        <Field label={t('invite.note')} value={note} onChangeText={(v) => setNote(clip(v, LIMITS.handoffNote))} multiline style={{ minHeight: 100 }} />
+        <Field label={t('invite.note')} value={note} onChangeText={(v) => setNote(limitTyped(note, v, LIMITS.handoffNote))} multiline style={{ minHeight: 100 }} />
         <View style={{ gap: 4 }}>
           <Small>{t('invite.billing')}</Small>
           <Small>{t('invite.capacity')}</Small>

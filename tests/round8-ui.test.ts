@@ -786,7 +786,7 @@ test('round 25: message composers stop at 4000 characters and keep longer text w
   for (const f of ['app/(tabs)/chat.tsx', 'src/components/care/Thread.tsx', 'src/components/pro/ProChat.tsx']) {
     const src = readFileSync(f, 'utf8');
     // Cut in code points as typed (round 26), not by a native maxLength that counts UTF-16 units.
-    assert.ok(src.includes('clip(v, LIMITS.message)') && !src.includes('maxLength={LIMITS.message}'), f);
+    assert.ok(/limitTyped\(text, v, LIMITS\.message\)/.test(src) && !src.includes('maxLength={LIMITS.message}'), f);
     // The guard runs before the text is cleared or sent.
     const send = src.slice(src.indexOf('const send'));
     assert.ok(send.indexOf('overLimit(body, LIMITS.message)') > 0 && send.indexOf('overLimit(body, LIMITS.message)') < send.indexOf("setText('')"), f);
@@ -818,7 +818,7 @@ test('round 25: every typed field with a database length check stops at the same
   ];
   for (const [f, lim, n] of fields) {
     const src = readFileSync(f, 'utf8');
-    assert.equal(src.split(`clip(v, ${lim})`).length - 1, n, `${f} ${lim}`);
+    assert.equal((src.match(new RegExp(`limitTyped\\([\\w.]+, v, ${lim.replace('.', '\\.')}\\)`, 'g')) ?? []).length, n, `${f} ${lim}`);
     assert.ok(!src.includes(`maxLength={${lim}}`), `${f} ${lim}`);
   }
   // A kit code is plain ASCII by its pattern, so a native maxLength counts it right.
@@ -954,10 +954,10 @@ test('round 26: limited fields cut typed text in code points, so emoji count onc
     const src = readFileSync(f, 'utf8');
     const native = src.match(/maxLength=\{LIMITS\.(\w+)\}/g) ?? [];
     assert.deepEqual(native.filter((m) => m !== 'maxLength={LIMITS.kitCode}'), [], f);
-    assert.match(src, /clip\(v, LIMITS\.\w+\)/, f);
+    assert.match(src, /limitTyped\([\w.]+, v, LIMITS\.\w+\)/, f);
   }
   // The letter's recipient is cut the same way, not with a UTF-16 slice.
-  assert.match(readFileSync('app/tools/letters.tsx', 'utf8'), /recipient: clip\(v, LIMITS\.letterRecipient\)/);
+  assert.match(readFileSync('app/tools/letters.tsx', 'utf8'), /recipient: limitTyped\(editing\.recipient, v, LIMITS\.letterRecipient\)/);
 });
 
 test('round 26: a receipt photo is not uploaded once another family is open', async () => {
@@ -1076,4 +1076,28 @@ test('round 26: the free Insights count belongs to one family, and a late read f
   const c = readNow.slice(readNow.indexOf('} catch (e) {'));
   assert.ok(c.indexOf('if (familyNow.current !== fid) return;') < c.indexOf('free.markUsedUp') && c.indexOf('if (familyNow.current !== fid) return;') < c.indexOf('setErr('));
   assert.match(readNow, /finally \{\s*if \(!plus && familyNow\.current === fid\) void free\.refresh\(\);\s*setBusy\(false\);/);
+});
+
+test('round 27: a paste over the limit cuts only what was pasted, never the text already there', () => {
+  const { limitTyped, LIMITS } = loadModule('src/lib/limits.ts', {});
+  // The audit repro: a paste after "Dear Sam, " in a message 20 short of the limit keeps "Love always, Mom.".
+  const prev = 'Dear Sam, '.padEnd(LIMITS.message - 20, 'x') + ' Love always, Mom.';
+  const pasted = prev.slice(0, 10) + 'I want you to know how much I love you. ' + prev.slice(10);
+  const out = limitTyped(prev, pasted, LIMITS.message);
+  assert.ok(out.endsWith(' Love always, Mom.'));
+  assert.equal(Array.from(out).length, LIMITS.message);
+  assert.ok(out.startsWith('Dear Sam, I want you to know how much I love you. '.slice(0, 10 + LIMITS.message - Array.from(prev).length)));
+  assert.equal(out.slice(0, 10) + out.slice(10 + (LIMITS.message - Array.from(prev).length)), prev);
+  // Under the limit: taken as typed.
+  assert.equal(limitTyped('abc', 'abXc', 10), 'abXc');
+  // At the limit, one more letter in the middle is refused; the text stays as it was.
+  assert.equal(limitTyped('abcd', 'abXcd', 4), 'abcd');
+  // A paste that replaces a selection: the selection goes, the paste is cut to what fits.
+  assert.equal(limitTyped('ab--cd', 'abWXYZcd', 6), 'abWXcd');
+  // Counted in code points: an emoji pasted at the limit is refused whole, never split.
+  assert.equal(limitTyped('abc', 'a😀😀bc', 4), 'a😀bc');
+  // Deleting is always taken, even from text that was already over (say, loaded from elsewhere).
+  assert.equal(limitTyped('abcdef', 'abdef', 3), 'abdef');
+  // A field that was already over takes no new text.
+  assert.equal(limitTyped('abcdef', 'abcXdef', 3), 'abcdef');
 });

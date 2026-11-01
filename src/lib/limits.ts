@@ -29,6 +29,26 @@ export const overLimit = (text: string, max: number) => Array.from(text).length 
  */
 export const clip = (text: string, max: number) => (overLimit(text, max) ? Array.from(text).slice(0, max).join('') : text);
 
+/**
+ * A typed change to a limited field, as a native maxLength takes it: under the limit it is taken as is; over it, only
+ * the inserted part is cut (to what still fits), never the text that was already there. The edit is found by comparing
+ * with the value before it (the shared start and end), so a paste in the middle keeps the end of the existing text.
+ */
+export const limitTyped = (prev: string, next: string, max: number): string => {
+  if (!overLimit(next, max)) return next;
+  const a = Array.from(prev);
+  const b = Array.from(next);
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let end = 0;
+  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  const head = b.slice(0, start);
+  const tail = b.slice(b.length - end);
+  const inserted = b.slice(start, b.length - end);
+  const room = Math.max(0, max - head.length - tail.length);
+  return [...head, ...inserted.slice(0, room), ...tail].join('');
+};
+
 /** finance_requests.amount and asks.amount are numeric(10,2) and above 0: 0.01 to 99,999,999.99 once rounded to cents. */
 export const MONEY = { min: 0.01, max: 99_999_999.99 } as const;
 
