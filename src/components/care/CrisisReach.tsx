@@ -173,7 +173,7 @@ export function CrisisReach() {
         <Small style={{ color: colors.ink }}>{t('sos.sessionOpenBody')}</Small>
         <Button icon="chatbubbles" title={t('sos.openConversation')} onPress={() => openThread(crisis.orgId)} />
         {(care.handoffs ?? []).filter((h) => h.kind === 'invite' && h.status === 'pending' && h.toOrgId === crisis.orgId).map((h) => (
-          <HandoffReview key={h.id} h={h} />
+          <HandoffReview key={h.id} h={h} quietRead />
         ))}
       </Card>
     );

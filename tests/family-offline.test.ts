@@ -1369,3 +1369,19 @@ test('round 37 B1: an urgent retry refused as a duplicate of its own id counts a
   await h.idle();
   assert.equal(h.render().mode, 'synced');
 });
+
+test('round 37: accepting the crisis team invite on the SOS screen, then a failed read: the SOS screen stays', async () => {
+  for (const quiet of [true, false]) {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    h.render();
+    await h.render().signIn('x', 'y');
+    await h.idle();
+    const sb = { rpc: async (name: string) => { assert.equal(name, 'decide_handoff'); h.io.online = false; return { error: null }; } };
+    const handoff: any = { id: 'h1', kind: 'invite', status: 'pending', toOrgId: 'crisis-org', toOrgName: 'C', toOrgKind: 'interventionist' };
+    assert.equal(await careFor(h, sb).decideHandoff(handoff, true, {}, quiet), null);
+    await h.idle();
+    // The SOS screen's call is the quiet read; every other screen keeps the explicit one.
+    assert.equal(h.render().mode, quiet ? 'synced' : 'offline');
+  }
+});

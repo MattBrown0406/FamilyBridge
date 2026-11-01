@@ -105,3 +105,36 @@ test('round 37 B1: a retried urgent message keeps its id (one row, one alert); a
   assert.equal(sent[3].id, sent[2].id, 'the retry of the edited text keeps its id');
   assert.ok(r.shows('sos.sent'));
 });
+
+test('round 37: the SOS card hands its invite review the quiet read; the review passes it on and stays decided', async () => {
+  const care: any = {
+    links: [{ id: 'link-9', orgId: 'crisis-org', status: 'active', kind: 'crisis', expiresAt: FUTURE, scopes: {} }],
+    orgs: [], staff: [],
+    handoffs: [{ id: 'h1', kind: 'invite', status: 'pending', toOrgId: 'crisis-org', toOrgName: 'C', toOrgKind: 'interventionist' }],
+  };
+  const r = mountReach(care, {});
+  const review = r.findBy(r.render(), (p) => p.h?.id === 'h1');
+  assert.equal(review?.quietRead, true);
+
+  const slots: any[] = [];
+  let at = 0;
+  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; } };
+  const el = (type: any, props: any) => ({ type, props });
+  const calls: any[] = [];
+  const { HandoffReview } = loadModule('src/components/care/HandoffReview.tsx', {
+    '@expo/vector-icons': { Ionicons: 'Ionicons' }, 'expo-router': { router: { push: () => {} } },
+    react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'Fragment' },
+    'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
+    'react-native': { Pressable: 'Pressable', View: 'View' },
+    '@/components/care/ScopeToggles': { ScopeToggles: 'ScopeToggles' },
+    '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
+    '@/store/useCare': { useCare: () => ({ care, canDecide: true, defaultScopes: {}, decideHandoff: async (...a: any[]) => { calls.push(a); return null; } }) },
+    '@/theme': { colors: {}, radius: {}, space: () => 0 },
+  });
+  const render = () => { at = 0; return HandoffReview({ ...review }); };
+  await r.findBy(render(), (p) => p.title === 'invite.accept').onPress();
+  assert.equal(calls[0][3], true, 'decideHandoff gets the quiet read');
+  // Until the read brings the decision in, the buttons don't offer it again.
+  assert.equal(r.findBy(render(), (p) => p.title === 'invite.accept').disabled, true);
+  assert.equal(r.findBy(render(), (p) => p.title === 'handoff.decline').disabled, true);
+});

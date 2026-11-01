@@ -105,13 +105,17 @@ export function useCare() {
     [synced, refresh, update],
   );
 
-  /** A parent/partner accepts (choosing what the new practice may see) or declines a handoff. */
+  /**
+   * A parent/partner accepts (choosing what the new practice may see) or declines a handoff. `quietRead`: the screen
+   * must not give way to the offline one if the read after the decision fails (the SOS screen); the live change event
+   * and the reconnect read bring the decision in then.
+   */
   const decideHandoff = useCallback(
-    async (h: CareHandoff, accept: boolean, scopes: Scopes): Promise<string | null> => {
+    async (h: CareHandoff, accept: boolean, scopes: Scopes, quietRead = false): Promise<string | null> => {
       if (synced && supabase) {
         const { error } = await supabase.rpc('decide_handoff', { p_handoff: h.id, p_accept: accept, p_scopes: accept ? scopes : null });
         if (error) return error.message.includes('capacity') ? i18n.t('careTeam:handoff.capacity', { name: h.toOrgName }) : friendlyError(error.message);
-        await refresh();
+        await (quietRead ? poll() : refresh());
         return null;
       }
       update((s) => {
@@ -129,7 +133,7 @@ export function useCare() {
       });
       return null;
     },
-    [synced, refresh, update],
+    [synced, refresh, poll, update],
   );
 
   const sendMessage = useCallback(

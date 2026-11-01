@@ -9,8 +9,11 @@ import { useCare } from '@/store/useCare';
 import { colors, radius, space } from '@/theme';
 import type { CareHandoff } from '@/types';
 
-/** A practice recommends continuing care with another practice; a parent/partner decides and chooses what to share. */
-export function HandoffReview({ h, compact }: { h: CareHandoff; compact?: boolean }) {
+/**
+ * A practice recommends continuing care with another practice; a parent/partner decides and chooses what to share.
+ * quietRead: a failed read after the decision keeps this screen (the SOS screen) instead of opening the offline one.
+ */
+export function HandoffReview({ h, compact, quietRead }: { h: CareHandoff; compact?: boolean; quietRead?: boolean }) {
   const { t } = useTranslation('careTeam');
   const { care, canDecide, decideHandoff, defaultScopes } = useCare();
   const invite = h.kind === 'invite';
@@ -18,14 +21,18 @@ export function HandoffReview({ h, compact }: { h: CareHandoff; compact?: boolea
   // An SOS session shares nothing, so an invitation starts from the usual defaults.
   const [scopes, setScopes] = useState(!invite && from?.scopes ? from.scopes : defaultScopes);
   const [busy, setBusy] = useState(false);
+  // Decided: until the read that brings the decision in, the card stays without working buttons (a second tap would
+  // only be refused as "not pending").
+  const [decided, setDecided] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   const decide = async (accept: boolean) => {
     setBusy(true);
     setErr(null);
-    const e = await decideHandoff(h, accept, scopes);
+    const e = await decideHandoff(h, accept, scopes, quietRead);
     setBusy(false);
     if (e) setErr(e);
+    else setDecided(true);
   };
 
   const header = (
@@ -94,8 +101,8 @@ export function HandoffReview({ h, compact }: { h: CareHandoff; compact?: boolea
           <Body>{t('handoff.chooseWhat', { to: h.toOrgName })}</Body>
           <ScopeToggles value={scopes} onChange={setScopes} />
           <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-            <Button title={busy ? t('common:actions.oneMoment') : invite ? t('invite.accept') : t('handoff.accept')} icon="checkmark" disabled={busy} onPress={() => decide(true)} />
-            <Button kind="ghost" title={t('handoff.decline')} disabled={busy} onPress={() => decide(false)} />
+            <Button title={busy ? t('common:actions.oneMoment') : invite ? t('invite.accept') : t('handoff.accept')} icon="checkmark" disabled={busy || decided} onPress={() => decide(true)} />
+            <Button kind="ghost" title={t('handoff.decline')} disabled={busy || decided} onPress={() => decide(false)} />
           </Row>
         </>
       ) : (
