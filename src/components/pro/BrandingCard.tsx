@@ -88,7 +88,7 @@ export function BrandingCard() {
       try {
         a = (await pickWebImages(LOGO_TYPES, false))[0] ?? null;
       } catch {
-        return setMsg({ ok: false, text: t('common:errors.docUnreadable') });
+        return setMsg({ ok: false, text: t('common:errors.imageOnly') });
       }
     } else {
       const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85, allowsEditing: true, aspect: [1, 1] }).catch(() => null);

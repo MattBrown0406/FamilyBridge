@@ -33,7 +33,7 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
     const fid = state.familyId;
     setErr(null);
     // A file that isn't a photo the receipts take (on the web) says so, instead of nothing happening.
-    const uri = await pickReceipt(source).catch((e) => (e instanceof Error && e.message === 'unsupported' && setErr(t('common:errors.docUnreadable')), null));
+    const uri = await pickReceipt(source).catch((e) => (e instanceof Error && e.message === 'unsupported' && setErr(t('common:errors.imageOnly')), null));
     if (!uri || !stillOpen(fid)()) return;
     setBusy(true);
     try {

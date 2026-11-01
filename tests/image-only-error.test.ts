@@ -1,0 +1,16 @@
+// The photo pickers (receipts, practice logo) take images only: a file that isn't one says so, not "a smaller PDF".
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+test('receipt and logo pickers show common:errors.imageOnly for a file that is not a photo', () => {
+  const receipt = readFileSync('src/components/ReceiptAttach.tsx', 'utf8');
+  assert.match(receipt, /e\.message === 'unsupported' && setErr\(t\('common:errors\.imageOnly'\)\)/);
+  const brand = readFileSync('src/components/pro/BrandingCard.tsx', 'utf8');
+  assert.match(brand, /pickWebImages\(LOGO_TYPES, false\)[\s\S]{0,80}catch \{\s*return setMsg\(\{ ok: false, text: t\('common:errors\.imageOnly'\) \}\);/);
+  for (const f of [receipt, brand]) assert.ok(!f.includes('common:errors.docUnreadable'), 'no PDF wording on a photo picker');
+  for (const lang of ['en', 'es']) {
+    const text = JSON.parse(readFileSync(`src/locales/${lang}/common.json`, 'utf8')).errors.imageOnly;
+    assert.ok(text && /JPG/.test(text) && !/PDF/.test(text), lang);
+  }
+});
