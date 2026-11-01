@@ -2264,3 +2264,45 @@ begin
 end $$;
 revoke all on function public.remove_staff(uuid) from public, anon;
 grant execute on function public.remove_staff(uuid) to authenticated;
+
+-- 46) Practice notes: notes_rw (for all) let any colleague at the practice rewrite another staff member's note, and
+--     name themselves its author, or delete it through the API; the app offers delete only on your own notes. The
+--     policy is split: everyone at a linked practice reads its notes; you write notes as yourself; only the author
+--     changes or deletes a note; and an owner can delete a note whose author has since been removed (no author). A
+--     trigger keeps a note's author, family, practice and created_at as they were on every app edit, and stamps a
+--     new note's created_at with the server's time (the app doesn't send one), so a note can't be backdated past a
+--     handoff's notes cut-off. An admin's SQL edit and the service role are unaffected.
+drop policy if exists notes_rw on public.pro_notes;
+drop policy if exists notes_read on public.pro_notes;
+drop policy if exists notes_insert on public.pro_notes;
+drop policy if exists notes_update on public.pro_notes;
+drop policy if exists notes_delete on public.pro_notes;
+create policy notes_read on public.pro_notes for select using (public.pro_linked(family_id, org_id));
+create policy notes_insert on public.pro_notes for insert
+  with check (public.pro_linked(family_id, org_id) and author_staff_id = public.my_staff_id(org_id));
+create policy notes_update on public.pro_notes for update
+  using (public.pro_linked(family_id, org_id) and author_staff_id = public.my_staff_id(org_id))
+  with check (public.pro_linked(family_id, org_id) and author_staff_id = public.my_staff_id(org_id));
+create policy notes_delete on public.pro_notes for delete
+  using (public.pro_linked(family_id, org_id)
+         and (author_staff_id = public.my_staff_id(org_id) or (author_staff_id is null and public.is_org_owner(org_id))));
+
+create or replace function public.guard_pro_note()
+returns trigger language plpgsql as $$
+begin
+  -- App requests only: an admin's SQL edit, the service role and the cascade when a staff member is removed
+  -- (which empties author_staff_id) go through as they are.
+  if current_user not in ('authenticated', 'anon') then return new; end if;
+  if tg_op = 'INSERT' then
+    new.created_at := now();
+  else
+    new.author_staff_id := old.author_staff_id;
+    new.family_id := old.family_id;
+    new.org_id := old.org_id;
+    new.created_at := old.created_at;
+  end if;
+  return new;
+end $$;
+drop trigger if exists guard_pro_note on public.pro_notes;
+create trigger guard_pro_note before insert or update on public.pro_notes
+  for each row execute function public.guard_pro_note();

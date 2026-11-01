@@ -2625,5 +2625,78 @@ do $$ begin
     'only Bo was removed';
 end $$;
 
+-- 46) Practice notes: a colleague reads but can't rewrite (or take over) or delete another's note; the author edits and
+--     deletes their own (the app's paths); author, family, practice and created_at can't be changed or backdated; an
+--     owner can delete a removed author's note, a colleague can't; removing the author still empties author_staff_id.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000461a1'), ('00000000-0000-0000-0000-0000000461a2'),
+  ('00000000-0000-0000-0000-0000000461a3');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000461f1', 'F46'), ('00000000-0000-0000-0000-0000000461f2', 'F46b');
+insert into organizations(id, name, kind) values ('00000000-0000-0000-0000-00000046a000', 'Org 46', 'therapist');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000461b1', '00000000-0000-0000-0000-00000046a000', '00000000-0000-0000-0000-0000000461a1', 'Lead', 'owner', 'active'),
+  ('00000000-0000-0000-0000-0000000461b2', '00000000-0000-0000-0000-00000046a000', '00000000-0000-0000-0000-0000000461a2', 'Colleague', 'staff', 'active'),
+  ('00000000-0000-0000-0000-0000000461b3', '00000000-0000-0000-0000-00000046a000', '00000000-0000-0000-0000-0000000461a3', 'Leaving', 'staff', 'active');
+insert into family_links(family_id, org_id, status, kind) values
+  ('00000000-0000-0000-0000-0000000461f1', '00000000-0000-0000-0000-00000046a000', 'active', 'ongoing'),
+  ('00000000-0000-0000-0000-0000000461f2', '00000000-0000-0000-0000-00000046a000', 'active', 'ongoing');
+insert into pro_notes(id, family_id, org_id, author_staff_id, body, created_at) values
+  ('00000000-0000-0000-0000-0000000461c1', '00000000-0000-0000-0000-0000000461f1', '00000000-0000-0000-0000-00000046a000', '00000000-0000-0000-0000-0000000461b1', 'lead one', now() - interval '1 day'),
+  ('00000000-0000-0000-0000-0000000461c2', '00000000-0000-0000-0000-0000000461f1', '00000000-0000-0000-0000-00000046a000', '00000000-0000-0000-0000-0000000461b1', 'lead two', now() - interval '1 day'),
+  ('00000000-0000-0000-0000-0000000461c3', '00000000-0000-0000-0000-0000000461f1', '00000000-0000-0000-0000-00000046a000', '00000000-0000-0000-0000-0000000461b3', 'leaving''s', now() - interval '1 day'),
+  ('00000000-0000-0000-0000-0000000461c4', '00000000-0000-0000-0000-0000000461f1', '00000000-0000-0000-0000-00000046a000', '00000000-0000-0000-0000-0000000461b3', 'leaving''s too', now() - interval '1 day');
+set local role authenticated;
+do $$ declare n int; c timestamptz; begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000461a2', true);
+  assert (select count(*) from pro_notes where family_id = '00000000-0000-0000-0000-0000000461f1') = 4, 'a colleague reads the practice''s notes';
+  update pro_notes set body = 'rewritten', author_staff_id = '00000000-0000-0000-0000-0000000461b2' where id = '00000000-0000-0000-0000-0000000461c1';
+  get diagnostics n = row_count;
+  assert n = 0, 'a colleague rewrote the lead''s note';
+  delete from pro_notes where id = '00000000-0000-0000-0000-0000000461c2';
+  get diagnostics n = row_count;
+  assert n = 0, 'a colleague deleted the lead''s note';
+  begin
+    insert into pro_notes(family_id, org_id, author_staff_id, body) values
+      ('00000000-0000-0000-0000-0000000461f1', '00000000-0000-0000-0000-00000046a000', '00000000-0000-0000-0000-0000000461b1', 'as the lead');
+    raise exception 'a colleague wrote a note as the lead';
+  exception when insufficient_privilege then null;
+  end;
+  -- The app's own insert (no created_at); a backdated one gets the server's time.
+  insert into pro_notes(id, family_id, org_id, author_staff_id, body, created_at) values
+    ('00000000-0000-0000-0000-0000000461c9', '00000000-0000-0000-0000-0000000461f1', '00000000-0000-0000-0000-00000046a000',
+     '00000000-0000-0000-0000-0000000461b2', 'mine', '2020-01-01');
+  assert (select created_at > now() - interval '1 minute' from pro_notes where id = '00000000-0000-0000-0000-0000000461c9'), 'no backdating';
+  -- The lead edits their own note; author, family, practice and created_at stay.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000461a1', true);
+  select created_at into c from pro_notes where id = '00000000-0000-0000-0000-0000000461c1';
+  update pro_notes set body = 'lead one, edited', family_id = '00000000-0000-0000-0000-0000000461f2', created_at = '2020-01-01'
+   where id = '00000000-0000-0000-0000-0000000461c1';
+  get diagnostics n = row_count;
+  assert n = 1 and (select body = 'lead one, edited' and family_id = '00000000-0000-0000-0000-0000000461f1' and created_at = c
+                      and author_staff_id = '00000000-0000-0000-0000-0000000461b1' from pro_notes where id = '00000000-0000-0000-0000-0000000461c1'),
+    'only the body changed';
+  -- The lead deletes their own note (the app's delete).
+  delete from pro_notes where id = '00000000-0000-0000-0000-0000000461c2';
+  get diagnostics n = row_count;
+  assert n = 1, 'the author deletes their own note';
+  -- Removing a staff member keeps their notes with no author.
+  perform remove_staff('00000000-0000-0000-0000-0000000461b3');
+  assert (select count(*) from pro_notes where author_staff_id is null and family_id = '00000000-0000-0000-0000-0000000461f1') = 2,
+    'the removed author''s notes stay, with no author';
+  -- A colleague can't delete those, the owner can.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000461a2', true);
+  delete from pro_notes where id = '00000000-0000-0000-0000-0000000461c3';
+  get diagnostics n = row_count;
+  assert n = 0, 'a colleague deleted a removed author''s note';
+  update pro_notes set body = 'claimed', author_staff_id = '00000000-0000-0000-0000-0000000461b2' where id = '00000000-0000-0000-0000-0000000461c4';
+  get diagnostics n = row_count;
+  assert n = 0, 'a colleague took over a removed author''s note';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000461a1', true);
+  delete from pro_notes where id = '00000000-0000-0000-0000-0000000461c3';
+  get diagnostics n = row_count;
+  assert n = 1, 'the owner deletes a removed author''s note';
+end $$;
+reset role;
+
 select 'whole_app_audit: ok';
 rollback;
