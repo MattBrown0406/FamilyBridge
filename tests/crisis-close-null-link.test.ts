@@ -42,14 +42,15 @@ function harness(nullLinks: number, good: number, o: { failMembers?: boolean; en
   };
   const db = { from, auth: { admin: { getUserById: async () => ({ data: null, error: null }) } } };
   let handler: any;
+  const emails: { html: string; text: string }[] = [];
   class Anthropic { static TextBlock = class {}; messages = { create: async () => ({ stop_reason: 'end_turn', content: [] }) }; }
   loadModule('supabase/functions/crisis-close/index.ts', {
     'npm:@anthropic-ai/sdk': { __esModule: true, default: Anthropic },
     'npm:@supabase/supabase-js@2': { createClient: () => db },
-    '../_shared/email.ts': { esc: (s: string) => s, sendEmail: async () => ({ ok: true }) },
+    '../_shared/email.ts': { esc: (s: string) => s, sendEmail: async (_to: string, _subject: string, html: string, text: string) => (emails.push({ html, text }), { ok: true }) },
   }, { Deno: { env: { get: (k: string) => (k === 'INTERNAL_HOOK_SECRET' ? 's' : 'x') }, serve: (h: any) => { handler = h; } } });
   const run = async () => { const e = console.error; console.error = () => {}; try { return (await (await handler(new Request('https://x', { method: 'POST', headers: { 'x-internal-secret': 's' } }))).json()).results as string[]; } finally { console.error = e; } };
-  return { tables, run };
+  return { tables, run, emails };
 }
 test('crisis-close: sessions whose link was deleted are reported, and never block the sessions after them', async () => {
   const h = harness(20, 3);
@@ -59,6 +60,9 @@ test('crisis-close: sessions whose link was deleted are reported, and never bloc
   const reports = h.tables.crisis_session_reports;
   assert.equal(reports.length, 23);
   assert.ok(reports.filter((r) => r.session_id.startsWith('n')).every((r) => r.org_id === null && r.message_count === 0));
+  // Not "No messages were exchanged": the practice and its messages were deleted.
+  assert.ok(reports.filter((r) => r.session_id.startsWith('n')).every((r) => r.summary === 'Report not built: the practice for this session was deleted, and its messages with it.'));
+  assert.ok(reports.filter((r) => r.session_id.startsWith('g')).every((r) => /No messages were exchanged/.test(r.summary)), 'a session with its practice and no messages still says so');
   assert.ok(reports.filter((r) => r.session_id.startsWith('g')).every((r) => r.org_id === 'o1'));
 });
 
@@ -74,4 +78,14 @@ test('crisis-close: records that still can\'t be read a day after the session ar
   assert.equal(old.tables.crisis_session_reports.length, 1);
   assert.match(old.tables.crisis_session_reports[0].summary, /could not be read/);
   assert.ok(old.tables.crisis_sessions[0].reported_at, 'its place is freed');
+});
+
+test('crisis-close: the email for a session whose practice was deleted says so, not "No messages."', async () => {
+  const h = harness(1, 0);
+  await h.run();
+  assert.equal(h.emails.length, 1);
+  for (const body of [h.emails[0].html, h.emails[0].text]) {
+    assert.match(body, /the practice for this session was deleted, and its messages with it/);
+    assert.doesNotMatch(body, /No messages/);
+  }
 });

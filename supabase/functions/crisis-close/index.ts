@@ -37,6 +37,10 @@ const PAGE = 1000;
 // reported), so it can never hold one of each run's 20 places for good.
 const GIVE_UP_MS = 24 * 3600e3;
 const UNREADABLE = "Report not built: this session's records could not be read for over a day, so it is saved without its messages. Look at the session in FamilyBridge.";
+// A session whose link is gone (link_id null) lost its practice, and the practice's messages went with it.
+const PRACTICE_GONE = 'Report not built: the practice for this session was deleted, and its messages with it.';
+/** Reports saved without their messages: the email's transcript says why, not "No messages." */
+const NOT_BUILT = new Set([UNREADABLE, PRACTICE_GONE]);
 
 Deno.serve(async (req) => {
   const startedAt = Date.now();
@@ -62,6 +66,7 @@ Deno.serve(async (req) => {
       const fam = (Array.isArray(r.families) ? r.families[0] : r.families)?.name ?? 'A family';
       const when = (iso: string) => new Date(iso).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', dateStyle: 'medium', timeStyle: 'short' });
       const subject = `Crisis session report — ${fam} — ${when(r.started_at)}`;
+      const noMessages = NOT_BUILT.has(r.summary) ? r.summary : 'No messages.';
       const rowsHtml = (r.transcript as Row[]).map((t) =>
         `<tr><td style="padding:6px 10px;color:#667384;white-space:nowrap;vertical-align:top">${esc(when(t.at))}</td><td style="padding:6px 10px;vertical-align:top"><strong>${esc(t.from)}</strong>${t.urgent ? ' <span style="color:#D2574A">URGENT</span>' : ''}<br>${esc(t.text).replace(/\n/g, '<br>')}</td></tr>`,
       ).join('');
@@ -70,9 +75,9 @@ Deno.serve(async (req) => {
         <p style="margin:0 0 16px;color:#667384">${esc(when(r.started_at))} → ${esc(when(r.ended_at))} (Pacific) · ${r.message_count} messages</p>
         <h3>Summary</h3><div style="white-space:pre-wrap;line-height:1.5">${esc(r.summary ?? '')}</div>
         <h3 style="margin-top:24px">Full transcript</h3>
-        <table style="border-collapse:collapse;width:100%;font-size:14px">${rowsHtml || '<tr><td>No messages.</td></tr>'}</table>
+        <table style="border-collapse:collapse;width:100%;font-size:14px">${rowsHtml || `<tr><td>${esc(noMessages)}</td></tr>`}</table>
         <p style="color:#667384;font-size:12px;margin-top:24px">Stored in FamilyBridge (crisis_session_reports ${r.id}). Contains sensitive health information.</p></div>`;
-      const text = `Crisis session report — ${fam}\n${when(r.started_at)} → ${when(r.ended_at)} (Pacific) · ${r.message_count} messages\n\nSUMMARY\n${r.summary ?? ''}\n\nFULL TRANSCRIPT\n${(r.transcript as Row[]).map((t) => `[${when(t.at)}] ${t.from}${t.urgent ? ' [URGENT]' : ''}: ${t.text}`).join('\n') || 'No messages.'}`;
+      const text = `Crisis session report — ${fam}\n${when(r.started_at)} → ${when(r.ended_at)} (Pacific) · ${r.message_count} messages\n\nSUMMARY\n${r.summary ?? ''}\n\nFULL TRANSCRIPT\n${(r.transcript as Row[]).map((t) => `[${when(t.at)}] ${t.from}${t.urgent ? ' [URGENT]' : ''}: ${t.text}`).join('\n') || noMessages}`;
       // One key per report: if the send went out but saving that it did failed, the retry isn't emailed again.
       const sent = await sendEmail(reportTo, subject, html, text, { idempotencyKey: `crisis-report-${r.id}` });
       const { error: markError } = await db.from('crisis_session_reports').update(sent.ok ? { emailed_at: new Date().toISOString(), emailed_to: reportTo, email_error: null } : { email_error: sent.error }).eq('id', r.id);
@@ -159,7 +164,7 @@ Deno.serve(async (req) => {
 
     const UNAVAILABLE = 'Summary unavailable — please read the transcript below.';
     const NO_CONSENT = 'Summary not created — not everyone in this conversation has turned on AI features.';
-    let summary = !transcript.length ? 'No messages were exchanged during this session.' : consented ? UNAVAILABLE : NO_CONSENT;
+    let summary = !s.link_id ? PRACTICE_GONE : !transcript.length ? 'No messages were exchanged during this session.' : consented ? UNAVAILABLE : NO_CONSENT;
     if (transcript.length && consented && Deno.env.get('ANTHROPIC_API_KEY')) {
       const left = SAFE_END_MS - (Date.now() - startedAt);
       if (left < MIN_SUMMARY_MS) {
