@@ -176,3 +176,15 @@ test('lab-results: a result already linked to a kit is not announced again when 
   assert.equal(r.status, 200);
   assert.equal(h.pushes.length, 0);
 });
+
+test('lab-results: entries past 200 in one call come back as errors to resend, not dropped', async () => {
+  const h = harness();
+  h.tables.lab_kits.splice(0, h.tables.lab_kits.length, ...Array.from({ length: 201 }, (_, i) => ({ id: `k${i + 1}`, family_id: 'f1', member_id: 'm1', lab_id: 'lab1', kit_code: `KIT-${i + 1}`, status: 'registered', test_id: null })));
+  const r = await h.send({ results: Array.from({ length: 201 }, (_, i) => ({ kit_code: `KIT-${i + 1}`, status: 'collected' })) });
+  assert.equal(r.status, 207);
+  assert.equal(r.body.results.length, 201);
+  assert.ok(r.body.results.slice(0, 200).every((x: Row) => x.ok), 'the first 200 are processed');
+  assert.deepEqual(r.body.results[200], { kit_code: 'KIT-201', ok: false, error: 'too many results in one call, please resend' });
+  assert.ok(h.tables.lab_kits.slice(0, 200).every((k) => k.status === 'collected'));
+  assert.equal(h.tables.lab_kits[200].status, 'registered', 'kit 201 is untouched');
+});

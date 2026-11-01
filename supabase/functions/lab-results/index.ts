@@ -36,14 +36,17 @@ Deno.serve(async (req) => {
   if (!payload) return json({ error: 'bad json' }, 400);
   let results;
   try {
-    results = parseLabPayload(lab.slug, payload).slice(0, 200);
+    results = parseLabPayload(lab.slug, payload);
   } catch (e) {
     console.error('lab-results: payload not readable', lab.slug, e);
     return json({ error: 'payload not readable' }, 400); // a 5xx would have the lab resend it forever
   }
   const out: { kit_code: string; ok: boolean; error?: string }[] = [];
+  // Up to MAX_PER_CALL entries are processed; each one past that comes back as an error to resend (never dropped
+  // silently), so results[] stays in the order sent.
+  const MAX_PER_CALL = 200;
 
-  for (const r of results) {
+  for (const r of results.slice(0, MAX_PER_CALL)) {
     if (r.invalid) { out.push({ kit_code: r.kitCode, ok: false, error: r.invalid }); continue; }
     if (!r.kitCode) { out.push({ kit_code: '', ok: false, error: 'missing kit_code' }); continue; }
     const { data: kit, error: kitError } = await admin.from('lab_kits').select('*').eq('lab_id', lab.id).eq('kit_code', r.kitCode).maybeSingle();
@@ -102,6 +105,7 @@ Deno.serve(async (req) => {
     if (notifyId) await notifyFamily(admin, kit.family_id, kit.member_id, notifyId);
     out.push({ kit_code: r.kitCode, ok: true });
   }
+  for (const r of results.slice(MAX_PER_CALL)) out.push({ kit_code: typeof r.kitCode === 'string' ? r.kitCode : '', ok: false, error: 'too many results in one call, please resend' });
   return json({ lab: lab.name, processed: out.length, results: out }, out.every((o) => o.ok) ? 200 : 207);
 });
 
