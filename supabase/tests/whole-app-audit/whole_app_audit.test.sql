@@ -743,5 +743,33 @@ do $$ begin
           from finance_requests where id = '00000000-0000-0000-0000-0000000b12f2'), 'two of A''s parents approve it in A';
 end $$;
 
+-- 18) renewal_setup on practice checkouts: the service role marks it; app users can't touch the table; one check.
+insert into practice_checkouts(id, org_id, plan, period, amount_cents) values
+  ('00000000-0000-0000-0000-0000000b20c1', '00000000-0000-0000-0000-0000000b00c0', 'practice', 'monthly', 9900);
+-- (Supabase's default grants for the service role; a plain local replay has none. Rolled back with the rest.)
+grant usage on schema public to service_role;
+grant select, update on practice_checkouts to service_role;
+set local role service_role;
+update practice_checkouts set renewal_setup = 'no_customer' where id = '00000000-0000-0000-0000-0000000b20c1';
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000b003';
+update practice_checkouts set renewal_setup = null where id = '00000000-0000-0000-0000-0000000b20c1';
+do $$ begin
+  assert not exists (select 1 from practice_checkouts), 'app users can''t read checkouts';
+end $$;
+reset role;
+do $$ begin
+  assert (select renewal_setup = 'no_customer' from practice_checkouts where id = '00000000-0000-0000-0000-0000000b20c1'),
+         'the service role marks a renewal that had no customer (and an app user''s update changes nothing)';
+  begin
+    update practice_checkouts set renewal_setup = 'other' where id = '00000000-0000-0000-0000-0000000b20c1';
+    raise exception 'accepted';
+  exception when check_violation then null;
+  end;
+  assert (select count(*) from pg_constraint where conrelid = 'public.practice_checkouts'::regclass and contype = 'c'
+          and pg_get_constraintdef(oid) like '%renewal_setup%') = 1, 'one check on renewal_setup after the re-runs';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

@@ -776,3 +776,8 @@ begin
   end if;
   return new;
 end $$;
+
+-- 18) Practice checkouts: a renewal whose set-up failed before Square had a customer for the practice is marked, so
+--     the billing code stops retrying it. Written only by the service role (the table has no policies, so app users
+--     can't read or write it).
+alter table public.practice_checkouts add column if not exists renewal_setup text check (renewal_setup in ('no_customer'));
