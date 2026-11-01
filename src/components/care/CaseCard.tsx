@@ -17,7 +17,7 @@ export function CaseCard({ row }: { row: CaseRow }) {
   const top = row.signals.filter((s) => s.level !== 'info').slice(0, 2);
   const more = row.signals.filter((s) => s.level !== 'info').length - top.length;
   const lead = staffName(row.c.link.leadStaffId);
-  const waitingH = row.awaitingSince ? Math.floor((Date.now() - row.awaitingSince) / 3600e3) : null;
+  const waitingH = row.awaitingSince ? Math.floor((serverNowMs() - row.awaitingSince) / 3600e3) : null;
   return (
     <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/pro/family/[id]', params: { id: row.c.link.familyId } })} style={({ pressed }) => [styles.card, { opacity: pressed ? 0.85 : 1 }]}>
       <View style={[styles.stripe, { backgroundColor: STATUS_COLOR[row.status] }]} />

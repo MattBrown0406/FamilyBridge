@@ -5,6 +5,7 @@ import { Pressable, View } from 'react-native';
 import { STATUS_COLOR } from '@/components/care/StatusPill';
 import { Body, Card, Empty, Pill, Row, Screen, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
+import { serverNowMs } from '@/lib/serverClock';
 import { usePro } from '@/store/ProStore';
 import { useCaseload } from '@/store/useCaseload';
 import { colors, space } from '@/theme';
@@ -26,7 +27,7 @@ export default function Inbox() {
       {threads.length === 0 ? <Empty icon="mail-outline" title={t('inboxEmptyTitle')} body={t('inboxEmptyBody')} /> : null}
       {threads.map(({ r, last }) => {
         const waiting = r.awaitingSince !== null;
-        const hours = waiting ? Math.floor((Date.now() - (r.awaitingSince as number)) / 3600e3) : 0;
+        const hours = waiting ? Math.floor((serverNowMs() - (r.awaitingSince as number)) / 3600e3) : 0;
         const who = last.senderStaffId
           ? last.senderStaffId === pro?.meId
             ? t('common:you')

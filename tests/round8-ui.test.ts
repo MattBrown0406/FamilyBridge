@@ -479,7 +479,7 @@ test('round 17: the person in recovery is not asked for a family stage that is n
 test('round 18: after a remove-and-rejoin the current person in recovery is used, not the old removed row', () => {
   const dk = loadModule('src/lib/dayKeys.ts', {});
   const scores = loadModule('src/lib/scores.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}),  '@/lib/dates': { ...dk, isThisMonth: () => false, isThisWeek: () => false }, './milestone': loadModule('src/lib/milestone.ts', {}) });
-  const signals = loadModule('src/lib/signals.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}),  './dayKeys': dk });
+  const signals = loadModule('src/lib/signals.ts', { './serverClock': serverClock, './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}),  './dayKeys': dk });
   const now = new Date();
   const old = { id: 'old', name: 'Sam', role: 'recovery', relation: 'son', color: '#000', left: true };
   const cur = { id: 'new', name: 'Sam', role: 'recovery', relation: 'son', color: '#000', userId: 'u2' };
@@ -553,7 +553,7 @@ test('round 18: account search asks for the truncated flag and still reads an ol
 test('round 19: drug-test history and the 14-day signal span the person in recovery before and after a rejoin', () => {
   const dk = loadModule('src/lib/dayKeys.ts', {});
   const scores = loadModule('src/lib/scores.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}),  '@/lib/dates': { ...dk, isThisMonth: () => false, isThisWeek: () => false }, './milestone': loadModule('src/lib/milestone.ts', {}) });
-  const signals = loadModule('src/lib/signals.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}),  './dayKeys': dk });
+  const signals = loadModule('src/lib/signals.ts', { './serverClock': serverClock, './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}),  './dayKeys': dk });
   const now = new Date();
   const s: any = {
     members: [{ id: 'old', name: 'Sam ', role: 'recovery', left: true }, { id: 'mom', name: 'Ann', role: 'parent', userId: 'u1' }, { id: 'new', name: 'sam', role: 'recovery', userId: 'u2' }],
@@ -572,7 +572,7 @@ test('round 20: a rejoin keeps one person\'s test history, never another recover
   const dk = loadModule('src/lib/dayKeys.ts', {});
   const rr = loadModule('src/lib/recoveryRows.ts', {});
   const scores = loadModule('src/lib/scores.ts', { './recoveryRows': rr, '@/lib/dates': { ...dk, isThisMonth: () => false, isThisWeek: () => false }, './milestone': loadModule('src/lib/milestone.ts', {}) });
-  const signals = loadModule('src/lib/signals.ts', { './recoveryRows': rr, './dayKeys': dk });
+  const signals = loadModule('src/lib/signals.ts', { './serverClock': serverClock, './recoveryRows': rr, './dayKeys': dk });
   const now = new Date();
   const jake = { id: 'jake', name: 'Jake', role: 'recovery', left: true };
   const emma = { id: 'emma', name: 'Emma', role: 'recovery', userId: 'u2' };

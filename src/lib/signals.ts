@@ -1,5 +1,6 @@
 import { addDays, dayKey, daysBetween, parseDay } from './dayKeys';
 import { currentRecovery, recoveryHistoryIds } from './recoveryRows';
+import { serverNowMs } from './serverClock';
 import type { CareMessage, CareTask, FamilyState, Scopes } from '../types';
 
 /**
@@ -140,8 +141,10 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
   const thread = messages.filter((m) => m.orgId === orgId);
   const wait = awaitingReplySince(thread);
   const urgentWaiting = wait !== null && thread.some((m) => m.urgent && !m.senderStaffId && new Date(m.at).getTime() >= wait);
-  if (urgentWaiting) out.push({ key: 'urgentMessage', level: 'high', params: { hours: Math.floor((t - (wait as number)) / 3600e3) } });
-  else if (wait !== null && t - wait > 12 * 3600e3) out.push({ key: 'awaitingReply', level: 'medium', params: { hours: Math.floor((t - wait) / 3600e3) } });
+  // Message times are the server's, so the wait is measured on its clock (serverClock.ts); day keys stay on this device's.
+  const waited = wait === null ? 0 : serverNowMs(t) - wait;
+  if (urgentWaiting) out.push({ key: 'urgentMessage', level: 'high', params: { hours: Math.floor(waited / 3600e3) } });
+  else if (wait !== null && waited > 12 * 3600e3) out.push({ key: 'awaitingReply', level: 'medium', params: { hours: Math.floor(waited / 3600e3) } });
 
   const order: Record<SignalLevel, number> = { high: 0, medium: 1, info: 2 };
   return out.sort((a, b) => order[a.level] - order[b.level]);

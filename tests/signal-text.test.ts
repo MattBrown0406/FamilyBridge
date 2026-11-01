@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import i18next from 'i18next';
+import * as serverClock from '../src/lib/serverClock';
 import { loadModule } from './helpers/module';
 
 // Round 48: a positive test with no substances recorded read "Positive drug test in the last 2 weeks ()".
@@ -13,7 +14,7 @@ const tIn = (lng: string) => {
   return i.getFixedT(lng, 'pro');
 };
 const dayKeys = loadModule('src/lib/dayKeys.ts', {});
-const signals = loadModule('src/lib/signals.ts', { './dayKeys': dayKeys, './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}) });
+const signals = loadModule('src/lib/signals.ts', { './serverClock': serverClock, './dayKeys': dayKeys, './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}) });
 const json = (l: string, ns: string) => JSON.parse(readFileSync(`src/locales/${l}/${ns}.json`, 'utf8'));
 const labels = loadModule('src/lib/labels.ts', Object.fromEntries(['en', 'es'].flatMap((l) => ['appointments', 'auth', 'common'].map((ns) => [`@/locales/${l}/${ns}.json`, json(l, ns)]))));
 const { signalText } = loadModule('src/components/care/signalText.ts', { '@/lib/labels': labels });

@@ -124,3 +124,40 @@ test('a phone 25 h ahead of the server: a practice plan with 20 h left still rea
   })(PlanCard());
   assert.equal(pill?.text, 'plan.names.solo', 'not the trial');
 });
+
+// Waiting for a reply: message times are the server's. A staff phone 25 h ahead must not add 25 h to every wait.
+test('a phone 25 h ahead of the server: a message sent 2 h ago reads as 2 h waiting (signals, caseload card, inbox)', (t2) => {
+  t2.after(() => serverClock.setClockOffset(0));
+  serverClock.setClockOffset(-25 * H);
+  const device = Date.now();
+  const sentAt = serverClock.serverNowMs(device) - 2 * H;
+  const msg = { id: 'm', familyId: 'f', orgId: 'o', senderMemberId: 'mom', text: 'hi', at: new Date(sentAt).toISOString() };
+  const dk = loadModule('src/lib/dayKeys.ts', {});
+  const signals = loadModule('src/lib/signals.ts', { './serverClock': serverClock, './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}), './dayKeys': dk });
+  const family = { members: [], meetings: [], meetingGoals: {}, meds: [], doseLogs: [], appointments: [], expenses: [], tests: [], boundaries: [], agenda: [], wins: [], checkIns: [], chat: [], goals: [] };
+  const run = (m: any) => signals.computeSignals({ family, scopes: { chat: true }, tasks: [], messages: [m], orgId: 'o', now: new Date(device) });
+  assert.ok(!run(msg).some((s: any) => s.key === 'awaitingReply'), '2 h is not yet "awaiting a reply" (over 12 h)');
+  const urgent = run({ ...msg, urgent: true }).find((s: any) => s.key === 'urgentMessage');
+  assert.equal(urgent?.params.hours, 2, 'an urgent message waiting 2 h, not 27');
+
+  const row = { c: { link: { id: 'l', familyId: 'f', kind: 'ongoing' }, family: { familyName: 'Rivera', members: [{ id: 'mom', name: 'Ana' }] } }, signals: [], status: 'ok', lovedOne: null, daysSober: null, awaitingSince: sentAt, messages: [msg] };
+  const ui = {
+    '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { router: { push: () => {} } }, 'react-i18next': { useTranslation: () => ({ t }) },
+    'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-native': { Pressable: 'P', StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
+    '@/components/care/StatusPill': { STATUS_COLOR: {} }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
+    '@/lib/dates': { fmtWhen: () => '', relTime: () => '' }, '@/lib/serverClock': serverClock, '@/theme': { colors: {}, radius: {}, space: () => 0 },
+    '@/store/ProStore': { usePro: () => ({ pro: { meId: 's' }, staffName: () => '' }) },
+  };
+  const pills = (n: any): string[] => {
+    if (!n || typeof n !== 'object') return [];
+    if (Array.isArray(n)) return n.flatMap(pills);
+    return [...(n.type === 'Pill' ? [n.props.text] : []), ...pills(n.props?.children)];
+  };
+  const { CaseCard } = loadModule('src/components/care/CaseCard.tsx', { ...ui, '@/components/care/signalText': { signalText: () => '' } });
+  assert.ok(pills(CaseCard({ row })).includes('waitingHours#2'), `caseload card: ${pills(CaseCard({ row }))}`);
+  const { default: Inbox } = loadModule('app/pro/(tabs)/inbox.tsx', {
+    ...ui, '@/store/useCaseload': { useCaseload: () => ({ rows: [row] }) }, '@/components/pro/ProErrorBanner': { ProErrorBanner: 'B' },
+    '@/store/careMap': { isFormerStaff: () => false },
+  });
+  assert.ok(pills(Inbox()).includes('waitingHours#2'), `inbox: ${pills(Inbox())}`);
+});

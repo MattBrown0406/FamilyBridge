@@ -8,7 +8,7 @@ import * as serverClock from '../src/lib/serverClock';
 // stay the practice's, not turn into the family's (or into app notices in the family chat).
 const careMap = loadModule('src/store/careMap.ts', { '@/lib/serverClock': serverClock });
 const dk = loadModule('src/lib/dayKeys.ts', {});
-const signals = loadModule('src/lib/signals.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}), './dayKeys': dk });
+const signals = loadModule('src/lib/signals.ts', { './serverClock': serverClock, './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}), './dayKeys': dk });
 const outcomeDates = { ...dk, daysBetween: (a: Date, b: Date) => Math.round((dk.parseDay(dk.dayKey(b)).getTime() - dk.parseDay(dk.dayKey(a)).getTime()) / 864e5) };
 const outcomes = loadModule('src/lib/outcomes.ts', {
   '@/lib/signals': signals, '@/lib/dates': outcomeDates, '@/lib/recoveryDays': loadModule('src/lib/recoveryDays.ts', { '@/lib/dates': outcomeDates }),
