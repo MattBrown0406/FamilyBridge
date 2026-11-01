@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Body, Button, Card, Field, H2, Pill, Row, Sheet, Small } from '@/components/ui';
-import { friendlyError } from '@/lib/errors';
+import { inviteFailure, pendingToPractice } from '@/lib/handoffs';
 import { uid } from '@/lib/id';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -21,7 +21,8 @@ export function InviteToPractice({ row }: { row: CaseRow }) {
   const [err, setErr] = useState<string | null>(null);
   if (!pro || row.c.link.kind !== 'crisis') return null;
   const fid = row.c.link.familyId;
-  const pending = (pro.handoffs ?? []).find((h) => h.kind === 'invite' && h.familyId === fid && h.status === 'pending');
+  // Any pending handoff to this practice (its own invite, or another practice's referral) blocks a new invite.
+  const pending = pendingToPractice(pro.handoffs, fid, pro.org.id);
   const hoursLeft = Math.max(0, Math.ceil((new Date(row.c.link.expiresAt ?? 0).getTime() - Date.now()) / 3600e3));
 
   const send = async () => {
@@ -38,7 +39,10 @@ export function InviteToPractice({ row }: { row: CaseRow }) {
       }
       setOpen(false);
     } catch (e) {
-      setErr(friendlyError(e instanceof Error ? e.message : null));
+      const f = inviteFailure(e);
+      setErr(f.text);
+      // Already invited, referred or a client: reload so the card shows it.
+      if (f.reload) await refresh().catch(() => {});
     } finally {
       setBusy(false);
     }
@@ -51,7 +55,7 @@ export function InviteToPractice({ row }: { row: CaseRow }) {
         <Pill text={t('invite.hoursLeft', { count: hoursLeft })} color={colors.coral} icon="time" />
       </Row>
       {pending ? (
-        <Small style={{ color: colors.ink }}>{t('invite.pending')}</Small>
+        <Small style={{ color: colors.ink }}>{t(pending.kind === 'invite' ? 'invite.pending' : 'invite.pendingReferral')}</Small>
       ) : (
         <>
           <Small style={{ color: colors.ink }}>{t('invite.sosBody')}</Small>
@@ -65,7 +69,7 @@ export function InviteToPractice({ row }: { row: CaseRow }) {
           <Small>{t('invite.billing')}</Small>
           <Small>{t('invite.capacity')}</Small>
         </View>
-        {err ? <Small style={{ color: colors.coral }}>{err.includes('already') ? t('invite.already') : err}</Small> : null}
+        {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
         <Button title={busy ? t('common:actions.oneMoment') : t('invite.send')} icon="paper-plane" disabled={busy} onPress={send} />
       </Sheet>
     </Card>

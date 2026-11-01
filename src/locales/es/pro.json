@@ -352,7 +352,8 @@
     "completePlaceholder": "p. ej. Felicidades por 6 meses, estamos orgullosos de ustedes.",
     "completeConfirm": "Completar el cuidado",
     "crisisOnly": "Esta es una sesión SOS de 24 horas, así que no se puede referir ni completar el cuidado. Para seguir trabajando con esta familia, usa «Invitar a ser cliente» arriba.",
-    "notOngoing": "Esta familia no es una de tus familias en seguimiento, así que no se puede hacer esto."
+    "notOngoing": "Esta familia no es una de tus familias en seguimiento, así que no se puede hacer esto.",
+    "crisisPending": "Una invitación para continuar con tu práctica está esperando a la familia. Podrás referir y completar el cuidado cuando un padre, madre o pareja la acepte."
   },
   "plan": {
     "title": "Tu plan",
@@ -389,7 +390,8 @@
     "billing": "El cobro de tus servicios se hace fuera de FamilyBridge; a la familia se le indica que los costos se acuerdan directamente contigo.",
     "capacity": "Aceptar cuenta para el límite de familias de tu plan.",
     "already": "Esta familia ya tiene una invitación o ya es tu cliente.",
-    "send": "Enviar invitación"
+    "send": "Enviar invitación",
+    "pendingReferral": "Una referencia a tu práctica está esperando que un padre, madre o pareja la acepte."
   },
   "chat": {
     "notShared": "Esta familia no ha compartido su chat familiar con tu práctica. Un padre, madre o pareja puede activar “Chat familiar” en Nuestros profesionales.",

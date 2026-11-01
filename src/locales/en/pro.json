@@ -352,7 +352,8 @@
     "completePlaceholder": "e.g. Congratulations on 6 months — we're proud of you.",
     "completeConfirm": "Complete care",
     "crisisOnly": "This is a 24-hour SOS session, so referring or completing care isn’t available. To keep working with this family, use “Invite to become a client” above.",
-    "notOngoing": "This family isn’t one of your ongoing clients, so this can’t be done for them."
+    "notOngoing": "This family isn’t one of your ongoing clients, so this can’t be done for them.",
+    "crisisPending": "An invitation to continue with your practice is waiting for the family. Refer and Complete care become available once a parent or partner accepts."
   },
   "plan": {
     "title": "Your plan",
@@ -389,7 +390,8 @@
     "billing": "Billing for your services happens outside FamilyBridge — the family is told fees are arranged directly with you.",
     "capacity": "Accepting counts toward your plan's family limit.",
     "already": "This family already has an invitation or is already your client.",
-    "send": "Send invitation"
+    "send": "Send invitation",
+    "pendingReferral": "A referral to your practice is waiting for a parent or partner to accept."
   },
   "chat": {
     "notShared": "This family hasn't shared their family chat with your practice. A parent or partner can turn on “Family chat” in Our Professionals.",

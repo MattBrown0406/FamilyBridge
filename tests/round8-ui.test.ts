@@ -190,3 +190,19 @@ test('round 10: the Care journey section shows when the only past practice was t
   assert.equal(careMap.hasCareJourney([]), false);
   assert.equal(careMap.hasCareJourney([{ ...tookOver, kind: 'ongoing', status: 'active', careEndedAt: undefined }]), true);
 });
+
+test('round 11: an invite refusal says the family is already invited or a client, and any pending handoff to the practice counts', () => {
+  for (const raw of ['already pending', 'already a client']) {
+    assert.deepEqual({ ...handoffs.inviteFailure(new Error(raw)) }, { text: 'pro:invite.already', reload: true });
+    assert.deepEqual({ ...handoffs.inviteFailure({ message: raw, code: 'P0001' }) }, { text: 'pro:invite.already', reload: true });
+  }
+  assert.deepEqual({ ...handoffs.inviteFailure(new Error('TypeError: Failed to fetch')) }, { text: 'auth:errors.network', reload: false });
+  assert.deepEqual({ ...handoffs.inviteFailure(new Error('not your family')) }, { text: 'auth:errors.generic', reload: false });
+  const h = (over: Record<string, unknown>) => ({ id: 'h', familyId: 'f', fromOrgId: 'other', toOrgId: 'me', status: 'pending', kind: 'handoff', ...over });
+  // Another practice's referral to this practice counts, not only this practice's own invite.
+  assert.equal(handoffs.pendingToPractice([h({})], 'f', 'me')?.id, 'h');
+  assert.equal(handoffs.pendingToPractice([h({ kind: 'invite', fromOrgId: 'me' })], 'f', 'me')?.kind, 'invite');
+  // Not pending, another family, or a handoff away from this practice: none.
+  assert.equal(handoffs.pendingToPractice([h({ status: 'declined' }), h({ familyId: 'g' }), h({ fromOrgId: 'me', toOrgId: 'next' })], 'f', 'me'), undefined);
+  assert.equal(handoffs.pendingToPractice(undefined, 'f', 'me'), undefined);
+});

@@ -1,6 +1,6 @@
 import i18n from '@/i18n';
 import { friendlyError } from '@/lib/errors';
-import type { Organization } from '@/types';
+import type { CareHandoff, Organization } from '@/types';
 
 /** A failed handoff, cancel or complete-care call in the person's language — never raw server or Postgres text. */
 export function handoffError(e: unknown): string {
@@ -10,6 +10,22 @@ export function handoffError(e: unknown): string {
   // create_handoff / complete_care work only on an ongoing link (not a 24-hour SOS session, or a link that ended).
   if (message?.trim() === 'not your family') return i18n.t('pro:journey.notOngoing');
   return friendlyError(message);
+}
+
+/**
+ * A pending invitation or referral to this practice for this family. invite_to_practice refuses ('already pending') on
+ * any pending handoff to the practice, its own invite or another practice's referral.
+ */
+export function pendingToPractice(handoffs: CareHandoff[] | undefined, familyId: string, orgId: string): CareHandoff | undefined {
+  return (handoffs ?? []).find((h) => h.familyId === familyId && h.toOrgId === orgId && h.status === 'pending');
+}
+
+/** A failed "Invite to become a client": already invited/referred or already a client says so (and reloads); others are friendly text. */
+export function inviteFailure(e: unknown): { text: string; reload: boolean } {
+  const raw = (e as { message?: unknown } | null)?.message;
+  const message = typeof raw === 'string' ? raw : null;
+  if (message && /already pending|already a client/i.test(message)) return { text: i18n.t('pro:invite.already'), reload: true };
+  return { text: friendlyError(message), reload: false };
 }
 
 /** Refer and Complete care are offered only on ongoing care: create_handoff and complete_care refuse a 24-hour SOS (crisis) link. */
