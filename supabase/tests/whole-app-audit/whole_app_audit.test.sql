@@ -284,7 +284,24 @@ from (values ('e', 'a', true, '00000000-0000-0000-0000-0000000ab20c', 8), ('d', 
              ('d', 'b', false, '00000000-0000-0000-0000-0000000ab20f', 5))
      v(o, s, n, h, hrs);
 delete from organizations where id = '00000000-0000-0000-0000-0000000ab1e0';
+-- 15) (backfill) Crisis rows the old session start took over after completed care: only end_note was left.
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000af0f3', 'Old SOS 1'), ('00000000-0000-0000-0000-0000000af0f4', 'Old SOS 2');
+insert into family_links(id, family_id, org_id, status, kind, scopes, expires_at, end_note) values
+  ('00000000-0000-0000-0000-0000000af2e3', '00000000-0000-0000-0000-0000000af0f3', '00000000-0000-0000-0000-0000000aad00', 'active', 'crisis',
+   '{}', now() - interval '1 day', 'Graduated - keep going to Al-Anon'),
+  ('00000000-0000-0000-0000-0000000af2e4', '00000000-0000-0000-0000-0000000af0f4', '00000000-0000-0000-0000-0000000aad00', 'active', 'crisis',
+   '{}', now() - interval '1 day', 'Stepped down to IOP');
+insert into crisis_sessions(family_id, link_id, started_at, ends_at, source) values
+  ('00000000-0000-0000-0000-0000000af0f3', '00000000-0000-0000-0000-0000000af2e3', now() - interval '5 days', now() - interval '4 days', 'included'),
+  ('00000000-0000-0000-0000-0000000af0f3', '00000000-0000-0000-0000-0000000af2e3', now() - interval '2 days', now() - interval '1 day', 'included');
 \ir ../../migrations/20261101000000_whole_app_audit.sql
+do $$ begin
+  assert (select end_note is null and care_end_note = 'Graduated - keep going to Al-Anon' and care_ended_by = 'practice'
+                 and care_ended_at = now() - interval '5 days'
+          from family_links where id = '00000000-0000-0000-0000-0000000af2e3'), 'old crisis row: note moved, dated at its first SOS';
+  assert (select end_note is null and care_end_note = 'Stepped down to IOP' and care_ended_by = 'practice' and care_ended_at is null
+          from family_links where id = '00000000-0000-0000-0000-0000000af2e4'), 'old crisis row without a session: note moved, no date';
+end $$;
 create temp view audit_cutoffs as
   select right(a.family_id::text, 1) || ':' || o.name || '/' || a.source_org_name k,
          extract(epoch from now() - a.granted_at)::int / 3600 g, extract(epoch from now() - a.notes_granted_at)::int / 3600 n,
@@ -338,6 +355,8 @@ reset role;
 do $$ begin
   assert not exists ((select * from audit_cutoffs except select * from audit_cutoffs_1)
                      union all (select * from audit_cutoffs_1 except select * from audit_cutoffs)), 're-run is a no-op';
+  assert (select end_note is null and care_end_note = 'Graduated - keep going to Al-Anon' and care_ended_at = now() - interval '5 days'
+          from family_links where id = '00000000-0000-0000-0000-0000000af2e3'), 'old crisis row unchanged by the re-run';
 end $$;
 -- 12) A record's person must be in the record's family. U is a parent in families A and B; B has a child without
 --     an account (any B member acts for them); V is only in B; S works for a practice linked to A.
