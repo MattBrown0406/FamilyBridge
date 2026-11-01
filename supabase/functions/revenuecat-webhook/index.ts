@@ -179,6 +179,10 @@ async function transfer(admin: any, ev: any): Promise<Response> {
     const { error } = await admin.from('plus_subscribers').delete().in('user_id', from);
     if (error) return new Response(error.message, { status: 500 });
   }
+  // A practice plan bought in the App Store moves too: its renewals now come for the new account, and would otherwise
+  // find no practice.
+  const { error: billErr } = await admin.from('practice_billing').update({ apple_user_id: to, updated_at: new Date().toISOString() }).eq('source', 'apple').in('apple_user_id', from);
+  if (billErr) return new Response(billErr.message, { status: 500 });
   const failed = await recomputeFamilies(admin, [...from, to], from);
   return failed ? new Response(failed, { status: 500 }) : new Response('transferred');
 }

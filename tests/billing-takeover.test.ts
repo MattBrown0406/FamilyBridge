@@ -1095,3 +1095,18 @@ test('a reversed refund still finds the plan its refund ended, also once the buy
   assert.equal(h.planUntil(), until);
   assert.equal(h.bill().status, 'active');
 });
+
+test('TRANSFER (a restore on another account) moves an App Store practice plan too: its renewals then reach the practice', async () => {
+  const V = '00000000-0000-0000-0000-0000000000cc';
+  const h = harness({ billing: { source: 'apple', status: 'active', apple_user_id: U, plan: 'solo', period: 'monthly', note: null }, planUntil: Date.now() + DAY });
+  h.tables.plus_subscribers = []; h.tables.family_members = [];
+  h.tables.organizations.push({ id: 'org-S', plan: 'practice', plan_until: null, billing_period: 'monthly' });
+  h.tables.practice_billing.push({ org_id: 'org-S', source: 'square', status: 'active', apple_user_id: U, note: null });
+  const t = await h.rc({ type: 'TRANSFER', app_user_id: undefined, product_id: undefined, transferred_from: [U], transferred_to: [V] });
+  assert.deepEqual([t.status, t.text], [200, 'transferred']);
+  assert.deepEqual(h.tables.practice_billing.map((b) => [b.org_id, b.apple_user_id]), [[O, V], ['org-S', U]], 'only App Store plans move');
+  const until = Date.now() + 31 * DAY;
+  const r = await h.rc({ type: 'RENEWAL', app_user_id: V, expiration_at_ms: until });
+  assert.deepEqual([r.status, r.text], [200, 'ok']);
+  assert.equal(h.planUntil(), until);
+});
