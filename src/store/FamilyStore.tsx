@@ -241,7 +241,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         }
         const familyId = membership.familyId;
         const rawLocal = await AsyncStorage.getItem(localKey(uid)).catch(() => null);
-        const showing = modeRef.current === 'synced' && stateRef.current.familyId === familyId;
+        // This family is on screen (synced, or behind the offline screen): its in-flight edits and care copy count.
+        const showing = stateRef.current.familyId === familyId;
         const local: LocalPart = modeRef.current === 'synced' ? localPart(stateRef.current) : rawLocal ? JSON.parse(rawLocal) : { coach: [], chatBlockedCount: 0 };
         // A read that overlaps a local edit (queued, saving, or made while reading) may predate it: showing it would
         // undo the edit on screen, and the next edit would write the old column back (whole jsonb/array columns).
@@ -250,7 +251,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         let careUnreadable = false;
         const loaded = await loadFamily(supabase, familyId, uid, local, { prevCare: showing ? stateRef.current.care : undefined, onCareUnreadable: () => { careUnreadable = true; } });
         if (stale()) return;
-        if (showing && modeRef.current === 'synced' && (busyBefore || writesInFlight.current > 0 || writeCount.current !== writesBefore)) {
+        if (showing && (busyBefore || writesInFlight.current > 0 || writeCount.current !== writesBefore)) {
           // A background reload reads again once the writes have landed. An explicit one (after connecting, approving,
           // starting a crisis session) waits for them and reads again, so its caller sees the change when it returns.
           if (background || attempt >= 2) {
@@ -262,9 +263,13 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           return loadSynced(s, false, attempt + 1);
         }
         setBoth(loaded);
-        // A save failed and the care part (professional messages, tasks) still couldn't be read: it may still show
-        // what the server rejected, so keep the warning until a read where it loads.
-        if (!(careUnreadable && unresolvedFailure.current)) {
+        // The care part (professional messages, tasks) couldn't be read. With a save failed, it may still show what the
+        // server rejected; with no earlier copy to keep, it shows nothing at all (no professionals, no messages). Either
+        // way keep a warning up until a read where it loads.
+        const careMissing = careUnreadable && !loaded.care;
+        if (careUnreadable && (unresolvedFailure.current || careMissing)) {
+          if (!unresolvedFailure.current) setSyncError(friendlyError(null, 'auth:errors.loadFailed'));
+        } else {
           unresolvedFailure.current = false;
           setSyncError(null);
         }
@@ -294,6 +299,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             connected = true;
           });
         }
+        // Try the care part again soon; a background read that still can't keep its warning and waits for the next change.
+        if (careMissing && !background) reloadSoon.current?.();
       } catch (e) {
         if (stale()) return;
         // Background failures retain the last synced snapshot so the next event can retry.
@@ -403,10 +410,13 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       const next = withEditedStart(prev, edited);
       setBoth(next);
       const write = ++writeCount.current;
-      if (modeRef.current !== 'synced' || !supabase) return;
+      // The family's edits save while it is synced or behind the offline screen (they save, or fail and are undone,
+      // so Retry doesn't show one that was never sent). Only a new identity or leaving the family stops the queue.
+      const onFamily = () => modeRef.current === 'synced' || modeRef.current === 'offline';
+      if (!onFamily() || !supabase) return;
       const sb = supabase;
       const started = epoch.current;
-      const stale = () => epoch.current !== started || modeRef.current !== 'synced';
+      const stale = () => epoch.current !== started || !onFamily();
       writesInFlight.current++;
       // Writes run one after another; a failure (even offline) must never stop the ones after it.
       pending.current = pending.current.catch(() => {}).then(async () => {
