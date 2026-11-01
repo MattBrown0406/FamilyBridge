@@ -120,6 +120,8 @@ export default function ProfessionalDetail() {
           placeholder={t('messagePlaceholder', { name: org.name })}
           empty={link.kind === 'crisis' ? t('crisisEmpty') : t('noMessages')}
           disabled={expired}
+          // A crisis line takes a family's quoted threat (the server skips the filter for it).
+          unfiltered={!!org.isCrisisLine}
         />
       ) : null}
 

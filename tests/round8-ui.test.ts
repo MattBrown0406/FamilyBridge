@@ -1228,3 +1228,20 @@ test('round 30: an SOS urgent message is never stopped by the client filter; a s
     assert.match(c.sos.filtered, /911/);
   }
 });
+
+test('round 31: a family writing to a crisis line is not stopped by the client filter; staff and other practices still are', async () => {
+  const { readFileSync } = await import('node:fs');
+  const thread = readFileSync('src/components/care/Thread.tsx', 'utf8');
+  const send = thread.slice(thread.indexOf('const send'), thread.indexOf('return ('));
+  // The filter is skipped only when the screen says so; the length guard still runs first.
+  assert.match(send, /const r = unfiltered \? null : moderate\(body\);\s*if \(r\?\.level === 'block'\)/);
+  assert.ok(send.indexOf('overLimit(body, LIMITS.message)') < send.indexOf('moderate(body)'));
+  // The family screen sets it from the organisation's crisis-line flag, as the server's guard reads it.
+  const family = readFileSync('app/tools/professional/[orgId].tsx', 'utf8');
+  assert.match(family, /<Thread[\s\S]*?unfiltered=\{!!org\.isCrisisLine\}[\s\S]*?\/>/);
+  // Staff messages are filtered on the server even to a crisis line: the practice side never sets it.
+  assert.ok(!readFileSync('app/pro/family/[id].tsx', 'utf8').includes('unfiltered'));
+  // The family's organisations carry the flag.
+  assert.match(readFileSync('src/store/sync.ts', 'utf8'), /from\('organizations'\)\.select\('id, name, kind, is_crisis_line/);
+  assert.match(readFileSync('src/store/careMap.ts', 'utf8'), /isCrisisLine: !!r\.is_crisis_line/);
+});

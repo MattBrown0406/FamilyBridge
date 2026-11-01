@@ -11,9 +11,10 @@ import type { CareMessage } from '@/types';
 
 /**
  * Family ↔ professional conversation. Used by both sides; `mineIs` decides which bubbles are "mine".
- * The same respect filter as family chat applies (and is enforced again on the server).
+ * The same respect filter as family chat applies (and is enforced again on the server), except where `unfiltered` says
+ * the server lets the message through.
  */
-export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, disabled }: {
+export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, disabled, unfiltered }: {
   messages: CareMessage[];
   mineIs: 'family' | 'pro';
   nameOf: (m: CareMessage) => string;
@@ -22,6 +23,11 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
   empty: string;
   /** The conversation has closed (e.g. a 24-hour session ran out): read-only, but anything typed stays. */
   disabled?: boolean;
+  /**
+   * The server skips the respect filter for these messages (a family member writing to a crisis line, section 34): a
+   * family reporting danger has to be able to quote the threat, so the client doesn't stop it either.
+   */
+  unfiltered?: boolean;
 }) {
   const { t } = useTranslation('careTeam');
   const [text, setText] = useState('');
@@ -34,8 +40,8 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
     if (!body || disabled) return;
     // Over the database's 4000 characters: keep the text and say so.
     if (overLimit(body, LIMITS.message)) return setTooLong(true);
-    const r = moderate(body);
-    if (r.level === 'block') {
+    const r = unfiltered ? null : moderate(body);
+    if (r?.level === 'block') {
       setBlocked(r.reasons);
       return;
     }
