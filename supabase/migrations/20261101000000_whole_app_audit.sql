@@ -972,3 +972,37 @@ begin
 end $$;
 drop trigger if exists merge_boundary_log on public.boundaries;
 create trigger merge_boundary_log before update on public.boundaries for each row execute function public.merge_boundary_log();
+
+-- 24) Indexes for the reads the app makes per family and per practice. The app loads each family's lists with
+--     family_id = ..., once per family in a caseload and again for each page, and a practice's messages, sessions,
+--     tasks, notes, links and access log by org_id; none of these had an index to use, so every read scanned the whole
+--     table. (Checked first: none of these columns leads an existing index or key.) Built without CONCURRENTLY,
+--     since migrations run in a transaction: on a large live table each build briefly blocks writes to that table.
+create index if not exists dose_logs_family_id_idx on public.dose_logs (family_id);
+create index if not exists chat_messages_family_id_idx on public.chat_messages (family_id);
+create index if not exists check_ins_family_id_idx on public.check_ins (family_id);
+create index if not exists medications_family_id_idx on public.medications (family_id);
+create index if not exists finance_requests_family_id_idx on public.finance_requests (family_id);
+create index if not exists meeting_logs_family_id_idx on public.meeting_logs (family_id);
+create index if not exists appointments_family_id_idx on public.appointments (family_id);
+create index if not exists boundaries_family_id_idx on public.boundaries (family_id);
+create index if not exists goals_family_id_idx on public.goals (family_id);
+create index if not exists agenda_items_family_id_idx on public.agenda_items (family_id);
+create index if not exists wins_family_id_idx on public.wins (family_id);
+create index if not exists care_contacts_family_id_idx on public.care_contacts (family_id);
+create index if not exists alignment_responses_family_id_idx on public.alignment_responses (family_id);
+create index if not exists family_scripts_family_id_idx on public.family_scripts (family_id);
+create index if not exists trust_steps_family_id_idx on public.trust_steps (family_id);
+create index if not exists program_progress_family_id_idx on public.program_progress (family_id);
+create index if not exists family_meetings_family_id_idx on public.family_meetings (family_id);
+create index if not exists safety_training_family_id_idx on public.safety_training (family_id);
+create index if not exists care_messages_family_id_idx on public.care_messages (family_id);
+create index if not exists care_sessions_family_id_idx on public.care_sessions (family_id);
+create index if not exists care_tasks_family_id_idx on public.care_tasks (family_id);
+create index if not exists pro_notes_family_id_idx on public.pro_notes (family_id);
+create index if not exists care_messages_org_id_at_idx on public.care_messages (org_id, at);
+create index if not exists care_sessions_org_id_at_idx on public.care_sessions (org_id, at);
+create index if not exists care_tasks_org_id_idx on public.care_tasks (org_id);
+create index if not exists pro_notes_org_id_idx on public.pro_notes (org_id);
+create index if not exists family_links_org_id_idx on public.family_links (org_id);
+create index if not exists access_log_org_id_idx on public.access_log (org_id);

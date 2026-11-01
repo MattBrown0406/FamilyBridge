@@ -1005,5 +1005,42 @@ do $$ begin
 end $$;
 reset role;
 
+-- 24) The per-family and per-practice indexes exist, each on the table and leading columns the app filters on.
+do $$ declare r record; begin
+  for r in select * from (values
+    ('dose_logs_family_id_idx', 'dose_logs', 'family_id'),
+    ('chat_messages_family_id_idx', 'chat_messages', 'family_id'),
+    ('check_ins_family_id_idx', 'check_ins', 'family_id'),
+    ('medications_family_id_idx', 'medications', 'family_id'),
+    ('finance_requests_family_id_idx', 'finance_requests', 'family_id'),
+    ('meeting_logs_family_id_idx', 'meeting_logs', 'family_id'),
+    ('appointments_family_id_idx', 'appointments', 'family_id'),
+    ('boundaries_family_id_idx', 'boundaries', 'family_id'),
+    ('goals_family_id_idx', 'goals', 'family_id'),
+    ('agenda_items_family_id_idx', 'agenda_items', 'family_id'),
+    ('wins_family_id_idx', 'wins', 'family_id'),
+    ('care_contacts_family_id_idx', 'care_contacts', 'family_id'),
+    ('alignment_responses_family_id_idx', 'alignment_responses', 'family_id'),
+    ('family_scripts_family_id_idx', 'family_scripts', 'family_id'),
+    ('trust_steps_family_id_idx', 'trust_steps', 'family_id'),
+    ('program_progress_family_id_idx', 'program_progress', 'family_id'),
+    ('family_meetings_family_id_idx', 'family_meetings', 'family_id'),
+    ('safety_training_family_id_idx', 'safety_training', 'family_id'),
+    ('care_messages_family_id_idx', 'care_messages', 'family_id'),
+    ('care_sessions_family_id_idx', 'care_sessions', 'family_id'),
+    ('care_tasks_family_id_idx', 'care_tasks', 'family_id'),
+    ('pro_notes_family_id_idx', 'pro_notes', 'family_id'),
+    ('care_messages_org_id_at_idx', 'care_messages', 'org_id, at'),
+    ('care_sessions_org_id_at_idx', 'care_sessions', 'org_id, at'),
+    ('care_tasks_org_id_idx', 'care_tasks', 'org_id'),
+    ('pro_notes_org_id_idx', 'pro_notes', 'org_id'),
+    ('family_links_org_id_idx', 'family_links', 'org_id'),
+    ('access_log_org_id_idx', 'access_log', 'org_id')) v(idx, tbl, cols) loop
+    assert exists (select 1 from pg_index i where i.indexrelid = to_regclass('public.' || r.idx)
+                   and i.indrelid = to_regclass('public.' || r.tbl)
+                   and pg_get_indexdef(i.indexrelid) like '%(' || r.cols || ')'), 'missing index ' || r.idx;
+  end loop;
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
