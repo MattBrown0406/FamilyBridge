@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadModule } from './helpers/module';
+import * as serverClock from '../src/lib/serverClock';
 
 const i18n = { t: (k: string) => k, language: 'es' };
 const errors = loadModule('src/lib/errors.ts', { '@/i18n': { __esModule: true, default: i18n } });
@@ -145,7 +146,7 @@ test('round 9: a failed handoff cancel says why, and reloads when the family alr
   assert.deepEqual({ ...handoffs.cancelFailure({ message: 'permission denied for function cancel_handoff' }) }, { text: 'auth:errors.generic', reload: false });
 });
 
-const careMap = loadModule('src/store/careMap.ts', {});
+const careMap = loadModule('src/store/careMap.ts', { '@/lib/serverClock': serverClock });
 
 test('round 9: an SOS row that took over ended care keeps that care on the family journey', () => {
   const base = { family_id: 'f', scopes: {}, guidance: '', created_at: '2026-05-01T00:00:00Z' };
@@ -493,7 +494,7 @@ test('round 18: after a remove-and-rejoin the current person in recovery is used
   assert.ok(!keys.some((k: string) => /checkin/i.test(k)), keys.join(','));
   const pro = { org: { id: 'o' }, tasks: [], messages: [], sessions: [], cases: [{ link: { familyId: 'f', scopes: {} }, family: { ...s, checkIns: [], wins: [] } }] };
   const { useCaseload } = loadModule('src/store/useCaseload.ts', {
-    react: { useMemo: (fn: any) => fn() }, '@/lib/dates': dk, '@/store/ProStore': { usePro: () => ({ pro }) }, '@/lib/recoveryDays': { daysInRecovery: () => null },
+    '@/lib/serverClock': serverClock, react: { useMemo: (fn: any) => fn() }, '@/lib/dates': dk, '@/store/ProStore': { usePro: () => ({ pro }) }, '@/lib/recoveryDays': { daysInRecovery: () => null },
     '@/lib/signals': { awaitingReplySince: () => null, caseStatus: () => 'green', computeSignals: () => [], medianReplyHours: () => null },
   });
   assert.equal(useCaseload().rows[0].lovedOne.id, 'new');
@@ -743,7 +744,7 @@ test('round 24: the practice header counts the families the caseload shows (not 
   const pro = { org: { id: 'o' }, tasks: [], messages: [], sessions: [],
     cases: [{ link: link('a'), family: fam('A') }, { link: link('b', { kind: 'crisis', expiresAt: past }), family: fam('B') }, { link: link('c', { kind: 'crisis', expiresAt: future }), family: fam('C') }] };
   const { useCaseload } = loadModule('src/store/useCaseload.ts', {
-    react: { useMemo: (fn: any) => fn() }, '@/lib/dates': dk, '@/store/ProStore': { usePro: () => ({ pro }) }, '@/lib/recoveryDays': { daysInRecovery: () => null },
+    '@/lib/serverClock': serverClock, react: { useMemo: (fn: any) => fn() }, '@/lib/dates': dk, '@/store/ProStore': { usePro: () => ({ pro }) }, '@/lib/recoveryDays': { daysInRecovery: () => null },
     '@/lib/signals': { awaitingReplySince: () => null, caseStatus: () => 'green', computeSignals: () => [], medianReplyHours: () => null },
   });
   assert.deepEqual(useCaseload().rows.map((r: any) => r.c.family.familyName), ['A', 'C']);

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadModule } from './helpers/module';
+import * as serverClock from '../src/lib/serverClock';
 
 // Round 43: a practice's staff member who wrote to a family is removed (remove_staff, account deletion, a deleted
 // practice): care_messages.sender_staff_id and chat_messages.sender_staff_id are set null on delete. Their replies must
 // stay the practice's, not turn into the family's (or into app notices in the family chat).
-const careMap = loadModule('src/store/careMap.ts', {});
+const careMap = loadModule('src/store/careMap.ts', { '@/lib/serverClock': serverClock });
 const dk = loadModule('src/lib/dayKeys.ts', {});
 const signals = loadModule('src/lib/signals.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}), './dayKeys': dk });
 const outcomeDates = { ...dk, daysBetween: (a: Date, b: Date) => Math.round((dk.parseDay(dk.dayKey(b)).getTime() - dk.parseDay(dk.dayKey(a)).getTime()) / 864e5) };

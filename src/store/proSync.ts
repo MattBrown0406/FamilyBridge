@@ -1,5 +1,5 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import { accessFrom, grantFrom, handoffFrom, isLinkLive, linkFrom, messageFrom, messageTo, noteFrom, noteTo, orgFrom, sessionFrom, sessionTo, staffFrom, taskFrom, taskTo } from '@/store/careMap';
+import { accessFrom, grantFrom, handoffFrom, isLinkLive, syncServerClock, linkFrom, messageFrom, messageTo, noteFrom, noteTo, orgFrom, sessionFrom, sessionTo, staffFrom, taskFrom, taskTo } from '@/store/careMap';
 import { isFamilyUnavailable, loadFamily, readAll, readAllIn, type NotifyEvent } from '@/store/sync';
 import type { DrugTest, ProState, Scopes } from '@/types';
 
@@ -64,6 +64,8 @@ async function mapLimited<T, R>(xs: T[], limit: number, fn: (x: T) => Promise<R>
 export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userId: string, local: Pick<ProState, 'assistant'>, opts: PracticeLoadOptions = {}): Promise<ProState> {
   const orgId = m.orgId;
   const wanted = opts.isWanted ?? (() => true);
+  // The server's clock, once per practice load: which SOS links are still live is decided with it (serverClock.ts).
+  const clock = syncServerClock(sb);
   const [org, staff, links, tasks, messages, sessions, notes, access] = await Promise.all([
     // Not '*': the staff code is readable by the owner only (org_staff_code).
     sb.from('organizations').select('id, name, kind, connect_code, is_crisis_line, brand_name, brand_logo_path, brand_primary, brand_accent, white_label_until, plan, plan_until, billing_period').eq('id', orgId).single(),
@@ -80,6 +82,7 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
   for (const result of [org, staff, links, tasks, messages, sessions, notes, access]) {
     if (result.error) throw result.error;
   }
+  await clock;
   const linkList = (links.data ?? []).map(linkFrom).filter((l) => isLinkLive(l));
   // Each family loads on its own: one that can't be read right now doesn't take the whole caseload down with it.
   // While its link is still live, the copy already on screen stays (a hiccup must not close the file a professional

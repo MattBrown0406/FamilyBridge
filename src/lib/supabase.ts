@@ -21,7 +21,7 @@ export const REST_MAX_IN_FLIGHT = 4;
  * Database functions that only read. rpc() always POSTs, so without this they would count as saves and go ahead of
  * real ones. Kept to the functions the app's reads call; any other function is treated as a save.
  */
-export const READ_ONLY_RPCS: ReadonlySet<string> = new Set(['pro_family', 'family_plan_status', 'active_labs', 'alignment_map', 'my_pending_family', 'is_app_admin']);
+export const READ_ONLY_RPCS: ReadonlySet<string> = new Set(['pro_family', 'family_plan_status', 'active_labs', 'alignment_map', 'my_pending_family', 'is_app_admin', 'server_now']);
 const isRead = (href: string, method: string) => {
   if (method === 'GET' || method === 'HEAD') return true;
   const rpc = /\/rest\/v1\/rpc\/([^/?#]+)/.exec(href);

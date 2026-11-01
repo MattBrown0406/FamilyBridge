@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as careMap from '../src/store/careMap';
 import { deferred, loadModule, tick } from './helpers/module';
+import * as serverClock from '../src/lib/serverClock';
 
 /** An update double that also answers .select('id') (pushDiff reads back the rows its updates changed). */
 const selectable = (o: { eq: (...a: any[]) => Promise<any> }) => ({ eq: (...a: any[]) => { const p = o.eq(...a); return Object.assign(p, { select: () => p }); } });
@@ -385,7 +386,7 @@ test('days rule: the case card and brief count days only for a family with a sav
   const fam = (name: string) => ({ ...base(), familyName: name, recoveryStartDay: '2026-10-01', ...facts[name], members: [{ id: 'r', name: 'Sam', role: 'recovery' }] });
   const pro = { org: { id: 'o' }, tasks: [], messages: [], sessions: [], cases: Object.keys(facts).map((name) => ({ link: { familyId: name, scopes: {} }, family: fam(name) })) };
   const { useCaseload } = loadModule('src/store/useCaseload.ts', {
-    react: { useMemo: (fn: any) => fn() }, '@/lib/dates': datesStub, '@/store/ProStore': { usePro: () => ({ pro }) }, '@/lib/recoveryDays': recoveryDays,
+    '@/lib/serverClock': serverClock, react: { useMemo: (fn: any) => fn() }, '@/lib/dates': datesStub, '@/store/ProStore': { usePro: () => ({ pro }) }, '@/lib/recoveryDays': recoveryDays,
     '@/lib/signals': { awaitingReplySince: () => null, caseStatus: () => 'green', computeSignals: () => [], medianReplyHours: () => null },
   });
   const rows = useCaseload().rows;

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { dayKey } from '@/lib/dates';
 import { daysInRecovery } from '@/lib/recoveryDays';
+import { serverNowMs } from '@/lib/serverClock';
 import { awaitingReplySince, caseStatus, computeSignals, medianReplyHours, type CaseStatus, type Signal } from '@/lib/signals';
 import { usePro } from '@/store/ProStore';
 import type { CareSession, CareTask, CareMessage, Member, ProCase } from '@/types';
@@ -29,8 +30,9 @@ export function useCaseload() {
     if (!pro) return { rows: [] as CaseRow[], counts: { red: 0, yellow: 0, green: 0 }, awaiting: 0, overdue: 0 };
     const now = new Date();
     const today = dayKey(now);
-    // A time-limited link (an SOS session) that has run out is no longer on the caseload.
-    const live = pro.cases.filter((c) => !c.link.expiresAt || new Date(c.link.expiresAt).getTime() > now.getTime());
+    // A time-limited link (an SOS session) that has run out is no longer on the caseload: by the server's clock, so a
+    // staff phone whose clock runs ahead doesn't drop SOS families early (serverClock.ts).
+    const live = pro.cases.filter((c) => !c.link.expiresAt || new Date(c.link.expiresAt).getTime() > serverNowMs(now.getTime()));
     const rows: CaseRow[] = live.map((c) => {
       const fid = c.link.familyId;
       const tasks = pro.tasks.filter((x) => x.familyId === fid);

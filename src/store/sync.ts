@@ -1,6 +1,6 @@
 import { dayKey } from '@/lib/dates';
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import { accessFrom, FORMER_MEMBER_ID, FORMER_STAFF_ID, handoffFrom, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
+import { accessFrom, FORMER_MEMBER_ID, FORMER_STAFF_ID, handoffFrom, syncServerClock, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
 import type {
   FamilyCare, FamilyFocus,
   AgendaItem, AlignmentResponse, AlignmentRound, Appointment, Ask, CareContact, ChatMessage, CheckIn, ConversationLog, DoseLog, DrugTest, FamilyInsight,
@@ -363,6 +363,9 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
   const alignmentPromise = loadAlignmentMap(sb, familyId);
   // Awaited at the end; until then a failure must not count as unhandled if another part of the read fails first.
   alignmentPromise.catch(() => {});
+  // The server's clock, with the family's other reads (a practice reads it once for its whole caseload): link expiry
+  // and plan dates are compared with it, not with a phone clock that may be off (serverClock.ts). Never fails.
+  const clock = opts.asPro ? Promise.resolve() : syncServerClock(sb);
   const [fam, mem, sub, ins, labs, kits, ...rest] = await Promise.all([
     opts.asPro ? sb.rpc('pro_family', { fid: familyId }) : sb.from('families').select('*').eq('id', familyId).single(),
     sb.from('family_members').select('*').eq('family_id', familyId).order('created_at'),
@@ -393,6 +396,7 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
   const pendingMembers = allRows.filter((r) => r.status === 'pending').map(toMember);
   const plan = (sub.data ?? {}) as Row;
   const planStatus = { ownUntil: ts(plan.own_until), sponsorOrg: opt(plan.sponsor_org), sponsorUntil: ts(plan.sponsor_until) };
+  await clock;
   const future = (v?: string) => !!v && new Date(v).getTime() > Date.now();
   const me = memberRows.find((r) => r.user_id === userId);
   const collections = {} as Record<CollKey, unknown[]>;

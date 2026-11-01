@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { serverNowMs } from '@/lib/serverClock';
 import type { AccessEntry, CareHandoff, CareMessage, HistoryGrant, CareSession, CareTask, FamilyLink, Organization, ProNote, Scopes, Staff } from '@/types';
 
 type Row = Record<string, any>;
@@ -55,8 +56,14 @@ export function journeySteps(links: FamilyLink[]): JourneyStep[] {
 /** Whether the family has a care journey to show (an ongoing practice, or ended care an SOS session took over). */
 export const hasCareJourney = (links: FamilyLink[]) => journeySteps(links).length > 0;
 
-/** Active, and (for 24-hour crisis sessions) not yet expired. */
-export const isLinkLive = (l: FamilyLink, now = Date.now()) => l.status === 'active' && (!l.expiresAt || new Date(l.expiresAt).getTime() > now);
+/**
+ * Active, and (for 24-hour crisis sessions) not yet expired. `now` is this device's time (Date.now(), useNow());
+ * the expiry is the server's, so it is compared with the server's clock (serverClock.ts): a phone whose clock runs
+ * ahead doesn't end a fresh session early.
+ */
+export const isLinkLive = (l: FamilyLink, now = Date.now()) => l.status === 'active' && (!l.expiresAt || new Date(l.expiresAt).getTime() > serverNowMs(now));
+// The server clock for the stores, which read it with every load (sync.ts, proSync.ts).
+export { serverNowMs, syncServerClock } from '@/lib/serverClock';
 
 export const taskFrom = (r: Row): CareTask => ({
   id: r.id, familyId: r.family_id, orgId: r.org_id, assignedMemberId: opt(r.assigned_member_id), title: r.title, detail: opt(r.detail),
