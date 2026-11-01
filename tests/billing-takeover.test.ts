@@ -650,3 +650,30 @@ test('a failed Square or App Store renewal is noted next to an admin\'s note', a
   assert.equal((await a.rc({ type: 'BILLING_ISSUE', expiration_at_ms: Date.now() + 10 * DAY })).status, 200);
   assert.deepEqual(lines(a.bill().note), [admin, 'App Store renewal payment failed.']);
 });
+
+test('owner leaving: a failed "confirm who pays" write is retried, not skipped because the next owner was already named', async () => {
+  const h = harness({ billing: { source: 'square', status: 'active', note: null, square_subscription_id: 'SUB1', square_customer_id: 'C1' }, planUntil: Date.now() + 30 * DAY });
+  h.tables.org_staff = [
+    { id: 'sO', org_id: O, user_id: U, role: 'owner', status: 'active', created_at: '1' },
+    { id: 'sO2', org_id: O, user_id: 'someone', role: 'staff', status: 'active', created_at: '2' },
+  ];
+  const { deleteAccount } = loadModule('supabase/functions/_shared/deleteAccount.ts', { './square.ts': h.shared });
+  // admin_set_staff really names the next owner here.
+  const client: Row = {
+    ...h.db,
+    rpc: (name: string, args: Row) => {
+      if (name === 'admin_set_staff') h.tables.org_staff.filter((x) => x.id === args.p_staff).forEach((x) => { x.role = args.p_role; });
+      const r = { data: name === 'delete_account_membership' ? 'member' : null, error: null };
+      return { then: (f: any) => Promise.resolve(r).then(f), throwOnError: () => Promise.resolve(r) };
+    },
+    storage: { from: () => ({ list: async () => ({ data: [], error: null }), remove: async () => ({ error: null }) }) },
+    auth: { admin: { deleteUser: async () => ({ error: null }) } },
+  };
+  let n = 0;
+  h.setFail((t, op) => t === 'practice_billing' && op === 'update' && ++n === 1);
+  assert.equal(((await quiet(() => deleteAccount(client, U))) as Row).status, 500);
+  h.setFail();
+  assert.equal(((await quiet(() => deleteAccount(client, U))) as Row).status, 200);
+  assert.deepEqual(lines(h.bill().note), [OWNER_LEFT]);
+  assert.equal(h.tables.org_staff.find((x) => x.id === 'sO2')?.role, 'owner');
+});
