@@ -89,7 +89,9 @@ export async function locationId(): Promise<string> {
  */
 export async function ensureVariation(db: SupabaseClient, plan: Plan, period: Period): Promise<string> {
   const cents = PLAN_CENTS[plan][period];
-  const { data: known } = await db.from('square_plan_variations').select('variation_id, amount_cents').eq('plan', plan).eq('period', period).maybeSingle();
+  const { data: known, error: knownError } = await db.from('square_plan_variations').select('variation_id, amount_cents').eq('plan', plan).eq('period', period).maybeSingle();
+  // A failed read is not "none yet": creating one now would leave a duplicate plan in the Square catalog.
+  if (knownError) throw new SquareError('Could not reach billing. Please try again.', knownError);
   if (known && known.amount_cents === cents) return known.variation_id;
 
   const { object: planObj } = await sq('/v2/catalog/object', {
@@ -112,7 +114,9 @@ export async function ensureVariation(db: SupabaseClient, plan: Plan, period: Pe
       },
     },
   });
-  await db.from('square_plan_variations').upsert({ plan, period, amount_cents: cents, variation_id: variation.id });
+  const { error: saveError } = await db.from('square_plan_variations').upsert({ plan, period, amount_cents: cents, variation_id: variation.id });
+  // The variation exists in Square and works; not saving it only means the next call makes another one.
+  if (saveError) console.error('square: could not save the new plan variation', variation.id, saveError.message);
   return variation.id;
 }
 
