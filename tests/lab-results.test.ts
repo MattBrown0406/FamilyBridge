@@ -48,10 +48,17 @@ function harness(o: { drugTests?: Row[] } = {}) {
   const pushes: unknown[] = [];
   let handler: any;
   const labs = loadModule('supabase/functions/_shared/labs.ts', {});
+  const fetch = async (_u: string, init: { body: string }) => {
+    const msgs = JSON.parse(init.body);
+    pushes.push(msgs);
+    return Response.json({ data: msgs.map(() => ({ status: 'ok' })) });
+  };
+  const push = loadModule('supabase/functions/_shared/push.ts', {}, { fetch });
   loadModule('supabase/functions/lab-results/index.ts', {
     'npm:@supabase/supabase-js@2': { createClient: () => ({ from }) },
     '../_shared/labs.ts': labs,
-  }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, fetch: async (_u: string, init: { body: string }) => (pushes.push(JSON.parse(init.body)), new Response('{}')) });
+    '../_shared/push.ts': push,
+  }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, fetch });
   const send = async (body: Row) => {
     const r = await handler(new Request('https://x', { method: 'POST', headers: { 'x-lab-key': KEY }, body: JSON.stringify(body) }));
     return { status: r.status, body: await r.json() };

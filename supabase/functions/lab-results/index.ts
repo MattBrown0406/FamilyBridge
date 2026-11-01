@@ -3,6 +3,7 @@
 // The result lands in the family's Drug Tests as a lab-verified result nobody in the family can edit.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { parseLabPayload } from '../_shared/labs.ts';
+import { sendPush } from '../_shared/push.ts';
 
 // Kit statuses in order. A late or retried update never moves a kit back (e.g. a retried "received" after
 // "resulted"); a resulted kit can still become rejected or the other way round.
@@ -88,17 +89,15 @@ async function notifyFamily(admin: SupabaseClient, familyId: string, memberId: s
   if (!userIds.length) return;
   const { data: tokens } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
   if (!tokens?.length) return;
-  await fetch('https://exp.host/--/api/v2/push/send', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify(tokens.map((r: { token: string; locale: string }) => ({
-      to: r.token,
-      title: r.locale === 'es' ? 'Resultado de laboratorio listo' : 'Lab result ready',
-      body: r.locale === 'es' ? `El resultado de la prueba de ${who} está en Pruebas de drogas.` : `${who}'s test result is in Drug Tests.`,
-      sound: 'default',
-      data: { event: 'lab_result', id: testId },
-    }))),
-  }).catch(() => {});
+  // The result is saved either way: a push that didn't go out is only logged.
+  const r = await sendPush(admin, tokens.map((t: { token: string; locale: string }) => ({
+    to: t.token,
+    title: t.locale === 'es' ? 'Resultado de laboratorio listo' : 'Lab result ready',
+    body: t.locale === 'es' ? `El resultado de la prueba de ${who} está en Pruebas de drogas.` : `${who}'s test result is in Drug Tests.`,
+    sound: 'default',
+    data: { event: 'lab_result', id: testId },
+  }))).catch((e) => (console.error('lab result push', e), null));
+  if (r?.failed) console.error('lab result push: not sent to', r.failed, 'of', tokens.length);
 }
 
 function json(data: unknown, status = 200) {

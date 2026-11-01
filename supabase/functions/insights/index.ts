@@ -5,6 +5,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { freeLimitReached, plusRequired } from '../_shared/plus.ts';
+import { sendPush } from '../_shared/push.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 const CORS = {
@@ -266,11 +267,9 @@ async function push(admin: SupabaseClient, userIds: string[], id: string, copy: 
   const { data } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
   const rows = (data ?? []) as { token: string; locale: string }[];
   if (!rows.length) return;
-  await fetch('https://exp.host/--/api/v2/push/send', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify(rows.map((r) => ({ to: r.token, ...copy[r.locale === 'es' ? 'es' : 'en'], sound: 'default', data: { event: 'insight', id } }))),
-  }).catch((e) => console.error('push', e));
+  const r = await sendPush(admin, rows.map((t) => ({ to: t.token, ...copy[t.locale === 'es' ? 'es' : 'en'], sound: 'default', data: { event: 'insight', id } })))
+    .catch((e) => (console.error('push', e), null));
+  if (r?.failed) console.error('insight push: not sent to', r.failed, 'of', rows.length);
 }
 
 function json(data: unknown, status = 200) {

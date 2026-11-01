@@ -2,6 +2,7 @@
 // the message and recipients are built here from the real row, so it can't be used to spam text.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { esc, sendEmail } from '../_shared/email.ts';
+import { sendPush as sendExpoPush, type PushResult } from '../_shared/push.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -343,24 +344,15 @@ Deno.serve(async (req) => {
 
   if (emailTo.length) queueEmail(emailTo, 'Open FamilyBridge to reply. If anyone is in danger, the family has been shown 911 and 988.');
 
-  const sendPush = async (): Promise<number> => {
+  const none: PushResult = { sent: 0, failed: 0, dead: [] };
+  const sendPush = async (): Promise<PushResult> => {
     const userIds = recipients.map((m) => m.user_id).filter((x): x is string => !!x && x !== senderUserId);
-    if (!userIds.length) return 0;
+    if (!userIds.length) return none;
     const { data: tokens } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
     const rows = (tokens ?? []) as { token: string; locale: 'en' | 'es' }[];
-    const list = rows.map((t) => t.token);
-    if (!list.length) return 0;
-
-    const res = await fetch('https://exp.host/--/api/v2/push/send', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify(rows.map((r) => ({ to: r.token, title: copy[r.locale === 'es' ? 'es' : 'en'].title, body: copy[r.locale === 'es' ? 'es' : 'en'].message.slice(0, 180), sound: 'default', data: { event, id } }))),
-    });
-    // Drop tokens Expo says are dead.
-    const out = await res.json().catch(() => ({}));
-    const dead = (out?.data ?? []).map((r: any, i: number) => (r?.details?.error === 'DeviceNotRegistered' ? list[i] : null)).filter(Boolean);
-    if (dead.length) await admin.from('push_tokens').delete().in('token', dead);
-    return list.length - dead.length;
+    if (!rows.length) return none;
+    // In chunks Expo accepts; tokens Expo says are dead are dropped.
+    return sendExpoPush(admin, rows.map((r) => ({ to: r.token, title: copy[r.locale === 'es' ? 'es' : 'en'].title, body: copy[r.locale === 'es' ? 'es' : 'en'].message.slice(0, 180), sound: 'default', data: { event, id } })));
   };
 
   // The push goes out first and on its own; emails go alongside it and can't stop it (or each other).
@@ -369,7 +361,10 @@ Deno.serve(async (req) => {
     console.error('notify push failed', push.reason);
     return json({ error: 'push failed' }, 502);
   }
-  return json({ sent: push.value });
+  const { sent, failed } = push.value;
+  // Only what Expo accepted counts as sent; nothing accepted when some had to go is a failure.
+  if (failed && !sent) return json({ error: 'push failed', sent, failed }, 502);
+  return json({ sent, failed });
 });
 
 function json(data: unknown, status = 200) {
