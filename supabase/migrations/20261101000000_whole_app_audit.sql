@@ -2375,3 +2375,35 @@ create index if not exists care_history_access_source_org_idx on public.care_his
 create index if not exists chat_messages_org_id_idx on public.chat_messages (org_id);
 create index if not exists crisis_session_reports_org_id_idx on public.crisis_session_reports (org_id);
 create index if not exists drug_tests_logged_by_org_idx on public.drug_tests (logged_by_org);
+
+-- 48) Reading practices and their staff: org_read and staff_read went through every family link of a practice and
+--     asked is_family_member of each one, so every organizations / org_staff row read cost one check per family the
+--     practice has ever been linked to (2.6 s at 20,000 links, e.g. the crisis line, for every family that reads it).
+--     The "a family linked to this practice" branch now starts from the caller's own active memberships
+--     (my_family_linked_to, on a new family_members(user_id) index) and meets the practice's links by
+--     (family_id, org_id). The rows it lets through are the same: an active member of any family with a link to the
+--     practice, whatever the link's status, as before. Every other branch of both policies is unchanged. They now
+--     apply to signed-in users only (as before, anon matched none of their branches, and anon can't call the helper).
+create index if not exists family_members_user_id_idx on public.family_members (user_id);
+
+create or replace function public.my_family_linked_to(oid uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from family_members m join family_links l on l.family_id = m.family_id and l.org_id = oid
+    where m.user_id = auth.uid() and m.status = 'active'
+  );
+$$;
+revoke all on function public.my_family_linked_to(uuid) from public, anon;
+grant execute on function public.my_family_linked_to(uuid) to authenticated;
+
+drop policy if exists org_read on public.organizations;
+create policy org_read on public.organizations for select to authenticated using (
+  public.is_org_staff(id)
+  or public.my_family_linked_to(id)
+  or exists (select 1 from public.org_staff s where s.org_id = organizations.id and s.user_id = auth.uid()));
+
+drop policy if exists staff_read on public.org_staff;
+create policy staff_read on public.org_staff for select to authenticated using (
+  public.is_org_staff(org_id)
+  or user_id = auth.uid()
+  or (status = 'active' and public.my_family_linked_to(org_id)));

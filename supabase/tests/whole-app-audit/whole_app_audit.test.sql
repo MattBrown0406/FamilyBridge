@@ -2712,5 +2712,51 @@ do $$ declare missing text; begin
   assert missing is null, 'foreign keys without an index: ' || missing;
 end $$;
 
+-- 48) org_read / staff_read: an active member of a linked family reads the practice and its active staff (also after
+--     the link ended, as before); a member of an unlinked family, a pending member and one who left read neither;
+--     staff and an applicant still read their own; anon reads nothing. (481a4 is the user whose membership 'Left'
+--     was: leaving clears user_id, so they hold no membership.)
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000481a1'), ('00000000-0000-0000-0000-0000000481a2'),
+  ('00000000-0000-0000-0000-0000000481a3'), ('00000000-0000-0000-0000-0000000481a4'), ('00000000-0000-0000-0000-0000000481a5'),
+  ('00000000-0000-0000-0000-0000000481a6'), ('00000000-0000-0000-0000-0000000481a7');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000481f1', 'Linked 48'), ('00000000-0000-0000-0000-0000000481f2', 'Unlinked 48'),
+  ('00000000-0000-0000-0000-0000000481f3', 'Ended 48');
+insert into family_members(id, family_id, user_id, name, role, status, left_at) values
+  ('00000000-0000-0000-0000-0000000481b1', '00000000-0000-0000-0000-0000000481f1', '00000000-0000-0000-0000-0000000481a1', 'Linked', 'parent', 'active', null),
+  ('00000000-0000-0000-0000-0000000481b2', '00000000-0000-0000-0000-0000000481f2', '00000000-0000-0000-0000-0000000481a2', 'Unlinked', 'parent', 'active', null),
+  ('00000000-0000-0000-0000-0000000481b3', '00000000-0000-0000-0000-0000000481f1', '00000000-0000-0000-0000-0000000481a3', 'Pending', 'sibling', 'pending', null),
+  ('00000000-0000-0000-0000-0000000481b4', '00000000-0000-0000-0000-0000000481f1', null, 'Left', 'sibling', 'active', now()),
+  ('00000000-0000-0000-0000-0000000481b5', '00000000-0000-0000-0000-0000000481f3', '00000000-0000-0000-0000-0000000481a5', 'Ended', 'parent', 'active', null);
+insert into organizations(id, name, kind) values ('00000000-0000-0000-0000-00000048a000', 'Org 48', 'therapist');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000481c1', '00000000-0000-0000-0000-00000048a000', '00000000-0000-0000-0000-0000000481a6', 'Owner 48', 'owner', 'active'),
+  ('00000000-0000-0000-0000-0000000481c2', '00000000-0000-0000-0000-00000048a000', '00000000-0000-0000-0000-0000000481a7', 'Applicant 48', 'staff', 'pending');
+insert into family_links(family_id, org_id, status, kind, revoked_at) values
+  ('00000000-0000-0000-0000-0000000481f1', '00000000-0000-0000-0000-00000048a000', 'active', 'ongoing', null),
+  ('00000000-0000-0000-0000-0000000481f3', '00000000-0000-0000-0000-00000048a000', 'revoked', 'ongoing', now());
+create temp table t48(who text, orgs int, staff text);
+grant all on t48 to authenticated, anon;
+grant select on organizations, org_staff to anon;  -- as on hosted Supabase
+set local role authenticated;
+do $$ declare u text; begin
+  foreach u in array array['481a1', '481a2', '481a3', '481a4', '481a5', '481a6', '481a7'] loop
+    perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000' || u, true);
+    insert into t48 values (u,
+      (select count(*) from organizations where id = '00000000-0000-0000-0000-00000048a000'),
+      (select coalesce(string_agg(name, ',' order by name), '') from org_staff where org_id = '00000000-0000-0000-0000-00000048a000'));
+  end loop;
+end $$;
+set local role anon;
+select set_config('request.jwt.claim.sub', '', true);
+insert into t48 values ('anon', (select count(*) from organizations where id = '00000000-0000-0000-0000-00000048a000'),
+  (select coalesce(string_agg(name, ','), '') from org_staff where org_id = '00000000-0000-0000-0000-00000048a000'));
+reset role;
+do $$ declare got text; begin
+  select string_agg(format('%s:%s:%s', who, orgs, staff), ' ' order by who) into got from t48;
+  assert got = '481a1:1:Owner 48 481a2:0: 481a3:0: 481a4:0: 481a5:1:Owner 48 481a6:1:Applicant 48,Owner 48 481a7:1:Applicant 48 anon:0:', got;
+end $$;
+drop table t48;
+
 select 'whole_app_audit: ok';
 rollback;
