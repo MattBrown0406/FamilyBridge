@@ -45,13 +45,21 @@ export function useCare() {
   const synced = mode === 'synced';
   const canDecide = canManageFamily(me, state.members, mode === 'demo');
 
+  /**
+   * The practice a connect code belongs to. A lookup that failed (offline, timed out) says so in `error`, so the screen
+   * doesn't say "no practice matches" for a correct code; `org: null` with no error is a real no-match.
+   */
   const previewOrg = useCallback(
-    async (code: string): Promise<Organization | null> => {
+    async (code: string): Promise<{ org: Organization | null; error: string | null }> => {
       const c = code.trim().toUpperCase();
-      if (!synced || !supabase) return DEMO_CODES[c] ?? null;
-      const { data } = await supabase.rpc('preview_org', { p_code: c });
+      if (!synced || !supabase) return { org: DEMO_CODES[c] ?? null, error: null };
+      const { data, error } = await supabase.rpc('preview_org', { p_code: c }).then(
+        (r) => r,
+        (e: unknown) => ({ data: null, error: { message: e instanceof Error ? e.message : '' } }),
+      );
+      if (error) return { org: null, error: friendlyError(error.message) };
       const r = (data as { id: string; name: string; kind: Organization['kind'] }[] | null)?.[0];
-      return r ? { id: r.id, name: r.name, kind: r.kind } : null;
+      return { org: r ? { id: r.id, name: r.name, kind: r.kind } : null, error: null };
     },
     [synced],
   );

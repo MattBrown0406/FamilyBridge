@@ -52,11 +52,13 @@ export default function Professionals() {
     const n = ++latest.current;
     setErr(null);
     setBusy(true);
-    const o = await previewOrg(c);
+    const { org: o, error } = await previewOrg(c);
     if (n !== latest.current) return;
     setBusy(false);
     if (current.current !== c) return;
-    if (!o) setErr(t('connect.notFound'));
+    // A lookup that failed says why (the code stays in the field to try again); only a real no-match is "not found".
+    if (error) setErr(error);
+    else if (!o) setErr(t('connect.notFound'));
     setFound(o ? { org: o, code: c } : null);
   };
 
