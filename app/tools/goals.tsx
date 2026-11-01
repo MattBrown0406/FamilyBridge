@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
+import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Progress, Row, Screen, Sheet, Small } from '@/components/ui';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
@@ -22,6 +23,8 @@ export default function Goals() {
 
   const toggle = (gid: string, i: number) =>
     update((s) => ({ ...s, goals: s.goals.map((g) => (g.id === gid ? { ...g, steps: g.steps.map((st, j) => (j === i ? { ...st, done: !st.done } : st)) } : g)) }));
+
+  const remove = (gid: string) => update((s) => ({ ...s, goals: s.goals.filter((g) => g.id !== gid) }));
 
   const save = () => {
     if (!title.trim()) return;
@@ -61,6 +64,9 @@ export default function Goals() {
                 <Body style={st.done ? { textDecorationLine: 'line-through', color: colors.muted } : undefined}>{st.text}</Body>
               </Pressable>
             ))}
+            <Row style={{ justifyContent: 'flex-end', borderTopWidth: 1, borderTopColor: colors.line, paddingTop: space(2.5) }}>
+              <ConfirmButton title={t('common:actions.delete')} message={t('deleteConfirm')} icon="trash-outline" onConfirm={() => remove(g.id)} />
+            </Row>
           </Card>
         );
       })}
