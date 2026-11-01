@@ -22,9 +22,14 @@ test("staff.update answered last_owner says it is the practice's only active own
   await assert.rejects(api({ status: 409, error: 'last_owner_x' }).liveAdmin.run({ action: 'staff.update', id: 's1', role: 'staff' }), { message: 'auth:errors.generic' });
 });
 
-test('admin:errors.lastSeat and lastOwner are in en and es', () => {
+test("member.remove answered last_account says it is the family's last account", async () => {
+  await assert.rejects(api({ status: 409, error: 'last_account' }).liveAdmin.run({ action: 'member.remove', id: 'm1' }), { message: 'admin:errors.lastAccount' });
+  await assert.rejects(api({ status: 409, error: 'last_accounts' }).liveAdmin.run({ action: 'member.remove', id: 'm1' }), { message: 'auth:errors.generic' });
+});
+
+test('admin:errors.lastSeat, lastOwner and lastAccount are in en and es', () => {
   for (const l of ['en', 'es']) {
     const e = JSON.parse(readFileSync(`src/locales/${l}/admin.json`, 'utf8')).errors;
-    for (const k of ['lastSeat', 'lastOwner']) assert.ok(typeof e[k] === 'string' && e[k].length > 20, `${l} ${k}`);
+    for (const k of ['lastSeat', 'lastOwner', 'lastAccount']) assert.ok(typeof e[k] === 'string' && e[k].length > 20, `${l} ${k}`);
   }
 });

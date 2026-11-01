@@ -212,7 +212,8 @@
     "noEmail": "Esta cuenta no tiene correo.",
     "adminsOnly": "Solo los administradores de FamilyBridge pueden hacer esto.",
     "lastSeat": "Es el último miembro activo de la consulta. Para quitarlo, elimina la consulta (o su cuenta).",
-    "lastOwner": "Es el único propietario activo de la consulta. Primero haz propietario a otra persona."
+    "lastOwner": "Es el único propietario activo de la consulta. Primero haz propietario a otra persona.",
+    "lastAccount": "Es la última cuenta de la familia. Elimina la familia, o primero agrega otra cuenta."
   },
   "checkFailed": "No se pudo comprobar el acceso de administrador"
 }

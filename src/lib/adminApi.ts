@@ -94,6 +94,7 @@ const ADMIN_ERRORS: [RegExp, string][] = [
   [/^checkout_finishing$/, 'account:delete.checkoutFinishing'],
   [/^last_seat$/, 'admin:errors.lastSeat'],
   [/^last_owner$/, 'admin:errors.lastOwner'],
+  [/^last_account$/, 'admin:errors.lastAccount'],
 ];
 function adminFailureText(f: FunctionFailure): string {
   if (f.status === 0) return i18n.t('auth:errors.network');
