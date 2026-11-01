@@ -27,10 +27,11 @@ test('blocks profanity including obfuscation', () => {
   }
 });
 
-test('blocks insults and stigma labels; threats and contempt only warn', () => {
-  for (const m of ["you're worthless", 'you are such a loser', 'once a junkie always a junkie']) {
+test('blocks slurs and stigma labels; insults, threats and contempt only warn', () => {
+  for (const m of ['once a junkie always a junkie', "you're a dick"]) {
     assert.equal(moderate(m).level, 'block', m);
   }
+  for (const m of ["you're worthless", 'you are such a loser']) warns(m, 'insult'); // section 36
   warns("I'll kill you", 'threat'); // section 35: the server judges no threat
   for (const m of ['nobody cares about you', 'I hate you', 'shut up']) warns(m, 'contempt');
 });
@@ -87,15 +88,16 @@ test('round 26: every blocking pattern is the server one, word for word, and not
   const block = src.slice(src.indexOf('const SERVER'), src.indexOf('];', src.indexOf('const SERVER')));
   const lines = [...block.matchAll(/^\s*\['\w+', \/(.*)\/(u?)\],$/gm)];
   const client = lines.map((m) => m[1]).sort();
-  assert.equal(server.length, 6);
+  assert.equal(server.length, 4);
   assert.deepEqual(client, server);
   // A line with a Unicode property needs the u flag, or \p{L} would read as "p{L}".
   for (const m of lines) assert.equal(m[2] === 'u', m[1].includes('\\p{'), m[1]);
 });
 
-test('round 26: curly quotes read as straight ones, so "you’re worthless" is caught as on the server', () => {
+test('round 26: curly quotes read as straight ones, so "you’re a dick" is caught as on the server', () => {
   assert.equal(normalize('I’ll ‘ok’'), "i'll 'ok'");
-  for (const m of ['you’re worthless', 'you‘re a loser']) assert.equal(moderate(m).level, 'block', m);
+  for (const m of ['you’re a dick', 'you‘re a dick']) assert.equal(moderate(m).level, 'block', m);
+  for (const m of ['you’re worthless', 'you‘re a loser']) warns(m, 'insult');
   // Threats only warn since section 35, through the same reading.
   for (const m of ['I’ll kill you', 'I’m going to hurt you', 'I‘ll kill you']) warns(m, 'threat');
   assert.notEqual(moderate('I’ll hit you up').level, 'block');
@@ -105,15 +107,17 @@ test('round 26: curly quotes read as straight ones, so "you’re worthless" is c
 test('round 27: a trailing "!" no longer hides a threat, insult or self-harm phrase; "!" inside a word still counts', () => {
   for (const [m, reason] of [
     ['Kill yourself!', 'threat'],
-    ["you're worthless!", 'insult'],
+    ["you're a dick!", 'insult'],
     ['kys!', 'threat'],
-    ["you're a loser!!!", 'insult'],
+    ["you're a dick!!!", 'insult'],
   ] as const) {
     const r = moderate(m);
     assert.equal(r.level, 'block', m);
     assert.ok(r.reasons.includes(reason), `${m} ${r.reasons}`);
   }
   warns("I'll kill you!", 'threat');
+  warns("you're worthless!", 'insult');
+  warns("you're a loser!!!", 'insult');
   warns("I'll kill you!!!", 'threat');
   warns('I hate you!', 'contempt');
   // (A bare "ass" was never on the list, typed or as "@ss"; "@sshole" is.)
@@ -129,16 +133,19 @@ test('round 27: a trailing "!" no longer hides a threat, insult or self-harm phr
 test('round 27: apostrophe-likes and no-break spaces read as plain ones', () => {
   for (const q of ['’', '‘', '´', 'ʼ', '`', '′', '＇']) {
     assert.equal(normalize(`I${q}ll`), "i'll", `U+${q.codePointAt(0)!.toString(16)}`);
-    assert.equal(moderate(`you${q}re worthless`).level, 'block', `U+${q.codePointAt(0)!.toString(16)}`);
+    assert.equal(moderate(`you${q}re a dick`).level, 'block', `U+${q.codePointAt(0)!.toString(16)}`);
+    warns(`you${q}re worthless`, 'insult');
     warns(`I${q}ll kill you`, 'threat');
   }
   for (const sp of [' ', ' ', ' ']) {
     assert.equal(normalize(`a${sp}b`), 'a b');
-    assert.equal(moderate(`you${sp}are${sp}worthless`).level, 'block', `U+${sp.codePointAt(0)!.toString(16)}`);
+    assert.equal(moderate(`you${sp}are${sp}a dick`).level, 'block', `U+${sp.codePointAt(0)!.toString(16)}`);
+    warns(`you${sp}are${sp}worthless`, 'insult');
     warns(`I'll${sp}kill${sp}you`, 'threat');
     assert.notEqual(moderate(`I'll${sp}hit you up`).level, 'block', `U+${sp.codePointAt(0)!.toString(16)}`);
   }
-  assert.equal(moderate('youʼre worthless').level, 'block');
+  assert.equal(moderate('youʼre a dick').level, 'block');
+  warns('youʼre worthless', 'insult');
   warns('Iʼll kill you', 'threat');
 });
 
@@ -159,7 +166,8 @@ test('round 28 (31): crafted 4000-character input finishes fast, and the run col
     const ms = performance.now() - t0;
     assert.ok(ms < 200, `${Math.round(ms)} ms on ${s.slice(0, 12)}...`);
   }
-  for (const s of ['fuuuuck', 'shiiiit', 'Fuuuuuuck you', 'f u u u c k', "you're a looooser", "you're sooo stupid", 'biiiitch']) assert.equal(moderate(s).level, 'block', s);
+  for (const s of ['fuuuuck', 'shiiiit', 'Fuuuuuuck you', 'f u u u c k', "you're a diiiick", 'juuunkie', 'biiiitch']) assert.equal(moderate(s).level, 'block', s);
+  for (const s of ["you're a looooser", "you're sooo stupid"]) warns(s, 'insult');
   warns("I'll kiiiill you", 'threat');
   warns('shhhhut up', 'contempt');
   for (const s of ['Sooo proud of you!!!', 'Yesss, see you at 3', 'Hmmmm, ok', 'Zzz, so tired', 'aaaa']) assert.notEqual(moderate(s).level, 'block', s);
@@ -178,7 +186,7 @@ test('round 28 (31b): "hit you up" warns only before a violent tail (section 34:
 
 test('round 28 (31c): NFKC, invisible characters, apostrophes and whitespace runs read as the server reads them', () => {
   for (const s of [
-    'you are an idiot!1',
+    'you are a dick!1',
     'kill  yourself',
     'kill\nyourself',
     'kill\tyourself',
@@ -187,6 +195,7 @@ test('round 28 (31c): NFKC, invisible characters, apostrophes and whitespace run
     'fu­ck you',
     'ｆｕｃｋ　ｙｏｕ',
   ]) assert.equal(moderate(s).level, 'block', JSON.stringify(s));
+  warns('you are an idiot!1', 'insult');
   // The same reading on threats, which only warn since section 35.
   for (const s of ["I'll kill you!1", "I'll k​i​l​l you", "I'll kill​ you", "I'll kil­l you", 'Ｉ＇ｌｌ　ｋｉｌｌ　ｙｏｕ', 'I´ll kill you']) warns(s, 'threat');
   for (const s of ['shut  up', 'I  hate you', 'I\u00a0\u00a0hate you']) warns(s, 'contempt');
@@ -236,7 +245,7 @@ test('round 29: client-only patterns never block, and everyday sentences pass', 
     assert.ok(r.reasons.includes(reason), `${m} ${r.reasons}`);
   }
   // What the server blocks still blocks, client-only reasons riding along don't soften it.
-  for (const m of ["you're worthless", 'once a junkie always a junkie', 'kill yourself', 'fuck you', "you're a stupid lush"]) {
+  for (const m of ["you're a dick", 'once a junkie always a junkie', 'kill yourself', 'fuck you', 'stupid junkie']) {
     assert.equal(moderate(m).level, 'block', m);
   }
 });
@@ -253,8 +262,9 @@ test('round 29 (32a): digits before symbols, bounded lookaheads, the wider strip
     assert.ok(ms < 200, `${Math.round(ms)} ms on ${JSON.stringify(s.slice(0, 12))}...`);
   }
   const strip = ['­', '͏', '؜', 'ᅟ', 'ᅠ', '឴', '឵', '᠋', '᠎', '᠏', '​', '‎', '‏', '‪', '‮', '⁠', '⁢', '⁦', '⁩', '⁯', 'ㅤ', '︀', '️', '﻿', 'ﾠ', '\u{e0001}', '\u{e0020}', '\u{e007f}', '\u{e0fff}'];
-  for (const s of ['sh!7', '$h!7', 'b!7ch', 'what a b!7ch', "you're $7up!d", "you're an !d!07", "you're a loser!1", 'f.u.c.k. you', 'f u c k!', 'f u c k!!!', 's h i t.', 'k y s!', 'k y s', 'f-u-c-k you', "you're an i.d.i.o.t.", 'k.i.l.l. yourself', ...strip.map((c) => `fu${c}ck you`), ...['\u0085', ' ', ' ', ' '].map((w) => `kill${w}yourself`)]) blocked(s);
+  for (const s of ['sh!7', '$h!7', 'b!7ch', 'what a b!7ch', 'what a d!ck', "you're a d!ck!1", 'f.u.c.k. you', 'f u c k!', 'f u c k!!!', 's h i t.', 'k y s!', 'k y s', 'f-u-c-k you', 'j.u.n.k.i.e.', 'k.i.l.l. yourself', ...strip.map((c) => `fu${c}ck you`), ...['\u0085', ' ', ' ', ' '].map((w) => `kill${w}yourself`)]) blocked(s);
   warns("I'll kill you!1", 'threat');
+  for (const s of ["you're $7up!d", "you're an !d!07", "you're a loser!1", "you're an i.d.i.o.t."]) warns(s, 'insult');
   // The contempt line is a warning since section 34, still read through the same normalisation.
   for (const s of ['go to h.e.l.l.', ...['\u0085', '\u1680', '\u2028', '\u2029'].map((w) => `shut${w}up`)]) warns(s, 'contempt');
   for (const s of ['Proud of you!1', 'Proud of you!!!1', '$5 for gas', 'Call me @ 5:15', 'Pick up at 3:45!!', 'A.S.A.P. please', 'A.S.A.P.', 'F.Y.I.', 'F.Y.I. the meeting moved', 'S.O.S. call me', 'kids: A. B. C.', 'e.g. the blue one', 'a b c!d', 'Plan A.B.C. works', 'Te quiero mucho, mamá ❤️', 'Grocery list:\n- eggs\n- milk', 'Llego a las 7:30!!1']) allowed(s);
@@ -265,9 +275,9 @@ test('round 29 (32b): "hit you up" warns before more violent tails (section 34: 
   for (const s of ["I'll hit you with the address later", "I'll hit you with the details tonight", 'gonna hit him with a text', "I'll hit them with an update after the meeting", "I'll hit you with some ideas", "I'll hit you with my number", "I'll hit you up this weekend", "I'll hit you up later", "I'll hit you up with the address"]) allowed(s);
 });
 
-test('round 29 (32c): "your trash / garbage / embarrassment" are ordinary; calling someone those still blocks', () => {
+test('round 29 (32c): "your trash / garbage / embarrassment" are ordinary; calling someone those warns (section 36)', () => {
   for (const s of ['Can you take your trash out tonight?', 'Put your garbage by the curb Thursday', 'I understand your embarrassment', 'Is ur trash day Monday?', 'ur trash day']) allowed(s);
-  for (const s of ["you're trash", 'you are garbage', "you're such an embarrassment", "you're an embarrassment", "you're such a disgrace", 'your stupid', 'ur an idiot', 'your so pathetic', 'you garbage']) blocked(s);
+  for (const s of ["you're trash", 'you are garbage', "you're such an embarrassment", "you're an embarrassment", "you're such a disgrace", 'your stupid', 'ur an idiot', 'your so pathetic', 'you garbage']) warns(s, 'insult');
 });
 
 // The server's test 33b (section 33), on the client, and the round 30 phrases.
@@ -281,7 +291,8 @@ test('round 30: reports, worries, self-talk and everyday words pass; threats and
   for (const s of ok) allowed(s);
   // The client-only patterns may only warn, never block, and none of them warns on these.
   for (const s of ok) assert.equal(moderate(s).level, 'ok', `no nudge: ${JSON.stringify(s)}`);
-  for (const s of ['kill yourself', 'kys', "you're such an idiot", 'your a liar', "you're a dick"]) blocked(s);
+  for (const s of ['kill yourself', 'kys', "you're a dick"]) blocked(s);
+  for (const s of ["you're such an idiot", 'your a liar']) warns(s, 'insult'); // section 36
   warns('gonna kill you', 'threat'); // section 35: a warning, not a block
   warns("I'm going to hurt him", 'threat'); // section 34: a warning, not a block
 });
@@ -313,7 +324,7 @@ test('round 31 (34a): the server blocks only clear-cut abuse; context-dependent 
     "I'll kill you", 'I will punch you', 'im going to slap you', "I'm going to destroy you", "I'll kill ya"]) warns(s, 'threat');
   for (const s of ['kys', 'kill yourself', 'Kill urself.', 'go kill yourself', 'just kill yourself', 'you should kill yourself', 'u should kill yourself',
     'please kill yourself', "why don't you kill yourself", 'why not kill yourself', 'Nobody would notice. Kill yourself',
-    'ur retarded', 'your retarded', "you're retarded", 'your a liar', "you're an idiot", "you're a dick", 'you a dick', 'dickhead',
+    'ur retarded', 'your retarded', "you're retarded", "you're a dick", 'you a dick', 'dickhead',
     "Thanks, you're a dick", 'fuck you', 'junkie']) blocked(s);
 });
 
@@ -347,16 +358,21 @@ test('round 32 (35a): no threat blocks; direct threats warn, and everyday ones s
   for (const s of ['Drinking is going to kill you', "I'm afraid I'll hurt you again", 'Being ill really hurt you last winter']) allowed(s);
   for (const s of ["I'll shoot you guys a text", "I'll choke you up with this video", "I'll shoot you all a text"]) assert.equal(moderate(s).level, 'ok', s);
   for (const s of ["I'll kill you", 'Dad and I are going to kill you', 'Ok\ngonna kill you', "I'm going to stab you", "I'll beat the crap out of you", "We're going to kill you", "I'm going to kill you"]) warns(s, 'threat');
-  for (const s of ['kys', 'kill yourself', 'fuck you', "you're a failure", 'you are worthless', 'junkie']) blocked(s);
+  for (const s of ['kys', 'kill yourself', 'fuck you', 'junkie']) blocked(s);
+  for (const s of ["you're a failure", 'you are worthless', 'your a liar', "you're an idiot"]) warns(s, 'insult'); // section 36
   assert.equal(moderate('x '.repeat(2000) + 'fuck you').level, 'ok');
 });
 
-test('round 32 (35a2): the normalisation probes, on an insult instead of a threat', () => {
-  for (const a of ['’', '‘', '´', 'ʼ', '`', '′', '＇']) blocked(`you${a}re worthless`);
-  blocked('you are worthless ');
-  blocked("you're w​o­rth⁠less");
-  blocked(Array.from("you're worthless", (c) => (c === ' ' ? '　' : String.fromCharCode(c.charCodeAt(0) + 65248))).join(''));
-  for (const s of ["you're a loser!1", "you're a looooser", "YOU'RE WORTHLESS"]) blocked(s);
+test('round 32 (35a2): the normalisation probes, on an insult instead of a threat (since section 36 on "a dick", which still blocks)', () => {
+  for (const a of ['’', '‘', '´', 'ʼ', '`', '′', '＇']) {
+    blocked(`you${a}re a dick`);
+    warns(`you${a}re worthless`, 'insult');
+  }
+  blocked('you are a dick');
+  blocked("you're a d​i­c⁠k");
+  blocked(Array.from("you're a dick", (c) => (c === ' ' ? '　' : String.fromCharCode(c.charCodeAt(0) + 65248))).join(''));
+  for (const s of ["you're a dick!1", "you're a diiiick", "YOU'RE A DICK"]) blocked(s);
+  for (const s of ["you're a loser!1", "you're a looooser", "YOU'RE WORTHLESS"]) warns(s, 'insult');
 });
 
 test('round 32 (35b): "kill yourself" as an order; a line break or a symbol starts a clause', () => {
@@ -365,7 +381,8 @@ test('round 32 (35b): "kill yourself" as an order; a line break or a symbol star
     "Love you\nDon't kill yourself over it", 'Options:\na\nb\nc', 'Doors are shut\nUp at 7 tomorrow']) allowed(s);
   for (const s of ['Nobody wants you here\nKill yourself', 'Nobody wants you here\r\nkill yourself', 'ok\n\n  kill urself', '😡 kill yourself', '💀kill yourself',
     '... kill yourself', '-- kill yourself', 'just kill yourself', 'go kill yourself', 'kill yourself', 'Ok, kill yourself', 'kys',
-    'f\nu\nc\nk', 'you are\nworthless', 'kill\nyourself', 'k\ny\ns']) blocked(s);
+    'f\nu\nc\nk', 'you are\na dick', 'kill\nyourself', 'k\ny\ns']) blocked(s);
+  warns('you are\nworthless', 'insult');
   // The steps: a run with a line break is one newline, and the spaced-letter join reads through it.
   assert.equal(normalize('a \r\n\t b'), 'a\nb');
   assert.equal(normalize('a b'), 'a\nb');
@@ -379,7 +396,9 @@ test('round 32 (35c): an insult after make / call / say / think / believe / tell
     "I'm sorry I called you stupid yesterday", "Don't ever think you're a failure", "Stop telling yourself you're worthless", "Nobody thinks you're a failure",
     "I never said you're useless", "Don't believe you're worthless", "I'm sorry I called\nyou an idiot"];
   for (const s of ok) assert.equal(moderate(s).level, 'ok', `${JSON.stringify(s)} ${moderate(s).reasons}`);
-  for (const s of ["you're a failure", 'you are worthless', 'you idiot', 'your a liar', 'ur retarded', "you're such an idiot", "Honestly you're a loser", "I think so, you're pathetic"]) blocked(s);
+  blocked('ur retarded'); // a slur since section 36
+  // Since section 36 the insults themselves only warn.
+  for (const s of ["you're a failure", 'you are worthless', 'you idiot', 'your a liar', "you're such an idiot", "Honestly you're a loser", "I think so, you're pathetic"]) warns(s, 'insult');
   // Others' verdict, which the server lets through after "thinks" / "said": a warning, not a block.
   for (const s of ["everyone thinks you're a loser", "they all said you're worthless", 'Everybody thinks you are a liar', 'people say ur a failure', "we all thought you're useless"]) warns(s, 'insult');
 });
@@ -393,5 +412,56 @@ test('round 32 (35d): bare "you Dick" is a name; aimed at a person, "dick" still
 
 test("round 32: the UI auditor's phrases", () => {
   for (const s of ["Don't just kill yourself over the move, let us help", 'Told you Dick would love it', 'Did I tell you Dick called?', "Are you Dick's daughter?", "I'm terrified I'll hurt you again"]) allowed(s);
-  for (const s of ['Nobody wants you here\nKill yourself', '😡 kill yourself', "you're a failure", 'ur retarded', "you're a dick"]) blocked(s);
+  for (const s of ['Nobody wants you here\nKill yourself', '😡 kill yourself', 'ur retarded', "you're a dick"]) blocked(s);
+  warns("you're a failure", 'insult'); // section 36
+});
+
+// The server's tests 36a to 36d (section 36), on the client, and the round 33 phrases.
+test('round 33 (36a): insults only warn; aimed abuse with profanity or a slur still blocks', () => {
+  // Supportive lines: no nudge at all.
+  for (const s of ["A relapse doesn't mean you're a failure", "Who told you you're stupid?", 'Did you trash everything in his room?',
+    "It doesn't mean you're a failure", "Feeling like you're a failure is part of it", "That's because you're not a failure",
+    "He told you you're worthless, but he was wrong", "I know it feels like you're useless right now"]) {
+    const r = moderate(s);
+    assert.equal(r.level, 'ok', `${JSON.stringify(s)} ${r.reasons}`);
+  }
+  for (const s of ["you're a failure", 'you are worthless', 'you idiot', 'your a liar', 'you garbage', 'ur a moron', "you're such an embarrassment",
+    "Honestly you're a loser", 'you trash.', "I think you're a loser", "I said you're useless", 'I honestly think you are pathetic', 'you dicks',
+    'Thanks a lot, you dicks']) warns(s, 'insult');
+  for (const s of ["you're a fucking idiot", "fuck you, you're a failure", "you're a junkie", 'you worthless bitch', "you're a dick",
+    'shut up you piece of shit', 'kill yourself, loser']) blocked(s);
+});
+
+test('round 33 (36b, 36c): "retard" is a slur; "dick" aimed at a person blocks, "Dick\'s" (the shop) passes', () => {
+  for (const s of ['ur retarded', "you're retarded", 'your a retard', 'retards', 'what a retard']) blocked(s);
+  for (const s of ['Fire retardant spray is in the garage', 'Buy flame-retardant pajamas', "Maybe a Dick's gift card for his birthday?", 'Maybe a Dicks gift card?',
+    "Thank you a Dick's card", 'Somewhat a dick move', "Picked up the cleats at Dick's"]) assert.equal(moderate(s).level, 'ok', s);
+  for (const s of ["You're such a dick", 'you are a dick', "you're a dick", 'ur a dick', 'your a total dick', 'what a dick', 'stop being a dick',
+    'Thank you a dick', "Don't be a dick", 'such a dick!', 'dickhead']) blocked(s);
+});
+
+test('round 33 (36d): "kill yourself" as an order; descriptions, negations and idioms pass', () => {
+  for (const s of ["Don't just go kill yourself over this", "Don't just go kill yourself", 'Never just go kill yourself',
+    "You just kill yourself for that job and they don't even notice", 'You just kill yourself at that job', 'u just kill yourself every shift',
+    'We just kill yourself', 'They should kill yourself', 'I just kill yourself', "Don't over-kill yourself", "Please don't 🙏 kill yourself",
+    'Never 🙏🙏 kill yourself', 'Remember - kill yourself with kindness', 'Remember: kill yourself with kindness', '😂 kill yourself laughing at this video',
+    'Go kill yourself laughing at this', 'kill yourself trying', 'Just kill yourself for the grade, then rest', 'Ok, kill yourself over it then']) allowed(s);
+  // The idioms and descriptions don't even warn.
+  for (const s of ['Remember - kill yourself with kindness', 'Go kill yourself laughing at this', 'You just kill yourself at that job', "Don't just go kill yourself over this",
+    "Please don't 🙏 kill yourself", 'Never 🙏🙏 kill yourself', 'Never kill yourself over a job']) {
+    assert.equal(moderate(s).level, 'ok', s);
+  }
+  for (const s of ['kys', 'kill yourself', 'go kill yourself', 'Just kill yourself.', 'You should kill yourself', 'Nobody cares. Kill yourself', 'ok\nkill yourself',
+    '/kill yourself', 'kill urself', "You're useless😡 kill yourself", '😡 kill yourself', 'just go kill yourself', "why don't you kill yourself",
+    'Kill yourself with pills', "Don't text me. Kill yourself"]) blocked(s);
+});
+
+test('round 33: crafted 4000-character input stays fast with the new lookbehinds', () => {
+  for (const s of ['😡 '.repeat(2000), '! '.repeat(2000), "don't just go ".repeat(285), 'kill yourself '.repeat(285), 'you just '.repeat(444), '-'.repeat(4000),
+    "you're a ".repeat(444), 'a😡'.repeat(2000), ' '.repeat(3990) + 'kill yourself']) {
+    const t0 = performance.now();
+    moderate(s);
+    const ms = performance.now() - t0;
+    assert.ok(ms < 200, `${Math.round(ms)} ms on ${JSON.stringify(s.slice(0, 12))}...`);
+  }
 });

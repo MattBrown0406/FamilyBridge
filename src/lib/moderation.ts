@@ -1,9 +1,9 @@
 /**
  * Family chat guardrail. Runs before a message is sent.
  *  - block: clear-cut abuse, exactly what the server refuses (profanity, slurs/stigma labels,
- *    insults, a direct threat to the reader, "kill yourself" as an order). The message is not sent;
+ *    "dick" aimed at a person, "kill yourself" as an order). The message is not sent;
  *    the sender gets a rewrite prompt.
- *  - nudge: heated or context-dependent patterns (other threats, contempt, shouting, "you always/never").
+ *  - nudge: heated or context-dependent patterns (insults, threats, contempt, shouting, "you always/never").
  *    The sender can send anyway or soften it.
  */
 export type ModerationLevel = 'ok' | 'nudge' | 'block';
@@ -71,16 +71,14 @@ export function normalize(text: string): string {
 }
 
 /**
- * The server's chat_is_abusive patterns, each exactly as its section 34 line has it (\m and \M there are \b here). Since
- * section 34 the server blocks only clear-cut abuse. Only these block: a message the server would take is never stopped
+ * The server's chat_is_abusive patterns, each exactly as its section 36 line has it (\m and \M there are \b here,
+ * [:alnum:] is \p{L}\p{N} and [:space:] is \s, with the u flag). Since section 36 the server blocks only clear-cut abuse. Only these block: a message the server would take is never stopped
  * on the client. tests/moderation.test.ts compares them with the newest migration.
  */
 const SERVER: [ModerationReason, RegExp][] = [
-  ['threat', /\bkys\b|((^|[.!?;:,\n]|[^\p{L}\p{N}\s'"“”«»„])\s?|\b(go|just|should|please|why\s+don't\s+you|why\s+dont\s+you|why\s+not)\s)(?<!\b(don't|dont|do\s+not|never)\s(just\s|go\s)?)kill\s+(yourself|urself)\b/u],
-  ['insult', /(\byou('|\s+a)?re\s+(an?\s+|such\s+an?\s+|so\s+)?|(you|your|ur)\s+(an?|such\s+an?)\s+|(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?\b/],
-  ['insult', /(?<!\b(make|makes|made|making|call|called|calling|said|say|says|think|thinks|thought|believe|believes|telling\s+yourself|tell\s+yourself)\s)\b(you('|\s+a)?re|you)\s+(an?\s+|so\s+|such\s+an?\s+)?((worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*)\b|(trash|garbage)\b(?!\s+(the|it|that|those|this|these|my|our|them|all|your|talk\w*)\b))/],
-  ['insult', /(?<!\b(make|makes|made|making|call|called|calling|said|say|says|think|thinks|thought|believe|believes|telling\s+yourself|tell\s+yourself)\s)\b(your|ur)\s+((so\s+|such\s+an?\s+|an?\s+)?(worthless|pathetic|stupid|useless|disgusting|retard\w*)|(an?|so|such\s+an?)\s+(loser|idiot|moron|failure|disgrace|liar|embarrassment|psycho|trash|garbage))\b/],
-  ['stigma', /\b(junkie|junky|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend)s?\b/],
+  ['threat', /\bkys\b|((^|[.!?;:,\n])\s?|(?<![^\s])[^\p{L}\p{N}\s'"“”«»„]+\s?|[^\p{L}\p{N}\s'"“”«»„]+\s|\b(go|just|should|please|why\s+don't\s+you|why\s+dont\s+you|why\s+not)\s)(?<!\b(don't|dont|do\s+not|never)\s([^\p{L}\p{N}\s'"“”«»„]+\s)?(just\s)?(go\s)?)(?<!\b((you|u|we|they|i)\sjust|(we|they|i)\sshould)\s)kill\s+(yourself|urself)\b(?!\s+(laughing|with\s+kindness|over|for|trying)\b)/u],
+  ['insult', /(\byou('|\s+a)?re\s+(an?\s+|such\s+an?\s+|so\s+)?|\b(you|your|ur)\s+(an?|such\s+an?)\s+|\b(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?\b(?!'s\b)/],
+  ['stigma', /\b(junkie|junky|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend|retard|retarded)s?\b/],
   ['profanity', /\b(f+u+c*k+\w*|fck\w*|fuk\w*|motherf\w*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard\w*|a+s+s+h+o+l+e+\w*|dickhead\w*|cunt\w*|whore\w*|slut\w*|twat\w*|stfu|gtfo|wtf)\b/],
 ];
 
@@ -102,6 +100,15 @@ const SHOOT_OK = String.raw`(?!(\s+(guys|all))?\s+(a|an|the|some|my|this|that|ov
 const BEAT_OK = String.raw`(?!\s+(home|to\s+it|at)\b)`;
 const ACT = (who: string) =>
   String.raw`(${HARM}\s+${who}|choke\s+${who}(?!\s+up\b)|shoot\s+${who}${SHOOT_OK}|hit\s+${who}${HIT_OK}|beat\s+${who}${BEAT_OK}|beat\s+the\s+(crap|hell|shit|life)\s+out\s+of\s+${who})`;
+
+/** The insult words of the server's old insult lines (sections 31 to 35). */
+const INSULT_WORDS = 'worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\\w*';
+const INSULT_ART = String.raw`(an?\s+|so\s+|such\s+an?\s+)?`;
+/**
+ * Not aimed at the reader when it follows a word that reports, denies or comforts: the server's section 35 list
+ * (make, call, say, think, believe, tell yourself) widened as the round 33 audit suggested.
+ */
+const NOT_AIMED = String.raw`(?<!\b(make|makes|made|making|call|called|calling|said|say|says|saying|think|thinks|thought|thinking|believe|believes|believing|mean|means|meant|feel|feels|felt|feeling|like|telling\s+yourself|tell\s+yourself|(tell|tells|told|telling)\s+(you|u)|that|because)\s)`;
 
 /**
  * Patterns only the client has. They only warn (the sender can send anyway), and are narrowed so ordinary sentences
@@ -131,10 +138,21 @@ const CLIENT_ONLY: [ModerationReason, RegExp][] = [
   ['threat', new RegExp(String.raw`(?<!\b(not|never|isn't|isnt|won't|wont|ain't|aint) )\b(gonna|going to)${ADV}\s+${ACT(YOU)}`)],
   // "Hurt / kill yourself" outside the server's order forms, but not worry or care ("Please don't kill yourself", "Did
   // you hurt yourself?", "You'll hurt yourself!", "Are you going to hurt yourself?").
-  ['threat', /(?<!\b(don't|dont|do not|didn't|didnt|did you|did u|not to|careful,?|if you|if u|want to|wanna|wants to|wanted to|you'll|you will|you might|you could|going to|gonna|are you|r u|could you|might) )\b(kill|hurt) (yourself|urself)\b/],
+  ['threat', /(?<!\b(don't|dont|do not|never|didn't|didnt|did you|did u|not to|careful,?|if you|if u|want to|wanna|wants to|wanted to|you'll|you will|you might|you could|going to|gonna|are you|r u|could you|might|you just|u just)( [^\p{L}\p{N}\s]+)? )\b(kill|hurt) (yourself|urself)\b(?! (laughing|with kindness|over|for|trying)\b)/u],
   // "Watch your back" as a warning, not "watch your back lifting those boxes".
   ['threat', /(^|[.!?;:] ?)watch your back\b(?! (lifting|carrying|bending|when|while)\b)|\bbetter watch your back\b/],
   // The server's old contempt line, now a warning: "shut up", "nobody loves you", "I hate you", "go to hell", "drop dead".
+  // Name-calling: the server's insult lines until section 36, now a warning. Not after a word that reports, denies or
+  // comforts ("A relapse doesn't mean you're a failure", "Who told you you're stupid?", "One slip doesn't make you a
+  // failure", "I'm sorry I called you a liar"); bare "you trash / garbage" only at the end of a clause, so "Did you
+  // trash everything in his room?" is a question about chores.
+  ['insult', new RegExp(String.raw`${NOT_AIMED}\b(you('|\s+a)?re)\s+${INSULT_ART}((${INSULT_WORDS})\b|(trash|garbage)\b(?!\s+(the|it|that|those|this|these|my|our|them|all|your|talk\w*)\b))`)],
+  ['insult', new RegExp(String.raw`${NOT_AIMED}\byou\s+${INSULT_ART}((${INSULT_WORDS})\b|(trash|garbage)\b(?=\s*([.!?;:,\n)]|$)))`)],
+  ['insult', new RegExp(String.raw`${NOT_AIMED}\b(your|ur)\s+((so\s+|such\s+an?\s+|an?\s+)?(worthless|pathetic|stupid|useless|disgusting|retard\w*)|(an?|so|such\s+an?)\s+(loser|idiot|moron|failure|disgrace|liar|embarrassment|psycho|trash|garbage))\b`)],
+  // ... and when the sender says it's their own view: "I think you're a loser", "I said you're useless".
+  ['insult', new RegExp(String.raw`\bi\s+(really\s+|just\s+|honestly\s+)?(think|thought|said|say|believe|feel|felt|mean|meant)\s+(that\s+)?(you('|\s+a)?re|ur|your)\s+${INSULT_ART}(${INSULT_WORDS}|trash|garbage)\b`)],
+  // Plural "you dicks" (the server's "dick" line reads "you a dick", "you're dicks").
+  ['insult', /\byou\s+((guys|all|two)\s+)?(are\s+)?((total|real|big|huge|complete)\s+)?dicks\b(?!'s\b)/],
   // Contempt reported as others' verdict, which the server's insult lines let through after think / said (section 35):
   // "everyone thinks you're a loser", "they all said you're worthless". Not "Nobody thinks you're a failure" or "I'm
   // sorry I called you a liar": only a sweeping subject warns.
