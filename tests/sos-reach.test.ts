@@ -164,3 +164,20 @@ test('round 38: the invite review is busy until the read after the decision ends
   await pressed;
   assert.equal(accept().disabled, false, 'never stuck disabled');
 });
+
+test('round 38: the quiet read brings the session in before the org lookup fails: the note never shows after it ends', async () => {
+  const care: any = { links: [], orgs: [], staff: [], handoffs: [] };
+  let r: any;
+  r = mountReach(care, { startCrisis: async () => {
+    care.links = [{ id: 'link-9', orgId: 'crisis-org', status: 'active', kind: 'crisis', expiresAt: FUTURE, scopes: {} }];
+    r.render(); // the read put the link on screen before the lookup came back
+    await tick();
+    return { started: true };
+  } });
+  await r.find(r.render(), 'sos.founderButton').onPress();
+  for (let i = 0; i < 5; i++) await tick();
+  assert.ok(r.shows('sos.sessionOpen'));
+  care.links = []; // the session ends while this screen is still mounted
+  r.render();
+  assert.ok(!r.shows('sos.startedOffline'));
+});

@@ -78,11 +78,12 @@ export function CrisisReach() {
   const ongoing = live.filter((l) => l.kind !== 'crisis');
   const crisis = live.find((l) => l.kind === 'crisis');
   // A session that started while offline: once its link is read the card shows it as open, so the note has done its job
-  // (and must not come back when that session later ends).
+  // (and must not come back when that session later ends). Checked on both: the link can be read before the note is
+  // set (the quiet read brought it in, then the org lookup failed).
   const crisisId = crisis?.id;
   useEffect(() => {
-    if (crisisId) setNote((n) => (n === 'started' ? null : n));
-  }, [crisisId]);
+    if (crisisId && note === 'started') setNote(null);
+  }, [crisisId, note]);
   const orgName = (id: string) => care.orgs.find((o) => o.id === id)?.name ?? '';
   const leadName = (id: string) => {
     const l = live.find((x) => x.orgId === id);
