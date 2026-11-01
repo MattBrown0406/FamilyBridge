@@ -9,6 +9,7 @@ import { dayKey, fmtDay, fmtWhen } from '@/lib/dates';
 import { colors, space } from '@/theme';
 import { BILLING_PERIODS, PERIOD_MONTHS, PLAN_PRICES, type BillingPeriod } from '@/types';
 import { ConfirmButton } from '@/components/ConfirmButton';
+import { useBusy } from '@/components/useBusy';
 
 const PLANS = ['none', 'solo', 'practice', 'organization'] as const;
 const FAMILY_PAGE = 50;
@@ -34,15 +35,18 @@ export default function AdminPractice() {
   const [confirmNone, setConfirmNone] = useState(false);
   // A practice can have thousands of connected families: show them a page at a time.
   const [shownFamilies, setShownFamilies] = useState(FAMILY_PAGE);
-  const act = async (fn: () => Promise<void>) => {
-    setMsg(null);
-    try {
-      await fn();
-      await reload();
-    } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
-    }
-  };
+  // One change at a time (a double tap on Extend added two periods); the buttons wait until the page has reloaded.
+  const { busy, guard } = useBusy();
+  const act = (fn: () => Promise<void>) =>
+    guard(async () => {
+      setMsg(null);
+      try {
+        await fn();
+        await reload();
+      } catch (e) {
+        setMsg(e instanceof Error ? e.message : String(e));
+      }
+    });
   if (!p) return <Screen>{error ? <Small style={{ color: colors.coral }}>{error}</Small> : <ActivityIndicator color={colors.ink} />}</Screen>;
   const planOn = !!p.plan && p.plan !== 'none' && !!p.planUntil && new Date(p.planUntil).getTime() > Date.now();
   const paidPlan = planOn ? (p.plan as Exclude<(typeof PLANS)[number], 'none'>) : null;
@@ -87,7 +91,7 @@ export default function AdminPractice() {
             <Text selectable style={{ fontSize: 18, fontWeight: '900', letterSpacing: 2, color: colors.ink }}>{p.staffCode}</Text>
           </View>
         </Row>
-        <ConfirmButton kind="secondary" icon="refresh" title={t('regenerateCodes')} message={t('confirm.regenerate')} onConfirm={() => act(() => api.run({ action: 'practice.regenerateCodes', id: p.id }))} />
+        <ConfirmButton kind="secondary" icon="refresh" disabled={busy} title={t('regenerateCodes')} message={t('confirm.regenerate')} onConfirm={() => act(() => api.run({ action: 'practice.regenerateCodes', id: p.id }))} />
         <Small>{t('regenerateNote')}</Small>
       </Card>
 
@@ -97,7 +101,7 @@ export default function AdminPractice() {
             <Body style={{ fontWeight: '800' }}>{t('crisisLineToggle')}</Body>
             <Small style={{ color: colors.ink }}>{t('crisisLineBody')}</Small>
           </View>
-          <Switch accessibilityLabel={t('crisisLineToggle')} value={p.isCrisisLine} onValueChange={(v) => act(() => api.run({ action: 'practice.crisisLine', id: p.id, value: v }))} />
+          <Switch accessibilityLabel={t('crisisLineToggle')} disabled={busy} value={p.isCrisisLine} onValueChange={(v) => act(() => api.run({ action: 'practice.crisisLine', id: p.id, value: v }))} />
         </Row>
       </Card>
 
@@ -123,14 +127,14 @@ export default function AdminPractice() {
           <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
             <Small style={{ color: colors.ink }}>{t('confirm.removePlan')}</Small>
             <Row style={{ gap: 8 }}>
-              <Button small kind="danger" title={t('confirm.removePlanYes')} onPress={() => setPlan('none', true)} />
+              <Button small kind="danger" title={t('confirm.removePlanYes')} disabled={busy} onPress={() => setPlan('none', true)} />
               <Button small kind="ghost" title={t('common:actions.cancel')} onPress={() => setConfirmNone(false)} />
             </Row>
           </Card>
         ) : null}
         <Label>{t('billingTitle')}</Label>
         <Chips options={BILLING_PERIODS} value={paidPlan ? p.billingPeriod ?? null : period} onChange={setPeriod} labels={Object.fromEntries(BILLING_PERIODS.map((x) => [x, t(`periods.${x}`)]))} />
-        {paidPlan ? <Button small kind="secondary" icon="add" title={t(`planExtend.${period}`)} onPress={() => act(() => api.run({ action: 'practice.plan', id: p.id, plan: paidPlan, until: monthsFrom(new Date(p.planUntil!), PERIOD_MONTHS[period]), period }))} /> : null}
+        {paidPlan ? <Button small kind="secondary" icon="add" title={t(`planExtend.${period}`)} disabled={busy} onPress={() => act(() => api.run({ action: 'practice.plan', id: p.id, plan: paidPlan, until: monthsFrom(new Date(p.planUntil!), PERIOD_MONTHS[period]), period }))} /> : null}
         <Small>{t('planNote')}</Small>
       </Card>
 
@@ -153,13 +157,13 @@ export default function AdminPractice() {
               {s.banned ? <Pill text={t('disabled')} color={colors.coral} icon="ban" /> : null}
             </Row>
             <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-              {s.status === 'pending' ? <Button small kind="success" icon="checkmark" title={t('approve')} onPress={() => act(() => api.run({ action: 'staff.update', id: s.id, status: 'active' }))} /> : null}
+              {s.status === 'pending' ? <Button small kind="success" icon="checkmark" title={t('approve')} disabled={busy} onPress={() => act(() => api.run({ action: 'staff.update', id: s.id, status: 'active' }))} /> : null}
               {s.role === 'staff' ? (
-                <Button small kind="secondary" icon="star" title={t('makeOwner')} onPress={() => act(() => api.run({ action: 'staff.update', id: s.id, role: 'owner' }))} />
+                <Button small kind="secondary" icon="star" title={t('makeOwner')} disabled={busy} onPress={() => act(() => api.run({ action: 'staff.update', id: s.id, role: 'owner' }))} />
               ) : (
-                <Button small kind="secondary" title={t('makeStaff')} onPress={() => act(() => api.run({ action: 'staff.update', id: s.id, role: 'staff' }))} />
+                <Button small kind="secondary" title={t('makeStaff')} disabled={busy} onPress={() => act(() => api.run({ action: 'staff.update', id: s.id, role: 'staff' }))} />
               )}
-              <ConfirmButton icon="person-remove" title={t('removeStaff')} message={t('confirm.removeStaff', { name: s.name })} onConfirm={() => act(() => api.run({ action: 'staff.remove', id: s.id }))} />
+              <ConfirmButton icon="person-remove" disabled={busy} title={t('removeStaff')} message={t('confirm.removeStaff', { name: s.name })} onConfirm={() => act(() => api.run({ action: 'staff.remove', id: s.id }))} />
             </Row>
           </Card>
         ))}

@@ -13,6 +13,7 @@ import { flagOn } from '@/lib/configFlag';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import { ConfirmButton } from '@/components/ConfirmButton';
+import { useBusy } from '@/components/useBusy';
 
 const SECTIONS = ['overview', 'families', 'practices', 'accounts', 'settings', 'activity'] as const;
 type Section = (typeof SECTIONS)[number];
@@ -162,16 +163,19 @@ function AccountRow({ a, onChanged }: { a: AdminAccount; onChanged: () => void }
   const api = useAdminApi();
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const run = async (fn: () => Promise<void>, done: string) => {
-    setMsg(null);
-    try {
-      await fn();
-      setMsg(done);
-      onChanged();
-    } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
-    }
-  };
+  // One action at a time (a double tap on Reset password sent two emails).
+  const { busy, guard } = useBusy();
+  const run = (fn: () => Promise<void>, done: string) =>
+    guard(async () => {
+      setMsg(null);
+      try {
+        await fn();
+        setMsg(done);
+        onChanged();
+      } catch (e) {
+        setMsg(e instanceof Error ? e.message : String(e));
+      }
+    });
   return (
     <Card style={{ gap: 8, borderColor: a.banned ? colors.coral : colors.line }}>
       <Pressable onPress={() => setOpen(!open)}>
@@ -194,11 +198,11 @@ function AccountRow({ a, onChanged }: { a: AdminAccount; onChanged: () => void }
         <View style={{ gap: 8 }}>
           <Row style={{ flexWrap: 'wrap', gap: 8 }}>
             {a.banned ? (
-              <Button small kind="success" icon="checkmark-circle" title={t('enable')} onPress={() => run(() => api.run({ action: 'account.unban', id: a.id }), t('enabled'))} />
+              <Button small kind="success" icon="checkmark-circle" title={t('enable')} disabled={busy} onPress={() => run(() => api.run({ action: 'account.unban', id: a.id }), t('enabled'))} />
             ) : (
-              <ConfirmButton kind="secondary" icon="ban" title={t('disable')} message={t('confirm.disable', { email: a.email })} onConfirm={() => run(() => api.run({ action: 'account.ban', id: a.id }), t('disabledDone'))} />
+              <ConfirmButton kind="secondary" icon="ban" disabled={busy} title={t('disable')} message={t('confirm.disable', { email: a.email })} onConfirm={() => run(() => api.run({ action: 'account.ban', id: a.id }), t('disabledDone'))} />
             )}
-            <Button small kind="secondary" icon="key" title={t('resetPassword')} onPress={() => run(() => api.run({ action: 'account.resetPassword', id: a.id }), t('resetSent', { email: a.email }))} />
+            <Button small kind="secondary" icon="key" title={t('resetPassword')} disabled={busy} onPress={() => run(() => api.run({ action: 'account.resetPassword', id: a.id }), t('resetSent', { email: a.email }))} />
           </Row>
           <DangerConfirm label={t('deleteAccount')} expected={a.email} body={t('deleteAccountBody')} onConfirm={async (typed) => { await api.run({ action: 'account.delete', id: a.id, confirm: typed }); onChanged(); }} />
         </View>
@@ -230,6 +234,7 @@ function Settings() {
   const { t } = useTranslation('admin');
   const { data, error, reload, api } = useAdminQuery((a) => a.overview(), []);
   const [settingErr, setSettingErr] = useState<string | null>(null);
+  const { busy, guard } = useBusy();
   if (!data) return <Loading error={error} reload={reload} />;
   // As the database reads it (a hand-written "true" or 1 also turns it on).
   const requiresPlus = flagOn(data.config.crisis_requires_plus);
@@ -243,15 +248,18 @@ function Settings() {
         <Switch
           accessibilityLabel={t('settings.crisisPlus')}
           value={requiresPlus}
-          onValueChange={async (v) => {
-            setSettingErr(null);
-            try {
-              await api.run({ action: 'config.set', key: 'crisis_requires_plus', value: v });
-            } catch (e) {
-              setSettingErr(e instanceof Error ? e.message : String(e));
-            }
-            reload();
-          }}
+          disabled={busy}
+          onValueChange={(v) =>
+            guard(async () => {
+              setSettingErr(null);
+              try {
+                await api.run({ action: 'config.set', key: 'crisis_requires_plus', value: v });
+              } catch (e) {
+                setSettingErr(e instanceof Error ? e.message : String(e));
+              }
+              await reload();
+            })
+          }
         />
       </Row>
       {settingErr ? <Small style={{ color: colors.coral }}>{settingErr}</Small> : null}

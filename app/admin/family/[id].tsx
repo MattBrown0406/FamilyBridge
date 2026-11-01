@@ -12,6 +12,7 @@ import { memberRelation } from '@/lib/labels';
 import { colors, space } from '@/theme';
 import type { Role } from '@/types';
 import { ConfirmButton } from '@/components/ConfirmButton';
+import { useBusy } from '@/components/useBusy';
 
 const ROLES: Role[] = ['recovery', 'parent', 'spouse', 'sibling', 'child', 'grandparent'];
 
@@ -21,16 +22,19 @@ export default function AdminFamily() {
   const { data: f, error, reload, api } = useAdminQuery((a) => a.family(id), [id]);
   const [editing, setEditing] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  // One change at a time (a double tap on Grant gave two credits); the buttons wait until the page has reloaded.
+  const { busy, guard } = useBusy();
 
-  const act = async (fn: () => Promise<void>) => {
-    setMsg(null);
-    try {
-      await fn();
-      await reload();
-    } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
-    }
-  };
+  const act = (fn: () => Promise<void>) =>
+    guard(async () => {
+      setMsg(null);
+      try {
+        await fn();
+        await reload();
+      } catch (e) {
+        setMsg(e instanceof Error ? e.message : String(e));
+      }
+    });
 
   if (!f) return <Screen>{error ? <Small style={{ color: colors.coral }}>{error}</Small> : <ActivityIndicator color={colors.ink} />}</Screen>;
 
@@ -68,9 +72,9 @@ export default function AdminFamily() {
         {m.banned ? <Pill text={t('disabled')} color={colors.coral} icon="ban" /> : null}
       </Row>
       <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-        {m.status === 'pending' ? <Button small kind="success" icon="checkmark" title={t('approve')} onPress={() => act(() => api.run({ action: 'member.update', id: m.id, status: 'active' }))} /> : null}
+        {m.status === 'pending' ? <Button small kind="success" icon="checkmark" title={t('approve')} disabled={busy} onPress={() => act(() => api.run({ action: 'member.update', id: m.id, status: 'active' }))} /> : null}
         <Button small kind="secondary" icon="swap-horizontal" title={t('changeRole')} onPress={() => setEditing(editing === m.id ? null : m.id)} />
-        <ConfirmButton icon="person-remove" title={t('removeMember')} message={t('confirm.removeMember', { name: m.name })} onConfirm={() => act(() => api.run({ action: 'member.remove', id: m.id }))} />
+        <ConfirmButton icon="person-remove" disabled={busy} title={t('removeMember')} message={t('confirm.removeMember', { name: m.name })} onConfirm={() => act(() => api.run({ action: 'member.remove', id: m.id }))} />
       </Row>
       {editing === m.id ? (
         <View style={{ gap: 6 }}>
@@ -103,7 +107,7 @@ export default function AdminFamily() {
             {f.crisis.sessions.map((x) => (
               <Small key={x.startedAt}>{t(`crisis.session_${x.source}`, { when: fmtWhen(x.startedAt) })}</Small>
             ))}
-            <Button small kind="secondary" icon="gift" title={t('crisis.grant')} onPress={() => act(() => api.run({ action: 'crisis.grantCredit', id: f.id }))} />
+            <Button small kind="secondary" icon="gift" title={t('crisis.grant')} disabled={busy} onPress={() => act(() => api.run({ action: 'crisis.grantCredit', id: f.id }))} />
             <Small>{t('crisis.grantNote')}</Small>
           </Card>
         </Section>
