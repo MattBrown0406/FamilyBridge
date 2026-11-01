@@ -235,9 +235,11 @@ Deno.serve(async (req) => {
         return json({ ok: true });
       }
       case 'member.remove': {
-        const { data: m, error: mError } = await db.from('family_members').select('name, family_id').eq('id', body.id).single();
+        const { data: m, error: mError } = await db.from('family_members').select('name, family_id').eq('id', body.id).maybeSingle();
         // Without the row's family the receipts can't be found: stop before deleting anything (they'd be orphaned).
         if (mError) return fail(mError);
+        // Already removed (e.g. a repeated click): nothing left to do.
+        if (!m) return json({ ok: true });
         // Their requests go with the row: remove those requests' receipt photos first (best effort, never throws).
         if (m?.family_id) await removeOwnReceipts(db, body.id, m.family_id);
         // As delete_account_membership does: their own words leave with them (otherwise chat lines would show with no

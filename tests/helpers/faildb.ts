@@ -10,9 +10,10 @@ export function failDb(tables: Record<string, Row[]>, fail: (t: string, op: stri
     let op = 'select';
     let val: Row = {};
     let one = false;
+    let strict = false; // single(): no row is an error (PGRST116), as in PostgREST
     let lim = Infinity;
     const q: any = { // eslint-disable-line @typescript-eslint/no-explicit-any
-      select: () => q, single: () => ((one = true), q), maybeSingle: () => ((one = true), q),
+      select: () => q, single: () => ((one = true), (strict = true), q), maybeSingle: () => ((one = true), q),
       eq: (c: string, v: unknown) => (f.push((r) => r[c] === v), q),
       neq: () => q, gte: () => q, gt: () => q, lt: () => q, lte: () => q, or: () => q, not: () => q,
       is: (c: string, v: unknown) => (f.push((r) => (r[c] ?? null) === v), q),
@@ -35,6 +36,7 @@ export function failDb(tables: Record<string, Row[]>, fail: (t: string, op: stri
             return res({ data: one ? row : [row], error: null });
           }
           const m = tables[t].filter((r) => f.every((fn) => fn(r))).slice(0, lim);
+          if (strict && op === 'select' && !m.length) return res({ data: null, error: { message: 'no rows', code: 'PGRST116' }, count: null });
           if (op === 'update') { m.forEach((r) => Object.assign(r, val)); writes.push(`update ${t}`); }
           if (op === 'delete') { tables[t] = tables[t].filter((r) => !m.includes(r)); writes.push(`delete ${t}`); }
           return res({ data: one ? m[0] ?? null : m, error: null, count: m.length });

@@ -81,3 +81,12 @@ test('admin family and practice views: with reads working, they answer 200', asy
   assert.equal(p.status, 200);
   assert.equal(p.body.billing.source, 'square');
 });
+
+test('admin member.remove: a member already gone answers ok and deletes nothing', async () => {
+  const h = setup(() => false);
+  const r = await h.call({ action: 'member.remove', id: 'gone' });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { ok: true });
+  assert.deepEqual(h.writes.filter((w) => w.startsWith('delete')), []);
+  assert.equal(h.tables.family_members.length, 1);
+});
