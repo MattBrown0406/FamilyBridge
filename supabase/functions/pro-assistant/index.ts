@@ -105,6 +105,15 @@ Deno.serve(async (req) => {
     q('care_sessions', 'at, status, summary, org_id').gt('at', now).order('at', { ascending: true }).limit(3),
     q('pro_notes', 'body, created_at').eq('org_id', link.org_id).order('created_at', { ascending: false }).limit(10),
   ]);
+  // A read that failed is not an empty one: the AI would take it as "none recorded" (no notes, no sessions, no
+  // money requests), so answer an error rather than a summary built on missing data.
+  const failed = Object.entries({ fam, members, money, meetings, appts, meds, doses, boundaries, goals, wins, checkins, tasks, msgs, sessions, upcoming, notes })
+    .filter(([, r]) => r.error)
+    .map(([k, r]) => `${k}: ${r.error?.message}`);
+  if (failed.length) {
+    console.error('pro-assistant read failed', failed.join('; '));
+    return json({ error: 'The assistant is unavailable right now.' }, 502);
+  }
 
   const f = (fam.data ?? {}) as Record<string, unknown>;
   const scopes = (link.scopes ?? {}) as Record<string, boolean>;

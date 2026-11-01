@@ -8,7 +8,7 @@ type Row = Record<string, any>;
 const DAY = 864e5;
 
 type Read = { cols?: string; count?: boolean; order?: [string, boolean]; limit?: number; filters: [string, string, string][] };
-function setup(tables: Record<string, Row[]>) {
+function setup(tables: Record<string, Row[]>, failing: string[] = []) {
   const sent: string[] = [];
   const reads: Record<string, Read[]> = {};
   const from = (t: string) => {
@@ -27,6 +27,7 @@ function setup(tables: Record<string, Row[]>) {
         const count = rows.length;
         if (r.order) { const [c, asc] = r.order; rows.sort((a, b) => (a[c] < b[c] ? -1 : a[c] > b[c] ? 1 : 0) * (asc ? 1 : -1)); }
         if (r.limit) rows = rows.slice(0, r.limit);
+        if (failing.includes(t)) return res({ data: null, error: { message: 'timeout' }, count: null });
         return res({ data: rows, error: null, count: r.count ? count : null });
       },
     };
@@ -229,4 +230,20 @@ test('pro assistant: removed family members and pending join requests are left o
   ] });
   assert.equal(await h.call(), 200);
   assert.deepEqual(h.snapshot().members.map((m: Row) => m.id), ['dad']);
+});
+
+test('pro assistant: a failed read answers 502 instead of telling the AI there is nothing recorded', async () => {
+  const base = {
+    org_staff: [{ org_id: 'o1' }],
+    family_links: [{ org_id: 'o1', scopes: {}, guidance: '', organizations: { name: 'P' } }],
+    organizations: [{ id: 'o1', plan: 'practice', plan_until: new Date(Date.now() + 30 * DAY).toISOString() }],
+    pro_notes: [{ body: 'note', created_at: new Date().toISOString() }],
+  };
+  for (const t of ['pro_notes', 'care_sessions', 'check_ins', 'dose_logs']) {
+    const h = setup(base, [t]);
+    assert.equal(await h.call(), 502, t);
+    assert.equal(h.sent.length, 0, `${t}: the AI is not called`);
+  }
+  const ok = setup(base);
+  assert.equal(await ok.call(), 200);
 });
