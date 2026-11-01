@@ -180,3 +180,26 @@ test('pro assistant: many long session recaps are held to their share, leaving r
   assert.match(out.sessions_newest_first[0].summary, /^s0 /, 'the latest recap is kept');
   assert.ok(out.trimmed_oldest_entries.sessions_newest_first > 0);
 });
+
+test('pro assistant: a snapshot within budget keeps every private note, however much of it they take', () => {
+  const { fitSnapshot } = setup({}).pa();
+  const iso = (i: number) => new Date(Date.now() - i * DAY).toISOString();
+  const notes = Array.from({ length: 10 }, (_, i) => ({ body: `note ${i} ` + 'n'.repeat(3000), created_at: iso(i) }));
+  const sessions = Array.from({ length: 20 }, (_, i) => ({ at: iso(i * 7), status: 'done', summary: 's'.repeat(800) }));
+  const snap = { today: 'x', our_private_notes: notes, sessions_newest_first: sessions };
+  assert.ok(JSON.stringify(snap).length < 60000);
+  const out = JSON.parse(fitSnapshot(snap, 60000));
+  assert.equal(out.our_private_notes.length, 10);
+  assert.equal(out.sessions_newest_first.length, 20);
+  assert.equal(out.trimmed_oldest_entries, undefined);
+});
+
+test('pro assistant: trimmed upcoming sessions keep the soonest', () => {
+  const { fitSnapshot } = setup({}).pa();
+  const ahead = (i: number) => new Date(Date.now() + (i + 1) * DAY).toISOString();
+  const upcoming = Array.from({ length: 8 }, (_, i) => ({ at: ahead(i), status: 'booked', summary: `u${i} ` + 'u'.repeat(3900) }));
+  const out = JSON.parse(fitSnapshot({ today: 'x', upcoming_sessions: upcoming }, 20000));
+  assert.ok(out.trimmed_oldest_entries.upcoming_sessions > 0);
+  assert.match(out.upcoming_sessions[0].summary, /^u0 /, 'the soonest session is kept');
+  assert.ok(!out.upcoming_sessions.some((x: Row) => /^u7 /.test(x.summary)), 'the latest-scheduled goes first');
+});
