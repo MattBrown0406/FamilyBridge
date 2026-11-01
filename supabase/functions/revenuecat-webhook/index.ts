@@ -62,7 +62,8 @@ Deno.serve(async (req) => {
   if (ev.product_id === CRISIS_PRODUCT) {
     const txn = String(ev.transaction_id ?? ev.id);
     if (ev.type === 'NON_RENEWING_PURCHASE' || ev.type === 'INITIAL_PURCHASE') {
-      const { data: rows } = await admin.from('family_members').select('family_id').eq('user_id', userId).eq('status', 'active').order('created_at');
+      const { data: rows, error: rowsErr } = await admin.from('family_members').select('family_id').eq('user_id', userId).eq('status', 'active').order('created_at');
+      if (rowsErr) return new Response(rowsErr.message, { status: 500 }); // a failed read isn't "no family": retry
       if (!rows?.length) return new Response('no family', { status: 200 });
       const { error } = await admin.from('crisis_credits').upsert(
         { family_id: rows[0].family_id, source: 'iap', purchased_by: userId, product_id: ev.product_id, transaction_id: txn },
@@ -124,13 +125,18 @@ Deno.serve(async (req) => {
  */
 // deno-lint-ignore no-explicit-any
 async function recomputeFamilies(admin: any, userIds: string[], lost: string[] = []): Promise<string | null> {
-  const { data: rows } = await admin.from('family_members').select('family_id').in('user_id', userIds).eq('status', 'active');
+  // Every read is checked: a failed one is returned (the caller answers 500 so RevenueCat retries), never read as
+  // "nothing there". Every step is safe to repeat.
+  const { data: rows, error: rowsErr } = await admin.from('family_members').select('family_id').in('user_id', userIds).eq('status', 'active');
+  if (rowsErr) return rowsErr.message;
   const families = [...new Set(((rows ?? []) as { family_id: string }[]).map((r) => r.family_id))];
   const now = new Date().toISOString();
   for (const fid of families) {
-    const { data: members } = await admin.from('family_members').select('user_id').eq('family_id', fid).eq('status', 'active').not('user_id', 'is', null);
+    const { data: members, error: membersErr } = await admin.from('family_members').select('user_id').eq('family_id', fid).eq('status', 'active').not('user_id', 'is', null);
+    if (membersErr) return membersErr.message;
     const ids = ((members ?? []) as { user_id: string }[]).map((m) => m.user_id);
-    const { data: best } = await admin.from('plus_subscribers').select('*').in('user_id', ids.length ? ids : userIds).order('active_until', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+    const { data: best, error: bestErr } = await admin.from('plus_subscribers').select('*').in('user_id', ids.length ? ids : userIds).order('active_until', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+    if (bestErr) return bestErr.message;
     if (!best) {
       if (lost.length) {
         const { error } = await admin.from('family_subscriptions').update({ active_until: now, updated_at: now }).eq('family_id', fid).in('subscriber_user_id', lost).gt('active_until', now);
@@ -154,9 +160,12 @@ async function transfer(admin: any, ev: any): Promise<Response> {
   const from = ids(ev.transferred_from);
   const to = ids(ev.transferred_to)[0];
   if (!from.length || !to) return new Response('ignored');
-  const { data: moved } = await admin.from('plus_subscribers').select('*').in('user_id', from).order('active_until', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+  // Reads are checked like writes: a failed one answers 500 so RevenueCat retries (every step is safe to repeat).
+  const { data: moved, error: movedErr } = await admin.from('plus_subscribers').select('*').in('user_id', from).order('active_until', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+  if (movedErr) return new Response(movedErr.message, { status: 500 });
   if (moved) {
-    const { data: mine } = await admin.from('plus_subscribers').select('active_until').eq('user_id', to).maybeSingle();
+    const { data: mine, error: mineErr } = await admin.from('plus_subscribers').select('active_until').eq('user_id', to).maybeSingle();
+    if (mineErr) return new Response(mineErr.message, { status: 500 });
     const time = (v: string | null | undefined) => (v ? new Date(v).getTime() : 0);
     // The new account keeps its own subscription if that one runs longer.
     if (time(moved.active_until) > time(mine?.active_until)) {
