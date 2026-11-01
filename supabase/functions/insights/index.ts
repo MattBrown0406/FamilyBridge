@@ -72,14 +72,29 @@ Deno.serve(async (req) => {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'AI is not configured yet.' }, 503);
 
   if (internal) {
-    const { data: fam } = await admin.from('families').select('insights_enabled, insights_enabled_by').eq('id', body.familyId).single();
+    const { data: fam, error: famErr } = await admin.from('families').select('insights_enabled, insights_enabled_by').eq('id', body.familyId).single();
+    if (famErr && famErr.code !== 'PGRST116') return json({ error: 'Could not read the family.' }, 500);
     if (!fam?.insights_enabled) return json({ skipped: 'insights_off' });
     // The daily run relies on the consent of whoever turned Insights on: they must still be in the family (with an
-    // account) and still agree to AI features. Otherwise stop, and switch it off so nothing more is sent.
-    const { data: by } = fam.insights_enabled_by
+    // account) and still agree to AI features. Otherwise stop, and switch it off so nothing more is sent. A lookup that
+    // failed says nothing either way: skip this run without switching anything off (tomorrow's run asks again).
+    const { data: by, error: byErr } = fam.insights_enabled_by
       ? await admin.from('family_members').select('user_id, status, role').eq('id', fam.insights_enabled_by).maybeSingle()
-      : { data: null };
-    const consenter = by?.user_id && by.status === 'active' && by.role !== 'recovery' ? (await admin.auth.admin.getUserById(by.user_id)).data?.user : null;
+      : { data: null, error: null };
+    if (byErr) {
+      console.error('insights consent lookup', byErr.message);
+      return json({ error: 'Could not check consent.' }, 500);
+    }
+    let consenter = null;
+    if (by?.user_id && by.status === 'active' && by.role !== 'recovery') {
+      const { data: got, error: userErr } = await admin.auth.admin.getUserById(by.user_id);
+      // Only "no such user" means the account is gone; any other error is a failed lookup.
+      if (userErr && userErr.status !== 404 && userErr.code !== 'user_not_found') {
+        console.error('insights consent lookup', userErr.message);
+        return json({ error: 'Could not check consent.' }, 500);
+      }
+      consenter = got?.user ?? null;
+    }
     if (!consenter?.user_metadata?.ai_consent_at) {
       await admin.from('families').update({ insights_enabled: false, insights_enabled_by: null }).eq('id', body.familyId);
       return json({ skipped: 'no_consent' });
