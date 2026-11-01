@@ -1553,5 +1553,19 @@ do $$ declare s text; begin
   end loop;
 end $$;
 
+-- 33d) "Hurt/kill yourself" in a caring sentence passes; the order to do it still blocks.
+do $$ declare s text; begin
+  foreach s in array array['Did you hurt yourself?', 'Be careful, don''t hurt yourself lifting that!', 'Please don''t hurt yourself, we love you',
+                           'Please don''t kill yourself', 'If you feel like you want to hurt yourself, call me', 'Don''t kill yourself over the dishes',
+                           'Did you hurt yourself when you fell?', 'Try not to hurt yourself', 'Please do not hurt yourself', 'if you hurt yourself, call me',
+                           'dont kill urself over it', 'Do you wanna hurt yourself?'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+  foreach s in array array['kys', 'go kill yourself', 'just kill yourself', 'you should kill yourself', 'kill yourself', 'Kill yourself.',
+                           'why not kill yourself', 'why don''t you kill yourself', 'nobody would notice, kill yourself', 'go hurt yourself'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
