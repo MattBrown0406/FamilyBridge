@@ -523,3 +523,19 @@ test("settlePaidCheckouts: before a practice is deleted, a superseded checkout's
   h2.ageClaim(4 * DAY);
   assert.equal(await h2.shared.settlePaidCheckouts(h2.db, O), true, 'never blocked for good');
 });
+
+test('settlePaidCheckouts: a later unfinished checkout is still finished when an earlier one waits on it', async () => {
+  const h = harness();
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'practice', period: 'monthly', amount_cents: 39900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  await quiet(() => h.webhook(paidEvent)); // CK claimed, record not saved
+  await new Promise((r) => setTimeout(r, 5));
+  await quiet(() => h.finalize({ checkoutId: 'B' }).catch(() => null)); // B claimed, record not saved
+  h.setFail();
+  // Both claims past the finishing window, and Square's retries for B haven't come back.
+  for (const c of h.tables.practice_checkouts) c.completed_at = new Date(new Date(c.completed_at).getTime() - 30 * 60e3).toISOString();
+  // The fake database returns rows in insertion order (CK, then B): B is finished even though CK waits on it.
+  await quiet(() => h.shared.settlePaidCheckouts(h.db, O));
+  assert.equal(h.bill()?.plan, 'practice', "B's renewal saved");
+  assert.equal(await quiet(() => h.shared.settlePaidCheckouts(h.db, O)), true, 'deletion can go ahead');
+});
