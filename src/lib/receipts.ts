@@ -35,9 +35,32 @@ export async function uploadReceipt(familyId: string, requestId: string, uri: st
   return path;
 }
 
-/** Stored paths need a short-lived signed URL; demo-mode local URIs are shown as-is. */
-export async function receiptUrl(path: string): Promise<string | null> {
-  if (/^(file|blob|data|https?):/.test(path)) return path;
+/**
+ * A path in the receipts bucket: `<familyId>/<file>`, nothing that reads as an address (no scheme, no leading slash, no
+ * "..", no backslash). With `familyId`, it must be in that family's folder.
+ */
+export function isReceiptPath(path: string, familyId?: string): boolean {
+  if (!path || /[:\\]/.test(path) || path.startsWith('/') || path.split('/').some((p) => p === '..' || p === '.' || p === '')) return false;
+  const [folder, ...rest] = path.split('/');
+  return rest.length > 0 && (!familyId || folder === familyId);
+}
+
+/** A photo picked on this device (the demo keeps these, uploading nothing). */
+const LOCAL_URI = /^(file|content|blob|data):/;
+
+/** Whether a request's receipt_path is one this app shows as a receipt (see receiptUrl). */
+export const receiptShown = (path: string | undefined, opts: { demo: boolean; familyId?: string }): path is string =>
+  !!path && (opts.demo ? LOCAL_URI.test(path) : isReceiptPath(path, opts.familyId));
+
+/**
+ * The address to show a receipt at. A stored path gets a short-lived signed URL from the receipts bucket. A raw URI (a
+ * photo picked on this device) is shown as-is only in the demo, where nothing is uploaded: a synced row's receipt_path
+ * is set by a family member, and an outside address there must not be opened (or shown) as their receipt. Anything
+ * else shows no receipt.
+ */
+export async function receiptUrl(path: string, opts: { demo: boolean; familyId?: string }): Promise<string | null> {
+  if (!receiptShown(path, opts)) return null;
+  if (opts.demo) return path;
   if (!supabase) return null;
   const { data } = await supabase.storage.from('receipts').createSignedUrl(path, 3600);
   return data?.signedUrl ?? null;

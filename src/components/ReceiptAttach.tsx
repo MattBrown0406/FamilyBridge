@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Image, Linking, Platform, Pressable, View } from 'react-native';
 import { Button, Pill, Row, Small } from '@/components/ui';
 import { forFamily } from '@/lib/familyGuard';
-import { pickReceipt, receiptUrl, uploadReceipt } from '@/lib/receipts';
+import { pickReceipt, receiptShown, receiptUrl, uploadReceipt } from '@/lib/receipts';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius } from '@/theme';
 import type { FinanceRequest } from '@/types';
@@ -20,13 +20,18 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
   familyNow.current = state.familyId;
   const stillOpen = (fid: string | undefined) => () => familyNow.current === fid;
 
+  // Only a path in this family's receipts folder (or, in the demo, a photo picked on this device) is a receipt: an
+  // outside address saved in receipt_path is neither shown nor opened.
+  const where = { demo: mode === 'demo', familyId: state.familyId };
+  const photo = receiptShown(request.receiptPath, where) ? request.receiptPath : undefined;
   useEffect(() => {
     let live = true;
-    if (request.receiptPath) receiptUrl(request.receiptPath).then((u) => live && setUrl(u));
+    setUrl(null);
+    if (photo) receiptUrl(photo, where).then((u) => live && setUrl(u), () => {});
     return () => {
       live = false;
     };
-  }, [request.receiptPath]);
+  }, [photo, mode, state.familyId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const attach = async (source: 'camera' | 'library') => {
     // The family the request is in: a photo picked or uploaded after a move to another family is not stored there.
@@ -51,7 +56,7 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
 
   const confirmWithoutPhoto = () => update((s) => ({ ...s, financeRequests: s.financeRequests.map((r) => (r.id === request.id ? { ...r, receiptConfirmed: true } : r)) }));
 
-  if (request.receiptPath) {
+  if (photo) {
     return (
       <Row style={{ alignItems: 'flex-start' }}>
         {url ? (
