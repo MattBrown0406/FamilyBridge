@@ -178,19 +178,21 @@ const sessionToken = (r: SessionRead, uid: string): string | null =>
  * Remove the auth session supabase-js stored on this device (its key, and the -user and -code-verifier keys beside it),
  * for a sign-out auth-js gave up on before removing it. Answers whose session it was, when the stored copy says.
  */
-async function forgetStoredSession(): Promise<string | undefined> {
+async function forgetStoredSession(): Promise<{ id?: string; token?: string }> {
   const key = (supabase?.auth as unknown as { storageKey?: unknown } | undefined)?.storageKey;
-  if (typeof key !== 'string' || !key) return undefined;
+  if (typeof key !== 'string' || !key) return {};
   let id: string | undefined;
+  let token: string | undefined;
   try {
     const raw = await AsyncStorage.getItem(key);
-    const user = raw ? (JSON.parse(raw) as { user?: { id?: unknown } } | null)?.user : undefined;
-    id = typeof user?.id === 'string' ? user.id : undefined;
+    const stored = raw ? (JSON.parse(raw) as { user?: { id?: unknown }; access_token?: unknown } | null) : null;
+    id = typeof stored?.user?.id === 'string' ? stored.user.id : undefined;
+    token = typeof stored?.access_token === 'string' ? stored.access_token : undefined;
   } catch {
     // Unreadable: removed below all the same.
   }
   await Promise.all([key, `${key}-user`, `${key}-code-verifier`].map((k) => Promise.resolve(AsyncStorage.removeItem(k)).catch(() => {})));
-  return id;
+  return { id, token };
 }
 
 export function FamilyProvider({ children }: { children: ReactNode }) {
@@ -244,10 +246,13 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   // A read found no family or practice while the client couldn't confirm this account's session (see confirmSession):
   // read again as soon as the token is refreshed, whichever screen is up.
   const sessionUnconfirmed = useRef(false);
-  // The account just signed out on this device. Its session can come back on its own after a sign-out that failed
-  // offline (a refresh in flight, or one retried when the network returns): its TOKEN_REFRESHED and SIGNED_IN events
-  // are ignored until someone signs in here (signIn / signUp clear this).
-  const signedOutUser = useRef<string | null>(null);
+  // A sign-out auth-js gave up on (offline, its stored session removed by hand): whose it was, and the access tokens
+  // of that session and of any refresh of it since. That session can come back by itself: a refresh in flight lands
+  // (TOKEN_REFRESHED, then dropped again), or auth-js recovers what such a refresh stored (SIGNED_IN with one of those
+  // tokens). A SIGNED_IN with any other token is a real sign-in (here, or broadcast from another tab) and ends this;
+  // so does signIn / signUp. A sign-out that worked sets nothing: another tab's session for the same account, which
+  // auth-js broadcasts here, is that tab's own and is never removed.
+  const signedOut = useRef<{ uid: string; tokens: Set<string> } | null>(null);
   // Bumped by every local edit; a server read that overlaps one is older than the screen and is dropped.
   const writeCount = useRef(0);
   const writesInFlight = useRef(0);
@@ -641,11 +646,14 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         // Explicit logout already crossed the local boundary and owns its cleanup.
         if (!signingOut.current) void teardownIdentity();
       } else if (s && !signingOut.current) {
-        if ((event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') && signedOutUser.current === s.user.id) {
+        const gone = signedOut.current;
+        if (gone && gone.uid === s.user.id && (event === 'TOKEN_REFRESHED' || (event === 'SIGNED_IN' && gone.tokens.has(s.access_token)))) {
           // The account signed out here came back by itself: don't open it, and drop the session it stored again.
-          if (event === 'TOKEN_REFRESHED') void forgetStoredSession();
+          gone.tokens.add(s.access_token);
+          void forgetStoredSession();
           return;
         }
+        if (event === 'SIGNED_IN') signedOut.current = null;
         const sameIdentity = identity.current === s.user.id;
         void acceptSession(s).catch(() => {});
         if (sameIdentity && event === 'TOKEN_REFRESHED' && (modeRef.current === 'offline' || sessionUnconfirmed.current)) {
@@ -814,7 +822,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string) => {
       if (!supabase) return i18n.t('auth:errors.noAccounts');
       if (signingOut.current) return i18n.t('auth:errors.generic');
-      signedOutUser.current = null;
+      signedOut.current = null;
       const started = epoch.current;
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) return friendlyAuthError(error.message);
@@ -832,7 +840,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string) => {
       if (!supabase) return i18n.t('auth:errors.noAccounts');
       if (signingOut.current) return i18n.t('auth:errors.generic');
-      signedOutUser.current = null;
+      signedOut.current = null;
       const started = epoch.current;
       const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
       if (error) return friendlyAuthError(error.message);
@@ -850,6 +858,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (signingOut.current) return;
       signingOut.current = true;
       const uid = identity.current;
+      const token = sessionRef.current?.access_token;
       // Taken before the teardown resets the state: whose private notes on this device go with the account.
       const shown = stateRef.current;
       // Only the account's own member row: never a demo family or another account's still on screen.
@@ -862,12 +871,13 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         await cleanup;
         // Native cleanup failure is visible but must not trap the user in the old account.
         const result = await supabase?.auth.signOut({ scope: 'global' });
-        signedOutUser.current = uid;
+        signedOut.current = null;
         if (result?.error) {
           // auth-js returns a session error (an expired token whose refresh failed offline) before it removes the
           // stored session, so the account would reopen when the network returns, or at the next cold start.
           const stored = await forgetStoredSession();
-          signedOutUser.current = uid ?? stored ?? null;
+          const who = uid ?? stored.id;
+          if (who) signedOut.current = { uid: who, tokens: new Set([token, stored.token].filter((x): x is string => !!x)) };
           setSyncError(i18n.t('common:signOutFailed'));
         }
         if (uid && opts?.forget) {
