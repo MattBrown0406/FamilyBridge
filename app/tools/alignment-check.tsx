@@ -37,7 +37,9 @@ export default function AlignmentCheck() {
   const q = questions[step];
   const choose = (v: number) => {
     setAnswers((a) => ({ ...a, [q.key]: v }));
-    setTimeout(() => setStep((s) => Math.min(s + 1, total - 1)), 180);
+    // Advance once from the question answered: a double tap or a quick change doesn't skip the next one.
+    const answered = step;
+    setTimeout(() => setStep((s) => (s === answered ? Math.min(s + 1, total - 1) : s)), 180);
   };
   const save = () => {
     const now = new Date().toISOString();
