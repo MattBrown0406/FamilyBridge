@@ -1288,5 +1288,12 @@ do $$ begin
     'other threats unchanged';
 end $$;
 
+-- 29b) Curly apostrophes (iPhone keyboards) are read as plain ones.
+do $$ begin
+  assert chat_is_abusive('I’ll kill you') and chat_is_abusive('I’m going to hurt them') and chat_is_abusive('I‘ll hit you'),
+    'curly-apostrophe threats are blocked';
+  assert not chat_is_abusive('I’ll hit you up') and not chat_is_abusive('I’m going to beat you home'), 'curly-apostrophe everyday phrases pass';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

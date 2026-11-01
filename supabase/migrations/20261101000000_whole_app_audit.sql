@@ -1207,12 +1207,13 @@ revoke all on function public.families_needing_insights(int) from public, anon, 
 
 -- 29) The respect filter blocked everyday phrases as threats: "I'll hit you up when I'm out of the meeting", "gonna
 --     beat you home tonight". "hit <someone>" no longer matches when "up" follows, and "beat <someone>" no longer
---     matches when "home", "there" or "to it" follows; every other match is as it was. (src/lib/moderation.ts mirrors
---     this.)
+--     matches when "home", "there" or "to it" follows; every other match is as it was. Curly apostrophes (’ and ‘,
+--     what iPhone keyboards type) are read as ' first, so "I’ll kill you" is matched like "I'll kill you".
+--     (src/lib/moderation.ts mirrors this.)
 create or replace function public.chat_is_abusive(p text)
 returns boolean language plpgsql immutable as $$
 declare
-  t text := lower(p);
+  t text := translate(lower(p), '’‘', '''''');  -- curly apostrophes (iPhone keyboards) read as '
   m text;
 begin
   loop
