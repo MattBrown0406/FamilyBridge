@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { loadModule } from './helpers/module';
+
+// crisis-close: every message of a long session is in its report; reports waiting from earlier runs are emailed
+// before this run's summaries; summaries have a time limit and stop starting late in a run; a report's email carries
+// an idempotency key and a failed "emailed" save is noticed.
+type Row = Record<string, any>;
+
+function harness(o: { messages?: number; sessions?: number; consent?: boolean; failMark?: boolean } = {}) {
+  const sessions = Array.from({ length: o.sessions ?? 1 }, (_, i) => ({ id: `s${i}`, family_id: 'f1', link_id: 'l1', started_at: '2026-10-30T00:00:00Z', ends_at: '2026-10-31T00:00:00Z', reported_at: null }));
+  // Several messages share a timestamp, so paging must break ties by id.
+  const msgs = Array.from({ length: o.messages ?? 1 }, (_, i) => ({
+    id: `c${String(i).padStart(5, '0')}`, family_id: 'f1', org_id: 'o1', at: new Date(Date.UTC(2026, 9, 30, 1) + Math.floor(i / 7) * 1000).toISOString(),
+    text: `m${i}`, urgent: false, sender_member_id: 'm1',
+  }));
+  const tables: Record<string, Row[]> = {
+    app_config: [], crisis_sessions: sessions, crisis_session_reports: [],
+    family_links: [{ id: 'l1', org_id: 'o1' }], families: [{ id: 'f1', name: 'Fam' }],
+    family_members: [{ id: 'm1', family_id: 'f1', name: 'Ann', relation: 'mom', user_id: 'u1' }],
+    org_staff: [{ id: 'st1', org_id: 'o1', name: 'Pat' }], care_messages: msgs,
+  };
+  const events: string[] = [];
+  let n = 0;
+  const from = (t: string) => {
+    let op = 'select', val: Row = {}, one = false, lim = 0;
+    const f: ((r: Row) => boolean)[] = [];
+    const orders: string[] = [];
+    const q: any = {
+      select: () => q, gte: () => q, lte: () => q, lt: () => q,
+      order: (c: string) => (orders.push(c), q),
+      limit: (k: number) => ((lim = k), q),
+      // Only the keyset filter crisis-close uses: at.gt."X",and(at.eq."X",id.gt.Y)
+      or: (s: string) => {
+        const m = s.match(/^at\.gt\."([^"]+)",and\(at\.eq\."([^"]+)",id\.gt\.([^)]+)\)$/);
+        assert.ok(m, `unexpected or(): ${s}`);
+        const [, at, , id] = m!;
+        f.push((r) => r.at > at || (r.at === at && r.id > id));
+        return q;
+      },
+      eq: (c: string, v: any) => (f.push((r) => r[c] === v), q),
+      is: (c: string, v: any) => (f.push((r) => (r[c] ?? null) === v), q),
+      in: (c: string, vs: any[]) => (f.push((r) => vs.includes(r[c])), q),
+      insert: (v: Row) => ((op = 'insert'), (val = v), q), update: (v: Row) => ((op = 'update'), (val = v), q),
+      maybeSingle: () => ((one = true), q), single: () => ((one = true), q),
+      then: (res: any) => {
+        const rows = (tables[t] ??= []);
+        if (op === 'insert') { rows.push({ id: `r${++n}`, emailed_at: null, created_at: `2026-10-31T00:00:0${n}Z`, ...val }); return res({ data: null, error: null }); }
+        if (op === 'update' && t === 'crisis_session_reports' && o.failMark && 'emailed_at' in val) return res({ data: null, error: { message: 'connection lost' } });
+        let m = rows.filter((r) => f.every((fn) => fn(r)));
+        if (op === 'update') { m.forEach((r) => Object.assign(r, val)); return res({ data: m, error: null }); }
+        if (orders.length) m = [...m].sort((a, b) => { for (const c of orders) if (a[c] !== b[c]) return a[c] < b[c] ? -1 : 1; return 0; });
+        // Like PostgREST: never more than 1000 rows in one read.
+        m = m.slice(0, Math.min(lim || 1000, 1000));
+        return res({ data: one ? m[0] ?? null : m, error: null });
+      },
+    };
+    return q;
+  };
+  const db = { from, auth: { admin: { getUserById: async () => ({ data: { user: { user_metadata: o.consent ? { ai_consent_at: 'x' } : {} } }, error: null }) } } };
+  let handler: any;
+  const sent: any[][] = [];
+  const clients: Row[] = [];
+  let offset = 0;
+  class FakeDate extends Date { static now() { return Date.now() + offset; } }
+  class Anthropic {
+    static TextBlock = class {};
+    constructor(opts: Row) { clients.push(opts); }
+    messages = { create: async () => { events.push('summary'); offset += 300_000; return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Summary.' }] }; } };
+  }
+  loadModule('supabase/functions/crisis-close/index.ts', {
+    'npm:@anthropic-ai/sdk': { __esModule: true, default: Anthropic },
+    'npm:@supabase/supabase-js@2': { createClient: () => db },
+    '../_shared/email.ts': { esc: (s: string) => s, sendEmail: async (...a: any[]) => (events.push('email'), sent.push(a), { ok: true }) },
+  }, { Deno: { env: { get: (k: string) => (k === 'INTERNAL_HOOK_SECRET' ? 's' : 'x') }, serve: (h: any) => { handler = h; } }, Date: FakeDate });
+  const run = async () => {
+    const e = console.error;
+    console.error = () => {};
+    try {
+      const r = await handler(new Request('https://x', { method: 'POST', headers: { 'x-internal-secret': 's' } }));
+      return (await r.json()).results as string[];
+    } finally {
+      console.error = e;
+    }
+  };
+  return { tables, sent, run, events, clients };
+}
+
+test('crisis-close: a session with more than 1000 messages has all of them in its report, in order', async () => {
+  const h = harness({ messages: 2500 });
+  await h.run();
+  const rep = h.tables.crisis_session_reports[0];
+  assert.equal(rep.message_count, 2500);
+  assert.deepEqual(rep.transcript.map((t: Row) => t.text), Array.from({ length: 2500 }, (_, i) => `m${i}`));
+});
+
+test('crisis-close: waiting reports are emailed before summaries; summaries are time-limited and stop late in a run', async () => {
+  const h = harness({ sessions: 2, consent: true });
+  h.tables.crisis_session_reports.push({ id: 'old', session_id: 'x', family_id: 'f1', started_at: '2026-10-29T00:00:00Z', ended_at: '2026-10-30T00:00:00Z', message_count: 0, summary: 's', transcript: [], emailed_at: null, created_at: '2026-10-30T00:00:00Z', families: { name: 'Fam' } });
+  const results = await h.run();
+  assert.equal(h.events[0], 'email', 'the waiting report goes out first');
+  assert.deepEqual([h.clients[0]?.timeout, h.clients[0]?.maxRetries], [120_000, 1]);
+  assert.equal(h.events.filter((e) => e === 'summary').length, 1, 'no second summary started after the time budget');
+  assert.ok(results.some((r) => /left for the next run/.test(r)), results.join('; '));
+  assert.equal(h.tables.crisis_sessions.find((s) => s.id === 's1').reported_at, null);
+  // The new report is emailed in the same run.
+  assert.equal(h.sent.length, 2);
+});
+
+test('crisis-close: a report email carries an idempotency key, and a failed save of the send is reported', async () => {
+  const h = harness({ failMark: true });
+  const results = await h.run();
+  const rep = h.tables.crisis_session_reports[0];
+  assert.equal(h.sent[0][4]?.idempotencyKey, `crisis-report-${rep.id}`);
+  assert.ok(results.some((r) => /sent, not marked/.test(r)), results.join('; '));
+});

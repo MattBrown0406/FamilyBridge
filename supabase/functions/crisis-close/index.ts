@@ -19,13 +19,46 @@ Write for the interventionist (a professional), in plain, concise English, using
 
 Ground everything in the transcript; do not invent facts. Person-first language. Under 300 words.`;
 
+// A run can be stopped by the platform: no summary is started after this long (the rest wait for the next run).
+const SUMMARY_BUDGET_MS = 250_000;
+const PAGE = 1000;
+
 Deno.serve(async (req) => {
+  const startedAt = Date.now();
   const secret = Deno.env.get('INTERNAL_HOOK_SECRET');
   if (!secret || req.headers.get('x-internal-secret') !== secret) return new Response('unauthorized', { status: 401 });
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const { data: cfg } = await db.from('app_config').select('value').eq('key', 'crisis_report_email').maybeSingle();
   const reportTo = typeof cfg?.value === 'string' ? cfg.value : 'matt@freedominterventions.com';
   const results: string[] = [];
+
+  // Email any report that hasn't been sent yet. Run first, so reports waiting from earlier runs go out even if this
+  // run's summaries take long; then again for this run's new reports.
+  const emailUnsent = async () => {
+    const { data: unsent } = await db.from('crisis_session_reports').select('*, families(name)').is('emailed_at', null).order('created_at').limit(20);
+    for (const r of unsent ?? []) {
+      const fam = (Array.isArray(r.families) ? r.families[0] : r.families)?.name ?? 'A family';
+      const when = (iso: string) => new Date(iso).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', dateStyle: 'medium', timeStyle: 'short' });
+      const subject = `Crisis session report — ${fam} — ${when(r.started_at)}`;
+      const rowsHtml = (r.transcript as Row[]).map((t) =>
+        `<tr><td style="padding:6px 10px;color:#667384;white-space:nowrap;vertical-align:top">${esc(when(t.at))}</td><td style="padding:6px 10px;vertical-align:top"><strong>${esc(t.from)}</strong>${t.urgent ? ' <span style="color:#D2574A">URGENT</span>' : ''}<br>${esc(t.text).replace(/\n/g, '<br>')}</td></tr>`,
+      ).join('');
+      const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#1B2A38;max-width:720px">
+        <h2 style="margin:0 0 4px">Crisis session report — ${esc(fam)}</h2>
+        <p style="margin:0 0 16px;color:#667384">${esc(when(r.started_at))} → ${esc(when(r.ended_at))} (Pacific) · ${r.message_count} messages</p>
+        <h3>Summary</h3><div style="white-space:pre-wrap;line-height:1.5">${esc(r.summary ?? '')}</div>
+        <h3 style="margin-top:24px">Full transcript</h3>
+        <table style="border-collapse:collapse;width:100%;font-size:14px">${rowsHtml || '<tr><td>No messages.</td></tr>'}</table>
+        <p style="color:#667384;font-size:12px;margin-top:24px">Stored in FamilyBridge (crisis_session_reports ${r.id}). Contains sensitive health information.</p></div>`;
+      const text = `Crisis session report — ${fam}\n${when(r.started_at)} → ${when(r.ended_at)} (Pacific) · ${r.message_count} messages\n\nSUMMARY\n${r.summary ?? ''}\n\nFULL TRANSCRIPT\n${(r.transcript as Row[]).map((t) => `[${when(t.at)}] ${t.from}${t.urgent ? ' [URGENT]' : ''}: ${t.text}`).join('\n') || 'No messages.'}`;
+      // One key per report: if the send went out but saving that it did failed, the retry isn't emailed again.
+      const sent = await sendEmail(reportTo, subject, html, text, { idempotencyKey: `crisis-report-${r.id}` });
+      const { error: markError } = await db.from('crisis_session_reports').update(sent.ok ? { emailed_at: new Date().toISOString(), emailed_to: reportTo, email_error: null } : { email_error: sent.error }).eq('id', r.id);
+      if (markError) console.error('crisis report email: could not save the send', r.id, markError);
+      results.push(`email ${r.id}: ${sent.ok ? (markError ? 'sent, not marked' : 'sent') : sent.error}`);
+    }
+  };
+  await emailUnsent();
 
   // 1) New reports for sessions that have ended.
   // Only sessions not yet reported (reported_at), so reports keep coming no matter how many sessions exist.
@@ -43,9 +76,18 @@ Deno.serve(async (req) => {
     const { data: members, error: membersError } = await db.from('family_members').select('id, name, relation, user_id').eq('family_id', s.family_id);
     const { data: staff, error: staffError } = orgId ? await db.from('org_staff').select('id, name').eq('org_id', orgId) : { data: [], error: null };
     const end = new Date(new Date(s.ends_at).getTime() + 5 * 60e3).toISOString();
-    const { data: msgs, error: msgsError } = orgId
-      ? await db.from('care_messages').select('at, text, urgent, sender_member_id, sender_staff_id').eq('family_id', s.family_id).eq('org_id', orgId).gte('at', s.started_at).lte('at', end).order('at')
-      : { data: [], error: null };
+    // Every message, a page at a time (a read returns at most 1000 rows), in order of (at, id).
+    const msgs: Row[] = [];
+    let msgsError: { message: string } | null = null;
+    for (let last: Row | null = null; orgId;) {
+      let q = db.from('care_messages').select('id, at, text, urgent, sender_member_id, sender_staff_id').eq('family_id', s.family_id).eq('org_id', orgId).gte('at', s.started_at).lte('at', end);
+      if (last) q = q.or(`at.gt."${last.at}",and(at.eq."${last.at}",id.gt.${last.id})`);
+      const { data, error } = await q.order('at').order('id').limit(PAGE);
+      if (error) { msgsError = error; break; }
+      msgs.push(...(data ?? []));
+      if ((data ?? []).length < PAGE) break;
+      last = data![data!.length - 1];
+    }
     const readError = linkError ?? membersError ?? staffError ?? msgsError;
     if (readError) {
       console.error('crisis report read failed', s.id, readError);
@@ -84,8 +126,12 @@ Deno.serve(async (req) => {
     const NO_CONSENT = 'Summary not created — not everyone in this conversation has turned on AI features.';
     let summary = !transcript.length ? 'No messages were exchanged during this session.' : consented ? UNAVAILABLE : NO_CONSENT;
     if (transcript.length && consented && Deno.env.get('ANTHROPIC_API_KEY')) {
+      if (Date.now() - startedAt > SUMMARY_BUDGET_MS) {
+        results.push(`report ${s.id}: left for the next run`);
+        break;
+      }
       try {
-        const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
+        const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY'), timeout: 120_000, maxRetries: 1 });
         const lines = transcript.map((t) => `[${t.at}] ${t.from}${t.urgent ? ' [URGENT]' : ''}: ${t.text}`).join('\n');
         const r = await client.messages.create({
           model: 'claude-sonnet-5',
@@ -115,27 +161,8 @@ Deno.serve(async (req) => {
     results.push(error ? `report ${s.id}: ${error.message}` : `report ${s.id}: saved (${transcript.length} messages)`);
   }
 
-  // 2) Email any report that hasn't been sent yet (new ones, and retries).
-  const { data: unsent } = await db.from('crisis_session_reports').select('*, families(name)').is('emailed_at', null).order('created_at').limit(20);
-  for (const r of unsent ?? []) {
-    const fam = (Array.isArray(r.families) ? r.families[0] : r.families)?.name ?? 'A family';
-    const when = (iso: string) => new Date(iso).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', dateStyle: 'medium', timeStyle: 'short' });
-    const subject = `Crisis session report — ${fam} — ${when(r.started_at)}`;
-    const rowsHtml = (r.transcript as Row[]).map((t) =>
-      `<tr><td style="padding:6px 10px;color:#667384;white-space:nowrap;vertical-align:top">${esc(when(t.at))}</td><td style="padding:6px 10px;vertical-align:top"><strong>${esc(t.from)}</strong>${t.urgent ? ' <span style="color:#D2574A">URGENT</span>' : ''}<br>${esc(t.text).replace(/\n/g, '<br>')}</td></tr>`,
-    ).join('');
-    const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#1B2A38;max-width:720px">
-      <h2 style="margin:0 0 4px">Crisis session report — ${esc(fam)}</h2>
-      <p style="margin:0 0 16px;color:#667384">${esc(when(r.started_at))} → ${esc(when(r.ended_at))} (Pacific) · ${r.message_count} messages</p>
-      <h3>Summary</h3><div style="white-space:pre-wrap;line-height:1.5">${esc(r.summary ?? '')}</div>
-      <h3 style="margin-top:24px">Full transcript</h3>
-      <table style="border-collapse:collapse;width:100%;font-size:14px">${rowsHtml || '<tr><td>No messages.</td></tr>'}</table>
-      <p style="color:#667384;font-size:12px;margin-top:24px">Stored in FamilyBridge (crisis_session_reports ${r.id}). Contains sensitive health information.</p></div>`;
-    const text = `Crisis session report — ${fam}\n${when(r.started_at)} → ${when(r.ended_at)} (Pacific) · ${r.message_count} messages\n\nSUMMARY\n${r.summary ?? ''}\n\nFULL TRANSCRIPT\n${(r.transcript as Row[]).map((t) => `[${when(t.at)}] ${t.from}${t.urgent ? ' [URGENT]' : ''}: ${t.text}`).join('\n') || 'No messages.'}`;
-    const sent = await sendEmail(reportTo, subject, html, text);
-    await db.from('crisis_session_reports').update(sent.ok ? { emailed_at: new Date().toISOString(), emailed_to: reportTo, email_error: null } : { email_error: sent.error }).eq('id', r.id);
-    results.push(`email ${r.id}: ${sent.ok ? 'sent' : sent.error}`);
-  }
+  // 2) Email the new reports too.
+  await emailUnsent();
 
   return new Response(JSON.stringify({ ok: true, results }), { headers: { 'Content-Type': 'application/json' } });
 });
