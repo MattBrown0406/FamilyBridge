@@ -201,7 +201,7 @@ export default function Medications() {
         />
         {refillErr ? <Small style={{ color: colors.coral }}>{t('sheet.refillInvalid')}</Small> : null}
         <Row style={{ justifyContent: 'space-between' }}>
-          <Body>{t('sheet.shareProgress')}</Body>
+          <Body style={{ flex: 1 }}>{t('sheet.shareProgress')}</Body>
           <Switch accessibilityLabel={t('sheet.shareProgress')} value={share} onValueChange={setShare} />
         </Row>
         <Button title={t('common:actions.save')} onPress={save} disabled={!name.trim()} />

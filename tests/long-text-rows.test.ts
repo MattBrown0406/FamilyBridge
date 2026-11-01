@@ -26,3 +26,7 @@ test('meetings: a long name wraps beside the goal − and + buttons', () => {
   assert.match(s, /<Row style=\{\{ flex: 1, minWidth: 0 \}\}>\s+<Avatar member=\{p\} \/>\s+<View style=\{\{ flex: 1, minWidth: 0 \}\}>/);
   assert.match(s, /<Row style=\{\{ gap: 4, flexShrink: 0 \}\}>\s+<Button small kind="secondary" title="−"/);
 });
+
+test('medications: the share-progress label wraps beside its switch', () => {
+  assert.match(src('app/tools/medications.tsx'), /<Body style=\{\{ flex: 1 \}\}>\{t\('sheet\.shareProgress'\)\}<\/Body>\s+<Switch accessibilityLabel=\{t\('sheet\.shareProgress'\)\}/);
+});
