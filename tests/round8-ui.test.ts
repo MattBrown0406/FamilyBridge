@@ -694,8 +694,8 @@ test('round 24: a Coach answer or blocked-count bump that arrives after a move t
 
 test('round 24: the admin crisis-Plus switch reads the setting as the database does', () => {
   const { flagOn } = loadModule('src/lib/configFlag.ts', {});
-  for (const on of [true, 1, 'true', 'TRUE', ' on ', 'yes', 'Y', 'ye', 't', 'tr', 'tru', '1', '\t\n\r\v\f true \f', 'On']) assert.equal(flagOn(on), true, JSON.stringify(on));
-  for (const off of [false, 0, 2, -1, 1.5, '', ' ', 'false', 'no', 'off', '0', 'yes!', 'truee', 'o', 'n', ' true', null, undefined, {}, [true], NaN]) assert.equal(flagOn(off), false, JSON.stringify(off));
+  for (const on of [true, 'true', 'TRUE', ' on ', 'yes', 'Y', 'ye', 't', 'tr', 'tru', '1', '\t\n\r\v\f true \f', 'On']) assert.equal(flagOn(on), true, JSON.stringify(on));
+  for (const off of [false, 0, 1, 1.0, 2, -1, 1.5, '', ' ', 'false', 'no', 'off', '0', 'yes!', 'truee', 'o', 'n', ' true', null, undefined, {}, [true], NaN]) assert.equal(flagOn(off), false, JSON.stringify(off));
 });
 
 test('round 24: the waiting-for-approval screens scroll, so Sign out and Delete stay reachable on a short screen', () => {
@@ -919,4 +919,14 @@ test('round 25: a refill is due in 1 to 3650 days or not at all, and a wrong num
   assert.ok(save.indexOf('if (days === null) return setRefillErr(true);') < save.indexOf('update('));
   assert.match(src, /t\('sheet\.refillInvalid'\)/);
   for (const l of ['en', 'es']) assert.match(JSON.parse(readFileSync(`src/locales/${l}/medications.json`, 'utf8')).sheet.refillInvalid, /3650/);
+});
+
+test('round 25: a JSON number never turns a setting on, only JSON true and the on strings do', () => {
+  const { flagOn } = loadModule('src/lib/configFlag.ts', {});
+  // JSON.parse gives the same JS number for 1 and 1.0, so neither can count.
+  assert.equal(flagOn(JSON.parse('1')), false);
+  assert.equal(flagOn(JSON.parse('1.0')), false);
+  assert.equal(flagOn(JSON.parse('true')), true);
+  assert.equal(flagOn(JSON.parse('"1"')), true);
+  assert.equal(flagOn(JSON.parse('"on"')), true);
 });
