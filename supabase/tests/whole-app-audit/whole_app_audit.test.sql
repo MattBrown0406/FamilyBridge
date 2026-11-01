@@ -2810,8 +2810,8 @@ reset role;
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000aaa1';
 do $$ declare t timestamptz := public.server_now(); begin
-  assert t between clock_timestamp() - interval '5 seconds' and clock_timestamp() + interval '5 seconds',
-    format('server_now() returned %s', t);
+  -- now() is the transaction's start (this whole file is one transaction): through the API, the request's own time.
+  assert t = now() and t <= clock_timestamp(), format('server_now() returned %s, now() is %s', t, now());
 end $$;
 set local role anon;
 do $$ begin
