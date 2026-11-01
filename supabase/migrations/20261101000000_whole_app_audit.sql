@@ -2035,7 +2035,9 @@ end $$;
 --     member's message or pause, null for a professional's message. A pause notice must start with the poster's own
 --     name followed by a space (as the app's "{name} asked for a pause ..." wording does in every language) and carry
 --     at most 400 characters after it (the longest wording with a 300-character topic is under 400). Chat rows have
---     no update or delete policy, so a pause can't be edited afterwards. member_id stays null on a pause, so apps
+--     no update or delete policy, so a pause can't be edited afterwards. These rules hold for every kind 'pause'
+--     row, also one sent with the poster's own member_id (stored with member_id null like the app's own), and a
+--     professional's message is always kind 'message'. member_id stays null on a pause, so apps
 --     already out keep showing it as a notice. Pauses posted before this have no posted_by (who posted them isn't
 --     on record). When a member is deleted their pauses go with them (as their own messages already do), so a
 --     deleted member's pause never looks like a pre-migration one with no poster.
@@ -2066,10 +2068,13 @@ begin
     new.member_id := null;
     new.kind := 'message';
     new.posted_by := null;
-  elsif new.member_id is null then
-    if new.kind <> 'pause' then raise exception 'system messages are pause notices only'; end if;
+  elsif new.kind = 'pause' then
+    -- Every pause follows the pause rules, whatever member_id says: a pause sent with the poster's own member id
+    -- (the app sends none) is stored as a notice like any other, and someone else's id is refused.
     me := my_member_id(new.family_id);
     if me is null then raise exception 'you can only post in your own family'; end if;
+    if new.member_id is not null and new.member_id <> me then raise exception 'you can only post as yourself'; end if;
+    new.member_id := null;
     -- A pause notice is the poster's own: it starts with their name and is no longer than the app's wording.
     select name into nm from family_members where id = me;
     if nm is null or nm = '' or left(new.text, char_length(nm) + 1) <> nm || ' ' then
@@ -2080,6 +2085,8 @@ begin
     end if;
     new.org_id := null;
     new.posted_by := me;
+  elsif new.member_id is null then
+    raise exception 'system messages are pause notices only';
   elsif new.member_id <> my_member_id(new.family_id) then
     raise exception 'you can only post as yourself';
   else

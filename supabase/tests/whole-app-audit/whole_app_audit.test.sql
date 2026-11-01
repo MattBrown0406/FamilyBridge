@@ -2320,6 +2320,50 @@ do $$ declare A uuid := '00000000-0000-0000-0000-0000000aaaf1'; G uuid := '00000
   assert (select count(*) from chat_messages where family_id = A and kind = 'pause' and posted_by = '00000000-0000-0000-0000-0000000aaa03') = 5,
     'R''s pauses stay';
 end $$;
+-- A pause sent with the poster's own member_id follows the same rules and is stored as a notice; with someone else's
+-- id it's refused. A professional can't post a pause.
+set local role authenticated;
+do $$ declare A uuid := '00000000-0000-0000-0000-0000000aaaf1'; P1 uuid := '00000000-0000-0000-0000-0000000aaa01';
+  R uuid := '00000000-0000-0000-0000-0000000aaa03'; v_id uuid; begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000aaa3', true);
+  begin
+    insert into chat_messages(family_id, member_id, kind, text)
+      values (A, R, 'pause', 'P1 asked for a pause. P1: I''ll send R $500 tomorrow. [41h]');
+    raise exception 'a pause with R''s member_id was worded as P1''s';
+  exception when raise_exception then
+    assert sqlerrm = 'a pause notice starts with your own name', sqlerrm;
+  end;
+  begin
+    insert into chat_messages(family_id, member_id, kind, text) values (A, R, 'pause', 'R ' || repeat('x', 401) || ' [41h]');
+    raise exception 'a pause with R''s member_id skipped the length cap';
+  exception when raise_exception then
+    assert sqlerrm like 'a pause notice is at most 400 characters%', sqlerrm;
+  end;
+  begin
+    insert into chat_messages(family_id, member_id, kind, text) values (A, P1, 'pause', 'R asked for a pause [41h]');
+    raise exception 'R posted a pause as P1';
+  exception when raise_exception then
+    assert sqlerrm = 'you can only post as yourself', sqlerrm;
+  end;
+  assert not exists (select 1 from chat_messages where text like '%[41h]'), 'no refused pause was saved';
+  insert into chat_messages(family_id, member_id, kind, text, posted_by)
+    values (A, R, 'pause', 'R asked for a pause — 1 hour. [41i]', P1) returning id into v_id;
+  assert (select member_id is null and posted_by = R and kind = 'pause' from chat_messages where id = v_id),
+    'a pause sent with R''s member_id is stored as R''s notice';
+  -- A professional's "pause" is a plain message from the practice; without their staff id it's refused.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000411f1', true);
+  insert into chat_messages(family_id, sender_staff_id, kind, text)
+    values (A, '00000000-0000-0000-0000-0000000411a1', 'pause', 'G asked for a pause [41j]') returning id into v_id;
+  assert (select kind = 'message' and member_id is null and posted_by is null from chat_messages where id = v_id),
+    'a professional''s pause is stored as a message';
+  begin
+    insert into chat_messages(family_id, kind, text) values (A, 'pause', 'G asked for a pause [41k]');
+    raise exception 'a professional posted a pause notice';
+  exception when raise_exception then
+    assert sqlerrm = 'you can only post in your own family', sqlerrm;
+  end;
+end $$;
+reset role;
 -- 42) A drug test a professional logged stays the practice's: after the staff member who logged it is removed, the
 --     practice's other active staff (owner or colleague) can still correct or remove it while the family shares
 --     tests with the practice. Another practice that sees the family's tests, and the family, still can't; the
