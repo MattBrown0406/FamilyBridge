@@ -47,7 +47,12 @@ Deno.serve(async (req) => {
     if (me?.role !== 'owner' || me.status !== 'active') return json({ error: 'Only the practice owner can manage the plan.' }, 403);
     const { data: org } = await db.from('organizations').select('id, name, plan, plan_until, billing_period').eq('id', body.orgId).single();
     if (!org) return json({ error: 'Practice not found.' }, 404);
-    const { data: bill } = await db.from('practice_billing').select('source, status, plan, period, note').eq('org_id', body.orgId).maybeSingle();
+    const { data: bill, error: billErr } = await db.from('practice_billing').select('source, status, plan, period, note').eq('org_id', body.orgId).maybeSingle();
+    // Without it the apple_active / already_on_plan guards below can't be checked: never start a checkout blind.
+    if (billErr) {
+      console.error('practice-billing read', billErr.message);
+      return json({ error: 'Something went wrong. Please try again.' }, 502);
+    }
     const active = org?.plan && org.plan !== 'none' && org.plan_until && new Date(org.plan_until).getTime() > Date.now();
 
     switch (body.action) {
