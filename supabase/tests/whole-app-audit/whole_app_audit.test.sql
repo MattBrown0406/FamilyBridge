@@ -2789,7 +2789,9 @@ end $$;
 -- Timing: a practice with 5,000 links.
 set local session_replication_role = replica;  -- bulk load only
 insert into organizations(id, name, kind, is_crisis_line) values ('00000000-0000-0000-0000-00000050b000', 'Crisis 50', 'other', true);
-insert into families(id, name) select ('00000000-0000-0000-0005-' || lpad(to_hex(g), 12, '0'))::uuid, 'F' || g from generate_series(1, 5000) g;
+-- Invite codes set here: 5,000 random 8-character codes collided with another family's now and then.
+insert into families(id, name, invite_code)
+  select ('00000000-0000-0000-0005-' || lpad(to_hex(g), 12, '0'))::uuid, 'F' || g, 'T5' || upper(lpad(to_hex(g), 6, '0')) from generate_series(1, 5000) g;
 insert into family_links(family_id, org_id, kind, status, scopes, expires_at)
   select ('00000000-0000-0000-0005-' || lpad(to_hex(g), 12, '0'))::uuid, '00000000-0000-0000-0000-00000050b000', 'crisis', 'active', '{}',
          now() - interval '1 day' from generate_series(1, 5000) g;
@@ -3066,6 +3068,50 @@ do $$ begin
   update finance_requests set receipt_path = 'https://old.example.invalid/r.jpg', receipt_confirmed = true where id = '00000000-0000-0000-0000-0000000553e2';
   assert (select status = 'approved' and receipt_confirmed and receipt_path = 'https://old.example.invalid/r.jpg' from finance_requests
           where id = '00000000-0000-0000-0000-0000000553e2'), 'an unchanged saved value is kept';
+end $$;
+reset role;
+
+-- 56) Private medications: whoever looks after a member with no account reads theirs (even without meds_write, which
+--     also covers reading); a parent never reads the private medication of a member with an account, who does; a
+--     member of another family reads neither.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000561a1'), ('00000000-0000-0000-0000-0000000561a2'),
+  ('00000000-0000-0000-0000-0000000561a3');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000561f1', 'Meds 56'), ('00000000-0000-0000-0000-0000000561f2', 'Other 56');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000561b1', '00000000-0000-0000-0000-0000000561f1', '00000000-0000-0000-0000-0000000561a1', 'P', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000561b2', '00000000-0000-0000-0000-0000000561f1', '00000000-0000-0000-0000-0000000561a2', 'R', 'recovery', 'active'),
+  ('00000000-0000-0000-0000-0000000561b3', '00000000-0000-0000-0000-0000000561f1', null, 'Gran', 'grandparent', 'active'),
+  ('00000000-0000-0000-0000-0000000561b4', '00000000-0000-0000-0000-0000000561f2', '00000000-0000-0000-0000-0000000561a3', 'Q', 'parent', 'active');
+insert into medications(id, family_id, member_id, name, share_with_family) values
+  ('00000000-0000-0000-0000-0000000561d1', '00000000-0000-0000-0000-0000000561f1', '00000000-0000-0000-0000-0000000561b3', 'gran private', false),
+  ('00000000-0000-0000-0000-0000000561d2', '00000000-0000-0000-0000-0000000561f1', '00000000-0000-0000-0000-0000000561b2', 'r private', false),
+  ('00000000-0000-0000-0000-0000000561d3', '00000000-0000-0000-0000-0000000561f1', '00000000-0000-0000-0000-0000000561b2', 'r shared', true);
+-- Read with meds_read alone (dropped here, put back below), so the test doesn't pass through meds_write.
+drop policy meds_write on public.medications;
+set local role authenticated;
+do $$ begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000561a1', true);
+  assert (select string_agg(name, ',' order by name) from medications where family_id = '00000000-0000-0000-0000-0000000561f1')
+         = 'gran private,r shared', 'the parent sees Gran''s private med and R''s shared one, not R''s private one';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000561a2', true);
+  assert (select string_agg(name, ',' order by name) from medications where family_id = '00000000-0000-0000-0000-0000000561f1')
+         = 'gran private,r private,r shared', 'R sees their own private med (and Gran''s, whom R looks after too)';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000561a3', true);
+  assert not exists (select 1 from medications where family_id = '00000000-0000-0000-0000-0000000561f1'), 'another family sees none';
+end $$;
+reset role;
+create policy meds_write on public.medications for all
+  using (public.can_act_for(member_id) and public.is_family_member(family_id))
+  with check (public.can_act_for(member_id) and public.is_family_member(family_id));
+-- With meds_write back: the parent turns sharing back on for Gran's medication; R's private one can't be reached.
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000561a1';
+do $$ declare n int; begin
+  update medications set share_with_family = true where id = '00000000-0000-0000-0000-0000000561d1';
+  get diagnostics n = row_count; assert n = 1, 'the parent turns Gran''s sharing back on';
+  update medications set share_with_family = true where id = '00000000-0000-0000-0000-0000000561d2';
+  get diagnostics n = row_count; assert n = 0, 'nor can the parent change R''s private med';
 end $$;
 reset role;
 

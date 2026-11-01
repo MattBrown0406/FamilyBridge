@@ -2667,3 +2667,13 @@ begin
   end if;
   return new;
 end $$;
+
+-- 56) Medications: meds_read let a member read a private medication only when it was their own. Whoever looks after a
+--     member with no account of their own (can_act_for: yourself, or a member of your family with no account who
+--     hasn't left) could still read it back, but only through meds_write, which is "for all" and so also covers
+--     reading; splitting that policy by command would have hidden such a medication from everyone. meds_read now
+--     says it itself, matching the app's visibleMeds: shared ones, plus the ones you look after. A member with an
+--     account still reads their own private medications alone (can_act_for gives no one else theirs).
+drop policy if exists meds_read on public.medications;
+create policy meds_read on public.medications for select
+  using (public.is_family_member(family_id) and (share_with_family or public.can_act_for(member_id)));
