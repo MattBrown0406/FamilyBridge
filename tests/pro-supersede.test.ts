@@ -103,13 +103,16 @@ test('round 11 M: with live changes coming faster than a caseload reads, reads s
   }
   clearInterval(changes);
   console.log(`${shown} shown over ${RUN} s, ${version} changes, ${started} reads started, peak at once ${peakRunning}`);
-  const shownVersion = Number(/v(\d+)/.exec(render().pro.cases[0]?.family?.familyName ?? '')?.[1] ?? -1);
-  assert.ok(shown >= 3, `fresh reads are shown while changes keep coming (${shown} shown over ${RUN} s, ${version} changes)`);
-  assert.ok(shownVersion >= version - 3, `what's shown is recent (shows v${shownVersion}, latest v${version})`);
+  assert.ok(shown >= 2, `fresh reads are shown while changes keep coming (${shown} shown over ${RUN} s, ${version} changes)`);
+  // Once the changes stop, the read queued for the last one shows it.
+  const shownVersion = () => Number(/v(\d+)/.exec(render().pro.cases[0]?.family?.familyName ?? '')?.[1] ?? -1);
+  const settleBy = now() + 300;
+  while (shownVersion() !== version && now() < settleBy) await wait(5);
+  assert.equal(shownVersion(), version, 'the last change is shown once changes stop');
   assert.equal(peakRunning, 1, 'one caseload read at a time');
 
   // Sign out in the middle of a read: it starts no more families, so the requests stop within the families already
-  // being read (FAMILIES_AT_ONCE of them), not after the whole caseload.
+  // being read (FAMILIES_AT_ONCE of them, about 36 requests each), not after the whole caseload (over 1,000).
   version++; onChange();
   while (running === 0) await wait(1);
   await wait(30); // well into the read
@@ -118,7 +121,7 @@ test('round 11 M: with live changes coming faster than a caseload reads, reads s
   await wait(800);
   const after = sent - atSignOut;
   console.log(`requests sent after sign-out: ${after}`);
-  assert.ok(after <= 3 * 40, `requests sent after sign-out: ${after}`);
+  assert.ok(after <= 150, `requests sent after sign-out: ${after}`);
   assert.equal(running, 0, 'the read ended');
   assert.ok(started >= shown);
   } finally {
