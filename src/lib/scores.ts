@@ -3,7 +3,9 @@ import type { FamilyState, Member } from '@/types';
 
 /** The family, without professionals or people who were removed (their history stays, but they're no longer a choice). */
 export const familyMembers = (s: FamilyState): Member[] => s.members.filter((m) => m.role !== 'professional' && !m.left);
-export const recoveryMember = (s: FamilyState): Member | undefined => s.members.find((m) => m.role === 'recovery');
+/** The person in recovery: after a remove-and-rejoin, the current member, not the old removed row (kept for its history). */
+export const recoveryMember = (s: FamilyState): Member | undefined =>
+  s.members.find((m) => m.role === 'recovery' && !m.left) ?? s.members.find((m) => m.role === 'recovery');
 
 /**
  * Someone who can answer for themselves: not removed, and with their own account. In the offline demo nobody has an

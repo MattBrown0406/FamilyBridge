@@ -48,7 +48,8 @@ export interface SignalInput {
 export function computeSignals({ family: s, scopes, tasks, messages, orgId, now = new Date() }: SignalInput): Signal[] {
   const out: Signal[] = [];
   const t = now.getTime();
-  const r = s.members.find((m) => m.role === 'recovery');
+  // Same rule as recoveryMember (scores.ts): the current person in recovery, not an old removed row.
+  const r = s.members.find((m) => m.role === 'recovery' && !m.left) ?? s.members.find((m) => m.role === 'recovery');
   const since = (days: number) => t - days * DAY;
 
   if (scopes.appointments) {

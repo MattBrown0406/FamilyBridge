@@ -474,3 +474,27 @@ test('round 17: the person in recovery is not asked for a family stage that is n
   assert.equal(form.stageFor('recovery', 'treatment'), null);
   assert.equal(form.stageFor('spouse', 'treatment'), 'treatment');
 });
+
+test('round 18: after a remove-and-rejoin the current person in recovery is used, not the old removed row', () => {
+  const dk = loadModule('src/lib/dayKeys.ts', {});
+  const scores = loadModule('src/lib/scores.ts', { '@/lib/dates': { ...dk, isThisMonth: () => false, isThisWeek: () => false }, './milestone': loadModule('src/lib/milestone.ts', {}) });
+  const signals = loadModule('src/lib/signals.ts', { './dayKeys': dk });
+  const now = new Date();
+  const old = { id: 'old', name: 'Sam', role: 'recovery', relation: 'son', color: '#000', left: true };
+  const cur = { id: 'new', name: 'Sam', role: 'recovery', relation: 'son', color: '#000', userId: 'u2' };
+  const mom = { id: 'mom', name: 'Ann', role: 'parent', relation: 'mom', color: '#000', userId: 'u1' };
+  const s: any = { members: [old, mom, cur], medications: [], doseLogs: [], checkIns: [{ memberId: 'new', day: dk.dayKey(now), mood: 4 }],
+    appointments: [], meetings: [], financeRequests: [], boundaries: [], wins: [], chat: [], drugTests: [], meetingGoals: {}, insights: [] };
+  assert.equal(scores.recoveryMember(s)?.id, 'new');
+  // Only ever a removed row: still found (its history stays).
+  assert.equal(scores.recoveryMember({ ...s, members: [old, mom] })?.id, 'old');
+  // The caseload doesn't call a person who checked in today "never checked in".
+  const keys = signals.computeSignals({ family: s, scopes: { checkins: true }, tasks: [], messages: [], orgId: 'o', now }).map((x: any) => x.key);
+  assert.ok(!keys.some((k: string) => /checkin/i.test(k)), keys.join(','));
+  const pro = { org: { id: 'o' }, tasks: [], messages: [], sessions: [], cases: [{ link: { familyId: 'f', scopes: {} }, family: { ...s, checkIns: [], wins: [] } }] };
+  const { useCaseload } = loadModule('src/store/useCaseload.ts', {
+    react: { useMemo: (fn: any) => fn() }, '@/lib/dates': dk, '@/store/ProStore': { usePro: () => ({ pro }) }, '@/lib/recoveryDays': { daysInRecovery: () => null },
+    '@/lib/signals': { awaitingReplySince: () => null, caseStatus: () => 'green', computeSignals: () => [], medianReplyHours: () => null },
+  });
+  assert.equal(useCaseload().rows[0].lovedOne.id, 'new');
+});
