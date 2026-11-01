@@ -45,7 +45,10 @@ export class BillingChangedError extends Error {
   }
 }
 
-/** Call the Square API; throws SquareError with Square's own message on failure. */
+/** A Square call that hasn't answered by then is given up (it throws, like a network failure), so it can't hold up a run. */
+const SQUARE_TIMEOUT_MS = 15_000;
+
+/** Call the Square API; throws SquareError with Square's own message on failure (and a plain error on a timeout). */
 export async function sq(path: string, init: { method?: string; body?: unknown } = {}): Promise<Row> {
   const token = Deno.env.get('SQUARE_ACCESS_TOKEN');
   if (!token) throw new SquareError('Square is not set up yet.');
@@ -53,6 +56,7 @@ export async function sq(path: string, init: { method?: string; body?: unknown }
     method: init.method ?? (init.body ? 'POST' : 'GET'),
     headers: { 'Square-Version': '2024-01-18', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: init.body ? JSON.stringify(init.body) : undefined,
+    signal: AbortSignal.timeout(SQUARE_TIMEOUT_MS),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok || json.errors?.length) throw new SquareError(`Square: ${json.errors?.[0]?.detail ?? res.statusText}`, json.errors);

@@ -7,6 +7,8 @@ export interface EmailResult {
 
 const RETRIES = 2;
 const MAX_WAIT_MS = 5_000;
+/** A send Resend hasn't answered by then is reported as failed (not retried), so a stalled call can't hold up a run. */
+const SEND_TIMEOUT_MS = 15_000;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -26,6 +28,7 @@ async function post(path: string, body: unknown, idempotencyKey?: string): Promi
         method: 'POST',
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'Idempotency-Key': idem },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       });
       if (res.ok) return { ok: true, res };
       const error = `${res.status} ${(await res.text().catch(() => '')).slice(0, 300)}`;

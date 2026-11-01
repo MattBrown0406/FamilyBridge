@@ -4,6 +4,8 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 const EXPO = 'https://exp.host/--/api/v2/push/send';
 const CHUNK = 100;
+/** A chunk Expo hasn't answered by then counts as failed, so a stalled call can't hold up the rest of a run. */
+const PUSH_TIMEOUT_MS = 15_000;
 
 export type PushMessage = { to: string; [k: string]: unknown };
 /** sent: accepted by Expo · failed: refused or not answered · dead: tokens Expo says no longer exist. */
@@ -17,7 +19,7 @@ export async function sendPushMessages(messages: PushMessage[]): Promise<PushRes
     let out: any = null;
     let ok = false;
     try {
-      const res = await fetch(EXPO, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(chunk) });
+      const res = await fetch(EXPO, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(chunk), signal: AbortSignal.timeout(PUSH_TIMEOUT_MS) });
       out = await res.json().catch(() => null);
       ok = res.ok && !out?.errors?.length && Array.isArray(out?.data);
       if (!ok) console.error('expo push refused', res.status, JSON.stringify(out?.errors ?? out).slice(0, 500));
