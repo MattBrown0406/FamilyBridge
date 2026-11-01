@@ -167,6 +167,8 @@ export default function Practice() {
                   title={t('removeStaff.button', { name: s.name })}
                   message={t('removeStaff.confirm', { name: s.name })}
                   onConfirm={async () => {
+                    // A failed earlier remove's message doesn't outlive this try.
+                    setErr(null);
                     const { error } = (await supabase?.rpc('remove_staff', { p_staff: s.id })) ?? { error: null };
                     if (error) setErr(t('removeStaff.failed'));
                     await refresh().catch(() => {});
