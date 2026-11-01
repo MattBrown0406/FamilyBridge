@@ -253,7 +253,14 @@ export async function loadCare(sb: SupabaseClient, familyId: string): Promise<Fa
   if (error) throw error;
   const links = (linkRows ?? []).map(linkFrom);
   const orgIds = [...new Set(links.map((l) => l.orgId))];
-  if (!orgIds.length) return { links: [], orgs: [], staff: [], tasks: [], messages: [], sessions: [], access: [] };
+  const readHandoffs = () => readAll(() => sb.from('care_handoffs').select('*').eq('family_id', familyId), { order: { column: 'created_at', ascending: false } });
+  if (!orgIds.length) {
+    // No practice now, but a referral can still wait for the family: one from a practice that was deleted since
+    // (its link went with it, from_org is null, the referral is still pending), which only the family can decide.
+    const handoffs = await readHandoffs();
+    if (handoffs.error) throw handoffs.error;
+    return { links: [], orgs: [], staff: [], tasks: [], messages: [], sessions: [], access: [], handoffs: (handoffs.data ?? []).map(handoffFrom) };
+  }
   const [orgs, staff, tasks, messages, sessions, access, handoffs] = await Promise.all([
     sb.from('organizations').select('id, name, kind, is_crisis_line, brand_name, brand_logo_path, brand_primary, brand_accent, white_label_until, plan, plan_until, billing_period').in('id', orgIds),
     sb.from('org_staff').select('id, org_id, name, title, role, status').in('org_id', orgIds).eq('status', 'active'),
@@ -262,7 +269,7 @@ export async function loadCare(sb: SupabaseClient, familyId: string): Promise<Fa
     readAll(() => sb.from('care_messages').select('*').eq('family_id', familyId), { order: { column: 'at' } }),
     readAll(() => sb.from('care_sessions').select('*').eq('family_id', familyId), { order: { column: 'at' } }),
     sb.from('access_log').select('*').eq('family_id', familyId).order('at', { ascending: false }).limit(50),
-    readAll(() => sb.from('care_handoffs').select('*').eq('family_id', familyId), { order: { column: 'created_at', ascending: false } }),
+    readHandoffs(),
   ]);
   // A failed read is not an empty list (it would hide messages and tasks); the caller keeps what it had.
   for (const result of [orgs, staff, tasks, messages, sessions, access, handoffs]) {
