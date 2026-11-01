@@ -172,6 +172,11 @@ Deno.serve(async (req) => {
             [`Nuevo cliente: ${fam?.name ?? 'Una familia'}`, `${fam?.name ?? 'Una familia'} aceptó tu invitación y ya es una familia de tu cartera.`]);
       else set([`New family: ${fam?.name ?? 'A family'}`, `${fam?.name ?? 'A family'} accepted the handoff from ${h.from_org_name} to ${h.to_org_name}. Their history is in their family file.`],
           [`Nueva familia: ${fam?.name ?? 'Una familia'}`, `${fam?.name ?? 'Una familia'} aceptó la transferencia de ${h.from_org_name} a ${h.to_org_name}. Su historial está en su expediente.`]);
+      // Nothing waits for a reply and nothing is urgent: a neutral note (the 911/988 one is for crisis sessions).
+      if (emailTo.length) {
+        queueEmail(emailTo, { en: 'Open FamilyBridge to see their family file.', es: 'Abre FamilyBridge para ver su expediente.' });
+        emailTo = [];
+      }
     }
   } else if (event === 'pro_chat') {
     const row = await load('chat_messages');
@@ -357,6 +362,7 @@ Deno.serve(async (req) => {
   }
 
   if (emailTo.length) {
+    // Only crisis_started gets here (care_message and handoff_accepted queue their own).
     queueEmail(emailTo, {
       en: 'Open FamilyBridge to reply. If anyone is in danger, the family has been shown 911 and 988.',
       es: 'Abre FamilyBridge para responder. Si alguien está en peligro, a la familia se le han mostrado el 911 y el 988.',

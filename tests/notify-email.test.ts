@@ -116,3 +116,50 @@ test('notify: each staff email is in that person\'s language (newest push token)
     assert.match(by[`${u}@example.com`].text, /Open FamilyBridge to reply\./);
   }
 });
+
+test('notify: the handoff-accepted email has a neutral note, not the crisis one; the crisis email keeps 911/988', async () => {
+  const run = async (event: string, id: string, tables: Record<string, Row[]>) => {
+    const emails: Row[] = [];
+    const fetch = async (url: string, init: { body: string }) => {
+      const body = JSON.parse(init.body);
+      if (!String(url).includes('resend')) return Response.json({ data: [] });
+      const list: Row[] = Array.isArray(body) ? body : [body];
+      emails.push(...list);
+      return Response.json(Array.isArray(body) ? { data: list.map(() => ({ id: 'e' })) } : { id: 'e' });
+    };
+    const env: Record<string, string> = { SUPABASE_URL: 'http://x', SUPABASE_SERVICE_ROLE_KEY: 'k', SUPABASE_ANON_KEY: 'a', INTERNAL_HOOK_SECRET: 'sec', RESEND_API_KEY: 're' };
+    let handler: any;
+    const deno = { serve: (h: any) => (handler = h), env: { get: (k: string) => env[k] } };
+    const email = loadModule('supabase/functions/_shared/email.ts', {}, { Deno: deno, fetch });
+    loadModule('supabase/functions/notify/index.ts', {
+      'npm:@supabase/supabase-js@2': { createClient: () => db(tables) },
+      '../_shared/email.ts': email,
+      '../_shared/push.ts': { sendPush: async () => ({ sent: 1, failed: 0, dead: [] }) },
+    }, { Deno: deno, fetch });
+    const e = console.error;
+    console.error = () => {};
+    try {
+      const res: Response = await handler(new Request('http://x/notify', { method: 'POST', headers: { 'x-internal-secret': 'sec' }, body: JSON.stringify({ event, id }) }));
+      assert.equal(res.status, 200);
+    } finally {
+      console.error = e;
+    }
+    return emails;
+  };
+  const base = (): Record<string, Row[]> => ({
+    families: [{ id: 'f1', name: 'Fam' }],
+    org_staff: [{ id: 's1', user_id: 'u1', name: 'S1', org_id: 'o2', status: 'active' }, { id: 's2', user_id: 'u2', name: 'S2', org_id: 'o2', status: 'active' }],
+    push_tokens: [{ user_id: 'u2', token: 't', locale: 'es', updated_at: '2026-10-01' }],
+    family_members: [{ id: 'fm1', family_id: 'f1', user_id: 'fu1', name: 'Mom', role: 'parent', status: 'active' }],
+  });
+  const handoff = await run('handoff_accepted', 'h1', { ...base(), care_handoffs: [{ id: 'h1', family_id: 'f1', kind: 'handoff', from_org: null, to_org: 'o2', from_org_name: 'A', to_org_name: 'B' }] });
+  assert.equal(handoff.length, 2);
+  const en = handoff.find((m) => m.to[0] === 'u1@example.com')!;
+  const es = handoff.find((m) => m.to[0] === 'u2@example.com')!;
+  assert.match(en.text, /Open FamilyBridge to see their family file\.$/);
+  assert.match(es.text, /Abre FamilyBridge para ver su expediente\.$/);
+  assert.ok(!handoff.some((m) => /911|988/.test(m.text)), 'no crisis wording');
+  const crisis = await run('crisis_started', 'l1', { ...base(), family_links: [{ id: 'l1', family_id: 'f1', org_id: 'o2', kind: 'crisis', connected_by: 'fm1' }] });
+  assert.equal(crisis.length, 2);
+  assert.ok(crisis.every((m) => /911/.test(m.text) && /988/.test(m.text)));
+});
