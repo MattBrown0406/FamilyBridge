@@ -6,6 +6,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Row, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { urgentSendFailure } from '@/lib/errors';
+import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { getCrisisPackage } from '@/lib/purchases';
 import { useNow } from '@/lib/useNow';
 import { HandoffReview } from '@/components/care/HandoffReview';
@@ -89,7 +90,7 @@ export function CrisisReach() {
         {ongoing.map((l) =>
           composeFor === l.orgId ? (
             <View key={l.id} style={{ gap: space(2) }}>
-              <Field value={text} onChangeText={setText} multiline accessibilityLabel={t('sos.messageLabel')} />
+              <Field value={text} onChangeText={(v) => setText(limitTyped(text, v, LIMITS.message))} multiline accessibilityLabel={t('sos.messageLabel')} />
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
                 <Button
                   icon="alert-circle"
@@ -98,6 +99,8 @@ export function CrisisReach() {
                   disabled={busy || !text.trim()}
                   onPress={async () => {
                     const body = text.trim();
+                    // Over the database's 4000 characters: keep the text and say so (not "check your connection").
+                    if (overLimit(body, LIMITS.message)) return setSendFailed(t('common:errors.tooLong', { max: LIMITS.message }));
                     // No respect-filter check here: an urgent message from family often has to quote the threat
                     // ("he says he'll kill her"), and the server lets urgent family messages through the filter. If
                     // the server still refuses it, urgentSendFailure says so and points to Call 911.

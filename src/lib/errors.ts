@@ -1,5 +1,8 @@
 import i18n from '@/i18n';
 
+/** LIMITS.message (src/lib/limits.ts), kept here so this module needs nothing but i18n; a test checks they agree. */
+export const MESSAGE_MAX = 4000;
+
 /** Database/server messages the app knows. Order matters: the first match wins. */
 const KNOWN: [RegExp, string][] = [
   [/failed to fetch|network request failed|networkerror|timed? ?out|offline|load failed/i, 'auth:errors.network'],
@@ -31,6 +34,8 @@ export function friendlyError(message?: string | null, fallback = 'auth:errors.g
 export function urgentSendFailure(message?: string | null): string {
   const m = message ?? '';
   if (/respect filter/i.test(m)) return i18n.t('crisis:sos.filtered');
+  // Over the 4000-character limit (the table's check constraint): say so, not "check your connection".
+  if (/\b(care|chat)_messages_text_check\b/.test(m)) return i18n.t('common:errors.tooLong', { max: MESSAGE_MAX });
   const key = KNOWN.find(([re]) => re.test(m))?.[1];
   return i18n.t(!key || key === 'auth:errors.network' ? 'crisis:sos.sendFailed' : key);
 }

@@ -1245,3 +1245,22 @@ test('round 31: a family writing to a crisis line is not stopped by the client f
   assert.match(readFileSync('src/store/sync.ts', 'utf8'), /from\('organizations'\)\.select\('id, name, kind, is_crisis_line/);
   assert.match(readFileSync('src/store/careMap.ts', 'utf8'), /isCrisisLine: !!r\.is_crisis_line/);
 });
+
+test('round 31 (L4): the SOS "Message lead" field is held to the message limit, and an over-long one says so', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { LIMITS } = await import('../src/lib/limits');
+  const errs = loadModule('src/lib/errors.ts', { '@/i18n': { __esModule: true, default: { t: (k: string, o?: { max?: number }) => (o?.max ? `${k}:${o.max}` : k) } } });
+  assert.equal(errs.MESSAGE_MAX, LIMITS.message);
+  // The tables' check constraints (the guards raise care_messages_text_check over 4000 characters) read as "too long".
+  assert.equal(errs.urgentSendFailure('new row for relation "care_messages" violates check constraint "care_messages_text_check"'), 'common:errors.tooLong:4000');
+  assert.equal(errs.urgentSendFailure('new row for relation "chat_messages" violates check constraint "chat_messages_text_check"'), 'common:errors.tooLong:4000');
+  assert.equal(errs.urgentSendFailure('TypeError: Network request failed'), 'crisis:sos.sendFailed');
+  const src = readFileSync('src/components/care/CrisisReach.tsx', 'utf8');
+  // Cut in code points as typed, not a native maxLength.
+  assert.match(src, /<Field value=\{text\} onChangeText=\{\(v\) => setText\(limitTyped\(text, v, LIMITS\.message\)\)\}/);
+  assert.ok(!src.includes('maxLength={LIMITS.message}'));
+  // The guard runs before anything is sent, and keeps the text.
+  const press = src.slice(src.indexOf("title={busy ? t('common:actions.oneMoment') : t('sos.sendUrgent')}"), src.indexOf('setSentTo(l.orgId)'));
+  const guard = press.indexOf("if (overLimit(body, LIMITS.message)) return setSendFailed(t('common:errors.tooLong', { max: LIMITS.message }));");
+  assert.ok(guard > 0 && guard < press.indexOf('sendUrgent('));
+});
