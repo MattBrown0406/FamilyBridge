@@ -145,7 +145,8 @@ async function handle(req: Request): Promise<Response> {
       const group = to.filter((r) => r.lang === lang).map((r) => r.email);
       if (!group.length) continue;
       const c = copy[lang];
-      emails.push({ to: group, subject: c.title, html: `<p><strong>${esc(c.title)}</strong></p><p>${esc(c.message)}</p><p style="color:#667384">${appNote[lang]}</p>`, text: `${c.title}\n\n${c.message}\n\n${appNote[lang]}` });
+      // Line breaks kept (after escaping), as in the crisis report: an urgent message doesn't run together.
+      emails.push({ to: group, subject: c.title, html: `<p><strong>${esc(c.title)}</strong></p><p>${esc(c.message).replace(/\n/g, '<br>')}</p><p style="color:#667384">${appNote[lang]}</p>`, text: `${c.title}\n\n${c.message}\n\n${appNote[lang]}` });
     }
   };
   const staffOf = async (orgId: string) => {

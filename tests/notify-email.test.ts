@@ -167,3 +167,41 @@ test('notify: the handoff-accepted email has a neutral note, not the crisis one;
   assert.equal(crisis.length, 2);
   assert.ok(crisis.every((m) => /911/.test(m.text) && /988/.test(m.text)));
 });
+
+test('notify: the email keeps the message\'s line breaks (escaped first), so an urgent SOS doesn\'t run together', async () => {
+  const tables: Record<string, Row[]> = {
+    care_messages: [{ id: 'm1', family_id: 'f1', org_id: 'o1', sender_member_id: 'fm1', text: 'He took pills\nHe is not waking up\n<b>call me</b>', urgent: true }],
+    organizations: [{ id: 'o1', name: 'Center' }], families: [{ id: 'f1', name: 'Fam' }],
+    org_staff: [{ id: 's0', user_id: 'u0', name: 'S0', org_id: 'o1', status: 'active' }],
+    family_members: [{ id: 'fm1', family_id: 'f1', user_id: 'fu1', name: 'Mom', role: 'parent', status: 'active' }],
+    push_tokens: [],
+  };
+  const emails: Row[] = [];
+  const fetch = async (url: string, init: { body: string }) => {
+    const body = JSON.parse(init.body);
+    if (!String(url).includes('resend')) return Response.json({ data: [] });
+    const list: Row[] = Array.isArray(body) ? body : [body];
+    emails.push(...list);
+    return Response.json(Array.isArray(body) ? { data: list.map(() => ({ id: 'e' })) } : { id: 'e' });
+  };
+  const env: Record<string, string> = { SUPABASE_URL: 'http://x', SUPABASE_SERVICE_ROLE_KEY: 'k', SUPABASE_ANON_KEY: 'a', INTERNAL_HOOK_SECRET: 'sec', RESEND_API_KEY: 're' };
+  let handler: any;
+  const deno = { serve: (h: any) => (handler = h), env: { get: (k: string) => env[k] } };
+  const email = loadModule('supabase/functions/_shared/email.ts', {}, { Deno: deno, fetch });
+  loadModule('supabase/functions/notify/index.ts', {
+    'npm:@supabase/supabase-js@2': { createClient: () => db(tables) },
+    '../_shared/email.ts': email,
+    '../_shared/pause.ts': sharedPause(),
+    '../_shared/push.ts': { sendPush: async () => ({ sent: 0, failed: 0, dead: [] }) },
+  }, { Deno: deno, fetch });
+  const e = console.error;
+  console.error = () => {};
+  try {
+    await handler(new Request('http://x/notify', { method: 'POST', headers: { 'x-internal-secret': 'sec' }, body: JSON.stringify({ event: 'care_message', id: 'm1' }) }));
+  } finally {
+    console.error = e;
+  }
+  assert.equal(emails.length, 1);
+  assert.match(emails[0].html, /He took pills<br>He is not waking up<br>&lt;b&gt;call me&lt;\/b&gt;/);
+  assert.match(emails[0].text, /He took pills\nHe is not waking up/);
+});
