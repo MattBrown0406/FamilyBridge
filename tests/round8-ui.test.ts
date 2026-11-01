@@ -752,3 +752,25 @@ test('round 24: the practice header counts the families the caseload shows (not 
   assert.ok(src.includes("t('familiesCount', { count: rows.length })"));
   assert.ok(!src.includes('pro.cases.length'));
 });
+
+test('round 24: counts of 1 read in the singular in both languages', async () => {
+  const { readFileSync } = await import('node:fs');
+  const i18next = (await import('i18next')).default.createInstance();
+  const load = (l: string) => Object.fromEntries(['together', 'pro', 'letters'].map((ns) => [ns, JSON.parse(readFileSync(`src/locales/${l}/${ns}.json`, 'utf8'))]));
+  await i18next.init({ lng: 'en', fallbackLng: 'en', resources: { en: load('en'), es: load('es') }, interpolation: { escapeValue: false } });
+  const t = (lng: string, ns: string, key: string, o: any) => i18next.getFixedT(lng, ns)(key, o);
+  const cases: [string, string, any, string, string, string, string][] = [
+    ['together', 'meeting.unsigned', {}, 'The pact is waiting for 1 signature', 'The pact is waiting for 2 signatures', 'Al pacto le falta 1 firma', 'Al pacto le faltan 2 firmas'],
+    ['together', 'hub.pactWaiting', { version: 3 }, '1 still to sign version 3', '2 still to sign version 3', 'Falta 1 por firmar la versión 3', 'Faltan 2 por firmar la versión 3'],
+    ['pro', 'journey.earlierMessages', {}, "1 earlier message with previous providers is part of this family's history.", "2 earlier messages with previous providers are part of this family's history.",
+      '1 mensaje con proveedores anteriores forma parte del historial de esta familia.', '2 mensajes con proveedores anteriores forman parte del historial de esta familia.'],
+    ['letters', 'words', { minutes: 1 }, '1 word · about 1 min to read aloud', '2 words · about 1 min to read aloud', '1 palabra · unos 1 min para leerla en voz alta', '2 palabras · unos 1 min para leerla en voz alta'],
+    ['together', 'trust.daysOf', { done: 0 }, '0 of 1 day', '0 of 2 days', '0 de 1 día', '0 de 2 días'],
+  ];
+  for (const [ns, key, o, en1, en2, es1, es2] of cases) {
+    assert.equal(t('en', ns, key, { ...o, count: 1 }), en1);
+    assert.equal(t('en', ns, key, { ...o, count: 2 }), en2);
+    assert.equal(t('es', ns, key, { ...o, count: 1 }), es1);
+    assert.equal(t('es', ns, key, { ...o, count: 2 }), es2);
+  }
+});

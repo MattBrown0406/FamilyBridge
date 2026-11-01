@@ -70,7 +70,7 @@ export default function TrustLadder() {
               {progress !== null && x.status !== 'earned' ? (
                 <View style={{ gap: 4 }}>
                   <Progress value={progress} color={colors.sage} />
-                  <Small>{t('trust.daysOf', { done: Math.min(sober, x.days!), days: x.days })}</Small>
+                  <Small>{t('trust.daysOf', { done: Math.min(sober, x.days!), count: x.days! })}</Small>
                 </View>
               ) : null}
               <Row style={{ flexWrap: 'wrap', gap: 6 }}>
