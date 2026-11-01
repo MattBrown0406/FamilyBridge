@@ -22,7 +22,7 @@ function recordingSb(log: any[]) {
   const q = (table: string, op: string, value?: any) => {
     const entry: any = { table, op, value, where: {} };
     log.push(entry);
-    const chain: any = { eq: (c: string, v: any) => { entry.where[c] = v; return chain; }, then: (r: any) => r({ error: null }) };
+    const chain: any = { eq: (c: string, v: any) => { entry.where[c] = v; return chain; }, select: () => chain, then: (r: any) => r({ error: null }) };
     return chain;
   };
   return { from: (t: string) => ({ insert: (v: any) => q(t, 'insert', v), update: (v: any) => q(t, 'update', v), delete: () => q(t, 'delete') }), rpc: async () => ({ error: null }) };

@@ -147,6 +147,22 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const changed = (old: Record<string, unknown>, now: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(now).filter(([k, v]) => k !== 'id' && !same(v, old[k])));
 
+/**
+ * A professional's update that comes back with no row changed nothing: the family disconnected (or the row was
+ * removed) since this caseload was read, and RLS says nothing. It counts as a failed save, as on the family side
+ * (changedRow in sync.ts, same message). Checked on the tables where staff read back every row they may update: the
+ * SELECT and UPDATE policies of care_tasks, care_sessions and pro_notes both rest on pro_linked(family_id, org_id),
+ * and drug_tests' staff UPDATE (pro_can_view / pro_org_can_view with 'tests') is covered by tests_read.
+ */
+const READ_BACK = new Set(['care_tasks', 'care_sessions', 'pro_notes', 'drug_tests']);
+type UpdateQuery = PromiseLike<{ error: { message: string } | null }> & { select: (columns: string) => PromiseLike<{ error: { message: string } | null; data?: unknown }> };
+function changedRow(table: string, q: UpdateQuery): PromiseLike<{ error: { message: string } | null }> {
+  if (!READ_BACK.has(table)) return q;
+  return Promise.resolve(q.select('id')).then((r) =>
+    !r.error && Array.isArray(r.data) && r.data.length === 0 ? { ...r, error: { message: `not saved: no ${table} row was changed` } } : r,
+  );
+}
+
 /** Write a professional's changes: tasks, messages, sessions, notes, and AI-coach guidance. */
 export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProState): Promise<{ errors: string[]; events: { event: NotifyEvent; id: string }[] }> {
   const ops: PromiseLike<{ error: { message: string } | null }>[] = [];
@@ -162,7 +178,7 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
         if (opts.onInsert) events.push({ event: opts.onInsert, id: x.id });
       } else if (!opts.insertOnly && !same(to(old), to(x))) {
         const patch = changed(to(old), to(x));
-        if (Object.keys(patch).length) ops.push(sb.from(table).update(patch).eq('id', x.id));
+        if (Object.keys(patch).length) ops.push(changedRow(table, sb.from(table).update(patch).eq('id', x.id)));
       }
     }
     if (!opts.insertOnly) for (const x of a) if (!after.has(x.id)) ops.push(sb.from(table).delete().eq('id', x.id));
@@ -194,7 +210,7 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
         if (x.loggedByStaffId === next.meId && !x.labId) ops.push(sb.from('drug_tests').insert({ id: x.id, family_id: c.link.familyId, logged_by_staff: next.meId, ...testRow(x) }));
       } else if (editable(old) && JSON.stringify(old) !== JSON.stringify(x)) {
         const patch = changed(testRow(old), testRow(x));
-        if (Object.keys(patch).length) ops.push(sb.from('drug_tests').update(patch).eq('id', x.id));
+        if (Object.keys(patch).length) ops.push(changedRow('drug_tests', sb.from('drug_tests').update(patch).eq('id', x.id)));
       }
     }
     const nowIds = new Set(c.family.drugTests.map((x) => x.id));

@@ -612,3 +612,23 @@ test('round 50: a push is held back only when its own request failed', async () 
   assert.equal(friendlyError(r.errors[0]), 'common:errors.changedElsewhere');
   for (const l of ['en', 'es']) assert.ok(JSON.parse(require('node:fs').readFileSync(`src/locales/${l}/common.json`, 'utf8')).errors.changedElsewhere);
 });
+
+// Round 50: a professional's edit to a family that disconnected meanwhile matched no row under RLS and read as saved.
+test('round 50: a staff update of a task, session, note or drug test that changed no row is not saved', async () => {
+  const { pushProDiff } = loadModule('src/store/proSync.ts', { '@/store/careMap': careMap, '@/store/sync': { loadFamily: async () => ({}) } });
+  const task = { id: 't1', familyId: 'f', orgId: 'o', title: 'Call', dueDay: '2026-11-02', createdByStaffId: 's', createdAt: '' };
+  const session = { id: 'cs1', familyId: 'f', orgId: 'o', staffId: 's', at: '2026-11-01T10:00:00Z', kind: 'video', status: 'scheduled' };
+  const note = { id: 'n1', familyId: 'f', orgId: 'o', authorStaffId: 's', body: 'a', createdAt: '' };
+  const dt = { id: 'd1', memberId: 'r', day: '2026-10-31', kind: 'urine', source: 'program', result: 'negative', substances: [], observed: true, createdAt: '', loggedByStaffId: 's', loggedByOrgId: 'o' };
+  const caseOf = (drugTests: any[]) => ({ link: { id: 'l', familyId: 'f', guidance: '' }, family: { drugTests, chat: [] } });
+  const st = (x: any) => ({ meId: 's', org: { id: 'o' }, messages: [], ...x });
+  const prev = st({ tasks: [task], sessions: [session], notes: [note], cases: [caseOf([dt])] });
+  const next = st({ tasks: [{ ...task, title: 'Call IOP' }], sessions: [{ ...session, status: 'done' }], notes: [{ ...note, body: 'b' }], cases: [caseOf([{ ...dt, result: 'dilute' }])] });
+  const log: any[] = [];
+  const gone = await pushProDiff({ ...rowsSb(() => [], log), rpc: async () => ({ error: null }) }, prev, next);
+  assert.deepEqual(log.filter((e) => e.op === 'update').map((e) => [e.table, e.select]).sort(), [['care_sessions', 'id'], ['care_tasks', 'id'], ['drug_tests', 'id'], ['pro_notes', 'id']]);
+  assert.equal(gone.errors.length, 4);
+  assert.ok(gone.errors.every((m: string) => /^not saved: no \w+ row was changed$/.test(m)));
+  const ok = await pushProDiff({ ...rowsSb((t) => [{ id: t }]), rpc: async () => ({ error: null }) }, prev, next);
+  assert.deepEqual(ok.errors, []);
+});
