@@ -72,3 +72,14 @@ test('doc-ai: a file of an unsupported type is refused with 400, not dropped', a
     assert.equal(h.asked.length, 0);
   }
 });
+
+test('doc-ai: more than 5 files are refused as too long ("try fewer pages"), never read in part', async () => {
+  const h = setup();
+  const r = await h.call([pdf(1), pdf(1), pdf(1), pdf(1), pdf(1), pdf(1)]);
+  assert.equal(r.status, 422);
+  assert.match(r.body.error, /too long/, 'the app shows its "try fewer pages" message for this');
+  assert.ok(!h.rpcs.includes('bump_coach_usage'));
+  assert.equal(h.asked.length, 0);
+  const five = setup();
+  assert.equal((await five.call([pdf(1), pdf(1), pdf(1), pdf(1), pdf(1)])).status, 200);
+});

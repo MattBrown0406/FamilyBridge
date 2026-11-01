@@ -116,7 +116,9 @@ Deno.serve(async (req) => {
 
   // A file that can't be sent is refused, never dropped (the AI would read the rest and answer as if it had them all):
   // too big is 422 "too long" (the app's "try fewer pages"), an unsupported type is 400 "couldn't be read".
-  const sentFiles = (body.files ?? []).slice(0, 5);
+  // More than 5 files is refused too ("try fewer pages"), never read in part.
+  const sentFiles = Array.isArray(body.files) ? body.files : [];
+  if (sentFiles.length > 5) return json({ error: 'Those files are too long to read together. Try fewer pages or files.', code: 'too_many' }, 422);
   if (sentFiles.some((f) => typeof f?.data !== 'string' || !(IMAGE_TYPES.includes(f.media_type) || f.media_type === 'application/pdf'))) {
     return json({ error: "That file couldn't be read. Send a photo or a PDF.", code: 'unsupported_type' }, 400);
   }
