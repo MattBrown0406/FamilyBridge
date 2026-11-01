@@ -3,10 +3,12 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { callNumber } from '@/components/callNumber';
+import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Field, H2, IconButton, Intro, Row, Screen, Sheet, Small } from '@/components/ui';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
+import type { CareContact } from '@/types';
 
 export default function CareTeam() {
   const { t } = useTranslation('care');
@@ -15,15 +17,40 @@ export default function CareTeam() {
   const [name, setName] = useState('');
   const [role, setRole] = useState('');
   const [phone, setPhone] = useState('');
+  // The contact being edited (null: adding a new one).
+  const [editId, setEditId] = useState<string | null>(null);
+
+  const startAdd = () => {
+    setEditId(null);
+    setName('');
+    setRole('');
+    setPhone('');
+    setOpen(true);
+  };
+  const startEdit = (c: CareContact) => {
+    setEditId(c.id);
+    setName(c.name);
+    setRole(c.role);
+    setPhone(c.phone ?? '');
+    setOpen(true);
+  };
 
   const save = () => {
     if (!name.trim()) return;
-    update((s) => ({ ...s, careTeam: [...s.careTeam, { id: uid(), name: name.trim(), role: role.trim(), phone: phone.trim() || undefined }] }));
+    const fields = { name: name.trim(), role: role.trim(), phone: phone.trim() || undefined };
+    update((s) => ({
+      ...s,
+      careTeam: editId ? s.careTeam.map((c) => (c.id === editId ? { ...c, ...fields } : c)) : [...s.careTeam, { id: uid(), ...fields }],
+    }));
     setOpen(false);
+    setEditId(null);
     setName('');
     setRole('');
     setPhone('');
   };
+
+  // A wrong number (for example one read from an aftercare document) can be removed so it isn't dialled again.
+  const remove = (id: string) => update((s) => ({ ...s, careTeam: s.careTeam.filter((c) => c.id !== id) }));
 
   return (
     <Screen>
@@ -31,26 +58,32 @@ export default function CareTeam() {
       <Intro icon="call" color={colors.bridge}>
         {t('intro')}
       </Intro>
-      <Button title={t('addContact')} icon="add" onPress={() => setOpen(true)} />
+      <Button title={t('addContact')} icon="add" onPress={startAdd} />
       {state.careTeam.map((c) => (
-        <Card key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
-          <Avatar member={{ id: c.id, name: c.name, role: 'professional', relation: c.role, color: colors.bridge }} />
-          <View style={{ flex: 1 }}>
-            <H2 style={{ fontSize: 15 }}>{c.name}</H2>
-            <Small>
-              {c.role}
-              {c.forMemberId ? ` · ${t('forMember', { name: member(c.forMemberId)?.name })}` : ''}
-            </Small>
+        <Card key={c.id} style={{ gap: space(2) }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
+            <Avatar member={{ id: c.id, name: c.name, role: 'professional', relation: c.role, color: colors.bridge }} />
+            <View style={{ flex: 1 }}>
+              <H2 style={{ fontSize: 15 }}>{c.name}</H2>
+              <Small>
+                {c.role}
+                {c.forMemberId ? ` · ${t('forMember', { name: member(c.forMemberId)?.name })}` : ''}
+              </Small>
+            </View>
+            {c.phone ? (
+              <>
+                <Body style={{ color: colors.muted }}>{c.phone}</Body>
+                <IconButton icon="call" label={t('callName', { name: c.name })} onPress={() => callNumber(c.phone!)} />
+              </>
+            ) : null}
           </View>
-          {c.phone ? (
-            <>
-              <Body style={{ color: colors.muted }}>{c.phone}</Body>
-              <IconButton icon="call" label={t('callName', { name: c.name })} onPress={() => callNumber(c.phone!)} />
-            </>
-          ) : null}
+          <Row style={{ gap: 8, flexWrap: 'wrap' }}>
+            <Button small kind="ghost" icon="create-outline" title={t('common:actions.edit')} onPress={() => startEdit(c)} />
+            <ConfirmButton icon="trash-outline" title={t('common:actions.remove')} message={t('removeConfirm', { name: c.name })} onConfirm={() => remove(c.id)} />
+          </Row>
         </Card>
       ))}
-      <Sheet visible={open} onClose={() => setOpen(false)} title={t('addContact')}>
+      <Sheet visible={open} onClose={() => setOpen(false)} title={editId ? t('editContact') : t('addContact')}>
         <Field label={t('fields.name')} value={name} onChangeText={setName} />
         <Field label={t('fields.role')} value={role} onChangeText={setRole} placeholder={t('fields.rolePlaceholder')} />
         <Field label={t('fields.phone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />

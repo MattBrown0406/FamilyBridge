@@ -9,5 +9,7 @@
     "role": "Role",
     "rolePlaceholder": "Therapist, sponsor, case manager…",
     "phone": "Phone"
-  }
+  },
+  "editContact": "Edit contact",
+  "removeConfirm": "Remove {{name}} from your care contacts?"
 }
