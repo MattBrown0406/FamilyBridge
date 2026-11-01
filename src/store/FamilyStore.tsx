@@ -23,6 +23,10 @@ const MODE_KEY = 'familybridge:mode';
 // Read at the moment it's shown, so it's in the current language.
 const reminderCleanupError = () => i18n.t('common:reminderCleanup');
 const localKey = (uid: string) => `familybridge:local:${uid}`;
+/** A column the server doesn't have yet (migration not applied): PostgREST's schema cache, or Postgres itself. */
+const isMissingColumn = (e: { code?: string; message?: string }) =>
+  e.code === 'PGRST204' || e.code === '42703' || /could not find the '.*' column|column .* does not exist/i.test(e.message ?? '');
+
 /** How long an explicit read (Retry, pull to refresh, after connecting) waits for saves in flight before it stops. */
 export const EXPLICIT_WAIT_MS = 12_000;
 
@@ -626,29 +630,48 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     async (familyName: string, you: JoinInfo, recoveryStartDay?: string, start?: { stage: FamilyStage; focus?: FamilyFocus }) => {
       if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return i18n.t('auth:errors.signInFirst');
       const stale = () => epoch.current !== renderEpoch || identity.current !== session.user.id;
-      const { data: fid, error } = await supabase.rpc('create_family', { p_name: familyName.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
-      if (error && alreadySetUp(error.message)) {
-        // A retry after the first attempt went through (e.g. a dropped response): open the family that exists.
-        go('loading');
-        await loadSynced(session);
-        return modeRef.current === 'noFamily' ? friendlyError(error.message) : null;
-      }
-      if (error) return friendlyError(error.message);
-      if (stale()) return i18n.t('auth:errors.signInFirst');
+      const sb = supabase;
+      const uid = session.user.id;
       // A family whose loved one is still using has no recovery start yet: no date, so no "days in recovery" count.
       const date: { recovery_start_day?: string } = recoveryStartDay ? { recovery_start_day: recoveryStartDay } : start?.stage === 'active' ? {} : { recovery_start_day: dayKey() };
       // Only family helpers may set the stage and focus (guard_family_update), so the person in recovery saves the date.
-      // A server without the focus column yet (migration not applied) still keeps the date and stage.
+      // A server without the focus column yet (migration not applied) still keeps the date and stage; any other failure
+      // (a dropped connection, a timeout) stops and is reported, rather than quietly saving less.
       const helper = you.role !== 'recovery';
       const attempts = [
         ...(start && helper ? [{ ...date, stage: start.stage, focus: start.focus ?? null }, { ...date, stage: start.stage }] : []),
         ...(Object.keys(date).length ? [date] : []),
       ];
-      let dateError: { message: string } | null = null;
-      for (const patch of attempts) {
-        ({ error: dateError } = await supabase.from('families').update(patch).eq('id', fid));
-        if (!dateError || stale()) break;
+      const saveStart = async (familyId: string) => {
+        let saveError: { message: string } | null = null;
+        for (const patch of attempts) {
+          ({ error: saveError } = await sb.from('families').update(patch).eq('id', familyId));
+          if (!saveError || stale() || !isMissingColumn(saveError)) break;
+        }
+        return saveError;
+      };
+      const { data: fid, error } = await sb.rpc('create_family', { p_name: familyName.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
+      if (error && alreadySetUp(error.message)) {
+        // A retry after the first attempt went through (e.g. a dropped response): open the family that exists.
+        go('loading');
+        await loadSynced(session);
+        if (modeRef.current === 'noFamily') return friendlyError(error.message);
+        // If it's plainly the family that attempt just made (the name asked for, this person its only member, nothing
+        // set yet), its start (date, stage, focus) was never saved: save it now. A real, older family is never touched.
+        const f = stateRef.current;
+        const fresh = modeRef.current === 'synced' && !!f.familyId && f.familyName === familyName.trim() && f.members.length === 1 && f.members[0].userId === uid
+          && !f.pendingMembers?.length && f.stage === 'active' && !f.focus && !f.recoveryStartSaved;
+        if (!fresh || !attempts.length || stale()) return null;
+        const startError = await saveStart(f.familyId!);
+        if (stale()) return i18n.t('auth:errors.signInFirst');
+        await loadSynced(session);
+        if (stale()) return i18n.t('auth:errors.signInFirst');
+        if (startError) setSyncError(friendlyError(startError.message));
+        return startError ? friendlyError(startError.message) : null;
       }
+      if (error) return friendlyError(error.message);
+      if (stale()) return i18n.t('auth:errors.signInFirst');
+      const dateError = await saveStart(fid);
       if (stale()) return i18n.t('auth:errors.signInFirst');
       go('loading');
       await loadSynced(session);

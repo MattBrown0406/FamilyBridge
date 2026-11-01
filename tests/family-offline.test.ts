@@ -106,8 +106,11 @@ function familyHarness(r: () => number) {
     return null;
   }
   const sb = {
-    rpc: async () => ({ data: false, error: null }),
-    from: () => ({ update: () => ({ eq: async () => ({ error: null }) }) }),
+    rpc: async (fn: string) => io.rpcs?.[fn] ?? { data: false, error: null },
+    from: (table: string) => ({ update: (patch: any) => ({ eq: async (_c: string, id: string) => {
+      (io.updates ??= []).push({ table, patch, id });
+      return { error: io.updateErrors?.length ? io.updateErrors.shift() : null };
+    } }) }),
     removeChannel() {},
     auth: {
       signInWithPassword: async () => { session = { user: { id: 'u1' } }; authChange('SIGNED_IN', session); return { data: { session }, error: null }; },
@@ -119,16 +122,16 @@ function familyHarness(r: () => number) {
     '@/i18n': { t: (s: string) => s },
     '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => {}, removeItem: async () => {}, multiRemove: async () => {} },
     'react-native': { AppState: { addEventListener: (_: string, cb: any) => { foreground = cb; return { remove() {} }; } } }, react, 'react/jsx-runtime': { jsx: (_: any, p: any) => ({ props: p }) },
-    '@/data/seed': { seedFamily: () => ({ ...base(), familyId: undefined }) }, '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/lib/notify': { notifyFamily() {} },
+    '@/data/seed': { seedFamily: () => ({ ...base(), familyId: undefined }) }, '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/lib/notify': { notifyFamily: (kind: string, id: string) => (io.notified ??= []).push(`${kind}:${id}`) },
     '@/lib/pendingConnect': { clearPendingCodes: async () => {} }, '@/lib/authErrors': { friendlyAuthError: (s: string) => s, CONFIRM_EMAIL: 'c' },
-    '@/lib/errors': { friendlyError: (s: string | null, f?: string) => s ?? f, alreadySetUp: () => false },
+    '@/lib/errors': { friendlyError: (s: string | null, f?: string) => s ?? f, alreadySetUp: (m: string) => /already a member/.test(m) },
     '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => {} },
     '@/lib/reminders': { clearReminders: async () => {}, retryReminderCleanup: async () => {} },
     '@/lib/push': { registerForPush: async () => true, unregisterPush: async () => {} },
     '@/lib/recoveryDays': recoveryDays,
     '@/lib/supabase': { supabase: sb }, '@/store/proSync': { findMyStaff: async () => { await lag(); if (!io.online) throw new Error('Network request failed'); return null; } },
     '@/store/sync': {
-      findMyFamily: async () => { await lag(); if (!io.online) throw new Error('Network request failed'); return { familyId: 'fam', memberId: 'm1', status: io.memberStatus ?? 'active' }; },
+      findMyFamily: async () => { await lag(); if (!io.online || (io.findFails > 0 && io.findFails--)) throw new Error('Network request failed'); return { familyId: 'fam', memberId: 'm1', status: io.memberStatus ?? 'active' }; },
       loadFamily: load,
       subscribeFamily: (_: any, __: any, cb: any, status?: (s: string) => void) => { onChange = cb; onStatus = status; return {}; },
       pushDiff: async (_sb: any, prev: any, next: any) => {
@@ -649,4 +652,51 @@ test('round 15 M: a quiet check that cannot reach the server stays on the waitin
   await h.render().poll();
   await h.idle();
   assert.equal(h.render().mode, 'synced');
+});
+
+// Round 16: creating and joining a family.
+const you = { name: 'A', role: 'parent', relation: 'Mom' } as any;
+const network = { message: 'Network request failed' };
+
+test('round 16 L: saving a new family\'s start falls back only for a missing column; a dropped connection stops and is reported', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.io.rpcs = { create_family: { data: 'fam', error: null } };
+  // Older server without the focus column: date and stage are still saved.
+  h.io.updates = [];
+  h.io.updateErrors = [{ code: 'PGRST204', message: "Could not find the 'focus' column of 'families' in the schema cache" }];
+  assert.equal(await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' }), null);
+  assert.deepEqual(h.io.updates.map((u: any) => u.patch), [
+    { recovery_start_day: '2026-10-31', stage: 'recovery', focus: 'staying' },
+    { recovery_start_day: '2026-10-31', stage: 'recovery' },
+  ]);
+  // A dropped connection: nothing less is saved in its place, and the person is told.
+  h.io.updates = [];
+  h.io.updateErrors = [network];
+  assert.equal(await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' }), 'Network request failed');
+  assert.equal(h.io.updates.length, 1);
+  await h.idle();
+});
+
+test('round 16 L: a create whose answer was lost saves the start on the retry, but only for the family that attempt plainly just made', async () => {
+  for (const kind of ['fresh', 'older', 'shared']) {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    Object.assign(h.server, { familyName: 'Brown', stage: 'active', focus: undefined, recoveryStartDay: undefined, recoveryStartSaved: null, members: [{ id: 'm1', name: 'A', role: 'parent', userId: 'u1' }] });
+    if (kind === 'older') Object.assign(h.server, { stage: 'recovery', recoveryStartSaved: '2026-01-02' });
+    if (kind === 'shared') h.server.members.push({ id: 'm2', name: 'B', role: 'spouse', userId: 'u2' });
+    h.render();
+    await h.render().signIn('x', 'y');
+    await h.idle();
+    h.io.rpcs = { create_family: { data: null, error: { message: 'already a member of a family' } } };
+    h.io.updates = [];
+    assert.equal(await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' }), null, kind);
+    await h.idle();
+    assert.equal(h.render().mode, 'synced');
+    if (kind === 'fresh') assert.deepEqual(h.io.updates, [{ table: 'families', id: 'fam', patch: { recovery_start_day: '2026-10-31', stage: 'recovery', focus: 'staying' } }]);
+    else assert.deepEqual(h.io.updates, [], `${kind}: an existing family is never overwritten`);
+  }
 });
