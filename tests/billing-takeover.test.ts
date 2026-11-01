@@ -591,3 +591,32 @@ test('an App Store takeover whose Square cancel fails adds "cancel it in Square"
   assert.equal((await quiet(() => h.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: Date.now() + 30 * DAY }))).status, 200);
   assert.deepEqual(lines(h.bill().note), ['Admin: comped through March.', TAKEOVER_NOTE]);
 });
+
+// Round 38: the takeover writes "cancel it in Square" before the record says 'apple'; a retry after that point no longer
+// tries the Square cancel, so a note written after it would be lost for good.
+test('a takeover whose "cancel it in Square" note fails to save is retried and noted, not left on the App Store without it', async () => {
+  const appleUntil = Date.now() + 30 * DAY;
+  let n = 0;
+  const h = harness({ billing: { ...lapsedSquare, note: null }, planUntil: Date.now() - DAY, cancelFails: true, chargedThrough: Date.now() + 40 * DAY,
+    fail: (t, op) => t === 'practice_billing' && op === 'update' && ++n === 1 });
+  assert.equal((await quiet(() => h.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: appleUntil }))).status, 500);
+  assert.equal(h.bill().source, 'square', 'nothing moved while the warning is unsaved');
+  h.setFail();
+  assert.equal((await quiet(() => h.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: appleUntil }))).status, 200);
+  assert.equal(h.bill().source, 'apple');
+  assert.equal(h.bill().square_subscription_id, 'SUB1');
+  assert.deepEqual(lines(h.bill().note), [TAKEOVER_NOTE]);
+});
+
+test('a takeover retried after its record failed to save clears "cancel it in Square" once the cancel works', async () => {
+  const appleUntil = Date.now() + 30 * DAY;
+  const h = harness({ billing: { ...lapsedSquare, note: 'Admin: comped through March.' }, planUntil: Date.now() - DAY, cancelFails: true, chargedThrough: Date.now() + 40 * DAY,
+    fail: (t, op) => t === 'practice_billing' && op === 'upsert' });
+  assert.equal((await quiet(() => h.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: appleUntil }))).status, 500);
+  assert.deepEqual(lines(h.bill().note), ['Admin: comped through March.', TAKEOVER_NOTE]);
+  h.setFail(); h.setCancelFails(false);
+  assert.equal((await quiet(() => h.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: appleUntil }))).status, 200);
+  assert.equal(h.bill().source, 'apple');
+  assert.equal(h.bill().square_subscription_id, null);
+  assert.deepEqual(lines(h.bill().note), ['Admin: comped through March.']);
+});

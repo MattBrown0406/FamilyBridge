@@ -217,7 +217,7 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   // Taking over from Square: stop the Square renewal. Only once it is stopped (cancelled now, or already canceled or
   // canceling, or none on file) is square_subscription_id forgotten; if the cancel fails, the id stays so the
   // subscription can still be found, and a note asks for it to be cancelled in Square.
-  let squareNote: string | null = null;
+  let squareNote = false;
   let squareStopped = false;
   if (bill?.source === 'square' && ACTIVE.has(ev.type)) {
     try {
@@ -225,7 +225,7 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
       squareStopped = true;
     } catch (e) {
       console.error('cancel square on apple takeover', e);
-      squareNote = SQUARE_CANCEL_FAILED_NOTE;
+      squareNote = true;
     }
   }
   // Once a practice has moved to Square, later App Store cancellations/expirations don't touch its plan.
@@ -236,25 +236,27 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
     // practice_billing first: until it says 'apple', a retry still takes over from Square (organizations is only
     // updated after), so a failure part-way never leaves the plan on Square with App Store renewals ignored.
     // Other notes (an admin's double-billing note, "confirm who pays", a failed Square cancel) stay until resolved.
+    // "Cancel it in Square" is written first, next to any other note: once the row says 'apple' a retry no longer tries
+    // the Square cancel, so a note written after it would be lost for good if that write failed.
+    if (squareNote) {
+      const error = await noteError(() => editNote(admin, orgId, addNote(SQUARE_CANCEL_FAILED_NOTE)));
+      if (error) return fail(error);
+    }
     const { error: upErr } = await admin.from('practice_billing').upsert({
       // A reversed refund takes back an old payment: no new one is recorded.
       ...base, status: 'active', ...(ev.type === 'REFUND_REVERSED' ? {} : { last_payment_at: now }),
       ...(squareStopped ? { square_subscription_id: null } : {}),
     });
     if (upErr) return fail(upErr);
-    // "Cancel it in Square" goes next to any other note, never in its place; the failed and refunded renewals' notes are
-    // stale now that the App Store pays.
-    if (squareNote) {
-      const error = await noteError(() => editNote(admin, orgId, (l) => addNote(squareNote!)(withoutNotes(APPLE_PAST_DUE_NOTE, SQUARE_PAST_DUE_NOTE, REFUND_NOTE)(l))));
-      if (error) return fail(error);
-    }
-    // A failed Square renewal's note is stale once Square is out of the picture (also on a retry of this event), and a
-    // refund's once the App Store plan is paid again (e.g. the refund was reversed).
+    // A failed Square renewal's note is stale once the App Store pays (on a takeover) or Square is out of the picture
+    // (also on a retry of this event), and a refund's once the App Store plan is paid again (e.g. the refund was
+    // reversed). "Cancel it in Square" is stale once the subscription is stopped: e.g. a retry whose cancel worked
+    // after an earlier attempt noted it and then failed to save the record.
     const squareGone = squareStopped || (bill?.source === 'apple' && !bill.square_subscription_id);
-    if (!squareNote) {
-      const error = await noteError(() => editNote(admin, orgId, withoutNotes(...(squareGone ? [APPLE_PAST_DUE_NOTE, SQUARE_PAST_DUE_NOTE, REFUND_NOTE] : [APPLE_PAST_DUE_NOTE, REFUND_NOTE]))));
-      if (error) return fail(error);
-    }
+    const stale = squareGone ? [APPLE_PAST_DUE_NOTE, SQUARE_PAST_DUE_NOTE, REFUND_NOTE, SQUARE_CANCEL_FAILED_NOTE]
+      : squareNote ? [APPLE_PAST_DUE_NOTE, SQUARE_PAST_DUE_NOTE, REFUND_NOTE] : [APPLE_PAST_DUE_NOTE, REFUND_NOTE];
+    const noteErr = await noteError(() => editNote(admin, orgId, withoutNotes(...stale)));
+    if (noteErr) return fail(noteErr);
     const { error } = await admin.from('organizations').update({ plan: p.plan, plan_until: until, billing_period: p.period }).eq('id', orgId);
     if (error) return fail(error);
   } else if (refunded || ENDED.has(ev.type)) {
