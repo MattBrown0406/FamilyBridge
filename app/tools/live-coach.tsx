@@ -15,6 +15,7 @@ import { askLive, demoScript, LiveError, type LiveCue, type LiveState } from '@/
 import { familyMembers } from '@/lib/scores';
 import i18n from '@/i18n';
 import { dayKey } from '@/lib/dates';
+import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
 import { memberRelation } from '@/lib/labels';
 import { useFamily } from '@/store/FamilyStore';
@@ -69,6 +70,8 @@ export default function LiveCoach() {
   const lastCueAt = useRef(0);
   const inFlight = useRef(false);
   const startedAt = useRef(0);
+  // The family the session ran in: its debrief is saved there only (not after a move to another family).
+  const sessionFamily = useRef(state.familyId);
   // The sample's timers call onText from an earlier render, so whether this is the sample lives in a ref.
   const sampleRef = useRef(false);
 
@@ -171,6 +174,7 @@ export default function LiveCoach() {
     setLocalCrisis(false);
     setElapsed(0);
     startedAt.current = Date.now();
+    sessionFamily.current = state.familyId;
   };
 
   const start = async () => {
@@ -254,24 +258,24 @@ export default function LiveCoach() {
   const logToInsights = () => {
     if (!debrief) return;
     const mood = debrief.state === 'calm' ? 'calm' : debrief.state === 'tense' ? 'defensive' : 'angry';
-    update((s) => ({
+    update(forFamily(sessionFamily.current, (s) => ({
       ...s,
       conversations: [{ id: uid(), memberId: me.id, day: dayKey(), channel: setting === 'phone' ? 'phone' : 'in_person', theirMood: mood, helpMentioned: false, summary: debrief.cue.slice(0, 4000), source: 'live_coach' }, ...(s.conversations ?? [])],
-    }));
+    })));
     setLogged(true);
   };
 
   const saveToCoach = () => {
     if (!debrief) return;
     const now = new Date().toISOString();
-    update((s) => ({
+    update(forFamily(sessionFamily.current, (s) => ({
       ...s,
       coach: [
         ...s.coach,
         { id: uid(), from: 'me', text: t('savedPrompt', { who: talkingToName }), at: now },
         { id: uid(), from: 'coach', text: debrief.cue, at: now },
       ],
-    }));
+    })));
     setSaved(true);
   };
 

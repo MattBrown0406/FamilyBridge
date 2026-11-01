@@ -668,3 +668,26 @@ test('round 23: the Pact money line says "1 approval", not "1 approvals", in bot
   assert.equal(line('es', 1), 'Hasta $600 al mes · 1 aprobación');
   assert.equal(line('es', 3), 'Hasta $600 al mes · 3 aprobaciones');
 });
+
+test('round 24: a Coach answer or blocked-count bump that arrives after a move to another family is dropped', async () => {
+  const { forFamily } = loadModule('src/lib/familyGuard.ts', {});
+  const add = (text: string) => (s: any) => ({ ...s, coach: [...s.coach, { from: 'coach', text }] });
+  const fam: any = { familyId: 'fam', coach: [{ from: 'me', text: 'question about my son' }], chatBlockedCount: 0 };
+  const fam2: any = { familyId: 'fam2', coach: [], chatBlockedCount: 0 };
+  // Asked in fam; the answer comes back after a background read moved the person to fam2.
+  const late = forFamily('fam', add('AI answer about fam'));
+  assert.equal(late(fam2), fam2);
+  assert.deepEqual(late(fam).coach.map((c: any) => c.text), ['question about my son', 'AI answer about fam']);
+  const bump = forFamily('fam', (s: any) => ({ ...s, chatBlockedCount: s.chatBlockedCount + 1 }));
+  assert.equal(bump(fam2).chatBlockedCount, 0);
+  assert.equal(bump(fam).chatBlockedCount, 1);
+  // The offline demo has no family id: still written.
+  assert.equal(forFamily(undefined, add('x'))({ coach: [] }).coach.length, 1);
+  // The screens route every such write through the guard.
+  const { readFileSync } = await import('node:fs');
+  const coach = readFileSync('app/(tabs)/coach.tsx', 'utf8');
+  assert.match(coach, /update\(forFamily\(fid, \(s\) => \(\{ \.\.\.s, coach: \[\.\.\.s\.coach, msg\] \}\)\)\)/);
+  for (const line of ["push({ from: 'coach', text: reply }, fid)", "text: coachFailureText(e) }, fid)"]) assert.ok(coach.includes(line), line);
+  const chat = readFileSync('app/(tabs)/chat.tsx', 'utf8');
+  assert.equal((chat.match(/chatBlockedCount: s\.chatBlockedCount \+ 1/g) ?? []).length, (chat.match(/forFamily\(state\.familyId, \(s\) => \(\{ \.\.\.s, chatBlockedCount/g) ?? []).length);
+});

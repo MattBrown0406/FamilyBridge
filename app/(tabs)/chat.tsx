@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Avatar, Body, Button, Chips, Field, Row, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay, fmtTime } from '@/lib/dates';
+import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
 import { moderate, type ModerationResult } from '@/lib/moderation';
 import { useFamily } from '@/store/FamilyStore';
@@ -67,7 +68,7 @@ export default function Chat() {
     const result = moderate(body);
     if (result.level === 'block') {
       setCheck(result);
-      update((s) => ({ ...s, chatBlockedCount: s.chatBlockedCount + 1 }));
+      update(forFamily(state.familyId, (s) => ({ ...s, chatBlockedCount: s.chatBlockedCount + 1 })));
       return;
     }
     if (result.level === 'nudge' && !force) {
@@ -86,7 +87,7 @@ export default function Chat() {
     const result = moderate(body);
     if (result.level === 'block') {
       setPauseCheck(result);
-      update((s) => ({ ...s, chatBlockedCount: s.chatBlockedCount + 1 }));
+      update(forFamily(state.familyId, (s) => ({ ...s, chatBlockedCount: s.chatBlockedCount + 1 })));
       return;
     }
     post({ memberId: 'system', kind: 'pause', text: body });

@@ -12,6 +12,7 @@ import { Body, Button, Card, H2, Label, Pill, Row, Small } from '@/components/ui
 import * as ImagePicker from 'expo-image-picker';
 import { askCoach, coachConfigured, CoachError, coachFailureText, looksLikeCrisis, type CoachImage } from '@/lib/coach';
 import { daysInRecovery } from '@/lib/recoveryDays';
+import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
 import { typedRelation } from '@/lib/labels';
 import { familyMembers, recoveryMember } from '@/lib/scores';
@@ -105,9 +106,10 @@ export default function Coach() {
     .filter(Boolean)
     .join(' ');
 
-  const push = (m: Omit<CoachMessage, 'id' | 'at'>) => {
+  // Into the family the question was asked in: a late answer after a move to another family is dropped.
+  const push = (m: Omit<CoachMessage, 'id' | 'at'>, fid = state.familyId) => {
     const msg = { ...m, id: uid(), at: new Date().toISOString() };
-    update((s) => ({ ...s, coach: [...s.coach, msg] }));
+    update(forFamily(fid, (s) => ({ ...s, coach: [...s.coach, msg] })));
     return msg;
   };
 
@@ -138,23 +140,24 @@ export default function Coach() {
     setText('');
     setShots([]);
     if (looksLikeCrisis(body)) setCrisis(true);
+    const fid = state.familyId;
     // Only a note about the screenshots is kept in history; the images themselves aren't stored.
     const mine = push({ from: 'me', text: attached.length ? `📎 ${t('live:shots.attached', { count: attached.length })}\n${body}` : body });
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     if (!coachConfigured || mode !== 'synced') {
-      push({ from: 'coach', text: mode === 'demo' ? t('demoUnavailable') : t('notConnected') });
+      push({ from: 'coach', text: mode === 'demo' ? t('demoUnavailable') : t('notConnected') }, fid);
       return;
     }
     setBusy(true);
     try {
       const reply = await askCoach([...state.coach, mine], context, attached.map(({ media_type, data }) => ({ media_type, data })));
-      push({ from: 'coach', text: reply });
+      push({ from: 'coach', text: reply }, fid);
     } catch (e) {
       if (e instanceof CoachError && e.code === 'plus_required') {
         // The server's sentence explains it; the upgrade card appears above.
         free.markUsedUp(e.reason);
-        push({ from: 'coach', text: e.reason === 'free_limit' ? e.message : t('common:errors.plusRequired') });
-      } else push({ from: 'coach', text: coachFailureText(e) });
+        push({ from: 'coach', text: e.reason === 'free_limit' ? e.message : t('common:errors.plusRequired') }, fid);
+      } else push({ from: 'coach', text: coachFailureText(e) }, fid);
     } finally {
       if (!plus) void free.refresh();
       setBusy(false);
