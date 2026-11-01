@@ -46,7 +46,7 @@ test('normalize collapses leetspeak and repeats', () => {
 
 test('round 26: everyday "hit you up" and "beat you home" pass, as on the server; threats are still blocked', () => {
   // The same phrases as the server's chat_is_abusive test (63d4462).
-  for (const m of ["I'll hit you up when I'm out of the meeting", 'I will hit you up later', 'gonna beat you home tonight', "I'll beat you there", "I'm going to beat you to it"]) {
+  for (const m of ["I'll hit you up when I'm out of the meeting", 'I will hit you up later', 'gonna beat you home tonight', "I'm going to beat you to it"]) {
     const r = moderate(m);
     assert.ok(!r.reasons.includes('threat'), m);
     assert.notEqual(r.level, 'block', m);
@@ -132,4 +132,16 @@ test('round 27: apostrophe-likes and no-break spaces read as plain ones', () => 
     assert.notEqual(moderate(`I'll${sp}hit you up`).level, 'block', `U+${sp.codePointAt(0)!.toString(16)}`);
   }
   assert.equal(moderate('Iʼll kill you').level, 'block');
+});
+
+test('round 27: the friendly exemptions are as narrow as on the server', () => {
+  // The same phrases as the server's test (250ef3a).
+  for (const m of ["I'm going to hit you up the side of the head", "I'll hit you up against the wall", "I'll hit you up so bad", 'Come home and I\'ll beat you there', "I'll beat you there in front of everyone"]) {
+    const r = moderate(m);
+    assert.equal(r.level, 'block', m);
+    assert.ok(r.reasons.includes('threat'), m);
+  }
+  for (const m of ["I'll hit you up later", "I'll hit you up!", "I'll hit you up.", "I'll hit you up", "I'll hit you up, ok?", "I'll hit you up when I'm out of the meeting", 'I will hit you up tomorrow', 'Gonna beat you home!', "I'll beat you to it!", 'I’ll hit you up']) {
+    assert.ok(!moderate(m).reasons.includes('threat'), m);
+  }
 });

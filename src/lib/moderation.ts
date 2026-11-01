@@ -54,7 +54,7 @@ const INSULT =
 // The first part is the server's chat_is_abusive threat pattern exactly (\m and \M there are \b here): "hit you up" and
 // "beat you home / there / to it" are everyday phrases, not threats.
 const THREAT =
-  /\b(i('| a)?ll|i will|i'm going to|im going to|gonna|going to)\s+((kill|hurt|punch|slap|destroy|end)\s+(you|u|him|her|them)\b|hit\s+(you|u|him|her|them)\b(?!\s+up\b)|beat\s+(you|u|him|her|them)\b(?!\s+(home|there|to\s+it)\b))|\b(you('| wi)ll|u will|you're going to)\s+(regret|pay for)\b|\bwatch your back\b|\b(kill|hurt) (yourself|urself)\b|\bkys\b/;
+  /\b(i('| a)?ll|i will|i'm going to|im going to|gonna|going to)\s+((kill|hurt|punch|slap|destroy|end)\s+(you|u|him|her|them)\b|hit\s+(you|u|him|her|them)\b(?!\s+up(\s+(later|tomorrow|tonight|when|after|soon|sometime|on|at|with)\b|\s*[.,!?;:]|\s*$))|beat\s+(you|u|him|her|them)\b(?!\s+(home|to\s+it)\b))|\b(you('| wi)ll|u will|you're going to)\s+(regret|pay for)\b|\bwatch your back\b|\b(kill|hurt) (yourself|urself)\b|\bkys\b/;
 
 const CONTEMPT = /\b(shut up|shut your mouth|nobody (cares|loves you|wants you)|no one (cares|loves you|wants you)|i hate you|go to hell|drop dead|you disgust me|you make me sick|wish you were (dead|never born)|get lost)\b/;
 
