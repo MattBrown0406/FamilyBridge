@@ -47,7 +47,7 @@ interface Incoming {
   context?: string;
   language?: 'en' | 'es';
   /** Screenshots of texts/emails attached to the latest question (base64 JPEG/PNG). */
-  images?: { media_type: 'image/jpeg' | 'image/png'; data: string }[];
+  images?: { media_type: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif'; data: string }[];
 }
 
 Deno.serve(async (req) => {
@@ -147,7 +147,9 @@ Deno.serve(async (req) => {
   }
 
   // Screenshots go on the latest question as image blocks.
-  const images = (body.images ?? []).filter((im) => (im.media_type === 'image/jpeg' || im.media_type === 'image/png') && typeof im.data === 'string' && im.data.length < 6_000_000).slice(0, 3);
+  // The types the AI reads (as doc-ai takes them): a web screenshot is often WebP or GIF.
+  const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+  const images = (body.images ?? []).filter((im) => IMAGE_TYPES.includes(im.media_type) && typeof im.data === 'string' && im.data.length < 6_000_000).slice(0, 3);
   const apiMessages: Anthropic.MessageParam[] = history.map((m, i) =>
     i === history.length - 1 && images.length && m.role === 'user'
       ? {
