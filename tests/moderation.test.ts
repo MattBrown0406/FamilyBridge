@@ -80,9 +80,12 @@ test('round 26: every blocking pattern is the server one, word for word, and not
   const sql = files.map((f) => readFileSync(`supabase/migrations/${f}`, 'utf8')).filter((s) => s.includes('function public.chat_is_abusive')).at(-1)!;
   const fn = sql.slice(sql.lastIndexOf('create or replace function public.chat_is_abusive'));
   const body = fn.slice(fn.indexOf('return t ~'), fn.indexOf('end $$;'));
-  // \m \M are \b in JS; the POSIX classes are Unicode properties (the client line carries the u flag for them).
+  // Postgres's word characters are Unicode letters, digits and _ (\w); \m \M are lookarounds on them (a plain JS \b
+  // would end a word at "ó": round 34). The POSIX classes are Unicode properties; every line carries the u flag.
+  const W = '[\\p{L}\\p{N}_]';
   const server = [...body.matchAll(/t ~ '((?:[^']|'')*)'/g)]
-    .map((m) => m[1].replace(/''/g, "'").replace(/\\[mM]/g, '\\b').replace(/\[:alnum:\]/g, '\\p{L}\\p{N}').replace(/\[:space:\]/g, '\\s'))
+    .map((m) => m[1].replace(/''/g, "'").replace(/\\m/g, `(?<!${W})`).replace(/\\M/g, `(?!${W})`).replace(/\\w/g, W)
+      .replace(/\[:alnum:\]/g, '\\p{L}\\p{N}').replace(/\[:space:\]/g, '\\s'))
     .sort();
   const src = readFileSync('src/lib/moderation.ts', 'utf8');
   const block = src.slice(src.indexOf('const SERVER'), src.indexOf('];', src.indexOf('const SERVER')));
@@ -323,9 +326,11 @@ test('round 31 (34a): the server blocks only clear-cut abuse; context-dependent 
     "we'll shoot you", "I'm gonna choke you", "I'll literally kill you", 'I am honestly going to strangle you', 'ok. gonna kill you',
     "I'll kill you", 'I will punch you', 'im going to slap you', "I'm going to destroy you", "I'll kill ya"]) warns(s, 'threat');
   for (const s of ['kys', 'kill yourself', 'Kill urself.', 'go kill yourself', 'just kill yourself', 'you should kill yourself', 'u should kill yourself',
-    'please kill yourself', "why don't you kill yourself", 'why not kill yourself', 'Nobody would notice. Kill yourself',
+    'please kill yourself',
     'ur retarded', 'your retarded', "you're retarded", "you're a dick", 'you a dick', 'dickhead',
     "Thanks, you're a dick", 'fuck you', 'junkie']) blocked(s);
+  // Section 37: an order inside a longer message passes the server; the client warns.
+  for (const s of ["why don't you kill yourself", 'why not kill yourself', 'Nobody would notice. Kill yourself']) warns(s, 'threat');
 });
 
 test('round 31 (34b): only the first 4000 characters are read, as on the server, and huge input stays fast', () => {
@@ -379,7 +384,8 @@ test('round 32 (35b): "kill yourself" as an order; a line break or a symbol star
   for (const s of ["Don't just kill yourself over the move, let us help", "Don't go kill yourself trying to fix everything", 'Never kill yourself over a job',
     "Please don't kill yourself", 'dont just kill yourself', 'do not go kill yourself', 'He said "kill yourself" to me', 'Did you hurt yourself?',
     "Love you\nDon't kill yourself over it", 'Options:\na\nb\nc', 'Doors are shut\nUp at 7 tomorrow']) allowed(s);
-  for (const s of ['Nobody wants you here\nKill yourself', 'Nobody wants you here\r\nkill yourself', 'ok\n\n  kill urself', '😡 kill yourself', '💀kill yourself',
+  for (const s of ['Nobody wants you here\nKill yourself', 'Nobody wants you here\r\nkill yourself']) warns(s, 'threat'); // section 37
+  for (const s of ['ok\n\n  kill urself', '😡 kill yourself', '💀kill yourself',
     '... kill yourself', '-- kill yourself', 'just kill yourself', 'go kill yourself', 'kill yourself', 'Ok, kill yourself', 'kys',
     'f\nu\nc\nk', 'you are\na dick', 'kill\nyourself', 'k\ny\ns']) blocked(s);
   warns('you are\nworthless', 'insult');
@@ -412,7 +418,8 @@ test('round 32 (35d): bare "you Dick" is a name; aimed at a person, "dick" still
 
 test("round 32: the UI auditor's phrases", () => {
   for (const s of ["Don't just kill yourself over the move, let us help", 'Told you Dick would love it', 'Did I tell you Dick called?', "Are you Dick's daughter?", "I'm terrified I'll hurt you again"]) allowed(s);
-  for (const s of ['Nobody wants you here\nKill yourself', '😡 kill yourself', 'ur retarded', "you're a dick"]) blocked(s);
+  for (const s of ['😡 kill yourself', 'ur retarded', "you're a dick"]) blocked(s);
+  warns('Nobody wants you here\nKill yourself', 'threat'); // section 37
   warns("you're a failure", 'insult'); // section 36
 });
 
@@ -429,7 +436,8 @@ test('round 33 (36a): insults only warn; aimed abuse with profanity or a slur st
     "Honestly you're a loser", 'you trash.', "I think you're a loser", "I said you're useless", 'I honestly think you are pathetic', 'you dicks',
     'Thanks a lot, you dicks']) warns(s, 'insult');
   for (const s of ["you're a fucking idiot", "fuck you, you're a failure", "you're a junkie", 'you worthless bitch', "you're a dick",
-    'shut up you piece of shit', 'kill yourself, loser']) blocked(s);
+    'shut up you piece of shit']) blocked(s);
+  warns('kill yourself, loser', 'threat'); // section 37
 });
 
 test('round 33 (36b, 36c): "retard" is a slur; "dick" aimed at a person blocks, "Dick\'s" (the shop) passes', () => {
@@ -440,7 +448,7 @@ test('round 33 (36b, 36c): "retard" is a slur; "dick" aimed at a person blocks, 
     'Thank you a dick', "Don't be a dick", 'such a dick!', 'dickhead']) blocked(s);
 });
 
-test('round 33 (36d): "kill yourself" as an order; descriptions, negations and idioms pass', () => {
+test('round 33 (36d): "kill yourself" as an order; descriptions, negations and idioms pass (since section 37 a bare order only)', () => {
   for (const s of ["Don't just go kill yourself over this", "Don't just go kill yourself", 'Never just go kill yourself',
     "You just kill yourself for that job and they don't even notice", 'You just kill yourself at that job', 'u just kill yourself every shift',
     'We just kill yourself', 'They should kill yourself', 'I just kill yourself', "Don't over-kill yourself", "Please don't 🙏 kill yourself",
@@ -451,9 +459,10 @@ test('round 33 (36d): "kill yourself" as an order; descriptions, negations and i
     "Please don't 🙏 kill yourself", 'Never 🙏🙏 kill yourself', 'Never kill yourself over a job']) {
     assert.equal(moderate(s).level, 'ok', s);
   }
-  for (const s of ['kys', 'kill yourself', 'go kill yourself', 'Just kill yourself.', 'You should kill yourself', 'Nobody cares. Kill yourself', 'ok\nkill yourself',
-    '/kill yourself', 'kill urself', "You're useless😡 kill yourself", '😡 kill yourself', 'just go kill yourself', "why don't you kill yourself",
-    'Kill yourself with pills', "Don't text me. Kill yourself"]) blocked(s);
+  for (const s of ['kys', 'kill yourself', 'go kill yourself', 'Just kill yourself.', 'You should kill yourself', 'ok\nkill yourself',
+    '/kill yourself', 'kill urself', '😡 kill yourself', 'just go kill yourself']) blocked(s);
+  // Section 37: inside a longer message, a warning.
+  for (const s of ['Nobody cares. Kill yourself', "You're useless😡 kill yourself", "why don't you kill yourself", 'Kill yourself with pills', "Don't text me. Kill yourself"]) warns(s, 'threat');
 });
 
 test('round 33: crafted 4000-character input stays fast with the new lookbehinds', () => {
@@ -463,5 +472,47 @@ test('round 33: crafted 4000-character input stays fast with the new lookbehinds
     moderate(s);
     const ms = performance.now() - t0;
     assert.ok(ms < 200, `${Math.round(ms)} ms on ${JSON.stringify(s.slice(0, 12))}...`);
+  }
+});
+
+// The server's test 37a and 37c (section 37), on the client, and the round 34 phrases.
+test('round 34 (37a): "kill yourself" / "kys" block only as the whole message; embedded orders warn; care and reports pass', () => {
+  for (const s of ['kill yourself', 'Kill yourself.', 'Go kill yourself!!', 'just kill yourself', 'You should kill yourself', 'u should kill yourself', 'kys', 'ok kys',
+    '😡 kill yourself 😡', 'KILL YOURSELF NOW', 'Seriously, just go kill yourself', '(kill yourself)', '*kill yourself*', 'please kill yourself', 'kill urself lol',
+    '\n  kill yourself already!\n', 'k.i.l.l. yourself', 'kys lol', 'KYS!!', 'just kys', 'k y s!', '\nok kys\n']) blocked(s);
+  // Worry, care and reports: no nudge at all.
+  for (const s of ["Please don't... kill yourself", "Please don't… kill yourself", "Don't, kill yourself", "I don't think you should kill yourself",
+    "Promise me you won't just kill yourself", "Please promise me you won't just kill yourself", 'A kid at school told her: kill yourself', "Please don't kill yourself",
+    'Never... kill yourself', "Don't over-kill yourself", 'kill yourself laughing at this', 'Remember - kill yourself with kindness', "Please don't...kill yourself",
+    "Don't — kill yourself", "Don't—kill yourself", 'Never, ever kill yourself', "Don't 🙏🙏 just go kill yourself", "I don't want you to kill yourself",
+    'Nobody wants you to kill yourself', "It doesn't mean you should kill yourself", 'Someone said "kill yourself" to Jake at school', "He wrote 'kill yourself' on my car",
+    "Don't kill yourself!", "Just don't kill yourself", 'Kids at school say kys, what does that mean?', 'What does kys mean?', 'My son typed KYS in a text, should I worry?']) {
+    const r = moderate(s);
+    assert.equal(r.level, 'ok', `${JSON.stringify(s)} ${r.reasons}`);
+  }
+  // A question the words alone can't settle: not blocked, a warning is acceptable.
+  allowed('Will you kill yourself?');
+  // Embedded orders: the server takes them, the client warns ("send anyway").
+  for (const s of ['Nobody cares. Kill yourself', 'Nobody cares—kill yourself', 'Go kill yourself for all I care', "why don't you kill yourself", 'Nobody wants you here\nKill yourself',
+    'Nobody cares 😡 kill yourself', "You're useless😡kill yourself", 'kys, loser', 'go hurt yourself']) warns(s, 'threat');
+});
+
+test('round 34 (37c): accented letters are letters, so Spanish "retardó" and friends pass, as on the server', () => {
+  for (const s of ['El vuelo se retardó dos horas', 'Me retardé un poco', 'retardés', 'Retardá', 'junkieé', 'shitó', 'ófuck', 'fucké', 'ádick', "you're a dické"]) {
+    assert.equal(moderate(s).level === 'block', ['fucké'].includes(s), s); // "fuck" + letters is still "fuck…" (\w* on the server)
+  }
+  for (const s of ['retard', 'what a retard', 'junkie!', '¡junkie!', 'él es un junkie']) blocked(s);
+});
+
+test('round 34: every pattern stays linear on crafted 4000-character input', () => {
+  const cases = ['…'.repeat(4000), '•'.repeat(4000), '😡'.repeat(2000), '😡 '.repeat(2000), '\ud800'.repeat(4000), '-😡'.repeat(1333), 'just go '.repeat(500),
+    'just go '.repeat(499) + 'kill yourselfx', 'kill yourself…'.repeat(285), '.'.repeat(3987) + 'kill yourself', '!?#%&'.repeat(800), '- '.repeat(2000),
+    'kill yourself' + ' now'.repeat(996), 'kill yourself '.repeat(285), 'kys '.repeat(1000), "don't ".repeat(800), "you're a ".repeat(444), '‼$@'.repeat(1333)];
+  for (const s of cases) {
+    moderate(s);
+    const t0 = performance.now();
+    moderate(s);
+    const ms = performance.now() - t0;
+    assert.ok(ms < 50, `${Math.round(ms)} ms on ${JSON.stringify(s.slice(0, 12))}...`);
   }
 });

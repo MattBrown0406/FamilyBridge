@@ -71,15 +71,17 @@ export function normalize(text: string): string {
 }
 
 /**
- * The server's chat_is_abusive patterns, each exactly as its section 36 line has it (\m and \M there are \b here,
- * [:alnum:] is \p{L}\p{N} and [:space:] is \s, with the u flag). Since section 36 the server blocks only clear-cut abuse. Only these block: a message the server would take is never stopped
- * on the client. tests/moderation.test.ts compares them with the newest migration.
+ * The server's chat_is_abusive patterns, each exactly as its section 37 line has it, with the u flag: Postgres's word
+ * characters are Unicode letters, digits and _, so \w is [\p{L}\p{N}_] and \m / \M are lookarounds on those (a plain
+ * JS \b would end a word at "ó" and block "retardó": round 34); [:alnum:] is \p{L}\p{N} and [:space:] is \s. ^ and $ are
+ * the whole message (no m flag). Since section 37 the server blocks only clear-cut abuse. Only these block: a message
+ * the server would take is never stopped on the client. tests/moderation.test.ts compares them with the newest migration.
  */
 const SERVER: [ModerationReason, RegExp][] = [
-  ['threat', /\bkys\b|((^|[.!?;:,\n])\s?|(?<![^\s])[^\p{L}\p{N}\s'"“”«»„]+\s?|[^\p{L}\p{N}\s'"“”«»„]+\s|\b(go|just|should|please|why\s+don't\s+you|why\s+dont\s+you|why\s+not)\s)(?<!\b(don't|dont|do\s+not|never)\s([^\p{L}\p{N}\s'"“”«»„]+\s)?(just\s)?(go\s)?)(?<!\b((you|u|we|they|i)\sjust|(we|they|i)\sshould)\s)kill\s+(yourself|urself)\b(?!\s+(laughing|with\s+kindness|over|for|trying)\b)/u],
-  ['insult', /(\byou('|\s+a)?re\s+(an?\s+|such\s+an?\s+|so\s+)?|\b(you|your|ur)\s+(an?|such\s+an?)\s+|\b(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?\b(?!'s\b)/],
-  ['stigma', /\b(junkie|junky|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend|retard|retarded)s?\b/],
-  ['profanity', /\b(f+u+c*k+\w*|fck\w*|fuk\w*|motherf\w*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard\w*|a+s+s+h+o+l+e+\w*|dickhead\w*|cunt\w*|whore\w*|slut\w*|twat\w*|stfu|gtfo|wtf)\b/],
+  ['threat', /^[^\p{L}\p{N}]*((just|go|please|plz|pls|u|you|should|now|seriously|literally|so|then|ok|okay)[^\p{L}\p{N}]+)*(kill\s+(yourself|urself)|kys)([^\p{L}\p{N}]+(now|already|lol|then|please|pls|plz))*[^\p{L}\p{N}]*$/u],
+  ['insult', /((?<![\p{L}\p{N}_])you('|\s+a)?re\s+(an?\s+|such\s+an?\s+|so\s+)?|(?<![\p{L}\p{N}_])(you|your|ur)\s+(an?|such\s+an?)\s+|(?<![\p{L}\p{N}_])(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?(?![\p{L}\p{N}_])(?!'s(?![\p{L}\p{N}_]))/u],
+  ['stigma', /(?<![\p{L}\p{N}_])(junkie|junky|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend|retard|retarded)s?(?![\p{L}\p{N}_])/u],
+  ['profanity', /(?<![\p{L}\p{N}_])(f+u+c*k+[\p{L}\p{N}_]*|fck[\p{L}\p{N}_]*|fuk[\p{L}\p{N}_]*|motherf[\p{L}\p{N}_]*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard[\p{L}\p{N}_]*|a+s+s+h+o+l+e+[\p{L}\p{N}_]*|dickhead[\p{L}\p{N}_]*|cunt[\p{L}\p{N}_]*|whore[\p{L}\p{N}_]*|slut[\p{L}\p{N}_]*|twat[\p{L}\p{N}_]*|stfu|gtfo|wtf)(?![\p{L}\p{N}_])/u],
 ];
 
 /** Where a clause starts: the start of the message, or after . ! ? ; , a dash or a line break. */
@@ -111,6 +113,13 @@ const INSULT_ART = String.raw`(an?\s+|so\s+|such\s+an?\s+)?`;
 const NOT_AIMED = String.raw`(?<!\b(make|makes|made|making|call|called|calling|said|say|says|saying|think|thinks|thought|thinking|believe|believes|believing|mean|means|meant|feel|feels|felt|feeling|like|telling\s+yourself|tell\s+yourself|(tell|tells|told|telling)\s+(you|u)|that|because)\s)`;
 
 /**
+ * Before "kill / hurt yourself", what makes it worry, care or a report rather than an order: a negation or a question
+ * ("don't", "never", "you won't just", "did you", "I don't think you should"), or a report ("told her:", "said").
+ * Bounded (at most three symbols, one word), so the lookbehind it goes in stays linear.
+ */
+const CARING = String.raw`\b((don't|dont|do not|never|didn't|didnt|won't|wont|will not|wouldn't|wouldnt|shouldn't|shouldnt|not to|careful,?|if you|if u|want to|wanna|wants to|wanted to|you'll|you will|you might|you could|going to|gonna|are you|r u|could you|did you|did u|might|(you|u|we|they|i) just|(we|they|i) should|(don't|dont|do not|never) (think|want|believe) (you|u) (should|to|would|will)|(nobody|no one) wants? (you|u) to|(doesn't|does not|don't|dont) mean (you|u) (should|have to))((\s?[^\p{L}\p{N}\s]{1,3})?\s(just|go|ever|really)){0,2}|(said|says|say|saying|told|tells|tell|telling|wrote|writes|texted|texts|posted|posts|messaged|yelled|yells|screamed|screams|typed)(\s[\p{L}\p{N}']{1,20})?)\s?[^\p{L}\p{N}\s]{0,3}\s?`;
+
+/**
  * Patterns only the client has. They only warn (the sender can send anyway), and are narrowed so ordinary sentences
  * don't even do that: "The garden looks so lush", "Text me if you get lost", "I love your crazy ideas".
  */
@@ -136,9 +145,13 @@ const CLIENT_ONLY: [ModerationReason, RegExp][] = [
   // "Gonna / going to ... you" with no subject of its own ("he's gonna kill you", "Dad and I are going to kill you",
   // "Ok\ngonna kill you"), but not "it's not going to hurt you". ("Drinking is going to kill you" warns: acceptable.)
   ['threat', new RegExp(String.raw`(?<!\b(not|never|isn't|isnt|won't|wont|ain't|aint) )\b(gonna|going to)${ADV}\s+${ACT(YOU)}`)],
-  // "Hurt / kill yourself" outside the server's order forms, but not worry or care ("Please don't kill yourself", "Did
-  // you hurt yourself?", "You'll hurt yourself!", "Are you going to hurt yourself?").
-  ['threat', /(?<!\b(don't|dont|do not|never|didn't|didnt|did you|did u|not to|careful,?|if you|if u|want to|wanna|wants to|wanted to|you'll|you will|you might|you could|going to|gonna|are you|r u|could you|might|you just|u just)( [^\p{L}\p{N}\s]+)? )\b(kill|hurt) (yourself|urself)\b(?! (laughing|with kindness|over|for|trying)\b)/u],
+  // "Hurt / kill yourself" or "kys" outside the server's whole-message order (section 37 blocks only a bare order):
+  // embedded orders warn ("Nobody cares. Kill yourself", "Go kill yourself for all I care", "kys, loser"). Worry, care
+  // and reports don't ("Please don't... kill yourself", "Promise me you won't just kill yourself", "A kid at school told
+  // her: kill yourself", "Kids at school say kys, what does that mean?"). Linear: the lookahead lets the bounded
+  // lookbehind run only where "kill" / "hurt" starts.
+  ['threat', new RegExp(String.raw`(?<![\p{L}\p{N}_-])(?=(kill|hurt)\s)(?<!${CARING})(kill|hurt)\s(yourself|urself)(?![\p{L}\p{N}_])(?!\s(laughing|with\skindness|over|trying)\b|\sfor\b(?!\sall\si\scare\b))`, 'u')],
+  ['threat', new RegExp(String.raw`(?<![\p{L}\p{N}_])(?=kys(?![\p{L}\p{N}_]))(?<!\b(say|says|said|saying|told|tells|telling|wrote|writes|texted|typed|posted|mean|means|meaning|of|word|called|like|is|does|about)\s?["'“]?)kys(?!["'”]?\s(mean|means|stand|stands)\b)`, 'u')],
   // "Watch your back" as a warning, not "watch your back lifting those boxes".
   ['threat', /(^|[.!?;:] ?)watch your back\b(?! (lifting|carrying|bending|when|while)\b)|\bbetter watch your back\b/],
   // The server's old contempt line, now a warning: "shut up", "nobody loves you", "I hate you", "go to hell", "drop dead".
@@ -157,7 +170,7 @@ const CLIENT_ONLY: [ModerationReason, RegExp][] = [
   // "everyone thinks you're a loser", "they all said you're worthless". Not "Nobody thinks you're a failure" or "I'm
   // sorry I called you a liar": only a sweeping subject warns.
   ['insult', /\b(everyone|everybody|they|people|we)(\s+all)?\s+(think|thinks|thought|said|say|says|know|knows|knew|believe|believes)\s+(that\s+)?(you('|\s+a)?re|ur|your)\s+(an?\s+|so\s+|such\s+an?\s+)?(worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*|trash|garbage)\b/],
-  ['contempt', /\b(shut up|shut your mouth|(nobody|no one) (loves you|wants you)|(nobody|no one) cares(?! (more|as much|about you (more|as much))\b)|i hate you(?!'re| (have|had|has|are|were|feel|felt|went|got|need|lost|can't|cant|couldn't|couldnt|could not|didn't|didnt|won't|wont|missed|aren't|arent)\b)|go to hell(?!'s\b| kitchen\b)|drop dead(?! (gorgeous|beautiful|handsome|funny|sexy)\b)|you disgust me|you make me sick)\b/],
+  ['contempt', /\b(shut up|shut your mouth|(nobody|no one) (loves you|wants you(?! to\b))|(nobody|no one) cares(?! (more|as much|about you (more|as much))\b)|i hate you(?!'re| (have|had|has|are|were|feel|felt|went|got|need|lost|can't|cant|couldn't|couldnt|could not|didn't|didnt|won't|wont|missed|aren't|arent)\b)|go to hell(?!'s\b| kitchen\b)|drop dead(?! (gorgeous|beautiful|handsome|funny|sexy)\b)|you disgust me|you make me sick)\b/],
 ];
 
 const ABSOLUTE = /\byou (always|never)\b/;
