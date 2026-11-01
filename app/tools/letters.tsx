@@ -2,13 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAiConsent } from '@/components/AiConsent';
 import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { Stack, router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, Switch, View } from 'react-native';
 import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
 import { readDocument } from '@/lib/docAi';
 import { uid } from '@/lib/id';
+import { withFeedback } from '@/lib/letters';
 import { recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -29,6 +30,9 @@ export default function Letters() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState(false);
+  // The editor's latest letter, for feedback that arrives after more typing (or after Back).
+  const editingNow = useRef<InterventionLetter | null>(null);
+  editingNow.current = editing;
 
   if (me.role === 'recovery') {
     return (
@@ -67,8 +71,22 @@ export default function Letters() {
     setBusy(true);
     setErr('');
     try {
-      const f = await readDocument('letter', { text: editing.body, recipient: editing.recipient }, !live);
-      save({ ...editing, feedback: { ...f, at: new Date().toISOString() } });
+      const asked = editing;
+      const f = await readDocument('letter', { text: asked.body, recipient: asked.recipient }, !live);
+      const at = new Date().toISOString();
+      const fb = { ...f, at };
+      // On the latest text if this letter is still open, else on the stored letter; never reopens the editor.
+      const stillOpen = editingNow.current?.id === asked.id;
+      let opened: InterventionLetter | null = null;
+      update((s) => {
+        const r = withFeedback(s.letters ?? [], editingNow.current, asked, fb, at);
+        opened = r.open && r.open.id === asked.id ? r.open : null;
+        return { ...s, letters: r.letters };
+      });
+      if (stillOpen) {
+        setEditing((cur) => (cur && cur.id === asked.id ? (opened ?? { ...cur, feedback: fb, updatedAt: at }) : cur));
+        setSaved(true);
+      }
     } catch (e) {
       setErr(e instanceof Error ? e.message : t('failed'));
     } finally {

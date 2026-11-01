@@ -378,3 +378,29 @@ test('round 15: an is_app_admin call that failed offline is "couldn\'t check", n
   assert.equal(admin.adminCheckResult({ data: false, error: null }), 'notAdmin');
   assert.equal(admin.adminCheckResult({ data: null, error: null }), 'notAdmin');
 });
+
+const letters = loadModule('src/lib/letters.ts', {});
+
+test('round 16: letter feedback lands on the latest text, and after Back on the stored letter without reopening', () => {
+  const fb = { tone: 'loving', at: 'T' };
+  const asked = { id: 'L', authorId: 'me', recipient: 'Sam', body: 'old text', status: 'draft', shareFamily: false, sharePro: false, updatedAt: 'A' };
+  // Typed more during the read: the latest text is kept.
+  const typed = { ...asked, body: 'old text plus more' };
+  const r1 = letters.withFeedback([asked], typed, asked, fb, 'T');
+  assert.equal(r1.open.body, 'old text plus more');
+  assert.equal(r1.open.feedback, fb);
+  assert.equal(r1.letters[0].body, 'old text plus more');
+  // Back during the read: the stored letter gets the feedback; the editor stays closed.
+  const r2 = letters.withFeedback([{ ...asked, body: 'stored' }], null, asked, fb, 'T');
+  assert.equal(r2.open, null);
+  assert.equal(r2.letters[0].body, 'stored');
+  assert.equal(r2.letters[0].feedback, fb);
+  // Another letter open meanwhile: it is left as it is.
+  const other = { ...asked, id: 'M', body: 'other' };
+  const r3 = letters.withFeedback([asked], other, asked, fb, 'T');
+  assert.equal(r3.open, other);
+  assert.equal(r3.letters[0].feedback, fb);
+  // Never saved and closed: stored as it was sent for feedback.
+  const r4 = letters.withFeedback([], null, asked, fb, 'T');
+  assert.deepEqual(r4.letters.map((x: any) => [x.id, x.body, x.feedback]), [['L', 'old text', fb]]);
+});
