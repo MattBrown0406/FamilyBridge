@@ -1692,5 +1692,25 @@ do $$ declare s text; begin
   end loop;
 end $$;
 
+-- 34b) chat_is_abusive reads at most 4000 characters, stays fast on huge input, and PUBLIC / anon can't call it.
+do $$ declare s text; t0 timestamptz; ms numeric; begin
+  -- Distinct spaced-out tokens ("a a a,b a a,...", ~140k characters) make the join loop do one pass per token: ~8 s uncapped.
+  foreach s in array array[(select string_agg(chr(97 + i % 26) || ' ' || chr(97 + (i / 26) % 26) || ' ' || chr(97 + (i / 676) % 26) || ',', '')
+                            from generate_series(0, 17575) i),
+                           repeat('a b ', 30000), repeat('ab', 60000), repeat('kill you ', 13000)] loop
+    t0 := clock_timestamp();
+    perform chat_is_abusive(s);
+    ms := extract(epoch from clock_timestamp() - t0) * 1000;
+    assert ms < 100, format('chat_is_abusive took %s ms on %s characters', round(ms), char_length(s));
+  end loop;
+  assert chat_is_abusive('fuck you ' || repeat('x', 10000)), 'abuse within the first 4000 characters still blocks';
+  assert not chat_is_abusive(repeat('x ', 2000) || 'fuck you'), 'past 4000 characters is not read (the guards refuse it anyway)';
+  assert not has_function_privilege('anon', 'public.chat_is_abusive(text)', 'execute'), 'anon cannot call it';
+  assert has_function_privilege('authenticated', 'public.chat_is_abusive(text)', 'execute'), 'signed-in users (the guards) still can';
+  assert not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                     where p.oid = 'public.chat_is_abusive(text)'::regprocedure and a.grantee = 0 and a.privilege_type = 'EXECUTE'),
+    'PUBLIC cannot call it';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

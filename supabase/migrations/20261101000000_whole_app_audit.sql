@@ -1533,6 +1533,7 @@ end $$;
 --       clause-opening gonna, then kill/hurt/stab/... you), "kys", and "kill yourself" as an order.
 --     - Dropped (client warns): third-person threats, every hit-you-up rule, "beat you" without a harm phrase,
 --       "watch your back", "hurt yourself", and the contempt line (shut up, i hate you, go to hell, drop dead, ...).
+--     - chat_is_abusive reads at most 4000 characters, and PUBLIC / anon can no longer call it through the API.
 create or replace function public.chat_is_abusive(p text)
 returns boolean language plpgsql immutable as $$
 declare
@@ -1540,6 +1541,8 @@ declare
   m text;
   c text;
 begin
+  -- 0: only the first 4000 characters are read (the message limit), so a huge argument can't run long.
+  if char_length(p) > 4000 then p := left(p, 4000); end if;
   -- 1: compatibility forms read as plain ones (fullwidth "ｋｉｌｌ", ligatures, superscript digits), then lower case.
   t := lower(normalize(p, NFKC));
   -- 2: invisible and format characters go (soft hyphen, combining grapheme joiner, zero-width and direction marks,
@@ -1584,3 +1587,6 @@ begin
       or t ~ '\m(i(''| a)?ll|i will|we''ll|we will)(\s+(really|seriously|literally|just|totally|actually|definitely|honestly|so|gonna?))?\s+((kill|hurt|punch|slap|stab|strangle|choke|murder|end|destroy)\s+(you(\s+all)?|u|y''all|ya)\M|shoot\s+(you(\s+all)?|u|y''all|ya)\M(?!\s+(a|an|the|some|my|this|that|over|back)\M)|beat\s+the\s+(crap|hell|shit|life)\s+out\s+of\s+(you(\s+all)?|u|y''all|ya)\M)|\m(i''m|im|i am|we''re|we are)(\s+(really|seriously|literally|just|totally|actually|definitely|honestly|so|gonna?))?\s+(going to|gonna)\s+((kill|hurt|punch|slap|stab|strangle|choke|murder|end|destroy)\s+(you(\s+all)?|u|y''all|ya)\M|shoot\s+(you(\s+all)?|u|y''all|ya)\M(?!\s+(a|an|the|some|my|this|that|over|back)\M)|beat\s+the\s+(crap|hell|shit|life)\s+out\s+of\s+(you(\s+all)?|u|y''all|ya)\M)|(^|[.!?;:,]) ?(gonna|going to)\s+((kill|hurt|punch|slap|stab|strangle|choke|murder|end|destroy)\s+(you(\s+all)?|u|y''all|ya)\M|shoot\s+(you(\s+all)?|u|y''all|ya)\M(?!\s+(a|an|the|some|my|this|that|over|back)\M)|beat\s+the\s+(crap|hell|shit|life)\s+out\s+of\s+(you(\s+all)?|u|y''all|ya)\M)'
       or t ~ '\mkys\M|((^|[.!?;:,]) ?|\m(go|just|should|please|why don''t you|why dont you|why not) )kill (yourself|urself)\M';
 end $$;
+
+revoke all on function public.chat_is_abusive(text) from public, anon;
+grant execute on function public.chat_is_abusive(text) to authenticated, service_role;
