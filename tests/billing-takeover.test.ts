@@ -488,3 +488,47 @@ test('a reversed App Store refund gives the family Plus back and makes an SOS cr
   assert.equal(h.tables.crisis_credits[0].refunded_at, null);
   assert.equal(h.tables.crisis_credits[1].refunded_at, '2026-10-01T00:00:00Z', 'only that transaction');
 });
+
+test('a reversed refund of an older purchase never cuts short a newer one (Plus or practice plan)', async () => {
+  const PLUS = 'com.familybridgeapp.app.plus_monthly';
+  const h = harness({ billing: { source: 'apple' }, planUntil: Date.now() });
+  h.tables.family_members = [{ family_id: 'f1', user_id: U, status: 'active' }];
+  const newer = Date.now() + 16 * DAY, start = Date.now() - 14 * DAY;
+  await h.rc({ type: 'INITIAL_PURCHASE', product_id: PLUS, expiration_at_ms: newer, purchased_at_ms: start });
+  // Apple reverses the refund of the first purchase, which ran to an earlier date.
+  assert.equal((await h.rc({ type: 'REFUND_REVERSED', product_id: PLUS, expiration_at_ms: Date.now() + 10 * DAY, purchased_at_ms: Date.now() - 20 * DAY })).text, 'already paid through');
+  assert.equal(new Date(h.tables.plus_subscribers[0].active_until).getTime(), newer);
+  assert.equal(new Date(h.tables.family_subscriptions[0].active_until).getTime(), newer);
+  // One that runs longer extends, keeping the current billing cycle.
+  const longer = Date.now() + 40 * DAY;
+  await h.rc({ type: 'REFUND_REVERSED', product_id: PLUS, expiration_at_ms: longer, purchased_at_ms: Date.now() - 20 * DAY });
+  assert.equal(new Date(h.tables.plus_subscribers[0].active_until).getTime(), longer);
+  assert.equal(new Date(h.tables.plus_subscribers[0].period_start).getTime(), start);
+
+  const paidAt = new Date(Date.now() - 6 * DAY).toISOString();
+  const p = harness({ billing: { source: 'apple', status: 'active', last_payment_at: paidAt, note: null }, planUntil: newer });
+  assert.equal((await p.rc({ type: 'REFUND_REVERSED', expiration_at_ms: Date.now() + 10 * DAY })).text, 'already paid through');
+  assert.equal(p.planUntil(), newer);
+  // Extending records no new payment.
+  await p.rc({ type: 'REFUND_REVERSED', expiration_at_ms: longer });
+  assert.deepEqual([p.planUntil(), p.bill().status, p.bill().last_payment_at], [longer, 'active', paidAt]);
+});
+
+test('a reversed refund whose period has ended, or of a practice now on Square, changes nothing', async () => {
+  const lapsed = harness({ billing: { source: 'square', status: 'past_due', square_subscription_id: 'SUB1', square_customer_id: 'C1', note: null }, planUntil: Date.now() - DAY, chargedThrough: Date.now() - DAY });
+  assert.match((await lapsed.rc({ type: 'REFUND_REVERSED', expiration_at_ms: Date.now() - 40 * DAY })).text, /ignored/);
+  // Even one still running doesn't take a lapsed Square practice over.
+  assert.equal((await lapsed.rc({ type: 'REFUND_REVERSED', expiration_at_ms: Date.now() + 10 * DAY })).text, 'square owns this plan');
+  assert.deepEqual([lapsed.bill().source, lapsed.bill().status, lapsed.bill().square_subscription_id], ['square', 'past_due', 'SUB1']);
+  assert.ok(!lapsed.square.some((x) => x.endsWith('/cancel')), 'Square subscription not cancelled');
+  assert.ok(lapsed.planUntil() < Date.now());
+  // While Square is paid: no double-billing note.
+  const paid = harness({ billing: { source: 'square', status: 'active', square_subscription_id: 'SUB1', square_customer_id: 'C1', note: null }, planUntil: Date.now() + 10 * DAY });
+  await paid.rc({ type: 'REFUND_REVERSED', expiration_at_ms: Date.now() + 20 * DAY });
+  assert.equal(paid.bill().note, null);
+  // An SOS credit is still restored, whatever the event carries.
+  const sos = harness({ billing: { source: 'apple' }, planUntil: Date.now() });
+  sos.tables.crisis_credits = [{ id: 'c1', transaction_id: 't1', used_at: null, refunded_at: '2026-10-01T00:00:00Z' }];
+  assert.equal((await sos.rc({ type: 'REFUND_REVERSED', product_id: 'com.familybridgeapp.app.crisis_moderation_daily', transaction_id: 't1', expiration_at_ms: Date.now() - DAY })).text, 'credit restored');
+  assert.equal(sos.tables.crisis_credits[0].refunded_at, null);
+});

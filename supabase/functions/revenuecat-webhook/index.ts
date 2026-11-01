@@ -41,9 +41,11 @@ Deno.serve(async (req) => {
   const userId: string | undefined = [ev.app_user_id, ev.original_app_user_id, ...(ev.aliases ?? [])].find((x: string) => UUID.test(x ?? ''));
   if (!userId) return new Response('no supabase user id', { status: 200 });
 
-  // A reversed refund of a subscription or plan without an expiration can't say how long it runs: it isn't taken as
-  // a lifetime purchase.
-  if (ev.type === 'REFUND_REVERSED' && ev.product_id !== CRISIS_PRODUCT && !ev.expiration_at_ms) return new Response('ignored: no expiration');
+  // A reversed refund of a subscription or plan only ever adds time: one without an expiration can't say how long it
+  // runs (it isn't taken as a lifetime purchase), and one whose period has already ended adds nothing.
+  const reversal = ev.type === 'REFUND_REVERSED' && ev.product_id !== CRISIS_PRODUCT;
+  if (reversal && !ev.expiration_at_ms) return new Response('ignored: no expiration');
+  if (reversal && ev.expiration_at_ms <= Date.now()) return new Response('ignored: already ended');
   // A refund ends access now (CANCELLATION with an expiration at or before now); a plain cancellation runs to the end.
   const refunded = ev.type === 'CANCELLATION' && !!ev.expiration_at_ms && ev.expiration_at_ms <= Date.now();
 
@@ -91,7 +93,13 @@ Deno.serve(async (req) => {
   if (ACTIVE.has(ev.type)) activeUntil = ev.expiration_at_ms ? new Date(ev.expiration_at_ms).toISOString() : new Date(Date.now() + 100 * 365 * 864e5).toISOString();
   else if (ended) activeUntil = new Date().toISOString();
   else return new Response('ignored'); // CANCELLATION etc: stays active until EXPIRATION arrives.
-  const periodStart = ev.purchased_at_ms ? new Date(ev.purchased_at_ms).toISOString() : null;
+  // A reversal of an older transaction never cuts short a newer one already on file, and keeps its billing cycle.
+  if (reversal) {
+    const { data: saved, error } = await admin.from('plus_subscribers').select('active_until').eq('user_id', userId).maybeSingle();
+    if (error) return new Response(error.message, { status: 500 }); // RevenueCat retries on 5xx
+    if (saved?.active_until && new Date(saved.active_until).getTime() >= ev.expiration_at_ms) return new Response('already paid through');
+  }
+  const periodStart = ev.purchased_at_ms && !reversal ? new Date(ev.purchased_at_ms).toISOString() : null;
   const product = (ev.type === 'PRODUCT_CHANGE' ? ev.new_product_id : null) ?? ev.product_id ?? null;
 
   // Each subscriber is tracked on their own (two parents may each have subscribed); the family has Plus while any
@@ -178,6 +186,12 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   // A practice already renewing on Square keeps that; the App Store purchase is logged for follow-up.
   const { data: orgNow, error: orgErr } = await admin.from('organizations').select('plan_until').eq('id', orgId).maybeSingle();
   if (orgErr) return fail(orgErr);
+  if (ev.type === 'REFUND_REVERSED') {
+    // A reversed refund is no new purchase: it never moves a practice off Square (or flags double billing), and never
+    // cuts short time already paid through (e.g. a newer purchase).
+    if (bill?.source === 'square') return new Response('square owns this plan');
+    if (orgNow?.plan_until && new Date(orgNow.plan_until).getTime() >= ev.expiration_at_ms) return new Response('already paid through');
+  }
   // Square only "owns" the plan while its paid time is still running. Once that has lapsed (e.g. a failed renewal),
   // an App Store purchase takes over — and the Square subscription is stopped so the card isn't charged as well.
   const squarePaid = bill?.source === 'square' && !!orgNow?.plan_until && new Date(orgNow.plan_until).getTime() > Date.now();
@@ -210,7 +224,8 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
     // updated after), so a failure part-way never leaves the plan on Square with App Store renewals ignored.
     // Other notes (an admin's double-billing note, "confirm who pays", a failed Square cancel) stay until resolved.
     const { error: upErr } = await admin.from('practice_billing').upsert({
-      ...base, status: 'active', last_payment_at: now,
+      // A reversed refund takes back an old payment: no new one is recorded.
+      ...base, status: 'active', ...(ev.type === 'REFUND_REVERSED' ? {} : { last_payment_at: now }),
       ...(squareNote ? { note: squareNote } : {}), ...(squareStopped ? { square_subscription_id: null } : {}),
     });
     if (upErr) return fail(upErr);
