@@ -59,10 +59,13 @@ Deno.serve(async (req) => {
   // practice's link (or its paid plan). A 24-hour SOS link that has run out no longer counts. A family can have more
   // than one live link (an SOS session and an ongoing practice, or two of the caller's practices): pick one
   // deterministically, a practice on a paid plan first, then the ongoing link, then the newest.
-  const { data: mine } = await sb.from('org_staff').select('org_id').eq('user_id', u.user.id).eq('status', 'active');
+  // A failed read below isn't "not connected" or "no paid plan": busy (still no answer), so nobody is told wrongly.
+  const busy = (what: string, e: { message: string }) => (console.error(`${what} read failed`, e.message), json({ error: 'The assistant is busy. Try again in a minute.' }, 503));
+  const { data: mine, error: mineErr } = await sb.from('org_staff').select('org_id').eq('user_id', u.user.id).eq('status', 'active');
+  if (mineErr) return busy('org_staff', mineErr);
   const myOrgs = [...new Set(((mine ?? []) as { org_id: string }[]).map((s) => s.org_id))];
   if (!myOrgs.length) return json({ error: 'This family has not connected with your practice.' }, 403);
-  const { data: links } = await sb
+  const { data: links, error: linksErr } = await sb
     .from('family_links')
     .select('org_id, scopes, guidance, organizations(name)')
     .eq('family_id', family_id)
@@ -71,9 +74,11 @@ Deno.serve(async (req) => {
     .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
     .order('kind', { ascending: false }) // 'ongoing' before 'crisis'
     .order('created_at', { ascending: false });
+  if (linksErr) return busy('family_links', linksErr);
   if (!links?.length) return json({ error: 'This family has not connected with your practice.' }, 403);
   // The AI Assistant is included with paid practice plans (fails closed).
-  const { data: orgs } = await sb.from('organizations').select('id, plan, plan_until').in('id', [...new Set(links.map((l) => l.org_id))]);
+  const { data: orgs, error: orgsErr } = await sb.from('organizations').select('id, plan, plan_until').in('id', [...new Set(links.map((l) => l.org_id))]);
+  if (orgsErr) return busy('organizations', orgsErr);
   const paid = new Set(((orgs ?? []) as { id: string; plan: string | null; plan_until: string | null }[])
     .filter((o) => o.plan !== 'none' && !!o.plan_until && new Date(o.plan_until).getTime() > Date.now())
     .map((o) => o.id));

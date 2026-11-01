@@ -126,7 +126,12 @@ Deno.serve(async (req) => {
       await admin.from('families').update({ insights_enabled: false, insights_enabled_by: null }).eq('id', body.familyId);
       return json({ skipped: 'no_consent' });
     }
-    const { data: plusFam } = await admin.rpc('family_is_premium', { fid: body.familyId });
+    const { data: plusFam, error: plusErr } = await admin.rpc('family_is_premium', { fid: body.familyId });
+    // A failed check is a failed run (an error answer, not a skip), never counted as a family without Plus.
+    if (plusErr) {
+      console.error('insights plan check', plusErr.message);
+      return json({ error: 'Could not check the plan.' }, 503);
+    }
     if (plusFam !== true) return json({ skipped: 'not_plus' });
     // Written in the language of whoever turned Insights on (their phone's language, from their push registration).
     const { data: tok } = await admin.from('push_tokens').select('locale').eq('user_id', consenter.id).order('updated_at', { ascending: false }).limit(1).maybeSingle();

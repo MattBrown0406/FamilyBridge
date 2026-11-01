@@ -64,7 +64,12 @@ Deno.serve(async (req) => {
   if (!u.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
 
   const body = (await req.json().catch(() => ({}))) as { kind?: string; transcript?: string; setting?: string; talkingTo?: string; language?: string };
-  const { data: plus } = await sb.rpc('user_has_plus');
+  const { data: plus, error: plusErr } = await sb.rpc('user_has_plus');
+  // A failed check isn't "no Plus": busy (still nothing sent), never the upgrade screen for someone who has it.
+  if (plusErr) {
+    console.error('plus check failed', plusErr.message);
+    return json({ error: 'Live Coaching is busy. Try again in a minute.' }, 503);
+  }
   if (plus !== true) return plusRequired(body.language, CORS);
   const kind = body.kind === 'help' || body.kind === 'debrief' ? body.kind : 'cue';
   const transcript = cutEnd(String(body.transcript ?? '').trim(), 3500);

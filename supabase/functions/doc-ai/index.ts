@@ -109,7 +109,12 @@ Deno.serve(async (req) => {
   if (!u.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
 
   const body = (await req.json().catch(() => ({}))) as { mode?: string; files?: Upload[]; text?: string; recipient?: string; language?: string };
-  const { data: plus } = await sb.rpc('user_has_plus');
+  const { data: plus, error: plusErr } = await sb.rpc('user_has_plus');
+  // A failed check isn't "no Plus": busy (still nothing read), never the upgrade screen for someone who has it.
+  if (plusErr) {
+    console.error('plus check failed', plusErr.message);
+    return json({ error: 'The AI is busy. Try again in a minute.' }, 503);
+  }
   if (plus !== true) return plusRequired(body.language, CORS);
   const mode: Mode | null = body.mode === 'lab' || body.mode === 'aftercare' || body.mode === 'letter' ? body.mode : null;
   if (!mode) return json({ error: 'Unknown request.' }, 400);

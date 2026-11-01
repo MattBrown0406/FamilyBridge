@@ -7,7 +7,7 @@ import { loadModule } from './helpers/module';
 // failed count must not be read as 0 (the daily limit unchecked).
 type Row = Record<string, any>;
 
-function setup(fail: (t: string, op: string, n: number) => boolean) {
+function setup(fail: (t: string, op: string, n: number) => boolean, premiumFails = false) {
   const tables: Record<string, Row[]> = {
     family_members: [
       { id: 'me', family_id: 'f1', user_id: 'u1', name: 'Pat Lee', role: 'parent', relation: 'Mom', status: 'active' },
@@ -22,7 +22,7 @@ function setup(fail: (t: string, op: string, n: number) => boolean) {
   const d = failDb(tables, fail);
   const client = {
     from: d.from,
-    rpc: async () => ({ data: true, error: null }),
+    rpc: async (name: string) => (premiumFails && name === 'family_is_premium' ? { data: null, error: { message: 'timeout' } } : { data: true, error: null }),
     auth: { getUser: async () => ({ data: { user: { id: 'u1', user_metadata: { ai_consent_at: 'x' } } } }) },
   };
   class Anthropic { static RateLimitError = class extends Error {}; messages = { create: async () => { throw new Error('no AI in start'); } }; }
@@ -79,4 +79,10 @@ test('rehearse start: only boundaries every answering member agreed to count as 
   const c2 = k.tables.rehearsal_sessions[0].context;
   assert.deepEqual(c2.boundaries, ['If you ask for cash, then I will buy groceries instead.']);
   assert.deepEqual(c2.proposed, ['If you come home high, then you sleep elsewhere.']);
+});
+
+test('rehearse start: a failed Plus check answers 502 (like the other failed reads), not the upgrade answer', async () => {
+  const h = setup(() => false, true);
+  assert.equal(await h.call(), 502);
+  assert.equal(h.tables.rehearsal_sessions.length, 0);
 });

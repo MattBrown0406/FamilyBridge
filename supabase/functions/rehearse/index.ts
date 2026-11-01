@@ -193,7 +193,8 @@ async function start(db: Row, userId: string, body: Row) {
   if (me.role === 'recovery') return json({ error: 'not_for_recovery' }, 403);
 
   // Family Plus only (own or included by a paid practice), up to 10 a day.
-  const { data: premium } = await db.rpc('family_is_premium', { fid: me.family_id });
+  const { data: premium, error: premErr } = await db.rpc('family_is_premium', { fid: me.family_id });
+  if (premErr) throw premErr; // not "no Plus": 502, like the other failed reads
   if (premium !== true) return plusRequired(language, CORS);
   const since = new Date(Date.now() - 864e5).toISOString();
   const countToday = async () => {

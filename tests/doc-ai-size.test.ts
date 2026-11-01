@@ -6,12 +6,12 @@ import { loadModule } from './helpers/module';
 // 24 MB together, before today's AI use is counted, with an answer the app shows as "try fewer pages".
 type Row = Record<string, any>;
 
-function setup(usageFails = false) {
+function setup(failRpc = '') {
   const rpcs: string[] = [];
   const asked: Row[] = [];
   const sb = {
     auth: { getUser: async () => ({ data: { user: { id: 'u1', user_metadata: { ai_consent_at: 'x' } } } }) },
-    rpc: async (name: string) => (rpcs.push(name), usageFails && name === 'bump_coach_usage' ? { data: null, error: { message: 'timeout' } } : { data: true, error: null }),
+    rpc: async (name: string) => (rpcs.push(name), name === failRpc ? { data: null, error: { message: 'timeout' } } : { data: true, error: null }),
   };
   class Anthropic {
     static RateLimitError = class extends Error {};
@@ -85,9 +85,17 @@ test('doc-ai: more than 5 files are refused as too long ("try fewer pages"), nev
 });
 
 test('doc-ai: when today\'s AI use can\'t be counted, it says busy (503), not that the limit was reached', async () => {
-  const h = setup(true);
+  const h = setup('bump_coach_usage');
   const r = await h.call([pdf(1)]);
   assert.equal(r.status, 503, JSON.stringify(r.body));
   assert.doesNotMatch(r.body.error, /limit/);
+  assert.equal(h.asked.length, 0, 'still fails closed: nothing read');
+});
+
+test('doc-ai: when the Plus check fails, it says busy (503), not the upgrade answer', async () => {
+  const h = setup('user_has_plus');
+  const r = await h.call([pdf(1)]);
+  assert.equal(r.status, 503, JSON.stringify(r.body));
+  assert.ok(!h.rpcs.includes('bump_coach_usage'));
   assert.equal(h.asked.length, 0, 'still fails closed: nothing read');
 });

@@ -44,9 +44,18 @@ Deno.serve(async (req) => {
     const { data: u } = await createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!).auth.getUser(auth.replace(/^Bearer\s+/i, ''));
     if (!u?.user) return json({ error: 'Please sign in first.' }, 401);
     if (typeof body.orgId !== 'string') return json({ error: 'bad practice' }, 400);
-    const { data: me } = await db.from('org_staff').select('role, status').eq('org_id', body.orgId).eq('user_id', u.user.id).maybeSingle();
+    const { data: me, error: meErr } = await db.from('org_staff').select('role, status').eq('org_id', body.orgId).eq('user_id', u.user.id).maybeSingle();
+    // A failed read isn't "not the owner" or "no such practice": the same "try again" as the billing read below.
+    if (meErr) {
+      console.error('practice-billing staff read', meErr.message);
+      return json({ error: 'Something went wrong. Please try again.' }, 502);
+    }
     if (me?.role !== 'owner' || me.status !== 'active') return json({ error: 'Only the practice owner can manage the plan.' }, 403);
-    const { data: org } = await db.from('organizations').select('id, name, plan, plan_until, billing_period').eq('id', body.orgId).single();
+    const { data: org, error: orgErr } = await db.from('organizations').select('id, name, plan, plan_until, billing_period').eq('id', body.orgId).maybeSingle();
+    if (orgErr) {
+      console.error('practice-billing practice read', orgErr.message);
+      return json({ error: 'Something went wrong. Please try again.' }, 502);
+    }
     if (!org) return json({ error: 'Practice not found.' }, 404);
     const { data: bill, error: billErr } = await db.from('practice_billing').select('source, status, plan, period, note').eq('org_id', body.orgId).maybeSingle();
     // Without it the apple_active / already_on_plan guards below can't be checked: never start a checkout blind.

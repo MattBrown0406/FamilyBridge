@@ -8,7 +8,7 @@ const DAY = 86400_000;
 
 class BillingChangedError extends Error {}
 
-function setup(billFails: boolean, cancel: (...a: unknown[]) => Promise<boolean> = async () => true) {
+function setup(billFails: boolean, cancel: (...a: unknown[]) => Promise<boolean> = async () => true, failing: string[] = []) {
   const checkouts: Row[] = [];
   const tables: Record<string, Row | null> = {
     org_staff: { role: 'owner', status: 'active' },
@@ -16,7 +16,7 @@ function setup(billFails: boolean, cancel: (...a: unknown[]) => Promise<boolean>
     practice_billing: { source: 'apple', status: 'active', plan: 'practice', period: 'month', note: null },
   };
   const from = (t: string) => {
-    const res = () => (t === 'practice_billing' && billFails ? { data: null, error: { message: 'timeout' } } : { data: tables[t] ?? null, error: null });
+    const res = () => ((t === 'practice_billing' && billFails) || failing.includes(t) ? { data: null, error: { message: 'timeout' } } : { data: tables[t] ?? null, error: null });
     const q: any = { select: () => q, eq: () => q, maybeSingle: async () => res(), single: async () => res() };
     return q;
   };
@@ -40,7 +40,7 @@ function setup(billFails: boolean, cancel: (...a: unknown[]) => Promise<boolean>
     const r = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify(body) }));
     return { status: r.status, body: await r.json() };
   };
-  return { call, checkouts };
+  return { call, checkouts, tables };
 }
 
 test('practice checkout: a failed practice_billing read answers 502 and starts no Square checkout', async () => {
@@ -64,4 +64,19 @@ test('practice cancel: the owner\'s Cancel leaves a newer plan alone and answers
   const r = await h.call({ action: 'cancel', orgId: 'o1' });
   assert.deepEqual([r.status, r.body.error], [409, 'billing_changed']);
   assert.deepEqual(seen[0]?.slice(1), ['o1', { followNewer: false }]);
+});
+
+for (const t of ['org_staff', 'organizations']) {
+  test(`practice billing: a failed ${t} read answers 502 "try again", not "only the owner" or "not found"`, async () => {
+    const h = setup(false, async () => true, [t]);
+    const r = await h.call({ action: 'status', orgId: 'o1' });
+    assert.equal(r.status, 502, JSON.stringify(r.body));
+    assert.equal(h.checkouts.length, 0);
+  });
+}
+
+test('practice billing: a practice that really isn\'t there still answers 404', async () => {
+  const h = setup(false);
+  h.tables.organizations = null;
+  assert.equal((await h.call({ action: 'status', orgId: 'o1' })).status, 404);
 });

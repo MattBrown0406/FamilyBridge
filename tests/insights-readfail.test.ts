@@ -25,6 +25,7 @@ type Opts = {
   lovedName?: string;
   empty?: boolean;
   usageFails?: boolean;
+  premiumFails?: boolean;
 };
 
 function setup(opts: Opts) {
@@ -85,7 +86,7 @@ function setup(opts: Opts) {
     from,
     rpc: async (name: string) => {
       rpcs.push(name);
-      if (name === 'family_is_premium') return { data: !opts.free, error: null };
+      if (name === 'family_is_premium') return opts.premiumFails ? { data: null, error: { message: 'timeout' } } : { data: !opts.free, error: null };
       if (name === 'ai_allowance') return { data: { family_plus: false, insights: { limit: 1, remaining: 1, period: '2026-11-01' } }, error: null };
       if (name === 'bump_coach_usage') return opts.usageFails ? { data: null, error: { message: 'timeout' } } : { data: true, error: null };
       return { data: null, error: null };
@@ -347,4 +348,13 @@ test('insights (manual read): when today\'s AI use can\'t be counted, it says bu
   assert.doesNotMatch(r.body.error, /limit/);
   assert.equal(h.aiCalls(), 0, 'still fails closed: no read');
   assert.ok(!h.stored());
+});
+
+test('daily run: a failed Plus check is a failed run (5xx), not skipped as not_plus, and nothing is read', async () => {
+  const h = setup({ premiumFails: true });
+  const r = await h.call();
+  assert.equal(r.status, 503, JSON.stringify(r.body));
+  assert.notEqual(r.body?.skipped, 'not_plus');
+  assert.equal(h.aiCalls(), 0);
+  assert.ok(!h.switchedOff());
 });

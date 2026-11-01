@@ -296,3 +296,15 @@ test('pro assistant: when today\'s use can\'t be counted, it says busy (503), no
   assert.equal(await h.call(), 503);
   assert.equal(h.sent.length, 0, 'still fails closed: no answer');
 });
+
+for (const t of ['org_staff', 'family_links', 'organizations']) {
+  test(`pro assistant: a failed ${t} read says busy (503), not "not connected" or "no paid plan"`, async () => {
+    const h = setup({
+      org_staff: [{ org_id: 'o1' }],
+      family_links: [{ org_id: 'o1', scopes: { plan: true }, guidance: 'g', organizations: { name: 'P' } }],
+      organizations: [{ id: 'o1', plan: 'practice', plan_until: new Date(Date.now() + 30 * DAY).toISOString() }],
+    }, [t]);
+    assert.equal(await h.call(), 503);
+    assert.equal(h.sent.length, 0);
+  });
+}
