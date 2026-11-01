@@ -180,3 +180,13 @@ test('round 10: a 24-hour SOS (crisis) link offers neither Refer nor Complete ca
   assert.equal(handoffs.handoffError(new Error('not your family')), 'pro:journey.notOngoing');
   assert.equal(handoffs.handoffError({ message: 'not your family', code: 'P0001' }), 'pro:journey.notOngoing');
 });
+
+test('round 10: the Care journey section shows when the only past practice was taken over by an SOS session', () => {
+  const tookOver = { id: 'x', familyId: 'f', orgId: 'crisisline', status: 'revoked', kind: 'crisis', createdAt: '2026-01-01T00:00:00.000Z', revokedAt: '2026-06-02T00:00:00.000Z',
+    expiresAt: '2026-06-02T00:00:00.000Z', careEndedAt: '2026-05-01T00:00:00.000Z', careEndedBy: 'practice', careEndNote: 'Done', scopes: {}, guidance: '' };
+  assert.equal(careMap.hasCareJourney([tookOver]), true);
+  // A plain SOS session (no earlier care) and no links: nothing to show.
+  assert.equal(careMap.hasCareJourney([{ ...tookOver, careEndedAt: undefined }]), false);
+  assert.equal(careMap.hasCareJourney([]), false);
+  assert.equal(careMap.hasCareJourney([{ ...tookOver, kind: 'ongoing', status: 'active', careEndedAt: undefined }]), true);
+});

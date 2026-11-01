@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { isLinkLive } from '@/store/careMap';
+import { hasCareJourney, isLinkLive } from '@/store/careMap';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -162,7 +162,7 @@ export default function Professionals() {
         </Card>
       </Section>
 
-      {care.links.some((l) => (l.kind ?? 'ongoing') === 'ongoing') ? (
+      {hasCareJourney(care.links) ? (
         <Section title={t('journey.title')}>
           <Small>{t('journey.body')}</Small>
           <CareJourney care={care} />

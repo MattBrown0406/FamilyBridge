@@ -52,6 +52,9 @@ export function journeySteps(links: FamilyLink[]): JourneyStep[] {
   return steps.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
+/** Whether the family has a care journey to show (an ongoing practice, or ended care an SOS session took over). */
+export const hasCareJourney = (links: FamilyLink[]) => journeySteps(links).length > 0;
+
 /** Active, and (for 24-hour crisis sessions) not yet expired. */
 export const isLinkLive = (l: FamilyLink, now = Date.now()) => l.status === 'active' && (!l.expiresAt || new Date(l.expiresAt).getTime() > now);
 
