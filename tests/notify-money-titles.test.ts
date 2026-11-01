@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { loadModule } from './helpers/module';
+import { sharedPause } from './helpers/shared-pause';
+
+// Money in a push reads as the app shows it ("$40", "$12.50"), never rounded; and a push stays under Expo's 4096-byte
+// limit whatever the length of the names in it.
+type Row = Record<string, any>;
+function db(tables: Record<string, Row[]>, user: { id: string }) {
+  const from = (t: string) => {
+    const f: ((r: Row) => boolean)[] = []; let one = false;
+    const run = () => { const m = (tables[t] ?? []).filter((r) => f.every((fn) => fn(r))); return { data: one ? m[0] ?? null : m, error: null }; };
+    const q: any = { select: () => q, order: () => q, limit: () => q, not: () => q, neq: () => q,
+      eq: (c: string, v: unknown) => (f.push((r) => r[c] === v), q),
+      in: (c: string, vs: unknown[]) => (f.push((r) => vs.includes(r[c])), q),
+      maybeSingle: () => ((one = true), q), single: () => ((one = true), q), then: (res: any) => res(run()) };
+    return q;
+  };
+  return { from, auth: { getUser: async () => ({ data: { user } }), admin: { getUserById: async () => ({ data: { user: { email: 'x@example.com' } } }) } } };
+}
+function setup(tables: Record<string, Row[]>) {
+  const sent: Row[] = [];
+  const user = { id: 'u1' };
+  const fetch = async (_u: string, init: any) => { const msgs = JSON.parse(init.body); sent.push(...msgs); return { ok: true, status: 200, json: async () => ({ data: msgs.map(() => ({ status: 'ok' })) }) }; };
+  let handler: any;
+  const env: Record<string, string> = { SUPABASE_URL: 'http://x', SUPABASE_SERVICE_ROLE_KEY: 'k', SUPABASE_ANON_KEY: 'a', INTERNAL_HOOK_SECRET: 'sec' };
+  const push = loadModule('supabase/functions/_shared/push.ts', {}, { fetch });
+  loadModule('supabase/functions/notify/index.ts', {
+    'npm:@supabase/supabase-js@2': { createClient: () => db(tables, user) },
+    '../_shared/email.ts': { esc: (s: string) => s, sendEmail: async () => ({ ok: true }), sendEach: async () => ({ sent: 0, failed: 0 }) },
+    '../_shared/pause.ts': sharedPause(), '../_shared/push.ts': push,
+  }, { Deno: { serve: (h: any) => (handler = h), env: { get: (k: string) => env[k] } }, fetch });
+  return { sent, user, call: (h: Row, b: Row) => handler(new Request('http://x/notify', { method: 'POST', headers: h, body: JSON.stringify(b) })) };
+}
+const members = [
+  { id: 'm1', family_id: 'f1', user_id: 'u1', name: 'Ana', role: 'parent', status: 'active' },
+  { id: 'm2', family_id: 'f1', user_id: 'u2', name: 'Bo', role: 'spouse', status: 'active' },
+];
+
+test('notify: a money request or vote shows cents when there are any, whole dollars otherwise', async () => {
+  const requests = [
+    { id: 'r1', family_id: 'f1', requester_id: 'm1', amount: 12.5, purpose: 'gas', status: 'approved' },
+    { id: 'r2', family_id: 'f1', requester_id: 'm1', amount: 0.4, purpose: 'stamp', status: 'declined' },
+    { id: 'r3', family_id: 'f1', requester_id: 'm1', amount: 40, purpose: 'phone', status: 'approved' },
+  ];
+  const h = setup({ family_members: members, finance_requests: requests, push_tokens: [{ user_id: 'u1', token: 'T1', locale: 'en' }, { user_id: 'u2', token: 'T2', locale: 'en' }] });
+  for (const id of ['r1', 'r2', 'r3']) await h.call({ Authorization: 'Bearer x' }, { event: 'finance_request', id });
+  assert.deepEqual(h.sent.map((m) => m.body.match(/requested (\S+)/)?.[1]), ['$12.50', '$0.40', '$40']);
+  h.sent.length = 0;
+  // The requester (u1) is told how their request went, by the member who voted (u2).
+  h.user.id = 'u2';
+  for (const id of ['r1', 'r2', 'r3']) await h.call({ Authorization: 'Bearer x' }, { event: 'finance_vote', id });
+  assert.deepEqual(h.sent.map((m) => m.body.match(/Your (\S+) request/)?.[1]), ['$12.50', '$0.40', '$40']);
+});

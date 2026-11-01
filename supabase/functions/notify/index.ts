@@ -8,6 +8,11 @@ import { sendPush as sendExpoPush, type PushResult } from '../_shared/push.ts';
 // Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
 // UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
 const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
+/** As the app's money(): whole dollars as "$40"; an amount with cents keeps them ("$12.50"), so it isn't shown rounded. */
+const money = (n: number) => {
+  const cents = Math.round(n * 100) % 100 !== 0;
+  return `$${n.toLocaleString('en-US', cents ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 })}`;
+};
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -366,12 +371,12 @@ async function handle(req: Request): Promise<Response> {
 
     if (event === 'finance_request') {
       recipients = all.filter((m) => APPROVER_ROLES.includes(m.role) && m.id !== row.requester_id);
-      const amt = `$${Number(row.amount).toFixed(0)}`;
+      const amt = money(Number(row.amount));
       set(['Money request', `${name(row.requester_id)} requested ${amt} — ${row.purpose}. Your vote is needed.`], ['Solicitud de dinero', `${name(row.requester_id)} pidió ${amt} — ${row.purpose}. Se necesita tu voto.`]);
     } else if (event === 'finance_vote') {
       if (row.status === 'pending') return json({ sent: 0 });
       recipients = all.filter((m) => m.id === row.requester_id);
-      const amt = `$${Number(row.amount).toFixed(0)}`;
+      const amt = money(Number(row.amount));
       if (row.status === 'approved') set(['Request approved', `Your ${amt} request for ${row.purpose} was approved.`], ['Solicitud aprobada', `Tu solicitud de ${amt} para ${row.purpose} fue aprobada.`]);
       else set(['Request declined', `Your ${amt} request for ${row.purpose} was declined.`], ['Solicitud rechazada', `Tu solicitud de ${amt} para ${row.purpose} fue rechazada.`]);
     } else if (event === 'pause') {
