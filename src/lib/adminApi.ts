@@ -53,13 +53,22 @@ export type AdminAction =
   | { action: 'account.ban' | 'account.unban' | 'account.resetPassword'; id: string }
   | { action: 'account.delete'; id: string; confirm: string };
 
+/** An account search, and whether it stopped at the server's bound before reading every account. */
+export interface AdminAccountSearch { accounts: AdminAccount[]; truncated: boolean }
+/** `withMeta` answers { accounts, truncated }; an older admin function answers the plain list. */
+export function readAccountSearch(data: unknown): AdminAccountSearch {
+  if (Array.isArray(data)) return { accounts: data as AdminAccount[], truncated: false };
+  const d = (data ?? {}) as Partial<AdminAccountSearch>;
+  return { accounts: Array.isArray(d.accounts) ? d.accounts : [], truncated: d.truncated === true };
+}
+
 export interface AdminApi {
   overview(): Promise<AdminOverview>;
   families(q?: string): Promise<AdminFamilyRow[]>;
   family(id: string): Promise<AdminFamily>;
   practices(q?: string): Promise<AdminPracticeRow[]>;
   practice(id: string): Promise<AdminPractice>;
-  accounts(q?: string): Promise<AdminAccount[]>;
+  accounts(q?: string): Promise<AdminAccountSearch>;
   audit(): Promise<AdminAudit[]>;
   run(a: AdminAction): Promise<void>;
 }
@@ -101,7 +110,7 @@ export const liveAdmin: AdminApi = {
   family: (id) => call({ action: 'family', id }),
   practices: (q) => call({ action: 'practices', q }),
   practice: (id) => call({ action: 'practice', id }),
-  accounts: (q) => call({ action: 'accounts', q }),
+  accounts: async (q) => readAccountSearch(await call({ action: 'accounts', q, withMeta: true })),
   audit: () => call({ action: 'audit' }),
   run: async (a) => {
     await call(a as unknown as Record<string, unknown>);
@@ -199,7 +208,7 @@ export const demoAdmin: AdminApi = {
     if (!p) throw new Error(i18n.t('admin:errors.practiceNotFound'));
     return JSON.parse(JSON.stringify(p));
   },
-  accounts: async (q) => JSON.parse(JSON.stringify(D().accounts.filter((a) => match(q)(a.email)))),
+  accounts: async (q) => ({ accounts: JSON.parse(JSON.stringify(D().accounts.filter((a) => match(q)(a.email)))), truncated: false }),
   audit: async () => [...D().audit],
   run: async (a) => {
     const d = D();
