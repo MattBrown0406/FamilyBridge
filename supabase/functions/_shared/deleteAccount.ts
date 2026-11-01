@@ -86,10 +86,15 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
     // holders keep a family going: someone still waiting to be approved doesn't. A pending request of this
     // person's own is only withdrawn by the same call below (it never removes the family), so its receipts stay.
     // (status is 'active' or 'pending', not null: this is delete_account_membership's mine = 'active'.)
+    let continues = true;
     if (m.status !== 'pending') {
       const { data: others } = await admin.from('family_members').select('id').eq('family_id', m.family_id).neq('id', m.id).not('user_id', 'is', null).eq('status', 'active').throwOnError();
-      if (!others?.length) await removeFolder(admin, 'receipts', m.family_id);
+      continues = !!others?.length;
+      if (!continues) await removeFolder(admin, 'receipts', m.family_id);
     }
+    // The family goes on: their own requests go with their member row, so remove those requests' receipt photos too
+    // (the others could still open them). Best effort, like other file cleanup: a failure is logged, not blocking.
+    if (continues) await removeOwnReceipts(admin, m.id, m.family_id);
     // Leaves the family, or deletes it if they're its last account — decided under a lock, so two people deleting
     // at the same moment can't both leave and strand the family's records.
     const { data: outcome } = await admin.rpc('delete_account_membership', { p_member: m.id }).throwOnError();
@@ -107,6 +112,26 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
     // Never treat a failed read as an empty family/team or report a failed write
     // as deletion. This is fail-closed, not a transaction across external APIs.
     return json({ error: 'deletion_failed' }, 500);
+  }
+}
+
+/**
+ * Removes the receipt photos of one member's own money requests (requester_id = that member), only paths inside the
+ * family's folder. Never throws: a failed read or removal is logged.
+ */
+export async function removeOwnReceipts(admin: SupabaseClient, memberId: string, familyId: string) {
+  try {
+    const { data, error } = await admin.from('finance_requests').select('receipt_path').eq('requester_id', memberId).eq('family_id', familyId);
+    if (error) throw error;
+    const paths = [...new Set(((data ?? []) as { receipt_path: string | null }[])
+      .map((r) => r.receipt_path)
+      .filter((p): p is string => typeof p === 'string' && p.startsWith(`${familyId}/`) && !p.includes('..')))];
+    for (let i = 0; i < paths.length; i += 1000) {
+      const { error: removeError } = await admin.storage.from('receipts').remove(paths.slice(i, i + 1000));
+      if (removeError) throw removeError;
+    }
+  } catch (e) {
+    console.error('remove receipts on delete', e);
   }
 }
 
