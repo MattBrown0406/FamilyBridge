@@ -11,6 +11,7 @@ import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, type IconName, Intro, Label, MemberPicker, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { clip } from '@/lib/limits';
 import { demoSuggestion, suggestTexts, type OutreachSuggestion } from '@/lib/outreach';
 import { contactLoad, contactsSince, onDuty, textTips } from '@/lib/safety';
 import { useFamily } from '@/store/FamilyStore';
@@ -104,7 +105,7 @@ export default function Outreach() {
   };
 
   const log = (channel: OutreachMessage['channel'], body: string) =>
-    update((s) => ({ ...s, outreach: [...s.outreach, { id: uid(), memberId: me.id, channel, body: body.slice(0, 2000), sentAt: new Date().toISOString() }] }));
+    update((s) => ({ ...s, outreach: [...s.outreach, { id: uid(), memberId: me.id, channel, body: clip(body, 2000), sentAt: new Date().toISOString() }] }));
 
   const send = async () => {
     const message = draft.trim();
@@ -132,7 +133,7 @@ export default function Outreach() {
     if (!theirs.trim() || !mood) return;
     update((s) => ({
       ...s,
-      conversations: [...s.conversations, { id: uid(), memberId: me.id, day: dayKey(), channel: 'text', theirMood: mood, helpMentioned: help, summary: t('outreach.replySummary', { name: lovedName, text: theirs.trim().slice(0, 3500) }), source: 'outreach' }],
+      conversations: [...s.conversations, { id: uid(), memberId: me.id, day: dayKey(), channel: 'text', theirMood: mood, helpMentioned: help, summary: t('outreach.replySummary', { name: lovedName, text: clip(theirs.trim(), 3500) }), source: 'outreach' }],
     }));
     setLogged(true);
   };

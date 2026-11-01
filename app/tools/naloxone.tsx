@@ -12,6 +12,7 @@ import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, MemberPicke
 import { NALOXONE_NATIONAL, NALOXONE_STATES, nextDistroFor, RESOURCES_VERIFIED_ON, STATE_CODES, type ResourceLink } from '@/data/naloxone';
 import { addDays, dayKey, fmtDay, parseDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { clip } from '@/lib/limits';
 import { kitStatus, lowerTolerance, naloxoneReadiness } from '@/lib/safety';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -72,7 +73,7 @@ export default function Naloxone() {
     const kit: NaloxoneKit = {
       id: edit.id || uid(),
       holderId: holder || undefined,
-      location: where.trim().slice(0, 200),
+      location: clip(where.trim(), 200),
       expiresOn: noDate ? undefined : dayKey(expires),
       kind,
       createdBy: edit.createdBy ?? me.id,

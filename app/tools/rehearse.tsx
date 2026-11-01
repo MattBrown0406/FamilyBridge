@@ -11,6 +11,7 @@ import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Progress, Row, Screen, Small } from '@/components/ui';
 import i18n from '@/i18n';
 import { looksLikeCrisis } from '@/lib/coach';
+import { clip } from '@/lib/limits';
 import { playMp3, speakWithDevice, stopVoice } from '@/lib/practiceVoice';
 import { AGES, demoDebrief, demoReply, fetchVoice, GENDERS, getDebrief, guessAge, guessGender, loadPractice, MAX_TURNS, sendLine, startPractice, TEMPERAMENTS, type Age, type Gender, type PracticeDebrief, type PracticeLine, type Temperament } from '@/lib/rehearse';
 import { recoveryMember } from '@/lib/scores';
@@ -38,7 +39,7 @@ export default function Rehearse() {
   const lovedName = loved?.name?.split(' ')[0] || t('lovedOne');
 
   const [phase, setPhase] = useState<Phase>('setup');
-  const [topic, setTopic] = useState(typeof params.topic === 'string' ? params.topic.slice(0, 600) : '');
+  const [topic, setTopic] = useState(typeof params.topic === 'string' ? clip(params.topic, 600) : '');
   const [temperament, setTemperament] = useState<Temperament>('defensive');
   const [gender, setGender] = useState<Gender>(guessGender(loved?.relation) ?? 'male');
   const [age, setAge] = useState<Age>(guessAge(loved?.relation));

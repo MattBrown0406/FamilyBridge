@@ -6,6 +6,7 @@ import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 import { Body, Button, Card, Field, Label, Pill, Row, Section, Small } from '@/components/ui';
 import { brandPalette, isHex, logoUrl } from '@/lib/brand';
 import { friendlyError } from '@/lib/errors';
+import { clip, LIMITS, limitTyped } from '@/lib/limits';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
@@ -92,7 +93,7 @@ export function BrandingCard() {
   };
 
   const save = async () => {
-    const patch = { brandName: name.trim().slice(0, 40) || undefined, brandLogoPath: logoPath, brandPrimary: primary.toUpperCase() };
+    const patch = { brandName: clip(name.trim(), LIMITS.brandName) || undefined, brandLogoPath: logoPath, brandPrimary: primary.toUpperCase() };
     setBusy('save');
     setMsg(null);
     try {
@@ -124,7 +125,7 @@ export function BrandingCard() {
 
         <Preview name={name.trim() || org.name} logo={logoUrl(logoPath)} primary={primary} />
 
-        <Field label={t('brand.name')} value={name} onChangeText={(v) => setName(v.slice(0, 40))} placeholder={org.name} />
+        <Field label={t('brand.name')} value={name} onChangeText={(v) => setName(limitTyped(name, v, LIMITS.brandName))} placeholder={org.name} />
 
         <Label>{t('brand.logo')}</Label>
         <Row style={{ gap: 8, flexWrap: 'wrap' }}>

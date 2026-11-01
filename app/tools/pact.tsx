@@ -9,6 +9,7 @@ import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, 
 import { fmtWhen, money } from '@/lib/dates';
 import { neededWith } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
+import { clip } from '@/lib/limits';
 import { agreedBoundaryCount, isApprover } from '@/lib/scores';
 import { currentPact, hasSignedLatest, signers } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
@@ -48,11 +49,11 @@ export default function PactScreen() {
   const save = () => {
     if (!editing) return;
     const body: PactBody = {
-      goal: editing.goal.trim().slice(0, 300),
+      goal: clip(editing.goal.trim(), 300),
       will: clean(editing.will),
       wont: clean(editing.wont),
-      answers: Object.fromEntries(PACT_ANSWER_KINDS.map((k) => [k, (editing.answers[k] ?? '').trim().slice(0, 300)]).filter(([, v]) => v)),
-      invitation: editing.invitation.trim().slice(0, 600),
+      answers: Object.fromEntries(PACT_ANSWER_KINDS.map((k) => [k, clip((editing.answers[k] ?? '').trim(), 300)]).filter(([, v]) => v)),
+      invitation: clip(editing.invitation.trim(), 600),
     };
     const now = new Date().toISOString();
     update((s) => {
@@ -72,7 +73,7 @@ export default function PactScreen() {
     });
   const addScript = () => {
     if (!situation.trim() || !words.trim()) return;
-    update((s) => ({ ...s, scripts: [...s.scripts, { id: uid(), kind: sKind, situation: situation.trim().slice(0, 300), words: words.trim().slice(0, 600), createdBy: me.id, createdAt: new Date().toISOString() }] }));
+    update((s) => ({ ...s, scripts: [...s.scripts, { id: uid(), kind: sKind, situation: clip(situation.trim(), 300), words: clip(words.trim(), 600), createdBy: me.id, createdAt: new Date().toISOString() }] }));
     setSituation('');
     setWords('');
     setScriptOpen(false);
@@ -167,7 +168,7 @@ export default function PactScreen() {
               <Small style={{ fontWeight: '700', color: colors.ink }}>{w.situation}</Small>
               <Body style={{ fontStyle: 'italic' }}>“{w.words}”</Body>
               <Row style={{ justifyContent: 'space-between' }}>
-                <Button small kind="secondary" icon="chatbubbles" title={t('words.practice')} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: `${w.situation}: “${w.words}”`.slice(0, 600) } })} />
+                <Button small kind="secondary" icon="chatbubbles" title={t('words.practice')} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: clip(`${w.situation}: “${w.words}”`, 600) } })} />
                 <ConfirmButton title={t('common:actions.delete')} message={t('common:actions.confirmDelete')} icon="trash-outline" onConfirm={() => update((s) => ({ ...s, scripts: s.scripts.filter((x) => x.id !== w.id) }))} />
               </Row>
             </Card>

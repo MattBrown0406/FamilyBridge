@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Body, Button, Card, Chips, H2, Intro, Label, Row, Screen, Small } from '@/components/ui';
 import { looksLikeCrisis } from '@/lib/coach';
+import { clip, LIMITS } from '@/lib/limits';
 import { askLive, demoScript, LiveError, type LiveCue, type LiveState } from '@/lib/liveCoach';
 import { familyMembers } from '@/lib/scores';
 import i18n from '@/i18n';
@@ -260,7 +261,7 @@ export default function LiveCoach() {
     const mood = debrief.state === 'calm' ? 'calm' : debrief.state === 'tense' ? 'defensive' : 'angry';
     update(forFamily(sessionFamily.current, (s) => ({
       ...s,
-      conversations: [{ id: uid(), memberId: me.id, day: dayKey(), channel: setting === 'phone' ? 'phone' : 'in_person', theirMood: mood, helpMentioned: false, summary: debrief.cue.slice(0, 4000), source: 'live_coach' }, ...(s.conversations ?? [])],
+      conversations: [{ id: uid(), memberId: me.id, day: dayKey(), channel: setting === 'phone' ? 'phone' : 'in_person', theirMood: mood, helpMentioned: false, summary: clip(debrief.cue, LIMITS.conversationSummary), source: 'live_coach' }, ...(s.conversations ?? [])],
     })));
     setLogged(true);
   };

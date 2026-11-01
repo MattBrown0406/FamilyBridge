@@ -8,7 +8,7 @@ import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, type IconName, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { money, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
-import { centsAmount } from '@/lib/limits';
+import { centsAmount, clip } from '@/lib/limits';
 import { asksSince, currentPact } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -51,7 +51,7 @@ export default function BeforeYouSayYes() {
     // Optional, but a typed amount must be one the column takes (0.01 to 99,999,999.99): else keep it and say so.
     const n = withAmount && amount.trim() ? centsAmount(parseAmount(amount)) : undefined;
     if (n === null) return setAmountErr(true);
-    update((s) => ({ ...s, asks: [...s.asks, { id: uid(), memberId: me.id, kind, note: note.trim().slice(0, 500), amount: n, response, createdAt: new Date().toISOString() }] }));
+    update((s) => ({ ...s, asks: [...s.asks, { id: uid(), memberId: me.id, kind, note: clip(note.trim(), 500), amount: n, response, createdAt: new Date().toISOString() }] }));
     setSaved({ kind, response });
     setKind(null);
     setNote('');
@@ -59,7 +59,7 @@ export default function BeforeYouSayYes() {
     setAmountErr(false);
     setResponse(null);
   };
-  const practice = (line: string) => router.push({ pathname: '/tools/rehearse', params: { topic: line.slice(0, 600) } });
+  const practice = (line: string) => router.push({ pathname: '/tools/rehearse', params: { topic: clip(line, 600) } });
 
   return (
     <Screen>

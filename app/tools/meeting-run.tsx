@@ -8,6 +8,7 @@ import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Field, H1, H2, Label, Pill, Progress, Row, Screen, Small } from '@/components/ui';
 import { addDays, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { clip } from '@/lib/limits';
 import { familyMembers } from '@/lib/scores';
 import { currentPact, splitTopic } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
@@ -59,10 +60,10 @@ export default function MeetingRun() {
     next.setDate(next.getDate() + 7);
     update((st) => {
       const cur = currentPact(st);
-      const toPact = agreed.filter((d) => d.pact).map((d) => d.text.slice(0, 200));
+      const toPact = agreed.filter((d) => d.pact).map((d) => clip(d.text, 200));
       return {
         ...st,
-        familyMeetings: [...st.familyMeetings, { id: uid(), heldAt: now.toISOString(), topic: topic.trim().slice(0, 300), decisions: agreed.map((d) => d.text.slice(0, 300)), attendees: here, createdBy: me.id }],
+        familyMeetings: [...st.familyMeetings, { id: uid(), heldAt: now.toISOString(), topic: clip(topic.trim(), 300), decisions: agreed.map((d) => clip(d.text, 300)), attendees: here, createdBy: me.id }],
         agenda: agendaId ? st.agenda.map((a) => (a.id === agendaId ? { ...a, done: true } : a)) : st.agenda,
         pacts: cur && toPact.length && helper ? [{ ...cur, body: { ...cur.body, will: [...cur.body.will, ...toPact].slice(0, 20) }, version: cur.version + 1, updatedBy: me.id, updatedAt: now.toISOString() }] : st.pacts,
         nextFamilyMeeting: !st.nextFamilyMeeting || new Date(st.nextFamilyMeeting) < now ? next.toISOString() : st.nextFamilyMeeting,

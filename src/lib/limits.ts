@@ -18,6 +18,8 @@ export const LIMITS = {
   handoffNote: 4000,
   /** family_links.care_end_note and end_note */
   careEndNote: 2000,
+  /** organizations.brand_name */
+  brandName: 40,
 } as const;
 
 /** Longer than the database takes. It counts characters as Postgres does (code points), not UTF-16 units. */

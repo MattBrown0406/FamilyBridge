@@ -11,6 +11,7 @@ import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, Sc
 import { Body, Button, Card, H2, Label, Pill, Row, Small } from '@/components/ui';
 import * as ImagePicker from 'expo-image-picker';
 import { askCoach, coachConfigured, CoachError, coachFailureText, looksLikeCrisis, type CoachImage } from '@/lib/coach';
+import { clip } from '@/lib/limits';
 import { daysInRecovery } from '@/lib/recoveryDays';
 import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
@@ -70,7 +71,7 @@ export default function Coach() {
   // A question started from another screen (e.g. "What's happening right now?"), ready to send or edit.
   useEffect(() => {
     if (params.ask) {
-      setText(params.ask.slice(0, 1500));
+      setText(clip(params.ask, 1500));
       router.setParams({ ask: undefined });
     }
   }, [params.ask]);
@@ -99,7 +100,7 @@ export default function Coach() {
       ? (() => {
           const b = state.pacts[0].body;
           const answers = Object.entries(b.answers).map(([k, v]) => `${k}: ${v}`).join('; ');
-          return `Our family pact — goal: ${b.goal}${b.wont.length ? ` We won't: ${b.wont.join('; ')}.` : ''}${answers ? ` Our answers: ${answers}.` : ''}`.slice(0, 600);
+          return clip(`Our family pact — goal: ${b.goal}${b.wont.length ? ` We won't: ${b.wont.join('; ')}.` : ''}${answers ? ` Our answers: ${answers}.` : ''}`, 600);
         })()
       : null,
   ]

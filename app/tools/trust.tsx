@@ -7,6 +7,7 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Field, H2, Intro, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
+import { clip } from '@/lib/limits';
 import { daysInRecovery } from '@/lib/recoveryDays';
 import { uid } from '@/lib/id';
 import { everyoneAgrees, signers, trustProgress } from '@/lib/together';
@@ -35,7 +36,7 @@ export default function TrustLadder() {
   const add = () => {
     if (!title.trim()) return;
     const n = Number(days.replace(/\D/g, ''));
-    const step: TrustStep = { id: uid(), title: title.trim().slice(0, 120), requirement: requirement.trim().slice(0, 300), days: n > 0 ? Math.min(n, 3650) : undefined, status: 'working', agreements: { [me.id]: 'agree' }, createdBy: me.id, createdAt: new Date().toISOString() };
+    const step: TrustStep = { id: uid(), title: clip(title.trim(), 120), requirement: clip(requirement.trim(), 300), days: n > 0 ? Math.min(n, 3650) : undefined, status: 'working', agreements: { [me.id]: 'agree' }, createdBy: me.id, createdAt: new Date().toISOString() };
     update((s) => ({ ...s, trustSteps: [...s.trustSteps, step] }));
     setTitle('');
     setRequirement('');

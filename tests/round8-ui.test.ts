@@ -1101,3 +1101,37 @@ test('round 27: a paste over the limit cuts only what was pasted, never the text
   // A field that was already over takes no new text.
   assert.equal(limitTyped('abcdef', 'abcXdef', 3), 'abcdef');
 });
+
+test('round 27: user text cut for a length-checked column is cut in code points, never through an emoji', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { clip, LIMITS } = loadModule('src/lib/limits.ts', {});
+  assert.equal(LIMITS.brandName, 40);
+  const { readdirSync } = await import('node:fs');
+  assert.ok(readdirSync('supabase/migrations').some((f) => readFileSync(`supabase/migrations/${f}`, 'utf8').includes('char_length(brand_name) <= 40')));
+  // 39 letters and an emoji are 40 characters for char_length; a UTF-16 slice would have cut the emoji in half.
+  const name = 'a'.repeat(39) + '😀';
+  assert.equal(name.slice(0, 40).endsWith('\ud83d'), true);
+  assert.equal(clip(name, 40), name);
+  const cuts: [string, string[]][] = [
+    ['src/components/pro/BrandingCard.tsx', ['clip(name.trim(), LIMITS.brandName)', 'limitTyped(name, v, LIMITS.brandName)']],
+    ['app/tools/meeting-run.tsx', ['clip(d.text, 200)', 'clip(topic.trim(), 300)', 'clip(d.text, 300)']],
+    ['app/tools/pact.tsx', ['clip(editing.goal.trim(), 300)', 'clip(situation.trim(), 300)', 'clip(words.trim(), 600)', 'clip(`${w.situation}: “${w.words}”`, 600)']],
+    ['app/tools/lesson/[key].tsx', ["clip(f('practice'), 600)"]],
+    ['app/tools/naloxone.tsx', ['clip(where.trim(), 200)']],
+    ['app/tools/alignment-check.tsx', ['clip(need.trim(), 500)']],
+    ['app/tools/right-now.tsx', ['clip(note.trim(), 500)']],
+    ['app/tools/trust.tsx', ['clip(title.trim(), 120)', 'clip(requirement.trim(), 300)']],
+    ['app/tools/outreach.tsx', ['clip(body, 2000)']],
+    ['app/tools/live-coach.tsx', ['clip(debrief.cue, LIMITS.conversationSummary)']],
+    ['app/tools/ask.tsx', ['clip(note.trim(), 500)', 'clip(line, 600)']],
+    ['app/tools/radar.tsx', ['clip(sign.trim(), 200)', 'clip(note.trim(), 500)', 'clip(dateLabel.trim(), 80)']],
+    ['app/tools/rehearse.tsx', ['clip(params.topic, 600)']],
+  ];
+  for (const [f, want] of cuts) {
+    const src = readFileSync(f, 'utf8');
+    for (const w of want) assert.ok(src.includes(w), `${f}: ${w}`);
+    // No UTF-16 cut left on text in these screens (a list's .slice(0, n) is fine).
+    const left = src.match(/(\.trim\(\)|text|topic|note|cue|body|ask|`)\.slice\(0, \d+\)/g) ?? [];
+    assert.deepEqual(left, [], f);
+  }
+});
