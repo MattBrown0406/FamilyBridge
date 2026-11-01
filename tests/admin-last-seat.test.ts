@@ -17,9 +17,14 @@ test('staff.remove answered last_seat says it is the last active member, not the
   await assert.rejects(api({ status: 409, error: 'not the last_seat' }).liveAdmin.run({ action: 'staff.remove', id: 's1' }), { message: 'auth:errors.generic' });
 });
 
-test('admin:errors.lastSeat is in en and es', () => {
+test("staff.update answered last_owner says it is the practice's only active owner", async () => {
+  await assert.rejects(api({ status: 409, error: 'last_owner' }).liveAdmin.run({ action: 'staff.update', id: 's1', role: 'staff' }), { message: 'admin:errors.lastOwner' });
+  await assert.rejects(api({ status: 409, error: 'last_owner_x' }).liveAdmin.run({ action: 'staff.update', id: 's1', role: 'staff' }), { message: 'auth:errors.generic' });
+});
+
+test('admin:errors.lastSeat and lastOwner are in en and es', () => {
   for (const l of ['en', 'es']) {
-    const v = JSON.parse(readFileSync(`src/locales/${l}/admin.json`, 'utf8')).errors.lastSeat;
-    assert.ok(typeof v === 'string' && v.length > 20, l);
+    const e = JSON.parse(readFileSync(`src/locales/${l}/admin.json`, 'utf8')).errors;
+    for (const k of ['lastSeat', 'lastOwner']) assert.ok(typeof e[k] === 'string' && e[k].length > 20, `${l} ${k}`);
   }
 });
