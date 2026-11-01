@@ -2407,3 +2407,23 @@ create policy staff_read on public.org_staff for select to authenticated using (
   public.is_org_staff(org_id)
   or user_id = auth.uid()
   or (status = 'active' and public.my_family_linked_to(org_id)));
+
+-- 49) Foreign keys section 47 missed, whose parent rows are deleted in bulk or once per account:
+--     - lab_kits.test_id (drug tests): deleting a family scanned every lab kit once per deleted drug test (6.9 s at
+--       100,000 kits);
+--     - crisis_sessions.link_id (family links): deleting a practice scanned the crisis sessions once per link, so it
+--       grew with the square of the practice's size (2.3 s at 5,000 links);
+--     - care_history_access.handoff_id and crisis_sessions.credit_id, deleted with handoffs and credits;
+--     - the columns that point at auth.users (admin_audit, crisis_credits, family_subscriptions, org_staff,
+--       practice_checkouts, push_tokens): one scan each per deleted account.
+--     Every foreign key in the public schema now has an index that starts with its column.
+create index if not exists lab_kits_test_id_idx on public.lab_kits (test_id) where test_id is not null;
+create index if not exists crisis_sessions_link_id_idx on public.crisis_sessions (link_id);
+create index if not exists care_history_access_handoff_id_idx on public.care_history_access (handoff_id);
+create index if not exists crisis_sessions_credit_id_idx on public.crisis_sessions (credit_id);
+create index if not exists admin_audit_admin_user_id_idx on public.admin_audit (admin_user_id);
+create index if not exists crisis_credits_purchased_by_idx on public.crisis_credits (purchased_by);
+create index if not exists family_subscriptions_subscriber_user_id_idx on public.family_subscriptions (subscriber_user_id);
+create index if not exists org_staff_user_id_idx on public.org_staff (user_id);
+create index if not exists practice_checkouts_created_by_idx on public.practice_checkouts (created_by);
+create index if not exists push_tokens_user_id_idx on public.push_tokens (user_id);

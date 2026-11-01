@@ -2698,16 +2698,16 @@ do $$ declare n int; c timestamptz; begin
 end $$;
 reset role;
 
--- 47) Every foreign key that points at family_members, families, org_staff or organizations has an index starting with
---     its column (deletes walk each of them), and chat_messages.reply_to has one too.
+-- 47, 49) Every foreign key in the public schema has an index starting with its column (deletes of the rows it points
+--     at walk each of them).
 reset role;
 do $$ declare missing text; begin
   select string_agg(format('%s.%s', c.conrelid::regclass, a.attname), ', ' order by 1) into missing
     from pg_constraint c
     join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+    join pg_class r on r.oid = c.conrelid
    where c.contype = 'f'
-     and c.confrelid in ('public.family_members'::regclass, 'public.families'::regclass, 'public.org_staff'::regclass,
-                         'public.organizations'::regclass, 'public.chat_messages'::regclass)
+     and r.relnamespace = 'public'::regnamespace
      and not exists (select 1 from pg_index i where i.indrelid = c.conrelid and i.indkey[0] = c.conkey[1] and i.indexprs is null);
   assert missing is null, 'foreign keys without an index: ' || missing;
 end $$;
