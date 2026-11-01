@@ -74,3 +74,22 @@ test('round 8: a practice-code lookup that failed (offline) shows that error, no
   assert.deepEqual({ ...handoffs.previewOutcome([{ id: 'me', name: 'Mine', kind: 'outpatient' }], null, 'me') }, { target: null, err: 'pro:journey.notYourself' });
   assert.deepEqual({ ...handoffs.previewOutcome([{ id: 'o2', name: 'Pathways', kind: 'outpatient' }], null, 'me') }, { target: { id: 'o2', name: 'Pathways', kind: 'outpatient' }, err: null });
 });
+
+const react = { createContext: (v: unknown) => ({ _default: v }), useCallback: (f: unknown) => f, useContext: () => null, useRef: (v: unknown) => ({ current: v }), useState: (v: unknown) => [v, () => {}] };
+const admin = loadModule('src/components/admin/useAdmin.ts', {
+  'expo-router': { useFocusEffect: () => {} }, react, '@/i18n': { __esModule: true, default: i18n },
+  '@/lib/adminApi': { demoAdmin: {}, liveAdmin: {} }, '@/store/FamilyStore': { useFamily: () => ({}) },
+});
+
+test('round 8: admin screens load when the admin layout verified the account, even if the store\'s own check failed', () => {
+  // Store says not an admin (its check failed once, no reload in noFamily mode), the layout's check passed: ready.
+  assert.equal(admin.adminReady('noFamily', 'u1', false, 'u1'), true);
+  // The store alone still works.
+  assert.equal(admin.adminReady('synced', 'u1', true, null), true);
+  // The demo needs no account.
+  assert.equal(admin.adminReady('adminDemo', null, false, null), true);
+  // Neither check passed, the layout verified another account, or nobody is signed in: not ready.
+  assert.equal(admin.adminReady('noFamily', 'u1', false, null), false);
+  assert.equal(admin.adminReady('noFamily', 'u2', false, 'u1'), false);
+  assert.equal(admin.adminReady('noFamily', null, true, null), false);
+});

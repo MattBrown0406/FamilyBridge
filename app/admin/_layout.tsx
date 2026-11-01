@@ -2,6 +2,7 @@ import { Stack, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, View } from 'react-native';
+import { AdminVerified } from '@/components/admin/useAdmin';
 import { Button, Empty, Screen } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -24,7 +25,8 @@ export default function AdminLayout() {
     return () => { live = false; };
   }, [uid, isAdmin, mode]);
 
-  const allowed = mode === 'adminDemo' || isAdmin || (!!uid && checked?.uid === uid && checked.admin);
+  const verified = !!uid && checked?.uid === uid && checked.admin ? uid : null;
+  const allowed = mode === 'adminDemo' || isAdmin || !!verified;
   const denied = !allowed && mode !== 'loading' && (!uid || !supabase || (checked?.uid === uid && !checked.admin));
 
   if (denied) {
@@ -38,16 +40,19 @@ export default function AdminLayout() {
     );
   }
   if (!allowed) return <ActivityIndicator color={colors.ink} style={{ flex: 1, backgroundColor: colors.bg }} />;
+  // Screens use this check too, so they load even when the store's own admin check failed.
   return (
-    <Stack
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.ink },
-        headerShadowVisible: false,
-        headerTintColor: '#fff',
-        headerTitleStyle: { fontWeight: '800', color: '#fff' },
-        headerBackTitle: '',
-        contentStyle: { backgroundColor: colors.bg },
-      }}
-    />
+    <AdminVerified.Provider value={verified}>
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.ink },
+          headerShadowVisible: false,
+          headerTintColor: '#fff',
+          headerTitleStyle: { fontWeight: '800', color: '#fff' },
+          headerBackTitle: '',
+          contentStyle: { backgroundColor: colors.bg },
+        }}
+      />
+    </AdminVerified.Provider>
   );
 }

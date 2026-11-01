@@ -1,8 +1,19 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useRef, useState } from 'react';
 import i18n from '@/i18n';
 import { demoAdmin, liveAdmin, type AdminApi } from '@/lib/adminApi';
 import { useFamily } from '@/store/FamilyStore';
+
+/**
+ * The account the admin layout itself checked with is_app_admin (null until that check passes). The store's isAdmin can stay
+ * false (its own check failed once and, with no family, nothing reloads it), so screens also trust the layout's answer.
+ */
+export const AdminVerified = createContext<string | null>(null);
+
+/** Whether admin screens may call the API: the demo, or a signed-in account that the store or the admin layout found to be an admin. */
+export function adminReady(mode: string, uid: string | null | undefined, isAdmin: boolean, verifiedUid: string | null): boolean {
+  return mode === 'adminDemo' || (!!uid && (isAdmin || verifiedUid === uid));
+}
 
 export function useAdminApi(): AdminApi {
   const { mode } = useFamily();
@@ -16,8 +27,9 @@ export function useAdminApi(): AdminApi {
 export function useAdminQuery<T>(load: (api: AdminApi) => Promise<T>, deps: unknown[]) {
   const api = useAdminApi();
   const { mode, session, isAdmin } = useFamily();
+  const verified = useContext(AdminVerified);
   // Wait until we know whether this is the demo or a signed-in admin (avoids calling the real API from the demo).
-  const ready = mode === 'adminDemo' || (!!session && isAdmin);
+  const ready = adminReady(mode, session?.user.id, isAdmin, verified);
   const scope = `${mode}:${session?.user.id ?? ''}:${ready}`;
   const [result, setResult] = useState<{ scope: string; data: T } | null>(null);
   const [error, setError] = useState<{ scope: string; message: string } | null>(null);
