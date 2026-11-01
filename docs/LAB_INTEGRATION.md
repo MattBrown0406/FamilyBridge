@@ -3,7 +3,7 @@
 FamilyBridge families can order oral-fluid (saliva) or urine kits from a partner lab. The family registers
 the kit's code in the app before mailing it; when the lab has a status update or a final result it sends it to
 FamilyBridge, and the result appears in the family's **Drug Tests** as a *lab-verified* result that nobody in the
-family can edit. Families and their professionals get a push notification ("Lab result ready").
+family can edit. The family's members get a push notification ("Lab result ready").
 
 ## What the lab needs from us
 
