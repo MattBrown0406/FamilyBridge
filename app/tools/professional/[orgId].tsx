@@ -77,7 +77,7 @@ export default function ProfessionalDetail() {
       <Screen>
         <Stack.Screen options={{ title: t('title') }} />
         <Intro icon="unlink">{t('notConnected')}</Intro>
-        <Button title={t('common:actions.back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/tools/care-team'))} />
+        <Button title={t('common:actions.back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/tools/professionals'))} />
       </Screen>
     );
   }
@@ -208,7 +208,7 @@ export default function ProfessionalDetail() {
                       else {
                         left = true;
                         if (router.canGoBack()) router.back();
-                        else router.replace('/tools/care-team');
+                        else router.replace('/tools/professionals');
                       }
                     } catch (x) {
                       setErr(friendlyError(x instanceof Error ? x.message : null));
