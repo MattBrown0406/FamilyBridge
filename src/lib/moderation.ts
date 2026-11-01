@@ -23,28 +23,34 @@ const LEET_DIGITS: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4':
  * The text as the filter reads it. The server's chat_is_abusive does the same steps in the same order, so client and
  * server block the same messages.
  */
+/** Step 5's spaced-out letters ("f.u.c.k.", "k y s!"), as the server's substring loop finds them. */
+const SPACED = /(?:^|[^a-z0-9@$!*])([a-z0-9@$!*](?:[.\-_* ][a-z0-9@$!*]){2,}[.\-_*]?)(?:$|[^a-z0-9@$!*]|[@$!*]+(?:$|[^a-z0-9@$!*]))/;
+
 export function normalize(text: string): string {
   // 1. Compatibility forms read as plain ones (fullwidth "ｋｉｌｌ", ligatures, superscript digits), then lower case.
   let t = text.normalize('NFKC').toLowerCase();
-  // 2. Invisible characters go: zero-width space / non-joiner / joiner, word joiner, byte-order mark, soft hyphen.
-  t = t.replace(/[\u200b\u200c\u200d\u2060\ufeff\u00ad]/g, '');
+  // 2. Invisible and format characters go (soft hyphen, combining grapheme joiner, zero-width and direction marks, word
+  //    joiner and invisible operators, Hangul fillers, variation selectors, byte-order mark, tag characters).
+  t = t.replace(/[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\u{e0000}-\u{e0fff}]/gu, '');
   // 3. Apostrophe-likes (’ ‘ ´ ʼ ` ′ ＇; iPhone keyboards type ’ by default) read as '. NFKC has already turned ´ into a
   //    space and a combining acute (U+0301), so that pair is mapped too.
   t = t.replace(/ \u0301/g, "'");
-  t = t.replace(/[\u2019\u2018\u00b4\u02bc\u0060\u2032\uff07]/g, "'");
+  t = t.replace(/[\u2019\u2018\u00b4\u02bc`\u2032\uff07]/g, "'");
   // 4. No-break, figure and narrow no-break spaces read as a space; then every run of space, tab, newline, carriage
-  //    return, form feed or vertical tab reads as one plain space ("kill  yourself", "kill\nyourself").
+  //    return, form feed, vertical tab, next line, ogham space, line or paragraph separator reads as one plain space.
   t = t.replace(/[\u00a0\u2007\u202f]/g, ' ');
-  t = t.replace(/[ \t\n\r\f\v]+/g, ' ');
-  // 5. Spaced-out letters join up ("f.u.c.k", "s h i t").
-  t = t.replace(/\b(?:[a-z0-9@$!*][.\-_* ]){2,}[a-z0-9@$!*]\b/g, (m) => m.replace(/[.\-_* ]/g, ''));
-  // 6. @ $ ! as letters only inside a word ("sh!t", "$hit", "@sshole"): followed, after any more of them, by a letter.
-  //    Before the digits, so "I'll kill you!1" keeps its "!", which still ends the word.
-  t = t.replace(/@(?=[@$!]*[a-z])/g, 'a');
-  t = t.replace(/\$(?=[@$!]*[a-z])/g, 's');
-  t = t.replace(/!(?=[@$!]*[a-z])/g, 'i');
-  // 7. Digits as letters.
-  t = t.replace(/[013457]/g, (ch) => LEET_DIGITS[ch]);
+  t = t.replace(/[ \t\n\r\f\v\u0085\u1680\u2028\u2029]+/g, ' ');
+  // 5. Spaced-out letters join up, also before a closing mark ("f.u.c.k.", "k y s!", "k.i.l.l. yourself"): the first
+  //    such run, and every copy of it, until none is left (as the server's loop).
+  for (let m = SPACED.exec(t)?.[1]; m !== undefined; m = SPACED.exec(t)?.[1]) t = t.split(m).join(m.replace(/[.\-_* ]/g, ''));
+  // 6. Digits other than 1 read as letters first, so a symbol before one still sits inside a word ("sh!7", "b!7ch").
+  t = t.replace(/[03457]/g, (ch) => LEET_DIGITS[ch]);
+  // 7. @ $ ! as letters only inside a word (a letter follows within the next 8 symbols). 1 reads as i only after this,
+  //    so "I'll kill you!1" keeps its "!", which still ends the word, and "Proud of you!1" stays ordinary.
+  t = t.replace(/@(?=[@$!]{0,8}[a-z])/g, 'a');
+  t = t.replace(/\$(?=[@$!]{0,8}[a-z])/g, 's');
+  t = t.replace(/!(?=[@$!]{0,8}[a-z])/g, 'i');
+  t = t.replace(/1/g, 'i');
   // 8. "*" goes; then a run of three or more of one letter reads as one ("shiiiit"). (The server does one linear pass
   //    per letter; this one pass gives the same text and stays linear in JS engines.)
   t = t.replace(/\*/g, '');
@@ -58,10 +64,11 @@ export function normalize(text: string): string {
  * with the newest migration.
  */
 const SERVER: [ModerationReason, RegExp][] = [
-  ['threat', /\b(i('| a)?ll|i will|i'm going to|im going to|gonna|going to)\s+((kill|hurt|punch|slap|destroy|end)\s+(you|u|him|her|them)\b|hit\s+(you|u|him|her|them)\b(?!\s+up\b(?!\s+(side|the\s+side|against|so\s+(bad|hard)|good|in\s+the\s+(face|head|mouth))\b))|beat\s+(you|u|him|her|them)\b(?!\s+(home|to\s+it)\b))/],
+  ['threat', /\b(i('| a)?ll|i will|i'm going to|im going to|gonna|going to)\s+((kill|hurt|punch|slap|destroy|end)\s+(you|u|him|her|them)\b|hit\s+(you|u|him|her|them)\b(?!\s+up\b(?!\s*-?\s*side\b|\s+(the\s+(side|head|face)|against|((so|real|really)\s+)?(bad|badly|hard)|till|until|and\s+(hurt|kill|beat|punch|slap)|in\s+(the|your|ur|his|her|their)\s+(face|head|mouth)|good)\b)|\s+with\s+(the|my|this|that|some|a|an)\s+(address|info|details|news|update|link|reminder|list|plan|number|time|times|schedule|question|questions|idea|ideas|text|call|email|pics|photos)\b)|beat\s+(you|u|him|her|them)\b(?!\s+(home|to\s+it)\b))/],
   ['threat', /\b(kill|hurt) (yourself|urself)\b|\bkys\b|\bwatch your back\b/],
   ['contempt', /\b(shut up|shut your mouth|nobody (cares|loves you|wants you)|no one (cares|loves you|wants you)|i hate you|go to hell|drop dead|you disgust me|you make me sick)\b/],
-  ['insult', /\b(you('| a)?re|your|ur|you|such an?)\s+(a\s+|an\s+|so\s+|such\s+a\s+)?(worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*|trash|garbage)\b/],
+  ['insult', /\b(you('| a)?re|you|such an?)\s+(a\s+|an\s+|so\s+|such\s+a\s+)?(worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*|trash|garbage)\b/],
+  ['insult', /\b(your|ur)\s+(a\s+|an\s+|so\s+|such\s+a\s+)?(worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|psycho|retard\w*)\b/],
   ['stigma', /\b(junkie|junky|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend)s?\b/],
   ['profanity', /\b(f+u+c*k+\w*|fck\w*|fuk\w*|motherf\w*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard\w*|a+s+s+h+o+l+e+\w*|dick(head)?s?|cunt\w*|whore\w*|slut\w*|twat\w*|stfu|gtfo|wtf)\b/],
 ];

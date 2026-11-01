@@ -84,7 +84,7 @@ test('round 26: every blocking pattern is the server one, word for word, and not
   const src = readFileSync('src/lib/moderation.ts', 'utf8');
   const block = src.slice(src.indexOf('const SERVER'), src.indexOf('];', src.indexOf('const SERVER')));
   const client = [...block.matchAll(/^\s*\['\w+', \/(.*)\/\],$/gm)].map((m) => m[1]).sort();
-  assert.equal(server.length, 6);
+  assert.equal(server.length, 7);
   assert.deepEqual(client, server);
 });
 
@@ -240,4 +240,30 @@ test('round 29: client-only patterns never block, and everyday sentences pass', 
   for (const m of ["I'll kill you", "you're worthless", 'once a junkie always a junkie', 'I hate you', 'shut up', 'kill yourself', 'fuck you', "you're a stupid lush"]) {
     assert.equal(moderate(m).level, 'block', m);
   }
+});
+
+// The server's tests 32a, 32b and 32c (section 32), on the client.
+const blocked = (s: string) => assert.equal(moderate(s).level, 'block', `blocked: ${JSON.stringify(s)}`);
+const allowed = (s: string) => assert.notEqual(moderate(s).level, 'block', `allowed: ${JSON.stringify(s)}`);
+
+test('round 29 (32a): digits before symbols, bounded lookaheads, the wider strip and whitespace, closing marks', () => {
+  for (const s of ['‼'.repeat(3999) + 'a', '‼'.repeat(4000), '‼$@'.repeat(1333) + 'a', '!'.repeat(3999) + 'a', 'f.u.c.k. '.repeat(444), 'a. '.repeat(1333), ('a b c' + '!'.repeat(60) + 'x ').repeat(60), 'a b c!'.repeat(666), '​'.repeat(4000)]) {
+    const t0 = performance.now();
+    moderate(s);
+    const ms = performance.now() - t0;
+    assert.ok(ms < 200, `${Math.round(ms)} ms on ${JSON.stringify(s.slice(0, 12))}...`);
+  }
+  const strip = ['­', '͏', '؜', 'ᅟ', 'ᅠ', '឴', '឵', '᠋', '᠎', '᠏', '​', '‎', '‏', '‪', '‮', '⁠', '⁢', '⁦', '⁩', '⁯', 'ㅤ', '︀', '️', '﻿', 'ﾠ', '\u{e0001}', '\u{e0020}', '\u{e007f}', '\u{e0fff}'];
+  for (const s of ['sh!7', '$h!7', 'b!7ch', 'what a b!7ch', "you're $7up!d", "you're an !d!07", "I'll kill you!1", 'f.u.c.k. you', 'f u c k!', 'f u c k!!!', 's h i t.', 'k y s!', 'k y s', 'f-u-c-k you', "you're an i.d.i.o.t.", 'k.i.l.l. yourself', 'go to h.e.l.l.', ...strip.map((c) => `fu${c}ck you`), ...['\u0085', ' ', ' ', ' '].flatMap((w) => [`kill${w}yourself`, `shut${w}up`])]) blocked(s);
+  for (const s of ['Proud of you!1', 'Proud of you!!!1', '$5 for gas', 'Call me @ 5:15', 'Pick up at 3:45!!', 'A.S.A.P. please', 'A.S.A.P.', 'F.Y.I.', 'F.Y.I. the meeting moved', 'S.O.S. call me', 'kids: A. B. C.', 'e.g. the blue one', 'a b c!d', 'Plan A.B.C. works', 'Te quiero mucho, mamá ❤️', 'Grocery list:\n- eggs\n- milk', 'Llego a las 7:30!!1']) allowed(s);
+});
+
+test('round 29 (32b): "hit you up" blocks before more violent tails, and "hit you with" is friendly before an everyday thing', () => {
+  for (const s of ["I'll hit you up-side the head", "I'll hit you up side the head", "I'll hit you up the head", "I'll hit you up the face", "I'll hit you up hard", "I'll hit you up real bad", "I'll hit you up really hard", 'gonna hit him up badly', "I'll hit you up so badly", "I'll hit you up till you bleed", "I'll hit you up until you cry", "I'll hit you up and hurt you", "I'll hit you up and kill you", "I'll hit you up in your face", "I'll hit her up in her mouth", "I'll hit you up good", "I'll hit you up against the wall", "I'll hit you with a bat", "I'll hit you with my fist", "I'll hit you with"]) blocked(s);
+  for (const s of ["I'll hit you with the address later", "I'll hit you with the details tonight", 'gonna hit him with a text', "I'll hit them with an update after the meeting", "I'll hit you with some ideas", "I'll hit you with my number", "I'll hit you up this weekend", "I'll hit you up later", "I'll hit you up with the address"]) allowed(s);
+});
+
+test('round 29 (32c): "your trash / garbage / embarrassment" are ordinary; calling someone those still blocks', () => {
+  for (const s of ['Can you take your trash out tonight?', 'Put your garbage by the curb Thursday', 'I understand your embarrassment', 'Is ur trash day Monday?', 'ur trash day']) allowed(s);
+  for (const s of ["you're trash", 'you are garbage', "you're such an embarrassment", "you're an embarrassment", 'such a disgrace', 'your stupid', 'ur an idiot', 'your so pathetic', 'you garbage']) blocked(s);
 });
