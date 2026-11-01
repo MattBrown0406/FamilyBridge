@@ -35,8 +35,10 @@ export default function Subscription() {
   const [msg, setMsg] = useState<string | null>(null);
   // A purchase or restore went through in the App Store; the message follows what the family's plan actually shows.
   const [done, setDone] = useState<'bought' | 'restored' | null>(null);
-  const premium = useRef(!!state.premium);
-  premium.current = !!state.premium;
+  // The family's own Plus (the same test as ownActive): a sponsored family's premium is already true, so it can't tell
+  // whether the purchase has reached the server yet.
+  const ownPlus = useRef(ownActive);
+  ownPlus.current = ownActive;
   const storeReady = purchasesAvailable && Platform.OS !== 'web' && mode === 'synced';
   const per = (p: PurchasesPackage) => (PERIODS[p.packageType] ? t(`per.${PERIODS[p.packageType]}`) : '');
   const monthly = pkgs?.find((p) => p.packageType === 'MONTHLY') ?? pkgs?.[0];
@@ -63,7 +65,7 @@ export default function Subscription() {
 
   // App Store → RevenueCat → our server takes a moment: reload the family until Plus shows (or give up quietly).
   const settle = async () => {
-    for (let i = 0; i < 5 && !premium.current; i++) {
+    for (let i = 0; i < 5 && !ownPlus.current; i++) {
       await refresh().catch(() => {});
       await new Promise((r) => setTimeout(r, 3000));
     }
@@ -170,7 +172,7 @@ export default function Subscription() {
         )
       ) : null}
 
-      {done ? <Body style={{ textAlign: 'center' }}>{state.premium ? t(done === 'restored' ? 'restored' : 'thanks') : t('received')}</Body> : null}
+      {done ? <Body style={{ textAlign: 'center' }}>{ownActive ? t(done === 'restored' ? 'restored' : 'thanks') : t('received')}</Body> : null}
       {msg ? <Body style={{ textAlign: 'center' }}>{msg}</Body> : null}
 
       {storeReady ? <Button kind="ghost" title={busy === 'restore' ? t('common:actions.oneMoment') : t('restore')} onPress={restoreAll} disabled={!!busy} /> : null}
