@@ -325,8 +325,9 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
               // (the state before this edit, or before earlier overlapping saves that failed too). If a save landed on
               // top of a failed one, that copy misses it: undo only this edit. Either way the assistant chat is
               // local-only and stays as on screen, and staff approvals shown since stay too. Read again later.
+              // Only while it is still the newest edit: one made during the read back saves (or is undone) on its own.
               // (An approval shown over this edit moves lastEdit along: it is still this edit on screen.)
-              if (active.current && ref.current === lastEdit.current) {
+              if (active.current && writeCount.current === write && ref.current === lastEdit.current) {
                 const assistant = next.assistant;
                 if (confirmed.current && !confirmedStale.current) {
                   confirmed.current = { ...confirmed.current, assistant };

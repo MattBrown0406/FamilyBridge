@@ -731,3 +731,44 @@ test('round 31 L: a rejected save is undone even when a staff approval was shown
     assert.deepEqual(staff(h), [['s', 'active'], ['s2', 'active']], 'the approval stays');
   }
 });
+
+// Round 32: an edit made while a rejected edit's read back runs is the newest one: the older edit's undo (read back
+// failed) doesn't run over it. The undo is left to the read that follows.
+test('round 32: an edit made during a rejected edit\'s read back is not undone with it', async () => {
+  // A1: a note added during the read back of a rejected note, the read back fails offline.
+  {
+    const h = proHarness();
+    h.render();
+    await settle();
+    h.io.plan = [true, false];
+    const gate = deferred<void>();
+    h.io.load = async () => { await gate.promise; throw new Error('Network request failed'); };
+    h.render().update(addNote('n1', 'rejected'));
+    await settle();
+    h.render().update(addNote('n2', 'second'));
+    await settle();
+    gate.resolve();
+    await settle();
+    assert.ok(h.render().pro.notes.some((n: any) => n.id === 'n2'), 'the second note stays on screen');
+    assert.ok(h.server.notes.some((n: any) => n.id === 'n2'), 'and was saved');
+    assert.ok(h.takeTimer(), 'a read is scheduled');
+  }
+  // A1c: an assistant question asked during the read back; it is kept on screen and stored.
+  {
+    const h = proHarness();
+    h.render();
+    await settle();
+    h.io.plan = [true];
+    const gate = deferred<void>();
+    h.io.load = async () => { await gate.promise; throw new Error('Network request failed'); };
+    h.render().update(addNote('n1', 'rejected'));
+    await settle();
+    h.render().update(ask('m1'));
+    await settle();
+    gate.resolve();
+    await settle();
+    h.render();
+    assert.deepEqual(h.render().pro.assistant.map((m: any) => m.id), ['m1']);
+    assert.deepEqual(JSON.parse(h.store.get('familybridge:proLocal:u')!).assistant.map((m: any) => m.id), ['m1'], 'stored');
+  }
+});
