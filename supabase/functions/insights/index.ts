@@ -13,6 +13,9 @@ import { sendPush } from '../_shared/push.ts';
 const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
+// The platform ends a request at 150 s. The model call (with its retry, if any) gives up well before that, so a failure is
+// answered (and a free use given back) instead of the worker being stopped mid-call: 120 s, no retry.
+const AI_REQUEST = { timeout: 120_000, maxRetries: 0 };
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -284,7 +287,7 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },
     system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
     messages: [{ role: 'user', content: `${fence(lines.join('\n\n'))}${ask}` }],
-  });
+  }, AI_REQUEST);
   if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') throw new Error(`stop: ${r.stop_reason}`);
   const out = JSON.parse(r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join(''));
 

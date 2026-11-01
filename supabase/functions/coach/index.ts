@@ -11,6 +11,9 @@ const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0
 const cutEnd = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(-n).join(''));
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
+// The platform ends a request at 150 s. The model call (with its retry, if any) gives up well before that, so a failure is
+// answered (and a free use given back) instead of the worker being stopped mid-call: 120 s, no retry.
+const AI_REQUEST = { timeout: 120_000, maxRetries: 0 };
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -168,7 +171,7 @@ Deno.serve(async (req) => {
       output_config: { effort: 'medium' },
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
       messages: apiMessages,
-    });
+    }, AI_REQUEST);
 
     if (response.stop_reason === 'refusal') {
       // No real answer: the free question is given back.

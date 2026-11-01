@@ -10,6 +10,9 @@ import { plusRequired } from '../_shared/plus.ts';
 const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
+// The platform ends a request at 150 s. The model call (with its retry, if any) gives up well before that, so a failure is
+// answered (and a free use given back) instead of the worker being stopped mid-call: 120 s, no retry.
+const AI_REQUEST = { timeout: 120_000, maxRetries: 0 };
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -151,7 +154,7 @@ Deno.serve(async (req) => {
       output_config: { effort: mode === 'lab' ? 'low' : 'medium', format: { type: 'json_schema', schema: SCHEMAS[mode] } },
       system: [{ type: 'text', text: SYSTEM[mode], cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content }],
-    });
+    }, AI_REQUEST);
     if (r.stop_reason === 'refusal') return json({ error: "The AI couldn't help with this one." }, 422);
     if (r.stop_reason === 'max_tokens') return json({ error: 'That document is too long. Try fewer pages.' }, 422);
     const out = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('');

@@ -9,6 +9,9 @@ import { paidPlanRequired } from '../_shared/plus.ts';
 const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
+// The platform ends a request at 150 s. The model call (with its retry, if any) gives up well before that, so a failure is
+// answered (and a free use given back) instead of the worker being stopped mid-call: 120 s, no retry.
+const AI_REQUEST = { timeout: 120_000, maxRetries: 0 };
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -163,7 +166,7 @@ Deno.serve(async (req) => {
       output_config: { effort: 'medium' },
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: `Family snapshot (JSON, last 21 days):\n${fence(fitSnapshot(snapshot, 60000, doseLeftOut ? { doses_logged: doseLeftOut } : {}))}\n\nRequest: ${ask}${lang}` }],
-    });
+    }, AI_REQUEST);
     if (response.stop_reason === 'refusal') return json({ reply: language === 'es' ? 'No puedo ayudarte con esa solicitud.' : 'I can’t help with that request.' });
     const reply = response.content
       .filter((b): b is Anthropic.TextBlock => b.type === 'text')

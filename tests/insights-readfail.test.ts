@@ -30,6 +30,7 @@ function setup(opts: Opts) {
   let aiCalls = 0;
   const prompts: string[] = [];
   const pushed: Row[] = [];
+  const options: (Row | undefined)[] = [];
   const systems: string[] = [];
   const now = new Date().toISOString();
   const tables: Record<string, Row[]> = {
@@ -104,8 +105,9 @@ function setup(opts: Opts) {
     static RateLimitError = class extends Error {};
     static APIError = class extends Error {};
     messages = {
-      create: async (p: { messages: { content: string }[]; system?: { text: string }[] }) => {
+      create: async (p: { messages: { content: string }[]; system?: { text: string }[] }, o?: Row) => {
         aiCalls++;
+        options.push(o);
         prompts.push(p.messages.map((m) => m.content).join('\n'));
         systems.push((p.system ?? []).map((b) => b.text).join('\n'));
         return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ headline: 'h', safety: null, stage: 'unknown', window: { state: opts.windowState ?? 'closed', confidence: 'low', why: '', signals: [], move: '', timing: '' }, messengers: [], coaching: [], drift: [], patterns: [], nextSteps: [] }) }] };
@@ -127,7 +129,7 @@ function setup(opts: Opts) {
   };
   const switchedOff = () => writes.some((w) => w.t === 'families' && w.op === 'update' && w.val.insights_enabled === false);
   const stored = () => writes.some((w) => w.t === 'family_insights' && w.op === 'insert');
-  return { call, writes, rpcs, switchedOff, stored, aiCalls: () => aiCalls, prompts, system: () => systems, pushed };
+  return { call, writes, rpcs, switchedOff, stored, aiCalls: () => aiCalls, prompts, system: () => systems, pushed, options };
 }
 
 test('daily run: a failed read of the consenting member leaves Insights on and answers 5xx', async () => {
@@ -296,4 +298,12 @@ test('insights: a window push with a 5000-character loved one\'s name stays unde
     assert.ok(Array.from(m.title as string).length <= 100);
     assert.doesNotMatch(m.title, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/, 'cut on a character boundary');
   }
+});
+
+test('insights: the model call has a timeout and retries that end before the platform\'s 150 s limit', async () => {
+  const h = setup({ manual: true });
+  await h.call();
+  const o = h.options[0];
+  assert.ok(o && o.timeout > 0 && o.maxRetries >= 0, 'request options are passed');
+  assert.ok(o!.timeout * (1 + o!.maxRetries) <= 130_000, `${o!.timeout} ms × ${1 + o!.maxRetries} tries`);
 });

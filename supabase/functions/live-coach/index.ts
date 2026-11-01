@@ -10,6 +10,9 @@ const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0
 const cutEnd = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(-n).join(''));
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
+// The platform ends a request at 150 s. The model call (with its retry, if any) gives up well before that, so a failure is
+// answered (and a free use given back) instead of the worker being stopped mid-call: 60 s, 1 retry.
+const AI_REQUEST = { timeout: 60_000, maxRetries: 1 };
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -99,7 +102,7 @@ Deno.serve(async (req) => {
       output_config: { effort: kind === 'debrief' ? 'medium' : 'low' },
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: prompt }],
-    });
+    }, AI_REQUEST);
     if (r.stop_reason === 'refusal') {
       // No debrief to show or save (the app would store it as a real conversation): the usual "couldn't answer" error.
       if (kind === 'debrief') return json({ error: 'Live Coaching is unavailable right now.' }, 502);

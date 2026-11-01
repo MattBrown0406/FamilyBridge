@@ -10,6 +10,9 @@ import { freeLimitReached, plusRequired, refundFreeAi, useFreeAi } from '../_sha
 const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
+// The platform ends a request at 150 s. The model call (with its retry, if any) gives up well before that, so a failure is
+// answered (and a free use given back) instead of the worker being stopped mid-call: 60 s, 1 retry.
+const AI_REQUEST = { timeout: 60_000, maxRetries: 1 };
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -148,7 +151,7 @@ Deno.serve(async (req) => {
       output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: lines.join('\n\n') }],
-    });
+    }, AI_REQUEST);
     if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') {
       await giveBack();
       return json({ error: 'unavailable' }, 422);
