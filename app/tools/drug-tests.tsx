@@ -14,7 +14,7 @@ import { uid } from '@/lib/id';
 import { recoveryDefault, recoveryMember, recoveryMemberIds } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
-import { negativeStreak, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
+import { negativeStreak, newestFirst, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
 import { colors, space } from '@/theme';
 import type { DrugTest, LabKit, TestKind, TestResult, TestSource } from '@/types';
 
@@ -47,7 +47,7 @@ export default function DrugTests() {
   const [pickedLab, setKitLab] = useState(state.labs?.[0]?.id ?? '');
   const [kitErr, setKitErr] = useState('');
 
-  const tests = [...(state.drugTests ?? [])].sort((a, b) => b.day.localeCompare(a.day) || b.createdAt.localeCompare(a.createdAt));
+  const tests = [...(state.drugTests ?? [])].sort(newestFirst);
   // Their stats span their rows across a remove-and-rejoin (never another person's); new tests default to the current row.
   const rIds = recoveryMemberIds(state);
   const forR = r ? tests.filter((x) => rIds.includes(x.memberId)) : tests;

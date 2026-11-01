@@ -602,3 +602,17 @@ test('round 21: a new item defaults to the person in recovery only while they ar
   assert.equal(scores.recoveryDefault({ members: [sam, mom, { ...sam, id: 'sam2', left: undefined }] }, 'mom'), 'sam2');
   assert.equal(scores.recoveryDefault({ members: [mom] }, 'mom'), 'mom');
 });
+
+test('round 21: the negative streak and test history order do not depend on the read order', () => {
+  const dt = loadModule('src/lib/drugTests.ts', { '@/theme': { colors: {} } });
+  const neg = { id: 'b', memberId: 'r', day: '2026-10-31', result: 'negative', createdAt: '2026-10-31T09:00:00Z' };
+  const pos = { id: 'a', memberId: 'r', day: '2026-10-31', result: 'positive', createdAt: '2026-10-31T17:00:00Z' };
+  const prev = { id: 'c', memberId: 'r', day: '2026-10-30', result: 'negative', createdAt: '2026-10-30T09:00:00Z' };
+  const orders = [[pos, neg, prev], [neg, pos, prev], [prev, neg, pos], [neg, prev, pos], [prev, pos, neg], [pos, prev, neg]];
+  // The positive logged later that day is the newest: no streak, whatever order the tests were read in.
+  for (const o of orders) assert.equal(dt.negativeStreak(o), 0);
+  for (const o of orders) assert.deepEqual([...o].sort(dt.newestFirst).map((x: any) => x.id), ['a', 'b', 'c']);
+  // A negative logged after the positive on the same day starts a new streak of 1.
+  const later = { ...neg, createdAt: '2026-10-31T20:00:00Z' };
+  for (const o of [[pos, later, prev], [later, pos, prev], [prev, pos, later]]) assert.equal(dt.negativeStreak(o), 1);
+});

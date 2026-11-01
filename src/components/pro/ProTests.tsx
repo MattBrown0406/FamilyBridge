@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { Body, Button, Card, Chips, Field, H2, Intro, Label, MultiChips, Pill, Row, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay } from '@/lib/dates';
-import { negativeStreak, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
+import { negativeStreak, newestFirst, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
 import { recoveryMemberIds } from '@/lib/scores';
 import { uid } from '@/lib/id';
 import { usePro } from '@/store/ProStore';
@@ -32,7 +32,7 @@ export function ProTests({ row }: { row: CaseRow }) {
   const [note, setNote] = useState('');
 
   if (!row.c.link.scopes.tests) return <Intro icon="lock-closed">{tp('testsNotShared')}</Intro>;
-  const tests = [...(f.drugTests ?? [])].sort((a, b) => b.day.localeCompare(a.day));
+  const tests = [...(f.drugTests ?? [])].sort(newestFirst);
   // Stats are the person in recovery's, across a rejoin (as on the family's screen and in the caseload signal).
   const ids = recoveryMemberIds(f);
   const theirs = tests.filter((x) => ids.includes(x.memberId));
