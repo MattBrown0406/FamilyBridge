@@ -1,6 +1,6 @@
 import { addDays, dayKey, isThisMonth, isThisWeek } from '@/lib/dates';
 import type { FamilyState, Member } from '@/types';
-import { currentRecovery, recoveryHistoryIds } from './recoveryRows';
+import { activeRecoveryId, currentRecovery, recoveryHistoryIds } from './recoveryRows';
 
 /** The family, without professionals or people who were removed (their history stays, but they're no longer a choice). */
 export const familyMembers = (s: FamilyState): Member[] => s.members.filter((m) => m.role !== 'professional' && !m.left);
@@ -8,6 +8,8 @@ export const familyMembers = (s: FamilyState): Member[] => s.members.filter((m) 
 export const recoveryMember = (s: FamilyState): Member | undefined => currentRecovery(s.members);
 /** The rows whose history is theirs: their own, plus removed recovery rows of the same person (see recoveryRows.ts). */
 export const recoveryMemberIds = (s: FamilyState): string[] => recoveryHistoryIds(s.members);
+/** The default "for" of a new item: the person in recovery while they're in the family, else `fallback` (usually you). */
+export const recoveryDefault = (s: FamilyState, fallback: string): string => activeRecoveryId(s.members) ?? fallback;
 
 /**
  * Someone who can answer for themselves: not removed, and with their own account. In the offline demo nobody has an

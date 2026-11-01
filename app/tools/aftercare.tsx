@@ -11,7 +11,7 @@ import { fmtWhen } from '@/lib/dates';
 import { apptName } from '@/lib/labels';
 import { readDocument, type AftercareReading, type DocFile } from '@/lib/docAi';
 import { addedCount, applyAftercare, aftercareDate, type Pick } from '@/lib/aftercare';
-import { recoveryMember } from '@/lib/scores';
+import { recoveryDefault } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
@@ -33,9 +33,9 @@ export default function Aftercare() {
   const { t } = useTranslation('aftercare');
   const { state, me, mode, update } = useFamily();
   const live = mode === 'synced';
-  const [pickedFor, setForId] = useState(recoveryMember(state)?.id ?? me.id);
+  const [pickedFor, setForId] = useState(recoveryDefault(state, me.id));
   // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
-  const forId = isPickable(state.members, pickedFor) ? pickedFor : recoveryMember(state)?.id ?? me.id;
+  const forId = isPickable(state.members, pickedFor) ? pickedFor : recoveryDefault(state, me.id);
   // Medications can only be added for yourself or a family member without an account (as in Medications).
   const canAddMeds = !live || forId === me.id || state.members.some((m) => m.id === forId && !m.userId && !m.left);
   const forName = state.members.find((m) => m.id === forId)?.name ?? '';

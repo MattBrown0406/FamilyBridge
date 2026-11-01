@@ -9,6 +9,12 @@ import type { Member } from '../types';
 export const currentRecovery = (members: Member[]): Member | undefined =>
   members.find((m) => m.role === 'recovery' && !m.left) ?? members.find((m) => m.role === 'recovery');
 
+/** Whom a new item for the person in recovery goes to: only someone still in the family (never a removed row). */
+export const activeRecoveryId = (members: Member[]): string | undefined => {
+  const r = currentRecovery(members);
+  return r && !r.left ? r.id : undefined;
+};
+
 const nameKey = (m: Member) => (m.name ?? '').trim().toLowerCase();
 
 /**

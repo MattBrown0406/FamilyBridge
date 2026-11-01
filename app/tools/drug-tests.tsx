@@ -11,7 +11,7 @@ import { labDay } from '@/lib/aftercare';
 import { addDays, dayKey, fmtDay, relTime } from '@/lib/dates';
 import { readDocument, type DocFile, type LabReading } from '@/lib/docAi';
 import { uid } from '@/lib/id';
-import { recoveryMember, recoveryMemberIds } from '@/lib/scores';
+import { recoveryDefault, recoveryMember, recoveryMemberIds } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { negativeStreak, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
@@ -32,7 +32,7 @@ export default function DrugTests() {
   const [open, setOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [kitOpen, setKitOpen] = useState(false);
-  const [pickedWho, setWho] = useState(r?.id ?? me.id);
+  const [pickedWho, setWho] = useState(recoveryDefault(state, me.id));
   const [day, setDay] = useState(dayKey());
   const [kind, setKind] = useState<TestKind>('urine');
   const [source, setSource] = useState<TestSource>('home');
@@ -57,7 +57,7 @@ export default function DrugTests() {
   const streak = negativeStreak(forR);
   const labs = state.labs ?? [];
   // The first render can run on demo data; once the real family loads, its ids are no longer a choice.
-  const who = isPickable(state.members, pickedWho) ? pickedWho : r?.id ?? me.id;
+  const who = isPickable(state.members, pickedWho) ? pickedWho : recoveryDefault(state, me.id);
   const kitLab = labs.some((l) => l.id === pickedLab) ? pickedLab : labs[0]?.id ?? '';
   const kits = (state.labKits ?? []).filter((k) => k.status !== 'resulted');
 

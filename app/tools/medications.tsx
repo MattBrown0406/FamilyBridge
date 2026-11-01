@@ -8,7 +8,7 @@ import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable,
 import { addDays, dayKey, daysBetween, fmtClock, parseDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { useNow } from '@/lib/useNow';
-import { managesMedsFor, medAdherence, pct, recoveryMember, visibleMeds } from '@/lib/scores';
+import { managesMedsFor, medAdherence, pct, recoveryDefault, visibleMeds } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { Medication } from '@/types';
@@ -23,7 +23,7 @@ export default function Medications() {
   const synced = mode === 'synced';
   const managed = synced ? state.members.filter((m) => managesMedsFor(state, me.id, true, m.id)).map((m) => m.id) : undefined;
   const [open, setOpen] = useState(false);
-  const defaultWho = me.role === 'recovery' || mode === 'synced' ? me.id : recoveryMember(state)?.id ?? me.id;
+  const defaultWho = me.role === 'recovery' || mode === 'synced' ? me.id : recoveryDefault(state, me.id);
   const [pickedWho, setWho] = useState(defaultWho);
   // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
   const who = isPickable(state.members, pickedWho) && (!managed || managed.includes(pickedWho)) ? pickedWho : defaultWho;

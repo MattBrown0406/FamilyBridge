@@ -591,3 +591,14 @@ test('round 20: a rejoin keeps one person\'s test history, never another recover
   const keys = signals.computeSignals({ family: s, scopes: { tests: true }, tasks: [], messages: [], orgId: 'o', now }).map((x: any) => x.key);
   assert.ok(!keys.includes('positiveTest'), keys.join(','));
 });
+
+test('round 21: a new item defaults to the person in recovery only while they are in the family', () => {
+  const dk = loadModule('src/lib/dayKeys.ts', {});
+  const scores = loadModule('src/lib/scores.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}), '@/lib/dates': { ...dk, isThisMonth: () => false, isThisWeek: () => false }, './milestone': loadModule('src/lib/milestone.ts', {}) });
+  const sam = { id: 'sam', name: 'Sam', role: 'recovery', left: true };
+  const mom = { id: 'mom', name: 'Ann', role: 'parent', userId: 'u' };
+  // Only a removed row: the item goes to you, not to someone nobody can act for.
+  assert.equal(scores.recoveryDefault({ members: [sam, mom] }, 'mom'), 'mom');
+  assert.equal(scores.recoveryDefault({ members: [sam, mom, { ...sam, id: 'sam2', left: undefined }] }, 'mom'), 'sam2');
+  assert.equal(scores.recoveryDefault({ members: [mom] }, 'mom'), 'mom');
+});

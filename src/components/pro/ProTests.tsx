@@ -21,6 +21,8 @@ export function ProTests({ row }: { row: CaseRow }) {
   const { pro, update, staffName } = usePro();
   const f = row.c.family;
   const lo = row.lovedOne;
+  // A program test goes to the person in recovery only while they're in the family (not a removed row).
+  const logFor = lo && !lo.left ? lo : undefined;
   const [open, setOpen] = useState(false);
   const [day, setDay] = useState(dayKey());
   const [kind, setKind] = useState<TestKind>('urine');
@@ -39,8 +41,8 @@ export function ProTests({ row }: { row: CaseRow }) {
     x.labId ? t('by.lab', { lab: t('by.partnerLab') }) : x.loggedByStaffId ? staffName(x.loggedByStaffId) || tp('yourPractice') : t('by.member', { name: f.members.find((m) => m.id === x.loggedByMemberId)?.name ?? '' });
 
   const save = () => {
-    if (!lo || !pro) return;
-    const x: DrugTest = { id: uid(), memberId: lo.id, day, kind, source: 'program', result, substances: result === 'positive' ? subs : [], observed, note: note.trim() || undefined, loggedByStaffId: pro.meId, createdAt: new Date().toISOString() };
+    if (!logFor || !pro) return;
+    const x: DrugTest = { id: uid(), memberId: logFor.id, day, kind, source: 'program', result, substances: result === 'positive' ? subs : [], observed, note: note.trim() || undefined, loggedByStaffId: pro.meId, createdAt: new Date().toISOString() };
     update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === row.c.link.id ? { ...c, family: { ...c.family, drugTests: [...(c.family.drugTests ?? []), x] } } : c)) }));
     setOpen(false);
     setSubs([]);
@@ -54,7 +56,7 @@ export function ProTests({ row }: { row: CaseRow }) {
         <Pill text={t('stats.streak') + `: ${negativeStreak(theirs)}`} color={colors.sage} icon="checkmark-done" />
         <Pill text={t('stats.month') + `: ${theirs.filter((x) => x.day >= dayKey(addDays(new Date(), -30))).length}`} color={colors.bridge} icon="calendar" />
       </Row>
-      {lo ? <Button title={tp('logProgramTest', { name: lo.name })} icon="add" onPress={() => setOpen(true)} /> : null}
+      {logFor ? <Button title={tp('logProgramTest', { name: logFor.name })} icon="add" onPress={() => setOpen(true)} /> : null}
       {(f.labKits ?? []).filter((k) => k.status !== 'resulted').map((k) => (
         <Card key={k.id} style={{ gap: 2 }}>
           <Row style={{ justifyContent: 'space-between' }}>
@@ -82,7 +84,7 @@ export function ProTests({ row }: { row: CaseRow }) {
         ))}
       </Section>
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title={tp('logProgramTest', { name: lo?.name ?? '' })}>
+      <Sheet visible={open} onClose={() => setOpen(false)} title={tp('logProgramTest', { name: logFor?.name ?? '' })}>
         <Label>{t('sheet.day')}</Label>
         <Chips options={days} value={day} onChange={setDay} labels={Object.fromEntries(days.map((d) => [d, fmtDay(d)]))} />
         <Label>{t('sheet.kind')}</Label>

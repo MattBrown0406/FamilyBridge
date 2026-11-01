@@ -6,7 +6,7 @@ import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable,
 import { addDays, fmtClock, fmtWhen } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { apptName } from '@/lib/labels';
-import { apptAttendance, pct, recoveryMember } from '@/lib/scores';
+import { apptAttendance, pct, recoveryDefault, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import type { ApptKind, ApptStatus, Appointment } from '@/types';
@@ -24,9 +24,9 @@ export default function Appointments() {
   const DAY_LABEL = Object.fromEntries(DAYS.map((d) => [d, t(`days.${d}`)])) as Record<(typeof DAYS)[number], string>;
   const TIME_LABEL = Object.fromEntries(TIMES.map((tm) => [tm, fmtClock(tm)])) as Record<(typeof TIMES)[number], string>;
   const [open, setOpen] = useState(false);
-  const [pickedWho, setWho] = useState(recoveryMember(state)?.id ?? me.id);
+  const [pickedWho, setWho] = useState(recoveryDefault(state, me.id));
   // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
-  const who = isPickable(state.members, pickedWho) ? pickedWho : recoveryMember(state)?.id ?? me.id;
+  const who = isPickable(state.members, pickedWho) ? pickedWho : recoveryDefault(state, me.id);
   const [kind, setKind] = useState<ApptKind>('therapy');
   const [title, setTitle] = useState('');
   const [provider, setProvider] = useState('');
