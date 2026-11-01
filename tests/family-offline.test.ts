@@ -42,7 +42,7 @@ function familyHarness(r: () => number) {
     useEffect: (fn: any, deps: any[]) => { const i = cursor++; if (!slots[i] || !sameDeps(slots[i].deps, deps)) effects.push(() => { slots[i]?.cleanup?.(); slots[i] = { deps, cleanup: fn() }; }); },
   };
   const server = base();
-  const io: any = { online: true, careDown: false, plan: [] as string[], busy: 0, loads: 0, dupErrors: [] as string[], latency: true, onReject: null as any };
+  const io: any = { store: new Map<string, string>(), online: true, careDown: false, plan: [] as string[], busy: 0, loads: 0, dupErrors: [] as string[], latency: true, onReject: null as any };
   const lag = async () => { if (!io.latency) return; const n = Math.floor(r() * 4); for (let i = 0; i < n; i++) await tick(); };
   const load = async (_sb: any, _f: any, _u: any, local: any, opts: any = {}) => {
     io.busy++; io.loads++;
@@ -148,7 +148,11 @@ function familyHarness(r: () => number) {
   };
   const mod = loadModule('src/store/FamilyStore.tsx', {
     '@/i18n': { t: (s: string) => s },
-    '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => {}, removeItem: async () => {}, multiRemove: async () => {} },
+    // An in-memory store: io.store.
+    '@react-native-async-storage/async-storage': {
+      getItem: async (k: string) => io.store.get(k) ?? null, setItem: async (k: string, v: string) => { io.store.set(k, v); },
+      removeItem: async (k: string) => { io.store.delete(k); }, multiRemove: async (ks: string[]) => { ks.forEach((k) => io.store.delete(k)); },
+    },
     'react-native': { AppState: { addEventListener: (_: string, cb: any) => { foreground = cb; return { remove() {} }; } } }, react, 'react/jsx-runtime': { jsx: (_: any, p: any) => ({ props: p }) },
     '@/data/seed': { seedFamily: () => ({ ...base(), familyId: undefined }) }, '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/lib/notify': { notifyFamily: (kind: string, id: string) => (io.notified ??= []).push(`${kind}:${id}`) },
     '@/lib/pendingConnect': { clearPendingCodes: async () => {} }, '@/lib/authErrors': { friendlyAuthError: (s: string) => s, CONFIRM_EMAIL: 'c' },
@@ -1002,4 +1006,54 @@ test('round 22 L: an account that is a professional now drops the family channel
   await h.idle();
   assert.equal(h.render().mode, 'pro');
   assert.deepEqual([...(h.io.removed ?? [])].sort(), ['family-events:fam', 'family:fam']);
+});
+
+// Round 23: the coach's conversation (kept on the phone only) belongs to the family it was had in.
+const coachLine = (text: string) => (s: any) => ({ ...s, coach: [...s.coach, { id: text, from: 'me', text, at: '2026-10-31T00:00:00Z' }], chatBlockedCount: 3 });
+const LOCAL = 'familybridge:local:u1';
+
+test('round 23 L: removed from one family and joined another: the coach conversation does not come along', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.render().update(coachLine('about my son in fam'));
+  await h.idle();
+  assert.equal(JSON.parse(h.io.store.get(LOCAL)).familyId, 'fam', 'stored with its family');
+  h.io.familyId = 'fam2';
+  h.foreground();
+  await h.takeTimer()?.();
+  await h.idle();
+  assert.equal(h.render().state.familyId, 'fam2');
+  assert.deepEqual(h.render().state.coach, [], "fam's conversation is not in fam2");
+  assert.equal(h.render().state.chatBlockedCount, 0);
+  assert.deepEqual(JSON.parse(h.io.store.get(LOCAL)), { familyId: 'fam2', coach: [], chatBlockedCount: 0 });
+  // A read of the same family keeps the conversation on screen.
+  h.render().update(coachLine('about fam2'));
+  h.foreground();
+  await h.takeTimer()?.();
+  await h.idle();
+  assert.deepEqual(h.render().state.coach.map((c: any) => c.text), ['about fam2']);
+});
+
+test('round 23 L: a stored coach conversation is used only for its own family (an older copy without one counts as the first)', async () => {
+  const stored = { coach: [{ id: 'c0', from: 'me', text: 'earlier', at: '2026-10-30T00:00:00Z' }], chatBlockedCount: 2 };
+  const signIn = async (value: any, familyId?: string) => {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    if (familyId) h.io.familyId = familyId;
+    h.io.store.set(LOCAL, JSON.stringify(value));
+    h.render();
+    await h.render().signIn('x', 'y');
+    await h.idle();
+    return h.render().state;
+  };
+  const texts = (s: any) => s.coach.map((c: any) => c.text);
+  assert.deepEqual(texts(await signIn({ familyId: 'fam', ...stored })), ['earlier'], 'its own family');
+  assert.deepEqual(texts(await signIn({ familyId: 'fam', ...stored }, 'fam2')), [], 'another family');
+  const legacy = await signIn(stored);
+  assert.deepEqual(texts(legacy), ['earlier'], 'an older copy: the first family loaded');
+  assert.equal(legacy.chatBlockedCount, 2);
+  assert.deepEqual(texts(await signIn('not json')), [], 'unreadable: empty');
 });

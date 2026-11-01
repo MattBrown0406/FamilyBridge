@@ -127,6 +127,22 @@ interface Store {
 const Ctx = createContext<Store | null>(null);
 
 const localPart = (s: FamilyState): LocalPart => ({ coach: s.coach, chatBlockedCount: s.chatBlockedCount });
+const emptyLocal = (): LocalPart => ({ coach: [], chatBlockedCount: 0 });
+/**
+ * The stored local part, for the family being loaded. It is stored with the family it belongs to: the coach's
+ * conversation doesn't follow the person into another family (it would show there, and go with its questions). A copy
+ * stored before the family was kept with it counts as the first family's, the one it was saved for.
+ */
+function storedLocal(raw: string | null, familyId: string): LocalPart {
+  if (!raw) return emptyLocal();
+  try {
+    const v = JSON.parse(raw);
+    if (!v || typeof v !== 'object' || (v.familyId != null && v.familyId !== familyId)) return emptyLocal();
+    return { coach: Array.isArray(v.coach) ? v.coach : [], chatBlockedCount: typeof v.chatBlockedCount === 'number' ? v.chatBlockedCount : 0 };
+  } catch {
+    return emptyLocal();
+  }
+}
 
 export function FamilyProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<FamilyState>(() => seedFamily());
@@ -325,7 +341,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           const rawLocal = await AsyncStorage.getItem(localKey(uid)).catch(() => null);
           // This family is on screen (synced, or behind the offline screen): its in-flight edits and care copy count.
           const showing = stateRef.current.familyId === familyId;
-          const local: LocalPart = modeRef.current === 'synced' ? localPart(stateRef.current) : rawLocal ? JSON.parse(rawLocal) : { coach: [], chatBlockedCount: 0 };
+          // The coach's conversation on screen, if it is this family's; otherwise the stored one, if that is.
+          const local: LocalPart = modeRef.current === 'synced' && showing ? localPart(stateRef.current) : storedLocal(rawLocal, familyId);
           // A read that overlaps a local edit (queued, saving, or made while reading) may predate it: showing it would
           // undo the edit on screen, and the next edit would write the old column back (whole jsonb/array columns).
           const writesBefore = writeCount.current;
@@ -516,7 +533,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   // Persist: whole state in demo; only private local bits when synced.
   useEffect(() => {
     if (mode === 'demo') AsyncStorage.setItem(DEMO_KEY, JSON.stringify(state)).catch(() => {});
-    if (mode === 'synced' && session && identity.current === session.user.id && stateRef.current === state) AsyncStorage.setItem(localKey(session.user.id), JSON.stringify(localPart(state))).catch(() => {});
+    if (mode === 'synced' && session && identity.current === session.user.id && stateRef.current === state) AsyncStorage.setItem(localKey(session.user.id), JSON.stringify({ familyId: state.familyId, ...localPart(state) })).catch(() => {});
   }, [state, mode, session]);
 
   const renderEpoch = epoch.current;
