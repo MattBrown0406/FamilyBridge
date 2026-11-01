@@ -176,7 +176,12 @@ Deno.serve(async (req) => {
   }
   // Not enough to read yet: nothing is used, neither a free read nor (for any family) a daily AI use.
   if (!(await hasEnoughData(admin, body.familyId))) return json({ error: 'not_enough' }, 422);
-  const { data: allowed } = await asUser.rpc('bump_coach_usage');
+  const { data: allowed, error: usageError } = await asUser.rpc('bump_coach_usage');
+  // A failed count isn't the limit: say busy (still no read), not "you've used today's reads".
+  if (usageError) {
+    console.error('usage check failed', usageError.message);
+    return json({ error: 'The AI is busy. Try again in a minute.' }, 503);
+  }
   if (allowed !== true) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429); // fails closed
 
   // Once the read is stored, it counts as the month's free read (with the service key, so it doesn't depend on the

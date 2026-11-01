@@ -37,7 +37,7 @@ function setup(tables: Record<string, Row[]>, failing: string[] = []) {
   const sb = {
     auth: { getUser: async () => ({ data: { user: { id: 'u1', user_metadata: { ai_consent_at: 'x' } } } }) },
     from,
-    rpc: async (name: string) => ({ data: name === 'bump_pro_usage' ? true : { name: 'Fam' }, error: null }),
+    rpc: async (name: string) => (failing.includes(name) ? { data: null, error: { message: 'timeout' } } : { data: name === 'bump_pro_usage' ? true : { name: 'Fam' }, error: null }),
   };
   const options: (Row | undefined)[] = [];
   class Anthropic {
@@ -50,7 +50,7 @@ function setup(tables: Record<string, Row[]>, failing: string[] = []) {
     'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
     'npm:@supabase/supabase-js@2': { createClient: () => sb },
     '../_shared/plus.ts': { paidPlanRequired: () => new Response('x', { status: 402 }) },
-  }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });
+  }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, console: { ...console, error: () => {} } });
   const call = async () => {
     const r = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ family_id: 'f1', task: 'session_prep' }) }));
     return r.status;
@@ -285,4 +285,14 @@ test('pro assistant: the model call has a timeout and retries that end before th
   const o = h.options[0];
   assert.ok(o && o.timeout > 0 && o.maxRetries >= 0, 'request options are passed');
   assert.ok(o!.timeout * (1 + o!.maxRetries) <= 130_000, `${o!.timeout} ms × ${1 + o!.maxRetries} tries`);
+});
+
+test('pro assistant: when today\'s use can\'t be counted, it says busy (503), not that the limit was reached', async () => {
+  const h = setup({
+    org_staff: [{ org_id: 'o1' }],
+    family_links: [{ org_id: 'o1', scopes: { plan: true }, guidance: 'g', organizations: { name: 'P' } }],
+    organizations: [{ id: 'o1', plan: 'practice', plan_until: new Date(Date.now() + 30 * DAY).toISOString() }],
+  }, ['bump_pro_usage']);
+  assert.equal(await h.call(), 503);
+  assert.equal(h.sent.length, 0, 'still fails closed: no answer');
 });

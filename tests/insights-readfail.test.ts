@@ -24,6 +24,7 @@ type Opts = {
   windowState?: string;
   lovedName?: string;
   empty?: boolean;
+  usageFails?: boolean;
 };
 
 function setup(opts: Opts) {
@@ -86,7 +87,7 @@ function setup(opts: Opts) {
       rpcs.push(name);
       if (name === 'family_is_premium') return { data: !opts.free, error: null };
       if (name === 'ai_allowance') return { data: { family_plus: false, insights: { limit: 1, remaining: 1, period: '2026-11-01' } }, error: null };
-      if (name === 'bump_coach_usage') return { data: true, error: null };
+      if (name === 'bump_coach_usage') return opts.usageFails ? { data: null, error: { message: 'timeout' } } : { data: true, error: null };
       return { data: null, error: null };
     },
     auth: {
@@ -337,4 +338,13 @@ test('manual read: a failed member or family read answers 503 (try again), not "
 test('app: a 503 from Insights shows the try-again message', () => {
   const errors = loadModule('src/lib/errors.ts', { '@/i18n': { __esModule: true, default: { t: (k: string) => k, language: 'en' } } });
   assert.equal(errors.aiFailureText({ status: 503, error: 'Insights are unavailable right now.' }), 'common:errors.aiNotReady');
+});
+
+test('insights (manual read): when today\'s AI use can\'t be counted, it says busy (503), not that the limit was reached', async () => {
+  const h = setup({ manual: true, usageFails: true });
+  const r = await h.call();
+  assert.equal(r.status, 503, JSON.stringify(r.body));
+  assert.doesNotMatch(r.body.error, /limit/);
+  assert.equal(h.aiCalls(), 0, 'still fails closed: no read');
+  assert.ok(!h.stored());
 });

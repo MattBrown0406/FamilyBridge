@@ -135,7 +135,12 @@ Deno.serve(async (req) => {
   const decoded = files.reduce((n, f) => n + Math.floor((f.data.length * 3) / 4) - (f.data.endsWith('==') ? 2 : f.data.endsWith('=') ? 1 : 0), 0);
   if (decoded > MAX_DECODED_BYTES) return json({ error: 'Those files are too long to read together. Try fewer pages or files.', code: 'too_large' }, 422);
 
-  const { data: allowed } = await sb.rpc('bump_coach_usage');
+  const { data: allowed, error: usageError } = await sb.rpc('bump_coach_usage');
+  // A failed count isn't the limit: say busy (still nothing read), not "you've used today's reads".
+  if (usageError) {
+    console.error('usage check failed', usageError.message);
+    return json({ error: 'The AI is busy. Try again in a minute.' }, 503);
+  }
   if (allowed !== true) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429); // fails closed
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'AI is not configured yet.' }, 503);
 

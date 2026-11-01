@@ -6,12 +6,12 @@ import { loadModule } from './helpers/module';
 // 24 MB together, before today's AI use is counted, with an answer the app shows as "try fewer pages".
 type Row = Record<string, any>;
 
-function setup() {
+function setup(usageFails = false) {
   const rpcs: string[] = [];
   const asked: Row[] = [];
   const sb = {
     auth: { getUser: async () => ({ data: { user: { id: 'u1', user_metadata: { ai_consent_at: 'x' } } } }) },
-    rpc: async (name: string) => (rpcs.push(name), { data: true, error: null }),
+    rpc: async (name: string) => (rpcs.push(name), usageFails && name === 'bump_coach_usage' ? { data: null, error: { message: 'timeout' } } : { data: true, error: null }),
   };
   class Anthropic {
     static RateLimitError = class extends Error {};
@@ -24,7 +24,7 @@ function setup() {
     'npm:@anthropic-ai/sdk': { __esModule: true, default: Anthropic },
     'npm:@supabase/supabase-js@2': { createClient: () => sb },
     '../_shared/plus.ts': { plusRequired: () => new Response('plus', { status: 403 }) },
-  }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });
+  }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, console: { ...console, error: () => {} } });
   const call = async (files: Row[]) => {
     const r: Response = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ mode: 'lab', files }) }));
     return { status: r.status, body: await r.json() };
@@ -82,4 +82,12 @@ test('doc-ai: more than 5 files are refused as too long ("try fewer pages"), nev
   assert.equal(h.asked.length, 0);
   const five = setup();
   assert.equal((await five.call([pdf(1), pdf(1), pdf(1), pdf(1), pdf(1)])).status, 200);
+});
+
+test('doc-ai: when today\'s AI use can\'t be counted, it says busy (503), not that the limit was reached', async () => {
+  const h = setup(true);
+  const r = await h.call([pdf(1)]);
+  assert.equal(r.status, 503, JSON.stringify(r.body));
+  assert.doesNotMatch(r.body.error, /limit/);
+  assert.equal(h.asked.length, 0, 'still fails closed: nothing read');
 });

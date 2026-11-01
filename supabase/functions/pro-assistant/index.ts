@@ -80,7 +80,12 @@ Deno.serve(async (req) => {
   const link = links.find((l) => paid.has(l.org_id));
   if (!link) return paidPlanRequired(language, CORS);
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'The assistant is not configured yet.' }, 503);
-  const { data: allowed } = await sb.rpc('bump_pro_usage');
+  const { data: allowed, error: usageError } = await sb.rpc('bump_pro_usage');
+  // A failed count isn't the limit: say busy (still no answer), not "you've reached today's limit".
+  if (usageError) {
+    console.error('usage check failed', usageError.message);
+    return json({ error: 'The assistant is busy. Try again in a minute.' }, 503);
+  }
   if (allowed !== true) return json({ error: "You've reached today's assistant limit." }, 429); // fails closed
 
   const since = new Date(Date.now() - 21 * 864e5).toISOString();
