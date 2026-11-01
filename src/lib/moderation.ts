@@ -1,8 +1,9 @@
 /**
  * Family chat guardrail. Runs before a message is sent.
- *  - block: abusive content (profanity aimed at people, slurs/stigma labels,
- *    threats, contempt). The message is not sent; the sender gets a rewrite prompt.
- *  - nudge: heated-but-allowed patterns (shouting, "you always/never").
+ *  - block: clear-cut abuse, exactly what the server refuses (profanity, slurs/stigma labels,
+ *    insults, a direct threat to the reader, "kill yourself" as an order). The message is not sent;
+ *    the sender gets a rewrite prompt.
+ *  - nudge: heated or context-dependent patterns (other threats, contempt, shouting, "you always/never").
  *    The sender can send anyway or soften it.
  */
 export type ModerationLevel = 'ok' | 'nudge' | 'block';
@@ -26,7 +27,15 @@ const LEET_DIGITS: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4':
 /** Step 5's spaced-out letters ("f.u.c.k.", "k y s!"), as the server's substring loop finds them. */
 const SPACED = /(?:^|[^a-z0-9@$!*])([a-z0-9@$!*](?:[.\-_* ][a-z0-9@$!*]){2,}[.\-_*]?)(?:$|[^a-z0-9@$!*]|[@$!*]+(?:$|[^a-z0-9@$!*]))/;
 
+/** The server reads at most this many characters (code points, as Postgres counts them): the message limit. */
+const READ_LIMIT = 4000;
+
 export function normalize(text: string): string {
+  // 0. Only the first 4000 characters are read, as on the server, so a huge paste can't run long.
+  if (text.length > READ_LIMIT) {
+    const cps = Array.from(text);
+    if (cps.length > READ_LIMIT) text = cps.slice(0, READ_LIMIT).join('');
+  }
   // 1. Compatibility forms read as plain ones (fullwidth "ｋｉｌｌ", ligatures, superscript digits), then lower case.
   let t = text.normalize('NFKC').toLowerCase();
   // 2. Invisible and format characters go (soft hyphen, combining grapheme joiner, zero-width and direction marks, word
@@ -59,23 +68,36 @@ export function normalize(text: string): string {
 }
 
 /**
- * The server's chat_is_abusive patterns, each exactly as its section 31 line has it (\m and \M there are \b here). Only
- * these block: a message the server would take is never stopped on the client. tests/moderation.test.ts compares them
- * with the newest migration.
+ * The server's chat_is_abusive patterns, each exactly as its section 34 line has it (\m and \M there are \b here). Since
+ * section 34 the server blocks only clear-cut abuse. Only these block: a message the server would take is never stopped
+ * on the client. tests/moderation.test.ts compares them with the newest migration.
  */
 const SERVER: [ModerationReason, RegExp][] = [
-  ['threat', /\b(i('| a)?ll|i will|i'm going to|im going to|i am going to|i'm gonna|im gonna|i am gonna)\s+((kill|hurt|punch|slap|destroy|end)\s+(you|u|him|her|them)\b|hit\s+(you|u|him|her|them)\b(?!\s+up\b(?!\s*-?\s*side\b|\s+(the\s+(side|head|face)|against|((so|real|really)\s+)?(bad|badly|hard)|(till|until)\s+(you|u|he|she|they)\s+((bleed|cry|scream|beg|die)s?|pass(es)?\s+out|can'?t\s+(walk|breathe|move))|and\s+(hurt|kill|beat|punch|slap)\s+(you|u|him|her|them)|in\s+(the|your|ur|his|her|their)\s+(face|head|mouth)|good)\b)|\s+with\s+(the|my|this|that|some|a|an)\s+(address|info|details|news|update|link|reminder|list|plan|number|time|times|schedule|question|questions|idea|ideas|text|call|email|pics|photos)\b)|beat\s+(you|u|him|her|them)\b(?!\s+(home|to\s+it)\b))|\b(gonna|going to)\s+((kill|hurt|punch|slap|destroy|end)\s+(you|u)\b|hit\s+(you|u)\b(?!\s+up\b(?!\s*-?\s*side\b|\s+(the\s+(side|head|face)|against|((so|real|really)\s+)?(bad|badly|hard)|(till|until)\s+(you|u|he|she|they)\s+((bleed|cry|scream|beg|die)s?|pass(es)?\s+out|can'?t\s+(walk|breathe|move))|and\s+(hurt|kill|beat|punch|slap)\s+(you|u|him|her|them)|in\s+(the|your|ur|his|her|their)\s+(face|head|mouth)|good)\b)|\s+with\s+(the|my|this|that|some|a|an)\s+(address|info|details|news|update|link|reminder|list|plan|number|time|times|schedule|question|questions|idea|ideas|text|call|email|pics|photos)\b)|beat\s+(you|u)\b(?!\s+(home|to\s+it)\b))/],
-  ['threat', /(?<!\b(don't|dont|do not|didn't|didnt|did you|did u|not to|careful,?|if you|if u|want to|wanna|wants to|wanted to) )\b(kill|hurt) (yourself|urself)\b|\bkys\b|(^|[.!?;:] ?)watch your back\b(?! (lifting|carrying|bending|when|while)\b)|\bbetter watch your back\b/],
-  ['contempt', /\b(shut up|shut your mouth|(nobody|no one) (loves you|wants you)|(nobody|no one) cares(?! (more|as much|about you (more|as much))\b)|i hate you(?!'re| (have|had|has|are|were|feel|felt|went|got|need|lost|can't|cant)\b)|go to hell(?!'s\b| kitchen\b)|drop dead(?! (gorgeous|beautiful|handsome|funny|sexy)\b)|you disgust me|you make me sick)\b/],
-  ['insult', /\b((you('| a)?re|you|your|ur)\s+(an?\s+|such\s+an?\s+|so\s+)?|(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?\b/],
+  ['threat', /\b(i('| a)?ll|i will|we'll|we will)(\s+(really|seriously|literally|just|totally|actually|definitely|honestly|so|gonna?))?\s+((kill|hurt|punch|slap|stab|strangle|choke|murder|end|destroy)\s+(you(\s+all)?|u|y'all|ya)\b|shoot\s+(you(\s+all)?|u|y'all|ya)\b(?!\s+(a|an|the|some|my|this|that|over|back)\b)|beat\s+the\s+(crap|hell|shit|life)\s+out\s+of\s+(you(\s+all)?|u|y'all|ya)\b)|\b(i'm|im|i am|we're|we are)(\s+(really|seriously|literally|just|totally|actually|definitely|honestly|so|gonna?))?\s+(going to|gonna)\s+((kill|hurt|punch|slap|stab|strangle|choke|murder|end|destroy)\s+(you(\s+all)?|u|y'all|ya)\b|shoot\s+(you(\s+all)?|u|y'all|ya)\b(?!\s+(a|an|the|some|my|this|that|over|back)\b)|beat\s+the\s+(crap|hell|shit|life)\s+out\s+of\s+(you(\s+all)?|u|y'all|ya)\b)|(^|[.!?;:,]) ?(gonna|going to)\s+((kill|hurt|punch|slap|stab|strangle|choke|murder|end|destroy)\s+(you(\s+all)?|u|y'all|ya)\b|shoot\s+(you(\s+all)?|u|y'all|ya)\b(?!\s+(a|an|the|some|my|this|that|over|back)\b)|beat\s+the\s+(crap|hell|shit|life)\s+out\s+of\s+(you(\s+all)?|u|y'all|ya)\b)/],
+  ['threat', /\bkys\b|((^|[.!?;:,]) ?|\b(go|just|should|please|why don't you|why dont you|why not) )kill (yourself|urself)\b/],
+  ['insult', /(\b(you('| a)?re|your|ur)\s+(an?\s+|such\s+an?\s+|so\s+)?|(?<!\b(thank|thanks|love|miss|see|hug) )\byou\s+(an?\s+|such\s+an?\s+|so\s+)?|\b(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?\b/],
   ['insult', /\b(you('| a)?re|you)\s+(an?\s+|so\s+|such\s+an?\s+)?((worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*)\b|(trash|garbage)\b(?!\s+(the|it|that|those|this|these|my|our|them|all|your|talk\w*)\b))/],
-  ['insult', /\b(your|ur)\s+((so\s+|such\s+an?\s+|an?\s+)?(worthless|pathetic|stupid|useless|disgusting)|(an?|so|such\s+an?)\s+(loser|idiot|moron|failure|disgrace|liar|embarrassment|psycho|retard\w*|trash|garbage))\b/],
+  ['insult', /\b(your|ur)\s+((so\s+|such\s+an?\s+|an?\s+)?(worthless|pathetic|stupid|useless|disgusting|retard\w*)|(an?|so|such\s+an?)\s+(loser|idiot|moron|failure|disgrace|liar|embarrassment|psycho|trash|garbage))\b/],
   ['stigma', /\b(junkie|junky|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend)s?\b/],
   ['profanity', /\b(f+u+c*k+\w*|fck\w*|fuk\w*|motherf\w*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard\w*|a+s+s+h+o+l+e+\w*|dickhead\w*|cunt\w*|whore\w*|slut\w*|twat\w*|stfu|gtfo|wtf)\b/],
 ];
 
 /** Where a clause starts: the start of the message, or after . ! ? ; , or a dash. */
 const CLAUSE = String.raw`(?:^|[.!?;,—-]\s*)`;
+
+// The pieces of the client-only threat patterns (roughly the server's section 33 threat lines, which section 34 dropped).
+const ADV = String.raw`(\s+(really|seriously|literally|just|totally|actually|definitely|honestly|so))?`;
+/** A first-person subject: "I'll", "we will", "I'm (really) going to", "im gonna". */
+const ME = String.raw`\b((i('| a)?ll|i will|we'll|we will)${ADV}|(i'm|im|i am|we're|we are)${ADV}\s+(going to|gonna))${ADV}`;
+/** Who: the reader, or a third person ("hurt her feelings", "kill them with kindness" are not threats). */
+const WHO = String.raw`(you(\s+all)?|u|y'all|ya|him|her|them)\b(?!\s+(feelings|with\s+kindness)\b)`;
+const YOU = String.raw`(you(\s+all)?|u|y'all|ya)\b`;
+const HARM = String.raw`(kill|hurt|punch|slap|stab|strangle|choke|murder|end|destroy)`;
+/** "Hit you up" / "hit you back" / "hit you with the address" are friendly unless a violent tail follows. */
+const HIT_OK = String.raw`(?!\s+back\b|\s+up\b(?!\s*-?\s*side\b|\s+(the\s+(side|head|face)|against|((so|real|really)\s+)?(bad|badly|hard)|(till|until)\s+(you|u|he|she|they)\s+((bleed|cry|scream|beg|die)s?|pass(es)?\s+out|can'?t\s+(walk|breathe|move))|and\s+(hurt|kill|beat|punch|slap)\s+(you|u|him|her|them)|in\s+(the|your|ur|his|her|their)\s+(face|head|mouth)|good)\b)|\s+with\s+(the|my|this|that|some|a|an)\s+(address|info|details|news|update|link|reminder|list|plan|number|time|times|schedule|question|questions|idea|ideas|text|call|email|pics|photos)\b)`;
+const SHOOT_OK = String.raw`(?!\s+(a|an|the|some|my|this|that|over|back)\b)`;
+const BEAT_OK = String.raw`(?!\s+(home|to\s+it|at)\b)`;
+const ACT = (who: string) => String.raw`(${HARM}\s+${who}|shoot\s+${who}${SHOOT_OK}|hit\s+${who}${HIT_OK}|beat\s+${who}${BEAT_OK})`;
 
 /**
  * Patterns only the client has. They only warn (the sender can send anyway), and are narrowed so ordinary sentences
@@ -95,6 +117,18 @@ const CLIENT_ONLY: [ModerationReason, RegExp][] = [
   ['contempt', /\bwish you were (dead|never born)\b/],
   // "Get lost" said to someone: at the start of a clause or alone, not "if you get lost on the way".
   ['contempt', new RegExp(`${CLAUSE}get lost\\b`)],
+  // Threats the server no longer blocks (section 34): against a third person, with a word between ("I'll seriously hurt
+  // him"), "hit you up" with a violent tail, "beat you"; "I'll hit you back later" and "hit you up later" stay ordinary.
+  ['threat', new RegExp(`${ME}\\s+${ACT(WHO)}`)],
+  // "Gonna / going to ... you" with no subject ("he's gonna kill you"), but not "it's not going to hurt you".
+  ['threat', new RegExp(String.raw`(?<!\b(not|never|isn't|isnt|won't|wont|ain't|aint) )\b(gonna|going to)${ADV}\s+${ACT(YOU)}`)],
+  // "Hurt / kill yourself" outside the server's order forms, but not worry or care ("Please don't kill yourself", "Did
+  // you hurt yourself?", "You'll hurt yourself!", "Are you going to hurt yourself?").
+  ['threat', /(?<!\b(don't|dont|do not|didn't|didnt|did you|did u|not to|careful,?|if you|if u|want to|wanna|wants to|wanted to|you'll|you will|you might|you could|going to|gonna|are you|r u|could you|might) )\b(kill|hurt) (yourself|urself)\b/],
+  // "Watch your back" as a warning, not "watch your back lifting those boxes".
+  ['threat', /(^|[.!?;:] ?)watch your back\b(?! (lifting|carrying|bending|when|while)\b)|\bbetter watch your back\b/],
+  // The server's old contempt line, now a warning: "shut up", "nobody loves you", "I hate you", "go to hell", "drop dead".
+  ['contempt', /\b(shut up|shut your mouth|(nobody|no one) (loves you|wants you)|(nobody|no one) cares(?! (more|as much|about you (more|as much))\b)|i hate you(?!'re| (have|had|has|are|were|feel|felt|went|got|need|lost|can't|cant|couldn't|couldnt|could not|didn't|didnt|won't|wont|missed|aren't|arent)\b)|go to hell(?!'s\b| kitchen\b)|drop dead(?! (gorgeous|beautiful|handsome|funny|sexy)\b)|you disgust me|you make me sick)\b/],
 ];
 
 const ABSOLUTE = /\byou (always|never)\b/;
