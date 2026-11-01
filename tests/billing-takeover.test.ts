@@ -1053,3 +1053,45 @@ test('a new App Store purchase by someone who no longer owns the practice they o
   assert.deepEqual([r.status, r.text], [200, 'no practice']);
   assert.equal(h.bill().status, 'canceled');
 });
+
+test('a lapsed App Store buyer who resubscribes (a RENEWAL) pays for the practice they own now, not the one whose plan ended', async () => {
+  const h = harness({ billing: { source: 'apple', status: 'canceled', apple_user_id: U, plan: 'solo', period: 'monthly', note: null }, planUntil: Date.now() - 30 * DAY });
+  h.tables.organizations.push({ id: 'org-B', plan: 'trial', plan_until: null, billing_period: null });
+  h.tables.org_staff = [{ org_id: O, user_id: 'X', role: 'owner', status: 'active', created_at: '1' }, { org_id: 'org-B', user_id: U, role: 'owner', status: 'active', created_at: '2' }];
+  const until = Date.now() + 31 * DAY;
+  const r = await h.rc({ type: 'RENEWAL', expiration_at_ms: until });
+  assert.deepEqual([r.status, r.text], [200, 'ok']);
+  assert.equal(new Date(h.tables.organizations.find((x) => x.id === 'org-B')!.plan_until).getTime(), until);
+  assert.ok(h.planUntil() < Date.now(), 'the ended practice stays ended');
+  assert.deepEqual(h.tables.practice_billing.map((b) => [b.org_id, b.status]), [[O, 'canceled'], ['org-B', 'active']]);
+});
+
+test('with an ended plan on one practice and a live one on another, the buyer\'s App Store events go to the live one', async () => {
+  const until = Date.now() + 31 * DAY;
+  const h = harness({ billing: { source: 'apple', status: 'canceled', apple_user_id: U, plan: 'solo', period: 'monthly', note: null, updated_at: new Date(Date.now()).toISOString() }, planUntil: Date.now() - DAY });
+  h.tables.organizations.push({ id: 'org-B', plan: 'solo', plan_until: new Date(Date.now() + DAY).toISOString(), billing_period: 'monthly' });
+  // B's row is older than A's ended one (e.g. A's refund was recorded after B was bought), and U owns neither now.
+  h.tables.practice_billing.push({ org_id: 'org-B', source: 'apple', status: 'active', apple_user_id: U, plan: 'solo', period: 'monthly', note: null, updated_at: new Date(Date.now() - 9 * DAY).toISOString() });
+  h.tables.org_staff = [{ org_id: O, user_id: 'X', role: 'owner', status: 'active' }, { org_id: 'org-B', user_id: 'Y', role: 'owner', status: 'active' }];
+  assert.equal((await h.rc({ type: 'RENEWAL', expiration_at_ms: until })).text, 'ok');
+  assert.equal(new Date(h.tables.organizations.find((x) => x.id === 'org-B')!.plan_until).getTime(), until);
+  assert.equal(h.bill().status, 'canceled');
+  // Two live plans: the one on this event's plan and period, whatever their order.
+  const two = harness({ billing: { source: 'apple', status: 'active', apple_user_id: U, plan: 'practice', period: 'monthly', note: null, updated_at: new Date().toISOString() }, planUntil: Date.now() + DAY });
+  two.tables.organizations.push({ id: 'org-B', plan: 'solo', plan_until: new Date(Date.now() + DAY).toISOString(), billing_period: 'monthly' });
+  two.tables.practice_billing.push({ org_id: 'org-B', source: 'apple', status: 'active', apple_user_id: U, plan: 'solo', period: 'monthly', note: null, updated_at: new Date(Date.now() - 9 * DAY).toISOString() });
+  const e = console.error; const logged: unknown[] = []; console.error = (...a: unknown[]) => logged.push(a);
+  try { assert.equal((await two.rc({ type: 'RENEWAL', expiration_at_ms: until })).text, 'ok'); } finally { console.error = e; }
+  assert.equal(new Date(two.tables.organizations.find((x) => x.id === 'org-B')!.plan_until).getTime(), until);
+  assert.ok(two.planUntil() < until);
+  assert.equal(logged.length, 1, 'logged once');
+});
+
+test('a reversed refund still finds the plan its refund ended, also once the buyer no longer owns the practice', async () => {
+  const h = harness({ billing: { source: 'apple', status: 'canceled', apple_user_id: U, plan: 'solo', period: 'monthly', note: 'Refunded through the App Store.' }, planUntil: Date.now() - DAY });
+  h.tables.org_staff = [{ org_id: O, user_id: 'X', role: 'owner', status: 'active' }];
+  const until = Date.now() + 20 * DAY;
+  assert.equal((await h.rc({ type: 'REFUND_REVERSED', expiration_at_ms: until })).text, 'ok');
+  assert.equal(h.planUntil(), until);
+  assert.equal(h.bill().status, 'active');
+});
