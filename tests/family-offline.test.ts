@@ -160,7 +160,16 @@ function familyHarness(r: () => number) {
     '@/store/sync': {
       findMyFamily: async () => { await lag(); if (!io.online || (io.findFails > 0 && io.findFails--)) throw new Error('Network request failed'); return { familyId: 'fam', memberId: 'm1', status: io.memberStatus ?? 'active' }; },
       loadFamily: load,
-      subscribeFamily: (_: any, __: any, cb: any, status?: (s: string) => void) => { onChange = cb; onStatus = status; return {}; },
+      // The real subscribeFamily on a recording channel: io.channel lists what it registers, io.on(table) is its handler.
+      subscribeFamily: (_: any, familyId: string, cb: any, status?: (s: string) => void) => {
+        onChange = cb; onStatus = status;
+        const ons: { filter: any; handler: () => void }[] = [];
+        const ch: any = { on: (_kind: string, filter: any, handler: () => void) => { ons.push({ filter, handler }); return ch; }, subscribe: () => ch };
+        io.channel = { name: familyId, ons };
+        io.on = (table: string) => ons.find((o) => o.filter.table === table)?.handler;
+        syncModule.subscribeFamily({ channel: () => ch }, familyId, cb, status);
+        return {};
+      },
       pushDiff: async (_sb: any, prev: any, next: any) => {
         const mode = io.plan.length ? io.plan.shift() : 'S';
         if (io.hold) await io.hold;
@@ -907,4 +916,31 @@ test('round 18 L: the warning while a lost create\'s start is saved says the sta
   h.io.updateHold = null;
   hold.resolve();
   await h.idle();
+});
+
+// Round 20: deletes are announced by an INSERT into family_change_events (families is no longer touched on a delete).
+test('round 20: a delete event on family_change_events reads the family again, once for a burst', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.server.wins = [{ id: 'w1', memberId: 'm1', text: 'w', cheers: [], at: '2026-10-31T00:00:00.000Z' }];
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.channelStatus('SUBSCRIBED');
+  await h.takeTimer()?.();
+  await h.idle();
+  const events = h.io.channel.ons.filter((o: any) => o.filter.table === 'family_change_events');
+  assert.deepEqual(events.map((o: any) => o.filter), [{ event: 'INSERT', schema: 'public', table: 'family_change_events', filter: 'family_id=eq.fam' }]);
+  assert.ok(!syncModule.SYNCED_TABLES.includes('family_change_events'), 'not family data to read');
+  assert.deepEqual(h.render().state.wins.map((w: any) => w.id), ['w1']);
+  // Another phone deletes it; a cascade adds several rows in one go: one read.
+  h.server.wins = [];
+  const loadsBefore = h.io.loads;
+  const fire = h.io.on('family_change_events');
+  fire(); fire(); fire();
+  assert.equal(h.timerCount(), 1, 'one debounced reload');
+  await h.takeTimer()!();
+  await h.idle();
+  assert.equal(h.io.loads, loadsBefore + 1);
+  assert.deepEqual(h.render().state.wins, []);
 });
