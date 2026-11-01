@@ -314,6 +314,7 @@
     "will": "Lo que sí vamos a hacer",
     "wont": "Lo que no vamos a hacer",
     "addLine": "Agregar una línea",
+    "full": "Tu pacto admite {{count}} líneas.",
     "answers": "Cuando {{name}} pida…",
     "answerPlaceholder": "¿Cuál es nuestra respuesta?",
     "invitation": "Lo que le pedimos a {{name}}",

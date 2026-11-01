@@ -314,6 +314,7 @@
     "will": "What we will do",
     "wont": "What we won't do",
     "addLine": "Add a line",
+    "full": "Your pact holds {{count}} lines.",
     "answers": "When {{name}} asks for…",
     "answerPlaceholder": "What's our answer?",
     "invitation": "What we're asking of {{name}}",

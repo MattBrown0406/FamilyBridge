@@ -11,13 +11,12 @@ import { neededWith } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { agreedBoundaryCount, isApprover } from '@/lib/scores';
-import { currentPact, hasSignedLatest, signers } from '@/lib/together';
+import { cleanPactLines, currentPact, hasSignedLatest, PACT_LINES, signers } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import { PACT_ANSWER_KINDS, type PactBody, type ScriptKind } from '@/types';
 
 const SCRIPT_KINDS: ScriptKind[] = ['money', 'housing', 'ride', 'bills', 'legal', 'use', 'help', 'other'];
-const clean = (lines: string[]) => lines.map((x) => x.trim()).filter(Boolean).slice(0, 12);
 
 /** The Family Pact: one living agreement, re-signed by everyone after every change. */
 export default function PactScreen() {
@@ -50,8 +49,8 @@ export default function PactScreen() {
     if (!editing) return;
     const body: PactBody = {
       goal: clip(editing.goal.trim(), 300),
-      will: clean(editing.will),
-      wont: clean(editing.wont),
+      will: cleanPactLines(editing.will),
+      wont: cleanPactLines(editing.wont),
       answers: Object.fromEntries(PACT_ANSWER_KINDS.map((k) => [k, clip((editing.answers[k] ?? '').trim(), 300)]).filter(([, v]) => v)),
       invitation: clip(editing.invitation.trim(), 600),
     };
@@ -186,7 +185,11 @@ export default function PactScreen() {
                 {editing[k].map((line, i) => (
                   <Field key={i} value={line} onChangeText={(v) => edit(k, i, v)} maxLength={200} />
                 ))}
-                <Button small kind="ghost" icon="add" title={t('pact.addLine')} onPress={() => setEditing({ ...editing, [k]: [...editing[k], ''] })} />
+                {editing[k].length < PACT_LINES ? (
+                  <Button small kind="ghost" icon="add" title={t('pact.addLine')} onPress={() => setEditing({ ...editing, [k]: [...editing[k], ''] })} />
+                ) : (
+                  <Small>{t('pact.full', { count: PACT_LINES })}</Small>
+                )}
               </View>
             ))}
             <Label>{t('pact.answers', { name: lovedName })}</Label>

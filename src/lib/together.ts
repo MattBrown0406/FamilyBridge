@@ -228,3 +228,12 @@ export function weekSummary(s: FamilyState, current: AlignmentResult | null, dem
     lesson: lessonOfWeek(s, now),
   };
 }
+
+/**
+ * The most lines a pact list (will / won't) takes: the editor stops offering "Add a line" and a meeting stops
+ * offering "Add to our pact" there. Never used to cut lines: a pact already over it keeps them all.
+ */
+export const PACT_LINES = 20;
+
+/** A pact list as saved: lines trimmed, empty ones dropped, and every other line kept. */
+export const cleanPactLines = (lines: string[]) => lines.map((x) => x.trim()).filter(Boolean);
