@@ -14,7 +14,7 @@ import { askCoach, coachConfigured, CoachError, coachFailureText, looksLikeCrisi
 import { daysInRecovery } from '@/lib/recoveryDays';
 import { uid } from '@/lib/id';
 import { typedRelation } from '@/lib/labels';
-import { recoveryMember } from '@/lib/scores';
+import { familyMembers, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { CoachMessage, Member } from '@/types';
@@ -82,7 +82,8 @@ export default function Coach() {
     // No day count when no recovery start day is saved (for example while the loved one is still using).
     r && r.id !== me.id ? (days === null ? `My family member with a substance use problem is ${relationOf(r).toLowerCase()}, not in recovery yet.` : `My family member in recovery is ${relationOf(r).toLowerCase()}, ${days} days into recovery.`) : null,
     r && r.id === me.id ? (days === null ? `I am the one with the substance use problem, not in recovery yet.` : `I am the one in recovery, ${days} days in.`) : null,
-    `Our family: ${state.members.filter((m) => m.role !== 'professional').map(relationOf).join(', ')}.`,
+    // Removed members aren't named to the AI.
+    `Our family: ${familyMembers(state).map(relationOf).join(', ')}.`,
     // Keep the Coach consistent with the latest Family Insights (helpers only; never shown to the person in recovery).
     me.role !== 'recovery' && state.insights?.[0]
       ? (() => {

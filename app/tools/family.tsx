@@ -109,7 +109,8 @@ export default function Family() {
       )}
       <PendingApprovals />
       <Section title={state.familyName}>
-        {state.members.map((m) => (
+        {/* People who were removed keep their history but aren't in the family any more. */}
+        {state.members.filter((m) => !m.left).map((m) => (
           <View key={m.id} style={{ gap: 6 }}>
           <Pressable onPress={() => switchTo(m.id)}>
             <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), borderColor: m.id === me.id ? m.color : colors.line, borderWidth: m.id === me.id ? 2 : 1 }}>

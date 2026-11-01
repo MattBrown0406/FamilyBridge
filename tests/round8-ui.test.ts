@@ -450,3 +450,13 @@ test('round 17: a letter deleted during its AI read stays deleted', () => {
   // Never saved: stored as sent.
   assert.deepEqual(letters.withFeedback([], null, asked, fb, 'T', false).letters.map((x: any) => x.id), ['L1']);
 });
+
+test('round 17: removed members are not part of the family the Coach is told about', () => {
+  const scores = loadModule('src/lib/scores.ts', {
+    '@/lib/dates': { addDays: () => '', dayKey: () => '', isThisMonth: () => false, isThisWeek: () => false }, './milestone': { milestone: () => ({}) },
+  });
+  const state: any = { members: [
+    { id: 'a', role: 'parent', userId: 'u1' }, { id: 'b', role: 'sibling', left: true }, { id: 'c', role: 'professional', userId: 'u2' }, { id: 'd', role: 'recovery' },
+  ] };
+  assert.deepEqual(scores.familyMembers(state).map((m: any) => m.id), ['a', 'd']);
+});

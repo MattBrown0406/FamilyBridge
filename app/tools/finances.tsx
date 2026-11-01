@@ -30,7 +30,7 @@ export default function Finances() {
   // null until picked: the default is worked out at render, so it follows the real family once it loads.
   const [requesterPick, setRequester] = useState<string | null>(null);
   // Only approvers with an account can vote (a no-account placeholder never can), matching the server.
-  const approvers = state.members.filter((m) => isApprover(m) && (mode !== 'synced' || !!m.userId));
+  const approvers = state.members.filter((m) => !m.left && isApprover(m) && (mode !== 'synced' || !!m.userId));
   // Money rules are for parents/partners (or, while no parent/partner has an account, others — not the person in recovery).
   const canEditRules = mode !== 'synced' || canManageFamily(me, state.members);
   // Someone logs a request for themselves, the person in recovery, or a no-account member — never as another
