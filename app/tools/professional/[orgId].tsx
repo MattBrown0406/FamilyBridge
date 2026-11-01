@@ -187,7 +187,7 @@ export default function ProfessionalDetail() {
               <Row key={a.id}>
                 <Avatar member={{ id: a.id, name: staffName(a.staffId), role: 'professional', relation: '', color: colors.bridge }} size={26} />
                 <Small style={{ flex: 1, color: colors.ink }}>{t(`access.${a.action}`, { name: staffName(a.staffId), defaultValue: t('access.viewed', { name: staffName(a.staffId) }) })}</Small>
-                <Small>{relTime(a.at)}</Small>
+                <Small>{relTime(a.at, new Date(serverNowMs()))}</Small>
               </Row>
             ))}
           </Section>

@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Switch, View } from 'react-native';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
+import { serverNowMs } from '@/lib/serverClock';
 import { uid } from '@/lib/id';
 import { memberRelation } from '@/lib/labels';
 import { forFamily } from '@/lib/familyGuard';
@@ -199,7 +200,7 @@ export default function Insights() {
         <>
           <Card style={{ gap: space(3) }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Label>{t('updated', { when: latest ? relTime(latest.createdAt) : '' })}</Label>
+              <Label>{t('updated', { when: latest ? relTime(latest.createdAt, new Date(serverNowMs())) : '' })}</Label>
               <Pill text={t(`stage.${d.stage}`)} color={colors.plum} />
             </Row>
             <H2>{d.headline}</H2>

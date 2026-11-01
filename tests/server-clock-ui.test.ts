@@ -197,3 +197,34 @@ test('a phone 25 h ahead of the server: a care message sent 5 min ago reads "5 m
   const shown = all(Thread({ messages: [msg], mineIs: 'pro', nameOf: () => 'Ana', onSend: () => {}, placeholder: '', empty: '' }));
   assert.ok(shown.includes('ago#5'), `conversation: ${shown.filter((s) => s.startsWith('ago#'))}`);
 });
+
+test('a phone 25 h ahead of the server: a task done 5 min ago and a family message just sent read on the server clock', async (t2) => {
+  t2.after(() => serverClock.setClockOffset(0));
+  serverClock.setClockOffset(-25 * H);
+  const dates = { dayKey: () => '2026-11-01', fmtDay: (d: string) => d, relTime: (iso: string, ref: Date = new Date()) => `ago#${Math.round((ref.getTime() - Date.parse(iso)) / 60e3)}` };
+  const all = (n: any): string[] => (typeof n === 'string' ? [n] : !n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(all) : all(n.props?.children));
+  const h = hooks();
+  const tOpts = (k: string, o?: any) => (o && 'when' in o ? `${k}:${o.when}` : k);
+  const { TaskList } = loadModule('src/components/care/TaskList.tsx', {
+    '@expo/vector-icons': { Ionicons: 'I' }, react: h.react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
+    'react-i18next': { useTranslation: () => ({ t: tOpts }) }, 'react-native': { Pressable: 'P', Text: 'Text', View: 'View' },
+    '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/dates': dates, '@/lib/serverClock': serverClock,
+    '@/theme': { colors: {}, space: () => 0 }, '@/components/ChoicePressable': { ChoicePressable: 'CP' },
+  });
+  const doneAt = new Date(serverClock.serverNowMs() - 5 * 60e3).toISOString();
+  h.reset();
+  const shown = all(TaskList({ tasks: [{ id: 'k', familyId: 'f', orgId: 'o', title: 'Call', createdAt: doneAt, doneAt }], assigneeName: () => '', doneByName: () => 'Ana', canToggle: () => true, onToggle: () => {}, empty: '' }));
+  assert.ok(shown.includes('doneBy:ago#5'), `task: ${shown.filter((s) => s.startsWith('doneBy'))}`);
+
+  // The family's own message, put on screen before the server answers, is stamped on the server's clock too.
+  let state: any = { familyId: 'f', members: [], care: { orgs: [], links: [], staff: [], tasks: [], messages: [], sessions: [], access: [] } };
+  const care = loadModule('src/store/useCare.ts', {
+    react: { useCallback: (f: any) => f }, '@/i18n': { t: (s: string) => s }, '@/lib/errors': { friendlyError: (s: string) => s }, '@/lib/id': { uid: () => 'id' },
+    '@/lib/scores': { canManageFamily: () => true }, '@/lib/supabase': { supabase: null }, '@/store/careMap': careMap,
+    '@/lib/purchases': { buyCrisisSession: async () => false, getCrisisPackage: async () => null },
+    '@/store/FamilyStore': { useFamily: () => ({ state, me: { id: 'm1' }, mode: 'demo', update: (fn: any) => { state = fn(state); }, refresh: async () => {}, poll: async () => {} }) },
+  }).useCare();
+  await care.sendMessage('o', 'hello');
+  const at = Date.parse(state.care.messages[0].at);
+  assert.ok(Math.abs(at - serverClock.serverNowMs()) < 5000, `stamped ${state.care.messages[0].at}, server now ${new Date(serverClock.serverNowMs()).toISOString()}`);
+});

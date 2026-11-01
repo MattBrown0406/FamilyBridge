@@ -4,7 +4,7 @@ import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { canManageFamily } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
-import { DEFAULT_SCOPES, isLinkLive, messageTo } from '@/store/careMap';
+import { DEFAULT_SCOPES, isLinkLive, messageTo, serverNowMs } from '@/store/careMap';
 import { buyCrisisSession, getCrisisPackage } from '@/lib/purchases';
 import { useFamily } from '@/store/FamilyStore';
 import type { CareHandoff, CareTask, FamilyCare, Organization, Scopes } from '@/types';
@@ -148,7 +148,7 @@ export function useCare() {
     (orgId: string, text: string) =>
       update((s) => ({
         ...s,
-        care: { ...(s.care ?? EMPTY), messages: [...(s.care ?? EMPTY).messages, { id: uid(), familyId: s.familyId ?? 'demo', orgId, senderMemberId: me.id, text, at: new Date().toISOString() }] },
+        care: { ...(s.care ?? EMPTY), messages: [...(s.care ?? EMPTY).messages, { id: uid(), familyId: s.familyId ?? 'demo', orgId, senderMemberId: me.id, text, at: new Date(serverNowMs()).toISOString() }] },
       })),
     [update, me.id],
   );
@@ -160,7 +160,7 @@ export function useCare() {
         care: {
           ...(s.care ?? EMPTY),
           tasks: (s.care ?? EMPTY).tasks.map((x) =>
-            x.id === task.id ? (x.doneAt ? { ...x, doneAt: undefined, doneByMemberId: undefined } : { ...x, doneAt: new Date().toISOString(), doneByMemberId: me.id }) : x,
+            x.id === task.id ? (x.doneAt ? { ...x, doneAt: undefined, doneByMemberId: undefined } : { ...x, doneAt: new Date(serverNowMs()).toISOString(), doneByMemberId: me.id }) : x,
           ),
         },
       })),
@@ -283,7 +283,8 @@ export function useCare() {
    */
   const sendUrgent = useCallback(
     async (orgId: string, text: string, id: string = uid()): Promise<boolean> => {
-      const msg = { id, familyId: state.familyId ?? 'demo', orgId, senderMemberId: me.id, text, at: new Date().toISOString(), urgent: true };
+      // Stamped on the server's clock, like the row it becomes, so it sorts and reads as "just now" beside the others.
+      const msg = { id, familyId: state.familyId ?? 'demo', orgId, senderMemberId: me.id, text, at: new Date(serverNowMs()).toISOString(), urgent: true };
       if (synced && supabase) {
         const { error: refused } = await supabase.from('care_messages').insert(messageTo(msg));
         // 23505 on the id (the table's only unique key): the earlier try of this same message is already on the server,

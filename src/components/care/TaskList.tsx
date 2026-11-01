@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 import { Body, Card, Pill, Row, Small } from '@/components/ui';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
+import { serverNowMs } from '@/lib/serverClock';
 import { colors, space } from '@/theme';
 import type { CareTask } from '@/types';
 import { ChoicePressable } from '@/components/ChoicePressable';
@@ -40,7 +41,7 @@ export function TaskList({ tasks, assigneeName, doneByName, canToggle, onToggle,
           <Row style={{ flexWrap: 'wrap', gap: 6 }}>
             <Pill text={assigneeName(x)} color={colors.bridge} icon="person" />
             {x.doneAt ? (
-              <Small>{t('doneBy', { name: doneByName(x), when: relTime(x.doneAt) })}</Small>
+              <Small>{t('doneBy', { name: doneByName(x), when: relTime(x.doneAt, new Date(serverNowMs())) })}</Small>
             ) : x.dueDay ? (
               <Pill text={overdue ? t('overdue', { day: fmtDay(x.dueDay) }) : t('due', { day: fmtDay(x.dueDay) })} color={overdue ? colors.coral : colors.muted} icon="time" />
             ) : null}

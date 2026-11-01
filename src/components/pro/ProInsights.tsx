@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Body, Card, H2, Intro, Label, Pill, Row, Section, Small } from '@/components/ui';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
+import { serverNowMs } from '@/lib/serverClock';
 import type { CaseRow } from '@/store/useCaseload';
 import type { Scope } from '@/types';
 import { colors, space } from '@/theme';
@@ -35,7 +36,7 @@ export function ProInsights({ row }: { row: CaseRow }) {
         <>
           <Card style={{ gap: space(2.5) }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Label>{t('updated', { when: relTime(ins.createdAt) })}</Label>
+              <Label>{t('updated', { when: relTime(ins.createdAt, new Date(serverNowMs())) })}</Label>
               <Pill text={t(`stage.${d.stage}`)} color={colors.plum} />
             </Row>
             {d.safety ? <Body style={{ color: colors.coral, fontWeight: '700' }}>{d.safety}</Body> : null}

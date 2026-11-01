@@ -17,6 +17,7 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { DateTimeField } from '@/components/DateTimeField';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay, fmtWhen, isThisMonth, money, parseDay, relTime } from '@/lib/dates';
+import { serverNowMs } from '@/lib/serverClock';
 import { uid } from '@/lib/id';
 import { apptName } from '@/lib/labels';
 import { apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
@@ -126,7 +127,7 @@ export default function FamilyFile() {
             messages={row.messages}
             mineIs="pro"
             nameOf={(m) => (m.senderStaffId ? (m.senderStaffId === pro.meId ? t('common:you') : staffName(m.senderStaffId)) : memberName(m.senderMemberId))}
-            onSend={(text) => update((s) => ({ ...s, messages: [...s.messages, { id: uid(), familyId: link.familyId, orgId: s.org.id, senderStaffId: s.meId, text, at: new Date().toISOString() }] }))}
+            onSend={(text) => update((s) => ({ ...s, messages: [...s.messages, { id: uid(), familyId: link.familyId, orgId: s.org.id, senderStaffId: s.meId, text, at: new Date(serverNowMs()).toISOString() }] }))}
             placeholder={t('messagePlaceholder', { family: f.familyName })}
             empty={t('noMessages')}
           />
@@ -409,7 +410,7 @@ function Notes({ familyId }: { familyId: string }) {
       <Card style={{ gap: space(2) }}>
         <TextInput value={body} onChangeText={setBody} multiline placeholder={t('notePlaceholder')} placeholderTextColor="#9AA5B1" style={{ minHeight: 80, fontSize: 15, color: colors.ink, textAlignVertical: 'top' }} />
         <Button small title={t('addNote')} disabled={!body.trim()} onPress={() => {
-          update((s) => ({ ...s, notes: [{ id: uid(), familyId, orgId: s.org.id, authorStaffId: s.meId, body: body.trim(), createdAt: new Date().toISOString() }, ...s.notes] }));
+          update((s) => ({ ...s, notes: [{ id: uid(), familyId, orgId: s.org.id, authorStaffId: s.meId, body: body.trim(), createdAt: new Date(serverNowMs()).toISOString() }, ...s.notes] }));
           setBody('');
         }} />
       </Card>
@@ -419,7 +420,7 @@ function Notes({ familyId }: { familyId: string }) {
           <Row style={{ justifyContent: 'space-between' }}>
             <Small>
               {/* A note by a team member removed since keeps a name: they're a former team member. */}
-              {staffName(n.authorStaffId) || t('common:formerStaff')} · {relTime(n.createdAt)}
+              {staffName(n.authorStaffId) || t('common:formerStaff')} · {relTime(n.createdAt, new Date(serverNowMs()))}
             </Small>
             {/* Your own notes, and (for an owner) notes whose author has been removed, as the notes_delete policy allows. */}
             {n.authorStaffId === pro!.meId || (me?.role === 'owner' && !n.authorStaffId) ? (
