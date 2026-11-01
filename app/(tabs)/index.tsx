@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
+import { CareTeamCard } from '@/components/care/CareTeamCard';
 import { HandoffReview } from '@/components/care/HandoffReview';
 import { CoachingAfterSosOffer, ConsultOffer } from '@/components/ServiceOffers';
 import { FirstStepCard } from '@/components/FirstStepCard';
-import { isLinkLive } from '@/store/careMap';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -17,7 +17,6 @@ import { useTogether } from '@/components/together/useTogether';
 import { carryingALot, currentPact, doneBy, hasSignedLatest, helpRequest, lessonOfWeek, myResponse, signers, trackFor } from '@/lib/together';
 import { kitStatus, lowerTolerance, onDuty, radar } from '@/lib/safety';
 import { useFamily } from '@/store/FamilyStore';
-import { useCare } from '@/store/useCare';
 import { colors, radius, space } from '@/theme';
 
 interface Todo {
@@ -27,44 +26,6 @@ interface Todo {
   title: string;
   sub: string;
   href: Href;
-}
-
-function CareTeamCard() {
-  const { t } = useTranslation('careTeam');
-  const { me } = useFamily();
-  const { care, canToggleTask } = useCare();
-  const links = care.links.filter((l) => isLinkLive(l));
-  if (!links.length) return null;
-  const now = Date.now();
-  const next = care.sessions.filter((s) => s.status === 'upcoming' && new Date(s.at).getTime() > now).sort((a, b) => a.at.localeCompare(b.at))[0];
-  const myTasks = care.tasks.filter((x) => !x.doneAt && canToggleTask(x));
-  const lastMine = care.messages.filter((m) => m.senderMemberId === me.id).map((m) => m.at).sort().pop() ?? '';
-  const fresh = care.messages.filter((m) => m.senderStaffId && m.at > lastMine).sort((a, b) => b.at.localeCompare(a.at))[0];
-  const org = care.orgs.find((o) => o.id === (fresh?.orgId ?? links[0].orgId));
-  const staff = (id?: string) => care.staff.find((s) => s.id === id)?.name ?? org?.name ?? '';
-  return (
-    <Section title={t('todayTitle')}>
-      <Pressable onPress={() => router.push(links.length === 1 ? { pathname: '/tools/professional/[orgId]', params: { orgId: links[0].orgId } } : '/tools/professionals')}>
-        <Card style={{ gap: space(2.5) }}>
-          <Row>
-            <Ionicons name="briefcase" size={18} color={colors.bridgeDeep} />
-            <Text style={{ flex: 1, fontWeight: '800', color: colors.ink }}>{links.length === 1 ? org?.name : t('practicesCount', { count: links.length })}</Text>
-            <Ionicons name="chevron-forward" size={16} color={colors.muted} />
-          </Row>
-          {fresh ? (
-            <View style={{ backgroundColor: colors.bridgeSoft, borderRadius: 12, padding: space(3), gap: 2 }}>
-              <Small style={{ fontWeight: '700', color: colors.bridgeDeep }}>{t('newFrom', { name: staff(fresh.senderStaffId) })}</Small>
-              <Small numberOfLines={2} style={{ color: colors.ink }}>{fresh.text}</Small>
-            </View>
-          ) : null}
-          <Row style={{ flexWrap: 'wrap', gap: 6 }}>
-            {next ? <Pill text={t('nextSession', { when: fmtWhen(next.at) })} icon="calendar" color={colors.bridge} /> : null}
-            {myTasks.length ? <Pill text={t('yourTasks', { count: myTasks.length })} icon="checkbox" color={colors.sunrise} /> : null}
-          </Row>
-        </Card>
-      </Pressable>
-    </Section>
-  );
 }
 
 /** FIIS on the dashboard: the readiness window, today's headline and this person's next line. */

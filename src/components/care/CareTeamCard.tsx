@@ -1,0 +1,55 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useTranslation } from 'react-i18next';
+import { Pressable, Text, View } from 'react-native';
+import { Card, Pill, Row, Section, Small } from '@/components/ui';
+import { fmtWhen } from '@/lib/dates';
+import { isLinkLive } from '@/store/careMap';
+import { useFamily } from '@/store/FamilyStore';
+import { useCare } from '@/store/useCare';
+import { colors, space } from '@/theme';
+
+/** Home's card for the practices a family works with now: the newest message, the next session and open tasks. */
+export function CareTeamCard() {
+  const { t } = useTranslation('careTeam');
+  const { me } = useFamily();
+  const { care, canToggleTask } = useCare();
+  const links = care.links.filter((l) => isLinkLive(l));
+  if (!links.length) return null;
+  // Only the practices this family still works with: a handed-off, disconnected or expired (SOS) practice's sessions,
+  // tasks and messages stay in care for their own screens, but never title, fill or count this card.
+  const liveOrgs = new Set(links.map((l) => l.orgId));
+  const sessions = care.sessions.filter((s) => liveOrgs.has(s.orgId));
+  const tasks = care.tasks.filter((x) => liveOrgs.has(x.orgId));
+  const messages = care.messages.filter((m) => liveOrgs.has(m.orgId));
+  const now = Date.now();
+  const next = sessions.filter((s) => s.status === 'upcoming' && new Date(s.at).getTime() > now).sort((a, b) => a.at.localeCompare(b.at))[0];
+  const myTasks = tasks.filter((x) => !x.doneAt && canToggleTask(x));
+  const lastMine = messages.filter((m) => m.senderMemberId === me.id).map((m) => m.at).sort().pop() ?? '';
+  const fresh = messages.filter((m) => m.senderStaffId && m.at > lastMine).sort((a, b) => b.at.localeCompare(a.at))[0];
+  const org = care.orgs.find((o) => o.id === (fresh?.orgId ?? links[0].orgId));
+  const staff = (id?: string) => care.staff.find((s) => s.id === id)?.name ?? org?.name ?? '';
+  return (
+    <Section title={t('todayTitle')}>
+      <Pressable onPress={() => router.push(links.length === 1 ? { pathname: '/tools/professional/[orgId]', params: { orgId: links[0].orgId } } : '/tools/professionals')}>
+        <Card style={{ gap: space(2.5) }}>
+          <Row>
+            <Ionicons name="briefcase" size={18} color={colors.bridgeDeep} />
+            <Text style={{ flex: 1, fontWeight: '800', color: colors.ink }}>{links.length === 1 ? org?.name : t('practicesCount', { count: links.length })}</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+          </Row>
+          {fresh ? (
+            <View style={{ backgroundColor: colors.bridgeSoft, borderRadius: 12, padding: space(3), gap: 2 }}>
+              <Small style={{ fontWeight: '700', color: colors.bridgeDeep }}>{t('newFrom', { name: staff(fresh.senderStaffId) })}</Small>
+              <Small numberOfLines={2} style={{ color: colors.ink }}>{fresh.text}</Small>
+            </View>
+          ) : null}
+          <Row style={{ flexWrap: 'wrap', gap: 6 }}>
+            {next ? <Pill text={t('nextSession', { when: fmtWhen(next.at) })} icon="calendar" color={colors.bridge} /> : null}
+            {myTasks.length ? <Pill text={t('yourTasks', { count: myTasks.length })} icon="checkbox" color={colors.sunrise} /> : null}
+          </Row>
+        </Card>
+      </Pressable>
+    </Section>
+  );
+}
