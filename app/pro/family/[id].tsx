@@ -32,6 +32,7 @@ import { signalText } from '@/components/care/signalText';
 
 const TABS = ['overview', 'chat', 'insights', 'journey', 'tests', 'plan', 'tasks', 'messages', 'notes', 'sessions'] as const;
 type Tab = (typeof TABS)[number];
+const isTab = (x: unknown): x is Tab => typeof x === 'string' && (TABS as readonly string[]).includes(x);
 const DUE = ['none', 'today', 'tomorrow', 'in3', 'week'] as const;
 const DUE_OFFSET: Record<(typeof DUE)[number], number | null> = { none: null, today: 0, tomorrow: 1, in3: 3, week: 7 };
 /** Suggested default: tomorrow at 7 PM. */
@@ -43,16 +44,17 @@ const defaultSessionTime = () => {
 
 export default function FamilyFile() {
   const { t } = useTranslation('pro');
-  const { id, tab: initialTab } = useLocalSearchParams<{ id: string; tab?: Tab }>();
+  const { id, tab: initialTab } = useLocalSearchParams<{ id: string; tab?: string }>();
   const { pro, update, staffName, logView, loading, error } = usePro();
   const { rows } = useCaseload();
   const row = rows.find((r) => r.c.link.familyId === id);
-  const [tab, setTab] = useState<Tab>((initialTab as Tab) ?? 'overview');
+  // An unknown ?tab= (an old or mistyped link) opens the overview rather than a blank file.
+  const [tab, setTab] = useState<Tab>(isTab(initialTab) ? initialTab : 'overview');
   // Which family's file is in front (complete care leaves for the caseload only if it still is).
   useFocusEffect(useCallback(() => (id ? fileShown(id) : undefined), [id]));
 
   useEffect(() => {
-    if (row && tab !== 'notes') logView(row.c.link.familyId, `viewed_${tab}`);
+    if (row && isTab(tab) && tab !== 'notes') logView(row.c.link.familyId, `viewed_${tab}`);
   }, [row?.c.link.familyId, tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The caseload's read is still running, or the first one failed (offline): say that, not "isn't connected".
