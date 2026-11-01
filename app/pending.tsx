@@ -10,14 +10,15 @@ import { colors, space } from '@/theme';
 
 export default function Pending() {
   const { t } = useTranslation('approval');
-  const { pendingFamilyName, refresh, signOut } = useFamily();
+  const { pendingFamilyName, refresh, poll, signOut } = useFamily();
   const [checking, setChecking] = useState(false);
 
-  // Check quietly every 15 seconds so the app opens as soon as someone approves.
+  // Check quietly every 15 seconds so the app opens as soon as someone approves. poll(), not refresh(): on a slow
+  // connection a check can take longer than that, and each new explicit read would drop the one still running.
   useEffect(() => {
-    const id = setInterval(() => refresh().catch(() => {}), 15000);
+    const id = setInterval(() => void poll(), 15000);
     return () => clearInterval(id);
-  }, [refresh]);
+  }, [poll]);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -35,10 +36,17 @@ export default function Pending() {
         <Button
           title={checking ? t('common:actions.oneMoment') : t('checkAgain')}
           icon="refresh"
+          disabled={checking}
           onPress={async () => {
+            if (checking) return;
             setChecking(true);
-            await refresh();
-            setChecking(false);
+            try {
+              await refresh();
+            } catch {
+              /* the store shows the offline screen */
+            } finally {
+              setChecking(false);
+            }
           }}
         />
         <AccountSection />

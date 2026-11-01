@@ -57,7 +57,12 @@ interface Store {
   isAdmin: boolean;
   /** Family name shown on the "waiting for approval" screen. */
   pendingFamilyName: string | null;
+  /** A one-off read the person asked for (Retry, after connecting): replaces a read already running, can fail, and an
+   *  explicit read that can't reach the server shows the offline screen. */
   refresh: () => Promise<void>;
+  /** For a screen that checks on a timer (waiting for approval): a quiet background read that joins one already
+   *  running instead of replacing it, and never fails. Stable across renders. Resolves when that read ends. */
+  poll: () => Promise<void>;
   approveMember: (memberId: string, approve: boolean) => Promise<string | null>;
   update: (fn: (s: FamilyState) => FamilyState) => void;
   member: (id: string) => Member | undefined;
@@ -711,6 +716,27 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     if (session) await loadSynced(session);
   }, [loadSynced, session]);
 
+  // A timer's check must not replace a read still running: on a slow connection each would be dropped by the next tick
+  // and none would ever finish (an approved member would wait forever). Refs keep poll stable across renders.
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const loadSyncedRef = useRef(loadSynced);
+  loadSyncedRef.current = loadSynced;
+  const pollRead = useRef<{ key: string; read: Promise<void> } | null>(null);
+  const poll = useCallback((): Promise<void> => {
+    const s = sessionRef.current;
+    if (!s || identity.current !== s.user.id) return Promise.resolve();
+    const key = `${epoch.current}:${s.user.id}`;
+    if (pollRead.current?.key === key) return pollRead.current.read;
+    // Another read for this account is running (an explicit one): its answer is what this check would get.
+    if ((readsRunning.current.get(key) ?? 0) > 0) return Promise.resolve();
+    const read = loadSyncedRef.current(s, true).catch(() => {}).finally(() => {
+      if (pollRead.current?.read === read) pollRead.current = null;
+    });
+    pollRead.current = { key, read };
+    return read;
+  }, []);
+
   const approveMember = useCallback(
     async (memberId: string, approve: boolean) => {
       if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return i18n.t('auth:errors.signInFirst');
@@ -729,10 +755,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     const me = byId.get(state.currentMemberId) ?? state.members[0];
     return {
       state, mode, ready: mode !== 'loading', me, session, syncError: cleanupError ?? syncError, isAdmin, pendingFamilyName,
-      update, reset, member: (id) => byId.get(id), refresh, approveMember,
+      update, reset, member: (id) => byId.get(id), refresh, poll, approveMember,
       startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily, createOrg, joinOrg,
     };
-  }, [state, mode, session, syncError, cleanupError, isAdmin, pendingFamilyName, update, reset, refresh, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily, createOrg, joinOrg]);
+  }, [state, mode, session, syncError, cleanupError, isAdmin, pendingFamilyName, update, reset, refresh, poll, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily, createOrg, joinOrg]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -128,7 +128,7 @@ function familyHarness(r: () => number) {
     '@/lib/recoveryDays': recoveryDays,
     '@/lib/supabase': { supabase: sb }, '@/store/proSync': { findMyStaff: async () => { await lag(); if (!io.online) throw new Error('Network request failed'); return null; } },
     '@/store/sync': {
-      findMyFamily: async () => { await lag(); if (!io.online) throw new Error('Network request failed'); return { familyId: 'fam', memberId: 'm1', status: 'active' }; },
+      findMyFamily: async () => { await lag(); if (!io.online) throw new Error('Network request failed'); return { familyId: 'fam', memberId: 'm1', status: io.memberStatus ?? 'active' }; },
       loadFamily: load,
       subscribeFamily: (_: any, __: any, cb: any, status?: (s: string) => void) => { onChange = cb; onStatus = status; return {}; },
       pushDiff: async (_sb: any, prev: any, next: any) => {
@@ -600,4 +600,53 @@ test('round 14 L: a change made before the live channel joins is read once it jo
   await h.idle();
   assert.equal(h.io.loads, loadsBefore + 2);
   assert.equal(h.timerCount(), 0);
+});
+
+test('round 15 M: waiting for approval on a slow connection, the 15-second check joins the read still running, which opens the app', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.io.memberStatus = 'pending';
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  assert.equal(h.render().mode, 'pending');
+  // Approved. The read that would see it is slow: it takes longer than the screen's 15 seconds between checks.
+  h.io.memberStatus = 'active';
+  const loadsBefore = h.io.loads;
+  const hold = deferred<void>();
+  h.io.loadHold = hold.promise;
+  const first = h.render().poll();
+  for (let i = 0; i < 20 && h.io.busy === 0; i++) await tick();
+  assert.equal(h.io.busy, 1, 'the check is reading');
+  // Next ticks while it still reads: they join it; nothing new starts and nothing is replaced.
+  const second = h.render().poll();
+  const third = h.render().poll();
+  await tick();
+  assert.equal(h.io.loads, loadsBefore + 1);
+  assert.equal(h.io.busy, 1);
+  assert.equal(h.render().poll, h.render().poll, 'stable, so the screen keeps one timer');
+  h.io.loadHold = null;
+  hold.resolve();
+  await Promise.all([first, second, third]);
+  await h.idle();
+  assert.equal(h.render().mode, 'synced', 'the slow check finished and opened the app');
+  assert.equal(h.io.loads, loadsBefore + 1);
+});
+
+test('round 15 M: a quiet check that cannot reach the server stays on the waiting screen (no offline screen)', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.io.memberStatus = 'pending';
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.io.online = false;
+  await h.render().poll();
+  await h.idle();
+  assert.equal(h.render().mode, 'pending');
+  h.io.online = true;
+  h.io.memberStatus = 'active';
+  await h.render().poll();
+  await h.idle();
+  assert.equal(h.render().mode, 'synced');
 });
