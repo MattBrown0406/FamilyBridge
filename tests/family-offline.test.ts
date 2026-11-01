@@ -719,3 +719,80 @@ test('round 16 L: after joining, the approvers are told even if the first lookup
   assert.deepEqual(h.io.notified, ['member_pending:m1']);
   assert.equal(h.render().mode, 'pending');
 });
+
+// Round 17: a new family's start that couldn't be saved when it was made is saved after a later read, while the family
+// is still plainly as just made, with a warning until then.
+const freshFamily = (h: any) => Object.assign(h.server, { familyName: 'Brown', stage: 'active', focus: undefined, recoveryStartDay: undefined, recoveryStartSaved: null, members: [{ id: 'm1', name: 'A', role: 'parent', userId: 'u1' }] });
+const start = { recovery_start_day: '2026-09-01', stage: 'recovery', focus: 'staying' };
+
+test('round 17 L: a new family\'s start lost to a dropped connection is saved after a later read, and warned about until then', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  freshFamily(h);
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.takeTimer();
+  h.io.rpcs = { create_family: { data: 'fam', error: null } };
+  h.io.updates = [];
+  // The save when it's made, and the retry after the read that follows, both drop.
+  h.io.updateErrors = [network, network];
+  assert.equal(await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' }), 'Network request failed');
+  await h.idle();
+  assert.equal(h.io.updates.length, 2);
+  // The new channel's first read: the warning stays (it used to be cleared here, and the start silently lost)...
+  h.channelStatus('SUBSCRIBED');
+  await h.takeTimer()!();
+  await h.idle();
+  assert.equal(h.io.updates.length, 3, 'tried again after that read');
+  assert.deepEqual(h.io.updates.map((u: any) => u.patch), [start, start, start]);
+  // ...and that try went through: the warning goes with the read that follows.
+  assert.equal(h.timerCount(), 1);
+  await h.takeTimer()!();
+  await h.idle();
+  assert.equal(h.render().syncError, null);
+  assert.equal(h.io.updates.length, 3, 'nothing more to save');
+});
+
+test('round 17 L: a retry whose read can\'t reach the server still saves the start after the next read that does', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  freshFamily(h);
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.io.rpcs = { create_family: { data: null, error: { message: 'already a member of a family' } } };
+  h.io.updates = [];
+  h.io.failLoad = true;
+  assert.equal(await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' }), null);
+  await h.idle();
+  assert.deepEqual(h.io.updates, []);
+  h.io.failLoad = false;
+  await h.render().refresh();
+  await h.idle();
+  assert.deepEqual(h.io.updates, [{ table: 'families', id: 'fam', patch: start }]);
+});
+
+test('round 17 L: an unsaved start is dropped, not written, once the family no longer looks just made', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  freshFamily(h);
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.io.rpcs = { create_family: { data: null, error: { message: 'already a member of a family' } } };
+  h.io.updates = [];
+  h.io.failLoad = true;
+  await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' });
+  await h.idle();
+  // Meanwhile someone else joined and the stage was set on another phone.
+  h.server.members.push({ id: 'm2', name: 'B', role: 'spouse', userId: 'u2' });
+  h.server.stage = 'treatment';
+  h.io.failLoad = false;
+  await h.render().refresh();
+  await h.idle();
+  await h.render().refresh();
+  await h.idle();
+  assert.deepEqual(h.io.updates, []);
+  assert.equal(h.render().syncError, null);
+});

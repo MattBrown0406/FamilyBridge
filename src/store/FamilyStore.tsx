@@ -1,6 +1,6 @@
 import i18n from '@/i18n';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { RealtimeChannel, Session } from '@supabase/supabase-js';
+import type { RealtimeChannel, Session, SupabaseClient } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { seedFamily } from '@/data/seed';
 import { dayKey } from '@/lib/dates';
@@ -23,6 +23,24 @@ const MODE_KEY = 'familybridge:mode';
 // Read at the moment it's shown, so it's in the current language.
 const reminderCleanupError = () => i18n.t('common:reminderCleanup');
 const localKey = (uid: string) => `familybridge:local:${uid}`;
+type StartPatch = { recovery_start_day?: string; stage?: FamilyStage; focus?: FamilyFocus | null };
+type UnsavedStart = { uid: string; familyName: string; familyId?: string; attempts: StartPatch[]; error: string };
+
+/** The family as create_family just made it: the name asked for, this person its only member, nothing set yet. */
+const startFresh = (f: FamilyState, uid: string, familyName: string, familyId?: string) =>
+  !!f.familyId && (!familyId || f.familyId === familyId) && f.familyName === familyName && f.members.length === 1 && f.members[0].userId === uid
+  && !f.pendingMembers?.length && f.stage === 'active' && !f.focus && !f.recoveryStartSaved;
+
+/** Save a new family's start, falling back to less only for a column the server doesn't have yet. */
+async function saveStartPatch(sb: SupabaseClient, familyId: string, attempts: StartPatch[], stop: () => boolean) {
+  let saveError: { message: string } | null = null;
+  for (const patch of attempts) {
+    ({ error: saveError } = await sb.from('families').update(patch).eq('id', familyId));
+    if (!saveError || stop() || !isMissingColumn(saveError)) break;
+  }
+  return saveError;
+}
+
 /** Between tries of the lookup after joining a family (1 s, then 2 s). */
 const JOIN_LOOKUP_RETRY_MS = 1000;
 
@@ -114,6 +132,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   // for one more read instead, which the last running read starts as it ends. An earlier account's read holds nothing.
   const readsRunning = useRef(new Map<string, number>());
   const reloadAgain = useRef(false);
+  // A new family's start (date, stage, focus) that couldn't be saved when it was made: saved after the next read that
+  // shows the family still plainly as just made (see startFresh), with a warning until then. Never on an older family.
+  const unsavedStart = useRef<UnsavedStart | null>(null);
+  const savingStart = useRef(false);
+  const retryStart = useRef<(uid: string, loaded: FamilyState) => void>(() => {});
   const identity = useRef<string | null>(null);
   const identityWork = useRef<Promise<void>>(Promise.resolve());
   const cleanupTail = useRef<Promise<void>>(Promise.resolve());
@@ -320,6 +343,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             setSyncError(null);
           }
           go('synced');
+          retryStart.current(uid, loaded);
           registerPush(uid);
           configurePurchases(uid).catch(() => {});
           if (!channel.current) {
@@ -629,6 +653,36 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     [teardownIdentity],
   );
 
+  // After a read that reached the server: save a new family's start that couldn't be saved when it was made, while the
+  // family is still plainly as create_family left it. Until it saves, keep the warning (a read clears it otherwise).
+  retryStart.current = (uid, loaded) => {
+    const u = unsavedStart.current;
+    if (!u || u.uid !== uid || !supabase) return;
+    if (!startFresh(loaded, uid, u.familyName, u.familyId)) {
+      // Saved after all (an answer lost on the way back), changed since, or not the family it was for: leave it be.
+      unsavedStart.current = null;
+      return;
+    }
+    setSyncError(u.error);
+    if (savingStart.current) return;
+    savingStart.current = true;
+    const started = epoch.current;
+    const stop = () => epoch.current !== started || identity.current !== uid;
+    saveStartPatch(supabase, loaded.familyId!, u.attempts, stop)
+      .then((err) => {
+        if (stop() || unsavedStart.current !== u) return;
+        if (err) {
+          u.error = friendlyError(err.message);
+          setSyncError(u.error);
+          return;
+        }
+        unsavedStart.current = null;
+        // Show it (and clear the warning) with a fresh read.
+        reloadSoon.current?.();
+      }, () => {})
+      .finally(() => { savingStart.current = false; });
+  };
+
   const createFamily = useCallback(
     async (familyName: string, you: JoinInfo, recoveryStartDay?: string, start?: { stage: FamilyStage; focus?: FamilyFocus }) => {
       if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return i18n.t('auth:errors.signInFirst');
@@ -645,37 +699,31 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         ...(start && helper ? [{ ...date, stage: start.stage, focus: start.focus ?? null }, { ...date, stage: start.stage }] : []),
         ...(Object.keys(date).length ? [date] : []),
       ];
-      const saveStart = async (familyId: string) => {
-        let saveError: { message: string } | null = null;
-        for (const patch of attempts) {
-          ({ error: saveError } = await sb.from('families').update(patch).eq('id', familyId));
-          if (!saveError || stale() || !isMissingColumn(saveError)) break;
-        }
-        return saveError;
+      const saveStart = (familyId: string) => saveStartPatch(sb, familyId, attempts, stale);
+      // Not saved now: keep it to save after the next read that still shows this family as just made.
+      const keepStart = (message: string, familyId?: string) => {
+        if (attempts.length) unsavedStart.current = { uid, familyName: familyName.trim(), familyId, attempts, error: friendlyError(message) };
       };
       const { data: fid, error } = await sb.rpc('create_family', { p_name: familyName.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
       if (error && alreadySetUp(error.message)) {
         // A retry after the first attempt went through (e.g. a dropped response): open the family that exists.
+        // Its start (date, stage, focus) was never saved. Keep it, so the read below (or, if that one can't reach the
+        // server, the next one that does) saves it when the family is plainly the one that attempt just made.
+        keepStart(error.message);
         go('loading');
         await loadSynced(session);
-        if (modeRef.current === 'noFamily') return friendlyError(error.message);
-        // If it's plainly the family that attempt just made (the name asked for, this person its only member, nothing
-        // set yet), its start (date, stage, focus) was never saved: save it now. A real, older family is never touched.
-        const f = stateRef.current;
-        const fresh = modeRef.current === 'synced' && !!f.familyId && f.familyName === familyName.trim() && f.members.length === 1 && f.members[0].userId === uid
-          && !f.pendingMembers?.length && f.stage === 'active' && !f.focus && !f.recoveryStartSaved;
-        if (!fresh || !attempts.length || stale()) return null;
-        const startError = await saveStart(f.familyId!);
         if (stale()) return i18n.t('auth:errors.signInFirst');
-        await loadSynced(session);
-        if (stale()) return i18n.t('auth:errors.signInFirst');
-        if (startError) setSyncError(friendlyError(startError.message));
-        return startError ? friendlyError(startError.message) : null;
+        if (modeRef.current === 'noFamily') {
+          unsavedStart.current = null;
+          return friendlyError(error.message);
+        }
+        return null;
       }
       if (error) return friendlyError(error.message);
       if (stale()) return i18n.t('auth:errors.signInFirst');
       const dateError = await saveStart(fid);
       if (stale()) return i18n.t('auth:errors.signInFirst');
+      if (dateError) keepStart(dateError.message, fid);
       go('loading');
       await loadSynced(session);
       if (stale()) return i18n.t('auth:errors.signInFirst');
