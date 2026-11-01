@@ -527,7 +527,10 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
   const fid = next.familyId;
   if (!fid) return { errors: [], events: [], sent: 0 };
   const ops: PromiseLike<{ error: { message: string } | null }>[] = [];
-  const events: { event: NotifyEvent; id: string }[] = [];
+  // Each push goes with the request that saves its change (op: its index in ops), and goes out only if that request
+  // saved: one stale row elsewhere in the same save (another phone deleted it) doesn't hold back the others' pushes.
+  // A push with no request of its own goes out only when everything saved.
+  const events: { event: NotifyEvent; id: string; op?: number }[] = [];
 
   const famPatch: Row = {};
   if (prev.familyName !== next.familyName) famPatch.name = next.familyName;
@@ -550,7 +553,7 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
   if (!same(prev.cameHome, next.cameHome)) {
     famPatch.came_home = next.cameHome ?? null;
     // Coming home after treatment, detox, jail or a hospital stay: the family hears about the overdose risk.
-    if (next.cameHome) events.push({ event: 'came_home', id: fid });
+    if (next.cameHome) events.push({ event: 'came_home', id: fid, op: ops.length });
   }
   if (Object.keys(famPatch).length) ops.push(changedRow('families', sb.from('families').update(famPatch).eq('id', fid)));
 
@@ -575,7 +578,7 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
     for (const [key, x] of after) {
       const old = before.get(key);
       const ev = eventsFor(k, old, x);
-      if (ev) events.push({ event: ev, id: key });
+      const at = ops.length;
       if (!old) {
         const insert = sb.from(spec.table).insert(spec.toRow(x, fid));
         // unique (med_id, day, time) / (member_id, lesson) / (member_id, kind): saved already, by another phone.
@@ -588,6 +591,7 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
         void family_id;
         ops.push(changedRow(spec.table, sb.from(spec.table).update(patch).eq('id', row.id)));
       }
+      if (ev) events.push({ event: ev, id: key, op: ops.length > at ? at : undefined });
     }
     for (const [key, x] of before) {
       if (after.has(key)) continue;
@@ -613,7 +617,8 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
 
   const results = await Promise.all(ops);
   const errors = results.map((r) => r.error?.message).filter((m): m is string => !!m);
-  return { errors, events: errors.length ? [] : events, sent: ops.length };
+  const saved = (e: { op?: number }) => (e.op === undefined ? !errors.length : !results[e.op].error);
+  return { errors, events: events.filter(saved).map(({ event, id }) => ({ event, id })), sent: ops.length };
 }
 
 /** The family's live channels: `main` for its tables, `events` for delete cues (see subscribeFamily). Remove both. */

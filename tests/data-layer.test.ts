@@ -596,3 +596,19 @@ test('round 49: inserts and deletes are sent as before; a table that can\'t read
   assert.deepEqual(r.errors, [], 'a private medication updated for someone else comes back with no row and is still saved');
   assert.deepEqual(log.map((e) => [e.table, e.op, e.select]).sort(), [['agenda_items', 'insert', null], ['medications', 'update', null], ['wins', 'delete', null]]);
 });
+
+// Round 50: one stale row (an agenda item another phone deleted) dropped every push of the same save, such as the
+// pact_updated of the meeting that did save. Each push now goes with its own request.
+test('round 50: a push is held back only when its own request failed', async () => {
+  const pact = { id: 'p1', body: { goal: 'g', will: ['a'], wont: [], answers: {}, invitation: '' }, version: 1, updatedAt: '' };
+  const fr = { id: 'fr1', memberId: 'm1', amount: 20, reason: 'Gas', category: 'other', status: 'pending', votes: {}, createdAt: '' };
+  const prev = { ...base(), agenda: [{ id: 'a1', addedBy: 'm1', text: 'Car rules', done: false }], pacts: [pact], financeRequests: [fr] };
+  const next = { ...prev, agenda: [{ ...prev.agenda[0], done: true }], pacts: [{ ...pact, body: { ...pact.body, will: ['a', 'b'] }, version: 2 }], financeRequests: [{ ...fr, votes: { m1: 'yes' } }] };
+  // The agenda item and the finance request are gone on the server; the pact is there.
+  const r = await syncModule.pushDiff(rowsSb((t) => (t === 'family_pacts' ? [{ id: 'p1' }] : [])), prev, next);
+  assert.equal(r.errors.length, 2);
+  assert.deepEqual(r.events, [{ event: 'pact_updated', id: 'p1' }], 'the pact\'s push goes out, the lost vote\'s does not');
+  const { friendlyError } = loadModule('src/lib/errors.ts', { '@/i18n': { __esModule: true, default: { t: (k: string) => k } } });
+  assert.equal(friendlyError(r.errors[0]), 'common:errors.changedElsewhere');
+  for (const l of ['en', 'es']) assert.ok(JSON.parse(require('node:fs').readFileSync(`src/locales/${l}/common.json`, 'utf8')).errors.changedElsewhere);
+});

@@ -17,6 +17,8 @@ const KNOWN: [RegExp, string][] = [
   [/only a parent or partner|only parents or partners/i, 'common:errors.parentsOnly'],
   [/only the person|only that person|you can only|as yourself/i, 'common:errors.notYours'],
   [/no pending request|not pending/i, 'common:errors.alreadyHandled'],
+  // pushDiff: an update that changed no row (another phone removed it, or this phone is no longer in the family).
+  [/^not saved: no \w+ row was changed$/, 'common:errors.changedElsewhere'],
   [/ai consent required/i, 'common:errors.aiConsent'],
 ];
 

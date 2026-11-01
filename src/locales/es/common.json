@@ -61,6 +61,7 @@
     "respectFilter": "No se envió: el filtro de respeto de la familia marcó estas palabras. Intenta decirlo de otra forma.",
     "parentsOnly": "Solo un padre, una madre o una pareja puede hacer eso.",
     "notYours": "Solo la persona a la que le corresponde puede cambiar eso.",
+    "changedElsewhere": "Esto se cambió o se quitó en otro dispositivo.",
     "alreadyHandled": "Alguien ya se encargó de esto.",
     "aiConsent": "Activa las funciones de IA en Configuración para usar esto.",
     "plusRequired": "Las funciones de IA son parte de Family Plus.",

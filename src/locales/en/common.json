@@ -61,6 +61,7 @@
     "respectFilter": "Not sent — the family respect filter flagged the wording. Try saying it another way.",
     "parentsOnly": "Only a parent or partner can do that.",
     "notYours": "Only the person it belongs to can change that.",
+    "changedElsewhere": "This was changed or removed on another device.",
     "alreadyHandled": "Someone already took care of this.",
     "aiConsent": "Turn on AI features in Settings to use this.",
     "plusRequired": "AI features are part of Family Plus.",
