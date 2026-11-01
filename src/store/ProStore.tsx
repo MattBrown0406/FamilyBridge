@@ -368,7 +368,8 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       if (!supabase) return friendlyError('offline');
       const { error: e } = await supabase.rpc('approve_staff', { p_staff: staffId, p_approve: approve });
       if (e) return friendlyError(e.message);
-      await load();
+      // The server has the change: a read that fails now (offline) is no error of the approval. Read again later.
+      await load().catch(() => reloadSoon.current());
       return null;
     },
     [mode, set, load],

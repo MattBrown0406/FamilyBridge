@@ -31,7 +31,7 @@ function proHarness(store = new Map<string, string>()) {
     '@supabase/supabase-js': {}, react, 'react/jsx-runtime': { jsx: (type: any, p: any) => ({ type, props: p }) },
     'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
     '@/data/proSeed': { seedPractice: () => server }, '@/lib/errors': { friendlyError: (s: any, f?: string) => s ?? f }, '@/lib/id': { uid: () => 'x' },
-    '@/lib/notify': { notifyFamily() {} }, '@/lib/supabase': { supabase: { removeChannel: (c: any) => { (io.removed ??= []).push(c.org); } } },
+    '@/lib/notify': { notifyFamily() {} }, '@/lib/supabase': { supabase: { removeChannel: (c: any) => { (io.removed ??= []).push(c.org); }, rpc: async (fn: string, args: any) => { (io.rpcs ??= []).push([fn, args]); return { error: null }; } } },
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'pro', session: { user: { id: 'u' } }, refresh: async () => {} }) },
     '@/store/proSync': {
       findMyStaff: async () => ({ orgId: io.org ?? 'o', staffId: 's', status: 'active' }),
@@ -534,4 +534,27 @@ test('round 27 L: a read in an idle tab does not store its older assistant conve
   await settle();
   a.render();
   assert.deepEqual(stored(), ['from A']);
+});
+
+// Round 27: approve_staff went through but the read back fails (offline): the approval is done, so no error and no
+// unhandled rejection for the screen; the store reads again later. The same for decline (approve false).
+test('round 27 L: approving or declining staff whose read back fails returns no error and reads again later', async () => {
+  const h = proHarness();
+  h.render();
+  await settle();
+  const online = h.io.load;
+  h.io.load = offline;
+  for (const approve of [true, false]) {
+    const loads = h.io.loads;
+    assert.equal(await h.render().approveStaff('s2', approve), null, 'no error: the server has the change');
+    assert.equal(h.io.loads, loads + 1, 'it read back');
+  }
+  assert.deepEqual(h.io.rpcs.map((r: any) => r[1].p_approve), [true, false]);
+  // The later read, once online.
+  h.io.load = online;
+  const later = h.takeTimer();
+  assert.ok(later, 'a read is scheduled');
+  await later!();
+  await settle();
+  assert.equal(h.io.loads, 4);
 });
