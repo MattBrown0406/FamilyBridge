@@ -51,7 +51,13 @@ function approversOf(active: Member[]): Member[] {
   return others.length ? others : holders;
 }
 
-Deno.serve(async (req) => {
+// A read that fails throws (rather than reading as "nobody to tell"), and is answered as a 503.
+Deno.serve((req) => handle(req).catch((e) => {
+  console.error('notify', e);
+  return json({ error: 'temporarily unavailable' }, 503);
+}));
+
+async function handle(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const url = Deno.env.get('SUPABASE_URL')!;
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -90,13 +96,16 @@ Deno.serve(async (req) => {
     return data as Record<string, any> | null;
   };
   const membersOf = async (fid: string) => {
-    const { data } = await admin.from('family_members').select('id, user_id, name, role, status').eq('family_id', fid);
+    const { data, error } = await admin.from('family_members').select('id, user_id, name, role, status').eq('family_id', fid);
+    if (error) throw error;
     return (data ?? []) as Member[];
   };
   const activeIn = (fid: string) => caller.find((c) => c.family_id === fid && c.status === 'active');
 
   let familyId: string | undefined;
   let recipients: Member[] = [];
+  // Set when this call claimed a once-every-few-days alert: undoes the claim if no push was accepted.
+  let unclaim: (() => Promise<void>) | null = null;
   const copy: Record<'en' | 'es', { title: string; message: string }> = { en: { title: 'FamilyBridge', message: '' }, es: { title: 'FamilyBridge', message: '' } };
   const set = (en: [string, string], es: [string, string]) => {
     copy.en = { title: en[0], message: en[1] };
@@ -297,9 +306,22 @@ Deno.serve(async (req) => {
       const { data: recent } = await admin.from('warning_observations').select('sign').eq('family_id', familyId).gte('created_at', new Date(Date.now() - 7 * 864e5).toISOString());
       const distinct = new Set(((recent ?? []) as { sign: string }[]).map((r) => r.sign.trim().toLowerCase())).size;
       if (distinct < HUDDLE_SIGNS) return json({ sent: 0 });
-      const cutoff = new Date(Date.now() - 3 * 864e5).toISOString();
-      const { data: claimed } = await admin.from('families').update({ radar_alert_at: new Date().toISOString() }).eq('id', familyId!).or(`radar_alert_at.is.null,radar_alert_at.lt.${cutoff}`).select('id');
+      // Claimed by a compare-and-set on the last alert's time, so that, if no push is accepted, it can be put back (and
+      // only if nobody claimed it since): otherwise the family's huddle alert would be silenced for 3 days.
+      const cutoff = Date.now() - 3 * 864e5;
+      const { data: fam, error: famError } = await admin.from('families').select('radar_alert_at').eq('id', familyId!).maybeSingle();
+      if (famError) throw famError;
+      const prev: string | null = fam?.radar_alert_at ?? null;
+      if (!fam || (prev && new Date(prev).getTime() >= cutoff)) return json({ sent: 0 });
+      const stamp = new Date().toISOString();
+      const claim = admin.from('families').update({ radar_alert_at: stamp }).eq('id', familyId!);
+      const { data: claimed, error: claimError } = await (prev ? claim.eq('radar_alert_at', prev) : claim.is('radar_alert_at', null)).select('id');
+      if (claimError) throw claimError;
       if (!claimed?.length) return json({ sent: 0 });
+      unclaim = async () => {
+        const { error } = await admin.from('families').update({ radar_alert_at: prev }).eq('id', familyId!).eq('radar_alert_at', stamp);
+        if (error) console.error('notify: could not put back radar_alert_at', familyId, error.message);
+      };
       recipients = helpers;
       set(['Time for a calm family huddle', `${distinct} warning signs were noticed this week. Talk it through together — your relapse plan is ready in FamilyBridge.`], ['Es momento de hablar en familia', `Se notaron ${distinct} señales de alerta esta semana. Háblenlo con calma entre ustedes: su plan ante una recaída está listo en FamilyBridge.`]);
     }
@@ -377,7 +399,8 @@ Deno.serve(async (req) => {
   const sendPush = async (): Promise<PushResult> => {
     const userIds = recipients.map((m) => m.user_id).filter((x): x is string => !!x && x !== senderUserId);
     if (!userIds.length) return none;
-    const { data: tokens } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
+    const { data: tokens, error: tokensError } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
+    if (tokensError) throw tokensError; // not "nobody has the app"
     const rows = (tokens ?? []) as { token: string; locale: 'en' | 'es' }[];
     if (!rows.length) return none;
     // In chunks Expo accepts; tokens Expo says are dead are dropped.
@@ -387,6 +410,7 @@ Deno.serve(async (req) => {
   // The push goes out first and on its own; emails go alongside it and can't stop it (or each other).
   // One email per address (Resend takes at most 50 recipients, and staff don't see each other's addresses).
   const [push] = await Promise.allSettled([sendPush(), ...emails.map((e) => sendEach(e.to, e.subject, e.html, e.text))]);
+  if (unclaim && (push.status === 'rejected' || !push.value.sent)) await unclaim();
   if (push.status === 'rejected') {
     console.error('notify push failed', push.reason);
     return json({ error: 'push failed' }, 502);
@@ -395,7 +419,7 @@ Deno.serve(async (req) => {
   // Only what Expo accepted counts as sent; nothing accepted when some had to go is a failure.
   if (failed && !sent) return json({ error: 'push failed', sent, failed }, 502);
   return json({ sent, failed });
-});
+}
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
