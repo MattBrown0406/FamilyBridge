@@ -6,10 +6,12 @@ import { useTranslation } from 'react-i18next';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Avatar, Body, Button, Chips, Field, Row, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay, fmtTime } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
 import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { moderate, type ModerationResult } from '@/lib/moderation';
+import { pauseNoticeText } from '@/lib/pauseNotice';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { ChatMessage } from '@/types';
@@ -21,7 +23,7 @@ export default function Chat() {
   // Measured, so the composer clears the keyboard on every iPhone (incl. Dynamic Island).
   const headerHeight = useHeaderHeight();
   const { t } = useTranslation('chat');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, update, save } = useFamily();
   const [text, setText] = useState('');
   const [check, setCheck] = useState<ModerationResult | null>(null);
   const [tooLong, setTooLong] = useState(false);
@@ -29,6 +31,9 @@ export default function Chat() {
   const [pauseTopic, setPauseTopic] = useState('');
   const [pauseFor, setPauseFor] = useState<(typeof PAUSE_WINDOWS)[number]>('24h');
   const [pauseCheck, setPauseCheck] = useState<ModerationResult | null>(null);
+  // The server refused the pause (a name changed on another device, a lost connection): the sheet stays open to retry.
+  const [pauseFailed, setPauseFailed] = useState<string | null>(null);
+  const [pauseBusy, setPauseBusy] = useState(false);
   const list = useRef<FlatList<ChatMessage>>(null);
   const messages = [...state.chat].sort((a, b) => a.at.localeCompare(b.at));
   const care = state.care;
@@ -87,8 +92,11 @@ export default function Chat() {
     setCheck(null);
   };
 
-  const askPause = () => {
+  const askPause = async () => {
+    if (pauseBusy) return;
     const topic = pauseTopic.trim();
+    // Starts with the poster's own name in every language: the server refuses a pause notice that doesn't (see
+    // src/lib/pauseNotice.ts), and shows it from the poster it records, reading only the topic and window from it.
     const body = t(topic ? 'pause.messageTopic' : 'pause.message', { name: me.name, topic, window: t(`pause.windows.${pauseFor}`).toLowerCase() });
     // Same respect filter as any message (the server enforces it too): keep the sheet open to reword.
     const result = moderate(body);
@@ -97,10 +105,18 @@ export default function Chat() {
       update(forFamily(state.familyId, (s) => ({ ...s, chatBlockedCount: s.chatBlockedCount + 1 })));
       return;
     }
-    post({ memberId: 'system', kind: 'pause', text: body });
+    setPauseCheck(null);
+    setPauseFailed(null);
+    setPauseBusy(true);
+    // No member on the row (memberId 'system' is saved as null): a notice, which the server records as this member's.
+    const refused = await save((s) => ({ ...s, chat: [...s.chat, { memberId: 'system', kind: 'pause', text: body, id: uid(), at: new Date().toISOString() }] }));
+    setPauseBusy(false);
+    if (refused) {
+      setPauseFailed(/starts with your own name/.test(refused) ? t('pause.nameChanged') : friendlyError(refused));
+      return;
+    }
     setPauseOpen(false);
     setPauseTopic('');
-    setPauseCheck(null);
   };
 
   return (
@@ -147,7 +163,7 @@ export default function Chat() {
                 {dayLabel}
                 <View style={styles.system}>
                   <Ionicons name={item.kind === 'pause' ? 'hand-left' : 'information-circle'} size={16} color={colors.plum} />
-                  <Small style={{ flex: 1, color: colors.plum }}>{item.text}</Small>
+                  <Small style={{ flex: 1, color: colors.plum }}>{item.kind === 'pause' ? pauseNoticeText(item, state.members, t) : item.text}</Small>
                 </View>
               </View>
             );
@@ -194,7 +210,7 @@ export default function Chat() {
 
       {tooLong ? <Small style={{ color: colors.coral, paddingHorizontal: space(4) }}>{t('common:errors.tooLong', { max: LIMITS.message })}</Small> : null}
       <View style={styles.composer}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('pause.title')} onPress={() => { setPauseCheck(null); setPauseOpen(true); }} style={styles.pauseBtn}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('pause.title')} onPress={() => { setPauseCheck(null); setPauseFailed(null); setPauseOpen(true); }} style={styles.pauseBtn}>
           <Ionicons name="hand-left-outline" size={20} color={colors.plum} />
         </Pressable>
         <TextInput
@@ -229,7 +245,8 @@ export default function Chat() {
             </Row>
           </View>
         ) : null}
-        <Button title={t('pause.post')} icon="hand-left" onPress={askPause} />
+        {pauseFailed ? <Small style={{ color: colors.coral }}>{pauseFailed}</Small> : null}
+        <Button title={pauseBusy ? t('common:actions.oneMoment') : t('pause.post')} icon="hand-left" disabled={pauseBusy} onPress={askPause} />
       </Sheet>
     </KeyboardAvoidingView>
   );

@@ -1455,3 +1455,20 @@ test('round 38: poll({ afterWrite }) during a poll in flight waits for a read af
   await h.idle();
   assert.equal(h.render().mode, 'synced');
 });
+
+test('round 43: save() resolves with the server\'s refusal of that edit (and the edit is undone), or null once saved', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  const pauseRow = (id: string) => (s: any) => ({ ...s, chat: [...s.chat, { id, memberId: 'system', kind: 'pause', text: 'A asked for a pause.', at: '2026-10-31T00:00:00.000Z' }] });
+  h.io.plan.push('R');
+  const refused = await h.render().save(pauseRow('p1'));
+  assert.equal(refused, 'Network request failed');
+  await h.idle();
+  assert.ok(!h.render().state.chat.some((m: any) => m.id === 'p1'), 'undone');
+  assert.equal(await h.render().save(pauseRow('p2')), null);
+  await h.idle();
+  assert.ok(h.render().state.chat.some((m: any) => m.id === 'p2'));
+});

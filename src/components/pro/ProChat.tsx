@@ -13,6 +13,7 @@ import type { CaseRow } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
 import type { ChatMessage } from '@/types';
 import { isFormerStaff } from '@/store/careMap';
+import { pauseNoticeText } from '@/lib/pauseNotice';
 
 /** A practice observing a family's own chat (when shared) — and replying in it, clearly labeled. */
 export function ProChat({ row }: { row: CaseRow }) {
@@ -70,7 +71,7 @@ export function ProChat({ row }: { row: CaseRow }) {
               {dayLabel}
               <Row style={{ backgroundColor: colors.plumSoft, borderRadius: radius.sm, padding: 8, gap: 6 }}>
                 <Ionicons name="hand-left" size={14} color={colors.plum} />
-                <Small style={{ flex: 1, color: colors.plum }}>{m.text}</Small>
+                <Small style={{ flex: 1, color: colors.plum }}>{m.kind === 'pause' ? pauseNoticeText(m, f.members, t) : m.text}</Small>
               </Row>
             </View>
           );

@@ -98,6 +98,8 @@ export interface ChatMessage {
   orgId?: string;
   /** The message this one replies to (shown as a quote). */
   replyTo?: string;
+  /** Who posted it, as the server recorded it (posted_by): set on a pause notice posted since that was recorded. */
+  postedBy?: string;
 }
 
 export type BoundaryCategory = 'money' | 'home' | 'substances' | 'communication' | 'safety' | 'treatment';

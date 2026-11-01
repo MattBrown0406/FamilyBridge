@@ -69,6 +69,8 @@ const chat: Spec<ChatMessage> = {
   fromRow: (r) => ({
     id: r.id, memberId: r.member_id ?? 'system', kind: r.kind, text: r.text, at: ts(r.at)!,
     senderStaffId: r.sender_staff_id ?? (!r.member_id && r.kind !== 'pause' ? FORMER_STAFF_ID : undefined), orgId: opt(r.org_id), replyTo: opt(r.reply_to),
+    // The server sets posted_by itself (never sent from here): a pause notice is shown as its poster's.
+    postedBy: opt(r.posted_by),
   }),
   insertOnly: true,
 };

@@ -111,6 +111,10 @@ interface Store {
   poll: (opts?: { afterWrite?: boolean }) => Promise<void>;
   approveMember: (memberId: string, approve: boolean) => Promise<string | null>;
   update: (fn: (s: FamilyState) => FamilyState) => void;
+  /** update() for a screen that waits on the save: resolves with the server's refusal of this edit's save (its first
+   *  error message; the edit is then undone as for any refused save), or null once it saved, sent nothing, or wasn't
+   *  sent (demo, another family, signed out). */
+  save: (fn: (s: FamilyState) => FamilyState) => Promise<string | null>;
   member: (id: string) => Member | undefined;
   reset: (next?: FamilyState) => void;
   startDemo: (kind?: 'family' | 'pro' | 'admin') => void;
@@ -591,31 +595,33 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   }, [state, mode, session]);
 
   const renderEpoch = epoch.current;
-  const update = useCallback(
-    (fn: (s: FamilyState) => FamilyState) => {
-      if (epoch.current !== renderEpoch) return;
+  const save = useCallback(
+    (fn: (s: FamilyState) => FamilyState): Promise<string | null> => {
+      if (epoch.current !== renderEpoch) return Promise.resolve(null);
       const prev = stateRef.current;
       const edited = fn(prev);
-      if (edited === prev) return;
+      if (edited === prev) return Promise.resolve(null);
       const next = withEditedStart(prev, edited);
       setBoth(next);
       const write = ++writeCount.current;
       // The family's edits save while it is synced or behind the offline screen (they save, or fail and are undone,
       // so Retry doesn't show one that was never sent). Only a new identity or leaving the family stops the queue.
       const onFamily = () => modeRef.current === 'synced' || modeRef.current === 'offline';
-      if (!onFamily() || !supabase) return;
+      if (!onFamily() || !supabase) return Promise.resolve(null);
       const sb = supabase;
       const started = epoch.current;
       const stale = () => epoch.current !== started || !onFamily();
       writesInFlight.current++;
+      let refused: string | null = null;
       // Writes run one after another; a failure (even offline) must never stop the ones after it.
-      pending.current = pending.current.catch(() => {}).then(async () => {
+      const mine = (pending.current = pending.current.catch(() => {}).then(async () => {
         if (stale()) return;
         try {
           const { errors, events, sent } = await pushDiff(sb, prev, next).catch((e: Error) => ({ errors: [e.message], events: [], sent: 1 }));
           if (stale()) return;
           events.forEach((e) => notifyFamily(e.event, e.id));
           if (errors.length) {
+            refused = errors[0];
             setSyncError(friendlyError(errors[0]));
             unresolvedFailure.current = true;
             // Server is the source of truth: reload to undo anything it rejected. Only while this is the newest edit:
@@ -674,10 +680,12 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         }
       }).finally(() => {
         if (epoch.current === started) writesInFlight.current--;
-      });
+      }));
+      return mine.then(() => refused, () => refused);
     },
     [setBoth, renderEpoch],
   );
+  const update = useCallback((fn: (s: FamilyState) => FamilyState) => void save(fn), [save]);
 
   const reset = useCallback((next?: FamilyState) => {
     if (epoch.current !== renderEpoch) return;
@@ -989,10 +997,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     const me = byId.get(state.currentMemberId) ?? state.members[0];
     return {
       state, mode, ready: mode !== 'loading', me, session, syncError: cleanupError ?? syncError, isAdmin, pendingFamilyName,
-      update, reset, member: (id) => byId.get(id), refresh, poll, approveMember,
+      update, save, reset, member: (id) => byId.get(id), refresh, poll, approveMember,
       startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily, createOrg, joinOrg,
     };
-  }, [state, mode, session, syncError, cleanupError, isAdmin, pendingFamilyName, update, reset, refresh, poll, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily, createOrg, joinOrg]);
+  }, [state, mode, session, syncError, cleanupError, isAdmin, pendingFamilyName, update, save, reset, refresh, poll, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily, createOrg, joinOrg]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
