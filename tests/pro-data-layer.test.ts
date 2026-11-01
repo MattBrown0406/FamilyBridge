@@ -604,3 +604,31 @@ test('round 28 L: approved or declined staff whose read back fails show as done 
   await settle();
   assert.deepEqual(h.render().pro.staff.map((s: any) => [s.id, s.status]), [['s', 'active'], ['s2', 'active']]);
 });
+
+// Round 29: the approval shown after a failed read back is the server's copy too, so a failed save's undo (back to the
+// confirmed copy, its read back failed as well) keeps it.
+test('round 29 L: a failed save after an offline approval does not bring the request back', async () => {
+  const h = proHarness();
+  h.server.staff = [{ id: 's', name: 'Pro', status: 'active' }, { id: 's2', name: 'New', status: 'pending' }, { id: 's3', name: 'Other', status: 'pending' }];
+  h.render();
+  await settle();
+  h.io.load = offline;
+  await h.render().approveStaff('s2', true);
+  await h.render().approveStaff('s3', false);
+  const staff = () => h.render().pro.staff.map((s: any) => [s.id, s.status]);
+  assert.deepEqual(staff(), [['s', 'active'], ['s2', 'active']]);
+  // A save the server rejects (offline): the undo goes back to the confirmed copy.
+  h.io.plan = [true];
+  h.render().update(addNote('n1', 'rejected'));
+  await settle();
+  assert.deepEqual(h.render().pro.notes.map((n: any) => n.id), [], 'the rejected note is undone');
+  assert.deepEqual(staff(), [['s', 'active'], ['s2', 'active']], 'the approval and the decline stay');
+  // A save that saves, then one rejected: the confirmed copy moved along with the first, so the undo keeps both.
+  h.io.plan = [false, true];
+  h.render().update(addNote('n2', 'saved'));
+  await settle();
+  h.render().update(addNote('n3', 'rejected'));
+  await settle();
+  assert.deepEqual(h.render().pro.notes.map((n: any) => n.id), ['n2']);
+  assert.deepEqual(staff(), [['s', 'active'], ['s2', 'active']]);
+});

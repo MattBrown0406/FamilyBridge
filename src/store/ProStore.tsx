@@ -377,7 +377,14 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       // the request isn't offered again) and read again later.
       await load().catch(() => {
         const p = ref.current;
-        if (p) set(applied(p));
+        if (p) {
+          const shown = applied(p);
+          set(shown);
+          // It is the server's copy too: a failed save's undo, which goes back to the confirmed copy, must keep it.
+          // The same object when it was the confirmed one, so the next save still moves the confirmed copy along.
+          if (confirmed.current === p) confirmed.current = shown;
+          else if (confirmed.current) confirmed.current = applied(confirmed.current);
+        }
         reloadSoon.current();
       });
       return null;
