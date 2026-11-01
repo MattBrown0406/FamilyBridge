@@ -29,6 +29,8 @@ function setup(staff: Row[], billing: Row | null = { org_id: 'o1', note: null },
       eq: (c: string, v: unknown) => (f.push((r) => r[c] === v), q),
       neq: (c: string, v: unknown) => (f.push((r) => r[c] !== v), q),
       is: (c: string, v: unknown) => (f.push((r) => (r[c] ?? null) === v), q),
+      not: (c: string, o: string, v: unknown) => (f.push((r) => (o === 'is' ? (r[c] ?? null) !== v : r[c] !== v)), q),
+      limit: () => q,
       update: (v: Row) => ((op = 'update'), (val = v), q),
       delete: () => ((op = 'delete'), q),
       insert: (v: Row) => ((op = 'insert'), (val = v), q),
@@ -156,4 +158,23 @@ test('admin account.resetPassword: the emailed link opens the app\'s reset scree
   const k = setup([], null, { PASSWORD_RESET_REDIRECT_URL: 'https://app.example.com/reset-password' });
   await k.run({ action: 'account.resetPassword', id: 'u9' });
   assert.equal(k.resets[0].redirectTo, 'https://app.example.com/reset-password');
+});
+
+test('admin member.remove: a family\'s last active account is not removed (409 last_account), as remove_member refuses', async () => {
+  const h = setup([]);
+  h.tables.family_members = [
+    { id: 'mom', family_id: 'f1', user_id: 'u1', status: 'active', name: 'Mom' },
+    { id: 'sam', family_id: 'f1', user_id: null, status: 'active', name: 'Sam' },
+    { id: 'req', family_id: 'f1', user_id: 'u3', status: 'pending', name: 'Asking' },
+    { id: 'dad', family_id: 'f2', user_id: 'u2', status: 'active', name: 'Dad' },
+  ];
+  const r = await h.run({ action: 'member.remove', id: 'mom' });
+  assert.deepEqual([r.status, r.body.error], [409, 'last_account']);
+  assert.equal(h.tables.family_members.length, 4);
+  // Someone without an account, or a pending request, can still be removed; with another account the last-but-one can go.
+  assert.equal((await h.run({ action: 'member.remove', id: 'sam' })).status, 200);
+  assert.equal((await h.run({ action: 'member.remove', id: 'req' })).status, 200);
+  h.tables.family_members.push({ id: 'aunt', family_id: 'f1', user_id: 'u4', status: 'active', name: 'Aunt' });
+  assert.equal((await h.run({ action: 'member.remove', id: 'mom' })).status, 200);
+  assert.deepEqual(h.tables.family_members.map((m) => m.id), ['dad', 'aunt']);
 });

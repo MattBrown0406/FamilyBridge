@@ -235,11 +235,19 @@ Deno.serve(async (req) => {
         return json({ ok: true });
       }
       case 'member.remove': {
-        const { data: m, error: mError } = await db.from('family_members').select('name, family_id').eq('id', body.id).maybeSingle();
+        const { data: m, error: mError } = await db.from('family_members').select('name, family_id, user_id, status').eq('id', body.id).maybeSingle();
         // Without the row's family the receipts can't be found: stop before deleting anything (they'd be orphaned).
         if (mError) return fail(mError);
         // Already removed (e.g. a repeated click): nothing left to do.
         if (!m) return json({ ok: true });
+        // As remove_member: the family's last active account isn't removed (the family would be left with nobody who
+        // can approve, manage its practice link or delete it); delete the family or the account instead.
+        if (m.status === 'active' && m.user_id) {
+          const { data: others, error: othersError } = await db.from('family_members').select('id').eq('family_id', m.family_id).eq('status', 'active').not('user_id', 'is', null).neq('id', body.id).limit(1);
+          if (othersError) return fail(othersError);
+          if (!others?.length) return json({ error: 'last_account' }, 409);
+        }
+        const { family_id, name } = m;
         // Their requests go with the row: remove those requests' receipt photos first (best effort, never throws).
         if (m?.family_id) await removeOwnReceipts(db, body.id, m.family_id);
         // As delete_account_membership does: their own words leave with them (otherwise chat lines would show with no
@@ -250,7 +258,7 @@ Deno.serve(async (req) => {
         if (careError) return fail(careError);
         const { error } = await db.from('family_members').delete().eq('id', body.id);
         if (error) return fail(error);
-        await audit('member.remove', 'family_member', body.id, m ?? {});
+        await audit('member.remove', 'family_member', body.id, { name, family_id });
         return json({ ok: true });
       }
       case 'family.delete': {
