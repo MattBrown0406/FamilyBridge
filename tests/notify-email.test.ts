@@ -9,9 +9,15 @@ function db(tables: Record<string, Row[]>) {
   const from = (t: string) => {
     const f: ((r: Row) => boolean)[] = [];
     let one = false;
-    const run = () => { const m = (tables[t] ?? []).filter((r) => f.every((fn) => fn(r))); return { data: one ? m[0] ?? null : m, error: null }; };
+    const sorts: [string, boolean][] = [];
+    const run = () => {
+      const m = (tables[t] ?? []).filter((r) => f.every((fn) => fn(r)));
+      for (const [c, asc] of sorts) m.sort((x, y) => (x[c] < y[c] ? -1 : x[c] > y[c] ? 1 : 0) * (asc ? 1 : -1));
+      return { data: one ? m[0] ?? null : m, error: null };
+    };
     const q: any = {
-      select: () => q, order: () => q, limit: () => q, delete: () => q,
+      select: () => q, limit: () => q, delete: () => q,
+      order: (c: string, o?: { ascending?: boolean }) => (sorts.push([c, o?.ascending !== false]), q),
       eq: (c: string, v: unknown) => (f.push((r) => r[c] === v), q),
       in: (c: string, vs: unknown[]) => (f.push((r) => vs.includes(r[c])), q),
       maybeSingle: () => ((one = true), q), single: () => ((one = true), q),
@@ -62,4 +68,51 @@ test('notify: an urgent message to a 60-person practice is emailed to each addre
   assert.ok(calls.every((c) => c.length === 1), 'one recipient per email');
   assert.equal(new Set(calls.map((c) => c[0])).size, 60);
   assert.ok(requests <= 10, `${requests} requests stay within Resend's 10 a second`);
+});
+
+test('notify: each staff email is in that person\'s language (newest push token), English by default', async () => {
+  const staff = ['u0', 'u1', 'u2'].map((u, i) => ({ id: `s${i}`, user_id: u, name: `S${i}`, org_id: 'o1', status: 'active' }));
+  const tables: Record<string, Row[]> = {
+    care_messages: [{ id: 'm1', family_id: 'f1', org_id: 'o1', sender_member_id: 'fm1', text: 'help', urgent: true }],
+    organizations: [{ id: 'o1', name: 'Big Center' }], families: [{ id: 'f1', name: 'Fam' }], org_staff: staff,
+    family_members: [{ id: 'fm1', family_id: 'f1', user_id: 'fu1', name: 'Mom', role: 'parent', status: 'active' }],
+    push_tokens: [
+      { user_id: 'u0', token: 'a', locale: 'en', updated_at: '2026-01-01' },
+      { user_id: 'u0', token: 'b', locale: 'es', updated_at: '2026-10-01' }, // newest: Spanish
+      { user_id: 'u1', token: 'c', locale: 'en', updated_at: '2026-10-01' },
+    ],
+  };
+  const emails: { to: string; subject: string; html: string; text: string }[] = [];
+  const fetch = async (url: string, init: { body: string }) => {
+    const body = JSON.parse(init.body);
+    if (!String(url).includes('resend')) return Response.json({ data: [] });
+    const list: Row[] = Array.isArray(body) ? body : [body];
+    for (const m of list) emails.push({ to: m.to[0], subject: m.subject, html: m.html, text: m.text });
+    return Response.json(Array.isArray(body) ? { data: list.map(() => ({ id: 'e' })) } : { id: 'e' });
+  };
+  const env: Record<string, string> = { SUPABASE_URL: 'http://x', SUPABASE_SERVICE_ROLE_KEY: 'k', SUPABASE_ANON_KEY: 'a', INTERNAL_HOOK_SECRET: 'sec', RESEND_API_KEY: 're' };
+  let handler: any;
+  const deno = { serve: (h: any) => (handler = h), env: { get: (k: string) => env[k] } };
+  const email = loadModule('supabase/functions/_shared/email.ts', {}, { Deno: deno, fetch });
+  loadModule('supabase/functions/notify/index.ts', {
+    'npm:@supabase/supabase-js@2': { createClient: () => db(tables) },
+    '../_shared/email.ts': email,
+    '../_shared/push.ts': { sendPush: async () => ({ sent: 1, failed: 0, dead: [] }) },
+  }, { Deno: deno, fetch });
+  const e = console.error;
+  console.error = () => {};
+  try {
+    const res: Response = await handler(new Request('http://x/notify', { method: 'POST', headers: { 'x-internal-secret': 'sec' }, body: JSON.stringify({ event: 'care_message', id: 'm1' }) }));
+    assert.equal(res.status, 200);
+  } finally {
+    console.error = e;
+  }
+  const by = Object.fromEntries(emails.map((m) => [m.to, m]));
+  assert.deepEqual(Object.keys(by).sort(), ['u0@example.com', 'u1@example.com', 'u2@example.com']);
+  assert.match(by['u0@example.com'].subject, /URGENTE/);
+  assert.match(by['u0@example.com'].text, /Abre FamilyBridge para responder\./);
+  for (const u of ['u1', 'u2']) {
+    assert.match(by[`${u}@example.com`].subject, /URGENT —/);
+    assert.match(by[`${u}@example.com`].text, /Open FamilyBridge to reply\./);
+  }
 });

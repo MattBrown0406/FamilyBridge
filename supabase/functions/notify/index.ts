@@ -100,21 +100,35 @@ Deno.serve(async (req) => {
   };
 
   let senderUserId: string | null = userId;
-  let emailTo: string[] = [];
+  type Lang = 'en' | 'es';
+  let emailTo: { email: string; lang: Lang }[] = [];
   // Emails are queued and sent alongside the push at the end, so a failed email never holds up or loses a push.
+  // Each address gets the copy in its own language (as its pushes do): one email per language group.
   const emails: { to: string[]; subject: string; html: string; text: string }[] = [];
-  const queueEmail = (to: string[], appNote: string) =>
-    emails.push({ to, subject: copy.en.title, html: `<p><strong>${esc(copy.en.title)}</strong></p><p>${esc(copy.en.message)}</p><p style="color:#667384">${appNote}</p>`, text: `${copy.en.title}\n\n${copy.en.message}\n\n${appNote}` });
+  const queueEmail = (to: { email: string; lang: Lang }[], appNote: Record<Lang, string>) => {
+    for (const lang of ['en', 'es'] as const) {
+      const group = to.filter((r) => r.lang === lang).map((r) => r.email);
+      if (!group.length) continue;
+      const c = copy[lang];
+      emails.push({ to: group, subject: c.title, html: `<p><strong>${esc(c.title)}</strong></p><p>${esc(c.message)}</p><p style="color:#667384">${appNote[lang]}</p>`, text: `${c.title}\n\n${c.message}\n\n${appNote[lang]}` });
+    }
+  };
   const staffOf = async (orgId: string) => {
     const { data } = await admin.from('org_staff').select('id, user_id, name').eq('org_id', orgId).eq('status', 'active');
     return (data ?? []) as { id: string; user_id: string | null; name: string }[];
   };
+  // Each person's email address and language: the locale of their newest push token, else English.
   const emailsOf = async (userIds: (string | null)[]) => {
-    const out: string[] = [];
-    for (const uid of userIds) {
-      if (!uid) continue;
+    const ids = [...new Set(userIds.filter((x): x is string => !!x))];
+    const lang = new Map<string, Lang>();
+    if (ids.length) {
+      const { data: toks } = await admin.from('push_tokens').select('user_id, locale, updated_at').in('user_id', ids).order('updated_at', { ascending: false });
+      for (const t of (toks ?? []) as { user_id: string; locale: string | null }[]) if (!lang.has(t.user_id)) lang.set(t.user_id, t.locale === 'es' ? 'es' : 'en');
+    }
+    const out: { email: string; lang: Lang }[] = [];
+    for (const uid of ids) {
       const { data } = await admin.auth.admin.getUserById(uid);
-      if (data?.user?.email) out.push(data.user.email);
+      if (data?.user?.email) out.push({ email: data.user.email, lang: lang.get(uid) ?? 'en' });
     }
     return out;
   };
@@ -211,7 +225,7 @@ Deno.serve(async (req) => {
       }
     }
     if (emailTo.length) {
-      queueEmail(emailTo, 'Open FamilyBridge to reply.');
+      queueEmail(emailTo, { en: 'Open FamilyBridge to reply.', es: 'Abre FamilyBridge para responder.' });
       emailTo = [];
     }
   } else if (event === 'member_pending') {
@@ -342,7 +356,12 @@ Deno.serve(async (req) => {
     }
   }
 
-  if (emailTo.length) queueEmail(emailTo, 'Open FamilyBridge to reply. If anyone is in danger, the family has been shown 911 and 988.');
+  if (emailTo.length) {
+    queueEmail(emailTo, {
+      en: 'Open FamilyBridge to reply. If anyone is in danger, the family has been shown 911 and 988.',
+      es: 'Abre FamilyBridge para responder. Si alguien está en peligro, a la familia se le han mostrado el 911 y el 988.',
+    });
+  }
 
   const none: PushResult = { sent: 0, failed: 0, dead: [] };
   const sendPush = async (): Promise<PushResult> => {
