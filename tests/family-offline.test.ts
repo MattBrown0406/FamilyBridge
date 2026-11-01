@@ -453,7 +453,8 @@ test('round 9 M: a database request that never answers fails like a dropped conn
   const p = t.wrapped('https://x.supabase.co/rest/v1/wins', { method: 'POST' });
   assert.equal(t.timers.size, 1);
   t.fire();
-  await assert.rejects(p, (e: any) => e instanceof TypeError && e.message === 'Network request failed');
+  // Named AbortError so the client doesn't retry it; the message reads as a dropped connection (friendlyError).
+  await assert.rejects(p, (e: any) => e.name === 'AbortError' && e.message === 'Network request failed');
   assert.equal(t.calls[0].init.signal.aborted, true);
 });
 

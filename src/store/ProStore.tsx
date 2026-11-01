@@ -32,6 +32,8 @@ interface ProStore {
 
 const Ctx = createContext<ProStore | null>(null);
 
+type LoadOptions = { background?: boolean; rollbackOf?: number; attempt?: number };
+
 export function ProProvider({ children }: { children: ReactNode }) {
   const { mode, session } = useFamily();
   // Never render or persist one account's state under another account (or demo).
@@ -96,7 +98,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
    * confirmed copy moves on with the saves that changed it; one that a save changed on top of a rejected edit keeps the
    * screen's copy, so the saved edit isn't hidden.
    */
-  const load = useCallback(async (opts: { background?: boolean; rollbackOf?: number; attempt?: number } = {}): Promise<void> => {
+  const loadOnce = useCallback(async (opts: LoadOptions = {}): Promise<void> => {
     if (mode !== 'pro' || !supabase || !userId || !active.current) return;
     const request = ++loadSequence.current;
     const current = () => active.current && request === loadSequence.current;
@@ -154,6 +156,16 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       });
     }
   }, [mode, userId, set, stopRealtime]);
+  // Reads running now (a large caseload can take a while): the minute poll doesn't start another on top.
+  const loadsRunning = useRef(0);
+  const load = useCallback(async (opts: LoadOptions = {}): Promise<void> => {
+    loadsRunning.current++;
+    try {
+      await loadOnce(opts);
+    } finally {
+      loadsRunning.current--;
+    }
+  }, [loadOnce]);
 
   /** The copy loadPractice may keep for a family it can't read (see load). */
   function keepCopy(): ProState | null {
@@ -199,9 +211,17 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
         .finally(() => live && setLoading(false));
       // Family-side data (meetings, meds…) doesn't stream to the practice channel; refresh it every minute.
       // Like a live change, it waits for queued edits and is dropped if one lands while it reads.
+      // A read still running (or still waiting for edits) when the next minute comes skips that minute.
+      let polling = false;
       poll = setInterval(async () => {
-        await pending.current.catch(() => {});
-        if (active.current) await load({ background: true }).catch(() => {});
+        if (polling || loadsRunning.current > 0) return;
+        polling = true;
+        try {
+          await pending.current.catch(() => {});
+          if (active.current && loadsRunning.current === 0) await load({ background: true }).catch(() => {});
+        } finally {
+          polling = false;
+        }
       }, 60000);
     }
     // Back in the foreground: the minute poll and the socket were asleep, so catch up now.

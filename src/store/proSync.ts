@@ -33,6 +33,23 @@ export interface PracticeLoadOptions {
 /** Shared before but not now: the family turned an area off, so an older copy may show what it no longer shares. */
 const narrowed = (before: Scopes, now: Scopes) => (Object.keys(before) as (keyof Scopes)[]).some((k) => before[k] && !now[k]);
 
+/** Families read at once: each is a few dozen requests, and a caseload read must not crowd out the professional's saves. */
+export const FAMILIES_AT_ONCE = 3;
+
+/** `fn` over `xs`, at most `limit` at a time; results in the order of `xs`. */
+async function mapLimited<T, R>(xs: T[], limit: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(xs.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < xs.length) {
+      const i = next++;
+      out[i] = await fn(xs[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, xs.length) }, worker));
+  return out;
+}
+
 export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userId: string, local: Pick<ProState, 'assistant'>, opts: PracticeLoadOptions = {}): Promise<ProState> {
   const orgId = m.orgId;
   const [org, staff, links, tasks, messages, sessions, notes, access] = await Promise.all([
@@ -57,18 +74,16 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
   // tries it again. A family the server refused (the practice may no longer see it) drops out at once, earlier copy or not.
   const before = opts.prev && opts.prev.org.id === orgId ? new Map(opts.prev.cases.map((c) => [c.link.familyId, c])) : new Map<string, ProState['cases'][number]>();
   const unreadable: string[] = [];
-  const loadedCases = await Promise.all(
-    linkList.map(async (link) => {
-      try {
-        return { link, family: await loadFamily(sb, link.familyId, userId, { coach: [], chatBlockedCount: 0 }, { care: false, asPro: true }) };
-      } catch (e) {
-        if (isFamilyUnavailable(e)) return null;
-        unreadable.push(link.familyId);
-        const kept = before.get(link.familyId);
-        return kept && !narrowed(kept.link.scopes, link.scopes) ? { link, family: kept.family } : null;
-      }
-    }),
-  );
+  const loadedCases = await mapLimited(linkList, FAMILIES_AT_ONCE, async (link) => {
+    try {
+      return { link, family: await loadFamily(sb, link.familyId, userId, { coach: [], chatBlockedCount: 0 }, { care: false, asPro: true }) };
+    } catch (e) {
+      if (isFamilyUnavailable(e)) return null;
+      unreadable.push(link.familyId);
+      const kept = before.get(link.familyId);
+      return kept && !narrowed(kept.link.scopes, link.scopes) ? { link, family: kept.family } : null;
+    }
+  });
   if (unreadable.length) opts.onUnreadable?.(unreadable);
   const cases = loadedCases.filter((c): c is NonNullable<typeof c> => c !== null);
   const activeFamilies = new Set(cases.map((c) => c.link.familyId));

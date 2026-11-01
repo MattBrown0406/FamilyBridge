@@ -461,3 +461,24 @@ test('round 7 L: a save elsewhere does not clear the warning that a family could
   await settle();
   assert.equal(h.render().error, null);
 });
+
+test('round 10 H: the minute poll does not start a read while the last one is still running', async () => {
+  const h = proHarness();
+  h.render();
+  await settle();
+  const slow = deferred<void>();
+  h.io.load = async () => { await slow.promise; return structuredClone(h.server); };
+  const before = h.io.loads;
+  void h.poll();
+  await settle();
+  void h.poll();
+  void h.poll();
+  await settle();
+  assert.equal(h.io.loads, before + 1, 'one read at a time');
+  slow.resolve();
+  await settle();
+  h.io.load = async () => structuredClone(h.server);
+  await h.poll();
+  await settle();
+  assert.equal(h.io.loads, before + 2, 'the next minute reads again');
+});
