@@ -47,7 +47,10 @@ export function ProTests({ row }: { row: CaseRow }) {
   // Stats are the person in recovery's, across a rejoin (as on the family's screen and in the caseload signal).
   const ids = recoveryMemberIds(f);
   const theirs = tests.filter((x) => ids.includes(x.memberId));
-  const days = [0, 1, 2, 3, 4, 5, 6].map((n) => dayKey(addDays(new Date(), -n)));
+  // The last 7 days, plus the chosen day and the corrected test's own day when older (as on the family's screen), so
+  // it shows as chosen and can be picked again after trying another.
+  const lastWeek = [0, 1, 2, 3, 4, 5, 6].map((n) => dayKey(addDays(new Date(), -n)));
+  const days = [...new Set([...lastWeek, day, ...(editing ? [editing.day] : [])])].sort().reverse();
   const who = (x: DrugTest) => {
     const l = testLogger(x, staffName, (id) => f.members.find((m) => m.id === id)?.name || undefined, pro?.org.id);
     return l.by === 'lab' ? t('by.lab', { lab: t('by.partnerLab') })
