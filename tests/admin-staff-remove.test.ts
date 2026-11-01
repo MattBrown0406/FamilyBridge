@@ -8,7 +8,7 @@ type Row = Record<string, any>;
 // The account still exists: the note says the owner was removed, not that they deleted their account.
 const OWNER_REMOVED = 'The owner who set up billing was removed from the practice — confirm who pays.';
 
-function setup(staff: Row[], billing: Row | null = { org_id: 'o1', note: null }) {
+function setup(staff: Row[], billing: Row | null = { org_id: 'o1', note: null }, env: Record<string, string | undefined> = {}) {
   const tables: Record<string, Row[]> = { org_staff: staff.map((s) => ({ org_id: 'o1', ...s })), practice_billing: billing ? [billing] : [], admin_audit: [] };
   const rpcs: Row[] = [];
   const hooks: { beforeRpc?: () => void } = {};
@@ -52,7 +52,12 @@ function setup(staff: Row[], billing: Row | null = { org_id: 'o1', note: null })
     }
     return { then: (f: any) => Promise.resolve(r).then(f), throwOnError: () => (r.error ? Promise.reject(r.error) : Promise.resolve(r)) };
   };
-  const db = { from, rpc, auth: { getUser: async () => ({ data: { user: { id: 'a1' } } }) } };
+  const resets: Row[] = [];
+  const db = { from, rpc, auth: {
+    getUser: async () => ({ data: { user: { id: 'a1' } } }),
+    admin: { getUserById: async (id: string) => ({ data: { user: { id, email: `${id}@example.com` } } }) },
+    resetPasswordForEmail: async (email: string, opts?: Row) => (resets.push({ email, ...opts }), { error: null }),
+  } };
   const square = loadModule('supabase/functions/_shared/square.ts', {}, { Deno: { env: { get: () => 'x' } } });
   const shared = loadModule('supabase/functions/_shared/deleteAccount.ts', { './square.ts': square });
   let handler: any;
@@ -60,13 +65,13 @@ function setup(staff: Row[], billing: Row | null = { org_id: 'o1', note: null })
     'npm:@supabase/supabase-js@2': { createClient: () => db },
     '../_shared/deleteAccount.ts': shared,
     '../_shared/square.ts': square,
-  }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });
+  }, { Deno: { env: { get: (k: string) => (k in env ? env[k] : 'x') }, serve: (h: any) => { handler = h; } } });
   const run = async (body: Row) => {
     const r: Response = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify(body) }));
     return { status: r.status, body: await r.json() };
   };
   const remove = (id: string) => run({ action: 'staff.remove', id });
-  return { tables, rpcs, hooks, run, remove, staff: () => tables.org_staff, note: () => tables.practice_billing[0]?.note ?? null };
+  return { tables, rpcs, hooks, resets, run, remove, staff: () => tables.org_staff, note: () => tables.practice_billing[0]?.note ?? null };
 }
 
 test('admin staff.remove: the practice\'s last active member is not removed', async () => {
@@ -142,4 +147,13 @@ test('admin staff.remove: under admin_set_staff\'s last_owner guard, the hand-on
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual(h.staff().map((s) => [s.id, s.role, s.status]), [['s2', 'owner', 'active']]);
   assert.deepEqual(h.rpcs.map((x) => [x.name, x.p_staff, x.p_role]), [['admin_set_staff', 's2', 'owner']]);
+});
+
+test('admin account.resetPassword: the emailed link opens the app\'s reset screen', async () => {
+  const h = setup([], null, { PASSWORD_RESET_REDIRECT_URL: undefined });
+  assert.equal((await h.run({ action: 'account.resetPassword', id: 'u9' })).status, 200);
+  assert.deepEqual(h.resets, [{ email: 'u9@example.com', redirectTo: 'familybridge://reset-password' }]);
+  const k = setup([], null, { PASSWORD_RESET_REDIRECT_URL: 'https://app.example.com/reset-password' });
+  await k.run({ action: 'account.resetPassword', id: 'u9' });
+  assert.equal(k.resets[0].redirectTo, 'https://app.example.com/reset-password');
 });

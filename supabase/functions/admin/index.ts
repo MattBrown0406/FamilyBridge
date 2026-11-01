@@ -393,7 +393,10 @@ Deno.serve(async (req) => {
       case 'account.resetPassword': {
         const { data } = await db.auth.admin.getUserById(body.id);
         if (!data?.user?.email) return json({ error: 'No email on this account.' }, 400);
-        const { error } = await db.auth.resetPasswordForEmail(data.user.email);
+        // The link has to open the app's reset screen, which reads the recovery tokens (as the app's own "forgot
+        // password" does). PASSWORD_RESET_REDIRECT_URL overrides it; it must be in Supabase Auth's redirect allow list.
+        const redirectTo = Deno.env.get('PASSWORD_RESET_REDIRECT_URL') || 'familybridge://reset-password';
+        const { error } = await db.auth.resetPasswordForEmail(data.user.email, { redirectTo });
         if (error) return fail(error);
         await audit('account.resetPassword', 'account', body.id, { email: data.user.email });
         return json({ ok: true });
