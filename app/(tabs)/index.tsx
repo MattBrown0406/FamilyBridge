@@ -12,7 +12,7 @@ import { addDays, dayKey, fmtDay, fmtWhen, money, parseDay, relTime } from '@/li
 import { apptName } from '@/lib/labels';
 import { familyPendingHandoffs } from '@/lib/handoffs';
 import { daysInRecovery } from '@/lib/recoveryDays';
-import { canManageFamily, isApprover, milestone, moneyThisMonth, pct, recoveryMember, unityScore, visibleMeds } from '@/lib/scores';
+import { beforeMedStart, canManageFamily, isApprover, milestone, moneyThisMonth, pct, recoveryMember, unityScore, visibleMeds } from '@/lib/scores';
 import { useTogether } from '@/components/together/useTogether';
 import { carryingALot, currentPact, doneBy, hasSignedLatest, helpRequest, lessonOfWeek, myResponse, signers, trackFor } from '@/lib/together';
 import { kitStatus, lowerTolerance, onDuty, radar } from '@/lib/safety';
@@ -153,7 +153,8 @@ export default function Today() {
     }
   }
   for (const med of state.medications.filter((m) => m.memberId === me.id)) {
-    const missing = med.times.filter((tm) => !state.doseLogs.some((l) => l.medId === med.id && l.day === today && l.time === tm));
+    // A dose time from before the medication was added today isn't due (as in the medications grid).
+    const missing = med.times.filter((tm) => !beforeMedStart(med, today, tm) && !state.doseLogs.some((l) => l.medId === med.id && l.day === today && l.time === tm));
     if (missing.length) todos.push({ key: med.id, icon: 'medical', color: colors.sage, title: `${med.name} ${med.dose}`, sub: t('todo.dosesLeft', { count: missing.length }), href: '/tools/medications' });
   }
   for (const med of visibleMeds(state, me.id, mode === 'synced')) {

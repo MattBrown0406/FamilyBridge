@@ -69,3 +69,13 @@ test('round 53: a medication read from the server keeps the time it was added', 
   assert.equal(m.startDay, '2026-11-02');
   assert.equal(Date.parse(m.startedAt), added.getTime());
 });
+
+// Round 54: Today's to-do counted the doses from before a medication was added today as left to take.
+test('round 54: Today\'s dose to-do leaves out dose times from before the medication was added', () => {
+  const today = dk.dayKey(added);
+  // Added at 21:00 with an 08:00 dose: nothing left today; with an 08:00 and a 22:00 dose, one.
+  assert.deepEqual(med.times.filter((tm) => !scores.beforeMedStart(med, today, tm)), []);
+  assert.deepEqual(['08:00', '22:00'].filter((tm) => !scores.beforeMedStart(med, today, tm)), ['22:00']);
+  const home = require('node:fs').readFileSync('app/(tabs)/index.tsx', 'utf8');
+  assert.match(home, /const missing = med\.times\.filter\(\(tm\) => !beforeMedStart\(med, today, tm\) && !state\.doseLogs\.some\(/);
+});
