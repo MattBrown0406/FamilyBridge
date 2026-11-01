@@ -203,6 +203,12 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
     q('warning_observations').gte('created_at', since.toISOString()).order('created_at', { ascending: false }).limit(60),
     q('outreach_messages').gte('sent_at', since.toISOString()).order('sent_at', { ascending: false }).limit(60),
   ]);
+  // A read that failed is not an empty one: stop before the AI call, so no read built on missing data is stored or
+  // counted as the month's free read (the manual caller gets a 502; the daily run tries again next time).
+  const failed = Object.entries({ fam, mem, chat, convos, bounds, goals, checks, money, appts, tests, meets, links, prev, moments, signs, outreach })
+    .filter(([, r]) => r.error)
+    .map(([k, r]) => `${k}: ${r.error?.message}`);
+  if (failed.length) throw new Error(`insights read failed (${failed.join('; ')})`);
   // remove_member keeps a removed row (status 'active', left_at set) for its history: only current members are listed,
   // coded and ranked; what a removed one wrote is labelled as from a former member.
   const allMembers = (mem.data ?? []) as Row[];
