@@ -28,6 +28,11 @@ const isRead = (href: string, method: string) => {
   return method === 'POST' && !!rpc && READ_ONLY_RPCS.has(rpc[1]);
 };
 
+/** An answer with a body to read: a real Response, not one of the statuses or methods that never carry one. */
+const NULL_BODY = new Set([101, 103, 204, 205, 304]);
+const isBodied = (r: Response, method: string): boolean =>
+  typeof Response !== 'undefined' && r instanceof Response && method !== 'HEAD' && !NULL_BODY.has(r.status) && r.body !== null;
+
 /** The failure a request that timed out gives: named AbortError so the client doesn't retry it (one deadline per
  *  request), with the message a dropped connection gives so it reads as one (see friendlyError). */
 const timedOut = () => Object.assign(new Error('Network request failed'), { name: 'AbortError' });
@@ -64,19 +69,35 @@ export function withRestTimeout(base: typeof fetch, ms = REST_TIMEOUT_MS, maxInF
         const onAbort = () => controller.abort();
         if (outer?.aborted) controller.abort();
         else outer?.addEventListener('abort', onAbort, { once: true });
+        // The slot is freed once: when the answer (body included) is in or failed, or at the deadline.
+        let freed = false;
+        const free = () => {
+          if (freed) return;
+          freed = true;
+          clearTimeout(timer);
+          outer?.removeEventListener('abort', onAbort);
+          inFlight--;
+          pump();
+        };
         // The timer starts now that the request is actually sent.
         const timer = setTimeout(() => {
           controller.abort();
           reject(timedOut());
+          free();
         }, ms);
         base(input, { ...init, signal: controller.signal })
+          // fetch resolves once the headers are in (on the web too), and the client then reads the body with no
+          // deadline: a body that stalls mid-transfer would hang the request and hold its slot for good. So the body
+          // is read here, within the deadline (aborting the request at the deadline fails the read too), and handed
+          // on whole with the same status and headers (content-range and content-type, for counts and parsing).
+          .then(async (r) => {
+            if (!isBodied(r, method)) return r;
+            // Text, not arrayBuffer: database answers are text, and React Native's fetch reads text everywhere.
+            const body = await r.text();
+            return new Response(body, { status: r.status, statusText: r.statusText, headers: r.headers });
+          })
           .then(resolve, reject)
-          .finally(() => {
-            clearTimeout(timer);
-            outer?.removeEventListener('abort', onAbort);
-            inFlight--;
-            pump();
-          });
+          .finally(free);
       };
       // Cancelled by the caller while still waiting here: it never goes out.
       const cancel = () => {
