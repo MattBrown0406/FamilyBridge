@@ -18,6 +18,7 @@ import { DateTimeField } from '@/components/DateTimeField';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay, fmtWhen, isThisMonth, money, parseDay, relTime } from '@/lib/dates';
 import { serverNowMs } from '@/lib/serverClock';
+import { moneyEventAt } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { apptName } from '@/lib/labels';
 import { apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
@@ -172,7 +173,7 @@ function Overview({ row: r }: { row: CaseRow }) {
     const items: { at: string; icon: React.ComponentProps<typeof Ionicons>['name']; color: string; text: string }[] = [];
     if (s.meetings) f.meetings.forEach((m) => items.push({ at: onDay(m.date, 20), icon: 'people', color: colors.bridge, text: t('act.meeting', { name: memberName(m.memberId), type: t(`meetings:types.${m.type}`, { defaultValue: m.type }) }) }));
     if (s.appointments) f.appointments.filter((a) => a.status !== 'upcoming').forEach((a) => items.push({ at: a.at, icon: 'calendar', color: a.status === 'missed' ? colors.coral : colors.sage, text: t(`act.appt_${a.status}`, { name: memberName(a.memberId), title: apptName(a, t) }) }));
-    if (s.money) f.financeRequests.forEach((x) => items.push({ at: x.createdAt, icon: 'wallet', color: x.payTo === 'cash' ? colors.coral : colors.sage, text: t(`act.money_${x.status}`, { name: memberName(x.requesterId), amount: money(x.amount), purpose: x.purpose }) }));
+    if (s.money) f.financeRequests.forEach((x) => items.push({ at: moneyEventAt(x), icon: 'wallet', color: x.payTo === 'cash' ? colors.coral : colors.sage, text: t(`act.money_${x.status}`, { name: memberName(x.requesterId), amount: money(x.amount), purpose: x.purpose }) }));
     if (s.plan) {
       f.wins.forEach((w) => items.push({ at: w.at, icon: 'trophy', color: colors.sunrise, text: t('act.win', { name: memberName(w.memberId), text: w.text }) }));
       f.boundaries.forEach((b) => b.log.forEach((l) => items.push({ at: onDay(l.day, 18), icon: l.held ? 'shield-checkmark' : 'shield-outline', color: l.held ? colors.sage : colors.coral, text: t(l.held ? 'act.held' : 'act.notHeld', { rule: b.ifText }) })));

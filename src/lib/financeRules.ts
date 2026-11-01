@@ -1,4 +1,4 @@
-import type { FinanceRules } from '../types';
+import type { FinanceRequest, FinanceRules } from '../types';
 
 /** The family's default, as on the server (finance_rules' default and its vote check). */
 export const DEFAULT_APPROVALS = 2;
@@ -26,3 +26,6 @@ export function approvalsNeeded(rules: Partial<FinanceRules> | null | undefined)
 
 /** How many approvals a request actually needs with `approvers` who can vote (as the server counts it). */
 export const neededWith = (rules: Partial<FinanceRules> | null | undefined, approvers: number) => Math.min(approvalsNeeded(rules), Math.max(1, approvers));
+
+/** When a money request's latest event happened: asked while pending, approved or declined once decided. */
+export const moneyEventAt = (x: Pick<FinanceRequest, 'status' | 'createdAt' | 'decidedAt'>): string => (x.status === 'pending' ? x.createdAt : x.decidedAt ?? x.createdAt);
