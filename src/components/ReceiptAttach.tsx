@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Image, Linking, Platform, Pressable, View } from 'react-native';
 import { Button, Pill, Row, Small } from '@/components/ui';
@@ -15,6 +15,10 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
   const [url, setUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // The family open now: a photo is only uploaded while the family it was picked for is still the open one.
+  const familyNow = useRef(state.familyId);
+  familyNow.current = state.familyId;
+  const stillOpen = (fid: string | undefined) => () => familyNow.current === fid;
 
   useEffect(() => {
     let live = true;
@@ -29,10 +33,13 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
     const fid = state.familyId;
     setErr(null);
     const uri = await pickReceipt(source).catch(() => null);
-    if (!uri) return;
+    if (!uri || !stillOpen(fid)()) return;
     setBusy(true);
     try {
-      const path = mode === 'synced' && fid ? await uploadReceipt(fid, request.id, uri) : uri;
+      // Checked again inside, after the photo is read and right before the upload. A move during the upload itself
+      // still uploads; the write below is then dropped (a known, narrow window).
+      const path = mode === 'synced' && fid ? await uploadReceipt(fid, request.id, uri, stillOpen(fid)) : uri;
+      if (path === null) return;
       update(forFamily(fid, (s) => ({ ...s, financeRequests: s.financeRequests.map((r) => (r.id === request.id ? { ...r, receiptPath: path, receiptConfirmed: true } : r)) })));
     } catch {
       setErr(t('uploadFailed'));

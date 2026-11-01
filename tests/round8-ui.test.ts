@@ -958,3 +958,34 @@ test('round 26: limited fields cut typed text in code points, so emoji count onc
   // The letter's recipient is cut the same way, not with a UTF-16 slice.
   assert.match(readFileSync('app/tools/letters.tsx', 'utf8'), /recipient: clip\(v, LIMITS\.letterRecipient\)/);
 });
+
+test('round 26: a receipt photo is not uploaded once another family is open', async () => {
+  const { readFileSync } = await import('node:fs');
+  const uploads: string[] = [];
+  const receipts = loadModule(
+    'src/lib/receipts.ts',
+    {
+      'expo-image-picker': {},
+      '@/lib/supabase': { supabase: { storage: { from: () => ({ upload: async (path: string) => (uploads.push(path), { error: null }) }) } } },
+    },
+    { fetch: async () => ({ arrayBuffer: async () => new ArrayBuffer(4) }) },
+  );
+  // Moved while the photo was read: nothing reaches the bucket.
+  assert.equal(await receipts.uploadReceipt('famA', 'req1', 'file:///p.jpg', () => false), null);
+  assert.deepEqual(uploads, []);
+  // Still the same family: uploaded to its folder as before (and the old three-argument call still works).
+  const path = await receipts.uploadReceipt('famA', 'req1', 'file:///p.jpg', () => true);
+  assert.match(path, /^famA\/req1-\d+\.jpg$/);
+  assert.match(await receipts.uploadReceipt('famA', 'req2', 'file:///p.jpg'), /^famA\/req2-/);
+  assert.equal(uploads.length, 2);
+
+  const src = readFileSync('src/components/ReceiptAttach.tsx', 'utf8');
+  const attach = src.slice(src.indexOf('const attach = async'), src.indexOf('const confirmWithoutPhoto'));
+  assert.match(src, /familyNow\.current = state\.familyId;/);
+  // Checked once the picker returns, before anything else happens…
+  assert.ok(attach.indexOf('if (!uri || !stillOpen(fid)()) return;') > attach.indexOf('await pickReceipt'));
+  assert.ok(attach.indexOf('if (!uri || !stillOpen(fid)()) return;') < attach.indexOf('setBusy(true)'));
+  // …and handed to the upload, which checks again right before it sends; a skipped upload writes nothing.
+  assert.match(attach, /uploadReceipt\(fid, request\.id, uri, stillOpen\(fid\)\)/);
+  assert.ok(attach.indexOf('if (path === null) return;') < attach.indexOf('update(forFamily(fid,'));
+});

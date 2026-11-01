@@ -15,9 +15,12 @@ export async function pickReceipt(source: 'camera' | 'library'): Promise<string 
 }
 
 /** Upload to the family's private receipts folder. Returns the storage path. */
-export async function uploadReceipt(familyId: string, requestId: string, uri: string): Promise<string> {
+export async function uploadReceipt(familyId: string, requestId: string, uri: string, stillOpen: () => boolean = () => true): Promise<string | null> {
   if (!supabase) throw new Error('offline');
   const body = await (await fetch(uri)).arrayBuffer();
+  // Moved to another family while the photo was read: nothing is uploaded, so nothing is left in this family's
+  // bucket that no request points to (the app can't delete it, and account deletion only removes stored paths).
+  if (!stillOpen()) return null;
   const path = `${familyId}/${requestId}-${Date.now()}.jpg`;
   const { error } = await supabase.storage.from('receipts').upload(path, body, { contentType: 'image/jpeg', upsert: false });
   if (error) throw error;
