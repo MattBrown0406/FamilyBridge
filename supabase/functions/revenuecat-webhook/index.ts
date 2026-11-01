@@ -210,7 +210,9 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   const squarePaid = bill?.source === 'square' && !!orgNow?.plan_until && new Date(orgNow.plan_until).getTime() > Date.now();
   if (squarePaid && ACTIVE.has(ev.type)) {
     // Next to any other (e.g. an admin's) note, never in its place; a renewal of the same product doesn't add it twice.
-    const error = await noteError(() => editNote(admin, orgId, addNote(`Also bought ${ev.new_product_id ?? ev.product_id} in the App Store — check for double billing.`), { updated_at: now }));
+    // It takes the place of "cancel it in Square": an earlier attempt at a takeover may have written that before its
+    // record failed to save, and Square has since been paid, so the practice never moved.
+    const error = await noteError(() => editNote(admin, orgId, addNote(`Also bought ${ev.new_product_id ?? ev.product_id} in the App Store — check for double billing.`, SQUARE_CANCEL_FAILED_NOTE), { updated_at: now }));
     if (error) return fail(error);
     return new Response('square active');
   }

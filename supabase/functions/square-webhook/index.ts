@@ -81,7 +81,9 @@ Deno.serve(async (req) => {
           await db.from('organizations').update({ plan_until: later(org?.plan_until, paidThrough(subscription.charged_through_date)) }).eq('id', b.org_id).throwOnError();
         }
         await db.from('practice_billing').update({ status: b.status === 'canceling' ? 'canceling' : 'active', last_payment_at: now, updated_at: now }).eq('org_id', b.org_id).throwOnError();
-        await editNote(db, b.org_id, withoutNotes(PAST_DUE_NOTE));
+        // A paid Square renewal also settles a "moved to the App Store … cancel it in Square" left by a takeover attempt
+        // whose record never saved: on a Square row it is never true.
+        await editNote(db, b.org_id, withoutNotes(PAST_DUE_NOTE, SQUARE_CANCEL_FAILED_NOTE));
         break;
       }
       // A renewal charge failed: flag it. The plan keeps its current end date; Square retries per its settings.

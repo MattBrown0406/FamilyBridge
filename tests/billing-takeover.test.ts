@@ -715,3 +715,23 @@ test('cancelling a Square row whose status lost "canceling" asks Square, records
   const live = harness({ billing: { source: 'square', status: 'active', square_subscription_id: 'SUB1', square_customer_id: 'C1', note: null }, planUntil: Date.now() + 10 * DAY, cancelFails: true });
   await assert.rejects(quiet(() => live.shared.cancelSquareSubscription(live.db, O)));
 });
+
+test('a takeover that wrote "cancel it in Square" but never saved leaves no false note once Square is paid again', async () => {
+  const appleUntil = Date.now() + 30 * DAY;
+  const h = harness({ billing: { ...lapsedSquare }, planUntil: Date.now() - DAY, cancelFails: true, chargedThrough: Date.now() + 30 * DAY,
+    fail: (t, op) => t === 'practice_billing' && op === 'upsert' });
+  assert.equal((await quiet(() => h.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: appleUntil }))).status, 500);
+  assert.ok(lines(h.bill().note).includes(TAKEOVER_NOTE));
+  h.setFail(); h.setCancelFails(false);
+  // Square's own retry of the failed renewal then goes through: Square owns the plan again.
+  // (a) Square's renewal lands first: it clears the false note.
+  const a = harness({ billing: { ...h.bill() }, planUntil: Date.now() - DAY, chargedThrough: Date.now() + 30 * DAY });
+  assert.equal(await a.sqEvent(chargeSub1), 200);
+  assert.equal(a.bill().source, 'square');
+  assert.deepEqual(lines(a.bill().note), []);
+  // (b) RevenueCat's retry finds Square paid before Square's event is processed: "Also bought" takes the place of
+  // "cancel it in Square" (the failed-renewal line is Square's event to clear).
+  const b = harness({ billing: { ...h.bill(), status: 'active' }, planUntil: Date.now() + 20 * DAY });
+  assert.equal((await quiet(() => b.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: appleUntil }))).text, 'square active');
+  assert.deepEqual(lines(b.bill().note), ['A renewal payment failed.', `Also bought ${MONTHLY} in the App Store — check for double billing.`]);
+});
