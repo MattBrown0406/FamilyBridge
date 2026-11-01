@@ -1581,5 +1581,20 @@ do $$ declare s text; begin
   end loop;
 end $$;
 
+-- 33f) Empathy, compliments and places pass; the contempt itself still blocks.
+do $$ declare s text; begin
+  foreach s in array array['I hate you have to go through this alone', 'I hate you''re hurting right now', 'I hate you had to go through that alone',
+                           'I hate you feel this way', 'You look drop dead gorgeous!', 'drop dead funny show', 'Mom, watch your back lifting those boxes',
+                           'Lift with your legs and watch your back!', 'Watch your back lifting those boxes', 'Let''s go to Hell''s Kitchen for dinner',
+                           'No one cares more about you than we do', 'Nobody cares as much as we do'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+  foreach s in array array['I hate you', 'I hate you so much', 'I hate you!', 'drop dead', 'Drop dead!', 'watch your back', 'Watch your back.',
+                           'You''d better watch your back', 'you better watch your back', 'ok. watch your back', 'go to hell', 'Go to hell!',
+                           'no one cares', 'nobody cares about you', 'nobody loves you', 'shut up'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

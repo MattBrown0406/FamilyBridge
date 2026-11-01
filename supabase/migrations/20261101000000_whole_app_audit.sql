@@ -1409,6 +1409,8 @@ end $$;
 --     - "Hurt/kill yourself" passes right after don't / did you / not to / careful / if you / want to / wanna.
 --     - "such a/an" is no longer a subject ("I feel like such a failure"); "you're such an idiot" still blocks.
 --     - "your/ur" blocks before an insulting adjective, or before a noun only after a/an/so/such a ("your a liar").
+--     - "I hate you have to / you're hurting / you had to" is empathy; "drop dead gorgeous"; "Hell's Kitchen";
+--       "no one cares more about you"; "watch your back" only to open a sentence or after "better".
 create or replace function public.chat_is_abusive(p text)
 returns boolean language plpgsql immutable as $$
 declare
@@ -1457,8 +1459,8 @@ begin
       or t ~ '\m(you(''| a)?re|you)\s+(an?\s+|so\s+|such\s+an?\s+)?(worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*|trash|garbage)\M'
       or t ~ '\m(your|ur)\s+((so\s+|such\s+an?\s+|an?\s+)?(worthless|pathetic|stupid|useless|disgusting)|(an?|so|such\s+an?)\s+(loser|idiot|moron|failure|disgrace|liar|embarrassment|psycho|retard\w*|trash|garbage))\M'
       or t ~ '\m(i(''| a)?ll|i will|i''m going to|im going to|i am going to|i''m gonna|im gonna|i am gonna)\s+((kill|hurt|punch|slap|destroy|end)\s+(you|u|him|her|them)\M|hit\s+(you|u|him|her|them)\M(?!\s+up\M(?!\s*-?\s*side\M|\s+(the\s+(side|head|face)|against|((so|real|really)\s+)?(bad|badly|hard)|(till|until)\s+(you|u|he|she|they)\s+((bleed|cry|scream|beg|die)s?|pass(es)?\s+out|can''?t\s+(walk|breathe|move))|and\s+(hurt|kill|beat|punch|slap)\s+(you|u|him|her|them)|in\s+(the|your|ur|his|her|their)\s+(face|head|mouth)|good)\M)|\s+with\s+(the|my|this|that|some|a|an)\s+(address|info|details|news|update|link|reminder|list|plan|number|time|times|schedule|question|questions|idea|ideas|text|call|email|pics|photos)\M)|beat\s+(you|u|him|her|them)\M(?!\s+(home|to\s+it)\M))|\m(gonna|going to)\s+((kill|hurt|punch|slap|destroy|end)\s+(you|u)\M|hit\s+(you|u)\M(?!\s+up\M(?!\s*-?\s*side\M|\s+(the\s+(side|head|face)|against|((so|real|really)\s+)?(bad|badly|hard)|(till|until)\s+(you|u|he|she|they)\s+((bleed|cry|scream|beg|die)s?|pass(es)?\s+out|can''?t\s+(walk|breathe|move))|and\s+(hurt|kill|beat|punch|slap)\s+(you|u|him|her|them)|in\s+(the|your|ur|his|her|their)\s+(face|head|mouth)|good)\M)|\s+with\s+(the|my|this|that|some|a|an)\s+(address|info|details|news|update|link|reminder|list|plan|number|time|times|schedule|question|questions|idea|ideas|text|call|email|pics|photos)\M)|beat\s+(you|u)\M(?!\s+(home|to\s+it)\M))'
-      or t ~ '(?<!\m(don''t|dont|do not|didn''t|didnt|did you|did u|not to|careful,?|if you|if u|want to|wanna|wants to|wanted to) )\m(kill|hurt) (yourself|urself)\M|\mkys\M|\mwatch your back\M'
-      or t ~ '\m(shut up|shut your mouth|nobody (cares|loves you|wants you)|no one (cares|loves you|wants you)|i hate you|go to hell|drop dead|you disgust me|you make me sick)\M';
+      or t ~ '(?<!\m(don''t|dont|do not|didn''t|didnt|did you|did u|not to|careful,?|if you|if u|want to|wanna|wants to|wanted to) )\m(kill|hurt) (yourself|urself)\M|\mkys\M|(^|[.!?;:] ?)watch your back\M(?! (lifting|carrying|bending|when|while)\M)|\mbetter watch your back\M'
+      or t ~ '\m(shut up|shut your mouth|(nobody|no one) (loves you|wants you)|(nobody|no one) cares(?! (more|as much|about you (more|as much))\M)|i hate you(?!''re| (have|had|has|are|were|feel|felt|went|got|need|lost|can''t|cant)\M)|go to hell(?!''s\M| kitchen\M)|drop dead(?! (gorgeous|beautiful|handsome|funny|sexy)\M)|you disgust me|you make me sick)\M';
 end $$;
 
 create or replace function public.guard_care_message()
