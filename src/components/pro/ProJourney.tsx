@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Intro, Label, Pill, Row, Section, Sheet, Small } from '@/components/ui';
@@ -53,6 +53,11 @@ export function ProJourney({ row }: { row: CaseRow }) {
   const [err, setErr] = useState<string | null>(null);
   // A failed cancel shows under the Sent list (err shows only inside the sheets, which are closed then).
   const [cancelErr, setCancelErr] = useState<string | null>(null);
+  // Which family this screen shows now, and whether it is still open: complete care leaves for the caseload only if so.
+  const shownFamily = useRef(fid);
+  shownFamily.current = fid;
+  const open = useRef(true);
+  useEffect(() => () => { open.current = false; }, []);
   if (!pro) return null;
 
   // The practice's own "Invite to become a client" is neither a referral received nor a handoff sent.
@@ -129,9 +134,11 @@ export function ProJourney({ row }: { row: CaseRow }) {
       if (live && supabase) {
         const { error } = await supabase.rpc('complete_care', { p_link: row.c.link.id, p_note: endNote });
         if (error) throw new Error(error.message);
-        // Completed: wait for the reload; one that fails (offline) doesn't make it a failure.
+        // Completed: wait for the reload; one that fails (offline) doesn't make it a failure. If the practice moved on
+        // meanwhile, don't pull them back to the caseload.
+        const forFamily = fid;
         await refresh().catch(() => {});
-        router.replace('/pro');
+        if (open.current && shownFamily.current === forFamily) router.replace('/pro');
       } else {
         update((s) => ({ ...s, cases: s.cases.filter((c) => c.link.id !== row.c.link.id) }));
         router.replace('/pro');
@@ -243,7 +250,8 @@ export function ProJourney({ row }: { row: CaseRow }) {
         {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
       </Sheet>
 
-      <Sheet visible={doneOpen} onClose={() => setDoneOpen(false)} title={t('journey.complete')}>
+      {/* Stays open while completing: it leaves for the caseload once done. */}
+      <Sheet visible={doneOpen} onClose={() => { if (!busy) setDoneOpen(false); }} title={t('journey.complete')}>
         <Intro icon="ribbon" color={colors.sage}>
           {t('journey.completeBody')}
         </Intro>
