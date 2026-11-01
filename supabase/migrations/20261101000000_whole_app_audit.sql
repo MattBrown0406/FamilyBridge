@@ -1165,3 +1165,42 @@ begin
     'credits', (select count(*) from crisis_credits where family_id = p_family and used_at is null and refunded_at is null),
     'cycle_ends_at', cyc.cycle_end);
 end $$;
+
+-- 28) The insights queue counted a check-in as new when its day came after the last insight's UTC date. A check-in's
+--     day is the family's own calendar day, and the nightly run is at 22:00 UTC, so an evening check-in in the US
+--     (same local day as the last run's UTC date) never counted, and a family whose only activity was that check-in
+--     got Insights every other day. Check-ins now record when they were saved, and the queue compares that with the
+--     last insight. Existing check-ins get the start of their day (UTC), which is exactly what the old rule compared,
+--     so the first run after this treats them as it would have (one update of every check-in, once). The app neither
+--     sends nor reads the column.
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'check_ins'
+                 and column_name = 'created_at') then
+    alter table public.check_ins add column created_at timestamptz;
+    update public.check_ins set created_at = day::timestamp at time zone 'UTC';
+    alter table public.check_ins alter column created_at set default now(), alter column created_at set not null;
+  end if;
+end $$;
+create or replace function public.families_needing_insights(p_limit int default 40)
+returns table (family_id uuid) language sql stable security definer set search_path = public as $$
+  with last as (select f.id, coalesce(max(i.created_at), 'epoch'::timestamptz) at from families f
+                left join family_insights i on i.family_id = f.id
+                where f.insights_enabled
+                group by f.id)
+  select l.id from last l
+  where l.at < now() - interval '20 hours'
+    and family_is_premium(l.id)
+    and (exists (select 1 from chat_messages c where c.family_id = l.id and c.at > l.at)
+      or exists (select 1 from conversation_logs v where v.family_id = l.id and v.created_at > l.at)
+      or exists (select 1 from check_ins k where k.family_id = l.id and k.created_at > l.at)
+      or exists (select 1 from drug_tests d where d.family_id = l.id and d.created_at > l.at))
+    -- Enough to read (as the insights function counts it: chat since 30 days ago; logs and check-ins by UTC day).
+    and ((select count(*) from (select 1 from chat_messages c where c.family_id = l.id and c.at >= now() - interval '30 days' limit 2) x)
+         + (select count(*) from (select 1 from conversation_logs v where v.family_id = l.id
+                                  and v.day >= ((now() - interval '30 days') at time zone 'UTC')::date limit 2) y) >= 2
+      or exists (select 1 from check_ins k where k.family_id = l.id and k.day >= ((now() - interval '30 days') at time zone 'UTC')::date))
+    and exists (select 1 from family_members m where m.family_id = l.id and m.status = 'active' and m.role <> 'recovery' and m.user_id is not null)
+  order by l.at
+  limit p_limit;
+$$;
+revoke all on function public.families_needing_insights(int) from public, anon, authenticated;

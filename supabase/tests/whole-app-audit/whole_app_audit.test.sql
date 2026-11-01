@@ -1245,5 +1245,33 @@ do $$ begin
 end $$;
 reset role;
 
+-- 28) Insights queue: a check-in counts as new by when it was saved. Families 46 and 47 (Plus, Insights on, nothing
+--     else) had their last insight 24 hours ago. 46 checks in now for the local day that is that insight's UTC date
+--     (an evening check-in in the US); 47's only check-in was saved before it (as a backfilled row reads: the start
+--     of its day).
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000c0046'), ('00000000-0000-0000-0000-0000000c0047');
+insert into families(id, name, insights_enabled) values
+  ('00000000-0000-0000-0000-0000000d0046', 'Q46', true), ('00000000-0000-0000-0000-0000000d0047', 'Q47', true);
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000e0046', '00000000-0000-0000-0000-0000000d0046', '00000000-0000-0000-0000-0000000c0046', 'P', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000e0047', '00000000-0000-0000-0000-0000000d0047', '00000000-0000-0000-0000-0000000c0047', 'P', 'parent', 'active');
+insert into family_subscriptions(family_id, active_until) values
+  ('00000000-0000-0000-0000-0000000d0046', now() + interval '30 days'), ('00000000-0000-0000-0000-0000000d0047', now() + interval '30 days');
+insert into family_insights(family_id, trigger, window_state, data, created_at) values
+  ('00000000-0000-0000-0000-0000000d0046', 'daily', 'open', '{}', now() - interval '24 hours'), ('00000000-0000-0000-0000-0000000d0047', 'daily', 'open', '{}', now() - interval '24 hours');
+insert into check_ins(family_id, member_id, day, mood, stress) values
+  ('00000000-0000-0000-0000-0000000d0046', '00000000-0000-0000-0000-0000000e0046', ((now() - interval '24 hours') at time zone 'UTC')::date, 3, 3);
+insert into check_ins(family_id, member_id, day, mood, stress, created_at) values
+  ('00000000-0000-0000-0000-0000000d0047', '00000000-0000-0000-0000-0000000e0047', ((now() - interval '48 hours') at time zone 'UTC')::date, 3, 3,
+   ((now() - interval '48 hours') at time zone 'UTC')::date::timestamp at time zone 'UTC');
+do $$ begin
+  assert exists (select 1 from families_needing_insights(40) where family_id = '00000000-0000-0000-0000-0000000d0046'), 'evening check-in after the last insight counts';
+  assert not exists (select 1 from families_needing_insights(40) where family_id = '00000000-0000-0000-0000-0000000d0047'), 'a check-in saved before it doesn''t';
+  assert (select column_default from information_schema.columns where table_name = 'check_ins' and column_name = 'created_at') = 'now()'
+     and (select is_nullable from information_schema.columns where table_name = 'check_ins' and column_name = 'created_at') = 'NO',
+    'created_at defaults to now() and is required';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
