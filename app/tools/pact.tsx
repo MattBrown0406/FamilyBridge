@@ -7,6 +7,7 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { fmtWhen, money } from '@/lib/dates';
+import { approvalsNeeded } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { agreedBoundaryCount } from '@/lib/scores';
 import { currentPact, hasSignedLatest, signers } from '@/lib/together';
@@ -147,7 +148,7 @@ export default function PactScreen() {
 
       <Section title={t('pact.alsoAgreed')}>
         <Link icon="shield-checkmark" title={t('pact.boundaries')} sub={t('pact.boundariesSub', { count: agreedBoundaries })} href="/tools/boundaries" />
-        <Link icon="wallet" title={t('pact.moneyRules')} sub={t('pact.moneyRulesSub', { cap: money(state.financeRules.monthlyCap), approvals: state.financeRules.approvalsNeeded })} href="/tools/finances" />
+        <Link icon="wallet" title={t('pact.moneyRules')} sub={t('pact.moneyRulesSub', { cap: money(state.financeRules.monthlyCap), approvals: approvalsNeeded(state.financeRules) })} href="/tools/finances" />
         <Link icon="git-branch" title={t('pact.relapsePlan')} href="/tools/relapse-plan" />
       </Section>
 

@@ -6,6 +6,7 @@ import { parseAmount } from '@/components/amount';
 import { ReceiptAttach } from '@/components/ReceiptAttach';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
 import { money, relTime } from '@/lib/dates';
+import { approvalsNeeded, parseApprovals } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { canManageFamily, isApprover, moneyThisMonth, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
@@ -42,7 +43,7 @@ export default function Finances() {
   const [draft, setDraft] = useState<RulesDraft | null>(null);
   const [base, setBase] = useState<RulesDraft | null>(null);
   const openRules = () => {
-    const now = { cap: String(rules.monthlyCap), approvals: String(rules.approvalsNeeded), noCash: rules.noCash, receipt: rules.requireReceipt };
+    const now = { cap: String(rules.monthlyCap), approvals: String(approvalsNeeded(rules)), noCash: rules.noCash, receipt: rules.requireReceipt };
     setDraft(now);
     setBase(now);
     setRulesOpen(true);
@@ -52,7 +53,8 @@ export default function Finances() {
     if (draft && base) {
       const patch: Partial<typeof rules> = {};
       if (draft.cap !== base.cap) patch.monthlyCap = Number(draft.cap.replace(/\D/g, '')) || 0;
-      if (draft.approvals !== base.approvals) patch.approvalsNeeded = Math.max(1, Number(draft.approvals.replace(/\D/g, '')) || 1);
+      // 1 to 10 (a typo like 3000000000 can't lock every request out of approval).
+      if (draft.approvals !== base.approvals) patch.approvalsNeeded = parseApprovals(draft.approvals);
       if (draft.noCash !== base.noCash) patch.noCash = draft.noCash;
       if (draft.receipt !== base.receipt) patch.requireReceipt = draft.receipt;
       if (Object.keys(patch).length) update((s) => ({ ...s, financeRules: { ...s.financeRules, ...patch } }));
@@ -106,7 +108,7 @@ export default function Finances() {
 
       <Row style={{ flexWrap: 'wrap' }}>
         <Stat label={t('stats.thisMonth')} value={money(spent)} sub={t('stats.ofLimit', { limit: money(rules.monthlyCap) })} color={spent > rules.monthlyCap ? colors.coral : colors.sage} icon="stats-chart" />
-        <Stat label={t('stats.awaitingVote')} value={`${pending.length}`} sub={t('stats.approvalsNeeded', { count: rules.approvalsNeeded })} color={colors.sunrise} icon="hourglass" />
+        <Stat label={t('stats.awaitingVote')} value={`${pending.length}`} sub={t('stats.approvalsNeeded', { count: approvalsNeeded(rules) })} color={colors.sunrise} icon="hourglass" />
       </Row>
       <Progress value={rules.monthlyCap ? spent / rules.monthlyCap : 0} color={spent > rules.monthlyCap ? colors.coral : colors.sage} />
 
@@ -191,7 +193,7 @@ export default function Finances() {
         {draft ? (
           <>
             <Field label={t('rules.monthlyLimit')} value={draft.cap} keyboardType="number-pad" onChangeText={(v) => setDraft({ ...draft, cap: v.replace(/\D/g, '') })} />
-            <Field label={t('rules.approvalsNeeded')} value={draft.approvals} keyboardType="number-pad" onChangeText={(v) => setDraft({ ...draft, approvals: v.replace(/\D/g, '') })} />
+            <Field label={t('rules.approvalsNeeded')} value={draft.approvals} keyboardType="number-pad" maxLength={2} onChangeText={(v) => setDraft({ ...draft, approvals: v.replace(/\D/g, '') })} />
             <Row style={{ justifyContent: 'space-between' }}>
               <Body>{t('rules.noCash')}</Body>
               <Switch accessibilityLabel={t('rules.noCash')} value={draft.noCash} onValueChange={(v) => setDraft({ ...draft, noCash: v })} />
