@@ -157,6 +157,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const channel = useRef<FamilyChannels | null>(null);
   // The family those channels are for: a load that finds another family (removed from one, joined another) subscribes anew.
   const channelFamily = useRef<string | null>(null);
+  // The family a server read last put on screen. Its local part may be stored behind the offline screen too, but the
+  // seed a cold start shows offline never is (it would overwrite the real stored copy).
+  const loadedFamily = useRef<string | null>(null);
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The live channel's debounced background reload (also used when the app comes back to the foreground).
@@ -225,6 +228,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     pushAsked.current = null;
     unresolvedFailure.current = false;
     writesInFlight.current = 0;
+    loadedFamily.current = null;
     stopRealtime();
     pending.current = Promise.resolve();
     setSession(null);
@@ -310,6 +314,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           if (staff) {
             dropFailure();
             stopRealtime(); // a family's channels from before (this account is a professional now)
+            loadedFamily.current = null;
             setPendingFamilyName(staff.orgName ?? null);
             go(staff.status === 'active' ? 'pro' : 'proPending');
             if (staff.status === 'active') {
@@ -323,6 +328,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           if (!membership) {
             dropFailure();
             stopRealtime();
+            loadedFamily.current = null;
             setBoth(seedFamily());
             void clearReminders().catch(() => { if (!stale()) setCleanupError(reminderCleanupError()); });
             go('noFamily');
@@ -331,6 +337,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           if (membership.status === 'pending') {
             dropFailure();
             stopRealtime();
+            loadedFamily.current = null;
             setBoth(seedFamily());
             void clearReminders().catch(() => { if (!stale()) setCleanupError(reminderCleanupError()); });
             setPendingFamilyName(membership.familyName ?? null);
@@ -375,6 +382,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             return;
           }
           setBoth(loaded);
+          loadedFamily.current = loaded.familyId ?? null;
           // The care part (professional messages, tasks) couldn't be read. With a save failed, it may still show what the
           // server rejected; with no earlier copy to keep, it shows nothing at all (no professionals, no messages). Either
           // way keep a warning up until a read where it loads.
@@ -532,10 +540,12 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     };
   }, [acceptSession, go, loadSynced, setBoth, stopRealtime, teardownIdentity]);
 
-  // Persist: whole state in demo; only private local bits when synced.
+  // Persist: whole state in demo; only private local bits when synced, or behind the offline screen while it holds the
+  // family a read put there (a coach answer that came in there must survive closing the app), never the seed.
   useEffect(() => {
     if (mode === 'demo') AsyncStorage.setItem(DEMO_KEY, JSON.stringify(state)).catch(() => {});
-    if (mode === 'synced' && session && identity.current === session.user.id && stateRef.current === state) AsyncStorage.setItem(localKey(session.user.id), JSON.stringify({ familyId: state.familyId, ...localPart(state) })).catch(() => {});
+    const ours = mode === 'synced' || (mode === 'offline' && !!state.familyId && state.familyId === loadedFamily.current);
+    if (ours && session && identity.current === session.user.id && stateRef.current === state) AsyncStorage.setItem(localKey(session.user.id), JSON.stringify({ familyId: state.familyId, ...localPart(state) })).catch(() => {});
   }, [state, mode, session]);
 
   const renderEpoch = epoch.current;
@@ -577,6 +587,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
                 const loaded = await loadFamily(sb, next.familyId, s.user.id, localPart(stateRef.current), { prevCare: prev.care, onCareUnreadable: () => { careUnreadable = true; } });
                 if (!stale() && writeCount.current === write) {
                   setBoth(loaded);
+                  loadedFamily.current = loaded.familyId ?? null;
                   // Shown: whether the care part is missing from screen now follows this read.
                   careMissing.current = careUnreadable && !loaded.care;
                   // Without the care part this read is not the server's copy: keep the warning and read again later.

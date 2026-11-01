@@ -1074,15 +1074,63 @@ test('round 24 L: a coach answer that arrives behind the offline screen is still
   await h.render().refresh().catch(() => {});
   await h.idle();
   assert.equal(h.render().mode, 'offline');
-  // The coach call that was already running answers (on screen, not stored).
+  // The coach call that was already running answers.
   update(coachLine('AI answer'));
   await h.idle();
   h.render();
-  assert.deepEqual(JSON.parse(h.io.store.get(LOCAL)).coach.map((c: any) => c.text), ['question']);
   h.io.online = true;
   await h.render().refresh().catch(() => {});
   await h.idle();
   assert.equal(h.render().mode, 'synced');
   assert.deepEqual(h.render().state.coach.map((c: any) => c.text), ['question', 'AI answer'], 'the answer is kept');
   assert.deepEqual(JSON.parse(h.io.store.get(LOCAL)).coach.map((c: any) => c.text), ['question', 'AI answer'], 'and stored now');
+});
+
+// Round 25: behind the offline screen, the local part of a family a read put there is stored too (closing the app
+// instead of tapping Retry keeps a coach answer), but the seed a cold start shows offline never overwrites it.
+test('round 25 L: a coach answer behind the offline screen is stored, and there after the app is closed and opened', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.render().update(coachLine('question'));
+  await h.idle();
+  h.io.online = false;
+  await h.render().refresh().catch(() => {});
+  await h.idle();
+  assert.equal(h.render().mode, 'offline');
+  h.render().update(coachLine('AI answer'));
+  await h.idle();
+  h.render();
+  const stored = h.io.store.get(LOCAL);
+  assert.deepEqual(JSON.parse(stored).coach.map((c: any) => c.text), ['question', 'AI answer']);
+  assert.equal(JSON.parse(stored).familyId, 'fam');
+  // The app is closed; the next start reads it.
+  const next = familyHarness(() => 0);
+  next.io.latency = false;
+  next.io.store.set(LOCAL, stored);
+  next.render();
+  await next.render().signIn('x', 'y');
+  await next.idle();
+  assert.deepEqual(next.render().state.coach.map((c: any) => c.text), ['question', 'AI answer']);
+});
+
+test('round 25 L: a cold start that opens offline leaves the stored coach conversation as it was', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  const stored = JSON.stringify({ familyId: 'fam', coach: [{ id: 's', from: 'me', text: 'stored', at: '2026-10-30T00:00:00Z' }], chatBlockedCount: 5 });
+  h.io.store.set(LOCAL, stored);
+  h.render();
+  h.io.online = false;
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.render();
+  assert.equal(h.render().mode, 'offline');
+  assert.equal(h.io.store.get(LOCAL), stored, 'the seed on screen is not stored');
+  h.io.online = true;
+  await h.render().refresh().catch(() => {});
+  await h.idle();
+  assert.equal(h.render().mode, 'synced');
+  assert.deepEqual(h.render().state.coach.map((c: any) => c.text), ['stored']);
 });
