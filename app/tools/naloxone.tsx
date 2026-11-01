@@ -169,7 +169,7 @@ export default function Naloxone() {
                     const on = picked === j;
                     const color = picked === undefined ? colors.line : j === 0 ? colors.sage : on ? colors.coral : colors.line;
                     return (
-                      <Pressable key={j} accessibilityRole="radio" accessibilityState={{ selected: on }} disabled={picked !== undefined} onPress={() => setAnswers((a) => ({ ...a, [q]: j }))} style={[styles.option, { borderColor: color, backgroundColor: picked !== undefined && j === 0 ? colors.sageSoft : on ? colors.coralSoft : colors.card }]}>
+                      <Pressable key={j} accessibilityRole="radio" aria-checked={on} disabled={picked !== undefined} onPress={() => setAnswers((a) => ({ ...a, [q]: j }))} style={[styles.option, { borderColor: color, backgroundColor: picked !== undefined && j === 0 ? colors.sageSoft : on ? colors.coralSoft : colors.card }]}>
                         <Text style={styles.optionText}>{o}</Text>
                       </Pressable>
                     );

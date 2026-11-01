@@ -224,7 +224,7 @@ export default function Chat() {
           multiline
           onSubmitEditing={() => send()}
         />
-        <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.send')} accessibilityState={{ disabled: !text.trim() }} onPress={() => send()} style={[styles.sendBtn, { backgroundColor: colors.bridge }, !text.trim() && { opacity: 0.4 }]} disabled={!text.trim()}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.send')} aria-disabled={!text.trim()} onPress={() => send()} style={[styles.sendBtn, { backgroundColor: colors.bridge }, !text.trim() && { opacity: 0.4 }]} disabled={!text.trim()}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
       </View>

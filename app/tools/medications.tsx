@@ -124,7 +124,7 @@ export default function Medications() {
                             <Pressable
                               key={`${day}-${tm}`}
                               accessibilityRole="checkbox"
-                              accessibilityState={{ checked: on, disabled: !isMine }}
+                              aria-checked={on} aria-disabled={!isMine}
                               accessibilityLabel={label}
                               disabled={!isMine}
                               onPress={() => toggleDose(med, tm, day)}

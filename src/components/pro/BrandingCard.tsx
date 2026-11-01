@@ -225,7 +225,7 @@ export function BrandingCard() {
         <Label>{t('brand.color')}</Label>
         <Row style={{ flexWrap: 'wrap', gap: 10 }}>
           {SWATCHES.map((c) => (
-            <Pressable key={c} accessibilityRole="radio" accessibilityState={{ selected: c === primary.toUpperCase() }} accessibilityLabel={c} onPress={() => pickColor(c)}
+            <Pressable key={c} accessibilityRole="radio" aria-checked={c === primary.toUpperCase()} accessibilityLabel={c} onPress={() => pickColor(c)}
               style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: c, alignItems: 'center', justifyContent: 'center', borderWidth: c === primary.toUpperCase() ? 3 : 0, borderColor: colors.ink }}>
               {c === primary.toUpperCase() ? <Ionicons name="checkmark" size={16} color="#fff" /> : null}
             </Pressable>

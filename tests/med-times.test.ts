@@ -79,7 +79,7 @@ test('round 45: until 04:00 last night\'s open evening dose is listed and a tap 
   doses()[0].onPress();
   assert.deepEqual(c.store.state.doseLogs.map((l: any) => [l.day, l.time]), [['2026-11-01', '22:00']]);
   // Still listed (taken) until 04:00, so a mistaken tap can be undone; tonight's 22:00 stays open.
-  assert.deepEqual(doses().map((p) => p.accessibilityState.checked), [true, false, false]);
+  assert.deepEqual(doses().map((p) => p['aria-checked']), [true, false, false]);
   // Today's doses file under today, as before.
   doses()[2].onPress();
   assert.deepEqual(c.store.state.doseLogs.map((l: any) => [l.day, l.time]), [['2026-11-01', '22:00'], ['2026-11-02', '22:00']]);

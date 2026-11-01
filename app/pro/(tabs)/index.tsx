@@ -47,7 +47,7 @@ export default function Caseload() {
         {(['red', 'yellow', 'green'] as const).map((s) => {
           const on = filter === s;
           return (
-            <Pressable key={s} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => setFilter(on ? null : s)} style={[styles.tile, on && { borderColor: STATUS_COLOR[s], backgroundColor: `${STATUS_COLOR[s]}14` }]}>
+            <Pressable key={s} accessibilityRole="button" aria-selected={on} onPress={() => setFilter(on ? null : s)} style={[styles.tile, on && { borderColor: STATUS_COLOR[s], backgroundColor: `${STATUS_COLOR[s]}14` }]}>
               <Text style={[styles.tileNum, { color: STATUS_COLOR[s] }]}>{shown[s]}</Text>
               <Text style={styles.tileLabel}>{t(`triage.${s}`)}</Text>
             </Pressable>

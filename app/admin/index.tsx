@@ -178,7 +178,7 @@ function AccountRow({ a, onChanged }: { a: AdminAccount; onChanged: () => void }
     });
   return (
     <Card style={{ gap: 8, borderColor: a.banned ? colors.coral : colors.line }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}>
+      <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)}>
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ flex: 1, gap: 2 }}>
             <Body style={{ fontWeight: '800' }}>{a.email}</Body>

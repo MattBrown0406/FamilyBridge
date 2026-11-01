@@ -59,7 +59,7 @@ export default function Goals() {
             {g.why ? <Body style={{ color: colors.muted, fontStyle: 'italic' }}>{t('why', { why: g.why })}</Body> : null}
             <Progress value={g.steps.length ? done / g.steps.length : 0} color={colors.sunrise} />
             {g.steps.map((st, i) => (
-              <Pressable key={i} accessibilityRole="checkbox" accessibilityState={{ checked: st.done }} accessibilityLabel={st.text} onPress={() => toggle(g.id, i)} style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+              <Pressable key={i} accessibilityRole="checkbox" aria-checked={st.done} accessibilityLabel={st.text} onPress={() => toggle(g.id, i)} style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
                 <Ionicons name={st.done ? 'checkbox' : 'square-outline'} size={22} color={st.done ? colors.sage : colors.muted} />
                 <Body style={st.done ? { textDecorationLine: 'line-through', color: colors.muted } : undefined}>{st.text}</Body>
               </Pressable>

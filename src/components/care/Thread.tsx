@@ -94,7 +94,7 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
           multiline
           editable={!disabled}
         />
-        <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.send')} accessibilityState={{ disabled: disabled || !text.trim() }} onPress={send} disabled={disabled || !text.trim()} style={[styles.send, { backgroundColor: colors.bridge }, (disabled || !text.trim()) && { opacity: 0.4 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.send')} aria-disabled={disabled || !text.trim()} onPress={send} disabled={disabled || !text.trim()} style={[styles.send, { backgroundColor: colors.bridge }, (disabled || !text.trim()) && { opacity: 0.4 }]}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
       </View>

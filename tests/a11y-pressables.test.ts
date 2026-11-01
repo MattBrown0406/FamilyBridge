@@ -18,8 +18,8 @@ function pressables(src: string): { line: number; tag: string }[] {
   return out;
 }
 
-test('every Pressable with onPress has an accessibilityRole', () => {
-  const missing = [...walk('app'), ...walk('src')].flatMap((p) => pressables(readFileSync(p, 'utf8')).filter((x) => /onPress/.test(x.tag) && !/accessibilityRole/.test(x.tag)).map((x) => `${p}:${x.line}`));
+test('every Pressable with onPress has a role (accessibilityRole or role)', () => {
+  const missing = [...walk('app'), ...walk('src')].flatMap((p) => pressables(readFileSync(p, 'utf8')).filter((x) => /onPress/.test(x.tag) && !/\b(?:accessibilityRole|role)=/.test(x.tag)).map((x) => `${p}:${x.line}`));
   assert.deepEqual(missing, []);
 });
 
@@ -30,11 +30,21 @@ test('Button passes accessibilityLabel through; the goal − and + and the cheer
   const meetings = readFileSync('app/tools/meetings.tsx', 'utf8');
   assert.match(meetings, /title="−" accessibilityLabel=\{t\('goalLower', \{ name: p\.name \}\)\}/);
   assert.match(meetings, /title="\+" accessibilityLabel=\{t\('goalRaise', \{ name: p\.name \}\)\}/);
-  assert.match(readFileSync('app/tools/wins.tsx', 'utf8'), /<Pressable accessibilityRole="button" accessibilityState=\{\{ selected: mine \}\} accessibilityLabel=\{t\('cheerA11y', \{ count: w\.cheers\.length \}\)\}/);
+  assert.match(readFileSync('app/tools/wins.tsx', 'utf8'), /<Pressable accessibilityRole="button" aria-selected=\{mine\} accessibilityLabel=\{t\('cheerA11y', \{ count: w\.cheers\.length \}\)\}/);
   for (const l of ['en', 'es']) {
     const m = JSON.parse(readFileSync(`src/locales/${l}/meetings.json`, 'utf8'));
     for (const k of ['goalLower', 'goalRaise']) assert.match(m[k], /\{\{name\}\}/, `${l} ${k}`);
     const w = JSON.parse(readFileSync(`src/locales/${l}/wins.json`, 'utf8'));
     for (const k of ['cheerA11y_one', 'cheerA11y_other']) assert.match(w[k], /\{\{count\}\}/, `${l} ${k}`);
   }
+});
+
+test('no accessibilityState left: react-native-web ignores it, so state uses the aria props', () => {
+  const left = [...walk('app'), ...walk('src')].filter((p) => /accessibilityState/.test(readFileSync(p, 'utf8')));
+  assert.deepEqual(left, []);
+  // Toggle and selection state as the screens now give it.
+  assert.match(readFileSync('app/tools/medications.tsx', 'utf8'), /accessibilityRole="checkbox"\s+aria-checked=\{on\} aria-disabled=\{!isMine\}/);
+  assert.match(readFileSync('app/tools/check-in.tsx', 'utf8'), /accessibilityRole="radio" aria-checked=\{mood === i \+ 1\}/);
+  assert.match(readFileSync('app/admin/index.tsx', 'utf8'), /accessibilityRole="button" aria-expanded=\{open\}/);
+  assert.match(readFileSync('src/components/care/TaskList.tsx', 'utf8'), /aria-checked=\{!!x\.doneAt\} aria-disabled=\{!toggle\} disabled=\{!toggle\}/);
 });

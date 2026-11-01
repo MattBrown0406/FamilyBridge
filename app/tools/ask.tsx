@@ -83,7 +83,7 @@ export default function BeforeYouSayYes() {
           {ASK_KINDS.map((k) => {
             const on = kind === k;
             return (
-              <Pressable key={k} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => { setKind(k); setSaved(null); }} style={[styles.kind, on && { borderColor: colors.plum, backgroundColor: colors.plumSoft }]}>
+              <Pressable key={k} accessibilityRole="radio" aria-checked={on} onPress={() => { setKind(k); setSaved(null); }} style={[styles.kind, on && { borderColor: colors.plum, backgroundColor: colors.plumSoft }]}>
                 <Ionicons name={KIND_ICON[k]} size={20} color={on ? colors.plum : colors.muted} />
                 <Text style={[styles.kindText, on && { color: colors.plum }]}>{t(`ask.kinds.${k}`)}</Text>
               </Pressable>
@@ -129,7 +129,7 @@ export default function BeforeYouSayYes() {
               {RESPONSES.map((r) => {
                 const on = response === r;
                 return (
-                  <Pressable key={r} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => setResponse(r)} style={[styles.response, on && { borderColor: RESPONSE_COLOR[r], backgroundColor: `${RESPONSE_COLOR[r]}14` }]}>
+                  <Pressable key={r} accessibilityRole="radio" aria-checked={on} onPress={() => setResponse(r)} style={[styles.response, on && { borderColor: RESPONSE_COLOR[r], backgroundColor: `${RESPONSE_COLOR[r]}14` }]}>
                     <View style={[styles.dot, on && { borderColor: RESPONSE_COLOR[r], backgroundColor: RESPONSE_COLOR[r] }]} />
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.responseTitle, on && { color: RESPONSE_COLOR[r] }]}>{t(`ask.responses.${r}.title`)}</Text>

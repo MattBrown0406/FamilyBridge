@@ -54,7 +54,7 @@ export default function FamilyMeeting() {
 
       <Section title={t('agendaTitle', { n: open.length })}>
         {open.map((a) => (
-          <Pressable key={a.id} accessibilityRole="checkbox" accessibilityState={{ checked: a.done }} accessibilityLabel={a.text} onPress={() => toggle(a.id)}>
+          <Pressable key={a.id} accessibilityRole="checkbox" aria-checked={a.done} accessibilityLabel={a.text} onPress={() => toggle(a.id)}>
             <Card style={{ flexDirection: 'row', gap: space(3), alignItems: 'center' }}>
               <Ionicons name="square-outline" size={22} color={colors.muted} />
               <View style={{ flex: 1, gap: 4 }}>

@@ -72,7 +72,7 @@ export default function AlignmentCheck() {
                 <Pressable
                   key={v}
                   accessibilityRole="radio"
-                  accessibilityState={{ selected: on }}
+                  aria-checked={on}
                   onPress={() => choose(v)}
                   style={[styles.option, on && { borderColor: colors.plum, backgroundColor: `${colors.plum}14` }]}
                 >

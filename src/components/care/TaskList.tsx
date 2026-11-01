@@ -30,7 +30,7 @@ export function TaskList({ tasks, assigneeName, doneByName, canToggle, onToggle,
     const toggle = canToggle(x);
     return (
       <Card key={x.id} style={{ flexDirection: 'row', gap: space(3), alignItems: 'flex-start', borderColor: overdue ? colors.coral : colors.line }}>
-        <Pressable accessibilityRole="checkbox" accessibilityLabel={x.title} accessibilityState={{ checked: !!x.doneAt, disabled: !toggle }} disabled={!toggle} onPress={() => onToggle(x)} hitSlop={8}>
+        <Pressable accessibilityRole="checkbox" accessibilityLabel={x.title} aria-checked={!!x.doneAt} aria-disabled={!toggle} disabled={!toggle} onPress={() => onToggle(x)} hitSlop={8}>
           <Ionicons name={x.doneAt ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={x.doneAt ? colors.sage : toggle ? colors.bridge : colors.line} />
         </Pressable>
         <View style={{ flex: 1, gap: 4 }}>

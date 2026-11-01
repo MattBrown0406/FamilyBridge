@@ -60,7 +60,7 @@ test("in the minute after midnight, un-ticking the 22:00 still shown for Nov 1 r
   const state = { members: [{ id: 'me', name: 'A', role: 'recovery' }], medications: [med], doseLogs: [{ medId: 'm1', day: '2026-11-01', time: '22:00', takenAt: new Date(2026, 10, 1, 22, 5).toISOString() }] };
   const c = mountMeds(state, rendered);
   const ds = c.doses();
-  assert.equal(ds[1].accessibilityState.checked, true);
+  assert.equal(ds[1]['aria-checked'], true);
   ds[1].onPress(); // meant as "undo"
   assert.deepEqual(c.store.state.doseLogs, [], 'the undo removes the log it showed, and adds none for tonight');
 });
