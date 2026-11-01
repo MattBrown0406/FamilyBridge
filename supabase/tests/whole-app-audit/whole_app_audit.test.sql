@@ -513,5 +513,32 @@ do $$ begin
          'a family member can''t set a report link';
 end $$;
 
+-- 14) Disconnecting a link that has already ended changes nothing (no new 14-day sponsored grace, completed care
+--     stays completed); a live one still ends.
+insert into auth.users(id) values ('00000000-0000-0000-0000-00000000ae01');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000ae0f1', 'Regrace');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000ae1a1', '00000000-0000-0000-0000-0000000ae0f1', '00000000-0000-0000-0000-00000000ae01', 'P', 'parent', 'active');
+insert into organizations(id, name, kind, plan, plan_until) values
+  ('00000000-0000-0000-0000-0000000ae0c0', 'Paid Org', 'therapist', 'solo', now() + interval '1 year'),
+  ('00000000-0000-0000-0000-0000000ae0c1', 'Live Org', 'therapist', 'solo', now() + interval '1 year');
+insert into family_links(id, family_id, org_id, status, kind, scopes, revoked_at, ended_by, end_note) values
+  ('00000000-0000-0000-0000-0000000ae2e1', '00000000-0000-0000-0000-0000000ae0f1', '00000000-0000-0000-0000-0000000ae0c0', 'revoked', 'ongoing',
+   '{}', now() - interval '13 days', 'practice', 'Discharged to step-down'),
+  ('00000000-0000-0000-0000-0000000ae2e2', '00000000-0000-0000-0000-0000000ae0f1', '00000000-0000-0000-0000-0000000ae0c1', 'active', 'ongoing',
+   '{}', null, null, null);
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000ae01';
+select revoke_link('00000000-0000-0000-0000-0000000ae2e1');
+select revoke_link('00000000-0000-0000-0000-0000000ae2e2');
+reset role;
+do $$ begin
+  assert (select status = 'revoked' and revoked_at = now() - interval '13 days' and ended_by = 'practice'
+                 and end_note = 'Discharged to step-down'
+          from family_links where id = '00000000-0000-0000-0000-0000000ae2e1'), 'an ended link stays as it ended';
+  assert (select status = 'revoked' and revoked_at = now() and ended_by = 'family'
+          from family_links where id = '00000000-0000-0000-0000-0000000ae2e2'), 'a live link is ended by the family';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

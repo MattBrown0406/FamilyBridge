@@ -489,3 +489,16 @@ begin
   if new.result <> 'positive' then new.substances := '{}'; end if;
   return new;
 end $$;
+
+-- 14) Disconnecting a practice ended the link again even when it had already ended: the 14 days of sponsored Family
+--     Plus after care ends started over each time (without the link counting toward the practice's plan), and care
+--     the practice had completed showed as disconnected. Only a live link is ended now; an ended one stays as it
+--     ended. That's not an error: the screen may still show a link the practice has just ended.
+create or replace function public.revoke_link(p_link uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare fid uuid;
+begin
+  select family_id into fid from family_links where id = p_link;
+  if fid is null or not is_family_approver(fid) then raise exception 'only a parent or partner can disconnect a professional'; end if;
+  update family_links set status = 'revoked', revoked_at = now(), ended_by = 'family' where id = p_link and status = 'active';
+end $$;
