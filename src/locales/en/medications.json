@@ -19,6 +19,7 @@
   "dose": {
     "taken": "Taken · {{time}}",
     "take": "Take {{time}} dose",
+    "lastNight": "last night's {{time}}",
     "notYet": "{{time}} · not yet"
   },
   "noTimes": "No set times · as needed",

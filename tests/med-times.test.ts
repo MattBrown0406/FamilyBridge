@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import * as dayKeys from '../src/lib/dayKeys';
 import { loadModule } from './helpers/module';
 
@@ -55,11 +55,42 @@ function mountMeds(state: any, now: Date, scores: any) {
 
 test('round 45: a medication with no set times says so, and its 7-day row reads no day as taken', () => {
   const state = { members: [{ id: 'me', name: 'A', role: 'recovery' }], medications: [{ id: 'm1', memberId: 'me', name: 'Hydroxyzine', dose: '', purpose: '', times: [], shareWithFamily: true, startDay: '2026-10-01' }], doseLogs: [] };
-  const c = mountMeds(state, new Date(2026, 10, 2, 9, 0), {});
+  const c = mountMeds(state, new Date(2026, 10, 2, 9, 0), { doseSlots: realScores.doseSlots });
   const tree = c.render();
   assert.ok(c.texts(tree).includes('noTimes'));
   const squares = c.all(tree, (p) => p.style?.aspectRatio === 1);
   assert.equal(squares.length, 7);
   assert.ok(squares.every((p) => p.style.backgroundColor === 'bg'), `no day reads as taken: ${squares.map((p) => p.style.backgroundColor)}`);
   for (const l of ['en', 'es']) assert.ok(require(`../src/locales/${l}/medications.json`).noTimes);
+});
+
+// A bedtime dose taken just after midnight was filed under the new day: last night read missed, tonight's taken.
+const realScores = loadModule('src/lib/scores.ts', { '@/lib/dates': { ...dayKeys, isThisMonth: () => false, isThisWeek: () => false }, './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}), './milestone': { milestone: () => ({}) } });
+const med = { id: 'm1', memberId: 'me', name: 'Trazodone', dose: '', purpose: '', times: ['08:00', '22:00'], shareWithFamily: true, startDay: '2026-10-20' };
+
+test('round 45: until 04:00 last night\'s open evening dose is listed and a tap files it under last night', (t) => {
+  const now = new Date(2026, 10, 2, 0, 20);
+  mock.timers.enable({ apis: ['Date'], now });
+  t.after(() => mock.timers.reset());
+  const state = { members: [{ id: 'me', name: 'A', role: 'recovery' }], medications: [med], doseLogs: [] as any[] };
+  const c = mountMeds(state, now, { doseSlots: realScores.doseSlots });
+  const doses = () => c.all(c.render(), (p) => p.accessibilityRole === 'checkbox');
+  assert.deepEqual(doses().map((p) => p.accessibilityLabel), ['dose.take|dose.lastNight|22:00', 'dose.take|08:00', 'dose.take|22:00']);
+  doses()[0].onPress();
+  assert.deepEqual(c.store.state.doseLogs.map((l: any) => [l.day, l.time]), [['2026-11-01', '22:00']]);
+  // Still listed (taken) until 04:00, so a mistaken tap can be undone; tonight's 22:00 stays open.
+  assert.deepEqual(doses().map((p) => p.accessibilityState.checked), [true, false, false]);
+  // Today's doses file under today, as before.
+  doses()[2].onPress();
+  assert.deepEqual(c.store.state.doseLogs.map((l: any) => [l.day, l.time]), [['2026-11-01', '22:00'], ['2026-11-02', '22:00']]);
+});
+
+test('round 45: last night\'s dose is not listed once taken last night, after 04:00, before 18:00, or before the med started', () => {
+  const at = (h: number, m = 0) => new Date(2026, 10, 2, h, m);
+  const slots = (logs: any[], now: Date, m: any = med) => realScores.doseSlots(m, logs, now).map((s: any) => `${s.day} ${s.time}${s.lastNight ? ' last night' : ''}`);
+  assert.deepEqual(slots([{ medId: 'm1', day: '2026-11-01', time: '22:00', takenAt: new Date(2026, 10, 1, 22, 5).toISOString() }], at(0, 20)), ['2026-11-02 08:00', '2026-11-02 22:00']);
+  assert.deepEqual(slots([], at(4, 0)), ['2026-11-02 08:00', '2026-11-02 22:00']);
+  assert.deepEqual(slots([], at(3, 59)), ['2026-11-01 22:00 last night', '2026-11-02 08:00', '2026-11-02 22:00']);
+  assert.deepEqual(slots([], at(1), { ...med, times: ['08:00', '17:30'] }), ['2026-11-02 08:00', '2026-11-02 17:30']);
+  assert.deepEqual(slots([], at(1), { ...med, startDay: '2026-11-02' }), ['2026-11-02 08:00', '2026-11-02 22:00']);
 });

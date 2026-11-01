@@ -9,7 +9,7 @@ import { addDays, dayKey, daysBetween, fmtClock, parseDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { MAX_REFILL_DAYS, parseRefillDays } from '@/lib/limits';
 import { useNow } from '@/lib/useNow';
-import { managesMedsFor, medAdherence, pct, recoveryDefault, visibleMeds } from '@/lib/scores';
+import { doseSlots, managesMedsFor, medAdherence, pct, recoveryDefault, visibleMeds } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { Medication } from '@/types';
@@ -43,9 +43,10 @@ export default function Medications() {
 
   const taken = (med: Medication, day: string, time: string) => state.doseLogs.some((l) => l.medId === med.id && l.day === day && l.time === time);
 
-  const toggleDose = (med: Medication, time: string) =>
+  // A dose from last night (listed until 04:00) is filed under last night; today's under the day it's tapped.
+  const toggleDose = (med: Medication, time: string, lastNightDay?: string) =>
     update((s) => {
-      const day = dayKey();
+      const day = lastNightDay ?? dayKey();
       const has = s.doseLogs.some((l) => l.medId === med.id && l.day === day && l.time === time);
       return {
         ...s,
@@ -114,17 +115,18 @@ export default function Medications() {
                       {/* No set times (an as-needed med, or a plan whose times couldn't be read): nothing to tick off. */}
                       {med.times.length === 0 ? <Small>{t('noTimes')}</Small> : null}
                       <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-                        {med.times.map((tm) => {
-                          const on = taken(med, today, tm);
-                          const label = on ? t('dose.taken', { time: fmtClock(tm) }) : isMine ? t('dose.take', { time: fmtClock(tm) }) : t('dose.notYet', { time: fmtClock(tm) });
+                        {doseSlots(med, state.doseLogs, new Date(now)).map(({ day, time: tm, lastNight }) => {
+                          const on = taken(med, day, tm);
+                          const time = lastNight ? t('dose.lastNight', { time: fmtClock(tm) }) : fmtClock(tm);
+                          const label = on ? t('dose.taken', { time }) : isMine ? t('dose.take', { time }) : t('dose.notYet', { time });
                           return (
                             <Pressable
-                              key={tm}
+                              key={`${day}-${tm}`}
                               accessibilityRole="checkbox"
                               accessibilityState={{ checked: on, disabled: !isMine }}
                               accessibilityLabel={label}
                               disabled={!isMine}
-                              onPress={() => toggleDose(med, tm)}
+                              onPress={() => toggleDose(med, tm, lastNight ? day : undefined)}
                               style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: on ? colors.sage : colors.bg, borderWidth: 1, borderColor: on ? colors.sage : colors.line }}
                             >
                               <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={on ? '#fff' : colors.muted} />
