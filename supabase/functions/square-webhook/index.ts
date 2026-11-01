@@ -7,6 +7,9 @@
 // used for signing if it differs from the default.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { addNote, editNote, finalizeCheckout, notFound, paidThrough, sq, SQUARE_CANCEL_FAILED_NOTE, withoutNotes } from '../_shared/square.ts';
+import { BodyTooLarge, readText, tooLarge } from '../_shared/body.ts';
+/** A Square event is a few KB: generous, but bounded (read before the signature can be checked). */
+const MAX_BODY = 256 * 1024;
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -50,7 +53,13 @@ async function chargeStillFailed(invoiceId: string | undefined, lastPaymentAt: s
 }
 
 Deno.serve(async (req) => {
-  const raw = await req.text();
+  let raw: string;
+  try {
+    raw = await readText(req, MAX_BODY);
+  } catch (e) {
+    if (e instanceof BodyTooLarge) return tooLarge();
+    throw e;
+  }
   if (!(await validSignature(raw, req.headers.get('x-square-hmacsha256-signature')))) return new Response('unauthorized', { status: 401 });
   const ev = JSON.parse(raw) as Row;
   const obj = ev.data?.object ?? {};

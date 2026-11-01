@@ -55,3 +55,8 @@ test('coach: a screenshot over 5,000,000 base64 characters is refused with too_l
   // At the limit it still goes through.
   assert.deepEqual(await load()([{ media_type: 'image/png', data: 'A'.repeat(5_000_000) }]), ['image/png']);
 });
+
+test('coach: three screenshots at the 5,000,000-character limit are within the request size cap (not 413)', async () => {
+  const at = { media_type: 'image/png', data: 'A'.repeat(5_000_000) };
+  assert.deepEqual(await load()([at, at, at]), ['image/png', 'image/png', 'image/png']);
+});

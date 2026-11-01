@@ -4,6 +4,9 @@
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { freeLimitReached, plusRequired, refundFreeAi, useFreeAi } from '../_shared/plus.ts';
+import { readJson, tooLarge } from '../_shared/body.ts';
+/** Three screenshots at the 5,000,000-character limit, plus the conversation: generous, but bounded. */
+const MAX_BODY = 20_000_000;
 
 // Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
 // UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
@@ -71,11 +74,10 @@ Deno.serve(async (req) => {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'The coach is not configured yet.' }, 503);
 
   let body: Incoming;
-  try {
-    body = await req.json();
-  } catch {
-    return json({ error: 'Invalid JSON' }, 400);
-  }
+  const got = await readJson(req, MAX_BODY);
+  if (!got.ok && got.tooLarge) return tooLarge(CORS);
+  if (!got.ok) return json({ error: 'Invalid JSON' }, 400);
+  body = got.value;
 
   // Bound cost and abuse: last 20 turns, 4k chars each. The app sends the whole conversation, so the window can begin
   // on a coach turn: it starts at the first question in it and ends on the latest one. Back-to-back turns from the

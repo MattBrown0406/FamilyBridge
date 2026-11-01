@@ -11,6 +11,9 @@
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { plusRequired } from '../_shared/plus.ts';
+import { readJson, tooLarge } from '../_shared/body.ts';
+/** One turn's text and a few short fields: generous, but bounded. */
+const MAX_BODY = 256 * 1024;
 
 // Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
 // UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
@@ -160,7 +163,9 @@ Deno.serve(async (req) => {
   if (!u?.user) return json({ error: 'Please sign in first.' }, 401);
   if (!u.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'Practice is not configured yet.' }, 503);
-  const body = (await req.json().catch(() => ({}))) as Row;
+  const got = await readJson(req, MAX_BODY);
+  if (!got.ok && got.tooLarge) return tooLarge(CORS);
+  const body = ((got.ok ? got.value : null) ?? {}) as Row;
 
   try {
     if (body.action === 'start') return await start(db, u.user.id, body);

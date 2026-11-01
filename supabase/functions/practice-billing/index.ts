@@ -8,6 +8,7 @@
 // Deployed with --no-verify-jwt; owner actions check the caller's session here.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { BillingChangedError, cancelSquareSubscription, createCheckout, finalizeCheckout, isPeriod, isPlan, SquareError, squareConfigured, unfinishedCheckout } from '../_shared/square.ts';
+import { readJson, SMALL_BODY, tooLarge } from '../_shared/body.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -24,7 +25,9 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const url = Deno.env.get('SUPABASE_URL')!;
   const db = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-  const body = await req.json().catch(() => ({}));
+  const got = await readJson(req, SMALL_BODY);
+  if (!got.ok && got.tooLarge) return tooLarge(CORS);
+  const body = (got.ok ? got.value : null) ?? {};
 
   try {
     if (body.action === 'finalize') {

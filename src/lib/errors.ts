@@ -88,6 +88,8 @@ export function aiFailureText(f: FunctionFailure): string {
   if (f.code === 'plus_required') return i18n.t('common:errors.plusRequired');
   if (f.code === 'paid_plan_required') return i18n.t('common:errors.paidPlanRequired');
   if (f.status === 401) return i18n.t('auth:errors.signInFirst');
+  // The request was over the function's size limit: the app's "too long, send less" words.
+  if (f.status === 413) return i18n.t('common:errors.docTooLong');
   if (f.status === 429) return i18n.t(/limit/i.test(f.error ?? '') ? 'common:errors.aiLimit' : 'common:errors.aiBusy');
   if (f.status === 503) return i18n.t('common:errors.aiNotReady');
   return i18n.t('common:errors.aiUnavailable');

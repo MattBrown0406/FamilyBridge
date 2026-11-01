@@ -13,10 +13,22 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
   } }).outputText;
   const exports: any = {};
   new Function('require', 'exports', ...Object.keys(globals), code)((name: string) => {
+    // The edge functions' shared body reader (no imports of its own) is the real one unless a test passes its own.
+    if (!(name in deps) && /(^|\/)_shared\/body\.ts$/.test(name)) return sharedBody();
     assert.ok(name in deps, `Missing dependency: ${name}`);
     return deps[name];
   }, exports, ...Object.values(globals));
   return exports;
+}
+let bodyModule: any;
+/** supabase/functions/_shared/body.ts, read from the working tree (it has no dependencies). */
+function sharedBody() {
+  if (!bodyModule) {
+    const code = ts.transpileModule(readFileSync('supabase/functions/_shared/body.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+    bodyModule = {};
+    new Function('require', 'exports', code)(() => { throw new Error('body.ts has no dependencies'); }, bodyModule);
+  }
+  return bodyModule;
 }
 export function deferred<T = any>() {
   let resolve!: (value: T) => void;

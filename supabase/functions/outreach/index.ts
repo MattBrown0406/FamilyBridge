@@ -4,6 +4,9 @@
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { freeLimitReached, plusRequired, refundFreeAi, useFreeAi } from '../_shared/plus.ts';
+import { readJson, tooLarge } from '../_shared/body.ts';
+/** A draft and the message it answers: generous, but bounded. */
+const MAX_BODY = 256 * 1024;
 
 // Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
 // UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
@@ -87,11 +90,10 @@ Deno.serve(async (req) => {
   const { data: u } = await sb.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
   if (!u?.user) return json({ error: 'Please sign in.' }, 401);
   let body: Incoming;
-  try {
-    body = await req.json();
-  } catch {
-    return json({ error: 'Invalid JSON' }, 400);
-  }
+  const got = await readJson(req, MAX_BODY);
+  if (!got.ok && got.tooLarge) return tooLarge(CORS);
+  if (!got.ok) return json({ error: 'Invalid JSON' }, 400);
+  body = got.value;
   // App Store 5.1.2: the person agreed to share data with the AI. Family Plus, or a few free rewrites a day.
   if (!u.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
   const { data: plus } = await sb.rpc('user_has_plus');

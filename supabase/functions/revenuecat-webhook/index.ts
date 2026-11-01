@@ -8,6 +8,9 @@
 // Authorization header = the REVENUECAT_WEBHOOK_SECRET value.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { addNote, cancelSquareSubscription, editNote, paidThrough, sq, SQUARE_CANCEL_FAILED_NOTE, withoutNotes } from '../_shared/square.ts';
+import { readJson, tooLarge } from '../_shared/body.ts';
+/** A RevenueCat event is a few KB: generous, but bounded. */
+const MAX_BODY = 256 * 1024;
 
 const CRISIS_PRODUCT = Deno.env.get('CRISIS_PRODUCT_ID') ?? 'com.familybridgeapp.app.crisis_moderation_daily';
 // REFUND_REVERSED: Apple took a refund back, so the purchase counts again (to its expiration_at_ms).
@@ -29,7 +32,9 @@ const PRACTICE_PRODUCTS: Record<string, { plan: 'solo' | 'practice'; period: 'mo
 Deno.serve(async (req) => {
   const secret = Deno.env.get('REVENUECAT_WEBHOOK_SECRET');
   if (!secret || req.headers.get('Authorization') !== secret) return new Response('unauthorized', { status: 401 });
-  const payload = await req.json().catch(() => null);
+  const got = await readJson(req, MAX_BODY);
+  if (!got.ok && got.tooLarge) return tooLarge();
+  const payload = got.ok ? got.value : null;
   const ev = payload?.event;
   if (!ev?.type) return new Response('bad payload', { status: 400 });
   if (ev.type === 'TEST') return new Response('ok');

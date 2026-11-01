@@ -3,6 +3,9 @@
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { plusRequired } from '../_shared/plus.ts';
+import { readJson, tooLarge } from '../_shared/body.ts';
+/** A transcript and a few short fields: generous, but bounded. */
+const MAX_BODY = 256 * 1024;
 
 // Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
 // UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
@@ -63,7 +66,9 @@ Deno.serve(async (req) => {
   // App Store 5.1.2: the person must have agreed to share data with the AI (Settings → AI features).
   if (!u.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
 
-  const body = (await req.json().catch(() => ({}))) as { kind?: string; transcript?: string; setting?: string; talkingTo?: string; language?: string };
+  const got = await readJson(req, MAX_BODY);
+  if (!got.ok && got.tooLarge) return tooLarge(CORS);
+  const body = ((got.ok ? got.value : null) ?? {}) as { kind?: string; transcript?: string; setting?: string; talkingTo?: string; language?: string };
   const { data: plus, error: plusErr } = await sb.rpc('user_has_plus');
   // A failed check isn't "no Plus": busy (still nothing sent), never the upgrade screen for someone who has it.
   if (plusErr) {

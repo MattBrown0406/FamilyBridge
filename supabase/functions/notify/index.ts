@@ -4,6 +4,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { esc, sendEach } from '../_shared/email.ts';
 import { pauseText } from '../_shared/pause.ts';
 import { sendPush as sendExpoPush, type PushResult } from '../_shared/push.ts';
+import { readJson, SMALL_BODY, tooLarge } from '../_shared/body.ts';
 
 // Cut text to at most n characters (code points, as Postgres char_length counts them), backing off to a whole
 // grapheme so a family emoji, a flag or a skin tone isn't split (where Intl.Segmenter is missing, a code-point cut,
@@ -96,11 +97,10 @@ async function handle(req: Request): Promise<Response> {
   }
 
   let body: { event?: Event; id?: string };
-  try {
-    body = await req.json();
-  } catch {
-    return json({ error: 'bad json' }, 400);
-  }
+  const got = await readJson(req, SMALL_BODY);
+  if (!got.ok && got.tooLarge) return tooLarge(CORS);
+  if (!got.ok) return json({ error: 'bad json' }, 400);
+  body = got.value;
   const { event, id } = body;
   if (!event || !id) return json({ error: 'event and id required' }, 400);
 

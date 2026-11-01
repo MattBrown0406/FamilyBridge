@@ -4,6 +4,9 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { parseLabPayload } from '../_shared/labs.ts';
 import { type PushMessage, sendPush } from '../_shared/push.ts';
+import { readJson, tooLarge } from '../_shared/body.ts';
+/** Up to 200 results a call, each with its analytes and notes: generous, but bounded (see docs/LAB_INTEGRATION.md). */
+const MAX_BODY = 4 * 1024 * 1024;
 
 // Kit statuses in order. A late or retried update never moves a kit back (e.g. a retried "received" after
 // "resulted"); a resulted kit can still become rejected or the other way round.
@@ -36,7 +39,9 @@ Deno.serve(async (req) => {
   if (labError) return json({ error: 'temporary error, please retry' }, 503);
   if (!lab || !lab.active) return json({ error: 'unauthorized' }, 401);
 
-  const payload = await req.json().catch(() => null);
+  const got = await readJson(req, MAX_BODY);
+  if (!got.ok && got.tooLarge) return tooLarge();
+  const payload = got.ok ? got.value : null;
   if (!payload) return json({ error: 'bad json' }, 400);
   let results;
   try {

@@ -4,6 +4,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { deleteAccount, handOnOwnership, ownReceiptPaths, removeFolder, removeReceiptPaths } from '../_shared/deleteAccount.ts';
 import { cancelSquareSubscription, closeOpenCheckouts, OWNER_REMOVED_NOTE, paidOpenCheckout, settlePaidCheckouts, unfinishedCheckout } from '../_shared/square.ts';
+import { readJson, SMALL_BODY, tooLarge } from '../_shared/body.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -39,7 +40,9 @@ Deno.serve(async (req) => {
   const { data: adminRow } = await db.from('app_admins').select('user_id, email').eq('user_id', u.user.id).maybeSingle();
   if (!adminRow) return json({ error: 'Admins only.' }, 403);
 
-  const body = (await req.json().catch(() => ({}))) as Row;
+  const got = await readJson(req, SMALL_BODY);
+  if (!got.ok && got.tooLarge) return tooLarge(CORS);
+  const body = ((got.ok ? got.value : null) ?? {}) as Row;
   const { action } = body;
   // The change has already been made when this runs: a failed audit write is logged, never reported as a failed change.
   const audit = async (act: string, targetType: string, targetId: string | null, detail: Row = {}) => {

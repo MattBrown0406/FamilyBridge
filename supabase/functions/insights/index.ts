@@ -7,6 +7,7 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { pauseSummary } from '../_shared/pause.ts';
 import { freeLimitReached, plusRequired } from '../_shared/plus.ts';
 import { sendPush } from '../_shared/push.ts';
+import { readJson, SMALL_BODY, tooLarge } from '../_shared/body.ts';
 
 // Cut text to at most n characters (code points, as Postgres char_length counts them), backing off to a whole
 // grapheme so a family emoji, a flag or a skin tone isn't split (where Intl.Segmenter is missing, a code-point cut,
@@ -92,9 +93,16 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const url = Deno.env.get('SUPABASE_URL')!;
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-  const body = (await req.json().catch(() => ({}))) as { familyId?: string; language?: string; trigger?: string };
   const secret = Deno.env.get('INTERNAL_HOOK_SECRET');
   const internal = !!secret && req.headers.get('x-internal-secret') === secret;
+  // Who is asking is checked before the body is read (the daily run by its secret, anyone else by their sign-in).
+  const auth = req.headers.get('Authorization') ?? '';
+  const asUser = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } });
+  const { data: u } = internal ? { data: null } : await asUser.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
+  if (!internal && !u?.user) return json({ error: 'Please sign in first.' }, 401);
+  const got = await readJson(req, SMALL_BODY);
+  if (!got.ok && got.tooLarge) return tooLarge(CORS);
+  const body = ((got.ok ? got.value : null) ?? {}) as { familyId?: string; language?: string; trigger?: string };
   if (!body.familyId) return json({ error: 'familyId required' }, 400);
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'AI is not configured yet.' }, 503);
 
@@ -141,10 +149,7 @@ Deno.serve(async (req) => {
     return json({ accepted: true }, 202);
   }
 
-  const auth = req.headers.get('Authorization') ?? '';
-  const asUser = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } });
-  const { data: u } = await asUser.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
-  if (!u?.user) return json({ error: 'Please sign in first.' }, 401);
+  if (!u?.user) return json({ error: 'Please sign in first.' }, 401); // checked above, before the body
   // App Store 5.1.2: the person must have agreed to share data with the AI (Settings → AI features).
   if (!u.user.user_metadata?.ai_consent_at) return json({ error: 'ai_consent_required' }, 403);
   // A failed read is not "not a helper" or "Insights off": it is answered 503, which the app shows as try again later.
