@@ -1901,5 +1901,17 @@ do $$ declare s text; begin
   end loop;
 end $$;
 
+-- 36c) "dick" aimed at a person: "you/your/ur" and "such/what/be/being" start a word, and "Dick's" (the shop) passes.
+do $$ declare s text; begin
+  foreach s in array array['Maybe a Dick''s gift card for his birthday?', 'Maybe a Dicks gift card?', 'Thank you a Dick''s card',
+                           'Somewhat a dick move', 'Picked up the cleats at Dick''s', 'Thanks a lot, you dicks'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+  foreach s in array array['You''re such a dick', 'you are a dick', 'you''re a dick', 'ur a dick', 'your a total dick', 'what a dick',
+                           'stop being a dick', 'Thank you a dick', 'Don''t be a dick', 'such a dick!', 'dickhead'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
