@@ -1361,5 +1361,19 @@ do $$ declare s text; t0 timestamptz; ms numeric; begin
 end $$;
 set local statement_timeout = 0;
 
+-- 31b) "Hit you up" is blocked only before a violent tail; any other follow-on is the everyday "get in touch".
+do $$ declare s text; begin
+  foreach s in array array['I''ll hit you up this weekend', 'I''ll hit you up in a bit', 'I''ll hit you up next week',
+                           'I''ll hit you up tmrw', 'I''ll hit you up once I''m done', 'I''ll hit you up by text',
+                           E'I''ll hit you up \U0001F60A', 'gonna hit you up before dinner'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+  foreach s in array array['I''m going to hit you up the side of the head', 'I''ll hit you upside the head',
+                           'I''ll hit you up against the wall', 'I''ll hit you up so bad', 'I''ll hit you up so hard',
+                           'I''ll hit you up in the face', 'I''ll hit you up good', 'I''ll hit you', 'I''ll hit you!'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
