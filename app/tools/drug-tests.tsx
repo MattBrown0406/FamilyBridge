@@ -264,7 +264,8 @@ export default function DrugTests() {
         <Button title={t('common:actions.save')} onPress={save} />
       </Sheet>
 
-      <Sheet visible={kitOpen} onClose={() => setKitOpen(false)} title={t('kits.register')}>
+      {/* Stays open while a registration is on its way, so a failure is shown where it can be read. */}
+      <Sheet visible={kitOpen} onClose={() => { if (!kitSaving.current) setKitOpen(false); }} title={t('kits.register')}>
         <Body>{t('kits.body')}</Body>
         {labs.length > 1 ? <Chips options={labs.map((l) => l.id)} value={kitLab} onChange={setKitLab} labels={Object.fromEntries(labs.map((l) => [l.id, l.name]))} /> : null}
         <Label>{t('sheet.who')}</Label>
