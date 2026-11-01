@@ -73,3 +73,12 @@ test('radar: an alert sent within 3 days is not sent again; one sent is kept', a
   assert.equal(h.radarAt(), stamped);
   assert.equal(h.pushed.length, 1);
 });
+
+test('radar: a failed read of the week\'s signs answers 503 (not "too few signs") and the retry alerts', async () => {
+  const h = setup({ fail: (t, op, n) => t === 'warning_observations' && op === 'select' && n === 2 });
+  const r = await h.call();
+  assert.equal(r.status, 503);
+  assert.equal(h.radarAt(), null);
+  const again = await h.call();
+  assert.equal(again.body.sent, 1);
+});

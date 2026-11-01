@@ -309,7 +309,8 @@ async function handle(req: Request): Promise<Response> {
       set([`${me.name} is handling something right now`, `${en}. Open FamilyBridge to see the plan and back them up.`], [`${me.name} está manejando algo ahora mismo`, `${es}. Abre FamilyBridge para ver el plan y darle tu apoyo.`]);
     } else {
       // Only when signs reach a huddle (HUDDLE_SIGNS distinct signs in 7 days), and at most once every 3 days.
-      const { data: recent } = await admin.from('warning_observations').select('sign').eq('family_id', familyId).gte('created_at', new Date(Date.now() - 7 * 864e5).toISOString());
+      const { data: recent, error: recentError } = await admin.from('warning_observations').select('sign').eq('family_id', familyId).gte('created_at', new Date(Date.now() - 7 * 864e5).toISOString());
+      if (recentError) throw recentError; // not "too few signs": answered 503, so the app can try again
       const distinct = new Set(((recent ?? []) as { sign: string }[]).map((r) => r.sign.trim().toLowerCase())).size;
       if (distinct < HUDDLE_SIGNS) return json({ sent: 0 });
       // Claimed by a compare-and-set on the last alert's time, so that, if no push is accepted, it can be put back (and
