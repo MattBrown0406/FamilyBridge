@@ -1413,6 +1413,7 @@ end $$;
 --       "no one cares more about you"; "watch your back" only to open a sentence or after "better".
 --     - "you trash/garbage" before an object is a verb ("Can you trash the boxes?"); "dick" only aimed at a person
 --       ("Uncle Dick", "Dick's" pass; "you're a dick", "dickhead" block).
+--     - Both message guards refuse text over 4000 characters before the filter runs (a 48k message took ~2 s in it).
 create or replace function public.chat_is_abusive(p text)
 returns boolean language plpgsql immutable as $$
 declare
@@ -1469,11 +1470,56 @@ end $$;
 create or replace function public.guard_care_message()
 returns trigger language plpgsql as $$
 begin
+  -- Over the 4000-character limit: refuse before the filter runs, with the check constraint's own error.
+  if char_length(new.text) > 4000 then
+    raise exception using errcode = 'check_violation', table = 'care_messages', constraint = 'care_messages_text_check',
+      message = 'new row for relation "care_messages" violates check constraint "care_messages_text_check"';
+  end if;
   -- Only families can mark a message urgent.
   if new.sender_staff_id is not null then new.urgent := false; end if;
   -- An urgent message from a family member to the practice (SOS "Message lead") always gets through: a family
   -- reporting danger quotes it. Every other message goes through the filter.
   if not (new.urgent and new.sender_member_id is not null and new.sender_staff_id is null) and chat_is_abusive(new.text) then
+    raise exception 'blocked by the family respect filter';
+  end if;
+  new.at := now();
+  return new;
+end $$;
+
+create or replace function public.guard_chat_message()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare so uuid;
+begin
+  -- Over the 4000-character limit: refuse before the filter runs, with the check constraint's own error.
+  if char_length(new.text) > 4000 then
+    raise exception using errcode = 'check_violation', table = 'chat_messages', constraint = 'chat_messages_text_check',
+      message = 'new row for relation "chat_messages" violates check constraint "chat_messages_text_check"';
+  end if;
+  if new.kind not in ('message', 'pause', 'win') then raise exception 'unknown message kind'; end if;
+  if new.sender_staff_id is not null then
+    -- A professional posting as themselves, in a family that shares chat with their practice.
+    select org_id into so from org_staff where id = new.sender_staff_id and user_id = auth.uid() and status = 'active';
+    if so is null then raise exception 'you can only post as yourself'; end if;
+    if not exists (select 1 from family_links l where l.family_id = new.family_id and l.org_id = so and l.status = 'active'
+                   and (l.expires_at is null or l.expires_at > now()) and scope_on(l.scopes, 'chat')) then
+      raise exception 'this family has not shared chat with your practice';
+    end if;
+    new.org_id := so;
+    new.member_id := null;
+    new.kind := 'message';
+  elsif new.member_id is null then
+    if new.kind <> 'pause' then raise exception 'system messages are pause notices only'; end if;
+    if my_member_id(new.family_id) is null then raise exception 'you can only post in your own family'; end if;
+    new.org_id := null;
+  elsif new.member_id <> my_member_id(new.family_id) then
+    raise exception 'you can only post as yourself';
+  else
+    new.org_id := null;
+  end if;
+  if new.reply_to is not null and not exists (select 1 from chat_messages m where m.id = new.reply_to and m.family_id = new.family_id) then
+    new.reply_to := null;
+  end if;
+  if chat_is_abusive(new.text) then
     raise exception 'blocked by the family respect filter';
   end if;
   new.at := now();

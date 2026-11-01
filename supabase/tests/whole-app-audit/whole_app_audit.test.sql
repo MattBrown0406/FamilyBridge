@@ -1608,5 +1608,34 @@ do $$ declare s text; begin
   end loop;
 end $$;
 
+-- 33h) Both message guards refuse text over 4000 characters before the filter runs, with the check constraint's error.
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000aaa1';
+do $$ declare c text; t0 timestamptz; ms numeric; big text; begin
+  -- Distinct spaced-out tokens ("a a a,b a a,...") make the join loop do one pass per token: ~2 s at 48k characters.
+  select left(string_agg(chr(97 + i % 26) || ' ' || chr(97 + (i / 26) % 26) || ' ' || chr(97 + (i / 676) % 26) || ',', ''), 48000)
+    into big from generate_series(0, 9600) i;
+  foreach c in array array['chat_messages', 'care_messages'] loop
+    declare got text; begin
+      t0 := clock_timestamp();
+      begin
+        if c = 'chat_messages' then
+          insert into chat_messages(family_id, member_id, text) values ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aaa01', big);
+        else
+          insert into care_messages(family_id, org_id, sender_member_id, text) values
+            ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aad00', '00000000-0000-0000-0000-0000000aaa01', big);
+        end if;
+      exception when check_violation then get stacked diagnostics got = constraint_name;
+      end;
+      ms := extract(epoch from clock_timestamp() - t0) * 1000;
+      assert got = c || '_text_check', c || ': refused with the length constraint, got ' || coalesce(got, 'nothing');
+      assert ms < 200, format('%s: a 48k message took %s ms', c, round(ms));
+    end;
+  end loop;
+end $$;
+-- Exactly 4000 characters is still fine.
+insert into chat_messages(family_id, member_id, text) values ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aaa01', repeat('a', 4000));
+reset role;
+
 select 'whole_app_audit: ok';
 rollback;
