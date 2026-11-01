@@ -1247,8 +1247,8 @@ reset role;
 
 -- 28) Insights queue: a check-in counts as new by when it was saved. Families 46 and 47 (Plus, Insights on, nothing
 --     else) had their last insight 24 hours ago. 46 checks in now for the local day that is that insight's UTC date
---     (an evening check-in in the US); 47's only check-in was saved before it (as a backfilled row reads: the start
---     of its day).
+--     (an evening check-in in the US); 47's only check-in is from before check-ins recorded when they were saved (no
+--     created_at, two days ago), so it doesn't count until someone edits it.
 reset role;
 insert into auth.users(id) values ('00000000-0000-0000-0000-0000000c0046'), ('00000000-0000-0000-0000-0000000c0047');
 insert into families(id, name, insights_enabled) values
@@ -1263,14 +1263,23 @@ insert into family_insights(family_id, trigger, window_state, data, created_at) 
 insert into check_ins(family_id, member_id, day, mood, stress) values
   ('00000000-0000-0000-0000-0000000d0046', '00000000-0000-0000-0000-0000000e0046', ((now() - interval '24 hours') at time zone 'UTC')::date, 3, 3);
 insert into check_ins(family_id, member_id, day, mood, stress, created_at) values
-  ('00000000-0000-0000-0000-0000000d0047', '00000000-0000-0000-0000-0000000e0047', ((now() - interval '48 hours') at time zone 'UTC')::date, 3, 3,
-   ((now() - interval '48 hours') at time zone 'UTC')::date::timestamp at time zone 'UTC');
+  ('00000000-0000-0000-0000-0000000d0047', '00000000-0000-0000-0000-0000000e0047', ((now() - interval '48 hours') at time zone 'UTC')::date, 3, 3, null);
 do $$ begin
   assert exists (select 1 from families_needing_insights(40) where family_id = '00000000-0000-0000-0000-0000000d0046'), 'evening check-in after the last insight counts';
   assert not exists (select 1 from families_needing_insights(40) where family_id = '00000000-0000-0000-0000-0000000d0047'), 'a check-in saved before it doesn''t';
-  assert (select column_default from information_schema.columns where table_name = 'check_ins' and column_name = 'created_at') = 'now()'
-     and (select is_nullable from information_schema.columns where table_name = 'check_ins' and column_name = 'created_at') = 'NO',
-    'created_at defaults to now() and is required';
+  assert (select column_default from information_schema.columns where table_name = 'check_ins' and column_name = 'created_at') = 'now()',
+    'created_at defaults to now()';
+end $$;
+-- Saving it again unchanged doesn't make it new; changing an answer does.
+update check_ins set note = note, mood = mood where family_id = '00000000-0000-0000-0000-0000000d0047';
+do $$ begin
+  assert not exists (select 1 from families_needing_insights(40) where family_id = '00000000-0000-0000-0000-0000000d0047'), 'unchanged save';
+end $$;
+update check_ins set stress = 6 where family_id = '00000000-0000-0000-0000-0000000d0047';
+do $$ begin
+  assert exists (select 1 from families_needing_insights(40) where family_id = '00000000-0000-0000-0000-0000000d0047'), 'an edited check-in counts';
+  assert (select updated_at > now() - interval '1 minute' and created_at is null from check_ins
+          where family_id = '00000000-0000-0000-0000-0000000d0047'), 'updated_at set, created_at kept';
 end $$;
 
 -- 29) The respect filter lets everyday phrases through and still blocks threats.
