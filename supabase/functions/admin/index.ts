@@ -78,7 +78,7 @@ Deno.serve(async (req) => {
           accounts: (users as Row)?.total ?? null,
           families: await count('families'),
           practices: await count('organizations'),
-          pendingMembers: await count('family_members', (q) => q.eq('status', 'pending')),
+          pendingMembers: await count('family_members', (q) => q.eq('status', 'pending').is('left_at', null)),
           pendingStaff: await count('org_staff', (q) => q.eq('status', 'pending')),
           activeCrisis: await count('family_links', (q) => q.eq('kind', 'crisis').eq('status', 'active').gt('expires_at', new Date().toISOString())),
           premiumFamilies: await count('family_subscriptions', (q) => q.gt('active_until', new Date().toISOString())),
@@ -88,15 +88,16 @@ Deno.serve(async (req) => {
       }
 
       case 'families': {
-        let q = db.from('families').select('id, name, created_at, family_members(id, status), family_links(status, kind, expires_at, organizations(name)), family_subscriptions(active_until)').order('created_at', { ascending: false }).limit(200);
+        let q = db.from('families').select('id, name, created_at, family_members(id, status, left_at), family_links(status, kind, expires_at, organizations(name)), family_subscriptions(active_until)').order('created_at', { ascending: false }).limit(200);
         if (body.q) q = q.ilike('name', `%${body.q}%`);
         const { data, error } = await q;
         if (error) return fail(error);
         const now = Date.now();
         return json((data ?? []).map((f: Row) => ({
           id: f.id, name: f.name, createdAt: f.created_at,
-          members: f.family_members.filter((m: Row) => m.status === 'active').length,
-          pending: f.family_members.filter((m: Row) => m.status === 'pending').length,
+          // A removed member keeps a row (status as it was, user_id null, left_at set): not counted.
+          members: f.family_members.filter((m: Row) => m.status === 'active' && !m.left_at).length,
+          pending: f.family_members.filter((m: Row) => m.status === 'pending' && !m.left_at).length,
           practices: f.family_links.filter((l: Row) => l.status === 'active' && (!l.expires_at || new Date(l.expires_at).getTime() > now)).map((l: Row) => l.organizations?.name).filter(Boolean),
           premium: (Array.isArray(f.family_subscriptions) ? f.family_subscriptions : [f.family_subscriptions]).some((s: Row) => s && new Date(s.active_until).getTime() > now),
         })));
@@ -105,7 +106,7 @@ Deno.serve(async (req) => {
       case 'family': {
         const { data: f, error } = await db.from('families').select('id, name, invite_code, created_at, recovery_start_day').eq('id', body.id).single();
         if (error) return fail(error);
-        const { data: members } = await db.from('family_members').select('id, name, role, relation, status, user_id, created_at').eq('family_id', body.id).order('created_at');
+        const { data: members } = await db.from('family_members').select('id, name, role, relation, status, user_id, created_at, left_at').eq('family_id', body.id).order('created_at');
         const { data: links } = await db.from('family_links').select('id, org_id, kind, status, expires_at, scopes, created_at, organizations(name)').eq('family_id', body.id);
         const emails = await emailsFor((members ?? []).map((m: Row) => m.user_id));
         const { data: sub } = await db.from('family_subscriptions').select('period_start, active_until').eq('family_id', body.id).gt('active_until', new Date().toISOString()).maybeSingle();
@@ -122,7 +123,7 @@ Deno.serve(async (req) => {
             sessions: (sessions ?? []).map((x: Row) => ({ startedAt: x.started_at, endsAt: x.ends_at, source: x.source })),
           },
           id: f.id, name: f.name, inviteCode: f.invite_code, createdAt: f.created_at, recoveryStartDay: f.recovery_start_day,
-          members: (members ?? []).map((m: Row) => ({ id: m.id, name: m.name, role: m.role, relation: m.relation, status: m.status, userId: m.user_id, email: emails[m.user_id]?.email ?? null, banned: emails[m.user_id]?.banned ?? false })),
+          members: (members ?? []).map((m: Row) => ({ id: m.id, name: m.name, role: m.role, relation: m.relation, status: m.status, leftAt: m.left_at ?? null, userId: m.user_id, email: emails[m.user_id]?.email ?? null, banned: emails[m.user_id]?.banned ?? false })),
           links: (links ?? []).map((l: Row) => ({ id: l.id, orgId: l.org_id, orgName: l.organizations?.name, kind: l.kind, status: l.status, expiresAt: l.expires_at, scopes: l.scopes, createdAt: l.created_at })),
         });
       }
