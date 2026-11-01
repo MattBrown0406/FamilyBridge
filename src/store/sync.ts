@@ -499,6 +499,29 @@ export interface PushResult {
   sent: number;
 }
 
+/**
+ * Tables whose SELECT policy lets a current member read back any row its UPDATE policy lets them change (family_rw
+ * and the like, checked against the migrations). An update there that comes back with no row changed nothing: the
+ * member was removed (remove_member clears user_id), the family was deleted, or another phone deleted the row. RLS
+ * says nothing in those cases, so without this the edit would read as saved (and its push go out) though nothing was
+ * stored; it counts as a failed save instead, so it is undone and the family read again.
+ * Left out, because a legitimate update could come back with no row: medications (whoever looks after a member can
+ * update their private medication but only its owner reads it back), and conversation_logs, asks, family_moments and
+ * outreach_messages (the author updates their own row, but only members who aren't the person in recovery read them).
+ */
+const READ_BACK = new Set([
+  'families', 'family_members', 'care_tasks', 'finance_requests', 'meeting_logs', 'appointments', 'boundaries', 'goals', 'agenda_items', 'wins',
+  'check_ins', 'care_contacts', 'drug_tests', 'intervention_letters', 'alignment_responses', 'family_pacts', 'pact_signatures', 'family_scripts',
+  'treatment_plans', 'trust_steps', 'family_meetings', 'warning_observations', 'naloxone_kits',
+]);
+type UpdateQuery = PromiseLike<{ error: { message: string } | null }> & { select: (columns: string) => PromiseLike<{ error: { message: string } | null; data?: unknown }> };
+function changedRow(table: string, q: UpdateQuery): PromiseLike<{ error: { message: string } | null }> {
+  if (!READ_BACK.has(table)) return q;
+  return Promise.resolve(q.select('id')).then((r) =>
+    !r.error && Array.isArray(r.data) && r.data.length === 0 ? { ...r, error: { message: `not saved: no ${table} row was changed` } } : r,
+  );
+}
+
 /** Write every difference between two states to the server. */
 export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: FamilyState): Promise<PushResult> {
   const fid = next.familyId;
@@ -529,7 +552,7 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
     // Coming home after treatment, detox, jail or a hospital stay: the family hears about the overdose risk.
     if (next.cameHome) events.push({ event: 'came_home', id: fid });
   }
-  if (Object.keys(famPatch).length) ops.push(sb.from('families').update(famPatch).eq('id', fid));
+  if (Object.keys(famPatch).length) ops.push(changedRow('families', sb.from('families').update(famPatch).eq('id', fid)));
 
   const prevMembers = new Map(prev.members.map((m) => [m.id, m]));
   for (const m of next.members) {
@@ -538,7 +561,7 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
     if (!old) ops.push(sb.from('family_members').insert({ id: m.id, family_id: fid, ...row }));
     else {
       const patch = changedColumns({ name: old.name, role: old.role, relation: old.relation, color: old.color, meeting_goal: prev.meetingGoals[m.id] ?? 0 }, row);
-      if (Object.keys(patch).length) ops.push(sb.from('family_members').update(patch).eq('id', m.id));
+      if (Object.keys(patch).length) ops.push(changedRow('family_members', sb.from('family_members').update(patch).eq('id', m.id)));
     }
   }
 
@@ -563,7 +586,7 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
         const { id, family_id, ...patch } = changedColumns(spec.toRow(old, fid), row);
         void id;
         void family_id;
-        ops.push(sb.from(spec.table).update(patch).eq('id', row.id));
+        ops.push(changedRow(spec.table, sb.from(spec.table).update(patch).eq('id', row.id)));
       }
     }
     for (const [key, x] of before) {
@@ -578,7 +601,7 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
   const beforeTasks = new Map((prev.care?.tasks ?? []).map((t) => [t.id, t]));
   for (const t of next.care?.tasks ?? []) {
     const old = beforeTasks.get(t.id);
-    if (old && old.doneAt !== t.doneAt) ops.push(sb.from('care_tasks').update({ done_at: t.doneAt ?? null }).eq('id', t.id));
+    if (old && old.doneAt !== t.doneAt) ops.push(changedRow('care_tasks', sb.from('care_tasks').update({ done_at: t.doneAt ?? null }).eq('id', t.id)));
   }
   const beforeMsgs = new Set((prev.care?.messages ?? []).map((m) => m.id));
   for (const m of next.care?.messages ?? []) {

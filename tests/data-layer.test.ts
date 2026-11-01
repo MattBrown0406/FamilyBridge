@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import * as careMap from '../src/store/careMap';
 import { deferred, loadModule, tick } from './helpers/module';
 
+/** An update double that also answers .select('id') (pushDiff reads back the rows its updates changed). */
+const selectable = (o: { eq: (...a: any[]) => Promise<any> }) => ({ eq: (...a: any[]) => { const p = o.eq(...a); return Object.assign(p, { select: () => p }); } });
+
 // Whole-app audit, client data layer: the real FamilyStore, sync.pushDiff, proSync and helpers run against recording
 // Supabase doubles (no network, no accounts).
 
@@ -16,7 +19,7 @@ function recordingSb(log: any[]) {
   const q = (table: string, op: string, value?: any) => {
     const entry: any = { table, op, value, where: {} };
     log.push(entry);
-    const chain: any = { eq: (c: string, v: any) => { entry.where[c] = v; return chain; }, then: (r: any) => r({ error: null }) };
+    const chain: any = { eq: (c: string, v: any) => { entry.where[c] = v; return chain; }, select: () => chain, then: (r: any) => r({ error: null }) };
     return chain;
   };
   return { from: (t: string) => ({ insert: (v: any) => q(t, 'insert', v), update: (v: any) => q(t, 'update', v), delete: () => q(t, 'delete') }) };
@@ -70,7 +73,7 @@ function familyHarness() {
   };
   const sb = {
     rpc: async (name: string) => ({ data: name === 'create_family' ? 'fam' : false, error: null }),
-    from: (table: string) => ({ update: (value: any) => ({ eq: async () => { io.familyWrites.push({ table, value }); return { error: null }; } }) }),
+    from: (table: string) => ({ update: (value: any) => selectable({ eq: async () => { io.familyWrites.push({ table, value }); return { error: null }; } }) }),
     removeChannel() {},
     auth: {
       signInWithPassword: async () => { session = { user: { id: 'u1' } }; authChange('SIGNED_IN', session); return { data: { session }, error: null }; },
@@ -552,4 +555,44 @@ test('money keeps cents when an amount has them, whole dollars otherwise', () =>
   assert.equal(money(19.99), '$19.99');
   assert.equal(money(0), '$0');
   assert.equal(money(10.001), '$10');
+});
+
+// Round 49: pushDiff's updates read back the rows they changed. None changed (the member was removed, the family or
+// the row deleted) is a failed save; inserts and deletes are unchanged.
+function rowsSb(changedRows: (table: string) => any[] | undefined, log: any[] = []) {
+  const q = (table: string, op: string, value?: any) => {
+    const entry: any = { table, op, value, where: {}, select: null };
+    log.push(entry);
+    const chain: any = {
+      eq: (c: string, v: any) => { entry.where[c] = v; return chain; },
+      select: (cols: string) => { entry.select = cols; return chain; },
+      then: (r: any, j: any) => Promise.resolve(entry.select ? { error: null, data: changedRows(table) } : { error: null }).then(r, j),
+    };
+    return chain;
+  };
+  return { from: (t: string) => ({ insert: (v: any) => q(t, 'insert', v), update: (v: any) => q(t, 'update', v), delete: () => q(t, 'delete') }) };
+}
+
+test('round 49: an update that changed no row is reported as not saved, and its push is held back', async () => {
+  const prev = { ...base(), financeRequests: [{ id: 'fr1', memberId: 'm1', amount: 20, reason: 'Gas', category: 'other', status: 'pending', votes: {}, createdAt: '' }] };
+  const next = { ...prev, familyName: 'Renamed', financeRequests: [{ ...prev.financeRequests[0], votes: { m1: 'yes' } }], goals: prev.goals.map((g: any) => ({ ...g, title: 'x' })) };
+  const log: any[] = [];
+  const lost = await syncModule.pushDiff(rowsSb(() => [], log), prev, next);
+  assert.deepEqual(log.filter((e) => e.op === 'update').map((e) => [e.table, e.select]).sort(), [['families', 'id'], ['finance_requests', 'id'], ['goals', 'id']]);
+  assert.equal(lost.errors.length, 3);
+  assert.deepEqual(lost.events, [], 'no finance_vote push');
+  const saved = await syncModule.pushDiff(rowsSb((t) => [{ id: t }]), prev, next);
+  assert.deepEqual(saved.errors, []);
+  assert.deepEqual(saved.events.map((e: any) => e.event), ['finance_vote']);
+});
+
+test('round 49: inserts and deletes are sent as before; a table that can\'t read its rows back is not checked', async () => {
+  const med = { id: 'med', memberId: 'm2', name: 'X', dose: '', purpose: '', times: ['08:00'], shareWithFamily: false };
+  const win = { id: 'w1', memberId: 'm1', text: 'x', at: '2026-10-31T00:00:00Z', kind: 'other', cheers: [] };
+  const prev = { ...base(), medications: [med], wins: [win] };
+  const next = { ...prev, medications: [{ ...med, dose: '5 mg' }], wins: [], agenda: [{ id: 'a1', text: 'x', addedBy: 'm1', done: false, createdAt: '' }] };
+  const log: any[] = [];
+  const r = await syncModule.pushDiff(rowsSb(() => [], log), prev, next);
+  assert.deepEqual(r.errors, [], 'a private medication updated for someone else comes back with no row and is still saved');
+  assert.deepEqual(log.map((e) => [e.table, e.op, e.select]).sort(), [['agenda_items', 'insert', null], ['medications', 'update', null], ['wins', 'delete', null]]);
 });

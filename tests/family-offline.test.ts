@@ -66,22 +66,32 @@ function familyHarness(r: () => number) {
       const entry: any = { table, op, value, where: {} };
       const chain: any = {
         eq: (c: string, v: any) => { entry.where[c] = v; return chain; },
+        // An update's .select('id'): the rows it changed, as the server reads them back (none once the row is gone).
+        select: () => { entry.select = true; return chain; },
         then: (res: any, rej: any) => (async () => {
           io.busy++;
           try {
             await lag();
             const fail = !io.online || mode === 'R' || (mode === 'P' && r() < 0.5);
             if (fail) { io.onReject?.(entry); return { error: { message: 'Network request failed' } }; }
-            const err = apply(entry);
+            const err = entry.op === 'update' && io.removedFromFamily ? null : apply(entry);
             if (err) return { error: { message: err } };
             if (mode === 'G') { io.onReject?.(entry, true); return { error: { message: 'Network request failed' } }; }
-            return { error: null };
+            return entry.select ? { error: null, data: changed(entry) ? [{ id: entry.where.id }] : [] } : { error: null };
           } finally { io.busy--; }
         })().then(res, rej),
       };
       return chain;
     };
     return { from: (t: string) => ({ insert: (v: any) => q(t, 'insert', v), update: (v: any) => q(t, 'update', v), delete: () => q(t, 'delete') }) };
+  }
+  // Whether an update found its row (RLS hides a removed member's family: io.removedFromFamily).
+  function changed(e: any): boolean {
+    if (io.removedFromFamily) return false;
+    if (e.table === 'goals') return server.goals.some((x: any) => x.id === e.where.id);
+    if (e.table === 'care_tasks') return server.care.tasks.some((x: any) => x.id === e.where.id);
+    if (e.table === 'wins') return server.wins.some((x: any) => x.id === e.where.id);
+    return true;
   }
   function apply(e: any): string | null {
     if (e.table === 'care_messages' && e.op === 'insert') {
@@ -137,6 +147,7 @@ function familyHarness(r: () => number) {
       const chain: any = {
         eq: (c: string, v: any) => { if (c === 'id') id = v; else conds.push([c, v]); return chain; },
         is: (c: string, v: any) => { conds.push([c, v]); return chain; },
+        select: () => chain,
         then: (a: any, b: any) => run().then(a, b),
       };
       return chain;
@@ -1503,4 +1514,57 @@ test('round 46: a plain sign-out keeps the reflections', async () => {
   await h.render().signOut();
   await h.idle();
   assert.ok(h.io.store.has('familybridge:reflect:m1:a1'));
+});
+
+// Round 49: once a member is removed (remove_member clears user_id) or the family is deleted, this phone hears no
+// live event, and its updates match no row under RLS without any error. They read as saved, and a finance vote even
+// sent its push. Now an update that changed no row is a failed save: undone, read again, and nothing announced.
+test('round 49: an update that changed no row on the server is undone and read again, not shown as saved', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  // Another phone deleted the goal meanwhile (no live event reached this one).
+  h.server.goals = [];
+  const loads = h.io.loads;
+  const refused = await h.render().save(stepDone(0));
+  await h.idle();
+  assert.ok(refused, 'save() reports it');
+  assert.ok(h.render().syncError, 'warned');
+  assert.ok(h.io.loads > loads, 'read again');
+  assert.deepEqual(h.render().state.goals, [], 'the screen follows the server, not the lost edit');
+});
+
+test('round 49: removed from the family meanwhile: a finance vote is not shown as saved and its push is not sent', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.server.financeRequests = [{ id: 'fr1', memberId: 'm1', amount: 20, reason: 'Gas', category: 'other', status: 'pending', votes: {}, createdAt: '2026-10-30T00:00:00Z' }];
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.io.removedFromFamily = true;
+  const vote = (s: any) => ({ ...s, financeRequests: s.financeRequests.map((r: any) => ({ ...r, votes: { m1: 'yes' } })) });
+  const refused = await h.render().save(vote);
+  await h.idle();
+  assert.ok(refused);
+  assert.ok(!(h.io.notified ?? []).some((n: string) => n.startsWith('finance_vote')), 'no push for a vote the server never stored');
+});
+
+test('round 49: an update that changed its row stays saved, and its push goes out', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.server.financeRequests = [{ id: 'fr1', memberId: 'm1', amount: 20, reason: 'Gas', category: 'other', status: 'pending', votes: {}, createdAt: '2026-10-30T00:00:00Z' }];
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  const loads = h.io.loads;
+  assert.equal(await h.render().save(stepDone(0)), null);
+  await h.idle();
+  assert.deepEqual(steps(h.server), [true, false, false]);
+  assert.equal(h.render().syncError, null);
+  assert.equal(h.io.loads, loads, 'no read back');
+  assert.equal(await h.render().save((s: any) => ({ ...s, financeRequests: s.financeRequests.map((r: any) => ({ ...r, votes: { m1: 'yes' } })) })), null);
+  await h.idle();
+  assert.ok((h.io.notified ?? []).includes('finance_vote:fr1'));
 });

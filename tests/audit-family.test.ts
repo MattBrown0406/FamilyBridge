@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import ts from 'typescript';
 
+/** An update double that also answers .select('id') (pushDiff reads back the rows its updates changed). */
+const selectable = (o: { eq: (...a: any[]) => Promise<any> }) => ({ eq: (...a: any[]) => { const p = o.eq(...a); return Object.assign(p, { select: () => p }); } });
+
 // Execute the actual modules with boundary doubles; no native runtime, network,
 // real accounts, or reimplementation of the functions under test.
 function loadModule(path: string, deps: Record<string, any>, globals: Record<string, any> = {}) {
@@ -82,7 +85,7 @@ function storeHarness() {
     },
   };
   const sb = { rpc: (name: string, args: any) => name === 'is_app_admin' ? admin.promise : rpc(name, args),
-    from: () => ({ update: (value: any) => ({ eq: async () => { followupWrites.push(value); return { error: followupError }; } }) }),
+    from: () => ({ update: (value: any) => selectable({ eq: async () => { followupWrites.push(value); return { error: followupError }; } }) }),
     removeChannel: () => {}, auth: {
     signInWithPassword: async () => { session = { user: { id: 'user-a' } }; authChange('SIGNED_IN', session); return { data: { session }, error: null }; },
     getSession: async () => ({ data: { session } }), signOut: async () => { signOutCalls++; session = null; authChange('SIGNED_OUT', null); return { error: null }; },
@@ -546,7 +549,7 @@ test('sync: editing an appointment status preserves another device\'s changed pr
   const old = { id: 'a', memberId: 'member-a', kind: 'therapy', title: 'Visit', provider: 'Old provider', at: '2026-09-29T10:00:00Z', status: 'upcoming' };
   const remote: any = { provider: 'New provider', status: 'upcoming' };
   const patches: any[] = [];
-  const sb = { from: (table: string) => { assert.equal(table, 'appointments'); return { update: (patch: any) => ({ eq: async () => { patches.push(patch); Object.assign(remote, patch); return { error: null }; } }) }; } };
+  const sb = { from: (table: string) => { assert.equal(table, 'appointments'); return { update: (patch: any) => selectable({ eq: async () => { patches.push(patch); Object.assign(remote, patch); return { error: null }; } }) }; } };
   const prev = { ...seed(), appointments: [old] };
   await pushDiff(sb, prev, { ...prev, appointments: [{ ...old, status: 'attended' }] });
   assert.deepEqual(patches, [{ status: 'attended' }]);
@@ -557,7 +560,7 @@ test('sync: changing a meeting goal does not revert a concurrent member profile 
   const { pushDiff } = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-09-29' }, '@/store/careMap': {} });
   const prev = { ...seed(), members: [{ id: 'm', name: 'Old name', role: 'recovery', relation: 'Son', color: '#000' }], meetingGoals: { m: 2 } };
   const patches: any[] = [];
-  const sb = { from: () => ({ update: (patch: any) => ({ eq: async () => { patches.push(patch); return { error: null }; } }) }) };
+  const sb = { from: () => ({ update: (patch: any) => selectable({ eq: async () => { patches.push(patch); return { error: null }; } }) }) };
   await pushDiff(sb, prev, { ...prev, meetingGoals: { m: 3 } });
   assert.deepEqual(patches, [{ meeting_goal: 3 }]);
 });
@@ -568,7 +571,7 @@ test('sync: clearing an optional field sends null and new rows still send full d
   const patches: any[] = [];
   const inserts: any[] = [];
   const sb = { from: () => ({
-    update: (patch: any) => ({ eq: async () => { patches.push(patch); return { error: null }; } }),
+    update: (patch: any) => selectable({ eq: async () => { patches.push(patch); return { error: null }; } }),
     insert: async (row: any) => { inserts.push(row); return { error: null }; },
   }) };
   const prev = { ...seed(), appointments: [appointment] };

@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import * as careMap from '../src/store/careMap';
 import { loadModule, tick } from './helpers/module';
 
+/** An update double that also answers .select('id') (pushDiff reads back the rows its updates changed). */
+const selectable = (o: { eq: (...a: any[]) => Promise<any> }) => ({ eq: (...a: any[]) => { const p = o.eq(...a); return Object.assign(p, { select: () => p }); } });
+
 // Whole-app audit round 7, family side: a save the server rejected while the care part of the read back fails. The real
 // FamilyStore and sync.pushDiff run against recording Supabase doubles (no network, no accounts).
 
@@ -16,7 +19,7 @@ function recordingSb(log: any[]) {
   const q = (table: string, op: string, value?: any) => {
     const entry: any = { table, op, value, where: {} };
     log.push(entry);
-    const chain: any = { eq: (c: string, v: any) => { entry.where[c] = v; return chain; }, then: (r: any) => r({ error: null }) };
+    const chain: any = { eq: (c: string, v: any) => { entry.where[c] = v; return chain; }, select: () => chain, then: (r: any) => r({ error: null }) };
     return chain;
   };
   return { from: (t: string) => ({ insert: (v: any) => q(t, 'insert', v), update: (v: any) => q(t, 'update', v), delete: () => q(t, 'delete') }) };
@@ -68,7 +71,7 @@ function familyHarness() {
   };
   const sb = {
     rpc: async (name: string) => ({ data: name === 'create_family' ? 'fam' : false, error: null }),
-    from: (table: string) => ({ update: (value: any) => ({ eq: async () => { io.familyWrites.push({ table, value }); return { error: null }; } }) }),
+    from: (table: string) => ({ update: (value: any) => selectable({ eq: async () => { io.familyWrites.push({ table, value }); return { error: null }; } }) }),
     removeChannel() {},
     auth: {
       signInWithPassword: async () => { session = { user: { id: 'u1' } }; authChange('SIGNED_IN', session); return { data: { session }, error: null }; },
