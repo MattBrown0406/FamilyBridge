@@ -29,7 +29,32 @@ export const overLimit = (text: string, max: number) => Array.from(text).length 
  * Typed text cut to `max` characters as the database counts them (code points). A native maxLength counts UTF-16
  * units, so an emoji would use two and stop a message the server would take.
  */
-export const clip = (text: string, max: number) => (overLimit(text, max) ? Array.from(text).slice(0, max).join('') : text);
+export const clip = (text: string, max: number) => {
+  if (!overLimit(text, max)) return text;
+  const chars = Array.from(text);
+  return chars.slice(0, cutAt(chars, max)).join('');
+};
+
+/** A code point that joins onto the one before it: ZWJ, a variation selector, a skin tone, a tag, or a combining mark. */
+const EXTENDS = /^(?:[\u200D\uFE0F]|[\u{1F3FB}-\u{1F3FF}]|[\u{E0020}-\u{E007F}]|\p{M})$/u;
+const REGIONAL = /^[\u{1F1E6}-\u{1F1FF}]$/u;
+
+/**
+ * Where to cut `chars` (code points) at most `max` in, backed off so the cut never splits a character people see as one:
+ * not before a joiner, variation selector, skin tone or combining mark, not just after a joiner, and not between the
+ * two letters of a flag. (A regex back-off: Hermes has no Intl.Segmenter.)
+ */
+export function cutAt(chars: string[], max: number): number {
+  let k = Math.min(max, chars.length);
+  const splitsFlag = (i: number) => {
+    if (i >= chars.length || !REGIONAL.test(chars[i])) return false;
+    let run = 0;
+    while (i - 1 - run >= 0 && REGIONAL.test(chars[i - 1 - run])) run++;
+    return run % 2 === 1;
+  };
+  while (k > 0 && k < chars.length && (EXTENDS.test(chars[k]) || chars[k - 1] === '\u200D' || splitsFlag(k))) k--;
+  return k;
+}
 
 /**
  * A typed change to a limited field, as a native maxLength takes it: under the limit it is taken as is; over it, only
@@ -48,7 +73,8 @@ export const limitTyped = (prev: string, next: string, max: number): string => {
   const tail = b.slice(b.length - end);
   const inserted = b.slice(start, b.length - end);
   const room = Math.max(0, max - head.length - tail.length);
-  return [...head, ...inserted.slice(0, room), ...tail].join('');
+  // Cut whole: an emoji that doesn't fit is left out, not kept as a broken part (👍🏽 as 👍, 🇺🇸 as 🇺).
+  return [...head, ...inserted.slice(0, cutAt(inserted, room)), ...tail].join('');
 };
 
 /** finance_requests.amount and asks.amount are numeric(10,2) and above 0: 0.01 to 99,999,999.99 once rounded to cents. */

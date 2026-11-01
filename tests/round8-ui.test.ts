@@ -1135,3 +1135,29 @@ test('round 27: user text cut for a length-checked column is cut in code points,
     assert.deepEqual(left, [], f);
   }
 });
+
+test('round 28: a cut at the limit never splits an emoji people see as one', () => {
+  const { clip, limitTyped, cutAt } = loadModule('src/lib/limits.ts', {});
+  const emoji = ['👍🏽', '🇺🇸', '👨‍👩‍👧', '❤️'];
+  for (const e of emoji) {
+    const n = Array.from(e).length;
+    assert.ok(n >= 2, e);
+    // Pasted with one code point too few left: the whole emoji is left out, never a part of it.
+    assert.equal(limitTyped('ab', `a${e}b`, 2 + n - 1), 'ab', e);
+    // With room for all of it: kept whole.
+    assert.equal(limitTyped('ab', `a${e}b`, 2 + n), `a${e}b`, e);
+    // Typed at the end, the same.
+    assert.equal(limitTyped('abc', `abc${e}`, 3 + n - 1), 'abc', e);
+    // Programmatic cuts back off the same way.
+    assert.equal(clip(`xy${e}z`, 2 + n - 1), 'xy', e);
+    assert.equal(clip(`xy${e}z`, 2 + n), `xy${e}`, e);
+  }
+  // Two flags with room for three letters keep the first flag only.
+  assert.equal(clip('🇺🇸🇲🇽', 3), '🇺🇸');
+  assert.equal(clip('🇺🇸🇲🇽', 4), '🇺🇸🇲🇽');
+  // A combining accent stays with its letter.
+  assert.equal(clip('café!', 4), 'caf');
+  // Plain text is cut exactly where asked.
+  assert.equal(cutAt(Array.from('abcdef'), 4), 4);
+  assert.equal(clip('a'.repeat(10), 4), 'aaaa');
+});
