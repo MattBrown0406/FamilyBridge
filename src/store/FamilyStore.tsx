@@ -160,6 +160,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   // The family a server read last put on screen. Its local part may be stored behind the offline screen too, but the
   // seed a cold start shows offline never is (it would overwrite the real stored copy).
   const loadedFamily = useRef<string | null>(null);
+  // The local part this tab last stored (key and value): a write with nothing new is skipped, so a mode change alone
+  // (a failed refresh opening the offline screen) can't put this tab's copy over a newer one another tab stored.
+  const lastStored = useRef<string | null>(null);
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The live channel's debounced background reload (also used when the app comes back to the foreground).
@@ -229,6 +232,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     unresolvedFailure.current = false;
     writesInFlight.current = 0;
     loadedFamily.current = null;
+    lastStored.current = null;
     stopRealtime();
     pending.current = Promise.resolve();
     setSession(null);
@@ -545,7 +549,13 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (mode === 'demo') AsyncStorage.setItem(DEMO_KEY, JSON.stringify(state)).catch(() => {});
     const ours = mode === 'synced' || (mode === 'offline' && !!state.familyId && state.familyId === loadedFamily.current);
-    if (ours && session && identity.current === session.user.id && stateRef.current === state) AsyncStorage.setItem(localKey(session.user.id), JSON.stringify({ familyId: state.familyId, ...localPart(state) })).catch(() => {});
+    if (ours && session && identity.current === session.user.id && stateRef.current === state) {
+      const key = localKey(session.user.id);
+      const value = JSON.stringify({ familyId: state.familyId, ...localPart(state) });
+      if (lastStored.current === `${key}\n${value}`) return;
+      lastStored.current = `${key}\n${value}`;
+      AsyncStorage.setItem(key, value).catch(() => {});
+    }
   }, [state, mode, session]);
 
   const renderEpoch = epoch.current;

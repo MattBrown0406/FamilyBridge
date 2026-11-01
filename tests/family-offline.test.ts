@@ -1134,3 +1134,40 @@ test('round 25 L: a cold start that opens offline leaves the stored coach conver
   assert.equal(h.render().mode, 'synced');
   assert.deepEqual(h.render().state.coach.map((c: any) => c.text), ['stored']);
 });
+
+// Round 26: on web two tabs share one account's storage. A mode change alone (a failed refresh opening the offline
+// screen) has nothing new to store, so it doesn't put this tab's older conversation over the other tab's newer one.
+test('round 26 L: going offline alone stores nothing, so another tab\'s newer conversation stays', async () => {
+  const a = familyHarness(() => 0);
+  a.io.latency = false;
+  a.render();
+  await a.render().signIn('x', 'y');
+  await a.idle();
+  a.render().update(coachLine('qA'));
+  await a.idle();
+  a.render();
+  // Tab B, same account and storage, reads tab A's conversation and adds to it.
+  const b = familyHarness(() => 0);
+  b.io.latency = false;
+  b.io.store = a.io.store;
+  b.render();
+  await b.render().signIn('x', 'y');
+  await b.idle();
+  b.render().update(coachLine('qB'));
+  await b.idle();
+  b.render();
+  const texts = () => JSON.parse(a.io.store.get(LOCAL)).coach.map((c: any) => c.text);
+  assert.deepEqual(texts(), ['qA', 'qB']);
+  // Tab A's refresh fails: the offline screen, same conversation on screen.
+  a.io.online = false;
+  await a.render().refresh().catch(() => {});
+  await a.idle();
+  a.render();
+  assert.equal(a.render().mode, 'offline');
+  assert.deepEqual(texts(), ['qA', 'qB'], "tab B's conversation is not overwritten");
+  // Something new in tab A behind the offline screen is still stored (round 25).
+  a.render().update(coachLine('answer in A'));
+  await a.idle();
+  a.render();
+  assert.deepEqual(texts(), ['qA', 'answer in A']);
+});
