@@ -228,6 +228,12 @@ Deno.serve(async (req) => {
         const { data: m } = await db.from('family_members').select('name, family_id').eq('id', body.id).single();
         // Their requests go with the row: remove those requests' receipt photos first (best effort, never throws).
         if (m?.family_id) await removeOwnReceipts(db, body.id, m.family_id);
+        // As delete_account_membership does: their own words leave with them (otherwise chat lines would show with no
+        // author, as system notices, and practice messages with no sender).
+        const { error: chatError } = await db.from('chat_messages').delete().eq('member_id', body.id);
+        if (chatError) return fail(chatError);
+        const { error: careError } = await db.from('care_messages').delete().eq('sender_member_id', body.id);
+        if (careError) return fail(careError);
         const { error } = await db.from('family_members').delete().eq('id', body.id);
         if (error) return fail(error);
         await audit('member.remove', 'family_member', body.id, m ?? {});
