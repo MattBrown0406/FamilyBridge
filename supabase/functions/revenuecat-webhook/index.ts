@@ -189,9 +189,22 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   const fail = (e: { message: string }) => new Response(e.message, { status: 500 });
   // A note change (editNote throws) as an error to answer with, like the other writes here.
   const noteError = (f: () => Promise<void>) => f().then(() => null, (e) => ({ message: e instanceof Error ? e.message : String(e?.message ?? e) }));
-  const { data: staff, error: staffErr } = await admin.from('org_staff').select('org_id').eq('user_id', userId).eq('role', 'owner').eq('status', 'active').order('created_at').limit(1);
-  if (staffErr) return fail(staffErr);
-  const orgId = staff?.[0]?.org_id;
+  // A subscription already paying for a practice keeps paying for that one: its renewals, failed renewals,
+  // cancellation and expiration follow the practice whose App Store plan this buyer pays, even once they are no
+  // longer its owner (another member was made owner and they were demoted, or they were removed from the practice) —
+  // Apple keeps charging them for it. Only a new purchase, or a buyer with no such practice, goes by the practice the
+  // buyer owns now.
+  let orgId: string | undefined;
+  if (ev.type !== 'INITIAL_PURCHASE' && ev.type !== 'NON_RENEWING_PURCHASE') {
+    const { data: paid, error: paidErr } = await admin.from('practice_billing').select('org_id').eq('source', 'apple').eq('apple_user_id', userId).order('updated_at', { ascending: false }).limit(1);
+    if (paidErr) return fail(paidErr);
+    orgId = paid?.[0]?.org_id;
+  }
+  if (!orgId) {
+    const { data: staff, error: staffErr } = await admin.from('org_staff').select('org_id').eq('user_id', userId).eq('role', 'owner').eq('status', 'active').order('created_at').limit(1);
+    if (staffErr) return fail(staffErr);
+    orgId = staff?.[0]?.org_id;
+  }
   if (!orgId) return new Response('no practice', { status: 200 });
   const now = new Date().toISOString();
   const { data: bill, error: billErr } = await admin.from('practice_billing').select('source, status, square_subscription_id').eq('org_id', orgId).maybeSingle();

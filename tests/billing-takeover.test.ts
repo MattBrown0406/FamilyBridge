@@ -1024,3 +1024,32 @@ test('a late failed-charge event for an invoice the retry has paid leaves the pr
   assert.equal(await quiet(() => d.sqEvent(late(before))), 500);
   assert.equal(d.bill().status, 'active');
 });
+
+test('a buyer who is no longer the practice\'s owner (demoted or removed): their App Store renewals and failures still reach the practice they pay for', async () => {
+  for (const who of ['demoted', 'removed']) {
+    const h = harness({ billing: { source: 'apple', status: 'active', apple_user_id: U, note: null }, planUntil: Date.now() + DAY });
+    h.tables.org_staff = who === 'demoted'
+      ? [{ org_id: O, user_id: U, role: 'staff', status: 'active' }, { org_id: O, user_id: 'B', role: 'owner', status: 'active' }]
+      : [{ org_id: O, user_id: 'B', role: 'owner', status: 'active' }];
+    const until = Date.now() + 31 * DAY;
+    const r = await h.rc({ type: 'RENEWAL', expiration_at_ms: until });
+    assert.deepEqual([r.status, r.text], [200, 'ok'], who);
+    assert.equal(h.planUntil(), until, who);
+    assert.deepEqual([h.bill().status, h.bill().apple_user_id], ['active', U], who);
+    assert.equal((await h.rc({ type: 'BILLING_ISSUE', expiration_at_ms: until })).text, 'ok', who);
+    assert.equal(h.bill().status, 'past_due', who);
+    assert.equal((await h.rc({ type: 'CANCELLATION', expiration_at_ms: until })).text, 'ok', who);
+    assert.equal(h.bill().status, 'canceling', who);
+    assert.equal((await h.rc({ type: 'EXPIRATION', expiration_at_ms: Date.now() })).text, 'ok', who);
+    assert.equal(h.bill().status, 'canceled', who);
+    assert.ok(h.planUntil() <= Date.now(), who);
+  }
+});
+
+test('a new App Store purchase by someone who no longer owns the practice they once paid for does not go to it', async () => {
+  const h = harness({ billing: { source: 'apple', status: 'canceled', apple_user_id: U, note: null }, planUntil: Date.now() - DAY });
+  h.tables.org_staff = [{ org_id: O, user_id: U, role: 'staff', status: 'active' }, { org_id: O, user_id: 'B', role: 'owner', status: 'active' }];
+  const r = await h.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: Date.now() + 31 * DAY });
+  assert.deepEqual([r.status, r.text], [200, 'no practice']);
+  assert.equal(h.bill().status, 'canceled');
+});
