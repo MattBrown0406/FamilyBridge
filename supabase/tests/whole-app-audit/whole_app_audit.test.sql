@@ -1811,5 +1811,19 @@ do $$ declare s text; begin
   end loop;
 end $$;
 
+-- 35c) Insults: supportive and apology messages that quote the word pass; the insult itself still blocks.
+do $$ declare s text; begin
+  foreach s in array array['One relapse doesn''t make you a failure', 'That doesn''t make you a liar', 'Does that make you a loser? No!',
+                           'I''m sorry I called you a liar', 'I''m sorry I called you stupid yesterday', 'Don''t ever think you''re a failure',
+                           'Stop telling yourself you''re worthless', 'Nobody thinks you''re a failure', 'I never said you''re useless',
+                           'Don''t believe you''re worthless', E'I''m sorry I called\nyou an idiot'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+  foreach s in array array['you''re a failure', 'you are worthless', 'you idiot', 'your a liar', 'ur retarded', 'you''re such an idiot',
+                           'Honestly you''re a loser', 'I think so, you''re pathetic'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
