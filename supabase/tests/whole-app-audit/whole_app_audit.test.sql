@@ -981,5 +981,29 @@ do $$ begin
   assert (select log from boundaries where id = '00000000-0000-0000-0000-0000000f2c03') = '[]', 'non-app writes are left alone';
 end $$;
 
+-- 23b) Boundary log merge, repeated entries and a long log. Saved [e1, e1, eA]; a client holding [e1, e1, e1, eB, eA]
+--      adds the third e1 and eB, in its order. Then a 5,000-entry log takes one more entry well within the 8-second
+--      statement timeout (counting the saved list per entry took about 6 seconds here).
+insert into boundaries(id, family_id, owner_id, category, if_text, then_text, log) values
+  ('00000000-0000-0000-0000-0000000f2c05', '00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b01', 'money', 'x', 'y', '[{"day":"2026-10-01","held":true},{"day":"2026-10-01","held":true},{"day":"2026-10-02","held":true}]'),
+  ('00000000-0000-0000-0000-0000000f2c06', '00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b01', 'money', 'x', 'y',
+   (select jsonb_agg(jsonb_build_object('day', to_char(date '2010-01-01' + g, 'YYYY-MM-DD'), 'held', g % 3 <> 0) order by g)
+      from generate_series(1, 5000) g));
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a01';
+update boundaries set log = '[{"day":"2026-10-01","held":true},{"day":"2026-10-01","held":true},{"day":"2026-10-01","held":true},{"day":"2026-10-03","held":false},{"day":"2026-10-02","held":true}]'
+  where id = '00000000-0000-0000-0000-0000000f2c05';
+do $$ declare t0 timestamptz := clock_timestamp(); begin
+  update boundaries set log = log || '[{"day":"2026-11-01","held":true}]' where id = '00000000-0000-0000-0000-0000000f2c06';
+  assert clock_timestamp() - t0 < interval '2 seconds', 'a long log still takes a new entry quickly';
+end $$;
+do $$ begin
+  assert (select log from boundaries where id = '00000000-0000-0000-0000-0000000f2c05') = '[{"day":"2026-10-01","held":true},{"day":"2026-10-01","held":true},{"day":"2026-10-02","held":true},{"day":"2026-10-01","held":true},{"day":"2026-10-03","held":false}]',
+    'only the extra copies are added, in the client''s order';
+  assert (select jsonb_array_length(log) from boundaries where id = '00000000-0000-0000-0000-0000000f2c06') = 5001
+     and (select log -> 5000 from boundaries where id = '00000000-0000-0000-0000-0000000f2c06') = '{"day":"2026-11-01","held":true}', 'long log appended';
+end $$;
+reset role;
+
 select 'whole_app_audit: ok';
 rollback;

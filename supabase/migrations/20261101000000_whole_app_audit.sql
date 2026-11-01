@@ -966,7 +966,8 @@ begin
   if jsonb_typeof(new.log) is distinct from 'array' then new.log := old.log; return new; end if;
   new.log := old.log || coalesce((select jsonb_agg(x.e order by x.i) from (
       select e, i, row_number() over (partition by e order by i) rn from jsonb_array_elements(new.log) with ordinality t(e, i)) x
-    where x.rn > (select count(*) from jsonb_array_elements(old.log) y(f) where y.f = x.e)), '[]'::jsonb);
+    left join (select f, count(*) c from jsonb_array_elements(old.log) y(f) group by f) oc on oc.f = x.e  -- counted once
+    where x.rn > coalesce(oc.c, 0)), '[]'::jsonb);
   return new;
 end $$;
 drop trigger if exists merge_boundary_log on public.boundaries;
