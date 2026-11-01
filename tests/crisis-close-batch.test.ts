@@ -7,7 +7,7 @@ import { loadModule } from './helpers/module';
 // an idempotency key and a failed "emailed" save is noticed.
 type Row = Record<string, any>;
 
-function harness(o: { messages?: number; sessions?: number; consent?: boolean; failMark?: boolean } = {}) {
+function harness(o: { messages?: number; sessions?: number; consent?: boolean; failMark?: boolean; emailMs?: number } = {}) {
   const sessions = Array.from({ length: o.sessions ?? 1 }, (_, i) => ({ id: `s${i}`, family_id: 'f1', link_id: 'l1', started_at: '2026-10-30T00:00:00Z', ends_at: '2026-10-31T00:00:00Z', reported_at: null }));
   // Several messages share a timestamp, so paging must break ties by id.
   const msgs = Array.from({ length: o.messages ?? 1 }, (_, i) => ({
@@ -66,12 +66,12 @@ function harness(o: { messages?: number; sessions?: number; consent?: boolean; f
   class Anthropic {
     static TextBlock = class {};
     constructor(opts: Row) { clients.push(opts); }
-    messages = { create: async () => { events.push('summary'); offset += 300_000; return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Summary.' }] }; } };
+    messages = { create: async () => { events.push('summary'); offset += 330_000; return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Summary.' }] }; } };
   }
   loadModule('supabase/functions/crisis-close/index.ts', {
     'npm:@anthropic-ai/sdk': { __esModule: true, default: Anthropic },
     'npm:@supabase/supabase-js@2': { createClient: () => db },
-    '../_shared/email.ts': { esc: (s: string) => s, sendEmail: async (...a: any[]) => (events.push('email'), sent.push(a), { ok: true }) },
+    '../_shared/email.ts': { esc: (s: string) => s, sendEmail: async (...a: any[]) => (events.push('email'), sent.push(a), (offset += o.emailMs ?? 0), { ok: true }) },
   }, { Deno: { env: { get: (k: string) => (k === 'INTERNAL_HOOK_SECRET' ? 's' : 'x') }, serve: (h: any) => { handler = h; } }, Date: FakeDate });
   const run = async () => {
     const e = console.error;
@@ -99,7 +99,7 @@ test('crisis-close: waiting reports are emailed before summaries; summaries are 
   h.tables.crisis_session_reports.push({ id: 'old', session_id: 'x', family_id: 'f1', started_at: '2026-10-29T00:00:00Z', ended_at: '2026-10-30T00:00:00Z', message_count: 0, summary: 's', transcript: [], emailed_at: null, created_at: '2026-10-30T00:00:00Z', families: { name: 'Fam' } });
   const results = await h.run();
   assert.equal(h.events[0], 'email', 'the waiting report goes out first');
-  assert.deepEqual([h.clients[0]?.timeout, h.clients[0]?.maxRetries], [120_000, 1]);
+  assert.deepEqual([h.clients[0]?.timeout, h.clients[0]?.maxRetries], [120_000, 0]);
   assert.equal(h.events.filter((e) => e === 'summary').length, 1, 'no second summary started after the time budget');
   assert.ok(results.some((r) => /left for the next run/.test(r)), results.join('; '));
   assert.equal(h.tables.crisis_sessions.find((s) => s.id === 's1')?.reported_at, null);
@@ -113,4 +113,24 @@ test('crisis-close: a report email carries an idempotency key, and a failed save
   const rep = h.tables.crisis_session_reports[0];
   assert.equal(h.sent[0][4]?.idempotencyKey, `crisis-report-${rep.id}`);
   assert.ok(results.some((r) => /sent, not marked/.test(r)), results.join('; '));
+});
+
+const OLD_REPORT = { id: 'old', session_id: 'x', family_id: 'f1', started_at: '2026-10-29T00:00:00Z', ended_at: '2026-10-30T00:00:00Z', message_count: 0, summary: 's', transcript: [], emailed_at: null, created_at: '2026-10-30T00:00:00Z', families: { name: 'Fam' } };
+
+test('crisis-close: a summary started late gets only the time left before the safe end, and no retry', async () => {
+  const h = harness({ sessions: 1, consent: true, emailMs: 280_000 }); // the waiting report's email takes 280 s
+  h.tables.crisis_session_reports.push({ ...OLD_REPORT });
+  await h.run();
+  assert.equal(h.events.filter((e) => e === 'summary').length, 1);
+  assert.ok(h.clients[0].timeout <= 70_000, `timeout ${h.clients[0].timeout}`);
+  assert.equal(h.clients[0].maxRetries, 0);
+});
+
+test('crisis-close: no summary starts with too little time left, and the second email pass still runs', async () => {
+  const h = harness({ sessions: 1, consent: true, emailMs: 330_000 });
+  h.tables.crisis_session_reports.push({ ...OLD_REPORT });
+  const results = await h.run();
+  assert.equal(h.events.filter((e) => e === 'summary').length, 0);
+  assert.ok(results.some((r) => /left for the next run/.test(r)), results.join('; '));
+  assert.equal(h.events.filter((e) => e === 'email').length, 1, 'the waiting report was emailed once, not again');
 });

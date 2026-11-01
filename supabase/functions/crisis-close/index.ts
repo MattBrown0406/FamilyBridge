@@ -19,8 +19,10 @@ Write for the interventionist (a professional), in plain, concise English, using
 
 Ground everything in the transcript; do not invent facts. Person-first language. Under 300 words.`;
 
-// A run can be stopped by the platform: no summary is started after this long (the rest wait for the next run).
-const SUMMARY_BUDGET_MS = 250_000;
+// The platform stops a run at 400 s. Summaries must end by SAFE_END_MS (leaving time to save and email the reports),
+// so each gets at most what is left (and no SDK retry), and none starts with less than MIN_SUMMARY_MS left.
+const SAFE_END_MS = 350_000;
+const MIN_SUMMARY_MS = 30_000;
 const PAGE = 1000;
 
 Deno.serve(async (req) => {
@@ -126,12 +128,13 @@ Deno.serve(async (req) => {
     const NO_CONSENT = 'Summary not created — not everyone in this conversation has turned on AI features.';
     let summary = !transcript.length ? 'No messages were exchanged during this session.' : consented ? UNAVAILABLE : NO_CONSENT;
     if (transcript.length && consented && Deno.env.get('ANTHROPIC_API_KEY')) {
-      if (Date.now() - startedAt > SUMMARY_BUDGET_MS) {
+      const left = SAFE_END_MS - (Date.now() - startedAt);
+      if (left < MIN_SUMMARY_MS) {
         results.push(`report ${s.id}: left for the next run`);
         break;
       }
       try {
-        const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY'), timeout: 120_000, maxRetries: 1 });
+        const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY'), timeout: Math.min(120_000, left), maxRetries: 0 });
         const lines = transcript.map((t) => `[${t.at}] ${t.from}${t.urgent ? ' [URGENT]' : ''}: ${t.text}`).join('\n');
         const r = await client.messages.create({
           model: 'claude-sonnet-5',
