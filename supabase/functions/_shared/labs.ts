@@ -41,7 +41,12 @@ function generic(p: Json): LabResult[] {
     if (Array.isArray(r.analytes) && !r.analytes.every(isObject)) return { kitCode, status: 'resulted', invalid: 'invalid entry: every analyte must be an object' };
     const analytes = Array.isArray(r.analytes) ? (r.analytes as Json[]) : [];
     const positives = analytes.filter((a) => String(a.result).toLowerCase() === 'positive' && !a.prescribed).map((a) => substanceName(String(a.name)));
-    const overall = String(r.result ?? (positives.length ? 'positive' : analytes.length ? 'negative' : 'pending')).toLowerCase();
+    // With no overall result from the lab: positive when an analyte is (and not prescribed), negative only when every
+    // analyte is negative or a prescribed positive. Anything else (pending, inconclusive, no result, no analytes) is
+    // pending, which isn't saved as a verified result.
+    const settled = (a: Json) => { const v = String(a.result ?? '').trim().toLowerCase(); return v === 'negative' || (v === 'positive' && !!a.prescribed); };
+    const derived = positives.length ? 'positive' : analytes.length && analytes.every(settled) ? 'negative' : 'pending';
+    const overall = String(r.result ?? derived).toLowerCase();
     return {
       kitCode,
       status: (['collected', 'received', 'resulted', 'rejected'].includes(r.status) ? r.status : 'resulted') as LabResult['status'],
