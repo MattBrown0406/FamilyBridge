@@ -36,7 +36,17 @@ export const clip = (text: string, max: number) => {
 };
 
 /** A code point that joins onto the one before it: ZWJ, a variation selector, a skin tone, a tag, or a combining mark. */
-const EXTENDS = /^(?:[\u200D\uFE0F]|[\u{1F3FB}-\u{1F3FF}]|[\u{E0020}-\u{E007F}]|\p{M})$/u;
+const JOINERS = '[\\u200D\\uFE0F]|[\\u{1F3FB}-\\u{1F3FF}]|[\\u{E0020}-\\u{E007F}]';
+// Combining marks are \p{M}; an engine without Unicode property escapes gets the combining-mark blocks instead, so the
+// module never fails to load.
+const MARK_BLOCKS = '[\\u0300-\\u036F\\u0483-\\u0489\\u0591-\\u05BD\\u0610-\\u061A\\u064B-\\u065F\\u0900-\\u0903\\u093A-\\u094F\\u1AB0-\\u1AFF\\u1DC0-\\u1DFF\\u20D0-\\u20FF\\uFE20-\\uFE2F]';
+const EXTENDS = (() => {
+  try {
+    return new RegExp(`^(?:${JOINERS}|\\p{M})$`, 'u');
+  } catch {
+    return new RegExp(`^(?:${JOINERS}|${MARK_BLOCKS})$`, 'u');
+  }
+})();
 const REGIONAL = /^[\u{1F1E6}-\u{1F1FF}]$/u;
 
 /**

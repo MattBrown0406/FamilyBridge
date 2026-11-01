@@ -1182,3 +1182,17 @@ test('round 28: the admin family page lists removed members apart, with the date
     assert.match(a.removedOn, /\{\{day\}\}/);
   }
 });
+
+test('round 28: without Unicode property escapes the emoji-safe cut still loads and keeps accents and emoji whole', () => {
+  // An engine that refuses \p{…}: the module falls back to the combining-mark blocks instead of failing to load.
+  class NoPropertyEscapes extends RegExp {
+    constructor(src: string | RegExp, flags?: string) {
+      if (String(src).includes('\\p{')) throw new SyntaxError('Invalid regular expression');
+      super(src, flags);
+    }
+  }
+  const { clip } = loadModule('src/lib/limits.ts', {}, { RegExp: NoPropertyEscapes });
+  assert.equal(clip('café!', 4), 'caf');
+  assert.equal(clip('1️⃣x', 2), '');
+  for (const e of ['👍🏽', '🇺🇸', '👨‍👩‍👧', '❤️']) assert.equal(clip(`xy${e}z`, 2 + Array.from(e).length - 1), 'xy', e);
+});
