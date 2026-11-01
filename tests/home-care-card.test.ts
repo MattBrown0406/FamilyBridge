@@ -76,6 +76,30 @@ test('a crisis line after its SOS session ran out: no card; with an ongoing link
   assert.ok(out.includes('Crisis Line'));
 });
 
+test("two practices: a reply to one practice doesn't hide the other's unanswered message", () => {
+  const care = {
+    links: [{ id: 'la', orgId: 'A', status: 'active', kind: 'ongoing' }, { id: 'lb', orgId: 'B', status: 'active', kind: 'ongoing' }],
+    orgs: [{ id: 'A', name: 'Harbor', kind: 'therapist' }, { id: 'B', name: 'Pathways', kind: 'outpatient' }],
+    staff: [{ id: 'sa', orgId: 'A', name: 'Dana' }, { id: 'sb', orgId: 'B', name: 'Kim' }],
+    tasks: [], sessions: [],
+    messages: [
+      { id: 'b1', orgId: 'B', senderStaffId: 'sb', at: '2026-10-24T00:00:00Z', text: 'Can we move Thursday?' },
+      { id: 'a1', orgId: 'A', senderStaffId: 'sa', at: '2026-10-25T00:00:00Z', text: 'How did it go?' },
+      { id: 'a2', orgId: 'A', senderMemberId: 'me', at: '2026-10-26T00:00:00Z', text: 'Good, thanks' },
+    ],
+  };
+  const { out } = card(care);
+  assert.ok(out.includes('Can we move Thursday?'), "B's message is still new: this person hasn't written to B since");
+  assert.ok(out.some((s) => s.startsWith('newFrom') && s.includes('Kim')));
+  assert.ok(!out.includes('How did it go?'), "A's message was answered");
+  // Once they answer B too, nothing is new.
+  const answered = card({ ...care, messages: [...care.messages, { id: 'b2', orgId: 'B', senderMemberId: 'me', at: '2026-10-27T00:00:00Z', text: 'Sure' }] });
+  assert.ok(!answered.out.includes('Can we move Thursday?'));
+  // Of two unanswered messages, the newest is shown.
+  const both = card({ ...care, messages: [care.messages[0], care.messages[1]] });
+  assert.ok(both.out.includes('How did it go?'));
+});
+
 test('the home screen uses this card', () => {
   assert.ok(existsSync('src/components/care/CareTeamCard.tsx'));
   const home = readFileSync('app/(tabs)/index.tsx', 'utf8');

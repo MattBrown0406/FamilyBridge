@@ -25,8 +25,11 @@ export function CareTeamCard() {
   const now = Date.now();
   const next = sessions.filter((s) => s.status === 'upcoming' && new Date(s.at).getTime() > now).sort((a, b) => a.at.localeCompare(b.at))[0];
   const myTasks = tasks.filter((x) => !x.doneAt && canToggleTask(x));
-  const lastMine = messages.filter((m) => m.senderMemberId === me.id).map((m) => m.at).sort().pop() ?? '';
-  const fresh = messages.filter((m) => m.senderStaffId && m.at > lastMine).sort((a, b) => b.at.localeCompare(a.at))[0];
+  // A practice's message is new when it's newer than this person's own last message to that practice (a reply to
+  // practice A says nothing about practice B's); the newest such message across practices is shown.
+  const lastMine = new Map<string, string>();
+  for (const m of messages) if (m.senderMemberId === me.id && m.at > (lastMine.get(m.orgId) ?? '')) lastMine.set(m.orgId, m.at);
+  const fresh = messages.filter((m) => m.senderStaffId && m.at > (lastMine.get(m.orgId) ?? '')).sort((a, b) => b.at.localeCompare(a.at))[0];
   const org = care.orgs.find((o) => o.id === (fresh?.orgId ?? links[0].orgId));
   const staff = (id?: string) => care.staff.find((s) => s.id === id)?.name ?? org?.name ?? '';
   return (
