@@ -395,7 +395,7 @@ function Tasks({ row: r }: { row: CaseRow }) {
 
 function Notes({ familyId }: { familyId: string }) {
   const { t } = useTranslation('pro');
-  const { pro, update, staffName } = usePro();
+  const { pro, me, update, staffName } = usePro();
   const [body, setBody] = useState('');
   const [confirmNote, setConfirmNote] = useState<string | null>(null);
   const notes = pro!.notes.filter((n) => n.familyId === familyId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -419,7 +419,8 @@ function Notes({ familyId }: { familyId: string }) {
               {/* A note by a team member removed since keeps a name: they're a former team member. */}
               {staffName(n.authorStaffId) || t('common:formerStaff')} · {relTime(n.createdAt)}
             </Small>
-            {n.authorStaffId === pro!.meId ? (
+            {/* Your own notes, and (for an owner) notes whose author has been removed, as the notes_delete policy allows. */}
+            {n.authorStaffId === pro!.meId || (me?.role === 'owner' && !n.authorStaffId) ? (
               confirmNote === n.id ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.confirmDelete')} onPress={() => { setConfirmNote(null); update((s) => ({ ...s, notes: s.notes.filter((x) => x.id !== n.id) })); }}>
                   <Text style={{ color: colors.coral, fontWeight: '800' }}>{t('common:actions.confirmDelete')}</Text>
