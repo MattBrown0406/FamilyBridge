@@ -558,3 +558,30 @@ test('round 27 L: approving or declining staff whose read back fails returns no 
   await settle();
   assert.equal(h.io.loads, 4);
 });
+
+// Round 28: a newly opened tab's first read doesn't store back the conversation it read over a newer one.
+test('round 28 L: a new tab\'s first practice read does not store back the assistant conversation it read', async () => {
+  const b = proHarness();
+  b.render();
+  await settle();
+  b.render().update(ask('b1'));
+  await settle();
+  b.render();
+  const stored = () => JSON.parse(b.store.get('familybridge:proLocal:u')!).assistant.map((x: any) => x.id);
+  assert.deepEqual(stored(), ['b1']);
+  // Tab A opens: it reads the stored conversation, then its first practice read is slow.
+  const a = proHarness(b.store);
+  const hold = deferred<void>();
+  a.io.load = async (_sb: any, _m: any, _u: any, local: any) => { await hold.promise; return { ...structuredClone(a.server), assistant: local.assistant }; };
+  a.render();
+  await settle();
+  assert.equal(a.io.loads, 1);
+  b.render().update(ask('b2'));
+  await settle();
+  b.render();
+  hold.resolve();
+  await settle();
+  a.render();
+  assert.deepEqual(a.render().pro.assistant.map((x: any) => x.id), ['b1'], 'tab A shows what it read');
+  assert.deepEqual(stored(), ['b1', 'b2'], "tab B's turn stays stored");
+});

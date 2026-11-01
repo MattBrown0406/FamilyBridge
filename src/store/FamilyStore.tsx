@@ -356,6 +356,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           // isn't stored: an answer that came in there is only on screen); otherwise the stored one, if that is.
           const onScreen = showing && (modeRef.current === 'synced' || modeRef.current === 'offline');
           const local: LocalPart = onScreen ? localPart(stateRef.current) : storedLocal(rawLocal, familyId);
+          // Read from storage exactly as the persist effect would store it: storing it back after the read is skipped,
+          // so a newly opened tab doesn't put it over a newer one another tab stores meanwhile.
+          if (!onScreen && rawLocal && rawLocal === JSON.stringify({ familyId, ...local })) lastStored.current = `${localKey(uid)}\n${rawLocal}`;
           // A read that overlaps a local edit (queued, saving, or made while reading) may predate it: showing it would
           // undo the edit on screen, and the next edit would write the old column back (whole jsonb/array columns).
           const writesBefore = writeCount.current;

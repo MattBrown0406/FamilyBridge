@@ -127,6 +127,9 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     const raw = await AsyncStorage.getItem(localKey(userId)).catch(() => null);
     if (!current()) return;
     const local = ref.current ? { assistant: ref.current.assistant } : raw ? JSON.parse(raw) : { assistant: [] };
+    // Read from storage exactly as the persist effect would store it: storing it back after the read is skipped, so a
+    // newly opened tab doesn't put it over a newer one another tab stores meanwhile.
+    if (!ref.current && raw && raw === JSON.stringify({ assistant: local.assistant })) lastStored.current = `${localKey(userId)}\n${raw}`;
     let unreadable = false;
     let next: ProState;
     try {

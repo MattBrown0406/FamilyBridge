@@ -1194,3 +1194,42 @@ test('round 26 L: a coach line while a background read is failing leaves the war
   await h.idle();
   assert.equal(h.render().syncError, null, 'a save that reached the server clears it');
 });
+
+// Round 28: a newly opened tab reads the stored conversation before its first read. If another tab stores a newer turn
+// while that read runs, the new tab doesn't store the copy it read back over it.
+test('round 28 L: a new tab\'s first read does not store back the conversation it read over a newer one', async () => {
+  const b = familyHarness(() => 0);
+  b.io.latency = false;
+  b.render();
+  await b.render().signIn('x', 'y');
+  await b.idle();
+  b.render().update(coachLine('q1'));
+  await b.idle();
+  b.render();
+  // Tab A opens; its first read is slow.
+  const a = familyHarness(() => 0);
+  a.io.latency = false;
+  a.io.store = b.io.store;
+  const hold = deferred<void>();
+  a.io.loadHold = hold.promise;
+  a.render();
+  const signedIn = a.render().signIn('x', 'y');
+  for (let i = 0; i < 50 && a.io.loads === 0; i++) await tick();
+  assert.equal(a.io.loads, 1, "tab A's read is on its way");
+  // Meanwhile tab B adds a turn.
+  b.render().update(coachLine('q2'));
+  await b.idle();
+  b.render();
+  a.io.loadHold = null;
+  hold.resolve();
+  await signedIn;
+  await a.idle();
+  a.render();
+  assert.deepEqual(a.render().state.coach.map((c: any) => c.text), ['q1'], 'tab A shows what it read');
+  assert.deepEqual(JSON.parse(b.io.store.get(LOCAL)).coach.map((c: any) => c.text), ['q1', 'q2'], "tab B's turn stays stored");
+  // Something new in tab A is still stored.
+  a.render().update(coachLine('qA'));
+  await a.idle();
+  a.render();
+  assert.deepEqual(JSON.parse(b.io.store.get(LOCAL)).coach.map((c: any) => c.text), ['q1', 'qA']);
+});
