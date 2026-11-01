@@ -247,3 +247,19 @@ test('pro assistant: a failed read answers 502 instead of telling the AI there i
   const ok = setup(base);
   assert.equal(await ok.call(), 200);
 });
+
+test('pro assistant: each message says who wrote it, and one with no sender left is ours (a former team member)', async () => {
+  const h = setup({
+    org_staff: [{ org_id: 'o1' }],
+    family_links: [{ org_id: 'o1', scopes: {}, guidance: '', organizations: { name: 'P' } }],
+    organizations: [{ id: 'o1', plan: 'practice', plan_until: new Date(Date.now() + 30 * DAY).toISOString() }],
+    care_messages: [
+      { sender_member_id: 'm1', sender_staff_id: null, text: 'from mom', at: new Date().toISOString() },
+      { sender_member_id: null, sender_staff_id: 's1', text: 'from us', at: new Date().toISOString() },
+      { sender_member_id: null, sender_staff_id: null, text: 'from someone who left', at: new Date().toISOString() },
+    ],
+  });
+  assert.equal(await h.call(), 200);
+  const by = Object.fromEntries((h.snapshot().messages_with_us as Row[]).map((m) => [m.text, m.from]));
+  assert.deepEqual(by, { 'from mom': 'family', 'from us': 'us', 'from someone who left': 'us (a former team member)' });
+});

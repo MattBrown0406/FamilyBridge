@@ -141,7 +141,11 @@ Deno.serve(async (req) => {
     wins: wins.data,
     check_ins: checkins.data,
     our_tasks: tasks.data,
-    messages_with_us: msgs.data,
+    // Who wrote each message, spelled out: a message with neither sender is from a staff member since removed from the
+    // practice (a family member's messages are deleted with them), so it's ours, not the family's.
+    messages_with_us: ((msgs.data ?? []) as { sender_member_id: string | null; sender_staff_id: string | null }[]).map((m) => ({
+      from: m.sender_staff_id ? 'us' : m.sender_member_id ? 'family' : 'us (a former team member)', ...m,
+    })),
   };
   const doseLeftOut = Math.max(0, (doses.count ?? 0) - (doses.data?.length ?? 0));
   const ask = question?.trim() ? cut(question.trim(), 2000) : TASKS[task ?? 'summary'] ?? TASKS.summary;

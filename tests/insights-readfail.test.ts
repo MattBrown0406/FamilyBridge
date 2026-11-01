@@ -14,12 +14,14 @@ type Opts = {
   chatReadFails?: boolean;
   manual?: boolean;
   free?: boolean;
+  chat?: Row[];
 };
 
 function setup(opts: Opts) {
   const writes: { t: string; op: string; val: Row }[] = [];
   const rpcs: string[] = [];
   let aiCalls = 0;
+  const prompts: string[] = [];
   const now = new Date().toISOString();
   const tables: Record<string, Row[]> = {
     families: [{ id: FID, name: 'Rivera', insights_enabled: true, insights_enabled_by: 'm1' }],
@@ -31,6 +33,7 @@ function setup(opts: Opts) {
     chat_messages: [
       { id: 'c1', family_id: FID, at: now, member_id: 'm1', text: 'love you' },
       { id: 'c2', family_id: FID, at: now, member_id: 'm2', text: 'hard week' },
+      ...(opts.chat ?? []).map((c) => ({ family_id: FID, at: now, ...c })),
     ],
     check_ins: [{ family_id: FID, day: now.slice(0, 10), member_id: 'm2', mood: 2, stress: 8 }],
   };
@@ -88,8 +91,9 @@ function setup(opts: Opts) {
     static RateLimitError = class extends Error {};
     static APIError = class extends Error {};
     messages = {
-      create: async () => {
+      create: async (p: { messages: { content: string }[] }) => {
         aiCalls++;
+        prompts.push(p.messages.map((m) => m.content).join('\n'));
         return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ headline: 'h', safety: null, stage: 'unknown', window: { state: 'closed', confidence: 'low', why: '', signals: [], move: '', timing: '' }, messengers: [], coaching: [], drift: [], patterns: [], nextSteps: [] }) }] };
       },
     };
@@ -108,7 +112,7 @@ function setup(opts: Opts) {
   };
   const switchedOff = () => writes.some((w) => w.t === 'families' && w.op === 'update' && w.val.insights_enabled === false);
   const stored = () => writes.some((w) => w.t === 'family_insights' && w.op === 'insert');
-  return { call, writes, rpcs, switchedOff, stored, aiCalls: () => aiCalls };
+  return { call, writes, rpcs, switchedOff, stored, aiCalls: () => aiCalls, prompts };
 }
 
 test('daily run: a failed read of the consenting member leaves Insights on and answers 5xx', async () => {
@@ -171,4 +175,15 @@ test('manual free read: a working read is stored and charged', async () => {
   assert.equal(r.status, 200);
   assert.equal(h.stored(), true);
   assert.ok(h.rpcs.includes('charge_free_insights'));
+});
+
+test('a family chat message with no sender left is the practice\'s (a former team member), not the family\'s', async () => {
+  const h = setup({ chat: [{ id: 'c3', member_id: null, sender_staff_id: null, kind: 'text', text: 'see you Tuesday' }] });
+  const r = await h.call();
+  assert.ok(r.status < 300, `status ${r.status}`);
+  assert.equal(h.prompts.length, 1);
+  const p = h.prompts.join('\n');
+  const line = p.split('\n').find((l) => l.includes('see you Tuesday')) ?? '';
+  assert.match(line, /Their professional \(a former team member\): see you Tuesday/);
+  assert.doesNotMatch(line, /System/);
 });

@@ -79,3 +79,11 @@ for (const table of ['family_links', 'care_messages', 'family_members', 'org_sta
     assert.equal(h.sent.length, 1);
   });
 }
+
+test('crisis-close: a reply whose staff member has since been removed is the practice\'s ("Former team member"), not the family\'s', async () => {
+  const h = harness();
+  h.tables.care_messages.push({ family_id: 'f1', org_id: 'o1', at: '2026-10-30T01:05:00Z', text: 'help is on the way', urgent: false, sender_member_id: null, sender_staff_id: null });
+  await h.run();
+  const rep = h.tables.crisis_session_reports[0];
+  assert.deepEqual(rep.transcript.map((m: Row) => m.from), ['Ann (mom)', 'Former team member']);
+});
