@@ -2189,7 +2189,7 @@ do $$ declare n int; u uuid; begin
 end $$;
 reset role;
 -- 40b) A staff member can't backdate their own created_at (who takes over a practice goes by it); name and title still
---      save. The owner's approval path and the service role can still set it.
+--      save. The owner's approval path, the service role and an admin's SQL edit (postgres, no JWT) can still set it.
 reset role;
 insert into auth.users(id) values ('00000000-0000-0000-0000-0000000402a1'), ('00000000-0000-0000-0000-0000000402a2');
 insert into organizations(id, name, kind) values ('00000000-0000-0000-0000-00000040e000', 'Staff E', 'therapist');
@@ -2211,6 +2211,11 @@ do $$ begin
   update org_staff set created_at = '2019-01-01' where id = '00000000-0000-0000-0000-00000040e002';
   perform set_config('request.jwt.claim.role', '', true);
   assert (select created_at = '2019-01-01' from org_staff where id = '00000000-0000-0000-0000-00000040e002'), 'the service role can set it';
+  -- An admin's hand edit as postgres with no JWT claims (SQL editor / psql) can repair it too.
+  perform set_config('request.jwt.claim.sub', '', true);
+  update org_staff set created_at = '2018-01-01' where id = '00000000-0000-0000-0000-00000040e002';
+  assert current_user = 'postgres' and auth.role() is null and auth.uid() is null
+     and (select created_at = '2018-01-01' from org_staff where id = '00000000-0000-0000-0000-00000040e002'), 'an admin''s SQL edit can set it';
 end $$;
 
 select 'whole_app_audit: ok';

@@ -2008,8 +2008,9 @@ create policy branding_read on storage.objects for select to authenticated
 
 -- 40b) Practice staff: staff_update_self let a staff member change their own created_at, and deleteAccount hands a
 --      departing sole owner's practice to the earliest-joined active colleague, so backdating it jumped the queue. A
---      staff row's created_at now stays as it was, like role / status / user_id / org_id, unless the owner's approval
---      path (familybridge.approving) or the service role changes it. Name and title edits are unchanged.
+--      staff row's created_at now stays as it was when an app user (authenticated / anon) updates the row, unless
+--      the owner's approval path (familybridge.approving) or the service role changes it; an admin's SQL edit as
+--      postgres still can. Name and title edits are unchanged.
 create or replace function public.guard_staff_update()
 returns trigger language plpgsql as $$
 begin
@@ -2017,7 +2018,10 @@ begin
      and (new.role <> old.role or new.status <> old.status or new.user_id is distinct from old.user_id or new.org_id <> old.org_id) then
     raise exception 'staff role and status are managed by the practice owner';
   end if;
-  if coalesce(current_setting('familybridge.approving', true), '') <> 'on' and coalesce(auth.role(), '') <> 'service_role' then
+  -- Only an app user's own update is held (as in guard_org_update): an admin's hand edit in the SQL editor or psql
+  -- (postgres, no JWT) can still repair the handover order.
+  if coalesce(current_setting('familybridge.approving', true), '') <> 'on' and coalesce(auth.role(), '') <> 'service_role'
+     and current_user in ('authenticated', 'anon') then
     new.created_at := old.created_at;
   end if;
   return new;
