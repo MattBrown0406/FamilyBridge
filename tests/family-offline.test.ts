@@ -30,6 +30,7 @@ function familyHarness(r: () => number) {
   let authChange: any;
   let session: any = null;
   let onChange!: () => void;
+  let onStatus: ((s: string) => void) | undefined;
   let foreground: ((state: string) => void) | undefined;
   const timers = new Map<number, () => Promise<void>>();
   let id = 0;
@@ -129,7 +130,7 @@ function familyHarness(r: () => number) {
     '@/store/sync': {
       findMyFamily: async () => { await lag(); if (!io.online) throw new Error('Network request failed'); return { familyId: 'fam', memberId: 'm1', status: 'active' }; },
       loadFamily: load,
-      subscribeFamily: (_: any, __: any, cb: any) => { onChange = cb; return {}; },
+      subscribeFamily: (_: any, __: any, cb: any, status?: (s: string) => void) => { onChange = cb; onStatus = status; return {}; },
       pushDiff: async (_sb: any, prev: any, next: any) => {
         const mode = io.plan.length ? io.plan.shift() : 'S';
         if (io.hold) await io.hold;
@@ -144,6 +145,7 @@ function familyHarness(r: () => number) {
     render, server, io, idle,
     foreground: () => foreground?.('active'),
     remoteChange: () => onChange?.(),
+    channelStatus: (s: string) => onStatus?.(s),
     takeTimer: () => { const cb = [...timers.values()].at(-1); timers.clear(); return cb; },
     timerCount: () => timers.size,
   };
@@ -571,4 +573,31 @@ for (const backgroundFails of [false, true]) test(`round 13 M: a live change dur
   assert.ok(h.render().state.wins.some((w: any) => w.id === 'w-new'), 'still shown after the read that followed');
   assert.equal(h.render().mode, 'synced');
   assert.equal(h.timerCount(), 0, 'nothing more queued');
+});
+
+test('round 14 L: a change made before the live channel joins is read once it joins, and a reconnect reads once more', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  const loadsBefore = h.io.loads;
+  // A spouse's message lands after the first read but before the channel has joined: no event comes for it.
+  h.server.wins = [...h.server.wins, { id: 'w-gap', memberId: 'm1', text: 'gap', at: '2026-10-31T00:00:00.000Z' }];
+  h.channelStatus('SUBSCRIBED');
+  assert.equal(h.timerCount(), 1, 'one read when the channel joins');
+  await h.takeTimer()!();
+  await h.idle();
+  assert.equal(h.io.loads, loadsBefore + 1);
+  assert.ok(h.render().state.wins.some((w: any) => w.id === 'w-gap'));
+  assert.equal(h.timerCount(), 0);
+  // A reconnect: one read, as before.
+  h.channelStatus('CHANNEL_ERROR');
+  assert.equal(h.timerCount(), 0);
+  h.channelStatus('SUBSCRIBED');
+  assert.equal(h.timerCount(), 1);
+  await h.takeTimer()!();
+  await h.idle();
+  assert.equal(h.io.loads, loadsBefore + 2);
+  assert.equal(h.timerCount(), 0);
 });

@@ -335,13 +335,13 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
                 }
               }, 350);
             };
-            let connected = false;
             reloadSoon.current = reload;
             channel.current = subscribeFamily(supabase, familyId, reload, (status) => {
               if (status !== 'SUBSCRIBED') return;
-              // The first SUBSCRIBED is the connection we just loaded for; a later one is a reconnect that may have missed changes.
-              if (connected) reload();
-              connected = true;
+              // Read once more on every SUBSCRIBED. The first: the read this channel was set up after ran before it joined,
+              // so a change made in between (a spouse's message) sent no event, and the family side has no poll. A later
+              // one is a reconnect that may have missed changes. One read each; one already running folds into it.
+              reload();
             });
           }
           // Try the care part again soon; a background read that still can't keep its warning and waits for the next change.
