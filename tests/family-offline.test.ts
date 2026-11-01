@@ -52,6 +52,7 @@ function familyHarness(r: () => number) {
       if (!io.online || io.failLoad) throw new Error('Network request failed');
       const careDown = io.careDown;
       const s = structuredClone(server);
+      s.familyId = _f;
       await lag();
       if (careDown) { s.care = opts.prevCare; opts.onCareUnreadable?.(); }
       return { ...s, ...local };
@@ -156,9 +157,9 @@ function familyHarness(r: () => number) {
     '@/lib/reminders': { clearReminders: async () => {}, retryReminderCleanup: async () => {} },
     '@/lib/push': { registerForPush: async () => true, unregisterPush: async () => {} },
     '@/lib/recoveryDays': recoveryDays,
-    '@/lib/supabase': { supabase: sb }, '@/store/proSync': { findMyStaff: async () => { await lag(); if (!io.online) throw new Error('Network request failed'); return null; } },
+    '@/lib/supabase': { supabase: sb }, '@/store/proSync': { findMyStaff: async () => { await lag(); if (!io.online) throw new Error('Network request failed'); return io.staff ?? null; } },
     '@/store/sync': {
-      findMyFamily: async () => { await lag(); if (!io.online || (io.findFails > 0 && io.findFails--)) throw new Error('Network request failed'); return { familyId: 'fam', memberId: 'm1', status: io.memberStatus ?? 'active' }; },
+      findMyFamily: async () => { await lag(); if (!io.online || (io.findFails > 0 && io.findFails--)) throw new Error('Network request failed'); return { familyId: io.familyId ?? 'fam', memberId: 'm1', status: io.memberStatus ?? 'active' }; },
       loadFamily: load,
       // The real subscribeFamily on recording channels: io.channels[name] lists what each registers, io.on(table) is the
       // handler for a table; supabase.removeChannel records into io.removed.
@@ -956,5 +957,49 @@ test('round 20: a delete event on family_change_events reads the family again, o
   // Signing out removes both channels.
   await h.render().signOut();
   await h.idle();
+  assert.deepEqual([...(h.io.removed ?? [])].sort(), ['family-events:fam', 'family:fam']);
+});
+
+// Round 22: the live channels follow the family on screen.
+test('round 22 L: removed from one family and joined another meanwhile: the next read moves the live channels to it', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  assert.deepEqual(Object.keys(h.io.channels), ['family:fam', 'family-events:fam']);
+  // Removed from fam and approved into fam2 on another device while this phone was in the background.
+  h.io.familyId = 'fam2';
+  h.foreground();
+  await h.takeTimer()?.();
+  await h.idle();
+  assert.equal(h.render().state.familyId, 'fam2');
+  assert.deepEqual(Object.keys(h.io.channels), ['family:fam2', 'family-events:fam2'], 'subscribed to the family on screen');
+  assert.deepEqual([...(h.io.removed ?? [])].sort(), ['family-events:fam', 'family:fam']);
+  // fam2's changes reach the screen.
+  const loads = h.io.loads;
+  h.io.on('wins')();
+  await h.takeTimer()!();
+  await h.idle();
+  assert.equal(h.io.loads, loads + 1);
+  // The same family again on a later read: no new channels.
+  h.foreground();
+  await h.takeTimer()?.();
+  await h.idle();
+  assert.deepEqual([...h.io.removed].sort(), ['family-events:fam', 'family:fam']);
+});
+
+test('round 22 L: an account that is a professional now drops the family channels it had', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  assert.deepEqual(Object.keys(h.io.channels), ['family:fam', 'family-events:fam']);
+  h.io.staff = { orgId: 'o1', staffId: 's1', status: 'active', orgName: 'P' };
+  h.foreground();
+  await h.takeTimer()?.();
+  await h.idle();
+  assert.equal(h.render().mode, 'pro');
   assert.deepEqual([...(h.io.removed ?? [])].sort(), ['family-events:fam', 'family:fam']);
 });

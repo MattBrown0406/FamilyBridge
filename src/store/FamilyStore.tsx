@@ -139,6 +139,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const stateRef = useRef(state);
   const modeRef = useRef<Mode>('loading');
   const channel = useRef<FamilyChannels | null>(null);
+  // The family those channels are for: a load that finds another family (removed from one, joined another) subscribes anew.
+  const channelFamily = useRef<string | null>(null);
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The live channel's debounced background reload (also used when the app comes back to the foreground).
@@ -190,6 +192,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     // Both of the family's channels (its tables, and the delete cues).
     const chans = channel.current;
     channel.current = null;
+    channelFamily.current = null;
     if (chans && supabase) for (const ch of [chans.main, chans.events]) if (ch) supabase.removeChannel(ch);
   }, []);
 
@@ -290,6 +293,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           if (!unresolvedFailure.current) setSyncError(null);
           if (staff) {
             dropFailure();
+            stopRealtime(); // a family's channels from before (this account is a professional now)
             setPendingFamilyName(staff.orgName ?? null);
             go(staff.status === 'active' ? 'pro' : 'proPending');
             if (staff.status === 'active') {
@@ -367,6 +371,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           retryStart.current(uid, loaded);
           registerPush(uid);
           configurePurchases(uid).catch(() => {});
+          // Still subscribed to another family (removed from it, then joined this one elsewhere): move to this one.
+          if (channel.current && channelFamily.current !== familyId) stopRealtime();
           if (!channel.current) {
             const reload = () => {
               if (reloadTimer.current) clearTimeout(reloadTimer.current);
@@ -393,6 +399,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
               }, 350);
             };
             reloadSoon.current = reload;
+            channelFamily.current = familyId;
             channel.current = subscribeFamily(supabase, familyId, reload, (status) => {
               if (status !== 'SUBSCRIBED') return;
               // Read once more on every SUBSCRIBED. The first: the read this channel was set up after ran before it joined,
