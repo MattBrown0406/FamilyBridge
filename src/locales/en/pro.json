@@ -460,6 +460,7 @@
     "cancelYes": "Stop renewing",
     "cancelNo": "Keep my plan",
     "cancelled": "Renewal stopped. Your plan stays active until the end of the period you've paid for.",
+    "changed": "Your billing just changed. Here's your current plan. Cancel again if you still want to stop it.",
     "back": "Back",
     "done": {
       "checking": "Confirming your payment…",

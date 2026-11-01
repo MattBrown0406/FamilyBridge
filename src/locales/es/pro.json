@@ -460,6 +460,7 @@
     "cancelYes": "Detener la renovación",
     "cancelNo": "Mantener mi plan",
     "cancelled": "Renovación detenida. Tu plan sigue activo hasta el final del periodo que pagaste.",
+    "changed": "Tu facturación acaba de cambiar. Este es tu plan actual. Cancela de nuevo si aún quieres detenerlo.",
     "back": "Volver",
     "done": {
       "checking": "Confirmando tu pago…",

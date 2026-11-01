@@ -124,8 +124,15 @@ export default function PracticeBilling() {
       setConfirmCancel(false);
       setMsg(t('billing.cancelled'));
       await load();
-    } catch {
-      setMsg(t('billing.failed'));
+    } catch (e) {
+      if (e instanceof Error && e.message === 'billing_changed') {
+        // The practice's billing moved to a newer subscription (a plan change just went through) and nothing was
+        // cancelled: show the plan as it is now, so a second Cancel is a choice about that plan, not the old one.
+        setConfirmCancel(false);
+        setMsg(t('billing.changed'));
+        await load();
+        refresh().catch(() => {});
+      } else setMsg(t('billing.failed'));
     } finally {
       setBusy(null);
     }
