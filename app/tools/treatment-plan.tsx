@@ -9,7 +9,7 @@ import { Body, Button, Card, Empty, Field, H2, IconButton, Intro, Label, MemberP
 import { relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
-import { helpRequest } from '@/lib/together';
+import { helpRequest, planChangedSince } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import type { TreatmentOption, TreatmentPlanData } from '@/types';
@@ -22,6 +22,9 @@ export default function TreatmentPlanScreen() {
   const plan = state.treatmentPlans[0];
   const blank: TreatmentPlanData = { options: [], insurance: '', driver: '', bag: t('treatment.bagDefault', { returnObjects: true }) as string[], invitation: '' };
   const [draft, setDraft] = useState<TreatmentPlanData>(plan?.data ?? blank);
+  // The plan the draft was taken from (its updatedAt, or null: none yet), and whether another helper saved since.
+  const [base, setBase] = useState<string | null>(plan?.updatedAt ?? null);
+  const [stale, setStale] = useState(false);
   const [saved, setSaved] = useState(false);
   const [optOpen, setOptOpen] = useState(false);
   const [opt, setOpt] = useState<TreatmentOption>({ name: '' });
@@ -44,8 +47,19 @@ export default function TreatmentPlanScreen() {
   };
   const save = () => {
     const data: TreatmentPlanData = { ...draft, bag: draft.bag.map((b) => b.trim()).filter(Boolean).slice(0, 30), insurance: clip(draft.insurance.trim(), 500), driver: clip(draft.driver.trim(), 200), invitation: clip(draft.invitation.trim(), 600) };
+    const cur = state.treatmentPlans[0];
+    if (planChangedSince(cur, base)) {
+      // Another helper saved the plan since this draft was taken: saving would erase it. Show theirs to redo the edit.
+      setDraft(cur?.data ?? blank);
+      setBase(cur?.updatedAt ?? null);
+      setStale(true);
+      setSaved(false);
+      return;
+    }
     const now = new Date().toISOString();
-    update((s) => ({ ...s, treatmentPlans: s.treatmentPlans[0] ? [{ ...s.treatmentPlans[0], data, updatedAt: now }] : [{ id: uid(), data, updatedAt: now }] }));
+    update((s) => (planChangedSince(s.treatmentPlans[0], base) ? s : { ...s, treatmentPlans: s.treatmentPlans[0] ? [{ ...s.treatmentPlans[0], data, updatedAt: now }] : [{ id: uid(), data, updatedAt: now }] }));
+    setBase(now);
+    setStale(false);
     setSaved(true);
   };
   const addOption = () => {
@@ -134,6 +148,7 @@ export default function TreatmentPlanScreen() {
       </Section>
 
       {saved ? <Pill text={t('treatment.saved')} color={colors.sage} icon="checkmark" /> : null}
+      {stale ? <Small style={{ color: colors.coral }}>{t('common:errors.changedElsewhere')}</Small> : null}
       <Button icon="save" title={t('treatment.save')} onPress={save} />
 
       <Sheet visible={optOpen} onClose={() => setOptOpen(false)} title={t('treatment.addOption')}>

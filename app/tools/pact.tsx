@@ -11,7 +11,7 @@ import { neededWith } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { agreedBoundaryCount, isApprover } from '@/lib/scores';
-import { cleanPactLines, currentPact, hasSignedLatest, PACT_LINES, samePactBody, signers } from '@/lib/together';
+import { cleanPactLines, currentPact, hasSignedLatest, PACT_LINES, pactSaveOutcome, signers, type PactBase } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import { PACT_ANSWER_KINDS, type PactBody, type ScriptKind } from '@/types';
@@ -27,6 +27,14 @@ export default function PactScreen() {
   const { lovedName, helper, demo } = useTogether();
   const pact = currentPact(state);
   const [editing, setEditing] = useState<PactBody | null>(null);
+  // The pact the sheet was opened from (null: none, from Start), and whether another helper's save got there first.
+  const [base, setBase] = useState<PactBase>(null);
+  const [stale, setStale] = useState(false);
+  const open = (p: typeof pact) => {
+    setStale(false);
+    setBase(p ? { version: p.version, body: p.body } : null);
+    setEditing(p ? { ...p.body, will: [...p.body.will], wont: [...p.body.wont], answers: { ...p.body.answers } } : template());
+  };
   const [scriptOpen, setScriptOpen] = useState(false);
   const [sKind, setSKind] = useState<ScriptKind>('money');
   const [situation, setSituation] = useState('');
@@ -54,11 +62,20 @@ export default function PactScreen() {
       answers: Object.fromEntries(PACT_ANSWER_KINDS.map((k) => [k, clip((editing.answers[k] ?? '').trim(), 300)]).filter(([, v]) => v)),
       invitation: clip(editing.invitation.trim(), 600),
     };
+    const outcome = pactSaveOutcome(currentPact(state), base, body);
+    if (outcome === 'stale') {
+      // Another helper saved (or started a pact) since this sheet opened: saving would erase that. Show theirs, so
+      // this edit can be made again on top of it.
+      open(currentPact(state));
+      setStale(true);
+      return;
+    }
+    // Nothing changed from what the sheet started with: no new version for everyone to sign again.
+    if (outcome === 'unchanged') return setEditing(null);
     const now = new Date().toISOString();
     update((s) => {
       const cur = currentPact(s);
-      // Nothing changed: no new version for everyone to sign again (the server keeps the version too).
-      if (cur && samePactBody(cur.body, body)) return s;
+      if (pactSaveOutcome(cur, base, body) !== 'save') return s;
       // The server sets the real version; showing the next one right away makes it clear everyone signs again.
       return { ...s, pacts: cur ? [{ ...cur, body, version: cur.version + 1, updatedBy: me.id, updatedAt: now }] : [{ id: uid(), body, version: 1, updatedBy: me.id, updatedAt: now }] };
     });
@@ -89,14 +106,14 @@ export default function PactScreen() {
       {!pact ? (
         <Card style={{ gap: space(3) }}>
           <Body>{t('pact.empty')}</Body>
-          {helper ? <Button icon="create" title={t('pact.start')} onPress={() => setEditing(template())} /> : null}
+          {helper ? <Button icon="create" title={t('pact.start')} onPress={() => open(undefined)} /> : null}
         </Card>
       ) : (
         <>
           <Card style={{ gap: space(3.5) }}>
             <Row style={{ justifyContent: 'space-between' }}>
               <Small>{t('pact.version', { version: pact.version, when: fmtWhen(pact.updatedAt) })}</Small>
-              {helper ? <Button small kind="ghost" icon="create-outline" title={t('pact.edit')} onPress={() => setEditing({ ...pact.body, will: [...pact.body.will], wont: [...pact.body.wont], answers: { ...pact.body.answers } })} /> : null}
+              {helper ? <Button small kind="ghost" icon="create-outline" title={t('pact.edit')} onPress={() => open(pact)} /> : null}
             </Row>
             {pact.body.goal ? (
               <View style={{ gap: 4 }}>
@@ -185,7 +202,7 @@ export default function PactScreen() {
               <View key={k} style={{ gap: 6 }}>
                 <Label>{t(`pact.${k}`)}</Label>
                 {editing[k].map((line, i) => (
-                  <Field key={i} value={line} onChangeText={(v) => edit(k, i, v)} maxLength={200} />
+                  <Field key={i} accessibilityLabel={`${t(`pact.${k}`)} ${i + 1}`} value={line} onChangeText={(v) => edit(k, i, v)} maxLength={200} />
                 ))}
                 {editing[k].length < PACT_LINES ? (
                   <Button small kind="ghost" icon="add" title={t('pact.addLine')} onPress={() => setEditing({ ...editing, [k]: [...editing[k], ''] })} />
@@ -199,6 +216,7 @@ export default function PactScreen() {
               <Field key={k} label={t(`ask.kinds.${k}`)} placeholder={t('pact.answerPlaceholder')} value={editing.answers[k] ?? ''} onChangeText={(v) => setEditing({ ...editing, answers: { ...editing.answers, [k]: v } })} maxLength={300} />
             ))}
             <Field label={t('pact.invitation', { name: lovedName })} placeholder={t('pact.invitationPlaceholder', { name: lovedName })} value={editing.invitation} onChangeText={(v) => setEditing({ ...editing, invitation: v })} multiline maxLength={600} />
+            {stale ? <Small style={{ color: colors.coral }}>{t('common:errors.changedElsewhere')}</Small> : null}
             <Button icon="ribbon" title={t('pact.save')} disabled={!editing.goal.trim()} onPress={save} />
           </>
         ) : null}

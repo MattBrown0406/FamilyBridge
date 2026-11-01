@@ -1,6 +1,6 @@
 import { addDays, dayKey, daysBetween } from '@/lib/dates';
 import { daysInRecovery } from '@/lib/recoveryDays';
-import type { AlignmentResponse, AlignmentRound, Ask, FamilyStage, FamilyState, Member, Pact, TrustStep } from '@/types';
+import type { AlignmentResponse, AlignmentRound, Ask, FamilyStage, FamilyState, Member, Pact, PactBody, TreatmentPlan, TrustStep } from '@/types';
 
 /* ---------- Alignment Check ---------- */
 
@@ -246,3 +246,17 @@ function sortedKeys(v: unknown): unknown {
 }
 /** Whether two pact bodies say the same thing (key order aside): saving one over the other changes nothing. */
 export const samePactBody = (a: unknown, b: unknown): boolean => JSON.stringify(sortedKeys(a)) === JSON.stringify(sortedKeys(b));
+
+/** The pact an edit sheet was opened from: its version and body then, or null when there was none (Start). */
+export type PactBase = { version: number; body: PactBody } | null;
+/**
+ * What saving `body` from a sheet opened on `base` does, now that the pact is `cur`. 'stale': the pact changed since
+ * (another helper saved, or created one, and a reload brought it here), so saving would erase their change; nothing is
+ * saved. 'unchanged': the same as the sheet started from, so no new version to sign. Otherwise 'save'.
+ */
+export function pactSaveOutcome(cur: Pact | undefined, base: PactBase, body: PactBody): 'stale' | 'unchanged' | 'save' {
+  if (base === null ? !!cur : !cur || cur.version !== base.version) return 'stale';
+  return base && samePactBody(base.body, body) ? 'unchanged' : 'save';
+}
+/** Whether the treatment plan changed since a draft was taken from it (`base`: its updatedAt then, or null: none). */
+export const planChangedSince = (cur: TreatmentPlan | undefined, base: string | null): boolean => (cur?.updatedAt ?? null) !== base;

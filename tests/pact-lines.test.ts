@@ -38,6 +38,10 @@ test('round 54: a pact saved unchanged (keys in another order) is not a new vers
   assert.equal(samePactBody(a, { invitation: 'i', answers: { how: 'h', why: 'w' }, wont: [], will: ['x', 'y'], goal: 'g' }), true);
   assert.equal(samePactBody(a, { ...a, will: ['y', 'x'] }), false, 'line order is content');
   assert.equal(samePactBody(a, { ...a, answers: { why: 'w' } }), false);
-  const pact = readFileSync('app/tools/pact.tsx', 'utf8');
-  assert.match(pact, /const cur = currentPact\(s\);\s+\/\/[^\n]*\n\s+if \(cur && samePactBody\(cur\.body, body\)\) return s;/);
+  // Round 55: the screen compares with the pact the sheet was opened from (pactSaveOutcome; see pact-stale.test.ts).
+  const { pactSaveOutcome } = together();
+  const cur = { id: 'p', body: a, version: 2, updatedAt: '' };
+  assert.equal(pactSaveOutcome(cur, { version: 2, body: a }, { ...a, answers: { how: 'h', why: 'w' } }), 'unchanged');
+  assert.equal(pactSaveOutcome(cur, { version: 2, body: a }, { ...a, goal: 'new' }), 'save');
+  assert.equal(pactSaveOutcome(cur, { version: 1, body: a }, a), 'stale');
 });
