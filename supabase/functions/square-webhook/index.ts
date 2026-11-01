@@ -6,7 +6,7 @@
 // Secret: SQUARE_WEBHOOK_SIGNATURE_KEY (the subscription's signature key). SQUARE_WEBHOOK_URL overrides the URL
 // used for signing if it differs from the default.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { addWhereNoOtherNote, editNote, finalizeCheckout, paidThrough, sq, SQUARE_CANCEL_FAILED_NOTE, withoutNotes } from '../_shared/square.ts';
+import { addNote, addWhereNoOtherNote, editNote, finalizeCheckout, paidThrough, sq, SQUARE_CANCEL_FAILED_NOTE, withoutNotes } from '../_shared/square.ts';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -70,9 +70,8 @@ Deno.serve(async (req) => {
         }
         if (b.source !== 'square') {
           // The plan is paid through the App Store now: this charge is double billing. Status and plan_until follow the
-          // App Store. The note takes the place of "cancel it in Square" (or is added where there's no other note, or only
-          // "confirm who pays"), never of another note.
-          await editNote(db, b.org_id, addWhereNoOtherNote(doubleBillingNote(subId), SQUARE_CANCEL_FAILED_NOTE), { updated_at: now });
+          // App Store. The note takes the place of "cancel it in Square" and goes next to any other note, never in its place.
+          await editNote(db, b.org_id, addNote(doubleBillingNote(subId), SQUARE_CANCEL_FAILED_NOTE), { updated_at: now });
           break;
         }
         const { subscription } = await sq(`/v2/subscriptions/${subId}`);

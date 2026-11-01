@@ -617,8 +617,8 @@ export const noOtherNote = (lines: string[], ...also: string[]) => lines.every((
 /** Add `msg` where there is no other note, taking the place of any of `replaces`. */
 export const addWhereNoOtherNote = (msg: string, ...replaces: string[]) => (lines: string[]) =>
   noOtherNote(lines, msg, ...replaces) ? [...lines.filter((l) => !replaces.includes(l)), msg] : lines;
-/** Add `msg` whatever else the note holds. */
-export const addNote = (msg: string) => (lines: string[]) => [...lines, msg];
+/** Add `msg` whatever else the note holds, taking the place of any of `replaces` (a repeat is dropped by editNote). */
+export const addNote = (msg: string, ...replaces: string[]) => (lines: string[]) => [...lines.filter((l) => !replaces.includes(l)), msg];
 /** Clear these messages only. */
 export const withoutNotes = (...msgs: string[]) => (lines: string[]) => lines.filter((l) => !msgs.includes(l));
 

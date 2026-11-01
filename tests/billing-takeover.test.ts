@@ -620,3 +620,18 @@ test('a takeover retried after its record failed to save clears "cancel it in Sq
   assert.equal(h.bill().square_subscription_id, null);
   assert.deepEqual(lines(h.bill().note), ['Admin: comped through March.']);
 });
+
+test('the leftover subscription\'s charge after a takeover is flagged as double billing next to an admin or stray note', async () => {
+  const stray = "Square charged a subscription FamilyBridge isn't tracking (SUB0) — cancel it in Square if it's a duplicate.";
+  const h = harness({ billing: { ...lapsedSquare, note: `Admin: comped through March.\n${stray}` }, planUntil: Date.now() - DAY, cancelFails: true, chargedThrough: Date.now() + 40 * DAY });
+  assert.equal((await quiet(() => h.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: Date.now() + 30 * DAY }))).status, 200);
+  assert.deepEqual(lines(h.bill().note), ['Admin: comped through March.', stray, TAKEOVER_NOTE]);
+  assert.equal(await h.sqEvent(chargeSub1), 200);
+  const after = lines(h.bill().note);
+  assert.deepEqual(after.slice(0, 2), ['Admin: comped through March.', stray]);
+  assert.equal(after.length, 3, after.join(' | '));
+  assert.match(after[2], /\(SUB1\).*double billing/, 'the double-billing line takes the place of "cancel it in Square"');
+  // Square's next charge doesn't add it twice.
+  assert.equal(await h.sqEvent(chargeSub1), 200);
+  assert.deepEqual(lines(h.bill().note), after);
+});
