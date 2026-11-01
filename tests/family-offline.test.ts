@@ -311,3 +311,171 @@ test('round 8 L: a message sent while the offline screen is up is saved (or undo
   await h.idle();
   assert.deepEqual(h.render().state.care.messages.map((m: any) => m.id), ['cm2']);
 });
+
+// ---------- round 9: a save whose answer never comes ----------
+
+const win = (id: string) => (x: any) => ({ ...x, wins: [...x.wins, { id, memberId: 'm1', text: 'w', cheers: [], at: '2026-10-31T00:00:00.000Z' }] });
+/** Whether `p` has settled once the store is idle (no timers run). */
+async function settledWhenIdle(p: Promise<unknown>, h: any) {
+  let done = false;
+  p.then(() => { done = true; }, () => { done = true; });
+  await h.idle();
+  return done;
+}
+
+test('round 9 M: Retry on the offline screen stops waiting for a save that never answers, and its late answer applies once', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  const hold = deferred<void>();
+  h.io.hold = hold.promise;
+  h.render().update(win('w1'));
+  await h.idle();
+  h.io.online = false;
+  await h.render().refresh().catch(() => {});
+  await h.idle();
+  assert.equal(h.render().mode, 'offline');
+  h.io.online = true;
+  const retry = h.render().refresh().catch(() => {});
+  assert.equal(await settledWhenIdle(retry, h), false, 'Retry waits a while for the save');
+  // The wait runs out: Retry ends, the app leaves the offline screen, and the unanswered save is not shown as saved.
+  const waited = h.takeTimer();
+  assert.ok(waited, 'the wait is bounded');
+  await waited!();
+  assert.equal(await settledWhenIdle(retry, h), true, 'Retry ends');
+  assert.equal(h.render().mode, 'synced');
+  assert.equal(h.render().syncError, 'auth:errors.loadFailed');
+  assert.deepEqual(h.render().state.wins.map((w: any) => w.id), ['w1'], 'the edit stays on screen while its save is unknown');
+  // The save answers late: it lands once, and the read after it shows the server with the warning cleared.
+  h.io.hold = null;
+  hold.resolve();
+  await h.idle();
+  assert.deepEqual(h.server.wins.map((w: any) => w.id), ['w1']);
+  assert.equal(h.render().syncError, 'auth:errors.loadFailed', 'still warned until a read');
+  await h.takeTimer()!();
+  await h.idle();
+  assert.deepEqual(h.render().state.wins.map((w: any) => w.id), ['w1']);
+  assert.equal(h.render().syncError, null);
+  assert.deepEqual(h.io.dupErrors, []);
+});
+
+test('round 9 M: a save that never answers and then fails is undone after Retry gave up, not resurrected', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  const hold = deferred<void>();
+  h.io.hold = hold.promise;
+  h.render().update(win('w1'));
+  await h.idle();
+  const retry = h.render().refresh().catch(() => {});
+  await h.idle();
+  await h.takeTimer()!();
+  assert.equal(await settledWhenIdle(retry, h), true);
+  // The request finally fails (as the client's request timeout makes it): the edit is undone and the warning stays.
+  h.io.online = false;
+  h.io.hold = null;
+  hold.resolve();
+  await h.idle();
+  assert.deepEqual(h.server.wins, []);
+  assert.deepEqual(h.render().state.wins, []);
+  assert.equal(h.render().syncError, 'Network request failed');
+  h.io.online = true;
+  await h.render().refresh().catch(() => {});
+  await h.idle();
+  assert.deepEqual(h.render().state.wins, []);
+  assert.equal(h.render().syncError, null);
+});
+
+test('round 9 M: a background reload does not wait on a save that never answers, and reads once it lands', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  const hold = deferred<void>();
+  h.io.hold = hold.promise;
+  h.render().update(win('w1'));
+  await h.idle();
+  h.server.wins.push({ id: 'rw1', memberId: 'm2', text: 'r', cheers: [], at: '2026-10-31T00:00:00.000Z' });
+  h.remoteChange();
+  const reload = h.takeTimer()!();
+  assert.equal(await settledWhenIdle(reload, h), true, 'the reload timer is not held by the save');
+  h.io.hold = null;
+  hold.resolve();
+  await h.idle();
+  await h.takeTimer()!();
+  await h.idle();
+  assert.deepEqual(h.render().state.wins.map((w: any) => w.id).sort(), ['rw1', 'w1']);
+});
+
+test('round 9 L: a save that succeeds while the care part is still missing keeps that warning', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.io.careDown = true;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  assert.equal(h.render().syncError, 'auth:errors.loadFailed');
+  h.render().update(stepDone(0));
+  await h.idle();
+  assert.deepEqual(steps(h.server), [true, false, false]);
+  assert.equal(h.render().syncError, 'auth:errors.loadFailed', 'care is still missing from screen');
+  // A read where care loads clears it, and later saves don't bring it back.
+  h.io.careDown = false;
+  h.remoteChange();
+  await h.takeTimer()!();
+  await h.idle();
+  assert.equal(h.render().syncError, null);
+  h.render().update(stepDone(1));
+  await h.idle();
+  assert.equal(h.render().syncError, null);
+});
+
+// ---------- round 9: database requests time out ----------
+
+function restTimeout() {
+  const timers = new Map<number, () => void>();
+  let id = 0;
+  const mod = loadModule('src/lib/supabase.ts', { '@react-native-async-storage/async-storage': {}, '@supabase/supabase-js': { createClient: () => ({}) } }, {
+    setTimeout: (cb: any) => { timers.set(++id, cb); return id; }, clearTimeout: (i: number) => timers.delete(i),
+  });
+  const calls: { url: string; init: any; answer: (r: any) => void }[] = [];
+  const base = (input: any, init: any) => new Promise((resolve) => calls.push({ url: String(input), init, answer: resolve }));
+  return { wrapped: mod.withRestTimeout(base, 20_000), calls, timers, fire: () => { const t = [...timers.values()]; timers.clear(); t.forEach((f) => f()); } };
+}
+
+test('round 9 M: a database request that never answers fails like a dropped connection and is aborted', async () => {
+  const t = restTimeout();
+  const p = t.wrapped('https://x.supabase.co/rest/v1/wins', { method: 'POST' });
+  assert.equal(t.timers.size, 1);
+  t.fire();
+  await assert.rejects(p, (e: any) => e instanceof TypeError && e.message === 'Network request failed');
+  assert.equal(t.calls[0].init.signal.aborted, true);
+});
+
+test('round 9 M: a database request that answers in time is untouched and clears its timer; a caller abort still works', async () => {
+  const t = restTimeout();
+  const p = t.wrapped('https://x.supabase.co/rest/v1/rpc/active_labs', {});
+  t.calls[0].answer('ok');
+  assert.equal(await p, 'ok');
+  await tick();
+  assert.equal(t.timers.size, 0);
+  const outer = new AbortController();
+  void t.wrapped('https://x.supabase.co/rest/v1/goals', { signal: outer.signal }).catch(() => {});
+  outer.abort();
+  assert.equal(t.calls[1].init.signal.aborted, true);
+});
+
+test('round 9 M: edge functions, storage and auth requests get no timeout', async () => {
+  const t = restTimeout();
+  const init = { method: 'POST' };
+  for (const url of ['https://x.supabase.co/functions/v1/coach', 'https://x.supabase.co/storage/v1/object/receipts/a.jpg', 'https://x.supabase.co/auth/v1/token']) {
+    void t.wrapped(url, init);
+  }
+  assert.equal(t.timers.size, 0);
+  assert.ok(t.calls.every((c) => c.init === init), 'passed through as given');
+});

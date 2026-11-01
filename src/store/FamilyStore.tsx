@@ -23,6 +23,8 @@ const MODE_KEY = 'familybridge:mode';
 // Read at the moment it's shown, so it's in the current language.
 const reminderCleanupError = () => i18n.t('common:reminderCleanup');
 const localKey = (uid: string) => `familybridge:local:${uid}`;
+/** How long an explicit read (Retry, pull to refresh, after connecting) waits for saves in flight before it stops. */
+export const EXPLICIT_WAIT_MS = 12_000;
 
 /**
  * loading   – restoring session
@@ -104,6 +106,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const writesInFlight = useRef(0);
   // A save failed and the screen couldn't be checked against the server: keep the warning until a read succeeds.
   const unresolvedFailure = useRef(false);
+  // The last read shown couldn't read the care part and had no copy to keep: warn until a read where it loads.
+  const careMissing = useRef(false);
   // Push registration runs once per signed-in account, not on every family reload. Cleared when it doesn't go
   // through (permission not given yet, no network), so a later reload or coming back to the app tries again.
   const pushFor = useRef<string | null>(null);
@@ -187,6 +191,15 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     return () => sub.remove();
   }, [registerPush]);
 
+  /** Whether the saves queued now land within `ms` (false: still waiting, e.g. a request that never answers). */
+  const writesLanded = useCallback((ms: number) => new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => resolve(false), ms);
+    void pending.current.catch(() => {}).then(() => {
+      clearTimeout(timer);
+      resolve(true);
+    });
+  }), []);
+
   const loadSynced = useCallback(
     async (s: Session, background = false, attempt = 0): Promise<void> => {
       if (!supabase || identity.current !== s.user.id) return;
@@ -254,20 +267,32 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         if (showing && (busyBefore || writesInFlight.current > 0 || writeCount.current !== writesBefore)) {
           // A background reload reads again once the writes have landed. An explicit one (after connecting, approving,
           // starting a crisis session) waits for them and reads again, so its caller sees the change when it returns.
-          if (background || attempt >= 2) {
+          if (background) {
             reloadSoon.current?.();
             return;
           }
-          await pending.current.catch(() => {});
+          // A save whose answer never comes must not hold Retry (or a refresh) forever: wait a while, then stop.
+          const landed = attempt < 2 && (await writesLanded(EXPLICIT_WAIT_MS));
           if (stale()) return;
-          return loadSynced(s, false, attempt + 1);
+          if (landed) return loadSynced(s, false, attempt + 1);
+          // Still saving (or edits kept coming): don't show a read that may predate them. This read reached the server,
+          // so leave the offline screen with what's on screen, and read again once the saves land. A save that hasn't
+          // answered is not known to be saved: warn until a later read.
+          if (attempt < 2) {
+            unresolvedFailure.current = true;
+            setSyncError(friendlyError(null, 'auth:errors.loadFailed'));
+          }
+          go('synced');
+          void pending.current.catch(() => {}).then(() => { if (!stale()) reloadSoon.current?.(); });
+          return;
         }
         setBoth(loaded);
         // The care part (professional messages, tasks) couldn't be read. With a save failed, it may still show what the
         // server rejected; with no earlier copy to keep, it shows nothing at all (no professionals, no messages). Either
         // way keep a warning up until a read where it loads.
-        const careMissing = careUnreadable && !loaded.care;
-        if (careUnreadable && (unresolvedFailure.current || careMissing)) {
+        const careLost = careUnreadable && !loaded.care;
+        careMissing.current = careLost;
+        if (careUnreadable && (unresolvedFailure.current || careLost)) {
           if (!unresolvedFailure.current) setSyncError(friendlyError(null, 'auth:errors.loadFailed'));
         } else {
           unresolvedFailure.current = false;
@@ -280,9 +305,14 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           const reload = () => {
             if (reloadTimer.current) clearTimeout(reloadTimer.current);
             reloadTimer.current = setTimeout(async () => {
-              await pending.current.catch(() => {});
               // The subscription outlives individual reads; fence identity, not request order.
               if (epoch.current !== started || identity.current !== uid || modeRef.current !== 'synced' || !supabase) return;
+              // Saves in flight: a read now would be dropped. Read once they land, without holding this timer (a save
+              // that never answers must not hold later reloads).
+              if (writesInFlight.current > 0) {
+                void pending.current.catch(() => {}).then(() => { if (epoch.current === started && identity.current === uid) reloadSoon.current?.(); });
+                return;
+              }
               try {
                 await loadSynced(s, true);
               } catch {
@@ -300,7 +330,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           });
         }
         // Try the care part again soon; a background read that still can't keep its warning and waits for the next change.
-        if (careMissing && !background) reloadSoon.current?.();
+        if (careLost && !background) reloadSoon.current?.();
       } catch (e) {
         if (stale()) return;
         // Background failures retain the last synced snapshot so the next event can retry.
@@ -309,7 +339,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         if (!background) go('offline');
       }
     },
-    [go, registerPush, setBoth, stopRealtime],
+    [go, registerPush, setBoth, stopRealtime, writesLanded],
   );
 
   const acceptSession = useCallback((s: Session) => {
@@ -456,7 +486,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
               reloadSoon.current?.();
             }
           } else if (!unresolvedFailure.current) {
-            setSyncError(null);
+            // The care part is still missing from screen: that warning stays until a read where it loads.
+            setSyncError(careMissing.current ? friendlyError(null, 'auth:errors.loadFailed') : null);
           }
         } catch (e) {
           if (!stale()) setSyncError(friendlyError(e instanceof Error ? e.message : null));
