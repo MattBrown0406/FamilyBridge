@@ -626,18 +626,21 @@ export const withoutNotes = (...msgs: string[]) => (lines: string[]) => lines.fi
 /**
  * Change one practice's billing note as a list of messages. A compare-and-set on the note it read (tried again if
  * another write got there first), so a concurrent change is never lost. Nothing is written when the list doesn't
- * change, or when the practice has no billing row. Throws when a read or write fails.
+ * change, or when the practice has no billing row. Throws when a read or write fails. With `match` (e.g.
+ * { source: 'square' }), only while the row still has those values: both the read and the compare-and-set check them,
+ * so a row that changed meanwhile (e.g. an App Store takeover) is left alone.
  */
-export async function editNote(db: SupabaseClient, orgId: string, edit: (lines: string[]) => string[], fields: Row = {}): Promise<void> {
+export async function editNote(db: SupabaseClient, orgId: string, edit: (lines: string[]) => string[], fields: Row = {}, match: Row = {}): Promise<void> {
+  const where = <Q extends { eq: (c: string, v: unknown) => Q }>(q: Q) => Object.entries(match).reduce((x, [c, v]) => x.eq(c, v), q.eq('org_id', orgId));
   for (let attempt = 0; attempt < 5; attempt++) {
-    const { data: row, error: readError } = await db.from('practice_billing').select('note').eq('org_id', orgId).maybeSingle();
+    const { data: row, error: readError } = await where(db.from('practice_billing').select('note')).maybeSingle();
     if (readError) throw readError;
     if (!row) return;
     const old: string | null = row.note ?? null;
     const lines = noteLines(old);
     const next = [...new Set(edit(lines).map((l) => l.trim()).filter(Boolean))];
     if (next.length === lines.length && next.every((l, i) => l === lines[i])) return;
-    const upd = db.from('practice_billing').update({ note: next.length ? next.join('\n') : null, ...fields }).eq('org_id', orgId);
+    const upd = where(db.from('practice_billing').update({ note: next.length ? next.join('\n') : null, ...fields }));
     const { data: changed, error } = await (old === null ? upd.is('note', null) : upd.eq('note', old)).select('org_id');
     if (error) throw error;
     if (changed?.length) return;

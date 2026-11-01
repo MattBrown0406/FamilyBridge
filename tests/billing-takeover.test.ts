@@ -794,3 +794,21 @@ test('subscription.updated never changes an App Store row\'s status or a row now
   assert.equal(await moved.sqEvent({ type: 'subscription.updated', data: { object: { subscription: { id: 'SUB1', status: 'ACTIVE' } } } }), 200);
   assert.deepEqual([moved.bill().status, moved.bill().square_subscription_id], ['canceling', 'SUB2']);
 });
+
+test('a Square renewal racing an App Store takeover leaves the App Store row and its "cancel it in Square" alone', async () => {
+  const appleUntil = Date.now() + 30 * DAY;
+  const opts: Parameters<typeof harness>[0] = { billing: { ...lapsedSquare }, planUntil: Date.now() - DAY, cancelFails: true, chargedThrough: Date.now() + 30 * DAY };
+  const h = harness(opts);
+  let fired = false;
+  // The takeover lands while the renewal webhook is fetching SUB1 from Square.
+  opts.hook = async (path, method) => {
+    if (!fired && method === 'GET' && path === '/v2/subscriptions/SUB1') {
+      fired = true;
+      assert.equal((await quiet(() => h.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: appleUntil }))).status, 200);
+    }
+  };
+  assert.equal(await h.sqEvent(chargeSub1), 200);
+  assert.ok(fired);
+  assert.deepEqual([h.bill().source, h.bill().square_subscription_id, h.bill().status], ['apple', 'SUB1', 'active']);
+  assert.deepEqual(lines(h.bill().note), [TAKEOVER_NOTE]);
+});

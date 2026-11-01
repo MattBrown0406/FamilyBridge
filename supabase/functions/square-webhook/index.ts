@@ -84,10 +84,14 @@ Deno.serve(async (req) => {
         // renews again, so it is 'active' even if this row still says 'canceling'.
         const subEnded = subscription?.status === 'CANCELED' || subscription?.status === 'DEACTIVATED';
         const status = subEnded ? 'canceled' : subscription?.canceled_date ? 'canceling' : 'active';
-        await db.from('practice_billing').update({ status, last_payment_at: now, updated_at: now }).eq('org_id', b.org_id).throwOnError();
+        // Only while the row is still this subscription's Square record: an App Store takeover may have saved it while
+        // the subscription was being fetched, and its fields and its (then accurate) "cancel it in Square" stay.
+        const stillSquare = { source: 'square', square_subscription_id: subId };
+        await db.from('practice_billing').update({ status, last_payment_at: now, updated_at: now }).eq('org_id', b.org_id)
+          .eq('source', 'square').eq('square_subscription_id', subId).throwOnError();
         // A paid Square renewal also settles a "moved to the App Store … cancel it in Square" left by a takeover attempt
         // whose record never saved: on a Square row it is never true.
-        await editNote(db, b.org_id, withoutNotes(PAST_DUE_NOTE, SQUARE_CANCEL_FAILED_NOTE));
+        await editNote(db, b.org_id, withoutNotes(PAST_DUE_NOTE, SQUARE_CANCEL_FAILED_NOTE), {}, stillSquare);
         break;
       }
       // A renewal charge failed: flag it. The plan keeps its current end date; Square retries per its settings.
