@@ -2093,3 +2093,75 @@ begin
   return new;
 end $$;
 
+-- 42) Drug tests a professional logged: only the staff member who logged one could correct or remove it, and removing
+--     that staff member (remove_staff, an admin removal, account deletion) empties logged_by_staff, so nobody at the
+--     practice could fix the result any more. The practice is now recorded in logged_by_org, which the server sets
+--     itself when the test is logged (the logging staff member's practice; null for a family's own entry) and keeps
+--     afterwards, and active staff of that practice can correct or remove the test while the family shares tests
+--     with it. The existing rules stand: whoever logged it still can, the family can't change a professional's
+--     result, and nobody can re-assign who logged it or change the lab's fields. Tests logged before this are filled
+--     in from the staff member who logged them (rows whose staff member is already gone stay without a practice).
+alter table public.drug_tests add column if not exists logged_by_org uuid references public.organizations(id) on delete set null;
+update public.drug_tests t set logged_by_org = s.org_id
+  from public.org_staff s
+ where s.id = t.logged_by_staff and t.logged_by_org is null;
+
+-- The signed-in professional is active staff at this practice, and the family shares this area with it.
+create or replace function public.pro_org_can_view(fid uuid, oid uuid, scope text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from family_links l join org_staff s on s.org_id = l.org_id
+    where l.family_id = fid and l.org_id = oid and l.status = 'active' and (l.expires_at is null or l.expires_at > now())
+      and s.user_id = auth.uid() and s.status = 'active'
+      and (scope is null or scope_on(l.scopes, scope))
+  );
+$$;
+revoke all on function public.pro_org_can_view(uuid, uuid, text) from public, anon;
+grant execute on function public.pro_org_can_view(uuid, uuid, text) to authenticated, service_role;
+
+create or replace function public.guard_drug_test()
+returns trigger language plpgsql as $$
+begin
+  if tg_op = 'UPDATE' and pg_trigger_depth() > 1 then return new; end if;
+  if tg_op = 'UPDATE' then
+    new.family_id := old.family_id;
+    new.logged_by_member := old.logged_by_member;
+    new.logged_by_staff := old.logged_by_staff;
+    -- The practice stays the one that logged it (an admin's SQL edit or the service role can repair it).
+    if current_user in ('authenticated', 'anon') then
+      new.logged_by_org := old.logged_by_org;
+    end if;
+    new.lab_id := old.lab_id;
+    new.external_ref := old.external_ref;
+    if coalesce(auth.role(), '') <> 'service_role' then
+      new.report_url := old.report_url;
+    end if;
+    new.created_at := old.created_at;
+  else
+    new.created_at := now();
+    new.logged_by_org := case when new.logged_by_staff is not null
+                              then (select org_id from org_staff where id = new.logged_by_staff) end;
+    if coalesce(auth.role(), '') <> 'service_role' then
+      new.lab_id := null;
+      new.external_ref := null;
+      new.report_url := null;
+    end if;
+  end if;
+  new.substances := coalesce(new.substances, '{}');
+  if new.result <> 'positive' then new.substances := '{}'; end if;
+  return new;
+end $$;
+
+drop policy if exists tests_update on public.drug_tests;
+drop policy if exists tests_delete on public.drug_tests;
+create policy tests_update on public.drug_tests for update
+  using ((logged_by_member is not null and logged_by_member = public.my_member_id(family_id))
+         or (logged_by_staff is not null and public.is_my_staff_id(logged_by_staff) and public.pro_can_view(family_id, 'tests'))
+         or (logged_by_org is not null and public.pro_org_can_view(family_id, logged_by_org, 'tests')))
+  with check ((logged_by_member is not null and logged_by_member = public.my_member_id(family_id))
+         or (logged_by_staff is not null and public.is_my_staff_id(logged_by_staff) and public.pro_can_view(family_id, 'tests'))
+         or (logged_by_org is not null and public.pro_org_can_view(family_id, logged_by_org, 'tests')));
+create policy tests_delete on public.drug_tests for delete
+  using ((logged_by_member is not null and logged_by_member = public.my_member_id(family_id))
+         or (logged_by_staff is not null and public.is_my_staff_id(logged_by_staff) and public.pro_can_view(family_id, 'tests'))
+         or (logged_by_org is not null and public.pro_org_can_view(family_id, logged_by_org, 'tests')));

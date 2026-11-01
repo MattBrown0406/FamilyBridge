@@ -2303,5 +2303,111 @@ do $$ begin
   assert exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public'
                  and tablename = 'chat_messages' and 'posted_by' = any(attnames)), 'realtime carries posted_by';
 end $$;
+-- 42) A drug test a professional logged stays the practice's: after the staff member who logged it is removed, the
+--     practice's other active staff (owner or colleague) can still correct or remove it while the family shares
+--     tests with the practice. Another practice that sees the family's tests, and the family, still can't; the
+--     practice recorded at logging can't be forged or changed, and the lab fields still hold.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000421c1'), ('00000000-0000-0000-0000-0000000421c2'), ('00000000-0000-0000-0000-0000000421c3'),
+  ('00000000-0000-0000-0000-0000000421e1');
+insert into organizations(id, name, kind) values ('00000000-0000-0000-0000-00000042c000', 'Org K', 'therapist'), ('00000000-0000-0000-0000-00000042a000', 'Org H', 'therapist');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000421a1', '00000000-0000-0000-0000-00000042c000', '00000000-0000-0000-0000-0000000421c1', 'K', 'owner', 'active'),
+  ('00000000-0000-0000-0000-0000000421a2', '00000000-0000-0000-0000-00000042c000', '00000000-0000-0000-0000-0000000421c2', 'K2', 'staff', 'active'),
+  ('00000000-0000-0000-0000-0000000421a3', '00000000-0000-0000-0000-00000042c000', '00000000-0000-0000-0000-0000000421c3', 'K3', 'staff', 'active'),
+  ('00000000-0000-0000-0000-0000000421b1', '00000000-0000-0000-0000-00000042a000', '00000000-0000-0000-0000-0000000421e1', 'H', 'owner', 'active');
+insert into family_links(family_id, org_id, status, kind, scopes) values
+  ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-00000042c000', 'active', 'ongoing',
+   '{"money":false,"meetings":false,"appointments":false,"meds":false,"plan":false,"checkins":false,"tests":true,"chat":false}'),
+  ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-00000042a000', 'active', 'ongoing',
+   '{"money":false,"meetings":false,"appointments":false,"meds":false,"plan":false,"checkins":false,"tests":true,"chat":false}');
+do $$ begin
+  assert (select logged_by_org = '00000000-0000-0000-0000-0000000aac00' from drug_tests where id = '00000000-0000-0000-0000-0000000aa701'),
+    'a staff-logged test records the staff member''s practice';
+end $$;
+set local role authenticated;
+do $$ declare A uuid := '00000000-0000-0000-0000-0000000aaaf1'; KR uuid := '00000000-0000-0000-0000-0000000aaa03';
+  K uuid := '00000000-0000-0000-0000-00000042c000'; H uuid := '00000000-0000-0000-0000-00000042a000';
+  t1 uuid := '00000000-0000-0000-0000-0000000421d1'; t2 uuid := '00000000-0000-0000-0000-0000000421d2';
+  t3 uuid := '00000000-0000-0000-0000-0000000421d3'; n int; r record; begin
+  -- K3 logs three tests, claiming practice H for one: the server records K.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000421c3', true);
+  insert into drug_tests(id, family_id, member_id, day, kind, result, logged_by_staff, logged_by_org) values
+    (t1, A, KR, '2026-10-20', 'urine', 'negative', '00000000-0000-0000-0000-0000000421a3', H),
+    (t2, A, KR, '2026-10-21', 'saliva', 'negative', '00000000-0000-0000-0000-0000000421a3', null),
+    (t3, A, KR, '2026-10-22', 'breath', 'negative', '00000000-0000-0000-0000-0000000421a3', null);
+  assert (select bool_and(logged_by_org = K) from drug_tests where id in (t1, t2, t3)), 'the practice is K, not the one the app sent';
+  -- The owner removes K3.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000421c1', true);
+  perform remove_staff('00000000-0000-0000-0000-0000000421a3');
+  -- The family can't change or remove the professional's result.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000aaa1', true);
+  update drug_tests set result = 'positive' where id = t1;
+  get diagnostics n = row_count;
+  assert n = 0, 'a parent changed a professional''s result';
+  delete from drug_tests where id = t1;
+  get diagnostics n = row_count;
+  assert n = 0, 'a parent removed a professional''s result';
+  -- Another practice that sees the family's tests can't either.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000421e1', true);
+  assert (select count(*) from drug_tests where id = t1) = 1, 'H sees the test';
+  update drug_tests set result = 'positive' where id = t1;
+  get diagnostics n = row_count;
+  assert n = 0, 'another practice changed K''s result';
+  delete from drug_tests where id = t1;
+  get diagnostics n = row_count;
+  assert n = 0, 'another practice removed K''s result';
+  -- A colleague corrects it; who logged it, the practice and the lab fields stay as they were.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000421c2', true);
+  update drug_tests set result = 'dilute', note = 'corrected [42]', logged_by_org = H, logged_by_staff = '00000000-0000-0000-0000-0000000421a2',
+         family_id = '00000000-0000-0000-0000-0000000aaaf2', report_url = 'https://evil.example/r', external_ref = 'x'
+   where id = t1;
+  get diagnostics n = row_count;
+  assert n = 1, format('a colleague corrected %s tests', n);
+  select * into r from drug_tests where id = t1;
+  assert r.result = 'dilute' and r.note = 'corrected [42]' and r.logged_by_org = K and r.logged_by_staff is null
+     and r.logged_by_member is null and r.family_id = A and r.report_url is null and r.external_ref is null,
+    'only the result and note changed';
+  -- The owner removes one.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000421c1', true);
+  delete from drug_tests where id = t2;
+  get diagnostics n = row_count;
+  assert n = 1, 'the owner removed the test';
+end $$;
+-- Once the family stops sharing tests with K, nobody at K can change or remove it.
+reset role;
+update family_links set scopes = scopes || '{"tests":false}' where family_id = '00000000-0000-0000-0000-0000000aaaf1'
+  and org_id = '00000000-0000-0000-0000-00000042c000';
+set local role authenticated;
+do $$ declare n int; begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000421c2', true);
+  update drug_tests set note = 'after unshare' where id = '00000000-0000-0000-0000-0000000421d3';
+  get diagnostics n = row_count;
+  assert n = 0, 'a colleague changed a test the family no longer shares';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000421c1', true);
+  delete from drug_tests where id = '00000000-0000-0000-0000-0000000421d3';
+  get diagnostics n = row_count;
+  assert n = 0, 'the owner removed a test the family no longer shares';
+  -- A family member's own entry has no practice, whatever the app sends, and stays theirs to fix.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000aaa1', true);
+  insert into drug_tests(id, family_id, member_id, day, kind, result, logged_by_member, logged_by_org) values
+    ('00000000-0000-0000-0000-0000000421d4', '00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aaa03', '2026-10-23',
+     'saliva', 'negative', '00000000-0000-0000-0000-0000000aaa01', '00000000-0000-0000-0000-0000000aac00');
+  update drug_tests set note = 'mine', logged_by_org = '00000000-0000-0000-0000-0000000aac00' where id = '00000000-0000-0000-0000-0000000421d4';
+  get diagnostics n = row_count;
+  assert n = 1 and (select logged_by_org is null and note = 'mine' from drug_tests where id = '00000000-0000-0000-0000-0000000421d4'),
+    'a family entry stays without a practice';
+end $$;
+reset role;
+update family_links set scopes = scopes || '{"tests":true}' where family_id = '00000000-0000-0000-0000-0000000aaaf1'
+  and org_id = '00000000-0000-0000-0000-00000042c000';
+-- An admin's SQL edit (postgres, no JWT) can repair the practice.
+do $$ begin
+  perform set_config('request.jwt.claim.sub', '', true);
+  update drug_tests set logged_by_org = '00000000-0000-0000-0000-00000042a000' where id = '00000000-0000-0000-0000-0000000421d3';
+  assert (select logged_by_org = '00000000-0000-0000-0000-00000042a000' from drug_tests where id = '00000000-0000-0000-0000-0000000421d3'),
+    'an admin can repair logged_by_org';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
