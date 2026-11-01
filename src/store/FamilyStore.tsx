@@ -97,6 +97,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   // Bumped on sign-out: a load that started before it must not bring the old session back.
   const epoch = useRef(0);
   const loadSequence = useRef(0);
+  // Reads running now (explicit and background), by the account they read for: a live-change reload doesn't start
+  // one on top (that would replace it, and refresh() after connecting or starting an SOS would show nothing). It asks
+  // for one more read instead, which the last running read starts as it ends. An earlier account's read holds nothing.
+  const readsRunning = useRef(new Map<string, number>());
+  const reloadAgain = useRef(false);
   const identity = useRef<string | null>(null);
   const identityWork = useRef<Promise<void>>(Promise.resolve());
   const cleanupTail = useRef<Promise<void>>(Promise.resolve());
@@ -127,6 +132,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     if (reloadTimer.current) clearTimeout(reloadTimer.current);
     reloadTimer.current = null;
     reloadSoon.current = null;
+    reloadAgain.current = false;
     if (channel.current && supabase) supabase.removeChannel(channel.current);
     channel.current = null;
   }, []);
@@ -207,151 +213,155 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       const started = epoch.current;
       const request = ++loadSequence.current;
       const stale = () => epoch.current !== started || identity.current !== uid || request !== loadSequence.current;
-      // Off the family (practice, no family, waiting for approval): an earlier unchecked save no longer applies.
-      const dropFailure = () => {
-        if (!unresolvedFailure.current) return;
-        unresolvedFailure.current = false;
-        setSyncError(null);
-      };
-      supabase.rpc('is_app_admin').then(
-        ({ data }) => { if (!stale()) setIsAdmin(data === true); },
-        () => { if (!stale()) setIsAdmin(false); },
-      );
+      const key = `${started}:${uid}`;
+      readsRunning.current.set(key, (readsRunning.current.get(key) ?? 0) + 1);
       try {
-        const staff = await findMyStaff(supabase, uid);
-        if (stale()) return;
-        // Reached the server: an earlier load/offline error no longer applies, whichever screen this account lands on.
-        // A save that failed unchecked keeps its warning until the family itself is read back.
-        if (!unresolvedFailure.current) setSyncError(null);
-        if (staff) {
-          dropFailure();
-          setPendingFamilyName(staff.orgName ?? null);
-          go(staff.status === 'active' ? 'pro' : 'proPending');
-          if (staff.status === 'active') {
-            registerPush(uid);
-            configurePurchases(uid).catch(() => {}); // practice owners can subscribe to a plan in the App Store
-          }
-          return;
-        }
-        const membership = await findMyFamily(supabase, uid);
-        if (stale()) return;
-        if (!membership) {
-          dropFailure();
-          stopRealtime();
-          setBoth(seedFamily());
-          void clearReminders().catch(() => { if (!stale()) setCleanupError(reminderCleanupError()); });
-          go('noFamily');
-          return;
-        }
-        if (membership.status === 'pending') {
-          dropFailure();
-          stopRealtime();
-          setBoth(seedFamily());
-          void clearReminders().catch(() => { if (!stale()) setCleanupError(reminderCleanupError()); });
-          setPendingFamilyName(membership.familyName ?? null);
-          go('pending');
-          return;
-        }
-        const familyId = membership.familyId;
-        const rawLocal = await AsyncStorage.getItem(localKey(uid)).catch(() => null);
-        // This family is on screen (synced, or behind the offline screen): its in-flight edits and care copy count.
-        const showing = stateRef.current.familyId === familyId;
-        const local: LocalPart = modeRef.current === 'synced' ? localPart(stateRef.current) : rawLocal ? JSON.parse(rawLocal) : { coach: [], chatBlockedCount: 0 };
-        // A read that overlaps a local edit (queued, saving, or made while reading) may predate it: showing it would
-        // undo the edit on screen, and the next edit would write the old column back (whole jsonb/array columns).
-        const writesBefore = writeCount.current;
-        const busyBefore = writesInFlight.current > 0;
-        let careUnreadable = false;
-        const loaded = await loadFamily(supabase, familyId, uid, local, { prevCare: showing ? stateRef.current.care : undefined, onCareUnreadable: () => { careUnreadable = true; } });
-        if (stale()) return;
-        if (showing && (busyBefore || writesInFlight.current > 0 || writeCount.current !== writesBefore)) {
-          // A background reload reads again once the writes have landed. An explicit one (after connecting, approving,
-          // starting a crisis session) waits for them and reads again, so its caller sees the change when it returns.
-          if (background) {
-            reloadSoon.current?.();
-            return;
-          }
-          // A save whose answer never comes must not hold Retry (or a refresh) forever: wait a while, then stop.
-          const landed = attempt < 2 && (await writesLanded(EXPLICIT_WAIT_MS));
-          if (stale()) return;
-          if (landed) return loadSynced(s, false, attempt + 1);
-          // Still saving (or edits kept coming): don't show a read that may predate them. This read reached the server,
-          // so leave the offline screen with what's on screen, and read again once the saves land. A save that hasn't
-          // answered is not known to be saved: warn until a later read.
-          if (attempt < 2) {
-            unresolvedFailure.current = true;
-            setSyncError(friendlyError(null, 'auth:errors.loadFailed'));
-          }
-          go('synced');
-          void pending.current.catch(() => {}).then(() => { if (!stale()) reloadSoon.current?.(); });
-          return;
-        }
-        setBoth(loaded);
-        // The care part (professional messages, tasks) couldn't be read. With a save failed, it may still show what the
-        // server rejected; with no earlier copy to keep, it shows nothing at all (no professionals, no messages). Either
-        // way keep a warning up until a read where it loads.
-        const careLost = careUnreadable && !loaded.care;
-        careMissing.current = careLost;
-        if (careUnreadable && (unresolvedFailure.current || careLost)) {
-          if (!unresolvedFailure.current) setSyncError(friendlyError(null, 'auth:errors.loadFailed'));
-        } else {
+        // Off the family (practice, no family, waiting for approval): an earlier unchecked save no longer applies.
+        const dropFailure = () => {
+          if (!unresolvedFailure.current) return;
           unresolvedFailure.current = false;
           setSyncError(null);
-        }
-        go('synced');
-        registerPush(uid);
-        configurePurchases(uid).catch(() => {});
-        if (!channel.current) {
-          // A change that comes while a reload is reading waits for it and reads once more, instead of replacing it:
-          // with changes coming faster than a family reads, replaced reads would never show anything.
-          let reading = false;
-          let again = false;
-          const reload = () => {
-            if (reloadTimer.current) clearTimeout(reloadTimer.current);
-            reloadTimer.current = setTimeout(async () => {
-              // The subscription outlives individual reads; fence identity, not request order.
-              if (epoch.current !== started || identity.current !== uid || modeRef.current !== 'synced' || !supabase) return;
-              // Saves in flight: a read now would be dropped. Read once they land, without holding this timer (a save
-              // that never answers must not hold later reloads).
-              if (writesInFlight.current > 0) {
-                void pending.current.catch(() => {}).then(() => { if (epoch.current === started && identity.current === uid) reloadSoon.current?.(); });
-                return;
-              }
-              if (reading) {
-                again = true;
-                return;
-              }
-              reading = true;
-              try {
-                await loadSynced(s, true);
-              } catch {
-                /* keep showing what we have; next change retries */
-              } finally {
-                reading = false;
-                if (again) {
-                  again = false;
-                  reload();
+        };
+        supabase.rpc('is_app_admin').then(
+          ({ data }) => { if (!stale()) setIsAdmin(data === true); },
+          () => { if (!stale()) setIsAdmin(false); },
+        );
+        try {
+          const staff = await findMyStaff(supabase, uid);
+          if (stale()) return;
+          // Reached the server: an earlier load/offline error no longer applies, whichever screen this account lands on.
+          // A save that failed unchecked keeps its warning until the family itself is read back.
+          if (!unresolvedFailure.current) setSyncError(null);
+          if (staff) {
+            dropFailure();
+            setPendingFamilyName(staff.orgName ?? null);
+            go(staff.status === 'active' ? 'pro' : 'proPending');
+            if (staff.status === 'active') {
+              registerPush(uid);
+              configurePurchases(uid).catch(() => {}); // practice owners can subscribe to a plan in the App Store
+            }
+            return;
+          }
+          const membership = await findMyFamily(supabase, uid);
+          if (stale()) return;
+          if (!membership) {
+            dropFailure();
+            stopRealtime();
+            setBoth(seedFamily());
+            void clearReminders().catch(() => { if (!stale()) setCleanupError(reminderCleanupError()); });
+            go('noFamily');
+            return;
+          }
+          if (membership.status === 'pending') {
+            dropFailure();
+            stopRealtime();
+            setBoth(seedFamily());
+            void clearReminders().catch(() => { if (!stale()) setCleanupError(reminderCleanupError()); });
+            setPendingFamilyName(membership.familyName ?? null);
+            go('pending');
+            return;
+          }
+          const familyId = membership.familyId;
+          const rawLocal = await AsyncStorage.getItem(localKey(uid)).catch(() => null);
+          // This family is on screen (synced, or behind the offline screen): its in-flight edits and care copy count.
+          const showing = stateRef.current.familyId === familyId;
+          const local: LocalPart = modeRef.current === 'synced' ? localPart(stateRef.current) : rawLocal ? JSON.parse(rawLocal) : { coach: [], chatBlockedCount: 0 };
+          // A read that overlaps a local edit (queued, saving, or made while reading) may predate it: showing it would
+          // undo the edit on screen, and the next edit would write the old column back (whole jsonb/array columns).
+          const writesBefore = writeCount.current;
+          const busyBefore = writesInFlight.current > 0;
+          let careUnreadable = false;
+          const loaded = await loadFamily(supabase, familyId, uid, local, { prevCare: showing ? stateRef.current.care : undefined, onCareUnreadable: () => { careUnreadable = true; } });
+          if (stale()) return;
+          if (showing && (busyBefore || writesInFlight.current > 0 || writeCount.current !== writesBefore)) {
+            // A background reload reads again once the writes have landed. An explicit one (after connecting, approving,
+            // starting a crisis session) waits for them and reads again, so its caller sees the change when it returns.
+            if (background) {
+              reloadSoon.current?.();
+              return;
+            }
+            // A save whose answer never comes must not hold Retry (or a refresh) forever: wait a while, then stop.
+            const landed = attempt < 2 && (await writesLanded(EXPLICIT_WAIT_MS));
+            if (stale()) return;
+            if (landed) return loadSynced(s, false, attempt + 1);
+            // Still saving (or edits kept coming): don't show a read that may predate them. This read reached the server,
+            // so leave the offline screen with what's on screen, and read again once the saves land. A save that hasn't
+            // answered is not known to be saved: warn until a later read.
+            if (attempt < 2) {
+              unresolvedFailure.current = true;
+              setSyncError(friendlyError(null, 'auth:errors.loadFailed'));
+            }
+            go('synced');
+            void pending.current.catch(() => {}).then(() => { if (!stale()) reloadSoon.current?.(); });
+            return;
+          }
+          setBoth(loaded);
+          // The care part (professional messages, tasks) couldn't be read. With a save failed, it may still show what the
+          // server rejected; with no earlier copy to keep, it shows nothing at all (no professionals, no messages). Either
+          // way keep a warning up until a read where it loads.
+          const careLost = careUnreadable && !loaded.care;
+          careMissing.current = careLost;
+          if (careUnreadable && (unresolvedFailure.current || careLost)) {
+            if (!unresolvedFailure.current) setSyncError(friendlyError(null, 'auth:errors.loadFailed'));
+          } else {
+            unresolvedFailure.current = false;
+            setSyncError(null);
+          }
+          go('synced');
+          registerPush(uid);
+          configurePurchases(uid).catch(() => {});
+          if (!channel.current) {
+            const reload = () => {
+              if (reloadTimer.current) clearTimeout(reloadTimer.current);
+              reloadTimer.current = setTimeout(async () => {
+                // The subscription outlives individual reads; fence identity, not request order.
+                if (epoch.current !== started || identity.current !== uid || modeRef.current !== 'synced' || !supabase) return;
+                // Saves in flight: a read now would be dropped. Read once they land, without holding this timer (a save
+                // that never answers must not hold later reloads).
+                if (writesInFlight.current > 0) {
+                  void pending.current.catch(() => {}).then(() => { if (epoch.current === started && identity.current === uid) reloadSoon.current?.(); });
+                  return;
                 }
-              }
-            }, 350);
-          };
-          let connected = false;
-          reloadSoon.current = reload;
-          channel.current = subscribeFamily(supabase, familyId, reload, (status) => {
-            if (status !== 'SUBSCRIBED') return;
-            // The first SUBSCRIBED is the connection we just loaded for; a later one is a reconnect that may have missed changes.
-            if (connected) reload();
-            connected = true;
-          });
+                // A read is running (this timer's, or an explicit one such as refresh() after connecting): one started
+                // now would replace it. Read once more when it ends instead (see readsRunning).
+                if ((readsRunning.current.get(`${started}:${uid}`) ?? 0) > 0) {
+                  reloadAgain.current = true;
+                  return;
+                }
+                try {
+                  await loadSynced(s, true);
+                } catch {
+                  /* keep showing what we have; next change retries */
+                }
+              }, 350);
+            };
+            let connected = false;
+            reloadSoon.current = reload;
+            channel.current = subscribeFamily(supabase, familyId, reload, (status) => {
+              if (status !== 'SUBSCRIBED') return;
+              // The first SUBSCRIBED is the connection we just loaded for; a later one is a reconnect that may have missed changes.
+              if (connected) reload();
+              connected = true;
+            });
+          }
+          // Try the care part again soon; a background read that still can't keep its warning and waits for the next change.
+          if (careLost && !background) reloadSoon.current?.();
+        } catch (e) {
+          if (stale()) return;
+          // Background failures retain the last synced snapshot so the next event can retry.
+          // Initial/explicit loads still offer offline retry, never "no family" onboarding.
+          setSyncError(friendlyError(e instanceof Error ? e.message : null, 'auth:errors.loadFailed'));
+          if (!background) go('offline');
         }
-        // Try the care part again soon; a background read that still can't keep its warning and waits for the next change.
-        if (careLost && !background) reloadSoon.current?.();
-      } catch (e) {
-        if (stale()) return;
-        // Background failures retain the last synced snapshot so the next event can retry.
-        // Initial/explicit loads still offer offline retry, never "no family" onboarding.
-        setSyncError(friendlyError(e instanceof Error ? e.message : null, 'auth:errors.loadFailed'));
-        if (!background) go('offline');
+      } finally {
+        const left = (readsRunning.current.get(key) ?? 1) - 1;
+        if (left > 0) readsRunning.current.set(key, left);
+        else readsRunning.current.delete(key);
+        // The last read for this account ended and a live change came meanwhile: read once more.
+        if (left === 0 && reloadAgain.current && epoch.current === started && identity.current === uid) {
+          reloadAgain.current = false;
+          reloadSoon.current?.();
+        }
       }
     },
     [go, registerPush, setBoth, stopRealtime, writesLanded],

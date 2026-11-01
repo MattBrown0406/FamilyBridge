@@ -535,3 +535,40 @@ test('round 11 M: a live change while a reload is reading waits for it, then rea
   assert.ok(h.render().state.wins.some((w: any) => w.id === 'w-late'), 'the change made meanwhile is shown');
   assert.equal(h.timerCount(), 0, 'and nothing more is queued');
 });
+
+// Round 13: an explicit read (refresh() after connecting, starting an SOS, deciding a handoff) and the live change the
+// same server change sends to this family's channel 350 ms later.
+for (const backgroundFails of [false, true]) test(`round 13 M: a live change during an explicit read waits for it, so refresh() shows what it read (the read after it ${backgroundFails ? 'fails' : 'works'})`, async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  const loadsBefore = h.io.loads;
+  // The server change (connect_org, start_crisis_session…) committed: the server has the new row.
+  h.server.wins = [...h.server.wins, { id: 'w-new', memberId: 'm1', text: 'new link', at: '2026-10-31T00:00:00.000Z' }];
+  const hold = deferred<void>();
+  h.io.loadHold = hold.promise;
+  const explicit = h.render().refresh();
+  for (let i = 0; i < 20 && h.io.busy === 0; i++) await tick();
+  assert.equal(h.io.busy, 1, 'the explicit read is reading');
+  // Its live change arrives while it still reads: no read starts on top of it.
+  h.remoteChange();
+  await h.takeTimer()!();
+  assert.equal(h.io.busy, 1);
+  assert.equal(h.io.loads, loadsBefore + 1);
+  h.io.loadHold = null;
+  hold.resolve();
+  await explicit;
+  assert.ok(h.render().state.wins.some((w: any) => w.id === 'w-new'), 'refresh() shows the row it read');
+  // One more read follows for the change that came meanwhile.
+  assert.equal(h.timerCount(), 1);
+  if (backgroundFails) h.io.failLoad = true;
+  await h.takeTimer()!();
+  await h.idle();
+  h.io.failLoad = false;
+  assert.equal(h.io.loads, loadsBefore + 2);
+  assert.ok(h.render().state.wins.some((w: any) => w.id === 'w-new'), 'still shown after the read that followed');
+  assert.equal(h.render().mode, 'synced');
+  assert.equal(h.timerCount(), 0, 'nothing more queued');
+});
