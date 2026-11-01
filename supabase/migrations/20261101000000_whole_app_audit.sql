@@ -911,3 +911,42 @@ begin
   new.signed_at := now();
   return new;
 end $$;
+
+-- 22) Family alignment: one person's answers saved as something other than an object (a direct API write) made
+--     the whole map fail for everyone. Such rows are now skipped, and new ones are refused (existing rows are left
+--     as they are, so the check is added without validating them).
+create or replace function public.alignment_map(p_family uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare out jsonb;
+begin
+  if not (is_family_helper(p_family) or pro_can_view(p_family, 'plan')) then raise exception 'not allowed'; end if;
+  with r as (
+    select a.* from alignment_responses a
+    join family_members m on m.id = a.member_id and m.status = 'active' and m.left_at is null
+    where a.family_id = p_family and jsonb_typeof(a.answers) = 'object'
+  ), rounds as (
+    select round, count(*) n from r group by round order by round desc limit 12
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'round', x.round,
+      'respondents', x.n,
+      'counts', case when x.n >= 3 then (
+        select coalesce(jsonb_object_agg(q.key, q.counts), '{}') from (
+          select e.key, jsonb_build_array(
+                   count(*) filter (where e.value = '1'), count(*) filter (where e.value = '2'), count(*) filter (where e.value = '3'),
+                   count(*) filter (where e.value = '4'), count(*) filter (where e.value = '5')) counts
+            from r, jsonb_each_text(r.answers) e where r.round = x.round group by e.key) q) else '{}'::jsonb end,
+      'needs', case when x.n >= 3 then (
+        select coalesce(jsonb_agg(r.need order by md5(r.id::text)), '[]') from r
+         where r.round = x.round and r.share_need and r.need <> '') else '[]'::jsonb end
+    ) order by x.round desc), '[]')
+    into out from rounds x;
+  return out;
+end $$;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conrelid = 'public.alignment_responses'::regclass
+                 and conname = 'alignment_responses_answers_object') then
+    alter table public.alignment_responses add constraint alignment_responses_answers_object
+      check (jsonb_typeof(answers) = 'object') not valid;
+  end if;
+end $$;

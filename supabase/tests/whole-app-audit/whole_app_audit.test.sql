@@ -926,5 +926,28 @@ do $$ begin
 end $$;
 reset role;
 
+-- 22) Alignment: a row whose answers aren't an object (left from before the check) is skipped instead of breaking
+--     the map; new ones are refused. Family from 20: three helpers answer, and Kid's row is an array.
+reset role;
+alter table alignment_responses drop constraint alignment_responses_answers_object;
+insert into alignment_responses(family_id, member_id, round, answers) values
+  ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b01', '2026-10', '{"q1":3,"q2":5}'), ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b02', '2026-10', '{"q1":3}'),
+  ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b03', '2026-10', '{"q1":4}'), ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b05', '2026-10', '[1,2]');
+alter table alignment_responses add constraint alignment_responses_answers_object check (jsonb_typeof(answers) = 'object') not valid;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a01';
+do $$ declare j jsonb := alignment_map('00000000-0000-0000-0000-0000000f20f1'); begin
+  assert j -> 0 ->> 'respondents' = '3', 'the malformed row is skipped';
+  assert j -> 0 -> 'counts' -> 'q1' = '[0,0,2,1,0]', 'counts from the three object rows';
+end $$;
+do $$ begin
+  begin
+    update alignment_responses set answers = '"5"' where member_id = '00000000-0000-0000-0000-0000000f2b01';
+    assert false, 'non-object answers refused';
+  exception when check_violation then null;
+  end;
+end $$;
+reset role;
+
 select 'whole_app_audit: ok';
 rollback;
