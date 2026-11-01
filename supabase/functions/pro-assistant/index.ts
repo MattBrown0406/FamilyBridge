@@ -90,7 +90,8 @@ Deno.serve(async (req) => {
     q('check_ins', 'member_id, day, mood, stress, craving, self_care').gte('day', sinceDay),
     q('care_tasks', 'title, assigned_member_id, due_day, done_at').eq('org_id', link.org_id),
     q('care_messages', 'sender_member_id, sender_staff_id, text, at').eq('org_id', link.org_id).gte('at', since),
-    q('care_sessions', 'at, status, summary, org_id').order('at'),
+    // The latest sessions matter most (e.g. for "prepare me for the next session").
+    q('care_sessions', 'at, status, summary, org_id').order('at', { ascending: false }).limit(20),
     q('pro_notes', 'body, created_at').eq('org_id', link.org_id).order('created_at', { ascending: false }).limit(10),
   ]);
 
@@ -105,6 +106,9 @@ Deno.serve(async (req) => {
     },
     shared_areas: link.scopes,
     our_guidance_to_their_ai_coach: link.guidance,
+    // Short and most useful first, so a trim (below) never reaches them.
+    our_private_notes: notes.data,
+    sessions_newest_first: sessions.data,
     members: members.data,
     money_requests: money.data,
     meetings: meetings.data,
@@ -117,8 +121,6 @@ Deno.serve(async (req) => {
     check_ins: checkins.data,
     our_tasks: tasks.data,
     messages_with_us: msgs.data,
-    sessions: sessions.data,
-    our_private_notes: notes.data,
   };
   const ask = question?.trim() ? question.trim().slice(0, 2000) : TASKS[task ?? 'summary'] ?? TASKS.summary;
   const lang = language === 'es' ? '\n\nRespond in Spanish (tú).' : '';
@@ -130,7 +132,7 @@ Deno.serve(async (req) => {
       thinking: { type: 'adaptive' },
       output_config: { effort: 'medium' },
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
-      messages: [{ role: 'user', content: `Family snapshot (JSON, last 21 days):\n${JSON.stringify(snapshot).slice(0, 60000)}\n\nRequest: ${ask}${lang}` }],
+      messages: [{ role: 'user', content: `Family snapshot (JSON, last 21 days):\n${fitSnapshot(snapshot, 60000)}\n\nRequest: ${ask}${lang}` }],
     });
     if (response.stop_reason === 'refusal') return json({ reply: 'I can’t help with that request.' });
     const reply = response.content
@@ -149,6 +151,38 @@ Deno.serve(async (req) => {
     return json({ error: 'Something went wrong.' }, 500);
   }
 });
+
+type Json = Record<string, unknown>;
+const dated = (x: unknown) => {
+  const r = (x ?? {}) as Json;
+  return String(r.at ?? r.day ?? r.date ?? r.created_at ?? '');
+};
+const capStrings = (v: unknown, max: number): unknown =>
+  typeof v === 'string' ? (v.length > max ? `${v.slice(0, max)}…` : v)
+    : Array.isArray(v) ? v.map((x) => capStrings(x, max))
+    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v as Json).map(([k, x]) => [k, capStrings(x, max)])) : v;
+
+/**
+ * The snapshot as JSON within `budget` characters, still valid JSON: long texts are capped, then the longest lists
+ * lose their oldest entries first (a `trimmed` entry says how many), instead of the string being cut mid-way.
+ */
+export function fitSnapshot(snapshot: Json, budget: number): string {
+  const s = capStrings(snapshot, 2000) as Json;
+  const trimmed: Record<string, number> = {};
+  const text = () => JSON.stringify(Object.keys(trimmed).length ? { ...s, trimmed_oldest_entries: trimmed } : s);
+  let out = text();
+  while (out.length > budget) {
+    const lists = Object.entries(s).filter(([, v]) => Array.isArray(v) && v.length) as [string, unknown[]][];
+    if (!lists.length) break;
+    const [key, list] = lists.reduce((a, b) => (JSON.stringify(b[1]).length > JSON.stringify(a[1]).length ? b : a));
+    const sorted = [...list].sort((a, b) => dated(b).localeCompare(dated(a))); // newest first; undated keep their order
+    const drop = Math.max(1, Math.ceil(sorted.length / 4));
+    s[key] = sorted.slice(0, sorted.length - drop);
+    trimmed[key] = (trimmed[key] ?? 0) + drop;
+    out = text();
+  }
+  return out.length > budget ? JSON.stringify({ note: 'Family data too large to include.' }) : out;
+}
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
