@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { Body, Button, Card, Chips, Field, H2, Intro, Label, MultiChips, Pill, Row, Section, Sheet, Small } from '@/components/ui';
@@ -30,6 +30,10 @@ export function ProTests({ row }: { row: CaseRow }) {
   const [subs, setSubs] = useState<string[]>([]);
   const [observed, setObserved] = useState(true);
   const [note, setNote] = useState('');
+  // Removed from the family while the sheet is open: close it (Save would have nobody to log the test for).
+  useEffect(() => {
+    if (!logFor) setOpen(false);
+  }, [logFor]);
 
   if (!row.c.link.scopes.tests) return <Intro icon="lock-closed">{tp('testsNotShared')}</Intro>;
   const tests = [...(f.drugTests ?? [])].sort(newestFirst);
@@ -90,7 +94,7 @@ export function ProTests({ row }: { row: CaseRow }) {
         ))}
       </Section>
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title={tp('logProgramTest', { name: logFor?.name ?? '' })}>
+      <Sheet visible={open && !!logFor} onClose={() => setOpen(false)} title={tp('logProgramTest', { name: logFor?.name ?? '' })}>
         <Label>{t('sheet.day')}</Label>
         <Chips options={days} value={day} onChange={setDay} labels={Object.fromEntries(days.map((d) => [d, fmtDay(d)]))} />
         <Label>{t('sheet.kind')}</Label>
