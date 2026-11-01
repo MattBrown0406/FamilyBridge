@@ -1690,6 +1690,10 @@ end $$;
 --       "retardant" passes.
 --     - "dick" aimed at a person: you / your / ur and such / what / be / being must start a word ("Somewhat a dick
 --       move", "Maybe a Dick's gift card" pass), and "dick's" (the shop) never counts ("Thank you a Dick's card").
+--     - "kill yourself" as an order: not after don't / do not / never (+ just, go, or an emoji between them); not
+--       after "you / u / we / they / i just" or "we / they / i should" (a description, not an order); a symbol
+--       is a clause start only after a space or at the start, or before one ("Don't over-kill yourself" passes);
+--       and "kill yourself laughing / with kindness / over / for / trying" are idioms and pass.
 --     The normalisation, the 4000-character cap, the grants and both guards are as in section 35.
 create or replace function public.chat_is_abusive(p text)
 returns boolean language plpgsql immutable as $$
@@ -1743,5 +1747,5 @@ begin
   return t ~ '\m(f+u+c*k+\w*|fck\w*|fuk\w*|motherf\w*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard\w*|a+s+s+h+o+l+e+\w*|dickhead\w*|cunt\w*|whore\w*|slut\w*|twat\w*|stfu|gtfo|wtf)\M'
       or t ~ '(\myou(''|\s+a)?re\s+(an?\s+|such\s+an?\s+|so\s+)?|\m(you|your|ur)\s+(an?|such\s+an?)\s+|\m(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?\M(?!''s\M)'
       or t ~ '\m(junkie|junky|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend|retard|retarded)s?\M'
-      or t ~ '\mkys\M|((^|[.!?;:,\n]|[^[:alnum:][:space:]''"“”«»„])\s?|\m(go|just|should|please|why\s+don''t\s+you|why\s+dont\s+you|why\s+not)\s)(?<!\m(don''t|dont|do\s+not|never)\s(just\s|go\s)?)kill\s+(yourself|urself)\M';
+      or t ~ '\mkys\M|((^|[.!?;:,\n])\s?|(?<![^[:space:]])[^[:alnum:][:space:]''"“”«»„]+\s?|[^[:alnum:][:space:]''"“”«»„]+\s|\m(go|just|should|please|why\s+don''t\s+you|why\s+dont\s+you|why\s+not)\s)(?<!\m(don''t|dont|do\s+not|never)\s([^[:alnum:][:space:]''"“”«»„]+\s)?(just\s)?(go\s)?)(?<!\m((you|u|we|they|i)\sjust|(we|they|i)\sshould)\s)kill\s+(yourself|urself)\M(?!\s+(laughing|with\s+kindness|over|for|trying)\M)';
 end $$;

@@ -1913,5 +1913,35 @@ do $$ declare s text; begin
   end loop;
 end $$;
 
+-- 36d) "kill yourself" as an order. Not after don't / never (+ just, go, or an emoji between); not "you just" / "we
+--      should" (a description, not an order); a symbol inside a word ("over-kill") is not a clause start; idioms pass.
+do $$ declare s text; begin
+  foreach s in array array['Don''t just go kill yourself over this', 'Don''t just go kill yourself', 'Never just go kill yourself',
+                           'You just kill yourself for that job and they don''t even notice', 'You just kill yourself at that job',
+                           'u just kill yourself every shift', 'We just kill yourself', 'They should kill yourself', 'I just kill yourself',
+                           'Don''t over-kill yourself', 'Please don''t ' || chr(128591) || ' kill yourself', 'Never ' || chr(128591) || chr(128591) || ' kill yourself',
+                           'Remember - kill yourself with kindness', 'Remember: kill yourself with kindness',
+                           chr(128514) || ' kill yourself laughing at this video', 'Go kill yourself laughing at this', 'kill yourself trying',
+                           'Just kill yourself for the grade, then rest', 'Ok, kill yourself over it then'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+  foreach s in array array['kys', 'kill yourself', 'go kill yourself', 'Just kill yourself.', 'You should kill yourself',
+                           'Nobody cares. Kill yourself', E'ok\nkill yourself', '/kill yourself', 'kill urself',
+                           'You''re useless' || chr(128545) || ' kill yourself', chr(128545) || ' kill yourself', 'just go kill yourself',
+                           'why don''t you kill yourself', 'Kill yourself with pills', 'Don''t text me. Kill yourself'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+end $$;
+--      Cost on crafted 4000-character input.
+do $$ declare s text; t0 timestamptz; ms numeric; begin
+  foreach s in array array[repeat('don''t ' || chr(128591) || ' just go kill ', 270), repeat('- kill ', 571), repeat(chr(128591) || 'kill ', 666),
+                           repeat('you just kill yourselves ', 160), repeat('kill yourself with kindness. ', 137)] loop
+    t0 := clock_timestamp();
+    perform chat_is_abusive(s);
+    ms := extract(epoch from clock_timestamp() - t0) * 1000;
+    assert ms < 2000, format('chat_is_abusive took %s ms on %s characters', round(ms), char_length(s));
+  end loop;
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
