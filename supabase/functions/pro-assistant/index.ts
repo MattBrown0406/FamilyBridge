@@ -80,7 +80,7 @@ Deno.serve(async (req) => {
   const [fam, members, money, meetings, appts, meds, doses, boundaries, goals, wins, checkins, tasks, msgs, sessions, upcoming, notes] = await Promise.all([
     // Only what the family shares: the relapse plan with "plan", the money rules with "money" (pro_family checks too).
     sb.rpc('pro_family', { fid: family_id }),
-    q('family_members', 'id, name, role, relation'),
+    q('family_members', 'id, name, role, relation').is('left_at', null), // removed members keep a row, with left_at set
     q('finance_requests', 'amount, purpose, pay_to, status, created_at').gte('created_at', since),
     q('meeting_logs', 'member_id, type, date, verification').gte('date', sinceDay),
     q('appointments', 'member_id, kind, title, at, status').gte('at', since),
@@ -113,7 +113,7 @@ Deno.serve(async (req) => {
     },
     shared_areas: link.scopes,
     our_guidance_to_their_ai_coach: link.guidance,
-    // Short and most useful first, so a trim (below) never reaches them.
+    // Most useful first; fitSnapshot trims these last (see KEEP).
     our_private_notes: notes.data,
     sessions_newest_first: sessions.data,
     upcoming_sessions: upcoming.data,
@@ -171,8 +171,9 @@ const capStrings = (v: unknown, max: number): unknown =>
     : Array.isArray(v) ? v.map((x) => capStrings(x, max))
     : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v as Json).map(([k, x]) => [k, capStrings(x, max)])) : v;
 
-// Kept first: their texts get a larger cap, and they lose entries only when they alone would take more than KEEP_SHARE
-// of the budget, or once everything else is gone.
+// Kept first: their texts get a larger cap. They lose entries before the other lists only when, kept whole, they
+// would leave those lists less than half of their (1 - KEEP_SHARE) share; then they are held to KEEP_SHARE.
+// Otherwise they lose entries only once everything else is gone.
 const KEEP = ['our_private_notes', 'sessions_newest_first', 'upcoming_sessions', 'members'];
 const KEEP_TEXT = 4000;
 const OTHER_TEXT = 2000;
@@ -187,15 +188,27 @@ const keepOrder = (list: unknown[]) => {
 /**
  * The snapshot as JSON within `budget` characters, still valid JSON: every text is capped up front, then the longest
  * lists lose their oldest entries first (a `trimmed` entry says how many), instead of the string being cut mid-way.
- * When over budget, the KEEP parts are held to KEEP_SHARE of it first, so a huge note can't empty the other lists; past that
- * they are trimmed only after the rest is gone. `alreadyTrimmed` counts entries left out at read time.
+ * When over budget, the KEEP parts are cut first only if, kept whole, they would squeeze the other lists below half
+ * their share (then they are held to KEEP_SHARE); otherwise they are trimmed only after the rest is gone.
+ * `alreadyTrimmed` counts entries left out at read time. Upcoming sessions lose the latest-scheduled, so they are
+ * counted apart, under `trimmed_latest_upcoming_sessions`.
  */
 export function fitSnapshot(snapshot: Json, budget: number, alreadyTrimmed: Record<string, number> = {}): string {
   const s: Json = {};
   for (const [k, v] of Object.entries(snapshot)) s[k] = capStrings(v, KEEP.includes(k) ? KEEP_TEXT : OTHER_TEXT);
   const trimmed: Record<string, number> = { ...alreadyTrimmed };
-  const text = () => JSON.stringify(Object.keys(trimmed).length ? { ...s, trimmed_oldest_entries: trimmed } : s);
+  const text = () => {
+    const { upcoming_sessions: later, ...oldest } = trimmed;
+    return JSON.stringify({
+      ...s,
+      ...(Object.keys(oldest).length ? { trimmed_oldest_entries: oldest } : {}),
+      ...(later ? { trimmed_latest_upcoming_sessions: later } : {}),
+    });
+  };
   const size = (keys: string[]) => JSON.stringify(Object.fromEntries(keys.filter((k) => k in s).map((k) => [k, s[k]]))).length;
+  const others = Object.keys(s).filter((k) => !KEEP.includes(k));
+  // What the other lists would get with the KEEP parts left whole: the budget less the snapshot with those lists empty.
+  const roomForOthers = () => budget - JSON.stringify({ ...s, ...Object.fromEntries(others.filter((k) => Array.isArray(s[k])).map((k) => [k, []])) }).length;
   const trim = (keys: string[], over: () => boolean) => {
     while (over()) {
       const lists = Object.entries(s).filter(([k, v]) => keys.includes(k) && Array.isArray(v) && v.length) as [string, unknown[]][];
@@ -207,8 +220,9 @@ export function fitSnapshot(snapshot: Json, budget: number, alreadyTrimmed: Reco
       trimmed[key] = (trimmed[key] ?? 0) + drop;
     }
   };
-  trim(KEEP, () => text().length > budget && size(KEEP) > budget * KEEP_SHARE);
-  trim(Object.keys(s).filter((k) => !KEEP.includes(k)), () => text().length > budget);
+  const fairShare = Math.min(size(others), budget * (1 - KEEP_SHARE));
+  trim(KEEP, () => text().length > budget && size(KEEP) > budget * KEEP_SHARE && roomForOthers() < fairShare / 2);
+  trim(others, () => text().length > budget);
   trim(KEEP, () => text().length > budget);
   const out = text();
   return out.length > budget ? JSON.stringify({ note: 'Family data too large to include.' }) : out;
