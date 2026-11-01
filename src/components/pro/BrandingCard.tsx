@@ -57,9 +57,10 @@ export function BrandingCard() {
   const [hex, setHex] = useState(primary);
   const [busy, setBusy] = useState<'logo' | 'save' | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  // Logos uploaded here and not saved yet, and the last logo this card saved: a save deletes the ones it left behind.
+  // Logos uploaded here and not saved yet, and the logo this card knows is saved (its mount value, then each path it
+  // saved). A save only goes through while the row still holds that logo, and then deletes the ones it replaced.
   const uploaded = useRef<string[]>([]);
-  const lastSaved = useRef<string | null>(null);
+  const base = useRef<string | null>(org?.brandLogoPath ?? null);
   if (!org) return null;
   const live = mode === 'pro';
   const adjusted = brandPalette(primary).primary !== primary.toUpperCase();
@@ -100,36 +101,79 @@ export function BrandingCard() {
     const patch = { brandName: clip(name.trim(), LIMITS.brandName) || undefined, brandLogoPath: logoPath, brandPrimary: primary.toUpperCase() };
     setBusy('save');
     setMsg(null);
+    // The logos picked so far, taken now: one picked while this save is on its way is not this save's to delete.
+    const picks = uploaded.current.splice(0);
+    // Not saved (or not known to be): the picks stay this card's to clean up on a later save.
+    let written = false;
+    let kept = false;
+    const keepPicks = () => {
+      if (written || kept) return;
+      kept = true;
+      uploaded.current.unshift(...picks);
+    };
     try {
       if (live && supabase) {
-        const before = org.brandLogoPath;
-        const { data, error } = await supabase
+        const was = base.current;
+        const next = patch.brandLogoPath ?? null;
+        // Compare-and-set on the logo this card knows is saved: if another device or owner changed it meanwhile,
+        // nothing is written over it and nothing is deleted.
+        const q = supabase
           .from('organizations')
-          .update({ brand_name: patch.brandName ?? null, brand_logo_path: patch.brandLogoPath ?? null, brand_primary: patch.brandPrimary })
-          .eq('id', org.id)
-          .select('brand_logo_path');
+          .update({ brand_name: patch.brandName ?? null, brand_logo_path: next, brand_primary: patch.brandPrimary })
+          .eq('id', org.id);
+        const { data, error } = await (was ? q.eq('brand_logo_path', was) : q.is('brand_logo_path', null)).select('brand_logo_path');
         if (error) throw error;
         const row = (data as { brand_logo_path: string | null }[] | null)?.[0];
-        if (row) {
-          // Replaced or removed logos would stay public at their URL: delete them once the new path (or none) is saved.
-          // Best-effort and not awaited, so a failed delete never undoes or holds up the save; the logo the row now
-          // points at is never among them. Owners may delete in their practice's folder (branding_delete).
-          const inUse = row.brand_logo_path;
-          const stale = staleLogos(org.id, inUse, before, lastSaved.current, ...uploaded.current);
-          uploaded.current = [];
-          lastSaved.current = inUse;
-          if (stale.length) void supabase.storage.from('branding').remove(stale).then(() => undefined, () => undefined);
+        if (!row) {
+          keepPicks();
+          await reseed();
+          setMsg({ ok: false, text: t('brand.changedElsewhere') });
+          return;
         }
-        await refresh();
+        // Replaced or removed logos would stay public at their URL: delete the one this save replaced and the picks
+        // taken above, never the logo the row now holds. Best-effort and not awaited, so a failed delete never undoes
+        // or holds up the save. Owners may delete in their practice's folder (branding_delete).
+        const inUse = row.brand_logo_path;
+        written = true;
+        base.current = inUse;
+        const stale = staleLogos(org.id, inUse, was, ...picks);
+        if (stale.length) void supabase.storage.from('branding').remove(stale).then(() => undefined, () => undefined);
+        // The row came back from the update, so the branding is saved: a failed ProStore read must not say otherwise.
+        await refresh().catch(() => {});
       } else {
         update((s) => ({ ...s, org: { ...s.org, ...patch } }));
       }
       setMsg({ ok: true, text: t('brand.savedLive') });
     } catch (e) {
+      keepPicks();
       setMsg({ ok: false, text: friendlyError(e instanceof Error ? e.message : null, 'pro:brand.failed') });
     } finally {
       setBusy(null);
     }
+  };
+
+  /**
+   * Start again from what is saved now, after a save found the branding changed elsewhere. If that read fails the card
+   * stays as it is (its next save misses again and reads again), and the "changed elsewhere" message still shows.
+   */
+  const reseed = async () => {
+    if (!supabase) return;
+    const { data } = await supabase
+      .from('organizations')
+      .select('brand_name, brand_logo_path, brand_primary')
+      .eq('id', org.id)
+      .maybeSingle()
+      .then((r) => r, () => ({ data: null }));
+    const fresh = data as { brand_name: string | null; brand_logo_path: string | null; brand_primary: string | null } | null;
+    if (fresh) {
+      base.current = fresh.brand_logo_path ?? null;
+      setName(fresh.brand_name ?? org.name);
+      setLogoPath(fresh.brand_logo_path ?? undefined);
+      const c = isHex(fresh.brand_primary) ? fresh.brand_primary.toUpperCase() : '#1F6F78';
+      setPrimary(c);
+      setHex(c);
+    }
+    await refresh().catch(() => {});
   };
 
   return (
@@ -146,8 +190,8 @@ export function BrandingCard() {
 
         <Label>{t('brand.logo')}</Label>
         <Row style={{ gap: 8, flexWrap: 'wrap' }}>
-          {busy === 'logo' ? <ActivityIndicator color={colors.bridge} /> : <Button small kind="secondary" icon="image" title={logoPath ? t('brand.changeLogo') : t('brand.addLogo')} onPress={pickLogo} />}
-          {logoPath ? <Button small kind="ghost" icon="trash-outline" title={t('brand.removeLogo')} onPress={() => setLogoPath(undefined)} /> : null}
+          {busy === 'logo' ? <ActivityIndicator color={colors.bridge} /> : <Button small kind="secondary" icon="image" title={logoPath ? t('brand.changeLogo') : t('brand.addLogo')} disabled={busy !== null} onPress={pickLogo} />}
+          {logoPath ? <Button small kind="ghost" icon="trash-outline" title={t('brand.removeLogo')} disabled={busy !== null} onPress={() => setLogoPath(undefined)} /> : null}
         </Row>
         <Small>{t('brand.logoHint')}</Small>
 

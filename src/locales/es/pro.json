@@ -309,6 +309,7 @@
     "save": "Guardar marca",
     "savedLive": "Guardado. Las familias conectadas contigo lo verán la próxima vez que abran la app.",
     "failed": "No se pudo guardar. Inténtalo de nuevo.",
+    "changedElsewhere": "Tu marca se cambió en otro dispositivo o la cambió otro propietario, así que no se guardó nada. Esto es lo que está guardado ahora: vuelve a hacer tus cambios y guarda.",
     "included": "Incluida en todos los planes"
   },
   "journey": {

@@ -309,6 +309,7 @@
     "save": "Save branding",
     "savedLive": "Saved. Families connected to you will see it next time they open the app.",
     "failed": "Couldn't save. Try again.",
+    "changedElsewhere": "Your branding was changed on another device or by another owner, so nothing was saved. This is what's saved now: make your changes again and save.",
     "included": "Included with every plan"
   },
   "journey": {
