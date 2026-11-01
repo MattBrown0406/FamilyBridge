@@ -59,6 +59,9 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
   const channel = useRef<RealtimeChannel | null>(null);
   // The practice that channel is for: a read that finds another one (removed from one, joined another) subscribes anew.
   const channelOrg = useRef<string | null>(null);
+  // The assistant conversation this tab last stored (key and value): a write with nothing new is skipped, so a read
+  // in an idle second web tab can't put its older conversation over the one the other tab just stored.
+  const lastStored = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Bumped by every local edit; a practice read that overlaps one is older than the screen and is not shown.
   const writeCount = useRef(0);
@@ -261,13 +264,20 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       if (poll) clearInterval(poll);
       foreground?.remove();
       stopRealtime();
+      lastStored.current = null;
     };
   }, [mode, load, set, stopRealtime]);
 
   useEffect(() => {
     if (!pro) return;
     if (mode === 'proDemo') AsyncStorage.setItem(DEMO_KEY, JSON.stringify(pro)).catch(() => {});
-    if (mode === 'pro' && session) AsyncStorage.setItem(localKey(session.user.id), JSON.stringify({ assistant: pro.assistant })).catch(() => {});
+    if (mode === 'pro' && session) {
+      const key = localKey(session.user.id);
+      const value = JSON.stringify({ assistant: pro.assistant });
+      if (lastStored.current === `${key}\n${value}`) return;
+      lastStored.current = `${key}\n${value}`;
+      AsyncStorage.setItem(key, value).catch(() => {});
+    }
   }, [pro, mode, session]);
 
   const update = useCallback(

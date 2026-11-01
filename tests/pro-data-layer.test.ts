@@ -8,7 +8,8 @@ import { deferred, loadModule, tick } from './helpers/module';
 const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 
 /** The real ProStore with hook doubles; pushProDiff saves new notes into `server`. */
-function proHarness() {
+/** store: the device's storage (shared by two harnesses for two web tabs on one account). */
+function proHarness(store = new Map<string, string>()) {
   const slots: any[] = [];
   let cursor = 0;
   const effects: (() => void)[] = [];
@@ -26,7 +27,7 @@ function proHarness() {
   let interval: any;
   const timers: (() => Promise<void>)[] = [];
   const mod = loadModule('src/store/ProStore.tsx', {
-    '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => {} },
+    '@react-native-async-storage/async-storage': { getItem: async (k: string) => store.get(k) ?? null, setItem: async (k: string, v: string) => { store.set(k, v); } },
     '@supabase/supabase-js': {}, react, 'react/jsx-runtime': { jsx: (type: any, p: any) => ({ type, props: p }) },
     'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
     '@/data/proSeed': { seedPractice: () => server }, '@/lib/errors': { friendlyError: (s: any, f?: string) => s ?? f }, '@/lib/id': { uid: () => 'x' },
@@ -50,7 +51,7 @@ function proHarness() {
   });
   const Scoped = mod.ProProvider({ children: null }).type;
   const render = () => { cursor = 0; const v = Scoped({ children: null }).props.value; effects.splice(0).forEach((f) => f()); return v; };
-  return { render, server, io, poll: () => interval?.(), takeTimer: () => timers.splice(0).at(-1) };
+  return { render, server, io, store, poll: () => interval?.(), takeTimer: () => timers.splice(0).at(-1) };
 }
 const addNote = (id: string, text: string) => (s: any) => ({ ...s, notes: [{ id, familyId: 'f', text }, ...s.notes] });
 
@@ -505,4 +506,32 @@ test('round 23 L: removed from one practice and joined another meanwhile: the ne
   await settle();
   assert.deepEqual(h.io.subscribed, ['o', 'o2']);
   assert.deepEqual(h.io.removed, ['o']);
+});
+
+// Round 27: two web tabs on one account share the stored assistant conversation. A read in the idle tab changes
+// nothing in its conversation, so it stores nothing over the one the other tab just stored.
+test('round 27 L: a read in an idle tab does not store its older assistant conversation over the other tab\'s', async () => {
+  const a = proHarness();
+  a.render();
+  await settle();
+  a.render();
+  const b = proHarness(a.store);
+  b.render();
+  await settle();
+  b.render().update(ask('from B'));
+  await settle();
+  b.render();
+  const stored = () => JSON.parse(a.store.get('familybridge:proLocal:u')!).assistant.map((x: any) => x.id);
+  assert.deepEqual(stored(), ['from B']);
+  // Tab A's minute poll: a background read, same (older) conversation on screen.
+  a.poll();
+  await settle();
+  a.render();
+  assert.equal(a.io.loads, 2, 'tab A read again');
+  assert.deepEqual(stored(), ['from B'], "tab B's conversation stays");
+  // Something new in tab A is still stored.
+  a.render().update(ask('from A'));
+  await settle();
+  a.render();
+  assert.deepEqual(stored(), ['from A']);
 });
