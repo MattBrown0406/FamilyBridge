@@ -36,12 +36,22 @@ interface Spec<T> {
    * table, fails, is undone and read again, instead of overwriting their save.
    */
   updateMatch?: (old: T) => Row;
+  /**
+   * A delete that deleteMatch makes conditional on the row's state, and that must therefore be read back: when it
+   * deletes no row, the row changed on the server meanwhile (it was decided, say), so the delete counts as a failed
+   * save, is undone and read again, and the row comes back instead of vanishing on this phone only.
+   */
+  deleteReadBack?: (x: T) => boolean;
 }
 
 const finance: Spec<FinanceRequest> = {
   table: 'finance_requests',
   key: (x) => x.id,
   toRow: (x, f) => ({ id: x.id, family_id: f, requester_id: x.requesterId, amount: x.amount, purpose: x.purpose, category: x.category, pay_to: x.payTo, status: x.status, votes: x.votes, receipt_confirmed: x.receiptConfirmed, receipt_path: x.receiptPath ?? null }),
+  // Withdraw deletes a pending request. Matching its status too means a request someone else decided meanwhile (which
+  // guard_finance_delete lets an approver delete) is never deleted from a stale copy; that delete is read back.
+  deleteMatch: (x) => (x.status === 'pending' ? { id: x.id, status: 'pending' } : { id: x.id }),
+  deleteReadBack: (x) => x.status === 'pending',
   fromRow: (r) => ({ id: r.id, requesterId: r.requester_id, amount: Number(r.amount), purpose: r.purpose, category: r.category, payTo: r.pay_to, status: r.status, votes: r.votes ?? {}, receiptConfirmed: r.receipt_confirmed, receiptPath: opt(r.receipt_path), createdAt: ts(r.created_at)!, decidedAt: ts(r.decided_at) }),
 };
 const meetings: Spec<MeetingLog> = {
@@ -530,8 +540,8 @@ const READ_BACK = new Set([
   'treatment_plans', 'trust_steps', 'family_meetings', 'warning_observations', 'naloxone_kits',
 ]);
 type UpdateQuery = PromiseLike<{ error: { message: string } | null }> & { select: (columns: string) => PromiseLike<{ error: { message: string } | null; data?: unknown }> };
-function changedRow(table: string, q: UpdateQuery): PromiseLike<{ error: { message: string } | null }> {
-  if (!READ_BACK.has(table)) return q;
+function changedRow(table: string, q: UpdateQuery, always = false): PromiseLike<{ error: { message: string } | null }> {
+  if (!always && !READ_BACK.has(table)) return q;
   return Promise.resolve(q.select('id')).then((r) =>
     !r.error && Array.isArray(r.data) && r.data.length === 0 ? { ...r, error: { message: `not saved: no ${table} row was changed` } } : r,
   );
@@ -614,7 +624,7 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
       if (after.has(key)) continue;
       let q = sb.from(spec.table).delete();
       for (const [col, val] of Object.entries(spec.deleteMatch ? spec.deleteMatch(x) : { id: key })) q = q.eq(col, val);
-      ops.push(q);
+      ops.push(spec.deleteReadBack?.(x) ? changedRow(spec.table, q as unknown as UpdateQuery, true) : q);
     }
   }
 

@@ -660,3 +660,29 @@ test('round 54: a pact or plan saved from a stale copy changes no row and is not
   await syncModule.pushDiff(rowsSb((t) => [{ id: t }], again), edited, meeting);
   assert.deepEqual(again.find((e) => e.table === 'family_pacts').where, { id: 'p1', version: 4 });
 });
+
+// Round 55: Withdraw deleted the request by id alone. A requester who is also an approver, on a phone still showing
+// it pending after someone else approved it, deleted the approved request (guard_finance_delete lets approvers).
+test('round 55: withdrawing a request someone decided meanwhile deletes nothing, fails and is read again', async () => {
+  const fr = { id: 'fr1', requesterId: 'm1', amount: 20, purpose: 'Gas', category: 'other', payTo: '', status: 'pending', votes: {}, receiptConfirmed: false, createdAt: '' };
+  const prev = { ...base(), financeRequests: [fr] };
+  const next = { ...prev, financeRequests: [] };
+  const log: any[] = [];
+  // Approved on the server: the delete matches no row.
+  const stale = await syncModule.pushDiff(rowsSb(() => [], log), prev, next);
+  const del = log.find((e) => e.op === 'delete' && e.table === 'finance_requests');
+  assert.deepEqual(del.where, { id: 'fr1', status: 'pending' });
+  assert.equal(del.select, 'id', 'read back');
+  assert.equal(stale.errors.length, 1);
+  const { friendlyError } = loadModule('src/lib/errors.ts', { '@/i18n': { __esModule: true, default: { t: (k: string) => k } } });
+  assert.equal(friendlyError(stale.errors[0]), 'common:errors.changedElsewhere');
+  // Still pending there: deleted, no error.
+  const ok = await syncModule.pushDiff(rowsSb(() => [{ id: 'fr1' }]), prev, next);
+  assert.deepEqual(ok.errors, []);
+  // A decided request an approver removes is still deleted by id, as before.
+  const decided = { ...fr, status: 'approved' };
+  const dlog: any[] = [];
+  const gone = await syncModule.pushDiff(rowsSb(() => [], dlog), { ...base(), financeRequests: [decided] }, { ...base(), financeRequests: [] });
+  assert.deepEqual(dlog.find((e) => e.op === 'delete').where, { id: 'fr1' });
+  assert.deepEqual(gone.errors, []);
+});
