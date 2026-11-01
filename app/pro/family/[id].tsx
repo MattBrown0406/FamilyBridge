@@ -426,11 +426,11 @@ function Notes({ familyId }: { familyId: string }) {
             {/* Your own notes, and (for an owner) notes whose author has been removed, as the notes_delete policy allows. */}
             {n.authorStaffId === pro!.meId || (me?.role === 'owner' && !n.authorStaffId) ? (
               confirmNote === n.id ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.confirmDelete')} onPress={() => { setConfirmNote(null); update((s) => ({ ...s, notes: s.notes.filter((x) => x.id !== n.id) })); }}>
+                <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.confirmDelete')} hitSlop={12} onPress={() => { setConfirmNote(null); update((s) => ({ ...s, notes: s.notes.filter((x) => x.id !== n.id) })); }}>
                   <Text style={{ color: colors.coral, fontWeight: '800' }}>{t('common:actions.confirmDelete')}</Text>
                 </Pressable>
               ) : (
-                <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.delete')} onPress={() => setConfirmNote(n.id)}>
+                <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.delete')} hitSlop={12} onPress={() => setConfirmNote(n.id)}>
                   <Ionicons name="trash-outline" size={16} color={colors.muted} />
                 </Pressable>
               )
