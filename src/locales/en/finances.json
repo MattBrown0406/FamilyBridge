@@ -1,9 +1,24 @@
 {
   "title": "Money & Requests",
   "intro": "Money is one of the easiest places for addiction to hide. Requests go to the whole family, parents decide together, and every dollar has a purpose and a receipt.",
-  "categories": { "rent": "Rent", "transport": "Transport", "phone": "Phone", "food": "Food", "medical": "Medical", "legal": "Legal", "other": "Other" },
-  "pay": { "vendor": "Pay vendor directly", "reimburse": "Reimburse w/ receipt", "cash": "Cash" },
-  "flags": { "cash": "Cash request — your agreement says no cash", "overLimit": "Would go over the {{limit}} monthly limit" },
+  "categories": {
+    "rent": "Rent",
+    "transport": "Transport",
+    "phone": "Phone",
+    "food": "Food",
+    "medical": "Medical",
+    "legal": "Legal",
+    "other": "Other"
+  },
+  "pay": {
+    "vendor": "Pay vendor directly",
+    "reimburse": "Reimburse w/ receipt",
+    "cash": "Cash"
+  },
+  "flags": {
+    "cash": "Cash request — your agreement says no cash",
+    "overLimit": "Would go over the {{limit}} monthly limit"
+  },
   "stats": {
     "thisMonth": "This month",
     "ofLimit": "of {{limit}} limit",
@@ -14,7 +29,10 @@
   "newRequest": "New request",
   "moneyRules": "Money rules",
   "needsDecision": "Needs a decision",
-  "empty": { "title": "Nothing pending", "body": "New requests will show up here for parents to vote on." },
+  "empty": {
+    "title": "Nothing pending",
+    "body": "New requests will show up here for parents to vote on."
+  },
   "vote": {
     "yes": "Yes",
     "no": "No",
@@ -25,8 +43,15 @@
     "waiting": "Waiting on the family to decide.",
     "onlyParents": "Only parents/partners vote on money."
   },
+  "withdraw": {
+    "button": "Withdraw",
+    "confirm": "Withdraw this request? It’s removed for the whole family."
+  },
   "history": "History",
-  "status": { "approved": "Approved", "declined": "Declined" },
+  "status": {
+    "approved": "Approved",
+    "declined": "Declined"
+  },
   "sheet": {
     "title": "New money request",
     "whoAsking": "Who is asking?",

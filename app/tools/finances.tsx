@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { parseAmount } from '@/components/amount';
+import { ConfirmButton } from '@/components/ConfirmButton';
 import { ReceiptAttach } from '@/components/ReceiptAttach';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
 import { money, relTime } from '@/lib/dates';
@@ -158,6 +159,17 @@ export default function Finances() {
               ) : (
                 <Small>{r.requesterId === me.id ? t('vote.waiting') : t('vote.onlyParents')}</Small>
               )}
+              {/* The one who asked can take a pending request back (the server allows it), so one no one can vote on
+                  doesn't wait here forever. */}
+              {r.requesterId === me.id ? (
+                <ConfirmButton
+                  title={t('withdraw.button')}
+                  message={t('withdraw.confirm')}
+                  confirmTitle={t('withdraw.button')}
+                  icon="arrow-undo"
+                  onConfirm={() => update((s) => ({ ...s, financeRequests: s.financeRequests.filter((x) => !(x.id === r.id && x.status === 'pending')) }))}
+                />
+              ) : null}
             </Card>
           );
         })}

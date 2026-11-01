@@ -1,9 +1,24 @@
 {
   "title": "Dinero y solicitudes",
   "intro": "El dinero es uno de los lugares donde más fácil se esconde la adicción. Las solicitudes llegan a toda la familia, los padres deciden juntos y cada dólar tiene un propósito y un recibo.",
-  "categories": { "rent": "Renta", "transport": "Transporte", "phone": "Teléfono", "food": "Comida", "medical": "Médico", "legal": "Legal", "other": "Otro" },
-  "pay": { "vendor": "Pagar directo al proveedor", "reimburse": "Reembolso con recibo", "cash": "Efectivo" },
-  "flags": { "cash": "Solicitud en efectivo — el acuerdo familiar dice: nada de efectivo", "overLimit": "Superaría el límite mensual de {{limit}}" },
+  "categories": {
+    "rent": "Renta",
+    "transport": "Transporte",
+    "phone": "Teléfono",
+    "food": "Comida",
+    "medical": "Médico",
+    "legal": "Legal",
+    "other": "Otro"
+  },
+  "pay": {
+    "vendor": "Pagar directo al proveedor",
+    "reimburse": "Reembolso con recibo",
+    "cash": "Efectivo"
+  },
+  "flags": {
+    "cash": "Solicitud en efectivo — el acuerdo familiar dice: nada de efectivo",
+    "overLimit": "Superaría el límite mensual de {{limit}}"
+  },
   "stats": {
     "thisMonth": "Este mes",
     "ofLimit": "de {{limit}} de límite",
@@ -14,7 +29,10 @@
   "newRequest": "Nueva solicitud",
   "moneyRules": "Reglas del dinero",
   "needsDecision": "Necesita una decisión",
-  "empty": { "title": "Nada pendiente", "body": "Las nuevas solicitudes aparecerán aquí para que los padres voten." },
+  "empty": {
+    "title": "Nada pendiente",
+    "body": "Las nuevas solicitudes aparecerán aquí para que los padres voten."
+  },
   "vote": {
     "yes": "Sí",
     "no": "No",
@@ -25,8 +43,15 @@
     "waiting": "Esperando a que la familia decida.",
     "onlyParents": "Solo los padres o parejas votan sobre el dinero."
   },
+  "withdraw": {
+    "button": "Retirar",
+    "confirm": "¿Retirar esta solicitud? Se quita para toda la familia."
+  },
   "history": "Historial",
-  "status": { "approved": "Aprobada", "declined": "Rechazada" },
+  "status": {
+    "approved": "Aprobada",
+    "declined": "Rechazada"
+  },
   "sheet": {
     "title": "Nueva solicitud de dinero",
     "whoAsking": "¿Quién lo pide?",
