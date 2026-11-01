@@ -949,5 +949,29 @@ do $$ begin
 end $$;
 reset role;
 
+-- 23) Boundary log: entries are only added. P1 logs twice; P2, still holding the list with one entry, logs too; a
+--     stale or emptied list (P2's, then P1 rewording with an old copy) removes nothing. Boundary B3 from 20 (log starts empty).
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a01';
+update boundaries set log = '[{"day":"2026-10-30","held":true}]' where id = '00000000-0000-0000-0000-0000000f2c03';
+update boundaries set log = '[{"day":"2026-10-30","held":true},{"day":"2026-11-01","held":false,"note":"gave $40"}]' where id = '00000000-0000-0000-0000-0000000f2c03';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a02';
+update boundaries set log = '[{"day":"2026-10-30","held":true},{"day":"2026-11-01","held":true}]' where id = '00000000-0000-0000-0000-0000000f2c03';
+do $$ begin
+  assert (select log from boundaries where id = '00000000-0000-0000-0000-0000000f2c03') = '[{"day":"2026-10-30","held":true},{"day":"2026-11-01","held":false,"note":"gave $40"},{"day":"2026-11-01","held":true}]', 'both new entries kept';
+end $$;
+update boundaries set log = '[]' where id = '00000000-0000-0000-0000-0000000f2c03';
+update boundaries set log = '{"x":1}' where id = '00000000-0000-0000-0000-0000000f2c03';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a01';
+update boundaries set log = '[{"day":"2026-10-30","held":true}]', then_text = 'we buy groceries, never cash' where id = '00000000-0000-0000-0000-0000000f2c03';
+do $$ begin
+  assert (select log from boundaries where id = '00000000-0000-0000-0000-0000000f2c03') = '[{"day":"2026-10-30","held":true},{"day":"2026-11-01","held":false,"note":"gave $40"},{"day":"2026-11-01","held":true}]', 'nothing removed';
+end $$;
+reset role;
+update boundaries set log = '[]' where id = '00000000-0000-0000-0000-0000000f2c03';
+do $$ begin
+  assert (select log from boundaries where id = '00000000-0000-0000-0000-0000000f2c03') = '[]', 'non-app writes are left alone';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

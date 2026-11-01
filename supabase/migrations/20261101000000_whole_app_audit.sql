@@ -950,3 +950,24 @@ do $$ begin
       check (jsonb_typeof(answers) = 'object') not valid;
   end if;
 end $$;
+
+-- 23) A boundary's follow-through log is saved as the whole list, so two people logging from copies of the same list
+--     kept only the last write, and a stale copy could drop entries. The app only ever adds entries, so an app write
+--     now keeps every saved entry and adds the new ones after the part of the list both sides share. (Entries have
+--     no ids: two people logging the very same entry, same day and same answer, at the same moment are kept once.)
+--     Fires after merge_boundary_agreements and before protect_boundary; the three touch different columns.
+create or replace function public.merge_boundary_log()
+returns trigger language plpgsql set search_path = public as $$  -- runs as the caller, so it can tell app writes apart
+declare k int := 0; n int; o int;
+begin
+  if current_user not in ('authenticated', 'anon') then return new; end if;
+  if new.log is not distinct from old.log or jsonb_typeof(old.log) is distinct from 'array' then return new; end if;
+  if jsonb_typeof(new.log) is distinct from 'array' then new.log := old.log; return new; end if;
+  n := jsonb_array_length(new.log); o := jsonb_array_length(old.log);
+  while k < least(n, o) and (old.log -> k) = (new.log -> k) loop k := k + 1; end loop;
+  new.log := old.log || coalesce((select jsonb_agg(e order by i) from jsonb_array_elements(new.log) with ordinality t(e, i)
+                                  where i > k), '[]'::jsonb);
+  return new;
+end $$;
+drop trigger if exists merge_boundary_log on public.boundaries;
+create trigger merge_boundary_log before update on public.boundaries for each row execute function public.merge_boundary_log();
