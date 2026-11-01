@@ -1972,10 +1972,10 @@ set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000361a1';
 insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
   ('00000000-0000-0000-0000-00000036c001', '00000000-0000-0000-0000-00000036f001', '00000000-0000-0000-0000-00000036b001', 40, 'bus pass', 'transport', 'vendor'),
   ('00000000-0000-0000-0000-00000036c002', '00000000-0000-0000-0000-00000036f001', '00000000-0000-0000-0000-00000036b001', 15, 'lunch', 'food', 'vendor');
-update finance_requests set receipt_path = 'r/bus.jpg' where id = '00000000-0000-0000-0000-00000036c001';
+update finance_requests set receipt_path = '00000000-0000-0000-0000-00000036f001/00000000-0000-0000-0000-00000036c001-1761955200000.jpg' where id = '00000000-0000-0000-0000-00000036c001';
 update finance_requests set votes = '{"00000000-0000-0000-0000-00000036b004": "no"}' where id = '00000000-0000-0000-0000-00000036c001';
 do $$ begin
-  assert (select status = 'pending' and decided_at is null and receipt_path = 'r/bus.jpg' from finance_requests
+  assert (select status = 'pending' and decided_at is null and receipt_path = '00000000-0000-0000-0000-00000036f001/00000000-0000-0000-0000-00000036c001-1761955200000.jpg' from finance_requests
           where id = '00000000-0000-0000-0000-00000036c001'), 'no approvers: a receipt (and a vote from no one) leaves it pending';
 end $$;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000361a2';
@@ -1985,7 +1985,7 @@ do $$ declare ok boolean := false; begin
   exception when others then ok := sqlerrm = 'only parents or partners vote on money';
   end;
   assert ok, 'a sibling still cannot vote';
-  update finance_requests set receipt_path = 'r/lunch.jpg' where id = '00000000-0000-0000-0000-00000036c002';
+  update finance_requests set receipt_path = '00000000-0000-0000-0000-00000036f001/00000000-0000-0000-0000-00000036c002-1761955200000.jpg' where id = '00000000-0000-0000-0000-00000036c002';
   assert (select string_agg(status, ',' order by id) from finance_requests where family_id = '00000000-0000-0000-0000-00000036f001')
          = 'pending,pending', 'no approvers: nothing is approved or declined';
 end $$;
@@ -2994,6 +2994,80 @@ do $$ begin
   -- The one approver left for B's request is A (B can't vote on it), so A's yes now meets the rule.
   assert (select status from finance_requests where id = '00000000-0000-0000-0000-0000000552e3') = 'approved', 'e3 approved';
 end $$;
+
+-- 55c) A request's receipt_path takes only empty or the path the app's upload writes for that request
+--      (<family id>/<request id>-<ms>.jpg). The app's own save (upload, then receipt_path and receipt_confirmed in one
+--      update) passes; an outside address, a phone-local file, another family's folder, another request's photo,
+--      "..", another file type and a bad path on insert are refused. A saved value is kept when an update leaves it.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000553a1'), ('00000000-0000-0000-0000-0000000553a2'),
+  ('00000000-0000-0000-0000-0000000553a3');
+insert into families(id, name, finance_rules) values
+  ('00000000-0000-0000-0000-0000000553f1', 'Money 55c', '{"approvalsNeeded": 1, "requireReceipt": true}'),
+  ('00000000-0000-0000-0000-0000000553f2', 'Other 55c', '{}');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000553b1', '00000000-0000-0000-0000-0000000553f1', '00000000-0000-0000-0000-0000000553a1', 'A', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000553b2', '00000000-0000-0000-0000-0000000553f1', '00000000-0000-0000-0000-0000000553a2', 'R', 'recovery', 'active'),
+  ('00000000-0000-0000-0000-0000000553b3', '00000000-0000-0000-0000-0000000553f2', '00000000-0000-0000-0000-0000000553a3', 'Q', 'parent', 'active');
+set local role authenticated;
+do $$ declare
+  F text := '00000000-0000-0000-0000-0000000553f1'; G text := '00000000-0000-0000-0000-0000000553f2';
+  e1 uuid := '00000000-0000-0000-0000-0000000553e1'; e2 uuid := '00000000-0000-0000-0000-0000000553e2';
+  msg text := 'a receipt is a photo in this request''s own receipts folder'; bad text; ok boolean;
+begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000553a2', true);
+  insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
+    (e1, F::uuid, '00000000-0000-0000-0000-0000000553b2', 20, 'bus', 'transport', 'reimburse'),
+    (e2, F::uuid, '00000000-0000-0000-0000-0000000553b2', 30, 'food', 'food', 'reimburse');
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000553a1', true);
+  update finance_requests set votes = jsonb_build_object('00000000-0000-0000-0000-0000000553b1', 'yes') where id = e1;
+  assert (select status from finance_requests where id = e1) = 'approved', 'e1 approved';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000553a2', true);
+  foreach bad in array array['https://example.invalid/receipt.jpg', 'file:///local/e1.jpg', G || '/' || e1 || '-1761955200000.jpg',
+      F || '/' || e2 || '-1761955200000.jpg', F || '/../' || G || '/' || e1 || '-1761955200000.jpg',
+      F || '/' || e1 || '-1761955200000.jpg/../x.jpg', '/' || F || '/' || e1 || '-1761955200000.jpg',
+      F || '/' || e1 || '-1761955200000.png', F || '/' || e1 || '-.jpg', F || '/' || upper(e1::text) || '-1761955200000.jpg'] loop
+    ok := false;
+    begin
+      update finance_requests set receipt_path = bad, receipt_confirmed = true where id = e1;
+    exception when others then ok := sqlerrm = msg;
+    end;
+    assert ok, 'refused: ' || bad;
+  end loop;
+  assert (select receipt_path is null and not receipt_confirmed from finance_requests where id = e1), 'nothing saved';
+  -- The app's save after its upload: the path receipts.ts writes, with receipt_confirmed, in one update.
+  update finance_requests set receipt_path = F || '/' || e1 || '-1761955200000.jpg', receipt_confirmed = true where id = e1;
+  assert (select receipt_path = F || '/' || e1 || '-1761955200000.jpg' and receipt_confirmed from finance_requests where id = e1), 'app path saved';
+  -- A new photo replaces it; clearing it is allowed.
+  update finance_requests set receipt_path = F || '/' || e1 || '-1761955300000.jpg' where id = e1;
+  update finance_requests set receipt_path = null where id = e1;
+  assert (select receipt_path is null from finance_requests where id = e1), 'cleared';
+  -- On insert too: a bad path is refused, the request's own path is taken.
+  ok := false;
+  begin
+    insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to, receipt_path) values
+      ('00000000-0000-0000-0000-0000000553e3', F::uuid, '00000000-0000-0000-0000-0000000553b2', 5, 'x', 'food', 'vendor', 'https://example.invalid/r.jpg');
+  exception when others then ok := sqlerrm = msg;
+  end;
+  assert ok, 'bad path refused on insert';
+  insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to, receipt_path) values
+    ('00000000-0000-0000-0000-0000000553e3', F::uuid, '00000000-0000-0000-0000-0000000553b2', 5, 'x', 'food', 'vendor',
+     F || '/00000000-0000-0000-0000-0000000553e3-1761955200000.jpg');
+end $$;
+reset role;
+-- A value saved before this rule stays readable and is kept by updates that leave it alone (a vote, a confirmation).
+alter table finance_requests disable trigger guard_finance_request;
+update finance_requests set receipt_path = 'https://old.example.invalid/r.jpg' where id = '00000000-0000-0000-0000-0000000553e2';
+alter table finance_requests enable trigger guard_finance_request;
+set local role authenticated;
+do $$ begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000553a1', true);
+  update finance_requests set votes = jsonb_build_object('00000000-0000-0000-0000-0000000553b1', 'yes') where id = '00000000-0000-0000-0000-0000000553e2';
+  update finance_requests set receipt_path = 'https://old.example.invalid/r.jpg', receipt_confirmed = true where id = '00000000-0000-0000-0000-0000000553e2';
+  assert (select status = 'approved' and receipt_confirmed and receipt_path = 'https://old.example.invalid/r.jpg' from finance_requests
+          where id = '00000000-0000-0000-0000-0000000553e2'), 'an unchanged saved value is kept';
+end $$;
+reset role;
 
 select 'whole_app_audit: ok';
 rollback;

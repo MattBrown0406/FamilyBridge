@@ -2567,3 +2567,103 @@ begin
   return null;
 end $$;
 revoke all on function public.recheck_pending_money() from public, anon, authenticated;
+
+-- 55c) Money requests: any family member could set a request's receipt_path to anything, such as an outside web
+--     address or another request's photo in the family's folder (the app shows neither, but a member's account
+--     deletion removes the stored photos of their own requests, so pointing at another request's photo would remove
+--     it). guard_finance_request now takes a new or changed receipt_path only when it is empty or the path the app's
+--     upload writes for that request: <family id>/<request id>-<milliseconds>.jpg in the receipts bucket, with no
+--     scheme and no "..". A value already saved is kept when an update leaves it unchanged. Everything else in the
+--     guard is as in section 36b.
+create or replace function public.guard_finance_request()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  me uuid := my_member_id(new.family_id);
+  k text;
+  approvers int;
+  needed int;
+  yes int;
+  no int;
+begin
+  if tg_op = 'INSERT' then
+    if not exists (select 1 from family_members where id = new.requester_id and family_id = new.family_id) then
+      raise exception 'the person asking must be in this family';
+    end if;
+    -- Logging a request "for" another parent/partner would take their vote away; they log their own.
+    if me is not null and new.requester_id <> me and exists (
+      select 1 from family_members where id = new.requester_id and user_id is not null and status = 'active'
+        and role in ('parent', 'spouse', 'grandparent')) then
+      raise exception 'a parent or partner logs their own money requests';
+    end if;
+    if new.receipt_path is not null and new.receipt_path !~ ('^' || new.family_id::text || '/' || new.id::text || '-[0-9]{1,15}\.jpg$') then
+      raise exception 'a receipt is a photo in this request''s own receipts folder';
+    end if;
+    new.status := 'pending';
+    new.votes := '{}';
+    new.receipt_confirmed := false;
+    new.decided_at := null;
+    return new;
+  end if;
+
+  -- A request stays in its family: who may vote, and how many yeses it needs, are that family's.
+  if new.family_id is distinct from old.family_id then raise exception 'a money request stays in its family'; end if;
+  me := my_member_id(old.family_id);
+
+  -- A receipt is the photo the app uploaded for this request (receipts.ts: <family id>/<request id>-<ms>.jpg), never
+  -- an outside address or another request's photo. An unchanged value is kept as it is.
+  if new.receipt_path is distinct from old.receipt_path and new.receipt_path is not null
+     and new.receipt_path !~ ('^' || old.family_id::text || '/' || old.id::text || '-[0-9]{1,15}\.jpg$') then
+    raise exception 'a receipt is a photo in this request''s own receipts folder';
+  end if;
+
+  -- Request details are fixed once created.
+  new.requester_id := old.requester_id;
+  new.amount := old.amount;
+  new.purpose := old.purpose;
+  new.pay_to := old.pay_to;
+  new.category := old.category;
+  new.created_at := old.created_at;
+
+  -- Only the caller's own vote is taken from the update; everyone else's votes come from the database.
+  -- (Two parents voting at once from stale copies then both count, instead of one being rejected.)
+  if (old.votes -> me::text) is distinct from (new.votes -> me::text) then
+    if me is null then raise exception 'you can only cast your own vote'; end if;
+    if me = old.requester_id then raise exception 'you cannot vote on your own request'; end if;
+    if not exists (select 1 from family_members where id = me and role in ('parent','spouse','grandparent')) then
+      raise exception 'only parents or partners vote on money';
+    end if;
+  end if;
+  new.votes := case
+    when me is null then old.votes
+    when new.votes ? me::text then (old.votes - me::text) || jsonb_build_object(me::text, new.votes -> me::text)
+    else old.votes - me::text
+  end;
+
+  if old.status = 'pending' then
+    select count(*) into approvers from family_members
+      where family_id = old.family_id and role in ('parent','spouse','grandparent') and id <> new.requester_id
+        and status = 'active' and user_id is not null;
+    -- approvalsNeeded as the parents saved it: a whole number (a huge one means every approver), anything else 2.
+    select greatest(1, least(case when jsonb_typeof(f.finance_rules -> 'approvalsNeeded') = 'number'
+                                       and (f.finance_rules ->> 'approvalsNeeded') ~ '^[0-9]+$'
+                                  then case when length(f.finance_rules ->> 'approvalsNeeded') > 6 then 999999
+                                            else (f.finance_rules ->> 'approvalsNeeded')::int end
+                                  else 2 end,
+                             greatest(approvers, 1))) into needed
+      from families f where f.id = old.family_id;
+    select count(*) filter (where v.value = 'yes'), count(*) filter (where v.value = 'no') into yes, no
+      from jsonb_each_text(new.votes) v
+      join family_members m on m.id::text = v.key and m.role in ('parent','spouse','grandparent') and m.id <> new.requester_id
+        and m.family_id = old.family_id and m.status = 'active' and m.user_id is not null;
+    -- Declined only when a "no" was cast and the noes leave too few voters to reach the yeses needed. With no one
+    -- eligible to vote (approvers = 0) a request stays pending, as it is saved, instead of being declined on its
+    -- first update (a receipt attached).
+    new.status := case when yes >= needed then 'approved' when no > 0 and no > approvers - needed then 'declined' else 'pending' end;
+    new.decided_at := case when new.status <> 'pending' then now() else null end;
+  else
+    new.status := old.status;
+    new.decided_at := old.decided_at;
+    new.votes := old.votes;
+  end if;
+  return new;
+end $$;
