@@ -34,10 +34,17 @@ Deno.serve(async (req) => {
 
   const payload = await req.json().catch(() => null);
   if (!payload) return json({ error: 'bad json' }, 400);
-  const results = parseLabPayload(lab.slug, payload).slice(0, 200);
+  let results;
+  try {
+    results = parseLabPayload(lab.slug, payload).slice(0, 200);
+  } catch (e) {
+    console.error('lab-results: payload not readable', lab.slug, e);
+    return json({ error: 'payload not readable' }, 400); // a 5xx would have the lab resend it forever
+  }
   const out: { kit_code: string; ok: boolean; error?: string }[] = [];
 
   for (const r of results) {
+    if (r.invalid) { out.push({ kit_code: r.kitCode, ok: false, error: r.invalid }); continue; }
     if (!r.kitCode) { out.push({ kit_code: '', ok: false, error: 'missing kit_code' }); continue; }
     const { data: kit, error: kitError } = await admin.from('lab_kits').select('*').eq('lab_id', lab.id).eq('kit_code', r.kitCode).maybeSingle();
     if (kitError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }

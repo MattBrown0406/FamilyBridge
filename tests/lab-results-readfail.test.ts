@@ -77,3 +77,36 @@ test("lab-results: a result under this kit code that belongs to another kit is a
   const r = await h.call(RESULT);
   assert.equal(r.body.results[0].error, 'a result with this kit code belongs to another kit');
 });
+
+test('lab-results: a null entry in a batch is that entry\'s error, and the valid kit is still saved', async () => {
+  const h = setup();
+  const r = await h.call({ results: [{ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' }, null] });
+  assert.equal(r.status, 207);
+  assert.deepEqual(r.body.results.map((x: Row) => [x.ok, x.error ?? null]), [[true, null], [false, 'invalid entry']]);
+  assert.equal(h.tables.drug_tests.length, 1);
+});
+
+test('lab-results: a null analyte refuses that kit only, without saving a result for it', async () => {
+  const h = setup();
+  const r = await h.call({ results: [{ kit_code: 'KIT-1234', status: 'resulted', analytes: [null, { name: 'THC', result: 'positive' }] }] });
+  assert.equal(r.status, 207);
+  assert.equal(r.body.results[0].kit_code, 'KIT-1234');
+  assert.match(r.body.results[0].error, /^invalid entry/);
+  assert.equal(h.tables.drug_tests.length, 0);
+});
+
+test('lab-results: a body that is not a JSON object is never answered with a 5xx', async () => {
+  const h = setup();
+  for (const body of [null, 5, 'x']) {
+    const r = await h.call(body as any);
+    assert.ok([400, 207].includes(r.status), `${JSON.stringify(body)} -> ${r.status}`);
+  }
+});
+
+test('lab adapters: every entry is read without throwing', () => {
+  const labs = loadModule('supabase/functions/_shared/labs.ts', {}) as any;
+  for (const p of [{ results: [null] }, { results: [5, 'x', []] }, { kit_code: 'K', analytes: [null] }, { kit_code: 'K', analytes: ['THC'] }]) {
+    const out = labs.parseLabPayload('generic', p);
+    assert.ok(out.every((r: Row) => r.invalid), JSON.stringify(p));
+  }
+});

@@ -11,6 +11,8 @@ export interface LabResult {
   observed?: boolean;
   reportUrl?: string;
   note?: string;
+  /** Set when the entry can't be read (not an object, or an analyte that isn't one): reported for that kit only. */
+  invalid?: string;
 }
 
 // Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
@@ -30,12 +32,18 @@ type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-ex
 /** FamilyBridge's own documented format (what we give a lab that has no format of its own). */
 function generic(p: Json): LabResult[] {
   const items = Array.isArray(p.results) ? p.results : [p];
-  return items.map((r: Json) => {
+  const isObject = (x: unknown): x is Json => typeof x === 'object' && x !== null && !Array.isArray(x);
+  return items.map((r: unknown): LabResult => {
+    // One malformed entry is that entry's error, never the whole call's (the other kits are still saved).
+    if (!isObject(r)) return { kitCode: '', status: 'resulted', invalid: 'invalid entry' };
+    const kitCode = String(r.kit_code ?? r.specimen_id ?? '').toUpperCase().trim();
+    // A result whose analytes can't all be read isn't saved at all (a positive could be the unreadable one).
+    if (Array.isArray(r.analytes) && !r.analytes.every(isObject)) return { kitCode, status: 'resulted', invalid: 'invalid entry: every analyte must be an object' };
     const analytes = Array.isArray(r.analytes) ? (r.analytes as Json[]) : [];
     const positives = analytes.filter((a) => String(a.result).toLowerCase() === 'positive' && !a.prescribed).map((a) => substanceName(String(a.name)));
     const overall = String(r.result ?? (positives.length ? 'positive' : analytes.length ? 'negative' : 'pending')).toLowerCase();
     return {
-      kitCode: String(r.kit_code ?? r.specimen_id ?? '').toUpperCase().trim(),
+      kitCode,
       status: (['collected', 'received', 'resulted', 'rejected'].includes(r.status) ? r.status : 'resulted') as LabResult['status'],
       collectedOn: r.collected_at ? String(r.collected_at).slice(0, 10) : undefined,
       kind: ['saliva', 'urine', 'hair', 'blood'].includes(r.specimen) ? r.specimen : undefined,
