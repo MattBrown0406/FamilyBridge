@@ -171,8 +171,11 @@ export function useCare() {
     return { configured: !!d.configured, requiresPlus: !!d.requires_plus, premium: !!d.premium, includedRemaining: d.included_remaining ?? 0, credits: d.credits ?? 0, cycleEndsAt: d.cycle_ends_at };
   }, [synced, state.familyId, state.premium, state.care?.demoAllowance]);
 
-  /** Start (or reopen) a 24-hour messaging session with the crisis line. Returns the crisis org id. */
-  const startCrisis = useCallback(async (): Promise<{ orgId?: string; error?: string }> => {
+  /**
+   * Start (or reopen) a 24-hour messaging session with the crisis line. Returns the crisis org id, or `started` when the
+   * session started but its org couldn't be read back (the connection dropped): it opens once the link is read.
+   */
+  const startCrisis = useCallback(async (): Promise<{ orgId?: string; error?: string; started?: boolean }> => {
     if (synced && supabase && state.familyId) {
       const { data: linkId, error } = await supabase.rpc('start_crisis_session', { p_family: state.familyId });
       if (error) {
@@ -185,7 +188,9 @@ export function useCare() {
       // reconnect catch-up read bring the new link in if this one doesn't.
       await poll();
       const { data: link } = await supabase.from('family_links').select('org_id').eq('id', linkId as string).single();
-      return { orgId: link?.org_id };
+      // Never "couldn't start": the session is open (and a credit may be used) even when this lookup fails. Calling
+      // start_crisis_session again returns the same open session without spending another one.
+      return link?.org_id ? { orgId: link.org_id as string } : { started: true };
     }
     // Demo: same allowance rules as the server (included first, then purchased credits).
     // Decided inside the updater so it always sees the latest state (e.g. right after a purchase).

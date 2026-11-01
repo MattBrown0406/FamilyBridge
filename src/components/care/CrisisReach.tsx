@@ -33,7 +33,7 @@ export function CrisisReach() {
   // Why the urgent message didn't go (the respect filter, a lost connection), shown under it.
   const [sendFailed, setSendFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<'plus' | 'notConfigured' | 'error' | 'unavailable' | 'pending' | null>(null);
+  const [note, setNote] = useState<'plus' | 'notConfigured' | 'error' | 'unavailable' | 'pending' | 'started' | null>(null);
   const [status, setStatus] = useState<CrisisLineStatus | null>(null);
   // The store's own price: no buy button until it has loaded ('none' = not sold here, e.g. on the web).
   const [price, setPrice] = useState<string | null | 'none'>(null);
@@ -73,6 +73,12 @@ export function CrisisReach() {
   const live = care.links.filter((l) => isLinkLive(l, now));
   const ongoing = live.filter((l) => l.kind !== 'crisis');
   const crisis = live.find((l) => l.kind === 'crisis');
+  // A session that started while offline: once its link is read the card shows it as open, so the note has done its job
+  // (and must not come back when that session later ends).
+  const crisisId = crisis?.id;
+  useEffect(() => {
+    if (crisisId) setNote((n) => (n === 'started' ? null : n));
+  }, [crisisId]);
   const orgName = (id: string) => care.orgs.find((o) => o.id === id)?.name ?? '';
   const leadName = (id: string) => {
     const l = live.find((x) => x.orgId === id);
@@ -181,6 +187,10 @@ export function CrisisReach() {
         if (r.orgId) {
           setAwaitingCredit(false);
           openThread(r.orgId);
+        } else if (r.started) {
+          // Started, but the connection dropped before it could be opened: not an error.
+          setAwaitingCredit(false);
+          setNote('started');
         } else if (r.error === 'purchase-required') {
           setStatus({ ...st, includedRemaining: 0, credits: 0 });
           // Paid a moment ago: the credit is still on its way.
@@ -271,6 +281,7 @@ export function CrisisReach() {
       {note === 'notConfigured' ? <Small style={{ color: colors.coral }}>{t('sos.notConfigured')}</Small> : null}
       {note === 'unavailable' ? <Small style={{ color: colors.coral }}>{t('sos.purchaseUnavailable')}</Small> : null}
       {note === 'pending' && !(needsPurchase && awaitingCredit) ? <Small style={{ color: colors.ink }}>{t('sos.purchasePending')}</Small> : null}
+      {note === 'started' ? <Small style={{ color: colors.ink }}>{t('sos.startedOffline')}</Small> : null}
       {note === 'error' ? <Small style={{ color: colors.coral }}>{t('sos.error')}</Small> : null}
       <Small>{t('sos.founderFine')}</Small>
     </Card>

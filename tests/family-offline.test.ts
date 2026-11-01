@@ -1328,3 +1328,20 @@ test('round 36: a started crisis session and a failed follow-up read keep the SO
   await h.idle();
   assert.equal(h.render().mode, 'synced');
 });
+
+test('round 37 A1: start_crisis_session goes through and the connection drops before the link is read: started, not an error', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  const sb = {
+    rpc: async () => { h.io.online = false; return { data: 'link-9', error: null }; },
+    // supabase-js resolves a failed request with an error (it doesn't throw).
+    from: () => { const q: any = { select: () => q, eq: () => q, single: async () => ({ data: null, error: { message: 'Network request failed' } }) }; return q; },
+  };
+  const r = await careFor(h, sb).startCrisis();
+  assert.deepEqual(r, { started: true });
+  await h.idle();
+  assert.equal(h.render().mode, 'synced');
+});
