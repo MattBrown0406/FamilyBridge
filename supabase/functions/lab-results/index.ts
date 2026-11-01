@@ -53,6 +53,12 @@ Deno.serve(async (req) => {
     if (kitError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
     if (!kit) { out.push({ kit_code: r.kitCode, ok: false, error: 'unknown kit (not registered in FamilyBridge)' }); continue; }
 
+    // A kit reported as resulted with no result to save (no overall result, or one still pending or unclear) would be
+    // shown as resulted with nothing in it: it is left as it was and this entry comes back for the lab to resend.
+    if (r.status === 'resulted' && (!r.result || r.result === 'pending')) {
+      out.push({ kit_code: r.kitCode, ok: false, error: 'no overall result: send the result (negative, positive or dilute) to save it' });
+      continue;
+    }
     let testId: string | null = kit.test_id;
     let notifyId: string | null = null;
     if (r.status === 'resulted' && r.result && r.result !== 'pending') {

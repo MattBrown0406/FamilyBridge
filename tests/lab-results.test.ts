@@ -188,3 +188,21 @@ test('lab-results: entries past 200 in one call come back as errors to resend, n
   assert.ok(h.tables.lab_kits.slice(0, 200).every((k) => k.status === 'collected'));
   assert.equal(h.tables.lab_kits[200].status, 'registered', 'kit 201 is untouched');
 });
+
+test('lab-results: a resulted kit with no result to save is left as it was and comes back for the lab to resend', async () => {
+  const h = harness();
+  h.tables.lab_kits.push({ id: 'k2', family_id: 'f1', member_id: 'm1', lab_id: 'lab1', kit_code: 'KIT-5678', status: 'received', test_id: null });
+  const r = await h.send({ results: [
+    { kit_code: 'KIT-1234', status: 'resulted', analytes: [{ name: 'THC', result: 'negative' }, { name: 'Fentanyl', result: 'pending' }] },
+    { kit_code: 'KIT-5678', status: 'resulted', result: 'negative' },
+  ] });
+  assert.equal(r.status, 207);
+  assert.deepEqual(r.body.results.map((x: Row) => [x.kit_code, x.ok]), [['KIT-1234', false], ['KIT-5678', true]], 'per entry, in the order sent');
+  assert.match(r.body.results[0].error, /no overall result/);
+  assert.deepEqual([h.tables.lab_kits[0].status, h.tables.lab_kits[0].test_id], ['registered', null]);
+  assert.equal(h.tables.lab_kits[1].status, 'resulted');
+  assert.equal(h.tables.drug_tests.length, 1);
+  // An earlier status with nothing to save still moves the kit on.
+  assert.equal((await h.send({ kit_code: 'KIT-1234', status: 'received' })).status, 200);
+  assert.equal(h.tables.lab_kits[0].status, 'received');
+});
