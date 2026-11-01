@@ -106,15 +106,22 @@ Deno.serve(async (req) => {
       case 'family': {
         const { data: f, error } = await db.from('families').select('id, name, invite_code, created_at, recovery_start_day').eq('id', body.id).single();
         if (error) return fail(error);
-        const { data: members } = await db.from('family_members').select('id, name, role, relation, status, user_id, created_at, left_at').eq('family_id', body.id).order('created_at');
-        const { data: links } = await db.from('family_links').select('id, org_id, kind, status, expires_at, scopes, created_at, organizations(name)').eq('family_id', body.id);
+        // Every read is checked: a failed one is an error, never shown as "no members / no practices / no credits".
+        const { data: members, error: membersError } = await db.from('family_members').select('id, name, role, relation, status, user_id, created_at, left_at').eq('family_id', body.id).order('created_at');
+        if (membersError) return fail(membersError);
+        const { data: links, error: linksError } = await db.from('family_links').select('id, org_id, kind, status, expires_at, scopes, created_at, organizations(name)').eq('family_id', body.id);
+        if (linksError) return fail(linksError);
         const emails = await emailsFor((members ?? []).map((m: Row) => m.user_id));
-        const { data: sub } = await db.from('family_subscriptions').select('period_start, active_until').eq('family_id', body.id).gt('active_until', new Date().toISOString()).maybeSingle();
+        const { data: sub, error: subError } = await db.from('family_subscriptions').select('period_start, active_until').eq('family_id', body.id).gt('active_until', new Date().toISOString()).maybeSingle();
+        if (subError) return fail(subError);
         const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString();
         const cycleStart = sub?.period_start ?? monthStart;
-        const { data: sessions } = await db.from('crisis_sessions').select('started_at, ends_at, source').eq('family_id', body.id).order('started_at', { ascending: false }).limit(20);
-        const { count: credits } = await db.from('crisis_credits').select('*', { count: 'exact', head: true }).eq('family_id', body.id).is('used_at', null).is('refunded_at', null);
-        const { data: premium } = await db.rpc('family_is_premium', { fid: body.id });
+        const { data: sessions, error: sessionsError } = await db.from('crisis_sessions').select('started_at, ends_at, source').eq('family_id', body.id).order('started_at', { ascending: false }).limit(20);
+        if (sessionsError) return fail(sessionsError);
+        const { count: credits, error: creditsError } = await db.from('crisis_credits').select('*', { count: 'exact', head: true }).eq('family_id', body.id).is('used_at', null).is('refunded_at', null);
+        if (creditsError) return fail(creditsError);
+        const { data: premium, error: premiumError } = await db.rpc('family_is_premium', { fid: body.id });
+        if (premiumError) return fail(premiumError);
         return json({
           crisis: {
             // The included session is a Family Plus benefit (own subscription or a paid practice).
@@ -145,7 +152,8 @@ Deno.serve(async (req) => {
       case 'practice': {
         const { data: o, error } = await db.from('organizations').select('*').eq('id', body.id).single();
         if (error) return fail(error);
-        const { data: staff } = await db.from('org_staff').select('id, name, title, role, status, user_id, created_at').eq('org_id', body.id).order('created_at');
+        const { data: staff, error: staffError } = await db.from('org_staff').select('id, name, title, role, status, user_id, created_at').eq('org_id', body.id).order('created_at');
+        if (staffError) return fail(staffError);
         // Every connected family, newest first, a page at a time (a read returns at most 1000 rows; the crisis-line
         // practice has more). Each page starts after the last row of the one before (created_at, then id), so a family
         // connecting meanwhile neither repeats a row nor pushes one out.
@@ -161,7 +169,8 @@ Deno.serve(async (req) => {
           last = data![data!.length - 1];
         }
         const emails = await emailsFor((staff ?? []).map((s: Row) => s.user_id));
-        const { data: bill } = await db.from('practice_billing').select('source, status, note, last_payment_at').eq('org_id', body.id).maybeSingle();
+        const { data: bill, error: billError } = await db.from('practice_billing').select('source, status, note, last_payment_at').eq('org_id', body.id).maybeSingle();
+        if (billError) return fail(billError);
         return json({
           billing: bill ? { source: bill.source, status: bill.status, note: bill.note, lastPaymentAt: bill.last_payment_at } : null,
           id: o.id, name: o.name, kind: o.kind, isCrisisLine: o.is_crisis_line, whiteLabelUntil: o.white_label_until, plan: o.plan, planUntil: o.plan_until, billingPeriod: o.billing_period, brandName: o.brand_name, brandPrimary: o.brand_primary, brandLogoPath: o.brand_logo_path, connectCode: o.connect_code, staffCode: o.staff_code, createdAt: o.created_at,
@@ -226,7 +235,9 @@ Deno.serve(async (req) => {
         return json({ ok: true });
       }
       case 'member.remove': {
-        const { data: m } = await db.from('family_members').select('name, family_id').eq('id', body.id).single();
+        const { data: m, error: mError } = await db.from('family_members').select('name, family_id').eq('id', body.id).single();
+        // Without the row's family the receipts can't be found: stop before deleting anything (they'd be orphaned).
+        if (mError) return fail(mError);
         // Their requests go with the row: remove those requests' receipt photos first (best effort, never throws).
         if (m?.family_id) await removeOwnReceipts(db, body.id, m.family_id);
         // As delete_account_membership does: their own words leave with them (otherwise chat lines would show with no
