@@ -36,7 +36,7 @@ export default function AdminPractice() {
   // A practice can have thousands of connected families: show them a page at a time.
   const [shownFamilies, setShownFamilies] = useState(FAMILY_PAGE);
   // One change at a time (a double tap on Extend added two periods); the buttons wait until the page has reloaded.
-  const { busy, guard } = useBusy();
+  const { busy, guard, isBusy } = useBusy();
   const act = (fn: () => Promise<void>) =>
     guard(async () => {
       setMsg(null);
@@ -53,6 +53,8 @@ export default function AdminPractice() {
   // The period a new grant or extension uses: what's recorded, or what the admin just picked (annual by default).
   const period: BillingPeriod = periodChoice ?? p.billingPeriod ?? 'annual';
   const setPlan = (plan: (typeof PLANS)[number], confirmed = false) => {
+    // While another change runs, a tap changes nothing (not even the open "Remove plan?" card).
+    if (isBusy()) return;
     // Tapping the current plan does nothing (it used to add a free period); removing a paid plan asks first.
     if (plan === (paidPlan ?? 'none')) return;
     if (plan === 'none' && paidPlan && !confirmed) return setConfirmNone(true);
@@ -68,9 +70,15 @@ export default function AdminPractice() {
     );
   };
   const setPeriod = (v: BillingPeriod) => {
-    setPeriodChoice(v);
-    // Recording how an active plan is paid doesn't change its dates.
-    if (paidPlan) act(() => api.run({ action: 'practice.plan', id: p.id, plan: paidPlan, until: p.planUntil!, period: v }));
+    // While another change runs the tap is ignored, so Extend and the prices don't switch to a period never saved.
+    if (isBusy()) return;
+    // No active plan: only the period a new grant will use. An active plan: the choice follows the save (recording
+    // how it's paid doesn't change its dates), so a failed save doesn't leave Extend on an unsaved period.
+    if (!paidPlan) return setPeriodChoice(v);
+    void act(async () => {
+      await api.run({ action: 'practice.plan', id: p.id, plan: paidPlan, until: p.planUntil!, period: v });
+      setPeriodChoice(v);
+    });
   };
 
   return (
@@ -121,6 +129,7 @@ export default function AdminPractice() {
           options={PLANS}
           value={paidPlan ?? 'none'}
           onChange={(v) => setPlan(v)}
+          disabled={busy}
           labels={Object.fromEntries(PLANS.map((x) => [x, x === 'none' ? t('plans.none') : `${t(`plans.${x}`)} · ${usd(PLAN_PRICES[x][period])}`]))}
         />
         {confirmNone ? (
@@ -133,7 +142,7 @@ export default function AdminPractice() {
           </Card>
         ) : null}
         <Label>{t('billingTitle')}</Label>
-        <Chips options={BILLING_PERIODS} value={paidPlan ? p.billingPeriod ?? null : period} onChange={setPeriod} labels={Object.fromEntries(BILLING_PERIODS.map((x) => [x, t(`periods.${x}`)]))} />
+        <Chips options={BILLING_PERIODS} value={paidPlan ? p.billingPeriod ?? null : period} onChange={setPeriod} disabled={busy} labels={Object.fromEntries(BILLING_PERIODS.map((x) => [x, t(`periods.${x}`)]))} />
         {paidPlan ? <Button small kind="secondary" icon="add" title={t(`planExtend.${period}`)} disabled={busy} onPress={() => act(() => api.run({ action: 'practice.plan', id: p.id, plan: paidPlan, until: monthsFrom(new Date(p.planUntil!), PERIOD_MONTHS[period]), period }))} /> : null}
         <Small>{t('planNote')}</Small>
       </Card>

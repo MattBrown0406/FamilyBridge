@@ -18,5 +18,7 @@ export function useBusy() {
       setBusy(false);
     }
   };
-  return { busy, guard };
+  /** Whether an action is running now (the ref, so it's right even before the re-render). */
+  const isBusy = () => running.current;
+  return { busy, guard, isBusy };
 }
