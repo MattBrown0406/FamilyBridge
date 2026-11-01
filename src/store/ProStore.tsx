@@ -57,6 +57,8 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
   const ref = useRef<ProState | null>(null);
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   const channel = useRef<RealtimeChannel | null>(null);
+  // The practice that channel is for: a read that finds another one (removed from one, joined another) subscribes anew.
+  const channelOrg = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Bumped by every local edit; a practice read that overlaps one is older than the screen and is not shown.
   const writeCount = useRef(0);
@@ -90,6 +92,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     timer.current = null;
     if (channel.current && supabase) void supabase.removeChannel(channel.current);
     channel.current = null;
+    channelOrg.current = null;
   }, []);
 
   /**
@@ -157,8 +160,10 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     // A family that couldn't be read keeps its last copy (or drops out): say so instead of looking current.
     familiesUnreadable.current = unreadable;
     setError(unreadable ? friendlyError(null, 'pro:loadFailed') : null);
+    if (channel.current && channelOrg.current !== m.orgId) stopRealtime();
     if (!channel.current) {
       let connected = false;
+      channelOrg.current = m.orgId;
       channel.current = subscribePractice(supabase, m.orgId, () => reloadSoon.current(), (status) => {
         if (status !== 'SUBSCRIBED') return;
         // The first SUBSCRIBED is the connection we just loaded for; a later one is a reconnect that may have missed changes.

@@ -30,12 +30,12 @@ function proHarness() {
     '@supabase/supabase-js': {}, react, 'react/jsx-runtime': { jsx: (type: any, p: any) => ({ type, props: p }) },
     'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
     '@/data/proSeed': { seedPractice: () => server }, '@/lib/errors': { friendlyError: (s: any, f?: string) => s ?? f }, '@/lib/id': { uid: () => 'x' },
-    '@/lib/notify': { notifyFamily() {} }, '@/lib/supabase': { supabase: { removeChannel() {} } },
+    '@/lib/notify': { notifyFamily() {} }, '@/lib/supabase': { supabase: { removeChannel: (c: any) => { (io.removed ??= []).push(c.org); } } },
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'pro', session: { user: { id: 'u' } }, refresh: async () => {} }) },
     '@/store/proSync': {
-      findMyStaff: async () => ({ orgId: 'o', staffId: 's', status: 'active' }),
+      findMyStaff: async () => ({ orgId: io.org ?? 'o', staffId: 's', status: 'active' }),
       loadPractice: (...args: any[]) => { io.loads++; return io.load(...args); },
-      subscribePractice: () => ({}),
+      subscribePractice: (_sb: any, org: string) => { (io.subscribed ??= []).push(org); return { org }; },
       pushProDiff: async (_sb: any, prev: any, next: any) => {
         if (io.hold) await io.hold;
         // plan: one entry per save, true = rejected; otherwise failNext rejects the next N saves.
@@ -483,4 +483,26 @@ test('round 10 H: the minute poll does not start a read while the last one is st
   await h.poll();
   await settle();
   assert.equal(h.io.loads, before + 2, 'the next minute reads again');
+});
+
+// Round 23: the practice's live channel follows the practice on screen (the sibling of the family side's round 22).
+test('round 23 L: removed from one practice and joined another meanwhile: the next read moves the live channel to it', async () => {
+  const h = proHarness();
+  h.io.load = async (_sb: any, m: any) => ({ ...structuredClone(h.server), org: { id: m.orgId } });
+  h.render();
+  await settle();
+  assert.equal(h.render().pro.org.id, 'o');
+  assert.deepEqual(h.io.subscribed, ['o']);
+  // Removed from o, approved into o2 elsewhere: the next read (the minute poll here) finds o2.
+  h.io.org = 'o2';
+  h.poll();
+  await settle();
+  assert.equal(h.render().pro.org.id, 'o2');
+  assert.deepEqual(h.io.subscribed, ['o', 'o2'], 'subscribed to the practice on screen');
+  assert.deepEqual(h.io.removed, ['o'], "o's channel removed");
+  // The same practice again: the channel stays.
+  h.poll();
+  await settle();
+  assert.deepEqual(h.io.subscribed, ['o', 'o2']);
+  assert.deepEqual(h.io.removed, ['o']);
 });
