@@ -43,10 +43,11 @@ export default function Medications() {
 
   const taken = (med: Medication, day: string, time: string) => state.doseLogs.some((l) => l.medId === med.id && l.day === day && l.time === time);
 
-  // A dose from last night (listed until 04:00) is filed under last night; today's under the day it's tapped.
-  const toggleDose = (med: Medication, time: string, lastNightDay?: string) =>
+  // Each slot files under the day it shows: last night's (listed until 04:00) under last night, today's under the day
+  // on screen. The clock is not re-read here, because the screen redraws once a minute and in the first minute
+  // after midnight it still shows yesterday's slots as today's.
+  const toggleDose = (med: Medication, time: string, day: string) =>
     update((s) => {
-      const day = lastNightDay ?? dayKey();
       const has = s.doseLogs.some((l) => l.medId === med.id && l.day === day && l.time === time);
       return {
         ...s,
@@ -126,7 +127,7 @@ export default function Medications() {
                               accessibilityState={{ checked: on, disabled: !isMine }}
                               accessibilityLabel={label}
                               disabled={!isMine}
-                              onPress={() => toggleDose(med, tm, lastNight ? day : undefined)}
+                              onPress={() => toggleDose(med, tm, day)}
                               style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: on ? colors.sage : colors.bg, borderWidth: 1, borderColor: on ? colors.sage : colors.line }}
                             >
                               <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={on ? '#fff' : colors.muted} />
