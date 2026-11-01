@@ -691,3 +691,9 @@ test('round 24: a Coach answer or blocked-count bump that arrives after a move t
   const chat = readFileSync('app/(tabs)/chat.tsx', 'utf8');
   assert.equal((chat.match(/chatBlockedCount: s\.chatBlockedCount \+ 1/g) ?? []).length, (chat.match(/forFamily\(state\.familyId, \(s\) => \(\{ \.\.\.s, chatBlockedCount/g) ?? []).length);
 });
+
+test('round 24: the admin crisis-Plus switch reads the setting as the database does', () => {
+  const { flagOn } = loadModule('src/lib/configFlag.ts', {});
+  for (const on of [true, 1, 'true', 'TRUE', ' on ', 'yes', 'Y', 'ye', 't', 'tr', 'tru', '1', '\t\n\r\v\f true \f', 'On']) assert.equal(flagOn(on), true, JSON.stringify(on));
+  for (const off of [false, 0, 2, -1, 1.5, '', ' ', 'false', 'no', 'off', '0', 'yes!', 'truee', 'o', 'n', ' true', null, undefined, {}, [true], NaN]) assert.equal(flagOn(off), false, JSON.stringify(off));
+});

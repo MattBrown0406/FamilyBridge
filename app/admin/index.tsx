@@ -9,6 +9,7 @@ import { Segmented } from '@/components/care/Segmented';
 import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Small } from '@/components/ui';
 import { fmtDay, dayKey, relTime } from '@/lib/dates';
 import type { AdminAccount } from '@/lib/adminApi';
+import { flagOn } from '@/lib/configFlag';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import { ConfirmButton } from '@/components/ConfirmButton';
@@ -230,7 +231,8 @@ function Settings() {
   const { data, error, reload, api } = useAdminQuery((a) => a.overview(), []);
   const [settingErr, setSettingErr] = useState<string | null>(null);
   if (!data) return <Loading error={error} reload={reload} />;
-  const requiresPlus = data.config.crisis_requires_plus === true;
+  // As the database reads it (a hand-written "true" or 1 also turns it on).
+  const requiresPlus = flagOn(data.config.crisis_requires_plus);
   return (
     <Card style={{ gap: space(2) }}>
       <Row style={{ alignItems: 'flex-start' }}>
