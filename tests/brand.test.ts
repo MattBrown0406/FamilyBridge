@@ -60,7 +60,7 @@ test('BrandingCard deletes replaced and removed logos only after the save, best-
   assert.ok(save.slice(update, remove).includes('if (error) throw error;'), 'a failed save deletes nothing');
   assert.match(save, /\.select\('brand_logo_path'\)/, 'the delete goes by the path the row now holds');
   assert.match(save, /staleLogos\(org\.id, inUse,/);
-  assert.match(save, /void supabase\.storage\.from\('branding'\)\.remove\(stale\)\.then\(\(\) => undefined, \(\) => undefined\)/, 'not awaited, and a failed delete is swallowed');
+  assert.match(save, /void sb\.storage\.from\('branding'\)\.remove\(stale\)\.then\(\(\) => undefined, \(\) => undefined\)/, 'not awaited, and a failed delete is swallowed');
   assert.match(src, /uploaded\.current\.push\(path\)/, 'picks that are replaced before a save are cleaned up too');
   // The storage layout and policy: logos live under <org id>/, and only that practice's owners may delete there,
   // the same people the org_update policy and this card (shown to owners only) allow to change branding.

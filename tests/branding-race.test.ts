@@ -14,7 +14,7 @@ function makeServer() {
 type Server = ReturnType<typeof makeServer>;
 
 let stamp = 0;
-function mountCard(server: Server, opts: { slowUpdate?: boolean; failUpdate?: boolean; failRefresh?: boolean; failRead?: boolean } = {}) {
+function mountCard(server: Server, opts: { slowUpdate?: boolean; failUpdate?: boolean; failRefresh?: boolean; failRead?: boolean; loseAnswer?: { once: boolean } } = {}) {
   const slots: any[] = [];
   let at = 0;
   const react = {
@@ -38,6 +38,8 @@ function mountCard(server: Server, opts: { slowUpdate?: boolean; failUpdate?: bo
               const hit = where.every(([c, v]) => (c === 'id' ? v === ORG : (server.db as any)[c] === v));
               if (!hit) return { data: [], error: null };
               Object.assign(server.db, vals);
+              // The update landed, but its answer never arrived (a REST timeout).
+              if (opts.loseAnswer?.once) { opts.loseAnswer.once = false; return { data: null, error: new Error('timeout') }; }
               return { data: [{ brand_logo_path: server.db.brand_logo_path }], error: null };
             };
             if (!opts.slowUpdate) return Promise.resolve(run());
@@ -217,4 +219,77 @@ test('a failed ProStore read after a saved row still says saved; a missed save r
   assert.equal(off.db.brand_logo_path, `${ORG}/logo-W.png`);
   assert.deepEqual(z.removed, []);
   consistent(off);
+});
+
+test('a save that landed but whose answer was lost: the retry goes on from it, and the logo it replaced is deleted', async () => {
+  const server = makeServer();
+  const x = mountCard(server, { loseAnswer: { once: true } });
+  await x.pick('A');
+  const A = x.shownPath()!;
+  await x.save(); // lands (row -> A), but the answer times out
+  assert.equal(server.db.brand_logo_path, A);
+  assert.deepEqual(x.message(), { ok: false, text: 'pro:brand.failed' });
+  assert.deepEqual(x.removed, [], 'nothing is deleted on an unconfirmed save');
+  consistent(server);
+  await x.save(); // retry: the compare-and-set on O misses, the row holds this card's own pick A
+  await tick();
+  assert.deepEqual(x.message(), { ok: true, text: 'brand.savedLive' }, "this device's own save, not a change made elsewhere");
+  assert.equal(server.db.brand_logo_path, A);
+  assert.ok(server.files.has(A), 'the logo in use is kept');
+  assert.ok(!server.files.has(O), 'the replaced logo does not stay public');
+  x.setColor('#8E3B5E');
+  await x.save();
+  await tick();
+  assert.equal(server.db.brand_primary, '#8E3B5E');
+  assert.equal(server.db.brand_logo_path, A);
+  assert.ok(server.files.has(A));
+  consistent(server);
+});
+
+test('a lost answer followed by another device: still "changed elsewhere", nothing in use deleted, the old logo goes later', async () => {
+  const server = makeServer();
+  const x = mountCard(server, { loseAnswer: { once: true } });
+  await x.pick('A');
+  const A = x.shownPath()!;
+  await x.save(); // lands as A, answer lost
+  const z = mountCard(server); // another device, mounted with A
+  await z.pick('C');
+  const C = z.shownPath()!;
+  await z.save();
+  await tick();
+  assert.equal(server.db.brand_logo_path, C);
+  assert.ok(!server.files.has(A), 'Z deleted the A it replaced');
+  await x.save(); // misses on O; the row holds C, not one of X's picks
+  await tick();
+  assert.deepEqual(x.message(), { ok: false, text: 'brand.changedElsewhere' });
+  assert.equal(x.shownPath(), C);
+  assert.equal(server.db.brand_logo_path, C);
+  assert.ok(server.files.has(C), "Z's logo, in use, is kept");
+  consistent(server);
+  x.setColor('#8E3B5E');
+  await x.save(); // confirmed on C: O, which X's lost save replaced, goes now; C stays
+  await tick();
+  assert.deepEqual(x.message(), { ok: true, text: 'brand.savedLive' });
+  assert.equal(server.db.brand_logo_path, C);
+  assert.ok(server.files.has(C));
+  assert.ok(!server.files.has(O));
+  consistent(server);
+});
+
+test('a lost answer on a remove: the removed logo is deleted on the next confirmed save', async () => {
+  const server = makeServer();
+  const x = mountCard(server, { loseAnswer: { once: true } });
+  x.find(x.render(), 'brand.removeLogo').onPress();
+  await x.save(); // lands (row -> none), answer lost
+  assert.equal(server.db.brand_logo_path, null);
+  assert.ok(server.files.has(O));
+  await x.save(); // misses on O; a removed logo can't be told from a change elsewhere
+  await tick();
+  assert.deepEqual(x.message(), { ok: false, text: 'brand.changedElsewhere' });
+  assert.ok(server.files.has(O), 'nothing is deleted on a miss');
+  await x.save(); // confirmed on none
+  await tick();
+  assert.deepEqual(x.message(), { ok: true, text: 'brand.savedLive' });
+  assert.equal(server.db.brand_logo_path, null);
+  assert.ok(!server.files.has(O), 'the removed logo does not stay public');
 });

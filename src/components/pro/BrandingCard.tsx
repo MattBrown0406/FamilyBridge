@@ -61,6 +61,9 @@ export function BrandingCard() {
   // saved). A save only goes through while the row still holds that logo, and then deletes the ones it replaced.
   const uploaded = useRef<string[]>([]);
   const base = useRef<string | null>(org?.brandLogoPath ?? null);
+  // Logos a save may have replaced though it was never confirmed (its update can land and its answer still be lost):
+  // the next confirmed save deletes them too, and never the one it leaves in use.
+  const maybeReplaced = useRef<string[]>([]);
   if (!org) return null;
   const live = mode === 'pro';
   const adjusted = brandPalette(primary).primary !== primary.toUpperCase();
@@ -97,6 +100,20 @@ export function BrandingCard() {
     }
   };
 
+  type Row = { brand_name: string | null; brand_logo_path: string | null; brand_primary: string | null };
+
+  /** The saved row as it is now, or null when it can't be read. */
+  const readRow = async (): Promise<Row | null> => {
+    if (!supabase) return null;
+    const { data } = await supabase
+      .from('organizations')
+      .select('brand_name, brand_logo_path, brand_primary')
+      .eq('id', org.id)
+      .maybeSingle()
+      .then((r) => r, () => ({ data: null }));
+    return (data as Row | null) ?? null;
+  };
+
   const save = async () => {
     const patch = { brandName: clip(name.trim(), LIMITS.brandName) || undefined, brandLogoPath: logoPath, brandPrimary: primary.toUpperCase() };
     setBusy('save');
@@ -111,33 +128,52 @@ export function BrandingCard() {
       kept = true;
       uploaded.current.unshift(...picks);
     };
+    let was = base.current;
     try {
       if (live && supabase) {
-        const was = base.current;
+        const sb = supabase;
         const next = patch.brandLogoPath ?? null;
         // Compare-and-set on the logo this card knows is saved: if another device or owner changed it meanwhile,
         // nothing is written over it and nothing is deleted.
-        const q = supabase
-          .from('organizations')
-          .update({ brand_name: patch.brandName ?? null, brand_logo_path: next, brand_primary: patch.brandPrimary })
-          .eq('id', org.id);
-        const { data, error } = await (was ? q.eq('brand_logo_path', was) : q.is('brand_logo_path', null)).select('brand_logo_path');
-        if (error) throw error;
-        const row = (data as { brand_logo_path: string | null }[] | null)?.[0];
+        const write = async (expect: string | null) => {
+          const q = sb
+            .from('organizations')
+            .update({ brand_name: patch.brandName ?? null, brand_logo_path: next, brand_primary: patch.brandPrimary })
+            .eq('id', org.id);
+          const { data, error } = await (expect ? q.eq('brand_logo_path', expect) : q.is('brand_logo_path', null)).select('brand_logo_path');
+          if (error) throw error;
+          return (data as { brand_logo_path: string | null }[] | null)?.[0] ?? null;
+        };
+        let row = await write(was);
         if (!row) {
-          keepPicks();
-          await reseed();
-          setMsg({ ok: false, text: t('brand.changedElsewhere') });
-          return;
+          let fresh = await readRow();
+          const now = fresh?.brand_logo_path ?? null;
+          // The row holds a logo only this card uploaded: an earlier save of this card's landed though its answer was
+          // lost. Go on from it, as this card's own save, rather than calling it a change made elsewhere.
+          if (now && now !== was && picks.includes(now)) {
+            maybeReplaced.current.push(...(was ? [was] : []));
+            base.current = now;
+            was = now;
+            row = await write(was);
+            if (!row) fresh = await readRow();
+          }
+          if (!row) {
+            keepPicks();
+            if (fresh) reseed(fresh);
+            await refresh().catch(() => {});
+            setMsg({ ok: false, text: t('brand.changedElsewhere') });
+            return;
+          }
         }
-        // Replaced or removed logos would stay public at their URL: delete the one this save replaced and the picks
-        // taken above, never the logo the row now holds. Best-effort and not awaited, so a failed delete never undoes
-        // or holds up the save. Owners may delete in their practice's folder (branding_delete).
+        // Replaced or removed logos would stay public at their URL: delete the one this save replaced, the picks
+        // taken above and any an unconfirmed save may have replaced, never the logo the row now holds. Best-effort
+        // and not awaited, so a failed delete never undoes or holds up the save. Owners may delete in their
+        // practice's folder (branding_delete).
         const inUse = row.brand_logo_path;
         written = true;
         base.current = inUse;
-        const stale = staleLogos(org.id, inUse, was, ...picks);
-        if (stale.length) void supabase.storage.from('branding').remove(stale).then(() => undefined, () => undefined);
+        const stale = staleLogos(org.id, inUse, was, ...picks, ...maybeReplaced.current.splice(0));
+        if (stale.length) void sb.storage.from('branding').remove(stale).then(() => undefined, () => undefined);
         // The row came back from the update, so the branding is saved: a failed ProStore read must not say otherwise.
         await refresh().catch(() => {});
       } else {
@@ -146,6 +182,8 @@ export function BrandingCard() {
       setMsg({ ok: true, text: t('brand.savedLive') });
     } catch (e) {
       keepPicks();
+      // The update may have landed with its answer lost: the logo it would have replaced goes on a later save.
+      if (!written && was) maybeReplaced.current.push(was);
       setMsg({ ok: false, text: friendlyError(e instanceof Error ? e.message : null, 'pro:brand.failed') });
     } finally {
       setBusy(null);
@@ -153,27 +191,16 @@ export function BrandingCard() {
   };
 
   /**
-   * Start again from what is saved now, after a save found the branding changed elsewhere. If that read fails the card
-   * stays as it is (its next save misses again and reads again), and the "changed elsewhere" message still shows.
+   * Start again from what is saved now, after a save found the branding changed elsewhere. If the row can't be read the
+   * card stays as it is (its next save misses again and reads again), and the "changed elsewhere" message still shows.
    */
-  const reseed = async () => {
-    if (!supabase) return;
-    const { data } = await supabase
-      .from('organizations')
-      .select('brand_name, brand_logo_path, brand_primary')
-      .eq('id', org.id)
-      .maybeSingle()
-      .then((r) => r, () => ({ data: null }));
-    const fresh = data as { brand_name: string | null; brand_logo_path: string | null; brand_primary: string | null } | null;
-    if (fresh) {
-      base.current = fresh.brand_logo_path ?? null;
-      setName(fresh.brand_name ?? org.name);
-      setLogoPath(fresh.brand_logo_path ?? undefined);
-      const c = isHex(fresh.brand_primary) ? fresh.brand_primary.toUpperCase() : '#1F6F78';
-      setPrimary(c);
-      setHex(c);
-    }
-    await refresh().catch(() => {});
+  const reseed = (fresh: Row) => {
+    base.current = fresh.brand_logo_path ?? null;
+    setName(fresh.brand_name ?? org.name);
+    setLogoPath(fresh.brand_logo_path ?? undefined);
+    const c = isHex(fresh.brand_primary) ? fresh.brand_primary.toUpperCase() : '#1F6F78';
+    setPrimary(c);
+    setHex(c);
   };
 
   return (
