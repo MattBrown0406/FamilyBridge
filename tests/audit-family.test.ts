@@ -294,6 +294,32 @@ test('round 52: an explicit read with an unconfirmed session opens the offline s
   assert.equal(h.render().mode, 'noFamily');
 });
 
+test('round 53: an empty read sent before the token was refreshed is not trusted once a refresh succeeds after it', async () => {
+  // Each case: what getSession answers before the membership reads, and after them.
+  const cases = [
+    [{ data: { session: null }, error: { name: 'AuthRetryableFetchError' } }, { data: { session: { user: { id: 'user-a' }, access_token: 'b' } }, error: null }],
+    [{ data: { session: { user: { id: 'user-a' }, access_token: 'a' } }, error: null }, { data: { session: { user: { id: 'user-a' }, access_token: 'b' } }, error: null }],
+  ];
+  for (const [before, after] of cases) {
+    const h = storeHarness();
+    await h.render().signIn('a@example.invalid', 'test-only');
+    const cleanups = h.cleanupCalls();
+    h.setMembership(async () => null);
+    const answers = [before, after];
+    h.setGetSession(async () => answers.shift() ?? after);
+    await h.render().refresh();
+    assert.equal(h.render().mode, 'offline', JSON.stringify(before));
+    assert.equal(h.cleanupCalls(), cleanups);
+  }
+  // The same token before and after: no family is trusted.
+  const h = storeHarness();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  h.setMembership(async () => null);
+  h.setGetSession(async () => ({ data: { session: { user: { id: 'user-a' }, access_token: 'a' } }, error: null }));
+  await h.render().refresh();
+  assert.equal(h.render().mode, 'noFamily');
+});
+
 test('round 52: a stored session that cannot be restored at boot shows the offline screen; Retry or TOKEN_REFRESHED loads it', async () => {
   for (const later of ['retry', 'event'] as const) {
     let answer: () => Promise<any> = async () => ({ data: { session: null }, error: { name: 'AuthRetryableFetchError', message: 'Network request failed' } });

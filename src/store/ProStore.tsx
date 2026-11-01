@@ -124,15 +124,21 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     const current = () => active.current && request === loadSequence.current;
     const writesBefore = writeCount.current;
     const busyBefore = writesInFlight.current > 0;
+    // The session before and after the membership read (see FamilyStore's confirmSession).
+    const token = (r: { data: { session: { user: { id: string }; access_token?: string } | null }; error: unknown } | null) =>
+      r && !r.error && r.data.session?.user.id === userId ? (r.data.session.access_token ?? '') : null;
+    const before = await supabase.auth.getSession().catch(() => null);
+    if (!current()) return;
     const m = await findMyStaff(supabase, userId);
     if (!current()) return;
     if (!m) {
-      // After a failed token refresh reads go out as anon and find no practice (see FamilyStore's confirmSession):
-      // trust "not on a team" only while the client still holds this account's session. Otherwise it's a failed read:
-      // the caseload stays, and the next poll or live change reads again.
-      const got = await supabase.auth.getSession().catch(() => null);
+      // After a failed token refresh reads go out as anon and find no practice: trust "not on a team" only if the
+      // client held this account's session, with the same token, before and after the read. Otherwise it's a failed
+      // read: the caseload stays, and the next poll or live change reads again.
+      const after = await supabase.auth.getSession().catch(() => null);
       if (!current()) return;
-      if (!got || got.error || got.data.session?.user.id !== userId) throw new Error('Network request failed: session not confirmed');
+      const a = token(before);
+      if (a === null || a !== token(after)) throw new Error('Network request failed: session not confirmed');
     }
     if (!m || m.status !== 'active') {
       set(null);

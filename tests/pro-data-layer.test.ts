@@ -32,7 +32,7 @@ function proHarness(store = new Map<string, string>()) {
     '@supabase/supabase-js': {}, react, 'react/jsx-runtime': { jsx: (type: any, p: any) => ({ type, props: p }) },
     'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
     '@/data/proSeed': { seedPractice: () => server }, '@/lib/errors': { friendlyError: (s: any, f?: string) => s ?? f }, '@/lib/id': { uid: () => 'x' },
-    '@/lib/serverClock': serverClock, '@/lib/notify': { notifyFamily() {} }, '@/lib/supabase': { supabase: { removeChannel: (c: any) => { (io.removed ??= []).push(c.org); }, rpc: async (fn: string, args: any) => { (io.rpcs ??= []).push([fn, args]); return { error: null }; } } },
+    '@/lib/serverClock': serverClock, '@/lib/notify': { notifyFamily() {} }, '@/lib/supabase': { supabase: { auth: { getSession: async () => ({ data: { session: { user: { id: 'u' } } }, error: null }) }, removeChannel: (c: any) => { (io.removed ??= []).push(c.org); }, rpc: async (fn: string, args: any) => { (io.rpcs ??= []).push([fn, args]); return { error: null }; } } },
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'pro', session: { user: { id: 'u' } }, refresh: async () => {} }) },
     '@/store/proSync': {
       findMyStaff: async () => ({ orgId: io.org ?? 'o', staffId: 's', status: 'active' }),

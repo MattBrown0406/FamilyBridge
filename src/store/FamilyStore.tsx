@@ -167,6 +167,13 @@ function storedLocal(raw: string | null, familyId: string): LocalPart {
   }
 }
 
+type SessionRead = { data: { session: Session | null }; error: unknown } | null;
+/** supabase.auth.getSession(), never throwing (null: it failed). */
+const readSession = (): Promise<SessionRead> => (supabase ? supabase.auth.getSession().catch(() => null) : Promise.resolve(null));
+/** The access token of a session read, when it is `uid`'s and had no error ('' if the token is absent); else null. */
+const sessionToken = (r: SessionRead, uid: string): string | null =>
+  r && !r.error && r.data.session?.user.id === uid ? (r.data.session.access_token ?? '') : null;
+
 /**
  * Remove the auth session supabase-js stored on this device (its key, and the -user and -code-verifier keys beside it),
  * for a sign-out auth-js gave up on before removing it. Answers whose session it was, when the stored copy says.
@@ -355,11 +362,14 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
    * After a failed token refresh supabase-js drops the session (getSession: null, or an error) and database reads go
    * out with the anon key, which row security answers with empty lists. So an empty membership read counts only while
    * the client still holds this account's session; otherwise it is a network failure (the screen stays, or the offline
-   * screen opens), never "no family" and never clearing reminders.
+   * screen opens), never "no family" and never clearing reminders. The session is read before the membership reads
+   * and again after: an empty answer counts only if both are this account's with the same access token (one read as
+   * anon during a refresh's cooldown, with a refresh succeeding afterwards, is not trusted).
    */
-  const confirmSession = useCallback(async (uid: string): Promise<void> => {
-    const got = await supabase?.auth.getSession().catch(() => null);
-    if (got && !got.error && got.data.session?.user.id === uid) return;
+  const confirmSession = useCallback(async (uid: string, before: SessionRead): Promise<void> => {
+    const after = await readSession();
+    const a = sessionToken(before, uid);
+    if (a !== null && a === sessionToken(after, uid)) return;
     sessionUnconfirmed.current = true;
     throw new Error('Network request failed: session not confirmed');
   }, []);
@@ -385,6 +395,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           () => { if (!stale()) setIsAdmin(false); },
         );
         try {
+          const before = await readSession();
+          if (stale()) return;
           const staff = await findMyStaff(supabase, uid);
           if (stale()) return;
           // Reached the server: an earlier load/offline error no longer applies, whichever screen this account lands on.
@@ -405,7 +417,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           }
           const membership = await findMyFamily(supabase, uid);
           if (stale()) return;
-          if (!membership) await confirmSession(uid);
+          if (!membership) await confirmSession(uid, before);
           if (stale()) return;
           if (!membership) {
             dropFailure();

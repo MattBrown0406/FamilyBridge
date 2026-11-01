@@ -285,3 +285,23 @@ test('round 52: no team found while the session cannot be confirmed keeps the ca
     assert.equal(h.value.pro?.org.id, 'A'); h.unmount();
   }
 });
+
+test('round 53: no team found by a read sent before the token was refreshed keeps the caseload', async () => {
+  const fresh = { data: { session: { user: { id: 'A' }, access_token: 'b' } }, error: null };
+  for (const before of [{ data: { session: null }, error: { name: 'AuthRetryableFetchError' } }, { data: { session: { user: { id: 'A' }, access_token: 'a' } }, error: null }]) {
+    const h = storeHarness(); h.render(); await h.flush();
+    h.io.membership = async () => null;
+    const answers: any[] = [before, fresh];
+    h.io.getSession = async () => answers.shift() ?? fresh;
+    await h.value.refresh().catch(() => {}); await h.flush();
+    assert.equal(h.value.pro?.org.id, 'A', JSON.stringify(before));
+    assert.equal(h.family.reroutes, 0); h.unmount();
+  }
+  // The same token before and after: not on a team is trusted.
+  const h = storeHarness(); h.render(); await h.flush();
+  h.io.membership = async () => null;
+  h.io.getSession = async () => fresh;
+  await h.value.refresh(); await h.flush();
+  assert.equal(h.value.pro, null);
+  assert.equal(h.family.reroutes, 1); h.unmount();
+});
