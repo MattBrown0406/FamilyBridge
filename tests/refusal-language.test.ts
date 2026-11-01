@@ -3,12 +3,16 @@ import { test } from 'node:test';
 import { loadModule } from './helpers/module';
 
 // When the model declines, coach and live-coach answer with a fixed safety text, in the language the person uses.
-function load(path: string) {
+function load(path: string, tables: Record<string, unknown[]> = {}) {
   let handler: (r: Request) => Promise<Response> = async () => new Response('none');
   const env: Record<string, string> = { SUPABASE_URL: 'https://x', SUPABASE_ANON_KEY: 'a', ANTHROPIC_API_KEY: 'k' };
   const deno = { env: { get: (k: string) => env[k] }, serve: (h: any) => { handler = h; } };
-  const q: any = { select: () => q, eq: () => q, in: () => q, neq: () => q, or: () => q, then: (r: any) => r({ data: [], error: null }) };
-  const sb = { auth: { getUser: async () => ({ data: { user: { id: 'u1', user_metadata: { ai_consent_at: 'x' } } } }) }, rpc: async () => ({ data: true, error: null }), from: () => q };
+  const from = (t: string) => {
+    const q: any = { then: (r: any) => r({ data: tables[t] ?? [], error: null }) };
+    for (const m of ['select', 'eq', 'in', 'neq', 'or', 'is', 'gte', 'lte', 'gt', 'order', 'limit']) q[m] = () => q;
+    return q;
+  };
+  const sb = { auth: { getUser: async () => ({ data: { user: { id: 'u1', user_metadata: { ai_consent_at: 'x' } } } }) }, rpc: async () => ({ data: true, error: null }), from };
   class Anthropic {
     static RateLimitError = class {}; static APIError = class {};
     messages = { create: async () => ({ stop_reason: 'refusal', content: [] }) };
@@ -37,4 +41,17 @@ test('live-coach: a declined cue is in Spanish for a Spanish user, English other
   assert.deepEqual(es.body, { state: 'tense', cue: 'Respira. Puedes pausar la conversación y retomarla después.' });
   const en = await call({ kind: 'cue', transcript: 'something' });
   assert.equal(en.body.cue, 'Take a breath. You can pause the conversation and come back to it.');
+});
+
+test('pro-assistant: a declined request is answered in Spanish for a Spanish staffer, English otherwise', async () => {
+  const call = load('supabase/functions/pro-assistant/index.ts', {
+    org_staff: [{ org_id: 'o1' }],
+    family_links: [{ org_id: 'o1', scopes: {}, guidance: '', organizations: { name: 'P' } }],
+    organizations: [{ id: 'o1', plan: 'practice', plan_until: new Date(Date.now() + 864e5).toISOString() }],
+  });
+  const es = await call({ family_id: 'f1', task: 'summary', language: 'es' });
+  assert.equal(es.status, 200);
+  assert.equal(es.body.reply, 'No puedo ayudarte con esa solicitud.');
+  const en = await call({ family_id: 'f1', task: 'summary' });
+  assert.equal(en.body.reply, 'I can’t help with that request.');
 });

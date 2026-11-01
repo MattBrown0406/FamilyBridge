@@ -143,7 +143,7 @@ Deno.serve(async (req) => {
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: `Family snapshot (JSON, last 21 days):\n${fitSnapshot(snapshot, 60000, doseLeftOut ? { doses_logged: doseLeftOut } : {})}\n\nRequest: ${ask}${lang}` }],
     });
-    if (response.stop_reason === 'refusal') return json({ reply: 'I can’t help with that request.' });
+    if (response.stop_reason === 'refusal') return json({ reply: language === 'es' ? 'No puedo ayudarte con esa solicitud.' : 'I can’t help with that request.' });
     const reply = response.content
       .filter((b): b is Anthropic.TextBlock => b.type === 'text')
       .map((b) => b.text)
