@@ -335,6 +335,8 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
   const carePromise = (opts.care ?? !opts.asPro) ? loadCare(sb, familyId).catch(() => { opts.onCareUnreadable?.(); return opts.prevCare; }) : Promise.resolve(undefined);
   // The combined Alignment Check map (family helpers and professionals with the plan; the person in recovery gets nothing).
   const alignmentPromise = loadAlignmentMap(sb, familyId);
+  // Awaited at the end; until then a failure must not count as unhandled if another part of the read fails first.
+  alignmentPromise.catch(() => {});
   const [fam, mem, sub, ins, labs, kits, ...rest] = await Promise.all([
     opts.asPro ? sb.rpc('pro_family', { fid: familyId }) : sb.from('families').select('*').eq('id', familyId).single(),
     sb.from('family_members').select('*').eq('family_id', familyId).order('created_at'),
@@ -414,13 +416,22 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
 /** How the family answered the Alignment Check, month by month (counts only — never who). */
 export async function loadAlignmentMap(sb: SupabaseClient, familyId: string): Promise<AlignmentRound[] | undefined> {
   const { data, error } = await sb.rpc('alignment_map', { p_family: familyId });
-  if (error || !Array.isArray(data)) return undefined;
+  // Refused on purpose (the person in recovery, a practice without the plan scope), or an older server: no map.
+  // Any other failure fails the read, so a hiccup never looks like "no answers yet".
+  if (error) {
+    if (isAlignmentRefused(error) || isMissingOnServer(error)) return undefined;
+    throw error;
+  }
+  if (!Array.isArray(data)) return undefined;
   return (data as Row[]).map((r) => ({ round: r.round, respondents: Number(r.respondents) || 0, counts: r.counts ?? {}, needs: r.needs ?? [] }));
 }
 
 /** A table or function the server doesn't have (an older database): Postgres and PostgREST codes for each. */
 export const isMissingOnServer = (e: { code?: string } | null | undefined) =>
   !!e && (e.code === '42P01' || e.code === 'PGRST205' || e.code === 'PGRST202' || e.code === '42883');
+
+/** alignment_map's own refusal: `raise exception 'not allowed'` (P0001) for those who may not see the map. */
+const isAlignmentRefused = (e: { code?: string; message?: string }) => e.code === 'P0001' && /not allowed/i.test(e.message ?? '');
 
 /** A read's rows; a failed read throws, except on a server that doesn't have the table or function (read as none). */
 function rowsOrMissing(res: { data: unknown; error: { code?: string } | null }): Row[] {

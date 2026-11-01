@@ -49,3 +49,19 @@ test('round 14 L: a server without the insights or lab tables and functions stil
   assert.equal(oldFn.labs.length, 0);
   assert.equal(oldFn.insights.length, 1);
 });
+
+test('round 15 L: alignment_map — its refusal and an older server read as no map; any other failure fails the read', async () => {
+  const refused = { code: 'P0001', message: 'not allowed' };
+  for (const asPro of [false, true]) {
+    const opts = { care: false, asPro };
+    const ok = await sync.loadFamily(stub(new Map()), 'f', 'u', local, opts);
+    assert.deepEqual(ok.alignmentMap, [], 'a map with no rounds yet');
+    assert.equal((await sync.loadFamily(stub(new Map([['rpc:alignment_map', refused]])), 'f', 'u', local, opts)).alignmentMap, undefined, 'refused');
+    for (const code of ['PGRST202', '42883']) {
+      assert.equal((await sync.loadFamily(stub(new Map([['rpc:alignment_map', { code, message: 'function alignment_map does not exist' }]])), 'f', 'u', local, opts)).alignmentMap, undefined, code);
+    }
+    for (const error of [network, { code: '', message: 'AbortError: Network request failed' }, { code: '57014', message: 'canceling statement due to statement timeout' }, { code: 'P0001', message: 'something else' }]) {
+      await assert.rejects(sync.loadFamily(stub(new Map([['rpc:alignment_map', error]])), 'f', 'u', local, opts), (e: any) => e.message === error.message, `${error.message}${asPro ? ' (practice)' : ''}`);
+    }
+  }
+});
