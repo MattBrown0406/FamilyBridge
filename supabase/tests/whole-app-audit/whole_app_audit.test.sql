@@ -2758,5 +2758,52 @@ do $$ declare got text; begin
 end $$;
 drop table t48;
 
+-- 50) announce_family_delete: a delete still writes one event per family and prunes only that family's events older
+--     than an hour; a delete that removes nothing writes and prunes nothing; deleting a practice with 5,000 family
+--     links (each cascading through the announced tables) takes well under 2 s (about 4.3 s before, 0.2 s after).
+reset role;
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000501f1', 'X 50'), ('00000000-0000-0000-0000-0000000501f2', 'Y 50');
+insert into organizations(id, name, kind) values ('00000000-0000-0000-0000-00000050a000', 'Org 50', 'therapist');
+insert into family_links(family_id, org_id, status, kind) values
+  ('00000000-0000-0000-0000-0000000501f1', '00000000-0000-0000-0000-00000050a000', 'active', 'ongoing');
+insert into family_change_events(family_id, at) values
+  ('00000000-0000-0000-0000-0000000501f1', now() - interval '2 hours'),
+  ('00000000-0000-0000-0000-0000000501f1', now() - interval '10 minutes'),
+  ('00000000-0000-0000-0000-0000000501f2', now() - interval '2 hours');
+delete from wins where family_id = '00000000-0000-0000-0000-0000000501f1';  -- removes nothing
+do $$ begin
+  assert (select count(*) from family_change_events where family_id in ('00000000-0000-0000-0000-0000000501f1', '00000000-0000-0000-0000-0000000501f2')) = 3,
+    'a delete that removed nothing writes and prunes nothing';
+end $$;
+delete from family_links where family_id = '00000000-0000-0000-0000-0000000501f1' and org_id = '00000000-0000-0000-0000-00000050a000';
+do $$ begin
+  assert (select count(*) from family_change_events where family_id = '00000000-0000-0000-0000-0000000501f1' and at > now() - interval '1 minute') = 1,
+    'the delete is announced once';
+  assert not exists (select 1 from family_change_events where family_id = '00000000-0000-0000-0000-0000000501f1' and at < now() - interval '1 hour'),
+    'the family''s old event is pruned';
+  assert exists (select 1 from family_change_events where family_id = '00000000-0000-0000-0000-0000000501f1'
+                 and at between now() - interval '11 minutes' and now() - interval '9 minutes'), 'its recent event stays';
+  assert exists (select 1 from family_change_events where family_id = '00000000-0000-0000-0000-0000000501f2' and at < now() - interval '1 hour'),
+    'another family''s old event stays';
+end $$;
+-- Timing: a practice with 5,000 links.
+set local session_replication_role = replica;  -- bulk load only
+insert into organizations(id, name, kind, is_crisis_line) values ('00000000-0000-0000-0000-00000050b000', 'Crisis 50', 'other', true);
+insert into families(id, name) select ('00000000-0000-0000-0005-' || lpad(to_hex(g), 12, '0'))::uuid, 'F' || g from generate_series(1, 5000) g;
+insert into family_links(family_id, org_id, kind, status, scopes, expires_at)
+  select ('00000000-0000-0000-0005-' || lpad(to_hex(g), 12, '0'))::uuid, '00000000-0000-0000-0000-00000050b000', 'crisis', 'active', '{}',
+         now() - interval '1 day' from generate_series(1, 5000) g;
+set local session_replication_role = origin;
+-- As on hosted Supabase: the events table holds at most an hour of events and is usually all but empty when
+-- autovacuum analyzes it (this test's earlier events are cleared here; it all rolls back).
+delete from family_change_events;
+analyze public.family_change_events, public.family_links, public.organizations, public.crisis_sessions;
+do $$ declare t0 timestamptz := clock_timestamp(); took interval; begin
+  delete from organizations where id = '00000000-0000-0000-0000-00000050b000';
+  took := clock_timestamp() - t0;
+  assert took < interval '2 seconds', format('deleting a practice with 5,000 links took %s', took);
+  assert (select count(*) from family_change_events where family_id::text like '00000000-0000-0000-0005-%') = 5000, 'each family announced once';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

@@ -2427,3 +2427,25 @@ create index if not exists family_subscriptions_subscriber_user_id_idx on public
 create index if not exists org_staff_user_id_idx on public.org_staff (user_id);
 create index if not exists practice_checkouts_created_by_idx on public.practice_checkouts (created_by);
 create index if not exists push_tokens_user_id_idx on public.push_tokens (user_id);
+
+-- 50) Announcing deletes (section 25): the cleanup of an announced family's old events was planned as a loop over
+--     every event row, each one re-running the "is this family among the deleted ones" lookup with an index scan on
+--     the event time alone, and it ran on every table a delete cascaded through, even where nothing was deleted.
+--     Deleting the crisis line practice with 5,000 family links took about 4.3 s, almost all of it here. The
+--     cleanup now starts from the deleted families (one index lookup per family on (family_id, at)), locks what it
+--     removes once (still skipping rows another delete holds), and a delete that removed no rows with a family
+--     does nothing at all. The same events are written and the same one-hour window is kept.
+create or replace function public.announce_family_delete()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from gone g where g.family_id is not null) then return null; end if;
+  insert into family_change_events(family_id) select distinct g.family_id from gone g where g.family_id is not null;
+  with doomed as materialized (
+    select e.id
+      from (select distinct g.family_id from gone g where g.family_id is not null) f
+      join family_change_events e on e.family_id = f.family_id and e.at < now() - interval '1 hour'
+       for update of e skip locked)
+  delete from family_change_events d using doomed where d.id = doomed.id;
+  return null;
+end $$;
+revoke all on function public.announce_family_delete() from public, anon, authenticated;
