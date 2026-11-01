@@ -812,3 +812,38 @@ test('a Square renewal racing an App Store takeover leaves the App Store row and
   assert.deepEqual([h.bill().source, h.bill().square_subscription_id, h.bill().status], ['apple', 'SUB1', 'active']);
   assert.deepEqual(lines(h.bill().note), [TAKEOVER_NOTE]);
 });
+
+test('a cancel racing an App Store takeover never writes "canceling" over the App Store row', async () => {
+  const appleUntil = Date.now() + 30 * DAY;
+  const opts: Parameters<typeof harness>[0] = { billing: { ...lapsedSquare }, planUntil: Date.now() - DAY, chargedThrough: Date.now() - DAY };
+  const h = harness(opts);
+  let fired = false;
+  // The in-app cancel's POST is in flight when the takeover runs (its own cancel goes through first).
+  opts.hook = async (path, method) => {
+    if (!fired && method === 'POST' && path.endsWith('/cancel')) {
+      fired = true;
+      assert.equal((await quiet(() => h.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: appleUntil }))).status, 200);
+    }
+  };
+  assert.equal(await quiet(() => h.shared.cancelSquareSubscription(h.db, O)), false);
+  assert.deepEqual([h.bill().source, h.bill().status, h.bill().square_subscription_id], ['apple', 'active', null]);
+});
+
+test('a cancel whose row moved to a newer Square subscription meanwhile stops that one too', async () => {
+  const opts: Parameters<typeof harness>[0] = { billing: { source: 'square', status: 'active', square_subscription_id: 'SUB1', square_customer_id: 'C1', note: null }, planUntil: Date.now() + 10 * DAY, chargedThrough: Date.now() + 8 * DAY };
+  const h = harness(opts);
+  let fired = false;
+  opts.hook = async (path, method) => {
+    // A plan change saves SUB2 while SUB1's cancel is in flight.
+    if (!fired && method === 'POST' && path === '/v2/subscriptions/SUB1/cancel') { fired = true; h.bill().square_subscription_id = 'SUB2'; }
+  };
+  assert.equal(await quiet(() => h.shared.cancelSquareSubscription(h.db, O)), true);
+  assert.ok(h.square.includes('POST /v2/subscriptions/SUB2/cancel'), 'the newer subscription is cancelled as well');
+  assert.deepEqual([h.bill().square_subscription_id, h.bill().status], ['SUB2', 'canceling']);
+  // A row that keeps changing is an error, not a claim that it was stopped.
+  const opts2: Parameters<typeof harness>[0] = { ...opts, billing: { ...opts.billing } };
+  const k = harness(opts2);
+  let n = 0;
+  opts2.hook = async (path, method) => { if (method === 'POST' && path.endsWith('/cancel')) k.bill().square_subscription_id = `SUBX${++n}`; };
+  await assert.rejects(quiet(() => k.shared.cancelSquareSubscription(k.db, O)), /Billing changed/);
+});
