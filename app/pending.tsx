@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { AccountSection } from '@/components/AccountSection';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Body, Button, Card, H1, Small } from '@/components/ui';
 import { useFamily } from '@/store/FamilyStore';
@@ -22,7 +22,8 @@ export default function Pending() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
-      <View style={{ flex: 1, padding: space(6), justifyContent: 'center', gap: space(4), maxWidth: 520, width: '100%', alignSelf: 'center' }}>
+      {/* Scrolls on a short screen (an iPhone SE, or a short browser window) so Sign out and Delete stay reachable. */}
+      <ScrollView contentContainerStyle={{ flexGrow: 1, padding: space(6), justifyContent: 'center', gap: space(4), maxWidth: 520, width: '100%', alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
         <View style={{ alignItems: 'center' }}>
           <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.sunriseSoft, alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name="hourglass" size={32} color={colors.sunrise} />
@@ -51,7 +52,7 @@ export default function Pending() {
         />
         <AccountSection />
         <Button title={t('signOut')} kind="ghost" onPress={signOut} />
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }

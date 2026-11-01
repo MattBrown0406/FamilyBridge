@@ -697,3 +697,29 @@ test('round 24: the admin crisis-Plus switch reads the setting as the database d
   for (const on of [true, 1, 'true', 'TRUE', ' on ', 'yes', 'Y', 'ye', 't', 'tr', 'tru', '1', '\t\n\r\v\f true \f', 'On']) assert.equal(flagOn(on), true, JSON.stringify(on));
   for (const off of [false, 0, 2, -1, 1.5, '', ' ', 'false', 'no', 'off', '0', 'yes!', 'truee', 'o', 'n', ' true', null, undefined, {}, [true], NaN]) assert.equal(flagOn(off), false, JSON.stringify(off));
 });
+
+test('round 24: the waiting-for-approval screens scroll, so Sign out and Delete stay reachable on a short screen', () => {
+  const el = (type: any, props: any) => ({ type, props });
+  const tag = (name: string) => Object.assign(() => null, { tag: name });
+  const ui = { Body: tag('Body'), Button: tag('Button'), Card: tag('Card'), H1: tag('H1'), Small: tag('Small') };
+  const deps = (extra: any = {}) => ({
+    'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: tag('Fragment') },
+    '@expo/vector-icons': { Ionicons: tag('Ionicons') }, '@/components/AccountSection': { AccountSection: tag('AccountSection') },
+    react: { useEffect: () => {}, useState: (v: any) => [v, () => {}] }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
+    'react-native': { ScrollView: tag('ScrollView'), View: tag('View') }, 'react-native-safe-area-context': { SafeAreaView: tag('SafeAreaView') },
+    '@/components/ui': ui, '@/store/FamilyStore': { useFamily: () => ({ pendingFamilyName: 'Lee', refresh: async () => {}, poll: async () => {}, signOut: () => {} }) },
+    '@/theme': { colors: {}, space: (n: number) => n * 4 }, ...extra,
+  });
+  const find = (node: any, name: string): any[] => {
+    if (!node || typeof node !== 'object') return [];
+    if (Array.isArray(node)) return node.flatMap((n) => find(n, name));
+    return [...(node.type?.tag === name ? [node] : []), ...find(node.props?.children, name)];
+  };
+  for (const path of ['app/pending.tsx', 'app/pro/pending.tsx']) {
+    const tree = loadModule(path, deps()).default();
+    const scroll = find(tree, 'ScrollView');
+    assert.equal(scroll.length, 1, path);
+    assert.equal(find(scroll[0], 'AccountSection').length, 1, path);
+    assert.equal(scroll[0].props.contentContainerStyle.flexGrow, 1, path);
+  }
+});
