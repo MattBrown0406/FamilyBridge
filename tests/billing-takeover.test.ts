@@ -959,3 +959,26 @@ test('an ended App Store leftover never wipes the subscription id of a new Squar
   assert.equal(await h.sqEvent({ type: 'subscription.updated', data: { object: { subscription: { id: 'SUB1', status: 'CANCELED' } } } }), 200);
   assert.deepEqual([h.bill().source, h.bill().square_subscription_id, h.bill().note], ['square', 'SUB2', TAKEOVER_NOTE]);
 });
+
+// Round 42: forgetting an App Store row's ended leftover never touches a new Square checkout's subscription.
+test('an ended App Store leftover is forgotten only while the row still holds it; a newer Square subscription is followed or reported', async () => {
+  const race = (followNewer?: boolean) => {
+    const opts: Parameters<typeof harness>[0] = { billing: { source: 'apple', status: 'canceled', square_subscription_id: 'SUB1', square_customer_id: 'C1', note: TAKEOVER_NOTE }, planUntil: Date.now() - DAY, subs: { SUB1: { status: 'CANCELED' }, SUB2: { status: 'ACTIVE' } } };
+    const h = harness(opts);
+    // While Square is asked about SUB1, the owner's new Square checkout saves its record.
+    opts.hook = async (path, method) => {
+      if (method === 'GET' && path === '/v2/subscriptions/SUB1' && h.bill().source === 'apple') Object.assign(h.bill(), { source: 'square', status: 'active', square_subscription_id: 'SUB2', note: 'Admin: call them in May.' });
+    };
+    return { h, run: () => h.shared.cancelSquareSubscription(h.db, O, followNewer === undefined ? {} : { followNewer }) };
+  };
+  // The owner's Cancel: SUB2 is left alone and kept on file, and they're told billing changed.
+  const own = race(false);
+  await assert.rejects(quiet(own.run), (e: Error) => e instanceof own.h.shared.BillingChangedError);
+  assert.deepEqual([own.h.bill().square_subscription_id, own.h.bill().note], ['SUB2', 'Admin: call them in May.']);
+  assert.equal(own.h.subs.SUB2.canceled_date, undefined);
+  // Deletion: SUB2 is cancelled too, and stays on file as canceling.
+  const del = race();
+  assert.equal(await quiet(del.run), true, 'a cancel was made');
+  assert.ok(del.h.subs.SUB2.canceled_date, 'SUB2 cancelled');
+  assert.deepEqual([del.h.bill().square_subscription_id, del.h.bill().status], ['SUB2', 'canceling']);
+});

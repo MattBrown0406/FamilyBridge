@@ -772,7 +772,7 @@ export async function cancelSquareSubscription(db: SupabaseClient, orgId: string
     if (ended || subscription?.canceled_date) {
       // Already stopped or stopping (cancelled in Square, or by an earlier attempt): nothing to cancel, so a retry
       // (e.g. of a practice deletion) goes on instead of failing on Square refusing a second cancel.
-      await forgetLeftover(db, orgId, ended, updatedAt);
+      if (!(await forgetLeftover(db, orgId, subId, ended, updatedAt))) return moved(false);
       return false;
     }
   }
@@ -796,14 +796,20 @@ export async function cancelSquareSubscription(db: SupabaseClient, orgId: string
     else if (!rows?.length) return moved(true);
   } else {
     // The App Store row keeps its own status; the Square subscription is no longer something to follow up on.
-    await forgetLeftover(db, orgId, false, updatedAt);
+    if (!(await forgetLeftover(db, orgId, subId, false, updatedAt))) return moved(true);
   }
   return true;
 }
 
 /** A leftover Square subscription on an App Store row is stopped: clear "cancel it in Square"; forget the id once it has ended. */
-async function forgetLeftover(db: SupabaseClient, orgId: string, ended: boolean, updatedAt: string) {
-  const e1 = await editNote(db, orgId, withoutNotes(SQUARE_CANCEL_FAILED_NOTE)).then(() => null, (e) => e);
-  const { error: e2 } = ended ? await db.from('practice_billing').update({ square_subscription_id: null, updated_at: updatedAt }).eq('org_id', orgId) : { error: null };
+async function forgetLeftover(db: SupabaseClient, orgId: string, subId: string, ended: boolean, updatedAt: string): Promise<boolean> {
+  // Only while the row is still the App Store row holding this leftover: a new Square checkout may have saved its own
+  // subscription meanwhile, and that id and its notes stay. False when the row no longer holds it (the caller then
+  // looks at what it holds now); a failed write is only logged, as before.
+  const leftover = { source: 'apple', square_subscription_id: subId };
+  const e1 = await editNote(db, orgId, withoutNotes(SQUARE_CANCEL_FAILED_NOTE), {}, leftover).then(() => null, (e) => e);
+  const { data: rows, error: e2 } = await db.from('practice_billing').update({ ...(ended ? { square_subscription_id: null } : {}), updated_at: updatedAt })
+    .eq('org_id', orgId).eq('source', 'apple').eq('square_subscription_id', subId).select('org_id');
   if (e1 || e2) console.error('cancelSquareSubscription: leftover subscription', orgId, e1 ?? e2);
+  return !!e2 || !!rows?.length;
 }
