@@ -54,6 +54,7 @@ const MODEL = 'claude-sonnet-5';
 const MAX_TURNS = 12;
 const PLUS_PER_DAY = 10;
 const BREAK = '[[BREAK]]';
+const VOICE_TIMEOUT_MS = 30_000;
 // Unexpected failures send this sentence (not a code): builds before 6.0 (2) show the server's text as-is, while
 // newer builds show their own translated message for anything they don't recognise.
 const FAILED = 'Something went wrong. Please try again.';
@@ -320,10 +321,14 @@ async function speak(db: Row, s: Row) {
   const d = DELIVERY[s.temperament as Temperament] ?? DELIVERY.defensive;
   // A clip that couldn't be made is given back (only if no other request has claimed one since).
   const giveBack = () => db.from('rehearsal_sessions').update({ spoken }).eq('id', s.id).eq('spoken', spoken + 1);
+  // The call and the audio read are guarded together, with a 30 s cap (a clip is a few seconds of speech): a dropped
+  // connection, a timeout or an error answer all give the clip back.
   let res: Response;
+  let bytes: Uint8Array;
   try {
     res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_64`, {
       method: 'POST',
+      signal: AbortSignal.timeout(VOICE_TIMEOUT_MS),
       headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
       body: JSON.stringify({
         text: last.text.slice(0, 1200),
@@ -332,17 +337,17 @@ async function speak(db: Row, s: Row) {
         voice_settings: { stability: d.stability, similarity_boost: 0.75, style: d.style, use_speaker_boost: true },
       }),
     });
+    if (!res.ok) {
+      console.error('elevenlabs', res.status, (await res.text().catch(() => '')).slice(0, 300));
+      await giveBack();
+      return json({ error: 'voice_unavailable' }, 502);
+    }
+    bytes = new Uint8Array(await res.arrayBuffer());
   } catch (e) {
     console.error('elevenlabs', e);
     await giveBack();
     return json({ error: 'voice_unavailable' }, 502);
   }
-  if (!res.ok) {
-    console.error('elevenlabs', res.status, (await res.text().catch(() => '')).slice(0, 300));
-    await giveBack();
-    return json({ error: 'voice_unavailable' }, 502);
-  }
-  const bytes = new Uint8Array(await res.arrayBuffer());
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return json({ audio: btoa(bin), format: 'mp3' });
