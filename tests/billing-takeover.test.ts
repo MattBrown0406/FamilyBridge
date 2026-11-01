@@ -1110,3 +1110,22 @@ test('TRANSFER (a restore on another account) moves an App Store practice plan t
   assert.deepEqual([r.status, r.text], [200, 'ok']);
   assert.equal(h.planUntil(), until);
 });
+
+for (const kind of ['refund', 'expiration'] as const) {
+  test(`a retried App Store ${kind} after a part-way failure still ends the practice it paid for, not the one the buyer owns now`, async () => {
+    const h = harness({ billing: { source: 'apple', apple_user_id: U, status: 'active', plan: 'solo', period: 'monthly', updated_at: new Date().toISOString(), note: null }, planUntil: Date.now() + 20 * DAY });
+    // U was demoted at O and now owns O2, which an admin comped (no billing row) for 60 more days.
+    h.tables.org_staff = [{ org_id: O, user_id: U, role: 'staff', status: 'active' }, { org_id: 'org-2', user_id: U, role: 'owner', status: 'active' }];
+    const comp = new Date(Date.now() + 60 * DAY).toISOString();
+    h.tables.organizations.push({ id: 'org-2', plan: 'practice', plan_until: comp, billing_period: 'monthly' });
+    const ev = kind === 'refund' ? { type: 'CANCELLATION', expiration_at_ms: Date.now() - 1000 } : { type: 'EXPIRATION', expiration_at_ms: Date.now() - 1000 };
+    h.setFail((t, op) => t === 'organizations' && op === 'update');
+    assert.ok((await quiet(() => h.rc(ev))).status >= 500);
+    assert.equal(h.bill().status, 'canceled', 'the row was ended before the failure');
+    h.setFail(undefined);
+    assert.deepEqual(await h.rc(ev), { status: 200, text: 'ok' });
+    assert.ok(h.planUntil() <= Date.now(), 'O ends now');
+    assert.equal(h.tables.organizations[1].plan_until, comp, 'O2 keeps its comp');
+    assert.deepEqual(h.tables.practice_billing.map((b) => b.org_id), [O], 'O2 gets no billing row');
+  });
+}

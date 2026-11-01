@@ -198,19 +198,24 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   // longer its owner (another member was made owner and they were demoted, or they were removed from the practice) —
   // Apple keeps charging them for it. Only a live plan counts: one that has ended ('canceled') no longer pays for
   // anything, so a lapsed buyer resubscribing (RevenueCat sends that as a RENEWAL) goes, like a new purchase, by the
-  // practice they own now. A reversed refund is the exception: it brings back the purchase whose refund ended that
-  // plan, so it looks at ended plans first. A new purchase, or a buyer with no such plan, goes by the owner seat.
+  // practice they own now. Only events that start or renew a plan leave ended plans out: an ending (expiration,
+  // cancellation, refund, failed renewal) still finds a plan it already ended, so a retry or a repeat of it lands on
+  // the same practice rather than on one the buyer owns now; it prefers a live plan. A reversed refund brings back
+  // the purchase whose refund ended that plan, so it looks at ended plans first. A new purchase, or a buyer with no
+  // such plan, goes by the owner seat.
   let orgId: string | undefined;
   if (ev.type !== 'INITIAL_PURCHASE' && ev.type !== 'NON_RENEWING_PURCHASE') {
     const { data: paid, error: paidErr } = await admin.from('practice_billing').select('org_id, status, plan, period, updated_at').eq('source', 'apple').eq('apple_user_id', userId);
     if (paidErr) return fail(paidErr);
     const reversal = ev.type === 'REFUND_REVERSED';
+    const starts = ACTIVE.has(ev.type) && !reversal;
     // deno-lint-ignore no-explicit-any
-    const rows = ((paid ?? []) as any[]).filter((r) => reversal || r.status !== 'canceled');
-    // Should a buyer's subscription be on more than one practice, one is chosen the same way every time: (for a
-    // reversed refund, an ended plan first), then the one on this event's plan and period, then the newest.
+    const rows = ((paid ?? []) as any[]).filter((r) => !starts || r.status !== 'canceled');
+    // Should a buyer's subscription be on more than one practice, one is chosen the same way every time: an ended plan
+    // first for a reversed refund and a live one first otherwise, then the one on this event's plan and period, then
+    // the newest.
     const rank = (r: { status: string; plan: string | null; period: string | null }) =>
-      (reversal && r.status === 'canceled' ? 2 : 0) + (r.plan === p.plan && r.period === p.period ? 1 : 0);
+      ((r.status === 'canceled') === reversal ? 2 : 0) + (r.plan === p.plan && r.period === p.period ? 1 : 0);
     const time = (v: string | null | undefined) => (v ? new Date(v).getTime() : 0);
     rows.sort((a, b) => rank(b) - rank(a) || time(b.updated_at) - time(a.updated_at) || String(a.org_id).localeCompare(String(b.org_id)));
     if (rows.length > 1) console.error('revenuecat: one App Store buyer pays for more than one practice', userId, rows.map((r) => r.org_id));
