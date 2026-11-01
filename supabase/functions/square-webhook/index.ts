@@ -6,7 +6,7 @@
 // Secret: SQUARE_WEBHOOK_SIGNATURE_KEY (the subscription's signature key). SQUARE_WEBHOOK_URL overrides the URL
 // used for signing if it differs from the default.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { addNote, editNote, finalizeCheckout, paidThrough, sq, SQUARE_CANCEL_FAILED_NOTE, withoutNotes } from '../_shared/square.ts';
+import { addNote, editNote, finalizeCheckout, notFound, paidThrough, sq, SQUARE_CANCEL_FAILED_NOTE, withoutNotes } from '../_shared/square.ts';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -30,6 +30,25 @@ const later = (a: string | null | undefined, b: string) => (a && new Date(a).get
 const doubleBillingNote = (subId: string) =>
   `Square charged the old Square subscription (${subId}) after this practice moved to the App Store — check for double billing, and cancel it in Square if it's still active.`;
 
+/** Invoice statuses that still mean money is owed: only then does a failed-charge event make a practice past due. */
+const OWED = new Set(['UNPAID', 'SCHEDULED', 'PARTIALLY_PAID', 'FAILED']);
+/**
+ * Whether a failed-charge event still stands. Square redelivers events late (e.g. after a 500), possibly after the
+ * retry charge was paid, so the invoice is read back from Square: paid, refunded, cancelled or any other status that
+ * isn't owed counts as settled. If Square doesn't have it (or the event names none), the event only stands when no
+ * payment was recorded after it was sent. Throws when Square can't be reached, so Square retries the event.
+ */
+async function chargeStillFailed(invoiceId: string | undefined, lastPaymentAt: string | null | undefined, eventAt: string | undefined): Promise<boolean> {
+  if (invoiceId) {
+    const invoice = await sq(`/v2/invoices/${encodeURIComponent(invoiceId)}`).then((r) => r.invoice ?? null, (e) => {
+      if (notFound(e)) return null;
+      throw e;
+    });
+    if (invoice?.status) return OWED.has(invoice.status);
+  }
+  return !(lastPaymentAt && eventAt && new Date(lastPaymentAt).getTime() > new Date(eventAt).getTime());
+}
+
 Deno.serve(async (req) => {
   const raw = await req.text();
   if (!(await validSignature(raw, req.headers.get('x-square-hmacsha256-signature')))) return new Response('unauthorized', { status: 401 });
@@ -38,7 +57,7 @@ Deno.serve(async (req) => {
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const now = new Date().toISOString();
   const bySub = async (subId?: string) =>
-    subId ? (await db.from('practice_billing').select('org_id, status, source').eq('square_subscription_id', subId).maybeSingle().throwOnError()).data : null;
+    subId ? (await db.from('practice_billing').select('org_id, status, source, last_payment_at').eq('square_subscription_id', subId).maybeSingle().throwOnError()).data : null;
 
   try {
     switch (ev.type) {
@@ -104,14 +123,16 @@ Deno.serve(async (req) => {
       case 'invoice.scheduled_charge_failed': {
         const subId = obj.invoice?.subscription_id;
         const b = await bySub(subId);
-        // On an App Store row a failed Square charge is no failed renewal: the App Store pays this plan.
-        if (b && b.source === 'square') {
+        const readStatus: string | undefined = b?.status; // as read, before Square is asked
+        // On an App Store row a failed Square charge is no failed renewal: the App Store pays this plan. A late event
+        // for an invoice the retry has since paid changes nothing.
+        if (b && b.source === 'square' && (await chargeStillFailed(obj.invoice?.id, b.last_payment_at, ev.created_at))) {
           // A subscription set to cancel (or cancelled) keeps that status, as payment_made does: a late or retried
           // charge event never makes it look renewing again (cancelSquareSubscription would then cancel it twice).
           // Only from the status as read: an owner's Cancel landing in between stays 'canceling'.
-          if (b.status !== 'canceling' && b.status !== 'canceled') {
+          if (readStatus !== 'canceling' && readStatus !== 'canceled') {
             await db.from('practice_billing').update({ status: 'past_due', updated_at: now }).eq('org_id', b.org_id)
-              .eq('source', 'square').eq('square_subscription_id', subId).eq('status', b.status).throwOnError();
+              .eq('source', 'square').eq('square_subscription_id', subId).eq('status', readStatus).throwOnError();
           }
           // Only while the row is still this subscription's Square record (an App Store takeover or a plan change may
           // have saved it since it was read). The note is kept whatever the status: this invoice really failed (a

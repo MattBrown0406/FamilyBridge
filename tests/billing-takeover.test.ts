@@ -48,7 +48,7 @@ function makeDb(tables: Record<string, Row[]>, fail?: (table: string, op: string
   return { from, rpc: async () => ({ data: null, error: null }) };
 }
 
-function harness(o: { billing: Row; planUntil: number; chargedThrough?: number; cancelFails?: boolean; sub?: Row; linkStatus?: number; orderPayment?: string; fail?: (t: string, op: string) => boolean; hook?: (path: string, method?: string) => Promise<void>; subs?: Record<string, Row> }) {
+function harness(o: { billing: Row; planUntil: number; chargedThrough?: number; cancelFails?: boolean; sub?: Row; linkStatus?: number; orderPayment?: string; fail?: (t: string, op: string) => boolean; hook?: (path: string, method?: string) => Promise<void>; subs?: Record<string, Row>; invoices?: Record<string, Row | number> }) {
   const tables: Record<string, Row[]> = {
     org_staff: [{ org_id: O, user_id: U, role: 'owner', status: 'active' }],
     organizations: [{ id: O, plan: 'solo', plan_until: new Date(o.planUntil).toISOString(), billing_period: 'monthly' }],
@@ -75,6 +75,12 @@ function harness(o: { billing: Row; planUntil: number; chargedThrough?: number; 
     if (path.startsWith('/v2/online-checkout/payment-links/')) {
       const st = o.linkStatus ?? 200;
       return st === 200 ? Response.json({ id: path.split('/').pop() }) : Response.json({ errors: [{ code: st === 404 ? 'NOT_FOUND' : 'SERVICE_UNAVAILABLE', detail: 'x' }] }, { status: st });
+    }
+    // Square invoices: a known one, a status code to answer with (404 is NOT_FOUND), or none (an empty answer).
+    if (path.startsWith('/v2/invoices/')) {
+      const inv = o.invoices?.[decodeURIComponent(path.split('/')[3])];
+      if (typeof inv === 'number') return Response.json({ errors: [{ code: inv === 404 ? 'NOT_FOUND' : 'SERVICE_UNAVAILABLE', detail: 'x' }] }, { status: inv });
+      return Response.json(inv ? { invoice: inv } : {});
     }
     if (path.endsWith('/cancel')) {
       if (cancelFails) return new Response('{}', { status: 503 });
@@ -989,4 +995,32 @@ test('an owner\'s Cancel landing while a failed charge is handled stays cancelin
   assert.equal(await h.sqEvent(failedCharge), 200);
   assert.equal(h.bill().status, 'canceling');
   assert.deepEqual(lines(h.bill().note), ['A renewal payment failed.']);
+});
+
+// Round 43: a failed-charge event redelivered after the retry charge was paid changes nothing.
+test('a late failed-charge event for an invoice the retry has paid leaves the practice paid', async () => {
+  const paidRow = () => ({ billing: { source: 'square', status: 'past_due', square_subscription_id: 'SUB1', square_customer_id: 'C1', note: null }, planUntil: Date.now() + 2 * DAY, chargedThrough: Date.now() + 28 * DAY });
+  const late = (createdAt?: string) => ({ type: 'invoice.scheduled_charge_failed', ...(createdAt ? { created_at: createdAt } : {}), data: { object: { invoice: { id: 'INV1', subscription_id: 'SUB1' } } } });
+  const before = new Date(Date.now() - 3600e3).toISOString();
+  // Square has the invoice as paid.
+  const h = harness({ ...paidRow(), invoices: { INV1: { id: 'INV1', status: 'PAID' } } });
+  assert.equal(await h.sqEvent(chargeSub1), 200);
+  assert.equal(await h.sqEvent(late(before)), 200);
+  assert.deepEqual([h.bill().status, h.bill().note], ['active', null]);
+  assert.ok(h.square.includes('GET /v2/invoices/INV1'));
+  // Still unpaid: the failure stands.
+  const u = harness({ ...paidRow(), billing: { ...paidRow().billing, status: 'active' }, invoices: { INV1: { id: 'INV1', status: 'UNPAID' } } });
+  assert.equal(await u.sqEvent(late(before)), 200);
+  assert.deepEqual([u.bill().status, lines(u.bill().note)], ['past_due', ['A renewal payment failed.']]);
+  // Square no longer has it: a payment recorded after the event was sent settles it; one before doesn't.
+  const g = harness({ ...paidRow(), invoices: { INV1: 404 } });
+  assert.equal(await g.sqEvent(chargeSub1), 200);
+  assert.equal(await g.sqEvent(late(before)), 200);
+  assert.deepEqual([g.bill().status, g.bill().note], ['active', null]);
+  assert.equal(await g.sqEvent(late(new Date(Date.now() + 1000).toISOString())), 200);
+  assert.equal(g.bill().status, 'past_due');
+  // Square can't be reached: 500, so Square retries the event.
+  const d = harness({ ...paidRow(), billing: { ...paidRow().billing, status: 'active' }, invoices: { INV1: 503 } });
+  assert.equal(await quiet(() => d.sqEvent(late(before))), 500);
+  assert.equal(d.bill().status, 'active');
 });

@@ -690,7 +690,7 @@ export async function settlePaidCheckouts(db: SupabaseClient, orgId: string): Pr
   return settled;
 }
 
-const notFound = (e: unknown) => e instanceof SquareError && Array.isArray(e.detail) && e.detail.some((d: Row) => d?.code === 'NOT_FOUND');
+export const notFound = (e: unknown) => e instanceof SquareError && Array.isArray(e.detail) && e.detail.some((d: Row) => d?.code === 'NOT_FOUND');
 
 /**
  * A checkout of this practice that is still pending here but whose Square payment link was already paid (its webhook
