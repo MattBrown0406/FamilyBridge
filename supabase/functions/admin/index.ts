@@ -207,11 +207,14 @@ Deno.serve(async (req) => {
         users.splice(100);
         if (truncated) console.error('admin account search stopped at the page bound', needle);
         const ids = users.map((x) => x.id);
-        const [{ data: fm }, { data: st }, { data: ad }] = await Promise.all([
+        const [{ data: fm, error: fmError }, { data: st, error: stError }, { data: ad, error: adError }] = await Promise.all([
           db.from('family_members').select('user_id, status, role, families(id, name)').in('user_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']),
           db.from('org_staff').select('user_id, status, role, organizations(id, name)').in('user_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']),
           db.from('app_admins').select('user_id'),
         ]);
+        // A failed read isn't "no families", "no practices" or "not an admin": the search fails instead of showing that.
+        const readError = fmError ?? stError ?? adError;
+        if (readError) return fail(readError);
         const admins = new Set((ad ?? []).map((a: Row) => a.user_id));
         const accounts = users.map((x: Row) => ({
           id: x.id, email: x.email, createdAt: x.created_at, lastSignIn: x.last_sign_in_at,

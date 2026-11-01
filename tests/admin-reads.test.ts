@@ -6,7 +6,7 @@ import { loadModule } from './helpers/module';
 // search reads past the newest 4000 accounts, saying so when it stops at its bound.
 type Row = Record<string, any>;
 
-function setup(o: { links?: number; users?: number; growLinks?: boolean; growUsers?: boolean }) {
+function setup(o: { links?: number; users?: number; growLinks?: boolean; growUsers?: boolean; failSearch?: string }) {
   const links: Row[] = Array.from({ length: o.links ?? 0 }, (_, i) => ({
     id: `l${String(i).padStart(5, '0')}`, org_id: 'o1', family_id: `f${i}`, kind: 'crisis', status: 'active', expires_at: null,
     created_at: new Date(Date.UTC(2026, 0, 1) + Math.floor(i / 3) * 60e3).toISOString(), families: { name: `F${i}` },
@@ -45,6 +45,8 @@ function setup(o: { links?: number; users?: number; growLinks?: boolean; growUse
           return q;
         },
         then: (res: any) => {
+          // The search's own reads (app_admins: the list, not the caller's admin check).
+          if (t === o.failSearch && !(t === 'app_admins' && one)) return res({ data: null, error: { message: `${t} read failed` } });
           if (t === 'app_admins') { const a = { user_id: 'admin1', email: 'a@x.test' }; return res({ data: one ? a : [a], error: null }); }
           if (t === 'organizations') return res({ data: { id: 'o1', name: 'Crisis line' }, error: null });
           if (t === 'family_links') {
@@ -129,3 +131,12 @@ test('admin: a family or account added between pages repeats nothing and hides n
   const many = await setup({ users: 450 }).call({ action: 'accounts', q: 'user', withMeta: true });
   assert.deepEqual([many.body.accounts.length, many.body.capped], [100, true], 'more than 100 matches is flagged');
 });
+
+for (const t of ['family_members', 'org_staff', 'app_admins']) {
+  test(`admin account search: a failed ${t} read fails the search, never shows accounts with no families or not admin`, async () => {
+    const h = setup({ users: 3, failSearch: t });
+    const r = await h.call({ action: 'accounts', q: '' });
+    assert.notEqual(r.status, 200);
+    assert.match(r.body.error, new RegExp(`${t} read failed`));
+  });
+}
