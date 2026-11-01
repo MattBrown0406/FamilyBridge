@@ -34,13 +34,20 @@ Deno.serve(async (req) => {
   const secret = Deno.env.get('INTERNAL_HOOK_SECRET');
   if (!secret || req.headers.get('x-internal-secret') !== secret) return new Response('unauthorized', { status: 401 });
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-  const { data: cfg } = await db.from('app_config').select('value').eq('key', 'crisis_report_email').maybeSingle();
-  const reportTo = typeof cfg?.value === 'string' ? cfg.value : 'matt@freedominterventions.com';
+  const { data: cfg, error: cfgErr } = await db.from('app_config').select('value').eq('key', 'crisis_report_email').maybeSingle();
+  // A failed read is not "not set": rather than send the transcripts to the default address, email nothing this run
+  // (the reports stay unsent and go out on a later run). Summaries are still made and saved.
+  if (cfgErr) console.error('crisis report email: could not read crisis_report_email', cfgErr.message);
+  const reportTo = cfgErr ? null : typeof cfg?.value === 'string' ? cfg.value : 'matt@freedominterventions.com';
   const results: string[] = [];
 
   // Email any report that hasn't been sent yet. Run first, so reports waiting from earlier runs go out even if this
   // run's summaries take long; then again for this run's new reports.
   const emailUnsent = async () => {
+    if (!reportTo) {
+      results.push('email skipped: report address unavailable');
+      return;
+    }
     const { data: unsent } = await db.from('crisis_session_reports').select('*, families(name)').is('emailed_at', null).order('created_at').limit(20);
     for (const r of unsent ?? []) {
       const fam = (Array.isArray(r.families) ? r.families[0] : r.families)?.name ?? 'A family';

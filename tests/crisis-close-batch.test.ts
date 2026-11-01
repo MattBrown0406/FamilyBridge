@@ -7,7 +7,7 @@ import { loadModule } from './helpers/module';
 // an idempotency key and a failed "emailed" save is noticed.
 type Row = Record<string, any>;
 
-function harness(o: { messages?: number; sessions?: number; consent?: boolean; failMark?: boolean; emailMs?: number } = {}) {
+function harness(o: { messages?: number; sessions?: number; consent?: boolean; failMark?: boolean; emailMs?: number; failConfig?: boolean } = {}) {
   const sessions = Array.from({ length: o.sessions ?? 1 }, (_, i) => ({ id: `s${i}`, family_id: 'f1', link_id: 'l1', started_at: '2026-10-30T00:00:00Z', ends_at: '2026-10-31T00:00:00Z', reported_at: null }));
   // Several messages share a timestamp, so paging must break ties by id.
   const msgs = Array.from({ length: o.messages ?? 1 }, (_, i) => ({
@@ -45,6 +45,7 @@ function harness(o: { messages?: number; sessions?: number; consent?: boolean; f
       maybeSingle: () => ((one = true), q), single: () => ((one = true), q),
       then: (res: any) => {
         const rows = (tables[t] ??= []);
+        if (t === 'app_config' && o.failConfig) return res({ data: null, error: { message: 'timeout' } });
         if (op === 'insert') { rows.push({ id: `r${++n}`, emailed_at: null, created_at: `2026-10-31T00:00:0${n}Z`, ...val }); return res({ data: null, error: null }); }
         if (op === 'update' && t === 'crisis_session_reports' && o.failMark && 'emailed_at' in val) return res({ data: null, error: { message: 'connection lost' } });
         let m = rows.filter((r) => f.every((fn) => fn(r)));
@@ -133,4 +134,21 @@ test('crisis-close: no summary starts with too little time left, and the second 
   assert.equal(h.events.filter((e) => e === 'summary').length, 0);
   assert.ok(results.some((r) => /left for the next run/.test(r)), results.join('; '));
   assert.equal(h.events.filter((e) => e === 'email').length, 1, 'the waiting report was emailed once, not again');
+});
+
+test('crisis-close: a failed read of the report address emails nothing; reports stay unsent for the next run', async () => {
+  const h = harness({ failConfig: true });
+  h.tables.crisis_session_reports.push({ ...OLD_REPORT });
+  const results = await h.run();
+  assert.equal(h.sent.length, 0, 'nothing goes to the default address');
+  assert.ok(h.tables.crisis_session_reports.every((r) => r.emailed_at == null), 'every report stays unsent');
+  assert.equal(h.tables.crisis_session_reports.length, 2, "this run's new report is still saved");
+  assert.ok(results.some((r) => /email skipped/.test(r)), results.join('; '));
+});
+
+test('crisis-close: with no address configured, reports still go to the default one', async () => {
+  const h = harness({});
+  await h.run();
+  assert.equal(h.sent.length, 1);
+  assert.equal(h.sent[0][0], 'matt@freedominterventions.com');
 });
