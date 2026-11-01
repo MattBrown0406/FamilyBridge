@@ -1044,5 +1044,48 @@ do $$ declare r record; begin
   assert to_regclass('public.access_log_org_id_idx') is null, 'the plain access_log org index is replaced';
 end $$;
 
+-- 25) A delete touches families.changed_at once per family per statement, whoever deletes (so the family's existing
+--     families subscription hears it). Family from 20, plus family 44 from 19 (one check-in). A test-only trigger
+--     counts the touches.
+reset role;
+create temp table bumps(family_id uuid);
+grant select on pg_temp.bumps to authenticated;
+create function pg_temp.count_bump() returns trigger language plpgsql as $$
+begin insert into pg_temp.bumps values (new.id); return null; end $$;
+create trigger zz_count_bump after update of changed_at on families for each row execute function pg_temp.count_bump();
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000f2a07');
+insert into organizations(id, name, kind, connect_code) values ('00000000-0000-0000-0000-0000000f2d00', 'Org T', 'therapist', 'AUDITTTT');
+insert into org_staff(id, org_id, user_id, name, role, status) values ('00000000-0000-0000-0000-0000000f2d01', '00000000-0000-0000-0000-0000000f2d00', '00000000-0000-0000-0000-0000000f2a07', 'T', 'owner', 'active');
+insert into family_links(family_id, org_id, status, kind, scopes) values ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2d00', 'active', 'ongoing', '{"plan":true}');
+insert into care_tasks(family_id, org_id, title, created_by_staff_id) values ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2d00', 'Call the clinic', '00000000-0000-0000-0000-0000000f2d01');
+insert into check_ins(family_id, member_id, day, mood, stress) values
+  ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b01', current_date - 1, 3, 3), ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b01', current_date - 2, 3, 3), ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b04', current_date - 1, 2, 6),
+  ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b02', current_date - 1, 4, 2);
+set local role authenticated;
+-- P1 deletes two of their check-ins in one statement: one touch.
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a01';
+delete from check_ins where member_id = '00000000-0000-0000-0000-0000000f2b01';
+do $$ begin assert (select count(*) from pg_temp.bumps where family_id = '00000000-0000-0000-0000-0000000f20f1') = 1, 'one touch for a two-row delete'; end $$;
+-- R deletes their own check-in (R may not change family settings): one more.
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a04';
+delete from check_ins where member_id = '00000000-0000-0000-0000-0000000f2b04';
+do $$ begin assert (select count(*) from pg_temp.bumps where family_id = '00000000-0000-0000-0000-0000000f20f1') = 2, 'the person in recovery''s delete is announced'; end $$;
+-- The practice deletes its task: one more. A delete that removes nothing touches nothing.
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a07';
+delete from care_tasks where family_id = '00000000-0000-0000-0000-0000000f20f1';
+delete from care_tasks where family_id = '00000000-0000-0000-0000-0000000f20f1';
+do $$ begin assert (select count(*) from pg_temp.bumps where family_id = '00000000-0000-0000-0000-0000000f20f1') = 3, 'a practice''s delete is announced, an empty one isn''t'; end $$;
+-- A bulk delete across two families (a service job) touches each once; deleting a family (cascade) is fine.
+reset role;
+truncate pg_temp.bumps;
+delete from check_ins where family_id in ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000d0044');
+do $$ begin
+  assert (select string_agg(right(family_id::text, 4), ',' order by family_id) from pg_temp.bumps) = '0044,20f1', 'once per family';
+  assert (select changed_at from families where id = '00000000-0000-0000-0000-0000000f20f1') is not null, 'changed_at set';
+end $$;
+delete from families where id = '00000000-0000-0000-0000-0000000d0044';
+do $$ begin assert not exists (select 1 from families where id = '00000000-0000-0000-0000-0000000d0044'), 'family deleted with its rows'; end $$;
+drop trigger zz_count_bump on families;
+
 select 'whole_app_audit: ok';
 rollback;

@@ -1011,3 +1011,38 @@ create index if not exists family_links_org_id_idx on public.family_links (org_i
 drop index if exists public.access_log_org_id_idx;
 create index if not exists access_log_org_id_at_idx on public.access_log (org_id, at desc);
 create index if not exists access_log_family_id_at_idx on public.access_log (family_id, at desc);
+
+-- 25) Deletes never reached the rest of the family. The app listens to each family table with family_id = <family>,
+--     but Realtime matches a DELETE against the old row, which holds only the primary key, so the filter never
+--     matches: an un-ticked dose stayed "taken", a removed medication or appointment stayed on other phones, and
+--     edits to it then matched nothing. (Replica identity full would put the deleted rows in the event, and Realtime
+--     doesn't apply row security to DELETE events, so that isn't an option.) Now a delete from any of those tables
+--     touches families.changed_at for each family it removed rows from, once per statement, and the app's existing
+--     families subscription (id = <family>) reads the family again. Families that are themselves being deleted
+--     match nothing. The update runs as the function's owner, so a member who may delete a row but not change the
+--     family still announces it, and guard_family_update (which checks app writes only) lets it through. Each such
+--     update briefly holds the family's row, so deletes in one family wait for each other's commit.
+alter table public.families add column if not exists changed_at timestamptz;
+
+create or replace function public.announce_family_delete()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  update families f set changed_at = now() where f.id in (select distinct g.family_id from gone g);
+  return null;
+end $$;
+revoke all on function public.announce_family_delete() from public, anon, authenticated;
+
+do $$ declare t text; begin
+  -- Every table the app subscribes to with a family_id filter (SYNCED_TABLES in src/store/sync.ts, all but families).
+  foreach t in array array[
+    'family_members', 'family_subscriptions', 'family_links', 'care_handoffs', 'care_tasks', 'care_messages', 'care_sessions',
+    'access_log', 'family_insights', 'lab_kits', 'finance_requests', 'meeting_logs', 'appointments', 'medications', 'dose_logs',
+    'chat_messages', 'boundaries', 'goals', 'agenda_items', 'wins', 'check_ins', 'care_contacts', 'drug_tests',
+    'intervention_letters', 'conversation_logs', 'alignment_responses', 'asks', 'family_pacts', 'pact_signatures',
+    'family_scripts', 'treatment_plans', 'trust_steps', 'program_progress', 'family_meetings', 'family_moments',
+    'outreach_messages', 'warning_observations', 'naloxone_kits', 'safety_training'] loop
+    execute format('drop trigger if exists announce_family_delete on public.%I', t);
+    execute format('create trigger announce_family_delete after delete on public.%I referencing old table as gone '
+                   'for each statement execute function public.announce_family_delete()', t);
+  end loop;
+end $$;
