@@ -167,6 +167,25 @@ function storedLocal(raw: string | null, familyId: string): LocalPart {
   }
 }
 
+/**
+ * Remove the auth session supabase-js stored on this device (its key, and the -user and -code-verifier keys beside it),
+ * for a sign-out auth-js gave up on before removing it. Answers whose session it was, when the stored copy says.
+ */
+async function forgetStoredSession(): Promise<string | undefined> {
+  const key = (supabase?.auth as unknown as { storageKey?: unknown } | undefined)?.storageKey;
+  if (typeof key !== 'string' || !key) return undefined;
+  let id: string | undefined;
+  try {
+    const raw = await AsyncStorage.getItem(key);
+    const user = raw ? (JSON.parse(raw) as { user?: { id?: unknown } } | null)?.user : undefined;
+    id = typeof user?.id === 'string' ? user.id : undefined;
+  } catch {
+    // Unreadable: removed below all the same.
+  }
+  await Promise.all([key, `${key}-user`, `${key}-code-verifier`].map((k) => Promise.resolve(AsyncStorage.removeItem(k)).catch(() => {})));
+  return id;
+}
+
 export function FamilyProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<FamilyState>(() => seedFamily());
   const [mode, setMode] = useState<Mode>('loading');
@@ -218,6 +237,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   // A read found no family or practice while the client couldn't confirm this account's session (see confirmSession):
   // read again as soon as the token is refreshed, whichever screen is up.
   const sessionUnconfirmed = useRef(false);
+  // The account just signed out on this device. Its session can come back on its own after a sign-out that failed
+  // offline (a refresh in flight, or one retried when the network returns): its TOKEN_REFRESHED and SIGNED_IN events
+  // are ignored until someone signs in here (signIn / signUp clear this).
+  const signedOutUser = useRef<string | null>(null);
   // Bumped by every local edit; a server read that overlaps one is older than the screen and is dropped.
   const writeCount = useRef(0);
   const writesInFlight = useRef(0);
@@ -606,6 +629,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         // Explicit logout already crossed the local boundary and owns its cleanup.
         if (!signingOut.current) void teardownIdentity();
       } else if (s && !signingOut.current) {
+        if ((event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') && signedOutUser.current === s.user.id) {
+          // The account signed out here came back by itself: don't open it, and drop the session it stored again.
+          if (event === 'TOKEN_REFRESHED') void forgetStoredSession();
+          return;
+        }
         const sameIdentity = identity.current === s.user.id;
         void acceptSession(s).catch(() => {});
         if (sameIdentity && event === 'TOKEN_REFRESHED' && (modeRef.current === 'offline' || sessionUnconfirmed.current)) {
@@ -774,6 +802,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string) => {
       if (!supabase) return i18n.t('auth:errors.noAccounts');
       if (signingOut.current) return i18n.t('auth:errors.generic');
+      signedOutUser.current = null;
       const started = epoch.current;
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) return friendlyAuthError(error.message);
@@ -791,6 +820,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string) => {
       if (!supabase) return i18n.t('auth:errors.noAccounts');
       if (signingOut.current) return i18n.t('auth:errors.generic');
+      signedOutUser.current = null;
       const started = epoch.current;
       const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
       if (error) return friendlyAuthError(error.message);
@@ -820,7 +850,14 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         await cleanup;
         // Native cleanup failure is visible but must not trap the user in the old account.
         const result = await supabase?.auth.signOut({ scope: 'global' });
-        if (result?.error) setSyncError(i18n.t('common:signOutFailed'));
+        signedOutUser.current = uid;
+        if (result?.error) {
+          // auth-js returns a session error (an expired token whose refresh failed offline) before it removes the
+          // stored session, so the account would reopen when the network returns, or at the next cold start.
+          const stored = await forgetStoredSession();
+          signedOutUser.current = uid ?? stored ?? null;
+          setSyncError(i18n.t('common:signOutFailed'));
+        }
         if (uid && opts?.forget) {
           const keys = await Promise.resolve(AsyncStorage.getAllKeys?.()).catch(() => undefined);
           await AsyncStorage.multiRemove(privateKeysToForget(keys ?? [], uid, memberId, familyId));

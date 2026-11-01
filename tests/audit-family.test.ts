@@ -59,6 +59,8 @@ function storeHarness(opts: { getSession?: () => Promise<any> } = {}) {
   const timers = new Map<number, () => Promise<void>>();
   let timerId = 0;
   let session: any = null;
+  const removedKeys: string[] = [];
+  let signOutResult: (() => Promise<any>) | null = null;
   // What supabase.auth.getSession answers: the session, unless a test makes the token refresh fail.
   let getSession: () => Promise<any> = opts.getSession ?? (async () => ({ data: { session }, error: null }));
   const admin = deferred();
@@ -91,12 +93,12 @@ function storeHarness(opts: { getSession?: () => Promise<any> } = {}) {
     from: () => ({ update: (value: any) => selectable({ eq: async () => { followupWrites.push(value); return { error: followupError }; } }) }),
     removeChannel: () => {}, auth: {
     signInWithPassword: async () => { session = { user: { id: 'user-a' } }; authChange('SIGNED_IN', session); return { data: { session }, error: null }; },
-    getSession: () => getSession(), signOut: async () => { signOutCalls++; session = null; authChange('SIGNED_OUT', null); return { error: null }; },
+    getSession: () => getSession(), storageKey: 'sb-test-auth-token', signOut: async () => { signOutCalls++; if (signOutResult) return signOutResult(); session = null; authChange('SIGNED_OUT', null); return { error: null }; },
     onAuthStateChange: (cb: typeof authChange) => { authChange = cb; return { data: { subscription: { unsubscribe() {} } } }; },
   } };
   const module = loadModule('src/store/FamilyStore.tsx', {
     '@/i18n': { t: (s: string) => s },
-    '@react-native-async-storage/async-storage': { getItem: (key: string) => storageRead(key), setItem: async (key: string, value: string) => { persisted.push({ key, value }); }, removeItem: async () => {} },
+    '@react-native-async-storage/async-storage': { getItem: (key: string) => storageRead(key), setItem: async (key: string, value: string) => { persisted.push({ key, value }); }, removeItem: async (key: string) => { removedKeys.push(key); } },
     'react-native': { AppState: { addEventListener: (_: string, cb: typeof foreground) => { foreground = cb; return { remove() {} }; } } },
     react, 'react/jsx-runtime': { jsx: (_: any, props: any) => ({ props }) },
     '@/data/seed': { seedFamily: () => ({ ...seed(), familyId: undefined }) },
@@ -119,7 +121,7 @@ function storeHarness(opts: { getSession?: () => Promise<any> } = {}) {
   const render = () => { cursor = 0; const result = module.FamilyProvider({ children: null }).props.value; effects.splice(0).forEach((fn) => fn()); return result; };
   render();
   return { render, admin, followupWrites, setFollowupError: (error: any) => { followupError = error; }, setRpc: (fn: typeof rpc) => { rpc = fn; },
-    setGetSession: (fn: typeof getSession) => { getSession = fn; }, mySession: async () => ({ data: { session }, error: null }),
+    setGetSession: (fn: typeof getSession) => { getSession = fn; }, removedKeys, setSignOut: (fn: typeof signOutResult) => { signOutResult = fn; }, mySession: async () => ({ data: { session }, error: null }),
     setStorageRead: (fn: typeof storageRead) => { storageRead = fn; }, setMembership: (fn: typeof membership) => { membership = fn; }, setLoad: (fn: typeof load) => { load = fn; }, setPush: (fn: typeof push) => { push = fn; },
     emit: (event: string, next: any) => { session = next; authChange(event, next); },
     foreground: () => foreground('active'), persisted,
@@ -305,6 +307,45 @@ test('round 52: a stored session that cannot be restored at boot shows the offli
     for (let i = 0; i < 8; i++) { await tick(); h.render(); }
     assert.equal(h.render().mode, 'synced', later);
   }
+});
+
+// Round 53: with the token expired and its refresh failing (offline), auth-js signOut returns the session error before
+// removing the stored session. The account then reopened by itself on TOKEN_REFRESHED when the network came back, and
+// at the next cold start.
+test('round 53: a sign-out auth-js gives up on offline removes the stored session, and the account does not reopen', async () => {
+  const keys = ['sb-test-auth-token', 'sb-test-auth-token-user', 'sb-test-auth-token-code-verifier'];
+  const failed = async () => ({ error: { name: 'AuthRetryableFetchError', message: 'Network request failed' } });
+  // Signed in, then signed out from the offline screen.
+  const h = storeHarness();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  assert.equal(h.render().mode, 'synced');
+  h.setSignOut(failed);
+  await h.render().signOut();
+  assert.equal(h.render().mode, 'signedOut');
+  for (const k of keys) assert.ok(h.removedKeys.includes(k), k);
+  // The network is back: the stored refresh that was in flight lands, and auth-js reports the session again.
+  h.removedKeys.length = 0;
+  h.emit('TOKEN_REFRESHED', { user: { id: 'user-a' }, access_token: 'b' });
+  h.emit('SIGNED_IN', { user: { id: 'user-a' }, access_token: 'b' });
+  for (let i = 0; i < 5; i++) { await tick(); h.render(); }
+  assert.equal(h.render().mode, 'signedOut', 'the account does not open itself again');
+  assert.ok(h.removedKeys.includes('sb-test-auth-token'), 'the session it stored again is removed');
+  // A real sign-in still works.
+  h.setSignOut(null);
+  await h.render().signIn('a@example.invalid', 'test-only');
+  assert.equal(h.render().mode, 'synced');
+
+  // Offline at boot (the stored session couldn't be restored), then Sign out: whose session it was comes from storage.
+  const b = storeHarness({ getSession: async () => ({ data: { session: null }, error: { name: 'AuthRetryableFetchError' } }) });
+  b.setStorageRead(async (key) => (key === 'sb-test-auth-token' ? JSON.stringify({ access_token: 'a', user: { id: 'user-a' } }) : null));
+  for (let i = 0; i < 5; i++) { await tick(); b.render(); }
+  assert.equal(b.render().mode, 'offline');
+  b.setSignOut(failed);
+  await b.render().signOut();
+  for (const k of keys) assert.ok(b.removedKeys.includes(k), k);
+  b.emit('TOKEN_REFRESHED', { user: { id: 'user-a' }, access_token: 'b' });
+  for (let i = 0; i < 5; i++) { await tick(); b.render(); }
+  assert.equal(b.render().mode, 'signedOut');
 });
 
 test('second audit: older family refresh cannot undo a newer membership revocation', async () => {
