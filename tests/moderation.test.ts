@@ -76,10 +76,24 @@ test('round 26: everyday "hit you up" and "beat you home" pass, as on the server
 
 test('round 26: the client threat pattern starts with the server one, word for word', async () => {
   const { readFileSync } = await import('node:fs');
-  const sql = readFileSync('supabase/migrations/20261101000000_whole_app_audit.sql', 'utf8');
+  const { readdirSync } = await import('node:fs');
+  // The newest definition wins: the last migration (in file order) that creates the function.
+  const files = readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort();
+  const sql = files.map((f) => readFileSync(`supabase/migrations/${f}`, 'utf8')).filter((s) => s.includes('function public.chat_is_abusive')).at(-1)!;
   const fn = sql.slice(sql.lastIndexOf('create or replace function public.chat_is_abusive'));
   const server = fn.match(/or t ~ '(\\m\(i\(''\| a\)\?ll[^\n]*?)'\n/)![1].replace(/''/g, "'").replace(/\\[mM]/g, '\\b');
   const src = readFileSync('src/lib/moderation.ts', 'utf8');
   const client = src.match(/const THREAT =\s*\/(.*)\/;/)![1];
   assert.ok(client.startsWith(server + '|'), `${client}\n!=\n${server}`);
+});
+
+test('round 26: curly quotes read as straight ones, so "I’ll kill you" is caught as on the server', () => {
+  assert.equal(normalize('I’ll ‘ok’'), "i'll 'ok'");
+  for (const m of ['I’ll kill you', 'I’m going to hurt them', 'I‘ll kill you']) {
+    const r = moderate(m);
+    assert.equal(r.level, 'block', m);
+    assert.ok(r.reasons.includes('threat'), m);
+  }
+  assert.notEqual(moderate('I’ll hit you up').level, 'block');
+  assert.ok(!moderate('I’ll hit you up').reasons.includes('threat'));
 });

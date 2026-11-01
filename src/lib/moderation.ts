@@ -20,7 +20,8 @@ export interface ModerationResult {
 const LEET: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', $: 's', '!': 'i' };
 
 export function normalize(text: string): string {
-  let t = text.toLowerCase();
+  // Curly quotes (iPhone keyboards type ’ by default) count as the straight one, so "I’ll" reads as "I'll".
+  let t = text.toLowerCase().replace(/[\u2018\u2019]/g, "'");
   // Join letters split by dots/dashes/spaces/asterisks: "f.u.c.k", "s h i t"
   t = t.replace(/\b(?:[a-z0-9@$!*][.\-_* ]){2,}[a-z0-9@$!*]\b/g, (m) => m.replace(/[.\-_* ]/g, ''));
   t = t.replace(/[013457@$!]/g, (ch) => LEET[ch] ?? ch);
