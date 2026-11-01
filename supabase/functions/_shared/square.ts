@@ -301,6 +301,14 @@ async function subscriptionsOnFile(db: SupabaseClient, ids: string[]): Promise<S
   return new Set((data ?? []).map((r: Row) => r.square_subscription_id));
 }
 
+/** Which of these Square customers are on any practice's billing record. Throws if that can't be read. */
+async function customersOnFile(db: SupabaseClient, ids: string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const { data, error } = await db.from('practice_billing').select('square_customer_id').in('square_customer_id', ids);
+  if (error) throw error;
+  return new Set((data ?? []).map((r: Row) => r.square_customer_id));
+}
+
 const subscriptionEnded = (s: Row) => s.status === 'CANCELED' || s.status === 'DEACTIVATED';
 
 /** The Square customers made for this practice by checkouts (reference_id = the practice). Throws if Square can't be searched. */
@@ -348,11 +356,15 @@ async function stopSuperseded(db: SupabaseClient, c: Row, later: Row, paymentId?
     return;
   }
   // Without a customer on the payment, the first attempt made one for this practice (reference_id = the practice).
-  // That customer is new (made after the claim); one from an earlier checkout of the practice isn't it, so finding
-  // only those says nothing.
-  const customerIds: string[] = pay.payment.customer_id
-    ? [pay.payment.customer_id]
-    : (await practiceCustomers(c.org_id)).filter((x) => x.created_at && new Date(x.created_at).getTime() >= new Date(c.completed_at).getTime() - CLOCK_SKEW_MS).map((x) => x.id);
+  // That customer is new (made after the claim) and on no billing record; one from an earlier checkout of the
+  // practice, or the later checkout's own new customer (on file), isn't it, so finding only those says nothing.
+  let customerIds: string[];
+  if (pay.payment.customer_id) customerIds = [pay.payment.customer_id];
+  else {
+    const fresh = (await practiceCustomers(c.org_id)).filter((x) => x.created_at && new Date(x.created_at).getTime() >= new Date(c.completed_at).getTime() - CLOCK_SKEW_MS).map((x) => x.id as string);
+    const onFile = await customersOnFile(db, fresh);
+    customerIds = fresh.filter((id) => !onFile.has(id));
+  }
   if (!customerIds.length) {
     // Square can take a minute or more before a new customer shows up in search: shortly after the claim, come back
     // later (the webhook retries; the return page reads "still processing"). After that, an admin checks Square.

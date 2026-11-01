@@ -11,8 +11,8 @@ const DAY = 864e5;
 type Row = Record<string, any>;
 
 // forgetKeys: Square no longer honours an idempotency key on a later call (it publishes no retention period).
-// noCustomer: the payment has no Square customer, so the first attempt creates one.
-function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; noCustomer?: boolean } = {}) {
+// noCustomer: the payment has no Square customer, so the first attempt creates one (laterNoCustomer: the same for checkout B).
+function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; noCustomer?: boolean; laterNoCustomer?: boolean } = {}) {
   // Square's customer search can lag behind a new customer (set true to find none yet).
   let customerSearchLag = false;
   const tables: Record<string, Row[]> = {
@@ -72,7 +72,7 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
     if (path === '/v2/orders/ORD') return Response.json({ order: { tenders: [{ payment_id: 'PAY' }] } });
     if (path === '/v2/orders/ORDB') return Response.json({ order: { tenders: [{ payment_id: 'PAYB' }] } });
     if (path === '/v2/payments/PAY') return Response.json({ payment: { id: 'PAY', order_id: 'ORD', status: 'COMPLETED', amount_money: { amount: 14900 }, customer_id: o.noCustomer ? undefined : 'CUST', location_id: 'LOC' } });
-    if (path === '/v2/payments/PAYB') return Response.json({ payment: { id: 'PAYB', order_id: 'ORDB', status: 'COMPLETED', amount_money: { amount: 39900 }, customer_id: 'CUST', location_id: 'LOC' } });
+    if (path === '/v2/payments/PAYB') return Response.json({ payment: { id: 'PAYB', order_id: 'ORDB', status: 'COMPLETED', amount_money: { amount: 39900 }, customer_id: o.laterNoCustomer ? undefined : 'CUST', location_id: 'LOC' } });
     if (path === '/v2/customers/search') {
       const ref = body.query?.filter?.reference_id?.exact;
       // While lagging, only customers made long ago are searchable.
@@ -130,7 +130,7 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
   };
   const finalize = (by: Row = { checkoutId: CK }) => shared.finalizeCheckout(db, by);
   return {
-    tables, square, subs, calls, finalize, webhook, shared, db, errors,
+    tables, square, subs, calls, finalize, webhook, shared, db, errors, customers,
     setCustomerSearchLag: (v: boolean) => { customerSearchLag = v; },
     /** A customer an earlier no-customer checkout of this practice made long ago. */
     addOldCustomer: () => { customers.push({ id: 'CUSTOLD', reference_id: O, old: true, created_at: new Date(Date.now() - 60 * DAY).toISOString() }); },
@@ -468,6 +468,29 @@ test("finalizeCheckout: an older customer of the practice doesn't count as findi
   await new Promise((r) => setTimeout(r, 5));
   assert.equal((await h.finalize({ checkoutId: 'B' })).ok, true);
   h.setCustomerSearchLag(true); // only CUSTOLD is searchable
+  assert.equal(await h.webhook(paidEvent), 500, 'retried, not done');
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.match(h.bill().note, /check Square for an extra subscription/);
+  assert.equal(h.subs[strayId].canceled_date, undefined);
+  h.setCustomerSearchLag(false);
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.ok(h.subs[strayId].canceled_date);
+});
+
+test("finalizeCheckout: the later checkout's own new customer doesn't count as finding the superseded checkout's", async () => {
+  const h = harness({ noCustomer: true, laterNoCustomer: true });
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500); // CK claimed, its customer and subscription made, record not saved
+  const strayId = Object.keys(h.subs).find((k) => k !== 'OLD')!;
+  h.setFail();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await h.finalize({ checkoutId: 'B' })).ok, true); // B saved with a new customer of its own
+  assert.notEqual(h.bill().square_customer_id, h.subs[strayId].customer_id);
+  // Square's search already has B's customer, not yet CK's.
+  h.setCustomerSearchLag(true);
+  for (const c of h.customers) if (c.id === h.bill().square_customer_id) c.old = true;
   assert.equal(await h.webhook(paidEvent), 500, 'retried, not done');
   h.ageClaim(10 * 60e3);
   assert.equal(await h.webhook(paidEvent), 200);
