@@ -52,5 +52,5 @@ for (const t of ['families', 'family_members']) {
 test('outreach: with reads working, the stage reaches the AI', async () => {
   const h = setup(() => false);
   await h.call();
-  assert.match(h.sent[0] ?? '', /Loved one: Sam \(son\), in treatment\./);
+  assert.match(h.sent[0] ?? '', /Loved one: "Sam" \("son"\), in treatment\./);
 });

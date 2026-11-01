@@ -124,7 +124,7 @@ test('outreach: the loved one is the current person in recovery, whatever order 
       '../_shared/plus.ts': { freeLimitReached: () => null, plusRequired: () => null, refundFreeAi: async () => {}, useFreeAi: async () => ({ status: 'plus' }) },
     }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });
     await quiet(() => handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ familyId: 'f1', draft: 'come home' }) })));
-    assert.match(sent[0] ?? '', /Loved one: Sam \(son\)/);
+    assert.match(sent[0] ?? '', /Loved one: "Sam" \("son"\)/);
   }
 });
 
