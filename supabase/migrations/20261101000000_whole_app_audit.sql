@@ -613,3 +613,89 @@ begin
   if not found then return; end if;
   perform call_edge('notify', jsonb_build_object('event', 'care_completed', 'id', p_link, 'internal', true));
 end $$;
+
+-- 16) An invite to become a client (sent during an SOS) stayed pending after a parent connected with the practice's
+--     code instead: the family kept seeing it, and accepting it reset what they share to the invite card's choices and
+--     told the practice about a "new client". Connecting (or accepting a handoff to that practice) now answers the
+--     invite, and accepting an invite to a practice the family is already a client of changes nothing.
+create or replace function public.connect_org(p_family uuid, p_code text, p_scopes jsonb)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare oid uuid; lid uuid;
+begin
+  if not is_family_approver(p_family) then raise exception 'only a parent or partner can connect a professional'; end if;
+  select id into oid from organizations where connect_code = upper(trim(p_code));
+  if oid is null then raise exception 'invalid connect code'; end if;
+  perform assert_org_capacity(oid, p_family);
+  insert into family_links(family_id, org_id, status, kind, scopes, connected_by)
+  values (p_family, oid, 'active', 'ongoing', p_scopes, my_member_id(p_family))
+  on conflict (family_id, org_id) do update set status = 'active', kind = 'ongoing', expires_at = null, scopes = excluded.scopes,
+    revoked_at = null, ended_by = null, end_note = null, connected_by = excluded.connected_by
+  returning id into lid;
+  update care_handoffs set status = 'cancelled', decided_at = now()
+   where family_id = p_family and to_org = oid and kind = 'invite' and status = 'pending';
+  return lid;
+end $$;
+
+create or replace function public.decide_handoff(p_handoff uuid, p_accept boolean, p_scopes jsonb)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare h record; scopes jsonb; lid uuid;
+begin
+  select * into h from care_handoffs where id = p_handoff for update;
+  if h.id is null or h.status <> 'pending' then raise exception 'not pending'; end if;
+  if not is_family_approver(h.family_id) then raise exception 'only a parent or partner can decide'; end if;
+
+  if not coalesce(p_accept, false) then
+    update care_handoffs set status = 'declined', decided_by = my_member_id(h.family_id), decided_at = now() where id = h.id;
+    return null;
+  end if;
+
+  -- An invite to a practice the family is already a client of changes nothing (scopes stay as the family set them).
+  if h.kind = 'invite' then
+    select id into lid from family_links
+     where family_id = h.family_id and org_id = h.to_org and status = 'active' and kind = 'ongoing';
+    if lid is not null then
+      update care_handoffs set status = 'cancelled', decided_at = now() where id = h.id;
+      return lid;
+    end if;
+  end if;
+
+  perform assert_org_capacity(h.to_org, h.family_id);
+  scopes := coalesce(p_scopes, (select l.scopes from family_links l where l.family_id = h.family_id and l.org_id = h.from_org),
+            '{"money":true,"meetings":true,"appointments":true,"meds":true,"tests":true,"plan":true,"checkins":true,"chat":false}'::jsonb);
+  insert into family_links(family_id, org_id, status, kind, scopes, connected_by)
+  values (h.family_id, h.to_org, 'active', 'ongoing', scopes, my_member_id(h.family_id))
+  on conflict (family_id, org_id) do update set status = 'active', kind = 'ongoing', expires_at = null, scopes = excluded.scopes,
+    revoked_at = null, ended_by = null, end_note = null, connected_by = excluded.connected_by
+  returning id into lid;
+
+  if h.include_history and h.from_org is not null then
+    -- The sending practice's own history…
+    insert into care_history_access(family_id, org_id, source_org, source_org_name, include_notes, handoff_id, granted_at, notes_granted_at)
+    values (h.family_id, h.to_org, h.from_org, h.from_org_name, h.include_notes, h.id, now(), case when h.include_notes then now() end)
+    on conflict (family_id, org_id, source_org) do update set include_notes = care_history_access.include_notes or excluded.include_notes,
+      handoff_id = excluded.handoff_id, granted_at = now(),
+      notes_granted_at = case when excluded.include_notes then now() else care_history_access.notes_granted_at end;
+    -- …and everything it had inherited, so the whole journey follows the family.
+    insert into care_history_access(family_id, org_id, source_org, source_org_name, include_notes, handoff_id, granted_at, notes_granted_at)
+    select a.family_id, h.to_org, a.source_org, a.source_org_name, a.include_notes and h.include_notes, h.id, a.granted_at,
+           case when a.include_notes and h.include_notes then a.notes_granted_at end
+    from care_history_access a where a.family_id = h.family_id and a.org_id = h.from_org and a.source_org <> h.to_org
+    -- Already held (inherited earlier, or directly from that practice): a new handoff is new consent, so it can
+    -- widen what's held up to the sending practice's own cut-offs (and add notes when both share them), never less.
+    on conflict (family_id, org_id, source_org) do update set include_notes = care_history_access.include_notes or excluded.include_notes,
+      granted_at = greatest(care_history_access.granted_at, excluded.granted_at),
+      notes_granted_at = greatest(care_history_access.notes_granted_at, excluded.notes_granted_at);
+  end if;
+
+  if h.end_my_care then
+    update family_links set status = 'revoked', revoked_at = now(), ended_by = 'handoff'
+    where family_id = h.family_id and org_id = h.from_org and status = 'active' and kind = 'ongoing';
+  end if;
+
+  update care_handoffs set status = 'accepted', decided_by = my_member_id(h.family_id), decided_at = now() where id = h.id;
+  -- The family is now that practice's client: an invite from it still pending is answered.
+  update care_handoffs set status = 'cancelled', decided_at = now()
+   where family_id = h.family_id and to_org = h.to_org and kind = 'invite' and status = 'pending' and id <> h.id;
+  perform call_edge('notify', jsonb_build_object('event', 'handoff_accepted', 'id', h.id, 'internal', true));
+  return lid;
+end $$;

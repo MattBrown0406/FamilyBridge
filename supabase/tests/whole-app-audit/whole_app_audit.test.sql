@@ -629,5 +629,64 @@ do $$ begin
           from family_links where id = '00000000-0000-0000-0000-0000000af2e2'), 'a disconnect in between stays the family''s';
 end $$;
 
+-- 16) An invite to become a client is answered once the family is that practice's client some other way.
+insert into auth.users(id) values ('00000000-0000-0000-0000-00000000b001'), ('00000000-0000-0000-0000-00000000b003');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000b00f1', 'Invite 1'), ('00000000-0000-0000-0000-0000000b00f2', 'Invite 2'),
+  ('00000000-0000-0000-0000-0000000b00f3', 'Invite 3');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000b01a1', '00000000-0000-0000-0000-0000000b00f1', '00000000-0000-0000-0000-00000000b001', 'P', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000b01a2', '00000000-0000-0000-0000-0000000b00f2', '00000000-0000-0000-0000-00000000b001', 'P', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000b01a3', '00000000-0000-0000-0000-0000000b00f3', '00000000-0000-0000-0000-00000000b001', 'P', 'parent', 'active');
+insert into organizations(id, name, kind, connect_code, plan, plan_until) values
+  ('00000000-0000-0000-0000-0000000b00c0', 'Invite Org', 'interventionist', 'INVITE16', 'practice', now() + interval '1 year'),
+  ('00000000-0000-0000-0000-0000000b00d0', 'Referrer', 'therapist', 'REFER016', 'practice', now() + interval '1 year');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000b00c1', '00000000-0000-0000-0000-0000000b00c0', '00000000-0000-0000-0000-00000000b003', 'S', 'owner', 'active');
+insert into family_links(id, family_id, org_id, status, kind, scopes, expires_at) values
+  ('00000000-0000-0000-0000-0000000b02e1', '00000000-0000-0000-0000-0000000b00f1', '00000000-0000-0000-0000-0000000b00c0', 'active', 'crisis', '{}', now() + interval '1 day'),
+  ('00000000-0000-0000-0000-0000000b02e2', '00000000-0000-0000-0000-0000000b00f2', '00000000-0000-0000-0000-0000000b00c0', 'active', 'ongoing',
+   '{"money":false,"meetings":true,"appointments":true,"meds":false,"tests":false,"plan":true,"checkins":true,"chat":true}', null),
+  ('00000000-0000-0000-0000-0000000b02e3', '00000000-0000-0000-0000-0000000b00f3', '00000000-0000-0000-0000-0000000b00d0', 'active', 'ongoing', '{}', null);
+-- Invites already pending next to a client link (or next to a referral to the same practice), as a race could leave.
+insert into care_handoffs(id, family_id, from_org, to_org, from_org_name, to_org_name, to_org_kind, include_history, include_notes, kind) values
+  ('00000000-0000-0000-0000-0000000b0302', '00000000-0000-0000-0000-0000000b00f2', '00000000-0000-0000-0000-0000000b00c0',
+   '00000000-0000-0000-0000-0000000b00c0', 'Invite Org', 'Invite Org', 'interventionist', false, false, 'invite'),
+  ('00000000-0000-0000-0000-0000000b0303', '00000000-0000-0000-0000-0000000b00f3', '00000000-0000-0000-0000-0000000b00c0',
+   '00000000-0000-0000-0000-0000000b00c0', 'Invite Org', 'Invite Org', 'interventionist', false, false, 'invite'),
+  ('00000000-0000-0000-0000-0000000b0304', '00000000-0000-0000-0000-0000000b00f3', '00000000-0000-0000-0000-0000000b00d0',
+   '00000000-0000-0000-0000-0000000b00c0', 'Referrer', 'Invite Org', 'interventionist', false, false, 'handoff');
+create temp table i16(id uuid);
+grant all on i16 to authenticated;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000b003';
+insert into i16 select invite_to_practice('00000000-0000-0000-0000-0000000b00f1', '00000000-0000-0000-0000-0000000b00c0', 'Stay with us');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000b001';
+select connect_org('00000000-0000-0000-0000-0000000b00f1', 'invite16',
+  '{"money":false,"meetings":true,"appointments":false,"meds":false,"tests":false,"plan":true,"checkins":true,"chat":true}');
+do $$ begin
+  begin
+    perform decide_handoff((select id from i16), true, null);
+    raise exception 'accepted';
+  exception when others then
+    assert sqlerrm = 'not pending', 'the answered invite can''t be accepted afterwards: ' || sqlerrm;
+  end;
+  assert decide_handoff('00000000-0000-0000-0000-0000000b0302', true, '{"money":true,"meds":true,"tests":true}') = '00000000-0000-0000-0000-0000000b02e2',
+         'accepting an invite as a client returns the link';
+end $$;
+select decide_handoff('00000000-0000-0000-0000-0000000b0304', true, null);
+reset role;
+do $$ begin
+  assert (select status = 'cancelled' and decided_at = now() from care_handoffs where id = (select id from i16)),
+         'connecting with the code answers the invite';
+  assert (select kind = 'ongoing' and scopes ->> 'chat' = 'true' and scopes ->> 'appointments' = 'false' and expires_at is null
+          from family_links where id = '00000000-0000-0000-0000-0000000b02e1'), 'connecting makes the link ongoing with the family''s choices';
+  assert (select status = 'cancelled' from care_handoffs where id = '00000000-0000-0000-0000-0000000b0302'), 'an invite to a client is answered';
+  assert (select scopes = '{"money":false,"meetings":true,"appointments":true,"meds":false,"tests":false,"plan":true,"checkins":true,"chat":true}'::jsonb
+          from family_links where id = '00000000-0000-0000-0000-0000000b02e2'), 'what a client shares stays as it was';
+  assert (select status = 'accepted' from care_handoffs where id = '00000000-0000-0000-0000-0000000b0304'), 'the referral is accepted';
+  assert (select status = 'cancelled' from care_handoffs where id = '00000000-0000-0000-0000-0000000b0303'),
+         'accepting a referral to the practice answers its invite';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
