@@ -1289,6 +1289,8 @@ end $$;
 --     on 4000-character crafted input (measured: each well under 100 ms).
 --     "Hit you up" is friendly unless a violent tail follows it (up the side, against, so bad/hard, good, in the
 --     face/head/mouth): "I'll hit you up this weekend / in a bit / tmrw / by text" are everyday messages.
+--     Normalisation order (the client mirrors it): NFKC + lower; strip invisibles; apostrophes; spaces collapse;
+--     join spaced letters; @ $ ! inside words; digits; drop "*" and collapse letter runs.
 create or replace function public.chat_is_abusive(p text)
 returns boolean language plpgsql immutable as $$
 declare
@@ -1296,25 +1298,35 @@ declare
   m text;
   c text;
 begin
-  -- 1-3: lower case; apostrophe-likes (’ ‘ ´ ʼ ` ′ ＇) read as '; no-break and figure spaces read as a space.
-  t := lower(p);
+  -- 1: compatibility forms read as plain ones (fullwidth "ｋｉｌｌ", ligatures, superscript digits), then lower case.
+  t := lower(normalize(p, NFKC));
+  -- 2: invisible characters go: zero-width space / non-joiner / joiner, word joiner, byte-order mark, soft hyphen.
+  t := translate(t, E'\u200b\u200c\u200d\u2060\ufeff\u00ad', '');
+  -- 3: apostrophe-likes (’ ‘ ´ ʼ ` ′ ＇) read as '. NFKC has already turned ´ into a space and a combining acute
+  --    (U+0301) and ＇ into ', so that pair is mapped too.
+  t := replace(t, E' \u0301', '''');
   t := translate(t, E'\u2019\u2018\u00b4\u02bc\u0060\u2032\uff07', repeat('''', 7));
+  -- 4: no-break, figure and narrow no-break spaces read as a space; then every run of space, tab, newline, carriage
+  --    return, form feed or vertical tab reads as one plain space ("kill  yourself", "kill\nyourself").
   t := translate(t, E'\u00a0\u2007\u202f', '   ');
+  t := regexp_replace(t, E'[ \t\n\r\f\x0b]+', ' ', 'g');
+  -- 5: spaced-out letters join up ("k.i.l.l", "f u c k").
   loop
     m := substring(t from '(?:^|[^a-z0-9@$!*])([a-z0-9@$!*](?:[.\-_* ][a-z0-9@$!*]){2,})(?:$|[^a-z0-9@$!*.\-_])');
     exit when m is null;
     t := replace(t, m, regexp_replace(m, '[.\-_* ]', '', 'g'));
   end loop;
-  -- 4: digits as letters.
-  t := translate(t, '013457', 'oieast');
-  -- 5: @ $ ! as letters only inside a word (a letter follows, after any more of them): "sh!t", "$hit", "@sshole".
-  --    A trailing or standalone one stays, so "I'll kill you!" still ends the word.
+  -- 6: @ $ ! as letters only inside a word (a letter follows, after any more of them): "sh!t", "$hit", "@sshole".
+  --    This runs before digits, so a digit after the symbol is not yet a letter: "I'll kill you!1" keeps its "!",
+  --    which still ends the word.
   t := regexp_replace(t, '@(?=[@$!]*[a-z])', 'a', 'g');
   t := regexp_replace(t, '\$(?=[@$!]*[a-z])', 's', 'g');
   t := regexp_replace(t, '!(?=[@$!]*[a-z])', 'i', 'g');
-  t := regexp_replace(t, '\*', '', 'g');
-  -- 6: a run of three or more of one letter reads as one ("fuuuck"). One linear pass per letter: the old
-  --    back-reference '([a-z])\1{2,}' sent the regex engine into backtracking (a 4000-character "abab..." took ~80 s).
+  -- 7: digits as letters.
+  t := translate(t, '013457', 'oieast');
+  -- 8: "*" goes; then a run of three or more of one letter reads as one ("fuuuck"). One linear pass per letter: the
+  --    old back-reference '([a-z])\1{2,}' sent the regex engine into backtracking (a 4000-character "abab..." took ~80 s).
+  t := replace(t, '*', '');
   foreach c in array regexp_split_to_array('abcdefghijklmnopqrstuvwxyz', '') loop
     t := regexp_replace(t, c || '{3,}', c, 'g');
   end loop;

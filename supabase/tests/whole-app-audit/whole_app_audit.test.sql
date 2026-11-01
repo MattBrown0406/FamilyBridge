@@ -1375,5 +1375,31 @@ do $$ declare s text; begin
   end loop;
 end $$;
 
+-- 31c) Normalisation order: NFKC + lower, invisibles stripped, apostrophes, whitespace runs to one space, spaced letters
+--      joined, @ $ ! inside words, then digits, then "*" and letter runs. A symbol before a digit ("!1") stays a symbol.
+do $$ declare s text; begin
+  foreach s in array array['I''ll kill you!1',
+                           'you are an idiot!1',
+                           'kill  yourself',
+                           E'kill\nyourself',
+                           E'kill\tyourself',
+                           'shut  up',
+                           'I  hate you',
+                           E'I\u00a0\u00a0hate you',
+                           E'I''ll k\u200bi\u200bl\u200bl you',
+                           E'I''ll kill\u200b you',
+                           E'f\u200du\u200cc\u2060k you',
+                           E'\ufefffuck you',
+                           E'I''ll kil\u00adl you',
+                           E'fu\u00adck you',
+                           E'\uff29\uff07\uff4c\uff4c\u3000\uff4b\uff49\uff4c\uff4c\u3000\uff59\uff4f\uff55',
+                           E'\uff46\uff55\uff43\uff4b\u3000\uff59\uff4f\uff55'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+  foreach s in array array['See you at 7!', 'Proud of you!1', 'Call me at 555-0100', E'Good\n\nnight', 'Caf' || E'\u00e9 at 3?'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
