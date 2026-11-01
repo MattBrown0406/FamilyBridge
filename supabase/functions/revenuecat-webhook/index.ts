@@ -209,14 +209,21 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
     if (paidErr) return fail(paidErr);
     const reversal = ev.type === 'REFUND_REVERSED';
     const starts = ACTIVE.has(ev.type) && !reversal;
+    const time = (v: string | null | undefined) => (v ? new Date(v).getTime() : 0);
+    // An ending may only find a plan that ended during this subscription's current period (it was ended at or after
+    // the period this event belongs to began, as when it is a retry or a repeat of the event that ended it). A plan
+    // that ended before then was another, earlier subscription's: this one (e.g. a lapsed buyer's resubscription) never
+    // paid for it, so its failed renewal or expiration must not touch that practice. Without the period's start
+    // (purchased_at_ms) nothing shows the two are the same subscription, so an ended plan isn't used.
+    const periodStart = Number(ev.purchased_at_ms) || 0;
+    const sameSubscription = (r: { updated_at?: string | null }) => periodStart > 0 && time(r.updated_at) >= periodStart;
     // deno-lint-ignore no-explicit-any
-    const rows = ((paid ?? []) as any[]).filter((r) => !starts || r.status !== 'canceled');
+    const rows = ((paid ?? []) as any[]).filter((r) => r.status !== 'canceled' || reversal || (!starts && sameSubscription(r)));
     // Should a buyer's subscription be on more than one practice, one is chosen the same way every time: an ended plan
     // first for a reversed refund and a live one first otherwise, then the one on this event's plan and period, then
     // the newest.
     const rank = (r: { status: string; plan: string | null; period: string | null }) =>
       ((r.status === 'canceled') === reversal ? 2 : 0) + (r.plan === p.plan && r.period === p.period ? 1 : 0);
-    const time = (v: string | null | undefined) => (v ? new Date(v).getTime() : 0);
     rows.sort((a, b) => rank(b) - rank(a) || time(b.updated_at) - time(a.updated_at) || String(a.org_id).localeCompare(String(b.org_id)));
     if (rows.length > 1) console.error('revenuecat: one App Store buyer pays for more than one practice', userId, rows.map((r) => r.org_id));
     orgId = rows[0]?.org_id;

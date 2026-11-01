@@ -1118,7 +1118,8 @@ for (const kind of ['refund', 'expiration'] as const) {
     h.tables.org_staff = [{ org_id: O, user_id: U, role: 'staff', status: 'active' }, { org_id: 'org-2', user_id: U, role: 'owner', status: 'active' }];
     const comp = new Date(Date.now() + 60 * DAY).toISOString();
     h.tables.organizations.push({ id: 'org-2', plan: 'practice', plan_until: comp, billing_period: 'monthly' });
-    const ev = kind === 'refund' ? { type: 'CANCELLATION', expiration_at_ms: Date.now() - 1000 } : { type: 'EXPIRATION', expiration_at_ms: Date.now() - 1000 };
+    // As RevenueCat sends them: with the current period's start (purchased_at_ms).
+    const ev = kind === 'refund' ? { type: 'CANCELLATION', purchased_at_ms: Date.now() - 10 * DAY, expiration_at_ms: Date.now() - 1000 } : { type: 'EXPIRATION', purchased_at_ms: Date.now() - 30 * DAY, expiration_at_ms: Date.now() - 1000 };
     h.setFail((t, op) => t === 'organizations' && op === 'update');
     assert.ok((await quiet(() => h.rc(ev))).status >= 500);
     assert.equal(h.bill().status, 'canceled', 'the row was ended before the failure');
@@ -1129,3 +1130,20 @@ for (const kind of ['refund', 'expiration'] as const) {
     assert.deepEqual(h.tables.practice_billing.map((b) => b.org_id), [O], 'O2 gets no billing row');
   });
 }
+
+test('a later subscription\'s failed renewal and expiration never touch a practice whose plan ended before it began', async () => {
+  const comp = Date.now() + 60 * DAY;
+  const h = harness({ billing: { source: 'apple', apple_user_id: U, status: 'canceled', plan: 'solo', period: 'monthly', updated_at: new Date(Date.now() - 40 * DAY).toISOString(), note: null }, planUntil: comp });
+  // U was demoted at O; O's plan ended 40 days ago and an admin has since comped O for 60 days (organizations only).
+  h.tables.org_staff = [{ org_id: O, user_id: U, role: 'staff', status: 'active' }];
+  const started = Date.now() - 2 * DAY;
+  assert.equal((await h.rc({ type: 'RENEWAL', purchased_at_ms: started, expiration_at_ms: Date.now() + 28 * DAY })).text, 'no practice');
+  assert.equal((await h.rc({ type: 'BILLING_ISSUE', purchased_at_ms: started })).text, 'no practice');
+  assert.equal((await h.rc({ type: 'CANCELLATION', purchased_at_ms: started, expiration_at_ms: Date.now() + 28 * DAY })).text, 'no practice');
+  assert.equal((await h.rc({ type: 'EXPIRATION', purchased_at_ms: started, expiration_at_ms: Date.now() - 1000 })).text, 'no practice');
+  assert.deepEqual([h.bill().status, h.bill().note], ['canceled', null]);
+  assert.equal(h.planUntil(), comp, 'the comp stays');
+  // Without the period's start nothing ties the event to that plan either.
+  assert.equal((await h.rc({ type: 'EXPIRATION', expiration_at_ms: Date.now() - 1000 })).text, 'no practice');
+  assert.equal(h.planUntil(), comp);
+});
