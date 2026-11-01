@@ -47,7 +47,7 @@ function makeDb(tables: Record<string, Row[]>, fail?: (table: string, op: string
   return { from, rpc: async () => ({ data: null, error: null }) };
 }
 
-function harness(o: { billing: Row; planUntil: number; chargedThrough?: number; cancelFails?: boolean; sub?: Row; linkStatus?: number; fail?: (t: string, op: string) => boolean }) {
+function harness(o: { billing: Row; planUntil: number; chargedThrough?: number; cancelFails?: boolean; sub?: Row; linkStatus?: number; orderPayment?: string; fail?: (t: string, op: string) => boolean }) {
   const tables: Record<string, Row[]> = {
     org_staff: [{ org_id: O, user_id: U, role: 'owner', status: 'active' }],
     organizations: [{ id: O, plan: 'solo', plan_until: new Date(o.planUntil).toISOString(), billing_period: 'monthly' }],
@@ -63,6 +63,9 @@ function harness(o: { billing: Row; planUntil: number; chargedThrough?: number; 
     const path = new URL(url).pathname;
     square.push(`${init.method} ${path}`);
     const ctd = new Date(o.chargedThrough ?? Date.now() - 30 * DAY).toISOString().slice(0, 10);
+    // Order ORD1's payment link: paid (orderPayment = the payment's status) or not.
+    if (path === '/v2/orders/ORD1') return Response.json({ order: { id: 'ORD1', tenders: o.orderPayment ? [{ payment_id: 'P1' }] : [] } });
+    if (path === '/v2/payments/P1') return Response.json({ payment: { id: 'P1', order_id: 'ORD1', status: o.orderPayment } });
     if (path.startsWith('/v2/online-checkout/payment-links/')) {
       const st = o.linkStatus ?? 200;
       return st === 200 ? Response.json({ id: path.split('/').pop() }) : Response.json({ errors: [{ code: st === 404 ? 'NOT_FOUND' : 'SERVICE_UNAVAILABLE', detail: 'x' }] }, { status: st });
@@ -262,7 +265,7 @@ test('admin practice.delete waits (409) while a paid checkout is still being fin
   loadModule('supabase/functions/admin/index.ts', {
     'npm:@supabase/supabase-js@2': { createClient: () => db },
     '../_shared/deleteAccount.ts': { deleteAccount: async () => ({ status: 200, body: {} }), removeFolder: async () => {} },
-    '../_shared/square.ts': { unfinishedCheckout: async () => unfinished, closeOpenCheckouts: async () => {}, cancelSquareSubscription: async () => (cancelled++, true) },
+    '../_shared/square.ts': { unfinishedCheckout: async () => unfinished, paidOpenCheckout: async () => false, closeOpenCheckouts: async () => {}, cancelSquareSubscription: async () => (cancelled++, true) },
   }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });
   const call = async () => {
     const r = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ action: 'practice.delete', id: O, confirm: 'Practice' }) }));
@@ -308,6 +311,24 @@ test('deleting a practice closes its open Square payment links first; a link tha
   const r = await quiet(() => deletion(down).run());
   assert.deepEqual([r.status, r.body.error], [409, 'billing_cancel_failed']);
   assert.equal(down.tables.organizations.length, 1);
+});
+
+test('deleting a practice waits while a payment link was paid but not processed yet; an unpaid one is closed', async () => {
+  for (const status of ['COMPLETED', 'APPROVED'] as const) {
+    const h = harness({ billing: { source: 'apple', status: 'active' }, planUntil: Date.now(), orderPayment: status });
+    h.tables.practice_checkouts = [{ id: 'ck', org_id: O, status: 'pending', square_order_id: 'ORD1', square_payment_link_id: 'LINK1' }];
+    const r = await deletion(h).run();
+    assert.deepEqual([r.status, r.body.error], [409, 'checkout_finishing'], status);
+    assert.equal(h.tables.organizations.length, 1);
+    assert.ok(!h.square.some((x) => x.startsWith('DELETE')), 'link not closed');
+  }
+  const unpaid = harness({ billing: { source: 'apple', status: 'active' }, planUntil: Date.now() });
+  unpaid.tables.practice_checkouts = [{ id: 'ck', org_id: O, status: 'pending', square_order_id: 'ORD1', square_payment_link_id: 'LINK1' }];
+  assert.equal((await deletion(unpaid).run()).status, 200);
+  assert.ok(unpaid.square.includes('DELETE /v2/online-checkout/payment-links/LINK1'));
+  const failed = harness({ billing: { source: 'apple', status: 'active' }, planUntil: Date.now(), orderPayment: 'FAILED' });
+  failed.tables.practice_checkouts = [{ id: 'ck', org_id: O, status: 'pending', square_order_id: 'ORD1', square_payment_link_id: 'LINK1' }];
+  assert.equal((await deletion(failed).run()).status, 200, 'a failed payment took no money');
 });
 
 for (const why of ['checkout_finishing', 'billing_cancel_failed'] as const) {

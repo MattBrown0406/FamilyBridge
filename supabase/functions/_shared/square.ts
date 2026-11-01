@@ -478,9 +478,35 @@ export const paidThrough = (ymd: string) => {
   return d.toISOString();
 };
 
+const notFound = (e: unknown) => e instanceof SquareError && Array.isArray(e.detail) && e.detail.some((d: Row) => d?.code === 'NOT_FOUND');
+
+/**
+ * A checkout of this practice that is still pending here but whose Square payment link was already paid (its webhook
+ * not processed yet, or its claim released after a failure). Deleting the practice now would keep that money for a
+ * practice that's gone, so deletion waits. Throws if Square can't be asked.
+ */
+export async function paidOpenCheckout(db: SupabaseClient, orgId: string): Promise<boolean> {
+  const { data, error } = await db.from('practice_checkouts').select('id, square_order_id').eq('org_id', orgId).eq('status', 'pending');
+  if (error) throw error;
+  for (const c of (data ?? []) as Row[]) {
+    if (!c.square_order_id) continue;
+    const r = await sq(`/v2/orders/${encodeURIComponent(c.square_order_id)}`).catch((e) => {
+      if (notFound(e)) return null;
+      throw e;
+    });
+    for (const t of (r?.order?.tenders ?? []) as Row[]) {
+      if (!t.payment_id) continue;
+      const { payment } = await sq(`/v2/payments/${encodeURIComponent(t.payment_id)}`);
+      // Completed, or on its way to it.
+      if (['COMPLETED', 'APPROVED', 'PENDING'].includes(payment?.status)) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Close the Square payment links of this practice's checkouts that haven't been paid, so none can take a payment once
- * the practice (and its checkouts) are gone. A link Square no longer has counts as closed. Throws on any other failure.
+ * the practice (and its checkouts) are gone. Callers check paidOpenCheckout first: a link already paid isn't "open". A link Square no longer has counts as closed. Throws on any other failure.
  */
 export async function closeOpenCheckouts(db: SupabaseClient, orgId: string): Promise<void> {
   const { data, error } = await db.from('practice_checkouts').select('id, square_payment_link_id').eq('org_id', orgId).eq('status', 'pending');
@@ -488,8 +514,7 @@ export async function closeOpenCheckouts(db: SupabaseClient, orgId: string): Pro
   for (const c of (data ?? []) as Row[]) {
     if (!c.square_payment_link_id) continue;
     await sq(`/v2/online-checkout/payment-links/${encodeURIComponent(c.square_payment_link_id)}`, { method: 'DELETE' }).catch((e) => {
-      const gone = e instanceof SquareError && Array.isArray(e.detail) && e.detail.some((d: Row) => d?.code === 'NOT_FOUND');
-      if (!gone) throw e;
+      if (!notFound(e)) throw e;
     });
   }
 }

@@ -7,7 +7,7 @@
 // Subscriptions bought through Apple must be cancelled in the Apple ID settings (the app says so). A practice's Square
 // renewal is stopped when the practice itself is deleted.
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { cancelSquareSubscription, closeOpenCheckouts, unfinishedCheckout } from './square.ts';
+import { cancelSquareSubscription, closeOpenCheckouts, paidOpenCheckout, unfinishedCheckout } from './square.ts';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type DeleteResult = { status: number; body: Record<string, unknown> };
@@ -37,8 +37,9 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
   const lastSeat = ((staffRows ?? []) as Row[]).filter((s) => s.status !== 'pending' && !teams.get(s.id)?.length);
   for (const s of lastSeat) {
     // A paid checkout still being finished may have started a Square subscription that isn't on file yet: deleting
-    // now would leave it charging with nothing to flag it. Wait for it (minutes; a retry finishes it).
-    if (await unfinishedCheckout(admin, s.org_id)) return json({ error: 'checkout_finishing' }, 409);
+    // now would leave it charging with nothing to flag it. A payment link paid but not processed yet would leave the
+    // money with a practice that's gone. Wait for either (minutes; a retry finishes it).
+    if ((await unfinishedCheckout(admin, s.org_id)) || (await paidOpenCheckout(admin, s.org_id))) return json({ error: 'checkout_finishing' }, 409);
   }
   for (const s of lastSeat) {
     // Stop each such practice's Square billing: close open payment links (paying one after the practice is gone
