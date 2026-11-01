@@ -102,7 +102,7 @@ test('crisis-close: waiting reports are emailed before summaries; summaries are 
   assert.deepEqual([h.clients[0]?.timeout, h.clients[0]?.maxRetries], [120_000, 1]);
   assert.equal(h.events.filter((e) => e === 'summary').length, 1, 'no second summary started after the time budget');
   assert.ok(results.some((r) => /left for the next run/.test(r)), results.join('; '));
-  assert.equal(h.tables.crisis_sessions.find((s) => s.id === 's1').reported_at, null);
+  assert.equal(h.tables.crisis_sessions.find((s) => s.id === 's1')?.reported_at, null);
   // The new report is emailed in the same run.
   assert.equal(h.sent.length, 2);
 });
