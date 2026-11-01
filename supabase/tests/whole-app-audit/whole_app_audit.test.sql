@@ -1295,5 +1295,27 @@ do $$ begin
   assert not chat_is_abusive('I’ll hit you up') and not chat_is_abusive('I’m going to beat you home'), 'curly-apostrophe everyday phrases pass';
 end $$;
 
+-- 30) Respect filter normalisation: a trailing "!" ends the word; @ $ ! inside a word still read as letters; every
+--     apostrophe-like and the no-break spaces read as plain ones.
+do $$ declare s text; begin
+  foreach s in array array['I''ll kill you', 'Kill yourself', 'you''re worthless', 'gonna beat you to death', 'I''ll hit you',
+                           'I''ll beat you up', 'i''ll beat you to a pulp', 'I''m going to hurt them', 'you are worthless',
+                           'Ill kill you', 'I hate you', 'shut up', 'kys', 'watch your back', 'junkie'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+    assert chat_is_abusive(s || '!'), 'blocked with !: ' || s;
+    assert chat_is_abusive(s || '!!!'), 'blocked with !!!: ' || s;
+  end loop;
+  assert chat_is_abusive('sh!t') and chat_is_abusive('$hit') and chat_is_abusive('@sshole') and chat_is_abusive('sh!!t'),
+    'symbols inside a word still read as letters';
+  assert not chat_is_abusive('@ss'), '"@ss" was not blocked before either';
+  foreach s in array array[E'I’ll kill you', E'I‘ll kill you', E'I´ll kill you', E'Iʼll kill you', E'I`ll kill you',
+                           E'I′ll kill you', E'I＇ll kill you', E'I’LL KILL YOU', E'I will kill you',
+                           E'I will kill you', E'I will kill you'] loop
+    assert chat_is_abusive(s), 'apostrophe or space form blocked: ' || s;
+  end loop;
+  assert not chat_is_abusive('Great job today!') and not chat_is_abusive('Proud of you!!') and not chat_is_abusive('Email me @ home'),
+    'ordinary messages pass';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
