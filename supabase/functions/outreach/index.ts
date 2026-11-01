@@ -85,11 +85,14 @@ Deno.serve(async (req) => {
   if (!body.familyId) return json({ error: 'familyId required' }, 400);
 
   // A family helper (not the person in recovery) of this family. RLS returns only rows this person can see.
-  const { data: rows } = await sb.from('family_members').select('id, user_id, name, role, relation, status').eq('family_id', body.familyId);
-  const members = (rows ?? []) as { id: string; user_id: string | null; name: string; role: string; relation: string; status: string }[];
+  const { data: rows } = await sb.from('family_members').select('id, user_id, name, role, relation, status, left_at, created_at').eq('family_id', body.familyId);
+  const members = ((rows ?? []) as { id: string; user_id: string | null; name: string; role: string; relation: string; status: string; left_at: string | null; created_at: string }[])
+    .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
   const me = members.find((m) => m.user_id === u.user.id && m.status === 'active');
   if (!me || me.role === 'recovery' || me.role === 'professional') return json({ error: 'forbidden' }, 403);
-  const loved = members.find((m) => m.role === 'recovery' && m.status === 'active');
+  // The current person in recovery (a removed row keeps status 'active' with left_at set), else the oldest removed one.
+  const recovery = members.filter((m) => m.role === 'recovery' && m.status === 'active');
+  const loved = recovery.find((m) => !m.left_at) ?? recovery[0];
   const { data: fam } = await sb.from('families').select('stage').eq('id', body.familyId).maybeSingle();
 
   // A free use is given back if the AI then produces nothing.

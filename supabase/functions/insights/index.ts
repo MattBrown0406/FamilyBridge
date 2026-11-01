@@ -181,10 +181,14 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
     q('warning_observations').gte('created_at', since.toISOString()).order('created_at', { ascending: false }).limit(60),
     q('outreach_messages').gte('sent_at', since.toISOString()).order('sent_at', { ascending: false }).limit(60),
   ]);
-  const members = (mem.data ?? []) as Row[];
+  // remove_member keeps a removed row (status 'active', left_at set) for its history: only current members are listed,
+  // coded and ranked; what a removed one wrote is labelled as from a former member.
+  const allMembers = (mem.data ?? []) as Row[];
+  const members = allMembers.filter((m) => !m.left_at);
+  const former = new Set(allMembers.filter((m) => m.left_at).map((m) => m.id));
   const code = new Map(members.map((m, i) => [m.id, `M${i + 1}`]));
   const byCode = new Map(members.map((m, i) => [`M${i + 1}`, m]));
-  const who = (id: string | null) => (id && code.get(id) ? `${code.get(id)} ${members.find((m) => m.id === id)?.name}` : 'System');
+  const who = (id: string | null) => (id && code.get(id) ? `${code.get(id)} ${members.find((m) => m.id === id)?.name}` : id && former.has(id) ? 'A former member' : 'System');
   const loved = members.find((m) => m.role === 'recovery');
   const d = (iso: string) => String(iso).slice(0, 10);
 
@@ -232,12 +236,13 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
   if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') throw new Error(`stop: ${r.stop_reason}`);
   const out = JSON.parse(r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join(''));
 
-  // Member codes → real member ids (unknown codes are dropped).
+  // Member codes → real member ids (unknown codes are dropped). Messengers and coaching are helpers only: never anyone in recovery.
   const mid = (c: string | null) => (c ? byCode.get(c.trim().split(/\s/)[0])?.id ?? null : null);
+  const helper = (id: string | null) => !!id && members.some((m) => m.id === id && m.role !== 'recovery');
   const data = {
     ...out,
-    messengers: (out.messengers ?? []).map((m: Row) => ({ memberId: mid(m.member), why: m.why })).filter((m: Row) => m.memberId && m.memberId !== loved?.id),
-    coaching: (out.coaching ?? []).map((c: Row) => ({ memberId: mid(c.member), working: c.working, shifts: c.shifts, nextLine: c.nextLine })).filter((c: Row) => c.memberId && c.memberId !== loved?.id),
+    messengers: (out.messengers ?? []).map((m: Row) => ({ memberId: mid(m.member), why: m.why })).filter((m: Row) => helper(m.memberId)),
+    coaching: (out.coaching ?? []).map((c: Row) => ({ memberId: mid(c.member), working: c.working, shifts: c.shifts, nextLine: c.nextLine })).filter((c: Row) => helper(c.memberId)),
     drift: (out.drift ?? []).map((x: Row) => ({ ...x, member: undefined, memberId: mid(x.member) })),
     language: lang,
   };

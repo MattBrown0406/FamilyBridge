@@ -177,7 +177,9 @@ async function start(db: Row, userId: string, body: Row) {
   const countToday = async () => (await db.from('rehearsal_sessions').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('created_at', since)).count ?? 0;
   if ((await countToday()) >= PLUS_PER_DAY) return json({ error: 'limit_plus' }, 429);
 
-  const { data: loved } = await db.from('family_members').select('name, relation').eq('family_id', me.family_id).eq('role', 'recovery').order('created_at').limit(1).maybeSingle();
+  // The current person in recovery (a removed row keeps status 'active' with left_at set), else the oldest removed one.
+  const { data: recRows } = await db.from('family_members').select('name, relation, left_at').eq('family_id', me.family_id).eq('role', 'recovery').order('created_at');
+  const loved = ((recRows ?? []) as Row[]).find((r) => !r.left_at) ?? (recRows ?? [])[0];
   const { data: bounds } = await db.from('boundaries').select('if_text, then_text').eq('family_id', me.family_id).order('created_at', { ascending: false }).limit(6);
   const first = (n?: string | null) => (n ?? '').trim().split(/\s+/)[0] || '';
   const ctx = {
