@@ -12,7 +12,7 @@ const el = (type: any, props: any) => ({ type, props });
 const all = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(all) : [n, ...all(n.props?.children)]);
 const text = (n: any): string[] => (n == null || n === false ? [] : typeof n === 'string' ? [n] : Array.isArray(n) ? n.flatMap(text) : typeof n === 'object' ? text(n.props?.children) : []);
 
-function mount(path: string, family: { state: any; refuse?: string | null }) {
+function mount(path: string, family: { state: any; refuse?: string | null; queue?: { prev: any; next: any; resolve: (r: string | null) => void }[] }) {
   const slots: any[] = []; let at = 0;
   const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => { slots[k] = typeof v === 'function' ? v(slots[k]) : v; }]; } };
   const updates: any[] = [];
@@ -24,6 +24,7 @@ function mount(path: string, family: { state: any; refuse?: string | null }) {
     const prev = family.state;
     const next = fn(prev);
     family.state = next;
+    if (family.queue && next !== prev) return new Promise((resolve) => family.queue!.push({ prev, next, resolve }));
     if (next !== prev && family.refuse) { family.state = prev; return Promise.resolve(family.refuse); }
     return Promise.resolve(null);
   };
@@ -82,16 +83,16 @@ test('round 55: Start from the template saves nothing if another helper created 
   assert.ok(h.words().includes('common:errors.savedByAnother'));
 });
 
-test('round 55: with no one else saving, an unchanged pact saves nothing and an edit saves the next version', () => {
+test('round 55: with no one else saving, an unchanged pact saves nothing and an edit saves the next version', async () => {
   const f = fam([{ id: 'p1', body: v3, version: 3, updatedAt: '' }]);
   const h = mount('app/tools/pact.tsx', f);
   press(h, 'pact.edit');
-  press(h, 'pact.save');
+  await press(h, 'pact.save');
   assert.equal(h.updates.length, 0);
   assert.ok(!h.nodes().some((n) => n.props?.title === 'pact.save'), 'sheet closed');
   press(h, 'pact.edit');
   h.find((n) => n.props?.label === 'pact.goal').props.onChangeText('mine');
-  press(h, 'pact.save');
+  await press(h, 'pact.save');
   assert.equal(f.state.pacts[0].version, 4);
   assert.equal(f.state.pacts[0].body.goal, 'mine');
   // Round 55 (a11y): each will/won't line field has a name.
@@ -167,7 +168,12 @@ test('round 56: a plan save the update declines (another helper saved just befor
   assert.equal(f.state.treatmentPlans[0], theirs, 'B kept');
   assert.ok(!h.nodes().some((n) => n.props?.text === 'treatment.saved'), 'no Saved for a save that never went out');
   assert.ok(h.words().includes('common:errors.savedByAnother'));
-  assert.ok(fields(h).includes('Me, driving'), 'draft kept until the next Save shows theirs');
+  // Round 57: the note says this is their version, so the screen shows theirs (on their base: an edit then saves).
+  assert.ok(fields(h).includes('Bo') && !fields(h).includes('Me, driving'), 'their plan shown');
+  h.find((n) => n.props?.value === 'Bo').props.onChangeText('Bo, then me');
+  await press(h, 'treatment.save');
+  assert.equal(f.state.treatmentPlans[0].data.driver, 'Bo, then me');
+  assert.ok(h.nodes().some((n) => n.props?.text === 'treatment.saved'));
 });
 
 test('round 56: a refused pact save opens the sheet again with the draft, and the retry saves it', async () => {
@@ -224,4 +230,85 @@ test('round 56: a pact with the same version but another body counts as changed'
   assert.equal(h.updates.length, 0);
   assert.equal(f.state.pacts[0].body.goal, 'B', 'B kept');
   assert.ok(h.words().includes('common:errors.savedByAnother'));
+});
+
+// Round 57: two saves in a row. A refused save that isn't the newest edit isn't undone by the store, but the screens
+// always put the base back, so the next Save took the store's copy for another helper's and dropped the draft; one
+// result could also reopen the pact sheet over what was being typed. Now one save at a time, and after a refusal the
+// next Save builds on whatever the store shows: the version from before (undone) or the refused one (kept).
+const button = (h: ReturnType<typeof mount>, pred: (n: any) => boolean) => h.nodes().find((n) => n.type === 'Button' && pred(n));
+
+test('round 57: the plan Save waits for the save on its way; a second tap sends nothing', async () => {
+  const f: any = { state: { members: [], asks: [], treatmentPlans: [plan('Ann', '2026-11-01T10:00:00.000Z')] }, queue: [] };
+  const h = mount('app/tools/treatment-plan.tsx', f);
+  h.render();
+  h.find((n) => n.props?.value === 'Ann').props.onChangeText('Me 1');
+  const onPress = h.find((n) => n.props?.title === 'treatment.save').props.onPress;
+  const p1 = onPress();
+  onPress(); // a second tap before the screen draws again
+  const b = button(h, (n) => n.props.icon === 'save');
+  assert.equal(b.props.disabled, true);
+  assert.equal(b.props.title, 'common:actions.saving');
+  assert.equal(f.queue.length, 1);
+  f.queue[0].resolve(null); await p1;
+  assert.equal(button(h, (n) => n.props.icon === 'save').props.disabled, false);
+  assert.ok(h.nodes().some((n) => n.props?.text === 'treatment.saved'));
+  for (const l of ['en', 'es']) assert.match(JSON.parse(require('node:fs').readFileSync(`src/locales/${l}/common.json`, 'utf8')).actions.saving, /\S/);
+});
+
+test('round 57: a refused plan save the store kept on screen (another edit on top) keeps the draft; the retry saves', async () => {
+  const original = plan('Ann', '2026-11-01T10:00:00.000Z');
+  const f: any = { state: { members: [], asks: [], treatmentPlans: [original] }, queue: [] };
+  const h = mount('app/tools/treatment-plan.tsx', f);
+  h.render();
+  h.find((n) => n.props?.value === 'Ann').props.onChangeText('Me 1');
+  const p1 = press(h, 'treatment.save');
+  // Not the newest edit when it fails: the store records it and leaves it on screen.
+  f.queue[0].resolve('network request failed'); await p1;
+  assert.equal(f.state.treatmentPlans[0].data.driver, 'Me 1');
+  assert.ok(h.words().includes('friendly:network request failed'));
+  h.find((n) => n.props?.value === 'Me 1').props.onChangeText('Me 2');
+  const p2 = press(h, 'treatment.save');
+  assert.equal(f.queue.length, 2, 'the retry was sent');
+  assert.ok(!h.words().includes('common:errors.savedByAnother'));
+  // Refused again, and now the store goes back to the plan before both.
+  f.state = f.queue[0].prev; f.queue[1].resolve('network request failed'); await p2;
+  assert.ok(fields(h).includes('Me 2'), 'draft kept');
+  f.queue.length = 0;
+  const p3 = press(h, 'treatment.save');
+  assert.equal(f.queue.length, 1, 'built on the plan the store went back to');
+  assert.ok(!h.words().includes('common:errors.savedByAnother'));
+  assert.equal(f.state.treatmentPlans[0].data.driver, 'Me 2');
+  f.queue[0].resolve(null); await p3;
+  assert.ok(h.nodes().some((n) => n.props?.text === 'treatment.saved'));
+});
+
+test('round 57: Edit and Start wait for a pact save on its way; a refused one reopens with the draft and retries', async () => {
+  const f: any = { ...fam([{ id: 'p1', body: v3, version: 3, updatedAt: '' }]), queue: [] };
+  const h = mount('app/tools/pact.tsx', f);
+  press(h, 'pact.edit');
+  h.find((n) => n.props?.label === 'pact.goal').props.onChangeText('mine 1');
+  const p1 = press(h, 'pact.save');
+  const edit = button(h, (n) => n.props.icon === 'create-outline');
+  assert.equal(edit.props.disabled, true);
+  edit.props.onPress(); // tapped anyway
+  assert.ok(!h.nodes().some((n) => n.props?.label === 'pact.goal'), 'no sheet while the save is on its way');
+  // Refused, and the store kept it on screen (another edit on top): version 4 with this text.
+  f.queue[0].resolve('network request failed'); await p1;
+  assert.equal(f.state.pacts[0].version, 4);
+  assert.equal(h.find((n) => n.props?.label === 'pact.goal').props.value, 'mine 1', 'reopened with the draft');
+  h.find((n) => n.props?.label === 'pact.goal').props.onChangeText('mine 2');
+  const p2 = press(h, 'pact.save');
+  assert.equal(f.queue.length, 2, 'the retry was sent');
+  assert.ok(!h.words().includes('common:errors.savedByAnother'));
+  // Refused too, and the store goes back to version 3.
+  f.state = f.queue[0].prev; f.queue[1].resolve('network request failed'); await p2;
+  assert.equal(h.find((n) => n.props?.label === 'pact.goal').props.value, 'mine 2');
+  const p3 = press(h, 'pact.save');
+  assert.equal(f.queue.length, 3);
+  assert.ok(!h.words().includes('common:errors.savedByAnother'));
+  assert.equal(f.state.pacts[0].version, 4);
+  assert.equal(f.state.pacts[0].body.goal, 'mine 2');
+  f.queue[2].resolve(null); await p3;
+  assert.ok(!h.nodes().some((n) => n.props?.label === 'pact.goal'), 'sheet closed');
 });

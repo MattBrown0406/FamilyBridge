@@ -33,9 +33,18 @@ export default function PactScreen() {
   const [stale, setStale] = useState(false);
   // Why the last save didn't go through (the server refused it; the store undid it and the sheet opened again).
   const [failed, setFailed] = useState<string | null>(null);
+  // After a refused save, the version it put on screen: the store went back to `base` unless another edit was on top
+  // of the refused one, when that version stays. The next Save builds on whichever is there.
+  const [retryBase, setRetryBase] = useState<PactBase | undefined>(undefined);
+  // A save on its way: Save, Edit and Start wait for it, so only one result at a time touches the sheet. `flight` is
+  // read at once (a second tap before the screen draws again); `busy` draws the buttons.
+  const [flight] = useState(() => ({ on: false }));
+  const [busy, setBusy] = useState(false);
   const open = (p: typeof pact) => {
+    if (flight.on) return;
     setStale(false);
     setFailed(null);
+    setRetryBase(undefined);
     setBase(p ? { version: p.version, body: p.body } : null);
     setEditing(p ? { ...p.body, will: [...p.body.will], wont: [...p.body.wont], answers: { ...p.body.answers } } : template());
   };
@@ -58,7 +67,7 @@ export default function PactScreen() {
     invitation: t('pact.templateInvitation', { name: lovedName }),
   });
   const save = async () => {
-    if (!editing) return;
+    if (!editing || flight.on) return;
     const body: PactBody = {
       goal: clip(editing.goal.trim(), 300),
       will: cleanPactLines(editing.will),
@@ -66,7 +75,9 @@ export default function PactScreen() {
       answers: Object.fromEntries(PACT_ANSWER_KINDS.map((k) => [k, clip((editing.answers[k] ?? '').trim(), 300)]).filter(([, v]) => v)),
       invitation: clip(editing.invitation.trim(), 600),
     };
-    const outcome = pactSaveOutcome(currentPact(state), base, body);
+    const shownNow = currentPact(state);
+    const from = retryBase !== undefined && pactSaveOutcome(shownNow, base, body) === 'stale' && pactSaveOutcome(shownNow, retryBase, body) !== 'stale' ? retryBase : base;
+    const outcome = pactSaveOutcome(shownNow, from, body);
     if (outcome === 'stale') {
       // Another helper saved (or started a pact) since this sheet opened: saving would erase that. Show theirs, so
       // this edit can be made again on top of it.
@@ -80,27 +91,38 @@ export default function PactScreen() {
     if (outcome === 'unchanged') return stale ? undefined : setEditing(null);
     const now = new Date().toISOString();
     const draft = editing;
-    const from = base;
     let wrote = false;
     let theirs: ReturnType<typeof currentPact> | null = null;
+    let shown: PactBase = null;
     setEditing(null);
-    const refused = await saveEdit((s) => {
-      const cur = currentPact(s);
-      const now2 = pactSaveOutcome(cur, from, body);
-      if (now2 === 'stale') theirs = cur ?? null;
-      if (now2 !== 'save') return s;
-      wrote = true;
-      // The server sets the real version; showing the next one right away makes it clear everyone signs again.
-      return { ...s, pacts: cur ? [{ ...cur, body, version: cur.version + 1, updatedBy: me.id, updatedAt: now }] : [{ id: uid(), body, version: 1, updatedBy: me.id, updatedAt: now }] };
-    });
+    flight.on = true;
+    setBusy(true);
+    let refused: string | null = null;
+    try {
+      refused = await saveEdit((s) => {
+        const cur = currentPact(s);
+        const now2 = pactSaveOutcome(cur, from, body);
+        if (now2 === 'stale') theirs = cur ?? null;
+        if (now2 !== 'save') return s;
+        wrote = true;
+        shown = { version: cur ? cur.version + 1 : 1, body };
+        // The server sets the real version; showing the next one right away makes it clear everyone signs again.
+        return { ...s, pacts: cur ? [{ ...cur, body, version: cur.version + 1, updatedBy: me.id, updatedAt: now }] : [{ id: uid(), body, version: 1, updatedBy: me.id, updatedAt: now }] };
+      });
+    } finally {
+      flight.on = false;
+      setBusy(false);
+    }
     if (wrote && refused) {
-      // The server refused it and the store went back to the pact the sheet was opened on: open the sheet again
-      // with this draft, on the same base, so it can be saved again.
-      setBase(from);
+      // The server refused it: open the sheet again with this draft so it can be saved again, built on the pact the
+      // store shows by then. `base` stays the one from before the first refused save (the store goes back to it);
+      // `retryBase` is this one, if another edit kept it on screen.
+      setRetryBase(shown);
       setEditing(draft);
       setStale(false);
       setFailed(friendlyError(refused));
-    } else if (!wrote && theirs !== null) {
+    } else if (wrote) setRetryBase(undefined);
+    else if (!wrote && theirs !== null) {
       // Another helper's save came in just before this one went out: nothing was saved; show theirs to redo it on.
       open(theirs);
       setStale(true);
@@ -131,14 +153,14 @@ export default function PactScreen() {
       {!pact ? (
         <Card style={{ gap: space(3) }}>
           <Body>{t('pact.empty')}</Body>
-          {helper ? <Button icon="create" title={t('pact.start')} onPress={() => open(undefined)} /> : null}
+          {helper ? <Button icon="create" title={t('pact.start')} disabled={busy} onPress={() => open(undefined)} /> : null}
         </Card>
       ) : (
         <>
           <Card style={{ gap: space(3.5) }}>
             <Row style={{ justifyContent: 'space-between' }}>
               <Small>{t('pact.version', { version: pact.version, when: fmtWhen(pact.updatedAt) })}</Small>
-              {helper ? <Button small kind="ghost" icon="create-outline" title={t('pact.edit')} onPress={() => open(pact)} /> : null}
+              {helper ? <Button small kind="ghost" icon="create-outline" title={busy ? t('common:actions.saving') : t('pact.edit')} disabled={busy} onPress={() => open(pact)} /> : null}
             </Row>
             {pact.body.goal ? (
               <View style={{ gap: 4 }}>
@@ -243,7 +265,7 @@ export default function PactScreen() {
             <Field label={t('pact.invitation', { name: lovedName })} placeholder={t('pact.invitationPlaceholder', { name: lovedName })} value={editing.invitation} onChangeText={(v) => setEditing({ ...editing, invitation: v })} multiline maxLength={600} />
             {stale ? <Small style={{ color: colors.coral }}>{t('common:errors.savedByAnother')}</Small> : null}
             {failed ? <Small style={{ color: colors.coral }}>{failed}</Small> : null}
-            <Button icon="ribbon" title={t('pact.save')} disabled={!editing.goal.trim()} onPress={save} />
+            <Button icon="ribbon" title={busy ? t('common:actions.saving') : t('pact.save')} disabled={busy || !editing.goal.trim()} onPress={save} />
           </>
         ) : null}
       </Sheet>
