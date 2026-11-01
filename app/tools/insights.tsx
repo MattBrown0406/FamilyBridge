@@ -129,11 +129,13 @@ export default function Insights() {
       const ins = await refreshInsights(state.familyId);
       update(forFamily(fid, (s) => ({ ...s, insights: [ins, ...(s.insights ?? [])].slice(0, 5) })));
     } catch (e) {
+      // Another family is open now: its screen shows none of this read's count, upgrade card or error.
+      if (familyNow.current !== fid) return;
       if (e instanceof InsightsFreeLimit) free.markUsedUp(e.reason);
       const m = e instanceof Error ? e.message : '';
       setErr(m === 'not_enough' ? t('notEnough') : m === 'insights_off' ? t('off.body', { name: lovedName }) : m || t('failed'));
     } finally {
-      if (!plus) void free.refresh();
+      if (!plus && familyNow.current === fid) void free.refresh();
       setBusy(false);
     }
   };

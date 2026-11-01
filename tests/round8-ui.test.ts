@@ -1011,3 +1011,69 @@ test('round 26: Get feedback and a suggestion never take a letter past 20,000 ch
   assert.equal(overLimit(body.replace('abc', 'xyz'), LIMITS.letterBody), false);
   assert.equal(overLimit(body.replace('abc', 'abcd'), LIMITS.letterBody), true);
 });
+
+test('round 26: the free Insights count belongs to one family, and a late read for the family before shows nothing on the new one', async () => {
+  const { readFileSync } = await import('node:fs');
+  // A tiny hook runner: state and refs keep their slot from one render to the next.
+  const slots: any[] = [];
+  let at = 0;
+  const react = {
+    useState: (init: any) => {
+      const k = at++;
+      if (!(k in slots)) slots[k] = init;
+      return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)];
+    },
+    useRef: (init: any) => {
+      const k = at++;
+      if (!(k in slots)) slots[k] = { current: init };
+      return slots[k];
+    },
+    useCallback: (fn: any) => fn,
+  };
+  const fam = { state: { familyId: 'famA' } as any, mode: 'synced' };
+  const answers: Record<string, (v: any) => void> = {};
+  const supabase = { rpc: (_: string, args: any) => new Promise((res) => (answers[args.p_family] = (data) => res({ data, error: null }))) };
+  const { useFreeAi } = loadModule('src/lib/freeAi.ts', {
+    react,
+    'expo-router': { useFocusEffect: () => {} },
+    '@/lib/dayKeys': { dayKey: () => '' },
+    '@/lib/supabase': { supabase },
+    '@/store/FamilyStore': { useFamily: () => fam },
+  });
+  const render = () => ((at = 0), useFreeAi('insights', false));
+  const allowance = (remaining: number) => ({ plus: false, family_plus: false, insights: { limit: 1, used: 1 - remaining, remaining } });
+
+  // Family A reads 1 left.
+  let a = render();
+  const readA = a.refresh();
+  answers.famA(allowance(1));
+  assert.equal(await readA, 1);
+  assert.equal(render().left, 1);
+  // Moved to B: unknown again, not A's count.
+  fam.state = { familyId: 'famB' };
+  assert.equal(render().left, null);
+  // A read for A that ends now is ignored, and A's used-up mark doesn't land on B.
+  fam.state = { familyId: 'famA' };
+  a = render();
+  const late = a.refresh();
+  fam.state = { familyId: 'famB' };
+  render();
+  answers.famA(allowance(0));
+  assert.equal(await late, null);
+  a.markUsedUp('free_limit');
+  const b = render();
+  assert.equal(b.left, null);
+  assert.equal(b.usedUp, false);
+  // B's own read still counts.
+  const readB = b.refresh();
+  answers.famB(allowance(1));
+  assert.equal(await readB, 1);
+  assert.equal(render().left, 1);
+
+  // The Insights screen keeps the late read's error, upgrade mark and re-count off the new family's screen.
+  const src = readFileSync('app/tools/insights.tsx', 'utf8');
+  const readNow = src.slice(src.indexOf('const readNow = async'), src.indexOf('const saveLog'));
+  const c = readNow.slice(readNow.indexOf('} catch (e) {'));
+  assert.ok(c.indexOf('if (familyNow.current !== fid) return;') < c.indexOf('free.markUsedUp') && c.indexOf('if (familyNow.current !== fid) return;') < c.indexOf('setErr('));
+  assert.match(readNow, /finally \{\s*if \(!plus && familyNow\.current === fid\) void free\.refresh\(\);\s*setBusy\(false\);/);
+});
