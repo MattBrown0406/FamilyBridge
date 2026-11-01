@@ -44,6 +44,8 @@
     "saved": "Saved.",
     "savedTold_one": "Saved. {{count}} helper was told.",
     "savedTold_other": "Saved. {{count}} helpers were told.",
+    "notToldFailed": "Not saved, so no one was told. If it can't wait, call them yourself.",
+    "notSavedFailed": "Not saved.",
     "situations": {
       "unresponsive": {
         "label": "Someone won't wake up or is breathing strangely",

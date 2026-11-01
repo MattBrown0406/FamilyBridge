@@ -44,6 +44,8 @@
     "saved": "Guardado.",
     "savedTold_one": "Guardado. Se avisó a {{count}} familiar.",
     "savedTold_other": "Guardado. Se avisó a {{count}} familiares.",
+    "notToldFailed": "No se guardó, así que no se avisó a nadie. Si no puede esperar, llámalos tú.",
+    "notSavedFailed": "No se guardó.",
     "situations": {
       "unresponsive": {
         "label": "Alguien no despierta o respira de forma extraña",

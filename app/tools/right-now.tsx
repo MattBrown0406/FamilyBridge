@@ -7,6 +7,7 @@ import { EmergencyButtons, NaloxoneWhere, OverdoseSteps, SITUATION_ICON, type Em
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Field, H1, H2, type IconName, Intro, Label, Row, Screen, Section, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { boundariesFor, recentMoments, scriptsFor, SITUATION_DEFS, situationsFor, type SituationLink } from '@/lib/safety';
@@ -36,13 +37,17 @@ const list = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]) : [])
 /** "What's happening right now?" — a 60-second plan for the moments between "fine" and 911. */
 export default function RightNow() {
   const { t } = useTranslation('safety');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, save: saveFamily } = useFamily();
   const { lovedName, helper, demo } = useTogether();
   const params = useLocalSearchParams<{ s?: string }>();
   const [sel, setSel] = useState<Situation | null>((SITUATIONS as readonly string[]).includes(params.s ?? '') ? (params.s as Situation) : null);
   const [note, setNote] = useState('');
   const [tell, setTell] = useState(true);
   const [saved, setSaved] = useState<{ situation: Situation; told: boolean } | null>(null);
+  // The moment is on its way: "told" is only said once it has saved (the notification goes out with the save).
+  const [saving, setSaving] = useState(false);
+  // A save that didn't land (and was undone): no one was told. Kept per situation, with why.
+  const [failed, setFailed] = useState<{ situation: Situation; told: boolean; why: string } | null>(null);
   // Other helpers who can get a notification (in the demo, everyone counts).
   const helpers = state.members.filter((m) => m.role !== 'recovery' && m.role !== 'professional' && !m.left && m.id !== me.id && (m.userId || demo));
 
@@ -62,14 +67,23 @@ export default function RightNow() {
   const choose = (s: Situation) => {
     setSel(s);
     setSaved(null);
+    setFailed(null);
     setNote('');
     setTell(true);
   };
-  const save = () => {
-    if (!sel) return;
+  const save = async () => {
+    if (!sel || saving) return;
+    const situation = sel;
     const told = tell && helpers.length > 0;
-    update((s) => ({ ...s, moments: [...s.moments, { id: uid(), memberId: me.id, situation: sel, note: clip(note.trim(), 500), toldFamily: told, createdAt: new Date().toISOString() }] }));
-    setSaved({ situation: sel, told });
+    setSaving(true);
+    setFailed(null);
+    const refused = await saveFamily((s) => ({ ...s, moments: [...s.moments, { id: uid(), memberId: me.id, situation, note: clip(note.trim(), 500), toldFamily: told, createdAt: new Date().toISOString() }] }));
+    setSaving(false);
+    if (refused) {
+      setFailed({ situation, told, why: friendlyError(refused) });
+      return;
+    }
+    setSaved({ situation, told });
     setNote('');
   };
   const recent = recentMoments(state, 30).slice(0, 8);
@@ -260,7 +274,15 @@ export default function RightNow() {
                 <Switch value={tell} onValueChange={setTell} accessibilityLabel={t('rightNow.tell', { name: lovedName })} />
               </Row>
             ) : null}
-            <Button icon="bookmark" title={t('rightNow.save')} onPress={save} />
+            {failed?.situation === sel ? (
+              <View style={{ gap: space(2) }}>
+                <Body style={{ color: colors.coral }}>
+                  {failed.told ? t('rightNow.notToldFailed') : t('rightNow.notSavedFailed')} {failed.why}
+                </Body>
+                {failed.told ? <EmergencyButtons lines={['call911', 'call988']} /> : null}
+              </View>
+            ) : null}
+            <Button icon="bookmark" title={saving ? t('common:actions.oneMoment') : t('rightNow.save')} disabled={saving} onPress={save} />
           </Card>
         )}
       </Section>
