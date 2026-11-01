@@ -46,7 +46,10 @@ export function urgentSendFailure(message?: string | null): string {
   // Over the 4000-character limit (the table's check constraint): say so, not "check your connection".
   if (/\b(care|chat)_messages_text_check\b/.test(m)) return i18n.t('common:errors.tooLong', { max: MESSAGE_MAX });
   const key = KNOWN.find(([re]) => re.test(m))?.[1];
-  return i18n.t(!key || key === 'auth:errors.network' ? 'crisis:sos.sendFailed' : key);
+  // Anything that only says why it didn't go (network, unknown, refused by row security, no longer in the family) keeps
+  // the "call 911" reminder: an urgent message must never fail with a sentence that doesn't say what to do now.
+  const keepsCall = !key || key === 'auth:errors.network' || key === 'common:errors.changedElsewhere' || key === 'common:errors.notInFamily';
+  return i18n.t(keepsCall ? 'crisis:sos.sendFailed' : key);
 }
 
 /** create_family / create_org refuse a second one: the account already has a family or practice to open. */

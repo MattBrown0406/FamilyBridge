@@ -201,3 +201,14 @@ test('round 52: a post after leaving the family, and a write row security refuse
     assert.ok(e.notInFamily && e.changedElsewhere, l);
   }
 });
+
+test('round 53: a refused urgent SOS message keeps the call-911 wording', () => {
+  const u = errors.urgentSendFailure;
+  assert.equal(u('new row violates row-level security policy for table "care_messages"'), 'crisis:sos.sendFailed');
+  assert.equal(u('not saved: no care_messages row was changed'), 'crisis:sos.sendFailed');
+  assert.equal(u('you can only post in your own family'), 'crisis:sos.sendFailed');
+  // Unchanged: the filter's own crisis wording, network and unknown failures.
+  assert.equal(u('blocked by the family respect filter'), 'crisis:sos.filtered');
+  assert.equal(u('Network request failed'), 'crisis:sos.sendFailed');
+  assert.equal(u('boom'), 'crisis:sos.sendFailed');
+});
