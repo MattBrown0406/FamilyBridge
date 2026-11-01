@@ -18,6 +18,12 @@ export interface ReminderText {
   outreachBody: () => string;
 }
 
+/** A dose reminder's body: with no dose saved it starts with the tap hint, not a dash. */
+export const doseBodyText = (t: (key: string, opts?: Record<string, unknown>) => string, dose: string | undefined): string => {
+  const d = (dose ?? '').trim();
+  return d ? t('reminders:doseBody', { dose: d }) : t('reminders:doseBodyNoDose');
+};
+
 let lastSignature = '';
 let pending: Promise<void> = Promise.resolve();
 let generation = 0;

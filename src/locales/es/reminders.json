@@ -1,1 +1,7 @@
-{ "doseTitle": "Hora de tu {{med}}", "doseBody": "{{dose}} — toca para marcarla en FamilyBridge.", "apptTitle": "En 1 hora: {{title}}", "apptBody": "{{provider}}" }
+{
+  "doseTitle": "Hora de tu {{med}}",
+  "doseBody": "{{dose}} — toca para marcarla en FamilyBridge.",
+  "doseBodyNoDose": "Toca para marcarla en FamilyBridge.",
+  "apptTitle": "En 1 hora: {{title}}",
+  "apptBody": "{{provider}}"
+}

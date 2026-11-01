@@ -9,7 +9,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { apptName } from '@/lib/labels';
 import { openWhileOffline } from '@/lib/offlineRoutes';
-import { syncReminders } from '@/lib/reminders';
+import { doseBodyText, syncReminders } from '@/lib/reminders';
 import { recoveryMember } from '@/lib/scores';
 import { FamilyProvider, useFamily } from '@/store/FamilyStore';
 import { ProProvider } from '@/store/ProStore';
@@ -92,7 +92,7 @@ function Gate() {
     if (mode !== 'synced' || !me) return;
     syncReminders(state, me.id, {
       doseTitle: (med) => t('reminders:doseTitle', { med }),
-      doseBody: (dose) => t('reminders:doseBody', { dose }),
+      doseBody: (dose) => doseBodyText(t, dose),
       apptTitle: (title, kind) => t('reminders:apptTitle', { title: apptName({ title, kind }, t) }),
       apptBody: (provider) => t('reminders:apptBody', { provider }),
       kitTitle: () => t('safety:reminders.kitTitle'),
