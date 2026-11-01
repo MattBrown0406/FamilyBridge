@@ -2038,5 +2038,32 @@ do $$ declare s text; t0 timestamptz; ms numeric; begin
   end loop;
 end $$;
 
+-- 37b) Money requests the approvers = 0 bug declined (no "no" vote) are reopened as pending; a decline with a "no"
+--      vote, and approved and pending requests, are left alone. The repair is safe to run again and leaves the guard on.
+reset role;
+alter table finance_requests disable trigger guard_finance_request;
+insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to, status, votes, decided_at) values
+  ('00000000-0000-0000-0000-00000037c001', '00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aaa03', 30, 'bus', 'transport', 'vendor', 'declined', '{}', now()),
+  ('00000000-0000-0000-0000-00000037c002', '00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aaa03', 31, 'bus', 'transport', 'vendor', 'declined',
+   '{"00000000-0000-0000-0000-0000000aaa04": "yes"}', now()),
+  ('00000000-0000-0000-0000-00000037c003', '00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aaa03', 32, 'bus', 'transport', 'vendor', 'declined',
+   '{"00000000-0000-0000-0000-0000000aaa01": "no"}', now() - interval '1 day'),
+  ('00000000-0000-0000-0000-00000037c004', '00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aaa03', 33, 'bus', 'transport', 'vendor', 'approved', '{}', now()),
+  ('00000000-0000-0000-0000-00000037c005', '00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aaa03', 34, 'bus', 'transport', 'vendor', 'pending', '{}', null);
+alter table finance_requests enable trigger guard_finance_request;
+do $$ declare n int; begin
+  n := reopen_bug_declined_finance_requests();
+  assert n = 2, format('two bug-declined requests reopened, got %s', n);
+  assert (select string_agg(status || ':' || (decided_at is not null)::text, ',' order by id) from finance_requests
+          where id::text like '00000000-0000-0000-0000-00000037c00%') = 'pending:false,pending:false,declined:true,approved:true,pending:false',
+    'only declines without a "no" reopen';
+  assert reopen_bug_declined_finance_requests() = 0, 'a second run changes nothing';
+  assert (select tgenabled from pg_trigger where tgname = 'guard_finance_request' and tgrelid = 'public.finance_requests'::regclass) = 'O',
+    'the guard trigger is on again';
+  assert not has_function_privilege('authenticated', 'public.reopen_bug_declined_finance_requests()', 'execute')
+     and not has_function_privilege('anon', 'public.reopen_bug_declined_finance_requests()', 'execute')
+     and not has_function_privilege('service_role', 'public.reopen_bug_declined_finance_requests()', 'execute'), 'only the owner can run it';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

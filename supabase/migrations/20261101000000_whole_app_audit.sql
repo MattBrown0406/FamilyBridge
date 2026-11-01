@@ -1904,3 +1904,28 @@ begin
       or t ~ '\mkys\M'
       or t ~ '^[^[:alnum:]]*((just|go|please|plz|pls|u|you|should|now|seriously|literally|so|then|ok|okay)[^[:alnum:]]+)*kill\s+(yourself|urself)([^[:alnum:]]+(now|already|lol|then|please|pls|plz))*[^[:alnum:]]*$';
 end $$;
+
+-- 37b) Money requests the approvers = 0 bug declined (section 36b) can't be reopened by anyone, so they are reopened
+--      here once: a declined request whose votes hold no "no" goes back to pending with no decision time. This can't
+--      reopen a real decline: every version of guard_finance_request has computed the status itself (an insert is
+--      always pending), freezes the votes once decided, and caps the yeses needed at greatest(approvers, 1). With
+--      approvers >= 1 that makes "approvers - needed" >= 0, so a decline needed at least one counted "no" vote (an
+--      eligible member's "no" in votes); only approvers = 0 (0 > -1) declined with none. Approved and pending
+--      requests, and declines with any "no", are not touched. The guard is switched off only around this update
+--      (it would keep a decided request as it is) and on again in the same transaction; a second run finds nothing.
+--      Only the owner can run the function (the migration does, once).
+create or replace function public.reopen_bug_declined_finance_requests()
+returns int language plpgsql set search_path = public as $$
+declare n int;
+begin
+  alter table public.finance_requests disable trigger guard_finance_request;
+  update public.finance_requests r set status = 'pending', decided_at = null
+   where r.status = 'declined' and jsonb_typeof(r.votes) = 'object'
+     and not exists (select 1 from jsonb_each_text(case when jsonb_typeof(r.votes) = 'object' then r.votes else '{}' end) v
+                     where v.value = 'no');
+  get diagnostics n = row_count;
+  alter table public.finance_requests enable trigger guard_finance_request;
+  return n;
+end $$;
+revoke all on function public.reopen_bug_declined_finance_requests() from public, anon, authenticated, service_role;
+select public.reopen_bug_declined_finance_requests();
