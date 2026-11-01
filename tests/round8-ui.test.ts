@@ -54,3 +54,23 @@ test('round 8: the coach free limit still carries its code, reason and server se
   assert.equal(plus.e.code, 'plus_required');
   assert.equal(plus.e.reason, undefined);
 });
+
+const handoffs = loadModule('src/lib/handoffs.ts', { '@/i18n': { __esModule: true, default: i18n }, '@/lib/errors': errors });
+
+test('round 8: practice handoff errors are friendly text, never raw server or Postgres text', () => {
+  assert.equal(handoffs.handoffError(new Error('TypeError: Failed to fetch')), 'auth:errors.network');
+  assert.equal(handoffs.handoffError(new Error('not your family')), 'auth:errors.generic');
+  assert.equal(handoffs.handoffError(new Error('invalid connect code')), 'careTeam:connect.notFound');
+  assert.equal(handoffs.handoffError(new Error('a handoff to that practice is already pending')), 'pro:journey.alreadyPending');
+  // cancel_handoff throws the PostgrestError itself, which is not an Error.
+  assert.equal(handoffs.handoffError({ message: 'permission denied for table care_handoffs', code: '42501' }), 'auth:errors.generic');
+  assert.equal(handoffs.handoffError('boom'), 'auth:errors.generic');
+});
+
+test('round 8: a practice-code lookup that failed (offline) shows that error, not "no practice matches"', () => {
+  const offline = handoffs.previewOutcome(null, { message: 'TypeError: Failed to fetch' }, 'me');
+  assert.deepEqual({ ...offline }, { target: null, err: 'auth:errors.network' });
+  assert.deepEqual({ ...handoffs.previewOutcome([], null, 'me') }, { target: null, err: 'careTeam:connect.notFound' });
+  assert.deepEqual({ ...handoffs.previewOutcome([{ id: 'me', name: 'Mine', kind: 'outpatient' }], null, 'me') }, { target: null, err: 'pro:journey.notYourself' });
+  assert.deepEqual({ ...handoffs.previewOutcome([{ id: 'o2', name: 'Pathways', kind: 'outpatient' }], null, 'me') }, { target: { id: 'o2', name: 'Pathways', kind: 'outpatient' }, err: null });
+});

@@ -1,0 +1,24 @@
+import i18n from '@/i18n';
+import { friendlyError } from '@/lib/errors';
+import type { Organization } from '@/types';
+
+/** A failed handoff, cancel or complete-care call in the person's language — never raw server or Postgres text. */
+export function handoffError(e: unknown): string {
+  const raw = (e as { message?: unknown } | null)?.message;
+  const message = typeof raw === 'string' ? raw : null;
+  if (message?.includes('already pending')) return i18n.t('pro:journey.alreadyPending');
+  return friendlyError(message);
+}
+
+/** What a practice-code lookup found: the practice to refer to, or why not. A failed lookup (offline) is that error, not "no practice matches". */
+export function previewOutcome(
+  data: unknown,
+  error: { message?: string } | null,
+  ownOrgId: string,
+): { target: Organization | null; err: string | null } {
+  if (error) return { target: null, err: friendlyError(error.message) };
+  const r = (data as { id: string; name: string; kind: Organization['kind'] }[] | null)?.[0];
+  if (!r) return { target: null, err: i18n.t('careTeam:connect.notFound') };
+  if (r.id === ownOrgId) return { target: null, err: i18n.t('pro:journey.notYourself') };
+  return { target: { id: r.id, name: r.name, kind: r.kind }, err: null };
+}

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Intro, Label, Pill, Row, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
+import { handoffError, previewOutcome } from '@/lib/handoffs';
 import { uid } from '@/lib/id';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -72,11 +73,11 @@ export function ProJourney({ row }: { row: CaseRow }) {
       if (!o) setErr(t('journey.demoCodes'));
       return;
     }
-    const { data } = await supabase.rpc('preview_org', { p_code: c });
-    const r = (data as { id: string; name: string; kind: Organization['kind'] }[] | null)?.[0];
-    if (!r) setErr(tc('connect.notFound'));
-    else if (r.id === pro.org.id) setErr(t('journey.notYourself'));
-    setTarget(r && r.id !== pro.org.id ? { id: r.id, name: r.name, kind: r.kind } : null);
+    // A failed lookup (offline) says so, not "no practice matches".
+    const { data, error } = await supabase.rpc('preview_org', { p_code: c });
+    const found = previewOutcome(data, error, pro.org.id);
+    setErr(found.err);
+    setTarget(found.target);
   };
 
   const send = async () => {
@@ -86,7 +87,7 @@ export function ProJourney({ row }: { row: CaseRow }) {
     try {
       if (live && supabase) {
         const { error } = await supabase.rpc('create_handoff', { p_family: fid, p_from_org: pro.org.id, p_to_code: code.trim().toUpperCase(), p_note: note, p_history: history, p_notes: history && notes, p_end: !stay });
-        if (error) throw new Error(error.message.includes('already pending') ? t('journey.alreadyPending') : error.message);
+        if (error) throw new Error(error.message);
         await refresh();
       } else {
         const h: CareHandoff = { id: uid(), familyId: fid, fromOrgId: pro.org.id, toOrgId: target.id, fromOrgName: pro.org.brandName || pro.org.name, toOrgName: target.name, toOrgKind: target.kind, note: note.trim(), includeHistory: history, includeNotes: history && notes, endMyCare: !stay, status: 'pending', createdAt: new Date().toISOString() };
@@ -97,7 +98,7 @@ export function ProJourney({ row }: { row: CaseRow }) {
       setCode('');
       setNote('');
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(handoffError(e));
     } finally {
       setBusy(false);
     }
@@ -113,7 +114,7 @@ export function ProJourney({ row }: { row: CaseRow }) {
         if (error) throw error;
         await refresh();
       } catch (e) {
-        setErr(e instanceof Error ? e.message : String(e));
+        setErr(handoffError(e));
       } finally {
         setBusy(false);
       }
@@ -134,7 +135,7 @@ export function ProJourney({ row }: { row: CaseRow }) {
         router.replace('/pro');
       }
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(handoffError(e));
     } finally {
       setBusy(false);
     }
