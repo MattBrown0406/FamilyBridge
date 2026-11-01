@@ -296,9 +296,9 @@ test('round 52: an explicit read with an unconfirmed session opens the offline s
 
 test('round 53: an empty read sent before the token was refreshed is not trusted once a refresh succeeds after it', async () => {
   // Each case: what getSession answers before the membership reads, and after them.
+  // (Both this account's with different tokens reads once more: round 54, below.)
   const cases = [
     [{ data: { session: null }, error: { name: 'AuthRetryableFetchError' } }, { data: { session: { user: { id: 'user-a' }, access_token: 'b' } }, error: null }],
-    [{ data: { session: { user: { id: 'user-a' }, access_token: 'a' } }, error: null }, { data: { session: { user: { id: 'user-a' }, access_token: 'b' } }, error: null }],
   ];
   for (const [before, after] of cases) {
     const h = storeHarness();
@@ -318,6 +318,42 @@ test('round 53: an empty read sent before the token was refreshed is not trusted
   h.setGetSession(async () => ({ data: { session: { user: { id: 'user-a' }, access_token: 'a' } }, error: null }));
   await h.render().refresh();
   assert.equal(h.render().mode, 'noFamily');
+});
+
+// Round 54: a normal token refresh between the two session reads made a removed member's empty read look unconfirmed,
+// so they landed on the offline screen. Both reads this account's with different tokens: read the membership again,
+// once.
+test('round 54: a token refresh between the session reads reads the membership once more, then trusts it', async () => {
+  const tok = (t: string) => ({ data: { session: { user: { id: 'user-a' }, access_token: t } }, error: null });
+  const h = storeHarness();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  let reads = 0;
+  h.setGetSession(async () => tok(reads++ === 0 ? 'old' : 'new'));
+  let membershipCalls = 0;
+  h.setMembership(async () => { membershipCalls++; if (membershipCalls === 1) h.emit('TOKEN_REFRESHED', { user: { id: 'user-a' }, access_token: 'new' }); return null; });
+  await h.render().refresh();
+  for (let i = 0; i < 10; i++) { await tick(); h.render(); }
+  assert.equal(h.render().mode, 'noFamily', 'removed for real: no family, not offline');
+  assert.ok(membershipCalls >= 2);
+  // Still in the family: the second read finds it.
+  const f = storeHarness();
+  await f.render().signIn('a@example.invalid', 'test-only');
+  let n = 0;
+  f.setGetSession(async () => tok(n++ === 0 ? 'old' : 'new'));
+  let calls = 0;
+  f.setMembership(async () => (calls++ === 0 ? null : { familyId: 'family-a', status: 'active' }));
+  await f.render().refresh();
+  assert.equal(f.render().mode, 'synced');
+  // The token changes on every read: no loop, a failed read after the one retry.
+  const g = storeHarness();
+  await g.render().signIn('a@example.invalid', 'test-only');
+  let k = 0;
+  g.setGetSession(async () => tok(`t${k++}`));
+  let gc = 0;
+  g.setMembership(async () => { gc++; return null; });
+  await g.render().refresh();
+  assert.equal(g.render().mode, 'offline');
+  assert.equal(gc, 2, 'read twice, not more');
 });
 
 test('round 52: a stored session that cannot be restored at boot shows the offline screen; Retry or TOKEN_REFRESHED loads it', async () => {

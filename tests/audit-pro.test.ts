@@ -288,7 +288,7 @@ test('round 52: no team found while the session cannot be confirmed keeps the ca
 
 test('round 53: no team found by a read sent before the token was refreshed keeps the caseload', async () => {
   const fresh = { data: { session: { user: { id: 'A' }, access_token: 'b' } }, error: null };
-  for (const before of [{ data: { session: null }, error: { name: 'AuthRetryableFetchError' } }, { data: { session: { user: { id: 'A' }, access_token: 'a' } }, error: null }]) {
+  for (const before of [{ data: { session: null }, error: { name: 'AuthRetryableFetchError' } }]) {
     const h = storeHarness(); h.render(); await h.flush();
     h.io.membership = async () => null;
     const answers: any[] = [before, fresh];
@@ -304,4 +304,28 @@ test('round 53: no team found by a read sent before the token was refreshed keep
   await h.value.refresh(); await h.flush();
   assert.equal(h.value.pro, null);
   assert.equal(h.family.reroutes, 1); h.unmount();
+});
+
+test('round 54: a token refresh between the session reads reads the team once more, then trusts it (no loop)', async () => {
+  const tok = (t: string) => ({ data: { session: { user: { id: 'A' }, access_token: t } }, error: null });
+  // Refreshed once: the second read, with a stable token, is trusted.
+  const h = storeHarness(); h.render(); await h.flush();
+  let calls = 0;
+  h.io.membership = async () => { calls++; return null; };
+  const answers = [tok('a'), tok('b')];
+  h.io.getSession = async () => answers.shift() ?? tok('b');
+  await h.value.refresh(); await h.flush();
+  assert.equal(calls, 2);
+  assert.equal(h.value.pro, null);
+  assert.equal(h.family.reroutes, 1); h.unmount();
+  // A new token on every read: one retry, then a failed read that keeps the caseload.
+  const g = storeHarness(); g.render(); await g.flush();
+  let gc = 0;
+  g.io.membership = async () => { gc++; return null; };
+  let k = 0;
+  g.io.getSession = async () => tok(`t${k++}`);
+  await g.value.refresh().catch(() => {}); await g.flush();
+  assert.equal(gc, 2);
+  assert.equal(g.value.pro?.org.id, 'A');
+  assert.equal(g.family.reroutes, 0); g.unmount();
 });

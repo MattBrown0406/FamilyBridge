@@ -369,12 +369,15 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
    * the client still holds this account's session; otherwise it is a network failure (the screen stays, or the offline
    * screen opens), never "no family" and never clearing reminders. The session is read before the membership reads
    * and again after: an empty answer counts only if both are this account's with the same access token (one read as
-   * anon during a refresh's cooldown, with a refresh succeeding afterwards, is not trusted).
+   * anon during a refresh's cooldown, with a refresh succeeding afterwards, is not trusted). Both this account's with
+   * different tokens is a normal refresh in between: 'refreshed', and the caller reads once more (only once).
    */
-  const confirmSession = useCallback(async (uid: string, before: SessionRead): Promise<void> => {
+  const confirmSession = useCallback(async (uid: string, before: SessionRead, retried: boolean): Promise<'same' | 'refreshed'> => {
     const after = await readSession();
     const a = sessionToken(before, uid);
-    if (a !== null && a === sessionToken(after, uid)) return;
+    const b = sessionToken(after, uid);
+    if (a !== null && a === b) return 'same';
+    if (a !== null && b !== null && !retried) return 'refreshed';
     sessionUnconfirmed.current = true;
     throw new Error('Network request failed: session not confirmed');
   }, []);
@@ -400,9 +403,23 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           () => { if (!stale()) setIsAdmin(false); },
         );
         try {
-          const before = await readSession();
+          let before = await readSession();
           if (stale()) return;
-          const staff = await findMyStaff(supabase, uid);
+          let staff = await findMyStaff(supabase, uid);
+          if (stale()) return;
+          let membership = staff ? null : await findMyFamily(supabase, uid);
+          if (stale()) return;
+          if (!staff && !membership && (await confirmSession(uid, before, false)) === 'refreshed') {
+            // The token was refreshed between the two session reads: read the membership once more with the new one.
+            if (stale()) return;
+            before = await readSession();
+            if (stale()) return;
+            staff = await findMyStaff(supabase, uid);
+            if (stale()) return;
+            membership = staff ? null : await findMyFamily(supabase, uid);
+            if (stale()) return;
+            if (!staff && !membership) await confirmSession(uid, before, true);
+          }
           if (stale()) return;
           // Reached the server: an earlier load/offline error no longer applies, whichever screen this account lands on.
           // A save that failed unchecked keeps its warning until the family itself is read back.
@@ -420,10 +437,6 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             }
             return;
           }
-          const membership = await findMyFamily(supabase, uid);
-          if (stale()) return;
-          if (!membership) await confirmSession(uid, before);
-          if (stale()) return;
           if (!membership) {
             dropFailure();
             stopRealtime();
