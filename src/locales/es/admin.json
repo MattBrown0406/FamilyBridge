@@ -110,6 +110,8 @@
   "approve": "Aprobar",
   "changeRole": "Cambiar rol",
   "removeMember": "Quitar",
+  "formerMembers": "Antiguos miembros",
+  "removedOn": "Se le quitó de la familia el {{day}}",
   "roleWarning": "Los roles deciden quién aprueba el dinero. Cambia un rol solo para corregir un error que la familia te pidió corregir.",
   "connectedPractices": "Consultas conectadas",
   "noneConnected": "Ninguna",

@@ -1161,3 +1161,24 @@ test('round 28: a cut at the limit never splits an emoji people see as one', () 
   assert.equal(cutAt(Array.from('abcdef'), 4), 4);
   assert.equal(clip('a'.repeat(10), 4), 'aaaa');
 });
+
+test('round 28: the admin family page lists removed members apart, with the date and nothing to change', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { splitMembers } = loadModule('src/lib/adminMembers.ts', {});
+  const m = (id: string, leftAt?: string | null) => ({ id, name: id, role: 'parent', relation: '', status: 'active', userId: null, email: null, banned: false, leftAt });
+  const { current, former } = splitMembers([m('a'), m('old', '2026-09-01T10:00:00Z'), m('b', null), m('older', '2026-08-01T10:00:00Z'), m('newest', '2026-10-15T10:00:00Z')]);
+  assert.deepEqual(current.map((x: any) => x.id), ['a', 'b']);
+  assert.deepEqual(former.map((x: any) => x.id), ['newest', 'old', 'older']);
+  const src = readFileSync('app/admin/family/[id].tsx', 'utf8');
+  const formerCard = src.slice(src.indexOf('const formerCard'), src.indexOf('const memberCard'));
+  // No role pill, no Change role or Remove for a former member; a dated "Removed" note instead.
+  for (const no of ['Pill', 'changeRole', 'removeMember', 'ConfirmButton', 'api.run']) assert.ok(!formerCard.includes(no), no);
+  assert.match(formerCard, /t\('removedOn', \{ day: /);
+  assert.match(src, /\{current\.map\(memberCard\)\}/);
+  assert.match(src, /former\.length \? <Section title=\{t\('formerMembers'\)\}>\{former\.map\(formerCard\)\}<\/Section> : null/);
+  for (const l of ['en', 'es']) {
+    const a = JSON.parse(readFileSync(`src/locales/${l}/admin.json`, 'utf8'));
+    assert.ok(a.formerMembers);
+    assert.match(a.removedOn, /\{\{day\}\}/);
+  }
+});

@@ -17,7 +17,9 @@ export interface AdminOverview {
   config: Record<string, unknown>;
 }
 export interface AdminFamilyRow { id: string; name: string; createdAt: string; members: number; pending: number; practices: string[]; premium: boolean }
-export interface AdminMember { id: string; name: string; role: Role; relation: string; status: 'active' | 'pending'; userId: string | null; email: string | null; banned: boolean }
+export interface AdminMember { id: string; name: string; role: Role; relation: string; status: 'active' | 'pending'; userId: string | null; email: string | null; banned: boolean;
+  /** When the member was removed from the family (their row stays, with no account); null or absent while in it. */
+  leftAt?: string | null }
 export interface AdminLink { id: string; orgId: string; orgName?: string; kind: 'ongoing' | 'crisis'; status: 'active' | 'revoked'; expiresAt: string | null; createdAt: string }
 export interface AdminCrisis { includedRemaining: number; credits: number; sessions: { startedAt: string; endsAt: string; source: 'included' | 'purchased' }[] }
 export interface AdminFamily { id: string; name: string; inviteCode: string; createdAt: string; recoveryStartDay: string | null; members: AdminMember[]; links: AdminLink[]; crisis?: AdminCrisis }

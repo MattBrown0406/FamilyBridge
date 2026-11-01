@@ -110,6 +110,8 @@
   "approve": "Approve",
   "changeRole": "Change role",
   "removeMember": "Remove",
+  "formerMembers": "Former members",
+  "removedOn": "Removed {{day}}",
   "roleWarning": "Roles decide who can approve money. Only change a role to fix a mistake the family has asked you to fix.",
   "connectedPractices": "Connected practices",
   "noneConnected": "None",
