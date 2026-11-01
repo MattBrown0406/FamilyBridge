@@ -69,7 +69,8 @@ export async function registerForPush(userId: string, opts: { ask?: boolean } = 
  * writes. Best effort: a failure shows nothing, and the next registration sends the locale again.
  */
 export async function refreshPushLocale(): Promise<void> {
-  if (!claimed) return;
+  // Always queued, even before anything is claimed: a registration claim may be in flight, and this then runs after it
+  // (a change before the registration's own claim is read by that claim).
   const started = generation;
   await enqueue(async () => {
     const c = claimed;

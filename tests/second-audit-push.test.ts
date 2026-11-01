@@ -126,3 +126,28 @@ test('round 26: changing the app language saves the new locale on this device’
   await change('es');
   assert.equal(claims.length, before);
 });
+
+test('round 27: a language change while the registration claim is in flight is sent once that claim is done', async () => {
+  const listeners: (() => void)[] = [];
+  const i18n = { language: 'en', on: (_e: string, fn: () => void) => listeners.push(fn) };
+  const claims: string[] = [];
+  const gate = deferred();
+  let first = true;
+  const mod = loadModule('src/lib/push.ts', {
+    '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => {} },
+    'expo-constants': { expoConfig: {} }, 'expo-device': { isDevice: true },
+    'react-native': { Platform: { OS: 'ios' } }, '@/i18n': { __esModule: true, default: i18n },
+    'expo-notifications': { setNotificationHandler() {}, getPermissionsAsync: async () => ({ granted: true }),
+      requestPermissionsAsync: async () => ({ status: 'granted' }), getExpoPushTokenAsync: async () => ({ data: 'tok' }) },
+    '@/lib/supabase': { supabase: { rpc: async (_n: string, a: any) => { claims.push(a.p_locale); if (first) { first = false; await gate.promise; } return { error: null }; } } },
+  });
+  const reg = mod.registerForPush('u1');
+  for (let i = 0; i < 10; i++) await tick();
+  assert.deepEqual(claims, ['en']);
+  i18n.language = 'es';
+  listeners.forEach((f) => f());
+  gate.resolve(undefined);
+  assert.equal(await reg, true);
+  for (let i = 0; i < 10; i++) await tick();
+  assert.deepEqual(claims, ['en', 'es']);
+});
