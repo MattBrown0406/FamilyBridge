@@ -2037,8 +2037,12 @@ end $$;
 --     at most 400 characters after it (the longest wording with a 300-character topic is under 400). Chat rows have
 --     no update or delete policy, so a pause can't be edited afterwards. member_id stays null on a pause, so apps
 --     already out keep showing it as a notice. Pauses posted before this have no posted_by (who posted them isn't
---     on record).
-alter table public.chat_messages add column if not exists posted_by uuid references public.family_members(id) on delete set null;
+--     on record). When a member is deleted their pauses go with them (as their own messages already do), so a
+--     deleted member's pause never looks like a pre-migration one with no poster.
+alter table public.chat_messages add column if not exists posted_by uuid;
+alter table public.chat_messages drop constraint if exists chat_messages_posted_by_fkey;
+alter table public.chat_messages add constraint chat_messages_posted_by_fkey
+  foreign key (posted_by) references public.family_members(id) on delete cascade;
 
 create or replace function public.guard_chat_message()
 returns trigger language plpgsql security definer set search_path = public as $$

@@ -2303,6 +2303,23 @@ do $$ begin
   assert exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public'
                  and tablename = 'chat_messages' and 'posted_by' = any(attnames)), 'realtime carries posted_by';
 end $$;
+-- Deleting a member removes their pauses (and only theirs); remove_member keeps the member row, so nothing changes there.
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000411e1');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000411d1', '00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000411e1', 'Gone', 'sibling', 'active');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000411e1';
+insert into chat_messages(family_id, kind, text) values ('00000000-0000-0000-0000-0000000aaaf1', 'pause', 'Gone asked for a pause [41g]');
+reset role;
+do $$ declare A uuid := '00000000-0000-0000-0000-0000000aaaf1'; G uuid := '00000000-0000-0000-0000-0000000411d1'; n_other int; begin
+  assert (select posted_by = G from chat_messages where text = 'Gone asked for a pause [41g]'), 'Gone''s pause records Gone';
+  select count(*) into n_other from chat_messages where family_id = A and posted_by is distinct from G;
+  delete from family_members where id = G;
+  assert not exists (select 1 from chat_messages where text = 'Gone asked for a pause [41g]'), 'the deleted member''s pause went with them';
+  assert (select count(*) from chat_messages where family_id = A) = n_other, 'everyone else''s messages and pauses stay';
+  assert (select count(*) from chat_messages where family_id = A and kind = 'pause' and posted_by = '00000000-0000-0000-0000-0000000aaa03') = 5,
+    'R''s pauses stay';
+end $$;
 -- 42) A drug test a professional logged stays the practice's: after the staff member who logged it is removed, the
 --     practice's other active staff (owner or colleague) can still correct or remove it while the family shares
 --     tests with the practice. Another practice that sees the family's tests, and the family, still can't; the
