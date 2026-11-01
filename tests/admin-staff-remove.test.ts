@@ -10,6 +10,7 @@ const OWNER_LEFT = 'The owner who set up billing deleted their account — confi
 function setup(staff: Row[], billing: Row | null = { org_id: 'o1', note: null }) {
   const tables: Record<string, Row[]> = { org_staff: staff.map((s) => ({ org_id: 'o1', ...s })), practice_billing: billing ? [billing] : [], admin_audit: [] };
   const rpcs: Row[] = [];
+  const hooks: { beforeRpc?: () => void } = {};
   const from = (t: string) => {
     const f: ((r: Row) => boolean)[] = [];
     let op = 'select', val: Row = {}, one = false, thr = false;
@@ -38,9 +39,17 @@ function setup(staff: Row[], billing: Row | null = { org_id: 'o1', note: null })
   };
   const rpc = (name: string, args: Row) => {
     rpcs.push({ name, ...args });
-    if (name === 'admin_set_staff') tables.org_staff.filter((s) => s.id === args.p_staff).forEach((s) => { if (args.p_role) s.role = args.p_role; if (args.p_status) s.status = args.p_status; });
-    const r = { data: null, error: null };
-    return { then: (f: any) => Promise.resolve(r).then(f), throwOnError: () => Promise.resolve(r) };
+    hooks.beforeRpc?.();
+    let r: Row = { data: null, error: null };
+    if (name === 'admin_set_staff') {
+      // As the RPC does: the only active owner is not demoted or set back to pending (raises last_owner).
+      const t = tables.org_staff.find((s) => s.id === args.p_staff);
+      const stops = t && t.role === 'owner' && t.status === 'active' && ((args.p_role ?? t.role) !== 'owner' || (args.p_status ?? t.status) !== 'active');
+      if (stops && !tables.org_staff.some((s) => s.org_id === t.org_id && s.id !== t.id && s.role === 'owner' && s.status === 'active')) {
+        r = { data: null, error: { message: 'last_owner', hint: 'This is the practice\'s only active owner: make another active member owner first.' } };
+      } else if (t) { if (args.p_role) t.role = args.p_role; if (args.p_status) t.status = args.p_status; }
+    }
+    return { then: (f: any) => Promise.resolve(r).then(f), throwOnError: () => (r.error ? Promise.reject(r.error) : Promise.resolve(r)) };
   };
   const db = { from, rpc, auth: { getUser: async () => ({ data: { user: { id: 'a1' } } }) } };
   const square = loadModule('supabase/functions/_shared/square.ts', {}, { Deno: { env: { get: () => 'x' } } });
@@ -56,7 +65,7 @@ function setup(staff: Row[], billing: Row | null = { org_id: 'o1', note: null })
     return { status: r.status, body: await r.json() };
   };
   const remove = (id: string) => run({ action: 'staff.remove', id });
-  return { tables, rpcs, run, remove, staff: () => tables.org_staff, note: () => tables.practice_billing[0]?.note ?? null };
+  return { tables, rpcs, hooks, run, remove, staff: () => tables.org_staff, note: () => tables.practice_billing[0]?.note ?? null };
 }
 
 test('admin staff.remove: the practice\'s last active member is not removed', async () => {
@@ -108,4 +117,28 @@ test('admin staff.update: the only active owner can\'t be demoted or set back to
   assert.deepEqual(h.staff().map((s) => [s.id, s.role]), [['s1', 'staff'], ['s2', 'owner'], ['s3', 'owner']]);
   assert.deepEqual([(await update(h, 's3', { status: 'pending' })).body.error], ['last_owner'], 'a pending owner doesn\'t count');
   assert.equal((await update(h, 's3', { role: 'owner', status: 'active' })).status, 200);
+});
+
+test('admin staff.update: when the other owner goes between the check and the change, admin_set_staff\'s last_owner answers 409 last_owner', async () => {
+  const h = setup([
+    { id: 's1', role: 'owner', status: 'active', created_at: '1' },
+    { id: 's2', role: 'owner', status: 'active', created_at: '2' },
+  ]);
+  // Another admin demotes s2 after this call's check saw two active owners.
+  h.hooks.beforeRpc = () => { h.staff()[1].role = 'staff'; };
+  const r = await h.run({ action: 'staff.update', id: 's1', role: 'staff' });
+  assert.deepEqual([r.status, r.body], [409, { error: 'last_owner' }]);
+  assert.deepEqual(h.staff().map((s) => [s.id, s.role]), [['s1', 'owner'], ['s2', 'staff']]);
+  assert.equal(h.tables.admin_audit.length, 0);
+});
+
+test('admin staff.remove: under admin_set_staff\'s last_owner guard, the hand-on promotes first and the owner is still removed', async () => {
+  const h = setup([
+    { id: 's1', role: 'owner', status: 'active', created_at: '1' },
+    { id: 's2', role: 'staff', status: 'active', created_at: '2' },
+  ]);
+  const r = await h.remove('s1');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(h.staff().map((s) => [s.id, s.role, s.status]), [['s2', 'owner', 'active']]);
+  assert.deepEqual(h.rpcs.map((x) => [x.name, x.p_staff, x.p_role]), [['admin_set_staff', 's2', 'owner']]);
 });

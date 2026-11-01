@@ -277,6 +277,9 @@ Deno.serve(async (req) => {
           if (!owners?.length) return json({ error: 'last_owner' }, 409);
         }
         const { error } = await db.rpc('admin_set_staff', { p_staff: body.id, p_status: body.status ?? null, p_role: body.role ?? null });
+        // admin_set_staff refuses it too (raises last_owner), which is what answers when another change to the
+        // practice's owners lands between the check above and this call.
+        if (error?.message === 'last_owner') return json({ error: 'last_owner' }, 409);
         if (error) return fail(error);
         await audit('staff.update', 'staff', body.id, { status: body.status, role: body.role });
         return json({ ok: true });
