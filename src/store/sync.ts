@@ -351,6 +351,11 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
   if (mem.error) throw mem.error;
   // A failed plan lookup must not look like "free" (a paying family would be shown upgrade prompts).
   if (sub.error) throw sub.error;
+  // Nor may a failed insights or lab read look like none (the latest insight, or a practice's open-window signal, would
+  // vanish). Only a server too old to have the table or function reads as empty.
+  const insRows = rowsOrMissing(ins);
+  const labRows = rowsOrMissing(labs);
+  const kitRows = rowsOrMissing(kits);
   const f = fam.data as Row;
   const allRows = (mem.data ?? []) as Row[];
   const toMember = (r: Row): Member => ({ id: r.id, name: r.name, role: r.role, relation: r.relation, color: r.color, userId: opt(r.user_id), status: r.status, ...(r.left_at ? { left: true } : {}) });
@@ -398,9 +403,9 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     riskDates: Array.isArray(f.risk_dates) ? f.risk_dates : [],
     cameHome: f.came_home && typeof f.came_home === 'object' ? f.came_home : undefined,
     ...(collections as unknown as Pick<FamilyState, CollKey>),
-    insights: ((ins.data ?? []) as Row[]).map(insightFrom),
-    labs: ((labs.data ?? []) as Row[]).map((l) => ({ id: l.id, name: l.name, kitKinds: l.kit_kinds ?? [] })),
-    labKits: ((kits.data ?? []) as Row[]).map((k) => ({ id: k.id, memberId: k.member_id, labId: k.lab_id, kitCode: k.kit_code, status: k.status, statusAt: ts(k.status_at)!, testId: opt(k.test_id), registeredBy: opt(k.registered_by) })),
+    insights: insRows.map(insightFrom),
+    labs: labRows.map((l) => ({ id: l.id, name: l.name, kitKinds: l.kit_kinds ?? [] })),
+    labKits: kitRows.map((k) => ({ id: k.id, memberId: k.member_id, labId: k.lab_id, kitCode: k.kit_code, status: k.status, statusAt: ts(k.status_at)!, testId: opt(k.test_id), registeredBy: opt(k.registered_by) })),
     care: await carePromise,
     ...local,
   };
@@ -411,6 +416,16 @@ export async function loadAlignmentMap(sb: SupabaseClient, familyId: string): Pr
   const { data, error } = await sb.rpc('alignment_map', { p_family: familyId });
   if (error || !Array.isArray(data)) return undefined;
   return (data as Row[]).map((r) => ({ round: r.round, respondents: Number(r.respondents) || 0, counts: r.counts ?? {}, needs: r.needs ?? [] }));
+}
+
+/** A table or function the server doesn't have (an older database): Postgres and PostgREST codes for each. */
+export const isMissingOnServer = (e: { code?: string } | null | undefined) =>
+  !!e && (e.code === '42P01' || e.code === 'PGRST205' || e.code === 'PGRST202' || e.code === '42883');
+
+/** A read's rows; a failed read throws, except on a server that doesn't have the table or function (read as none). */
+function rowsOrMissing(res: { data: unknown; error: { code?: string } | null }): Row[] {
+  if (res.error && !isMissingOnServer(res.error)) throw res.error;
+  return res.error ? [] : ((res.data ?? []) as Row[]);
 }
 
 export const insightFrom = (r: Row): FamilyInsight => ({ id: r.id, createdAt: ts(r.created_at)!, trigger: r.trigger, data: r.data });
