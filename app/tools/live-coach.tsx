@@ -75,6 +75,8 @@ export default function LiveCoach() {
   const sessionFamily = useRef(state.familyId);
   // The sample's timers call onText from an earlier render, so whether this is the sample lives in a ref.
   const sampleRef = useRef(false);
+  // Whether the screen is still here: start() waits on the AI consent and the mic prompt, and someone can leave meanwhile.
+  const mounted = useRef(true);
 
   useEffect(() => {
     AsyncStorage.getItem(CONSENT_KEY)
@@ -184,7 +186,10 @@ export default function LiveCoach() {
     sampleRef.current = false;
     if (!consent) return;
     if (live && !(await ai.request())) return;
+    if (!mounted.current) return;
     const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync().catch(() => null);
+    // Left while the mic prompt was open (the web keeps the page): don't start a microphone no screen can stop.
+    if (!mounted.current) return;
     if (!perm?.granted) {
       setError(t('errors.permission'));
       return;
@@ -286,8 +291,10 @@ export default function LiveCoach() {
     return () => clearInterval(id);
   }, [phase]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       listening.current = false;
       sampleTimers.current.forEach(clearTimeout);
       try {
@@ -295,9 +302,8 @@ export default function LiveCoach() {
       } catch {
         /* not running */
       }
-    },
-    [],
-  );
+    };
+  }, []);
 
   const shown = localCrisis ? { state: 'crisis' as LiveState, cue: t('crisisCue') } : cue;
   const mmss = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;

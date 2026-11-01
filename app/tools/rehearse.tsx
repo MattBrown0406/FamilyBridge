@@ -246,6 +246,8 @@ export default function Rehearse() {
     setErr(null);
     if (listening) return stopListening();
     const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync().catch(() => null);
+    // Left (or crisis help opened on top) while the mic prompt was open: don't start a microphone no screen can stop.
+    if (!visible.current) return;
     if (!perm?.granted) return setErr(t('errors.mic'));
     if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) return setErr(t('errors.micUnavailable'));
     silence(); // including a reply that's still loading, so it can't play into the microphone
