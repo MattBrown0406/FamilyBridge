@@ -47,21 +47,26 @@ export default function ResetPassword() {
     };
   }, [url]);
 
+  // One save at a time, also from Enter in the confirm field (which bypassed the button's busy check); the ref also
+  // holds off a second Enter before the re-render.
+  const saving = useRef(false);
   const save = async () => {
-    if (!supabase || !email) return;
+    if (!supabase || !email || busy || saving.current) return;
     setErr(null);
     if (pw.length < 8) return setErr(t('reset.tooShort'));
     if (pw !== pw2) return setErr(t('reset.mismatch'));
+    saving.current = true;
     setBusy(true);
-    const { error } = await supabase.auth.updateUser({ password: pw });
-    if (error) {
+    try {
+      const { error } = await supabase.auth.updateUser({ password: pw });
+      if (error) return setErr(friendlyAuthError(error.message));
+      const e = await signIn(email, pw);
+      if (e) return setErr(e);
+      router.replace('/');
+    } finally {
+      saving.current = false;
       setBusy(false);
-      return setErr(friendlyAuthError(error.message));
     }
-    const e = await signIn(email, pw);
-    setBusy(false);
-    if (e) return setErr(e);
-    router.replace('/');
   };
 
   return (
