@@ -1017,17 +1017,39 @@ create index if not exists access_log_family_id_at_idx on public.access_log (fam
 --     matches: an un-ticked dose stayed "taken", a removed medication or appointment stayed on other phones, and
 --     edits to it then matched nothing. (Replica identity full would put the deleted rows in the event, and Realtime
 --     doesn't apply row security to DELETE events, so that isn't an option.) Now a delete from any of those tables
---     touches families.changed_at for each family it removed rows from, once per statement, and the app's existing
---     families subscription (id = <family>) reads the family again. Families that are themselves being deleted
---     match nothing. The update runs as the function's owner, so a member who may delete a row but not change the
---     family still announces it, and guard_family_update (which checks app writes only) lets it through. Each such
---     update briefly holds the family's row, so deletes in one family wait for each other's commit.
-alter table public.families add column if not exists changed_at timestamptz;
+--     adds one row per family it removed rows from, once per statement, to family_change_events, which the app can
+--     listen to with family_id = <family>; an INSERT event carries the row, so the filter matches and row security
+--     applies. Nothing is written to the families row: a delete holds its child rows, and deleting an account or a
+--     family locks families first and then deletes those child rows, so locking families here could deadlock.
+--     The table has no foreign key, so a family that is being deleted still gets its event; members read their own
+--     family's events only, and only the server writes them. Each write clears that family's events older than an
+--     hour (skipping rows another delete is clearing), so the table stays small.
+create table if not exists public.family_change_events (
+  id bigint generated always as identity primary key,
+  family_id uuid not null,
+  at timestamptz not null default now()
+);
+create index if not exists family_change_events_family_id_at_idx on public.family_change_events (family_id, at);
+alter table public.family_change_events enable row level security;
+drop policy if exists family_change_events_read on public.family_change_events;
+create policy family_change_events_read on public.family_change_events for select using (is_family_member(family_id));
+revoke insert, update, delete, truncate on public.family_change_events from public, anon, authenticated;
+grant select on public.family_change_events to authenticated;
+do $$ begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public'
+                 and tablename = 'family_change_events') then
+    alter publication supabase_realtime add table public.family_change_events;
+  end if;
+end $$;
 
 create or replace function public.announce_family_delete()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  update families f set changed_at = now() where f.id in (select distinct g.family_id from gone g);
+  insert into family_change_events(family_id) select distinct g.family_id from gone g where g.family_id is not null;
+  delete from family_change_events where id in (
+    select e.id from family_change_events e
+    where e.family_id in (select g.family_id from gone g) and e.at < now() - interval '1 hour'
+    for update skip locked);
   return null;
 end $$;
 revoke all on function public.announce_family_delete() from public, anon, authenticated;

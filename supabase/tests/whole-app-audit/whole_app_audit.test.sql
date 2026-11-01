@@ -1044,16 +1044,11 @@ do $$ declare r record; begin
   assert to_regclass('public.access_log_org_id_idx') is null, 'the plain access_log org index is replaced';
 end $$;
 
--- 25) A delete touches families.changed_at once per family per statement, whoever deletes (so the family's existing
---     families subscription hears it). Family from 20, plus family 44 from 19 (one check-in). A test-only trigger
---     counts the touches.
+-- 25) A delete writes one family_change_events row per family per statement, whoever deletes, and never touches the
+--     families row. Family from 20, family 44 from 19 (one check-in), and family H (parent, recovery, sibling) for the
+--     account and family deletes.
 reset role;
-create temp table bumps(family_id uuid);
-grant select on pg_temp.bumps to authenticated;
-create function pg_temp.count_bump() returns trigger language plpgsql as $$
-begin insert into pg_temp.bumps values (new.id); return null; end $$;
-create trigger zz_count_bump after update of changed_at on families for each row execute function pg_temp.count_bump();
-insert into auth.users(id) values ('00000000-0000-0000-0000-0000000f2a07');
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000f2a07'), ('00000000-0000-0000-0000-0000000f3a01'), ('00000000-0000-0000-0000-0000000f3a02'), ('00000000-0000-0000-0000-0000000f3a03');
 insert into organizations(id, name, kind, connect_code) values ('00000000-0000-0000-0000-0000000f2d00', 'Org T', 'therapist', 'AUDITTTT');
 insert into org_staff(id, org_id, user_id, name, role, status) values ('00000000-0000-0000-0000-0000000f2d01', '00000000-0000-0000-0000-0000000f2d00', '00000000-0000-0000-0000-0000000f2a07', 'T', 'owner', 'active');
 insert into family_links(family_id, org_id, status, kind, scopes) values ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2d00', 'active', 'ongoing', '{"plan":true}');
@@ -1061,31 +1056,97 @@ insert into care_tasks(family_id, org_id, title, created_by_staff_id) values ('0
 insert into check_ins(family_id, member_id, day, mood, stress) values
   ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b01', current_date - 1, 3, 3), ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b01', current_date - 2, 3, 3), ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b04', current_date - 1, 2, 6),
   ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b02', current_date - 1, 4, 2);
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000f30f1', 'H');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000f3b01', '00000000-0000-0000-0000-0000000f30f1', '00000000-0000-0000-0000-0000000f3a01', 'P', 'parent', 'active'), ('00000000-0000-0000-0000-0000000f3b02', '00000000-0000-0000-0000-0000000f30f1', '00000000-0000-0000-0000-0000000f3a02', 'R', 'recovery', 'active'),
+  ('00000000-0000-0000-0000-0000000f3b03', '00000000-0000-0000-0000-0000000f30f1', '00000000-0000-0000-0000-0000000f3a03', 'S', 'sibling', 'active');
+insert into medications(id, family_id, member_id, name) values ('00000000-0000-0000-0000-0000000f3c01', '00000000-0000-0000-0000-0000000f30f1', '00000000-0000-0000-0000-0000000f3b02', 'Med');
+insert into dose_logs(family_id, med_id, day, time) values ('00000000-0000-0000-0000-0000000f30f1', '00000000-0000-0000-0000-0000000f3c01', current_date, '08:00'), ('00000000-0000-0000-0000-0000000f30f1', '00000000-0000-0000-0000-0000000f3c01', current_date, '20:00');
+insert into check_ins(family_id, member_id, day, mood, stress) values ('00000000-0000-0000-0000-0000000f30f1', '00000000-0000-0000-0000-0000000f3b02', current_date, 3, 3);
+-- An event from two hours ago, to be cleared by the next delete in this family.
+insert into family_change_events(family_id, at) values ('00000000-0000-0000-0000-0000000f20f1', now() - interval '2 hours');
+create temp table fam_before as select id, to_jsonb(f) j from families f where id in ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f30f1');
 set local role authenticated;
--- P1 deletes two of their check-ins in one statement: one touch.
+-- P1 deletes two of their check-ins in one statement: one event (and the old one is cleared).
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a01';
 delete from check_ins where member_id = '00000000-0000-0000-0000-0000000f2b01';
-do $$ begin assert (select count(*) from pg_temp.bumps where family_id = '00000000-0000-0000-0000-0000000f20f1') = 1, 'one touch for a two-row delete'; end $$;
+do $$ begin
+  assert (select count(*) from family_change_events where family_id = '00000000-0000-0000-0000-0000000f20f1') = 1 and not exists (select 1 from family_change_events where family_id = '00000000-0000-0000-0000-0000000f20f1' and at < now() - interval '1 hour'),
+    'one event for a two-row delete; old events cleared';
+end $$;
 -- R deletes their own check-in (R may not change family settings): one more.
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a04';
 delete from check_ins where member_id = '00000000-0000-0000-0000-0000000f2b04';
-do $$ begin assert (select count(*) from pg_temp.bumps where family_id = '00000000-0000-0000-0000-0000000f20f1') = 2, 'the person in recovery''s delete is announced'; end $$;
--- The practice deletes its task: one more. A delete that removes nothing touches nothing.
+-- The practice deletes its task: one more. A delete that removes nothing writes nothing.
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a07';
 delete from care_tasks where family_id = '00000000-0000-0000-0000-0000000f20f1';
 delete from care_tasks where family_id = '00000000-0000-0000-0000-0000000f20f1';
-do $$ begin assert (select count(*) from pg_temp.bumps where family_id = '00000000-0000-0000-0000-0000000f20f1') = 3, 'a practice''s delete is announced, an empty one isn''t'; end $$;
--- A bulk delete across two families (a service job) touches each once; deleting a family (cascade) is fine.
 reset role;
-truncate pg_temp.bumps;
+do $$ begin
+  assert not exists (select 1 from pg_policy where polrelid = 'family_change_events'::regclass and polcmd <> 'r'), 'read policy only';
+end $$;
+do $$ begin assert (select count(*) from family_change_events where family_id = '00000000-0000-0000-0000-0000000f20f1') = 3, 'the recovery member''s and the practice''s deletes are announced, an empty one isn''t'; end $$;
+-- Members read their own family's events only; nobody in the app writes them (no write policy, and the migration
+-- revokes the write grants; this test file grants every table to authenticated at the top, so row security denies here).
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a01';
+do $$ begin
+  assert (select count(*) from family_change_events) = 3 and (select bool_and(family_id = '00000000-0000-0000-0000-0000000f20f1') from family_change_events),
+    'own family''s events only';
+  begin
+    insert into family_change_events(family_id) values ('00000000-0000-0000-0000-0000000f20f1');
+    assert false, 'members can''t write events';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+set local role anon;
+do $$ begin
+  begin
+    insert into family_change_events(family_id) values ('00000000-0000-0000-0000-0000000f20f1');
+    assert false, 'anon can''t write events';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+-- A bulk delete across two families (a service job) writes one event for each.
+reset role;
+truncate family_change_events;
 delete from check_ins where family_id in ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000d0044');
 do $$ begin
-  assert (select string_agg(right(family_id::text, 4), ',' order by family_id) from pg_temp.bumps) = '0044,20f1', 'once per family';
-  assert (select changed_at from families where id = '00000000-0000-0000-0000-0000000f20f1') is not null, 'changed_at set';
+  assert (select string_agg(right(family_id::text, 4), ',' order by family_id) from family_change_events) = '0044,20f1', 'once per family';
 end $$;
-delete from families where id = '00000000-0000-0000-0000-0000000d0044';
-do $$ begin assert not exists (select 1 from families where id = '00000000-0000-0000-0000-0000000d0044'), 'family deleted with its rows'; end $$;
-drop trigger zz_count_bump on families;
+-- Account and family deletes: a parent's, the recovery member's (cascades medications, doses and check-ins), the last
+-- member's (the family goes), and a family deleted directly. Each works and writes an event for its family.
+truncate family_change_events;
+create temp table acct_result(k text, ok boolean);
+grant insert on pg_temp.acct_result to service_role;
+savepoint acct;
+set local role service_role;
+insert into pg_temp.acct_result select 'parent_left', delete_account_membership('00000000-0000-0000-0000-0000000f3b01') = 'member';
+reset role;
+do $$ begin assert (select ok from pg_temp.acct_result where k = 'parent_left') and (select count(*) from family_change_events where family_id = '00000000-0000-0000-0000-0000000f30f1') >= 1, 'parent account delete announced'; end $$;
+rollback to acct;
+set local role service_role;
+insert into pg_temp.acct_result select 'recovery_left', delete_account_membership('00000000-0000-0000-0000-0000000f3b02') = 'member';
+reset role;
+do $$ begin
+  assert (select ok from pg_temp.acct_result where k = 'recovery_left') and (select count(*) from family_change_events where family_id = '00000000-0000-0000-0000-0000000f30f1') >= 1 and not exists (select 1 from dose_logs where med_id = '00000000-0000-0000-0000-0000000f3c01'), 'recovery account delete announced';
+end $$;
+rollback to acct;
+delete from family_members where id in ('00000000-0000-0000-0000-0000000f3b01', '00000000-0000-0000-0000-0000000f3b03');
+set local role service_role;
+insert into pg_temp.acct_result select 'family_gone', delete_account_membership('00000000-0000-0000-0000-0000000f3b02') = 'family';
+reset role;
+do $$ begin assert (select ok from pg_temp.acct_result where k = 'family_gone') and (select count(*) from family_change_events where family_id = '00000000-0000-0000-0000-0000000f30f1') >= 1, 'last member''s delete announced'; end $$;
+rollback to acct;
+reset role;
+delete from families where id = '00000000-0000-0000-0000-0000000f30f1';
+do $$ begin
+  assert not exists (select 1 from families where id = '00000000-0000-0000-0000-0000000f30f1') and (select count(*) from family_change_events where family_id = '00000000-0000-0000-0000-0000000f30f1') >= 1, 'family delete announced';
+end $$;
+-- The families rows were never written.
+do $$ begin
+  assert (select j from fam_before where id = '00000000-0000-0000-0000-0000000f20f1') = (select to_jsonb(f) from families f where id = '00000000-0000-0000-0000-0000000f20f1'), 'families row untouched';
+end $$;
 
 select 'whole_app_audit: ok';
 rollback;
