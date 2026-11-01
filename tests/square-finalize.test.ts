@@ -670,3 +670,70 @@ test("settlePaidCheckouts: a replaced checkout's stray that can't be cancelled h
   assert.equal(await quiet(() => h.shared.settlePaidCheckouts(h.db, O)), true);
   assert.ok(h.subs[stray].canceled_date);
 });
+
+test('finalizeCheckout: a replaced checkout that never got a Square customer leaves no note and holds no deletion', async () => {
+  const h = harness({ noCustomer: true });
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'practice', period: 'monthly', amount_cents: 39900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  h.setHook(async (path, body) => { if (path === '/v2/customers' && body.idempotency_key === `cust-${CK}`) return Response.json({ errors: [{ detail: 'customer cannot be created' }] }, { status: 500 }); });
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  assert.equal(h.bill().status, 'manual');
+  assert.equal(h.checkout().renewal_setup, 'no_customer');
+  h.setHook();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await h.finalize({ checkoutId: 'B' })).ok, true);
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200, 'nothing to wait for, even right after the claim');
+  h.ageClaim(10 * 60e3);
+  assert.equal(await quiet(() => h.shared.settlePaidCheckouts(h.db, O)), true);
+  assert.equal(h.bill().note, null, "no false note on B's record");
+});
+
+test("finalizeCheckout: a checkout without that mark (an older database) still finishes, and is flagged as before", async () => {
+  const h = harness({ noCustomer: true });
+  h.setHook(async (path, body) => { if (path === '/v2/customers' && body.idempotency_key === `cust-${CK}`) return Response.json({ errors: [{ detail: 'customer cannot be created' }] }, { status: 500 }); });
+  // The claim is the first checkout update; the mark (no such column here) is the second.
+  h.setFail((t, op, n) => t === 'practice_checkouts' && op === 'update' && n === 2);
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  assert.equal(h.bill().status, 'manual');
+  assert.equal(h.checkout().renewal_setup, undefined);
+});
+
+test("finalizeCheckout: an earlier checkout whose plan change lands after a later one's keeps the later plan and adds its time", async () => {
+  const h = harness();
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'practice', period: 'monthly', amount_cents: 39900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  // CK's read of the practice stalls until B is paid and saved.
+  const orig = h.db.from;
+  let release!: () => void, reached!: () => void, armed = true;
+  const gate = new Promise<void>((r) => { release = r; }), at = new Promise<void>((r) => { reached = r; });
+  (h.db as any).from = (t: string) => {
+    const q = orig(t);
+    if (t !== 'organizations' || !armed) return q;
+    const sel = q.select;
+    q.select = (cols: string) => {
+      const r = sel(cols);
+      if (cols === 'name, plan, plan_until, billing_period' && armed) {
+        armed = false;
+        const then = r.then;
+        r.then = (res: any, rej: any) => { reached(); gate.then(() => then(res, rej)); };
+      }
+      return r;
+    };
+    return q;
+  };
+  const ck = h.webhook(paidEvent);
+  await at;
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await h.finalize({ checkoutId: 'B' })).ok, true);
+  const afterB = h.planUntil(), bSub = h.bill().square_subscription_id;
+  release();
+  assert.equal(await ck, 500);
+  assert.equal(h.tables.organizations[0].plan, 'practice', "the practice stays on B's plan, which Square bills");
+  assert.equal(h.bill().plan, 'practice');
+  // CK's month of Solo is added at the Practice rate (149/399 of a month), not as four months of Solo.
+  const added = (h.planUntil() - afterB) / DAY;
+  assert.ok(added > 10 && added < 12.5, `added ${added} days`);
+  h.ageClaim(10 * 60e3);
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  assert.equal(h.tables.organizations[0].plan, 'practice');
+  assert.equal(h.bill().square_subscription_id, bSub);
+  assert.equal(h.bill().note, null);
+});

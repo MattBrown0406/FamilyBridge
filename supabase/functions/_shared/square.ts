@@ -257,9 +257,22 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
   if (orgError) return release(orgError);
   // Buying the same plan again adds a period to what's already paid. A different plan starts today, and whatever was
   // left of the old plan's paid time carries over as extra days at the new plan's rate (nothing prepaid is lost).
-  const until = addMonths(org?.plan === plan ? org?.plan_until : null, PERIOD_MONTHS[period]);
+  let until = addMonths(org?.plan === plan ? org?.plan_until : null, PERIOD_MONTHS[period]);
   if (org?.plan !== plan) until.setTime(until.getTime() + carryOverMs(org, plan, period));
-  const { error: planError } = await db.from('organizations').update({ plan, plan_until: until.toISOString(), billing_period: period }).eq('id', c.org_id);
+  let change: Row = { plan, plan_until: until.toISOString(), billing_period: period };
+  // A later checkout was paid while this one was being claimed (e.g. this call was slow): the practice is (or will
+  // be) on that one's plan, so keep the plan and add this payment's time at that plan's rate; saveRenewal then leaves
+  // the later one's record alone.
+  const { data: later, error: laterError } = await db.from('practice_checkouts').select('id').eq('org_id', c.org_id).eq('status', 'paid')
+    .gt('completed_at', claimedAt).limit(1);
+  if (laterError) return release(laterError);
+  if (later?.length && org && isPlan(org.plan)) {
+    const paidMs = addMonths(null, PERIOD_MONTHS[period]).getTime() - Date.now();
+    const asCurrent = carryOverMs({ plan, billing_period: period, plan_until: new Date(Date.now() + paidMs).toISOString() }, org.plan, isPeriod(org.billing_period) ? org.billing_period : 'monthly');
+    until = new Date(Math.max(org.plan_until ? new Date(org.plan_until).getTime() : 0, Date.now()) + asCurrent);
+    change = { plan_until: until.toISOString() };
+  }
+  const { error: planError } = await db.from('organizations').update(change).eq('id', c.org_id);
   if (planError) return release(planError);
   return saveRenewal(db, c, org, pay.payment, pay.paymentId, until);
 }
@@ -382,6 +395,8 @@ async function stopSuperseded(db: SupabaseClient, c: Row, later: Row, paymentId?
   // claim, come back later (the webhook retries; the return page reads "still processing").
   const lagging = Date.now() - new Date(c.completed_at).getTime() < FINISHING_MS;
   if (noCustomer && !customerIds.length) {
+    // Its renewal set-up stopped before any customer was made: nothing of its own to stop.
+    if (c.renewal_setup === 'no_customer') return true;
     if (lagging) throw new Error('Square customer not searchable yet');
     // After that, an admin checks Square.
     await flag(`A payment (checkout ${c.id}) was replaced by a later one before its renewal was saved — check Square for an extra subscription for this practice and cancel it.`);
@@ -451,6 +466,13 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
     } catch (e) {
       note = `Paid, but renewal couldn't be set up: ${e instanceof Error ? e.message : String(e)}`;
       console.error('square renewal setup', c.id, e);
+      // No customer was made for this checkout, so it can have no subscription either: noted on the checkout, so a
+      // later finalize of it (once a later checkout's record replaced this one) knows there is nothing to stop.
+      // Best effort: an older database without the column, or a failed write, leaves the checkout as before.
+      if (!customerId) {
+        const { error } = await db.from('practice_checkouts').update({ renewal_setup: 'no_customer' }).eq('id', c.id);
+        if (error) console.error('note checkout without a Square customer', c.id, error);
+      }
     }
   }
 
