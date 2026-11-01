@@ -1681,3 +1681,63 @@ begin
       or t ~ '(?<!\m(make|makes|made|making|call|called|calling|said|say|says|think|thinks|thought|believe|believes|telling\s+yourself|tell\s+yourself)\s)\m(your|ur)\s+((so\s+|such\s+an?\s+|an?\s+)?(worthless|pathetic|stupid|useless|disgusting|retard\w*)|(an?|so|such\s+an?)\s+(loser|idiot|moron|failure|disgrace|liar|embarrassment|psycho|trash|garbage))\M'
       or t ~ '\mkys\M|((^|[.!?;:,\n]|[^[:alnum:][:space:]''"“”«»„])\s?|\m(go|just|should|please|why\s+don''t\s+you|why\s+dont\s+you|why\s+not)\s)(?<!\m(don''t|dont|do\s+not|never)\s(just\s|go\s)?)kill\s+(yourself|urself)\M';
 end $$;
+
+-- 36) Respect filter: the server stops judging insults.
+--     - The server no longer judges insults: both "you're a <insult>" lines are gone ("A relapse doesn't mean you're a
+--       failure", "Who told you you're stupid?", "Did you trash everything in his room?"). The app keeps warning on
+--       them. Aimed abuse with profanity or a slur still blocks through the lines that remain.
+--     The normalisation, the 4000-character cap, the grants and both guards are as in section 35.
+create or replace function public.chat_is_abusive(p text)
+returns boolean language plpgsql immutable as $$
+declare
+  t text;
+  m text;
+  c text;
+begin
+  -- 0: only the first 4000 characters are read (the message limit), so a huge argument can't run long.
+  if char_length(p) > 4000 then p := left(p, 4000); end if;
+  -- 1: compatibility forms read as plain ones (fullwidth "ｋｉｌｌ", ligatures, superscript digits), then lower case.
+  t := lower(normalize(p, NFKC));
+  -- 2: invisible and format characters go (soft hyphen, combining grapheme joiner, zero-width and direction marks,
+  --    word joiner and invisible operators, Hangul fillers, variation selectors, byte-order mark, tag characters).
+  t := regexp_replace(t, E'[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e0fff]', '', 'g');
+  -- 3: apostrophe-likes (’ ‘ ´ ʼ ` ′ ＇) read as '. NFKC has already turned ´ into a space and a combining acute
+  --    (U+0301) and ＇ into ', so that pair is mapped too.
+  t := replace(t, E' \u0301', '''');
+  t := translate(t, E'\u2019\u2018\u00b4\u02bc\u0060\u2032\uff07', repeat('''', 7));
+  -- 4: no-break, figure and narrow no-break spaces read as a space; then a run of whitespace that holds a line break
+  --    (newline, carriage return, next line, line or paragraph separator) reads as one newline, and any other run of
+  --    space, tab, form feed, vertical tab or ogham space as one plain space. The newline marks a clause start for the
+  --    "kill yourself" line; every other line reads it through \s or \m, as it read the space before.
+  t := translate(t, E'\u00a0\u2007\u202f', '   ');
+  t := regexp_replace(t, E'[ \t\f\x0b\u1680]*[\n\r\u0085\u2028\u2029][ \t\n\r\f\x0b\u0085\u1680\u2028\u2029]*', E'\n', 'g');
+  t := regexp_replace(t, E'[ \t\f\x0b\u1680]+', ' ', 'g');
+  -- 5: spaced-out letters join up ("k.i.l.l", "f u c k", one letter a line), also before a closing mark: "f.u.c.k.",
+  --    "k y s!", "f u c k!!".
+  --    A run of @ $ ! * counts as closing only when no letter or digit follows it ("a b c!d" stays apart). One closing
+  --    . - _ * goes with the joined word, so "k.i.l.l. yourself" reads "kill yourself".
+  loop
+    m := substring(t from '(?:^|[^a-z0-9@$!*])([a-z0-9@$!*](?:[.\-_* \n][a-z0-9@$!*]){2,}[.\-_*]?)(?:$|[^a-z0-9@$!*]|[@$!*]+(?:$|[^a-z0-9@$!*]))');
+    exit when m is null;
+    t := replace(t, m, regexp_replace(m, '[.\-_* \n]', '', 'g'));
+  end loop;
+  -- 6: digits other than 1 read as letters first, so a symbol before one still sits inside a word ("sh!7", "b!7ch").
+  t := translate(t, '03457', 'oeast');
+  -- 7: @ $ ! as letters only inside a word (a letter follows within the next 8 symbols): "sh!t", "$hit", "@sshole".
+  --    The bound keeps a long run of them linear. 1 reads as i only after this, so "I'll kill you!1" keeps its "!",
+  --    which still ends the word, and "Proud of you!1" stays ordinary.
+  t := regexp_replace(t, '@(?=[@$!]{0,8}[a-z])', 'a', 'g');
+  t := regexp_replace(t, '\$(?=[@$!]{0,8}[a-z])', 's', 'g');
+  t := regexp_replace(t, '!(?=[@$!]{0,8}[a-z])', 'i', 'g');
+  t := translate(t, '1', 'i');
+  -- 8: "*" goes; then a run of three or more of one letter reads as one ("fuuuck"). One linear pass per letter: the
+  --    old back-reference '([a-z])\1{2,}' sent the regex engine into backtracking (a 4000-character "abab..." took ~80 s).
+  t := replace(t, '*', '');
+  foreach c in array regexp_split_to_array('abcdefghijklmnopqrstuvwxyz', '') loop
+    t := regexp_replace(t, c || '{3,}', c, 'g');
+  end loop;
+  return t ~ '\m(f+u+c*k+\w*|fck\w*|fuk\w*|motherf\w*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard\w*|a+s+s+h+o+l+e+\w*|dickhead\w*|cunt\w*|whore\w*|slut\w*|twat\w*|stfu|gtfo|wtf)\M'
+      or t ~ '(\myou(''|\s+a)?re\s+(an?\s+|such\s+an?\s+|so\s+)?|(you|your|ur)\s+(an?|such\s+an?)\s+|(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?\M'
+      or t ~ '\m(junkie|junky|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend)s?\M'
+      or t ~ '\mkys\M|((^|[.!?;:,\n]|[^[:alnum:][:space:]''"“”«»„])\s?|\m(go|just|should|please|why\s+don''t\s+you|why\s+dont\s+you|why\s+not)\s)(?<!\m(don''t|dont|do\s+not|never)\s(just\s|go\s)?)kill\s+(yourself|urself)\M';
+end $$;
