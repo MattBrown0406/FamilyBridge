@@ -8,7 +8,7 @@ import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { moderate } from '@/lib/moderation';
 import { colors, radius, space } from '@/theme';
 import type { CareMessage } from '@/types';
-import { isFormerStaff } from '@/store/careMap';
+import { isFormerStaff, serverNowMs } from '@/store/careMap';
 
 /**
  * Family ↔ professional conversation. Used by both sides; `mineIs` decides which bubbles are "mine".
@@ -51,6 +51,8 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
     setBlocked(null);
   };
 
+  // Care messages carry the server's times, so "5 min ago" is counted on its clock (serverClock.ts).
+  const serverNow = new Date(serverNowMs());
   return (
     <View style={{ gap: space(3) }}>
       {sorted.length === 0 ? <Small style={{ textAlign: 'center', paddingVertical: space(4) }}>{empty}</Small> : null}
@@ -66,7 +68,7 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
               <Text style={{ color: mine ? '#fff' : colors.ink, fontSize: 15, lineHeight: 21 }}>{m.text}</Text>
             </View>
             <Small style={{ fontSize: 11 }}>
-              {relTime(m.at)} · {fmtTime(m.at)}
+              {relTime(m.at, serverNow)} · {fmtTime(m.at)}
             </Small>
           </View>
         );

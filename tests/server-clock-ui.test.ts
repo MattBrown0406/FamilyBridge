@@ -161,3 +161,39 @@ test('a phone 25 h ahead of the server: a message sent 2 h ago reads as 2 h wait
   });
   assert.ok(pills(Inbox()).includes('waitingHours#2'), `inbox: ${pills(Inbox())}`);
 });
+
+test('a phone 25 h ahead of the server: a care message sent 5 min ago reads "5 min ago" (inbox, conversation)', (t2) => {
+  t2.after(() => serverClock.setClockOffset(0));
+  serverClock.setClockOffset(-25 * H);
+  const sentAt = serverClock.serverNowMs() - 5 * 60e3;
+  const msg = { id: 'm', familyId: 'f', orgId: 'o', senderMemberId: 'mom', text: 'hi', at: new Date(sentAt).toISOString() };
+  // relTime shows the minutes between the message and the reference time it was given.
+  const dates = { fmtWhen: () => '', fmtTime: () => '', relTime: (iso: string, ref: Date = new Date()) => `ago#${Math.round((ref.getTime() - Date.parse(iso)) / 60e3)}` };
+  const all = (n: any): string[] => {
+    if (typeof n === 'string') return [n];
+    if (!n || typeof n !== 'object') return [];
+    if (Array.isArray(n)) return n.flatMap(all);
+    return all(n.props?.children);
+  };
+  const base = {
+    '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { router: { push: () => {} } }, 'react-i18next': { useTranslation: () => ({ t }) },
+    'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
+    '@/lib/dates': dates, '@/theme': { colors: {}, radius: {}, space: () => 0 },
+  };
+  const row = { c: { link: { id: 'l', familyId: 'f', kind: 'ongoing' }, family: { familyName: 'Rivera', members: [{ id: 'mom', name: 'Ana' }] } }, signals: [], status: 'ok', awaitingSince: null, messages: [msg] };
+  const { default: Inbox } = loadModule('app/pro/(tabs)/inbox.tsx', {
+    ...base, 'react-native': { Pressable: 'P', View: 'View' }, '@/components/care/StatusPill': { STATUS_COLOR: {} },
+    '@/lib/serverClock': serverClock, '@/store/ProStore': { usePro: () => ({ pro: { meId: 's' }, staffName: () => '' }) },
+    '@/store/useCaseload': { useCaseload: () => ({ rows: [row] }) }, '@/components/pro/ProErrorBanner': { ProErrorBanner: 'B' }, '@/store/careMap': careMap,
+  });
+  assert.ok(all(Inbox()).includes('ago#5'), `inbox: ${all(Inbox()).filter((s) => s.startsWith('ago#'))}`);
+  const h = hooks();
+  const { Thread } = loadModule('src/components/care/Thread.tsx', {
+    ...base, react: h.react, 'react-native': { Pressable: 'P', StyleSheet: { create: (s: any) => s }, Text: 'Text', TextInput: 'TextInput', View: 'View' },
+    '@/lib/limits': { LIMITS: { message: 4000 }, limitTyped: (_a: string, b: string) => b, overLimit: () => false },
+    '@/lib/moderation': { moderate: () => null }, '@/store/careMap': careMap,
+  });
+  h.reset();
+  const shown = all(Thread({ messages: [msg], mineIs: 'pro', nameOf: () => 'Ana', onSend: () => {}, placeholder: '', empty: '' }));
+  assert.ok(shown.includes('ago#5'), `conversation: ${shown.filter((s) => s.startsWith('ago#'))}`);
+});
