@@ -114,15 +114,19 @@ export default function Medications() {
                       <Row style={{ flexWrap: 'wrap', gap: 8 }}>
                         {med.times.map((tm) => {
                           const on = taken(med, today, tm);
+                          const label = on ? t('dose.taken', { time: fmtClock(tm) }) : isMine ? t('dose.take', { time: fmtClock(tm) }) : t('dose.notYet', { time: fmtClock(tm) });
                           return (
                             <Pressable
                               key={tm}
+                              accessibilityRole="checkbox"
+                              accessibilityState={{ checked: on, disabled: !isMine }}
+                              accessibilityLabel={label}
                               disabled={!isMine}
                               onPress={() => toggleDose(med, tm)}
                               style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: on ? colors.sage : colors.bg, borderWidth: 1, borderColor: on ? colors.sage : colors.line }}
                             >
                               <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={on ? '#fff' : colors.muted} />
-                              <Text style={{ fontWeight: '700', color: on ? '#fff' : colors.ink }}>{on ? t('dose.taken', { time: fmtClock(tm) }) : isMine ? t('dose.take', { time: fmtClock(tm) }) : t('dose.notYet', { time: fmtClock(tm) })}</Text>
+                              <Text style={{ fontWeight: '700', color: on ? '#fff' : colors.ink }}>{label}</Text>
                             </Pressable>
                           );
                         })}
