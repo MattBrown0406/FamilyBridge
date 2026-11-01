@@ -149,7 +149,7 @@ export default function DrugTests() {
   };
 
   const whoLogged = (x: DrugTest) =>
-    x.labId ? t('by.lab', { lab: labs.find((l) => l.id === x.labId)?.name ?? t('by.partnerLab') }) : x.loggedByStaffId ? t('by.professional') : x.loggedByMemberId ? t('by.member', { name: member(x.loggedByMemberId)?.name ?? '' }) : t('by.program');
+    x.labId ? t('by.lab', { lab: labs.find((l) => l.id === x.labId)?.name ?? t('by.partnerLab') }) : x.loggedByStaffId || x.loggedByOrgId ? t('by.professional') : x.loggedByMemberId ? t('by.member', { name: member(x.loggedByMemberId)?.name ?? '' }) : t('by.program');
 
   const card = (x: DrugTest) => {
     const p = member(x.memberId);

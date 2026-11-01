@@ -1,7 +1,7 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { accessFrom, grantFrom, handoffFrom, isLinkLive, linkFrom, messageFrom, messageTo, noteFrom, noteTo, orgFrom, sessionFrom, sessionTo, staffFrom, taskFrom, taskTo } from '@/store/careMap';
 import { isFamilyUnavailable, loadFamily, readAll, readAllIn, type NotifyEvent } from '@/store/sync';
-import type { ProState, Scopes } from '@/types';
+import type { DrugTest, ProState, Scopes } from '@/types';
 
 export interface StaffMembership {
   orgId: string;
@@ -180,20 +180,25 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
   const prevCases = new Map(prev.cases.map((c) => [c.link.id, c]));
   for (const c of next.cases) {
     if (prevCases.get(c.link.id) === c) continue;
-    const before = new Map((prevCases.get(c.link.id)?.family.drugTests ?? []).filter((x) => x.loggedByStaffId).map((x) => [x.id, x]));
-    const mine = c.family.drugTests.filter((x) => x.loggedByStaffId === next.meId);
-    const testRow = (x: (typeof mine)[number]) => ({ member_id: x.memberId, day: x.day, kind: x.kind, source: x.source, result: x.result, substances: x.substances, observed: x.observed, note: x.note ?? null });
-    for (const x of mine) {
-      const row = testRow(x);
+    // This professional's own tests, and any logged at this practice (also by a team member removed since): the ones
+    // the practice can correct or remove (tests_update / tests_delete).
+    // (Same rule as practiceCanCorrect in src/lib/drugTests.ts.)
+    const orgId = next.org?.id;
+    const editable = (x: DrugTest) => !x.labId && ((!!orgId && x.loggedByOrgId === orgId) || x.loggedByStaffId === next.meId);
+    const before = new Map((prevCases.get(c.link.id)?.family.drugTests ?? []).filter((x) => x.loggedByStaffId || x.loggedByOrgId).map((x) => [x.id, x]));
+    const testRow = (x: DrugTest) => ({ member_id: x.memberId, day: x.day, kind: x.kind, source: x.source, result: x.result, substances: x.substances, observed: x.observed, note: x.note ?? null });
+    for (const x of c.family.drugTests) {
       const old = before.get(x.id);
-      if (!old) ops.push(sb.from('drug_tests').insert({ id: x.id, family_id: c.link.familyId, logged_by_staff: next.meId, ...row }));
-      else if (JSON.stringify(old) !== JSON.stringify(x)) {
-        const patch = changed(testRow(old), row);
+      if (!old) {
+        // New: only one this professional logs now.
+        if (x.loggedByStaffId === next.meId && !x.labId) ops.push(sb.from('drug_tests').insert({ id: x.id, family_id: c.link.familyId, logged_by_staff: next.meId, ...testRow(x) }));
+      } else if (editable(old) && JSON.stringify(old) !== JSON.stringify(x)) {
+        const patch = changed(testRow(old), testRow(x));
         if (Object.keys(patch).length) ops.push(sb.from('drug_tests').update(patch).eq('id', x.id));
       }
     }
     const nowIds = new Set(c.family.drugTests.map((x) => x.id));
-    for (const [id, x] of before) if (x.loggedByStaffId === next.meId && !nowIds.has(id)) ops.push(sb.from('drug_tests').delete().eq('id', id));
+    for (const [id, x] of before) if (editable(x) && !nowIds.has(id)) ops.push(sb.from('drug_tests').delete().eq('id', id));
   }
 
   // Posts in a family's chat (only families that share chat; the server checks).

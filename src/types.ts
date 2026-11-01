@@ -189,6 +189,9 @@ export interface DrugTest {
   note?: string;
   loggedByMemberId?: string;
   loggedByStaffId?: string;
+  /** The practice whose professional logged it (logged_by_org, set by the server). It stays after that staff member is
+   *  removed (logged_by_staff is then empty), so the practice's active staff can still correct or remove it. */
+  loggedByOrgId?: string;
   /** Set when a partner lab sent this result (lab-verified; nobody in the family can edit it). */
   labId?: string;
   reportUrl?: string;
