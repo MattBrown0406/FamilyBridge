@@ -33,9 +33,10 @@ export function CrisisReach() {
   const [sentTo, setSentTo] = useState<string | null>(null);
   // Why the urgent message didn't go (the respect filter, a lost connection), shown under it.
   const [sendFailed, setSendFailed] = useState<string | null>(null);
-  // The urgent message being sent, with the id it keeps across retries: a retry after a send that timed out but landed
-  // is then the same row (refused as a duplicate) and alerts the practice once. A changed text is a new message.
-  const pendingUrgent = useRef<{ orgId: string; text: string; id: string } | null>(null);
+  // Each practice's urgent message being sent, with the id it keeps across retries: a retry after a send that timed out
+  // but landed is then the same row (refused as a duplicate) and alerts that practice once, even after trying another
+  // practice in between. A changed text is a new message.
+  const pendingUrgent = useRef(new Map<string, { text: string; id: string }>());
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<'plus' | 'notConfigured' | 'error' | 'unavailable' | 'pending' | 'started' | null>(null);
   const [status, setStatus] = useState<CrisisLineStatus | null>(null);
@@ -117,9 +118,9 @@ export function CrisisReach() {
                     // the server still refuses it, urgentSendFailure says so and points to Call 911.
                     setBusy(true);
                     setSendFailed(null);
-                    const p = pendingUrgent.current;
-                    const id = p && p.orgId === l.orgId && p.text === body ? p.id : uid();
-                    pendingUrgent.current = { orgId: l.orgId, text: body, id };
+                    const p = pendingUrgent.current.get(l.orgId);
+                    const id = p && p.text === body ? p.id : uid();
+                    pendingUrgent.current.set(l.orgId, { text: body, id });
                     // "Sent" only once the server has it — that's when the practice is alerted.
                     const failure = await sendUrgent(l.orgId, body, id).then(
                       (ok) => (ok ? null : t('sos.sendFailed')),
@@ -127,7 +128,7 @@ export function CrisisReach() {
                     );
                     setBusy(false);
                     if (failure) return setSendFailed(failure);
-                    if (pendingUrgent.current?.id === id) pendingUrgent.current = null;
+                    if (pendingUrgent.current.get(l.orgId)?.id === id) pendingUrgent.current.delete(l.orgId);
                     setComposeFor(null);
                     setSentTo(l.orgId);
                   }}

@@ -181,3 +181,34 @@ test('round 38: the quiet read brings the session in before the org lookup fails
   r.render();
   assert.ok(!r.shows('sos.startedOffline'));
 });
+
+test('round 38: a retry to practice A after trying practice B keeps A\'s id (A is alerted once)', async () => {
+  const care: any = { links: [{ id: 'l1', orgId: 'oA', status: 'active', kind: 'ongoing', scopes: {} }, { id: 'l2', orgId: 'oB', status: 'active', kind: 'ongoing', scopes: {} }], orgs: [{ id: 'oA', name: 'A' }, { id: 'oB', name: 'B' }], staff: [], handoffs: [] };
+  const sent: { org: string; id: string }[] = [];
+  let fail = true;
+  const r = mountReach(care, { sendUrgent: async (org: string, _t: string, id: string) => { sent.push({ org, id }); if (fail) throw new Error('timeout'); return true; } });
+  const leads = (node: any, acc: any[] = []): any[] => {
+    if (!node || typeof node !== 'object') return acc;
+    if (Array.isArray(node)) { node.forEach((n) => leads(n, acc)); return acc; }
+    if (node.props?.title === 'sos.messageLead') acc.push(node.props);
+    leads(node.props?.children, acc);
+    return acc;
+  };
+  const send = async () => { await r.find(r.render(), 'sos.sendUrgent').onPress(); for (let i = 0; i < 3; i++) await tick(); };
+  const cancel = () => r.find(r.render(), 'common:actions.cancel').onPress();
+  leads(r.render())[0].onPress(); await send(); cancel(); // A (timed out; it may have landed)
+  leads(r.render())[1].onPress(); await send(); cancel(); // B
+  leads(r.render())[0].onPress(); await send(); cancel(); // A again
+  const a = sent.filter((x) => x.org === 'oA');
+  const b = sent.filter((x) => x.org === 'oB');
+  assert.equal(a.length, 2);
+  assert.equal(a[1].id, a[0].id, 'the retry to A keeps its id');
+  assert.notEqual(b[0].id, a[0].id);
+  // A goes through: only A's entry is cleared, B's retry keeps B's id.
+  fail = false;
+  leads(r.render())[0].onPress(); await send();
+  assert.equal(sent.at(-1)!.id, a[0].id);
+  leads(r.render())[0].onPress(); await send(); // the lead buttons left: B's
+  assert.equal(sent.at(-1)!.org, 'oB');
+  assert.equal(sent.at(-1)!.id, b[0].id, 'B keeps its id');
+});
