@@ -502,3 +502,102 @@ begin
   if fid is null or not is_family_approver(fid) then raise exception 'only a parent or partner can disconnect a professional'; end if;
   update family_links set status = 'revoked', revoked_at = now(), ended_by = 'family' where id = p_link and status = 'active';
 end $$;
+
+-- 15) SOS with the crisis-line practice after that practice's ongoing care had ended: the family has one row per
+--     practice, and the 24-hour session took it over, so the end of care (when, who, the practice's note) was
+--     erased (the note stayed behind on the crisis row) and the family lost the rest of its 14 days of sponsored
+--     Family Plus at once. The session now moves the end of care into care_ended_* first. Those columns describe
+--     the ongoing care a crisis row took over and are read only while the row is a crisis one (the row's own
+--     revoked_at / ended_by / end_note keep meaning what they did, so apps already out keep working).
+alter table public.family_links add column if not exists care_ended_at timestamptz;
+alter table public.family_links add column if not exists care_ended_by text check (care_ended_by in ('family', 'practice', 'handoff'));
+alter table public.family_links add column if not exists care_end_note text check (char_length(care_end_note) <= 2000);
+
+create or replace function public.start_crisis_session(p_family uuid)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  oid uuid;
+  lid uuid;
+  needs_plus boolean;
+  cyc record;
+  credit uuid;
+  src text;
+begin
+  if my_member_id(p_family) is null then raise exception 'not a member of this family'; end if;
+
+  -- Serialize the entire check/claim/link/session transition per family. Lock a
+  -- row that already exists, not the possibly absent link or included allowance.
+  -- A waiting READ COMMITTED caller then sees the committed open session and
+  -- returns it without spending a second credit or duplicating the allowance.
+  perform 1 from families where id = p_family for update;
+  -- Membership may have changed while waiting for the lock.
+  if my_member_id(p_family) is null then raise exception 'not a member of this family'; end if;
+
+  select id into oid from organizations where is_crisis_line order by created_at limit 1;
+  if oid is null then raise exception 'crisis line not configured'; end if;
+  select coalesce((value)::text::boolean, false) into needs_plus from app_config where key = 'crisis_requires_plus';
+  if coalesce(needs_plus, false) and not family_is_premium(p_family) then raise exception 'plus required'; end if;
+
+  -- Preserve an already-active practice connection and its explicit consent.
+  select id into lid from family_links where family_id = p_family and org_id = oid and status = 'active' and (expires_at is null or expires_at > now());
+  if lid is not null then return lid; end if;
+
+  select * into cyc from crisis_cycle(p_family);
+  if family_is_premium(p_family)
+     and not exists (select 1 from crisis_sessions where family_id = p_family and source = 'included' and started_at >= cyc.cycle_start) then
+    src := 'included';
+  else
+    select id into credit from crisis_credits where family_id = p_family and used_at is null and refunded_at is null order by created_at limit 1 for update skip locked;
+    if credit is null then raise exception 'purchase required'; end if;
+    src := 'purchased';
+    update crisis_credits set used_at = now() where id = credit;
+  end if;
+
+  insert into family_links(family_id, org_id, status, kind, scopes, expires_at, connected_by)
+  values (p_family, oid, 'active', 'crisis',
+          '{"money":false,"meetings":false,"appointments":false,"meds":false,"tests":false,"plan":false,"checkins":false,"chat":false}',
+          now() + interval '24 hours', my_member_id(p_family))
+  on conflict (family_id, org_id) do update
+    -- Expired/revoked consent must not be revived by starting a new SOS session.
+    -- Ended ongoing care keeps its end (and an earlier crisis row the one it already carries).
+    set status = 'active', kind = 'crisis', scopes = excluded.scopes,
+        care_ended_at = case when family_links.kind = 'ongoing' then family_links.revoked_at else family_links.care_ended_at end,
+        care_ended_by = case when family_links.kind = 'ongoing' then family_links.ended_by else family_links.care_ended_by end,
+        care_end_note = case when family_links.kind = 'ongoing' then family_links.end_note else family_links.care_end_note end,
+        expires_at = now() + interval '24 hours', revoked_at = null, ended_by = null, end_note = null, connected_by = excluded.connected_by
+  returning id into lid;
+
+  insert into crisis_sessions(family_id, link_id, started_by, ends_at, source, credit_id)
+  values (p_family, lid, my_member_id(p_family), now() + interval '24 hours', src, credit);
+  return lid;
+end $$;
+revoke all on function public.start_crisis_session(uuid) from public, anon;
+grant execute on function public.start_crisis_session(uuid) to authenticated;
+
+--     Sponsored Family Plus still runs 14 days from the end of ongoing care when an SOS took the row over.
+create or replace function public.family_sponsor(fid uuid)
+returns table (org_id uuid, org_name text, until timestamptz) language sql stable security definer set search_path = public as $$
+  select o.id, coalesce(o.brand_name, o.name),
+         case when l.kind = 'ongoing' and l.status = 'active' then o.plan_until
+              else least(o.plan_until, case when l.kind = 'ongoing' then l.revoked_at else l.care_ended_at end + interval '14 days') end
+  from family_links l join organizations o on o.id = l.org_id
+  where l.family_id = fid and o.plan <> 'none' and o.plan_until > now()
+    and ((l.kind = 'ongoing' and (l.status = 'active' or (l.status = 'revoked' and l.revoked_at > now() - interval '14 days')))
+         or (l.kind = 'crisis' and l.care_ended_at > now() - interval '14 days'))
+  order by (l.kind = 'ongoing' and l.status = 'active') desc, 3 desc
+  limit 1;
+$$;
+
+--     Completing care: a disconnect that landed between the check and the update was overwritten (and the family
+--     told care was completed). Only a link that is still live is completed.
+create or replace function public.complete_care(p_link uuid, p_note text)
+returns void language plpgsql security definer set search_path = public as $$
+declare l record;
+begin
+  select * into l from family_links where id = p_link;
+  if l.id is null or l.status <> 'active' or l.kind <> 'ongoing' or not is_org_staff(l.org_id) then raise exception 'not your family'; end if;
+  update family_links set status = 'revoked', revoked_at = now(), ended_by = 'practice', end_note = left(trim(coalesce(p_note, '')), 2000)
+   where id = p_link and status = 'active' and kind = 'ongoing';
+  if not found then return; end if;
+  perform call_edge('notify', jsonb_build_object('event', 'care_completed', 'id', p_link, 'internal', true));
+end $$;

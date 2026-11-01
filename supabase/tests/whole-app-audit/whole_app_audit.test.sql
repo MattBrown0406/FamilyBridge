@@ -540,5 +540,64 @@ do $$ begin
           from family_links where id = '00000000-0000-0000-0000-0000000ae2e2'), 'a live link is ended by the family';
 end $$;
 
+-- 15) SOS with the crisis-line practice after its ongoing care ended: the end of care moves to care_ended_*, the
+--     14 days of sponsored Family Plus keep running, and the old note doesn't stay on the crisis row.
+update organizations set plan = 'organization', plan_until = now() + interval '1 year' where id = '00000000-0000-0000-0000-0000000aad00';
+insert into auth.users(id) values ('00000000-0000-0000-0000-00000000af01'), ('00000000-0000-0000-0000-00000000af03');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000af0f1', 'SOS after care'), ('00000000-0000-0000-0000-0000000af0f2', 'Race');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000af1a1', '00000000-0000-0000-0000-0000000af0f1', '00000000-0000-0000-0000-00000000af01', 'P', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000af1b1', '00000000-0000-0000-0000-0000000af0f2', '00000000-0000-0000-0000-00000000af01', 'P', 'parent', 'active');
+insert into family_links(id, family_id, org_id, status, kind, scopes, revoked_at, ended_by, end_note) values
+  ('00000000-0000-0000-0000-0000000af2e1', '00000000-0000-0000-0000-0000000af0f1', '00000000-0000-0000-0000-0000000aad00', 'revoked', 'ongoing',
+   '{}', now() - interval '3 days', 'practice', 'Graduated');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000af01';
+do $$ begin
+  assert start_crisis_session('00000000-0000-0000-0000-0000000af0f1') = '00000000-0000-0000-0000-0000000af2e1', 'SOS uses the family''s row';
+end $$;
+reset role;
+do $$ begin
+  assert (select kind = 'crisis' and status = 'active' and revoked_at is null and ended_by is null and end_note is null
+                 and care_ended_at = now() - interval '3 days' and care_ended_by = 'practice' and care_end_note = 'Graduated'
+          from family_links where id = '00000000-0000-0000-0000-0000000af2e1'), 'the end of care moves to care_ended_*';
+  assert (select until = now() + interval '11 days' from family_sponsor('00000000-0000-0000-0000-0000000af0f1')),
+         'sponsored Plus keeps the rest of its 14 days';
+  assert family_is_premium('00000000-0000-0000-0000-0000000af0f1'), 'still Family Plus during the SOS';
+end $$;
+-- A later SOS on the same (now crisis) row keeps that end of care.
+update family_links set expires_at = now() - interval '1 hour' where id = '00000000-0000-0000-0000-0000000af2e1';
+insert into crisis_credits(family_id) values ('00000000-0000-0000-0000-0000000af0f1');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000af01';
+select start_crisis_session('00000000-0000-0000-0000-0000000af0f1');
+reset role;
+do $$ begin
+  assert (select care_ended_at = now() - interval '3 days' and care_ended_by = 'practice' and care_end_note = 'Graduated'
+          from family_links where id = '00000000-0000-0000-0000-0000000af2e1'), 'a second SOS keeps the end of care';
+end $$;
+
+--     Completing care when the family disconnected in between (simulated: the staff check runs the disconnect, as if
+--     it committed between complete_care's check and its update) leaves the family's disconnect as it was.
+insert into organizations(id, name, kind) values ('00000000-0000-0000-0000-0000000af0c0', 'Race Org', 'therapist');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000af0c1', '00000000-0000-0000-0000-0000000af0c0', '00000000-0000-0000-0000-00000000af03', 'S', 'owner', 'active');
+insert into family_links(id, family_id, org_id, status, kind, scopes) values
+  ('00000000-0000-0000-0000-0000000af2e2', '00000000-0000-0000-0000-0000000af0f2', '00000000-0000-0000-0000-0000000af0c0', 'active', 'ongoing', '{}');
+create function pg_temp.af_disconnect() returns boolean language sql volatile as $$
+  update public.family_links set status = 'revoked', revoked_at = now() - interval '1 minute', ended_by = 'family'
+   where id = '00000000-0000-0000-0000-0000000af2e2' and status = 'active';
+  select true $$;
+create temp view org_staff as select s.* from public.org_staff s where pg_temp.af_disconnect();
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000af03';
+select complete_care('00000000-0000-0000-0000-0000000af2e2', 'Discharged');
+reset role;
+drop view pg_temp.org_staff;
+do $$ begin
+  assert (select status = 'revoked' and ended_by = 'family' and revoked_at = now() - interval '1 minute' and end_note is null
+          from family_links where id = '00000000-0000-0000-0000-0000000af2e2'), 'a disconnect in between stays the family''s';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
