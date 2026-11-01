@@ -513,12 +513,14 @@ alter table public.family_links add column if not exists care_ended_at timestamp
 alter table public.family_links add column if not exists care_ended_by text check (care_ended_by in ('family', 'practice', 'handoff'));
 alter table public.family_links add column if not exists care_end_note text check (char_length(care_end_note) <= 2000);
 --     Crisis rows the old session start already took over still carry the practice's note in end_note (only
---     complete_care writes one) and nothing else of that end. Move it to care_ended_*, dated at the row's first SOS
---     (the latest that care can have ended; left empty when no session is on record). Counted from that date, the
---     14 days of sponsored Family Plus are at most what the family was owed. Re-running finds nothing to move.
+--     complete_care writes one) and nothing else of that end; the real end date isn't recoverable. Move the note to
+--     care_ended_*, with an approximate date: no later than the row's first SOS, and at least 14 days ago, so the
+--     move alone never opens a sponsored Family Plus window (left empty when no session is on record).
+--     Re-running finds nothing to move.
 update public.family_links l
    set care_end_note = l.end_note, care_ended_by = 'practice',
-       care_ended_at = (select min(c.started_at) from public.crisis_sessions c where c.link_id = l.id),
+       care_ended_at = (select case when min(c.started_at) is not null then least(min(c.started_at), now() - interval '14 days') end
+                          from public.crisis_sessions c where c.link_id = l.id),
        end_note = null
  where l.kind = 'crisis' and l.end_note is not null and l.care_ended_at is null and l.care_end_note is null;
 
