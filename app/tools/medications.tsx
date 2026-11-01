@@ -79,11 +79,12 @@ export default function Medications() {
 
       {owners.map((ownerId) => {
         const owner = member(ownerId);
+        // Yours to tick off and edit: your own, or a member without an account you look after (headed with their name).
         const isMine = managesMedsFor(state, me.id, synced, ownerId);
         // Your own section counts your private medications too; the family's score only counts shared ones.
         const rate = medAdherence(state, ownerId, 7, new Date(), isMine);
         return (
-          <Section key={ownerId} title={isMine ? t('mine') : t('theirs', { name: owner?.name })} action={<Pill text={t('sevenDay', { rate: pct(rate) })} color={rate !== null && rate >= 0.85 ? colors.sage : colors.sunrise} />}>
+          <Section key={ownerId} title={ownerId === me.id ? t('mine') : t('theirs', { name: owner?.name })} action={<Pill text={t('sevenDay', { rate: pct(rate) })} color={rate !== null && rate >= 0.85 ? colors.sage : colors.sunrise} />}>
             {meds
               .filter((m) => m.memberId === ownerId)
               .map((med) => {
