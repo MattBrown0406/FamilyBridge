@@ -723,3 +723,13 @@ test('round 24: the waiting-for-approval screens scroll, so Sign out and Delete 
     assert.equal(scroll[0].props.contentContainerStyle.flexGrow, 1, path);
   }
 });
+
+test('round 24: onboarding takes 0 to 36500 days, and an impossible count stops before the family is made', () => {
+  const form = loadModule('src/lib/onboardingForm.ts', {});
+  assert.equal(form.parseDays(''), undefined);
+  assert.equal(form.parseDays('  '), undefined);
+  assert.equal(form.parseDays('0'), 0);
+  assert.equal(form.parseDays('30'), 30);
+  assert.equal(form.parseDays('36500'), 36500);
+  for (const bad of ['36501', '1000000', '20230115', '1e12', '-3', '2.5', 'abc', 'Infinity']) assert.equal(form.parseDays(bad), null, bad);
+});

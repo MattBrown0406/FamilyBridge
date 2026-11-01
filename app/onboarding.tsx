@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { Body, Button, Card, Chips, Field, H1, Label, Small } from '@/components/ui';
 import { addDays, dayKey } from '@/lib/dates';
 import { clearPendingConnect, clearPendingInvite, markFreshFamily, readPendingConnect, readPendingInvite, savePendingConnect } from '@/lib/pendingConnect';
-import { asksStage, createReady, stageFor } from '@/lib/onboardingForm';
+import { asksStage, createReady, MAX_DAYS, parseDays, stageFor } from '@/lib/onboardingForm';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import { FAMILY_FOCUSES, FAMILY_STAGES, type FamilyFocus, type FamilyStage, type Role } from '@/types';
@@ -61,16 +61,18 @@ export default function Onboarding() {
   }, []);
 
   const go = async () => {
+    // The person in recovery isn't asked the stage (they can't set it); only their start day is saved.
+    const chosen = stageFor(role, stage);
+    // Days only mean something once the loved one has stopped (in treatment or recovery).
+    const n = chosen !== 'active' ? parseDays(days) : undefined;
+    // A count that can't be a start day (1000000, 1e12): say so before the family is made, not after.
+    if (path === 'create' && n === null) return setErr(t('onboarding.daysInvalid', { max: MAX_DAYS }));
     setBusy(true);
     setErr(null);
     // Nothing typed still saves the role label, so builds from before reader-language labels show a name; newer builds
     // read a saved label as nothing typed and show it in the reader's language (src/lib/labels.ts).
     const you = { name, role, relation: relation.trim() || ROLE_LABEL[role] };
-    const n = Number(days);
-    // The person in recovery isn't asked the stage (they can't set it); only their start day is saved.
-    const chosen = stageFor(role, stage);
-    // Days only mean something once the loved one has stopped (in treatment or recovery).
-    const start = chosen !== 'active' && days.trim() && n >= 0 ? dayKey(addDays(new Date(), -n)) : undefined;
+    const start = typeof n === 'number' ? dayKey(addDays(new Date(), -n)) : undefined;
     const pro = { name, title };
     // A code they cleared from the field is forgotten, so Today doesn't offer it back.
     if (path === 'create' && role !== 'recovery') await (providerCode.trim() ? savePendingConnect(providerCode) : clearPendingConnect());
@@ -163,7 +165,7 @@ export default function Onboarding() {
             <Field label={t('onboarding.relation')} value={relation} onChangeText={setRelation} placeholder={t('onboarding.relationPlaceholder')} />
             {path === 'create' && !asksStage(role) ? (
               // The person in recovery: only their start day (the stage is a helper's answer).
-              <Field label={t('onboarding.days')} value={days} onChangeText={setDays} keyboardType="number-pad" placeholder={t('onboarding.daysPlaceholder')} />
+              <Field label={t('onboarding.days')} value={days} onChangeText={setDays} keyboardType="number-pad" maxLength={5} placeholder={t('onboarding.daysPlaceholder')} />
             ) : null}
             {path === 'create' && asksStage(role) ? (
               <>
@@ -186,7 +188,7 @@ export default function Onboarding() {
                   ))}
                 </View>
                 {stage && stage !== 'active' ? (
-                  <Field label={t(stage === 'treatment' ? 'onboarding.daysTreatment' : 'onboarding.days')} value={days} onChangeText={setDays} keyboardType="number-pad" placeholder={t('onboarding.daysPlaceholder')} />
+                  <Field label={t(stage === 'treatment' ? 'onboarding.daysTreatment' : 'onboarding.days')} value={days} onChangeText={setDays} keyboardType="number-pad" maxLength={5} placeholder={t('onboarding.daysPlaceholder')} />
                 ) : null}
                 {/* What's hardest is a helper's question (it picks the family helpers' first step); this block is helpers only. */}
                 <Label>{t('onboarding.focus.question')}</Label>
