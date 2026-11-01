@@ -416,7 +416,8 @@ function Notes({ familyId }: { familyId: string }) {
           <Body>{n.body}</Body>
           <Row style={{ justifyContent: 'space-between' }}>
             <Small>
-              {staffName(n.authorStaffId)} · {relTime(n.createdAt)}
+              {/* A note by a team member removed since keeps a name: they're a former team member. */}
+              {staffName(n.authorStaffId) || t('common:formerStaff')} · {relTime(n.createdAt)}
             </Small>
             {n.authorStaffId === pro!.meId ? (
               confirmNote === n.id ? (
@@ -466,7 +467,7 @@ function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSess
               <Body style={{ fontWeight: '700' }}>{fmtWhen(s.at)}</Body>
               <Pill text={t(`sessionStatus.${s.status}`)} color={s.status === 'attended' ? colors.sage : s.status === 'missed' ? colors.coral : colors.bridge} />
             </Row>
-            <Small>{staffName(s.staffId)}</Small>
+            <Small>{staffName(s.staffId) || t('common:formerStaff')}</Small>
             {s.summary ? <Body style={{ color: colors.muted }}>{s.summary}</Body> : null}
             {s.status === 'upcoming' && past ? (
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
