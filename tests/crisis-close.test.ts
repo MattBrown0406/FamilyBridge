@@ -65,6 +65,8 @@ function harness(o: { ai?: boolean } = {}) {
 for (const table of ['family_links', 'care_messages', 'family_members', 'org_staff']) {
   test(`crisis-close: a failed ${table} read makes no report and retries on the next run`, async () => {
     const h = harness();
+    // Retried while the session ended within the last day (after that it is saved with a report saying so).
+    h.tables.crisis_sessions[0].ends_at = new Date(Date.now() - 3600e3).toISOString();
     h.setFailing(table);
     const results = await h.run();
     assert.ok(results.some((r) => /read failed, will retry/.test(r)), results.join('; '));

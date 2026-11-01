@@ -33,6 +33,10 @@ const quote = (v: unknown) => JSON.stringify(String(v ?? '')).replace(/</g, '\\u
 const SAFE_END_MS = 350_000;
 const MIN_SUMMARY_MS = 30_000;
 const PAGE = 1000;
+// A session whose records still can't be read a day after it ended is saved with a report that says so (and marked
+// reported), so it can never hold one of each run's 20 places for good.
+const GIVE_UP_MS = 24 * 3600e3;
+const UNREADABLE = "Report not built: this session's records could not be read for over a day, so it is saved without its messages. Look at the session in FamilyBridge.";
 
 Deno.serve(async (req) => {
   const startedAt = Date.now();
@@ -88,7 +92,11 @@ Deno.serve(async (req) => {
 
   for (const s of (done ?? []).filter((x: Row) => !have.has(x.id))) {
     // A failed read is never taken for "no messages" (or unknown senders): the report is made on a later run instead.
-    const { data: link, error: linkError } = await db.from('family_links').select('org_id').eq('id', s.link_id).maybeSingle();
+    // A session whose link was deleted (link_id null) has no practice: its report has no practice messages. (Asking
+    // for id = null would fail as a bad uuid on every run.)
+    const { data: link, error: linkError } = s.link_id
+      ? await db.from('family_links').select('org_id').eq('id', s.link_id).maybeSingle()
+      : { data: null, error: null };
     const orgId = link?.org_id ?? null;
     const { data: fam } = await db.from('families').select('name').eq('id', s.family_id).single();
     const { data: members, error: membersError } = await db.from('family_members').select('id, name, relation, user_id').eq('family_id', s.family_id);
@@ -109,7 +117,16 @@ Deno.serve(async (req) => {
     const readError = linkError ?? membersError ?? staffError ?? msgsError;
     if (readError) {
       console.error('crisis report read failed', s.id, readError);
-      results.push(`report ${s.id}: read failed, will retry`);
+      if (Date.now() - new Date(s.ends_at).getTime() < GIVE_UP_MS) {
+        results.push(`report ${s.id}: read failed, will retry`);
+        continue;
+      }
+      const { error } = await db.from('crisis_session_reports').insert({
+        session_id: s.id, family_id: s.family_id, org_id: orgId, started_at: s.started_at, ended_at: s.ends_at,
+        message_count: 0, summary: UNREADABLE, transcript: [],
+      });
+      if (!error) await db.from('crisis_sessions').update({ reported_at: new Date().toISOString() }).eq('id', s.id);
+      results.push(error ? `report ${s.id}: ${error.message}` : `report ${s.id}: records unreadable for a day, saved without them`);
       continue;
     }
     const nameOf = (m: Row) =>
