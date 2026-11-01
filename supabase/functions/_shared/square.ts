@@ -618,7 +618,9 @@ const RENEWAL_FAILED_PREFIX = "Paid, but renewal couldn't be set up:";
 
 /** Left when a practice's last owner deletes their account while others stay on (deleteAccount). */
 export const OWNER_LEFT_NOTE = 'The owner who set up billing deleted their account — confirm who pays.';
-const RENEWAL_SETTLES = ['A renewal payment failed.', 'App Store renewal payment failed.', 'Refunded through the App Store.', OWNER_LEFT_NOTE, SQUARE_CANCEL_FAILED_NOTE];
+/** Left when an admin removes a practice's last owner from it while others stay on (the admin portal's staff.remove). */
+export const OWNER_REMOVED_NOTE = 'The owner who set up billing was removed from the practice — confirm who pays.';
+const RENEWAL_SETTLES = ['A renewal payment failed.', 'App Store renewal payment failed.', 'Refunded through the App Store.', OWNER_LEFT_NOTE, OWNER_REMOVED_NOTE, SQUARE_CANCEL_FAILED_NOTE];
 
 /**
  * practice_billing.note holds one or more messages for an admin, one per line. Messages are added and cleared one at a

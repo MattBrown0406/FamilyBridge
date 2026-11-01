@@ -5,7 +5,8 @@ import { loadModule } from './helpers/module';
 // The admin portal's staff.remove keeps deleteAccount's safeguards: the last active member can't be removed, and the
 // last active owner hands the practice on to the next active member (with "confirm who pays" for an admin).
 type Row = Record<string, any>;
-const OWNER_LEFT = 'The owner who set up billing deleted their account — confirm who pays.';
+// The account still exists: the note says the owner was removed, not that they deleted their account.
+const OWNER_REMOVED = 'The owner who set up billing was removed from the practice — confirm who pays.';
 
 function setup(staff: Row[], billing: Row | null = { org_id: 'o1', note: null }) {
   const tables: Record<string, Row[]> = { org_staff: staff.map((s) => ({ org_id: 'o1', ...s })), practice_billing: billing ? [billing] : [], admin_audit: [] };
@@ -87,7 +88,7 @@ test('admin staff.remove: the last active owner hands the practice on to the nex
   ], { org_id: 'o1', note: 'Admin: call them in May.' });
   assert.equal((await h.remove('s1')).status, 200);
   assert.deepEqual(h.staff().map((s) => [s.id, s.role]), [['s2', 'staff'], ['s3', 'owner'], ['s4', 'staff']]);
-  assert.deepEqual(String(h.note()).split('\n'), ['Admin: call them in May.', OWNER_LEFT]);
+  assert.deepEqual(String(h.note()).split('\n'), ['Admin: call them in May.', OWNER_REMOVED]);
   // Removing a member while another owner remains changes no roles and adds no note.
   const k = setup([{ id: 's1', role: 'owner', status: 'active', created_at: '1' }, { id: 's2', role: 'owner', status: 'active', created_at: '2' }, { id: 's3', role: 'staff', status: 'active', created_at: '3' }]);
   assert.equal((await k.remove('s1')).status, 200);

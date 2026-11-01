@@ -138,9 +138,10 @@ export async function removeOwnReceipts(admin: SupabaseClient, memberId: string,
  * owner's card may still be paying for the plan, so an admin is asked to confirm who pays, next to any note already
  * there (e.g. "cancel it in Square"), never in its place; a second run doesn't add it twice. The note goes before the
  * next owner is named: a retry after a failed note write then still sees no owner and writes it. Throws on failure.
+ * `note` says why the owner is leaving: their account was deleted (the default), or an admin removed them.
  */
-export async function handOnOwnership(admin: SupabaseClient, orgId: string, nextStaffId: string) {
-  await editNote(admin, orgId, addNote(OWNER_LEFT_NOTE), { updated_at: new Date().toISOString() });
+export async function handOnOwnership(admin: SupabaseClient, orgId: string, nextStaffId: string, note: string = OWNER_LEFT_NOTE) {
+  await editNote(admin, orgId, addNote(note), { updated_at: new Date().toISOString() });
   await admin.rpc('admin_set_staff', { p_staff: nextStaffId, p_status: null, p_role: 'owner' }).throwOnError();
 }
 

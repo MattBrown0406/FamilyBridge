@@ -886,7 +886,8 @@ test("a plan's first purchase: a failed variation read still changes nothing", a
 test('a new paid checkout keeps notes it does not own and clears the ones its payment settles', async () => {
   const stray = "Square charged a subscription FamilyBridge isn't tracking (STRAY) — cancel it in Square if it's a duplicate.";
   const ownerLeft = 'The owner who set up billing deleted their account — confirm who pays.';
-  const h = harness({ billing: { ...ON_OLD, note: ['Admin: call them in May.', stray, 'A renewal payment failed.', ownerLeft].join('\n') } });
+  const ownerRemoved = 'The owner who set up billing was removed from the practice — confirm who pays.';
+  const h = harness({ billing: { ...ON_OLD, note: ['Admin: call them in May.', stray, 'A renewal payment failed.', ownerLeft, ownerRemoved].join('\n') } });
   assert.equal(((await quiet(() => h.finalize())) as Row).ok, true);
   assert.deepEqual(h.bill().note.split('\n'), ['Admin: call them in May.', stray]);
   assert.equal(h.bill().status, 'active');

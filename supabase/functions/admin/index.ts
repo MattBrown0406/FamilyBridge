@@ -3,7 +3,7 @@
 // change is written to admin_audit.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { deleteAccount, handOnOwnership, removeFolder, removeOwnReceipts } from '../_shared/deleteAccount.ts';
-import { cancelSquareSubscription, closeOpenCheckouts, paidOpenCheckout, settlePaidCheckouts, unfinishedCheckout } from '../_shared/square.ts';
+import { cancelSquareSubscription, closeOpenCheckouts, OWNER_REMOVED_NOTE, paidOpenCheckout, settlePaidCheckouts, unfinishedCheckout } from '../_shared/square.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -299,7 +299,7 @@ Deno.serve(async (req) => {
           if (!others.length) return json({ error: 'last_seat' }, 409);
           if (s.role === 'owner' && !others.some((x) => x.role === 'owner')) {
             try {
-              await handOnOwnership(db, s.org_id, others[0].id);
+              await handOnOwnership(db, s.org_id, others[0].id, OWNER_REMOVED_NOTE);
             } catch (e) {
               console.error('staff.remove: hand on ownership', e);
               return json({ error: 'Could not hand the practice on to another owner. Please try again.' }, 500);
