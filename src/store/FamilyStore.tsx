@@ -469,6 +469,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
                 const loaded = await loadFamily(sb, next.familyId, s.user.id, localPart(stateRef.current), { prevCare: prev.care, onCareUnreadable: () => { careUnreadable = true; } });
                 if (!stale() && writeCount.current === write) {
                   setBoth(loaded);
+                  // Shown: whether the care part is missing from screen now follows this read.
+                  careMissing.current = careUnreadable && !loaded.care;
                   // Without the care part this read is not the server's copy: keep the warning and read again later.
                   reconciled = !careUnreadable;
                 }

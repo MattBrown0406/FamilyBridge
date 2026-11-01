@@ -480,3 +480,23 @@ test('round 9 M: edge functions, storage and auth requests get no timeout', asyn
   assert.equal(t.timers.size, 0);
   assert.ok(t.calls.every((c) => c.init === init), 'passed through as given');
 });
+
+test('round 10 L: a failed save whose read back loads the care part clears the care-missing warning for later saves', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.io.careDown = true;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  assert.equal(h.render().syncError, 'auth:errors.loadFailed');
+  h.io.careDown = false;
+  h.io.plan.push('R');
+  h.render().update(win('w1'));
+  await h.idle();
+  assert.equal(h.render().state.care?.links.length, 1, 'the read back loaded care');
+  h.io.plan.push('S');
+  h.render().update(win('w2'));
+  await h.idle();
+  assert.deepEqual(h.server.wins.map((w: any) => w.id), ['w2']);
+  assert.equal(h.render().syncError, null);
+});
