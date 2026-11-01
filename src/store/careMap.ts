@@ -67,11 +67,22 @@ export const taskTo = (x: CareTask): Row => ({
   due_day: x.dueDay ?? null, created_by_staff_id: x.createdByStaffId ?? null, done_at: x.doneAt ?? null,
 });
 
+/**
+ * The sender of a practice's message whose staff member has been removed since (remove_staff, account deletion, a
+ * deleted practice): sender_staff_id is set null on delete. A family member's own messages leave with them
+ * (delete_account_membership, the admin's member.remove) and removing a member keeps their row, so a message with no
+ * sender is always the practice's. It stays on the practice's side: answered, counted as a reply, never "the family".
+ */
+export const FORMER_STAFF_ID = 'former-staff';
+export const isFormerStaff = (staffId?: string): boolean => staffId === FORMER_STAFF_ID;
+
 export const messageFrom = (r: Row): CareMessage => ({
-  id: r.id, familyId: r.family_id, orgId: r.org_id, senderMemberId: opt(r.sender_member_id), senderStaffId: opt(r.sender_staff_id), text: r.text, at: ts(r.at)!, urgent: !!r.urgent,
+  id: r.id, familyId: r.family_id, orgId: r.org_id, senderMemberId: opt(r.sender_member_id),
+  senderStaffId: r.sender_staff_id ?? (r.sender_member_id ? undefined : FORMER_STAFF_ID), text: r.text, at: ts(r.at)!, urgent: !!r.urgent,
 });
 export const messageTo = (x: CareMessage): Row => ({
-  id: x.id, family_id: x.familyId, org_id: x.orgId, sender_member_id: x.senderMemberId ?? null, sender_staff_id: x.senderStaffId ?? null, text: x.text, urgent: !!x.urgent,
+  id: x.id, family_id: x.familyId, org_id: x.orgId, sender_member_id: x.senderMemberId ?? null,
+  sender_staff_id: x.senderStaffId && !isFormerStaff(x.senderStaffId) ? x.senderStaffId : null, text: x.text, urgent: !!x.urgent,
 });
 
 export const sessionFrom = (r: Row): CareSession => ({

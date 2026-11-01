@@ -51,6 +51,7 @@
   "syncError": "Couldn't save a change: {{message}}",
   "noAccount": "No account",
   "you": "You",
+  "formerStaff": "Former team member",
   "poweredBy": "with FamilyBridge",
   "reminderCleanup": "Private reminders could not be removed from this device. We will retry when the app returns to the foreground.",
   "signOutFailed": "Sign-out could not be completed. Please try signing out again.",

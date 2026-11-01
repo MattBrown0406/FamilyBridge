@@ -13,6 +13,7 @@ import { moderate, type ModerationResult } from '@/lib/moderation';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { ChatMessage } from '@/types';
+import { isFormerStaff } from '@/store/careMap';
 
 const PAUSE_WINDOWS = ['1h', 'tonight', '24h'] as const;
 
@@ -40,7 +41,9 @@ export default function Chat() {
   const staffLabel = (m: ChatMessage) => {
     const st = care?.staff.find((s) => s.id === m.senderStaffId);
     const org = care?.orgs.find((o) => o.id === (m.orgId ?? st?.orgId));
-    return [st?.name, org?.brandName || org?.name].filter(Boolean).join(' · ') || t('professional');
+    // A team member removed since: named as such, beside their practice if it is still there.
+    const name = isFormerStaff(m.senderStaffId) ? t('common:formerStaff') : st?.name;
+    return [name, org?.brandName || org?.name].filter(Boolean).join(' · ') || t('professional');
   };
   const quoteOf = (id?: string) => {
     const q = id ? state.chat.find((m) => m.id === id) : undefined;

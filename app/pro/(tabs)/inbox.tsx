@@ -9,6 +9,7 @@ import { usePro } from '@/store/ProStore';
 import { useCaseload } from '@/store/useCaseload';
 import { colors, space } from '@/theme';
 import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
+import { isFormerStaff } from '@/store/careMap';
 
 export default function Inbox() {
   const { t } = useTranslation('pro');
@@ -29,7 +30,9 @@ export default function Inbox() {
         const who = last.senderStaffId
           ? last.senderStaffId === pro?.meId
             ? t('common:you')
-            : staffName(last.senderStaffId)
+            : isFormerStaff(last.senderStaffId)
+              ? t('common:formerStaff')
+              : staffName(last.senderStaffId)
           : r.c.family.members.find((m) => m.id === last.senderMemberId)?.name ?? '';
         return (
           <Pressable key={r.c.link.id} onPress={() => router.push({ pathname: '/pro/family/[id]', params: { id: r.c.link.familyId, tab: 'messages' } })}>

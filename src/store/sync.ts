@@ -1,6 +1,6 @@
 import { dayKey } from '@/lib/dates';
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import { accessFrom, handoffFrom, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
+import { accessFrom, FORMER_STAFF_ID, handoffFrom, linkFrom, messageFrom, messageTo, orgFrom, sessionFrom, staffFrom, taskFrom } from '@/store/careMap';
 import type {
   FamilyCare, FamilyFocus,
   AgendaItem, AlignmentResponse, AlignmentRound, Appointment, Ask, CareContact, ChatMessage, CheckIn, ConversationLog, DoseLog, DrugTest, FamilyInsight,
@@ -63,7 +63,13 @@ const chat: Spec<ChatMessage> = {
   table: 'chat_messages',
   key: (x) => x.id,
   toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId === 'system' ? null : x.memberId, kind: x.kind ?? 'message', text: x.text, reply_to: x.replyTo ?? null }),
-  fromRow: (r) => ({ id: r.id, memberId: r.member_id ?? 'system', kind: r.kind, text: r.text, at: ts(r.at)!, senderStaffId: opt(r.sender_staff_id), orgId: opt(r.org_id), replyTo: opt(r.reply_to) }),
+  // A post with neither a member nor a staff member: the app's own notices are pause notices only (guard_chat_message),
+  // and a member's posts leave with them, so any other kind is a professional's post whose staff member (or practice)
+  // was removed since (sender_staff_id is set null on delete). It stays a practice post, from a former team member.
+  fromRow: (r) => ({
+    id: r.id, memberId: r.member_id ?? 'system', kind: r.kind, text: r.text, at: ts(r.at)!,
+    senderStaffId: r.sender_staff_id ?? (!r.member_id && r.kind !== 'pause' ? FORMER_STAFF_ID : undefined), orgId: opt(r.org_id), replyTo: opt(r.reply_to),
+  }),
   insertOnly: true,
 };
 const boundaries: Spec<Boundary> = {

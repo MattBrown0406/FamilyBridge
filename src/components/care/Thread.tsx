@@ -8,6 +8,7 @@ import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { moderate } from '@/lib/moderation';
 import { colors, radius, space } from '@/theme';
 import type { CareMessage } from '@/types';
+import { isFormerStaff } from '@/store/careMap';
 
 /**
  * Family ↔ professional conversation. Used by both sides; `mineIs` decides which bubbles are "mine".
@@ -58,7 +59,7 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
         return (
           <View key={m.id} style={{ alignItems: mine ? 'flex-end' : 'flex-start', gap: 2 }}>
             <Row style={{ gap: 6 }}>
-              <Small style={{ fontWeight: '700', fontSize: 12 }}>{nameOf(m)}</Small>
+              <Small style={{ fontWeight: '700', fontSize: 12 }}>{isFormerStaff(m.senderStaffId) ? t('common:formerStaff') : nameOf(m)}</Small>
               {m.urgent ? <Pill text={t('urgent')} color={colors.coral} icon="alert-circle" /> : null}
             </Row>
             <View style={[styles.bubble, mine ? [styles.mine, { backgroundColor: colors.bridgeDeep }] : styles.theirs]}>

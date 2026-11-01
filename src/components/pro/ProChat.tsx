@@ -12,6 +12,7 @@ import { usePro } from '@/store/ProStore';
 import type { CaseRow } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
 import type { ChatMessage } from '@/types';
+import { isFormerStaff } from '@/store/careMap';
 
 /** A practice observing a family's own chat (when shared) — and replying in it, clearly labeled. */
 export function ProChat({ row }: { row: CaseRow }) {
@@ -38,7 +39,9 @@ export function ProChat({ row }: { row: CaseRow }) {
   const messages = [...f.chat].sort((a, b) => a.at.localeCompare(b.at));
   const member = (id: string) => f.members.find((m) => m.id === id);
   const label = (m: ChatMessage) =>
-    m.senderStaffId ? (m.senderStaffId === pro.meId ? t('common:you') : staffName(m.senderStaffId) || t('chat.otherPractice')) : member(m.memberId)?.name ?? '';
+    m.senderStaffId
+      ? m.senderStaffId === pro.meId ? t('common:you') : isFormerStaff(m.senderStaffId) ? t('common:formerStaff') : staffName(m.senderStaffId) || t('chat.otherPractice')
+      : member(m.memberId)?.name ?? '';
 
   const send = () => {
     const body = text.trim();
