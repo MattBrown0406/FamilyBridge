@@ -3,7 +3,7 @@
 // The result lands in the family's Drug Tests as a lab-verified result nobody in the family can edit.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { parseLabPayload } from '../_shared/labs.ts';
-import { sendPush } from '../_shared/push.ts';
+import { type PushMessage, sendPush } from '../_shared/push.ts';
 
 // Kit statuses in order. A late or retried update never moves a kit back (e.g. a retried "received" after
 // "resulted"); a resulted kit can still become rejected or the other way round.
@@ -49,6 +49,9 @@ Deno.serve(async (req) => {
   // Up to MAX_PER_CALL entries are processed; each one past that comes back as an error to resend (never dropped
   // silently), so results[] stays in the order sent.
   const MAX_PER_CALL = 200;
+  // "A result is ready" pushes, sent together once every result is saved (Expo takes 100 a request), so a stalled
+  // Expo can't hold up the kits after the first one past the call's time limit.
+  const toNotify: PushMessage[] = [];
 
   for (const r of results.slice(0, MAX_PER_CALL)) {
     if (r.invalid) { out.push({ kit_code: r.kitCode, ok: false, error: r.invalid }); continue; }
@@ -113,8 +116,13 @@ Deno.serve(async (req) => {
       .update({ test_id: testId, ...(forward ? { status: r.status, status_at: new Date().toISOString() } : {}) }).eq('id', kit.id);
     if (kitSaveError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
     // Told only once the result is linked, so a resend after a failed link (or a lost reply) tells them exactly once.
-    if (notifyId) await notifyFamily(admin, kit.family_id, kit.member_id, notifyId);
+    if (notifyId) toNotify.push(...(await familyNotices(admin, kit.family_id, kit.member_id, notifyId)));
     out.push({ kit_code: r.kitCode, ok: true });
+  }
+  if (toNotify.length) {
+    // The results are saved either way: a push that didn't go out is only logged.
+    const sent = await sendPush(admin, toNotify).catch((e) => (console.error('lab result push', e), null));
+    if (sent?.failed) console.error('lab result push: not sent to', sent.failed, 'of', toNotify.length);
   }
   for (const r of results.slice(MAX_PER_CALL)) out.push({ kit_code: typeof r.kitCode === 'string' ? r.kitCode : '', ok: false, error: 'too many results in one call, please resend' });
   return json({ lab: lab.name, processed: out.length, results: out }, out.every((o) => o.ok) ? 200 : 207);
@@ -140,24 +148,22 @@ const cut = (s: string, n: number) => {
   return out;
 };
 
-// "A lab result is ready" — the result itself is only shown in the app.
-async function notifyFamily(admin: SupabaseClient, familyId: string, memberId: string, testId: string) {
+// "A lab result is ready" — the result itself is only shown in the app. The messages for one result, to send later.
+async function familyNotices(admin: SupabaseClient, familyId: string, memberId: string, testId: string): Promise<PushMessage[]> {
   const { data: members } = await admin.from('family_members').select('id, user_id, name, role').eq('family_id', familyId).eq('status', 'active');
   // Cut, so a long name can't push the message past Expo's 4096-byte limit.
   const who = cut((members ?? []).find((m: { id: string }) => m.id === memberId)?.name ?? '', 60);
   const userIds = (members ?? []).map((m: { user_id: string | null }) => m.user_id).filter(Boolean);
-  if (!userIds.length) return;
+  if (!userIds.length) return [];
   const { data: tokens } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
-  if (!tokens?.length) return;
-  // The result is saved either way: a push that didn't go out is only logged.
-  const r = await sendPush(admin, tokens.map((t: { token: string; locale: string }) => ({
+  if (!tokens?.length) return [];
+  return tokens.map((t: { token: string; locale: string }) => ({
     to: t.token,
     title: t.locale === 'es' ? 'Resultado de laboratorio listo' : 'Lab result ready',
     body: t.locale === 'es' ? `El resultado de la prueba de ${who} está en Pruebas de drogas.` : `${who}'s test result is in Drug Tests.`,
     sound: 'default',
     data: { event: 'lab_result', id: testId },
-  }))).catch((e) => (console.error('lab result push', e), null));
-  if (r?.failed) console.error('lab result push: not sent to', r.failed, 'of', tokens.length);
+  }));
 }
 
 function json(data: unknown, status = 200) {

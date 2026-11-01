@@ -281,3 +281,16 @@ test('lab-results: a correction with an unreadable collected_at keeps the saved 
   assert.equal(h.tables.drug_tests[0].day, '2026-10-20');
   assert.equal(h.tables.drug_tests[0].result, 'positive');
 });
+
+test('lab-results: several first-time results are pushed together at the end, in one Expo request, after every kit is saved', async () => {
+  const h = harness();
+  h.tables.lab_kits.push(
+    { id: 'k2', family_id: 'f1', member_id: 'm1', lab_id: 'lab1', kit_code: 'KIT-2', status: 'received', test_id: null },
+    { id: 'k3', family_id: 'f1', member_id: 'm1', lab_id: 'lab1', kit_code: 'KIT-3', status: 'received', test_id: null },
+  );
+  const r = await h.send({ results: ['KIT-1234', 'KIT-2', 'KIT-3'].map((kit_code) => ({ kit_code, status: 'resulted', result: 'negative' })) });
+  assert.equal(r.status, 200);
+  assert.equal(h.pushes.length, 1, 'one request to Expo, not one per kit');
+  assert.equal((h.pushes[0] as Row[]).length, 3);
+  assert.deepEqual((h.pushes[0] as Row[]).map((m) => m.data.id), h.tables.drug_tests.map((t) => t.id));
+});
