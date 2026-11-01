@@ -899,5 +899,32 @@ do $$ begin
   assert (select agreements from boundaries where id = '00000000-0000-0000-0000-0000000f2c04') = '{"00000000-0000-0000-0000-0000000f2b01": "agree", "00000000-0000-0000-0000-0000000f2b02": "agree"}', 'non-app writes are left alone';
 end $$;
 
+-- 21) Pact signatures keep the older version the person was shown; nothing sent or a newer one records the current
+--     version. (The app counts a signature as current only when its version equals the pact's.) Family from 20.
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a01';
+insert into family_pacts(family_id, body) values ('00000000-0000-0000-0000-0000000f20f1', '{"will":["v1 text"]}');
+update family_pacts set body = '{"will":["v2: no cash ever, phone checks"]}' where family_id = '00000000-0000-0000-0000-0000000f20f1';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a04';
+insert into pact_signatures(family_id, member_id, version) values ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b04', 1);
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a03';
+insert into pact_signatures(family_id, member_id) values ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b03');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a02';
+insert into pact_signatures(family_id, member_id, version) values ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b02', 3);
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a01';
+insert into pact_signatures(family_id, member_id, version) values ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b01', 0);
+do $$ begin
+  assert (select version from family_pacts where family_id = '00000000-0000-0000-0000-0000000f20f1') = 2, 'pact is at version 2';
+  assert (select string_agg(right(member_id::text, 1) || ':' || version, ',' order by member_id) from pact_signatures
+          where family_id = '00000000-0000-0000-0000-0000000f20f1') = '1:2,2:2,3:2,4:1', 'older version kept; none, newer or nonsense records the current one';
+end $$;
+-- R signs again from the current pact.
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a04';
+update pact_signatures set version = 2 where member_id = '00000000-0000-0000-0000-0000000f2b04';
+do $$ begin
+  assert (select version from pact_signatures where member_id = '00000000-0000-0000-0000-0000000f2b04') = 2, 'signing again records the current version';
+end $$;
+reset role;
+
 select 'whole_app_audit: ok';
 rollback;

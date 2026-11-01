@@ -895,3 +895,19 @@ begin
 end $$;
 drop trigger if exists start_boundary_agreements on public.boundaries;
 create trigger start_boundary_agreements before insert on public.boundaries for each row execute function public.start_boundary_agreements();
+
+-- 21) Signing the Family Pact recorded the current version whatever the person was shown, so someone still looking
+--     at an older pact (another helper had just changed it) was counted as having signed the new one. The version the
+--     app sends is now kept when it is an older one; nothing sent, or a newer one (the app shows the next version
+--     right after its own edit, before the server has it), records the current version. The app already reads an
+--     older version as "needs to sign again".
+create or replace function public.pact_signature_version()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v int;
+begin
+  select version into v from family_pacts where family_id = new.family_id;
+  if v is null then raise exception 'there is no pact to sign yet'; end if;
+  new.version := case when new.version >= 1 and new.version < v then new.version else v end;
+  new.signed_at := now();
+  return new;
+end $$;
