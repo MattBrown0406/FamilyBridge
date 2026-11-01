@@ -924,3 +924,17 @@ test('finalizeCheckout: a superseded checkout\'s "check Square for an extra subs
   assert.equal(lines[0], 'Admin: call them in May.');
   assert.match(lines[1] ?? '', /check Square for an extra subscription/);
 });
+
+test('finalizeCheckout: a retry that cancels the previous subscription drops the earlier attempt\'s "couldn\'t be cancelled" for it, keeping others', async () => {
+  const older = "The previous Square subscription (OLDER) couldn't be cancelled — cancel it in Square so the card isn't charged twice.";
+  const h = harness({ billing: { ...ON_OLD, note: `Admin: call them in May.\n${older}` } });
+  let cancelDown = true;
+  h.setHook(async (path) => (cancelDown && path === '/v2/subscriptions/OLD/cancel' ? Response.json({ errors: [{ detail: 'down' }] }, { status: 503 }) : undefined));
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 500);
+  assert.match(String(h.bill().note), /\(OLD\) couldn't be cancelled/);
+  h.setFail(); cancelDown = false; h.ageClaim(10 * 60e3);
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  assert.ok(h.subs.OLD.canceled_date);
+  assert.deepEqual(String(h.bill().note).split('\n'), ['Admin: call them in May.', older]);
+});

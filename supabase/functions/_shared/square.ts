@@ -549,24 +549,29 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
   const { data: prev, error: prevError } = await db.from('practice_billing').select('square_subscription_id').eq('org_id', c.org_id).maybeSingle();
   if (prevError) throw prevError;
   const prevId: string | null = prev?.square_subscription_id ?? null;
+  // Set once the previous subscription is known to be stopped: an earlier attempt's "couldn't be cancelled" for it is
+  // stale (e.g. that attempt noted it, then failed to save the record, and this retry's cancel worked).
+  let prevStopped = false;
   if (prevId && prevId !== subscriptionId) {
-    await sq(`/v2/subscriptions/${prevId}/cancel`, { method: 'POST' }).catch(async (e) => {
+    await sq(`/v2/subscriptions/${prevId}/cancel`, { method: 'POST' }).then(() => { prevStopped = true; }, async (e) => {
       // Already stopped or stopping (e.g. an earlier attempt at this checkout cancelled it): nothing to follow up on.
       const s = await sq(`/v2/subscriptions/${prevId}`).then((r) => r.subscription, () => null);
-      if (s && (s.canceled_date || s.status === 'CANCELED' || s.status === 'DEACTIVATED')) return;
+      if (s && (s.canceled_date || s.status === 'CANCELED' || s.status === 'DEACTIVATED')) { prevStopped = true; return; }
       // Don't lose track of a subscription that may keep charging the card.
       console.error('cancel previous', e);
-      prevNote = `The previous Square subscription (${prevId}) couldn't be cancelled — cancel it in Square so the card isn't charged twice.`;
+      prevNote = prevCancelFailedNote(prevId);
     });
   }
   // The note keeps every message this flow doesn't own (an admin's, a stray-subscription or double-billing warning, an
-  // earlier "previous subscription couldn't be cancelled"). It clears what this payment settles: a failed or refunded
-  // renewal, "confirm who pays" (an owner just paid), a takeover's "cancel it in Square" (that subscription is now the
-  // previous one, cancelled above or noted), and an earlier "renewal couldn't be set up"; then adds its own. Saved
+  // earlier "previous subscription couldn't be cancelled" for another subscription). It clears what this payment
+  // settles: a failed or refunded renewal, "confirm who pays" (an owner just paid), a takeover's "cancel it in Square"
+  // (that subscription is now the previous one, cancelled above or noted), "couldn't be cancelled" for the previous
+  // subscription once it is stopped, and an earlier "renewal couldn't be set up"; then adds its own. Saved
   // before the record, so a failure is retried with the whole call rather than losing a warning.
   const own = [note, prevNote].filter((x): x is string => !!x).map((x) => x.replace(/\s*\n\s*/g, ' '));
+  const stoppedNote = prevStopped && prevId ? prevCancelFailedNote(prevId) : null;
   const noteEdit = (lines: string[]) => [
-    ...lines.filter((l) => !RENEWAL_SETTLES.includes(l) && !l.startsWith(RENEWAL_FAILED_PREFIX) && !(l.startsWith('Paid, but renewal') && l.includes(`(checkout ${c.id})`))),
+    ...lines.filter((l) => !RENEWAL_SETTLES.includes(l) && l !== stoppedNote && !l.startsWith(RENEWAL_FAILED_PREFIX) && !(l.startsWith('Paid, but renewal') && l.includes(`(checkout ${c.id})`))),
     ...own,
   ];
   if (prev) await editNote(db, c.org_id, noteEdit);
@@ -596,6 +601,10 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
  * Cleared once that subscription is known to be cancelled (square-webhook, cancelSquareSubscription).
  */
 export const SQUARE_CANCEL_FAILED_NOTE = 'Moved to the App Store, but the Square subscription could not be cancelled — cancel it in Square.';
+
+/** saveRenewal's note when a plan change couldn't cancel the previous subscription; cleared once a retry stops it. */
+export const prevCancelFailedNote = (subId: string) =>
+  `The previous Square subscription (${subId}) couldn't be cancelled — cancel it in Square so the card isn't charged twice.`;
 
 /** saveRenewal's own note when a renewal couldn't be set up; a later paid checkout's renewal replaces it. */
 const RENEWAL_FAILED_PREFIX = "Paid, but renewal couldn't be set up:";
