@@ -13,6 +13,19 @@ const CORS = {
 const ROLES = ['recovery', 'parent', 'spouse', 'sibling', 'child', 'grandparent', 'professional'];
 const CONFIG_KEYS = ['crisis_requires_plus'];
 
+/** Why a value can't be stored for an app_config key the app reads, or null when it can (other keys aren't checked). */
+export function configValueError(key: string, value: unknown): string | null {
+  if (key === 'crisis_requires_plus') return typeof value === 'boolean' ? null : 'crisis_requires_plus must be true or false.';
+  if (key === 'free_ai_limits') {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return 'free_ai_limits must be an object.';
+    for (const k of ['coach', 'outreach', 'insights']) {
+      const n = (value as Row)[k];
+      if (n !== undefined && !(Number.isInteger(n) && n >= 0 && n <= 999999)) return `free_ai_limits.${k} must be a whole number from 0 to 999999.`;
+    }
+  }
+  return null;
+}
+
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 Deno.serve(async (req) => {
@@ -306,6 +319,8 @@ Deno.serve(async (req) => {
       }
       case 'config.set': {
         if (!CONFIG_KEYS.includes(body.key)) return json({ error: 'Unknown setting' }, 400);
+        const invalid = configValueError(body.key, body.value);
+        if (invalid) return json({ error: invalid }, 400);
         const { error } = await db.from('app_config').upsert({ key: body.key, value: body.value });
         if (error) return fail(error);
         await audit('config.set', 'config', body.key, { value: body.value });
