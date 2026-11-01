@@ -65,10 +65,13 @@ export default function Letters() {
     setGuide(true);
   };
 
+  // Over the letters.body check the sync would refuse it: the text stays as it is, with this message.
+  const tooLong = (id: string) => setErr({ id, text: t('common:errors.tooLong', { max: LIMITS.letterBody }) });
+
   const save = (l: InterventionLetter) => {
     // Over the letters.body check the sync would fail later: keep the text and say so now.
     if (overLimit(l.body, LIMITS.letterBody)) {
-      setErr({ id: l.id, text: t('common:errors.tooLong', { max: LIMITS.letterBody }) });
+      tooLong(l.id);
       setSaved(false);
       return;
     }
@@ -81,6 +84,8 @@ export default function Letters() {
 
   const feedback = async () => {
     if (!editing || busyId) return;
+    // Feedback stores the letter, and the sync would refuse one over the letters.body check: say so first.
+    if (overLimit(editing.body, LIMITS.letterBody)) return tooLong(editing.id);
     if (live && !plus) {
       router.push('/tools/subscription');
       return;
@@ -99,6 +104,8 @@ export default function Letters() {
       const fb = { ...f, at };
       // On the latest text if this letter is still open, else on the stored letter; never reopens the editor.
       const stillOpen = editingNow.current?.id === asked.id;
+      // The latest text is what gets stored: over the limit, nothing is stored and the text stays as it is.
+      if (stillOpen && editingNow.current && overLimit(editingNow.current.body, LIMITS.letterBody)) return tooLong(asked.id);
       let opened: InterventionLetter | null = null;
       let kept = false;
       update(
@@ -123,7 +130,10 @@ export default function Letters() {
 
   const useSuggestion = (quote: string, suggestion: string) => {
     if (!editing || !editing.body.includes(quote)) return;
-    setEditing({ ...editing, body: editing.body.replace(quote, suggestion) });
+    const body = editing.body.replace(quote, suggestion);
+    // A longer suggestion could take the letter past what it can hold: keep the text as it is and say so.
+    if (overLimit(body, LIMITS.letterBody)) return tooLong(editing.id);
+    setEditing({ ...editing, body });
     setSaved(false);
   };
 

@@ -827,7 +827,8 @@ test('round 25: every typed field with a database length check stops at the same
   const letters = readFileSync('app/tools/letters.tsx', 'utf8');
   const save = letters.slice(letters.indexOf('const save = '), letters.indexOf('const feedback'));
   assert.ok(save.indexOf('overLimit(l.body, LIMITS.letterBody)') > 0 && save.indexOf('overLimit(l.body') < save.indexOf('update('));
-  assert.match(save, /common:errors\.tooLong/);
+  assert.match(save, /tooLong\(l\.id\)/);
+  assert.match(letters, /const tooLong = \(id: string\) => setErr\(\{ id, text: t\('common:errors\.tooLong'/);
 });
 
 test('round 25: late Insights reads, the re-read after a note, letter feedback and receipt photos stay in their own family', async () => {
@@ -988,4 +989,25 @@ test('round 26: a receipt photo is not uploaded once another family is open', as
   // …and handed to the upload, which checks again right before it sends; a skipped upload writes nothing.
   assert.match(attach, /uploadReceipt\(fid, request\.id, uri, stillOpen\(fid\)\)/);
   assert.ok(attach.indexOf('if (path === null) return;') < attach.indexOf('update(forFamily(fid,'));
+});
+
+test('round 26: Get feedback and a suggestion never take a letter past 20,000 characters', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync('app/tools/letters.tsx', 'utf8');
+  const feedback = src.slice(src.indexOf('const feedback = async'), src.indexOf('const useSuggestion'));
+  // Checked before the AI read (nothing spent on a letter that can't be stored)…
+  const first = feedback.indexOf('if (overLimit(editing.body, LIMITS.letterBody)) return tooLong(editing.id);');
+  assert.ok(first > 0 && first < feedback.indexOf('ai.request()'));
+  // …and on the latest text before withFeedback stores it.
+  const late = feedback.indexOf('overLimit(editingNow.current.body, LIMITS.letterBody)) return tooLong(asked.id);');
+  assert.ok(late > feedback.indexOf('await readDocument') && late < feedback.indexOf('withFeedback('));
+  // A suggestion that would go over is refused with the same message, and the text is left as it was.
+  const swap = src.slice(src.indexOf('const useSuggestion'), src.indexOf('const remove'));
+  assert.ok(swap.indexOf('if (overLimit(body, LIMITS.letterBody)) return tooLong(editing.id);') < swap.indexOf('setEditing('));
+
+  // The rule itself: a swap that lands exactly on the limit is fine, one past it is over.
+  const { overLimit, LIMITS } = loadModule('src/lib/limits.ts', {});
+  const body = 'x'.repeat(LIMITS.letterBody - 3) + 'abc';
+  assert.equal(overLimit(body.replace('abc', 'xyz'), LIMITS.letterBody), false);
+  assert.equal(overLimit(body.replace('abc', 'abcd'), LIMITS.letterBody), true);
 });
