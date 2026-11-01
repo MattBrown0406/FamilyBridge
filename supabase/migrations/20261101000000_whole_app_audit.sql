@@ -547,7 +547,7 @@ begin
 
   select id into oid from organizations where is_crisis_line order by created_at limit 1;
   if oid is null then raise exception 'crisis line not configured'; end if;
-  select coalesce((value)::text::boolean, false) into needs_plus from app_config where key = 'crisis_requires_plus';
+  select coalesce(scope_on(jsonb_build_object('v', value), 'v'), false) into needs_plus from app_config where key = 'crisis_requires_plus';
   if coalesce(needs_plus, false) and not family_is_premium(p_family) then raise exception 'plus required'; end if;
 
   -- Preserve an already-active practice connection and its explicit consent.
@@ -1142,4 +1142,26 @@ begin
   end if;
   new.at := now();
   return new;
+end $$;
+
+-- 27) crisis_requires_plus was read as value::text::boolean, so a JSON string ("true", with its quotes in the text)
+--     made every SOS start and every crisis status read fail. It is now read the way scope_on reads a scope: JSON
+--     true or false, the string "true" and the other spellings the cast took, 1 and 0; anything else, or no row,
+--     gives the default (not required). start_crisis_session's read is in section 15.
+create or replace function public.crisis_line_status(p_family uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare cyc record;
+begin
+  if my_member_id(p_family) is null then return null; end if;
+  select * into cyc from crisis_cycle(p_family);
+  return jsonb_build_object(
+    'configured', exists (select 1 from organizations where is_crisis_line),
+    'requires_plus', coalesce((select scope_on(jsonb_build_object('v', value), 'v') from app_config where key = 'crisis_requires_plus'), false),
+    'premium', family_is_premium(p_family),
+    'included_remaining', case
+      when not family_is_premium(p_family) then 0
+      when exists (select 1 from crisis_sessions where family_id = p_family and source = 'included' and started_at >= cyc.cycle_start) then 0
+      else 1 end,
+    'credits', (select count(*) from crisis_credits where family_id = p_family and used_at is null and refunded_at is null),
+    'cycle_ends_at', cyc.cycle_end);
 end $$;

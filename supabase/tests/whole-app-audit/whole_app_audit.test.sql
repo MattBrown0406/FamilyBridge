@@ -1212,5 +1212,38 @@ do $$ begin
   assert not scope_on('{}', 'chat') and not scope_on('[1]', 'chat') and not scope_on('"x"', 'chat'), 'missing key or non-object';
 end $$;
 
+-- 27) crisis_requires_plus saved as a JSON string doesn't break SOS: "true" means required (family 20 isn't Plus, so
+--     SOS says so), an unreadable value or no row means not required, and nothing fails on the value itself.
+reset role;
+update app_config set value = '"true"' where key = 'crisis_requires_plus';
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a01';
+do $$ begin
+  assert (crisis_line_status('00000000-0000-0000-0000-0000000f20f1') ->> 'requires_plus')::boolean, 'the string "true" is read as required';
+  begin
+    perform start_crisis_session('00000000-0000-0000-0000-0000000f20f1');
+    assert false, 'SOS needs Plus here';
+  exception when raise_exception then assert sqlerrm = 'plus required', 'refused for Plus, not the value: ' || sqlerrm;
+  end;
+end $$;
+reset role;
+update app_config set value = '"maybe"' where key = 'crisis_requires_plus';
+set local role authenticated;
+do $$ begin
+  assert not (crisis_line_status('00000000-0000-0000-0000-0000000f20f1') ->> 'requires_plus')::boolean, 'an unreadable value means not required';
+  begin
+    perform start_crisis_session('00000000-0000-0000-0000-0000000f20f1');
+  exception when others then
+    assert sqlstate <> '22P02' and sqlerrm <> 'plus required', 'SOS doesn''t fail on the value: ' || sqlerrm;
+  end;
+end $$;
+reset role;
+delete from app_config where key = 'crisis_requires_plus';
+set local role authenticated;
+do $$ begin
+  assert not (crisis_line_status('00000000-0000-0000-0000-0000000f20f1') ->> 'requires_plus')::boolean, 'no row: not required';
+end $$;
+reset role;
+
 select 'whole_app_audit: ok';
 rollback;
