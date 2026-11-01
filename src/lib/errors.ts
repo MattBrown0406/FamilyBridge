@@ -24,6 +24,17 @@ export function friendlyError(message?: string | null, fallback = 'auth:errors.g
   return i18n.t(hit ? hit[1] : fallback);
 }
 
+/**
+ * Why an SOS urgent message didn't go, in the person's language. The respect filter gets a crisis wording that points
+ * to the Call 911 button on the same screen; a network failure (or anything unknown) keeps the "call 911" reminder.
+ */
+export function urgentSendFailure(message?: string | null): string {
+  const m = message ?? '';
+  if (/respect filter/i.test(m)) return i18n.t('crisis:sos.filtered');
+  const key = KNOWN.find(([re]) => re.test(m))?.[1];
+  return i18n.t(!key || key === 'auth:errors.network' ? 'crisis:sos.sendFailed' : key);
+}
+
 /** create_family / create_org refuse a second one: the account already has a family or practice to open. */
 export const alreadySetUp = (message?: string | null) => /already a member of a family|already on a practice team/i.test(message ?? '');
 

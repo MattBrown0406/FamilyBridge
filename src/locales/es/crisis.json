@@ -71,6 +71,7 @@
     "purchasePending": "Recibimos el pago — lo estamos confirmando con el App Store. Intenta iniciar la sesión de nuevo en un minuto.",
     "notIncluded": "Family Plus incluye una sesión de 24 horas en cada ciclo de facturación. También puedes comprar una sesión individual.",
     "sendFailed": "No se pudo enviar. Revisa tu conexión e inténtalo de nuevo; si alguien está en peligro, llama al 911.",
+    "filtered": "No se envió: el filtro de respeto de la app detuvo estas palabras. Si alguien está en peligro, llama al 911 ahora con el botón de arriba en esta pantalla. Para escribirle a tu equipo de atención, intenta decirlo de otra forma.",
     "buyButtonNoPrice": "Comprar otra sesión de 24 horas"
   }
 }

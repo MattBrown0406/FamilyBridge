@@ -1196,3 +1196,35 @@ test('round 28: without Unicode property escapes the emoji-safe cut still loads 
   assert.equal(clip('1️⃣x', 2), '');
   for (const e of ['👍🏽', '🇺🇸', '👨‍👩‍👧', '❤️']) assert.equal(clip(`xy${e}z`, 2 + Array.from(e).length - 1), 'xy', e);
 });
+
+test('round 30: an SOS urgent message the respect filter refuses says so and points to Call 911, not "check your connection"', async () => {
+  const { readFileSync } = await import('node:fs');
+  const errs = loadModule('src/lib/errors.ts', { '@/i18n': { __esModule: true, default: { t: (k: string) => k } } });
+  assert.equal(errs.urgentSendFailure('blocked by the family respect filter'), 'crisis:sos.filtered');
+  // A lost connection, or anything unknown, keeps the "call 911" reminder of the SOS screen.
+  assert.equal(errs.urgentSendFailure('TypeError: Network request failed'), 'crisis:sos.sendFailed');
+  assert.equal(errs.urgentSendFailure('something odd'), 'crisis:sos.sendFailed');
+  assert.equal(errs.urgentSendFailure(null), 'crisis:sos.sendFailed');
+  // Other errors the app knows keep their own words.
+  assert.equal(errs.urgentSendFailure('JWT expired'), 'auth:errors.signInFirst');
+
+  // The store hands the server's message on instead of a bare false.
+  const care = readFileSync('src/store/useCare.ts', 'utf8');
+  const send = care.slice(care.indexOf('const sendUrgent'), care.indexOf('return { care,'));
+  assert.match(send, /if \(error\) throw new Error\(error\.message/);
+  assert.ok(!/if \(error\) return false/.test(send));
+
+  // The screen checks the wording first, as the care thread does: a block stops with why; a warning still sends.
+  const src = readFileSync('src/components/care/CrisisReach.tsx', 'utf8');
+  const press = src.slice(src.indexOf("title={busy ? t('common:actions.oneMoment') : t('sos.sendUrgent')}"), src.indexOf('setSentTo(l.orgId)'));
+  const mod = press.indexOf('const r = moderate(body);');
+  assert.ok(mod > 0 && mod < press.indexOf('sendUrgent('));
+  assert.match(press, /if \(r\.level === 'block'\) \{\s*setSendFailed\(\[t\('sos\.filtered'\), r\.reasons\.map/);
+  assert.ok(!/r\.level === 'nudge'/.test(press));
+  assert.match(press, /\(e: unknown\) => urgentSendFailure\(e instanceof Error \? e\.message : null\)/);
+  assert.match(src, /\{sendFailed \? <Small style=\{\{ color: colors\.coral \}\}>\{sendFailed\}<\/Small> : null\}/);
+  for (const l of ['en', 'es']) {
+    const c = JSON.parse(readFileSync(`src/locales/${l}/crisis.json`, 'utf8'));
+    assert.match(c.sos.filtered, /911/);
+  }
+});

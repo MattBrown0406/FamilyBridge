@@ -253,13 +253,17 @@ export function useCare() {
     return 'pending';
   }, [synced, update, crisisStatus, state.familyId]);
 
-  /** An urgent message to the family's professional. Resolves true once the server has it (and the practice was alerted). */
+  /**
+   * An urgent message to the family's professional. Resolves true once the server has it (and the practice was alerted).
+   * A refusal (the respect filter, a lost connection) rejects with the server's message, so the screen can say why; a
+   * caller that only wants yes or no can `.catch(() => false)`.
+   */
   const sendUrgent = useCallback(
     async (orgId: string, text: string): Promise<boolean> => {
       const msg = { id: uid(), familyId: state.familyId ?? 'demo', orgId, senderMemberId: me.id, text, at: new Date().toISOString(), urgent: true };
       if (synced && supabase) {
         const { error } = await supabase.from('care_messages').insert(messageTo(msg));
-        if (error) return false;
+        if (error) throw new Error(error.message || 'send failed');
         void refresh().catch(() => {});
         return true;
       }

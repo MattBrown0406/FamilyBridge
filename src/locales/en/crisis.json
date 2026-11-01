@@ -71,6 +71,7 @@
     "purchasePending": "Payment received — we're confirming it with the App Store. Try starting the session again in a minute.",
     "notIncluded": "Family Plus includes one 24-hour session each billing cycle. You can also buy a single session.",
     "sendFailed": "Couldn’t send. Check your connection and try again — if anyone is in danger, call 911.",
+    "filtered": "Not sent — the app’s respect filter stopped this wording. If anyone is in danger, call 911 now with the button at the top of this screen. To message your care team, try putting it another way.",
     "buyButtonNoPrice": "Buy another 24-hour session"
   }
 }
