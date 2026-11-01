@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAiConsent } from '@/components/AiConsent';
 import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { Stack, router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, Switch, View } from 'react-native';
 import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
@@ -34,6 +34,13 @@ export default function Letters() {
   // The editor's latest letter, for feedback that arrives after more typing (or after Back).
   const editingNow = useRef<InterventionLetter | null>(null);
   editingNow.current = editing;
+  // Left (header Back) mid-read: the abandoned, unsaved edits must not be written into the stored letter.
+  useEffect(
+    () => () => {
+      editingNow.current = null;
+    },
+    [],
+  );
 
   if (me.role === 'recovery') {
     return (
