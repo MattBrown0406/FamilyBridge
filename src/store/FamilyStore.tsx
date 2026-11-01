@@ -128,6 +128,11 @@ const Ctx = createContext<Store | null>(null);
 
 const localPart = (s: FamilyState): LocalPart => ({ coach: s.coach, chatBlockedCount: s.chatBlockedCount });
 const emptyLocal = (): LocalPart => ({ coach: [], chatBlockedCount: 0 });
+/** Whether an edit changed only the local part (kept on the phone only). */
+const localOnly = (prev: FamilyState, next: FamilyState): boolean => {
+  const keys = new Set([...Object.keys(prev), ...Object.keys(next)] as (keyof FamilyState)[]);
+  return [...keys].every((k) => k === 'coach' || k === 'chatBlockedCount' || prev[k] === next[k]);
+};
 /**
  * The stored local part, for the family being loaded. It is stored with the family it belongs to: the coach's
  * conversation doesn't follow the person into another family (it would show there, and go with its questions). A copy
@@ -640,12 +645,14 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
               }
               reloadSoon.current?.();
             }
-          } else if (sent !== 0) {
-            // A save that reached the server: an undo back past it would undo it too.
-            failedBase.current = null;
+          } else {
+            // A save that reached the server, or an edit that put something on screen without sending it (an insight
+            // read from the server): an undo back past it would take that off too. Only a change kept on the phone
+            // (a coach line) leaves the base.
+            if (sent !== 0 || !localOnly(prev, next)) failedBase.current = null;
             // (One that sent nothing, like a coach line, says nothing about a failed read's warning.) The care part is
             // still missing from screen: that warning stays until a read where it loads.
-            if (!unresolvedFailure.current) setSyncError(careMissing.current ? friendlyError(null, 'auth:errors.loadFailed') : null);
+            if (sent !== 0 && !unresolvedFailure.current) setSyncError(careMissing.current ? friendlyError(null, 'auth:errors.loadFailed') : null);
           }
         } catch (e) {
           if (!stale()) setSyncError(friendlyError(e instanceof Error ? e.message : null));

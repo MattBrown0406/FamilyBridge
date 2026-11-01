@@ -522,6 +522,26 @@ test('round 33 L: an edit made during a failed save\'s read back is not undone w
   assert.equal(h.server.goals[0].steps[0].done, true, 'and was saved');
 });
 
+// Round 34: an edit that sends nothing but puts server data on screen (an insight read from the server) is not undone
+// by a later offline undo going back to the screen before an earlier failed save.
+test('round 34 L: an insight put on screen is not taken off by a later offline undo', async () => {
+  const h = familyHarness();
+  h.render();
+  await h.render().signIn('x', 'y');
+  await settle();
+  h.io.load = async () => { throw new Error('Network request failed'); };
+  const insight = (st: any) => ({ ...st, insights: [...(st.insights ?? []), { id: 'ins1', kind: 'weekly', text: 'saved on the server', at: '2026-10-31T00:00:00Z' }] });
+  // Dose 1 fails (an insight is shown behind it); dose 2 fails offline too and is undone.
+  h.io.plan = [true, false, true];
+  h.render().update(dose('08:00'));
+  h.render().update(insight);
+  h.render().update(dose('20:00'));
+  await settle();
+  assert.equal(h.io.pushes.at(-1)!.length, 0, 'the insight sent nothing');
+  assert.deepEqual(h.render().state.insights.map((x: any) => x.id), ['ins1'], 'the insight stays');
+  assert.equal(times(h.render().state).includes('20:00'), false, 'the newest failed dose is undone');
+});
+
 // ---------- Money ----------
 
 test('money keeps cents when an amount has them, whole dollars otherwise', () => {
