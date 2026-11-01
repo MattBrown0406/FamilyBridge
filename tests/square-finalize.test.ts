@@ -809,3 +809,41 @@ test("finalizeCheckout: an earlier checkout's plan change that lands after a lat
   assert.ok(h.planUntil() > afterCk, "B's payment adds time instead of replacing CK's");
   assert.equal(h.bill().square_subscription_id, ckSub);
 });
+
+const ON_OLD = { source: 'square', status: 'active', plan: 'solo', period: 'monthly', square_subscription_id: 'OLD', square_customer_id: 'CUST', last_payment_at: new Date(Date.now() - 30 * DAY).toISOString() };
+
+test('a failed plan-variation read on a repeat checkout changes nothing and is retried; the retry sets up the renewal', async () => {
+  const h = harness({ billing: { ...ON_OLD } });
+  const before = { bill: structuredClone(h.bill()), until: h.planUntil() };
+  h.setFail((t, op, n) => t === 'square_plan_variations' && op === 'select' && n === 1);
+  const status = await quiet(() => h.webhook(paidEvent));
+  assert.ok(status >= 500, `webhook answered ${status}: Square must retry`);
+  assert.equal(h.checkout().status, 'pending', 'no claim is taken');
+  assert.equal(h.subs.OLD.canceled_date, undefined, 'the old subscription is not cancelled');
+  assert.deepEqual(h.bill(), before.bill, 'billing is unchanged');
+  assert.equal(h.planUntil(), before.until, 'the plan is not extended');
+  assert.ok(!h.square.some((c) => c === 'POST /v2/subscriptions'), 'no subscription is made');
+
+  h.setFail(undefined);
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  assert.equal(h.checkout().status, 'paid');
+  assert.equal(h.bill().status, 'active');
+  assert.ok(h.bill().square_subscription_id && h.bill().square_subscription_id !== 'OLD', JSON.stringify(h.bill()));
+  assert.equal(h.subs.OLD.canceled_date, '2026-12-01', 'the replaced subscription stops at the end of its period');
+});
+
+test('a failed plan-variation read while resuming an interrupted renewal changes nothing and is retried', async () => {
+  const h = harness({ billing: { ...ON_OLD } });
+  // An earlier call claimed the checkout and turned the plan on, then stopped before saving the renewal.
+  Object.assign(h.checkout(), { status: 'paid' });
+  h.ageClaim(10 * 60e3);
+  const before = structuredClone(h.bill());
+  h.setFail((t, op) => t === 'square_plan_variations' && op === 'select');
+  const status = await quiet(() => h.webhook(paidEvent));
+  assert.ok(status >= 500, `webhook answered ${status}`);
+  assert.deepEqual(h.bill(), before, 'billing is unchanged');
+  assert.equal(h.subs.OLD.canceled_date, undefined);
+  h.setFail(undefined);
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  assert.notEqual(h.bill().square_subscription_id, 'OLD');
+});

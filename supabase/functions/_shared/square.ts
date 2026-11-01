@@ -240,13 +240,17 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
     // Square, and save it, without extending the plan again.
     const pay = await completedPayment(c, by.paymentId);
     if (!pay.ok) return pay;
+    const variationId = await ensureVariation(db, plan, period); // a failure throws before anything is changed
     const until = org?.plan_until ? new Date(org.plan_until) : addMonths(null, PERIOD_MONTHS[period]);
-    return saveRenewal(db, c, org, pay.payment, pay.paymentId, until, true);
+    return saveRenewal(db, c, org, pay.payment, pay.paymentId, until, variationId, true);
   }
   if (!c.square_order_id) return { ok: false, error: 'Checkout was never opened.' };
 
   const pay = await completedPayment(c, by.paymentId);
   if (!pay.ok) return pay;
+  // The renewal's plan variation, before anything is claimed or changed: if it can't be read, this throws and the call
+  // is retried, rather than saveRenewal taking the failure as "renewal couldn't be set up" and saving the plan as manual.
+  const variationId = await ensureVariation(db, plan, period);
 
   // Claim the checkout first so a concurrent call (return page + webhook) can't activate twice.
   const claimedAt = new Date().toISOString();
@@ -294,7 +298,7 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
     if (changed?.length) break;
     if (attempt >= 5) return release(new Error('The practice plan kept changing; try again.'));
   }
-  return saveRenewal(db, c, org, pay.payment, pay.paymentId, until);
+  return saveRenewal(db, c, org, pay.payment, pay.paymentId, until, variationId);
 }
 
 /**
@@ -443,7 +447,7 @@ async function stopSuperseded(db: SupabaseClient, c: Row, later: Row, paymentId?
  * not saved. On a retry (`resume`) it never relies on Square still honouring the first attempt's idempotency keys: it
  * reuses a subscription that attempt made, and without a known customer it saves the plan as 'manual' for an admin.
  */
-async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment: Row, paymentId: string, until: Date, resume = false): Promise<FinalizeResult> {
+async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment: Row, paymentId: string, until: Date, variationId: string, resume = false): Promise<FinalizeResult> {
   const plan = c.plan as Plan, period = c.period as Period;
   let customerId: string | null = payment.customer_id ?? null;
   let cardId: string | null = null;
@@ -456,7 +460,7 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
     note = `Paid, but renewal set-up was interrupted — check Square for a subscription for this practice (checkout ${c.id}) before setting one up.`;
   } else if (resume) {
     // Search failures throw: the retry comes back later rather than risk a second subscription.
-    existing = await findCheckoutSubscription(db, c, customerId!, payment.location_id, await ensureVariation(db, plan, period), until);
+    existing = await findCheckoutSubscription(db, c, customerId!, payment.location_id, variationId, until);
     if (existing) {
       subscriptionId = existing.id;
       cardId = existing.card_id ?? null;
@@ -476,7 +480,7 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
         body: {
           idempotency_key: `sub-${c.id}`,
           location_id: payment.location_id,
-          plan_variation_id: await ensureVariation(db, plan, period),
+          plan_variation_id: variationId,
           customer_id: customerId,
           card_id: cardId,
           start_date: ymd(until),
