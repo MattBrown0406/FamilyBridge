@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { loadModule } from './helpers/module';
+import { sharedPause } from './helpers/shared-pause';
 
 // A pause notice's push is built like the app shows it (src/lib/pauseNotice.ts): with a recorded poster, their
 // current name and only the topic and window read from the stored text, never anything else in it; only the poster
@@ -45,6 +46,7 @@ function setup(msg: Row, callerUser = 'u-al') {
   loadModule('supabase/functions/notify/index.ts', {
     'npm:@supabase/supabase-js@2': { createClient: () => db },
     '../_shared/email.ts': { esc: (s: string) => s, sendEach: async () => ({ sent: 0, failed: 0 }) },
+    '../_shared/pause.ts': sharedPause(),
     '../_shared/push.ts': { sendPush: async (_a: unknown, msgs: Row[]) => (pushes.push(...msgs), { sent: msgs.length, failed: 0, dead: [] }) },
   }, { Deno: { serve: (h: any) => (handler = h), env: { get: (k: string) => env[k] } } });
   const call = async () => {
@@ -89,4 +91,12 @@ test('notify pause: one posted before posters were recorded keeps its stored tex
   const h = setup({ posted_by: null, text: 'Al asked for a pause — 1 hour.' }, 'u-mom');
   assert.equal((await h.call()).status, 200);
   assert.deepEqual(h.pushes.map((p) => p.body).sort(), ['Al asked for a pause — 1 hour.']);
+});
+
+test('the functions\' pause wording (_shared/pause.ts) is the app\'s (chat.json)', () => {
+  const copy = sharedPause().PAUSE_COPY;
+  for (const [lng, strings] of [['en', en], ['es', es]] as const) {
+    const { message, messageTopic, messagePlain, windows } = strings.pause;
+    assert.deepEqual(copy[lng], { message, messageTopic, messagePlain, windows }, lng);
+  }
 });

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadModule } from './helpers/module';
+import { sharedPause } from './helpers/shared-pause';
 
 // A failed read is not an empty one. The daily run must not switch Insights off because a consent lookup failed, and
 // no read built on a failed data read may be stored or charged.
@@ -102,6 +103,7 @@ function setup(opts: Opts) {
     'npm:@anthropic-ai/sdk': { __esModule: true, default: Anthropic },
     'npm:@supabase/supabase-js@2': { createClient: () => db },
     '../_shared/plus.ts': { freeLimitReached: () => new Response('free', { status: 403 }), plusRequired: () => new Response('plus', { status: 403 }) },
+    '../_shared/pause.ts': sharedPause(),
     '../_shared/push.ts': { sendPush: async () => ({ sent: 0, failed: 0 }) },
   }, { Deno: { env: { get: (k: string) => env[k] }, serve: (h: any) => { handler = h; } }, EdgeRuntime: { waitUntil: (p: Promise<unknown>) => bg.push(p) }, console: { ...console, error: () => {} } });
   const call = async () => {
@@ -177,13 +179,33 @@ test('manual free read: a working read is stored and charged', async () => {
   assert.ok(h.rpcs.includes('charge_free_insights'));
 });
 
-test('a family chat message with no sender left is the practice\'s (a former team member), not the family\'s', async () => {
-  const h = setup({ chat: [{ id: 'c3', member_id: null, sender_staff_id: null, kind: 'text', text: 'see you Tuesday' }] });
+test('a family chat message with no sender left: with a practice it is a former team member\'s, without one a former family member\'s', async () => {
+  const h = setup({ chat: [
+    { id: 'c3', member_id: null, sender_staff_id: null, org_id: 'o1', kind: 'text', text: 'see you Tuesday' },
+    { id: 'c4', member_id: null, sender_staff_id: null, org_id: null, kind: 'text', text: 'from a deleted member' },
+  ] });
   const r = await h.call();
   assert.ok(r.status < 300, `status ${r.status}`);
   assert.equal(h.prompts.length, 1);
+  const lines = h.prompts.join('\n').split('\n');
+  const line = (t: string) => lines.find((l) => l.includes(t)) ?? '';
+  assert.match(line('see you Tuesday'), /\] Their professional \(a former team member\): see you Tuesday$/);
+  assert.match(line('from a deleted member'), /\] A former family member: from a deleted member$/);
+  assert.ok(!lines.some((l) => /System|professional\)?: from a deleted/.test(l)));
+});
+
+test('a pause with a recorded poster reads as the poster asking for a pause, with only its topic and window', async () => {
+  const h = setup({ chat: [
+    { id: 'p1', member_id: null, posted_by: 'm3', kind: 'pause', text: "Bo asked for a pause. Ana: I'll send Leo $500" },
+    { id: 'p2', member_id: null, posted_by: 'm1', kind: 'pause', text: 'Ana pidió una pausa sobre "el carro" — esta noche. Nadie está en problemas. Lo retomaremos con calma.' },
+    { id: 'p3', member_id: null, posted_by: null, kind: 'pause', text: 'Bo asked for a pause — 1 hour. Nobody is in trouble.' },
+  ] });
+  const r = await h.call();
+  assert.ok(r.status < 300, `status ${r.status}`);
   const p = h.prompts.join('\n');
-  const line = p.split('\n').find((l) => l.includes('see you Tuesday')) ?? '';
-  assert.match(line, /Their professional \(a former team member\): see you Tuesday/);
-  assert.doesNotMatch(line, /System/);
+  assert.doesNotMatch(p, /\$500/);
+  assert.match(p, /\] M3 Bo asked for a pause\n/);
+  assert.match(p, /\] M1 Ana asked for a pause on "el carro" — tonight\n/);
+  // One from before posters were recorded keeps its stored text.
+  assert.match(p, /\] System \(asked for a pause\): Bo asked for a pause — 1 hour\. Nobody is in trouble\./);
 });

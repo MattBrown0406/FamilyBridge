@@ -2,6 +2,7 @@
 // the message and recipients are built here from the real row, so it can't be used to spam text.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { esc, sendEach } from '../_shared/email.ts';
+import { pauseText } from '../_shared/pause.ts';
 import { sendPush as sendExpoPush, type PushResult } from '../_shared/push.ts';
 
 // Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
@@ -35,55 +36,6 @@ const SITUATIONS: Record<string, [string, string]> = {
   leavingTreatment: ['Your loved one wants to leave treatment', 'Tu ser querido quiere dejar el tratamiento'],
   other: ['A hard moment at home', 'Un momento difícil en casa'],
 };
-
-/**
- * A pause notice's wording, as in the app's chat.json (pause.message / messageTopic / messagePlain / windows); keep them
- * the same. As the app does (src/lib/pauseNotice.ts), a pause the server recorded a poster for is told with the
- * poster's name as it is now and only the topic and window read from the stored text, never the rest of it.
- */
-type PauseWindow = '1h' | 'tonight' | '24h';
-const PAUSE_WINDOWS: PauseWindow[] = ['1h', 'tonight', '24h'];
-const PAUSE_COPY: Record<'en' | 'es', { message: string; messageTopic: string; messagePlain: string; windows: Record<PauseWindow, string> }> = {
-  en: {
-    message: "{{name}} asked for a pause — {{window}}. Nobody is in trouble. We'll come back to it calmly.",
-    messageTopic: "{{name}} asked for a pause on \"{{topic}}\" — {{window}}. Nobody is in trouble. We'll come back to it calmly.",
-    messagePlain: '{{name}} asked for a pause.',
-    windows: { '1h': '1 hour', tonight: 'Tonight', '24h': '24 hours' },
-  },
-  es: {
-    message: '{{name}} pidió una pausa — {{window}}. Nadie está en problemas. Lo retomaremos con calma.',
-    messageTopic: '{{name}} pidió una pausa sobre "{{topic}}" — {{window}}. Nadie está en problemas. Lo retomaremos con calma.',
-    messagePlain: '{{name}} pidió una pausa.',
-    windows: { '1h': '1 hora', tonight: 'Esta noche', '24h': '24 horas' },
-  },
-};
-const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const PAUSE_PATTERNS = Object.values(PAUSE_COPY).flatMap((l) => {
-  const windows = PAUSE_WINDOWS.map((w) => l.windows[w].toLowerCase());
-  const build = (template: string) => new RegExp(`^${reEscape(template)
-    .replace(reEscape('{{name}}'), '[\\s\\S]+?')
-    .replace(reEscape('{{topic}}'), '([\\s\\S]*)')
-    .replace(reEscape('{{window}}'), `(${windows.map(reEscape).join('|')})`)}$`);
-  return [{ re: build(l.messageTopic), topic: true, windows }, { re: build(l.message), topic: false, windows }];
-});
-/** The topic and window of a pause notice the app wrote (in either language), or null for any other text. */
-function parsePause(text: string): { topic?: string; window?: PauseWindow } | null {
-  for (const p of PAUSE_PATTERNS) {
-    const m = p.re.exec(text);
-    if (!m) continue;
-    const i = p.windows.indexOf(p.topic ? m[2] : m[1]);
-    return { topic: (p.topic ? m[1] : undefined) || undefined, window: i >= 0 ? PAUSE_WINDOWS[i] : undefined };
-  }
-  return null;
-}
-function pauseText(lang: 'en' | 'es', name: string, text: string): string {
-  const l = PAUSE_COPY[lang];
-  const parts = parsePause(text);
-  // One pass, with the values taken as they are: a name or topic can't bring in another placeholder (or a $ pattern).
-  const fill = (template: string, v: Record<string, string>) => template.replace(/\{\{(\w+)\}\}/g, (_, k: string) => v[k] ?? '');
-  if (!parts?.window) return fill(l.messagePlain, { name });
-  return fill(parts.topic ? l.messageTopic : l.message, { name, topic: parts.topic ?? '', window: l.windows[parts.window].toLowerCase() });
-}
 
 type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string }

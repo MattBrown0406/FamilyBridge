@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadModule } from './helpers/module';
+import { sharedPause } from './helpers/shared-pause';
 
 // Resend takes at most 50 recipients per email: notify emails each staff address on its own, so an urgent message
 // to a big practice reaches everyone (and nobody sees colleagues' addresses).
@@ -54,6 +55,7 @@ test('notify: an urgent message to a 60-person practice is emailed to each addre
   loadModule('supabase/functions/notify/index.ts', {
     'npm:@supabase/supabase-js@2': { createClient: () => db(tables) },
     '../_shared/email.ts': email,
+    '../_shared/pause.ts': sharedPause(),
     '../_shared/push.ts': push,
   }, { Deno: deno, fetch });
   const e = console.error;
@@ -97,6 +99,7 @@ test('notify: each staff email is in that person\'s language (newest push token)
   loadModule('supabase/functions/notify/index.ts', {
     'npm:@supabase/supabase-js@2': { createClient: () => db(tables) },
     '../_shared/email.ts': email,
+    '../_shared/pause.ts': sharedPause(),
     '../_shared/push.ts': { sendPush: async () => ({ sent: 1, failed: 0, dead: [] }) },
   }, { Deno: deno, fetch });
   const e = console.error;
@@ -134,6 +137,7 @@ test('notify: the handoff-accepted email has a neutral note, not the crisis one;
     loadModule('supabase/functions/notify/index.ts', {
       'npm:@supabase/supabase-js@2': { createClient: () => db(tables) },
       '../_shared/email.ts': email,
+      '../_shared/pause.ts': sharedPause(),
       '../_shared/push.ts': { sendPush: async () => ({ sent: 1, failed: 0, dead: [] }) },
     }, { Deno: deno, fetch });
     const e = console.error;

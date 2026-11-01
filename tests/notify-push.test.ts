@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadModule } from './helpers/module';
+import { sharedPause } from './helpers/shared-pause';
 
 // Expo's push API takes at most 100 messages per request and refuses a bigger one whole. notify (and the other
 // functions that push) send in chunks of 100, check each chunk's answer, and drop the dead tokens of each chunk.
@@ -53,6 +54,7 @@ function setup(answer: (msgs: Row[], n: number) => { ok: boolean; status: number
   loadModule('supabase/functions/notify/index.ts', {
     'npm:@supabase/supabase-js@2': { createClient: () => db(tables, deleted) },
     '../_shared/email.ts': { esc: (s: string) => s, sendEmail: async () => ({ ok: true }), sendEach: async () => ({ sent: 0, failed: 0 }) },
+    '../_shared/pause.ts': sharedPause(),
     '../_shared/push.ts': push,
   }, { Deno: { serve: (h: any) => (handler = h), env: { get: (k: string) => env[k] } }, fetch });
   const call = async () => {

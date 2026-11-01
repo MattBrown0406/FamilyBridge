@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadModule } from './helpers/module';
+import { sharedPause } from './helpers/shared-pause';
 
 // remove_member keeps the row for its history: user_id null, left_at set, status still 'active'
 // (20261012000000_third_audit.sql). Edge functions must treat such rows as gone: the person in recovery is the row
@@ -64,6 +65,7 @@ test('insights: removed members are not listed, coded or ranked; no one in recov
     'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
     'npm:@supabase/supabase-js@2': { createClient: () => db(tables) },
     '../_shared/plus.ts': { freeLimitReached: () => null, plusRequired: () => null },
+    '../_shared/pause.ts': sharedPause(),
     '../_shared/push.ts': { sendPush: async (_a: unknown, m: Row[]) => (pushes.push(...m), { sent: m.length, failed: 0, dead: [] }) },
   }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, EdgeRuntime: { waitUntil: () => {} } });
   const out = await quiet(async () => (await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ familyId: 'f1' }) }))).json());
@@ -144,6 +146,7 @@ test('insights: with no current person in recovery, the push says "your loved on
       'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
       'npm:@supabase/supabase-js@2': { createClient: () => db(tables) },
       '../_shared/plus.ts': { freeLimitReached: () => null, plusRequired: () => null },
+      '../_shared/pause.ts': sharedPause(),
       '../_shared/push.ts': { sendPush: async (_a: unknown, m: Row[]) => (pushes.push(...m), { sent: m.length, failed: 0, dead: [] }) },
     }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, EdgeRuntime: { waitUntil: () => {} } });
     await quiet(() => handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ familyId: 'f1' }) })));
@@ -186,6 +189,7 @@ test('insights: a read is stamped with when it started gathering data, not when 
     'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
     'npm:@supabase/supabase-js@2': { createClient: () => db(tables) },
     '../_shared/plus.ts': { freeLimitReached: () => null, plusRequired: () => null },
+    '../_shared/pause.ts': sharedPause(),
     '../_shared/push.ts': { sendPush: async () => ({ sent: 0, failed: 0, dead: [] }) },
   }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, EdgeRuntime: { waitUntil: () => {} } });
   const out = await quiet(async () => (await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ familyId: 'f1' }) }))).json());

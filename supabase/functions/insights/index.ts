@@ -4,6 +4,7 @@
 // Called by the app (a family helper, never the person in recovery) or daily by pg_cron.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { pauseSummary } from '../_shared/pause.ts';
 import { freeLimitReached, plusRequired } from '../_shared/plus.ts';
 import { sendPush } from '../_shared/push.ts';
 
@@ -230,7 +231,15 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
   if (!loved) lines.push('The loved one is not in the app; their words appear only through family conversation logs.');
   const guidance = ((links.data ?? []) as Row[]).filter((l) => !l.expires_at || new Date(l.expires_at) > new Date()).map((l) => l.guidance).join('\n');
   if (guidance) lines.push(`Their professional's guidance (stay consistent with it):\n${cut(guidance, 1500)}`);
-  lines.push(`Family chat (last 30 days, oldest first):\n${chatRows.map((c) => `[${d(c.at)}] ${c.sender_staff_id ? 'Their professional' : !c.member_id && c.kind !== 'pause' ? 'Their professional (a former team member)' : who(c.member_id)}${c.kind === 'pause' ? ' (asked for a pause)' : ''}: ${cut(String(c.text), 400)}`).join('\n') || '(none)'}`);
+  // A pause with a recorded poster is told as the app shows it: the poster, and only the topic and window from its
+  // text (anything else in it is not theirs to put in others' mouths). A post with no sender is a former member's:
+  // one with a practice (the server sets org_id on every professional's post) a former team member's.
+  const chatLine = (c: Row) => {
+    if (c.kind === 'pause' && c.posted_by) return pauseSummary(who(c.posted_by), String(c.text));
+    const sender = c.sender_staff_id ? 'Their professional' : !c.member_id && c.kind !== 'pause' ? (c.org_id ? 'Their professional (a former team member)' : 'A former family member') : who(c.member_id);
+    return `${sender}${c.kind === 'pause' ? ' (asked for a pause)' : ''}: ${cut(String(c.text), 400)}`;
+  };
+  lines.push(`Family chat (last 30 days, oldest first):\n${chatRows.map((c) => `[${d(c.at)}] ${chatLine(c)}`).join('\n') || '(none)'}`);
   lines.push(`Conversation logs — helpers' notes on talks with the loved one:\n${convoRows.map((v) => `[${v.day}] ${who(v.member_id)} via ${v.channel}; loved one seemed ${v.their_mood}${v.help_mentioned ? '; HELP/TREATMENT WAS MENTIONED' : ''}${v.source === 'live_coach' ? ' (Live Coaching debrief)' : ''}: ${cut(String(v.summary), 700)}`).join('\n') || '(none)'}`);
   lines.push(`Hard moments helpers handled ("What's happening right now?"):\n${((moments.data ?? []) as Row[]).map((m) => `[${d(m.created_at)}] ${who(m.member_id)}: ${m.situation}${m.note ? ` — ${cut(String(m.note), 300)}` : ''}`).join('\n') || '(none)'}`);
   lines.push(`Warning signs noticed (early-warning radar; "self" = the loved one reported it themselves):\n${((signs.data ?? []) as Row[]).map((o) => `[${d(o.created_at)}] ${who(o.member_id)}${o.self_report ? ' (self)' : ''}: ${cut(String(o.sign), 200)}${o.note ? ` — ${cut(String(o.note), 200)}` : ''}`).join('\n') || '(none)'}`);

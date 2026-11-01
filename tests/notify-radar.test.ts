@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { failDb } from './helpers/faildb';
 import { loadModule } from './helpers/module';
+import { sharedPause } from './helpers/shared-pause';
 
 // Early-warning radar huddle alert (at most once every 3 days): a failed read, or no push accepted, must not leave
 // radar_alert_at stamped, or the family's safety alert is silenced for 3 days.
@@ -28,6 +29,7 @@ function setup(o: { fail?: (t: string, op: string, n: number) => boolean; accept
   loadModule('supabase/functions/notify/index.ts', {
     'npm:@supabase/supabase-js@2': { createClient: () => ({ from: d.from, auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }), admin: { getUserById: async () => ({ data: { user: null } }) } } }) },
     '../_shared/email.ts': { esc: (s: string) => s, sendEach: async () => ({ sent: 0, failed: 0 }) },
+    '../_shared/pause.ts': sharedPause(),
     '../_shared/push.ts': { sendPush: async (_a: unknown, m: Row[]) => (o.accepted === false ? { sent: 0, failed: m.length, dead: [] } : (pushed.push(...m), { sent: m.length, failed: 0, dead: [] })) },
   }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, console: { ...console, error: () => {} } });
   const call = async () => {

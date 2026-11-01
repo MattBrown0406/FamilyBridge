@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadModule } from './helpers/module';
+import { sharedPause } from './helpers/shared-pause';
 
 // The receiving practice's "handoff accepted" push and email say the family's history is in their file only when it
 // was shared: the referral included it and the referring practice still exists.
@@ -52,6 +53,7 @@ async function accepted(handoff: Row) {
   loadModule('supabase/functions/notify/index.ts', {
     'npm:@supabase/supabase-js@2': { createClient: () => db(tables) },
     '../_shared/email.ts': email,
+    '../_shared/pause.ts': sharedPause(),
     '../_shared/push.ts': { sendPush: async (_admin: unknown, msgs: Row[]) => (pushes.push(...msgs), { sent: msgs.length, failed: 0, dead: [] }) },
   }, { Deno: deno, fetch });
   const e = console.error;
