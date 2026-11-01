@@ -56,7 +56,7 @@ export function ProJourney({ row }: { row: CaseRow }) {
   if (!pro) return null;
 
   // The practice's own "Invite to become a client" is neither a referral received nor a handoff sent.
-  const { received, sent } = journeyHandoffs(pro.handoffs, fid, pro.org.id);
+  const { received, sent } = journeyHandoffs(pro.handoffs, fid, pro.org.id, row.c.link.kind);
   const hist = pro.history;
   const grants = (hist?.grants ?? []).filter((g) => g.familyId === fid);
   const sourceName = (orgId: string) => grants.find((g) => g.sourceOrgId === orgId)?.sourceOrgName ?? t('journey.earlierPractice');

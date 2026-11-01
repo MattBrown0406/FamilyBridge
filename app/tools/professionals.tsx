@@ -9,6 +9,7 @@ import { HandoffReview } from '@/components/care/HandoffReview';
 import { ScopeToggles } from '@/components/care/ScopeToggles';
 import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
+import { familyPendingHandoffs } from '@/lib/handoffs';
 import { clearPendingConnect, readPendingConnect } from '@/lib/pendingConnect';
 import { useFamily } from '@/store/FamilyStore';
 import { useCare } from '@/store/useCare';
@@ -92,7 +93,7 @@ export default function Professionals() {
         {t('intro')}
       </Intro>
 
-      {(care.handoffs ?? []).filter((h) => h.status === 'pending').map((h) => (
+      {familyPendingHandoffs(care.handoffs, care.links).map((h) => (
         <HandoffReview key={h.id} h={h} />
       ))}
 

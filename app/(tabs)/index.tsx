@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { Avatar, Body, Button, Card, H2, type IconName, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay, fmtWhen, money, parseDay, relTime } from '@/lib/dates';
 import { apptName } from '@/lib/labels';
+import { familyPendingHandoffs } from '@/lib/handoffs';
 import { daysInRecovery } from '@/lib/recoveryDays';
 import { canManageFamily, isApprover, milestone, moneyThisMonth, pct, recoveryMember, unityScore, visibleMeds } from '@/lib/scores';
 import { useTogether } from '@/components/together/useTogether';
@@ -240,7 +241,7 @@ export default function Today() {
       <FirstStepCard helper={helper} />
       <CoachingAfterSosOffer />
 
-      {(state.care?.handoffs ?? []).filter((h) => h.status === 'pending').map((h) => (
+      {familyPendingHandoffs(state.care?.handoffs, state.care?.links).map((h) => (
         <HandoffReview key={h.id} h={h} compact />
       ))}
 

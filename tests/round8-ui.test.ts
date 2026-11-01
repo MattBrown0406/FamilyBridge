@@ -275,3 +275,21 @@ test('round 12: cancelling a sent handoff or own invite reloads on success, and 
   assert.equal(reloads, 2);
   assert.equal(await handoffs.cancelSent('inv', async () => ({ error: { message: 'not found' } }), async () => { throw new Error('offline'); }), 'common:errors.alreadyHandled');
 });
+
+test('round 13: a practice\'s own pending invite stays cancellable once the link is ongoing; the family stops seeing it then', () => {
+  const inv = { id: 'i', familyId: 'f', fromOrgId: 'A', toOrgId: 'A', status: 'pending', kind: 'invite', createdAt: '2026-10-01T00:00:00Z' };
+  // Ongoing link (the family connected with A's code): the pending invite is listed under sent, so it can be cancelled.
+  assert.deepEqual(handoffs.journeyHandoffs([inv], 'f', 'A', 'ongoing').sent.map((h: any) => h.id), ['i']);
+  assert.equal(handoffs.journeyHandoffs([inv], 'f', 'A', 'ongoing').received.length, 0);
+  // SOS link: the invite card owns it; and an accepted own invite is never listed.
+  assert.equal(handoffs.journeyHandoffs([inv], 'f', 'A', 'crisis').sent.length, 0);
+  assert.equal(handoffs.journeyHandoffs([{ ...inv, status: 'accepted' }], 'f', 'A', 'ongoing').sent.length, 0);
+  // Family side: hidden once a live ongoing link to A exists; shown during the SOS or after the link ended.
+  const link = (over: Record<string, unknown>) => ({ id: 'l', familyId: 'f', orgId: 'A', status: 'active', kind: 'ongoing', scopes: {}, guidance: '', createdAt: '2026-10-01T00:00:00Z', ...over });
+  const referral = { ...inv, id: 'r', fromOrgId: 'B', toOrgId: 'A', kind: 'handoff' };
+  const now = Date.parse('2026-11-01T00:00:00Z');
+  assert.deepEqual(handoffs.familyPendingHandoffs([inv, referral], [link({})], now).map((h: any) => h.id), ['r']);
+  assert.deepEqual(handoffs.familyPendingHandoffs([inv], [link({ kind: 'crisis', expiresAt: '2026-11-01T12:00:00Z' })], now).map((h: any) => h.id), ['i']);
+  assert.deepEqual(handoffs.familyPendingHandoffs([inv], [link({ status: 'revoked' })], now).map((h: any) => h.id), ['i']);
+  assert.deepEqual(handoffs.familyPendingHandoffs([{ ...inv, status: 'declined' }], [], now), []);
+});

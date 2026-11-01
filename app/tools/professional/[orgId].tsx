@@ -10,6 +10,7 @@ import { TaskList } from '@/components/care/TaskList';
 import { Thread } from '@/components/care/Thread';
 import { Avatar, Body, Button, Card, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen, relTime } from '@/lib/dates';
+import { familyPendingHandoffs } from '@/lib/handoffs';
 import { medianReplyHours } from '@/lib/signals';
 import { useNow } from '@/lib/useNow';
 import { useFamily } from '@/store/FamilyStore';
@@ -79,7 +80,7 @@ export default function ProfessionalDetail() {
   return (
     <Screen>
       <Stack.Screen options={{ title: org.name }} />
-      {(care.handoffs ?? []).filter((h) => h.kind === 'invite' && h.status === 'pending' && h.toOrgId === org.id).map((h) => (
+      {familyPendingHandoffs(care.handoffs, care.links).filter((h) => h.kind === 'invite' && h.toOrgId === org.id).map((h) => (
         <HandoffReview key={h.id} h={h} />
       ))}
       <Card style={{ gap: space(2) }}>

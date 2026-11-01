@@ -1,6 +1,6 @@
 import i18n from '@/i18n';
 import { friendlyError } from '@/lib/errors';
-import type { CareHandoff, Organization } from '@/types';
+import type { CareHandoff, FamilyLink, Organization } from '@/types';
 
 /** A failed handoff, cancel or complete-care call in the person's language — never raw server or Postgres text. */
 export function handoffError(e: unknown): string {
@@ -76,14 +76,33 @@ export const crisisJourneyKey = (handoffs: CareHandoff[] | undefined, familyId: 
 
 /**
  * The Journey tab's handoffs for this family: ones received (accepted) from other practices, and ones this practice sent.
- * A practice's own "Invite to become a client" (from and to itself) is neither.
+ * A practice's own "Invite to become a client" (from and to itself) is neither, except while it is still pending on a
+ * link that is no longer an SOS one (the family connected another way): the invite card is gone then, so it is listed
+ * under sent, where it can be cancelled.
  */
-export function journeyHandoffs(handoffs: CareHandoff[] | undefined, familyId: string, orgId: string) {
-  const mine = (handoffs ?? []).filter((h) => h.familyId === familyId && h.kind !== 'invite');
+export function journeyHandoffs(handoffs: CareHandoff[] | undefined, familyId: string, orgId: string, linkKind?: string) {
+  const crisis = linkKind === 'crisis';
+  const mine = (handoffs ?? []).filter(
+    (h) => h.familyId === familyId && (h.kind !== 'invite' || (!crisis && h.status === 'pending' && h.fromOrgId === orgId)),
+  );
   return {
-    received: mine.filter((h) => h.toOrgId === orgId && h.status === 'accepted'),
+    received: mine.filter((h) => h.toOrgId === orgId && h.status === 'accepted' && h.kind !== 'invite'),
     sent: mine.filter((h) => h.fromOrgId === orgId),
   };
+}
+
+/**
+ * The handoffs a family still has to decide. A practice's pending "invite to keep working together" is left out once the
+ * family already has a live ongoing link to that practice (they connected with its code): accepting it would only reset
+ * what they share.
+ */
+export function familyPendingHandoffs(handoffs: CareHandoff[] | undefined, links: FamilyLink[] | undefined, now = Date.now()): CareHandoff[] {
+  const ongoing = new Set(
+    (links ?? [])
+      .filter((l) => (l.kind ?? 'ongoing') === 'ongoing' && l.status === 'active' && (!l.expiresAt || new Date(l.expiresAt).getTime() > now))
+      .map((l) => l.orgId),
+  );
+  return (handoffs ?? []).filter((h) => h.status === 'pending' && !(h.kind === 'invite' && ongoing.has(h.toOrgId)));
 }
 
 /**
