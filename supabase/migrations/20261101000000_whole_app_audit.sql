@@ -2449,3 +2449,14 @@ begin
   return null;
 end $$;
 revoke all on function public.announce_family_delete() from public, anon, authenticated;
+
+-- 51) The server's clock for the app: a phone whose clock is hours off judged time-limited things by it (a clock 25 h
+--     fast ended a fresh 24-hour SOS session at once, and showed a paying family as free near the end of its
+--     period). server_now() lets the app measure its clock's offset against the server's. It only reads the time,
+--     so it needs no definer rights; signed-in users only.
+create or replace function public.server_now()
+returns timestamptz language sql stable as $$
+  select now();
+$$;
+revoke all on function public.server_now() from public, anon;
+grant execute on function public.server_now() to authenticated;

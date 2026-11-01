@@ -2805,5 +2805,28 @@ do $$ declare t0 timestamptz := clock_timestamp(); took interval; begin
   assert (select count(*) from family_change_events where family_id::text like '00000000-0000-0000-0005-%') = 5000, 'each family announced once';
 end $$;
 
+-- 51) server_now(): a signed-in user gets the server's time; anon can't call it.
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000aaa1';
+do $$ declare t timestamptz := public.server_now(); begin
+  assert t between clock_timestamp() - interval '5 seconds' and clock_timestamp() + interval '5 seconds',
+    format('server_now() returned %s', t);
+end $$;
+set local role anon;
+do $$ begin
+  begin
+    perform public.server_now();
+    raise exception 'anon called server_now()';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+do $$ begin
+  assert not has_function_privilege('anon', 'public.server_now()', 'execute')
+     and has_function_privilege('authenticated', 'public.server_now()', 'execute')
+     and not (select prosecdef from pg_proc where oid = 'public.server_now()'::regprocedure), 'grants and no definer rights';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
