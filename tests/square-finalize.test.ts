@@ -12,7 +12,8 @@ type Row = Record<string, any>;
 
 // forgetKeys: Square no longer honours an idempotency key on a later call (it publishes no retention period).
 // noCustomer: the payment has no Square customer, so the first attempt creates one (laterNoCustomer: the same for checkout B).
-function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; noCustomer?: boolean; laterNoCustomer?: boolean } = {}) {
+// laterCustomer: B's payment carries this customer instead (Square reusing a returning buyer's profile); set its id later.
+function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; noCustomer?: boolean; laterNoCustomer?: boolean; laterCustomer?: { id?: string } } = {}) {
   // Square's customer search can lag behind a new customer (set true to find none yet).
   let customerSearchLag = false;
   const tables: Record<string, Row[]> = {
@@ -28,23 +29,29 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
   const from = (t: string) => {
     const f: ((r: Row) => boolean)[] = [];
     let op = 'select', val: Row = {}, one = false, thr = false, returning = false;
+    let sort: { c: string; asc: boolean } | undefined, max: number | undefined;
     const run = () => {
       const rows = (tables[t] ??= []);
       const n = (calls[`${t}.${op}`] = (calls[`${t}.${op}`] ?? 0) + 1);
       if (fail?.(t, op, n)) { const error = { message: `${t}.${op} failed`, code: '08006' }; if (thr) throw error; return { data: null, error }; }
-      const match = rows.filter((r) => f.every((fn) => fn(r)));
+      let match = rows.filter((r) => f.every((fn) => fn(r)));
+      if (op === 'select' && sort) {
+        const { c, asc } = sort;
+        match = [...match].sort((a, b) => (a[c] ?? '') < (b[c] ?? '') ? (asc ? -1 : 1) : (a[c] ?? '') > (b[c] ?? '') ? (asc ? 1 : -1) : 0);
+      }
+      if (op === 'select' && max !== undefined) match = match.slice(0, max);
       if (op === 'update') { match.forEach((r) => Object.assign(r, val)); return { data: returning ? match : null, error: null }; }
       if (op === 'upsert') { const k = key[t] ?? 'id'; const ex = rows.find((r) => r[k] === val[k]); if (ex) Object.assign(ex, val); else rows.push({ ...val }); return { data: null, error: null }; }
       return { data: one ? match[0] ?? null : match, error: null };
     };
     const q: any = {
       select: () => { if (op !== 'select') returning = true; return q; },
-      order: () => q,
+      order: (c: string, opt?: { ascending?: boolean }) => ((sort = { c, asc: opt?.ascending !== false }), q),
       eq: (c: string, v: unknown) => (f.push((r) => r[c] === v), q),
       is: (c: string, v: unknown) => (f.push((r) => (r[c] ?? null) === v), q),
       in: (c: string, vs: unknown[]) => (f.push((r) => vs.includes(r[c])), q),
       gt: (c: string, v: string) => (f.push((r) => r[c] != null && new Date(r[c]).getTime() > new Date(v).getTime()), q),
-      limit: () => q,
+      limit: (n: number) => ((max = n), q),
       update: (v: Row) => ((op = 'update'), (val = v), q),
       upsert: (v: Row) => ((op = 'upsert'), (val = v), q),
       maybeSingle: () => ((one = true), q), single: () => ((one = true), q),
@@ -72,7 +79,7 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
     if (path === '/v2/orders/ORD') return Response.json({ order: { tenders: [{ payment_id: 'PAY' }] } });
     if (path === '/v2/orders/ORDB') return Response.json({ order: { tenders: [{ payment_id: 'PAYB' }] } });
     if (path === '/v2/payments/PAY') return Response.json({ payment: { id: 'PAY', order_id: 'ORD', status: 'COMPLETED', amount_money: { amount: 14900 }, customer_id: o.noCustomer ? undefined : 'CUST', location_id: 'LOC' } });
-    if (path === '/v2/payments/PAYB') return Response.json({ payment: { id: 'PAYB', order_id: 'ORDB', status: 'COMPLETED', amount_money: { amount: 39900 }, customer_id: o.laterNoCustomer ? undefined : 'CUST', location_id: 'LOC' } });
+    if (path === '/v2/payments/PAYB') return Response.json({ payment: { id: 'PAYB', order_id: 'ORDB', status: 'COMPLETED', amount_money: { amount: 39900 }, customer_id: o.laterCustomer ? o.laterCustomer.id : o.laterNoCustomer ? undefined : 'CUST', location_id: 'LOC' } });
     if (path === '/v2/customers/search') {
       const ref = body.query?.filter?.reference_id?.exact;
       // While lagging, only customers made long ago are searchable.
@@ -80,7 +87,7 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
     }
     if (path === '/v2/customers') {
       const id = once(body.idempotency_key, () => `CUST${++made}`);
-      if (!customers.some((x) => x.id === id)) customers.push({ id, reference_id: body.reference_id, created_at: new Date().toISOString() });
+      if (!customers.some((x) => x.id === id)) customers.push({ id, reference_id: body.reference_id, note: body.note, created_at: new Date().toISOString() });
       return Response.json({ customer: { id } });
     }
     if (path === '/v2/cards') return Response.json({ card: { id: once(body.idempotency_key, () => `CARD${++made}`) } });
@@ -501,6 +508,60 @@ test("finalizeCheckout: the later checkout's own new customer doesn't count as f
   assert.ok(h.subs[strayId].canceled_date);
 });
 
+test("finalizeCheckout: a superseded checkout's stray is stopped when Square put its new customer on the later payment too", async () => {
+  const lc: { id?: string } = {};
+  const h = harness({ noCustomer: true, laterCustomer: lc });
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500); // CK claimed, customer X and subscription S made, record not saved
+  const strayId = Object.keys(h.subs).find((k) => k !== 'OLD')!;
+  lc.id = h.subs[strayId].customer_id; // Square reuses X for the same buyer's later payment
+  h.setFail();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await h.finalize({ checkoutId: 'B' })).ok, true);
+  assert.equal(h.bill().square_customer_id, lc.id, 'X is on file now');
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.ok(h.subs[strayId].canceled_date, 'S stopped');
+  assert.equal(h.subs[h.bill().square_subscription_id].canceled_date, undefined, "B's own subscription kept");
+  assert.equal(h.bill().note, null, 'no note needed');
+});
+
+test('finalizeCheckout: a checkout already replaced on another plan leaves no false note when its subscription was cancelled', async () => {
+  const lc: { id?: string } = {};
+  const h = harness({ noCustomer: true, laterCustomer: lc });
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'practice', period: 'monthly', amount_cents: 39900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  assert.equal(await h.webhook(paidEvent), 200); // CK finished normally with customer X
+  const first = h.bill().square_subscription_id;
+  lc.id = h.bill().square_customer_id;
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await h.finalize({ checkoutId: 'B' })).ok, true); // upgrade on X; CK's subscription is cancelled
+  assert.ok(h.subs[first].canceled_date);
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.shared.settlePaidCheckouts(h.db, O), true);
+  assert.equal(h.bill().note, null, 'healthy practice: no note');
+});
+
+test("finalizeCheckout: a superseded checkout never cancels the later checkout's own subscription when neither payment had a customer", async () => {
+  const h = harness({ noCustomer: true, laterNoCustomer: true });
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  await quiet(() => h.webhook(paidEvent)); // CK: customer X, subscription S, record not saved
+  const stray = Object.keys(h.subs).find((k) => k !== 'OLD')!;
+  await new Promise((r) => setTimeout(r, 5));
+  await quiet(() => h.finalize({ checkoutId: 'B' }).catch(() => null)); // B: customer Y, subscription SB, record not saved
+  const own = Object.keys(h.subs).find((k) => k !== 'OLD' && k !== stray)!;
+  h.setFail();
+  const back = (v: string) => new Date(new Date(v).getTime() - 30 * 60e3).toISOString();
+  for (const c of h.tables.practice_checkouts) c.completed_at = back(c.completed_at);
+  for (const x of Object.values(h.subs)) if (x.id !== 'OLD') x.created_at = back(x.created_at);
+  for (const x of h.customers) x.created_at = back(x.created_at);
+  // B resumes for an admin (no customer known); CK, superseded, stops only its own S.
+  assert.equal(await quiet(() => h.shared.settlePaidCheckouts(h.db, O)), true);
+  assert.ok(h.subs[stray].canceled_date, "CK's S stopped");
+  assert.equal(h.subs[own].canceled_date, undefined, "B's SB kept");
+});
+
 test("settlePaidCheckouts: before a practice is deleted, a superseded checkout's stray subscription is stopped", async () => {
   const h = harness();
   h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
@@ -534,8 +595,7 @@ test('settlePaidCheckouts: a later unfinished checkout is still finished when an
   h.setFail();
   // Both claims past the finishing window, and Square's retries for B haven't come back.
   for (const c of h.tables.practice_checkouts) c.completed_at = new Date(new Date(c.completed_at).getTime() - 30 * 60e3).toISOString();
-  // The fake database returns rows in insertion order (CK, then B): B is finished even though CK waits on it.
-  await quiet(() => h.shared.settlePaidCheckouts(h.db, O));
-  assert.equal(h.bill()?.plan, 'practice', "B's renewal saved");
+  // Newest first: B is finished, then CK (which waited on B) settles, in one call.
   assert.equal(await quiet(() => h.shared.settlePaidCheckouts(h.db, O)), true, 'deletion can go ahead');
+  assert.equal(h.bill()?.plan, 'practice', "B's renewal saved");
 });

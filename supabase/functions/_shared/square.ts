@@ -301,13 +301,8 @@ async function subscriptionsOnFile(db: SupabaseClient, ids: string[]): Promise<S
   return new Set((data ?? []).map((r: Row) => r.square_subscription_id));
 }
 
-/** Which of these Square customers are on any practice's billing record. Throws if that can't be read. */
-async function customersOnFile(db: SupabaseClient, ids: string[]): Promise<Set<string>> {
-  if (!ids.length) return new Set();
-  const { data, error } = await db.from('practice_billing').select('square_customer_id').in('square_customer_id', ids);
-  if (error) throw error;
-  return new Set((data ?? []).map((r: Row) => r.square_customer_id));
-}
+/** The note on a Square customer a checkout made, so a superseded checkout can tell its own customer from another's. */
+const checkoutNote = (checkoutId: string) => `FamilyBridge checkout ${checkoutId}`;
 
 const subscriptionEnded = (s: Row) => s.status === 'CANCELED' || s.status === 'DEACTIVATED';
 
@@ -355,33 +350,39 @@ async function stopSuperseded(db: SupabaseClient, c: Row, later: Row, paymentId?
     console.error('superseded checkout: payment not found', c.id, pay.error);
     return;
   }
-  // Without a customer on the payment, the first attempt made one for this practice (reference_id = the practice).
-  // That customer is new (made after the claim) and on no billing record; one from an earlier checkout of the
-  // practice, or the later checkout's own new customer (on file), isn't it, so finding only those says nothing.
-  let customerIds: string[];
-  if (pay.payment.customer_id) customerIds = [pay.payment.customer_id];
-  else {
-    const fresh = (await practiceCustomers(c.org_id)).filter((x) => x.created_at && new Date(x.created_at).getTime() >= new Date(c.completed_at).getTime() - CLOCK_SKEW_MS).map((x) => x.id as string);
-    const onFile = await customersOnFile(db, fresh);
-    customerIds = fresh.filter((id) => !onFile.has(id));
-  }
-  if (!customerIds.length) {
-    // Square can take a minute or more before a new customer shows up in search: shortly after the claim, come back
-    // later (the webhook retries; the return page reads "still processing"). After that, an admin checks Square.
-    if (Date.now() - new Date(c.completed_at).getTime() < FINISHING_MS) throw new Error('Square customer not searchable yet');
-    return flag(`A payment (checkout ${c.id}) was replaced by a later one before its renewal was saved — check Square for an extra subscription for this practice and cancel it.`);
-  }
+  // Without a customer on the payment, the first attempt made one for this practice (reference_id = the practice),
+  // noted with its checkout. One noted with another checkout (an earlier one's, or the later checkout's own) isn't it;
+  // one made before the notes were added counts only if it was made between this claim and the later one.
   const from = new Date(c.completed_at).getTime() - CLOCK_SKEW_MS;
   const to = new Date(later.completed_at).getTime() + CLOCK_SKEW_MS;
+  const noCustomer = !pay.payment.customer_id;
+  const customerIds: string[] = !noCustomer
+    ? [pay.payment.customer_id]
+    : (await practiceCustomers(c.org_id)).filter((x) => {
+      const at = x.created_at ? new Date(x.created_at).getTime() : NaN;
+      if (!(at >= from)) return false;
+      return x.note ? x.note === checkoutNote(c.id) : at < new Date(later.completed_at).getTime();
+    }).map((x) => x.id as string);
   const variationId = await ensureVariation(db, c.plan as Plan, c.period as Period);
   const subs: Row[] = [];
   for (const id of customerIds) subs.push(...(await customerSubscriptions(id, pay.payment.location_id)));
-  const candidates = subs.filter((s) => {
+  // Found by the subscription, not the customer: this plan, made in the window, and on no practice's billing record
+  // (the later checkout's own is, even when Square put the same customer on both payments).
+  const inWindow = subs.filter((s) => {
     const at = s.created_at ? new Date(s.created_at).getTime() : NaN;
-    return !subscriptionEnded(s) && !s.canceled_date && s.plan_variation_id === variationId && at >= from && at < to;
+    return s.plan_variation_id === variationId && at >= from && at < to;
   });
-  const taken = await subscriptionsOnFile(db, candidates.map((s) => s.id));
-  const stray = candidates.filter((s) => !taken.has(s.id));
+  const taken = await subscriptionsOnFile(db, inWindow.map((s) => s.id));
+  const candidates = inWindow.filter((s) => !taken.has(s.id));
+  if (noCustomer && !candidates.length) {
+    // Square can take a minute or more before a new customer (or its subscription) shows up in search: shortly after
+    // the claim, come back later (the webhook retries; the return page reads "still processing"). After that, an
+    // admin checks Square.
+    if (Date.now() - new Date(c.completed_at).getTime() < FINISHING_MS) throw new Error('Square customer not searchable yet');
+    return flag(`A payment (checkout ${c.id}) was replaced by a later one before its renewal was saved — check Square for an extra subscription for this practice and cancel it.`);
+  }
+  // Already ended or cancelling: nothing left to stop.
+  const stray = candidates.filter((s) => !subscriptionEnded(s) && !s.canceled_date);
   const failed: string[] = [];
   for (const s of stray) {
     await sq(`/v2/subscriptions/${s.id}/cancel`, { method: 'POST' }).catch((e) => {
@@ -420,7 +421,7 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
     try {
       if (!customerId) {
         const { customer } = await sq('/v2/customers', {
-          body: { idempotency_key: `cust-${c.id}`, company_name: org?.name, email_address: payment.buyer_email_address, reference_id: c.org_id },
+          body: { idempotency_key: `cust-${c.id}`, company_name: org?.name, email_address: payment.buyer_email_address, reference_id: c.org_id, note: checkoutNote(c.id) },
         });
         customerId = customer.id;
       }
