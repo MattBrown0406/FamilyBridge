@@ -64,8 +64,21 @@ Deno.serve(async (req) => {
     if (ev.type === 'NON_RENEWING_PURCHASE' || ev.type === 'INITIAL_PURCHASE') {
       const { data: rows, error: rowsErr } = await admin.from('family_members').select('id, family_id').eq('user_id', userId).eq('status', 'active').order('created_at');
       if (rowsErr) return new Response(rowsErr.message, { status: 500 }); // a failed read isn't "no family": retry
-      if (!rows?.length) return new Response('no family', { status: 200 });
-      const familyId = await crisisFamily(admin, ev, rows);
+      // The buyer left every family before this was handled: the family the app tagged on the purchase still gets it
+      // (purchased_by records who paid). With no such family, it is logged so the purchase can be refunded.
+      let familyId: string | null;
+      if (!rows?.length) {
+        const tagged = ev.subscriber_attributes?.crisis_family?.value;
+        const { data: fam, error: famErr } = typeof tagged === 'string' && UUID.test(tagged)
+          ? await admin.from('families').select('id').eq('id', tagged).maybeSingle()
+          : { data: null, error: null };
+        if (famErr) return new Response(famErr.message, { status: 500 }); // RevenueCat retries on 5xx
+        if (!fam) {
+          console.error('crisis credit: the buyer is in no family and the purchase names none still there; refund it', { transaction_id: txn, user_id: userId });
+          return new Response('no family', { status: 200 });
+        }
+        familyId = fam.id;
+      } else familyId = await crisisFamily(admin, ev, rows);
       if (!familyId) return new Response('crisis family read failed', { status: 500 }); // RevenueCat retries on 5xx
       const { error } = await admin.from('crisis_credits').upsert(
         { family_id: familyId, source: 'iap', purchased_by: userId, product_id: ev.product_id, transaction_id: txn },

@@ -9,16 +9,18 @@ type Row = Record<string, any>;
 const U = '00000000-0000-0000-0000-0000000000bb';
 const CRISIS = 'com.familybridgeapp.app.crisis_moderation_daily';
 
+const logged: unknown[][] = [];
 function load(tables: Record<string, Row[]>, failing: string[] = []) {
   const from = (t: string) => {
     const f: ((r: Row) => boolean)[] = [];
-    let op = 'select', val: Row = {}, lim = 0, ord: [string, boolean] | null = null;
+    let op = 'select', val: Row = {}, lim = 0, ord: [string, boolean] | null = null, one = false;
     const run = () => {
       if (failing.includes(t)) return { data: null, error: { message: `${t} failed` } };
       const rows = (tables[t] ??= []);
       if (op === 'upsert') { rows.push({ ...val }); return { data: null, error: null }; }
       let out = rows.filter((r) => f.every((fn) => fn(r)));
       if (ord) { const [c, asc] = ord; out = [...out].sort((a, b) => (a[c] < b[c] ? -1 : a[c] > b[c] ? 1 : 0) * (asc ? 1 : -1)); }
+      if (one) return { data: out[0] ?? null, error: null };
       return { data: lim ? out.slice(0, lim) : out, error: null };
     };
     const q: any = {
@@ -27,6 +29,7 @@ function load(tables: Record<string, Row[]>, failing: string[] = []) {
       eq: (c: string, v: unknown) => (f.push((r) => r[c] === v), q),
       in: (c: string, vs: unknown[]) => (f.push((r) => vs.includes(r[c])), q),
       limit: (n: number) => ((lim = n), q),
+      maybeSingle: () => ((one = true), q),
       upsert: (v: Row) => ((op = 'upsert'), (val = v), q),
       then: (res: any, rej: any) => { try { res(run()); } catch (e) { rej(e); } },
     };
@@ -37,7 +40,7 @@ function load(tables: Record<string, Row[]>, failing: string[] = []) {
   loadModule('supabase/functions/revenuecat-webhook/index.ts', {
     'npm:@supabase/supabase-js@2': { createClient: () => ({ from, rpc: async () => ({ data: null, error: null }) }) },
     '../_shared/square.ts': { cancelSquareSubscription: async () => true, paidThrough: (x: string) => x, sq: async () => ({}), SQUARE_CANCEL_FAILED_NOTE: 'n' },
-  }, { Deno: { env: { get: (k: string) => env[k] }, serve: (h: any) => { handler = h; } }, console: { ...console, error: () => {} } });
+  }, { Deno: { env: { get: (k: string) => env[k] }, serve: (h: any) => { handler = h; } }, console: { ...console, error: (...a: unknown[]) => { logged.push(a); } } });
   const buy = async (attrs?: Row) => {
     const event = { type: 'NON_RENEWING_PURCHASE', app_user_id: U, product_id: CRISIS, transaction_id: 'T1', ...(attrs ? { subscriber_attributes: attrs } : {}) };
     const r = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 's' }, body: JSON.stringify({ event }) }));
@@ -114,4 +117,25 @@ test('the app tags an extra SOS purchase with the family on screen before buying
   }).useCare();
   assert.equal(await care.buyExtraSession(), 'cancelled');
   assert.deepEqual(passed, [[{ identifier: 'sos' }, 'famB']]);
+});
+
+const FAM = '22222222-2222-2222-2222-222222222222';
+test('SOS credit after the buyer left every family: the tagged family still gets it; with none, the transaction is logged for a refund', async () => {
+  const left = () => ({ family_members: [{ id: 'mA', family_id: FAM, user_id: U, status: 'left', created_at: '2026-01-01' }], families: [{ id: FAM }], crisis_credits: [] as Row[] });
+  const r = await load(left())({ crisis_family: { value: FAM } });
+  assert.deepEqual([r.status, r.text, r.credited], [200, 'credit granted', [FAM]]);
+  logged.length = 0;
+  const gone = left();
+  gone.families = [];
+  const none = await load(gone)({ crisis_family: { value: FAM } });
+  assert.deepEqual([none.status, none.text, none.credited], [200, 'no family', []]);
+  assert.ok(logged.some((a) => JSON.stringify(a).includes('T1')), 'the transaction id is logged');
+  logged.length = 0;
+  assert.equal((await load(left())()).text, 'no family');
+  assert.ok(logged.some((a) => JSON.stringify(a).includes('T1')));
+});
+
+test('SOS credit after the buyer left every family: a failed family read answers 500 (retried), not dropped', async () => {
+  const r = await load({ family_members: [], families: [{ id: FAM }], crisis_credits: [] }, ['families'])({ crisis_family: { value: FAM } });
+  assert.equal(r.status, 500);
 });
