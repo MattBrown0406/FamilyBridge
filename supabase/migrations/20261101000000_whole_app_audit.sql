@@ -761,7 +761,13 @@ begin
     select count(*) into approvers from family_members
       where family_id = old.family_id and role in ('parent','spouse','grandparent') and id <> new.requester_id
         and status = 'active' and user_id is not null;
-    select greatest(1, least(coalesce((f.finance_rules ->> 'approvalsNeeded')::int, 2), greatest(approvers, 1))) into needed
+    -- approvalsNeeded as the parents saved it: a whole number (a huge one means every approver), anything else 2.
+    select greatest(1, least(case when jsonb_typeof(f.finance_rules -> 'approvalsNeeded') = 'number'
+                                       and (f.finance_rules ->> 'approvalsNeeded') ~ '^[0-9]+$'
+                                  then case when length(f.finance_rules ->> 'approvalsNeeded') > 6 then 999999
+                                            else (f.finance_rules ->> 'approvalsNeeded')::int end
+                                  else 2 end,
+                             greatest(approvers, 1))) into needed
       from families f where f.id = old.family_id;
     select count(*) filter (where v.value = 'yes'), count(*) filter (where v.value = 'no') into yes, no
       from jsonb_each_text(new.votes) v
@@ -1067,4 +1073,74 @@ do $$ declare t text; begin
     execute format('create trigger announce_family_delete after delete on public.%I referencing old table as gone '
                    'for each statement execute function public.announce_family_delete()', t);
   end loop;
+end $$;
+
+-- 26) Settings saved as JSON were cast straight to a type, so one odd value broke every read that used it. A family's
+--     link scopes are read as booleans by pro_can_view, pro_can_view_all (behind many of a practice's reads) and the
+--     chat guard; a value such as "maybe" (update_link_scopes takes any JSON) made those reads fail for the whole
+--     practice, not only for that family. scope_on accepts exactly what the cast read as true (JSON true; a string
+--     true, yes, on, 1, t, y and their prefixes; the number 1) and reads anything else as not shared. (The money
+--     rules' approvalsNeeded, read by guard_finance_request, is handled in section 17.)
+create or replace function public.scope_on(p_scopes jsonb, p_key text)
+returns boolean language sql immutable as $$  -- no search_path setting, so it can be inlined into the scope checks
+  select case jsonb_typeof(p_scopes -> p_key)
+    when 'boolean' then p_scopes -> p_key = 'true'::jsonb
+    when 'string' then lower(btrim(p_scopes ->> p_key)) in ('t', 'tr', 'tru', 'true', 'y', 'ye', 'yes', 'on', '1')
+    when 'number' then p_scopes ->> p_key = '1'
+    else false end;
+$$;
+
+create or replace function public.pro_can_view(fid uuid, scope text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from family_links l join org_staff s on s.org_id = l.org_id
+    where l.family_id = fid and l.status = 'active' and (l.expires_at is null or l.expires_at > now())
+      and s.user_id = auth.uid() and s.status = 'active'
+      and (scope is null or scope_on(l.scopes, scope))
+  );
+$$;
+
+create or replace function public.pro_can_view_all(fid uuid, p_scopes text[])
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from family_links l join org_staff s on s.org_id = l.org_id
+    where l.family_id = fid and l.status = 'active' and (l.expires_at is null or l.expires_at > now())
+      and s.user_id = auth.uid() and s.status = 'active'
+      and not exists (select 1 from unnest(p_scopes) k where not scope_on(l.scopes, k))
+  );
+$$;
+
+create or replace function public.guard_chat_message()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare so uuid;
+begin
+  if new.kind not in ('message', 'pause', 'win') then raise exception 'unknown message kind'; end if;
+  if new.sender_staff_id is not null then
+    -- A professional posting as themselves, in a family that shares chat with their practice.
+    select org_id into so from org_staff where id = new.sender_staff_id and user_id = auth.uid() and status = 'active';
+    if so is null then raise exception 'you can only post as yourself'; end if;
+    if not exists (select 1 from family_links l where l.family_id = new.family_id and l.org_id = so and l.status = 'active'
+                   and (l.expires_at is null or l.expires_at > now()) and scope_on(l.scopes, 'chat')) then
+      raise exception 'this family has not shared chat with your practice';
+    end if;
+    new.org_id := so;
+    new.member_id := null;
+    new.kind := 'message';
+  elsif new.member_id is null then
+    if new.kind <> 'pause' then raise exception 'system messages are pause notices only'; end if;
+    if my_member_id(new.family_id) is null then raise exception 'you can only post in your own family'; end if;
+    new.org_id := null;
+  elsif new.member_id <> my_member_id(new.family_id) then
+    raise exception 'you can only post as yourself';
+  else
+    new.org_id := null;
+  end if;
+  if new.reply_to is not null and not exists (select 1 from chat_messages m where m.id = new.reply_to and m.family_id = new.family_id) then
+    new.reply_to := null;
+  end if;
+  if chat_is_abusive(new.text) then
+    raise exception 'blocked by the family respect filter';
+  end if;
+  new.at := now();
+  return new;
 end $$;

@@ -1148,5 +1148,59 @@ do $$ begin
   assert (select j from fam_before where id = '00000000-0000-0000-0000-0000000f20f1') = (select to_jsonb(f) from families f where id = '00000000-0000-0000-0000-0000000f20f1'), 'families row untouched';
 end $$;
 
+-- 26) Odd saved settings don't break reads or votes. Family from 20 (approvers P1 and P2; R asks) and its link to
+--     Org T from 25.
+--     a) approvalsNeeded far beyond any integer, 1e21, or a string: votes still work; a huge number means every approver.
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a04';
+insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
+  ('00000000-0000-0000-0000-0000000f2f01', '00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b04', 50, 'bus', 'transport', 'vendor'),
+  ('00000000-0000-0000-0000-0000000f2f02', '00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b04', 20, 'phone', 'phone', 'vendor'),
+  ('00000000-0000-0000-0000-0000000f2f03', '00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2b04', 10, 'lunch', 'food', 'vendor');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a01';
+update families set finance_rules = finance_rules || '{"approvalsNeeded": 3000000000}' where id = '00000000-0000-0000-0000-0000000f20f1';
+update finance_requests set votes = '{"00000000-0000-0000-0000-0000000f2b01": "yes"}' where id = '00000000-0000-0000-0000-0000000f2f01';
+update families set finance_rules = finance_rules || '{"approvalsNeeded": 1e21}' where id = '00000000-0000-0000-0000-0000000f20f1';
+update finance_requests set votes = '{"00000000-0000-0000-0000-0000000f2b01": "yes"}' where id = '00000000-0000-0000-0000-0000000f2f02';
+do $$ begin
+  assert (select string_agg(status, ',' order by id) from finance_requests where id in ('00000000-0000-0000-0000-0000000f2f01', '00000000-0000-0000-0000-0000000f2f02')) = 'pending,pending',
+    'one yes of two approvers is not enough';
+end $$;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a02';
+update finance_requests set votes = votes || '{"00000000-0000-0000-0000-0000000f2b02": "yes"}' where id = '00000000-0000-0000-0000-0000000f2f01';
+do $$ begin assert (select status from finance_requests where id = '00000000-0000-0000-0000-0000000f2f01') = 'approved', 'every approver said yes'; end $$;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a01';
+update families set finance_rules = finance_rules || '{"approvalsNeeded": "1"}' where id = '00000000-0000-0000-0000-0000000f20f1';
+update finance_requests set votes = '{"00000000-0000-0000-0000-0000000f2b01": "yes"}' where id = '00000000-0000-0000-0000-0000000f2f03';
+do $$ begin
+  assert (select status from finance_requests where id = '00000000-0000-0000-0000-0000000f2f03') = 'pending', 'a string reads as the default of 2';
+end $$;
+--     b) A link scope that isn't a boolean: the practice's reads still work and read it as not shared.
+reset role;
+update family_links set scopes = '{"plan": "maybe", "chat": "yes", "checkins": 2, "money": true}' where family_id = '00000000-0000-0000-0000-0000000f20f1' and org_id = '00000000-0000-0000-0000-0000000f2d00';
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a07';
+do $$ begin
+  assert not pro_can_view('00000000-0000-0000-0000-0000000f20f1', 'plan') and pro_can_view('00000000-0000-0000-0000-0000000f20f1', 'chat') and not pro_can_view('00000000-0000-0000-0000-0000000f20f1', 'checkins')
+     and pro_can_view('00000000-0000-0000-0000-0000000f20f1', 'money') and not pro_can_view('00000000-0000-0000-0000-0000000f20f1', 'meds'), 'scopes read without failing';
+  assert pro_can_view_all('00000000-0000-0000-0000-0000000f20f1', array['chat', 'money']) and not pro_can_view_all('00000000-0000-0000-0000-0000000f20f1', array['chat', 'plan']), 'all scopes';
+  perform count(*) from check_ins;
+  perform count(*) from boundaries;
+end $$;
+insert into chat_messages(family_id, sender_staff_id, text) values ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2d01', 'Hello from the practice');
+reset role;
+update family_links set scopes = '{"chat": "maybe"}' where family_id = '00000000-0000-0000-0000-0000000f20f1' and org_id = '00000000-0000-0000-0000-0000000f2d00';
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000f2a07';
+do $$ begin
+  begin
+    insert into chat_messages(family_id, sender_staff_id, text) values ('00000000-0000-0000-0000-0000000f20f1', '00000000-0000-0000-0000-0000000f2d01', 'Again');
+    assert false, 'chat not shared';
+  exception when raise_exception then
+    assert sqlerrm like '%has not shared chat%', 'refused as not shared, not as a bad value: ' || sqlerrm;
+  end;
+end $$;
+reset role;
+
 select 'whole_app_audit: ok';
 rollback;
