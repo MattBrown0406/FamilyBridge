@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
@@ -34,6 +34,9 @@ export function ProTests({ row }: { row: CaseRow }) {
   const [note, setNote] = useState('');
   // The test being corrected (any logged at this practice, also by a team member removed since), or null for a new one.
   const [editing, setEditing] = useState<DrugTest | null>(null);
+  // The kind and observed choice of the last new test: a correction fills the sheet with its test's own, and a new
+  // test afterwards starts again from these, not from the corrected test.
+  const lastNew = useRef<{ kind: TestKind; observed: boolean }>({ kind: 'urine', observed: true });
   // Removed from the family while the sheet is open: close it (Save would have nobody to log the test for).
   useEffect(() => {
     if (!logFor && !editing) setOpen(false);
@@ -71,6 +74,8 @@ export function ProTests({ row }: { row: CaseRow }) {
   const startNew = () => {
     setEditing(null);
     setDay(dayKey());
+    setKind(lastNew.current.kind);
+    setObserved(lastNew.current.observed);
     setSubs([]);
     setNote('');
     setResult('negative');
@@ -89,6 +94,7 @@ export function ProTests({ row }: { row: CaseRow }) {
       if (!logFor) return;
       const x: DrugTest = { id: uid(), memberId: logFor.id, source: 'program', ...fields, loggedByStaffId: pro.meId, createdAt: new Date().toISOString() };
       onCase((tests) => [...tests, x]);
+      lastNew.current = { kind, observed };
     }
     setOpen(false);
     setEditing(null);
