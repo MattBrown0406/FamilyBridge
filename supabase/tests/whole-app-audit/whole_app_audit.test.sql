@@ -1794,5 +1794,22 @@ do $$ declare a text; begin
     '!1, letter runs, capitals';
 end $$;
 
+-- 35b) "kill yourself" as an order: not after don't / do not / never (+ just / go); a line break, or an emoji or other
+--      symbol before it, opens a clause. A line break reads like a space everywhere else.
+do $$ declare s text; begin
+  foreach s in array array['Don''t just kill yourself over the move, let us help', 'Don''t go kill yourself trying to fix everything',
+                           'Never kill yourself over a job', 'Please don''t kill yourself', 'dont just kill yourself', 'do not go kill yourself',
+                           'He said "kill yourself" to me', 'Did you hurt yourself?', E'Love you\nDon''t kill yourself over it',
+                           E'Options:\na\nb\nc', E'Doors are shut\nUp at 7 tomorrow'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+  foreach s in array array[E'Nobody wants you here\nKill yourself', E'Nobody wants you here\r\nkill yourself', E'ok\n\n  kill urself',
+                           chr(128545) || ' kill yourself', chr(128128) || 'kill yourself', '... kill yourself', '-- kill yourself',
+                           'just kill yourself', 'go kill yourself', 'kill yourself', 'Ok, kill yourself', 'kys',
+                           E'f\nu\nc\nk', E'you are\nworthless', E'kill\nyourself', E'k\ny\ns'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

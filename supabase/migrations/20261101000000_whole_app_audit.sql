@@ -1618,8 +1618,10 @@ end $$;
 -- 35) Respect filter: the server stops judging threats.
 --     - The server no longer judges threats: the direct-threat line is gone ("Drinking is going to kill you" is the
 --       most common caring line in a recovery app). The app keeps warning on threats ("send anyway").
+--     - "kys" / "kill yourself" as an order: not after don't / do not / never (+ just / go); a line break, or an emoji
+--       or other symbol (not a quote mark) before it, counts as a clause start.
 --     The normalisation (apart from the line-break mark), the 4000-character cap, the grants and both guards are as
---     The normalisation, the 4000-character cap, the grants and both guards are as in section 34.
+--     in section 34.
 create or replace function public.chat_is_abusive(p text)
 returns boolean language plpgsql immutable as $$
 declare
@@ -1638,17 +1640,21 @@ begin
   --    (U+0301) and ＇ into ', so that pair is mapped too.
   t := replace(t, E' \u0301', '''');
   t := translate(t, E'\u2019\u2018\u00b4\u02bc\u0060\u2032\uff07', repeat('''', 7));
-  -- 4: no-break, figure and narrow no-break spaces read as a space; then every run of space, tab, newline, carriage
-  --    return, form feed, vertical tab, next line, ogham space, line or paragraph separator reads as one plain space.
+  -- 4: no-break, figure and narrow no-break spaces read as a space; then a run of whitespace that holds a line break
+  --    (newline, carriage return, next line, line or paragraph separator) reads as one newline, and any other run of
+  --    space, tab, form feed, vertical tab or ogham space as one plain space. The newline marks a clause start for the
+  --    "kill yourself" line; every other line reads it through \s or \m, as it read the space before.
   t := translate(t, E'\u00a0\u2007\u202f', '   ');
-  t := regexp_replace(t, E'[ \t\n\r\f\x0b\u0085\u1680\u2028\u2029]+', ' ', 'g');
-  -- 5: spaced-out letters join up ("k.i.l.l", "f u c k"), also before a closing mark: "f.u.c.k.", "k y s!", "f u c k!!".
+  t := regexp_replace(t, E'[ \t\f\x0b\u1680]*[\n\r\u0085\u2028\u2029][ \t\n\r\f\x0b\u0085\u1680\u2028\u2029]*', E'\n', 'g');
+  t := regexp_replace(t, E'[ \t\f\x0b\u1680]+', ' ', 'g');
+  -- 5: spaced-out letters join up ("k.i.l.l", "f u c k", one letter a line), also before a closing mark: "f.u.c.k.",
+  --    "k y s!", "f u c k!!".
   --    A run of @ $ ! * counts as closing only when no letter or digit follows it ("a b c!d" stays apart). One closing
   --    . - _ * goes with the joined word, so "k.i.l.l. yourself" reads "kill yourself".
   loop
-    m := substring(t from '(?:^|[^a-z0-9@$!*])([a-z0-9@$!*](?:[.\-_* ][a-z0-9@$!*]){2,}[.\-_*]?)(?:$|[^a-z0-9@$!*]|[@$!*]+(?:$|[^a-z0-9@$!*]))');
+    m := substring(t from '(?:^|[^a-z0-9@$!*])([a-z0-9@$!*](?:[.\-_* \n][a-z0-9@$!*]){2,}[.\-_*]?)(?:$|[^a-z0-9@$!*]|[@$!*]+(?:$|[^a-z0-9@$!*]))');
     exit when m is null;
-    t := replace(t, m, regexp_replace(m, '[.\-_* ]', '', 'g'));
+    t := replace(t, m, regexp_replace(m, '[.\-_* \n]', '', 'g'));
   end loop;
   -- 6: digits other than 1 read as letters first, so a symbol before one still sits inside a word ("sh!7", "b!7ch").
   t := translate(t, '03457', 'oeast');
@@ -1666,9 +1672,9 @@ begin
     t := regexp_replace(t, c || '{3,}', c, 'g');
   end loop;
   return t ~ '\m(f+u+c*k+\w*|fck\w*|fuk\w*|motherf\w*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard\w*|a+s+s+h+o+l+e+\w*|dickhead\w*|cunt\w*|whore\w*|slut\w*|twat\w*|stfu|gtfo|wtf)\M'
-      or t ~ '(\m(you(''| a)?re|your|ur)\s+(an?\s+|such\s+an?\s+|so\s+)?|(?<!\m(thank|thanks|love|miss|see|hug) )\myou\s+(an?\s+|such\s+an?\s+|so\s+)?|\m(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?\M'
+      or t ~ '(\m(you(''|\s+a)?re|your|ur)\s+(an?\s+|such\s+an?\s+|so\s+)?|(?<!\m(thank|thanks|love|miss|see|hug) )\myou\s+(an?\s+|such\s+an?\s+|so\s+)?|\m(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?\M'
       or t ~ '\m(junkie|junky|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend)s?\M'
-      or t ~ '\m(you(''| a)?re|you)\s+(an?\s+|so\s+|such\s+an?\s+)?((worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*)\M|(trash|garbage)\M(?!\s+(the|it|that|those|this|these|my|our|them|all|your|talk\w*)\M))'
+      or t ~ '\m(you(''|\s+a)?re|you)\s+(an?\s+|so\s+|such\s+an?\s+)?((worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*)\M|(trash|garbage)\M(?!\s+(the|it|that|those|this|these|my|our|them|all|your|talk\w*)\M))'
       or t ~ '\m(your|ur)\s+((so\s+|such\s+an?\s+|an?\s+)?(worthless|pathetic|stupid|useless|disgusting|retard\w*)|(an?|so|such\s+an?)\s+(loser|idiot|moron|failure|disgrace|liar|embarrassment|psycho|trash|garbage))\M'
-      or t ~ '\mkys\M|((^|[.!?;:,]) ?|\m(go|just|should|please|why don''t you|why dont you|why not) )kill (yourself|urself)\M';
+      or t ~ '\mkys\M|((^|[.!?;:,\n]|[^[:alnum:][:space:]''"“”«»„])\s?|\m(go|just|should|please|why\s+don''t\s+you|why\s+dont\s+you|why\s+not)\s)(?<!\m(don''t|dont|do\s+not|never)\s(just\s|go\s)?)kill\s+(yourself|urself)\M';
 end $$;
