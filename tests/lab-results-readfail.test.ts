@@ -110,3 +110,11 @@ test('lab adapters: every entry is read without throwing', () => {
     assert.ok(out.every((r: Row) => r.invalid), JSON.stringify(p));
   }
 });
+
+test('lab-results: a failed check of whether a saved result is linked says "temporary error, please retry"', async () => {
+  const h = setup({ fail: (t, op, n) => (t === 'drug_tests' && op === 'insert' ? '23505' : t === 'lab_kits' && op === 'select' && n === 2) });
+  h.tables.drug_tests.push({ id: 'saved', lab_id: 'lab1', external_ref: 'KIT-1234', family_id: 'f1', member_id: 'm1' });
+  const r = await h.call(RESULT);
+  assert.equal(r.body.results[0].error, TEMP);
+  assert.equal(h.tables.lab_kits[0].test_id, null);
+});

@@ -51,6 +51,7 @@ Deno.serve(async (req) => {
     if (!kit) { out.push({ kit_code: r.kitCode, ok: false, error: 'unknown kit (not registered in FamilyBridge)' }); continue; }
 
     let testId: string | null = kit.test_id;
+    let notifyId: string | null = null;
     if (r.status === 'resulted' && r.result && r.result !== 'pending') {
       const row = {
         family_id: kit.family_id, member_id: kit.member_id, lab_id: lab.id, external_ref: r.kitCode,
@@ -69,17 +70,20 @@ Deno.serve(async (req) => {
         ...(r.observed !== undefined ? { observed: r.observed } : {}),
         ...(r.reportUrl ? { report_url: r.reportUrl } : {}),
       };
-      let first = !testId;
+      let first = !testId; // a result no kit links yet: the family is told once it is linked (below)
       let { data: t, error } = testId
         ? await admin.from('drug_tests').update(correction).eq('id', testId).select('id').single()
         : await admin.from('drug_tests').insert(row).select('id').single();
       if (error?.code === '23505') {
-        // The result was saved before but not linked to the kit (that save failed): link and update that one, for
-        // this kit's own family and member only. The family was already told about it.
+        // The result was saved before but not linked to the kit (that save failed, or its reply was lost): link and
+        // update that one, for this kit's own family and member only. The family hears about a result once, when it is
+        // first linked to a kit, so it is still new here if no kit links it yet.
         const { data: had, error: findError } = await admin.from('drug_tests').select('id, family_id, member_id').eq('lab_id', lab.id).eq('external_ref', r.kitCode).maybeSingle();
         if (!findError && had && had.family_id === kit.family_id && had.member_id === kit.member_id) {
+          const { data: linked, error: linkedError } = await admin.from('lab_kits').select('id').eq('test_id', had.id).limit(1);
+          if (linkedError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
           ({ data: t, error } = await admin.from('drug_tests').update(correction).eq('id', had.id).select('id').single());
-          first = false;
+          first = !linked?.length;
         } else if (!findError && had) {
           out.push({ kit_code: r.kitCode, ok: false, error: 'a result with this kit code belongs to another kit' });
           continue;
@@ -87,13 +91,15 @@ Deno.serve(async (req) => {
       }
       if (error || !t) { out.push({ kit_code: r.kitCode, ok: false, error: saveFailure(error) }); continue; }
       testId = t.id;
-      if (first) await notifyFamily(admin, kit.family_id, kit.member_id, t.id);
+      if (first) notifyId = t.id;
     }
     // Unsaved, the next update for this kit wouldn't find its result: the lab is told to send it again.
     const forward = (RANK[r.status] ?? 0) >= (RANK[kit.status] ?? 0);
     const { error: kitSaveError } = await admin.from('lab_kits')
       .update({ test_id: testId, ...(forward ? { status: r.status, status_at: new Date().toISOString() } : {}) }).eq('id', kit.id);
     if (kitSaveError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
+    // Told only once the result is linked, so a resend after a failed link (or a lost reply) tells them exactly once.
+    if (notifyId) await notifyFamily(admin, kit.family_id, kit.member_id, notifyId);
     out.push({ kit_code: r.kitCode, ok: true });
   }
   return json({ lab: lab.name, processed: out.length, results: out }, out.every((o) => o.ok) ? 200 : 207);

@@ -25,7 +25,7 @@ function harness(o: { drugTests?: Row[] } = {}) {
     const q: any = {
       select: () => q, single: () => ((one = true), q), maybeSingle: () => ((one = true), q),
       eq: (c: string, v: unknown) => (f.push((r) => r[c] === v), q),
-      in: (c: string, vs: unknown[]) => (f.push((r) => vs.includes(r[c])), q),
+      in: (c: string, vs: unknown[]) => (f.push((r) => vs.includes(r[c])), q), limit: () => q,
       insert: (v: Row) => ((op = 'insert'), (val = v), q), update: (v: Row) => ((op = 'update'), (val = v), q),
       then: (res: any) => {
         const rows = tables[t];
@@ -73,7 +73,7 @@ test('lab-results: a failed kit save is reported so the lab retries, and the ret
   assert.equal(r.status, 207);
   assert.equal(r.body.results[0].ok, false);
   assert.equal(h.tables.drug_tests.length, 1);
-  assert.equal(h.pushes.length, 1);
+  assert.equal(h.pushes.length, 0, 'the family is told once the result is linked');
 
   // The lab sends it again (here with a correction): the same result is linked and updated, not duplicated or refused.
   h.setFailKitSave(false);
@@ -153,4 +153,26 @@ test('lab-results: a retried earlier status never moves a kit back; corrections 
   // A resulted kit can still be rejected (and the other way round).
   await h.send({ kit_code: 'KIT-1234', status: 'rejected' });
   assert.equal(h.tables.lab_kits[0].status, 'rejected');
+});
+
+test('lab-results: a result saved before its reply was lost tells the family on the resend, and only once', async () => {
+  // The first insert committed but its reply was lost: the result exists, no kit links it, nobody was told.
+  const h = harness({ drugTests: [{ id: 'saved', lab_id: 'lab1', external_ref: 'KIT-1234', family_id: 'f1', member_id: 'm1', result: 'negative' }] });
+  const r = await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' });
+  assert.deepEqual([r.status, r.body.results[0].ok], [200, true]);
+  assert.equal(h.tables.lab_kits[0].test_id, 'saved');
+  assert.equal(h.pushes.length, 1, 'the family is told');
+  // A plain resend of the linked result tells nobody again.
+  const again = await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' });
+  assert.equal(again.status, 200);
+  assert.equal(h.pushes.length, 1);
+  assert.equal(h.tables.drug_tests.length, 1);
+});
+
+test('lab-results: a result already linked to a kit is not announced again when relinked', async () => {
+  const h = harness({ drugTests: [{ id: 'saved', lab_id: 'lab1', external_ref: 'KIT-1234', family_id: 'f1', member_id: 'm1', result: 'negative' }] });
+  h.tables.lab_kits.push({ id: 'k0', family_id: 'f1', member_id: 'm1', lab_id: 'lab1', kit_code: 'KIT-OLD', status: 'resulted', test_id: 'saved' });
+  const r = await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' });
+  assert.equal(r.status, 200);
+  assert.equal(h.pushes.length, 0);
 });
