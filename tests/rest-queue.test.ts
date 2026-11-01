@@ -134,3 +134,18 @@ test('round 10 H: edge functions and auth are not held by the database queue', a
   void q.wrapped('https://x.supabase.co/auth/v1/token', { method: 'POST' });
   assert.equal(q.sent.length, 3);
 });
+
+test('round 11 L: a read-only rpc waits in the read lane, behind a save; any other rpc is a write', async () => {
+  const q = queued(1);
+  void q.wrapped('https://x.supabase.co/rest/v1/a', { method: 'GET' });
+  void q.wrapped('https://x.supabase.co/rest/v1/rpc/pro_family', { method: 'POST' });
+  void q.wrapped('https://x.supabase.co/rest/v1/rpc/family_plan_status?x=1', { method: 'POST' });
+  void q.wrapped('https://x.supabase.co/rest/v1/wins', { method: 'POST' });
+  void q.wrapped('https://x.supabase.co/rest/v1/rpc/approve_staff', { method: 'POST' });
+  for (let i = 0; i < 5; i++) {
+    q.sent[i].answer('ok');
+    await tick(); await tick();
+  }
+  assert.deepEqual(q.sent.map((s) => new URL(s.url).pathname.replace('/rest/v1/', '')), ['a', 'wins', 'rpc/approve_staff', 'rpc/pro_family', 'rpc/family_plan_status']);
+  assert.ok(supa.READ_ONLY_RPCS.has('alignment_map') && supa.READ_ONLY_RPCS.has('active_labs'));
+});

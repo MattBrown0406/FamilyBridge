@@ -17,6 +17,17 @@ export const REST_TIMEOUT_MS = 20_000;
  */
 export const REST_MAX_IN_FLIGHT = 4;
 
+/**
+ * Database functions that only read. rpc() always POSTs, so without this they would count as saves and go ahead of
+ * real ones. Kept to the functions the app's reads call; any other function is treated as a save.
+ */
+export const READ_ONLY_RPCS: ReadonlySet<string> = new Set(['pro_family', 'family_plan_status', 'active_labs', 'alignment_map', 'my_pending_family', 'is_app_admin']);
+const isRead = (href: string, method: string) => {
+  if (method === 'GET' || method === 'HEAD') return true;
+  const rpc = /\/rest\/v1\/rpc\/([^/?#]+)/.exec(href);
+  return method === 'POST' && !!rpc && READ_ONLY_RPCS.has(rpc[1]);
+};
+
 /** The failure a request that timed out gives: named AbortError so the client doesn't retry it (one deadline per
  *  request), with the message a dropped connection gives so it reads as one (see friendlyError). */
 const timedOut = () => Object.assign(new Error('Network request failed'), { name: 'AbortError' });
@@ -44,7 +55,7 @@ export function withRestTimeout(base: typeof fetch, ms = REST_TIMEOUT_MS, maxInF
     const href = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
     if (!href.includes('/rest/v1/')) return base(input, init);
     const method = (init?.method ?? (typeof input === 'object' && 'method' in input ? input.method : 'GET')).toUpperCase();
-    const lane = method === 'GET' || method === 'HEAD' ? reads : writes;
+    const lane = isRead(href, method) ? reads : writes;
     const outer = init?.signal;
     return new Promise<Response>((resolve, reject) => {
       const send = () => {
