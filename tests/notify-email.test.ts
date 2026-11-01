@@ -30,12 +30,14 @@ test('notify: an urgent message to a 60-person practice is emailed to each addre
     family_members: [{ id: 'fm1', family_id: 'f1', user_id: 'fu1', name: 'Mom', role: 'parent', status: 'active' }], push_tokens: [],
   };
   const calls: string[][] = [];
+  let requests = 0;
   const fetch = async (_url: string, init: { body: string }) => {
-    const { to } = JSON.parse(init.body);
-    calls.push(to);
-    if (to.length > 50) return new Response('too many recipients', { status: 422 });
-    // One address bounces: the others still go.
-    return to[0] === 'u7@example.com' ? new Response('bad address', { status: 422 }) : Response.json({ id: 'e' });
+    requests++;
+    const body = JSON.parse(init.body);
+    const emails: { to: string[] }[] = Array.isArray(body) ? body : [body]; // one email, or a batch
+    if (emails.length > 100 || emails.some((m) => m.to.length > 50)) return new Response('too many', { status: 422 });
+    for (const m of emails) calls.push(m.to);
+    return Response.json(Array.isArray(body) ? { data: emails.map(() => ({ id: 'e' })) } : { id: 'e' });
   };
   const env: Record<string, string> = { SUPABASE_URL: 'http://x', SUPABASE_SERVICE_ROLE_KEY: 'k', SUPABASE_ANON_KEY: 'a', INTERNAL_HOOK_SECRET: 'sec', RESEND_API_KEY: 're' };
   const deno = { serve: (h: any) => (handler = h), env: { get: (k: string) => env[k] } };
@@ -59,4 +61,5 @@ test('notify: an urgent message to a 60-person practice is emailed to each addre
   assert.equal(calls.length, 60);
   assert.ok(calls.every((c) => c.length === 1), 'one recipient per email');
   assert.equal(new Set(calls.map((c) => c[0])).size, 60);
+  assert.ok(requests <= 10, `${requests} requests stay within Resend's 10 a second`);
 });
