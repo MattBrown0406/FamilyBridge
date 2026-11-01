@@ -8,13 +8,13 @@ import { loadModule } from './helpers/module';
 type Row = Record<string, any>;
 const KEY = 'lab-key-0123456789abcdefghij';
 
-function setup(o: { failLookup?: boolean; active?: boolean } = {}) {
+function setup(o: { failLookup?: boolean; active?: boolean; fail?: (t: string, op: string, n: number) => boolean | string; testId?: string | null } = {}) {
   const tables: Record<string, Row[]> = {
     lab_partners: [{ id: 'lab1', name: 'Lab', slug: 'generic', active: o.active ?? true, key_hash: createHash('sha256').update(KEY).digest('hex') }],
-    lab_kits: [{ id: 'k1', family_id: 'f1', member_id: 'm1', lab_id: 'lab1', kit_code: 'KIT-1234', status: 'registered', test_id: null }],
-    drug_tests: [], family_members: [], push_tokens: [],
+    lab_kits: [{ id: 'k1', family_id: 'f1', member_id: 'm1', lab_id: 'lab1', kit_code: 'KIT-1234', status: 'registered', test_id: o.testId ?? null }],
+    drug_tests: o.testId ? [{ id: o.testId, lab_id: 'lab1', external_ref: 'KIT-1234', family_id: 'f1', member_id: 'm1', result: 'negative' }] : [], family_members: [], push_tokens: [],
   };
-  const d = failDb(tables, (t) => !!o.failLookup && t === 'lab_partners');
+  const d = failDb(tables, (t, op, n) => (o.failLookup && t === 'lab_partners') || (o.fail?.(t, op, n) ?? false));
   let handler: any;
   const labs = loadModule('supabase/functions/_shared/labs.ts', {});
   loadModule('supabase/functions/lab-results/index.ts', {
@@ -22,8 +22,8 @@ function setup(o: { failLookup?: boolean; active?: boolean } = {}) {
     '../_shared/labs.ts': labs,
     '../_shared/push.ts': { sendPush: async () => ({ sent: 0, failed: 0 }) },
   }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });
-  const call = async () => {
-    const r = await handler(new Request('https://x', { method: 'POST', headers: { 'x-lab-key': KEY }, body: JSON.stringify({ kit_code: 'KIT-1234', status: 'collected' }) }));
+  const call = async (payload: Row = { kit_code: 'KIT-1234', status: 'collected' }) => {
+    const r = await handler(new Request('https://x', { method: 'POST', headers: { 'x-lab-key': KEY }, body: JSON.stringify(payload) }));
     return { status: r.status, body: await r.json() };
   };
   return { call, tables };
@@ -39,4 +39,41 @@ test('lab-results: a failed lab_partners read answers 503 (retry), not 401', asy
 test('lab-results: an inactive lab key still answers 401', async () => {
   const h = setup({ active: false });
   assert.equal((await h.call()).status, 401);
+});
+
+const RESULT = { kit_code: 'KIT-1234', status: 'resulted', result: 'positive' };
+const TEMP = 'temporary error, please retry';
+
+test('lab-results: a transient failure saving a new result says "temporary error, please retry"', async () => {
+  const h = setup({ fail: (t, op) => t === 'drug_tests' && op === 'insert' });
+  const r = await h.call(RESULT);
+  assert.equal(r.status, 207);
+  assert.equal(r.body.results[0].error, TEMP);
+});
+
+test('lab-results: a transient failure saving a correction says "temporary error, please retry"', async () => {
+  const h = setup({ testId: 't1', fail: (t, op) => t === 'drug_tests' && op === 'update' });
+  const r = await h.call(RESULT);
+  assert.equal(r.body.results[0].error, TEMP);
+});
+
+test('lab-results: a saved-but-unlinked result whose lookup fails says "temporary error, please retry"', async () => {
+  const h = setup({ fail: (t, op) => (t === 'drug_tests' && op === 'insert' ? '23505' : t === 'drug_tests' && op === 'select') });
+  const r = await h.call(RESULT);
+  assert.equal(r.body.results[0].error, TEMP);
+});
+
+test('lab-results: data the database can never accept gets a clear permanent message', async () => {
+  for (const code of ['22007', '22P02', '23514']) {
+    const h = setup({ fail: (t, op) => (t === 'drug_tests' && op === 'insert' ? code : false) });
+    const r = await h.call(RESULT);
+    assert.match(r.body.results[0].error, /^invalid result data/, code);
+  }
+});
+
+test("lab-results: a result under this kit code that belongs to another kit is a permanent refusal", async () => {
+  const h = setup({ fail: (t, op) => (t === 'drug_tests' && op === 'insert' ? '23505' : false) });
+  h.tables.drug_tests.push({ id: 'other', lab_id: 'lab1', external_ref: 'KIT-1234', family_id: 'f-other', member_id: 'm-other' });
+  const r = await h.call(RESULT);
+  assert.equal(r.body.results[0].error, 'a result with this kit code belongs to another kit');
 });

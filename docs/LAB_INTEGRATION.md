@@ -12,7 +12,7 @@ family can edit. Families and their professionals get a push notification ("Lab 
 | Endpoint | `POST https://iqyjgieixvctpcfhugvn.supabase.co/functions/v1/lab-results` |
 | Auth | Header `x-lab-key: <secret key we issue to the lab>` (at least 24 characters; we store only its SHA-256) |
 | Body | JSON, one result or `{ "results": [ ... ] }` (up to 200 per call) |
-| Response | `200` all processed · `207` some kits not processed (see `results[].error`; resend a kit whose error is `temporary error, please retry`; `unknown kit` needs the kit registered first) · `401` bad/inactive key · `503` temporary error, please retry (resend the same call) |
+| Response | `200` all processed · `207` some kits not processed (see `results[].error`: resend a kit whose error is `temporary error, please retry`; the others won't pass as sent — `unknown kit` needs the kit registered first, `invalid result data: …` names a value to fix, and `a result with this kit code belongs to another kit` needs us to look) · `401` bad/inactive key · `503` temporary error, please retry (resend the same call) |
 | Resending | Safe, for one kit or the whole call: a kit's result is updated in place (never a second result), the family is told about a result only once, and an earlier status never moves a kit back |
 
 ### Result format (FamilyBridge standard)

@@ -1,8 +1,8 @@
 // Tiny in-memory PostgREST stand-in for "a failed read is not an empty one" tests: `fail(table, op, n)` makes the nth
-// call of that op on that table resolve with an error.
+// call of that op on that table resolve with an error (a string return is the error code to answer with).
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-export function failDb(tables: Record<string, Row[]>, fail: (t: string, op: string, n: number) => boolean = () => false) {
+export function failDb(tables: Record<string, Row[]>, fail: (t: string, op: string, n: number) => boolean | string = () => false) {
   const writes: string[] = [];
   const seen: Record<string, number> = {};
   const from = (t: string) => {
@@ -27,7 +27,8 @@ export function failDb(tables: Record<string, Row[]>, fail: (t: string, op: stri
       then: (res: any, rej?: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
         try {
           const n = (seen[`${t}.${op}`] = (seen[`${t}.${op}`] ?? 0) + 1);
-          if (fail(t, op, n)) return res({ data: null, error: { message: 'connection lost', code: '08006' }, count: null });
+          const hit = fail(t, op, n);
+          if (hit) return res({ data: null, error: { message: 'connection lost', code: typeof hit === 'string' ? hit : '08006' }, count: null });
           tables[t] ??= [];
           if (op === 'insert' || op === 'upsert') {
             const row = { id: `id${tables[t].length + 1}`, created_at: new Date().toISOString(), ...val };

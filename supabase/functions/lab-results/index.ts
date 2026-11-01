@@ -9,6 +9,14 @@ import { sendPush } from '../_shared/push.ts';
 // "resulted"); a resulted kit can still become rejected or the other way round.
 const RANK: Record<string, number> = { registered: 0, collected: 1, received: 2, resulted: 3, rejected: 3 };
 
+// A save the data itself can never pass (a bad date, number or value, a failed check): resending it won't help, so it
+// says what's wrong. Anything else (a lost connection, a timeout, a lookup that failed) is worth sending again.
+const PERMANENT_CODES = new Set(['23502', '23514']);
+function saveFailure(e: { code?: string; message?: string } | null): string {
+  if (e?.code && (e.code.startsWith('22') || PERMANENT_CODES.has(e.code))) return `invalid result data: ${e.message ?? e.code}`;
+  return 'temporary error, please retry';
+}
+
 async function sha256(s: string) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -66,10 +74,11 @@ Deno.serve(async (req) => {
           ({ data: t, error } = await admin.from('drug_tests').update(correction).eq('id', had.id).select('id').single());
           first = false;
         } else if (!findError && had) {
-          error = { ...error, message: 'a result with this kit code belongs to another kit' };
+          out.push({ kit_code: r.kitCode, ok: false, error: 'a result with this kit code belongs to another kit' });
+          continue;
         }
       }
-      if (error || !t) { out.push({ kit_code: r.kitCode, ok: false, error: error?.message ?? 'result not saved' }); continue; }
+      if (error || !t) { out.push({ kit_code: r.kitCode, ok: false, error: saveFailure(error) }); continue; }
       testId = t.id;
       if (first) await notifyFamily(admin, kit.family_id, kit.member_id, t.id);
     }
