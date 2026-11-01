@@ -175,8 +175,11 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
   diff(prev.notes, next.notes, 'pro_notes', noteTo);
 
   // Drug tests a professional logs on a family (RLS: only families that share "tests").
+  // Edits replace only the case they change, so a case that is the same object as before has nothing to send (this
+  // runs on every edit, over every case's tests and chat).
   const prevCases = new Map(prev.cases.map((c) => [c.link.id, c]));
   for (const c of next.cases) {
+    if (prevCases.get(c.link.id) === c) continue;
     const before = new Map((prevCases.get(c.link.id)?.family.drugTests ?? []).filter((x) => x.loggedByStaffId).map((x) => [x.id, x]));
     const mine = c.family.drugTests.filter((x) => x.loggedByStaffId === next.meId);
     const testRow = (x: (typeof mine)[number]) => ({ member_id: x.memberId, day: x.day, kind: x.kind, source: x.source, result: x.result, substances: x.substances, observed: x.observed, note: x.note ?? null });
@@ -195,6 +198,7 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
 
   // Posts in a family's chat (only families that share chat; the server checks).
   for (const c of next.cases) {
+    if (prevCases.get(c.link.id) === c) continue;
     const before = new Set((prevCases.get(c.link.id)?.family.chat ?? []).map((m) => m.id));
     for (const m of c.family.chat)
       if (!before.has(m.id) && m.senderStaffId === next.meId)

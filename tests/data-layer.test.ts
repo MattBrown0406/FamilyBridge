@@ -430,6 +430,31 @@ test('L2: a professional edit writes only the columns it changed, not the whole 
   assert.deepEqual(log.map((e) => [e.table, e.op, e.value, e.where]), [['care_tasks', 'update', { title: 'Call the IOP program' }, { id: 't1' }]]);
 });
 
+// Round 18 (perf): every professional edit ran over every case's drug tests (a JSON copy per test) and chat ids.
+// Edits replace only the case they touch, so a case that is the same object as before is skipped.
+test('round 18 L: a professional edit skips the cases it left untouched, and still saves the one it changed', async () => {
+  const { pushProDiff } = loadModule('src/store/proSync.ts', { '@/store/careMap': careMap, '@/store/sync': { loadFamily: async () => ({}) } });
+  const log: any[] = [];
+  const sb = { ...recordingSb(log), rpc: async () => ({ error: null }) };
+  let reads = 0;
+  const family = (f: string) => ({
+    get drugTests() { reads++; return [{ id: `${f}-t`, memberId: 'm', day: '2026-10-30', kind: 'urine', source: 'lab', result: 'negative', substances: [], observed: false, loggedByStaffId: 's' }]; },
+    get chat() { reads++; return [{ id: `${f}-c`, memberId: 'm', text: 'hi', at: '2026-10-30T00:00:00Z' }]; },
+  });
+  const untouched = Array.from({ length: 20 }, (_, i) => ({ link: { id: `l${i}`, familyId: `f${i}`, guidance: '' }, family: family(`f${i}`) }));
+  const edited = { link: { id: 'lx', familyId: 'fx', guidance: '' }, family: { drugTests: [], chat: [] } };
+  const base = { meId: 's', tasks: [], messages: [], sessions: [], notes: [] };
+  const prev = { ...base, cases: [...untouched, edited] };
+  const test = { id: 'nt', memberId: 'm', day: '2026-10-31', kind: 'urine', source: 'lab', result: 'negative', substances: [], observed: false, loggedByStaffId: 's' };
+  const post = { id: 'np', senderStaffId: 's', text: 'hello', at: '2026-10-31T00:00:00Z' };
+  const next = { ...prev, cases: [...untouched, { ...edited, family: { drugTests: [test], chat: [post] } }] };
+  reads = 0;
+  const { errors } = await pushProDiff(sb, prev, next);
+  assert.deepEqual(errors, []);
+  assert.equal(reads, 0, 'untouched cases are not walked');
+  assert.deepEqual(log.map((e) => [e.table, e.op, e.value.id]), [['drug_tests', 'insert', 'nt'], ['chat_messages', 'insert', 'np']]);
+});
+
 // ---------- Money ----------
 
 test('money keeps cents when an amount has them, whole dollars otherwise', () => {
