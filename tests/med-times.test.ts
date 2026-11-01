@@ -94,3 +94,20 @@ test('round 45: last night\'s dose is not listed once taken last night, after 04
   assert.deepEqual(slots([], at(1), { ...med, times: ['08:00', '17:30'] }), ['2026-11-02 08:00', '2026-11-02 17:30']);
   assert.deepEqual(slots([], at(1), { ...med, startDay: '2026-11-02' }), ['2026-11-02 08:00', '2026-11-02 22:00']);
 });
+
+// Round 48: an appointment time read as "8:30" fell back to 09:00, like no time at all.
+test('round 48: an appointment\'s "8:30" or "7:45" is read as that time; 09:00 only when no time can be read', () => {
+  const at = (time: any) => {
+    const d = aftercare.aftercareDate({ kind: 'therapy', title: 'x', provider: 'p', date: '2026-11-10', time, repeats: null });
+    return d && `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
+  assert.equal(at('8:30'), '08:30');
+  assert.equal(at('7:45'), '07:45');
+  assert.equal(at('08:30'), '08:30');
+  assert.equal(at(' 14:05 '), '14:05');
+  for (const unreadable of ['24:00', '8:60', '', null, undefined, 'morning', '8.30', '830']) assert.equal(at(unreadable), '09:00', String(unreadable));
+  // Saved at that time on the plan's day.
+  const next = aftercare.applyAftercare(base, { ...plan([]), medications: [], appointments: [{ kind: 'therapy', title: 'Therapy', provider: 'Kim', date: '2026-11-10', time: '8:30', repeats: null }] }, { a0: true }, 'me', { setup: 'Set up', setupWhy: '' });
+  const d = new Date(next.appointments[0].at);
+  assert.deepEqual([dayKeys.dayKey(d), d.getHours(), d.getMinutes()], ['2026-11-10', 8, 30]);
+});

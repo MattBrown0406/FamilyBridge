@@ -14,10 +14,16 @@ export const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 export function medTimes(times: readonly string[] | null | undefined): string[] {
   const out = new Set<string>();
   for (const raw of times ?? []) {
-    const m = /^(\d{1,2}):([0-5]\d)$/.exec(String(raw).trim());
-    if (m && Number(m[1]) <= 23) out.add(`${m[1].padStart(2, '0')}:${m[2]}`);
+    const time = clockTime(raw);
+    if (time) out.add(time);
   }
   return [...out].sort();
+}
+
+/** A time of day read from a document: "8:30" or "08:30" as 08:30 (hour up to 23, minute up to 59), else null. */
+export function clockTime(raw: unknown): string | null {
+  const m = /^(\d{1,2}):([0-5]\d)$/.exec(String(raw ?? '').trim());
+  return m && Number(m[1]) <= 23 ? `${m[1].padStart(2, '0')}:${m[2]}` : null;
 }
 
 /** AI-extracted dates are untrusted: a real calendar day (YYYY-MM-DD, no rollover like Feb 30) or null. */
@@ -27,9 +33,10 @@ export function checkedDay(day: string | null | undefined, time = '12:00'): Date
   return Number.isFinite(d.getTime()) && dayKey(d) === day ? d : null;
 }
 
-/** An extracted appointment's date and time. Reject rollover dates as well as Invalid Date. */
+/** An extracted appointment's date and time ("8:30" read as 08:30; 09:00 when no time can be read). Reject rollover
+ *  dates as well as Invalid Date. */
 export function aftercareDate(a: AftercareReading['appointments'][number]): Date | null {
-  return checkedDay(a.date, a.time && HHMM.test(a.time) ? a.time : '09:00');
+  return checkedDay(a.date, clockTime(a.time) ?? '09:00');
 }
 
 /** A test date read from a lab report: a real day, and not in the future. */
