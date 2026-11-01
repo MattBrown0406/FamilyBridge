@@ -491,7 +491,10 @@
   "removeStaff": {
     "button": "Remove {{name}}",
     "confirm": "Remove {{name}} from your practice? They lose access to every family right away.",
-    "failed": "Couldn’t remove them. Please try again."
+    "failed": "Couldn’t remove them. Please try again.",
+    "lastSeat": "They're the practice's last active member, so they can't be removed.",
+    "notOwner": "That didn't go through. Only an owner can remove staff, and your role may have changed. Check the team list.",
+    "changed": "That didn't go through because the team changed. Check the team list."
   },
   "declineConfirm": "Decline {{name}}’s request to join your practice?",
   "connectFamilies": {

@@ -491,7 +491,10 @@
   "removeStaff": {
     "button": "Quitar a {{name}}",
     "confirm": "¿Quitar a {{name}} de tu práctica? Pierde el acceso a todas las familias de inmediato.",
-    "failed": "No se pudo quitar. Inténtalo de nuevo."
+    "failed": "No se pudo quitar. Inténtalo de nuevo.",
+    "lastSeat": "Es el último miembro activo de tu práctica, así que no se puede quitar.",
+    "notOwner": "No se completó. Solo un titular puede quitar personal, y tu rol pudo haber cambiado. Revisa la lista del equipo.",
+    "changed": "No se completó porque el equipo cambió. Revisa la lista del equipo."
   },
   "declineConfirm": "¿Rechazar la solicitud de {{name}} para unirse a tu práctica?",
   "connectFamilies": {

@@ -18,6 +18,7 @@ import { staffStats, useCaseload } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
 import { supabase } from '@/lib/supabase';
 import { ConfirmButton } from '@/components/ConfirmButton';
+import { removeStaffErrorKey } from '@/lib/removeErrors';
 
 function CodeCard({ label, code, body, share }: { label: string; code: string; body: string; share: string }) {
   const { t } = useTranslation('pro');
@@ -170,7 +171,7 @@ export default function Practice() {
                     // A failed earlier remove's message doesn't outlive this try.
                     setErr(null);
                     const { error } = (await supabase?.rpc('remove_staff', { p_staff: s.id })) ?? { error: null };
-                    if (error) setErr(t('removeStaff.failed'));
+                    if (error) setErr(t(removeStaffErrorKey(error.message)));
                     await refresh().catch(() => {});
                   }}
                 />
