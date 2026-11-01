@@ -20,7 +20,7 @@ function stub(failing: Map<string, { code?: string; message: string }>) {
       if (table === 'rpc:active_labs') return { data: [{ id: 'lab1', name: 'Lab', kit_kinds: ['urine'] }], error: null };
       return { data: [], error: null };
     };
-    const chain: any = { select: () => chain, eq: () => chain, order: () => chain, limit: () => chain, in: () => chain, single: () => chain, then: (a: any, b: any) => Promise.resolve(res()).then(a, b) };
+    const chain: any = { select: () => chain, eq: () => chain, order: () => chain, limit: () => chain, range: () => chain, in: () => chain, single: () => chain, then: (a: any, b: any) => Promise.resolve(res()).then(a, b) };
     return chain;
   };
   return { from: q, rpc: (name: string) => q(`rpc:${name}`) };

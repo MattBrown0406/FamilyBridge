@@ -166,6 +166,8 @@ const realSync = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () =
 const { loadPractice } = loadModule('src/store/proSync.ts', {
   '@/store/careMap': careMap,
   '@/store/sync': {
+    readAll: realSync.readAll,
+    readAllIn: realSync.readAllIn,
     isFamilyUnavailable: realSync.isFamilyUnavailable,
     loadFamily: async (_sb: any, fid: string) => {
       if (refused.has(fid)) throw new realSync.FamilyUnavailableError();

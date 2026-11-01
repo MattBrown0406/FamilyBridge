@@ -223,10 +223,11 @@ test('realtime refresh revalidates staff membership before publishing care data'
   assert.equal(h.channels[0].removed, true); h.unmount();
 });
 
+const pagedSync = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/store/careMap': careMap });
 function practiceLoader() {
   return loadModule('src/store/proSync.ts', {
     '@/store/careMap': careMap,
-    '@/store/sync': { loadFamily: async () => ({ familyName: 'fixture' }), isFamilyUnavailable: () => false },
+    '@/store/sync': { readAll: pagedSync.readAll, readAllIn: pagedSync.readAllIn, loadFamily: async () => ({ familyName: 'fixture' }), isFamilyUnavailable: () => false },
   }).loadPractice;
 }
 const membership = { orgId: 'o', staffId: 's', status: 'active' };
