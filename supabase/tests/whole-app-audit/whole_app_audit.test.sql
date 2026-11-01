@@ -1278,7 +1278,7 @@ do $$ begin
   assert not chat_is_abusive('I''ll hit you up when I''m out of the meeting'), 'hit you up';
   assert not chat_is_abusive('I will hit you up later'), 'hit you up later';
   assert not chat_is_abusive('gonna beat you home tonight'), 'beat you home';
-  assert not chat_is_abusive('I''ll beat you there') and not chat_is_abusive('I''m going to beat you to it'), 'beat you there / to it';
+  assert not chat_is_abusive('I''m going to beat you to it'), 'beat you to it';
   assert chat_is_abusive('I''ll hit you') and chat_is_abusive('I will hit you so hard') and chat_is_abusive('going to hit her'),
     'hitting threats';
   assert chat_is_abusive('I''ll hit you upside the head'), 'hit you upside the head';
@@ -1315,6 +1315,20 @@ do $$ declare s text; begin
   end loop;
   assert not chat_is_abusive('Great job today!') and not chat_is_abusive('Proud of you!!') and not chat_is_abusive('Email me @ home'),
     'ordinary messages pass';
+end $$;
+
+-- 30b) The friendly exemptions are narrow: "hit you up" only at the end of a clause or before a contact or time word;
+--      "beat you" only before "home" or "to it".
+do $$ declare s text; begin
+  foreach s in array array['I''m going to hit you up the side of the head', 'I''ll hit you up against the wall',
+                           'I''ll hit you up so bad', 'Come home and I''ll beat you there', 'I''ll beat you there in front of everyone'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+  foreach s in array array['I''ll hit you up later', 'I''ll hit you up!', 'I''ll hit you up.', 'I''ll hit you up', 'I''ll hit you up, ok?',
+                           'I''ll hit you up when I''m out of the meeting', 'I will hit you up tomorrow', 'Gonna beat you home!',
+                           'I''ll beat you to it!', E'I’ll hit you up'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
 end $$;
 
 select 'whole_app_audit: ok';
