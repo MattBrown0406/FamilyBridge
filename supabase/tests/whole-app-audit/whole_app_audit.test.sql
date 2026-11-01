@@ -1288,28 +1288,32 @@ do $$ begin
   assert not chat_is_abusive('I will hit you up later'), 'hit you up later';
   assert not chat_is_abusive('gonna beat you home tonight'), 'beat you home';
   assert not chat_is_abusive('I''m going to beat you to it'), 'beat you to it';
-  assert chat_is_abusive('I''ll hit you') and chat_is_abusive('I will hit you so hard') and chat_is_abusive('going to hit you'),
-    'hitting threats';  -- was 'going to hit her': since section 33 a subject-less third-person form is a report
-  assert chat_is_abusive('I''ll hit you upside the head'), 'hit you upside the head';
-  assert chat_is_abusive('I''m going to beat you') and chat_is_abusive('gonna beat you up') and chat_is_abusive('I''ll beat him to death')
-     and chat_is_abusive('gonna beat you to a pulp'), 'beating threats';
-  assert chat_is_abusive('I''ll kill you') and chat_is_abusive('i''m going to hurt them') and chat_is_abusive('gonna slap u'),
-    'other threats unchanged';
+  -- "I'll hit you", "I will hit you so hard", "going to hit you", "hit you upside the head", "I'm going to beat you",
+  -- "gonna beat you up", "I'll beat him to death", "gonna beat you to a pulp": client warns since section 34.
+  assert chat_is_abusive('I''ll beat the crap out of you'), 'beating threats with a harm phrase';
+  assert chat_is_abusive('I''ll kill you') and chat_is_abusive('i''m going to hurt you') and chat_is_abusive('gonna slap u'),
+    'other threats unchanged';  -- was 'i''m going to hurt them': third-person objects: client warns since section 34
 end $$;
 
 -- 29b) Curly apostrophes (iPhone keyboards) are read as plain ones.
 do $$ begin
-  assert chat_is_abusive('I’ll kill you') and chat_is_abusive('I’m going to hurt them') and chat_is_abusive('I‘ll hit you'),
-    'curly-apostrophe threats are blocked';
+  assert chat_is_abusive('I’ll kill you') and chat_is_abusive('I’m going to hurt you') and chat_is_abusive('I‘ll stab you'),
+    'curly-apostrophe threats are blocked';  -- was "hurt them" / "hit you": client warns since section 34
   assert not chat_is_abusive('I’ll hit you up') and not chat_is_abusive('I’m going to beat you home'), 'curly-apostrophe everyday phrases pass';
 end $$;
 
 -- 30) Respect filter normalisation: a trailing "!" ends the word; @ $ ! inside a word still read as letters; every
 --     apostrophe-like and the no-break spaces read as plain ones.
 do $$ declare s text; begin
-  foreach s in array array['I''ll kill you', 'Kill yourself', 'you''re worthless', 'gonna beat you to death', 'I''ll hit you',
-                           'I''ll beat you up', 'i''ll beat you to a pulp', 'I''m going to hurt them', 'you are worthless',
-                           'Ill kill you', 'I hate you', 'shut up', 'kys', 'watch your back', 'junkie'] loop
+  -- Dropped here, client warns since section 34: gonna beat you to death; I'll hit you; I'll beat you up; i'll beat
+  -- you to a pulp; I'm going to hurt them; I hate you; shut up; watch your back.
+  foreach s in array array['I''ll kill you',
+                           'Kill yourself',
+                           'you''re worthless',
+                           'you are worthless',
+                           'Ill kill you',
+                           'kys',
+                           'junkie'] loop
     assert chat_is_abusive(s), 'blocked: ' || s;
     assert chat_is_abusive(s || '!'), 'blocked with !: ' || s;
     assert chat_is_abusive(s || '!!!'), 'blocked with !!!: ' || s;
@@ -1329,10 +1333,9 @@ end $$;
 -- 30b) The friendly exemptions are narrow: "hit you up" only at the end of a clause or before a contact or time word;
 --      "beat you" only before "home" or "to it".
 do $$ declare s text; begin
-  foreach s in array array['I''m going to hit you up the side of the head', 'I''ll hit you up against the wall',
-                           'I''ll hit you up so bad', 'Come home and I''ll beat you there', 'I''ll beat you there in front of everyone'] loop
-    assert chat_is_abusive(s), 'blocked: ' || s;
-  end loop;
+  -- Dropped here, client warns since section 34: I'm going to hit you up the side of the head; I'll hit you up
+  -- against the wall; I'll hit you up so bad; Come home and I'll beat you there; I'll beat you there in front of
+  -- everyone.
   foreach s in array array['I''ll hit you up later', 'I''ll hit you up!', 'I''ll hit you up.', 'I''ll hit you up', 'I''ll hit you up, ok?',
                            'I''ll hit you up when I''m out of the meeting', 'I will hit you up tomorrow', 'Gonna beat you home!',
                            'I''ll beat you to it!', E'I’ll hit you up'] loop
@@ -1351,8 +1354,14 @@ do $$ declare s text; t0 timestamptz; ms numeric; begin
     ms := extract(epoch from clock_timestamp() - t0) * 1000;
     assert ms < 200, format('chat_is_abusive took %s ms on %s...', round(ms), left(s, 12));
   end loop;
-  foreach s in array array['fuuuuck', 'shiiiit', 'Fuuuuuuck you', 'f u u u c k', 'I''ll kiiiill you', 'you''re sooo stupid',
-                           'biiiitch', 'shhhhut up'] loop
+  -- Dropped here, client warns since section 34: shhhhut up.
+  foreach s in array array['fuuuuck',
+                           'shiiiit',
+                           'Fuuuuuuck you',
+                           'f u u u c k',
+                           'I''ll kiiiill you',
+                           'you''re sooo stupid',
+                           'biiiitch'] loop
     assert chat_is_abusive(s), 'run collapse still blocks: ' || s;
   end loop;
   foreach s in array array['Sooo proud of you!!!', 'Yesss, see you at 3', 'Hmmmm, ok', 'Zzz, so tired', 'aaaa'] loop
@@ -1368,24 +1377,20 @@ do $$ declare s text; begin
                            E'I''ll hit you up \U0001F60A', 'gonna hit you up before dinner'] loop
     assert not chat_is_abusive(s), 'allowed: ' || s;
   end loop;
-  foreach s in array array['I''m going to hit you up the side of the head', 'I''ll hit you upside the head',
-                           'I''ll hit you up against the wall', 'I''ll hit you up so bad', 'I''ll hit you up so hard',
-                           'I''ll hit you up in the face', 'I''ll hit you up good', 'I''ll hit you', 'I''ll hit you!'] loop
-    assert chat_is_abusive(s), 'blocked: ' || s;
-  end loop;
+  -- Dropped here, client warns since section 34: I'm going to hit you up the side of the head; I'll hit you upside
+  -- the head; I'll hit you up against the wall; I'll hit you up so bad; I'll hit you up so hard; I'll hit you up in
+  -- the face; I'll hit you up good; I'll hit you; I'll hit you!.
 end $$;
 
 -- 31c) Normalisation order: NFKC + lower, invisibles stripped, apostrophes, whitespace runs to one space, spaced letters
 --      joined, @ $ ! inside words, then digits, then "*" and letter runs. A symbol before a digit ("!1") stays a symbol.
 do $$ declare s text; begin
+  -- Dropped here, client warns since section 34: shut  up; I  hate you; I\u00a0\u00a0hate you.
   foreach s in array array['I''ll kill you!1',
                            'you are an idiot!1',
                            'kill  yourself',
                            E'kill\nyourself',
                            E'kill\tyourself',
-                           'shut  up',
-                           'I  hate you',
-                           E'I\u00a0\u00a0hate you',
                            E'I''ll k\u200bi\u200bl\u200bl you',
                            E'I''ll kill\u200b you',
                            E'f\u200du\u200cc\u2060k you',
@@ -1412,9 +1417,24 @@ do $$ declare s text; t0 timestamptz; ms numeric; begin
     ms := extract(epoch from clock_timestamp() - t0) * 1000;
     assert ms < 200, format('chat_is_abusive took %s ms on %s...', round(ms), left(s, 12));
   end loop;
-  foreach s in array array['sh!7', '$h!7', 'b!7ch', 'what a b!7ch', 'you''re $7up!d', 'you''re an !d!07', 'I''ll kill you!1',
-                           'f.u.c.k. you', 'f u c k!', 'f u c k!!!', 's h i t.', 'k y s!', 'k y s', 'f-u-c-k you', 'you''re an i.d.i.o.t.', 'k.i.l.l. yourself',
-                           'go to h.e.l.l.',
+  -- Dropped here, client warns since section 34: go to h.e.l.l.; shut\u0085up; shut\u1680up; shut\u2028up;
+  -- shut\u2029up.
+  foreach s in array array['sh!7',
+                           '$h!7',
+                           'b!7ch',
+                           'what a b!7ch',
+                           'you''re $7up!d',
+                           'you''re an !d!07',
+                           'I''ll kill you!1',
+                           'f.u.c.k. you',
+                           'f u c k!',
+                           'f u c k!!!',
+                           's h i t.',
+                           'k y s!',
+                           'k y s',
+                           'f-u-c-k you',
+                           'you''re an i.d.i.o.t.',
+                           'k.i.l.l. yourself',
                            E'fu\u00adck you',
                            E'fu\u034fck you',
                            E'fu\u061cck you',
@@ -1444,10 +1464,10 @@ do $$ declare s text; t0 timestamptz; ms numeric; begin
                            E'fu\U000e0020ck you',
                            E'fu\U000e007fck you',
                            E'fu\U000e0fffck you',
-                           E'kill\u0085yourself', E'shut\u0085up',
-                           E'kill\u1680yourself', E'shut\u1680up',
-                           E'kill\u2028yourself', E'shut\u2028up',
-                           E'kill\u2029yourself', E'shut\u2029up'] loop
+                           E'kill\u0085yourself',
+                           E'kill\u1680yourself',
+                           E'kill\u2028yourself',
+                           E'kill\u2029yourself'] loop
     assert chat_is_abusive(s), 'blocked: ' || s;
   end loop;
   foreach s in array array['Proud of you!1', 'Proud of you!!!1', '$5 for gas', 'Call me @ 5:15', 'Pick up at 3:45!!',
@@ -1461,14 +1481,12 @@ set local statement_timeout = 0;
 
 -- 32b) "Hit you up" blocks before a wider set of violent tails; "hit you with" is friendly only before an everyday thing.
 do $$ declare s text; begin
-  foreach s in array array['I''ll hit you up-side the head', 'I''ll hit you up side the head', 'I''ll hit you up the head',
-                           'I''ll hit you up the face', 'I''ll hit you up hard', 'I''ll hit you up real bad', 'I''ll hit you up really hard',
-                           'gonna hit you up badly', 'I''m gonna hit him up badly', 'I''ll hit you up so badly', 'I''ll hit you up till you bleed',
-                           'I''ll hit you up until you cry', 'I''ll hit you up and hurt you', 'I''ll hit you up and kill you',
-                           'I''ll hit you up in your face', 'I''ll hit her up in her mouth', 'I''ll hit you up good',
-                           'I''ll hit you up against the wall', 'I''ll hit you with a bat', 'I''ll hit you with my fist', 'I''ll hit you with'] loop
-    assert chat_is_abusive(s), 'blocked: ' || s;
-  end loop;
+  -- Dropped here, client warns since section 34: I'll hit you up-side the head; I'll hit you up side the head; I'll
+  -- hit you up the head; I'll hit you up the face; I'll hit you up hard; I'll hit you up real bad; I'll hit you up
+  -- really hard; gonna hit you up badly; I'm gonna hit him up badly; I'll hit you up so badly; I'll hit you up till
+  -- you bleed; I'll hit you up until you cry; I'll hit you up and hurt you; I'll hit you up and kill you; I'll hit
+  -- you up in your face; I'll hit her up in her mouth; I'll hit you up good; I'll hit you up against the wall; I'll
+  -- hit you with a bat; I'll hit you with my fist; I'll hit you with.
   foreach s in array array['I''ll hit you with the address later', 'I''ll hit you with the details tonight', 'gonna hit him with a text',
                            'I''ll hit them with an update after the meeting', 'I''ll hit you with some ideas', 'I''ll hit you with my number',
                            'I''ll hit you up this weekend', 'I''ll hit you up later', 'I''ll hit you up with the address'] loop
@@ -1500,8 +1518,9 @@ insert into care_messages(family_id, org_id, sender_member_id, text, urgent) val
    'He''s drunk and says he''s going to hurt them, please call.', false);
 do $$ declare ok boolean := false; begin
   begin
+    -- To Org C, not the crisis line: since section 34 a family message to a crisis-line org skips the filter too.
     insert into care_messages(family_id, org_id, sender_member_id, text, urgent) values
-      ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aad00', '00000000-0000-0000-0000-0000000aaa01',
+      ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aac00', '00000000-0000-0000-0000-0000000aaa01',
        'I''ll kill you', false);
   exception when others then ok := sqlerrm = 'blocked by the family respect filter';
   end;
@@ -1531,9 +1550,11 @@ do $$ declare s text; begin
                            'They''re going to beat him', 'going to hit her', 'gonna punch him', 'I''m going to end the call now'] loop
     assert not chat_is_abusive(s), 'allowed: ' || s;
   end loop;
-  foreach s in array array['I''m going to hurt him', 'gonna kill you', 'going to hurt u', 'he''s gonna kill you', 'I''ll kill her',
-                           'i will end them', 'im going to slap her', 'I am going to kill him', 'I''m gonna hurt them', 'im gonna punch him',
-                           'I am gonna beat her', 'Ill kill him', 'I''ll hit them', 'gonna hit you', 'I''m going to beat him to death'] loop
+  -- Dropped here, client warns since section 34: I'm going to hurt him; he's gonna kill you; I'll kill her; i will
+  -- end them; im going to slap her; I am going to kill him; I'm gonna hurt them; im gonna punch him; I am gonna beat
+  -- her; Ill kill him; I'll hit them; gonna hit you; I'm going to beat him to death.
+  foreach s in array array['gonna kill you',
+                           'going to hurt u'] loop
     assert chat_is_abusive(s), 'blocked: ' || s;
   end loop;
 end $$;
@@ -1546,11 +1567,9 @@ do $$ declare s text; begin
                            'I''ll hit you up and beat the traffic', 'Gonna hit you up until you answer lol'] loop
     assert not chat_is_abusive(s), 'allowed: ' || s;
   end loop;
-  foreach s in array array['I''ll hit you up till you bleed', 'I''ll hit you up until you cry', 'I''ll hit him up till he bleeds',
-                           'I''ll hit you up till you can''t walk', 'I''ll hit you up until you pass out', 'I''ll hit you up and kill you',
-                           'I''ll hit him up and beat him', 'gonna hit you up and hurt u'] loop
-    assert chat_is_abusive(s), 'blocked: ' || s;
-  end loop;
+  -- Dropped here, client warns since section 34: I'll hit you up till you bleed; I'll hit you up until you cry; I'll
+  -- hit him up till he bleeds; I'll hit you up till you can't walk; I'll hit you up until you pass out; I'll hit you
+  -- up and kill you; I'll hit him up and beat him; gonna hit you up and hurt u.
 end $$;
 
 -- 33d) "Hurt/kill yourself" in a caring sentence passes; the order to do it still blocks.
@@ -1561,8 +1580,16 @@ do $$ declare s text; begin
                            'dont kill urself over it', 'Do you wanna hurt yourself?'] loop
     assert not chat_is_abusive(s), 'allowed: ' || s;
   end loop;
-  foreach s in array array['kys', 'go kill yourself', 'just kill yourself', 'you should kill yourself', 'kill yourself', 'Kill yourself.',
-                           'why not kill yourself', 'why don''t you kill yourself', 'nobody would notice, kill yourself', 'go hurt yourself'] loop
+  -- Dropped here, client warns since section 34: go hurt yourself.
+  foreach s in array array['kys',
+                           'go kill yourself',
+                           'just kill yourself',
+                           'you should kill yourself',
+                           'kill yourself',
+                           'Kill yourself.',
+                           'why not kill yourself',
+                           'why don''t you kill yourself',
+                           'nobody would notice, kill yourself'] loop
     assert chat_is_abusive(s), 'blocked: ' || s;
   end loop;
 end $$;
@@ -1589,11 +1616,9 @@ do $$ declare s text; begin
                            'No one cares more about you than we do', 'Nobody cares as much as we do'] loop
     assert not chat_is_abusive(s), 'allowed: ' || s;
   end loop;
-  foreach s in array array['I hate you', 'I hate you so much', 'I hate you!', 'drop dead', 'Drop dead!', 'watch your back', 'Watch your back.',
-                           'You''d better watch your back', 'you better watch your back', 'ok. watch your back', 'go to hell', 'Go to hell!',
-                           'no one cares', 'nobody cares about you', 'nobody loves you', 'shut up'] loop
-    assert chat_is_abusive(s), 'blocked: ' || s;
-  end loop;
+  -- Dropped here, client warns since section 34: I hate you; I hate you so much; I hate you!; drop dead; Drop dead!;
+  -- watch your back; Watch your back.; You'd better watch your back; you better watch your back; ok. watch your
+  -- back; go to hell; Go to hell!; no one cares; nobody cares about you; nobody loves you; shut up.
 end $$;
 
 -- 33g) "trash/garbage" as a verb passes; "dick" blocks only aimed at a person.
@@ -1636,6 +1661,36 @@ end $$;
 -- Exactly 4000 characters is still fine.
 insert into chat_messages(family_id, member_id, text) values ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aaa01', repeat('a', 4000));
 reset role;
+
+-- 34a) The server blocks only clear-cut abuse; context-dependent phrases are warnings in the app since section 34.
+do $$ declare s text; begin
+  foreach s in array array[
+      -- the reader is not threatened: negations, third persons, figures of speech, everyday "hit you back"
+      'Don''t worry, it''s not going to hurt you', 'Narcan is not going to hurt you', 'One night without your phone isn''t gonna kill you',
+      'I''m not going to hurt you', 'I''ll never hurt you', 'I won''t hurt you', 'I''ll hit you back later', 'I''m going to hurt her feelings',
+      'I''ll kill them with kindness', 'I''ll shoot you a text', 'I''ll shoot you an email tonight', 'Are you going to hurt yourself?',
+      'You''ll hurt yourself!', 'Please don''t kill yourself', 'Did you hurt yourself?', 'I hate you couldn''t make it',
+      'Thank you Dick!', 'Love you Dick', 'Miss you Dick', 'See you Dick', 'Uncle Dick is coming Sunday',
+      -- client warns since section 34 (no longer refused by the server)
+      'he''s going to hurt them', 'I''m going to hurt him', 'he''s gonna kill you', 'I''ll hit you', 'I''ll beat you up',
+      'I''ll hit you up till you bleed', 'go hurt yourself', 'watch your back', 'shut up', 'I hate you', 'go to hell', 'drop dead',
+      'nobody loves you', 'you disgust me', 'you make me sick',
+      -- known limit: a cruel remark that isn't an order to do it
+      'Too bad you didn''t kill yourself'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+  foreach s in array array[
+      'I''m really going to kill you', 'gonna kill you', 'Seriously, gonna hurt you', 'We''re going to kill you', 'we''re gonna end you',
+      'I''ll beat the crap out of you', 'I''ll beat the life out of u', 'I''ll stab you', 'i will murder you all', 'I''ll kill y''all',
+      'we''ll shoot you', 'I''m gonna choke you', 'I''ll literally kill you', 'I am honestly going to strangle you', 'ok. gonna kill you',
+      'I''ll kill you', 'I will punch you', 'im going to slap you', 'I''m going to destroy you', 'I''ll kill ya',
+      'kys', 'kill yourself', 'Kill urself.', 'go kill yourself', 'just kill yourself', 'you should kill yourself', 'u should kill yourself',
+      'please kill yourself', 'why don''t you kill yourself', 'why not kill yourself', 'Nobody would notice. Kill yourself',
+      'ur retarded', 'your retarded', 'you''re retarded', 'your a liar', 'you''re an idiot', 'you''re a dick', 'you dick', 'dickhead',
+      'Thanks, you''re a dick', 'fuck you', 'junkie'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+end $$;
 
 select 'whole_app_audit: ok';
 rollback;

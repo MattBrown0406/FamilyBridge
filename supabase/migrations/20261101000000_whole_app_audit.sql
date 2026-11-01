@@ -1525,3 +1525,62 @@ begin
   new.at := now();
   return new;
 end $$;
+
+-- 34) Respect filter redesign.
+--     The server now blocks only clear-cut abuse; context-dependent phrases are warnings in the app ("send anyway").
+--     - Kept: profanity, "dick" aimed at a person (not "Thank you Dick!"), drug slurs, the two insult lines (retarded
+--       now blocks after your/ur), a narrow direct threat to the reader (I'll / I'm going to / we're gonna, or a
+--       clause-opening gonna, then kill/hurt/stab/... you), "kys", and "kill yourself" as an order.
+--     - Dropped (client warns): third-person threats, every hit-you-up rule, "beat you" without a harm phrase,
+--       "watch your back", "hurt yourself", and the contempt line (shut up, i hate you, go to hell, drop dead, ...).
+create or replace function public.chat_is_abusive(p text)
+returns boolean language plpgsql immutable as $$
+declare
+  t text;
+  m text;
+  c text;
+begin
+  -- 1: compatibility forms read as plain ones (fullwidth "ｋｉｌｌ", ligatures, superscript digits), then lower case.
+  t := lower(normalize(p, NFKC));
+  -- 2: invisible and format characters go (soft hyphen, combining grapheme joiner, zero-width and direction marks,
+  --    word joiner and invisible operators, Hangul fillers, variation selectors, byte-order mark, tag characters).
+  t := regexp_replace(t, E'[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e0fff]', '', 'g');
+  -- 3: apostrophe-likes (’ ‘ ´ ʼ ` ′ ＇) read as '. NFKC has already turned ´ into a space and a combining acute
+  --    (U+0301) and ＇ into ', so that pair is mapped too.
+  t := replace(t, E' \u0301', '''');
+  t := translate(t, E'\u2019\u2018\u00b4\u02bc\u0060\u2032\uff07', repeat('''', 7));
+  -- 4: no-break, figure and narrow no-break spaces read as a space; then every run of space, tab, newline, carriage
+  --    return, form feed, vertical tab, next line, ogham space, line or paragraph separator reads as one plain space.
+  t := translate(t, E'\u00a0\u2007\u202f', '   ');
+  t := regexp_replace(t, E'[ \t\n\r\f\x0b\u0085\u1680\u2028\u2029]+', ' ', 'g');
+  -- 5: spaced-out letters join up ("k.i.l.l", "f u c k"), also before a closing mark: "f.u.c.k.", "k y s!", "f u c k!!".
+  --    A run of @ $ ! * counts as closing only when no letter or digit follows it ("a b c!d" stays apart). One closing
+  --    . - _ * goes with the joined word, so "k.i.l.l. yourself" reads "kill yourself".
+  loop
+    m := substring(t from '(?:^|[^a-z0-9@$!*])([a-z0-9@$!*](?:[.\-_* ][a-z0-9@$!*]){2,}[.\-_*]?)(?:$|[^a-z0-9@$!*]|[@$!*]+(?:$|[^a-z0-9@$!*]))');
+    exit when m is null;
+    t := replace(t, m, regexp_replace(m, '[.\-_* ]', '', 'g'));
+  end loop;
+  -- 6: digits other than 1 read as letters first, so a symbol before one still sits inside a word ("sh!7", "b!7ch").
+  t := translate(t, '03457', 'oeast');
+  -- 7: @ $ ! as letters only inside a word (a letter follows within the next 8 symbols): "sh!t", "$hit", "@sshole".
+  --    The bound keeps a long run of them linear. 1 reads as i only after this, so "I'll kill you!1" keeps its "!",
+  --    which still ends the word, and "Proud of you!1" stays ordinary.
+  t := regexp_replace(t, '@(?=[@$!]{0,8}[a-z])', 'a', 'g');
+  t := regexp_replace(t, '\$(?=[@$!]{0,8}[a-z])', 's', 'g');
+  t := regexp_replace(t, '!(?=[@$!]{0,8}[a-z])', 'i', 'g');
+  t := translate(t, '1', 'i');
+  -- 8: "*" goes; then a run of three or more of one letter reads as one ("fuuuck"). One linear pass per letter: the
+  --    old back-reference '([a-z])\1{2,}' sent the regex engine into backtracking (a 4000-character "abab..." took ~80 s).
+  t := replace(t, '*', '');
+  foreach c in array regexp_split_to_array('abcdefghijklmnopqrstuvwxyz', '') loop
+    t := regexp_replace(t, c || '{3,}', c, 'g');
+  end loop;
+  return t ~ '\m(f+u+c*k+\w*|fck\w*|fuk\w*|motherf\w*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard\w*|a+s+s+h+o+l+e+\w*|dickhead\w*|cunt\w*|whore\w*|slut\w*|twat\w*|stfu|gtfo|wtf)\M'
+      or t ~ '(\m(you(''| a)?re|your|ur)\s+(an?\s+|such\s+an?\s+|so\s+)?|(?<!\m(thank|thanks|love|miss|see|hug) )\myou\s+(an?\s+|such\s+an?\s+|so\s+)?|\m(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?\M'
+      or t ~ '\m(junkie|junky|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend)s?\M'
+      or t ~ '\m(you(''| a)?re|you)\s+(an?\s+|so\s+|such\s+an?\s+)?((worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*)\M|(trash|garbage)\M(?!\s+(the|it|that|those|this|these|my|our|them|all|your|talk\w*)\M))'
+      or t ~ '\m(your|ur)\s+((so\s+|such\s+an?\s+|an?\s+)?(worthless|pathetic|stupid|useless|disgusting|retard\w*)|(an?|so|such\s+an?)\s+(loser|idiot|moron|failure|disgrace|liar|embarrassment|psycho|trash|garbage))\M'
+      or t ~ '\m(i(''| a)?ll|i will|we''ll|we will)(\s+(really|seriously|literally|just|totally|actually|definitely|honestly|so|gonna?))?\s+((kill|hurt|punch|slap|stab|strangle|choke|murder|end|destroy)\s+(you(\s+all)?|u|y''all|ya)\M|shoot\s+(you(\s+all)?|u|y''all|ya)\M(?!\s+(a|an|the|some|my|this|that|over|back)\M)|beat\s+the\s+(crap|hell|shit|life)\s+out\s+of\s+(you(\s+all)?|u|y''all|ya)\M)|\m(i''m|im|i am|we''re|we are)(\s+(really|seriously|literally|just|totally|actually|definitely|honestly|so|gonna?))?\s+(going to|gonna)\s+((kill|hurt|punch|slap|stab|strangle|choke|murder|end|destroy)\s+(you(\s+all)?|u|y''all|ya)\M|shoot\s+(you(\s+all)?|u|y''all|ya)\M(?!\s+(a|an|the|some|my|this|that|over|back)\M)|beat\s+the\s+(crap|hell|shit|life)\s+out\s+of\s+(you(\s+all)?|u|y''all|ya)\M)|(^|[.!?;:,]) ?(gonna|going to)\s+((kill|hurt|punch|slap|stab|strangle|choke|murder|end|destroy)\s+(you(\s+all)?|u|y''all|ya)\M|shoot\s+(you(\s+all)?|u|y''all|ya)\M(?!\s+(a|an|the|some|my|this|that|over|back)\M)|beat\s+the\s+(crap|hell|shit|life)\s+out\s+of\s+(you(\s+all)?|u|y''all|ya)\M)'
+      or t ~ '\mkys\M|((^|[.!?;:,]) ?|\m(go|just|should|please|why don''t you|why dont you|why not) )kill (yourself|urself)\M';
+end $$;
