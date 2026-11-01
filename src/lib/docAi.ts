@@ -15,6 +15,14 @@ export interface DocFile {
 }
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+/** The most files doc-ai reads at once. */
+export const MAX_DOC_FILES = 5;
+/**
+ * Thrown by the pickers instead of keeping only some of the chosen files: 'too-many' (more than MAX_DOC_FILES; the
+ * web picker ignores selectionLimit), 'unsupported' (a file that isn't a photo or a PDF), 'too-big' (over 5 MB).
+ */
+export type DocPickError = 'too-many' | 'unsupported' | 'too-big';
+const pickError = (code: DocPickError) => new Error(code);
 
 async function readBase64(uri: string): Promise<string> {
   if (Platform.OS !== 'web') return FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
@@ -36,22 +44,28 @@ export async function pickPhotos(camera: boolean): Promise<DocFile[]> {
   }
   const r = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
   if (r.canceled) return [];
-  return r.assets
-    .filter((a) => a.base64)
-    .map((a, i) => ({ name: a.fileName ?? `photo-${i + 1}.jpg`, media_type: a.mimeType === 'image/png' ? 'image/png' : 'image/jpeg', data: a.base64 as string }));
+  if (r.assets.length > MAX_DOC_FILES) throw pickError('too-many');
+  // On the web the browser hands over the file as it is (an SVG or a HEIC photo can't be read); on a phone the picker
+  // re-encodes it as JPEG (or keeps a PNG).
+  if (r.assets.some((a) => !a.base64 || (Platform.OS === 'web' && !IMAGE_TYPES.includes(a.mimeType ?? '')))) throw pickError('unsupported');
+  return r.assets.map((a, i) => ({
+    name: a.fileName ?? `photo-${i + 1}.jpg`,
+    media_type: Platform.OS === 'web' ? (a.mimeType as string) : a.mimeType === 'image/png' ? 'image/png' : 'image/jpeg',
+    data: a.base64 as string,
+  }));
 }
 
 /** Choose a PDF (or image) file, e.g. a discharge summary or a lab report from a patient portal. */
 export async function pickFiles(): Promise<DocFile[]> {
   const r = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/*'], multiple: true, copyToCacheDirectory: true });
   if (r.canceled) return [];
+  // Every chosen file is read, or none: a file left out would be missing from what the AI reads, without a word.
+  if (r.assets.length > MAX_DOC_FILES) throw pickError('too-many');
+  const typeOf = (a: { mimeType?: string; name: string }) => a.mimeType ?? (a.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : '');
+  if (r.assets.some((a) => typeOf(a) !== 'application/pdf' && !IMAGE_TYPES.includes(typeOf(a)))) throw pickError('unsupported');
+  if (r.assets.some((a) => (a.size ?? 0) > 5_000_000)) throw pickError('too-big');
   const out: DocFile[] = [];
-  for (const a of r.assets.slice(0, 5)) {
-    const type = a.mimeType ?? (a.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : '');
-    if (type !== 'application/pdf' && !IMAGE_TYPES.includes(type)) continue;
-    if ((a.size ?? 0) > 5_000_000) throw new Error('too-big');
-    out.push({ name: a.name, media_type: type, data: await readBase64(a.uri) });
-  }
+  for (const a of r.assets) out.push({ name: a.name, media_type: typeOf(a), data: await readBase64(a.uri) });
   return out;
 }
 
