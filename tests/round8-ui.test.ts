@@ -293,3 +293,34 @@ test('round 13: a practice\'s own pending invite stays cancellable once the link
   assert.deepEqual(handoffs.familyPendingHandoffs([inv], [link({ status: 'revoked' })], now).map((h: any) => h.id), ['i']);
   assert.deepEqual(handoffs.familyPendingHandoffs([{ ...inv, status: 'declined' }], [], now), []);
 });
+
+test('round 13: a cancel that worked is not reported as failed when the reload after it fails', async () => {
+  let cancelled = 0;
+  const shown = await handoffs.cancelSent('inv', async () => { cancelled++; return { error: null }; }, async () => { throw { message: 'TypeError: Failed to fetch' }; });
+  assert.equal(cancelled, 1);
+  assert.equal(shown, null);
+});
+
+test('round 13: "already pending" right after the practice\'s own invite is not remembered as another practice\'s referral', () => {
+  handoffs.forgetToldPending();
+  const now = Date.parse('2026-11-01T12:00:00Z');
+  // Just sent (the read hasn't caught up): not remembered.
+  handoffs.noteOwnInvite('f', 'me', true, now);
+  handoffs.inviteFailure(new Error('already pending'), { familyId: 'f', orgId: 'me', handoffs: [] }, now + 1000);
+  assert.equal(handoffs.waitingAtPractice([], 'f', 'me', 'crisis'), undefined);
+  // The own invite is visible as pending: not remembered either.
+  handoffs.forgetToldPending();
+  const own = { id: 'i', familyId: 'f', fromOrgId: 'me', toOrgId: 'me', status: 'pending', kind: 'invite', createdAt: '2026-11-01T11:00:00Z' };
+  handoffs.inviteFailure(new Error('already pending'), { familyId: 'f', orgId: 'me', handoffs: [own] }, now);
+  assert.equal(handoffs.waitingAtPractice([], 'f', 'me', 'crisis'), undefined);
+  // Own invite cancelled (or long ago): an 'already pending' is another practice's referral again.
+  handoffs.noteOwnInvite('f', 'me', true, now);
+  handoffs.noteOwnInvite('f', 'me', false);
+  handoffs.inviteFailure(new Error('already pending'), { familyId: 'f', orgId: 'me', handoffs: [] }, now);
+  assert.deepEqual({ ...handoffs.waitingAtPractice([], 'f', 'me', 'crisis') }, { kind: 'handoff' });
+  handoffs.forgetToldPending();
+  handoffs.noteOwnInvite('f', 'me', true, now);
+  handoffs.inviteFailure(new Error('already pending'), { familyId: 'f', orgId: 'me', handoffs: [] }, now + 60 * 60e3);
+  assert.deepEqual({ ...handoffs.waitingAtPractice([], 'f', 'me', 'crisis') }, { kind: 'handoff' });
+  handoffs.forgetToldPending();
+});

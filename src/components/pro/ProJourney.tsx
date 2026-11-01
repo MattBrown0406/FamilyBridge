@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Intro, Label, Pill, Row, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
-import { cancelSent, crisisJourneyKey, handoffError, journeyHandoffs, offersReferAndComplete, previewOutcome } from '@/lib/handoffs';
+import { cancelSent, crisisJourneyKey, handoffError, journeyHandoffs, noteOwnInvite, offersReferAndComplete, previewOutcome } from '@/lib/handoffs';
 import { uid } from '@/lib/id';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -89,7 +89,8 @@ export function ProJourney({ row }: { row: CaseRow }) {
       if (live && supabase) {
         const { error } = await supabase.rpc('create_handoff', { p_family: fid, p_from_org: pro.org.id, p_to_code: code.trim().toUpperCase(), p_note: note, p_history: history, p_notes: history && notes, p_end: !stay });
         if (error) throw new Error(error.message);
-        await refresh();
+        // Sent: a reload that fails afterwards (offline) doesn't make it a failure.
+        void refresh().catch(() => {});
       } else {
         const h: CareHandoff = { id: uid(), familyId: fid, fromOrgId: pro.org.id, toOrgId: target.id, fromOrgName: pro.org.brandName || pro.org.name, toOrgName: target.name, toOrgKind: target.kind, note: note.trim(), includeHistory: history, includeNotes: history && notes, endMyCare: !stay, status: 'pending', createdAt: new Date().toISOString() };
         update((s) => ({ ...s, handoffs: [h, ...(s.handoffs ?? [])] }));
@@ -112,7 +113,9 @@ export function ProJourney({ row }: { row: CaseRow }) {
       setCancelErr(null);
       try {
         // Already decided by the family: reloads so the list shows what happened.
-        setCancelErr(await cancelSent(h.id, (id) => supabase!.rpc('cancel_handoff', { p_handoff: id }), refresh));
+        const failed = await cancelSent(h.id, (id) => supabase!.rpc('cancel_handoff', { p_handoff: id }), refresh);
+        if (!failed && h.kind === 'invite') noteOwnInvite(fid, pro.org.id, false);
+        setCancelErr(failed);
       } finally {
         setBusy(false);
       }
@@ -126,7 +129,8 @@ export function ProJourney({ row }: { row: CaseRow }) {
       if (live && supabase) {
         const { error } = await supabase.rpc('complete_care', { p_link: row.c.link.id, p_note: endNote });
         if (error) throw new Error(error.message);
-        await refresh();
+        // Completed: a reload that fails afterwards (offline) doesn't make it a failure.
+        void refresh().catch(() => {});
         router.replace('/pro');
       } else {
         update((s) => ({ ...s, cases: s.cases.filter((c) => c.link.id !== row.c.link.id) }));

@@ -28,8 +28,23 @@ export function pendingToPractice(handoffs: CareHandoff[] | undefined, familyId:
 const toldPending = new Map<string, number>();
 const pendingKey = (familyId: string, orgId: string) => `${familyId}:${orgId}`;
 
-/** Test hook: forget what invite refusals said. */
-export const forgetToldPending = () => toldPending.clear();
+/** When this practice itself sent an invite to a family in this session (the read may not show it yet). */
+const ownInviteSentAt = new Map<string, number>();
+/** How long a just-sent own invite explains an 'already pending' answer while the read catches up. */
+const OWN_INVITE_WINDOW_MS = 10 * 60e3;
+
+/** Test hook: forget what invite refusals said and which invites were sent. */
+export const forgetToldPending = () => {
+  toldPending.clear();
+  ownInviteSentAt.clear();
+};
+
+/** This practice sent (true) or cancelled (false) its own invite to the family. */
+export function noteOwnInvite(familyId: string, orgId: string, sent: boolean, now = Date.now()) {
+  const key = pendingKey(familyId, orgId);
+  if (sent) ownInviteSentAt.set(key, now);
+  else ownInviteSentAt.delete(key);
+}
 
 /**
  * What waits at this practice for this family: a pending handoff it can see, or one invite_to_practice said exists.
@@ -59,10 +74,22 @@ export function waitingAtPractice(
  * A failed "Invite to become a client": already invited/referred or already a client says so (and reloads); others are
  * friendly text. 'already pending' is remembered for this family and practice (see waitingAtPractice).
  */
-export function inviteFailure(e: unknown, at?: { familyId: string; orgId: string }, now = Date.now()): { text: string; reload: boolean } {
+export function inviteFailure(
+  e: unknown,
+  at?: { familyId: string; orgId: string; handoffs?: CareHandoff[] },
+  now = Date.now(),
+): { text: string; reload: boolean } {
   const raw = (e as { message?: unknown } | null)?.message;
   const message = typeof raw === 'string' ? raw : null;
-  if (message && /already pending/i.test(message) && at) toldPending.set(pendingKey(at.familyId, at.orgId), now);
+  if (message && /already pending/i.test(message) && at) {
+    const key = pendingKey(at.familyId, at.orgId);
+    // The practice's own invite (visible, or just sent and not read back yet) explains it: not another practice's referral.
+    const own = pendingToPractice(at.handoffs, at.familyId, at.orgId);
+    const ownVisible = own?.kind === 'invite' && own.fromOrgId === at.orgId;
+    const sentAt = ownInviteSentAt.get(key);
+    const justSent = sentAt !== undefined && now - sentAt < OWN_INVITE_WINDOW_MS;
+    if (!ownVisible && !justSent) toldPending.set(key, now);
+  }
   if (message && /already pending|already a client/i.test(message)) return { text: i18n.t('pro:invite.already'), reload: true };
   return { text: friendlyError(message), reload: false };
 }
@@ -118,7 +145,7 @@ export function cancelFailure(e: unknown): { text: string; reload: boolean } {
 }
 
 /**
- * Cancel a handoff or invite this practice sent, then reload. Returns null when it worked, or what to show when it
+ * Cancel a handoff or invite this practice sent, then reload (in the background). Returns null when it worked, or what to show when it
  * didn't (see cancelFailure: an already-decided one reloads so it shows what happened).
  */
 export async function cancelSent(
@@ -129,13 +156,14 @@ export async function cancelSent(
   try {
     const { error } = await cancel(handoffId);
     if (error) throw error;
-    await refresh();
-    return null;
   } catch (e) {
     const f = cancelFailure(e);
     if (f.reload) await refresh().catch(() => {});
     return f.text;
   }
+  // Cancelled: a reload that fails afterwards (offline) doesn't make it a failure.
+  void refresh().catch(() => {});
+  return null;
 }
 
 /** What a practice-code lookup found: the practice to refer to, or why not. A failed lookup (offline) is that error, not "no practice matches". */

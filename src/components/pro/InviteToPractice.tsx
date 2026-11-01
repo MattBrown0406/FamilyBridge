@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Body, Button, Card, Field, H2, Pill, Row, Sheet, Small } from '@/components/ui';
-import { cancelSent, inviteFailure, pendingToPractice, waitingAtPractice } from '@/lib/handoffs';
+import { cancelSent, inviteFailure, noteOwnInvite, pendingToPractice, waitingAtPractice } from '@/lib/handoffs';
 import { uid } from '@/lib/id';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -40,14 +40,16 @@ export function InviteToPractice({ row }: { row: CaseRow }) {
       if (mode === 'pro' && supabase) {
         const { error } = await supabase.rpc('invite_to_practice', { p_family: fid, p_org: pro.org.id, p_note: note });
         if (error) throw new Error(error.message);
-        await refresh();
+        noteOwnInvite(fid, pro.org.id, true);
+        // Sent: a reload that fails afterwards (offline) doesn't make it a failure.
+        void refresh().catch(() => {});
       } else {
         const name = pro.org.brandName || pro.org.name;
         update((s) => ({ ...s, handoffs: [{ id: uid(), familyId: fid, fromOrgId: s.org.id, toOrgId: s.org.id, fromOrgName: name, toOrgName: name, toOrgKind: s.org.kind, note: note.trim(), includeHistory: false, includeNotes: false, endMyCare: false, status: 'pending', createdAt: new Date().toISOString(), kind: 'invite' }, ...(s.handoffs ?? [])] }));
       }
       setOpen(false);
     } catch (e) {
-      const f = inviteFailure(e, { familyId: fid, orgId: pro.org.id });
+      const f = inviteFailure(e, { familyId: fid, orgId: pro.org.id, handoffs: pro.handoffs });
       setErr(f.text);
       // Already invited, referred or a client: reload so the card shows it.
       if (f.reload) await refresh().catch(() => {});
@@ -63,7 +65,9 @@ export function InviteToPractice({ row }: { row: CaseRow }) {
       setBusy(true);
       try {
         // On success it reloads, so the card offers the invite button again; already decided reloads too.
-        setCancelErr(await cancelSent(ownInvite.id, (id) => supabase!.rpc('cancel_handoff', { p_handoff: id }), refresh));
+        const failed = await cancelSent(ownInvite.id, (id) => supabase!.rpc('cancel_handoff', { p_handoff: id }), refresh);
+        if (!failed) noteOwnInvite(fid, pro.org.id, false);
+        setCancelErr(failed);
       } finally {
         setBusy(false);
       }
