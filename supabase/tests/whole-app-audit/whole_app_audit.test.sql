@@ -2103,5 +2103,40 @@ do $$ declare s text; begin
   end loop;
 end $$;
 
+-- 39) A practice's session is credited only to its own staff (or to no one); a colleague in the same practice is fine.
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000391a1');
+insert into families(id, name) values ('00000000-0000-0000-0000-00000039f001', 'Audit 39');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-00000039a002', '00000000-0000-0000-0000-0000000aac00', '00000000-0000-0000-0000-0000000391a1', 'C2', 'staff', 'active');
+insert into family_links(family_id, org_id, status, kind, scopes, expires_at) values
+  ('00000000-0000-0000-0000-00000039f001', '00000000-0000-0000-0000-0000000aac00', 'active', 'ongoing',
+   '{"money":false,"meetings":false,"appointments":false,"meds":false,"plan":false,"checkins":false,"tests":false,"chat":false}', null);
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000aac1';
+do $$ declare ok boolean; begin
+  ok := false;
+  begin
+    insert into care_sessions(family_id, org_id, staff_id, at) values
+      ('00000000-0000-0000-0000-00000039f001', '00000000-0000-0000-0000-0000000aac00', '00000000-0000-0000-0000-0000000aae01', now());
+  exception when insufficient_privilege then ok := true;
+  end;
+  assert ok, 'a session credited to another practice''s staff is refused';
+  insert into care_sessions(id, family_id, org_id, staff_id, at) values
+    ('00000000-0000-0000-0000-00000039c001', '00000000-0000-0000-0000-00000039f001', '00000000-0000-0000-0000-0000000aac00', '00000000-0000-0000-0000-0000000aac01', now()),
+    ('00000000-0000-0000-0000-00000039c002', '00000000-0000-0000-0000-00000039f001', '00000000-0000-0000-0000-0000000aac00', '00000000-0000-0000-0000-00000039a002', now()),
+    ('00000000-0000-0000-0000-00000039c003', '00000000-0000-0000-0000-00000039f001', '00000000-0000-0000-0000-0000000aac00', null, now());
+  ok := false;
+  begin
+    update care_sessions set staff_id = '00000000-0000-0000-0000-0000000aae01' where id = '00000000-0000-0000-0000-00000039c003';
+  exception when insufficient_privilege then ok := true;
+  end;
+  assert ok, 'a session can''t be moved to another practice''s staff either';
+  update care_sessions set status = 'attended', summary = 'ok' where id = '00000000-0000-0000-0000-00000039c002';
+  assert (select count(*) from care_sessions where family_id = '00000000-0000-0000-0000-00000039f001') = 3
+     and (select status from care_sessions where id = '00000000-0000-0000-0000-00000039c002') = 'attended',
+    'own staff, a colleague and no one are saved, and can be updated';
+end $$;
+reset role;
+
 select 'whole_app_audit: ok';
 rollback;

@@ -1985,3 +1985,15 @@ begin
       or t ~ '\m(junkie|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend|retard|retarded)s?\M'
       or t ~ '^[^[:alnum:]]*((just|go|please|plz|pls|u|you|should|now|seriously|literally|so|then|ok|okay)[^[:alnum:]]+)*(kill\s+(yourself|urself)|kys)([^[:alnum:]]+(now|already|lol|then|please|pls|plz))*[^[:alnum:]]*$';
 end $$;
+
+-- 39) Practice sessions: sessions_write checked only pro_linked(family_id, org_id), so staff at one practice could save
+--     a session credited (staff_id) to a staff member of another practice. Nothing was shared by it, but the session
+--     named the wrong person. A session's staff_id is now empty or a staff member of the session's own practice. Any
+--     colleague in that practice counts, not only the person saving it: the app lists a session under the family's
+--     lead clinician, and an owner can log one for a colleague. The read side (USING) is unchanged.
+drop policy if exists sessions_write on public.care_sessions;
+create policy sessions_write on public.care_sessions for all using (pro_linked(family_id, org_id))
+  with check (pro_linked(family_id, org_id)
+              and (staff_id is null or exists (select 1 from public.org_staff s
+                                               where s.id = care_sessions.staff_id and s.org_id = care_sessions.org_id)));
+
