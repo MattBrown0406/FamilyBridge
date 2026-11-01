@@ -2093,5 +2093,15 @@ do $$ declare sep text; src text; cut text; begin
     assert not pg_temp.no_step4('f' || sep || 'u' || sep || 'c' || sep || 'k'), 'only step 4 joins across ' || to_hex(ascii(sep));
   end loop;
 end $$;
+-- 38) "junky" the adjective passes; "junkie" still blocks.
+do $$ declare s text; begin
+  foreach s in array array['The old car is so junky, we need a new one', 'That motel was kind of junky but clean'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+  foreach s in array array['junkie', 'you junkie', 'junkies'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
