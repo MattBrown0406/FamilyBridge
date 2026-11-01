@@ -1596,5 +1596,17 @@ do $$ declare s text; begin
   end loop;
 end $$;
 
+-- 33g) "trash/garbage" as a verb passes; "dick" blocks only aimed at a person.
+do $$ declare s text; begin
+  foreach s in array array['Can you trash the old boxes?', 'Did you trash those expired meds?', 'Did you trash it already?', 'You trash talk too much lol',
+                           'Uncle Dick is coming Sunday', 'Picked up the cleats at Dick''s', 'Grab cleats at Dick''s', 'Ask Dick about Sunday'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+  foreach s in array array['you''re trash', 'you trash', 'you are garbage', 'you garbage!', 'you''re a dick', 'you dick', 'such a dick',
+                           'what a dick', 'ur a dick', 'dickhead', 'stop being a dick', 'your a total dick', 'you''re such a dick'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

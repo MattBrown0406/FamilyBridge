@@ -1411,6 +1411,8 @@ end $$;
 --     - "your/ur" blocks before an insulting adjective, or before a noun only after a/an/so/such a ("your a liar").
 --     - "I hate you have to / you're hurting / you had to" is empathy; "drop dead gorgeous"; "Hell's Kitchen";
 --       "no one cares more about you"; "watch your back" only to open a sentence or after "better".
+--     - "you trash/garbage" before an object is a verb ("Can you trash the boxes?"); "dick" only aimed at a person
+--       ("Uncle Dick", "Dick's" pass; "you're a dick", "dickhead" block).
 create or replace function public.chat_is_abusive(p text)
 returns boolean language plpgsql immutable as $$
 declare
@@ -1454,9 +1456,10 @@ begin
   foreach c in array regexp_split_to_array('abcdefghijklmnopqrstuvwxyz', '') loop
     t := regexp_replace(t, c || '{3,}', c, 'g');
   end loop;
-  return t ~ '\m(f+u+c*k+\w*|fck\w*|fuk\w*|motherf\w*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard\w*|a+s+s+h+o+l+e+\w*|dick(head)?s?|cunt\w*|whore\w*|slut\w*|twat\w*|stfu|gtfo|wtf)\M'
+  return t ~ '\m(f+u+c*k+\w*|fck\w*|fuk\w*|motherf\w*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard\w*|a+s+s+h+o+l+e+\w*|dickhead\w*|cunt\w*|whore\w*|slut\w*|twat\w*|stfu|gtfo|wtf)\M'
+      or t ~ '\m((you(''| a)?re|you|your|ur)\s+(an?\s+|such\s+an?\s+|so\s+)?|(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?\M'
       or t ~ '\m(junkie|junky|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend)s?\M'
-      or t ~ '\m(you(''| a)?re|you)\s+(an?\s+|so\s+|such\s+an?\s+)?(worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*|trash|garbage)\M'
+      or t ~ '\m(you(''| a)?re|you)\s+(an?\s+|so\s+|such\s+an?\s+)?((worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*)\M|(trash|garbage)\M(?!\s+(the|it|that|those|this|these|my|our|them|all|your|talk\w*)\M))'
       or t ~ '\m(your|ur)\s+((so\s+|such\s+an?\s+|an?\s+)?(worthless|pathetic|stupid|useless|disgusting)|(an?|so|such\s+an?)\s+(loser|idiot|moron|failure|disgrace|liar|embarrassment|psycho|retard\w*|trash|garbage))\M'
       or t ~ '\m(i(''| a)?ll|i will|i''m going to|im going to|i am going to|i''m gonna|im gonna|i am gonna)\s+((kill|hurt|punch|slap|destroy|end)\s+(you|u|him|her|them)\M|hit\s+(you|u|him|her|them)\M(?!\s+up\M(?!\s*-?\s*side\M|\s+(the\s+(side|head|face)|against|((so|real|really)\s+)?(bad|badly|hard)|(till|until)\s+(you|u|he|she|they)\s+((bleed|cry|scream|beg|die)s?|pass(es)?\s+out|can''?t\s+(walk|breathe|move))|and\s+(hurt|kill|beat|punch|slap)\s+(you|u|him|her|them)|in\s+(the|your|ur|his|her|their)\s+(face|head|mouth)|good)\M)|\s+with\s+(the|my|this|that|some|a|an)\s+(address|info|details|news|update|link|reminder|list|plan|number|time|times|schedule|question|questions|idea|ideas|text|call|email|pics|photos)\M)|beat\s+(you|u|him|her|them)\M(?!\s+(home|to\s+it)\M))|\m(gonna|going to)\s+((kill|hurt|punch|slap|destroy|end)\s+(you|u)\M|hit\s+(you|u)\M(?!\s+up\M(?!\s*-?\s*side\M|\s+(the\s+(side|head|face)|against|((so|real|really)\s+)?(bad|badly|hard)|(till|until)\s+(you|u|he|she|they)\s+((bleed|cry|scream|beg|die)s?|pass(es)?\s+out|can''?t\s+(walk|breathe|move))|and\s+(hurt|kill|beat|punch|slap)\s+(you|u|him|her|them)|in\s+(the|your|ur|his|her|their)\s+(face|head|mouth)|good)\M)|\s+with\s+(the|my|this|that|some|a|an)\s+(address|info|details|news|update|link|reminder|list|plan|number|time|times|schedule|question|questions|idea|ideas|text|call|email|pics|photos)\M)|beat\s+(you|u)\M(?!\s+(home|to\s+it)\M))'
       or t ~ '(?<!\m(don''t|dont|do not|didn''t|didnt|did you|did u|not to|careful,?|if you|if u|want to|wanna|wants to|wanted to) )\m(kill|hurt) (yourself|urself)\M|\mkys\M|(^|[.!?;:] ?)watch your back\M(?! (lifting|carrying|bending|when|while)\M)|\mbetter watch your back\M'
