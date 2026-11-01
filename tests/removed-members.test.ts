@@ -125,3 +125,44 @@ test('outreach: the loved one is the current person in recovery, whatever order 
     assert.match(sent[0] ?? '', /Loved one: Sam \(son\)/);
   }
 });
+
+test('insights: with no current person in recovery, the push says "your loved one" / "tu ser querido"', async () => {
+  const pushes: Row[] = [];
+  const tables: Record<string, Row[]> = {
+    family_members: MEMBERS.filter((m) => m.id !== 'sam'), families: [{ id: 'f1', name: 'F', insights_enabled: true }],
+    check_ins: [{ family_id: 'f1', day: '2026-10-30', member_id: 'dad', mood: 3, stress: 2 }],
+    push_tokens: [{ user_id: 'u1', token: 't1', locale: 'en' }, { user_id: 'u1', token: 't2', locale: 'es' }],
+  };
+  for (const state of ['open', 'opening']) {
+    pushes.length = 0;
+    class Anthropic {
+      static RateLimitError = class {}; static APIError = class {};
+      messages = { create: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ headline: 'h', window: { state }, messengers: [], coaching: [], drift: [], safety: null }) }] }) };
+    }
+    let handler: any;
+    loadModule('supabase/functions/insights/index.ts', {
+      'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
+      'npm:@supabase/supabase-js@2': { createClient: () => db(tables) },
+      '../_shared/plus.ts': { freeLimitReached: () => null, plusRequired: () => null },
+      '../_shared/push.ts': { sendPush: async (_a: unknown, m: Row[]) => (pushes.push(...m), { sent: m.length, failed: 0, dead: [] }) },
+    }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, EdgeRuntime: { waitUntil: () => {} } });
+    await quiet(() => handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ familyId: 'f1' }) })));
+    const titles = Object.fromEntries(pushes.map((p) => [p.to, p.title]));
+    assert.match(titles.t1 ?? '', /with your loved one$/, state);
+    assert.match(titles.t2 ?? '', /con tu ser querido$/, state);
+  }
+});
+
+test('rehearse: a pending join request in recovery is never the one played', async () => {
+  const pending = { id: 'req', family_id: 'f1', name: 'Pat Pending', role: 'recovery', relation: 'son', status: 'pending', user_id: 'u9', left_at: null, created_at: '2025-12-01' };
+  const h = rehearse();
+  // Older than the current one.
+  h.tables.family_members = [pending, ...h.tables.family_members];
+  assert.equal((await h.start())?.lovedName, 'Sam');
+  // Nobody current: the removed one, never the request.
+  h.tables.family_members = h.tables.family_members.filter((m) => m.id !== 'sam');
+  assert.equal((await h.start())?.lovedName, 'Jake');
+  // Only the request: no name at all.
+  h.tables.family_members = h.tables.family_members.filter((m) => m.id === 'req' || m.id === 'dad');
+  assert.equal((await h.start())?.lovedName, 'your loved one');
+});

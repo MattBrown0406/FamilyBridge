@@ -80,7 +80,7 @@ Deno.serve(async (req) => {
   const [fam, members, money, meetings, appts, meds, doses, boundaries, goals, wins, checkins, tasks, msgs, sessions, upcoming, notes] = await Promise.all([
     // Only what the family shares: the relapse plan with "plan", the money rules with "money" (pro_family checks too).
     sb.rpc('pro_family', { fid: family_id }),
-    q('family_members', 'id, name, role, relation').is('left_at', null), // removed members keep a row, with left_at set
+    q('family_members', 'id, name, role, relation').eq('status', 'active').is('left_at', null), // not pending; removed keep a row with left_at
     q('finance_requests', 'amount, purpose, pay_to, status, created_at').gte('created_at', since),
     q('meeting_logs', 'member_id, type, date, verification').gte('date', sinceDay),
     q('appointments', 'member_id, kind, title, at, status').gte('at', since),

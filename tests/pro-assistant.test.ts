@@ -17,13 +17,13 @@ function setup(tables: Record<string, Row[]>) {
     const filter = (op: string) => (c: string, v: string) => (r.filters.push([op, c, v]), q);
     const q: any = {
       select: (cols: string, o?: { count?: string }) => ((r.cols = cols), (r.count = !!o?.count), q),
-      eq: () => q, in: () => q, or: () => q, gte: filter('gte'), lte: filter('lte'), gt: filter('gt'),
+      eq: (c: string, v: string) => (c === 'status' && r.filters.push(['eq', c, v]), q), in: () => q, or: () => q, gte: filter('gte'), lte: filter('lte'), gt: filter('gt'),
       is: (c: string, v: null) => (r.filters.push(['is', c, String(v)]), q),
       order: (c: string, o?: { ascending?: boolean }) => ((r.order ??= [c, o?.ascending !== false]), q),
       limit: (n: number) => ((r.limit = n), q),
       then: (res: any) => {
         let rows = [...(tables[t] ?? [])].filter((row) => r.filters.every(([op, c, v]) => !(c in row)
-          || (op === 'is' ? row[c] == null : op === 'gte' ? row[c] >= v : op === 'lte' ? row[c] <= v : row[c] > v)));
+          || (op === 'eq' ? row[c] === v : op === 'is' ? row[c] == null : op === 'gte' ? row[c] >= v : op === 'lte' ? row[c] <= v : row[c] > v)));
         const count = rows.length;
         if (r.order) { const [c, asc] = r.order; rows.sort((a, b) => (a[c] < b[c] ? -1 : a[c] > b[c] ? 1 : 0) * (asc ? 1 : -1)); }
         if (r.limit) rows = rows.slice(0, r.limit);
@@ -221,10 +221,11 @@ test('pro assistant: just over budget, the other lists give way before any priva
   assert.equal(o.trimmed_oldest_entries.our_private_notes, undefined);
 });
 
-test('pro assistant: removed family members are left out of the snapshot', async () => {
+test('pro assistant: removed family members and pending join requests are left out of the snapshot', async () => {
   const h = setup({ ...PRACTICE(), family_members: [
     { id: 'mom', name: 'Mom', role: 'parent', relation: 'mother', left_at: '2026-09-02T00:00:00Z' },
-    { id: 'dad', name: 'Dad', role: 'parent', relation: 'father', left_at: null },
+    { id: 'dad', name: 'Dad', role: 'parent', relation: 'father', left_at: null, status: 'active' },
+    { id: 'ask', name: 'Asking', role: 'parent', relation: 'aunt', left_at: null, status: 'pending' },
   ] });
   assert.equal(await h.call(), 200);
   assert.deepEqual(h.snapshot().members.map((m: Row) => m.id), ['dad']);

@@ -254,14 +254,15 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
   const wasOpen = last && last.window_state !== 'closed' && Date.now() - new Date(last.created_at).getTime() < 3 * 86400_000;
   if (data.safety || (data.window.state !== 'closed' && !wasOpen)) {
     const first = data.messengers[0] ? members.find((m) => m.id === data.messengers[0].memberId)?.name : undefined;
-    const name = loved?.name ?? '';
+    const name = loved?.name?.trim() || 'your loved one';
+    const nameEs = loved?.name?.trim() || 'tu ser querido';
     await push(admin, members.filter((m) => m.role !== 'recovery' && m.user_id).map((m) => m.user_id), row.id, {
       en: data.safety
         ? { title: 'Family Insights: safety check', body: 'Something in recent messages may need attention now. Open FamilyBridge.' }
         : { title: data.window.state === 'open' ? `A window may be open with ${name}` : `A window may be opening with ${name}`, body: `${first ? `${first} may be the best person to reach out. ` : ''}Open Family Insights for what to say.` },
       es: data.safety
         ? { title: 'Family Insights: revisa esto', body: 'Algo en los mensajes recientes puede necesitar atención ahora. Abre FamilyBridge.' }
-        : { title: data.window.state === 'open' ? `Puede haber una ventana abierta con ${name}` : `Puede estar abriéndose una ventana con ${name}`, body: `${first ? `${first} puede ser la mejor persona para acercarse. ` : ''}Abre Family Insights para saber qué decir.` },
+        : { title: data.window.state === 'open' ? `Puede haber una ventana abierta con ${nameEs}` : `Puede estar abriéndose una ventana con ${nameEs}`, body: `${first ? `${first} puede ser la mejor persona para acercarse. ` : ''}Abre Family Insights para saber qué decir.` },
     });
   }
   return row;
