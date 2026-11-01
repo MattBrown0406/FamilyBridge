@@ -516,3 +516,8 @@ test('round 34: every pattern stays linear on crafted 4000-character input', () 
     assert.ok(ms < 50, `${Math.round(ms)} ms on ${JSON.stringify(s.slice(0, 12))}...`);
   }
 });
+
+test('round 35 (38): the everyday adjective "junky" passes; "junkie(s)" still blocks', () => {
+  for (const s of ['The old car is so junky, we need a new one', 'That motel was kind of junky but clean', 'junky', 'junkys']) assert.equal(moderate(s).level, 'ok', s);
+  for (const s of ['junkie', 'you junkie', 'junkies', 'once a junkie always a junkie']) blocked(s);
+});
