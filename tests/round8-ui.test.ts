@@ -245,3 +245,16 @@ test('round 12: another practice\'s hidden pending referral, revealed by "alread
   assert.deepEqual({ ...handoffs.waitingAtPractice([{ ...old, id: 'i', fromOrgId: 'me', status: 'pending', kind: 'invite' }], 'f', 'me', 'crisis') }, { kind: 'invite' });
   handoffs.forgetToldPending();
 });
+
+test('round 12: the practice\'s own accepted invite is not "Referred by" itself nor a handoff it sent', () => {
+  const base = { familyId: 'f', status: 'accepted', createdAt: '2026-10-01T00:00:00Z' };
+  const ownInvite = { ...base, id: 'inv', fromOrgId: 'me', toOrgId: 'me', kind: 'invite' };
+  const receivedRef = { ...base, id: 'in', fromOrgId: 'other', toOrgId: 'me', kind: 'handoff' };
+  const sentRef = { ...base, id: 'out', fromOrgId: 'me', toOrgId: 'next', status: 'pending' };
+  const otherFamily = { ...receivedRef, id: 'g', familyId: 'g' };
+  const { received, sent } = handoffs.journeyHandoffs([ownInvite, receivedRef, sentRef, otherFamily], 'f', 'me');
+  assert.deepEqual(received.map((h: any) => h.id), ['in']);
+  assert.deepEqual(sent.map((h: any) => h.id), ['out']);
+  // A pending referral received is not shown as received until accepted.
+  assert.equal(handoffs.journeyHandoffs([{ ...receivedRef, status: 'pending' }], 'f', 'me').received.length, 0);
+});

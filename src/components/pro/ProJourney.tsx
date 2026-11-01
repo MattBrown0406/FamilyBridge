@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Intro, Label, Pill, Row, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
-import { cancelFailure, crisisJourneyKey, handoffError, offersReferAndComplete, previewOutcome } from '@/lib/handoffs';
+import { cancelFailure, crisisJourneyKey, handoffError, journeyHandoffs, offersReferAndComplete, previewOutcome } from '@/lib/handoffs';
 import { uid } from '@/lib/id';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -55,9 +55,8 @@ export function ProJourney({ row }: { row: CaseRow }) {
   const [cancelErr, setCancelErr] = useState<string | null>(null);
   if (!pro) return null;
 
-  const handoffs = (pro.handoffs ?? []).filter((h) => h.familyId === fid);
-  const received = handoffs.filter((h) => h.toOrgId === pro.org.id && h.status === 'accepted');
-  const sent = handoffs.filter((h) => h.fromOrgId === pro.org.id);
+  // The practice's own "Invite to become a client" is neither a referral received nor a handoff sent.
+  const { received, sent } = journeyHandoffs(pro.handoffs, fid, pro.org.id);
   const hist = pro.history;
   const grants = (hist?.grants ?? []).filter((g) => g.familyId === fid);
   const sourceName = (orgId: string) => grants.find((g) => g.sourceOrgId === orgId)?.sourceOrgName ?? t('journey.earlierPractice');

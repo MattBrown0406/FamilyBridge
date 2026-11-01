@@ -75,6 +75,18 @@ export const crisisJourneyKey = (handoffs: CareHandoff[] | undefined, familyId: 
   waitingAtPractice(handoffs, familyId, orgId, linkKind) ? 'journey.crisisPending' : 'journey.crisisOnly';
 
 /**
+ * The Journey tab's handoffs for this family: ones received (accepted) from other practices, and ones this practice sent.
+ * A practice's own "Invite to become a client" (from and to itself) is neither.
+ */
+export function journeyHandoffs(handoffs: CareHandoff[] | undefined, familyId: string, orgId: string) {
+  const mine = (handoffs ?? []).filter((h) => h.familyId === familyId && h.kind !== 'invite');
+  return {
+    received: mine.filter((h) => h.toOrgId === orgId && h.status === 'accepted'),
+    sent: mine.filter((h) => h.fromOrgId === orgId),
+  };
+}
+
+/**
  * A failed cancel: what to say, and whether to reload. cancel_handoff says 'not found' once the handoff is no longer
  * pending (the family already decided, or it was cancelled elsewhere): that is "already handled", and the list reloads
  * so it shows what happened.
