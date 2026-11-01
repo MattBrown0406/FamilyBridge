@@ -75,11 +75,12 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
     if (path === '/v2/payments/PAYB') return Response.json({ payment: { id: 'PAYB', order_id: 'ORDB', status: 'COMPLETED', amount_money: { amount: 39900 }, customer_id: 'CUST', location_id: 'LOC' } });
     if (path === '/v2/customers/search') {
       const ref = body.query?.filter?.reference_id?.exact;
-      return Response.json({ customers: customerSearchLag ? [] : customers.filter((x) => x.reference_id === ref) });
+      // While lagging, only customers made long ago are searchable.
+      return Response.json({ customers: customers.filter((x) => !customerSearchLag || x.old).filter((x) => x.reference_id === ref) });
     }
     if (path === '/v2/customers') {
       const id = once(body.idempotency_key, () => `CUST${++made}`);
-      if (!customers.some((x) => x.id === id)) customers.push({ id, reference_id: body.reference_id });
+      if (!customers.some((x) => x.id === id)) customers.push({ id, reference_id: body.reference_id, created_at: new Date().toISOString() });
       return Response.json({ customer: { id } });
     }
     if (path === '/v2/cards') return Response.json({ card: { id: once(body.idempotency_key, () => `CARD${++made}`) } });
@@ -131,6 +132,8 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
   return {
     tables, square, subs, calls, finalize, webhook, shared, db, errors,
     setCustomerSearchLag: (v: boolean) => { customerSearchLag = v; },
+    /** A customer an earlier no-customer checkout of this practice made long ago. */
+    addOldCustomer: () => { customers.push({ id: 'CUSTOLD', reference_id: O, old: true, created_at: new Date(Date.now() - 60 * DAY).toISOString() }); },
     checkout: () => tables.practice_checkouts[0],
     bill: () => tables.practice_billing[0],
     planUntil: () => new Date(tables.organizations[0].plan_until).getTime(),
@@ -449,6 +452,27 @@ test('finalizeCheckout: a superseded checkout whose new customer is not searchab
   assert.equal(await h.webhook(paidEvent), 200);
   assert.match(h.bill().note, /check Square for an extra subscription/);
   // Once searchable, a later retry stops it.
+  h.setCustomerSearchLag(false);
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.ok(h.subs[strayId].canceled_date);
+});
+
+test("finalizeCheckout: an older customer of the practice doesn't count as finding the superseded checkout's own", async () => {
+  const h = harness({ noCustomer: true });
+  h.addOldCustomer();
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'solo', period: 'monthly', amount_cents: 14900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500);
+  const strayId = Object.keys(h.subs).find((k) => k !== 'OLD')!;
+  h.setFail();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await h.finalize({ checkoutId: 'B' })).ok, true);
+  h.setCustomerSearchLag(true); // only CUSTOLD is searchable
+  assert.equal(await h.webhook(paidEvent), 500, 'retried, not done');
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.match(h.bill().note, /check Square for an extra subscription/);
+  assert.equal(h.subs[strayId].canceled_date, undefined);
   h.setCustomerSearchLag(false);
   assert.equal(await h.webhook(paidEvent), 200);
   assert.ok(h.subs[strayId].canceled_date);

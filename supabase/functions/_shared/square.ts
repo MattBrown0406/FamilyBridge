@@ -303,16 +303,16 @@ async function subscriptionsOnFile(db: SupabaseClient, ids: string[]): Promise<S
 
 const subscriptionEnded = (s: Row) => s.status === 'CANCELED' || s.status === 'DEACTIVATED';
 
-/** The Square customers made for this practice by a checkout (reference_id = the practice). Throws if Square can't be searched. */
-async function practiceCustomers(orgId: string): Promise<string[]> {
-  const ids: string[] = [];
+/** The Square customers made for this practice by checkouts (reference_id = the practice). Throws if Square can't be searched. */
+async function practiceCustomers(orgId: string): Promise<Row[]> {
+  const all: Row[] = [];
   let cursor: string | undefined;
   do {
     const r = await sq('/v2/customers/search', { body: { cursor, query: { filter: { reference_id: { exact: orgId } } } } });
-    ids.push(...(r.customers ?? []).map((x: Row) => x.id));
+    all.push(...(r.customers ?? []));
     cursor = r.cursor;
   } while (cursor);
-  return ids;
+  return all;
 }
 
 /** Every Square subscription of a customer at a location. Throws if Square can't be searched. */
@@ -348,7 +348,11 @@ async function stopSuperseded(db: SupabaseClient, c: Row, later: Row, paymentId?
     return;
   }
   // Without a customer on the payment, the first attempt made one for this practice (reference_id = the practice).
-  const customerIds: string[] = pay.payment.customer_id ? [pay.payment.customer_id] : await practiceCustomers(c.org_id);
+  // That customer is new (made after the claim); one from an earlier checkout of the practice isn't it, so finding
+  // only those says nothing.
+  const customerIds: string[] = pay.payment.customer_id
+    ? [pay.payment.customer_id]
+    : (await practiceCustomers(c.org_id)).filter((x) => x.created_at && new Date(x.created_at).getTime() >= new Date(c.completed_at).getTime() - CLOCK_SKEW_MS).map((x) => x.id);
   if (!customerIds.length) {
     // Square can take a minute or more before a new customer shows up in search: shortly after the claim, come back
     // later (the webhook retries; the return page reads "still processing"). After that, an admin checks Square.
