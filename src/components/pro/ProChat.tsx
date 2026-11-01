@@ -5,6 +5,7 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 import { Avatar, Button, Intro, Row, Small } from '@/components/ui';
 import { dayKey, fmtDay, fmtTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
+import { LIMITS, overLimit } from '@/lib/limits';
 import { moderate } from '@/lib/moderation';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
@@ -42,6 +43,8 @@ export function ProChat({ row }: { row: CaseRow }) {
   const send = () => {
     const body = text.trim();
     if (!body) return;
+    // Over the database's 4000 characters: keep the text and say so.
+    if (overLimit(body, LIMITS.message)) return setWarn(t('common:errors.tooLong', { max: LIMITS.message }));
     if (moderate(body).level === 'block') return setWarn(t('chat.blocked'));
     const msg: ChatMessage = { id: uid(), memberId: 'system', senderStaffId: pro.meId, orgId: pro.org.id, text: body, at: new Date().toISOString(), kind: 'message', replyTo: replyTo?.id };
     update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === row.c.link.id ? { ...c, family: { ...c.family, chat: [...c.family.chat, msg] } } : c)) }));
@@ -123,6 +126,7 @@ export function ProChat({ row }: { row: CaseRow }) {
         <TextInput
           value={text}
           onChangeText={setText}
+          maxLength={LIMITS.message}
           multiline
           placeholder={t('chat.placeholder')}
           placeholderTextColor="#9AA5B1"

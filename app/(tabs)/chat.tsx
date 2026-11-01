@@ -8,6 +8,7 @@ import { Avatar, Body, Button, Chips, Field, Row, Sheet, Small } from '@/compone
 import { dayKey, fmtDay, fmtTime } from '@/lib/dates';
 import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
+import { LIMITS, overLimit } from '@/lib/limits';
 import { moderate, type ModerationResult } from '@/lib/moderation';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -22,6 +23,7 @@ export default function Chat() {
   const { state, me, member, update } = useFamily();
   const [text, setText] = useState('');
   const [check, setCheck] = useState<ModerationResult | null>(null);
+  const [tooLong, setTooLong] = useState(false);
   const [pauseOpen, setPauseOpen] = useState(false);
   const [pauseTopic, setPauseTopic] = useState('');
   const [pauseFor, setPauseFor] = useState<(typeof PAUSE_WINDOWS)[number]>('24h');
@@ -65,6 +67,8 @@ export default function Chat() {
   const send = (force = false) => {
     const body = text.trim();
     if (!body) return;
+    // The database takes up to 4000 characters: keep what was typed and say so, rather than lose it to a refused save.
+    if (overLimit(body, LIMITS.message)) return setTooLong(true);
     const result = moderate(body);
     if (result.level === 'block') {
       setCheck(result);
@@ -185,13 +189,15 @@ export default function Chat() {
         </View>
       ) : null}
 
+      {tooLong ? <Small style={{ color: colors.coral, paddingHorizontal: space(4) }}>{t('common:errors.tooLong', { max: LIMITS.message })}</Small> : null}
       <View style={styles.composer}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('pause.title')} onPress={() => { setPauseCheck(null); setPauseOpen(true); }} style={styles.pauseBtn}>
           <Ionicons name="hand-left-outline" size={20} color={colors.plum} />
         </Pressable>
         <TextInput
           value={text}
-          onChangeText={(v) => { setText(v); if (check) setCheck(null); }}
+          onChangeText={(v) => { setText(v); if (check) setCheck(null); setTooLong(false); }}
+          maxLength={LIMITS.message}
           placeholder={t('placeholder')}
           placeholderTextColor="#9AA5B1"
           style={styles.input}
@@ -205,7 +211,7 @@ export default function Chat() {
 
       <Sheet visible={pauseOpen} onClose={() => setPauseOpen(false)} title={t('pause.title')}>
         <Body>{t('pause.explainer')}</Body>
-        <Field label={t('pause.topicLabel')} value={pauseTopic} onChangeText={(v) => { setPauseTopic(v); setPauseCheck(null); }} placeholder={t('pause.topicPlaceholder')} />
+        <Field label={t('pause.topicLabel')} value={pauseTopic} onChangeText={(v) => { setPauseTopic(v); setPauseCheck(null); }} placeholder={t('pause.topicPlaceholder')} maxLength={300} />
         <Chips options={PAUSE_WINDOWS} value={pauseFor} onChange={setPauseFor} labels={{ '1h': t('pause.windows.1h'), tonight: t('pause.windows.tonight'), '24h': t('pause.windows.24h') }} />
         {pauseCheck ? (
           <View style={[styles.check, { marginHorizontal: 0, backgroundColor: colors.coralSoft }]}>

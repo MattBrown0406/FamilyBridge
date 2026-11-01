@@ -774,3 +774,21 @@ test('round 24: counts of 1 read in the singular in both languages', async () =>
     assert.equal(t('es', ns, key, { ...o, count: 2 }), es2);
   }
 });
+
+test('round 25: message composers stop at 4000 characters and keep longer text with a message', async () => {
+  const { LIMITS, overLimit } = loadModule('src/lib/limits.ts', {});
+  assert.equal(LIMITS.message, 4000);
+  assert.equal(overLimit('a'.repeat(4000), 4000), false);
+  assert.equal(overLimit('a'.repeat(4001), 4000), true);
+  // Counted as Postgres counts (characters, not UTF-16 units): 4000 emoji fit.
+  assert.equal(overLimit('😀'.repeat(4000), 4000), false);
+  const { readFileSync } = await import('node:fs');
+  for (const f of ['app/(tabs)/chat.tsx', 'src/components/care/Thread.tsx', 'src/components/pro/ProChat.tsx']) {
+    const src = readFileSync(f, 'utf8');
+    assert.ok(src.includes('maxLength={LIMITS.message}'), f);
+    // The guard runs before the text is cleared or sent.
+    const send = src.slice(src.indexOf('const send'));
+    assert.ok(send.indexOf('overLimit(body, LIMITS.message)') > 0 && send.indexOf('overLimit(body, LIMITS.message)') < send.indexOf("setText('')"), f);
+  }
+  for (const l of ['en', 'es']) assert.match(JSON.parse(readFileSync(`src/locales/${l}/common.json`, 'utf8')).errors.tooLong, /\{\{max\}\}/);
+});
