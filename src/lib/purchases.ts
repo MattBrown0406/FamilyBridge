@@ -31,13 +31,14 @@ export async function configurePurchases(userId: string | null): Promise<boolean
   }
 }
 
-export async function getPackages(): Promise<PurchasesPackage[]> {
+/** The Family Plus packages: [] when the store really offers none, null when they couldn't be loaded (try again). */
+export async function getPackages(): Promise<PurchasesPackage[] | null> {
   if (!KEY) return [];
   try {
     const offerings = await Purchases.getOfferings();
     return (offerings.all[FAMILY_OFFERING] ?? offerings.current)?.availablePackages ?? [];
   } catch {
-    return [];
+    return null;
   }
 }
 

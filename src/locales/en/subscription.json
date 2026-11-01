@@ -78,5 +78,6 @@
     "insights_one": "Your family has {{count}} free Insights read left this month",
     "insights_other": "Your family has {{count}} free Insights reads left this month",
     "seePlus": "See Plus"
-  }
+  },
+  "loadFailed": "Couldn't load the plans. Try again."
 }

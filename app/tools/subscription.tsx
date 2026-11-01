@@ -23,7 +23,10 @@ export default function Subscription() {
   const sponsored = future(state.plan?.sponsorUntil);
   const ownActive = future(state.plan?.ownUntil) || (!!state.premium && !sponsored);
   const sponsorEndsSoon = sponsored && new Date(state.plan!.sponsorUntil!).getTime() - Date.now() < 15 * 864e5;
+  // null while loading; loadFailed when the store couldn't be reached (a Retry, not "coming soon").
   const [pkgs, setPkgs] = useState<PurchasesPackage[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const loadSeq = useRef(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   // A purchase or restore went through in the App Store; the message follows what the family's plan actually shows.
@@ -34,9 +37,24 @@ export default function Subscription() {
   const per = (p: PurchasesPackage) => (PERIODS[p.packageType] ? t(`per.${PERIODS[p.packageType]}`) : '');
   const monthly = pkgs?.find((p) => p.packageType === 'MONTHLY') ?? pkgs?.[0];
 
+  // Only the latest load answers (a Retry, or the store becoming ready, starts a new one).
+  const loadPackages = async () => {
+    const seq = ++loadSeq.current;
+    setLoadFailed(false);
+    setPkgs(null);
+    const found = await getPackages().catch(() => null);
+    if (seq !== loadSeq.current) return;
+    if (found) setPkgs(found);
+    else setLoadFailed(true);
+  };
+
   useEffect(() => {
-    if (storeReady) getPackages().then(setPkgs);
-    else setPkgs([]);
+    if (storeReady) void loadPackages();
+    else {
+      loadSeq.current++;
+      setLoadFailed(false);
+      setPkgs([]);
+    }
   }, [storeReady]);
 
   // App Store → RevenueCat → our server takes a moment: reload the family until Plus shows (or give up quietly).
@@ -122,6 +140,11 @@ export default function Subscription() {
           <Intro icon="information-circle">{t('demo')}</Intro>
         ) : !storeReady ? (
           <Intro icon="information-circle">{Platform.OS === 'web' ? t('webOnly') : t('comingSoon')}</Intro>
+        ) : loadFailed ? (
+          <View style={{ gap: space(2), alignItems: 'center' }}>
+            <Body style={{ textAlign: 'center' }}>{t('loadFailed')}</Body>
+            <Button small kind="secondary" icon="refresh" title={t('common:actions.tryAgain')} onPress={() => void loadPackages()} />
+          </View>
         ) : pkgs === null ? (
           <ActivityIndicator color={colors.bridge} />
         ) : pkgs.length === 0 ? (

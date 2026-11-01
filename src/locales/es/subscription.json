@@ -82,5 +82,6 @@
     "insights_one": "A tu familia le queda {{count}} lectura gratis de Insights este mes",
     "insights_other": "A tu familia le quedan {{count}} lecturas gratis de Insights este mes",
     "seePlus": "Ver Plus"
-  }
+  },
+  "loadFailed": "No se pudieron cargar los planes. Inténtalo de nuevo."
 }
