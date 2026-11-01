@@ -144,11 +144,11 @@ export function Pill({ text, color = colors.bridge, bg, icon }: { text: string; 
 
 export function Chips<T extends string>({ options, value, onChange, labels, disabled }: { options: readonly T[]; value: T | null; onChange: (v: T) => void; labels?: Partial<Record<T, string>>; disabled?: boolean }) {
   return (
-    <View style={[s.chips, disabled && { opacity: 0.5 }]}>
+    <View role="radiogroup" style={[s.chips, disabled && { opacity: 0.5 }]}>
       {options.map((o) => {
         const on = o === value;
         return (
-          <Pressable key={o} accessibilityRole="radio" accessibilityState={{ selected: on, disabled: !!disabled }} disabled={disabled} onPress={() => onChange(o)} style={[s.chip, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
+          <Pressable key={o} accessibilityRole="radio" aria-checked={on} aria-disabled={!!disabled} disabled={disabled} onPress={() => onChange(o)} style={[s.chip, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
             <Text style={[s.chipText, on && { color: '#fff' }]}>{labels?.[o] ?? o}</Text>
           </Pressable>
         );
@@ -163,7 +163,7 @@ export function MultiChips<T extends string>({ options, values, onToggle, labels
       {options.map((o) => {
         const on = values.includes(o);
         return (
-          <Pressable key={o} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => onToggle(o)} style={[s.chip, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
+          <Pressable key={o} accessibilityRole="checkbox" aria-checked={on} onPress={() => onToggle(o)} style={[s.chip, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
             <Text style={[s.chipText, on && { color: '#fff' }]}>{labels?.[o] ?? o}</Text>
           </Pressable>
         );
@@ -220,11 +220,11 @@ export function MemberPicker({ value, onChange, includeProfessionals = false, on
   // People who were removed keep their history but aren't a choice any more.
   const list = state.members.filter((m) => !m.left && (includeProfessionals || m.role !== 'professional') && (!only || only.includes(m.id)));
   return (
-    <View style={s.chips}>
+    <View role="radiogroup" style={s.chips}>
       {list.map((m) => {
         const on = m.id === value;
         return (
-          <Pressable key={m.id} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={m.name} onPress={() => onChange(m.id)} style={[s.memberChip, on && { borderColor: m.color, backgroundColor: `${m.color}14` }]}>
+          <Pressable key={m.id} accessibilityRole="radio" aria-checked={on} accessibilityLabel={m.name} onPress={() => onChange(m.id)} style={[s.memberChip, on && { borderColor: m.color, backgroundColor: `${m.color}14` }]}>
             <Avatar member={m} size={22} />
             <Text style={[s.chipText, on && { color: m.color }]}>{m.name}</Text>
           </Pressable>

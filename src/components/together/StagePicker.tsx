@@ -41,7 +41,7 @@ export function StagePicker({ onPicked }: { onPicked?: () => void }) {
           <Pressable
             key={k}
             accessibilityRole="radio"
-            accessibilityState={{ selected: on, disabled: !helper }}
+            aria-checked={on} aria-disabled={!helper}
             disabled={!helper}
             onPress={() => pick(k)}
             style={{ flexDirection: 'row', gap: space(3), alignItems: 'center', padding: space(3.5), borderRadius: radius.md, borderWidth: 1, borderColor: on ? colors.plum : colors.line, backgroundColor: on ? colors.plumSoft : colors.card }}
