@@ -78,6 +78,7 @@ Deno.serve(async (req) => {
         result: row.result,
         ...(r.substances !== undefined || r.result === 'negative' ? { substances: r.substances ?? [] } : {}),
         ...(r.note !== undefined ? { note: r.note } : {}),
+        // Only a readable collection day (see isoDay in labs.ts) changes the saved day.
         ...(r.collectedOn ? { day: r.collectedOn } : {}),
         ...(r.kind ? { kind: r.kind } : {}),
         ...(r.observed !== undefined ? { observed: r.observed } : {}),

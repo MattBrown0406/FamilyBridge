@@ -67,7 +67,7 @@ function generic(p: Json): LabResult[] {
     return {
       kitCode,
       status: (['collected', 'received', 'resulted', 'rejected'].includes(status) ? status : 'resulted') as LabResult['status'],
-      collectedOn: r.collected_at ? String(r.collected_at).slice(0, 10) : undefined,
+      collectedOn: r.collected_at ? isoDay(r.collected_at) : undefined,
       resultedOn: r.resulted_at ? isoDay(r.resulted_at) : undefined,
       kind: (['saliva', 'urine', 'hair', 'blood'].includes(specimen) ? specimen : undefined) as LabResult['kind'],
       result: (['negative', 'positive', 'dilute', 'pending'].includes(overall) ? overall : 'pending') as LabResult['result'],

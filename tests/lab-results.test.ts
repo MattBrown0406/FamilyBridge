@@ -259,3 +259,25 @@ test('lab-results: a resulted_at that isn\'t a real YYYY-MM-DD date is ignored a
     assert.equal(h.tables.drug_tests[0].day, '2026-10-30', String(resulted_at));
   }
 });
+
+test('lab-results: a collected_at that isn\'t a real YYYY-MM-DD date gives way to resulted_at, then today in US Pacific time', async () => {
+  for (const collected_at of ['Sep 22, 2026 8:00 AM', 1761876000, '2026-02-30T10:00:00Z']) {
+    const a = harness({ now: '2026-10-31T02:00:00Z' });
+    const r = await a.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative', collected_at, resulted_at: '2026-09-22T08:00:00-07:00' });
+    assert.equal(r.status, 200, `${collected_at}: ${JSON.stringify(r.body)}`);
+    assert.equal(a.tables.drug_tests[0].day, '2026-09-22', `${collected_at}: resulted_at's day`);
+    const b = harness({ now: '2026-10-31T02:00:00Z' });
+    await b.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative', collected_at });
+    assert.equal(b.tables.drug_tests[0].day, '2026-10-30', `${collected_at}: today in US Pacific time`);
+  }
+});
+
+test('lab-results: a correction with an unreadable collected_at keeps the saved day', async () => {
+  const h = harness();
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative', collected_at: '2026-10-20T09:00:00Z' });
+  const r = await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'positive', collected_at: 'Sep 22, 2026 8:00 AM', analytes: [{ name: 'THC', result: 'positive' }] });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(h.tables.drug_tests.length, 1);
+  assert.equal(h.tables.drug_tests[0].day, '2026-10-20');
+  assert.equal(h.tables.drug_tests[0].result, 'positive');
+});
