@@ -7,6 +7,7 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { fmtWhen, money } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { neededWith } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
@@ -21,7 +22,7 @@ const SCRIPT_KINDS: ScriptKind[] = ['money', 'housing', 'ride', 'bills', 'legal'
 /** The Family Pact: one living agreement, re-signed by everyone after every change. */
 export default function PactScreen() {
   const { t } = useTranslation('together');
-  const { state, me, member, mode, update } = useFamily();
+  const { state, me, member, mode, update, save: saveEdit } = useFamily();
   // Who can vote on money (as on the Finances screen): approvers still in the family, with an account when synced.
   const approverCount = state.members.filter((m) => !m.left && isApprover(m) && (mode !== 'synced' || !!m.userId)).length;
   const { lovedName, helper, demo } = useTogether();
@@ -30,8 +31,11 @@ export default function PactScreen() {
   // The pact the sheet was opened from (null: none, from Start), and whether another helper's save got there first.
   const [base, setBase] = useState<PactBase>(null);
   const [stale, setStale] = useState(false);
+  // Why the last save didn't go through (the server refused it; the store undid it and the sheet opened again).
+  const [failed, setFailed] = useState<string | null>(null);
   const open = (p: typeof pact) => {
     setStale(false);
+    setFailed(null);
     setBase(p ? { version: p.version, body: p.body } : null);
     setEditing(p ? { ...p.body, will: [...p.body.will], wont: [...p.body.wont], answers: { ...p.body.answers } } : template());
   };
@@ -53,7 +57,7 @@ export default function PactScreen() {
     answers: Object.fromEntries(PACT_ANSWER_KINDS.map((k) => [k, t(`pact.templateAnswers.${k}`)])),
     invitation: t('pact.templateInvitation', { name: lovedName }),
   });
-  const save = () => {
+  const save = async () => {
     if (!editing) return;
     const body: PactBody = {
       goal: clip(editing.goal.trim(), 300),
@@ -73,13 +77,25 @@ export default function PactScreen() {
     // Nothing changed from what the sheet started with: no new version for everyone to sign again.
     if (outcome === 'unchanged') return setEditing(null);
     const now = new Date().toISOString();
-    update((s) => {
+    const draft = editing;
+    const from = base;
+    let wrote = false;
+    setEditing(null);
+    const refused = await saveEdit((s) => {
       const cur = currentPact(s);
-      if (pactSaveOutcome(cur, base, body) !== 'save') return s;
+      if (pactSaveOutcome(cur, from, body) !== 'save') return s;
+      wrote = true;
       // The server sets the real version; showing the next one right away makes it clear everyone signs again.
       return { ...s, pacts: cur ? [{ ...cur, body, version: cur.version + 1, updatedBy: me.id, updatedAt: now }] : [{ id: uid(), body, version: 1, updatedBy: me.id, updatedAt: now }] };
     });
-    setEditing(null);
+    if (wrote && refused) {
+      // The server refused it and the store went back to the pact the sheet was opened on: open the sheet again
+      // with this draft, on the same base, so it can be saved again.
+      setBase(from);
+      setEditing(draft);
+      setStale(false);
+      setFailed(friendlyError(refused));
+    }
   };
   const sign = () =>
     update((s) => {
@@ -217,6 +233,7 @@ export default function PactScreen() {
             ))}
             <Field label={t('pact.invitation', { name: lovedName })} placeholder={t('pact.invitationPlaceholder', { name: lovedName })} value={editing.invitation} onChangeText={(v) => setEditing({ ...editing, invitation: v })} multiline maxLength={600} />
             {stale ? <Small style={{ color: colors.coral }}>{t('common:errors.changedElsewhere')}</Small> : null}
+            {failed ? <Small style={{ color: colors.coral }}>{failed}</Small> : null}
             <Button icon="ribbon" title={t('pact.save')} disabled={!editing.goal.trim()} onPress={save} />
           </>
         ) : null}

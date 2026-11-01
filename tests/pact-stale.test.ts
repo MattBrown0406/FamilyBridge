@@ -12,11 +12,21 @@ const el = (type: any, props: any) => ({ type, props });
 const all = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(all) : [n, ...all(n.props?.children)]);
 const text = (n: any): string[] => (n == null || n === false ? [] : typeof n === 'string' ? [n] : Array.isArray(n) ? n.flatMap(text) : typeof n === 'object' ? text(n.props?.children) : []);
 
-function mount(path: string, family: { state: any }) {
+function mount(path: string, family: { state: any; refuse?: string | null }) {
   const slots: any[] = []; let at = 0;
   const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => { slots[k] = typeof v === 'function' ? v(slots[k]) : v; }]; } };
   const updates: any[] = [];
   const me = { id: 'a', role: 'parent', name: 'A' };
+  // Like FamilyStore.save: shows the edit at once; when the server refuses it, the store goes back to what it had
+  // and the promise resolves with the reason. A closure that returns the same state sends nothing.
+  const saveDouble = (fn: any) => {
+    updates.push(fn);
+    const prev = family.state;
+    const next = fn(prev);
+    family.state = next;
+    if (next !== prev && family.refuse) { family.state = prev; return Promise.resolve(family.refuse); }
+    return Promise.resolve(null);
+  };
   const { default: Screen } = loadModule(path, {
     '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { Stack: { Screen: 'S' }, router: { push() {} } }, react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'react-i18next': { useTranslation: () => ({ t: (k: string, o?: any) => (o?.returnObjects ? [] : k) }) }, 'react-native': { Pressable: 'P', View: 'V', Linking: {} },
@@ -25,7 +35,8 @@ function mount(path: string, family: { state: any }) {
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/dates': { fmtWhen: () => '', money: () => '', relTime: () => '' },
     '@/lib/financeRules': { neededWith: () => 1 }, '@/lib/id': { uid: () => 'new-id' }, '@/lib/limits': { clip: (s: string) => s },
     '@/lib/scores': { agreedBoundaryCount: () => 0, isApprover: () => true }, '@/lib/together': together,
-    '@/store/FamilyStore': { useFamily: () => ({ state: family.state, me, member: () => me, mode: 'synced', update: (fn: any) => { updates.push(fn); family.state = fn(family.state); } }) },
+    '@/lib/errors': { friendlyError: (m: string) => `friendly:${m}` },
+    '@/store/FamilyStore': { useFamily: () => ({ state: family.state, me, member: () => me, mode: 'synced', update: (fn: any) => { updates.push(fn); family.state = fn(family.state); }, save: saveDouble }) },
     '@/theme': { colors: {}, space: () => 0 }, '@/types': types,
   });
   const render = () => { at = 0; return Screen(); };
@@ -103,4 +114,68 @@ test('round 55: a treatment-plan draft whose plan another helper saved meanwhile
   press(h, 'treatment.save');
   assert.equal(h.updates.length, 1);
   assert.equal(f.state.treatmentPlans[0].data.driver, 'Bo');
+});
+
+const plan = (driver: string, at: string) => ({ id: 'tp', data: { options: [], insurance: '', driver, bag: [], invitation: '' }, updatedAt: at });
+const fields = (h: ReturnType<typeof mount>) => h.nodes().filter((n) => n.type === 'Field').map((n) => n.props.value);
+
+// Round 56: the plan screen moved its base to the new time straight after the save whether or not it landed. After a
+// refused save the store goes back to the old plan, so the next Save took it for another helper's save: it replaced
+// the draft with the old plan, said someone else had changed it, and saved nothing. "Saved" also showed for a save
+// that never went out.
+test('round 56: a refused treatment-plan save keeps the draft and its base, so the retry saves it', async () => {
+  const original = plan('Ann', '2026-11-01T10:00:00.000Z');
+  const f: any = { state: { members: [], asks: [], treatmentPlans: [original] }, refuse: 'network request failed' };
+  const h = mount('app/tools/treatment-plan.tsx', f);
+  h.render();
+  h.find((n) => n.props?.value === 'Ann').props.onChangeText('Me, driving');
+  await press(h, 'treatment.save');
+  assert.equal(h.updates.length, 1);
+  assert.equal(f.state.treatmentPlans[0], original, 'the store went back to the plan from before');
+  assert.ok(!h.nodes().some((n) => n.props?.text === 'treatment.saved'), 'no Saved for a refused save');
+  assert.ok(h.words().includes('friendly:network request failed'), 'says why');
+  assert.ok(!h.words().includes('common:errors.changedElsewhere'));
+  assert.ok(fields(h).includes('Me, driving'), 'draft kept');
+  // Back online: Save again sends the same draft, built on the same plan.
+  f.refuse = null;
+  await press(h, 'treatment.save');
+  assert.equal(h.updates.length, 2);
+  assert.ok(!h.words().includes('common:errors.changedElsewhere'));
+  assert.equal(f.state.treatmentPlans[0].data.driver, 'Me, driving');
+  assert.ok(h.nodes().some((n) => n.props?.text === 'treatment.saved'));
+  assert.ok(!h.words().includes('friendly:network request failed'));
+});
+
+test('round 56: a plan save the update declines (another helper saved just before) shows no Saved', async () => {
+  const f: any = { state: { members: [], asks: [], treatmentPlans: [plan('Ann', '2026-11-01T10:00:00.000Z')] } };
+  const h = mount('app/tools/treatment-plan.tsx', f);
+  h.render();
+  h.find((n) => n.props?.value === 'Ann').props.onChangeText('Me, driving');
+  // B's save lands after this render, so the screen's own check passes, and the store's update declines.
+  const save = h.find((n) => n.props?.title === 'treatment.save').props.onPress;
+  const theirs = plan('Bo', '2026-11-01T11:00:00.000Z');
+  f.state = { ...f.state, treatmentPlans: [theirs] };
+  await save();
+  assert.equal(f.state.treatmentPlans[0], theirs, 'B kept');
+  assert.ok(!h.nodes().some((n) => n.props?.text === 'treatment.saved'), 'no Saved for a save that never went out');
+  assert.ok(h.words().includes('common:errors.changedElsewhere'));
+  assert.ok(fields(h).includes('Me, driving'), 'draft kept until the next Save shows theirs');
+});
+
+test('round 56: a refused pact save opens the sheet again with the draft, and the retry saves it', async () => {
+  const f: any = { state: { members: [], signatures: [], scripts: [], boundaries: [], financeRules: {}, pacts: [{ id: 'p1', body: v3, version: 3, updatedAt: '' }] }, refuse: 'network request failed' };
+  const h = mount('app/tools/pact.tsx', f);
+  press(h, 'pact.edit');
+  h.find((n) => n.props?.label === 'pact.goal').props.onChangeText('mine');
+  await press(h, 'pact.save');
+  assert.equal(f.state.pacts[0].version, 3, 'the store went back to version 3');
+  assert.ok(h.nodes().some((n) => n.props?.title === 'pact.save'), 'sheet open again');
+  assert.equal(h.find((n) => n.props?.label === 'pact.goal').props.value, 'mine', 'draft kept');
+  assert.ok(h.words().includes('friendly:network request failed'));
+  assert.ok(!h.words().includes('common:errors.changedElsewhere'));
+  f.refuse = null;
+  await press(h, 'pact.save');
+  assert.equal(f.state.pacts[0].version, 4);
+  assert.equal(f.state.pacts[0].body.goal, 'mine');
+  assert.ok(!h.nodes().some((n) => n.props?.title === 'pact.save'), 'sheet closed');
 });

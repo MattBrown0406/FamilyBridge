@@ -7,6 +7,7 @@ import { callNumber } from '@/components/callNumber';
 import { useTogether } from '@/components/together/useTogether';
 import { Body, Button, Card, Empty, Field, H2, IconButton, Intro, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { helpRequest, planChangedSince } from '@/lib/together';
@@ -17,7 +18,7 @@ import type { TreatmentOption, TreatmentPlanData } from '@/types';
 /** Everything ready for the moment the loved one says yes — and the steps to take when they do. */
 export default function TreatmentPlanScreen() {
   const { t } = useTranslation('together');
-  const { state, update } = useFamily();
+  const { state, save: saveEdit } = useFamily();
   const { lovedName, helper } = useTogether();
   const plan = state.treatmentPlans[0];
   const blank: TreatmentPlanData = { options: [], insurance: '', driver: '', bag: t('treatment.bagDefault', { returnObjects: true }) as string[], invitation: '' };
@@ -25,6 +26,8 @@ export default function TreatmentPlanScreen() {
   // The plan the draft was taken from (its updatedAt, or null: none yet), and whether another helper saved since.
   const [base, setBase] = useState<string | null>(plan?.updatedAt ?? null);
   const [stale, setStale] = useState(false);
+  // Why the last save didn't go through (the server refused it; the store undid it).
+  const [failed, setFailed] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [optOpen, setOptOpen] = useState(false);
   const [opt, setOpt] = useState<TreatmentOption>({ name: '' });
@@ -45,7 +48,7 @@ export default function TreatmentPlanScreen() {
     setDraft((d) => ({ ...d, ...patch }));
     setSaved(false);
   };
-  const save = () => {
+  const save = async () => {
     const data: TreatmentPlanData = { ...draft, bag: draft.bag.map((b) => b.trim()).filter(Boolean).slice(0, 30), insurance: clip(draft.insurance.trim(), 500), driver: clip(draft.driver.trim(), 200), invitation: clip(draft.invitation.trim(), 600) };
     const cur = state.treatmentPlans[0];
     if (planChangedSince(cur, base)) {
@@ -54,12 +57,30 @@ export default function TreatmentPlanScreen() {
       setBase(cur?.updatedAt ?? null);
       setStale(true);
       setSaved(false);
+      setFailed(null);
       return;
     }
     const now = new Date().toISOString();
-    update((s) => (planChangedSince(s.treatmentPlans[0], base) ? s : { ...s, treatmentPlans: s.treatmentPlans[0] ? [{ ...s.treatmentPlans[0], data, updatedAt: now }] : [{ id: uid(), data, updatedAt: now }] }));
+    const from = base;
+    let wrote = false;
+    // The store shows this save at once: a second Save while it is on its way builds on it.
     setBase(now);
     setStale(false);
+    setSaved(false);
+    setFailed(null);
+    const refused = await saveEdit((s) => {
+      if (planChangedSince(s.treatmentPlans[0], from)) return s;
+      wrote = true;
+      return { ...s, treatmentPlans: s.treatmentPlans[0] ? [{ ...s.treatmentPlans[0], data, updatedAt: now }] : [{ id: uid(), data, updatedAt: now }] };
+    });
+    if (!wrote || refused) {
+      // Not saved: the plan moved on just before (the next Save shows theirs), or the server refused it and the store
+      // went back to the plan from before. Either way the draft stays, and so does the base it was taken from.
+      setBase(from);
+      if (!wrote) setStale(true);
+      else setFailed(friendlyError(refused));
+      return;
+    }
     setSaved(true);
   };
   const addOption = () => {
@@ -149,6 +170,7 @@ export default function TreatmentPlanScreen() {
 
       {saved ? <Pill text={t('treatment.saved')} color={colors.sage} icon="checkmark" /> : null}
       {stale ? <Small style={{ color: colors.coral }}>{t('common:errors.changedElsewhere')}</Small> : null}
+      {failed ? <Small style={{ color: colors.coral }}>{failed}</Small> : null}
       <Button icon="save" title={t('treatment.save')} onPress={save} />
 
       <Sheet visible={optOpen} onClose={() => setOptOpen(false)} title={t('treatment.addOption')}>
