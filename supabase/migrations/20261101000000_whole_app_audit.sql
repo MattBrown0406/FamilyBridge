@@ -2470,3 +2470,39 @@ returns boolean language sql stable security definer set search_path = public as
 $$;
 revoke all on function public.radar_is_shared(uuid) from public, anon;
 grant execute on function public.radar_is_shared(uuid) to authenticated;
+
+-- 53) Money requests: a pending request was decided only when its own row was updated, so a change to who can vote
+--     or to the family's rule left it pending though it now met the rule (or could no longer be approved): after one
+--     parent's yes, removing the other parent (remove_member, an admin removal, account deletion) or lowering
+--     approvalsNeeded changed nothing until some unrelated edit of the request flipped it. Now a change to a
+--     member's status, role or account, a member's deletion, or a change to finance_rules re-checks that family's
+--     pending requests by a no-op update, so guard_finance_request recounts them as it does for a vote. The no-op
+--     changes no vote (the guard takes only the caller's own vote from an update, and this one sends theirs back
+--     unchanged), and nothing loops: the guard writes neither table these triggers watch. A family that is being
+--     deleted is skipped (its requests go with it).
+create or replace function public.recheck_pending_money()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare fid uuid;
+begin
+  if tg_table_name = 'families' then fid := new.id;
+  elsif tg_op = 'DELETE' then fid := old.family_id;
+  else fid := new.family_id;
+  end if;
+  if fid is null or not exists (select 1 from families where id = fid) then return null; end if;
+  update finance_requests set votes = votes where family_id = fid and status = 'pending';
+  return null;
+end $$;
+revoke all on function public.recheck_pending_money() from public, anon, authenticated;
+
+drop trigger if exists recheck_pending_money on public.family_members;
+create trigger recheck_pending_money after update on public.family_members
+  for each row when (old.status is distinct from new.status or old.role is distinct from new.role
+                     or old.user_id is distinct from new.user_id)
+  execute function public.recheck_pending_money();
+drop trigger if exists recheck_pending_money_delete on public.family_members;
+create trigger recheck_pending_money_delete after delete on public.family_members
+  for each row execute function public.recheck_pending_money();
+drop trigger if exists recheck_pending_money on public.families;
+create trigger recheck_pending_money after update on public.families
+  for each row when (old.finance_rules is distinct from new.finance_rules)
+  execute function public.recheck_pending_money();

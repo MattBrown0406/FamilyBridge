@@ -2854,5 +2854,75 @@ do $$ begin
 end $$;
 reset role;
 
+-- 53) A pending money request is re-checked when who can vote or the family's rule changes: after A's yes, removing B
+--     approves it; lowering approvalsNeeded approves it; a "no" that can no longer be outvoted after a removal (or an
+--     account deletion) declines it. Votes stay as cast, and decided requests aren't touched.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000531a1'), ('00000000-0000-0000-0000-0000000531a2'),
+  ('00000000-0000-0000-0000-0000000531a3'), ('00000000-0000-0000-0000-0000000531a4');
+insert into families(id, name, finance_rules) values ('00000000-0000-0000-0000-0000000531f1', 'Money 53', '{"approvalsNeeded": 2}');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000531b1', '00000000-0000-0000-0000-0000000531f1', '00000000-0000-0000-0000-0000000531a1', 'A', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000531b2', '00000000-0000-0000-0000-0000000531f1', '00000000-0000-0000-0000-0000000531a2', 'B', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000531b3', '00000000-0000-0000-0000-0000000531f1', '00000000-0000-0000-0000-0000000531a3', 'C', 'spouse', 'active'),
+  ('00000000-0000-0000-0000-0000000531b4', '00000000-0000-0000-0000-0000000531f1', '00000000-0000-0000-0000-0000000531a4', 'R', 'recovery', 'active');
+set local role authenticated;
+do $$ declare
+  F uuid := '00000000-0000-0000-0000-0000000531f1'; R uuid := '00000000-0000-0000-0000-0000000531b4';
+  q1 uuid := '00000000-0000-0000-0000-0000000531e1'; q2 uuid := '00000000-0000-0000-0000-0000000531e2';
+  q3 uuid := '00000000-0000-0000-0000-0000000531e3'; q4 uuid := '00000000-0000-0000-0000-0000000531e4'; begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000531a4', true);
+  insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
+    (q1, F, R, 20, 'gas', 'transport', 'vendor'), (q2, F, R, 30, 'phone', 'bills', 'vendor'),
+    (q3, F, R, 40, 'food', 'food', 'vendor'), (q4, F, R, 50, 'rent', 'housing', 'vendor');
+  -- A says yes to q1, q2 and q4, no to q3 (three approvers, two needed: still pending).
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000531a1', true);
+  update finance_requests set votes = jsonb_build_object('00000000-0000-0000-0000-0000000531b1', 'yes') where id in (q1, q2, q4);
+  update finance_requests set votes = jsonb_build_object('00000000-0000-0000-0000-0000000531b1', 'no') where id = q3;
+  assert (select bool_and(status = 'pending') from finance_requests where family_id = F), 'all four pending';
+  -- C approves q4 (decided before the changes below).
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000531a3', true);
+  update finance_requests set votes = jsonb_build_object('00000000-0000-0000-0000-0000000531b3', 'yes') where id = q4;
+  assert (select status = 'approved' from finance_requests where id = q4), 'q4 approved';
+  -- B is removed (approvers A and C, two needed): A's no on q3 can no longer be outvoted, so q3 declines with no edit.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000531a1', true);
+  perform remove_member('00000000-0000-0000-0000-0000000531b2');
+end $$;
+reset role;
+do $$ declare F uuid := '00000000-0000-0000-0000-0000000531f1'; begin
+  -- After one removal: approvers A and C, needed 2: q1/q2 pending (one yes), q3's no now can't be outvoted -> declined.
+  assert (select status from finance_requests where id = '00000000-0000-0000-0000-0000000531e3') = 'declined', 'q3 declined after B left';
+  assert (select status from finance_requests where id = '00000000-0000-0000-0000-0000000531e1') = 'pending', 'q1 still needs a second yes';
+end $$;
+-- Lowering the rule to one approval approves q1 and q2 at once (the family's own settings update, by a parent).
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000531a1';
+update families set finance_rules = '{"approvalsNeeded": 1}' where id = '00000000-0000-0000-0000-0000000531f1';
+reset role;
+do $$ declare F uuid := '00000000-0000-0000-0000-0000000531f1'; begin
+  assert (select string_agg(status, ',' order by amount) from finance_requests where family_id = F) = 'approved,approved,declined,approved',
+    (select string_agg(status, ',' order by amount) from finance_requests where family_id = F);
+  assert (select bool_and(votes = jsonb_build_object('00000000-0000-0000-0000-0000000531b1', 'yes')) from finance_requests
+          where id in ('00000000-0000-0000-0000-0000000531e1', '00000000-0000-0000-0000-0000000531e2')), 'A''s votes are as cast';
+  assert (select votes ? '00000000-0000-0000-0000-0000000531b3' from finance_requests where id = '00000000-0000-0000-0000-0000000531e4'),
+    'a decided request keeps its votes';
+end $$;
+-- An account deletion (the member row deleted, as delete_account_membership does) re-checks too.
+insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
+  ('00000000-0000-0000-0000-0000000531e5', '00000000-0000-0000-0000-0000000531f1', '00000000-0000-0000-0000-0000000531b4', 60, 'bus', 'transport', 'vendor');
+update families set finance_rules = '{"approvalsNeeded": 2}' where id = '00000000-0000-0000-0000-0000000531f1';
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000531a3';
+update finance_requests set votes = jsonb_build_object('00000000-0000-0000-0000-0000000531b3', 'yes') where id = '00000000-0000-0000-0000-0000000531e5';
+reset role;
+do $$ begin
+  assert (select status from finance_requests where id = '00000000-0000-0000-0000-0000000531e5') = 'pending', 'q5 needs A too';
+  perform delete_account_membership('00000000-0000-0000-0000-0000000531b1');
+  assert (select status from finance_requests where id = '00000000-0000-0000-0000-0000000531e5') = 'approved', 'A''s account deletion approves q5';
+  -- Deleting the whole family (cascading through its members) still works.
+  delete from families where id = '00000000-0000-0000-0000-0000000531f1';
+  assert not exists (select 1 from finance_requests where family_id = '00000000-0000-0000-0000-0000000531f1'), 'family deleted with its requests';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
