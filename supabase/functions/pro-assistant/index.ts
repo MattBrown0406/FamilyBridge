@@ -75,23 +75,30 @@ Deno.serve(async (req) => {
   const since = new Date(Date.now() - 21 * 864e5).toISOString();
   const sinceDay = since.slice(0, 10);
   const q = (t: string, cols = '*') => sb.from(t).select(cols).eq('family_id', family_id);
-  const [fam, members, money, meetings, appts, meds, doses, boundaries, goals, wins, checkins, tasks, msgs, sessions, notes] = await Promise.all([
+  const now = new Date().toISOString();
+  const DOSE_ROWS = 1000;
+  const [fam, members, money, meetings, appts, meds, doses, boundaries, goals, wins, checkins, tasks, msgs, sessions, upcoming, notes] = await Promise.all([
     // Only what the family shares: the relapse plan with "plan", the money rules with "money" (pro_family checks too).
     sb.rpc('pro_family', { fid: family_id }),
     q('family_members', 'id, name, role, relation'),
     q('finance_requests', 'amount, purpose, pay_to, status, created_at').gte('created_at', since),
     q('meeting_logs', 'member_id, type, date, verification').gte('date', sinceDay),
     q('appointments', 'member_id, kind, title, at, status').gte('at', since),
-    q('medications', 'id, member_id, name, dose, times, refill_date'),
-    q('dose_logs', 'med_id, day, time').gte('day', sinceDay),
-    q('boundaries', 'category, if_text, then_text, agreements, log'),
-    q('goals', 'title, owner_id, steps'),
+    // Newest first (and dated), so a trim below drops the oldest; goals have no created_at, so ongoing ones, then the latest due.
+    q('medications', 'id, member_id, name, dose, times, refill_date, created_at').order('created_at', { ascending: false }),
+    // At most DOSE_ROWS (newest days first); the count says how many were left out.
+    sb.from('dose_logs').select('med_id, day, time', { count: 'exact' }).eq('family_id', family_id).gte('day', sinceDay)
+      .order('day', { ascending: false }).limit(DOSE_ROWS),
+    q('boundaries', 'category, if_text, then_text, agreements, log, created_at').order('created_at', { ascending: false }),
+    q('goals', 'title, owner_id, steps, due_day').order('due_day', { ascending: false, nullsFirst: true }),
     q('wins', 'member_id, text, at').gte('at', since),
     q('check_ins', 'member_id, day, mood, stress, craving, self_care').gte('day', sinceDay),
-    q('care_tasks', 'title, assigned_member_id, due_day, done_at').eq('org_id', link.org_id),
+    q('care_tasks', 'title, assigned_member_id, due_day, done_at, created_at').eq('org_id', link.org_id).order('created_at', { ascending: false }),
     q('care_messages', 'sender_member_id, sender_staff_id, text, at').eq('org_id', link.org_id).gte('at', since),
-    // The latest sessions matter most (e.g. for "prepare me for the next session").
-    q('care_sessions', 'at, status, summary, org_id').order('at', { ascending: false }).limit(20),
+    // The latest past sessions matter most, and the next few upcoming (e.g. for "prepare me for the next session"),
+    // read apart so sessions booked far ahead don't push the past ones out.
+    q('care_sessions', 'at, status, summary, org_id').lte('at', now).order('at', { ascending: false }).limit(20),
+    q('care_sessions', 'at, status, summary, org_id').gt('at', now).order('at', { ascending: true }).limit(3),
     q('pro_notes', 'body, created_at').eq('org_id', link.org_id).order('created_at', { ascending: false }).limit(10),
   ]);
 
@@ -109,6 +116,7 @@ Deno.serve(async (req) => {
     // Short and most useful first, so a trim (below) never reaches them.
     our_private_notes: notes.data,
     sessions_newest_first: sessions.data,
+    upcoming_sessions: upcoming.data,
     members: members.data,
     money_requests: money.data,
     meetings: meetings.data,
@@ -122,6 +130,7 @@ Deno.serve(async (req) => {
     our_tasks: tasks.data,
     messages_with_us: msgs.data,
   };
+  const doseLeftOut = Math.max(0, (doses.count ?? 0) - (doses.data?.length ?? 0));
   const ask = question?.trim() ? question.trim().slice(0, 2000) : TASKS[task ?? 'summary'] ?? TASKS.summary;
   const lang = language === 'es' ? '\n\nRespond in Spanish (tú).' : '';
 
@@ -132,7 +141,7 @@ Deno.serve(async (req) => {
       thinking: { type: 'adaptive' },
       output_config: { effort: 'medium' },
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
-      messages: [{ role: 'user', content: `Family snapshot (JSON, last 21 days):\n${fitSnapshot(snapshot, 60000)}\n\nRequest: ${ask}${lang}` }],
+      messages: [{ role: 'user', content: `Family snapshot (JSON, last 21 days):\n${fitSnapshot(snapshot, 60000, doseLeftOut ? { doses_logged: doseLeftOut } : {})}\n\nRequest: ${ask}${lang}` }],
     });
     if (response.stop_reason === 'refusal') return json({ reply: 'I can’t help with that request.' });
     const reply = response.content
@@ -162,24 +171,43 @@ const capStrings = (v: unknown, max: number): unknown =>
     : Array.isArray(v) ? v.map((x) => capStrings(x, max))
     : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v as Json).map(([k, x]) => [k, capStrings(x, max)])) : v;
 
+// Kept whole (no text cap, no trimming) unless everything else is already gone.
+const KEEP = ['our_private_notes', 'sessions_newest_first', 'upcoming_sessions', 'members'];
+// Open tasks first, then newest first; a list with undated entries keeps the order it was read in (newest first).
+const keepOrder = (list: unknown[]) => {
+  const byDate = list.every((x) => dated(x)) ? [...list].sort((a, b) => dated(b).localeCompare(dated(a))) : [...list];
+  const open = (x: unknown) => !!x && typeof x === 'object' && 'done_at' in (x as Json) && (x as Json).done_at == null;
+  return [...byDate.filter(open), ...byDate.filter((x) => !open(x))];
+};
+
 /**
  * The snapshot as JSON within `budget` characters, still valid JSON: long texts are capped, then the longest lists
  * lose their oldest entries first (a `trimmed` entry says how many), instead of the string being cut mid-way.
+ * The KEEP parts are left alone until nothing else is left to cut. `alreadyTrimmed` counts entries left out at read time.
  */
-export function fitSnapshot(snapshot: Json, budget: number): string {
-  const s = capStrings(snapshot, 2000) as Json;
-  const trimmed: Record<string, number> = {};
+export function fitSnapshot(snapshot: Json, budget: number, alreadyTrimmed: Record<string, number> = {}): string {
+  const s: Json = {};
+  for (const [k, v] of Object.entries(snapshot)) s[k] = KEEP.includes(k) ? v : capStrings(v, 2000);
+  const trimmed: Record<string, number> = { ...alreadyTrimmed };
   const text = () => JSON.stringify(Object.keys(trimmed).length ? { ...s, trimmed_oldest_entries: trimmed } : s);
   let out = text();
-  while (out.length > budget) {
-    const lists = Object.entries(s).filter(([, v]) => Array.isArray(v) && v.length) as [string, unknown[]][];
-    if (!lists.length) break;
-    const [key, list] = lists.reduce((a, b) => (JSON.stringify(b[1]).length > JSON.stringify(a[1]).length ? b : a));
-    const sorted = [...list].sort((a, b) => dated(b).localeCompare(dated(a))); // newest first; undated keep their order
-    const drop = Math.max(1, Math.ceil(sorted.length / 4));
-    s[key] = sorted.slice(0, sorted.length - drop);
-    trimmed[key] = (trimmed[key] ?? 0) + drop;
+  const trim = (keys: string[]) => {
+    while (out.length > budget) {
+      const lists = Object.entries(s).filter(([k, v]) => keys.includes(k) && Array.isArray(v) && v.length) as [string, unknown[]][];
+      if (!lists.length) return;
+      const [key, list] = lists.reduce((a, b) => (JSON.stringify(b[1]).length > JSON.stringify(a[1]).length ? b : a));
+      const sorted = keepOrder(list);
+      const drop = Math.max(1, Math.ceil(sorted.length / 4));
+      s[key] = sorted.slice(0, sorted.length - drop);
+      trimmed[key] = (trimmed[key] ?? 0) + drop;
+      out = text();
+    }
+  };
+  trim(Object.keys(s).filter((k) => !KEEP.includes(k)));
+  if (out.length > budget) {
+    for (const k of KEEP) if (k in s) s[k] = capStrings(s[k], 2000);
     out = text();
+    trim(KEEP);
   }
   return out.length > budget ? JSON.stringify({ note: 'Family data too large to include.' }) : out;
 }

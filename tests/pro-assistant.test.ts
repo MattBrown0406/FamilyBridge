@@ -7,20 +7,26 @@ import { loadModule } from './helpers/module';
 type Row = Record<string, any>;
 const DAY = 864e5;
 
+type Read = { cols?: string; count?: boolean; order?: [string, boolean]; limit?: number; filters: [string, string, string][] };
 function setup(tables: Record<string, Row[]>) {
   const sent: string[] = [];
-  const reads: Record<string, { order?: [string, boolean]; limit?: number }> = {};
+  const reads: Record<string, Read[]> = {};
   const from = (t: string) => {
-    const r: { order?: [string, boolean]; limit?: number } = (reads[t] = {});
+    const r: Read = { filters: [] };
+    (reads[t] ??= []).push(r);
+    const filter = (op: string) => (c: string, v: string) => (r.filters.push([op, c, v]), q);
     const q: any = {
-      select: () => q, eq: () => q, in: () => q, or: () => q, gte: () => q,
+      select: (cols: string, o?: { count?: string }) => ((r.cols = cols), (r.count = !!o?.count), q),
+      eq: () => q, in: () => q, or: () => q, gte: filter('gte'), lte: filter('lte'), gt: filter('gt'),
       order: (c: string, o?: { ascending?: boolean }) => ((r.order ??= [c, o?.ascending !== false]), q),
       limit: (n: number) => ((r.limit = n), q),
       then: (res: any) => {
-        let rows = [...(tables[t] ?? [])];
+        let rows = [...(tables[t] ?? [])].filter((row) => r.filters.every(([op, c, v]) => !(c in row)
+          || (op === 'gte' ? row[c] >= v : op === 'lte' ? row[c] <= v : row[c] > v)));
+        const count = rows.length;
         if (r.order) { const [c, asc] = r.order; rows.sort((a, b) => (a[c] < b[c] ? -1 : a[c] > b[c] ? 1 : 0) * (asc ? 1 : -1)); }
         if (r.limit) rows = rows.slice(0, r.limit);
-        return res({ data: rows, error: null });
+        return res({ data: rows, error: null, count: r.count ? count : null });
       },
     };
     return q;
@@ -45,7 +51,15 @@ function setup(tables: Record<string, Row[]>) {
     const r = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ family_id: 'f1', task: 'session_prep' }) }));
     return r.status;
   };
-  return { call, sent };
+  const snapshot = () => {
+    const c = sent[sent.length - 1];
+    return JSON.parse(c.slice(c.indexOf('\n') + 1, c.indexOf('\n\nRequest: ')));
+  };
+  return { call, sent, reads, snapshot, pa: () => loadModule('supabase/functions/pro-assistant/index.ts', {
+    'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
+    'npm:@supabase/supabase-js@2': { createClient: () => sb },
+    '../_shared/plus.ts': { paidPlanRequired: () => new Response('x', { status: 402 }) },
+  }, { Deno: { env: { get: () => 'x' }, serve: () => {} } }) as any };
 }
 
 test('pro assistant: a long-standing family keeps its latest sessions and private notes, as valid JSON', async () => {
@@ -67,4 +81,70 @@ test('pro assistant: a long-standing family keeps its latest sessions and privat
   assert.deepEqual(snap.our_private_notes.map((n: Row) => n.body), ['Dad drinks too — raise carefully']);
   assert.ok(snap.sessions_newest_first.length > 0);
   assert.match(snap.sessions_newest_first[0].summary, /^session 299 /, 'the latest session is there');
+});
+
+const PRACTICE = () => ({
+  org_staff: [{ org_id: 'o1' }],
+  family_links: [{ org_id: 'o1', scopes: { plan: true }, guidance: 'g', organizations: { name: 'P' } }],
+  organizations: [{ id: 'o1', plan: 'practice', plan_until: new Date(Date.now() + 30 * DAY).toISOString() }],
+});
+
+test('pro assistant: tasks, boundaries and medications are read newest first, and open tasks survive a trim', async () => {
+  const h = setup(PRACTICE());
+  assert.equal(await h.call(), 200);
+  for (const t of ['care_tasks', 'boundaries', 'medications']) {
+    const r = h.reads[t][0];
+    assert.match(r.cols ?? '', /created_at/, `${t} selects created_at`);
+    assert.deepEqual(r.order, ['created_at', false], `${t} newest first`);
+  }
+  // 450 tasks, the 10 oldest still open: those and the newest are kept, the oldest done ones go.
+  const { fitSnapshot } = h.pa();
+  const tasks = Array.from({ length: 450 }, (_, i) => ({ title: `Task ${i} ` + 'w'.repeat(80), assigned_member_id: 'm1', due_day: null,
+    done_at: i < 10 ? null : '2025-06-01T00:00:00Z', created_at: new Date(Date.UTC(2025, 0, 1) + i * DAY).toISOString() }));
+  const out = JSON.parse(fitSnapshot({ today: 'x', our_tasks: tasks }, 30000));
+  const kept = out.our_tasks.map((t: Row) => Number(t.title.split(' ')[1]));
+  assert.ok(out.trimmed_oldest_entries.our_tasks > 0);
+  for (let i = 0; i < 10; i++) assert.ok(kept.includes(i), `open task ${i} kept`);
+  assert.ok(kept.includes(449), 'newest task kept');
+  assert.ok(!kept.includes(10), 'oldest done task dropped');
+});
+
+test('pro assistant: private notes, sessions and members are neither capped nor trimmed while other lists can be', () => {
+  const { fitSnapshot } = setup({}).pa();
+  const iso = (i: number) => new Date(Date.now() - i * DAY).toISOString();
+  const notes = Array.from({ length: 10 }, (_, i) => ({ body: `note ${i} ` + 'n'.repeat(1900) + (i === 0 ? 'm'.repeat(1500) + 'END' : ''), created_at: iso(i) }));
+  const msgs = Array.from({ length: 200 }, (_, i) => ({ sender_member_id: 'm1', text: 't'.repeat(300), at: iso(i % 21) }));
+  const sessions = Array.from({ length: 10 }, (_, i) => ({ at: iso(i * 7), status: 'done', summary: 's'.repeat(2500) }));
+  const out = JSON.parse(fitSnapshot({ today: 'x', our_private_notes: notes, sessions_newest_first: sessions, members: [{ id: 'm1', name: 'A' }], messages_with_us: msgs }, 60000));
+  assert.equal(out.our_private_notes.length, 10);
+  assert.ok(out.our_private_notes[0].body.endsWith('END'), 'a long note is not cut');
+  assert.equal(out.sessions_newest_first.length, 10);
+  assert.equal(out.sessions_newest_first[0].summary.length, 2500);
+  assert.equal(out.members.length, 1);
+  assert.ok(out.trimmed_oldest_entries.messages_with_us > 0);
+  assert.equal(out.trimmed_oldest_entries.our_private_notes, undefined);
+});
+
+test('pro assistant: sessions booked ahead do not push out the latest past ones', async () => {
+  const future = Array.from({ length: 30 }, (_, i) => ({ at: new Date(Date.now() + (i + 1) * 7 * DAY).toISOString(), status: 'booked', summary: `future ${i}`, org_id: 'o1' }));
+  const past = Array.from({ length: 30 }, (_, i) => ({ at: new Date(Date.now() - (i + 1) * 7 * DAY).toISOString(), status: 'done', summary: `past ${i}`, org_id: 'o1' }));
+  const h = setup({ ...PRACTICE(), care_sessions: [...future, ...past] });
+  assert.equal(await h.call(), 200);
+  const snap = h.snapshot();
+  assert.equal(snap.sessions_newest_first[0].summary, 'past 0');
+  assert.ok(snap.sessions_newest_first.every((x: Row) => x.summary.startsWith('past')));
+  assert.deepEqual(snap.upcoming_sessions.map((x: Row) => x.summary), ['future 0', 'future 1', 'future 2']);
+});
+
+test('pro assistant: dose logs are read newest day first with a limit, and the rest are counted', async () => {
+  const doses = Array.from({ length: 1500 }, (_, i) => ({ med_id: 'm', day: new Date(Date.now() - (i % 20) * DAY).toISOString().slice(0, 10), time: '08:00' }));
+  const h = setup({ ...PRACTICE(), dose_logs: doses });
+  assert.equal(await h.call(), 200);
+  const r = h.reads.dose_logs[0];
+  assert.deepEqual(r.order, ['day', false]);
+  assert.equal(r.limit, 1000);
+  const snap = h.snapshot();
+  assert.equal(snap.doses_logged.length, 1000);
+  assert.equal(snap.doses_logged[0].day, new Date().toISOString().slice(0, 10));
+  assert.equal(snap.trimmed_oldest_entries.doses_logged, 500);
 });
