@@ -72,6 +72,7 @@
     "aiNotReady": "La IA todavía no está disponible. Inténtalo más tarde.",
     "aiUnavailable": "La IA no pudo responder en este momento. Inténtalo de nuevo.",
     "docUnreadable": "No se pudo leer ese archivo. Intenta con una foto más clara o un PDF más pequeño.",
+    "imageOnly": "Ese archivo no es una foto. Elige una imagen JPG, PNG o WebP.",
     "docTooLong": "Ese documento es demasiado largo. Intenta con menos páginas.",
     "docEmpty": "Agrega una foto, un PDF o pega el texto.",
     "letterTooShort": "Escribe un poco más primero.",
