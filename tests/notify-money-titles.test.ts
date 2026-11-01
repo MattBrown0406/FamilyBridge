@@ -18,7 +18,7 @@ function db(tables: Record<string, Row[]>, user: { id: string }) {
   };
   return { from, auth: { getUser: async () => ({ data: { user } }), admin: { getUserById: async () => ({ data: { user: { email: 'x@example.com' } } }) } } };
 }
-function setup(tables: Record<string, Row[]>) {
+function setup(tables: Record<string, Row[]>, globals: Row = {}) {
   const sent: Row[] = [];
   const user = { id: 'u1' };
   const fetch = async (_u: string, init: any) => { const msgs = JSON.parse(init.body); sent.push(...msgs); return { ok: true, status: 200, json: async () => ({ data: msgs.map(() => ({ status: 'ok' })) }) }; };
@@ -29,7 +29,7 @@ function setup(tables: Record<string, Row[]>) {
     'npm:@supabase/supabase-js@2': { createClient: () => db(tables, user) },
     '../_shared/email.ts': { esc: (s: string) => s, sendEmail: async () => ({ ok: true }), sendEach: async () => ({ sent: 0, failed: 0 }) },
     '../_shared/pause.ts': sharedPause(), '../_shared/push.ts': push,
-  }, { Deno: { serve: (h: any) => (handler = h), env: { get: (k: string) => env[k] } }, fetch });
+  }, { Deno: { serve: (h: any) => (handler = h), env: { get: (k: string) => env[k] } }, fetch, ...globals });
   return { sent, user, call: (h: Row, b: Row) => handler(new Request('http://x/notify', { method: 'POST', headers: h, body: JSON.stringify(b) })) };
 }
 const members = [
@@ -62,4 +62,28 @@ test('notify: a push whose title carries a 5000-character family name stays unde
     assert.ok(Array.from(m.title as string).length <= 100);
     assert.doesNotMatch(m.title, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/, 'cut on a character boundary');
   }
+});
+
+const crisis = (name: string, globals: Row = {}) => {
+  const h = setup({ family_links: [{ id: 'l1', family_id: 'f1', org_id: 'o1', kind: 'crisis', connected_by: 'm1' }], families: [{ id: 'f1', name }], family_members: members, org_staff: [{ id: 's1', org_id: 'o1', user_id: 'su', name: 'S', status: 'active' }], push_tokens: [{ user_id: 'su', token: 'TS', locale: 'en' }] }, globals);
+  return h.call({ 'x-internal-secret': 'sec' }, { event: 'crisis_started', id: 'l1' }).then(() => h.sent[0].title as string);
+};
+
+test('notify: a title cut at 100 characters never splits a family emoji, a flag or a skin tone', async () => {
+  const prefix = (await crisis('X')).slice(0, -1);
+  const room = 100 - Array.from(prefix).length;
+  for (const g of ['👨‍👩‍👧', '🇺🇸', '👍🏽']) {
+    // The emoji starts one character before the cut, so a code-point cut would keep only its first part.
+    const pad = 'a'.repeat(room - 1);
+    assert.equal(await crisis(pad + g + 'more'), prefix + pad, `${g} is dropped whole`);
+    // One that fits is kept whole.
+    const fits = 'a'.repeat(room - Array.from(g).length);
+    assert.equal(await crisis(fits + g + 'more'), prefix + fits + g);
+  }
+});
+
+test('notify: without Intl.Segmenter the title is still cut at 100 code points, never through a surrogate pair', async () => {
+  const title = await crisis('😊'.repeat(500), { Intl: {} });
+  assert.equal(Array.from(title).length, 100);
+  assert.doesNotMatch(title, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
 });

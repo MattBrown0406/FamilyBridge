@@ -119,7 +119,25 @@ Deno.serve(async (req) => {
   return json({ lab: lab.name, processed: out.length, results: out }, out.every((o) => o.ok) ? 200 : 207);
 });
 
-const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
+// Cut text to at most n characters (code points, as Postgres char_length counts them), backing off to a whole
+// grapheme so a family emoji, a flag or a skin tone isn't split (where Intl.Segmenter is missing, a code-point cut,
+// which still never leaves half a surrogate pair).
+const cut = (s: string, n: number) => {
+  if (s.length <= n) return s;
+  const points = Array.from(s);
+  if (points.length <= n) return s;
+  const Segmenter = (Intl as unknown as { Segmenter?: new (l?: string, o?: { granularity: 'grapheme' }) => { segment: (t: string) => Iterable<{ segment: string }> } }).Segmenter;
+  if (!Segmenter) return points.slice(0, n).join('');
+  let out = '';
+  let count = 0;
+  for (const { segment } of new Segmenter(undefined, { granularity: 'grapheme' }).segment(s)) {
+    const size = Array.from(segment).length;
+    if (count + size > n) break;
+    out += segment;
+    count += size;
+  }
+  return out;
+};
 
 // "A lab result is ready" — the result itself is only shown in the app.
 async function notifyFamily(admin: SupabaseClient, familyId: string, memberId: string, testId: string) {

@@ -8,9 +8,25 @@ import { pauseSummary } from '../_shared/pause.ts';
 import { freeLimitReached, plusRequired } from '../_shared/plus.ts';
 import { sendPush } from '../_shared/push.ts';
 
-// Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
-// UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
-const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
+// Cut text to at most n characters (code points, as Postgres char_length counts them), backing off to a whole
+// grapheme so a family emoji, a flag or a skin tone isn't split (where Intl.Segmenter is missing, a code-point cut,
+// which still never leaves half a surrogate pair).
+const cut = (s: string, n: number) => {
+  if (s.length <= n) return s;
+  const points = Array.from(s);
+  if (points.length <= n) return s;
+  const Segmenter = (Intl as unknown as { Segmenter?: new (l?: string, o?: { granularity: 'grapheme' }) => { segment: (t: string) => Iterable<{ segment: string }> } }).Segmenter;
+  if (!Segmenter) return points.slice(0, n).join('');
+  let out = '';
+  let count = 0;
+  for (const { segment } of new Segmenter(undefined, { granularity: 'grapheme' }).segment(s)) {
+    const size = Array.from(segment).length;
+    if (count + size > n) break;
+    out += segment;
+    count += size;
+  }
+  return out;
+};
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 // The platform ends a request at 150 s. The model call (with its retry, if any) gives up well before that, so a failure is

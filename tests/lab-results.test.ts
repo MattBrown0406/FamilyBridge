@@ -243,3 +243,10 @@ test('lab-results: a bare JSON array of results is read as the results, not as o
   assert.equal(h.tables.drug_tests.length, 1);
   assert.equal(h.tables.lab_kits.find((k) => k.id === 'k2')!.status, 'received');
 });
+
+test('lab-results: the member name in the push is cut at 60 characters without splitting a flag', async () => {
+  const h = harness({ memberName: 'a'.repeat(59) + '🇺🇸 Smith' });
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' });
+  const msg = (h.pushes.flat() as Row[])[0];
+  assert.equal(msg.body, `${'a'.repeat(59)}'s test result is in Drug Tests.`);
+});
