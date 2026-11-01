@@ -1,7 +1,7 @@
 import { Stack, router } from 'expo-router';
 import { useAiConsent } from '@/components/AiConsent';
 import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, Switch, View } from 'react-native';
 import { DocSource } from '@/components/docs/DocSource';
@@ -33,6 +33,10 @@ export default function DrugTests() {
   const [open, setOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [kitOpen, setKitOpen] = useState(false);
+  // A kit registration on its way: a second tap waits for it (and its reload), so it can't call this person's own
+  // kit "already registered" or wipe a code typed meanwhile. The ref also holds off a tap made before the re-render.
+  const [kitBusy, setKitBusy] = useState(false);
+  const kitSaving = useRef(false);
   const [pickedWho, setWho] = useState(recoveryDefault(state, me.id));
   const [day, setDay] = useState(dayKey());
   const [kind, setKind] = useState<TestKind>('urine');
@@ -118,19 +122,30 @@ export default function DrugTests() {
   };
 
   const registerKit = async () => {
+    if (kitSaving.current) return;
     const code = kitCode.trim().toUpperCase();
     setKitErr('');
     if (!/^[A-Z0-9-]{4,40}$/.test(code) || !kitLab) return setKitErr(t('kits.badCode'));
-    if (live && supabase && state.familyId) {
-      const { error } = await supabase.rpc('register_lab_kit', { p_family: state.familyId, p_member: who, p_lab: kitLab, p_code: code });
-      if (error) return setKitErr(error.message.includes('already') ? t('kits.duplicate') : t('kits.failed'));
-      await refresh();
-    } else {
-      const k: LabKit = { id: uid(), memberId: who, labId: kitLab, kitCode: code, status: 'registered', statusAt: new Date().toISOString(), registeredBy: me.id };
-      update((s) => ({ ...s, labKits: [k, ...(s.labKits ?? [])] }));
+    kitSaving.current = true;
+    setKitBusy(true);
+    try {
+      if (live && supabase && state.familyId) {
+        const { error } = await supabase.rpc('register_lab_kit', { p_family: state.familyId, p_member: who, p_lab: kitLab, p_code: code });
+        if (error) return setKitErr(error.message.includes('already') ? t('kits.duplicate') : t('kits.failed'));
+        // Registered: a reload that fails (offline) doesn't make it a failure.
+        await refresh().catch(() => {});
+      } else {
+        const k: LabKit = { id: uid(), memberId: who, labId: kitLab, kitCode: code, status: 'registered', statusAt: new Date().toISOString(), registeredBy: me.id };
+        update((s) => ({ ...s, labKits: [k, ...(s.labKits ?? [])] }));
+      }
+      setKitCode('');
+      setKitOpen(false);
+    } catch {
+      setKitErr(t('kits.failed'));
+    } finally {
+      kitSaving.current = false;
+      setKitBusy(false);
     }
-    setKitCode('');
-    setKitOpen(false);
   };
 
   const whoLogged = (x: DrugTest) =>
@@ -254,9 +269,9 @@ export default function DrugTests() {
         {labs.length > 1 ? <Chips options={labs.map((l) => l.id)} value={kitLab} onChange={setKitLab} labels={Object.fromEntries(labs.map((l) => [l.id, l.name]))} /> : null}
         <Label>{t('sheet.who')}</Label>
         <MemberPicker value={who} onChange={setWho} />
-        <Field label={t('kits.code')} value={kitCode} onChangeText={setKitCode} autoCapitalize="characters" autoCorrect={false} placeholder="SK-000000" maxLength={LIMITS.kitCode} />
+        <Field label={t('kits.code')} value={kitCode} onChangeText={setKitCode} editable={!kitBusy} autoCapitalize="characters" autoCorrect={false} placeholder="SK-000000" maxLength={LIMITS.kitCode} />
         {kitErr ? <Small style={{ color: colors.coral }}>{kitErr}</Small> : null}
-        <Button title={t('kits.save')} icon="checkmark" onPress={registerKit} />
+        <Button title={kitBusy ? t('common:actions.oneMoment') : t('kits.save')} icon="checkmark" disabled={kitBusy} onPress={registerKit} />
       </Sheet>
     </Screen>
   );
