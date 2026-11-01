@@ -167,3 +167,19 @@ test('round 12 M: with the Chat tab open (a re-read every 20 s) on a caseload th
     h.unmount();
   }
 });
+
+test('round 13 L: poll keeps its identity across a local edit, so the Chat tab\'s 20 s timer is not restarted by every post', async () => {
+  const h = practiceHarness(3);
+  h.render();
+  try {
+    for (let i = 0; i < 400 && !h.render().pro; i++) await wait(5);
+    assert.ok(h.render().pro);
+    const before = h.render().poll;
+    // The professional posts in the family chat (ProChat's send goes through update).
+    h.render().update((s: any) => ({ ...s, cases: s.cases.map((c: any, i: number) => (i === 0 ? { ...c, family: { ...c.family, chat: [...(c.family.chat ?? []), { id: 'm1', memberId: 'system', senderStaffId: 's1', text: 'hi', at: new Date().toISOString(), kind: 'message' }] } } : c)) }));
+    assert.notEqual(h.render().pro, undefined);
+    assert.equal(h.render().poll, before);
+  } finally {
+    h.unmount();
+  }
+});

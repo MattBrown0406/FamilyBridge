@@ -359,6 +359,9 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     [mode, set, load],
   );
 
+  // Stable, so a screen's interval keyed on it survives every update (the value below changes with each one).
+  const poll = useCallback(() => reloadSoon.current(), []);
+
   const value = useMemo<ProStore>(() => {
     const byFamily = new Map((pro?.cases ?? []).map((c) => [c.link.familyId, c]));
     const byStaff = new Map((pro?.staff ?? []).map((s) => [s.id, s]));
@@ -370,14 +373,14 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       me: pro ? byStaff.get(pro.meId) ?? null : null,
       update,
       refresh: () => load(),
-      poll: () => reloadSoon.current(),
+      poll,
       caseById: (id) => byFamily.get(id),
       staffName: (id) => (id ? byStaff.get(id)?.name ?? '' : ''),
       logView,
       approveStaff,
       resetDemo: () => set(seedPractice()),
     };
-  }, [pro, loading, error, update, load, logView, approveStaff, set]);
+  }, [pro, loading, error, update, load, poll, logView, approveStaff, set]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
