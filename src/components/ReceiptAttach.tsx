@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Image, Linking, Platform, Pressable, View } from 'react-native';
 import { Button, Pill, Row, Small } from '@/components/ui';
+import { forFamily } from '@/lib/familyGuard';
 import { pickReceipt, receiptUrl, uploadReceipt } from '@/lib/receipts';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius } from '@/theme';
@@ -24,13 +25,15 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
   }, [request.receiptPath]);
 
   const attach = async (source: 'camera' | 'library') => {
+    // The family the request is in: a photo picked or uploaded after a move to another family is not stored there.
+    const fid = state.familyId;
     setErr(null);
     const uri = await pickReceipt(source).catch(() => null);
     if (!uri) return;
     setBusy(true);
     try {
-      const path = mode === 'synced' && state.familyId ? await uploadReceipt(state.familyId, request.id, uri) : uri;
-      update((s) => ({ ...s, financeRequests: s.financeRequests.map((r) => (r.id === request.id ? { ...r, receiptPath: path, receiptConfirmed: true } : r)) }));
+      const path = mode === 'synced' && fid ? await uploadReceipt(fid, request.id, uri) : uri;
+      update(forFamily(fid, (s) => ({ ...s, financeRequests: s.financeRequests.map((r) => (r.id === request.id ? { ...r, receiptPath: path, receiptConfirmed: true } : r)) })));
     } catch {
       setErr(t('uploadFailed'));
     } finally {

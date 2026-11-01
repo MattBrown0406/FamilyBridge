@@ -9,6 +9,7 @@ import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Pill
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { memberRelation } from '@/lib/labels';
+import { forFamily } from '@/lib/familyGuard';
 import { LIMITS } from '@/lib/limits';
 import { friendlyError } from '@/lib/errors';
 import { InsightsFreeLimit, refreshInsights } from '@/lib/insights';
@@ -70,6 +71,9 @@ export default function Insights() {
   const [showAll, setShowAll] = useState(false);
   // One read at a time: the allowance check can await before the button shows busy, so a double tap waits here.
   const reading = useRef(false);
+  // The family open now, for the delayed re-read after a saved note.
+  const familyNow = useRef(state.familyId);
+  familyNow.current = state.familyId;
 
   if (me.role === 'recovery') {
     return (
@@ -86,13 +90,14 @@ export default function Insights() {
   const convos = [...(state.conversations ?? [])].sort((a, b) => b.day.localeCompare(a.day));
 
   const setEnabled = async (on: boolean) => {
+    const fid = state.familyId;
     setErr('');
     if (on && live && !(await ai.request())) return;
     if (live && supabase && state.familyId) {
       const { error } = await supabase.rpc('set_insights_enabled', { p_family: state.familyId, p_on: on });
       if (error) return setErr(friendlyError(error.message));
       await reload();
-    } else update((s) => ({ ...s, insightsEnabled: on }));
+    } else update(forFamily(fid, (s) => ({ ...s, insightsEnabled: on })));
   };
 
   const refresh = async () => {
@@ -106,6 +111,8 @@ export default function Insights() {
   };
 
   const readNow = async () => {
+    // The family this read is for: a read that ends after the person moved to another family is dropped.
+    const fid = state.familyId;
     setErr('');
     // Read the free allowance first if it isn't known yet, so a family with none left goes straight to the upgrade.
     if (live && (free.usedUp || (!plus && free.left === null && (await free.refresh()) === 0))) {
@@ -114,13 +121,13 @@ export default function Insights() {
     }
     if (live && !(await ai.request())) return;
     if (!live || !state.familyId) {
-      update((s) => ({ ...s, insights: (s.insights ?? []).map((x, i) => (i === 0 ? { ...x, createdAt: new Date().toISOString() } : x)) }));
+      update(forFamily(fid, (s) => ({ ...s, insights: (s.insights ?? []).map((x, i) => (i === 0 ? { ...x, createdAt: new Date().toISOString() } : x)) })));
       return;
     }
     setBusy(true);
     try {
       const ins = await refreshInsights(state.familyId);
-      update((s) => ({ ...s, insights: [ins, ...(s.insights ?? [])].slice(0, 5) }));
+      update(forFamily(fid, (s) => ({ ...s, insights: [ins, ...(s.insights ?? [])].slice(0, 5) })));
     } catch (e) {
       if (e instanceof InsightsFreeLimit) free.markUsedUp(e.reason);
       const m = e instanceof Error ? e.message : '';
@@ -137,7 +144,11 @@ export default function Insights() {
     setLogOpen(false);
     // A mention of help can mean a window is opening: with Plus, re-read the family's situation right away. (A free
     // family's one read a month stays theirs to start.)
-    if (help && live && plus && state.insightsEnabled) setTimeout(() => void refresh(), 1500);
+    // Only for the family the note was saved in: after a move to another family the read is not started at all.
+    const fid = state.familyId;
+    if (help && live && plus && state.insightsEnabled) setTimeout(() => {
+        if (familyNow.current === fid) void refresh();
+      }, 1500);
     setSummary('');
     setHelp(false);
     setMood('calm');

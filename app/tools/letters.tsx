@@ -8,6 +8,7 @@ import { ActivityIndicator, Pressable, Switch, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
+import { forFamily } from '@/lib/familyGuard';
 import { LIMITS, overLimit } from '@/lib/limits';
 import { readDocument } from '@/lib/docAi';
 import { uid } from '@/lib/id';
@@ -86,6 +87,8 @@ export default function Letters() {
     }
     if (live && !(await ai.request())) return;
     const asked = editing;
+    // The family the letter is in: feedback that comes back after a move to another family is dropped.
+    const fid = state.familyId;
     // Saved before the read: if it is deleted meanwhile, the feedback must not bring it back.
     const wasStored = (state.letters ?? []).some((x) => x.id === asked.id);
     setBusyId(asked.id);
@@ -97,14 +100,16 @@ export default function Letters() {
       // On the latest text if this letter is still open, else on the stored letter; never reopens the editor.
       const stillOpen = editingNow.current?.id === asked.id;
       let opened: InterventionLetter | null = null;
-      let kept = true;
-      update((s) => {
-        const r = withFeedback(s.letters ?? [], editingNow.current, asked, fb, at, wasStored);
-        kept = r.letters.some((x) => x.id === asked.id);
-        opened = r.open && r.open.id === asked.id ? r.open : null;
-        return { ...s, letters: r.letters };
-      });
-      // Deleted meanwhile (another device): nothing to show it on.
+      let kept = false;
+      update(
+        forFamily(fid, (s) => {
+          const r = withFeedback(s.letters ?? [], editingNow.current, asked, fb, at, wasStored);
+          kept = r.letters.some((x) => x.id === asked.id);
+          opened = r.open && r.open.id === asked.id ? r.open : null;
+          return { ...s, letters: r.letters };
+        }),
+      );
+      // Deleted meanwhile (another device), or another family is open now: nothing to show it on.
       if (stillOpen && kept) {
         setEditing((cur) => (cur && cur.id === asked.id ? (opened ?? { ...cur, feedback: fb, updatedAt: at }) : cur));
         setSaved(true);

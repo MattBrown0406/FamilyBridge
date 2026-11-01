@@ -826,3 +826,42 @@ test('round 25: every typed field with a database length check stops at the same
   assert.ok(save.indexOf('overLimit(l.body, LIMITS.letterBody)') > 0 && save.indexOf('overLimit(l.body') < save.indexOf('update('));
   assert.match(save, /common:errors\.tooLong/);
 });
+
+test('round 25: late Insights reads, the re-read after a note, letter feedback and receipt photos stay in their own family', async () => {
+  const { readFileSync } = await import('node:fs');
+  const fnBody = (src: string, start: string, end: string) => src.slice(src.indexOf(start), src.indexOf(end, src.indexOf(start)));
+  const insights = readFileSync('app/tools/insights.tsx', 'utf8');
+  const readNow = fnBody(insights, 'const readNow = async', 'const saveLog');
+  // The family is taken before the first await, and every write after it goes through the guard.
+  assert.ok(readNow.indexOf('const fid = state.familyId') < readNow.indexOf('await '));
+  assert.equal((readNow.match(/update\(/g) ?? []).length, (readNow.match(/update\(forFamily\(fid,/g) ?? []).length);
+  const setEnabled = fnBody(insights, 'const setEnabled = async', 'const refresh');
+  assert.ok(setEnabled.indexOf('const fid = state.familyId') < setEnabled.indexOf('await '));
+  assert.match(setEnabled, /update\(forFamily\(fid, \(s\) => \(\{ \.\.\.s, insightsEnabled: on \}\)\)\)/);
+  // The 1.5 s re-read only starts if the same family is still open.
+  const saveLog = fnBody(insights, 'const saveLog', 'const myCoaching');
+  assert.match(saveLog, /setTimeout\(\(\) => \{\s*if \(familyNow\.current === fid\) void refresh\(\);/);
+  assert.match(insights, /familyNow\.current = state\.familyId;/);
+  const letters = readFileSync('app/tools/letters.tsx', 'utf8');
+  const feedback = fnBody(letters, 'const feedback = async', 'const useSuggestion');
+  assert.ok(feedback.indexOf('const fid = state.familyId') < feedback.indexOf('await readDocument'));
+  assert.match(feedback, /update\(\s*forFamily\(fid, \(s\) => \{/);
+  // Dropped for another family: the editor isn't reopened with it either.
+  assert.match(feedback, /let kept = false;/);
+  const receipt = readFileSync('src/components/ReceiptAttach.tsx', 'utf8');
+  const attach = fnBody(receipt, 'const attach = async', 'const confirmWithoutPhoto');
+  assert.ok(attach.indexOf('const fid = state.familyId') < attach.indexOf('await '));
+  assert.match(attach, /update\(forFamily\(fid, /);
+
+  // The guard itself: the letter feedback write lands in the family it was asked in, and nowhere else.
+  const { forFamily } = loadModule('src/lib/familyGuard.ts', {});
+  let ran = false;
+  const write = forFamily('fam', (s: any) => {
+    ran = true;
+    return { ...s, letters: [{ id: 'l1', feedback: 'x' }] };
+  });
+  const other = { familyId: 'other', letters: [] };
+  assert.equal(write(other), other);
+  assert.equal(ran, false);
+  assert.equal(write({ familyId: 'fam', letters: [] }).letters.length, 1);
+});
