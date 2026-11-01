@@ -144,3 +144,29 @@ test('round 9: a failed handoff cancel says why, and reloads when the family alr
   assert.deepEqual({ ...handoffs.cancelFailure(new Error('TypeError: Failed to fetch')) }, { text: 'auth:errors.network', reload: false });
   assert.deepEqual({ ...handoffs.cancelFailure({ message: 'permission denied for function cancel_handoff' }) }, { text: 'auth:errors.generic', reload: false });
 });
+
+const careMap = loadModule('src/store/careMap.ts', {});
+
+test('round 9: an SOS row that took over ended care keeps that care on the family journey', () => {
+  const base = { family_id: 'f', scopes: {}, guidance: '', created_at: '2026-05-01T00:00:00Z' };
+  // Older server: no care_ended_* columns.
+  const old = careMap.linkFrom({ ...base, id: 'a', org_id: 'o1', status: 'revoked', kind: 'ongoing', revoked_at: '2026-06-01T00:00:00Z', ended_by: 'practice', end_note: 'Graduated' });
+  assert.equal(old.careEndedAt, undefined);
+  assert.equal(old.careEndedBy, undefined);
+  assert.equal(old.careEndNote, undefined);
+  // The crisis line's ongoing care ended, then an SOS session took the row over.
+  const crisis = careMap.linkFrom({ ...base, id: 'b', org_id: 'o2', status: 'active', kind: 'crisis', created_at: '2026-03-01T00:00:00Z', expires_at: '2026-11-02T00:00:00Z',
+    revoked_at: null, ended_by: null, end_note: null, care_ended_at: '2026-04-15T00:00:00Z', care_ended_by: 'family', care_end_note: 'Moved away' });
+  assert.equal(crisis.careEndedAt, '2026-04-15T00:00:00.000Z');
+  assert.equal(crisis.careEndedBy, 'family');
+  assert.equal(crisis.careEndNote, 'Moved away');
+  // An SOS session with no earlier care is not a journey step; ongoing rows show as before.
+  const sosOnly = careMap.linkFrom({ ...base, id: 'c', org_id: 'o3', status: 'active', kind: 'crisis', care_ended_at: null });
+  const current = careMap.linkFrom({ ...base, id: 'd', org_id: 'o4', status: 'active', kind: 'ongoing', created_at: '2026-07-01T00:00:00Z' });
+  const steps = careMap.journeySteps([current, sosOnly, old, crisis]).map((s: any) => ({ ...s }));
+  assert.deepEqual(steps.map((s: any) => s.id), ['b', 'a', 'd']);
+  assert.deepEqual(steps[0], { id: 'b', orgId: 'o2', createdAt: '2026-03-01T00:00:00.000Z', current: false, endedAt: '2026-04-15T00:00:00.000Z', endedBy: 'family', endNote: 'Moved away' });
+  assert.deepEqual(steps[1], { id: 'a', orgId: 'o1', createdAt: '2026-05-01T00:00:00.000Z', current: false, endedAt: '2026-06-01T00:00:00.000Z', endedBy: 'practice', endNote: 'Graduated' });
+  assert.equal(steps[2].current, true);
+  assert.equal(steps[2].endedAt, undefined);
+});

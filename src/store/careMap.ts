@@ -22,7 +22,35 @@ export const linkFrom = (r: Row): FamilyLink => ({
   id: r.id, familyId: r.family_id, orgId: r.org_id, status: r.status, scopes: { ...DEFAULT_SCOPES, ...(r.scopes ?? {}) },
   leadStaffId: opt(r.lead_staff_id), guidance: r.guidance ?? '', createdAt: ts(r.created_at)!, kind: r.kind ?? 'ongoing', expiresAt: ts(r.expires_at),
   revokedAt: ts(r.revoked_at), endedBy: opt(r.ended_by), endNote: opt(r.end_note),
+  careEndedAt: ts(r.care_ended_at), careEndedBy: opt(r.care_ended_by), careEndNote: opt(r.care_end_note),
 });
+
+/** One practice on the family's care journey: when it started, and when and how it ended (none while current). */
+export interface JourneyStep {
+  id: string;
+  orgId: string;
+  createdAt: string;
+  current: boolean;
+  endedAt?: string;
+  endedBy?: FamilyLink['endedBy'];
+  endNote?: string;
+}
+
+/**
+ * The family's ongoing care, oldest first. A crisis row that took over a practice's ended ongoing care (an SOS with that
+ * practice afterwards) still shows that care as a past step, from its own care_ended_* columns.
+ */
+export function journeySteps(links: FamilyLink[]): JourneyStep[] {
+  const steps: JourneyStep[] = [];
+  for (const l of links) {
+    if ((l.kind ?? 'ongoing') === 'ongoing') {
+      steps.push({ id: l.id, orgId: l.orgId, createdAt: l.createdAt, current: l.status === 'active', endedAt: l.revokedAt, endedBy: l.endedBy, endNote: l.endNote });
+    } else if (l.kind === 'crisis' && l.careEndedAt) {
+      steps.push({ id: l.id, orgId: l.orgId, createdAt: l.createdAt, current: false, endedAt: l.careEndedAt, endedBy: l.careEndedBy, endNote: l.careEndNote });
+    }
+  }
+  return steps.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
 
 /** Active, and (for 24-hour crisis sessions) not yet expired. */
 export const isLinkLive = (l: FamilyLink, now = Date.now()) => l.status === 'active' && (!l.expiresAt || new Date(l.expiresAt).getTime() > now);

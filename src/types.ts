@@ -666,6 +666,13 @@ export interface FamilyLink {
   /** Why the link ended: the family disconnected, the practice completed care, or it was handed off. */
   endedBy?: 'family' | 'practice' | 'handoff';
   endNote?: string;
+  /**
+   * Crisis rows only: an SOS session that took over this practice's ended ongoing care keeps that end here (when, who,
+   * the practice's note). Read only while kind is 'crisis'; undefined on an older server.
+   */
+  careEndedAt?: string;
+  careEndedBy?: 'family' | 'practice' | 'handoff';
+  careEndNote?: string;
 }
 
 export interface CareTask {
