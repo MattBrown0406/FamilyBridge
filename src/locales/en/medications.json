@@ -21,6 +21,7 @@
     "take": "Take {{time}} dose",
     "notYet": "{{time}} · not yet"
   },
+  "noTimes": "No set times · as needed",
   "last7": "Last 7 days",
   "dow": {
     "0": "S",

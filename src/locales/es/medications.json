@@ -21,6 +21,7 @@
     "take": "Tomar dosis de {{time}}",
     "notYet": "{{time}} · aún no"
   },
+  "noTimes": "Sin horario fijo · según sea necesario",
   "last7": "Últimos 7 días",
   "dow": {
     "0": "D",

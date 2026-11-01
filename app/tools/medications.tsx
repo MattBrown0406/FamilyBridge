@@ -111,6 +111,8 @@ export default function Medications() {
 
                     <View style={{ gap: 6 }}>
                       <Label>{t('today')}</Label>
+                      {/* No set times (an as-needed med, or a plan whose times couldn't be read): nothing to tick off. */}
+                      {med.times.length === 0 ? <Small>{t('noTimes')}</Small> : null}
                       <Row style={{ flexWrap: 'wrap', gap: 8 }}>
                         {med.times.map((tm) => {
                           const on = taken(med, today, tm);
@@ -139,13 +141,15 @@ export default function Medications() {
                         {Array.from({ length: 7 }, (_, i) => {
                           const d = addDays(new Date(), i - 6);
                           const day = dayKey(d);
-                          const all = med.times.every((tm) => taken(med, day, tm));
+                          // With no set times there is nothing to have taken: every day stays neutral.
+                          const scheduled = med.times.length > 0;
+                          const all = scheduled && med.times.every((tm) => taken(med, day, tm));
                           const some = med.times.some((tm) => taken(med, day, tm));
                           const isToday = day === today;
                           const before = !!med.startDay && day < med.startDay;
                           return (
                             <View key={day} style={{ alignItems: 'center', gap: 4, flex: 1 }}>
-                              <View style={{ width: '100%', maxWidth: 36, aspectRatio: 1, borderRadius: 8, backgroundColor: before ? colors.bg : all ? colors.sage : some ? colors.sunrise : isToday ? colors.bg : colors.coralSoft, borderWidth: isToday ? 1.5 : 0, borderColor: colors.line }} />
+                              <View style={{ width: '100%', maxWidth: 36, aspectRatio: 1, borderRadius: 8, backgroundColor: before || !scheduled ? colors.bg : all ? colors.sage : some ? colors.sunrise : isToday ? colors.bg : colors.coralSoft, borderWidth: isToday ? 1.5 : 0, borderColor: colors.line }} />
                               <Small style={{ fontSize: 11 }}>{t(`dow.${d.getDay()}`)}</Small>
                             </View>
                           );

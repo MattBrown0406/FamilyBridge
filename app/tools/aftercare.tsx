@@ -10,7 +10,7 @@ import { Body, Button, Card, H2, Intro, isPickable, Label, MemberPicker, Row, Sc
 import { fmtWhen } from '@/lib/dates';
 import { apptName } from '@/lib/labels';
 import { readDocument, type AftercareReading, type DocFile } from '@/lib/docAi';
-import { addedCount, applyAftercare, aftercareDate, type Pick } from '@/lib/aftercare';
+import { addedCount, applyAftercare, aftercareDate, medTimes, type Pick } from '@/lib/aftercare';
 import { recoveryDefault } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -146,7 +146,7 @@ export default function Aftercare() {
           ) : null}
           {plan.medications.length && canAddMeds ? (
             <Section title={t('sections.meds')}>
-              <Card>{plan.medications.map((m, i) => <CheckRow key={`m${i}`} on={!!pick[`m${i}`]} onPress={() => toggle(`m${i}`)} title={`${m.name} ${m.dose}`.trim()} sub={[m.purpose, m.times.join(', ')].filter(Boolean).join(' · ')} />)}</Card>
+              <Card>{plan.medications.map((m, i) => <CheckRow key={`m${i}`} on={!!pick[`m${i}`]} onPress={() => toggle(`m${i}`)} title={`${m.name} ${m.dose}`.trim()} sub={[m.purpose, medTimes(m.times).join(', ') || t('medications:noTimes')].filter(Boolean).join(' · ')} />)}</Card>
             </Section>
           ) : plan.medications.length ? (
             <Section title={t('sections.meds')}>
