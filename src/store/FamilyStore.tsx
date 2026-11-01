@@ -35,6 +35,35 @@ export function privateKeysToForget(allKeys: readonly string[], uid: string, mem
   const reflections = memberId ? allKeys.filter((k) => k.startsWith(`familybridge:reflect:${memberId}:`)) : [];
   return [...new Set([...own, ...reflections])];
 }
+/** The account's own member row and family on screen (never a demo family or another account's still showing). */
+function ownRows(shown: FamilyState, uid: string | null | undefined): { memberId?: string; familyId?: string } {
+  const memberId = shown.members.find((m) => m.id === shown.currentMemberId && !!uid && m.userId === uid)?.id;
+  return { memberId, familyId: memberId ? shown.familyId : undefined };
+}
+/**
+ * Set before "Delete my account" asks the server, cleared when the server says it didn't: the account may be gone even
+ * if its answer never came (then an expired token's refresh fails and auth-js signs out by itself). With it, any
+ * sign-out of that account removes its private data from the device, as signOut({ forget: true }) does.
+ */
+const DELETING = 'familybridge:deleting:';
+const deletingKey = (uid: string) => `${DELETING}${uid}`;
+/** If a deletion was asked for `uid`, remove its private data from the device and the marker. Answers whether it did. */
+async function forgetIfDeleting(uid: string | null | undefined): Promise<boolean> {
+  if (!uid) return false;
+  const raw = await AsyncStorage.getItem(deletingKey(uid)).catch(() => null);
+  if (!raw) return false;
+  let rows: { memberId?: unknown; familyId?: unknown } = {};
+  try {
+    rows = JSON.parse(raw) ?? {};
+  } catch {
+    // Unreadable: the account's own keys still go.
+  }
+  const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+  const keys = await Promise.resolve(AsyncStorage.getAllKeys?.()).catch(() => undefined);
+  // The marker goes last, with the rest: if the removal fails it stays, for the next sign-out or start.
+  await AsyncStorage.multiRemove([...privateKeysToForget(keys ?? [], uid, str(rows.memberId), str(rows.familyId)), deletingKey(uid)]);
+  return true;
+}
 type StartPatch = { recovery_start_day?: string; stage?: FamilyStage; focus?: FamilyFocus | null };
 type UnsavedStart = { uid: string; familyName: string; familyId?: string; attempts: StartPatch[]; error: string };
 
@@ -137,6 +166,15 @@ interface Store {
   signUp: (email: string, password: string) => Promise<string | null>;
   /** forget: also remove this person's private data from the device (after deleting the account). */
   signOut: (opts?: { forget?: boolean }) => Promise<void>;
+  /**
+   * Before "Delete my account" asks the server: from now on any sign-out of this account (also one auth-js makes by
+   * itself when the deleted account's token can't be refreshed) removes its private data. Answers the account's id.
+   */
+  markDeletion: () => Promise<string | null>;
+  /** The server answered that the account wasn't deleted: sign-outs keep the data again. */
+  unmarkDeletion: (uid: string) => Promise<void>;
+  /** The session of an account being deleted is gone: remove its private data now, if a deletion was asked for it. */
+  forgetDeleted: (uid: string) => Promise<boolean>;
   /** `start`: where the family is and what's hardest (stage-first onboarding). */
   createFamily: (familyName: string, you: JoinInfo, recoveryStartDay?: string, start?: { stage: FamilyStage; focus?: FamilyFocus }) => Promise<string | null>;
   joinFamily: (code: string, you: JoinInfo) => Promise<string | null>;
@@ -621,6 +659,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       }
       if (!s) {
         void teardownIdentity();
+        // No session at all (auth-js dropped one it couldn't refresh while the app was closed): an account whose
+        // deletion was asked for here may be gone, so its private data goes.
+        void Promise.resolve(AsyncStorage.getAllKeys?.())
+          .then((keys) => Promise.all((keys ?? []).filter((k) => k.startsWith(DELETING)).map((k) => forgetIfDeleting(k.slice(DELETING.length)))))
+          .catch(() => {});
         // A saved demo is read back before it opens: stay on the splash meanwhile, so a link the app was opened
         // with isn't sent to the welcome screen and then on to Today.
         if (savedMode === 'demo') {
@@ -656,8 +699,14 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     const sub = supabase?.auth.onAuthStateChange((event, s) => {
       if (cancelled) return;
       if (event === 'SIGNED_OUT') {
-        // Explicit logout already crossed the local boundary and owns its cleanup.
-        if (!signingOut.current) void teardownIdentity();
+        // Explicit logout already crossed the local boundary and owns its cleanup. A sign-out auth-js made by itself
+        // (a refresh that failed: the account may have just been deleted) also removes the private data of an account
+        // whose deletion was asked for.
+        if (!signingOut.current) {
+          const uid = identity.current;
+          void teardownIdentity();
+          void forgetIfDeleting(uid).catch(() => {});
+        }
       } else if (s && !signingOut.current) {
         const gone = signedOut.current;
         if (gone && gone.uid === s.user.id && (event === 'TOKEN_REFRESHED' || (event === 'SIGNED_IN' && gone.tokens.has(s.access_token)))) {
@@ -873,10 +922,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       const uid = identity.current;
       const token = sessionRef.current?.access_token;
       // Taken before the teardown resets the state: whose private notes on this device go with the account.
-      const shown = stateRef.current;
-      // Only the account's own member row: never a demo family or another account's still on screen.
-      const memberId = shown.members.find((m) => m.id === shown.currentMemberId && !!uid && m.userId === uid)?.id;
-      const familyId = memberId ? shown.familyId : undefined;
+      const { memberId, familyId } = ownRows(stateRef.current, uid);
       // Before the welcome screen shows: it reads any saved invite code when it opens.
       await clearPendingCodes().catch(() => {});
       const cleanup = teardownIdentity();
@@ -896,6 +942,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         if (uid && opts?.forget) {
           const keys = await Promise.resolve(AsyncStorage.getAllKeys?.()).catch(() => undefined);
           await AsyncStorage.multiRemove(privateKeysToForget(keys ?? [], uid, memberId, familyId));
+          await forgetIfDeleting(uid);
+        } else if (uid) {
+          // A deletion asked for this account whose answer never came: it may be gone, so its data goes too.
+          await forgetIfDeleting(uid);
         }
       } catch {
         setSyncError(i18n.t('common:signOutFailed'));
@@ -1125,15 +1175,26 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     [loadSynced, session, renderEpoch],
   );
 
+  const markDeletion = useCallback(async () => {
+    const uid = identity.current;
+    if (!uid) return null;
+    await AsyncStorage.setItem(deletingKey(uid), JSON.stringify(ownRows(stateRef.current, uid))).catch(() => {});
+    return uid;
+  }, []);
+  const unmarkDeletion = useCallback(async (uid: string) => {
+    await Promise.resolve(AsyncStorage.removeItem(deletingKey(uid))).catch(() => {});
+  }, []);
+  const forgetDeleted = useCallback((uid: string) => forgetIfDeleting(uid).catch(() => false), []);
+
   const value = useMemo<Store>(() => {
     const byId = new Map(state.members.map((m) => [m.id, m]));
     const me = byId.get(state.currentMemberId) ?? state.members[0];
     return {
       state, mode, ready: mode !== 'loading', me, session, syncError: cleanupError ?? syncError, isAdmin, pendingFamilyName,
       update, save, reset, member: (id) => byId.get(id), refresh, poll, approveMember,
-      startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily, createOrg, joinOrg,
+      startDemo, leaveDemo, signIn, signUp, signOut, markDeletion, unmarkDeletion, forgetDeleted, createFamily, joinFamily, createOrg, joinOrg,
     };
-  }, [state, mode, session, syncError, cleanupError, isAdmin, pendingFamilyName, update, save, reset, refresh, poll, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, createFamily, joinFamily, createOrg, joinOrg]);
+  }, [state, mode, session, syncError, cleanupError, isAdmin, pendingFamilyName, update, save, reset, refresh, poll, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, markDeletion, unmarkDeletion, forgetDeleted, createFamily, joinFamily, createOrg, joinOrg]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

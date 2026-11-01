@@ -12,6 +12,8 @@ function setup(invoke: () => Promise<any>, getUser: () => Promise<any>) {
   const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; } };
   const el = (type: any, props: any) => ({ type, props });
   const signOuts: any[] = [];
+  const marks: string[] = [];
+  let marked = false;
   const authErrors = loadModule('src/lib/authErrors.ts', { '@/i18n': { default: { t: (k: string) => k } } });
   const { AccountSection } = loadModule('src/components/AccountSection.tsx', {
     react, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
@@ -20,13 +22,16 @@ function setup(invoke: () => Promise<any>, getUser: () => Promise<any>) {
     '@/lib/errors': { functionFailure: async (e: any) => ({ status: e?.context?.status ?? 0, error: null, code: null }) },
     '@/lib/legal': { PRIVACY_URL: '', TERMS_URL: '' }, '@/theme': { colors: {}, space: () => 0 },
     '@/lib/supabase': { supabase: { functions: { invoke }, auth: { getUser } } },
-    '@/store/FamilyStore': { useFamily: () => ({ mode: 'synced', signOut: async (o: any) => { signOuts.push(o); } }) },
+    '@/store/FamilyStore': { useFamily: () => ({ mode: 'synced', signOut: async (o: any) => { signOuts.push(o); },
+      markDeletion: async () => { marks.push('mark'); marked = true; return 'u1'; },
+      unmarkDeletion: async (uid: string) => { marks.push(`unmark ${uid}`); marked = false; },
+      forgetDeleted: async (uid: string) => { marks.push(`forget ${uid}`); const was = marked; marked = false; return was; } }) },
   });
   const all = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(all) : [n, ...all(n.props?.children)]);
   const render = () => { at = 0; return all(AccountSection()); };
   const confirm = () => render().find((n) => n.props?.title === 'delete.confirm').props.onPress();
   const errText = () => render().filter((n) => n.type === 'Small').map((n) => n.props.children).find((c) => c === 'delete.failed') ?? null;
-  return { confirm, errText, signOuts };
+  return { confirm, errText, signOuts, marks };
 }
 const status = (s: number) => ({ error: { context: { status: s } } });
 
@@ -59,4 +64,36 @@ test('a 500 from the function is a failure without asking the auth server', asyn
   assert.equal(asked, 0);
   assert.deepEqual(s.signOuts, []);
   assert.equal(s.errText(), 'delete.failed');
+});
+
+// Round 57: the answer was lost and the token then expired: auth-js's refresh failed and removed the session, so the
+// app's own sign-out kept the account's private data, and a retry got "session missing" and said delete.failed.
+// A marker set before asking makes such a sign-out remove the data; a definite "not deleted" answer clears it.
+const missing = { name: 'AuthSessionMissingError', status: 400, message: 'Auth session missing!' };
+const noRefresh = { name: 'AuthApiError', status: 400, code: 'refresh_token_not_found', message: 'Invalid Refresh Token: Refresh Token Not Found' };
+
+test('round 57: the deletion is marked before the server is asked', async () => {
+  const s = setup(async () => ({ error: null }), async () => ({ data: { user: null }, error: gone }));
+  await s.confirm();
+  assert.equal(s.marks[0], 'mark');
+  assert.deepEqual(s.signOuts, [{ forget: true }]);
+});
+
+test('round 57: a lost answer and then no session to ask with: the data goes and the screen signs out', async () => {
+  for (const error of [missing, noRefresh]) {
+    const s = setup(async () => status(0), async () => ({ data: { user: null }, error }));
+    await s.confirm();
+    assert.deepEqual(s.marks, ['mark', 'forget u1']);
+    assert.deepEqual(s.signOuts, [{ forget: true }]);
+    assert.equal(s.errText(), null);
+  }
+});
+
+test('round 57: a definite "not deleted" answer clears the marker; a lost one or a 401 keeps it', async () => {
+  for (const [st, kept] of [[500, false], [409, false], [400, false], [0, true], [401, true]] as const) {
+    const s = setup(async () => status(st), async () => ({ data: { user: { id: 'u1' } }, error: null }));
+    await s.confirm();
+    assert.deepEqual(s.marks, kept ? ['mark'] : ['mark', 'unmark u1'], `status ${st}`);
+    assert.equal(s.errText(), 'delete.failed');
+  }
 });

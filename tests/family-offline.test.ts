@@ -208,6 +208,7 @@ function familyHarness(r: () => number) {
     render, server, io, idle,
     foreground: () => foreground?.('active'),
     remoteChange: () => onChange?.(),
+    authEvent: (event: string, s: any) => { session = s; authChange(event, s); },
     channelStatus: (s: string) => onStatus?.(s),
     takeTimer: () => { const cb = [...timers.values()].at(-1); timers.clear(); return cb; },
     timerCount: () => timers.size,
@@ -1515,6 +1516,79 @@ test('round 46: a plain sign-out keeps the reflections', async () => {
   await h.render().signOut();
   await h.idle();
   assert.ok(h.io.store.has('familybridge:reflect:m1:a1'));
+});
+
+// Round 57: "Delete my account" whose answer was lost, and then the token expired: auth-js's refresh failed and signed
+// out by itself, and the app's own teardown kept the account's reflections and rehearsal settings on the device.
+const privateKeys = ['familybridge:reflect:m1:a1', 'familybridge:practice:fam', 'familybridge:reflect:m2:a1', 'familybridge:practice:other', 'familybridge:language'];
+async function signedInWithNotes() {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  Object.assign(h.server, { members: [{ id: 'm1', name: 'A', role: 'parent', userId: 'u1' }, { id: 'm2', name: 'B', role: 'parent', userId: 'u2' }] });
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  for (const k of privateKeys) h.io.store.set(k, 'x');
+  return h;
+}
+const leftOver = (h: any) => [...h.io.store.keys()].filter((k: string) => /reflect|practice|language|local:u1|deleting/.test(k)).sort();
+const kept = ['familybridge:language', 'familybridge:practice:other', 'familybridge:reflect:m2:a1'];
+
+test('round 57: a sign-out auth-js makes by itself after a deletion was asked for removes the private data', async () => {
+  const h = await signedInWithNotes();
+  assert.equal(await h.render().markDeletion(), 'u1');
+  assert.ok(h.io.store.has('familybridge:deleting:u1'));
+  h.authEvent('SIGNED_OUT', null);
+  await h.idle();
+  assert.deepEqual(leftOver(h), kept);
+  assert.equal(h.render().mode, 'signedOut');
+});
+
+test('round 57: without a deletion asked for, a sign-out by auth-js or by hand keeps the data as before', async () => {
+  for (const how of ['auth', 'hand'] as const) {
+    const h = await signedInWithNotes();
+    if (how === 'auth') h.authEvent('SIGNED_OUT', null);
+    else await h.render().signOut();
+    await h.idle();
+    assert.ok(h.io.store.has('familybridge:reflect:m1:a1') && h.io.store.has('familybridge:practice:fam'), how);
+  }
+});
+
+test('round 57: a sign-out by hand while a deletion is marked, and a cleared marker, behave as their answers say', async () => {
+  const h = await signedInWithNotes();
+  await h.render().markDeletion();
+  await h.render().signOut();
+  await h.idle();
+  assert.deepEqual(leftOver(h), kept);
+  const h2 = await signedInWithNotes();
+  await h2.render().markDeletion();
+  await h2.render().unmarkDeletion('u1');
+  h2.authEvent('SIGNED_OUT', null);
+  await h2.idle();
+  assert.ok(h2.io.store.has('familybridge:reflect:m1:a1'), 'the server said it did not delete: kept');
+});
+
+test('round 57: the screen\'s forgetDeleted removes the data only when a deletion was marked', async () => {
+  const h = await signedInWithNotes();
+  assert.equal(await h.render().forgetDeleted('u1'), false);
+  assert.ok(h.io.store.has('familybridge:reflect:m1:a1'));
+  await h.render().markDeletion();
+  assert.equal(await h.render().forgetDeleted('u1'), true);
+  assert.deepEqual(leftOver(h), kept);
+});
+
+test('round 57: a start with no session left removes the data of an account whose deletion was marked, only that', async () => {
+  for (const marked of [true, false]) {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    // Stored before the start reads anything: the app was closed while auth-js dropped the session.
+    for (const k of privateKeys) h.io.store.set(k, 'x');
+    h.io.store.set('familybridge:local:u1', '{}');
+    if (marked) h.io.store.set('familybridge:deleting:u1', JSON.stringify({ memberId: 'm1', familyId: 'fam' }));
+    h.render();
+    await h.idle();
+    assert.deepEqual(leftOver(h), marked ? kept : [...privateKeys, 'familybridge:local:u1'].sort());
+  }
 });
 
 // Round 49: once a member is removed (remove_member clears user_id) or the family is deleted, this phone hears no
