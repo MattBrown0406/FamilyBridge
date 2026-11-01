@@ -1079,15 +1079,14 @@ end $$;
 --     link scopes are read as booleans by pro_can_view, pro_can_view_all (behind many of a practice's reads) and the
 --     chat guard; a value such as "maybe" (update_link_scopes takes any JSON) made those reads fail for the whole
 --     practice, not only for that family. scope_on accepts exactly what the cast read as true (JSON true; a string
---     true, yes, on, 1, t, y and their prefixes; the number 1) and reads anything else as not shared. (The money
+--     true, yes, on, 1, t, y and their prefixes, in any case, with the same surrounding whitespace; the number 1) and
+--     reads anything else as not shared. (The money
 --     rules' approvalsNeeded, read by guard_finance_request, is handled in section 17.)
 create or replace function public.scope_on(p_scopes jsonb, p_key text)
 returns boolean language sql immutable as $$  -- no search_path setting, so it can be inlined into the scope checks
-  select case jsonb_typeof(p_scopes -> p_key)
-    when 'boolean' then p_scopes -> p_key = 'true'::jsonb
-    when 'string' then lower(btrim(p_scopes ->> p_key)) in ('t', 'tr', 'tru', 'true', 'y', 'ye', 'yes', 'on', '1')
-    when 'number' then p_scopes ->> p_key = '1'
-    else false end;
+  -- ->> gives a JSON true as true and a number as its digits; trim the same whitespace the boolean cast does
+  -- (\x0b is the vertical tab: E-strings have no \v).
+  select coalesce(lower(btrim(p_scopes ->> p_key, E' \t\n\r\x0b\f')) in ('t', 'tr', 'tru', 'true', 'y', 'ye', 'yes', 'on', '1'), false);
 $$;
 
 create or replace function public.pro_can_view(fid uuid, scope text)

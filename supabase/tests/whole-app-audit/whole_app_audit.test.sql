@@ -1202,5 +1202,15 @@ do $$ begin
 end $$;
 reset role;
 
+-- 26b) scope_on reads what the old ::boolean cast read as true, with the same whitespace trimmed, and anything else
+--      (including what the cast refused) as false.
+do $$ begin
+  assert (select string_agg(case when scope_on(jsonb_build_object('k', v::jsonb), 'k') then 't' else 'f' end, '' order by n)
+          from unnest(array['true', 'false', '1', '0', '"\ttrue"', '"true\n"', '"\r yes\u000b"', '"\fon"', '" TRUE "', '"t"',
+                            '"ye"', '"o"', '"vtrue"', '"maybe"', '2', '1.0', 'null', '[true]', '{}'])
+               with ordinality x(v, n)) = 'tftfttttttt' || 'ffffffff', 'scope_on matches the boolean cast';
+  assert not scope_on('{}', 'chat') and not scope_on('[1]', 'chat') and not scope_on('"x"', 'chat'), 'missing key or non-object';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
