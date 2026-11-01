@@ -55,3 +55,16 @@ test('pro-assistant: a declined request is answered in Spanish for a Spanish sta
   const en = await call({ family_id: 'f1', task: 'summary' });
   assert.equal(en.body.reply, 'I can’t help with that request.');
 });
+
+test('live-coach: a declined debrief is an error (nothing to show or save); a declined cue or help stays the calming cue', async () => {
+  const call = load('supabase/functions/live-coach/index.ts');
+  const debrief = await call({ language: 'es', kind: 'debrief', transcript: 'algo' });
+  assert.equal(debrief.status, 502);
+  assert.equal(debrief.body.error, 'Live Coaching is unavailable right now.');
+  assert.equal(debrief.body.cue, undefined);
+  for (const kind of ['cue', 'help']) {
+    const r = await call({ kind, transcript: 'something' });
+    assert.equal(r.status, 200, kind);
+    assert.equal(r.body.state, 'tense');
+  }
+});

@@ -86,6 +86,8 @@ Deno.serve(async (req) => {
       messages: [{ role: 'user', content: prompt }],
     });
     if (r.stop_reason === 'refusal') {
+      // No debrief to show or save (the app would store it as a real conversation): the usual "couldn't answer" error.
+      if (kind === 'debrief') return json({ error: 'Live Coaching is unavailable right now.' }, 502);
       return json({ state: 'tense', cue: body.language === 'es' ? 'Respira. Puedes pausar la conversación y retomarla después.' : 'Take a breath. You can pause the conversation and come back to it.' });
     }
     const text = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('\n').trim();
