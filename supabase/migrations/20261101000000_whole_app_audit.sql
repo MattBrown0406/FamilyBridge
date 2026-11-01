@@ -2238,3 +2238,29 @@ begin
 end $$;
 revoke all on function public.remove_member(uuid) from public, anon;
 grant execute on function public.remove_member(uuid) to authenticated;
+
+-- 45) Removing practice staff: two owners removing each other at the same moment could both succeed (each checked
+--     its own owner role before the other's delete committed), leaving the practice with no staff at all, still
+--     billed and still linked to its families. remove_staff now takes the practice's lock first (as admin_set_staff
+--     does), then re-reads the staff member and the caller's owner role, so the second removal sees the first and
+--     is refused. As a safeguard it also refuses to remove the practice's last active member ('last_seat'), as the
+--     admin function does (an owner can't remove themselves, so this only holds if that ever changes).
+create or replace function public.remove_staff(p_staff uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare o uuid; target org_staff;
+begin
+  select org_id into o from org_staff where id = p_staff;
+  if o is null then raise exception 'no such staff member'; end if;
+  perform 1 from organizations where id = o for update;
+  select * into target from org_staff where id = p_staff;
+  if target.id is null then raise exception 'no such staff member'; end if;
+  if not is_org_owner(target.org_id) then raise exception 'only the practice owner can remove staff'; end if;
+  if target.user_id = auth.uid() then raise exception 'you cannot remove yourself'; end if;
+  if target.status = 'active' and not exists (
+       select 1 from org_staff s where s.org_id = target.org_id and s.id <> target.id and s.status = 'active') then
+    raise exception 'last_seat';
+  end if;
+  delete from org_staff where id = p_staff;
+end $$;
+revoke all on function public.remove_staff(uuid) from public, anon;
+grant execute on function public.remove_staff(uuid) to authenticated;

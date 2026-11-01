@@ -2584,5 +2584,46 @@ do $$ begin
   assert (select user_id is null from family_members where id = '00000000-0000-0000-0000-0000000441b4'), 'a pending request is withdrawn';
 end $$;
 
+-- 45) remove_staff: an owner removes a co-owner; the removed owner can then remove nobody (what a concurrent removal
+--     sees once it gets the practice's lock); staff can't remove anyone; nobody removes themselves.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000451a1'), ('00000000-0000-0000-0000-0000000451a2'),
+  ('00000000-0000-0000-0000-0000000451a3');
+insert into organizations(id, name, kind) values ('00000000-0000-0000-0000-00000045a000', 'Org 45', 'therapist');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000451b1', '00000000-0000-0000-0000-00000045a000', '00000000-0000-0000-0000-0000000451a1', 'Ann', 'owner', 'active'),
+  ('00000000-0000-0000-0000-0000000451b2', '00000000-0000-0000-0000-00000045a000', '00000000-0000-0000-0000-0000000451a2', 'Bo', 'owner', 'active'),
+  ('00000000-0000-0000-0000-0000000451b3', '00000000-0000-0000-0000-00000045a000', '00000000-0000-0000-0000-0000000451a3', 'Cy', 'staff', 'active');
+set local role authenticated;
+do $$ begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000451a3', true);
+  begin
+    perform remove_staff('00000000-0000-0000-0000-0000000451b2');
+    raise exception 'staff removed an owner';
+  exception when raise_exception then
+    assert sqlerrm = 'only the practice owner can remove staff', sqlerrm;
+  end;
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000451a1', true);
+  begin
+    perform remove_staff('00000000-0000-0000-0000-0000000451b1');
+    raise exception 'an owner removed themselves';
+  exception when raise_exception then
+    assert sqlerrm = 'you cannot remove yourself', sqlerrm;
+  end;
+  perform remove_staff('00000000-0000-0000-0000-0000000451b2');
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000451a2', true);
+  begin
+    perform remove_staff('00000000-0000-0000-0000-0000000451b1');
+    raise exception 'a removed owner removed the other owner';
+  exception when raise_exception then
+    assert sqlerrm = 'only the practice owner can remove staff', sqlerrm;
+  end;
+end $$;
+reset role;
+do $$ begin
+  assert (select string_agg(name, ',' order by name) from org_staff where org_id = '00000000-0000-0000-0000-00000045a000') = 'Ann,Cy',
+    'only Bo was removed';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
