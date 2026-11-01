@@ -38,6 +38,13 @@ export class SquareError extends Error {
   }
 }
 
+/** The practice's billing moved to another Square subscription while it was being cancelled (cancelSquareSubscription). */
+export class BillingChangedError extends Error {
+  constructor() {
+    super('Billing changed while cancelling.');
+  }
+}
+
 /** Call the Square API; throws SquareError with Square's own message on failure. */
 export async function sq(path: string, init: { method?: string; body?: unknown } = {}): Promise<Row> {
   const token = Deno.env.get('SQUARE_ACCESS_TOKEN');
@@ -728,8 +735,12 @@ export async function closeOpenCheckouts(db: SupabaseClient, orgId: string): Pro
  * Stop renewing. The plan runs to the end of what's paid. Best-effort; returns false if there's nothing to cancel.
  * A Square subscription left on a practice that has moved to the App Store (its cancel failed at the takeover) is
  * cancelled too, so deleting the practice never leaves Square charging the card.
+ * If the row moves to another Square subscription while this runs (e.g. a plan change just saved its new one), that
+ * one is cancelled too, so all Square billing stops (deletion, an admin's delete, an App Store takeover). With
+ * followNewer: false (the owner's own Cancel, which was about the plan they saw) the newer one is left alone and
+ * BillingChangedError is thrown instead, so they can look at their billing again.
  */
-export async function cancelSquareSubscription(db: SupabaseClient, orgId: string, again = true): Promise<boolean> {
+export async function cancelSquareSubscription(db: SupabaseClient, orgId: string, opts: { followNewer?: boolean } = {}, again = true): Promise<boolean> {
   const { data: b, error } = await db.from('practice_billing').select('source, square_subscription_id, status').eq('org_id', orgId).maybeSingle();
   if (error) throw error;
   if (!b?.square_subscription_id) return false;
@@ -746,7 +757,12 @@ export async function cancelSquareSubscription(db: SupabaseClient, orgId: string
   const thisSub = <Q extends { eq: (c: string, v: unknown) => Q }>(q: Q) => q.eq('org_id', orgId).eq('source', 'square').eq('square_subscription_id', subId);
   const moved = async (cancelled: boolean) => {
     if (!again) throw new Error('Billing changed while cancelling; try again.');
-    return (await cancelSquareSubscription(db, orgId, false)) || cancelled;
+    if (opts.followNewer === false) {
+      const { data: now, error: nowError } = await db.from('practice_billing').select('source, square_subscription_id').eq('org_id', orgId).maybeSingle();
+      if (nowError) throw nowError;
+      if (now?.source === 'square' && now.square_subscription_id && now.square_subscription_id !== subId) throw new BillingChangedError();
+    }
+    return (await cancelSquareSubscription(db, orgId, opts, false)) || cancelled;
   };
   if (!square) {
     // The leftover subscription keeps its id while it is only set to cancel: time it already paid for can still be

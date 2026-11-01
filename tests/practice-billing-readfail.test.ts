@@ -6,7 +6,9 @@ import { loadModule } from './helpers/module';
 type Row = Record<string, any>;
 const DAY = 86400_000;
 
-function setup(billFails: boolean) {
+class BillingChangedError extends Error {}
+
+function setup(billFails: boolean, cancel: (...a: unknown[]) => Promise<boolean> = async () => true) {
   const checkouts: Row[] = [];
   const tables: Record<string, Row | null> = {
     org_staff: { role: 'owner', status: 'active' },
@@ -23,7 +25,8 @@ function setup(billFails: boolean) {
   loadModule('supabase/functions/practice-billing/index.ts', {
     'npm:@supabase/supabase-js@2': { createClient: () => db },
     '../_shared/square.ts': {
-      cancelSquareSubscription: async () => true,
+      BillingChangedError,
+      cancelSquareSubscription: cancel,
       createCheckout: async (_db: unknown, o: Row) => (checkouts.push(o), { url: 'https://square.example/pay' }),
       finalizeCheckout: async () => ({ ok: true }),
       isPeriod: () => true,
@@ -33,8 +36,8 @@ function setup(billFails: boolean) {
       unfinishedCheckout: async () => false,
     },
   }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, console: { ...console, error: () => {} } });
-  const call = async () => {
-    const r = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ action: 'checkout', orgId: 'o1', plan: 'practice', period: 'month' }) }));
+  const call = async (body: Row = { action: 'checkout', orgId: 'o1', plan: 'practice', period: 'month' }) => {
+    const r = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify(body) }));
     return { status: r.status, body: await r.json() };
   };
   return { call, checkouts };
@@ -53,4 +56,12 @@ test('practice checkout: an active App Store plan still answers apple_active', a
   assert.equal(r.status, 409);
   assert.equal(r.body.error, 'apple_active');
   assert.equal(h.checkouts.length, 0);
+});
+
+test('practice cancel: the owner\'s Cancel leaves a newer plan alone and answers billing_changed when billing moved meanwhile', async () => {
+  const seen: unknown[][] = [];
+  const h = setup(false, async (...a) => { seen.push(a); throw new BillingChangedError(); });
+  const r = await h.call({ action: 'cancel', orgId: 'o1' });
+  assert.deepEqual([r.status, r.body.error], [409, 'billing_changed']);
+  assert.deepEqual(seen[0]?.slice(1), ['o1', { followNewer: false }]);
 });

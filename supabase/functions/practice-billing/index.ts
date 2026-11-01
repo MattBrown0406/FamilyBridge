@@ -4,9 +4,10 @@
 //                                                (409 checkout_finishing while an earlier paid checkout is being finished)
 //   finalize { checkoutId }                    → activate a paid checkout (the return page calls this; no sign-in needed)
 //   cancel   { orgId }                         → stop renewing on Square; the plan runs to the end of what's paid
+//                                                (409 billing_changed if a plan change saved a newer subscription meanwhile)
 // Deployed with --no-verify-jwt; owner actions check the caller's session here.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { cancelSquareSubscription, createCheckout, finalizeCheckout, isPeriod, isPlan, SquareError, squareConfigured, unfinishedCheckout } from '../_shared/square.ts';
+import { BillingChangedError, cancelSquareSubscription, createCheckout, finalizeCheckout, isPeriod, isPlan, SquareError, squareConfigured, unfinishedCheckout } from '../_shared/square.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -78,12 +79,14 @@ Deno.serve(async (req) => {
       }
 
       case 'cancel':
-        return json({ ok: await cancelSquareSubscription(db, body.orgId) });
+        // The owner's Cancel is about the plan they saw: a plan change saved meanwhile is not cancelled with it.
+        return json({ ok: await cancelSquareSubscription(db, body.orgId, { followNewer: false }) });
 
       default:
         return json({ error: 'unknown action' }, 400);
     }
   } catch (e) {
+    if (e instanceof BillingChangedError) return json({ error: 'billing_changed' }, 409);
     console.error('practice-billing', body.action, e);
     return json({ error: e instanceof SquareError ? e.message : 'Something went wrong. Please try again.' }, 502);
   }

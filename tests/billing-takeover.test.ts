@@ -906,3 +906,25 @@ test('an in-app cancel while a paid renewal is reading Square keeps canceling; t
   assert.equal(h.bill().status, 'canceling');
   assert.ok(h.bill().last_payment_at);
 });
+
+test('the owner\'s Cancel racing a plan change leaves the new subscription alone and says billing changed', async () => {
+  const swap = (h: ReturnType<typeof harness>) => async (path: string, method?: string) => {
+    if (method === 'POST' && path === '/v2/subscriptions/SUB1/cancel' && h.bill().square_subscription_id === 'SUB1') {
+      Object.assign(h.bill(), { square_subscription_id: 'SUB2', plan: 'practice', status: 'active' });
+    }
+  };
+  const base = { billing: { source: 'square', status: 'active', square_subscription_id: 'SUB1', square_customer_id: 'C1', note: null }, planUntil: Date.now() + 10 * DAY, chargedThrough: Date.now() + 8 * DAY };
+  const opts: Parameters<typeof harness>[0] = { ...base, billing: { ...base.billing }, subs: { SUB2: { status: 'ACTIVE' } } };
+  const h = harness(opts);
+  opts.hook = swap(h);
+  await assert.rejects(quiet(() => h.shared.cancelSquareSubscription(h.db, O, { followNewer: false })), (e: Error) => e instanceof h.shared.BillingChangedError);
+  assert.ok(!h.square.includes('POST /v2/subscriptions/SUB2/cancel'));
+  assert.equal(h.subs.SUB2.canceled_date, undefined);
+  assert.deepEqual([h.bill().square_subscription_id, h.bill().status], ['SUB2', 'active']);
+  // Deletion (the default) still stops every Square subscription.
+  const opts2: Parameters<typeof harness>[0] = { ...base, billing: { ...base.billing }, subs: { SUB2: { status: 'ACTIVE' } } };
+  const d = harness(opts2);
+  opts2.hook = swap(d);
+  assert.equal(await quiet(() => d.shared.cancelSquareSubscription(d.db, O)), true);
+  assert.ok(d.subs.SUB2.canceled_date);
+});
