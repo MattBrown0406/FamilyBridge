@@ -7,12 +7,14 @@ import { loadModule } from './helpers/module';
 // or an unsupported one now fails with a reason DocSource shows (docTooLong, docUnreadable).
 type Row = Record<string, any>;
 
-function docAi(os: 'web' | 'ios', picked: { photos?: Row[]; files?: Row[] }) {
+function docAi(os: 'web' | 'ios', picked: { photos?: Row[]; files?: Row[]; asked?: Row[] }) {
+  class FileReader { result = ''; onload: () => void = () => {}; onerror = () => {}; readAsDataURL() { this.result = 'data:x;base64,QUJD'; this.onload(); } }
   return loadModule('src/lib/docAi.ts', {
-    'expo-document-picker': { getDocumentAsync: async () => ({ canceled: false, assets: picked.files ?? [] }) },
+    'expo-document-picker': { getDocumentAsync: async (o: Row) => (picked.asked?.push(o), { canceled: false, assets: picked.files ?? [] }) },
     'expo-file-system/legacy': { readAsStringAsync: async () => 'QUJD', EncodingType: { Base64: 'base64' } },
     'expo-image-picker': {
-      launchImageLibraryAsync: async () => ({ canceled: false, assets: picked.photos ?? [] }),
+      // On the web the image picker never settles when a non-image is chosen: it must not be used there.
+      launchImageLibraryAsync: async () => (os === 'web' ? new Promise(() => {}) : { canceled: false, assets: picked.photos ?? [] }),
       launchCameraAsync: async () => ({ canceled: false, assets: picked.photos ?? [] }),
       requestCameraPermissionsAsync: async () => ({ granted: true }),
     },
@@ -20,7 +22,7 @@ function docAi(os: 'web' | 'ios', picked: { photos?: Row[]; files?: Row[] }) {
     '@/i18n': { __esModule: true, default: { t: (k: string) => k, language: 'en' } },
     '@/lib/errors': { aiFailureText: () => 'x', functionFailure: async () => ({}) },
     '@/lib/supabase': { supabase: null },
-  }) as { pickFiles: () => Promise<Row[]>; pickPhotos: (camera: boolean) => Promise<Row[]> };
+  }, { fetch: async () => ({ blob: async () => 'blob' }), FileReader }) as { pickFiles: () => Promise<Row[]>; pickPhotos: (camera: boolean) => Promise<Row[]> };
 }
 const pdf = (n: number) => ({ name: `p${n}.pdf`, mimeType: 'application/pdf', uri: `file://p${n}`, size: 1000 });
 const photo = (mimeType: string) => ({ fileName: 'a', mimeType, base64: 'QUJD', uri: 'x' });
@@ -38,11 +40,15 @@ test('pickFiles: a file that is not a photo or a PDF fails as unsupported instea
   assert.deepEqual(ok.map((f) => f.media_type), ['application/pdf', 'application/pdf']);
 });
 
-test('pickPhotos on the web: more than 5 fail as too-many, and a HEIC or SVG fails as unsupported', async () => {
-  await assert.rejects(docAi('web', { photos: Array.from({ length: 6 }, () => photo('image/jpeg')) }).pickPhotos(false), /too-many/);
-  for (const t of ['image/heic', 'image/svg+xml']) await assert.rejects(docAi('web', { photos: [photo('image/jpeg'), photo(t)] }).pickPhotos(false), /unsupported/, t);
-  const ok = await docAi('web', { photos: [photo('image/webp'), photo('image/png')] }).pickPhotos(false);
-  assert.deepEqual(ok.map((f) => f.media_type), ['image/webp', 'image/png'], 'sent as the type it is');
+test('pickPhotos on the web: photos come through the file picker, limited to images; too many or a non-image fail', async () => {
+  const asked: Row[] = [];
+  const file = (mimeType: string) => ({ name: 'f', mimeType, uri: 'blob:x', size: 1000 });
+  const ok = await docAi('web', { files: [file('image/webp'), file('image/png')], asked }).pickPhotos(false);
+  assert.deepEqual(ok.map((f) => [f.media_type, f.data]), [['image/webp', 'QUJD'], ['image/png', 'QUJD']], 'sent as the type it is');
+  assert.deepEqual(asked[0].type, ['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+  await assert.rejects(docAi('web', { files: Array.from({ length: 6 }, () => file('image/jpeg')) }).pickPhotos(false), /too-many/);
+  // "All files" in the dialog: a PDF, a HEIC or an SVG through the Photos button fails as unsupported (not a pick that never settles).
+  for (const t of ['application/pdf', 'image/heic', 'image/svg+xml']) await assert.rejects(docAi('web', { files: [file('image/jpeg'), file(t)] }).pickPhotos(false), /unsupported/, t);
 });
 
 test('pickPhotos on a phone: the re-encoded photo is sent as JPEG (or PNG), as before', async () => {
