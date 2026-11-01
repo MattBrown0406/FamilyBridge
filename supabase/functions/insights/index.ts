@@ -264,7 +264,9 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
   lines.push(`Goals:\n${((goals.data ?? []) as Row[]).map((g) => { const s = (g.steps ?? []) as Row[]; return `- ${g.owner_id ? who(g.owner_id) : 'Family'}: ${quote(g.title)} — ${s.filter((x) => x.done).length}/${s.length} steps${g.due_day ? `, due ${g.due_day}` : ''}`; }).join('\n') || '(none)'}`);
   lines.push(`Check-ins (mood 1–5, stress/obsessive thinking 0–10):\n${((checks.data ?? []) as Row[]).map((k) => `[${k.day}] ${who(k.member_id)} mood ${k.mood}, stress ${k.stress}${k.craving != null ? `, obsessive thinking ${k.craving}` : ''}${k.note ? `: ${quote(cut(String(k.note), 200))}` : ''}`).join('\n') || '(none)'}`);
   const rules = fam.data?.finance_rules ?? {};
-  lines.push(`Money agreement: monthly cap $${rules.monthlyCap ?? '?'}, ${rules.noCash ? 'no cash' : 'cash allowed'}. Requests:\n${((money.data ?? []) as Row[]).map((f) => `[${d(f.created_at)}] ${who(f.requester_id)} $${f.amount} for ${quote(f.purpose)} (pay to ${quote(f.pay_to)}) — ${f.status}`).join('\n') || '(none)'}`);
+  // finance_rules is free JSON a parent saves: only a number goes into the prompt as the cap.
+  const cap = typeof rules.monthlyCap === 'number' || (typeof rules.monthlyCap === 'string' && rules.monthlyCap.trim() !== '') ? Number(rules.monthlyCap) : NaN;
+  lines.push(`Money agreement: monthly cap $${Number.isFinite(cap) ? cap : '?'}, ${rules.noCash ? 'no cash' : 'cash allowed'}. Requests:\n${((money.data ?? []) as Row[]).map((f) => `[${d(f.created_at)}] ${who(f.requester_id)} $${f.amount} for ${quote(f.purpose)} (pay to ${quote(f.pay_to)}) — ${f.status}`).join('\n') || '(none)'}`);
   lines.push(`Appointments:\n${((appts.data ?? []) as Row[]).map((a) => `[${d(a.at)}] ${who(a.member_id)} ${quote(a.kind)} — ${a.status}`).join('\n') || '(none)'}`);
   lines.push(`Drug tests:\n${((tests.data ?? []) as Row[]).map((t) => `[${t.day}] ${who(t.member_id)} ${t.kind} ${t.result}${t.substances?.length ? ` (${(t.substances as unknown[]).map(quote).join(', ')})` : ''}${t.observed ? ', observed' : ''}`).join('\n') || '(none)'}`);
   const meetCount = new Map<string, number>();
