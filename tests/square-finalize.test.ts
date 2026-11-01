@@ -414,11 +414,21 @@ test('finalizeCheckout: a superseded checkout without a payment customer finds t
   assert.equal(h2.bill().note, null);
 });
 
-test('square-webhook: a completed payment that matches no checkout is logged with its ids', async () => {
+test('square-webhook: a paid FamilyBridge checkout link with no checkout on file is logged; renewals and other sales are not', async () => {
   const h = harness();
   h.tables.practice_checkouts = []; // e.g. the practice (and its checkouts) was deleted, then its link paid
-  assert.equal(await h.webhook({ type: 'payment.updated', data: { object: { payment: { id: 'PAYX', status: 'COMPLETED', order_id: 'ORDX' } } } }), 200);
-  assert.ok(h.errors.some((a) => JSON.stringify(a).includes('PAYX') && JSON.stringify(a).includes('ORDX')), JSON.stringify(h.errors));
+  const note = `FamilyBridge solo monthly · practice ${O} · checkout ${CK}`;
+  assert.equal(await h.webhook({ type: 'payment.updated', data: { object: { payment: { id: 'PAYX', status: 'COMPLETED', order_id: 'ORDX', note } } } }), 200);
+  const logged = h.errors.filter((a) => JSON.stringify(a).includes('PAYX'));
+  assert.equal(logged.length, 1, JSON.stringify(h.errors));
+  assert.ok(JSON.stringify(logged).includes('ORDX'));
+  assert.doesNotMatch(JSON.stringify(logged), /refund/i);
+
+  // A subscription renewal's payment (and any other sale on the account) also arrives as payment.updated.
+  h.errors.length = 0;
+  assert.equal(await h.webhook({ type: 'payment.updated', data: { object: { payment: { id: 'PAYR', status: 'COMPLETED', order_id: 'ORDR', application_details: { square_product: 'INVOICES' } } } } }), 200);
+  assert.equal(await h.webhook({ type: 'payment.updated', data: { object: { payment: { id: 'PAYS', status: 'COMPLETED', order_id: 'ORDS', note: 'Coaching session' } } } }), 200);
+  assert.deepEqual(h.errors, []);
 });
 
 test('finalizeCheckout: a superseded checkout whose new customer is not searchable yet retries, then flags it for an admin', async () => {
