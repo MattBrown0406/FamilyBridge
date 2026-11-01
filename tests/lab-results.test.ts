@@ -125,3 +125,25 @@ test('lab-results: a later update without analytes or a note keeps the saved sub
   await fresh.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' });
   assert.deepEqual([fresh.tables.drug_tests[0].substances, fresh.tables.drug_tests[0].note], [[], null]);
 });
+
+test('lab-results: a retried earlier status never moves a kit back; corrections and later statuses still apply', async () => {
+  const h = harness();
+  await h.send({ kit_code: 'KIT-1234', status: 'collected' });
+  // "received" isn't saved: the lab is asked to retry.
+  h.setFailKitSave(true);
+  assert.equal((await h.send({ kit_code: 'KIT-1234', status: 'received' })).status, 207);
+  h.setFailKitSave(false);
+  assert.equal((await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' })).status, 200);
+  const at = h.tables.lab_kits[0].status_at;
+  // The retried "received" arrives after the result: answered OK, the kit stays resulted.
+  const late = await h.send({ kit_code: 'KIT-1234', status: 'received' });
+  assert.deepEqual([late.status, late.body.results[0].ok], [200, true]);
+  assert.deepEqual([h.tables.lab_kits[0].status, h.tables.lab_kits[0].status_at], ['resulted', at]);
+  assert.equal(h.tables.lab_kits[0].test_id, h.tables.drug_tests[0].id);
+  // A correction to the resulted kit still updates the result.
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'positive', analytes: [{ name: 'THC', result: 'positive' }] });
+  assert.deepEqual([h.tables.lab_kits[0].status, h.tables.drug_tests[0].result], ['resulted', 'positive']);
+  // A resulted kit can still be rejected (and the other way round).
+  await h.send({ kit_code: 'KIT-1234', status: 'rejected' });
+  assert.equal(h.tables.lab_kits[0].status, 'rejected');
+});

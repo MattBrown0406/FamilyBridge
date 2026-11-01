@@ -4,6 +4,10 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { parseLabPayload } from '../_shared/labs.ts';
 
+// Kit statuses in order. A late or retried update never moves a kit back (e.g. a retried "received" after
+// "resulted"); a resulted kit can still become rejected or the other way round.
+const RANK: Record<string, number> = { registered: 0, collected: 1, received: 2, resulted: 3, rejected: 3 };
+
 async function sha256(s: string) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -67,7 +71,9 @@ Deno.serve(async (req) => {
       if (first) await notifyFamily(admin, kit.family_id, kit.member_id, t.id);
     }
     // Unsaved, the next update for this kit wouldn't find its result: the lab is told to send it again.
-    const { error: kitSaveError } = await admin.from('lab_kits').update({ status: r.status, status_at: new Date().toISOString(), test_id: testId }).eq('id', kit.id);
+    const forward = (RANK[r.status] ?? 0) >= (RANK[kit.status] ?? 0);
+    const { error: kitSaveError } = await admin.from('lab_kits')
+      .update({ test_id: testId, ...(forward ? { status: r.status, status_at: new Date().toISOString() } : {}) }).eq('id', kit.id);
     if (kitSaveError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
     out.push({ kit_code: r.kitCode, ok: true });
   }
