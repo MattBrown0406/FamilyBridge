@@ -7,9 +7,9 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { fmtWhen, money } from '@/lib/dates';
-import { approvalsNeeded } from '@/lib/financeRules';
+import { neededWith } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
-import { agreedBoundaryCount } from '@/lib/scores';
+import { agreedBoundaryCount, isApprover } from '@/lib/scores';
 import { currentPact, hasSignedLatest, signers } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -21,7 +21,9 @@ const clean = (lines: string[]) => lines.map((x) => x.trim()).filter(Boolean).sl
 /** The Family Pact: one living agreement, re-signed by everyone after every change. */
 export default function PactScreen() {
   const { t } = useTranslation('together');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, mode, update } = useFamily();
+  // Who can vote on money (as on the Finances screen): approvers still in the family, with an account when synced.
+  const approverCount = state.members.filter((m) => !m.left && isApprover(m) && (mode !== 'synced' || !!m.userId)).length;
   const { lovedName, helper, demo } = useTogether();
   const pact = currentPact(state);
   const [editing, setEditing] = useState<PactBody | null>(null);
@@ -148,7 +150,7 @@ export default function PactScreen() {
 
       <Section title={t('pact.alsoAgreed')}>
         <Link icon="shield-checkmark" title={t('pact.boundaries')} sub={t('pact.boundariesSub', { count: agreedBoundaries })} href="/tools/boundaries" />
-        <Link icon="wallet" title={t('pact.moneyRules')} sub={t('pact.moneyRulesSub', { cap: money(state.financeRules.monthlyCap), approvals: approvalsNeeded(state.financeRules) })} href="/tools/finances" />
+        <Link icon="wallet" title={t('pact.moneyRules')} sub={t('pact.moneyRulesSub', { cap: money(state.financeRules.monthlyCap), approvals: neededWith(state.financeRules, approverCount) })} href="/tools/finances" />
         <Link icon="git-branch" title={t('pact.relapsePlan')} href="/tools/relapse-plan" />
       </Section>
 

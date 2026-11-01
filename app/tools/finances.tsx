@@ -6,7 +6,7 @@ import { parseAmount } from '@/components/amount';
 import { ReceiptAttach } from '@/components/ReceiptAttach';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
 import { money, relTime } from '@/lib/dates';
-import { approvalsNeeded, parseApprovals } from '@/lib/financeRules';
+import { approvalsNeeded, MAX_APPROVALS, neededWith, parseApprovals } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { canManageFamily, isApprover, moneyThisMonth, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
@@ -43,7 +43,7 @@ export default function Finances() {
   const [draft, setDraft] = useState<RulesDraft | null>(null);
   const [base, setBase] = useState<RulesDraft | null>(null);
   const openRules = () => {
-    const now = { cap: String(rules.monthlyCap), approvals: String(approvalsNeeded(rules)), noCash: rules.noCash, receipt: rules.requireReceipt };
+    const now = { cap: String(rules.monthlyCap), approvals: String(Math.min(approvalsNeeded(rules), MAX_APPROVALS)), noCash: rules.noCash, receipt: rules.requireReceipt };
     setDraft(now);
     setBase(now);
     setRulesOpen(true);
@@ -84,7 +84,7 @@ export default function Finances() {
         const eligible = approvers.filter((a) => a.id !== r.requesterId);
         const yes = eligible.filter((a) => votes[a.id] === 'yes').length;
         const no = eligible.filter((a) => votes[a.id] === 'no').length;
-        const needed = Math.min(s.financeRules.approvalsNeeded, eligible.length || 1);
+        const needed = neededWith(s.financeRules, eligible.length);
         const status = yes >= needed ? 'approved' : no > eligible.length - needed ? 'declined' : 'pending';
         return { ...r, votes, status, decidedAt: status !== 'pending' ? new Date().toISOString() : undefined };
       }),
@@ -108,7 +108,7 @@ export default function Finances() {
 
       <Row style={{ flexWrap: 'wrap' }}>
         <Stat label={t('stats.thisMonth')} value={money(spent)} sub={t('stats.ofLimit', { limit: money(rules.monthlyCap) })} color={spent > rules.monthlyCap ? colors.coral : colors.sage} icon="stats-chart" />
-        <Stat label={t('stats.awaitingVote')} value={`${pending.length}`} sub={t('stats.approvalsNeeded', { count: approvalsNeeded(rules) })} color={colors.sunrise} icon="hourglass" />
+        <Stat label={t('stats.awaitingVote')} value={`${pending.length}`} sub={t('stats.approvalsNeeded', { count: neededWith(rules, approvers.length) })} color={colors.sunrise} icon="hourglass" />
       </Row>
       <Progress value={rules.monthlyCap ? spent / rules.monthlyCap : 0} color={spent > rules.monthlyCap ? colors.coral : colors.sage} />
 

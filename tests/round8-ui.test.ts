@@ -632,7 +632,7 @@ test('round 22: a practice sees who logged a test without crediting itself or le
   assert.deepEqual(dt.testLogger(base, staff, member), { by: 'program' });
 });
 
-test('round 22: approvals needed is saved between 1 and 10 and a bad stored value reads as the default', () => {
+test('round 22: approvals needed is saved between 1 and 10 and a stored value reads as the server reads it', () => {
   const fr = loadModule('src/lib/financeRules.ts', {});
   assert.equal(fr.parseApprovals('3000000000'), 10);
   assert.equal(fr.parseApprovals('99999999999999999999999'), 10);
@@ -640,8 +640,19 @@ test('round 22: approvals needed is saved between 1 and 10 and a bad stored valu
   assert.equal(fr.parseApprovals(''), 1);
   assert.equal(fr.parseApprovals('0'), 1);
   assert.equal(fr.parseApprovals('3 people'), 3);
-  for (const bad of [3000000000, 0, -1, 1.5, '2', null, undefined, NaN, Infinity]) assert.equal(fr.approvalsNeeded({ approvalsNeeded: bad }), 2, String(bad));
+  // Read as the server's vote check reads it.
+  for (const bad of [-1, 1.5, '2', null, undefined, NaN]) assert.equal(fr.approvalsNeeded({ approvalsNeeded: bad }), 2, String(bad));
   assert.equal(fr.approvalsNeeded(null), 2);
+  assert.equal(fr.approvalsNeeded({}), 2);
+  assert.equal(fr.approvalsNeeded({ approvalsNeeded: 0 }), 1);
   assert.equal(fr.approvalsNeeded({ approvalsNeeded: 1 }), 1);
-  assert.equal(fr.approvalsNeeded({ approvalsNeeded: 10 }), 10);
+  assert.equal(fr.approvalsNeeded({ approvalsNeeded: 11 }), 11);
+  assert.equal(fr.approvalsNeeded({ approvalsNeeded: 3000000000 }), 999999);
+  assert.equal(fr.approvalsNeeded({ approvalsNeeded: Infinity }), 999999);
+  // With the approvers who can vote: a huge value means everyone, 0 still needs one.
+  assert.equal(fr.neededWith({ approvalsNeeded: 3000000000 }, 3), 3);
+  assert.equal(fr.neededWith({ approvalsNeeded: 11 }, 2), 2);
+  assert.equal(fr.neededWith({ approvalsNeeded: 0 }, 2), 1);
+  assert.equal(fr.neededWith({ approvalsNeeded: 2 }, 0), 1);
+  assert.equal(fr.neededWith({ approvalsNeeded: 'x' }, 4), 2);
 });
