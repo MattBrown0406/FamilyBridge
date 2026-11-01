@@ -9,6 +9,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { apptName } from '@/lib/labels';
 import { syncReminders } from '@/lib/reminders';
+import { recoveryMember } from '@/lib/scores';
 import { FamilyProvider, useFamily } from '@/store/FamilyStore';
 import { ProProvider } from '@/store/ProStore';
 import { AiConsentProvider } from '@/components/AiConsent';
@@ -95,7 +96,7 @@ function Gate() {
       kitTitle: () => t('safety:reminders.kitTitle'),
       kitBody: (where, day, today) => (today ? t('safety:reminders.kitExpiredBody', { where }) : t('safety:reminders.kitBody', { where, day: fmtDay(day) })),
       outreachTitle: () => t('safety:reminders.outreachTitle'),
-      outreachBody: () => t('safety:reminders.outreachBody', { name: state.members.find((m) => m.role === 'recovery')?.name.split(' ')[0] ?? '' }),
+      outreachBody: () => t('safety:reminders.outreachBody', { name: recoveryMember(state)?.name.split(' ')[0] ?? '' }),
     }).catch(() => { /* Next foreground/state change retries; never leak native error payloads. */ });
   }, [mode, me, state, t, foreground]);
 
