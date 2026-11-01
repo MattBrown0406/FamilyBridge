@@ -2,7 +2,7 @@
 // (chat, money, meds, check-ins). Every request re-checks that the caller is an app admin, and every
 // change is written to admin_audit.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { deleteAccount, removeFolder } from '../_shared/deleteAccount.ts';
+import { deleteAccount, removeFolder, removeOwnReceipts } from '../_shared/deleteAccount.ts';
 import { cancelSquareSubscription, closeOpenCheckouts, paidOpenCheckout, settlePaidCheckouts, unfinishedCheckout } from '../_shared/square.ts';
 
 const CORS = {
@@ -226,6 +226,8 @@ Deno.serve(async (req) => {
       }
       case 'member.remove': {
         const { data: m } = await db.from('family_members').select('name, family_id').eq('id', body.id).single();
+        // Their requests go with the row: remove those requests' receipt photos first (best effort, never throws).
+        if (m?.family_id) await removeOwnReceipts(db, body.id, m.family_id);
         const { error } = await db.from('family_members').delete().eq('id', body.id);
         if (error) return fail(error);
         await audit('member.remove', 'family_member', body.id, m ?? {});
