@@ -1057,3 +1057,32 @@ test('round 23 L: a stored coach conversation is used only for its own family (a
   assert.equal(legacy.chatBlockedCount, 2);
   assert.deepEqual(texts(await signIn('not json')), [], 'unreadable: empty');
 });
+
+// Round 24: behind the offline screen the local part isn't stored, so a read there keeps what is on screen.
+test('round 24 L: a coach answer that arrives behind the offline screen is still there after Retry', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  const update = h.render().update;
+  update(coachLine('question'));
+  await h.idle();
+  h.render();
+  // A refresh can't reach the server: the offline screen.
+  h.io.online = false;
+  await h.render().refresh().catch(() => {});
+  await h.idle();
+  assert.equal(h.render().mode, 'offline');
+  // The coach call that was already running answers (on screen, not stored).
+  update(coachLine('AI answer'));
+  await h.idle();
+  h.render();
+  assert.deepEqual(JSON.parse(h.io.store.get(LOCAL)).coach.map((c: any) => c.text), ['question']);
+  h.io.online = true;
+  await h.render().refresh().catch(() => {});
+  await h.idle();
+  assert.equal(h.render().mode, 'synced');
+  assert.deepEqual(h.render().state.coach.map((c: any) => c.text), ['question', 'AI answer'], 'the answer is kept');
+  assert.deepEqual(JSON.parse(h.io.store.get(LOCAL)).coach.map((c: any) => c.text), ['question', 'AI answer'], 'and stored now');
+});

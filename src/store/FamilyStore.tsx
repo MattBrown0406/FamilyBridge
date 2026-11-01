@@ -341,8 +341,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           const rawLocal = await AsyncStorage.getItem(localKey(uid)).catch(() => null);
           // This family is on screen (synced, or behind the offline screen): its in-flight edits and care copy count.
           const showing = stateRef.current.familyId === familyId;
-          // The coach's conversation on screen, if it is this family's; otherwise the stored one, if that is.
-          const local: LocalPart = modeRef.current === 'synced' && showing ? localPart(stateRef.current) : storedLocal(rawLocal, familyId);
+          // The coach's conversation on screen, if it is this family's (synced, or behind the offline screen, where it
+          // isn't stored: an answer that came in there is only on screen); otherwise the stored one, if that is.
+          const onScreen = showing && (modeRef.current === 'synced' || modeRef.current === 'offline');
+          const local: LocalPart = onScreen ? localPart(stateRef.current) : storedLocal(rawLocal, familyId);
           // A read that overlaps a local edit (queued, saving, or made while reading) may predate it: showing it would
           // undo the edit on screen, and the next edit would write the old column back (whole jsonb/array columns).
           const writesBefore = writeCount.current;
