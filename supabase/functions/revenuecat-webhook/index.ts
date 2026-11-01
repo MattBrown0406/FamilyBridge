@@ -250,13 +250,12 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
       ...(squareStopped ? { square_subscription_id: null } : {}),
     });
     if (upErr) return fail(upErr);
-    // A failed Square renewal's note is stale once the App Store pays (on a takeover) or Square is out of the picture
-    // (also on a retry of this event), and a refund's once the App Store plan is paid again (e.g. the refund was
-    // reversed). "Cancel it in Square" is stale once the subscription is stopped: e.g. a retry whose cancel worked
-    // after an earlier attempt noted it and then failed to save the record.
+    // The row is the App Store's now, so a failed Square renewal's note is stale (square-webhook only notes one on a
+    // Square row), also on a retry of this event whose row is already 'apple'; a refund's is stale once the App Store
+    // plan is paid again (e.g. the refund was reversed). "Cancel it in Square" is stale once the subscription is
+    // stopped: e.g. a retry whose cancel worked after an earlier attempt noted it and then failed to save the record.
     const squareGone = squareStopped || (bill?.source === 'apple' && !bill.square_subscription_id);
-    const stale = squareGone ? [APPLE_PAST_DUE_NOTE, SQUARE_PAST_DUE_NOTE, REFUND_NOTE, SQUARE_CANCEL_FAILED_NOTE]
-      : squareNote ? [APPLE_PAST_DUE_NOTE, SQUARE_PAST_DUE_NOTE, REFUND_NOTE] : [APPLE_PAST_DUE_NOTE, REFUND_NOTE];
+    const stale = [APPLE_PAST_DUE_NOTE, SQUARE_PAST_DUE_NOTE, REFUND_NOTE, ...(squareGone ? [SQUARE_CANCEL_FAILED_NOTE] : [])];
     const noteErr = await noteError(() => editNote(admin, orgId, withoutNotes(...stale)));
     if (noteErr) return fail(noteErr);
     const { error } = await admin.from('organizations').update({ plan: p.plan, plan_until: until, billing_period: p.period }).eq('id', orgId);

@@ -735,3 +735,19 @@ test('a takeover that wrote "cancel it in Square" but never saved leaves no fals
   assert.equal((await quiet(() => b.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: appleUntil }))).text, 'square active');
   assert.deepEqual(lines(b.bill().note), ['A renewal payment failed.', `Also bought ${MONTHLY} in the App Store — check for double billing.`]);
 });
+
+test('a takeover retried after its clean-up failed still clears Square\'s failed-renewal note from the App Store row', async () => {
+  const appleUntil = Date.now() + 30 * DAY;
+  let n = 0;
+  // Update #1 is "cancel it in Square", #2 the clean-up after the record is saved.
+  const h = harness({ billing: { ...lapsedSquare }, planUntil: Date.now() - DAY, cancelFails: true, chargedThrough: Date.now() + 40 * DAY,
+    fail: (t, op) => t === 'practice_billing' && op === 'update' && ++n === 2 });
+  assert.equal((await quiet(() => h.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: appleUntil }))).status, 500);
+  assert.equal(h.bill().source, 'apple');
+  h.setFail();
+  assert.equal((await quiet(() => h.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: appleUntil }))).status, 200);
+  assert.deepEqual(lines(h.bill().note), [TAKEOVER_NOTE]);
+  // A later App Store renewal keeps it that way.
+  assert.equal((await quiet(() => h.rc({ type: 'RENEWAL', expiration_at_ms: appleUntil + 30 * DAY }))).status, 200);
+  assert.deepEqual(lines(h.bill().note), [TAKEOVER_NOTE]);
+});
