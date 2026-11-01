@@ -108,3 +108,20 @@ test('lab-results: a correction keeps collection day, specimen and observed unle
   await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'positive', specimen: 'hair', collected_at: '2026-09-23T10:00:00Z', observed: false });
   assert.deepEqual([h.tables.drug_tests[0].day, h.tables.drug_tests[0].kind, h.tables.drug_tests[0].observed], ['2026-09-23', 'hair', false]);
 });
+
+test('lab-results: a later update without analytes or a note keeps the saved substances and note', async () => {
+  const h = harness();
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'positive', analytes: [{ name: 'Fentanyl', result: 'positive' }], note: 'Confirmed by LC-MS/MS' });
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'positive', report_url: 'https://lab.test/r/9' });
+  const t = h.tables.drug_tests[0];
+  assert.deepEqual([t.substances, t.note, t.report_url], [['fentanyl'], 'Confirmed by LC-MS/MS', 'https://lab.test/r/9']);
+  // Sent: they change; a negative result clears the substances.
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'positive', analytes: [{ name: 'THC', result: 'positive' }], note: 'Re-tested' });
+  assert.deepEqual([h.tables.drug_tests[0].substances, h.tables.drug_tests[0].note], [['marijuana'], 'Re-tested']);
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' });
+  assert.deepEqual([h.tables.drug_tests[0].result, h.tables.drug_tests[0].substances], ['negative', []]);
+  // A new result without analytes or a note still saves the defaults.
+  const fresh = harness();
+  await fresh.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' });
+  assert.deepEqual([fresh.tables.drug_tests[0].substances, fresh.tables.drug_tests[0].note], [[], null]);
+});

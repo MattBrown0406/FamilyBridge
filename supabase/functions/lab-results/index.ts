@@ -35,10 +35,13 @@ Deno.serve(async (req) => {
         day: r.collectedOn ?? new Date().toISOString().slice(0, 10), kind: r.kind ?? 'saliva', source: 'lab',
         result: r.result, substances: r.substances ?? [], observed: r.observed ?? false, note: r.note ?? null, report_url: r.reportUrl ?? null,
       };
-      // Corrections from the lab update the same result. Collection day, specimen, observed and the report link change
-      // only when the lab sends them (the defaults above are for a new result, not a reason to rewrite a saved one).
+      // Corrections from the lab update the same result. Collection day, specimen, observed, substances (analytes),
+      // the note and the report link change only when the lab sends them (the defaults above are for a new result,
+      // not a reason to rewrite a saved one); a negative result has no substances.
       const correction = {
-        result: row.result, substances: row.substances, note: row.note,
+        result: row.result,
+        ...(r.substances !== undefined || r.result === 'negative' ? { substances: r.substances ?? [] } : {}),
+        ...(r.note !== undefined ? { note: r.note } : {}),
         ...(r.collectedOn ? { day: r.collectedOn } : {}),
         ...(r.kind ? { kind: r.kind } : {}),
         ...(r.observed !== undefined ? { observed: r.observed } : {}),

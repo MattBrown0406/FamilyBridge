@@ -37,7 +37,8 @@ function generic(p: Json): LabResult[] {
       collectedOn: r.collected_at ? String(r.collected_at).slice(0, 10) : undefined,
       kind: ['saliva', 'urine', 'hair', 'blood'].includes(r.specimen) ? r.specimen : undefined,
       result: (['negative', 'positive', 'dilute', 'pending'].includes(overall) ? overall : 'pending') as LabResult['result'],
-      substances: [...new Set(positives)] as string[],
+      // Only when the lab sent analytes: without them a later update says nothing about substances.
+      substances: Array.isArray(r.analytes) ? ([...new Set(positives)] as string[]) : undefined,
       observed: r.observed === undefined ? undefined : !!r.observed,
       reportUrl: typeof r.report_url === 'string' && r.report_url.startsWith('https://') ? r.report_url : undefined,
       note: typeof r.note === 'string' ? r.note.slice(0, 500) : undefined,
