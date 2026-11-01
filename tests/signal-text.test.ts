@@ -41,3 +41,21 @@ test('round 48: with substances recorded, they are named in the reader\'s langua
   assert.match(signalText(tIn('en'), x), /^2 positive drug tests in the last 2 weeks \(.+\)$/);
   assert.ok(!signalText(tIn('en'), x).includes('()'));
 });
+
+// Round 48: the instant brief read signals with the raw keys (substance and appointment-type keys untranslated).
+test('round 48: the instant brief names substances and appointment types as the caseload cards do', () => {
+  const { buildBrief } = loadModule('src/lib/brief.ts', {
+    '@/components/care/signalText': { signalText },
+    '@/lib/scores': { apptAttendance: () => null, boundaryAlignment: () => null, medAdherence: () => null, meetingsThisWeek: () => 0, pct: () => '-' },
+  });
+  const sigs = [
+    { key: 'positiveTest', level: 'high', params: { count: 1, substances: 'fentanyl' } },
+    { key: 'missedAppointment', level: 'high', params: { count: 1, title: '', kind: 'therapy' } },
+  ];
+  const row = { c: { family: { familyName: 'F', meetingGoals: {} }, link: { scopes: {} } }, status: 'red', lovedOne: undefined, daysSober: null, signals: sigs, tasks: [], overdue: 0 };
+  const es = tIn('es');
+  const brief: string = buildBrief(row, es);
+  for (const x of sigs) assert.ok(brief.includes(`• ${signalText(es, x)}`), brief);
+  assert.ok(!brief.includes('fentanyl'), 'the substance in Spanish, not its key');
+  assert.ok(brief.includes(labels.apptName({ title: '', kind: 'therapy' }, (k: string) => es(k))), 'the appointment type named');
+});

@@ -1,8 +1,10 @@
 import type { TFunction } from 'i18next';
+import { signalText } from '@/components/care/signalText';
 import { apptAttendance, boundaryAlignment, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
 import type { CaseRow } from '@/store/useCaseload';
 
-/** An instant, rule-based brief (no AI) from the data the family shares. Works offline. */
+/** An instant, rule-based brief (no AI) from the data the family shares. Works offline. Signals read as on the
+ *  caseload cards (signalText: substances and appointment types in the reader's language). t is the pro namespace's. */
 export function buildBrief(row: CaseRow, t: TFunction): string {
   const f = row.c.family;
   const s = row.c.link.scopes;
@@ -12,12 +14,12 @@ export function buildBrief(row: CaseRow, t: TFunction): string {
   if (r && row.daysSober !== null) lines.push(t('pro:brief.days', { name: r.name, count: row.daysSober }));
   const attention = row.signals.filter((x) => x.level !== 'info');
   lines.push('', t('pro:brief.attention'));
-  if (attention.length) attention.forEach((x) => lines.push(`• ${t(`pro:signals.${x.key}`, x.params)}`));
+  if (attention.length) attention.forEach((x) => lines.push(`• ${signalText(t, x)}`));
   else lines.push(`• ${t('pro:onTrackLine')}`);
   const good = row.signals.filter((x) => x.level === 'info');
   if (good.length) {
     lines.push('', t('pro:brief.good'));
-    good.forEach((x) => lines.push(`• ${t(`pro:signals.${x.key}`, x.params)}`));
+    good.forEach((x) => lines.push(`• ${signalText(t, x)}`));
   }
   lines.push('', t('pro:brief.numbers'));
   if (s.meetings && r) lines.push(`• ${t('pro:metrics.meetings')}: ${meetingsThisWeek(f, r.id)}/${f.meetingGoals[r.id] ?? 0}`);

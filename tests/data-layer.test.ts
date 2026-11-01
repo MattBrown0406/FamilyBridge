@@ -391,7 +391,7 @@ test('days rule: the case card and brief count days only for a family with a sav
   assert.equal(row('unsaved').daysSober, null);
   assert.ok(row('legacy').daysSober > 0);
   assert.ok(row('recovery').daysSober > 0);
-  const { buildBrief } = loadModule('src/lib/brief.ts', { '@/lib/scores': { apptAttendance: () => 0, boundaryAlignment: () => 0, medAdherence: () => 0, meetingsThisWeek: () => 0, pct: () => '' } });
+  const { buildBrief } = loadModule('src/lib/brief.ts', { '@/components/care/signalText': { signalText: (t: any, x: any) => t(`pro:signals.${x.key}`, x.params) }, '@/lib/scores': { apptAttendance: () => 0, boundaryAlignment: () => 0, medAdherence: () => 0, meetingsThisWeek: () => 0, pct: () => '' } });
   const t = (k: string, o?: any) => `${k}${o?.count !== undefined ? `:${o.count}` : ''}`;
   assert.ok(!buildBrief(row('using'), t).includes('pro:brief.days'));
   assert.ok(buildBrief(row('legacy'), t).includes('pro:brief.days'));
