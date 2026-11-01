@@ -356,3 +356,16 @@ test('round 14: a sent invite or cancel holds until the reload is done, and the 
   assert.equal(handoffs.waitingAtPractice([], 'g', 'me', 'crisis', now + 11 * 60e3), undefined);
   handoffs.forgetToldPending();
 });
+
+test('round 15: a re-invite whose reload failed still waits, though an earlier invite cancelled minutes ago is listed', () => {
+  handoffs.forgetToldPending();
+  const t0 = Date.parse('2026-11-01T12:00:00Z');
+  const old = { id: 'old', familyId: 'f', fromOrgId: 'me', toOrgId: 'me', status: 'cancelled', kind: 'invite', createdAt: '2026-11-01T12:00:00Z' };
+  // Re-invite at 12:03 with the old cancelled invite in the list; the reload after it failed.
+  handoffs.noteOwnInvite('f', 'me', true, t0 + 3 * 60e3, [old]);
+  assert.deepEqual({ ...handoffs.waitingAtPractice([old], 'f', 'me', 'crisis', t0 + 3 * 60e3 + 1000) }, { kind: 'invite' });
+  // The new invite read back as declined ends it.
+  const fresh = { ...old, id: 'new', status: 'declined', createdAt: '2026-11-01T12:03:00Z' };
+  assert.equal(handoffs.waitingAtPractice([old, fresh], 'f', 'me', 'crisis', t0 + 4 * 60e3), undefined);
+  handoffs.forgetToldPending();
+});

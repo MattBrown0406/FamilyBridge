@@ -49,7 +49,7 @@ const toldPending = new Map<string, number>();
 const pendingKey = (familyId: string, orgId: string) => `${familyId}:${orgId}`;
 
 /** When this practice itself sent an invite to a family in this session (the read may not show it yet). */
-const ownInviteSentAt = new Map<string, number>();
+const ownInviteSentAt = new Map<string, { at: number; known: Set<string> }>();
 /** How long a just-sent own invite explains an 'already pending' answer while the read catches up. */
 const OWN_INVITE_WINDOW_MS = 10 * 60e3;
 
@@ -60,11 +60,15 @@ export const forgetToldPending = () => {
   cancelledHere.clear();
 };
 
-/** This practice sent (true) or cancelled (false) its own invite to the family. */
-export function noteOwnInvite(familyId: string, orgId: string, sent: boolean, now = Date.now()) {
+/**
+ * This practice sent (true) or cancelled (false) its own invite to the family. `visible` is the handoff list it could
+ * see when sending: its own earlier invites in it are not the new one, so they never count as the new one decided.
+ */
+export function noteOwnInvite(familyId: string, orgId: string, sent: boolean, now = Date.now(), visible?: CareHandoff[]) {
   const key = pendingKey(familyId, orgId);
-  if (sent) ownInviteSentAt.set(key, now);
-  else ownInviteSentAt.delete(key);
+  if (!sent) return void ownInviteSentAt.delete(key);
+  const known = new Set((visible ?? []).filter((h) => h.familyId === familyId && h.kind === 'invite' && h.fromOrgId === orgId && h.toOrgId === orgId).map((h) => h.id));
+  ownInviteSentAt.set(key, { at: now, known });
 }
 
 /**
@@ -90,14 +94,16 @@ export function waitingAtPractice(
   }
   if (real) return { kind: real.kind ?? 'handoff' };
   // Its own invite was just sent and the read doesn't show it yet (slow or failed reload): it waits all the same.
-  const sentAt = ownInviteSentAt.get(key);
-  if (sentAt !== undefined) {
-    // A read showing that invite decided (created since it was sent, give or take clock drift), an ongoing link, or the
-    // window passing ends it.
+  const sent = ownInviteSentAt.get(key);
+  if (sent !== undefined) {
+    // A read showing that invite decided (one not already visible when it was sent, created since then give or take clock
+    // drift), an ongoing link, or the window passing ends it.
     const decided = current(handoffs).some(
-      (h) => h.familyId === familyId && h.kind === 'invite' && h.fromOrgId === orgId && h.toOrgId === orgId && new Date(h.createdAt).getTime() >= sentAt - 5 * 60e3,
+      (h) =>
+        h.familyId === familyId && h.kind === 'invite' && h.fromOrgId === orgId && h.toOrgId === orgId &&
+        !sent.known.has(h.id) && new Date(h.createdAt).getTime() >= sent.at - 5 * 60e3,
     );
-    if (decided || (linkKind ?? 'ongoing') === 'ongoing' || now - sentAt >= OWN_INVITE_WINDOW_MS) ownInviteSentAt.delete(key);
+    if (decided || (linkKind ?? 'ongoing') === 'ongoing' || now - sent.at >= OWN_INVITE_WINDOW_MS) ownInviteSentAt.delete(key);
     else return { kind: 'invite' };
   }
   return toldPending.has(key) ? { kind: 'handoff' } : undefined;
@@ -119,8 +125,8 @@ export function inviteFailure(
     // The practice's own invite (visible, or just sent and not read back yet) explains it: not another practice's referral.
     const own = pendingToPractice(at.handoffs, at.familyId, at.orgId);
     const ownVisible = own?.kind === 'invite' && own.fromOrgId === at.orgId;
-    const sentAt = ownInviteSentAt.get(key);
-    const justSent = sentAt !== undefined && now - sentAt < OWN_INVITE_WINDOW_MS;
+    const sent = ownInviteSentAt.get(key);
+    const justSent = sent !== undefined && now - sent.at < OWN_INVITE_WINDOW_MS;
     if (!ownVisible && !justSent) toldPending.set(key, now);
   }
   if (message && /already pending|already a client/i.test(message)) return { text: i18n.t('pro:invite.already'), reload: true };

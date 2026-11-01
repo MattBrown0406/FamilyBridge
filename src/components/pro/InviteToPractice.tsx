@@ -40,7 +40,8 @@ export function InviteToPractice({ row }: { row: CaseRow }) {
       if (mode === 'pro' && supabase) {
         const { error } = await supabase.rpc('invite_to_practice', { p_family: fid, p_org: pro.org.id, p_note: note });
         if (error) throw new Error(error.message);
-        noteOwnInvite(fid, pro.org.id, true);
+        // The invites already listed are earlier ones: they never count as this one decided.
+        noteOwnInvite(fid, pro.org.id, true, Date.now(), pro.handoffs);
         // Sent: wait for the reload so the screen shows it; a reload that fails (offline) doesn't make it a failure.
         await refresh().catch(() => {});
       } else {
