@@ -7,7 +7,7 @@
 // Subscriptions bought through Apple must be cancelled in the Apple ID settings (the app says so). A practice's Square
 // renewal is stopped when the practice itself is deleted.
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { cancelSquareSubscription, closeOpenCheckouts, paidOpenCheckout, settlePaidCheckouts, unfinishedCheckout } from './square.ts';
+import { addNote, cancelSquareSubscription, closeOpenCheckouts, editNote, OWNER_LEFT_NOTE, paidOpenCheckout, settlePaidCheckouts, unfinishedCheckout } from './square.ts';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type DeleteResult = { status: number; body: Record<string, unknown> };
@@ -73,8 +73,9 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
     }
     if (s.role === 'owner' && !others.some((x) => x.role === 'owner')) {
       await admin.rpc('admin_set_staff', { p_staff: others[0].id, p_status: null, p_role: 'owner' }).throwOnError();
-      // The departing owner's card may still be paying for the plan: flag it for an admin.
-      await admin.from('practice_billing').update({ note: 'The owner who set up billing deleted their account — confirm who pays.', updated_at: new Date().toISOString() }).eq('org_id', s.org_id).throwOnError();
+      // The departing owner's card may still be paying for the plan: flag it for an admin, next to any note already
+      // there (e.g. "cancel it in Square"), never in its place; a second run doesn't add it twice.
+      await editNote(admin, s.org_id, addNote(OWNER_LEFT_NOTE), { updated_at: new Date().toISOString() });
     }
     await admin.from('org_staff').delete().eq('id', s.id).throwOnError();
     removed.staff++;

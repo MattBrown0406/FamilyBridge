@@ -6,7 +6,7 @@
 // Secret: SQUARE_WEBHOOK_SIGNATURE_KEY (the subscription's signature key). SQUARE_WEBHOOK_URL overrides the URL
 // used for signing if it differs from the default.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { finalizeCheckout, paidThrough, sq, SQUARE_CANCEL_FAILED_NOTE } from '../_shared/square.ts';
+import { addWhereNoOtherNote, editNote, finalizeCheckout, paidThrough, sq, SQUARE_CANCEL_FAILED_NOTE, withoutNotes } from '../_shared/square.ts';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -70,10 +70,9 @@ Deno.serve(async (req) => {
         }
         if (b.source !== 'square') {
           // The plan is paid through the App Store now: this charge is double billing. Status and plan_until follow the
-          // App Store. The note replaces only "cancel it in Square" (or no note), never another note.
-          const note = doubleBillingNote(subId);
-          await db.from('practice_billing').update({ note, updated_at: now }).eq('org_id', b.org_id).is('note', null).throwOnError();
-          await db.from('practice_billing').update({ note, updated_at: now }).eq('org_id', b.org_id).eq('note', SQUARE_CANCEL_FAILED_NOTE).throwOnError();
+          // App Store. The note takes the place of "cancel it in Square" (or is added where there's no other note, or only
+          // "confirm who pays"), never of another note.
+          await editNote(db, b.org_id, addWhereNoOtherNote(doubleBillingNote(subId), SQUARE_CANCEL_FAILED_NOTE), { updated_at: now });
           break;
         }
         const { subscription } = await sq(`/v2/subscriptions/${subId}`);
@@ -83,7 +82,7 @@ Deno.serve(async (req) => {
           await db.from('organizations').update({ plan_until: later(org?.plan_until, paidThrough(subscription.charged_through_date)) }).eq('id', b.org_id).throwOnError();
         }
         await db.from('practice_billing').update({ status: b.status === 'canceling' ? 'canceling' : 'active', last_payment_at: now, updated_at: now }).eq('org_id', b.org_id).throwOnError();
-        await db.from('practice_billing').update({ note: null }).eq('org_id', b.org_id).eq('note', PAST_DUE_NOTE).throwOnError();
+        await editNote(db, b.org_id, withoutNotes(PAST_DUE_NOTE));
         break;
       }
       // A renewal charge failed: flag it. The plan keeps its current end date; Square retries per its settings.
@@ -93,7 +92,7 @@ Deno.serve(async (req) => {
         // On an App Store row a failed Square charge is no failed renewal: the App Store pays this plan.
         if (b && b.source === 'square') {
           await db.from('practice_billing').update({ status: 'past_due', updated_at: now }).eq('org_id', b.org_id).throwOnError();
-          await db.from('practice_billing').update({ note: PAST_DUE_NOTE }).eq('org_id', b.org_id).is('note', null).throwOnError();
+          await editNote(db, b.org_id, addWhereNoOtherNote(PAST_DUE_NOTE));
         }
         break;
       }
@@ -108,7 +107,7 @@ Deno.serve(async (req) => {
           // Note first, then the id, so a retry after a failure still finds the row. The App Store row's status stays.
           const ended = s.status === 'CANCELED' || s.status === 'DEACTIVATED';
           if (ended || s.canceled_date) {
-            await db.from('practice_billing').update({ note: null }).eq('org_id', b.org_id).eq('note', SQUARE_CANCEL_FAILED_NOTE).throwOnError();
+            await editNote(db, b.org_id, withoutNotes(SQUARE_CANCEL_FAILED_NOTE));
           }
           if (ended) await db.from('practice_billing').update({ square_subscription_id: null, updated_at: now }).eq('org_id', b.org_id).throwOnError();
           break;
@@ -134,11 +133,9 @@ async function flagUnknown(db: Row, invoice: Row | undefined, now: string) {
   const customer = invoice?.primary_recipient?.customer_id;
   console.error('square invoice for an untracked subscription', subId, customer);
   if (!subId || !customer) return;
-  await db
-    .from('practice_billing')
-    .update({ note: `Square charged a subscription FamilyBridge isn't tracking (${subId}) — cancel it in Square if it's a duplicate.`, updated_at: now })
-    .eq('square_customer_id', customer)
-    // Only where there is no note: never overwrite another (e.g. an admin's) note.
-    .is('note', null)
-    .throwOnError();
+  // Only where there is no other note (or only "confirm who pays"): never overwrite another (e.g. an admin's) note.
+  const { data: rows } = await db.from('practice_billing').select('org_id').eq('square_customer_id', customer).throwOnError();
+  for (const r of (rows ?? []) as Row[]) {
+    await editNote(db, r.org_id, addWhereNoOtherNote(`Square charged a subscription FamilyBridge isn't tracking (${subId}) — cancel it in Square if it's a duplicate.`), { updated_at: now });
+  }
 }

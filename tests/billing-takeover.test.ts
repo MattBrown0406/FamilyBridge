@@ -532,3 +532,62 @@ test('a reversed refund whose period has ended, or of a practice now on Square, 
   assert.equal((await sos.rc({ type: 'REFUND_REVERSED', product_id: 'com.familybridgeapp.app.crisis_moderation_daily', transaction_id: 't1', expiration_at_ms: Date.now() - DAY })).text, 'credit restored');
   assert.equal(sos.tables.crisis_credits[0].refunded_at, null);
 });
+
+// practice_billing.note holds one message per line: adding one never loses another, clearing one never wipes the rest.
+const OWNER_LEFT = 'The owner who set up billing deleted their account — confirm who pays.';
+const lines = (n: string | null | undefined) => (n ?? '').split('\n').filter(Boolean);
+const ownerLeaves = async (h: ReturnType<typeof harness>) => {
+  h.tables.org_staff = [
+    { id: 'sO', org_id: O, user_id: U, role: 'owner', status: 'active', created_at: '1' },
+    { id: 'sO2', org_id: O, user_id: 'someone', role: 'staff', status: 'active', created_at: '2' },
+  ];
+  assert.equal((await deletion(h).run()).status, 200);
+};
+const chargeSub1 = { type: 'invoice.payment_made', data: { object: { invoice: { subscription_id: 'SUB1', primary_recipient: { customer_id: 'C1' } } } } };
+
+test('owner leaving keeps "cancel it in Square"; a later Square charge is still flagged as double billing', async () => {
+  const h = harness({ billing: { source: 'apple', status: 'active', note: TAKEOVER_NOTE, square_subscription_id: 'SUB1', square_customer_id: 'C1' }, planUntil: Date.now() + 30 * DAY });
+  await ownerLeaves(h);
+  assert.deepEqual(lines(h.bill().note), [TAKEOVER_NOTE, OWNER_LEFT]);
+  // A retried deletion doesn't add it twice.
+  await ownerLeaves(h);
+  assert.deepEqual(lines(h.bill().note), [TAKEOVER_NOTE, OWNER_LEFT]);
+  assert.equal(await h.sqEvent(chargeSub1), 200);
+  const after = lines(h.bill().note);
+  assert.ok(after.includes(OWNER_LEFT), after.join(' | '));
+  assert.ok(after.some((l) => /double billing/.test(l)), after.join(' | '));
+});
+
+test('owner leaving keeps a "previous Square subscription couldn\'t be cancelled" note', async () => {
+  const note = "The previous Square subscription (SUB0) couldn't be cancelled — cancel it in Square so the card isn't charged twice.";
+  const h = harness({ billing: { source: 'square', status: 'active', note, square_subscription_id: 'SUB1', square_customer_id: 'C1' }, planUntil: Date.now() + 30 * DAY });
+  await ownerLeaves(h);
+  assert.deepEqual(lines(h.bill().note), [note, OWNER_LEFT]);
+});
+
+test('next to "confirm who pays", an untracked charge, a failed renewal and its recovery are still noted and cleared one by one', async () => {
+  const h = harness({ billing: { source: 'square', status: 'active', note: OWNER_LEFT, square_subscription_id: 'SUB1', square_customer_id: 'C1' }, planUntil: Date.now() + 10 * DAY, chargedThrough: Date.now() + 40 * DAY });
+  // A charge for a subscription nobody tracks is flagged.
+  assert.equal(await h.sqEvent({ type: 'invoice.payment_made', data: { object: { invoice: { subscription_id: 'OTHER', primary_recipient: { customer_id: 'C1' } } } } }), 200);
+  assert.ok(lines(h.bill().note).some((l) => /isn't tracking \(OTHER\)/.test(l)));
+  assert.ok(lines(h.bill().note).includes(OWNER_LEFT));
+
+  const h2 = harness({ billing: { source: 'square', status: 'active', note: OWNER_LEFT, square_subscription_id: 'SUB1', square_customer_id: 'C1' }, planUntil: Date.now() + 10 * DAY, chargedThrough: Date.now() + 40 * DAY });
+  assert.equal(await h2.sqEvent({ type: 'invoice.scheduled_charge_failed', data: { object: { invoice: { subscription_id: 'SUB1' } } } }), 200);
+  assert.deepEqual(lines(h2.bill().note), [OWNER_LEFT, 'A renewal payment failed.']);
+  assert.equal(await h2.sqEvent(chargeSub1), 200);
+  assert.deepEqual(lines(h2.bill().note), [OWNER_LEFT], 'the paid renewal clears only its own note');
+});
+
+test('a cancelled leftover subscription clears only "cancel it in Square", keeping "confirm who pays"', async () => {
+  const h = harness({ billing: { source: 'apple', status: 'active', note: `${TAKEOVER_NOTE}\n${OWNER_LEFT}`, square_subscription_id: 'SUB1', square_customer_id: 'C1' }, planUntil: Date.now() + 30 * DAY });
+  assert.equal(await h.sqEvent({ type: 'subscription.updated', data: { object: { subscription: { id: 'SUB1', status: 'CANCELED' } } } }), 200);
+  assert.equal(h.bill().note, OWNER_LEFT);
+  assert.equal(h.bill().square_subscription_id, null);
+});
+
+test('an App Store takeover whose Square cancel fails adds "cancel it in Square" next to an admin\'s note', async () => {
+  const h = harness({ billing: { ...lapsedSquare, note: 'Admin: comped through March.' }, planUntil: Date.now() - DAY, cancelFails: true });
+  assert.equal((await quiet(() => h.rc({ type: 'INITIAL_PURCHASE', expiration_at_ms: Date.now() + 30 * DAY }))).status, 200);
+  assert.deepEqual(lines(h.bill().note), ['Admin: comped through March.', TAKEOVER_NOTE]);
+});

@@ -414,9 +414,8 @@ async function customerSubscriptions(customerId: string, locationId: string): Pr
  */
 async function stopSuperseded(db: SupabaseClient, c: Row, later: Row, paymentId?: string): Promise<boolean> {
   const flag = async (note: string) => {
-    // Only where there is no note: never overwrite another (e.g. an admin's) note.
-    const { error } = await db.from('practice_billing').update({ note, updated_at: new Date().toISOString() }).eq('org_id', c.org_id).is('note', null);
-    if (error) throw error;
+    // Only where there is no other note: never overwrite another (e.g. an admin's) note.
+    await editNote(db, c.org_id, addWhereNoOtherNote(note), { updated_at: new Date().toISOString() });
   };
   const pay = await completedPayment(c, paymentId);
   if (!pay.ok) {
@@ -585,6 +584,49 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
  */
 export const SQUARE_CANCEL_FAILED_NOTE = 'Moved to the App Store, but the Square subscription could not be cancelled — cancel it in Square.';
 
+/** Left when a practice's last owner deletes their account while others stay on (deleteAccount). */
+export const OWNER_LEFT_NOTE = 'The owner who set up billing deleted their account — confirm who pays.';
+
+/**
+ * practice_billing.note holds one or more messages for an admin, one per line. Messages are added and cleared one at a
+ * time (editNote), so adding one never loses another and clearing one never wipes the rest.
+ */
+export const noteLines = (note: string | null | undefined): string[] => (note ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+/**
+ * Whether the note holds nothing for an admin to act on besides `also`. The owner-left note never counts: a message
+ * that would only be added "where there is no note" is still added next to it.
+ */
+export const noOtherNote = (lines: string[], ...also: string[]) => lines.every((l) => l === OWNER_LEFT_NOTE || also.includes(l));
+/** Add `msg` where there is no other note, taking the place of any of `replaces`. */
+export const addWhereNoOtherNote = (msg: string, ...replaces: string[]) => (lines: string[]) =>
+  noOtherNote(lines, msg, ...replaces) ? [...lines.filter((l) => !replaces.includes(l)), msg] : lines;
+/** Add `msg` whatever else the note holds. */
+export const addNote = (msg: string) => (lines: string[]) => [...lines, msg];
+/** Clear these messages only. */
+export const withoutNotes = (...msgs: string[]) => (lines: string[]) => lines.filter((l) => !msgs.includes(l));
+
+/**
+ * Change one practice's billing note as a list of messages. A compare-and-set on the note it read (tried again if
+ * another write got there first), so a concurrent change is never lost. Nothing is written when the list doesn't
+ * change, or when the practice has no billing row. Throws when a read or write fails.
+ */
+export async function editNote(db: SupabaseClient, orgId: string, edit: (lines: string[]) => string[], fields: Row = {}): Promise<void> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { data: row, error: readError } = await db.from('practice_billing').select('note').eq('org_id', orgId).maybeSingle();
+    if (readError) throw readError;
+    if (!row) return;
+    const old: string | null = row.note ?? null;
+    const lines = noteLines(old);
+    const next = [...new Set(edit(lines).map((l) => l.trim()).filter(Boolean))];
+    if (next.length === lines.length && next.every((l, i) => l === lines[i])) return;
+    const upd = db.from('practice_billing').update({ note: next.length ? next.join('\n') : null, ...fields }).eq('org_id', orgId);
+    const { data: changed, error } = await (old === null ? upd.is('note', null) : upd.eq('note', old)).select('org_id');
+    if (error) throw error;
+    if (changed?.length) return;
+  }
+  throw new Error('practice_billing.note kept changing; try again.');
+}
+
 /**
  * Square's charged_through_date is the last day of the paid period; the next charge happens the following day in the
  * seller's time zone. Keep the plan on through that charge day plus one more (Square's first retry), so a practice
@@ -700,7 +742,7 @@ export async function cancelSquareSubscription(db: SupabaseClient, orgId: string
 
 /** A leftover Square subscription on an App Store row is stopped: clear "cancel it in Square"; forget the id once it has ended. */
 async function forgetLeftover(db: SupabaseClient, orgId: string, ended: boolean, updatedAt: string) {
-  const { error: e1 } = await db.from('practice_billing').update({ note: null }).eq('org_id', orgId).eq('note', SQUARE_CANCEL_FAILED_NOTE);
+  const e1 = await editNote(db, orgId, withoutNotes(SQUARE_CANCEL_FAILED_NOTE)).then(() => null, (e) => e);
   const { error: e2 } = ended ? await db.from('practice_billing').update({ square_subscription_id: null, updated_at: updatedAt }).eq('org_id', orgId) : { error: null };
   if (e1 || e2) console.error('cancelSquareSubscription: leftover subscription', orgId, e1 ?? e2);
 }
