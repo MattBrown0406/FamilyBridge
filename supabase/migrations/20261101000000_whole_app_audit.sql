@@ -2506,3 +2506,24 @@ drop trigger if exists recheck_pending_money on public.families;
 create trigger recheck_pending_money after update on public.families
   for each row when (old.finance_rules is distinct from new.finance_rules)
   execute function public.recheck_pending_money();
+
+-- 54) Re-checking money requests (section 53) updated a family's pending requests in the order the table scan met
+--     them. A vote committed in between moves a request to another place in the table, so two re-checks in one
+--     family at once (a parent approved while another is removed) could meet the rows in different orders and
+--     deadlock, failing one of them. The re-check now locks that family's pending requests in id order first, then
+--     updates them, so concurrent re-checks queue instead. (It doesn't lock the family row: a pending joiner
+--     withdrawing would then deadlock with it.)
+create or replace function public.recheck_pending_money()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare fid uuid;
+begin
+  if tg_table_name = 'families' then fid := new.id;
+  elsif tg_op = 'DELETE' then fid := old.family_id;
+  else fid := new.family_id;
+  end if;
+  if fid is null or not exists (select 1 from families where id = fid) then return null; end if;
+  perform 1 from finance_requests where family_id = fid and status = 'pending' order by id for update;
+  update finance_requests set votes = votes where family_id = fid and status = 'pending';
+  return null;
+end $$;
+revoke all on function public.recheck_pending_money() from public, anon, authenticated;
