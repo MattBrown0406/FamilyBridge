@@ -86,6 +86,7 @@ export function Button({
   small,
   disabled,
   style,
+  accessibilityLabel,
 }: {
   title: string;
   onPress: () => void;
@@ -94,6 +95,8 @@ export function Button({
   small?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** What a screen reader says when the title alone doesn't (a bare "+" or "−"). */
+  accessibilityLabel?: string;
 }) {
   const palette: Record<BtnKind, { bg: string; fg: string; border?: string }> = {
     primary: { bg: colors.bridge, fg: '#fff' },
@@ -106,6 +109,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       disabled={disabled}
       style={({ pressed }) => [
@@ -235,7 +239,7 @@ export function Sheet({ visible, onClose, title, children }: { visible: boolean;
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.sheetBackdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('common:actions.close')} />
+        <Pressable accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('common:actions.close')} />
         <View style={s.sheet}>
           <View style={s.sheetHead}>
             <H2>{title}</H2>

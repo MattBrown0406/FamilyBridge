@@ -4,5 +4,7 @@
   "placeholder": "Share a win — yours or someone else's",
   "post": "Post win",
   "blocked": "Let's keep the wins wall kind — try rewording that.",
-  "cheer": "Cheer"
+  "cheer": "Cheer",
+  "cheerA11y_one": "Cheer. {{count}} cheer so far",
+  "cheerA11y_other": "Cheer. {{count}} cheers so far"
 }

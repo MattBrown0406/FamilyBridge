@@ -123,7 +123,7 @@ export default function Professionals() {
         const open = care.tasks.filter((x) => x.orgId === l.orgId && !x.doneAt).length;
         const last = [...care.messages].filter((m) => m.orgId === l.orgId).sort((a, b) => b.at.localeCompare(a.at))[0];
         return (
-          <Pressable key={l.id} onPress={() => router.push({ pathname: '/tools/professional/[orgId]', params: { orgId: l.orgId } })}>
+          <Pressable accessibilityRole="button" key={l.id} onPress={() => router.push({ pathname: '/tools/professional/[orgId]', params: { orgId: l.orgId } })}>
             <Card style={{ gap: space(3) }}>
               <Row>
                 <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: colors.bridgeSoft, alignItems: 'center', justifyContent: 'center' }}>

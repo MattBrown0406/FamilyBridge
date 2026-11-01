@@ -400,7 +400,7 @@ export default function LiveCoach() {
 
           {error ? <Small style={{ color: colors.coral }}>{error}</Small> : null}
 
-          <Pressable onPress={() => setShowTranscript(!showTranscript)}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: showTranscript }} onPress={() => setShowTranscript(!showTranscript)}>
             <Small style={{ color: colors.bridge, fontWeight: '700' }}>{showTranscript ? t('hideTranscript') : t('showTranscript')}</Small>
           </Pressable>
           {showTranscript ? (

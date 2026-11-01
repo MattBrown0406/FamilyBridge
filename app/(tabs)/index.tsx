@@ -253,7 +253,7 @@ export default function Today() {
           </Card>
         ) : (
           todos.map((todo) => (
-            <Pressable key={todo.key} onPress={() => router.push(todo.href)}>
+            <Pressable accessibilityRole="button" key={todo.key} onPress={() => router.push(todo.href)}>
               <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
                 <View style={[styles.todoIcon, { backgroundColor: `${todo.color}1F` }]}>
                   <Ionicons name={todo.icon} size={19} color={todo.color} />
@@ -281,7 +281,7 @@ export default function Today() {
               helper ? ['hand-left', tt('today.askQuick'), '/tools/ask', colors.plum] : ['wallet', t('quick.moneyRequest'), '/tools/finances', colors.sage],
             ] as [IconName, string, Href, string][]
           ).map(([icon, label, href, color]) => (
-            <Pressable key={href as string} onPress={() => router.push(href)} style={({ pressed }) => [styles.quickBtn, { opacity: pressed ? 0.7 : 1 }]}>
+            <Pressable accessibilityRole="button" key={href as string} onPress={() => router.push(href)} style={({ pressed }) => [styles.quickBtn, { opacity: pressed ? 0.7 : 1 }]}>
               <Ionicons name={icon} size={22} color={color} />
               <Text style={styles.quickText}>{label}</Text>
             </Pressable>

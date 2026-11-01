@@ -54,7 +54,7 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
     return (
       <Row style={{ alignItems: 'flex-start' }}>
         {url ? (
-          <Pressable accessibilityLabel={t('openPhoto')} onPress={() => Linking.openURL(url)}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('openPhoto')} onPress={() => Linking.openURL(url)}>
             <Image source={{ uri: url }} style={{ width: 64, height: 64, borderRadius: radius.sm, backgroundColor: colors.line }} />
           </Pressable>
         ) : (

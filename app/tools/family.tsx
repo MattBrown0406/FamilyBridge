@@ -113,7 +113,7 @@ export default function Family() {
         {/* People who were removed keep their history but aren't in the family any more. */}
         {state.members.filter((m) => !m.left).map((m) => (
           <View key={m.id} style={{ gap: 6 }}>
-          <Pressable onPress={() => switchTo(m.id)}>
+          <Pressable accessibilityRole="button" onPress={() => switchTo(m.id)}>
             <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), borderColor: m.id === me.id ? m.color : colors.line, borderWidth: m.id === me.id ? 2 : 1 }}>
               <Avatar member={m} size={40} />
               <View style={{ flex: 1 }}>
@@ -147,7 +147,7 @@ export default function Family() {
       </Section>
 
       <Section title="FamilyBridge Plus">
-        <Pressable onPress={() => router.push('/tools/subscription')}>
+        <Pressable accessibilityRole="button" onPress={() => router.push('/tools/subscription')}>
           <Card tint={colors.sunriseSoft} style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
             <Pill text={state.premium ? t('plusActive') : t('plusFree')} color={state.premium ? colors.sage : colors.sunrise} icon="star" />
             <Body style={{ flex: 1 }}>{state.premium ? t('plusHas') : t('plusPitch')}</Body>

@@ -4,5 +4,7 @@
   "placeholder": "Comparte un logro — tuyo o de alguien más",
   "post": "Publicar logro",
   "blocked": "Mantengamos el muro de logros amable — intenta decirlo de otra forma.",
-  "cheer": "Aplaudir"
+  "cheer": "Aplaudir",
+  "cheerA11y_one": "Aplaudir. {{count}} aplauso hasta ahora",
+  "cheerA11y_other": "Aplaudir. {{count}} aplausos hasta ahora"
 }

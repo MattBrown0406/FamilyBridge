@@ -262,7 +262,7 @@ export default function Letters() {
   const row = (l: InterventionLetter, own: boolean) => {
     const a = member(l.authorId);
     return (
-      <Pressable key={l.id} onPress={own ? () => { setEditing(l); setSaved(true); setGuide(false); } : undefined}>
+      <Pressable key={l.id} accessibilityRole={own ? 'button' : undefined} onPress={own ? () => { setEditing(l); setSaved(true); setGuide(false); } : undefined}>
         <Card style={{ gap: space(1.5) }}>
           <Row style={{ justifyContent: 'space-between' }}>
             <Row style={{ flex: 1 }}>

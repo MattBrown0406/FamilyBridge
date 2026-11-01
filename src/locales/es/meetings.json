@@ -17,8 +17,17 @@
     "Family Squares": "Family Squares",
     "Other": "Otro"
   },
-  "verify": { "self": "Autorreportado", "sponsor": "Confirmado por el padrino", "photo": "Foto / hoja firmada", "location": "Registro de ubicación" },
-  "when": { "today": "Hoy", "yesterday": "Ayer", "twoDaysAgo": "Hace 2 días" },
+  "verify": {
+    "self": "Autorreportado",
+    "sponsor": "Confirmado por el padrino",
+    "photo": "Foto / hoja firmada",
+    "location": "Registro de ubicación"
+  },
+  "when": {
+    "today": "Hoy",
+    "yesterday": "Ayer",
+    "twoDaysAgo": "Hace 2 días"
+  },
   "sheet": {
     "whoWent": "¿Quién fue?",
     "type": "Tipo de reunión",
@@ -27,5 +36,7 @@
     "when": "Cuándo",
     "verification": "Verificación",
     "takeaway": "Algo que me llevé (opcional)"
-  }
+  },
+  "goalLower": "Bajar la meta de {{name}}",
+  "goalRaise": "Subir la meta de {{name}}"
 }

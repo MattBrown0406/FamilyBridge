@@ -58,7 +58,7 @@ export default function Caseload() {
       {awaiting || overdue ? (
         <Card tint={colors.sunriseSoft} style={{ gap: 6 }}>
           {awaiting ? (
-            <Pressable onPress={() => router.push('/pro/inbox')}>
+            <Pressable accessibilityRole="button" onPress={() => router.push('/pro/inbox')}>
               <Row>
                 <Ionicons name="mail-unread" size={18} color={colors.sunrise} />
                 <Small style={{ flex: 1, color: colors.ink, fontWeight: '700' }}>{t('awaitingStrip', { count: awaiting })}</Small>

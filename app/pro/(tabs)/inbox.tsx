@@ -35,7 +35,7 @@ export default function Inbox() {
               : staffName(last.senderStaffId)
           : r.c.family.members.find((m) => m.id === last.senderMemberId)?.name ?? '';
         return (
-          <Pressable key={r.c.link.id} onPress={() => router.push({ pathname: '/pro/family/[id]', params: { id: r.c.link.familyId, tab: 'messages' } })}>
+          <Pressable accessibilityRole="button" key={r.c.link.id} onPress={() => router.push({ pathname: '/pro/family/[id]', params: { id: r.c.link.familyId, tab: 'messages' } })}>
             <Card style={{ flexDirection: 'row', gap: space(3), alignItems: 'flex-start', borderColor: waiting ? colors.sunrise : colors.line }}>
               <View style={{ width: 10, height: 10, borderRadius: 5, marginTop: 7, backgroundColor: STATUS_COLOR[r.status] }} />
               <View style={{ flex: 1, gap: 4 }}>

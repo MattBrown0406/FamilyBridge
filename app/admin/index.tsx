@@ -91,7 +91,7 @@ function Overview({ go }: { go: (s: Section) => void }) {
       ) : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2.5) }}>
         {tiles.map(([k, n, target, color]) => (
-          <Pressable key={k} onPress={() => go(target)} style={{ flexGrow: 1, flexBasis: '30%', minWidth: 100, backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: color ?? colors.line, padding: space(3), gap: 2 }}>
+          <Pressable accessibilityRole="button" key={k} onPress={() => go(target)} style={{ flexGrow: 1, flexBasis: '30%', minWidth: 100, backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: color ?? colors.line, padding: space(3), gap: 2 }}>
             <Text style={{ fontSize: 24, fontWeight: '900', color: color ?? colors.ink, fontVariant: ['tabular-nums'] }}>{n ?? '—'}</Text>
             <Small style={{ fontSize: 12, fontWeight: '700' }}>{t(`overview.${k}`)}</Small>
           </Pressable>
@@ -109,7 +109,7 @@ function Families({ q }: { q: string }) {
   return (
     <View style={{ gap: space(2.5) }}>
       {data.map((f) => (
-        <Pressable key={f.id} onPress={() => router.push({ pathname: '/admin/family/[id]', params: { id: f.id } })}>
+        <Pressable accessibilityRole="button" key={f.id} onPress={() => router.push({ pathname: '/admin/family/[id]', params: { id: f.id } })}>
           <Card style={{ gap: 6 }}>
             <Row style={{ justifyContent: 'space-between' }}>
               <H2 style={{ fontSize: 16, flex: 1 }}>{f.name}</H2>
@@ -137,7 +137,7 @@ function Practices({ q }: { q: string }) {
   return (
     <View style={{ gap: space(2.5) }}>
       {data.map((p) => (
-        <Pressable key={p.id} onPress={() => router.push({ pathname: '/admin/practice/[id]', params: { id: p.id } })}>
+        <Pressable accessibilityRole="button" key={p.id} onPress={() => router.push({ pathname: '/admin/practice/[id]', params: { id: p.id } })}>
           <Card style={{ gap: 6 }}>
             <Row style={{ justifyContent: 'space-between' }}>
               <H2 style={{ fontSize: 16, flex: 1 }}>{p.name}</H2>
@@ -178,7 +178,7 @@ function AccountRow({ a, onChanged }: { a: AdminAccount; onChanged: () => void }
     });
   return (
     <Card style={{ gap: 8, borderColor: a.banned ? colors.coral : colors.line }}>
-      <Pressable onPress={() => setOpen(!open)}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}>
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ flex: 1, gap: 2 }}>
             <Body style={{ fontWeight: '800' }}>{a.email}</Body>

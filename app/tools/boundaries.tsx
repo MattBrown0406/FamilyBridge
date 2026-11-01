@@ -126,7 +126,7 @@ export default function Boundaries() {
         <Label>{t('startFromTemplate')}</Label>
         <View style={{ gap: 8 }}>
           {TEMPLATES.map((c) => (
-            <Pressable key={c} onPress={() => { setCat(c); setIf(t(`templates.${c}.if`)); setThen(t(`templates.${c}.then`)); }}>
+            <Pressable key={c} accessibilityRole="button" onPress={() => { setCat(c); setIf(t(`templates.${c}.if`)); setThen(t(`templates.${c}.then`)); }}>
               <Card style={{ padding: space(3) }}>
                 <Small style={{ color: colors.ink }}>
                   {t('templateLine', { if: t(`templates.${c}.if`), then: t(`templates.${c}.then`) })}

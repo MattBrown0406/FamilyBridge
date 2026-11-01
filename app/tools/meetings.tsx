@@ -71,8 +71,8 @@ export default function Meetings() {
                   </View>
                 </Row>
                 <Row style={{ gap: 4, flexShrink: 0 }}>
-                  <Button small kind="secondary" title="−" onPress={() => setGoal(p.id, -1)} />
-                  <Button small kind="secondary" title="+" onPress={() => setGoal(p.id, 1)} />
+                  <Button small kind="secondary" title="−" accessibilityLabel={t('goalLower', { name: p.name })} onPress={() => setGoal(p.id, -1)} />
+                  <Button small kind="secondary" title="+" accessibilityLabel={t('goalRaise', { name: p.name })} onPress={() => setGoal(p.id, 1)} />
                 </Row>
               </Row>
               <Progress value={goal ? done / goal : 0} color={done >= goal && goal > 0 ? colors.sage : p.color} />

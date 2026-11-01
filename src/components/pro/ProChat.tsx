@@ -126,7 +126,7 @@ export function ProChat({ row }: { row: CaseRow }) {
             <Small numberOfLines={1} style={{ flex: 1, color: colors.ink }}>
               {t('chat.replyingTo', { name: label(replyTo) })}: {replyTo.text}
             </Small>
-            <Pressable onPress={() => setReplyTo(null)} accessibilityLabel={t('common:actions.cancel')} hitSlop={8}>
+            <Pressable accessibilityRole="button" onPress={() => setReplyTo(null)} accessibilityLabel={t('common:actions.cancel')} hitSlop={8}>
               <Ionicons name="close" size={16} color={colors.muted} />
             </Pressable>
           </Row>

@@ -18,7 +18,7 @@ export function CaseCard({ row }: { row: CaseRow }) {
   const lead = staffName(row.c.link.leadStaffId);
   const waitingH = row.awaitingSince ? Math.floor((Date.now() - row.awaitingSince) / 3600e3) : null;
   return (
-    <Pressable onPress={() => router.push({ pathname: '/pro/family/[id]', params: { id: row.c.link.familyId } })} style={({ pressed }) => [styles.card, { opacity: pressed ? 0.85 : 1 }]}>
+    <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/pro/family/[id]', params: { id: row.c.link.familyId } })} style={({ pressed }) => [styles.card, { opacity: pressed ? 0.85 : 1 }]}>
       <View style={[styles.stripe, { backgroundColor: STATUS_COLOR[row.status] }]} />
       <View style={{ flex: 1, padding: space(4), gap: space(2) }}>
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>

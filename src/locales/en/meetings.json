@@ -17,8 +17,17 @@
     "Family Squares": "Family Squares",
     "Other": "Other"
   },
-  "verify": { "self": "Self-reported", "sponsor": "Sponsor confirmed", "photo": "Photo / signed slip", "location": "Location check-in" },
-  "when": { "today": "Today", "yesterday": "Yesterday", "twoDaysAgo": "2 days ago" },
+  "verify": {
+    "self": "Self-reported",
+    "sponsor": "Sponsor confirmed",
+    "photo": "Photo / signed slip",
+    "location": "Location check-in"
+  },
+  "when": {
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "twoDaysAgo": "2 days ago"
+  },
   "sheet": {
     "whoWent": "Who went?",
     "type": "Meeting type",
@@ -27,5 +36,7 @@
     "when": "When",
     "verification": "Verification",
     "takeaway": "One thing I took away (optional)"
-  }
+  },
+  "goalLower": "Lower {{name}}'s goal",
+  "goalRaise": "Raise {{name}}'s goal"
 }
