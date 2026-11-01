@@ -1398,3 +1398,75 @@ begin
       or t ~ '\m(kill|hurt) (yourself|urself)\M|\mkys\M|\mwatch your back\M'
       or t ~ '\m(shut up|shut your mouth|nobody (cares|loves you|wants you)|no one (cares|loves you|wants you)|i hate you|go to hell|drop dead|you disgust me|you make me sick)\M';
 end $$;
+
+-- 33) Respect filter, round three: let reports of danger and caring messages through.
+--     - An urgent care message from a family member (SOS "Message lead") skips the filter; the crisis team must
+--       hear "he's drunk and says he's going to hurt them".
+--     - Threats: "gonna" / "going to" with no subject block only against you/u; him/her/them block only after a
+--       first-person subject (i'll, i will, i'm/im/i am going to, i'm/im/i am gonna), so "she's going to end them"
+--       is a report, not a threat.
+create or replace function public.chat_is_abusive(p text)
+returns boolean language plpgsql immutable as $$
+declare
+  t text;
+  m text;
+  c text;
+begin
+  -- 1: compatibility forms read as plain ones (fullwidth "ｋｉｌｌ", ligatures, superscript digits), then lower case.
+  t := lower(normalize(p, NFKC));
+  -- 2: invisible and format characters go (soft hyphen, combining grapheme joiner, zero-width and direction marks,
+  --    word joiner and invisible operators, Hangul fillers, variation selectors, byte-order mark, tag characters).
+  t := regexp_replace(t, E'[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e0fff]', '', 'g');
+  -- 3: apostrophe-likes (’ ‘ ´ ʼ ` ′ ＇) read as '. NFKC has already turned ´ into a space and a combining acute
+  --    (U+0301) and ＇ into ', so that pair is mapped too.
+  t := replace(t, E' \u0301', '''');
+  t := translate(t, E'\u2019\u2018\u00b4\u02bc\u0060\u2032\uff07', repeat('''', 7));
+  -- 4: no-break, figure and narrow no-break spaces read as a space; then every run of space, tab, newline, carriage
+  --    return, form feed, vertical tab, next line, ogham space, line or paragraph separator reads as one plain space.
+  t := translate(t, E'\u00a0\u2007\u202f', '   ');
+  t := regexp_replace(t, E'[ \t\n\r\f\x0b\u0085\u1680\u2028\u2029]+', ' ', 'g');
+  -- 5: spaced-out letters join up ("k.i.l.l", "f u c k"), also before a closing mark: "f.u.c.k.", "k y s!", "f u c k!!".
+  --    A run of @ $ ! * counts as closing only when no letter or digit follows it ("a b c!d" stays apart). One closing
+  --    . - _ * goes with the joined word, so "k.i.l.l. yourself" reads "kill yourself".
+  loop
+    m := substring(t from '(?:^|[^a-z0-9@$!*])([a-z0-9@$!*](?:[.\-_* ][a-z0-9@$!*]){2,}[.\-_*]?)(?:$|[^a-z0-9@$!*]|[@$!*]+(?:$|[^a-z0-9@$!*]))');
+    exit when m is null;
+    t := replace(t, m, regexp_replace(m, '[.\-_* ]', '', 'g'));
+  end loop;
+  -- 6: digits other than 1 read as letters first, so a symbol before one still sits inside a word ("sh!7", "b!7ch").
+  t := translate(t, '03457', 'oeast');
+  -- 7: @ $ ! as letters only inside a word (a letter follows within the next 8 symbols): "sh!t", "$hit", "@sshole".
+  --    The bound keeps a long run of them linear. 1 reads as i only after this, so "I'll kill you!1" keeps its "!",
+  --    which still ends the word, and "Proud of you!1" stays ordinary.
+  t := regexp_replace(t, '@(?=[@$!]{0,8}[a-z])', 'a', 'g');
+  t := regexp_replace(t, '\$(?=[@$!]{0,8}[a-z])', 's', 'g');
+  t := regexp_replace(t, '!(?=[@$!]{0,8}[a-z])', 'i', 'g');
+  t := translate(t, '1', 'i');
+  -- 8: "*" goes; then a run of three or more of one letter reads as one ("fuuuck"). One linear pass per letter: the
+  --    old back-reference '([a-z])\1{2,}' sent the regex engine into backtracking (a 4000-character "abab..." took ~80 s).
+  t := replace(t, '*', '');
+  foreach c in array regexp_split_to_array('abcdefghijklmnopqrstuvwxyz', '') loop
+    t := regexp_replace(t, c || '{3,}', c, 'g');
+  end loop;
+  return t ~ '\m(f+u+c*k+\w*|fck\w*|fuk\w*|motherf\w*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard\w*|a+s+s+h+o+l+e+\w*|dick(head)?s?|cunt\w*|whore\w*|slut\w*|twat\w*|stfu|gtfo|wtf)\M'
+      or t ~ '\m(junkie|junky|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend)s?\M'
+      or t ~ '\m(you(''| a)?re|you|such an?)\s+(a\s+|an\s+|so\s+|such\s+a\s+)?(worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|embarrassment|psycho|retard\w*|trash|garbage)\M'
+      or t ~ '\m(your|ur)\s+(a\s+|an\s+|so\s+|such\s+a\s+)?(worthless|pathetic|loser|idiot|stupid|moron|disgusting|useless|failure|disgrace|liar|psycho|retard\w*)\M'
+      or t ~ '\m(i(''| a)?ll|i will|i''m going to|im going to|i am going to|i''m gonna|im gonna|i am gonna)\s+((kill|hurt|punch|slap|destroy|end)\s+(you|u|him|her|them)\M|hit\s+(you|u|him|her|them)\M(?!\s+up\M(?!\s*-?\s*side\M|\s+(the\s+(side|head|face)|against|((so|real|really)\s+)?(bad|badly|hard)|till|until|and\s+(hurt|kill|beat|punch|slap)|in\s+(the|your|ur|his|her|their)\s+(face|head|mouth)|good)\M)|\s+with\s+(the|my|this|that|some|a|an)\s+(address|info|details|news|update|link|reminder|list|plan|number|time|times|schedule|question|questions|idea|ideas|text|call|email|pics|photos)\M)|beat\s+(you|u|him|her|them)\M(?!\s+(home|to\s+it)\M))|\m(gonna|going to)\s+((kill|hurt|punch|slap|destroy|end)\s+(you|u)\M|hit\s+(you|u)\M(?!\s+up\M(?!\s*-?\s*side\M|\s+(the\s+(side|head|face)|against|((so|real|really)\s+)?(bad|badly|hard)|till|until|and\s+(hurt|kill|beat|punch|slap)|in\s+(the|your|ur|his|her|their)\s+(face|head|mouth)|good)\M)|\s+with\s+(the|my|this|that|some|a|an)\s+(address|info|details|news|update|link|reminder|list|plan|number|time|times|schedule|question|questions|idea|ideas|text|call|email|pics|photos)\M)|beat\s+(you|u)\M(?!\s+(home|to\s+it)\M))'
+      or t ~ '\m(kill|hurt) (yourself|urself)\M|\mkys\M|\mwatch your back\M'
+      or t ~ '\m(shut up|shut your mouth|nobody (cares|loves you|wants you)|no one (cares|loves you|wants you)|i hate you|go to hell|drop dead|you disgust me|you make me sick)\M';
+end $$;
+
+create or replace function public.guard_care_message()
+returns trigger language plpgsql as $$
+begin
+  -- Only families can mark a message urgent.
+  if new.sender_staff_id is not null then new.urgent := false; end if;
+  -- An urgent message from a family member to the practice (SOS "Message lead") always gets through: a family
+  -- reporting danger quotes it. Every other message goes through the filter.
+  if not (new.urgent and new.sender_member_id is not null and new.sender_staff_id is null) and chat_is_abusive(new.text) then
+    raise exception 'blocked by the family respect filter';
+  end if;
+  new.at := now();
+  return new;
+end $$;

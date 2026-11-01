@@ -1288,8 +1288,8 @@ do $$ begin
   assert not chat_is_abusive('I will hit you up later'), 'hit you up later';
   assert not chat_is_abusive('gonna beat you home tonight'), 'beat you home';
   assert not chat_is_abusive('I''m going to beat you to it'), 'beat you to it';
-  assert chat_is_abusive('I''ll hit you') and chat_is_abusive('I will hit you so hard') and chat_is_abusive('going to hit her'),
-    'hitting threats';
+  assert chat_is_abusive('I''ll hit you') and chat_is_abusive('I will hit you so hard') and chat_is_abusive('going to hit you'),
+    'hitting threats';  -- was 'going to hit her': since section 33 a subject-less third-person form is a report
   assert chat_is_abusive('I''ll hit you upside the head'), 'hit you upside the head';
   assert chat_is_abusive('I''m going to beat you') and chat_is_abusive('gonna beat you up') and chat_is_abusive('I''ll beat him to death')
      and chat_is_abusive('gonna beat you to a pulp'), 'beating threats';
@@ -1463,7 +1463,7 @@ set local statement_timeout = 0;
 do $$ declare s text; begin
   foreach s in array array['I''ll hit you up-side the head', 'I''ll hit you up side the head', 'I''ll hit you up the head',
                            'I''ll hit you up the face', 'I''ll hit you up hard', 'I''ll hit you up real bad', 'I''ll hit you up really hard',
-                           'gonna hit him up badly', 'I''ll hit you up so badly', 'I''ll hit you up till you bleed',
+                           'gonna hit you up badly', 'I''m gonna hit him up badly', 'I''ll hit you up so badly', 'I''ll hit you up till you bleed',
                            'I''ll hit you up until you cry', 'I''ll hit you up and hurt you', 'I''ll hit you up and kill you',
                            'I''ll hit you up in your face', 'I''ll hit her up in her mouth', 'I''ll hit you up good',
                            'I''ll hit you up against the wall', 'I''ll hit you with a bat', 'I''ll hit you with my fist', 'I''ll hit you with'] loop
@@ -1484,6 +1484,56 @@ do $$ declare s text; begin
   end loop;
   foreach s in array array['you''re trash', 'you are garbage', 'you''re such an embarrassment', 'you''re an embarrassment',
                            'such a disgrace', 'your stupid', 'ur an idiot', 'your so pathetic', 'you garbage'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+end $$;
+
+-- 33a) An urgent care message from a family member gets through the respect filter (SOS "Message lead"); a normal
+--      one and a staff message marked urgent still go through it.
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000aaa1';
+insert into care_messages(family_id, org_id, sender_member_id, text, urgent) values
+  ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aad00', '00000000-0000-0000-0000-0000000aaa01',
+   'He''s drunk and screaming "I''ll kill you" at Mom, please call', true),
+  ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aad00', '00000000-0000-0000-0000-0000000aaa01',
+   'He''s drunk and says he''s going to hurt them, please call.', false);
+do $$ declare ok boolean := false; begin
+  begin
+    insert into care_messages(family_id, org_id, sender_member_id, text, urgent) values
+      ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aad00', '00000000-0000-0000-0000-0000000aaa01',
+       'I''ll kill you', false);
+  exception when others then ok := sqlerrm = 'blocked by the family respect filter';
+  end;
+  assert ok, 'a normal care message still goes through the filter';
+end $$;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000aad1';
+do $$ declare ok boolean := false; begin
+  begin
+    insert into care_messages(family_id, org_id, sender_staff_id, text, urgent) values
+      ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aad00', '00000000-0000-0000-0000-0000000aad01',
+       'I''ll kill you', true);
+  exception when others then ok := sqlerrm = 'blocked by the family respect filter';
+  end;
+  assert ok, 'staff cannot mark a message urgent to skip the filter';
+end $$;
+reset role;
+do $$ begin
+  assert (select count(*) from care_messages where family_id = '00000000-0000-0000-0000-0000000aaaf1'
+          and sender_member_id = '00000000-0000-0000-0000-0000000aaa01' and text like 'He''s drunk%') = 2, 'both reports saved';
+  assert (select urgent from care_messages where text like 'He''s drunk and screaming%'), 'urgent kept';
+end $$;
+
+-- 33b) Threats: subject-less "gonna" / "going to" block only against you/u; him/her/them only after a first-person subject.
+do $$ declare s text; begin
+  foreach s in array array['He''s drunk and says he''s going to hurt them, please call.', 'he''s going to hurt them',
+                           'Dad said he''s going to kill her', 'she''s going to end them', 'He says he''s going to hurt them',
+                           'They''re going to beat him', 'going to hit her', 'gonna punch him', 'I''m going to end the call now'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+  foreach s in array array['I''m going to hurt him', 'gonna kill you', 'going to hurt u', 'he''s gonna kill you', 'I''ll kill her',
+                           'i will end them', 'im going to slap her', 'I am going to kill him', 'I''m gonna hurt them', 'im gonna punch him',
+                           'I am gonna beat her', 'Ill kill him', 'I''ll hit them', 'gonna hit you', 'I''m going to beat him to death'] loop
     assert chat_is_abusive(s), 'blocked: ' || s;
   end loop;
 end $$;
