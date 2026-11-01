@@ -1600,7 +1600,10 @@ do $$ declare s text; begin
   end loop;
   -- Dropped here, client warns since section 36 (the server no longer judges insults): you're such a failure; you
   -- are such an idiot; you're such an embarrassment; your a liar; your an idiot; ur a moron; your so pathetic; your
-  -- stupid; ur worthless; your a psycho; your a retard; your such a loser; you're a loser; you idiot.
+  -- stupid; ur worthless; your a psycho; your such a loser; you're a loser; you idiot.
+  foreach s in array array['your a retard'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
 end $$;
 
 -- 33f) Empathy, compliments and places pass; the contempt itself still blocks.
@@ -1689,8 +1692,7 @@ do $$ declare s text; begin
   -- gonna choke you; I'll literally kill you; I am honestly going to strangle you; ok. gonna kill you; I'll kill
   -- you; I will punch you; im going to slap you; I'm going to destroy you; I'll kill ya. Dropped here: bare "you
   -- Dick" is the name since section 35: you dick.
-  -- Dropped here, client warns since section 36 (the server no longer judges insults): ur retarded; your retarded;
-  -- you're retarded; your a liar; you're an idiot.
+  -- Dropped here, client warns since section 36 (the server no longer judges insults): your a liar; you're an idiot.
   foreach s in array array['kys',
                            'kill yourself',
                            'Kill urself.',
@@ -1702,6 +1704,9 @@ do $$ declare s text; begin
                            'why don''t you kill yourself',
                            'why not kill yourself',
                            'Nobody would notice. Kill yourself',
+                           'ur retarded',
+                           'your retarded',
+                           'you''re retarded',
                            'you''re a dick',
                            'dickhead',
                            'Thanks, you''re a dick',
@@ -1834,11 +1839,12 @@ do $$ declare s text; begin
                            'Don''t believe you''re worthless', E'I''m sorry I called\nyou an idiot'] loop
     assert not chat_is_abusive(s), 'allowed: ' || s;
   end loop;
-  -- Dropped here, client warns since section 36 (the server no longer judges insults): you idiot; your a liar; ur
-  -- retarded; you're such an idiot; Honestly you're a loser; I think so, you're pathetic. Probed with "dick" since
-  -- section 36 (the insult: client warns since section 36): you're a failure; you are worthless.
+  -- Dropped here, client warns since section 36 (the server no longer judges insults): you idiot; your a liar;
+  -- you're such an idiot; Honestly you're a loser; I think so, you're pathetic. Probed with "dick" since section 36
+  -- (the insult: client warns since section 36): you're a failure; you are worthless.
   foreach s in array array['you''re a dick',
-                           'you are a dick'] loop
+                           'you are a dick',
+                           'ur retarded'] loop
     assert chat_is_abusive(s), 'blocked: ' || s;
   end loop;
 end $$;
@@ -1884,6 +1890,16 @@ do $$ declare ok boolean := false; begin
                  and text = 'A relapse doesn''t mean you''re a failure'), 'the supportive message was saved';
 end $$;
 reset role;
+
+-- 36b) "retard" moved from the insult lines to the slur line, so it blocks on its own; "retardant" passes.
+do $$ declare s text; begin
+  foreach s in array array['ur retarded', 'you''re retarded', 'your a retard', 'retards', 'what a retard'] loop
+    assert chat_is_abusive(s), 'blocked: ' || s;
+  end loop;
+  foreach s in array array['Fire retardant spray is in the garage', 'Buy flame-retardant pajamas'] loop
+    assert not chat_is_abusive(s), 'allowed: ' || s;
+  end loop;
+end $$;
 
 select 'whole_app_audit: ok';
 rollback;
