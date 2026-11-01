@@ -20,3 +20,12 @@ test('labs: with no overall result, negative only when every analyte is negative
   assert.equal(one({ kit_code: 'k1', status: 'resulted', result: 'negative', analytes: [{ name: 'Fentanyl' }] }).result, 'negative');
   assert.equal(one({ kit_code: 'k1', status: 'resulted', result: 'inconclusive', analytes: [neg] }).result, 'pending');
 });
+
+test('labs: specimen and status are read whatever their case or spacing', () => {
+  const r = one({ kit_code: 'k1', status: ' Received ', specimen: 'Urine ' });
+  assert.deepEqual([r.status, r.kind], ['received', 'urine']);
+  assert.deepEqual([one({ kit_code: 'k1', status: 'REJECTED', specimen: 'HAIR' }).status, one({ kit_code: 'k1', specimen: 'HAIR' }).kind], ['rejected', 'hair']);
+  // Unknown values are as before: status resulted, no specimen.
+  const u = one({ kit_code: 'k1', status: 'shipped', specimen: 'sweat' });
+  assert.deepEqual([u.status, u.kind], ['resulted', undefined]);
+});

@@ -47,11 +47,14 @@ function generic(p: Json): LabResult[] {
     const settled = (a: Json) => { const v = String(a.result ?? '').trim().toLowerCase(); return v === 'negative' || (v === 'positive' && !!a.prescribed); };
     const derived = positives.length ? 'positive' : analytes.length && analytes.every(settled) ? 'negative' : 'pending';
     const overall = String(r.result ?? derived).toLowerCase();
+    // Read as the lab may write them ("Urine", " RESULTED"), before they're checked against the known values.
+    const status = String(r.status ?? '').trim().toLowerCase();
+    const specimen = String(r.specimen ?? '').trim().toLowerCase();
     return {
       kitCode,
-      status: (['collected', 'received', 'resulted', 'rejected'].includes(r.status) ? r.status : 'resulted') as LabResult['status'],
+      status: (['collected', 'received', 'resulted', 'rejected'].includes(status) ? status : 'resulted') as LabResult['status'],
       collectedOn: r.collected_at ? String(r.collected_at).slice(0, 10) : undefined,
-      kind: ['saliva', 'urine', 'hair', 'blood'].includes(r.specimen) ? r.specimen : undefined,
+      kind: (['saliva', 'urine', 'hair', 'blood'].includes(specimen) ? specimen : undefined) as LabResult['kind'],
       result: (['negative', 'positive', 'dilute', 'pending'].includes(overall) ? overall : 'pending') as LabResult['result'],
       // Only when the lab sent analytes: without them a later update says nothing about substances.
       substances: Array.isArray(r.analytes) ? ([...new Set(positives)] as string[]) : undefined,
