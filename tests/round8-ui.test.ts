@@ -135,3 +135,12 @@ test('round 9: the reset page picks the link that carries the sign-in, from useL
   assert.equal(resetLink.resetLinkKey(none), null);
   assert.equal(resetLink.resetLinkKey(resetLink.pickResetLink(undefined, 'https://app.test/reset-password')), null);
 });
+
+test('round 9: a failed handoff cancel says why, and reloads when the family already decided', () => {
+  // cancel_handoff raises 'not found' once the handoff is no longer pending.
+  assert.deepEqual({ ...handoffs.cancelFailure({ message: 'not found', code: 'P0001' }) }, { text: 'common:errors.alreadyHandled', reload: true });
+  assert.deepEqual({ ...handoffs.cancelFailure(new Error('not pending')) }, { text: 'common:errors.alreadyHandled', reload: true });
+  // Offline: the network text, no reload.
+  assert.deepEqual({ ...handoffs.cancelFailure(new Error('TypeError: Failed to fetch')) }, { text: 'auth:errors.network', reload: false });
+  assert.deepEqual({ ...handoffs.cancelFailure({ message: 'permission denied for function cancel_handoff' }) }, { text: 'auth:errors.generic', reload: false });
+});

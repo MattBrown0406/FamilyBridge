@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Intro, Label, Pill, Row, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
-import { handoffError, previewOutcome } from '@/lib/handoffs';
+import { cancelFailure, handoffError, previewOutcome } from '@/lib/handoffs';
 import { uid } from '@/lib/id';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -51,6 +51,8 @@ export function ProJourney({ row }: { row: CaseRow }) {
   const [endNote, setEndNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // A failed cancel shows under the Sent list (err shows only inside the sheets, which are closed then).
+  const [cancelErr, setCancelErr] = useState<string | null>(null);
   if (!pro) return null;
 
   const handoffs = (pro.handoffs ?? []).filter((h) => h.familyId === fid);
@@ -108,13 +110,16 @@ export function ProJourney({ row }: { row: CaseRow }) {
     if (busy) return;
     if (live && supabase) {
       setBusy(true);
-      setErr(null);
+      setCancelErr(null);
       try {
         const { error } = await supabase.rpc('cancel_handoff', { p_handoff: h.id });
         if (error) throw error;
         await refresh();
       } catch (e) {
-        setErr(handoffError(e));
+        const f = cancelFailure(e);
+        setCancelErr(f.text);
+        // Already decided by the family: reload so the list shows what happened.
+        if (f.reload) await refresh().catch(() => {});
       } finally {
         setBusy(false);
       }
@@ -146,8 +151,8 @@ export function ProJourney({ row }: { row: CaseRow }) {
   return (
     <View style={{ gap: space(4) }}>
       <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-        <Button icon="swap-horizontal" title={t('journey.refer')} onPress={() => { setErr(null); setReferOpen(true); }} style={{ flexGrow: 1 }} />
-        <Button kind="secondary" icon="ribbon" title={t('journey.complete')} onPress={() => { setErr(null); setDoneOpen(true); }} style={{ flexGrow: 1 }} />
+        <Button icon="swap-horizontal" title={t('journey.refer')} onPress={() => { setErr(null); setCancelErr(null); setReferOpen(true); }} style={{ flexGrow: 1 }} />
+        <Button kind="secondary" icon="ribbon" title={t('journey.complete')} onPress={() => { setErr(null); setCancelErr(null); setDoneOpen(true); }} style={{ flexGrow: 1 }} />
       </Row>
 
       {received.map((h) => (
@@ -172,6 +177,7 @@ export function ProJourney({ row }: { row: CaseRow }) {
           ))}
         </Section>
       ) : null}
+      {cancelErr && !referOpen && !doneOpen ? <Small style={{ color: colors.coral }}>{cancelErr}</Small> : null}
 
       <Section title={t('journey.earlierCare')}>
         {!grants.length && !sessions.length ? <Small>{t('journey.noHistory')}</Small> : null}

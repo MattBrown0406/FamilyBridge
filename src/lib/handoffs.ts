@@ -10,6 +10,18 @@ export function handoffError(e: unknown): string {
   return friendlyError(message);
 }
 
+/**
+ * A failed cancel: what to say, and whether to reload. cancel_handoff says 'not found' once the handoff is no longer
+ * pending (the family already decided, or it was cancelled elsewhere): that is "already handled", and the list reloads
+ * so it shows what happened.
+ */
+export function cancelFailure(e: unknown): { text: string; reload: boolean } {
+  const raw = (e as { message?: unknown } | null)?.message;
+  const message = typeof raw === 'string' ? raw : '';
+  if (/^not found$|not pending|no pending request/i.test(message.trim())) return { text: i18n.t('common:errors.alreadyHandled'), reload: true };
+  return { text: handoffError(e), reload: false };
+}
+
 /** What a practice-code lookup found: the practice to refer to, or why not. A failed lookup (offline) is that error, not "no practice matches". */
 export function previewOutcome(
   data: unknown,
