@@ -771,5 +771,39 @@ do $$ begin
           and pg_get_constraintdef(oid) like '%renewal_setup%') = 1, 'one check on renewal_setup after the re-runs';
 end $$;
 
+-- 19) Insights queue: only families with enough to read are picked. 40 Plus families with Insights on whose only
+--     activity is one chat message 45 days ago, a lab-only family, and three that qualify (two chats; a chat and a
+--     conversation log; one check-in), plus a busy family with a recent insight.
+insert into auth.users(id) select ('00000000-0000-0000-0000-0000000c' || lpad(g::text, 4, '0'))::uuid from generate_series(1, 45) g;
+insert into families(id, name, insights_enabled)
+  select ('00000000-0000-0000-0000-0000000d' || lpad(g::text, 4, '0'))::uuid, 'Q' || g, true from generate_series(1, 45) g;
+insert into family_members(id, family_id, user_id, name, role, status)
+  select ('00000000-0000-0000-0000-0000000e' || lpad(g::text, 4, '0'))::uuid, ('00000000-0000-0000-0000-0000000d' || lpad(g::text, 4, '0'))::uuid,
+         ('00000000-0000-0000-0000-0000000c' || lpad(g::text, 4, '0'))::uuid, 'P', 'parent', 'active' from generate_series(1, 45) g;
+insert into family_subscriptions(family_id, active_until)
+  select ('00000000-0000-0000-0000-0000000d' || lpad(g::text, 4, '0'))::uuid, now() + interval '30 days' from generate_series(1, 45) g;
+insert into chat_messages(family_id, member_id, text, at)
+  select ('00000000-0000-0000-0000-0000000d' || lpad(g::text, 4, '0'))::uuid, ('00000000-0000-0000-0000-0000000e' || lpad(g::text, 4, '0'))::uuid,
+         'hi', now() - interval '45 days' from generate_series(1, 40) g;
+insert into drug_tests(family_id, member_id, day, kind, result, logged_by_member) values
+  ('00000000-0000-0000-0000-0000000d0041', '00000000-0000-0000-0000-0000000e0041', current_date, 'saliva', 'negative', '00000000-0000-0000-0000-0000000e0041');
+insert into chat_messages(family_id, member_id, text, at) values
+  ('00000000-0000-0000-0000-0000000d0042', '00000000-0000-0000-0000-0000000e0042', 'one', now() - interval '2 days'),
+  ('00000000-0000-0000-0000-0000000d0042', '00000000-0000-0000-0000-0000000e0042', 'two', now() - interval '1 day'),
+  ('00000000-0000-0000-0000-0000000d0043', '00000000-0000-0000-0000-0000000e0043', 'one', now() - interval '1 day');
+insert into conversation_logs(family_id, member_id, day, summary) values
+  ('00000000-0000-0000-0000-0000000d0043', '00000000-0000-0000-0000-0000000e0043', current_date - 3, 'talked');
+insert into check_ins(family_id, member_id, day, mood, stress) values
+  ('00000000-0000-0000-0000-0000000d0044', '00000000-0000-0000-0000-0000000e0044', current_date - 1, 3, 3);
+-- Family 45 is busy: an insight two days ago and plenty of chat since.
+insert into family_insights(family_id, trigger, window_state, data, created_at) values
+  ('00000000-0000-0000-0000-0000000d0045', 'daily', 'open', '{}', now() - interval '2 days');
+insert into chat_messages(family_id, member_id, text, at)
+  select '00000000-0000-0000-0000-0000000d0045', '00000000-0000-0000-0000-0000000e0045', 'msg ' || g, now() - interval '1 hour' from generate_series(1, 10) g;
+do $$ begin
+  assert (select string_agg(right(family_id::text, 2), ',' order by family_id) from families_needing_insights(40)
+          where family_id::text like '00000000-0000-0000-0000-0000000d%') = '42,43,44,45', 'only families with enough to read are queued';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

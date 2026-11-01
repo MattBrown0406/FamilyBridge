@@ -781,3 +781,31 @@ end $$;
 --     the billing code stops retrying it. Written only by the service role (the table has no policies, so app users
 --     can't read or write it).
 alter table public.practice_checkouts add column if not exists renewal_setup text check (renewal_setup in ('no_customer'));
+
+-- 19) Nightly Family Insights: the queue took any family with activity since its last insight, oldest first. The
+--     insights function writes nothing unless the last 30 days hold at least two chat messages and conversation logs
+--     together, or a check-in, so families below that (one old message, lab results only) came first every night
+--     and, once there were 40 of them, nobody else got an insight. The queue now asks for the same minimum.
+create or replace function public.families_needing_insights(p_limit int default 40)
+returns table (family_id uuid) language sql stable security definer set search_path = public as $$
+  with last as (select f.id, coalesce(max(i.created_at), 'epoch'::timestamptz) at from families f
+                left join family_insights i on i.family_id = f.id
+                where f.insights_enabled
+                group by f.id)
+  select l.id from last l
+  where l.at < now() - interval '20 hours'
+    and family_is_premium(l.id)
+    and (exists (select 1 from chat_messages c where c.family_id = l.id and c.at > l.at)
+      or exists (select 1 from conversation_logs v where v.family_id = l.id and v.created_at > l.at)
+      or exists (select 1 from check_ins k where k.family_id = l.id and k.day > (l.at)::date)
+      or exists (select 1 from drug_tests d where d.family_id = l.id and d.created_at > l.at))
+    -- Enough to read (as the insights function counts it: chat since 30 days ago; logs and check-ins by UTC day).
+    and ((select count(*) from (select 1 from chat_messages c where c.family_id = l.id and c.at >= now() - interval '30 days' limit 2) x)
+         + (select count(*) from (select 1 from conversation_logs v where v.family_id = l.id
+                                  and v.day >= ((now() - interval '30 days') at time zone 'UTC')::date limit 2) y) >= 2
+      or exists (select 1 from check_ins k where k.family_id = l.id and k.day >= ((now() - interval '30 days') at time zone 'UTC')::date))
+    and exists (select 1 from family_members m where m.family_id = l.id and m.status = 'active' and m.role <> 'recovery' and m.user_id is not null)
+  order by l.at
+  limit p_limit;
+$$;
+revoke all on function public.families_needing_insights(int) from public, anon, authenticated;
