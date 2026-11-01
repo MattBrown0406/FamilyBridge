@@ -62,11 +62,13 @@ Deno.serve(async (req) => {
   if (ev.product_id === CRISIS_PRODUCT) {
     const txn = String(ev.transaction_id ?? ev.id);
     if (ev.type === 'NON_RENEWING_PURCHASE' || ev.type === 'INITIAL_PURCHASE') {
-      const { data: rows, error: rowsErr } = await admin.from('family_members').select('family_id').eq('user_id', userId).eq('status', 'active').order('created_at');
+      const { data: rows, error: rowsErr } = await admin.from('family_members').select('id, family_id').eq('user_id', userId).eq('status', 'active').order('created_at');
       if (rowsErr) return new Response(rowsErr.message, { status: 500 }); // a failed read isn't "no family": retry
       if (!rows?.length) return new Response('no family', { status: 200 });
+      const familyId = await crisisFamily(admin, ev, rows);
+      if (!familyId) return new Response('crisis family read failed', { status: 500 }); // RevenueCat retries on 5xx
       const { error } = await admin.from('crisis_credits').upsert(
-        { family_id: rows[0].family_id, source: 'iap', purchased_by: userId, product_id: ev.product_id, transaction_id: txn },
+        { family_id: familyId, source: 'iap', purchased_by: userId, product_id: ev.product_id, transaction_id: txn },
         { onConflict: 'transaction_id', ignoreDuplicates: true },
       );
       if (error) return new Response(error.message, { status: 500 }); // RevenueCat retries on 5xx
@@ -124,6 +126,27 @@ Deno.serve(async (req) => {
  * loses the Plus that came from them.
  */
 // deno-lint-ignore no-explicit-any
+/**
+ * Which of the buyer's families an extra SOS session is for (credits are per family; the app waits for it in the family
+ * on screen). 1) The `crisis_family` subscriber attribute the app sets just before the purchase, used only when the
+ * buyer is an active member of that family (attributes are client-written). 2) Without it (an older app, or setting it
+ * failed), the family where the buyer most recently started an SOS session: an extra one is bought when the included
+ * one is used. 3) Their oldest family. null when that read fails (the caller answers 5xx so RevenueCat retries).
+ */
+async function crisisFamily(admin: any, ev: any, rows: { id: string; family_id: string }[]): Promise<string | null> {
+  const mine = new Set(rows.map((r) => r.family_id));
+  const tagged = ev.subscriber_attributes?.crisis_family?.value;
+  if (typeof tagged === 'string' && mine.has(tagged)) return tagged;
+  if (rows.length === 1) return rows[0].family_id;
+  const { data: last, error } = await admin.from('crisis_sessions').select('family_id').in('started_by', rows.map((r) => r.id)).order('started_at', { ascending: false }).limit(1);
+  if (error) {
+    console.error('crisis family read failed', error.message);
+    return null;
+  }
+  const recent = last?.[0]?.family_id;
+  return recent && mine.has(recent) ? recent : rows[0].family_id;
+}
+
 async function recomputeFamilies(admin: any, userIds: string[], lost: string[] = []): Promise<string | null> {
   // Every read is checked: a failed one is returned (the caller answers 500 so RevenueCat retries), never read as
   // "nothing there". Every step is safe to repeat.

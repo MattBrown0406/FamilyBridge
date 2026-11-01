@@ -75,8 +75,20 @@ export async function getCrisisPackage(): Promise<PurchasesPackage | null> {
   }
 }
 
-/** Buy one extra session. Resolves true once the store transaction completes (the server grants the credit via webhook). */
-export async function buyCrisisSession(pkg: PurchasesPackage): Promise<boolean> {
+/**
+ * Buy one extra session. Resolves true once the store transaction completes (the server grants the credit via webhook).
+ * `familyId`: the family on screen. Credits are per family, so it goes to RevenueCat as the `crisis_family` subscriber
+ * attribute (sent with the purchase's receipt, so it's on the webhook's event); the webhook credits that family when
+ * the buyer is an active member of it. If the attribute can't be set, the purchase still goes ahead.
+ */
+export async function buyCrisisSession(pkg: PurchasesPackage, familyId?: string): Promise<boolean> {
+  if (familyId) {
+    try {
+      await Purchases.setAttributes({ crisis_family: familyId });
+    } catch {
+      /* not configured or offline: the webhook falls back to the buyer's own family choice */
+    }
+  }
   try {
     await Purchases.purchasePackage(pkg);
     return true;

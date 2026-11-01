@@ -261,7 +261,8 @@ export function useCare() {
     const before = (await crisisStatus().catch(() => null))?.credits ?? 0;
     let paid: boolean;
     try {
-      paid = await buyCrisisSession(pkg);
+      // Tagged with the family on screen, so the credit lands where it's polled for below (not the buyer's oldest family).
+      paid = await buyCrisisSession(pkg, state.familyId ?? undefined);
     } catch {
       return 'error';
     }
