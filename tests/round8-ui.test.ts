@@ -59,7 +59,7 @@ const handoffs = loadModule('src/lib/handoffs.ts', { '@/i18n': { __esModule: tru
 
 test('round 8: practice handoff errors are friendly text, never raw server or Postgres text', () => {
   assert.equal(handoffs.handoffError(new Error('TypeError: Failed to fetch')), 'auth:errors.network');
-  assert.equal(handoffs.handoffError(new Error('not your family')), 'auth:errors.generic');
+  assert.equal(handoffs.handoffError(new Error('permission denied for table family_links')), 'auth:errors.generic');
   assert.equal(handoffs.handoffError(new Error('invalid connect code')), 'careTeam:connect.notFound');
   assert.equal(handoffs.handoffError(new Error('a handoff to that practice is already pending')), 'pro:journey.alreadyPending');
   // cancel_handoff throws the PostgrestError itself, which is not an Error.
@@ -169,4 +169,14 @@ test('round 9: an SOS row that took over ended care keeps that care on the famil
   assert.deepEqual(steps[1], { id: 'a', orgId: 'o1', createdAt: '2026-05-01T00:00:00.000Z', current: false, endedAt: '2026-06-01T00:00:00.000Z', endedBy: 'practice', endNote: 'Graduated' });
   assert.equal(steps[2].current, true);
   assert.equal(steps[2].endedAt, undefined);
+});
+
+test('round 10: a 24-hour SOS (crisis) link offers neither Refer nor Complete care; ongoing care does', () => {
+  assert.equal(handoffs.offersReferAndComplete({ kind: 'crisis' }), false);
+  assert.equal(handoffs.offersReferAndComplete({ kind: 'ongoing' }), true);
+  // Older rows without a kind are ongoing.
+  assert.equal(handoffs.offersReferAndComplete({}), true);
+  // Backstop: the server's refusal for a non-ongoing link is a clear message, not "Something went wrong".
+  assert.equal(handoffs.handoffError(new Error('not your family')), 'pro:journey.notOngoing');
+  assert.equal(handoffs.handoffError({ message: 'not your family', code: 'P0001' }), 'pro:journey.notOngoing');
 });

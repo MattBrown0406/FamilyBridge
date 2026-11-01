@@ -350,7 +350,9 @@
     "completeBody": "Use this when the family steps down from your care — graduation, discharge or moving on to independent living. Their history stays with the family; Family Plus stays on for 14 days, then they can continue on their own subscription.",
     "completeNote": "A note to the family (optional)",
     "completePlaceholder": "e.g. Congratulations on 6 months — we're proud of you.",
-    "completeConfirm": "Complete care"
+    "completeConfirm": "Complete care",
+    "crisisOnly": "This is a 24-hour SOS session, so referring or completing care isn’t available. To keep working with this family, use “Invite to become a client” above.",
+    "notOngoing": "This family isn’t one of your ongoing clients, so this can’t be done for them."
   },
   "plan": {
     "title": "Your plan",

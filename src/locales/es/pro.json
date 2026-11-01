@@ -350,7 +350,9 @@
     "completeBody": "Úsalo cuando la familia termine su etapa contigo: graduación, alta o paso a una vida independiente. Su historial se queda con la familia; Family Plus sigue activo 14 días y después pueden continuar con su propia suscripción.",
     "completeNote": "Un mensaje para la familia (opcional)",
     "completePlaceholder": "p. ej. Felicidades por 6 meses, estamos orgullosos de ustedes.",
-    "completeConfirm": "Completar el cuidado"
+    "completeConfirm": "Completar el cuidado",
+    "crisisOnly": "Esta es una sesión SOS de 24 horas, así que no se puede referir ni completar el cuidado. Para seguir trabajando con esta familia, usa «Invitar a ser cliente» arriba.",
+    "notOngoing": "Esta familia no es una de tus familias en seguimiento, así que no se puede hacer esto."
   },
   "plan": {
     "title": "Tu plan",

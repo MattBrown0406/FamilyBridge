@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Intro, Label, Pill, Row, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
-import { cancelFailure, handoffError, previewOutcome } from '@/lib/handoffs';
+import { cancelFailure, handoffError, offersReferAndComplete, previewOutcome } from '@/lib/handoffs';
 import { uid } from '@/lib/id';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -150,10 +150,15 @@ export function ProJourney({ row }: { row: CaseRow }) {
 
   return (
     <View style={{ gap: space(4) }}>
-      <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-        <Button icon="swap-horizontal" title={t('journey.refer')} onPress={() => { setErr(null); setCancelErr(null); setReferOpen(true); }} style={{ flexGrow: 1 }} />
-        <Button kind="secondary" icon="ribbon" title={t('journey.complete')} onPress={() => { setErr(null); setCancelErr(null); setDoneOpen(true); }} style={{ flexGrow: 1 }} />
-      </Row>
+      {offersReferAndComplete(row.c.link) ? (
+        <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+          <Button icon="swap-horizontal" title={t('journey.refer')} onPress={() => { setErr(null); setCancelErr(null); setReferOpen(true); }} style={{ flexGrow: 1 }} />
+          <Button kind="secondary" icon="ribbon" title={t('journey.complete')} onPress={() => { setErr(null); setCancelErr(null); setDoneOpen(true); }} style={{ flexGrow: 1 }} />
+        </Row>
+      ) : (
+        // A 24-hour SOS session: the "Invite to become a client" card above is the way on.
+        <Small>{t('journey.crisisOnly')}</Small>
+      )}
 
       {received.map((h) => (
         <Card key={h.id} tint={colors.bridgeSoft} style={{ gap: space(2) }}>

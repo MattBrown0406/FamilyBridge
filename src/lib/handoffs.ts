@@ -7,8 +7,13 @@ export function handoffError(e: unknown): string {
   const raw = (e as { message?: unknown } | null)?.message;
   const message = typeof raw === 'string' ? raw : null;
   if (message?.includes('already pending')) return i18n.t('pro:journey.alreadyPending');
+  // create_handoff / complete_care work only on an ongoing link (not a 24-hour SOS session, or a link that ended).
+  if (message?.trim() === 'not your family') return i18n.t('pro:journey.notOngoing');
   return friendlyError(message);
 }
+
+/** Refer and Complete care are offered only on ongoing care: create_handoff and complete_care refuse a 24-hour SOS (crisis) link. */
+export const offersReferAndComplete = (link: { kind?: string }) => (link.kind ?? 'ongoing') === 'ongoing';
 
 /**
  * A failed cancel: what to say, and whether to reload. cancel_handoff says 'not found' once the handoff is no longer
