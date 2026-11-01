@@ -17,14 +17,27 @@ export interface ModerationResult {
   suggestion?: 'iStatement';
 }
 
-const LEET: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', $: 's', '!': 'i' };
+const LEET_DIGITS: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't' };
+const LEET_SYMBOLS: Record<string, string> = { '@': 'a', $: 's', '!': 'i' };
 
+/**
+ * The text as the filter reads it. The server's chat_is_abusive does the same steps in the same order, so client and
+ * server block the same messages.
+ */
 export function normalize(text: string): string {
-  // Curly quotes (iPhone keyboards type ’ by default) count as the straight one, so "I’ll" reads as "I'll".
-  let t = text.toLowerCase().replace(/[\u2018\u2019]/g, "'");
+  // 1. Lowercase.
+  let t = text.toLowerCase();
+  // 2. Apostrophe-likes (’ ‘ ´ ʼ ` ′ ＇; iPhone keyboards type ’ by default) count as ', so "I’ll" reads as "I'll".
+  t = t.replace(/[\u2019\u2018\u00b4\u02bc\u0060\u2032\uff07]/g, "'");
+  // 3. No-break and narrow spaces count as a plain space.
+  t = t.replace(/[\u00a0\u2007\u202f]/g, ' ');
   // Join letters split by dots/dashes/spaces/asterisks: "f.u.c.k", "s h i t"
   t = t.replace(/\b(?:[a-z0-9@$!*][.\-_* ]){2,}[a-z0-9@$!*]\b/g, (m) => m.replace(/[.\-_* ]/g, ''));
-  t = t.replace(/[013457@$!]/g, (ch) => LEET[ch] ?? ch);
+  // 4. Digits as letters.
+  t = t.replace(/[013457]/g, (ch) => LEET_DIGITS[ch]);
+  // 5. @ $ ! as letters only inside a word ("sh!t", "@ss", "$hit"): followed, after any more of them, by a letter.
+  // A trailing or standalone one stays, so "I'll kill you!" still reads "you".
+  t = t.replace(/[@$!](?=[@$!]*[a-z])/g, (ch) => LEET_SYMBOLS[ch]);
   t = t.replace(/\*/g, '');
   // Collapse 3+ repeated letters: "shiiiit" -> "shit"
   t = t.replace(/([a-z])\1{2,}/g, '$1');

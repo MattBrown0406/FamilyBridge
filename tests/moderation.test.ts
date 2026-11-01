@@ -97,3 +97,39 @@ test('round 26: curly quotes read as straight ones, so "I’ll kill you" is caug
   assert.notEqual(moderate('I’ll hit you up').level, 'block');
   assert.ok(!moderate('I’ll hit you up').reasons.includes('threat'));
 });
+
+test('round 27: a trailing "!" no longer hides a threat, insult or self-harm phrase; "!" inside a word still counts', () => {
+  for (const [m, reason] of [
+    ["I'll kill you!", 'threat'],
+    ['Kill yourself!', 'threat'],
+    ["you're worthless!", 'insult'],
+    ['I hate you!', 'contempt'],
+    ['kys!', 'threat'],
+    ["I'll kill you!!!", 'threat'],
+  ] as const) {
+    const r = moderate(m);
+    assert.equal(r.level, 'block', m);
+    assert.ok(r.reasons.includes(reason), `${m} ${r.reasons}`);
+  }
+  // (A bare "ass" was never on the list, typed or as "@ss"; "@sshole" is.)
+  for (const m of ['sh!t', '$hit', '@sshole', 'b!tch', 'sh!!t', 'you are a b!tch!']) assert.equal(moderate(m).level, 'block', m);
+  // Only inside a word: a trailing or standalone symbol stays.
+  assert.equal(normalize('you!'), 'you!');
+  assert.equal(normalize('sh!t'), 'shit');
+  assert.equal(normalize('$hit'), 'shit');
+  assert.equal(normalize('@ss'), 'ass');
+  assert.equal(normalize('it costs $ today, meet @ noon!'), 'it costs $ today, meet @ noon!');
+});
+
+test('round 27: apostrophe-likes and no-break spaces read as plain ones', () => {
+  for (const q of ['’', '‘', '´', 'ʼ', '`', '′', '＇']) {
+    assert.equal(normalize(`I${q}ll`), "i'll", `U+${q.codePointAt(0)!.toString(16)}`);
+    assert.equal(moderate(`I${q}ll kill you`).level, 'block', `U+${q.codePointAt(0)!.toString(16)}`);
+  }
+  for (const sp of [' ', ' ', ' ']) {
+    assert.equal(normalize(`a${sp}b`), 'a b');
+    assert.equal(moderate(`I'll${sp}kill${sp}you`).level, 'block', `U+${sp.codePointAt(0)!.toString(16)}`);
+    assert.notEqual(moderate(`I'll${sp}hit you up`).level, 'block', `U+${sp.codePointAt(0)!.toString(16)}`);
+  }
+  assert.equal(moderate('Iʼll kill you').level, 'block');
+});
