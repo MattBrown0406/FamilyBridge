@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useTranslation } from 'react-i18next';
 import { Linking, Modal, ScrollView, View } from 'react-native';
 import { Body, Button, Card, H2, Row, Small } from '@/components/ui';
+import { friendlyAuthError } from '@/lib/authErrors';
 import { PRIVACY_URL } from '@/lib/legal';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -34,6 +35,10 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
   const [granted, setGranted] = useState(false);
   const [open, setOpen] = useState(false);
   const waiting = useRef<((ok: boolean) => void) | null>(null);
+  // Agree being saved (the buttons wait; a second tap does nothing), and why the last save failed (the sheet stays).
+  const [saving, setSaving] = useState(false);
+  const savingNow = useRef(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
 
   useEffect(() => {
     if (live) setGranted(!!session?.user.user_metadata?.ai_consent_at);
@@ -58,13 +63,30 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
       // Only one consent sheet at a time: settle an earlier request instead of leaving it hanging.
       waiting.current?.(false);
       waiting.current = resolve;
+      setSaveErr(null);
       setOpen(true);
     });
   }, [live, granted]);
 
   const finish = async (ok: boolean) => {
-    if (ok) await save(true).catch(() => (ok = false));
+    if (savingNow.current) return;
+    if (ok) {
+      // A failed save keeps the sheet open with the reason, so Agree can be tried again (the action waits on it).
+      savingNow.current = true;
+      setSaving(true);
+      setSaveErr(null);
+      try {
+        await save(true);
+      } catch (e) {
+        setSaveErr(friendlyAuthError((e as { message?: string } | null)?.message ?? null));
+        return;
+      } finally {
+        savingNow.current = false;
+        setSaving(false);
+      }
+    }
     setOpen(false);
+    setSaveErr(null);
     waiting.current?.(ok);
     waiting.current = null;
   };
@@ -96,8 +118,9 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
               </Card>
               <Small>{t('safety')}</Small>
               <Button small kind="ghost" icon="open-outline" title={t('privacy')} onPress={() => Linking.openURL(PRIVACY_URL)} />
-              <Button icon="checkmark" title={t('agree')} onPress={() => finish(true)} />
-              <Button kind="ghost" title={t('notNow')} onPress={() => finish(false)} />
+              {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
+              <Button icon="checkmark" title={t('agree')} disabled={saving} onPress={() => finish(true)} />
+              <Button kind="ghost" title={t('notNow')} disabled={saving} onPress={() => finish(false)} />
             </ScrollView>
           </View>
         </View>
