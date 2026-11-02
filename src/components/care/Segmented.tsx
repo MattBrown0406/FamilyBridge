@@ -36,6 +36,6 @@ const styles = StyleSheet.create({
   segOn: { backgroundColor: colors.bridgeDeep, borderColor: colors.bridgeDeep },
   text: { fontWeight: '700', color: colors.ink, fontSize: 13 },
   textOn: { color: '#fff' },
-  badge: { minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.coral, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
+  badge: { minWidth: 18, minHeight: 18, borderRadius: 9, backgroundColor: colors.coral, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
   badgeText: { color: '#fff', fontSize: 11, fontWeight: '800' },
 });

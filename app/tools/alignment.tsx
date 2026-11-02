@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTogether } from '@/components/together/useTogether';
 import { Body, Button, Card, Empty, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { uid } from '@/lib/id';
@@ -16,6 +16,8 @@ const STATUS_ICON: Record<TopicStatus, 'checkmark-circle' | 'git-compare' | 'ale
 /** How the family answered the Alignment Check: where you agree and where you're split — never who said what. */
 export default function AlignmentMap() {
   const { t } = useTranslation('together');
+  // Larger text (Dynamic Type / font scale) needs a taller history chart, or its labels spill above the card.
+  const { fontScale } = useWindowDimensions();
   const { state, me, update } = useFamily();
   const { lovedName, helper, current, previous, rounds, round } = useTogether();
   const [added, setAdded] = useState<string[]>([]);
@@ -114,7 +116,7 @@ export default function AlignmentMap() {
         {history.length < 2 ? (
           <Small>{t('map.noHistory')}</Small>
         ) : (
-          <Card style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space(2), height: 140 }}>
+          <Card style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space(2), height: chartHeight(fontScale) }}>
             {history.map((h) => (
               <View key={h.round} style={{ flex: 1, alignItems: 'center', gap: 4, justifyContent: 'flex-end', height: '100%' }} accessibilityLabel={`${h.round}: ${h.score}`}>
                 <Small style={{ fontWeight: '700', color: colors.ink }}>{h.score}</Small>
@@ -132,6 +134,12 @@ export default function AlignmentMap() {
     </Screen>
   );
 }
+
+/**
+ * The history chart is a fixed height (its bars are a share of it). Its two label rows grow with the text size,
+ * so the chart grows with them: 140 at 1x, and about 18 more per label row for each extra 1x of font scale.
+ */
+export const chartHeight = (fontScale: number) => 140 + Math.round(36 * Math.max(0, fontScale - 1));
 
 function scoreColor(score: number | null) {
   return score === null ? colors.muted : score >= 75 ? colors.sage : score >= 50 ? colors.sunrise : colors.coral;
@@ -154,8 +162,8 @@ function Spread({ counts, color }: { counts: number[]; color: string }) {
 
 const styles = StyleSheet.create({
   score: { fontSize: 40, fontWeight: '900', letterSpacing: -1 },
-  spread: { flexDirection: 'row', gap: 6, alignItems: 'flex-end', height: 52 },
+  spread: { flexDirection: 'row', gap: 6, alignItems: 'flex-end', minHeight: 52 },
   col: { flex: 1, alignItems: 'center', gap: 2, justifyContent: 'flex-end' },
   bar: { width: '100%', borderRadius: radius.sm },
-  n: { fontSize: 11, color: colors.muted, fontWeight: '700', height: 14 },
+  n: { fontSize: 11, color: colors.muted, fontWeight: '700', minHeight: 14 },
 });
