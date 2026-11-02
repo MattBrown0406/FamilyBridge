@@ -176,3 +176,23 @@ test('radar: a save that answers after another sign was opened leaves that sheet
   assert.ok(!text(nodes).includes('friendly:offline'), 'the first sign\'s refusal is not shown on this sheet');
   assert.equal(nodes.find((x) => x.type === 'Field' && x.props.label === 'radar.noteLabel').props.value, 'Since Friday');
 });
+
+test('radar: a save that went through after its sheet was closed clears its note, so the next sign starts empty', async () => {
+  const m = mountRadar([]);
+  pickSign(m);
+  const pressed = radarSave(m.render()).props.onPress();
+  m.render().find((x) => x.type === 'Sheet' && x.props.title === 'Skipping meals').props.onClose();
+  await m.flush(); await pressed;
+  assert.equal(m.box.state.observations.length, 1);
+  m.render().filter((x) => x.type === 'Pressable' && x.props.accessibilityRole === 'button')[1].props.onPress();
+  assert.equal(m.render().find((x) => x.type === 'Field' && x.props.label === 'radar.noteLabel').props.value, '', 'not pre-filled with the first sign\'s note');
+  // A note typed on the next sign while the first one saved stays.
+  const n = mountRadar([]);
+  pickSign(n);
+  const p = radarSave(n.render()).props.onPress();
+  n.render().find((x) => x.type === 'Sheet' && x.props.title === 'Skipping meals').props.onClose();
+  n.render().filter((x) => x.type === 'Pressable' && x.props.accessibilityRole === 'button')[1].props.onPress();
+  n.render().find((x) => x.type === 'Field' && x.props.label === 'radar.noteLabel').props.onChangeText('Since Friday');
+  await n.flush(); await p;
+  assert.equal(n.render().find((x) => x.type === 'Field' && x.props.label === 'radar.noteLabel').props.value, 'Since Friday');
+});

@@ -80,15 +80,23 @@ export default function RadarScreen() {
     setSaveErr(null);
     if (obsId.current?.sign !== clean) obsId.current = { sign: clean, id: uid() };
     const id = obsId.current.id;
+    const sentNote = note;
+    const sentOther = other;
     const refused = await save((s) => {
       const kept = s.observations.find((o) => o.id === id);
-      const obs = { id, memberId: me.id, sign: clean, note: clip(note.trim(), 500), selfReport: self, createdAt: kept?.createdAt ?? new Date().toISOString() };
+      const obs = { id, memberId: me.id, sign: clean, note: clip(sentNote.trim(), 500), selfReport: self, createdAt: kept?.createdAt ?? new Date().toISOString() };
       return { ...s, observations: kept ? s.observations.map((o) => (o.id === id ? obs : o)) : [...s.observations, obs] };
     });
     savingNow.current = false;
     setSaving(false);
     if (!refused) obsId.current = null;
-    // The sheet was closed or another sign opened meanwhile: that sheet isn't this save's to close, clear or mark.
+    // Once saved, what was sent leaves the boxes even if the sheet changed meanwhile, so it isn't carried into the next
+    // sign's sheet and noted twice; anything typed since stays.
+    if (!refused) {
+      setNote((v) => (v === sentNote ? '' : v));
+      setOther((v) => (v === sentOther ? '' : v));
+    }
+    // The sheet was closed or another sign opened meanwhile: that sheet isn't this save's to close or mark.
     if (pickedNow.current !== sign) {
       if (!refused) setSavedSign(clean);
       return;
