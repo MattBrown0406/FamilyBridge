@@ -4386,3 +4386,35 @@ begin
   perform call_edge('notify', jsonb_build_object('event', 'handoff_accepted', 'id', h.id, 'internal', true));
   return lid;
 end $$;
+
+-- 60l) connect_org took no family lock. Against start_crisis_session (the family locked, then the family_links
+--     upsert) it could deadlock, or, with an earlier ended link to the crisis line, the SOS (which had already found
+--     no live link) overwrote the ongoing link connect_org had just made with a 24-hour crisis link with every
+--     scope off, while connect_org had reported success. connect_org now locks the family first (no key update,
+--     then the practice in assert_org_capacity), so the SOS waits for it and then finds the live link. Nothing locks
+--     a practice and then the family (assert_org_capacity's callers now all take the family first; remove_staff,
+--     admin_set_staff and approve_staff lock a practice and touch only staff rows and the rows referring to them),
+--     so this adds no cycle. Otherwise as in 60g.
+create or replace function public.connect_org(p_family uuid, p_code text, p_scopes jsonb)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare oid uuid; lid uuid;
+begin
+  -- The family first (no key update), then the practice in assert_org_capacity, as decide_handoff takes them; an SOS
+  -- (start_crisis_session, which locks the family) and this then go one after the other.
+  perform 1 from families where id = p_family for no key update;
+  if not is_family_approver(p_family) then raise exception 'only a parent or partner can connect a professional'; end if;
+  select id into oid from organizations where connect_code = upper(trim(p_code));
+  if oid is null then raise exception 'invalid connect code'; end if;
+  perform assert_org_capacity(oid, p_family);
+  insert into family_links(family_id, org_id, status, kind, scopes, connected_by)
+  values (p_family, oid, 'active', 'ongoing', p_scopes, my_member_id(p_family))
+  on conflict (family_id, org_id) do update set status = 'active', kind = 'ongoing', expires_at = null,
+    -- Already the family's practice (active, ongoing): what they share, and who connected, stay as they set them.
+    scopes = case when family_links.status = 'active' and family_links.kind = 'ongoing' then family_links.scopes else excluded.scopes end,
+    revoked_at = null, ended_by = null, end_note = null,
+    connected_by = case when family_links.status = 'active' and family_links.kind = 'ongoing' then family_links.connected_by else excluded.connected_by end
+  returning id into lid;
+  update care_handoffs set status = 'cancelled', decided_at = now()
+   where family_id = p_family and to_org = oid and kind = 'invite' and status = 'pending';
+  return lid;
+end $$;

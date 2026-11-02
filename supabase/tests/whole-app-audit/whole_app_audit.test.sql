@@ -4916,5 +4916,12 @@ do $$ declare ok boolean; begin
 end $$;
 reset role;
 
+-- 60l) connect_org locks the family (no key update) first, before the practice (assert_org_capacity).
+do $$ begin
+  assert (select pg_get_functiondef('public.connect_org(uuid, text, jsonb)'::regprocedure)
+          like '%begin%from families where id = p_family for no key update;%is_family_approver%assert_org_capacity%'),
+    'connect_org locks the family first, then the practice';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
