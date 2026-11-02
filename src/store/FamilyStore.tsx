@@ -154,6 +154,17 @@ export interface JoinInfo {
   relation: string;
 }
 
+/** Pushes owed for this account on this device (see owedEvents in FamilyProvider). */
+export const owedKey = (uid: string) => `familybridge:owed:${uid}`;
+/** An owed push older than this isn't sent any more: the moment it was about has passed. */
+export const OWED_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+type StoredOwed = OwedEvent & { familyId: string; at: number };
+const sameOwed = (a: { event: string; id: string }, b: { event: string; id: string }) => a.event === b.event && a.id === b.id;
+const isStoredOwed = (e: unknown): e is StoredOwed => {
+  const x = e as Partial<StoredOwed> | null;
+  return !!x && typeof x.event === 'string' && typeof x.id === 'string' && typeof x.coll === 'string' && typeof x.familyId === 'string' && typeof x.at === 'number';
+};
+
 /** save: a change wasn't saved. read: what's on screen couldn't be refreshed. other: neither (sign-out, reminders). */
 export type SyncErrorKind = 'save' | 'read' | 'other';
 
@@ -366,16 +377,60 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
    */
   const restoreUid = useRef<string | null | undefined>(undefined);
   const restoreRead = useRef<Promise<void>>(Promise.resolve());
-  /** Pushes for asks and Radar signs whose save failed: sent once a read shows the row landed (see OwedEvent). */
-  const owedEvents = useRef<OwedEvent[]>([]);
-  const announceOwed = (shown: FamilyState) => {
-    if (!owedEvents.current.length) return;
-    const still: OwedEvent[] = [];
-    for (const e of owedEvents.current) {
-      if (owedEventShown(e, shown)) notifyFamily(e.event, e.id);
-      else still.push(e);
+  /**
+   * Pushes for asks and Radar signs whose save failed: sent once a read of that family shows the row landed (see
+   * OwedEvent). Kept on the device too (owedKey), so a push owed when the app was closed still goes after a restart.
+   * Only this account's, read in before the first change to them; dropped after OWED_MAX_AGE_MS. Every change goes
+   * through withOwed, after that read, so a list stored before it never replaces the stored one.
+   */
+  const owedEvents = useRef<StoredOwed[]>([]);
+  const owedRead = useRef<{ uid: string; done: Promise<void> } | null>(null);
+  const withOwed = (uid: string, change: () => boolean) => {
+    if (owedRead.current?.uid !== uid) {
+      const done = Promise.resolve()
+        .then(() => AsyncStorage.getItem(owedKey(uid)))
+        .then((raw) => {
+          if (identity.current !== uid || !raw) return;
+          const stored: unknown = JSON.parse(raw);
+          if (!Array.isArray(stored)) return;
+          for (const e of stored) if (isStoredOwed(e) && !owedEvents.current.some((x) => sameOwed(x, e))) owedEvents.current.push(e);
+        })
+        .catch(() => {});
+      owedRead.current = { uid, done };
     }
-    owedEvents.current = still;
+    return owedRead.current.done.then(() => {
+      if (identity.current !== uid) return;
+      const now = Date.now();
+      const fresh = owedEvents.current.filter((e) => now - e.at <= OWED_MAX_AGE_MS);
+      const aged = fresh.length !== owedEvents.current.length;
+      owedEvents.current = fresh;
+      let changed = false;
+      try {
+        changed = change();
+      } catch {
+        /* a stored entry this version can't read: leave the list as it was */
+      }
+      if (!changed && !aged) return;
+      const list = owedEvents.current;
+      void Promise.resolve()
+        .then(() => (list.length ? AsyncStorage.setItem(owedKey(uid), JSON.stringify(list)) : AsyncStorage.removeItem(owedKey(uid))))
+        .catch(() => {});
+    });
+  };
+  const announceOwed = (shown: FamilyState) => {
+    const uid = identity.current;
+    const familyId = shown.familyId;
+    if (!uid || !familyId) return;
+    void withOwed(uid, () => {
+      const still: StoredOwed[] = [];
+      for (const e of owedEvents.current) {
+        if (e.familyId === familyId && owedEventShown(e, shown)) notifyFamily(e.event, e.id);
+        else still.push(e);
+      }
+      const sent = still.length !== owedEvents.current.length;
+      owedEvents.current = still;
+      return sent;
+    });
   };
   /** From launch until a real teardown or an explicit sign-in: a session read back now is this device's stored one. */
   const restoreOpen = useRef(false);
@@ -462,6 +517,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     // device aren't carried to the next person. Started before the welcome screen opens and reads them. A cold start
     // with no session keeps the code a join or connect link just saved.
     if (identity.current) void clearPendingCodes();
+    // Pushes owed for this account go with it (they're for its own asks and signs), unless the app is only restoring it.
+    const leaving = identity.current;
+    if (leaving && !opts.restoring) void Promise.resolve().then(() => AsyncStorage.removeItem(owedKey(leaving))).catch(() => {});
     identity.current = null;
     // The server clock offset was this account's reads: the next account's first read (or the demo, all device times)
     // starts from the device's clock, and a read still in flight can't set it afterwards.
@@ -470,6 +528,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     pushFor.current = null;
     pushAsked.current = null;
     owedEvents.current = [];
+    owedRead.current = null;
     unresolvedFailure.current = false;
     writesInFlight.current = 0;
     loadedFamily.current = null;
@@ -931,9 +990,21 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           if (stale()) return;
           events.forEach((e) => notifyFamily(e.event, e.id));
           // Sent now (a retry that really inserted): no longer owed. Failed now: owed until a read shows the row.
-          const same = (a: { event: string; id: string }, b: { event: string; id: string }) => a.event === b.event && a.id === b.id;
-          if (events.length && owedEvents.current.length) owedEvents.current = owedEvents.current.filter((o) => !events.some((e) => same(e, o)));
-          for (const o of owed ?? []) if (!owedEvents.current.some((x) => same(x, o))) owedEvents.current.push(o);
+          const owner = identity.current;
+          if (owner && next.familyId && (events.length || owed?.length)) {
+            const familyId = next.familyId;
+            void withOwed(owner, () => {
+              const before = owedEvents.current.length;
+              owedEvents.current = owedEvents.current.filter((o) => !events.some((e) => sameOwed(e, o)));
+              let changed = owedEvents.current.length !== before;
+              for (const o of owed ?? []) {
+                if (owedEvents.current.some((x) => sameOwed(x, o))) continue;
+                owedEvents.current.push({ ...o, familyId, at: Date.now() });
+                changed = true;
+              }
+              return changed;
+            });
+          }
           if (errors.length) {
             refused = errors[0];
             setSyncError(friendlyError(errors[0]));

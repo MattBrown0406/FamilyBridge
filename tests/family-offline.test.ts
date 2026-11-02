@@ -958,6 +958,65 @@ test('round 72: a new ask or Radar sign whose save failed sends exactly one push
   assert.deepEqual(pushes(h), ONE_EACH);
 });
 
+test('round 74: a push owed when the app closed is sent after a restart, once; old and other accounts\' entries are not', async () => {
+  const askRow = { id: 'a1', memberId: 'm1', kind: 'money', note: 'n', amount: 20, response: 'holding', createdAt: '2026-10-31T10:00:00Z' };
+  const KEY = 'familybridge:owed:u1';
+  const start = async (store: Map<string, string>, server?: any) => {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    h.io.store = store;
+    if (server) Object.assign(h.server, structuredClone(server));
+    h.render();
+    await h.render().signIn('x', 'y');
+    await h.idle();
+    return h;
+  };
+  // Landed, its answer lost, and the read back failed too: the push is owed, and kept on the device.
+  const h1 = await start(new Map());
+  h1.io.notified = [];
+  h1.io.failLoad = true;
+  h1.io.plan.push('G');
+  assert.notEqual(await h1.render().save((s: any) => ({ ...s, asks: [...s.asks, { ...askRow }] })), null);
+  await h1.idle();
+  assert.equal(h1.server.asks.length, 1, 'the insert landed');
+  assert.deepEqual(h1.io.notified, []);
+  const stored = JSON.parse(h1.io.store.get(KEY)!);
+  assert.deepEqual(stored.map((e: any) => [e.event, e.id, e.familyId]), [['ask', 'a1', 'fam']]);
+  // The app is closed, then opened again: its first read shows the row and sends the push, once.
+  const h2 = await start(new Map(h1.io.store), h1.server);
+  assert.deepEqual(h2.io.notified, ['ask:a1']);
+  assert.equal(h2.io.store.has(KEY), false, 'sent: no longer kept');
+  await h2.render().refresh(); await h2.idle();
+  assert.deepEqual(h2.io.notified, ['ask:a1']);
+
+  // Over a day old: dropped, not sent. Another account's, or another family's: never sent.
+  const entry = (at: number, familyId = 'fam') => ({ event: 'ask', id: 'a1', coll: 'asks', familyId, at });
+  const h3 = await start(new Map([
+    [KEY, JSON.stringify([entry(Date.now() - 25 * 3600e3)])],
+    ['familybridge:owed:u2', JSON.stringify([entry(Date.now())])],
+  ]), h1.server);
+  assert.deepEqual(h3.io.notified ?? [], []);
+  assert.equal(h3.io.store.has(KEY), false, 'the old entry is dropped');
+  assert.ok(h3.io.store.has('familybridge:owed:u2'), 'another account\'s entries are left alone');
+  const h4 = await start(new Map([[KEY, JSON.stringify([entry(Date.now(), 'other-family')])]]), h1.server);
+  assert.deepEqual(h4.io.notified ?? [], []);
+
+  // Storage that fails never stops a save or a read.
+  const h5 = await start(new Map());
+  h5.io.store = { get() { throw new Error('storage'); }, set() { throw new Error('storage'); }, delete() { throw new Error('storage'); }, has: () => false, keys: () => [][Symbol.iterator]() } as any;
+  h5.io.notified = [];
+  h5.io.plan.push('G');
+  assert.notEqual(await h5.render().save((s: any) => ({ ...s, asks: [...s.asks, { ...askRow, id: 'a5' }] })), null);
+  await h5.idle();
+  assert.equal(h5.render().state.asks.length, 1, 'the read back is shown');
+  assert.deepEqual(h5.io.notified, ['ask:a5'], 'and the owed push still goes');
+
+  // Signing out clears them.
+  h4.io.store.set(KEY, JSON.stringify([entry(Date.now())]));
+  await h4.render().signOut(); await h4.idle();
+  assert.equal(h4.io.store.has(KEY), false);
+});
+
 // Round 17: a new family's start that couldn't be saved when it was made is saved after a later read, while the family
 // is still plainly as just made, with a warning until then.
 const freshFamily = (h: any) => Object.assign(h.server, { familyName: 'Brown', stage: 'active', focus: undefined, recoveryStartDay: undefined, recoveryStartSaved: null, members: [{ id: 'm1', name: 'A', role: 'parent', userId: 'u1' }] });
