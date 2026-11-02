@@ -118,6 +118,32 @@ const isMissingColumn = (e: { code?: string; message?: string }) =>
 
 /** How long an explicit read (Retry, pull to refresh, after connecting) waits for saves in flight before it stops. */
 export const EXPLICIT_WAIT_MS = 12_000;
+/**
+ * The account whose reminders and push token this device holds, saved once the last account's are cleared. A start with
+ * this account's session has nothing to clean up; any other session (or none saved) cleans up first, as a sign-in does.
+ */
+const DEVICE_OWNER_KEY = 'familybridge:deviceOwner';
+/** How long a person waits for the last account's clean-up. It goes on behind them: the reminder and push token queues
+ *  keep their order, so the next account's reminders and token still come after it. */
+export const CLEANUP_WAIT_MS = 2_500;
+/** How long a launch waits for the stored session: with an expired token and no network, auth-js retries for 25 s. */
+export const SESSION_READ_MS = 4_000;
+/** How long the splash may stay up while an account loads. Crisis & Safety is behind it: past this the offline screen
+ *  opens while the read goes on (a read that then succeeds opens the app from there). */
+export const SPLASH_LIMIT_MS = 6_000;
+/** An explicit read of the family, or a failed save's read back (which holds the write queue), gives up after this. */
+export const READ_DEADLINE_MS = 45_000;
+
+/** `work`'s answer, or `otherwise` if it hasn't come within `ms` (`work` goes on). */
+function within<T>(work: Promise<T>, ms: number, otherwise: T): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => resolve(otherwise), ms);
+    work.then(
+      (v) => { clearTimeout(timer); resolve(v); },
+      (e) => { clearTimeout(timer); reject(e); },
+    );
+  });
+}
 
 /**
  * loading   – restoring session
@@ -220,8 +246,12 @@ function storedLocal(raw: string | null, familyId: string): LocalPart {
 }
 
 type SessionRead = { data: { session: Session | null }; error: unknown } | null;
-/** supabase.auth.getSession(), never throwing (null: it failed). */
-const readSession = (): Promise<SessionRead> => (supabase ? supabase.auth.getSession().catch(() => null) : Promise.resolve(null));
+/** supabase.auth.getSession(), never throwing and never waiting out a refresh's retries (null: it failed or is slow). */
+const readSession = (): Promise<SessionRead> => (supabase ? within<SessionRead>(supabase.auth.getSession().catch(() => null), SESSION_READ_MS, null) : Promise.resolve(null));
+type SessionAnswer = { data: { session: Session | null }; error?: unknown };
+/** What a session read that is taking too long answers meanwhile: an error, so it isn't taken for a sign-out. */
+const SESSION_SLOW: SessionAnswer = { data: { session: null }, error: new Error('Network request failed: session read timed out') };
+const askSession = (): Promise<SessionAnswer> => supabase!.auth.getSession().catch((error: unknown) => ({ data: { session: null }, error }));
 /** The access token of a session read, when it is `uid`'s and had no error ('' if the token is absent); else null. */
 const sessionToken = (r: SessionRead, uid: string): string | null =>
   r && !r.error && r.data.session?.user.id === uid ? (r.data.session.access_token ?? '') : null;
@@ -296,6 +326,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const identity = useRef<string | null>(null);
   const identityWork = useRef<Promise<void>>(Promise.resolve());
   const cleanupTail = useRef<Promise<void>>(Promise.resolve());
+  // Whether the reminders of the last clean-up started were cleared (false: they may still be there).
+  const remindersCleared = useRef<Promise<boolean>>(Promise.resolve(true));
+  // Whose reminders and token this device holds, as saved by the last run; only the launch's first account uses it.
+  const bootOwner = useRef<Promise<string | null> | null>(null);
   const signingOut = useRef(false);
   // A read found no family or practice while the client couldn't confirm this account's session (see confirmSession):
   // read again as soon as the token is refreshed, whichever screen is up.
@@ -345,6 +379,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   // No auth.signOut here: Supabase invokes its subscription while holding the auth lock.
   const teardownIdentity = useCallback(() => {
     epoch.current++;
+    // From here on the device holds nobody's: if the clean-up doesn't finish, the next start cleans up again.
+    bootOwner.current = null;
+    void Promise.resolve().then(() => AsyncStorage.removeItem(DEVICE_OWNER_KEY)).catch(() => {});
     // Leaving an account (sign-out, an expired or revoked session, another account signing in): codes saved on this
     // device aren't carried to the next person. Started before the welcome screen opens and reads them. A cold start
     // with no session keeps the code a join or connect link just saved.
@@ -372,9 +409,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     const started = epoch.current;
     // Invalidate reminder work immediately, before yielding to any native/SDK operation.
     const reminders = clearReminders().then(
-      () => { if (epoch.current === started) setCleanupError(null); },
-      () => { if (epoch.current === started) setCleanupError(reminderCleanupError()); },
+      () => { if (epoch.current === started) setCleanupError(null); return true; },
+      () => { if (epoch.current === started) setCleanupError(reminderCleanupError()); return false; },
     );
+    remindersCleared.current = reminders;
     cleanupTail.current = cleanupTail.current.then(async () => {
       await Promise.allSettled([unregisterPush(), logOutPurchases(), reminders]);
     });
@@ -445,6 +483,13 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       const stale = () => epoch.current !== started || identity.current !== uid || request !== loadSequence.current;
       const key = `${started}:${uid}`;
       readsRunning.current.set(key, (readsRunning.current.get(key) ?? 0) + 1);
+      // Nothing is on screen but the splash, and Crisis & Safety is behind it: no automatic retries on the first reads
+      // (about 7 s with no network), and the offline screen opens if this takes long (a late answer still opens the app).
+      const splashUp = modeRef.current === 'loading';
+      const membershipRead = { noRetry: splashUp };
+      const splashLimit = splashUp ? setTimeout(() => { if (!stale() && modeRef.current === 'loading') go('offline'); }, SPLASH_LIMIT_MS) : null;
+      // The next account's store login comes after the last one's logout, however long that takes.
+      const startPurchases = () => { void cleanupTail.current.then(() => configurePurchases(uid)).catch(() => {}); };
       try {
         // Off the family (practice, no family, waiting for approval): an earlier unchecked save no longer applies.
         const dropFailure = () => {
@@ -459,18 +504,18 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         try {
           let before = await readSession();
           if (stale()) return;
-          let staff = await findMyStaff(supabase, uid);
+          let staff = await findMyStaff(supabase, uid, membershipRead);
           if (stale()) return;
-          let membership = staff ? null : await findMyFamily(supabase, uid);
+          let membership = staff ? null : await findMyFamily(supabase, uid, membershipRead);
           if (stale()) return;
           if (!staff && !membership && (await confirmSession(uid, before, false)) === 'refreshed') {
             // The token was refreshed between the two session reads: read the membership once more with the new one.
             if (stale()) return;
             before = await readSession();
             if (stale()) return;
-            staff = await findMyStaff(supabase, uid);
+            staff = await findMyStaff(supabase, uid, membershipRead);
             if (stale()) return;
-            membership = staff ? null : await findMyFamily(supabase, uid);
+            membership = staff ? null : await findMyFamily(supabase, uid, membershipRead);
             if (stale()) return;
             if (!staff && !membership) await confirmSession(uid, before, true);
           }
@@ -483,11 +528,13 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             stopRealtime(); // a family's channels from before (this account is a professional now)
             loadedFamily.current = null;
             failedBase.current = null;
+            // Family reminders are scheduled only while on a family: none from before this account joined a practice.
+            void clearReminders().catch(() => { if (!stale()) setCleanupError(reminderCleanupError()); });
             setPendingFamilyName(staff.orgName ?? null);
             go(staff.status === 'active' ? 'pro' : 'proPending');
             if (staff.status === 'active') {
               registerPush(uid);
-              configurePurchases(uid).catch(() => {}); // practice owners can subscribe to a plan in the App Store
+              startPurchases(); // practice owners can subscribe to a plan in the App Store
             }
             return;
           }
@@ -528,7 +575,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           const writesBefore = writeCount.current;
           const busyBefore = writesInFlight.current > 0;
           let careUnreadable = false;
-          const loaded = await loadFamily(supabase, familyId, uid, local, { prevCare: showing ? stateRef.current.care : undefined, onCareUnreadable: () => { careUnreadable = true; } });
+          const loaded = await loadFamily(supabase, familyId, uid, local, { prevCare: showing ? stateRef.current.care : undefined, onCareUnreadable: () => { careUnreadable = true; }, deadlineMs: background ? undefined : READ_DEADLINE_MS });
           if (stale()) return;
           if (showing && (busyBefore || writesInFlight.current > 0 || writeCount.current !== writesBefore)) {
             // A background reload reads again once the writes have landed. An explicit one (after connecting, approving,
@@ -570,7 +617,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           go('synced');
           retryStart.current(uid, loaded);
           registerPush(uid);
-          configurePurchases(uid).catch(() => {});
+          startPurchases();
           // Still subscribed to another family (removed from it, then joined this one elsewhere): move to this one.
           if (channel.current && channelFamily.current !== familyId) stopRealtime();
           if (!channel.current) {
@@ -618,6 +665,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           if (!background) go('offline');
         }
       } finally {
+        if (splashLimit) clearTimeout(splashLimit);
         const left = (readsRunning.current.get(key) ?? 1) - 1;
         if (left > 0) readsRunning.current.set(key, left);
         else readsRunning.current.delete(key);
@@ -641,17 +689,42 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   );
 
   const acceptSession = useCallback((s: Session) => {
-    if (identity.current === s.user.id) {
+    const uid = s.user.id;
+    if (identity.current === uid) {
       setSession(s); // Same-user refresh must not erase local state or restart cleanup.
       return identityWork.current;
     }
-    const cleanup = teardownIdentity();
-    identity.current = s.user.id;
+    // Another account's things may be on this device: clean up first. The read doesn't wait long for it (see
+    // CLEANUP_WAIT_MS), and this account's reminders and token wait their turn behind it in their queues.
+    const takeOver = () => {
+      const cleanup = teardownIdentity();
+      const cleared = remindersCleared.current;
+      identity.current = uid;
+      setSession(s);
+      go('loading');
+      const started = epoch.current;
+      const current = () => epoch.current === started && identity.current === uid;
+      void cleanup.then(() => cleared).then((ok) => {
+        if (ok && current()) return AsyncStorage.setItem(DEVICE_OWNER_KEY, uid);
+      }).catch(() => {});
+      identityWork.current = within(cleanup, CLEANUP_WAIT_MS, undefined).then(async () => {
+        if (current()) await loadSynced(s);
+      });
+      return identityWork.current;
+    };
+    const owner = bootOwner.current;
+    bootOwner.current = null;
+    if (!owner || identity.current) return takeOver();
+    // A launch's first account. The same account as last time: its reminders and push token stay, and a first read that
+    // fails doesn't leave it with neither. Nothing else from before can be here: this run has shown no account.
+    identity.current = uid;
     setSession(s);
-    go('loading');
+    // Behind the offline screen a person may be on Crisis & Safety: the splash doesn't come back over it.
+    if (modeRef.current !== 'offline') go('loading');
     const started = epoch.current;
-    identityWork.current = cleanup.then(async () => {
-      if (epoch.current === started && identity.current === s.user.id) await loadSynced(s);
+    identityWork.current = owner.then((last) => {
+      if (epoch.current !== started || identity.current !== uid) return undefined;
+      return last === uid ? loadSynced(s) : takeOver();
     });
     return identityWork.current;
   }, [go, loadSynced, teardownIdentity]);
@@ -662,10 +735,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     const started = epoch.current;
     // The epoch a failed restore may still settle: the clean-up before a saved demo moves it on.
     let restoring = started;
-    (async () => {
+    if (!identity.current) bootOwner.current = Promise.resolve().then(() => AsyncStorage.getItem(DEVICE_OWNER_KEY)).catch(() => null);
+    const open = async (savedMode: string | null, got: SessionAnswer | null) => {
       try {
-      const savedMode = await AsyncStorage.getItem(MODE_KEY).catch(() => null);
-      const got = supabase ? await supabase.auth.getSession().catch((error: unknown) => ({ data: { session: null }, error })) : null;
       const s = got?.data.session ?? null;
       if (cancelled || epoch.current !== started) return;
       // A stored session that couldn't be restored (its token expired and the refresh failed, e.g. no connection) is
@@ -709,6 +781,18 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       } catch {
         // A corrupt saved demo or storage error shouldn't leave the app on the splash screen.
         if (!cancelled && epoch.current === restoring) go('signedOut');
+      }
+    };
+    (async () => {
+      const savedMode = await AsyncStorage.getItem(MODE_KEY).catch(() => null);
+      const read = supabase ? askSession() : null;
+      const got = read ? await within(read, SESSION_READ_MS, SESSION_SLOW) : null;
+      await open(savedMode, got);
+      // Too slow (auth-js retrying a refresh with no network): the offline screen is up, and Crisis & Safety reachable. A
+      // refresh that succeeds says TOKEN_REFRESHED, which loads the account. This covers any other late answer.
+      if (read && got === SESSION_SLOW) {
+        const late = await read;
+        if (!cancelled && !identity.current && modeRef.current === 'offline') await open(savedMode, late);
       }
     })();
     const sub = supabase?.auth.onAuthStateChange((event, s) => {
@@ -799,11 +883,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             let reconciled = false;
             let shown = false;
             try {
-              const s = (await sb.auth.getSession()).data.session;
+              const s = (await readSession())?.data.session;
               if (s && next.familyId && !stale() && writeCount.current === write) {
                 // If the care part can't be read, keep the copy from before this edit, not the rejected one on screen.
                 let careUnreadable = false;
-                const loaded = await loadFamily(sb, next.familyId, s.user.id, localPart(stateRef.current), { prevCare: prev.care, onCareUnreadable: () => { careUnreadable = true; } });
+                const loaded = await loadFamily(sb, next.familyId, s.user.id, localPart(stateRef.current), { prevCare: prev.care, onCareUnreadable: () => { careUnreadable = true; }, deadlineMs: READ_DEADLINE_MS });
                 if (!stale() && writeCount.current === write) {
                   setBoth(loaded);
                   readsShown.current++;
@@ -944,7 +1028,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       await clearPendingCodes().catch(() => {});
       const cleanup = teardownIdentity();
       try {
-        await cleanup;
+        // Never held up for long: the clean-up goes on by itself (a push token's release needs no session).
+        await within(cleanup, CLEANUP_WAIT_MS, undefined);
         // Native cleanup failure is visible but must not trap the user in the old account.
         const result = await supabase?.auth.signOut({ scope: 'global' });
         signedOut.current = null;
@@ -1137,7 +1222,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     // Offline at boot, before any session could be restored: read it again (a sign-in loads it; none means signed out).
     if (!supabase || identity.current || modeRef.current !== 'offline') return;
     const started = epoch.current;
-    const got = await supabase.auth.getSession().catch((error: unknown) => ({ data: { session: null }, error }));
+    const got = await within(askSession(), SESSION_READ_MS, SESSION_SLOW);
     if (epoch.current !== started || identity.current || modeRef.current !== 'offline') return;
     if (got.data.session) await acceptSession(got.data.session);
     else if (!got.error) teardownIdentity();
