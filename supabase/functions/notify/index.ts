@@ -407,7 +407,9 @@ async function handle(req: Request): Promise<Response> {
       else set(['Pause requested', row.text], ['Se pidió una pausa', row.text]);
     } else if (event === 'appointment_missed') {
       if (row.status !== 'missed') return json({ sent: 0 });
-      recipients = all;
+      // A coaching line for the helpers: not sent to the person who missed it, as the other helper pushes leave out
+      // the person they're about.
+      recipients = all.filter((m) => m.id !== row.member_id);
       // An unnamed appointment is saved with no title: name it by its type in each reader's language.
       const kind = String(row.kind ?? '');
       const title = String(row.title ?? '').trim();
