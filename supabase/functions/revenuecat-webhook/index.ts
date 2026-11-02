@@ -263,9 +263,11 @@ async function transfer(admin: any, ev: any, sandbox: boolean): Promise<Response
 async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'solo' | 'practice'; period: 'monthly' | 'quarterly' }, refunded: boolean, sandbox = false) {
   // Every read and write is checked: a failure returns 500 so RevenueCat retries, and each step is safe to repeat.
   const fail = (e: { message: string }) => new Response(e.message, { status: 500 });
-  // A sandbox event only starts a plan or moves it to a later date (see the top): no ending, cancelling, failed
-  // renewal or refund, and none without an expiration.
-  if (sandbox && (!ACTIVE.has(ev.type) || !ev.expiration_at_ms)) return new Response('sandbox: only adds time');
+  // A sandbox event only starts a plan or moves it to a later date (see the top): no ending, failed renewal or refund,
+  // and none without an expiration. A plain cancellation (it runs to its date) is let through for the buyer's own
+  // plan below.
+  const sandboxCancel = sandbox && ev.type === 'CANCELLATION' && !refunded;
+  if (sandbox && !sandboxCancel && (!ACTIVE.has(ev.type) || !ev.expiration_at_ms)) return new Response('sandbox: only adds time');
   // A note change (editNote throws) as an error to answer with, like the other writes here.
   const noteError = (f: () => Promise<void>) => f().then(() => null, (e) => ({ message: e instanceof Error ? e.message : String(e?.message ?? e) }));
   // A subscription already paying for a practice keeps paying for that one: its renewals, failed renewals,
@@ -310,7 +312,7 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   }
   if (!orgId) return new Response('no practice', { status: 200 });
   const now = new Date().toISOString();
-  const { data: bill, error: billErr } = await admin.from('practice_billing').select('source, status, square_subscription_id, apple_user_id').eq('org_id', orgId).maybeSingle();
+  const { data: bill, error: billErr } = await admin.from('practice_billing').select('source, status, square_subscription_id, apple_user_id, plan, period').eq('org_id', orgId).maybeSingle();
   if (billErr) return fail(billErr);
   // A practice already renewing on Square keeps that; the App Store purchase is logged for follow-up.
   const { data: orgNow, error: orgErr } = await admin.from('organizations').select('plan_until').eq('id', orgId).maybeSingle();
@@ -319,10 +321,18 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
     // A sandbox purchase only ever gives a plan to a practice without one: the write below replaces the whole plan
     // (tier, payer, status), so a practice with a running plan (paid, or set by an admin), a Square row, or another
     // payer's App Store row is left as it is. A lapsed App Store row of this same buyer (e.g. their own sandbox plan
-    // renewing) may be renewed. Logged, and 200 so RevenueCat doesn't retry.
-    const running = !!orgNow?.plan_until && new Date(orgNow.plan_until).getTime() > Date.now();
-    const otherRow = !!bill && bill.status !== 'canceled' && !(bill.source === 'apple' && bill.apple_user_id === userId);
-    if (bill?.source === 'square' || running || otherRow) {
+    // renewing) may be renewed. The buyer's own App Store row on this same plan and period may also be moved to a
+    // later date (their sandbox plan renewing before it ends) or set to cancel at its date, never changed in tier or
+    // cut short. Logged, and 200 so RevenueCat doesn't retry.
+    const untilMs = orgNow?.plan_until ? new Date(orgNow.plan_until).getTime() : 0;
+    const running = untilMs > Date.now();
+    const mine = !!bill && bill.source === 'apple' && bill.apple_user_id === userId;
+    const otherRow = !!bill && bill.status !== 'canceled' && !mine;
+    const samePlan = mine && bill.plan === p.plan && bill.period === p.period && bill.status !== 'canceled';
+    const allowed = sandboxCancel
+      ? samePlan && running
+      : bill?.source !== 'square' && !otherRow && (!running || (samePlan && ev.expiration_at_ms > untilMs));
+    if (!allowed) {
       console.log('revenuecat: sandbox practice purchase not applied, the practice has a plan', { org_id: orgId, user_id: userId, product_id: ev.product_id, transaction_id: ev.transaction_id ?? null });
       return new Response('sandbox: practice already has a plan');
     }
