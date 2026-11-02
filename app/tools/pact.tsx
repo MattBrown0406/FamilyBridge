@@ -56,7 +56,8 @@ export default function PactScreen() {
   const [sKind, setSKind] = useState<ScriptKind>('money');
   const [situation, setSituation] = useState('');
   const [words, setWords] = useState('');
-  const name = (s: string) => s.replace(/\{\{name\}\}/g, lovedName);
+  // A function, so a $ in the name ($&, $$) is written as typed.
+  const name = (s: string) => s.replace(/\{\{name\}\}/g, () => lovedName);
   // Only members who can answer (with an account) count, as on the Boundaries screen.
   const agreedBoundaries = agreedBoundaryCount(state);
   const who = signers(state, demo);

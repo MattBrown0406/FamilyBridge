@@ -55,7 +55,7 @@ export default function Lesson() {
   }
 
   const body = tp(`tracks.${track}.lessons.${key}.body`, { returnObjects: true, name: lovedName }) as unknown;
-  const paragraphs = (Array.isArray(body) ? (body as string[]) : []).map((p) => p.replace(/\{\{name\}\}/g, lovedName));
+  const paragraphs = (Array.isArray(body) ? (body as string[]) : []).map((p) => p.replace(/\{\{name\}\}/g, () => lovedName)); // as typed, even with a $ in it
   const toggleDone = () =>
     update((s) => ({
       ...s,
