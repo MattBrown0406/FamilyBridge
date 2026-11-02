@@ -55,6 +55,7 @@ function screen(me: any, tests: any[], mode = 'synced') {
   return {
     canDelete: (id: string) => card(id).some((n) => n.type === 'ConfirmButton' && n.props.title === 'common:actions.delete'),
     shows: (id: string, s: string) => card(id).some((n) => n.props?.children === s),
+    shield: (id: string) => card(id).some((n) => n.type === 'Pill' && n.props.icon === 'shield-checkmark'),
   };
 }
 
@@ -96,4 +97,30 @@ test('a lab result whose lab partner was deleted is not a gone logger: no Delete
   const spec = sync.slice(sync.indexOf("table: 'drug_tests'"), sync.indexOf('const letters'));
   assert.match(spec, /externalRef: opt\(r\.external_ref\)/);
   assert.doesNotMatch(spec.slice(0, spec.indexOf('fromRow')), /external_ref/);
+});
+
+// Round 66: the lab shield stays on such a result, in the family's view and the practice's.
+test('a lab result whose lab partner was deleted keeps the lab shield (family and practice views)', () => {
+  const orphan = { id: 'orphan', ...base, externalRef: 'LAB-123' };
+  const own = { id: 'own', ...base, loggedByMemberId: 'bo' };
+  const ann = screen(members[0], [orphan, own]);
+  assert.equal(ann.shield('orphan'), true);
+  assert.equal(ann.shield('own'), false);
+  const el = (type: any, props: any, key?: string) => ({ type, props, key });
+  const { ProTests } = loadModule('src/components/pro/ProTests.tsx', {
+    react: { useState: (v: any) => [typeof v === 'function' ? v() : v, () => {}], useRef: (v: any) => ({ current: v }), useEffect: () => {} },
+    'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
+    'react-native': { Switch: 'Switch', View: 'View' }, '@/components/ConfirmButton': { ConfirmButton: 'ConfirmButton' },
+    '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
+    '@/lib/dates': { addDays: (d: Date) => d, dayKey: () => '2026-11-02', fmtDay: (d: string) => d },
+    '@/lib/limits': { LIMITS: { testNote: 500 }, limitTyped: (_a: string, b: string) => b }, '@/lib/drugTests': lib,
+    '@/lib/scores': { recoveryMemberIds: () => ['kim'] }, '@/lib/id': { uid: () => 'new' },
+    '@/store/ProStore': { usePro: () => ({ pro: { meId: 's', org: { id: 'o1' }, cases: [] }, update: () => {}, staffName: () => '' }) },
+    '@/theme': { colors: {}, space: () => 0 },
+  });
+  const all = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(all) : [n, ...all(n.props?.children)]);
+  const tree = all(ProTests({ row: { c: { link: { id: 'l', familyId: 'f', scopes: { tests: true } }, family: { members, drugTests: [orphan, own], labKits: [] } }, lovedOne: members[0] } }));
+  const shield = (id: string) => all(tree.find((n) => n.type === 'Card' && n.key === id)).some((n) => n.type === 'Pill' && n.props.icon === 'shield-checkmark');
+  assert.equal(shield('orphan'), true);
+  assert.equal(shield('own'), false);
 });

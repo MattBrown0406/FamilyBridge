@@ -170,7 +170,7 @@ export default function DrugTests() {
               </Small>
             </View>
           </Row>
-          <Pill text={t(`results.${x.result}`)} color={RESULT_COLOR[x.result]} icon={x.labId ? 'shield-checkmark' : undefined} />
+          <Pill text={t(`results.${x.result}`)} color={RESULT_COLOR[x.result]} icon={x.labId || x.externalRef ? 'shield-checkmark' : undefined} />
         </Row>
         {x.substances.length ? <Small style={{ color: colors.coralDeep }}>{t('card.positiveFor', { list: x.substances.map((s) => t(`substances.${s}`)).join(', ') })}</Small> : null}
         {x.note ? <Small style={{ color: colors.ink }}>{x.note}</Small> : null}
