@@ -139,6 +139,8 @@ export interface AgendaItem {
   addedBy: string;
   done: boolean;
   source?: 'boundary' | 'manual' | 'alignment' | 'lesson';
+  /** Only the family's helpers can read it (e.g. a radar huddle); the person in recovery never sees it. */
+  helpersOnly?: boolean;
 }
 
 export interface Win {
@@ -673,6 +675,10 @@ export interface FamilyLink {
   /** Why the link ended: the family disconnected, the practice completed care, or it was handed off. */
   endedBy?: 'family' | 'practice' | 'handoff';
   endNote?: string;
+  /** The family lets this practice use AI on what it shares (the practice's AI Assistant). Off by default. */
+  aiAllowed?: boolean;
+  /** When this connection last began: reconnecting starts a new one, unlike createdAt. */
+  connectedAt?: string;
   /**
    * Crisis rows only: an SOS session that took over this practice's ended ongoing care keeps that end here (when, who,
    * the practice's note). Read only while kind is 'crisis'; undefined on an older server.

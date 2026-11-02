@@ -113,8 +113,8 @@ const goals: Spec<Goal> = {
 const agenda: Spec<AgendaItem> = {
   table: 'agenda_items',
   key: (x) => x.id,
-  toRow: (x, f) => ({ id: x.id, family_id: f, added_by: x.addedBy, text: x.text, done: x.done, source: x.source ?? 'manual' }),
-  fromRow: (r) => ({ id: r.id, addedBy: r.added_by, text: r.text, done: r.done, source: r.source }),
+  toRow: (x, f) => ({ id: x.id, family_id: f, added_by: x.addedBy, text: x.text, done: x.done, source: x.source ?? 'manual', helpers_only: !!x.helpersOnly }),
+  fromRow: (r) => ({ id: r.id, addedBy: r.added_by, text: r.text, done: r.done, source: r.source, helpersOnly: !!r.helpers_only }),
 };
 const wins: Spec<Win> = {
   table: 'wins',

@@ -22,7 +22,7 @@ export const staffFrom = (r: Row): Staff => ({ id: r.id, orgId: r.org_id, name: 
 export const linkFrom = (r: Row): FamilyLink => ({
   id: r.id, familyId: r.family_id, orgId: r.org_id, status: r.status, scopes: { ...DEFAULT_SCOPES, ...(r.scopes ?? {}) },
   leadStaffId: opt(r.lead_staff_id), guidance: r.guidance ?? '', createdAt: ts(r.created_at)!, kind: r.kind ?? 'ongoing', expiresAt: ts(r.expires_at),
-  revokedAt: ts(r.revoked_at), endedBy: opt(r.ended_by), endNote: opt(r.end_note),
+  revokedAt: ts(r.revoked_at), endedBy: opt(r.ended_by), endNote: opt(r.end_note), aiAllowed: !!r.ai_allowed, connectedAt: ts(r.connected_at),
   careEndedAt: ts(r.care_ended_at), careEndedBy: opt(r.care_ended_by), careEndNote: opt(r.care_end_note),
 });
 
