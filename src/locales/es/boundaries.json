@@ -1,5 +1,6 @@
 {
   "undoLog": "Deshacer",
+  "undoFailed": "No se pudo deshacer. Revisa tu conexión e inténtalo de nuevo.",
   "removeConfirm": "¿Quitar este límite? Sale de la lista de la familia, junto con su seguimiento.",
   "title": "Acuerdo familiar",
   "intro": {

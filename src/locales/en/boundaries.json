@@ -1,5 +1,6 @@
 {
   "undoLog": "Undo",
+  "undoFailed": "That couldn't be taken back. Check your connection and try again.",
   "removeConfirm": "Remove this boundary? It comes off the family's list, along with its follow-through.",
   "title": "Family Agreement",
   "intro": {

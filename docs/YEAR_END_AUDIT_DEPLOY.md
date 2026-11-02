@@ -38,8 +38,8 @@ All of them, after the migrations. Each one bundles a changed file:
 | `coach` | AI SDK pinned |
 | `crisis-close` | Pages again while `paged_at` is empty; transcript lines record `sender_member_id`; AI SDK pinned |
 | `delete-account` | Shared Square code |
-| `doc-ai` | Image limit 5M base64 characters, as in `coach`; AI SDK pinned |
-| `insights` | AI SDK pinned |
+| `doc-ai` | Image limit 5M base64 characters, as in `coach`; dates by the US day; AI SDK pinned |
+| `insights` | Dates by the US day; AI SDK pinned |
 | `lab-results` | Rejection removes the linked test and tells the family; a changed result tells the family |
 | `live-coach` | Only cues count against the limit; failures are given back; 911/988 on a refusal; AI SDK pinned |
 | `notify` | Failed reads answer 5xx; sets `paged_at`; who votes on money is told; missed-appointment nudge skips the person in recovery |
@@ -47,7 +47,7 @@ All of them, after the migrations. Each one bundles a changed file:
 | `practice-billing` | `https://familybridge-app.vercel.app` is an allowed return address; shared Square code |
 | `pro-assistant` | Answers 403 `family_ai_off` unless the family allowed it; AI SDK pinned |
 | `rehearse` | AI SDK pinned |
-| `revenuecat-webhook` | A restore under another account carries the practice plan to the practice that account owns (`move_apple_plan`); shared Square code |
+| `revenuecat-webhook` | A restore under another account carries the practice plan to the practice that account owns (`move_apple_plan`); a late ending of an older purchase is ignored, using the new `practice_billing.purchased_at` (so deploy it after the migrations, or it answers 500); shared Square code |
 | `square-webhook` | Shared Square code (no wallets, previous subscription kept, admin emailed on `manual`) |
 
 ```sh
@@ -71,9 +71,10 @@ Live Coaching keeps working between the two steps: `bump_live_usage` takes no ar
 ## Also in the migrations
 
 - `20261101000000` reopens money requests from the last 60 days that a bug declined with no "no" vote. They return as pending with no push.
-- `20261102000000` moves the Family Insights run to the US evening (`0 22-23,0-4 * * *` UTC), so reads and their pushes stop drifting into the night.
+- `20261102000000` moves the Family Insights run to the US evening (`*/10 22-23,0-4 * * *` UTC, so up to 1,680 families a day), so reads and their pushes stop drifting into the night.
 - `20261102000000` also keeps urgent and SOS messages, the answers to them, crisis links and sessions, and crisis line invitations away from the person in recovery unless they're their own. Each message stores its audience (`hidden_from_recovery`, `answers_member`), existing messages are filled in by the same rule, and `notify` reads it before pushing a practice's reply, so deploy `notify` after the migration. Someone in recovery who starts SOS during a helper's session joins it at no cost and the line is paged (`crisis_participants`).
 
+- `undo_boundary_log` is new: it takes back a boundary log entry just made, which an app write can't do because the log only grows.
 - `merge_placeholder_member` is new: an approver can say someone added without a phone is the same person as someone who joined. It moves everything pointing at the earlier row. There's no undo.
 
 ## The 6.1 app against this backend

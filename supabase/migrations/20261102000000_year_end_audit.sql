@@ -1080,3 +1080,22 @@ create or replace function public.preview_org(p_code text)
 returns table(id uuid, name text, kind text) language sql stable security definer set search_path = public as $$
   select o.id, coalesce(nullif(trim(o.brand_name), ''), o.name), o.kind from organizations o where o.connect_code = upper(trim(p_code));
 $$;
+
+-- 24) Taking back a boundary log entry just made by mistake. merge_boundary_log only ever adds to the log (so two parents
+--     logging at once both stay), so an app write can't shorten it: this removes the latest entry that matches. Entries
+--     carry no author, and identical ones are the same either way.
+create or replace function public.undo_boundary_log(p_boundary uuid, p_day text, p_held boolean)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare
+  b boundaries;
+  last_at int;
+begin
+  select * into b from boundaries where id = p_boundary for update;
+  if b.id is null or not is_family_member(b.family_id) then raise exception 'not a member of this family'; end if;
+  select max(i) into last_at from jsonb_array_elements(b.log) with ordinality t(e, i) where e = jsonb_build_object('day', p_day, 'held', p_held);
+  if last_at is null then return false; end if;
+  update boundaries set log = log - (last_at - 1) where id = b.id;
+  return true;
+end $$;
+revoke all on function public.undo_boundary_log(uuid, text, boolean) from public, anon;
+grant execute on function public.undo_boundary_log(uuid, text, boolean) to authenticated;

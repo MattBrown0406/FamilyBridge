@@ -698,5 +698,21 @@ select pg_temp.be('a1');
 select pg_temp.ok((select count(*) > 0 from crisis_credits where family_id = :fam), 'a helper reads them');
 select pg_temp.be(null);
 
+-- A boundary log entry taken back really goes: only the latest match, and only by the family.
+insert into boundaries(id, family_id, owner_id, category, if_text, then_text, log) values
+  ('00000000-0000-0000-0000-0000000fb005', :fam, :mom, 'communication', 'if', 'then', '[{"day":"2026-11-01","held":false},{"day":"2026-11-02","held":true},{"day":"2026-11-02","held":false}]');
+select pg_temp.be('a1');
+select pg_temp.ok(undo_boundary_log('00000000-0000-0000-0000-0000000fb005', '2026-11-02', false), 'it finds the entry');
+select pg_temp.ok((select log = '[{"day":"2026-11-01","held":false},{"day":"2026-11-02","held":true}]'::jsonb from boundaries where id = '00000000-0000-0000-0000-0000000fb005'), 'that one goes and the rest stay, as read back');
+select pg_temp.ok(not undo_boundary_log('00000000-0000-0000-0000-0000000fb005', '2026-11-02', false), 'nothing to take back');
+select pg_temp.be('zz');
+do $$ begin
+  perform undo_boundary_log('00000000-0000-0000-0000-0000000fb005', '2026-11-01', false);
+  raise exception 'FAIL: someone outside the family took back a log entry';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+end $$;
+select pg_temp.be(null);
+
 select 'year-end audit: all passed' as result;
 rollback;

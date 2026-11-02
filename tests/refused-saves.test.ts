@@ -57,7 +57,7 @@ function mount(path: string, store: any, given: Record<string, any> = {}, mode =
     '@/lib/newRow': loadModule('src/lib/newRow.ts', {}),
     '@/lib/id': { uid: (() => { let n = 0; return () => `id${n++}`; })() },
     '@/lib/limits': { LIMITS: {}, overLimit: () => false, limitTyped: (_a: string, b: string) => b, clip: (s: string) => s, centsAmount: (n: number) => n, parseRefillDays: () => 30, MAX_REFILL_DAYS: 3650 },
-    '@/store/FamilyStore': { useFamily: () => ({ state: store.state, me: store.state.members[0], member: (id: string) => store.state.members.find((m: any) => m.id === id), mode, update: store.update, save: store.save, refresh: async () => {}, reset() {}, signOut() {}, leaveDemo() {}, isAdmin: false }) },
+    '@/store/FamilyStore': { useFamily: () => ({ state: store.state, me: store.state.members[0], member: (id: string) => store.state.members.find((m: any) => m.id === id), mode, update: store.update, save: store.save, refresh: store.refresh ?? (async () => {}), reset() {}, signOut() {}, leaveDemo() {}, isAdmin: false }) },
     ...given,
   };
   const deps = new Proxy(baseDeps, { has: () => true, get: (o, k) => (k in o ? o[k as string] : names()) });
@@ -649,4 +649,27 @@ test('a meeting or win logged by mistake can be deleted by whoever the server al
   const w = open('app/tools/wins.tsx', { wins: [win] }, true);
   del(w.s).props.onConfirm();
   assert.deepEqual(w.store.state.wins, []);
+});
+
+test('a boundary log entry just made can be taken back: through the server, once its own save is done', async () => {
+  const boundary = { id: 'b1', ownerId: 'x', category: 'communication', ifText: 'if', thenText: 'then', agreements: {}, log: [] };
+  const rpcs: any[] = [];
+  const store: any = familyStore({ ...base(), boundaries: [boundary] });
+  store.refresh = async () => { rpcs.push('refresh'); };
+  const scores = { canManageFamily: () => true, answeringMembers: () => [], boundaryAlignment: () => null, pct: () => '' };
+  const s = mount('app/tools/boundaries.tsx', store, { '@/lib/dates': days, '@/lib/scores': scores, '@/lib/supabase': { supabase: { rpc: async (name: string, args: any) => { rpcs.push([name, args]); return { error: null }; } } } }, 'synced');
+  const pill = (label: string) => s.nodes().find((n: any) => n.props?.accessibilityLabel === label);
+  assert.equal(pill('undoLog'), undefined, 'nothing to undo yet');
+  pill('didntHold').props.onPress();
+  assert.ok(pill('undoLog'), 'offered right away');
+  const undoing = pill('undoLog').props.onPress();
+  await tick();
+  assert.equal(rpcs.length, 0, 'waits for the entry\'s own save');
+  await store.answer?.(null);
+  await undoing;
+  await tick();
+  assert.equal(rpcs[0][0], 'undo_boundary_log');
+  assert.equal(rpcs[0][1].p_boundary, 'b1');
+  assert.equal(rpcs[0][1].p_held, false);
+  assert.equal(rpcs[1], 'refresh', 'and the list is read back');
 });

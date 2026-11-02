@@ -6,6 +6,7 @@ import { Pressable, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { canManageFamily } from '@/lib/scores';
+import { supabase } from '@/lib/supabase';
 import { dayKey } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
@@ -24,7 +25,7 @@ const TEMPLATES: readonly BoundaryCategory[] = ['money', 'substances', 'communic
 
 export default function Boundaries() {
   const { t } = useTranslation('boundaries');
-  const { state, me, member, update, save: saveEdit } = useFamily();
+  const { state, me, member, mode, refresh, update, save: saveEdit } = useFamily();
   const [open, setOpen] = useState(false);
   const [cat, setCat] = useState<BoundaryCategory>('communication');
   const [ifText, setIf] = useState('');
@@ -54,14 +55,40 @@ export default function Boundaries() {
     });
 
   // The one just logged here can be taken back: a slip reaches the family's practice for a week.
-  const [justLogged, setJustLogged] = useState<string | null>(null);
+  const [justLogged, setJustLogged] = useState<{ id: string; day: string; held: boolean; saved: Promise<string | null> } | null>(null);
+  const [undoFailed, setUndoFailed] = useState<string | null>(null);
   const log = (b: Boundary, held: boolean) => {
-    setJustLogged(b.id);
-    update((s) => ({ ...s, boundaries: s.boundaries.map((x) => (x.id === b.id ? { ...x, log: [...x.log, { day: dayKey(), held }] } : x)) }));
+    const day = dayKey();
+    setUndoFailed(null);
+    const saved = saveEdit((s) => ({ ...s, boundaries: s.boundaries.map((x) => (x.id === b.id ? { ...x, log: [...x.log, { day, held }] } : x)) }));
+    const entry = { id: b.id, day, held, saved };
+    setJustLogged(entry);
+    // Refused, it was never logged: nothing to take back.
+    void saved.then((refused) => { if (refused) setJustLogged((now) => (now === entry ? null : now)); });
   };
-  const undoLog = (b: Boundary) => {
+  const undoLog = async () => {
+    const entry = justLogged;
+    if (!entry) return;
     setJustLogged(null);
-    update((s) => ({ ...s, boundaries: s.boundaries.map((x) => (x.id === b.id ? { ...x, log: x.log.slice(0, -1) } : x)) }));
+    if (mode !== 'synced' || !supabase) {
+      // The latest one that matches, as undo_boundary_log does.
+      const without = (log: Boundary['log']) => {
+        const at = log.map((l) => l.day === entry.day && l.held === entry.held).lastIndexOf(true);
+        return at < 0 ? log : log.filter((_, i) => i !== at);
+      };
+      update((s) => ({ ...s, boundaries: s.boundaries.map((x) => (x.id === entry.id ? { ...x, log: without(x.log) } : x)) }));
+      return;
+    }
+    // After its own save: taken back before it lands, there's nothing there yet to take back.
+    await entry.saved;
+    // The log only grows through a normal save (two parents logging at once both stay), so this goes through the server.
+    const { error } = await supabase.rpc('undo_boundary_log', { p_boundary: entry.id, p_day: entry.day, p_held: entry.held }).then((r) => r, (e: unknown) => ({ error: { message: String(e) } }));
+    if (error) {
+      setJustLogged(entry);
+      setUndoFailed(entry.id);
+      return;
+    }
+    await refresh().catch(() => {});
   };
 
   const save = () => {
@@ -154,12 +181,13 @@ export default function Boundaries() {
                   <Pressable accessibilityRole="button" accessibilityLabel={t('didntHold')} onPress={() => log(b, false)}>
                     <Pill text={t('didntHold')} icon="refresh" color={colors.coral} />
                   </Pressable>
-                  {justLogged === b.id && b.log.length ? (
-                    <Pressable accessibilityRole="button" accessibilityLabel={t('undoLog')} onPress={() => undoLog(b)}>
+                  {justLogged?.id === b.id ? (
+                    <Pressable accessibilityRole="button" accessibilityLabel={t('undoLog')} onPress={() => void undoLog()}>
                       <Pill text={t('undoLog')} icon="arrow-undo" color={colors.muted} />
                     </Pressable>
                   ) : null}
                 </Row>
+                {undoFailed === b.id ? <Small style={{ color: colors.coralDeep }}>{t('undoFailed')}</Small> : null}
                 {b.ownerId === me.id || canManageFamily(me, state.members) ? (
                   <ConfirmButton icon="trash" title={t('common:actions.remove')} message={t('removeConfirm')} onConfirm={() => update((s) => ({ ...s, boundaries: s.boundaries.filter((x) => x.id !== b.id) }))} />
                 ) : null}
