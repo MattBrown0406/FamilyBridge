@@ -431,6 +431,9 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
     const { error } = await admin.from('organizations').update({ plan_until: endAt }).eq('id', orgId);
     if (error) return fail(error);
   } else if (ev.type === 'CANCELLATION') {
+    // A late or retried cancellation of a plan that has already ended (its EXPIRATION came first) doesn't reopen it:
+    // 'canceling' would read as live, and a later subscription of the buyer's could land on this practice.
+    if (bill?.status === 'canceled') return new Response('ignored: already ended');
     const { error } = await admin.from('practice_billing').upsert({ ...base, status: 'canceling' }); // runs to the expiration date
     if (error) return fail(error);
   } else if (ev.type === 'BILLING_ISSUE') {
