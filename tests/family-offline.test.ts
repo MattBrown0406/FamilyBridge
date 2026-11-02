@@ -1325,6 +1325,18 @@ test('round 79: a new family drops a start kept from an earlier attempt that had
   assert.equal(h.io.store.has('familybridge:unsavedStart:u1'), false);
 });
 
+test('round 79: Sign out with no account loaded also clears a kept start', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.idle();
+  h.io.store.set('familybridge:unsavedStart:u1', '{}');
+  h.io.store.set('familybridge:unsavedStart:u2', '{}');
+  await h.render().signOut();
+  await h.idle();
+  assert.deepEqual([...h.io.store.keys()].filter((k) => k.startsWith('familybridge:unsavedStart:')), []);
+});
+
 test('round 64: a create retried after a lost answer says it made the family only when it opens the one it just made', async () => {
   for (const kind of ['fresh', 'older', 'shared', 'renamed', 'pending']) {
     const h = familyHarness(() => 0);

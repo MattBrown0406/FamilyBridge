@@ -1229,7 +1229,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       const cleanup = teardownIdentity();
       if (!uid) {
         void queueOwed(async () => {
-          const keys = owedOwner ? [owedKey(owedOwner)] : ((await AsyncStorage.getAllKeys?.()) ?? []).filter((k) => k.startsWith(owedKey('')));
+          const keys = owedOwner
+            ? [owedKey(owedOwner), startKey(owedOwner)]
+            : ((await AsyncStorage.getAllKeys?.()) ?? []).filter((k) => k.startsWith(owedKey('')) || k.startsWith(startKey('')));
           if (keys.length) await AsyncStorage.multiRemove(keys);
         }).catch(() => {});
       }
