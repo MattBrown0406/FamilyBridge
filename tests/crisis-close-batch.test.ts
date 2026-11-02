@@ -197,7 +197,7 @@ test("crisis-close: a session's transcript stops at its end, without the next se
     { id: 'c2', family_id: 'f1', org_id: 'o1', at: '2026-10-31T00:02:00.000Z', text: 'first of the next session', urgent: true, sender_member_id: 'm1' },
   );
   await h.run();
-  const report = (id: string) => h.tables.crisis_session_reports.find((r) => r.session_id === id);
+  const report = (id: string) => h.tables.crisis_session_reports.find((r) => r.session_id === id) as Row;
   assert.equal(h.tables.crisis_sessions[0].ends_at, end);
   assert.deepEqual(report('s0').transcript.map((t: Row) => t.text), ['last of this session']);
   assert.equal(report('s0').message_count, 1);
