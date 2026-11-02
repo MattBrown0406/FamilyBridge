@@ -119,8 +119,10 @@ export default function Professionals() {
       {active.map((l) => {
         const o = org(l.orgId);
         const lead = care.staff.find((s) => s.id === l.leadStaffId);
-        const next = care.sessions.filter((s) => s.orgId === l.orgId && s.status === 'upcoming' && new Date(s.at).getTime() > now).sort((a, b) => a.at.localeCompare(b.at))[0];
-        const open = care.tasks.filter((x) => x.orgId === l.orgId && !x.doneAt).length;
+        // A 24-hour SOS link has no tasks or sessions tab to open, so none are counted for it.
+        const ongoing = l.kind !== 'crisis';
+        const next = ongoing ? care.sessions.filter((s) => s.orgId === l.orgId && s.status === 'upcoming' && new Date(s.at).getTime() > now).sort((a, b) => a.at.localeCompare(b.at))[0] : undefined;
+        const open = ongoing ? care.tasks.filter((x) => x.orgId === l.orgId && !x.doneAt).length : 0;
         const last = [...care.messages].filter((m) => m.orgId === l.orgId).sort((a, b) => b.at.localeCompare(a.at))[0];
         return (
           <Pressable accessibilityRole="button" key={l.id} onPress={() => router.push({ pathname: '/tools/professional/[orgId]', params: { orgId: l.orgId } })}>

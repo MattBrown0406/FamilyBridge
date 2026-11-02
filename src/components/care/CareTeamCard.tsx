@@ -19,8 +19,11 @@ export function CareTeamCard() {
   // Only the practices this family still works with: a handed-off, disconnected or expired (SOS) practice's sessions,
   // tasks and messages stay in care for their own screens, but never title, fill or count this card.
   const liveOrgs = new Set(links.map((l) => l.orgId));
-  const sessions = care.sessions.filter((s) => liveOrgs.has(s.orgId));
-  const tasks = care.tasks.filter((x) => liveOrgs.has(x.orgId));
+  // A 24-hour SOS link is a conversation: the practice's screen has no tasks or sessions for it, so none are counted
+  // (older ones, from care that ended before this session, would point to a tab that isn't there).
+  const ongoingOrgs = new Set(links.filter((l) => l.kind !== 'crisis').map((l) => l.orgId));
+  const sessions = care.sessions.filter((s) => ongoingOrgs.has(s.orgId));
+  const tasks = care.tasks.filter((x) => ongoingOrgs.has(x.orgId));
   const messages = care.messages.filter((m) => liveOrgs.has(m.orgId));
   const now = Date.now();
   const next = sessions.filter((s) => s.status === 'upcoming' && new Date(s.at).getTime() > now).sort((a, b) => a.at.localeCompare(b.at))[0];

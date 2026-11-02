@@ -1,5 +1,6 @@
 import { loadModule } from './module';
 import { miniReact, nodes, texts } from './miniReact';
+import * as accessLog from '../../src/lib/accessLog';
 import * as refusedDraft from '../../src/lib/refusedDraft';
 
 export const ALL_ON = { money: true, meetings: true, appointments: true, meds: true, tests: true, plan: true, checkins: true, chat: true };
@@ -29,7 +30,7 @@ export function mountFile(o: { link?: any; family?: any; update?: (fn: any) => a
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': { addDays: (d: Date) => d, dayKey: () => '2026-11-01', fmtDay: () => '', fmtWhen: () => '', isThisMonth: () => false, money: () => '', parseDay: () => new Date(), relTime: () => '' },
     '@/lib/serverClock': { serverNowMs: () => Date.now() }, '@/lib/financeRules': { moneyEventAt: () => '' }, '@/lib/id': { uid: () => 'new' }, '@/lib/labels': { apptName: () => '' },
-    '@/lib/refusedDraft': refusedDraft,
+    '@/lib/refusedDraft': refusedDraft, '@/lib/accessLog': accessLog,
     '@/lib/scores': { answeringMembers: () => [], apptAttendance: () => null, boundaryAlignment: () => null, familyMembers: () => [], medAdherence: () => null, meetingsThisWeek: () => 0, pct: () => '' },
     '@/lib/signals': { medianReplyHours: () => null }, '@/lib/shownFile': { fileShown: () => {} },
     '@/components/pro/GuidanceCard': { GuidanceCard: 'GuidanceCard' }, '@/components/pro/ProErrorBanner': { ProErrorBanner: 'ProErrorBanner' },

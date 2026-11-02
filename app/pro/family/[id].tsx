@@ -20,6 +20,7 @@ import { addDays, dayKey, fmtDay, fmtWhen, isThisMonth, money, parseDay, relTime
 import { serverNowMs } from '@/lib/serverClock';
 import { moneyEventAt } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
+import { viewLogAction } from '@/lib/accessLog';
 import { apptName } from '@/lib/labels';
 import { restoreDraft } from '@/lib/refusedDraft';
 import { answeringMembers, apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
@@ -37,6 +38,8 @@ import { signalText } from '@/components/care/signalText';
 const TABS = ['overview', 'chat', 'insights', 'journey', 'tests', 'plan', 'tasks', 'messages', 'notes', 'sessions'] as const;
 type Tab = (typeof TABS)[number];
 const isTab = (x: unknown): x is Tab => typeof x === 'string' && (TABS as readonly string[]).includes(x);
+/** A 24-hour SOS link is a conversation: no tasks or sessions, which the family's side has no screen for. */
+const CRISIS_TABS: readonly Tab[] = TABS.filter((x) => x !== 'tasks' && x !== 'sessions');
 const DUE = ['none', 'today', 'tomorrow', 'in3', 'week'] as const;
 const DUE_OFFSET: Record<(typeof DUE)[number], number | null> = { none: null, today: 0, tomorrow: 1, in3: 3, week: 7 };
 /** Suggested default: tomorrow at 7 PM. */
@@ -53,13 +56,18 @@ export default function FamilyFile() {
   const { rows } = useCaseload();
   const row = rows.find((r) => r.c.link.familyId === id);
   // An unknown ?tab= (an old or mistyped link) opens the overview rather than a blank file.
-  const [tab, setTab] = useState<Tab>(isTab(initialTab) ? initialTab : 'overview');
+  const [chosenTab, setTab] = useState<Tab>(isTab(initialTab) ? initialTab : 'overview');
+  // A tab this link doesn't have (a link from before, or the link became an SOS session) opens the overview.
+  const tabs = row?.c.link.kind === 'crisis' ? CRISIS_TABS : TABS;
+  const tab = tabs.includes(chosenTab) ? chosenTab : 'overview';
   // Which family's file is in front (complete care leaves for the caseload only if it still is).
   useFocusEffect(useCallback(() => (id ? fileShown(id) : undefined), [id]));
 
+  // Logged only when something of the family's opened: a tab behind a lock card isn't "read your family chat".
+  const viewed = row ? viewLogAction(tab, row.c.link.scopes, row.c.family.insightsEnabled) : null;
   useEffect(() => {
-    if (row && isTab(tab) && tab !== 'notes') logView(row.c.link.familyId, `viewed_${tab}`);
-  }, [row?.c.link.familyId, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (row && viewed) logView(row.c.link.familyId, viewed);
+  }, [row?.c.link.familyId, viewed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The caseload's read is still running, or the first one failed (offline): say that, not "isn't connected".
   if (!row && (loading || (!pro && error))) {
@@ -109,10 +117,10 @@ export default function FamilyFile() {
       <InviteToPractice row={row} />
 
       <Segmented
-        options={TABS}
+        options={tabs}
         value={tab}
         onChange={setTab}
-        labels={Object.fromEntries(TABS.map((x) => [x, t(`fileTabs.${x}`)])) as Record<Tab, string>}
+        labels={Object.fromEntries(tabs.map((x) => [x, t(`fileTabs.${x}`)])) as Record<Tab, string>}
         badges={{ messages: row.awaitingSince ? 1 : 0, tasks: row.overdue, insights: row.signals.some((x) => x.key === 'windowOpen') ? 1 : 0, tests: row.signals.filter((x) => x.key === 'positiveTest' || x.key === 'testMissed').length }}
       />
 
