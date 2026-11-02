@@ -36,18 +36,33 @@ export async function clearPendingInvite(): Promise<void> {
 
 /**
  * Set when this person just created their family, so Today shows a first step even if they skipped "What's hardest?",
- * with their answer kept here too (a server without the focus column can't save it).
+ * with their answer kept here too (a server without the focus column can't save it). Kept with that family's id: on
+ * this device after a removal and a join of another family, it isn't that family's first step.
  */
 const FRESH_KEY = 'fb.freshFamily';
 
-export async function markFreshFamily(focus?: string | null): Promise<void> {
-  await AsyncStorage.setItem(FRESH_KEY, focus || '1').catch(() => {});
+export async function markFreshFamily(familyId: string, focus?: string | null): Promise<void> {
+  await AsyncStorage.setItem(FRESH_KEY, JSON.stringify({ familyId, focus: focus || '' })).catch(() => {});
 }
 
-/** null: not just created here. Otherwise the focus they picked ('' if none). */
-export async function readFreshFamily(): Promise<string | null> {
+/**
+ * null: not just created here (or created as another family, or an older mark that doesn't say which family).
+ * Otherwise the focus they picked ('' if none).
+ */
+export async function readFreshFamily(familyId?: string | null): Promise<string | null> {
+  if (!familyId) return null;
   const v = await AsyncStorage.getItem(FRESH_KEY).catch(() => null);
-  return v === null ? null : v === '1' ? '' : v;
+  if (v === null) return null;
+  try {
+    const mark = JSON.parse(v) as unknown;
+    if (mark && typeof mark === 'object' && (mark as { familyId?: unknown }).familyId === familyId) {
+      const focus = (mark as { focus?: unknown }).focus;
+      return typeof focus === 'string' ? focus : '';
+    }
+  } catch {
+    /* an older mark (no family id): not fresh */
+  }
+  return null;
 }
 
 export async function clearFreshFamily(): Promise<void> {

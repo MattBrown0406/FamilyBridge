@@ -97,7 +97,7 @@ export default function Onboarding() {
     if (!e && path === 'join') void clearPendingInvite();
     if (made?.created) {
       void clearPendingInvite();
-      if (role !== 'recovery') void markFreshFamily(focus);
+      if (role !== 'recovery' && made.familyId) void markFreshFamily(made.familyId, focus);
     }
     // Already in the person's language (a wrong invite code and a wrong staff code each have their own message).
     if (e) setErr(e);
