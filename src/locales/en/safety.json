@@ -335,8 +335,13 @@
       "busy": "The AI is busy. Try again in a minute.",
       "ai_consent_required": "Turn on AI features in Settings to use this.",
       "not_configured": "This isn't available yet.",
+      "unavailable": "We couldn't come up with ideas for that just now. Try again, or reword your message.",
+      "forbidden": "Only your family's helpers can use this.",
       "offline": "Couldn't reach the AI. Check your connection and try again."
     },
+    "copied": "Copied. Paste it into your messages to {{name}}. Nothing is logged until you say you sent it.",
+    "markSent": "I sent it",
+    "copyFailed": "We couldn't copy it from here. Select your text, copy it and send it from your phone.",
     "ideas": "Kinder ways to say it",
     "replyIdeas": "Ways you could answer",
     "demoNote": "Sample suggestions (demo).",
@@ -430,6 +435,36 @@
       "selfReport_one": "{{name}} reported {{count}} sign themselves — that's a good sign of honesty",
       "selfReport_other": "{{name}} reported {{count}} signs themselves — that's a good sign of honesty"
     },
+    "self": {
+      "introShared": "Your family shares the radar with you. You see what everyone notices, and what you tap about yourself goes here too. It's here to support you, not to judge you.",
+      "selfReported": "You said so too",
+      "level": {
+        "calm": { "body": "No warning signs this week. Notice the good things too: they count." },
+        "watch": { "body": "Something was noticed this week. One sign isn't a relapse. It's a good moment to check in with yourself and with someone you trust." },
+        "huddle": { "body": "Several signs this week. That doesn't mean you've failed. It's a good moment to reach out to your sponsor or someone you trust, and to talk with your family about what would help." }
+      },
+      "reasons": {
+        "craving": "Your obsessive thinking averaged {{recent}} this week (was {{prior}})",
+        "cravingNew": "Your obsessive thinking averaged {{recent}} this week",
+        "missedAppointments_one": "You missed {{count}} appointment",
+        "missedAppointments_other": "You missed {{count}} appointments",
+        "selfReport_one": "You reported {{count}} sign yourself. That's real honesty",
+        "selfReport_other": "You reported {{count}} signs yourself. That's real honesty"
+      },
+      "windows": {
+        "cameHome_one": "You came home from {{from}} {{count}} day ago",
+        "cameHome_other": "You came home from {{from}} {{count}} days ago",
+        "cameHomeToday": "You came home from {{from}} today",
+        "cameHomeTip": "Your tolerance is lower after time without using, so the same amount can cause an overdose, most of all in the first weeks. Keep naloxone where the people around you can find it.",
+        "relapse": "Your family noticed you may be using again",
+        "relapseTip": "There's no judgment here. After time without using, the same amount can cause an overdose. Keep naloxone close and tell someone you trust.",
+        "early_one": "You're {{count}} day into recovery",
+        "early_other": "You're {{count}} days into recovery",
+        "earlyTip": "The first months are when relapse is most common. Steady routines, meetings and time with people who care about you help most.",
+        "holidayTip": "Plan the day ahead: who'll be there, sober things to do, and an easy way to leave early if you need to.",
+        "customTip": "Hard days can stir up old feelings. Plan a little extra support for yourself."
+      }
+    },
     "huddleTitle": "Your huddle",
     "huddleBody": "Talk with the other helpers first, without {{name}}. Agree on one calm message and one next step.",
     "agreedResponse": "What you agreed to do",
@@ -466,6 +501,7 @@
     "windows": {
       "cameHome_one": "{{name}} came home from {{from}} {{count}} day ago",
       "cameHome_other": "{{name}} came home from {{from}} {{count}} days ago",
+      "cameHomeToday": "{{name}} came home from {{from}} today",
       "cameHomeTip": "Tolerance is lower after time without using, so overdose risk is higher for the first weeks. Make sure there's naloxone in the house and everyone knows where it is.",
       "relapse": "{{name}} may be using again",
       "relapseTip": "After time without using, the same amount can cause an overdose. Keep naloxone close.",
@@ -526,6 +562,8 @@
     "intro": "Naloxone (Narcan) reverses an opioid overdose, including fentanyl. It's sold without a prescription and is easy to use. Keep it where everyone knows, make sure it hasn't expired, and practice once.",
     "lowTitle": "{{name}}'s tolerance may be lower right now",
     "lowCameHome": "After time without using (treatment, detox, jail or a hospital stay), {{name}}'s tolerance is lower, so the same amount can cause an overdose. Keep naloxone close and make sure everyone knows where it is and how to use it.",
+    "lowTitleSelf": "Your tolerance may be lower right now",
+    "lowSelf": "After any time without using (treatment, detox, jail, a hospital stay or a break on your own), your body can't handle what it used to, so the same amount can cause an overdose. This is about keeping you safe, not about judging you. Keep naloxone close and make sure someone near you knows where it is.",
     "lowRelapse": "If {{name}} used again after a break, their tolerance may be lower than they think, so overdose risk is higher. Keep naloxone close and make sure everyone knows where it is.",
     "whereTitle": "Where's our naloxone?",
     "noLocation": "No place noted",
@@ -538,6 +576,7 @@
       "noDate": "No expiry date"
     },
     "noneYet": "No naloxone noted yet. If opioids could ever be involved, keep a kit at home and one with whoever is with your loved one most.",
+    "noneYetSelf": "No naloxone noted yet. If opioids could ever be involved, keep a kit at home and let someone close to you know where it is.",
     "manage": "Manage our kits",
     "addFirst": "Add our first kit",
     "add": "Add a kit",

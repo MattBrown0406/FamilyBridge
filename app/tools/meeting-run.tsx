@@ -31,10 +31,17 @@ export default function MeetingRun() {
   const here = people.filter((p) => !away.includes(p.id)).map((p) => p.id);
   const [speaker, setSpeaker] = useState(0);
   const [left, setLeft] = useState<number | null>(null);
-  const split = splitTopic(current);
-  const openAgenda = state.agenda.filter((a) => !a.done);
-  const [topic, setTopic] = useState(split ? t(`check.q.${split.key}.text`, { name: lovedName }) : openAgenda[0]?.text ?? '');
-  const [agendaId, setAgendaId] = useState<string | null>(split ? null : openAgenda[0]?.id ?? null);
+  // The Alignment Check and helpers-only items are the helpers': the database keeps them from the person in recovery,
+  // and the demo holds everyone's, so filter here too.
+  const split = helper ? splitTopic(current) : null;
+  const splitText = split ? t(`check.q.${split.key}.text`, { name: lovedName }) : null;
+  const openAgenda = state.agenda.filter((a) => !a.done && (me.role !== 'recovery' || !a.helpersOnly));
+  // Everyone can read a held meeting's topic, so a helpers-only one is never picked for them.
+  const firstTopic = openAgenda.find((a) => !a.helpersOnly);
+  const [topic, setTopic] = useState(splitText ?? firstTopic?.text ?? '');
+  const [agendaId, setAgendaId] = useState<string | null>(split ? null : firstTopic?.id ?? null);
+  // Picked on purpose, it's still a helpers' topic: the meeting's history shows a plain label instead of the words.
+  const privateTopic = (!!splitText && topic === splitText) || openAgenda.some((a) => a.helpersOnly && a.id === agendaId && a.text === topic);
   const [decisions, setDecisions] = useState<{ text: string; pact: boolean }[]>([{ text: '', pact: false }]);
   const [done, setDone] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -71,7 +78,7 @@ export default function MeetingRun() {
       const toPact = agreed.filter((d) => d.pact).map((d) => clip(d.text, 200));
       return {
         ...st,
-        familyMeetings: [...st.familyMeetings, { id: uid(), heldAt: now.toISOString(), topic: clip(topic.trim(), 300), decisions: agreed.map((d) => clip(d.text, 300)), attendees: here, createdBy: me.id }],
+        familyMeetings: [...st.familyMeetings, { id: uid(), heldAt: now.toISOString(), topic: privateTopic ? t('meeting.helpersTopic') : clip(topic.trim(), 300), decisions: agreed.map((d) => clip(d.text, 300)), attendees: here, createdBy: me.id }],
         agenda: agendaId ? st.agenda.map((a) => (a.id === agendaId ? { ...a, done: true } : a)) : st.agenda,
         pacts: cur && toPact.length && helper ? [{ ...cur, body: { ...cur.body, will: [...cur.body.will, ...toPact] }, version: cur.version + 1, updatedBy: me.id, updatedAt: now.toISOString() }] : st.pacts,
         nextFamilyMeeting: !st.nextFamilyMeeting || new Date(st.nextFamilyMeeting) < now ? next.toISOString() : st.nextFamilyMeeting,
@@ -156,10 +163,14 @@ export default function MeetingRun() {
             <ChoicePressable key={a.id} accessibilityRole="radio" aria-checked={agendaId === a.id} onPress={() => { setTopic(a.text); setAgendaId(a.id); }}>
               <Card style={{ flexDirection: 'row', gap: space(3), alignItems: 'center', borderColor: agendaId === a.id ? colors.bridge : colors.line }}>
                 <Ionicons name={agendaId === a.id ? 'radio-button-on' : 'radio-button-off'} size={18} color={colors.bridge} />
-                <Body style={{ flex: 1 }}>{a.text}</Body>
+                <View style={{ flex: 1, gap: 4, alignItems: 'flex-start' }}>
+                  <Body>{a.text}</Body>
+                  {a.helpersOnly ? <Pill text={t('meeting.helpersOnly')} color={colors.sunrise} icon="eye-off" /> : null}
+                </View>
               </Card>
             </ChoicePressable>
           ))}
+          {privateTopic ? <Small>{t('meeting.topicPrivate', { name: lovedName })}</Small> : null}
         </>
       ) : null}
 

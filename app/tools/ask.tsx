@@ -37,7 +37,7 @@ export default function BeforeYouSayYes() {
     return (
       <Screen>
         <Stack.Screen options={{ title: t('ask.title') }} />
-        <Empty icon="hand-left" title={t('ask.title')} body={t('check.helpersOnly', { name: lovedName })} />
+        <Empty icon="hand-left" title={t('ask.title')} body={t('ask.helpersOnly', { name: lovedName })} />
       </Screen>
     );
   }

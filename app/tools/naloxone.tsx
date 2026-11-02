@@ -10,7 +10,7 @@ import { useTogether } from '@/components/together/useTogether';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { NALOXONE_NATIONAL, NALOXONE_STATES, nextDistroFor, RESOURCES_VERIFIED_ON, STATE_CODES, type ResourceLink } from '@/data/naloxone';
-import { addDays, dayKey, fmtDay, parseDay } from '@/lib/dates';
+import { addDays, dayKey, fmtDayYear, parseDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { kitStatus, lowerTolerance, naloxoneReadiness } from '@/lib/safety';
@@ -52,6 +52,8 @@ export default function Naloxone() {
   const [viewState, setViewState] = useState<string | null>(null);
   const [picker, setPicker] = useState(false);
 
+  // The person in recovery reads the same safety facts as "you"; the reason behind the window stays the helpers'.
+  const self = me.role === 'recovery';
   const ready = naloxoneReadiness(state);
   const low = lowerTolerance(state);
   const iTrained = state.training.some((x) => x.memberId === me.id && x.kind === 'naloxone');
@@ -63,7 +65,8 @@ export default function Naloxone() {
 
   const openKit = (k: NaloxoneKit | null) => {
     setEdit(k ?? { id: '', location: '', kind: 'nasal', createdAt: '' });
-    setHolder(k?.holderId ?? me.id);
+    // A new kit starts with you; a kit in a shared spot stays in a shared spot until someone is picked.
+    setHolder(k ? k.holderId ?? '' : me.id);
     setWhere(k?.location ?? '');
     setExpires(k?.expiresOn ? parseDay(k.expiresOn) : addDays(new Date(), 365));
     setNoDate(!!k && !k.expiresOn);
@@ -103,9 +106,9 @@ export default function Naloxone() {
         <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
           <Row>
             <Ionicons name="alert-circle" size={22} color={colors.coral} />
-            <H2 style={{ flex: 1, color: colors.coral, fontSize: 17 }}>{t('naloxone.lowTitle', { name: lovedName })}</H2>
+            <H2 style={{ flex: 1, color: colors.coral, fontSize: 17 }}>{self ? t('naloxone.lowTitleSelf') : t('naloxone.lowTitle', { name: lovedName })}</H2>
           </Row>
-          <Body>{t(low.reason === 'cameHome' ? 'naloxone.lowCameHome' : 'naloxone.lowRelapse', { name: lovedName })}</Body>
+          <Body>{self ? t('naloxone.lowSelf') : t(low.reason === 'cameHome' ? 'naloxone.lowCameHome' : 'naloxone.lowRelapse', { name: lovedName })}</Body>
         </Card>
       ) : null}
 
@@ -122,7 +125,7 @@ export default function Naloxone() {
                     <Body style={{ fontWeight: '700' }}>{k.location || t('naloxone.noLocation')}</Body>
                     <Small>{[h ? t('naloxone.heldBy', { name: h.name }) : t('naloxone.noHolder'), t(`naloxone.kinds.${k.kind}`)].join(' · ')}</Small>
                     <View style={{ flexDirection: 'row' }}>
-                      <Pill text={status === 'noDate' ? t('naloxone.status.noDate') : t(`naloxone.status.${status}`, { day: fmtDay(k.expiresOn!) })} color={KIT_STATUS_COLOR[status]} />
+                      <Pill text={status === 'noDate' ? t('naloxone.status.noDate') : t(`naloxone.status.${status}`, { day: fmtDayYear(k.expiresOn!) })} color={KIT_STATUS_COLOR[status]} />
                     </View>
                   </Pressable>
                   <ConfirmButton icon="trash-outline" title={t('common:actions.remove')} message={t('naloxone.removeConfirm', { where: k.location || t('naloxone.noLocation') })} onConfirm={() => removeKit(k.id)} />
@@ -133,7 +136,7 @@ export default function Naloxone() {
           </Card>
         ) : (
           <Card style={{ gap: space(2) }}>
-            <Body>{t('naloxone.noneYet')}</Body>
+            <Body>{t(self ? 'naloxone.noneYetSelf' : 'naloxone.noneYet')}</Body>
             <Button icon="add-circle" title={t('naloxone.addFirst')} onPress={() => openKit(null)} />
           </Card>
         )}
@@ -259,12 +262,12 @@ export default function Naloxone() {
         </Card>
       </Section>
 
-      <Small>{RESOURCES_VERIFIED_ON ? t('naloxone.verified', { day: fmtDay(RESOURCES_VERIFIED_ON) }) : t('naloxone.verifiedNoDate')}</Small>
+      <Small>{RESOURCES_VERIFIED_ON ? t('naloxone.verified', { day: fmtDayYear(RESOURCES_VERIFIED_ON) }) : t('naloxone.verifiedNoDate')}</Small>
 
       <Sheet visible={edit !== null} onClose={() => setEdit(null)} title={edit?.id ? t('naloxone.edit') : t('naloxone.add')}>
         <Label>{t('naloxone.holder')}</Label>
         <MemberPicker value={holder} onChange={setHolder} />
-        <Button small kind="ghost" title={t('naloxone.sharedSpot')} onPress={() => setHolder('')} />
+        <Button small kind={holder ? 'ghost' : 'secondary'} icon={holder ? undefined : 'checkmark'} title={t('naloxone.sharedSpot')} onPress={() => setHolder('')} />
         <Field label={t('naloxone.where')} placeholder={t('naloxone.wherePlaceholder')} value={where} onChangeText={setWhere} maxLength={200} />
         <Label>{t('naloxone.kind')}</Label>
         <Chips options={KINDS} value={kind} onChange={setKind} labels={Object.fromEntries(KINDS.map((k) => [k, t(`naloxone.kinds.${k}`)]))} />

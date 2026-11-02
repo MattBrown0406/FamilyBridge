@@ -71,7 +71,7 @@
     "needPlaceholder": "Opcional",
     "shareNeed": "Compartirlo con la familia, sin mi nombre",
     "save": "Guardar mis respuestas",
-    "saved": "Guardado. Gracias por ser honesto.",
+    "saved": "Guardado. Gracias por tu honestidad.",
     "next": "Siguiente",
     "back": "Atrás",
     "q": {
@@ -132,8 +132,8 @@
         "5": "Todo el tiempo"
       },
       "ready": {
-        "text": "¿Qué tan listo estoy para mantener un límite, aunque {{name}} se moleste?",
-        "1": "Nada listo",
+        "text": "¿Cuánta disposición siento para mantener un límite, aunque {{name}} se moleste?",
+        "1": "Ninguna",
         "2": "Un poco",
         "3": "Algo",
         "4": "Casi del todo",
@@ -250,6 +250,7 @@
   },
   "ask": {
     "title": "Antes de decir que sí",
+    "helpersOnly": "Esta herramienta es para los familiares que apoyan. La voz de {{name}} se escucha en la reunión familiar.",
     "intro": "Cuando {{name}} te pida algo, tómate diez segundos aquí primero. El plan de su familia es tu respuesta — así nadie queda enfrentado con nadie.",
     "what": "¿Qué te pidió {{name}}?",
     "kinds": {
@@ -267,7 +268,7 @@
     "ourAnswer": "Lo que acordamos",
     "noAnswer": "Su pacto todavía no cubre esto. Gana tiempo: “Déjame hablarlo con la familia y te respondo.”",
     "ourWords": "Nuestras palabras",
-    "defaultWords": "“Te quiero. No voy a decidir esto yo solo — déjame hablarlo con la familia y te respondo.”",
+    "defaultWords": "“Te quiero. No voy a decidir esto sin la familia — déjame hablarlo con la familia y te respondo.”",
     "practice": "Practicar cómo decirlo",
     "howRespond": "¿Qué vas a hacer?",
     "responses": {
@@ -441,7 +442,7 @@
     ],
     "addItem": "Agregar algo",
     "invitation": "La invitación",
-    "invitationPlaceholder": "p. ej., Te queremos y no estamos enojados. Hay una cama lista hoy. ¿Nos dejas llevarte?",
+    "invitationPlaceholder": "p. ej., Te queremos y no hay enojo. Hay una cama lista hoy. ¿Nos dejas llevarte?",
     "messenger": "Quién debería pedírselo",
     "messengerHint": "La persona a la que {{name}} más escucha en este momento.",
     "save": "Guardar el plan",
@@ -475,6 +476,9 @@
     "notice": "{{name}} recuperó algo"
   },
   "meeting": {
+    "helpersOnly": "Solo familiares que apoyan",
+    "helpersTopic": "Un tema para los familiares que apoyan",
+    "topicPrivate": "Este tema es para los familiares que apoyan. En el historial de reuniones, {{name}} solo ve «Un tema para los familiares que apoyan».",
     "thisWeek": "Esta semana, para la reunión",
     "asks_one": "{{count}} petición — {{together}} respondida como acordaron",
     "asks_other": "{{count}} peticiones — {{together}} respondidas como acordaron",

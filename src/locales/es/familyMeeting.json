@@ -9,6 +9,7 @@
   "setFor7": "Programar a las 7 p. m.",
   "agendaTitle": "Agenda · {{n}}",
   "fromAgreement": "Del Acuerdo familiar",
+  "helpersOnly": "Solo familiares que apoyan",
   "addPlaceholder": "Agrega un tema para conversar",
   "doneCount_one": "{{count}} tema ya conversado",
   "doneCount_other": "{{count}} temas ya conversados",
