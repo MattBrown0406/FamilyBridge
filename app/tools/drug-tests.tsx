@@ -31,7 +31,8 @@ export default function DrugTests() {
   const live = mode === 'synced';
   const r = recoveryMember(state);
   const [open, setOpen] = useState(false);
-  const [scanOpen, setScanOpen] = useState(false);
+  // Reading a lab report is the first step of the same sheet: on iOS a second modal can't open while the first goes away.
+  const [scanStep, setScanStep] = useState(false);
   const [kitOpen, setKitOpen] = useState(false);
   // A kit registration on its way: a second tap waits for it (and its reload), so it can't call this person's own
   // kit "already registered" or wipe a code typed meanwhile. The ref also holds off a tap made before the re-render.
@@ -89,12 +90,20 @@ export default function DrugTests() {
 
   const remove = (id: string) => update((s) => ({ ...s, drugTests: (s.drugTests ?? []).filter((x) => x.id !== id) }));
 
-  const scan = async (input: { files?: DocFile[]; text?: string }) => {
+  // Asked before the sheet opens: the upgrade screen would be behind it, and iOS won't show the consent sheet over it.
+  const startScan = async () => {
     if (live && !plus) {
       router.push('/tools/subscription');
       return;
     }
     if (live && !(await ai.request())) return;
+    reset();
+    setErr('');
+    setScanStep(true);
+    setOpen(true);
+  };
+
+  const scan = async (input: { files?: DocFile[]; text?: string }) => {
     setBusy(true);
     setErr('');
     try {
@@ -112,8 +121,7 @@ export default function DrugTests() {
       setSubs(out.substances.filter((x) => (SUBSTANCES as readonly string[]).includes(x)));
       setSource('lab');
       setNote(out.lab ?? '');
-      setScanOpen(false);
-      setOpen(true);
+      setScanStep(false);
     } catch (e) {
       setErr(e instanceof Error ? e.message : t('scan.failed'));
     } finally {
@@ -207,8 +215,8 @@ export default function DrugTests() {
         <Stat label={t('stats.month')} value={`${count30}`} sub={t('stats.monthSub')} color={colors.bridge} icon="calendar" />
       </Row>
       <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-        <Button title={t('add')} icon="add" onPress={() => { reset(); setOpen(true); }} style={{ flexGrow: 1 }} />
-        <Button kind="secondary" title={t('scan.button')} icon="scan" onPress={() => { setErr(''); setScanOpen(true); }} style={{ flexGrow: 1 }} />
+        <Button title={t('add')} icon="add" onPress={() => { reset(); setScanStep(false); setOpen(true); }} style={{ flexGrow: 1 }} />
+        <Button kind="secondary" title={t('scan.button')} icon="scan" onPress={startScan} style={{ flexGrow: 1 }} />
       </Row>
 
       {labs.length ? (
@@ -220,48 +228,53 @@ export default function DrugTests() {
       <Section title={t('history')}>{tests.length ? tests.map(card) : <Empty icon="flask-outline" title={t('empty.title')} body={t('empty.body')} />}</Section>
       <Small>{t('privacy')}</Small>
 
-      <Sheet visible={scanOpen} onClose={() => setScanOpen(false)} title={t('scan.title')}>
-        <Body>{t('scan.body')}</Body>
-        <DocSource busy={busy} onFiles={(files) => scan({ files })} onText={(text) => scan({ text })} />
-        {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
-        {!live ? <Small>{t('scan.demo')}</Small> : null}
-      </Sheet>
-
-      <Sheet visible={open} onClose={() => setOpen(false)} title={t('add')}>
-        {reading ? (
-          <Card tint={colors.bridgeSoft} style={{ gap: space(1.5) }}>
-            <Label>{t('scan.readingTitle')}</Label>
-            <Body>{reading.summary}</Body>
-            {reading.prescribedNote ? <Small style={{ color: colors.ink }}>{reading.prescribedNote}</Small> : null}
-            <Small>{t('scan.check')}</Small>
-          </Card>
-        ) : null}
-        <Label>{t('sheet.who')}</Label>
-        <MemberPicker value={who} onChange={setWho} />
-        <Label>{t('sheet.day')}</Label>
-        <Chips options={dayOptions} value={day} onChange={setDay} labels={dayLabels} />
-        <Label>{t('sheet.kind')}</Label>
-        <Chips options={KINDS} value={kind} onChange={setKind} labels={Object.fromEntries(KINDS.map((k) => [k, t(`kinds.${k}`)]))} />
-        <Label>{t('sheet.source')}</Label>
-        <Chips options={SOURCES} value={source} onChange={setSource} labels={Object.fromEntries(SOURCES.map((k) => [k, t(`sources.${k}`)]))} />
-        <Label>{t('sheet.result')}</Label>
-        <Chips options={RESULTS} value={result} onChange={setResult} labels={Object.fromEntries(RESULTS.map((k) => [k, t(`results.${k}`)]))} />
-        {result === 'positive' ? (
+      {/* Stays open while a report is being read, so the result has a sheet to show in. */}
+      <Sheet visible={open} onClose={() => { if (!busy) setOpen(false); }} title={scanStep ? t('scan.title') : t('add')}>
+        {scanStep ? (
           <>
-            <Label>{t('sheet.substances')}</Label>
-            <MultiChips options={SUBSTANCES} values={subs} onToggle={(v) => setSubs((xs) => (xs.includes(v) ? xs.filter((x) => x !== v) : [...xs, v]))} labels={Object.fromEntries(SUBSTANCES.map((k) => [k, t(`substances.${k}`)]))} />
+            <Body>{t('scan.body')}</Body>
+            <DocSource busy={busy} onFiles={(files) => scan({ files })} onText={(text) => scan({ text })} />
+            {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+            {!live ? <Small>{t('scan.demo')}</Small> : null}
           </>
-        ) : null}
-        {result === 'missed' || result === 'refused' ? <Small>{t('sheet.missedHint')}</Small> : null}
-        <Row style={{ justifyContent: 'space-between' }}>
-          <View style={{ flex: 1 }}>
-            <Body>{t('sheet.observed')}</Body>
-            <Small>{t('sheet.observedHint')}</Small>
-          </View>
-          <Switch value={observed} onValueChange={setObserved} accessibilityLabel={t('sheet.observed')} />
-        </Row>
-        <Field label={t('sheet.note')} value={note} onChangeText={(v) => setNote(limitTyped(note, v, LIMITS.testNote))} placeholder={t('sheet.notePlaceholder')} />
-        <Button title={t('common:actions.save')} onPress={save} />
+        ) : (
+          <>
+            {reading ? (
+              <Card tint={colors.bridgeSoft} style={{ gap: space(1.5) }}>
+                <Label>{t('scan.readingTitle')}</Label>
+                <Body>{reading.summary}</Body>
+                {reading.prescribedNote ? <Small style={{ color: colors.ink }}>{reading.prescribedNote}</Small> : null}
+                <Small>{t('scan.check')}</Small>
+              </Card>
+            ) : null}
+            <Label>{t('sheet.who')}</Label>
+            <MemberPicker value={who} onChange={setWho} />
+            <Label>{t('sheet.day')}</Label>
+            <Chips options={dayOptions} value={day} onChange={setDay} labels={dayLabels} />
+            <Label>{t('sheet.kind')}</Label>
+            <Chips options={KINDS} value={kind} onChange={setKind} labels={Object.fromEntries(KINDS.map((k) => [k, t(`kinds.${k}`)]))} />
+            <Label>{t('sheet.source')}</Label>
+            <Chips options={SOURCES} value={source} onChange={setSource} labels={Object.fromEntries(SOURCES.map((k) => [k, t(`sources.${k}`)]))} />
+            <Label>{t('sheet.result')}</Label>
+            <Chips options={RESULTS} value={result} onChange={setResult} labels={Object.fromEntries(RESULTS.map((k) => [k, t(`results.${k}`)]))} />
+            {result === 'positive' ? (
+              <>
+                <Label>{t('sheet.substances')}</Label>
+                <MultiChips options={SUBSTANCES} values={subs} onToggle={(v) => setSubs((xs) => (xs.includes(v) ? xs.filter((x) => x !== v) : [...xs, v]))} labels={Object.fromEntries(SUBSTANCES.map((k) => [k, t(`substances.${k}`)]))} />
+              </>
+            ) : null}
+            {result === 'missed' || result === 'refused' ? <Small>{t('sheet.missedHint')}</Small> : null}
+            <Row style={{ justifyContent: 'space-between' }}>
+              <View style={{ flex: 1 }}>
+                <Body>{t('sheet.observed')}</Body>
+                <Small>{t('sheet.observedHint')}</Small>
+              </View>
+              <Switch value={observed} onValueChange={setObserved} accessibilityLabel={t('sheet.observed')} />
+            </Row>
+            <Field label={t('sheet.note')} value={note} onChangeText={(v) => setNote(limitTyped(note, v, LIMITS.testNote))} placeholder={t('sheet.notePlaceholder')} />
+            <Button title={t('common:actions.save')} onPress={save} />
+          </>
+        )}
       </Sheet>
 
       {/* Stays open while a registration is on its way, so a failure is shown where it can be read. */}
