@@ -39,6 +39,13 @@ export interface CrisisLineStatus {
   /** Purchased (or admin-granted) sessions not yet used. */
   credits: number;
   cycleEndsAt?: string;
+  /** The family has an active, unexpired crisis link (an SOS session open now). False from a server that doesn't say. */
+  live?: boolean;
+  /**
+   * 'not-in-family': this account is no longer a member of the family on screen (removed on another phone); nothing
+   * else here is known (all false/0) and the family is being read again. Show common:errors.notInFamily, not "not set up".
+   */
+  error?: 'not-in-family';
 }
 
 /** Family-side actions for working with professionals. Consent changes go through server RPCs. */
@@ -208,9 +215,15 @@ export function useCare() {
     // A failed lookup must not look like "not set up" or "nothing left" (callers retry or show an error).
     const { data, error } = await supabase.rpc('crisis_line_status', { p_family: state.familyId });
     if (error) throw error;
-    const d = (data ?? {}) as { configured?: boolean; requires_plus?: boolean; premium?: boolean; included_remaining?: number; credits?: number; cycle_ends_at?: string };
-    return { configured: !!d.configured, requiresPlus: !!d.requires_plus, premium: !!d.premium, includedRemaining: d.included_remaining ?? 0, credits: d.credits ?? 0, cycleEndsAt: d.cycle_ends_at };
-  }, [synced, state.familyId, state.premium, state.care?.demoAllowance]);
+    // The server answers null (with no error) only to someone who isn't a member of the family: not "not set up".
+    // Read the family again so the app sees it (as after any other refusal for a member who has gone).
+    if (data === null) {
+      void poll().catch(() => {});
+      return { configured: false, requiresPlus: false, premium: false, includedRemaining: 0, credits: 0, live: false, error: 'not-in-family' };
+    }
+    const d = (data ?? {}) as { configured?: boolean; requires_plus?: boolean; premium?: boolean; included_remaining?: number; credits?: number; cycle_ends_at?: string; live?: boolean };
+    return { configured: !!d.configured, requiresPlus: !!d.requires_plus, premium: !!d.premium, includedRemaining: d.included_remaining ?? 0, credits: d.credits ?? 0, cycleEndsAt: d.cycle_ends_at, live: d.live === true };
+  }, [synced, state.familyId, state.premium, state.care?.demoAllowance, poll]);
 
   /**
    * Start (or reopen) a 24-hour messaging session with the crisis line. Returns the crisis org id, or `started` when the
