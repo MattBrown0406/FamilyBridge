@@ -79,3 +79,14 @@ test('a newer code made by another approver replaces the one made here (shown, s
   assert.ok(shown.includes('https://x/join/THEIRS11'));
   assert.ok(!shown.includes('newCode.done'));
 });
+
+test('synced: member cards are not announced as buttons (switching is for the demo)', () => {
+  const m = mount('p', async () => ({ data: null, error: null }));
+  const cards = m.render().filter((n) => n.type === 'P' && n.props.children?.props?.children?.[0]?.type === 'Avatar');
+  assert.ok(cards.length >= 2);
+  for (const c of cards) {
+    assert.equal(c.props.accessibilityRole, undefined);
+    assert.equal(c.props.disabled, true);
+    assert.equal(c.props.onPress, undefined);
+  }
+});

@@ -133,7 +133,8 @@ export default function Family() {
         {/* People who were removed keep their history but aren't in the family any more. */}
         {state.members.filter((m) => !m.left).map((m) => (
           <View key={m.id} style={{ gap: 6 }}>
-          <Pressable accessibilityRole="button" onPress={() => switchTo(m.id)}>
+          {/* Switching who you see the app as is for the demo only: with real accounts a card is not a button. */}
+          <Pressable accessibilityRole={synced ? undefined : 'button'} disabled={synced} onPress={synced ? undefined : () => switchTo(m.id)}>
             <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), borderColor: m.id === me.id ? m.color : colors.line, borderWidth: m.id === me.id ? 2 : 1 }}>
               <Avatar member={m} size={40} />
               <View style={{ flex: 1 }}>
