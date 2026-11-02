@@ -29,7 +29,7 @@ function mount(me: any, rpc: (name: string, args: any) => Promise<any>) {
   const render = () => { at = 0; return all(Family()); };
   const newCodeButton = () => render().find((n) => n.type === 'ConfirmButton' && n.props.title === 'newCode.button');
   const texts = () => render().flatMap((n) => (typeof n.props?.children === 'string' ? [n.props.children] : Array.isArray(n.props?.children) ? n.props.children.filter((c: any) => typeof c === 'string') : []));
-  return { newCodeButton, texts, calls, refreshed: () => refreshed };
+  return { newCodeButton, texts, calls, refreshed: () => refreshed, state, render };
 }
 
 test('an approver makes a new code: it shows at once, the family re-reads, and the link uses it', async () => {
@@ -65,4 +65,17 @@ test('the confirmation says the old code stops working and joined members stay, 
   assert.match(en.confirm, /stop working/); assert.match(en.confirm, /already joined/);
   assert.match(es.confirm, /dejarán de funcionar/); assert.match(es.confirm, /ya se unieron/);
   for (const k of ['button', 'confirmTitle', 'confirm', 'done', 'failed']) assert.ok(en[k] && es[k], k);
+});
+
+test('a newer code made by another approver replaces the one made here (shown, shared and no "done" line)', async () => {
+  const m = mount('p', async () => ({ data: 'NEW98765', error: null }));
+  await m.newCodeButton().props.onConfirm();
+  assert.ok(m.texts().includes('NEW98765'), 'shown while the family still has the old code');
+  m.state.inviteCode = 'NEW98765';
+  assert.ok(m.texts().includes('NEW98765') && m.texts().includes('newCode.done'), 'and once the family reads it');
+  m.state.inviteCode = 'THEIRS11';
+  const shown = m.texts();
+  assert.ok(shown.includes('THEIRS11') && !shown.includes('NEW98765'), String(shown));
+  assert.ok(shown.includes('https://x/join/THEIRS11'));
+  assert.ok(!shown.includes('newCode.done'));
 });

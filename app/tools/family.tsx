@@ -30,7 +30,8 @@ export default function Family() {
   const [startDraft, setStartDraft] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   // A new invite code made here shows at once (the family re-reads after it); 'failed' if the server refused or was unreachable.
-  const [newCode, setNewCode] = useState<{ familyId?: string; code: string } | null>(null);
+  // `was`: the code showing when it was made. Once the family's code is neither (another approver made a newer one), it's stale.
+  const [newCode, setNewCode] = useState<{ familyId?: string; was?: string; code: string } | null>(null);
   const [codeErr, setCodeErr] = useState(false);
   const [startError, setStartError] = useState(false);
   const commitStart = () => {
@@ -72,14 +73,16 @@ export default function Family() {
     else router.replace('/');
   };
 
-  const inviteCode = newCode && newCode.familyId === state.familyId ? newCode.code : state.inviteCode;
+  const newCodeShown = !!newCode && newCode.familyId === state.familyId && (state.inviteCode === newCode.was || state.inviteCode === newCode.code);
+  const inviteCode = newCodeShown ? newCode!.code : state.inviteCode;
   // An approver can replace the code, so someone removed (or never meant to join) can't keep asking with the old one.
   const regenerateCode = async () => {
     setCodeErr(false);
     setCopied(false);
+    const was = state.inviteCode;
     const { data, error } = (await supabase?.rpc('regenerate_family_code', { p_family: state.familyId })) ?? { data: null, error: { message: 'offline' } };
     if (error || typeof data !== 'string' || !data) return setCodeErr(true);
-    setNewCode({ familyId: state.familyId, code: data });
+    setNewCode({ familyId: state.familyId, was, code: data });
     await refresh().catch(() => {});
   };
 
@@ -117,7 +120,7 @@ export default function Family() {
           <Button small icon="share-outline" title={t('shareInvite')} onPress={shareInvite} />
           {copied ? <Small style={{ color: colors.ink }}>{t('copiedTitle')} · {t('copiedBody')}</Small> : null}
           {canManage ? <ConfirmButton icon="refresh" title={t('newCode.button')} confirmTitle={t('newCode.confirmTitle')} message={t('newCode.confirm')} onConfirm={regenerateCode} /> : null}
-          {newCode && newCode.familyId === state.familyId && !codeErr ? <Small style={{ color: colors.ink }}>{t('newCode.done')}</Small> : null}
+          {newCodeShown && !codeErr ? <Small style={{ color: colors.ink }}>{t('newCode.done')}</Small> : null}
           {codeErr ? <Small style={{ color: colors.coral }}>{t('newCode.failed')}</Small> : null}
         </Card>
       ) : (
