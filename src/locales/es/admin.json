@@ -211,6 +211,7 @@
     "checkoutFinishing": "Un pago de esta práctica todavía se está procesando, así que no se eliminó. Vuelve a intentarlo en unos minutos.",
     "noEmail": "Esta cuenta no tiene correo.",
     "adminsOnly": "Solo los administradores de FamilyBridge pueden hacer esto.",
+    "busy": "Las herramientas de administración están ocupadas. Vuelve a intentarlo en un minuto.",
     "lastSeat": "Es el último miembro activo de la consulta. Para quitarlo, elimina la consulta (o su cuenta).",
     "lastOwner": "Es el único propietario activo de la consulta. Primero haz propietario a otra persona.",
     "lastAccount": "Es la última cuenta de la familia. Elimina la familia, o primero agrega otra cuenta."

@@ -211,6 +211,7 @@
     "checkoutFinishing": "A payment for this practice is still being set up, so it wasn’t deleted. Try again in a few minutes.",
     "noEmail": "There’s no email on this account.",
     "adminsOnly": "Only FamilyBridge admins can do this.",
+    "busy": "The admin tools are busy. Try again in a minute.",
     "lastSeat": "This is the practice's last active member. To remove them, delete the practice (or their account) instead.",
     "lastOwner": "This is the practice's only active owner. Make someone else an owner first.",
     "lastAccount": "This is the family's last account. Remove the family instead, or add another account first."
