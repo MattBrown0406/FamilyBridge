@@ -544,8 +544,9 @@ test('a reversed refund of an older purchase never cuts short a newer one (Plus 
 test('a reversed refund whose period has ended, or of a practice now on Square, changes nothing', async () => {
   const lapsed = harness({ billing: { source: 'square', status: 'past_due', square_subscription_id: 'SUB1', square_customer_id: 'C1', note: null }, planUntil: Date.now() - DAY, chargedThrough: Date.now() - DAY });
   assert.match((await lapsed.rc({ type: 'REFUND_REVERSED', expiration_at_ms: Date.now() - 40 * DAY })).text, /ignored/);
-  // Even one still running doesn't take a lapsed Square practice over.
-  assert.equal((await lapsed.rc({ type: 'REFUND_REVERSED', expiration_at_ms: Date.now() + 10 * DAY })).text, 'square owns this plan');
+  // Even one still running doesn't take a lapsed Square practice over (this buyer's subscription is on file for no
+  // practice, so it is turned away before the Square check).
+  assert.equal((await lapsed.rc({ type: 'REFUND_REVERSED', expiration_at_ms: Date.now() + 10 * DAY })).text, 'not on file');
   assert.deepEqual([lapsed.bill().source, lapsed.bill().status, lapsed.bill().square_subscription_id], ['square', 'past_due', 'SUB1']);
   assert.ok(!lapsed.square.some((x) => x.endsWith('/cancel')), 'Square subscription not cancelled');
   assert.ok(lapsed.planUntil() < Date.now());

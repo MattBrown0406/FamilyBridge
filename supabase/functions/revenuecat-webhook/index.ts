@@ -293,8 +293,9 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   // cancellation, refund, failed renewal) still finds a plan it already ended, so a retry or a repeat of it lands on
   // the same practice rather than on one the buyer owns now; it prefers a live plan. A reversed refund brings back
   // the purchase whose refund ended that plan, so it looks at ended plans first. A new purchase, or a buyer with no
-  // such plan, goes by the owner seat.
+  // such plan, goes by the owner seat — but only for an event that starts a plan (see bySeat below).
   let orgId: string | undefined;
+  let bySeat = false;
   if (ev.type !== 'INITIAL_PURCHASE' && ev.type !== 'NON_RENEWING_PURCHASE') {
     const { data: paid, error: paidErr } = await admin.from('practice_billing').select('org_id, status, plan, period, updated_at').eq('source', 'apple').eq('apple_user_id', userId);
     if (paidErr) return fail(paidErr);
@@ -323,11 +324,23 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
     const { data: staff, error: staffErr } = await admin.from('org_staff').select('org_id').eq('user_id', userId).eq('role', 'owner').eq('status', 'active').order('created_at').limit(1);
     if (staffErr) return fail(staffErr);
     orgId = staff?.[0]?.org_id;
+    bySeat = !!orgId;
   }
   if (!orgId) return new Response('no practice', { status: 200 });
   const now = new Date().toISOString();
   const { data: bill, error: billErr } = await admin.from('practice_billing').select('source, status, square_subscription_id, apple_user_id, plan, period').eq('org_id', orgId).maybeSingle();
   if (billErr) return fail(billErr);
+  // A subscription on file for no practice only starts a plan by the owner seat. Its ending, cancellation, failed
+  // renewal or refund (or a reversed refund) is about no plan here, so it must not end or change one another payer, a
+  // Square subscription or an admin's comp pays for. The one exception is a legacy App Store row from before the
+  // buyer was recorded (or this buyer's own row, left out above as another subscription's ended plan).
+  if (bySeat && !(ACTIVE.has(ev.type) && ev.type !== 'REFUND_REVERSED')) {
+    const legacy = bill?.source === 'apple' && (bill.apple_user_id == null || bill.apple_user_id === userId);
+    if (!legacy) {
+      console.log('revenuecat: practice event for a subscription not on file, ignored', { type: ev.type, org_id: orgId, user_id: userId, transaction_id: ev.transaction_id ?? null });
+      return new Response('not on file');
+    }
+  }
   // A practice already renewing on Square keeps that; the App Store purchase is logged for follow-up.
   const { data: orgNow, error: orgErr } = await admin.from('organizations').select('plan_until').eq('id', orgId).maybeSingle();
   if (orgErr) return fail(orgErr);
