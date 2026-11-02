@@ -826,8 +826,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         const raw = await AsyncStorage.getItem(DEMO_KEY).catch(() => null);
         if (cancelled || epoch.current !== demoEpoch) return;
         if (raw) {
-          // A saved demo that can't be read is the same as none: it starts fresh.
-          const parsed = await Promise.resolve().then(() => JSON.parse(raw) as FamilyState).catch(() => null);
+          const parsed = JSON.parse(raw) as FamilyState;
           // Demos saved before drug tests / insights / white label / Together / family safety existed start fresh so the new features have sample data.
           if (parsed?.version === 1 && Array.isArray(parsed.chat) && parsed.chat.every(Boolean) && !demoIsStale(parsed.chat.map((m) => m.at)) && Array.isArray(parsed.drugTests) && Array.isArray(parsed.pacts) && Array.isArray(parsed.naloxoneKits) && parsed.care?.handoffs?.length && parsed.chat.some((m) => m.senderStaffId)) setBoth(parsed);
         }
