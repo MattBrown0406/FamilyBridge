@@ -57,6 +57,20 @@ Deno.serve(async (req) => {
   // An update that matched no practice (deleted meanwhile) is a 404, not "ok" with an audit row.
   const NO_PRACTICE = () => json({ error: 'Practice not found.' }, 404);
   const fail = (e: { message: string }) => json({ error: e.message }, 400); // callers check `if (error)` first
+  // A failed read isn't "not found": the admin is told to try again, and nothing is changed.
+  const BUSY = () => json({ error: 'The admin tools are busy. Try again in a minute.' }, 503);
+  /** A .single() read failed for a reason other than "no row" (PGRST116). */
+  const readFailed = (e: { code?: string; message?: string } | null) => {
+    if (!e || e.code === 'PGRST116') return false;
+    console.error('admin read failed', action, e.message);
+    return true;
+  };
+  /** getUserById failed for a reason other than "no such user". */
+  const userLookupFailed = (e: { status?: number; code?: string; message?: string } | null) => {
+    if (!e || e.status === 404 || e.code === 'user_not_found') return false;
+    console.error('admin user lookup failed', action, e.message);
+    return true;
+  };
   // Files left behind by a deleted family (receipt photos) or practice (logo). Best effort: the delete itself has
   // already happened, so a storage failure is logged rather than reported as a failed delete.
   const removeStored = async (bucket: 'receipts' | 'branding', folder: string) => {
@@ -80,10 +94,16 @@ Deno.serve(async (req) => {
   try {
     switch (action) {
       case 'overview': {
-        const count = async (t: string, f?: (q: Row) => Row) => {
+        // A count that couldn't be read is null (the page shows "—"), never 0.
+        const count = async (t: string, f?: (q: Row) => Row): Promise<number | null> => {
           let q: Row = db.from(t).select('*', { count: 'exact', head: true });
           if (f) q = f(q);
-          return (await q).count ?? 0;
+          const { count: n, error } = await q;
+          if (error) {
+            console.error('admin overview count failed', t, error.message);
+            return null;
+          }
+          return n ?? 0;
         };
         const { data: users } = await db.auth.admin.listUsers({ page: 1, perPage: 1 });
         const { data: cfg } = await db.from('app_config').select('key, value');
@@ -281,7 +301,8 @@ Deno.serve(async (req) => {
         return json({ ok: true });
       }
       case 'family.delete': {
-        const { data: f } = await db.from('families').select('name').eq('id', body.id).single();
+        const { data: f, error: readError } = await db.from('families').select('name').eq('id', body.id).single();
+        if (readFailed(readError)) return BUSY();
         if (!f || body.confirm !== f.name) return json({ error: 'Type the family name exactly to confirm.' }, 400);
         const { error } = await db.from('families').delete().eq('id', body.id);
         if (error) return fail(error);
@@ -390,7 +411,8 @@ Deno.serve(async (req) => {
         return json({ ok: true });
       }
       case 'practice.delete': {
-        const { data: o } = await db.from('organizations').select('name').eq('id', body.id).single();
+        const { data: o, error: readError } = await db.from('organizations').select('name').eq('id', body.id).single();
+        if (readFailed(readError)) return BUSY();
         if (!o || body.confirm !== o.name) return json({ error: 'Type the practice name exactly to confirm.' }, 400);
         // A paid checkout still being finished may have started a Square subscription that isn't on file yet.
         // So may a payment link that was paid but not processed yet (the money would stay with a deleted practice).
@@ -450,7 +472,8 @@ Deno.serve(async (req) => {
         return json({ ok: true });
       }
       case 'account.resetPassword': {
-        const { data } = await db.auth.admin.getUserById(body.id);
+        const { data, error: lookupError } = await db.auth.admin.getUserById(body.id);
+        if (userLookupFailed(lookupError)) return BUSY();
         if (!data?.user?.email) return json({ error: 'No email on this account.' }, 400);
         // The link has to open the app's reset screen, which reads the recovery tokens (as the app's own "forgot
         // password" does). PASSWORD_RESET_REDIRECT_URL overrides it; it must be in Supabase Auth's redirect allow list.
@@ -462,7 +485,8 @@ Deno.serve(async (req) => {
       }
       case 'account.delete': {
         if (body.id === u.user.id) return json({ error: "You can't delete your own account here." }, 400);
-        const { data } = await db.auth.admin.getUserById(body.id);
+        const { data, error: lookupError } = await db.auth.admin.getUserById(body.id);
+        if (userLookupFailed(lookupError)) return BUSY();
         if (!data?.user || body.confirm !== data.user.email) return json({ error: 'Type the email exactly to confirm.' }, 400);
         // Same routine as the app's own "Delete account": family/practice rows first (deleting only the sign-in
         // was blocked by the family and staff guards), Square renewal stopped, last-account families removed.
