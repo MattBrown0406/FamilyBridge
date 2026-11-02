@@ -36,3 +36,36 @@ test('labs: the overall result and each analyte\'s result are read whatever thei
   const r = one({ kit_code: 'k1', status: 'resulted', analytes: [{ name: 'Cocaine', result: ' Positive ' }, { name: 'THC', result: 'negative' }] });
   assert.deepEqual([r.result, r.substances], ['positive', ['cocaine']]);
 });
+
+test('labs: prescribed is read as yes/no; "false" is not prescribed, and an unreadable value makes the entry invalid', () => {
+  const fyl = (prescribed: unknown) => one({ kit_code: 'k1', status: 'resulted', analytes: [{ name: 'Fentanyl', result: 'positive', prescribed }] });
+  for (const no of [false, 'false', ' FALSE ', 'no', 'No', '0', 0]) {
+    const r = fyl(no);
+    assert.equal(r.invalid, undefined, JSON.stringify(no));
+    assert.deepEqual([r.result, r.substances], ['positive', ['fentanyl']], JSON.stringify(no));
+  }
+  for (const yes of [true, 'true', ' True', 'YES', '1', 1]) {
+    const r = fyl(yes);
+    assert.deepEqual([r.result, r.substances], ['negative', []], JSON.stringify(yes));
+  }
+  // Not sent keeps today's default: not prescribed.
+  for (const missing of [undefined, null]) assert.deepEqual([fyl(missing).result, fyl(missing).substances], ['positive', ['fentanyl']]);
+  for (const bad of ['maybe', '', 'y', 2, {}, [], 'falsey']) {
+    const r = fyl(bad);
+    assert.equal(r.invalid, 'invalid entry: prescribed must be true or false', JSON.stringify(bad));
+    assert.equal(r.kitCode, 'K1');
+  }
+});
+
+test('labs: observed is read as yes/no; "false" is not observed, and an unreadable value makes the entry invalid', () => {
+  const obs = (observed: unknown) => one({ kit_code: 'k1', status: 'resulted', result: 'negative', ...(observed === 'omit' ? {} : { observed }) });
+  for (const no of [false, 'false', 'No', ' 0 ', 0]) assert.equal(obs(no).observed, false, JSON.stringify(no));
+  for (const yes of [true, 'TRUE', 'yes', '1', 1]) assert.equal(obs(yes).observed, true, JSON.stringify(yes));
+  // Not sent keeps today's default: undefined (a correction leaves it as it was); null reads as not observed.
+  assert.equal(obs('omit').observed, undefined);
+  assert.equal(obs(null).observed, false);
+  for (const bad of ['maybe', '', 2, {}, ['true']]) {
+    const r = obs(bad);
+    assert.equal(r.invalid, 'invalid entry: observed must be true or false', JSON.stringify(bad));
+  }
+});

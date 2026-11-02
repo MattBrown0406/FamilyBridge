@@ -41,6 +41,17 @@ function isoDay(v: unknown): string | undefined {
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+/** A yes/no field as a lab may send it: a boolean, or true/yes/1 and false/no/0 (any case, spaces trimmed).
+ * undefined or null is "not sent"; anything else (such as "maybe", 2 or an object) is unreadable, never true. */
+function flag(v: unknown): boolean | null | 'bad' {
+  if (v === undefined || v === null) return null;
+  if (typeof v === 'boolean') return v;
+  const t = String(typeof v === 'number' || typeof v === 'string' ? v : '').trim().toLowerCase();
+  if (t === 'true' || t === 'yes' || t === '1') return true;
+  if (t === 'false' || t === 'no' || t === '0') return false;
+  return 'bad';
+}
+
 /** FamilyBridge's own documented format (what we give a lab that has no format of its own). */
 function generic(p: Json): LabResult[] {
   // One result, { results: [...] }, or a bare array of results.
@@ -53,13 +64,19 @@ function generic(p: Json): LabResult[] {
     // A result whose analytes can't all be read isn't saved at all (a positive could be the unreadable one).
     if (Array.isArray(r.analytes) && !r.analytes.every(isObject)) return { kitCode, status: 'resulted', invalid: 'invalid entry: every analyte must be an object' };
     const analytes = Array.isArray(r.analytes) ? (r.analytes as Json[]) : [];
+    // prescribed and observed are read as yes/no; one that can't be read makes the entry invalid (a "false" read as
+    // true would turn a positive into a prescribed one, or an unobserved test into an observed one).
+    if (analytes.some((a) => flag(a.prescribed) === 'bad')) return { kitCode, status: 'resulted', invalid: 'invalid entry: prescribed must be true or false' };
+    const observedFlag = flag(r.observed);
+    if (observedFlag === 'bad') return { kitCode, status: 'resulted', invalid: 'invalid entry: observed must be true or false' };
+    const prescribed = (a: Json) => flag(a.prescribed) === true;
     // Results are read as the lab may write them (" Positive", "NEGATIVE ").
     const value = (v: unknown) => String(v ?? '').trim().toLowerCase();
-    const positives = analytes.filter((a) => value(a.result) === 'positive' && !a.prescribed).map((a) => substanceName(String(a.name)));
+    const positives = analytes.filter((a) => value(a.result) === 'positive' && !prescribed(a)).map((a) => substanceName(String(a.name)));
     // With no overall result from the lab: positive when an analyte is (and not prescribed), negative only when every
     // analyte is negative or a prescribed positive. Anything else (pending, inconclusive, no result, no analytes) is
     // pending, which isn't saved as a verified result.
-    const settled = (a: Json) => { const v = value(a.result); return v === 'negative' || (v === 'positive' && !!a.prescribed); };
+    const settled = (a: Json) => { const v = value(a.result); return v === 'negative' || (v === 'positive' && prescribed(a)); };
     const derived = positives.length ? 'positive' : analytes.length && analytes.every(settled) ? 'negative' : 'pending';
     const overall = r.result == null ? derived : value(r.result);
     // Read as the lab may write them ("Urine", " RESULTED"), before they're checked against the known values.
@@ -74,7 +91,7 @@ function generic(p: Json): LabResult[] {
       result: (['negative', 'positive', 'dilute', 'pending'].includes(overall) ? overall : 'pending') as LabResult['result'],
       // Only when the lab sent analytes: without them a later update says nothing about substances.
       substances: Array.isArray(r.analytes) ? ([...new Set(positives)] as string[]) : undefined,
-      observed: r.observed === undefined ? undefined : !!r.observed,
+      observed: r.observed === undefined ? undefined : observedFlag === true,
       reportUrl: typeof r.report_url === 'string' && r.report_url.startsWith('https://') ? r.report_url : undefined,
       note: typeof r.note === 'string' ? cut(r.note, 500) : undefined,
     };

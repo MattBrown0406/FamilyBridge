@@ -354,3 +354,18 @@ test('lab-results: a resend of a result saved (but not linked) before the tested
   assert.equal(h.tables.lab_kits[0].test_id, h.tables.drug_tests[0].id);
   assert.deepEqual(h.pushes, []);
 });
+
+test('lab-results: prescribed "false" on a positive Fentanyl saves a positive, observed "false" saves unobserved, and an unreadable one is refused', async () => {
+  const h = harness();
+  const r = await h.send({ kit_code: 'KIT-1234', status: 'resulted', observed: 'false', analytes: [{ name: 'Fentanyl', result: 'positive', prescribed: 'false' }] });
+  assert.equal(r.status, 200);
+  const t = h.tables.drug_tests[0];
+  assert.deepEqual([t.result, t.substances, t.observed], ['positive', ['fentanyl'], false]);
+  // A correction with an unreadable flag changes nothing and comes back for the lab to fix.
+  const bad = await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative', observed: 'maybe' });
+  assert.equal(bad.status, 207);
+  assert.equal(bad.body.results[0].error, 'invalid entry: observed must be true or false');
+  const bad2 = await h.send({ kit_code: 'KIT-1234', status: 'resulted', analytes: [{ name: 'Fentanyl', result: 'positive', prescribed: 'n/a' }] });
+  assert.equal(bad2.body.results[0].error, 'invalid entry: prescribed must be true or false');
+  assert.deepEqual([h.tables.drug_tests.length, h.tables.drug_tests[0].result, h.tables.drug_tests[0].observed], [1, 'positive', false]);
+});
