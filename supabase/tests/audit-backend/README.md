@@ -37,7 +37,10 @@ no ports, and removes its own container in `finally`. It reads no project secret
 connects to no existing database, sends no emails, and cannot reach edge functions
 or payment services.
 
-The runner replays every historical app SQL file in order, runs the tests against
+The runner replays the historical app SQL files in order up to the first audit's
+migration (later files, from the third audit on, are not replayed: these tests pin
+the two audits' baselines by name; the current history is covered by
+`supabase/tests/whole-app-audit/whole_app_audit.test.sql`), runs the tests against
 baseline (exactly **4 failures, 2 passes**), applies the new migration, then reruns
 (**6 passes, 0 failures**). Concurrency cases wait for an observed PostgreSQL lock
 wait, not an arbitrary sleep. Coverage includes purchased and included allowances,
@@ -74,8 +77,8 @@ On **September 29, 2026**, the existing history already extended through
 `20260929163913_audit_crisis_atomicity_privacy.sql`, which would execute too early
 and be overwritten by the October 9 definition. **Only the new, unapplied file**
 was renamed to `20261011000301_audit_crisis_atomicity_privacy.sql`, one second
-after the existing maximum. The runner verifies uniqueness and last-in-chain
-ordering. No historical file was edited. This prefix represents ordering, not a
+after the existing maximum. The runner verifies prefix uniqueness and that the
+second audit's migration directly follows it (both are pinned by name). No historical file was edited. This prefix represents ordering, not a
 claim that October 11 has arrived or that anything was applied on that date.
 
 Before deployment, the authorized release owner must reconcile actual applied

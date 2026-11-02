@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[3]
 NAME = "familybridge-audit-backend-db"
 IMAGE = "public.ecr.aws/supabase/postgres:17.6.1.143"
 MIGRATION = "20261011000301_audit_crisis_atomicity_privacy.sql"
+SECOND = "20261011000302_second_audit_active_finance_votes.sql"
 TSX = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "node_modules/.bin/tsx").resolve()
 if not TSX.is_file():
     raise SystemExit("Pass the path to the project's installed tsx executable")
@@ -72,24 +73,27 @@ try:
       grant all on storage.buckets,storage.objects to postgres;
       alter table storage.objects owner to postgres;
     """, "supabase_admin")
+    # The tests pin two baselines by name: the history up to the first audit's migration, then the second audit's,
+    # which comes right after it. Later migrations (third audit onward) are not replayed: they redefine the same
+    # functions, so they are not part of these baselines (the whole-app SQL test covers the current history).
     files = sorted((ROOT / "supabase/migrations").glob("*.sql"))
-    versions = [f.name.split("_")[0] for f in files]
+    names = [f.name for f in files]
+    versions = [n.split("_")[0] for n in names]
     assert len(set(versions)) == len(versions), "Duplicate migration prefixes"
-    second = [f for f in files if "second_audit" in f.name]
-    assert len(second) == 1 and files[-1] == second[0], "Second audit migration ordering"
-    prior = [f for f in files if f not in second]
-    assert prior[-1].name == MIGRATION
-    for path in prior[:-1]:
+    assert MIGRATION in names and SECOND in names, "Pinned audit migrations missing"
+    first_at, second_at = names.index(MIGRATION), names.index(SECOND)
+    assert second_at == first_at + 1, "Second audit migration must directly follow the first"
+    for path in files[:first_at]:
         sql(path.read_text())
         print("REPLAY", path.name, flush=True)
     print("BASELINE: expecting four security/integrity regression failures", flush=True)
     tests(4)
-    sql(prior[-1].read_text())
+    sql(files[first_at].read_text())
     print("FIXED: expecting all six tests to pass", flush=True)
     tests(0)
     print("SECOND AUDIT BASELINE: expecting two finance eligibility failures", flush=True)
     tests(2, "tests/second-audit-finance.test.ts", 3)
-    sql(second[0].read_text())
+    sql(files[second_at].read_text())
     tests(0, "tests/second-audit-finance.test.ts", 3)
     tests(0)
     assert sql("select count(*) from families") == "0", "Fixture cleanup failed"
