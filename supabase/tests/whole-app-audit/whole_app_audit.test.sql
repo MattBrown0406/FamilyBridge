@@ -3152,5 +3152,51 @@ do $$ declare ok boolean := false; begin
   assert admin_remove_member('00000000-0000-0000-0000-0000000562b3') = 'removed', 'Kid removed';
 end $$;
 
+-- 57) Turning sharing off adds a change cue for the family (as a delete does): a letter's share_family or share_pro,
+--     or a medication's share_with_family, going from on to off. One cue per statement and family; other updates
+--     (an edit, sharing turned on, a row already private) add none. The author's own update, under RLS, does it.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000571a1'), ('00000000-0000-0000-0000-0000000571a2');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000571f1', 'Share 57');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000571b1', '00000000-0000-0000-0000-0000000571f1', '00000000-0000-0000-0000-0000000571a1', 'P', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000571b2', '00000000-0000-0000-0000-0000000571f1', '00000000-0000-0000-0000-0000000571a2', 'S', 'spouse', 'active');
+insert into intervention_letters(id, family_id, author_id, body, share_family, share_pro) values
+  ('00000000-0000-0000-0000-0000000571c1', '00000000-0000-0000-0000-0000000571f1', '00000000-0000-0000-0000-0000000571b1', 'a', true, false),
+  ('00000000-0000-0000-0000-0000000571c2', '00000000-0000-0000-0000-0000000571f1', '00000000-0000-0000-0000-0000000571b1', 'b', false, true),
+  ('00000000-0000-0000-0000-0000000571c3', '00000000-0000-0000-0000-0000000571f1', '00000000-0000-0000-0000-0000000571b1', 'c', false, false);
+insert into medications(id, family_id, member_id, name, share_with_family) values
+  ('00000000-0000-0000-0000-0000000571d1', '00000000-0000-0000-0000-0000000571f1', '00000000-0000-0000-0000-0000000571b1', 'm1', true),
+  ('00000000-0000-0000-0000-0000000571d2', '00000000-0000-0000-0000-0000000571f1', '00000000-0000-0000-0000-0000000571b1', 'm2', true),
+  ('00000000-0000-0000-0000-0000000571d3', '00000000-0000-0000-0000-0000000571f1', '00000000-0000-0000-0000-0000000571b1', 'm3', false);
+-- An hour-old cue of this family goes when a new one is added.
+insert into family_change_events(family_id, at) values ('00000000-0000-0000-0000-0000000571f1', now() - interval '2 hours');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000571a1';
+do $$
+declare F uuid := '00000000-0000-0000-0000-0000000571f1';
+  cues int; before int;
+  fresh constant text := 'select count(*) from family_change_events where family_id = $1 and at > now() - interval ''1 hour''';
+begin
+  execute fresh into before using F; assert before = 0, 'no fresh cue yet';
+  -- An edit, sharing turned on and a private row updated: nothing withdrawn, no cue.
+  update intervention_letters set body = 'a2' where id = '00000000-0000-0000-0000-0000000571c1';
+  update intervention_letters set share_family = true where id = '00000000-0000-0000-0000-0000000571c3';
+  update medications set name = 'm3b', share_with_family = false where id = '00000000-0000-0000-0000-0000000571d3';
+  update medications set share_with_family = true where id = '00000000-0000-0000-0000-0000000571d3';
+  execute fresh into cues using F; assert cues = 0, format('no cue for updates that withdraw nothing (%s)', cues);
+  -- share_family on -> off: one cue, and the old one is cleared.
+  update intervention_letters set share_family = false where id = '00000000-0000-0000-0000-0000000571c1';
+  execute fresh into cues using F; assert cues = 1, format('letter share_family off: one cue (%s)', cues);
+  assert not exists (select 1 from family_change_events where family_id = F and at < now() - interval '1 hour'), 'old cue cleared';
+  -- share_pro on -> off: one more.
+  update intervention_letters set share_pro = false where id = '00000000-0000-0000-0000-0000000571c2';
+  execute fresh into cues using F; assert cues = 2, format('letter share_pro off: one more cue (%s)', cues);
+  -- Two medications' sharing off in one statement: one cue.
+  update medications set share_with_family = false where id in ('00000000-0000-0000-0000-0000000571d1', '00000000-0000-0000-0000-0000000571d2');
+  execute fresh into cues using F; assert cues = 3, format('two meds off in one statement: one cue (%s)', cues);
+end $$;
+reset role;
+
 select 'whole_app_audit: ok';
 rollback;

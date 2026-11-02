@@ -2706,3 +2706,43 @@ begin
 end $$;
 revoke all on function public.admin_remove_member(uuid) from public, anon, authenticated;
 grant execute on function public.admin_remove_member(uuid) to service_role;
+
+-- 57) Turning sharing off didn't reach the family's other phones until their next full read: once a letter's
+--     share_family (or share_pro) or a medication's share_with_family goes from on to off, the others can no longer
+--     read the row, so Realtime sends them no UPDATE, and the item stayed on their screens. Such an update now adds
+--     the same cue a delete does (section 25): one family_change_events row per family the statement withdrew
+--     something from, which makes the family's phones read again (subscribeFamily in src/store/sync.ts). Old cues
+--     of those families are cleared as announce_family_delete does. An update that withdraws nothing adds nothing.
+create or replace function public.announce_share_withdrawn()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare fids uuid[];
+begin
+  if tg_table_name = 'medications' then
+    select array_agg(distinct o.family_id) into fids
+      from was o join now_rows n on n.id = o.id
+     where o.share_with_family and not n.share_with_family;
+  else
+    select array_agg(distinct o.family_id) into fids
+      from was o join now_rows n on n.id = o.id
+     where (o.share_family and not n.share_family) or (o.share_pro and not n.share_pro);
+  end if;
+  if fids is null then return null; end if;
+  insert into family_change_events(family_id) select unnest(fids);
+  with doomed as materialized (
+    select e.id
+      from unnest(fids) f(family_id)
+      join family_change_events e on e.family_id = f.family_id and e.at < now() - interval '1 hour'
+       for update of e skip locked)
+  delete from family_change_events d using doomed where d.id = doomed.id;
+  return null;
+end $$;
+revoke all on function public.announce_share_withdrawn() from public, anon, authenticated;
+
+drop trigger if exists announce_share_withdrawn on public.intervention_letters;
+create trigger announce_share_withdrawn after update on public.intervention_letters
+  referencing old table as was new table as now_rows
+  for each statement execute function public.announce_share_withdrawn();
+drop trigger if exists announce_share_withdrawn on public.medications;
+create trigger announce_share_withdrawn after update on public.medications
+  referencing old table as was new table as now_rows
+  for each statement execute function public.announce_share_withdrawn();
