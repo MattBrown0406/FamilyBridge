@@ -84,7 +84,7 @@ export default function RadarScreen() {
     const sentOther = other;
     const refused = await save((s) => {
       const kept = s.observations.find((o) => o.id === id);
-      const obs = { id, memberId: me.id, sign: clean, note: clip(sentNote.trim(), 500), selfReport: self, createdAt: kept?.createdAt ?? new Date().toISOString() };
+      const obs = { id, memberId: me.id, sign: clean, note: clip(note.trim(), 500), selfReport: self, createdAt: kept?.createdAt ?? new Date().toISOString() };
       return { ...s, observations: kept ? s.observations.map((o) => (o.id === id ? obs : o)) : [...s.observations, obs] };
     });
     savingNow.current = false;
