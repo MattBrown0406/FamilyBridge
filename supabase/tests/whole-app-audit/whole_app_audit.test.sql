@@ -3686,5 +3686,69 @@ do $$ begin
   assert exists (select 1 from family_change_events where family_id = '00000000-0000-0000-0000-0000000596f1'), 'the delete sent the family''s cue';
 end $$;
 
+-- 59g) A parent or partner can delete a registered lab kit whose registrant left or was deleted; a sibling or the
+--      person in recovery can't; and a current member's kit or a kit the lab has moved on stays.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000597a1'), ('00000000-0000-0000-0000-0000000597a2'),
+  ('00000000-0000-0000-0000-0000000597a3'), ('00000000-0000-0000-0000-0000000597a4'), ('00000000-0000-0000-0000-0000000597a5'),
+  ('00000000-0000-0000-0000-0000000597a6');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000597f1', 'Kits 597');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000597b1', '00000000-0000-0000-0000-0000000597f1', '00000000-0000-0000-0000-0000000597a1', 'Mom', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000597b2', '00000000-0000-0000-0000-0000000597f1', '00000000-0000-0000-0000-0000000597a2', 'Dad', 'spouse', 'active'),
+  ('00000000-0000-0000-0000-0000000597b3', '00000000-0000-0000-0000-0000000597f1', '00000000-0000-0000-0000-0000000597a3', 'R', 'recovery', 'active'),
+  ('00000000-0000-0000-0000-0000000597b4', '00000000-0000-0000-0000-0000000597f1', '00000000-0000-0000-0000-0000000597a4', 'Sib left', 'sibling', 'active'),
+  ('00000000-0000-0000-0000-0000000597b5', '00000000-0000-0000-0000-0000000597f1', '00000000-0000-0000-0000-0000000597a5', 'Sib deleted', 'sibling', 'active'),
+  ('00000000-0000-0000-0000-0000000597b6', '00000000-0000-0000-0000-0000000597f1', '00000000-0000-0000-0000-0000000597a6', 'Sib here', 'sibling', 'active');
+insert into lab_partners(id, name, slug, key_hash, active) values
+  ('00000000-0000-0000-0000-0000000597c1', 'Lab 597', 'lab-597', 'x', true);
+insert into lab_kits(id, family_id, member_id, lab_id, kit_code, status, registered_by) values
+  ('00000000-0000-0000-0000-0000000597e1', '00000000-0000-0000-0000-0000000597f1', '00000000-0000-0000-0000-0000000597b3', '00000000-0000-0000-0000-0000000597c1', 'K597-1', 'registered', '00000000-0000-0000-0000-0000000597b4'),
+  ('00000000-0000-0000-0000-0000000597e2', '00000000-0000-0000-0000-0000000597f1', '00000000-0000-0000-0000-0000000597b3', '00000000-0000-0000-0000-0000000597c1', 'K597-2', 'registered', '00000000-0000-0000-0000-0000000597b5'),
+  ('00000000-0000-0000-0000-0000000597e3', '00000000-0000-0000-0000-0000000597f1', '00000000-0000-0000-0000-0000000597b3', '00000000-0000-0000-0000-0000000597c1', 'K597-3', 'registered', '00000000-0000-0000-0000-0000000597b6'),
+  ('00000000-0000-0000-0000-0000000597e4', '00000000-0000-0000-0000-0000000597f1', '00000000-0000-0000-0000-0000000597b3', '00000000-0000-0000-0000-0000000597c1', 'K597-4', 'resulted', '00000000-0000-0000-0000-0000000597b4');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000597a1';
+select remove_member('00000000-0000-0000-0000-0000000597b4');
+select set_config('familybridge.removing', '', true);
+reset role;
+delete from family_members where id = '00000000-0000-0000-0000-0000000597b5';
+do $$ begin
+  assert (select registered_by is null from lab_kits where id = '00000000-0000-0000-0000-0000000597e2'), 'the deleted registrant is cleared';
+end $$;
+delete from family_change_events where family_id = '00000000-0000-0000-0000-0000000597f1';  -- so the cue below is the test's
+set local role authenticated;
+do $$ declare who text; n int; begin
+  -- Not an approver: the person in recovery, a current sibling (while a parent has an account).
+  foreach who in array array['00000000-0000-0000-0000-0000000597a3', '00000000-0000-0000-0000-0000000597a6'] loop
+    perform set_config('request.jwt.claim.sub', who, true);
+    with d as (delete from lab_kits where id in ('00000000-0000-0000-0000-0000000597e1', '00000000-0000-0000-0000-0000000597e2') returning 1)
+    select count(*) into n from d;
+    assert n = 0, 'a non-approver deletes nothing: ' || who;
+  end loop;
+  assert not exists (select 1 from family_change_events where family_id = '00000000-0000-0000-0000-0000000597f1'), 'no cue for nothing';
+  -- The approver can't delete a current member's kit or one the lab has moved on.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000597a1', true);
+  with d as (delete from lab_kits where id in ('00000000-0000-0000-0000-0000000597e3', '00000000-0000-0000-0000-0000000597e4') returning 1)
+  select count(*) into n from d;
+  assert n = 0, 'current member''s kit and a resulted kit stay';
+  -- Dad (a partner) deletes the kit whose registrant left; Mom the one whose registrant was deleted.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000597a2', true);
+  with d as (delete from lab_kits where id = '00000000-0000-0000-0000-0000000597e1' returning 1) select count(*) into n from d;
+  assert n = 1, 'registrant left: deleted by an approver';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000597a1', true);
+  with d as (delete from lab_kits where id = '00000000-0000-0000-0000-0000000597e2' returning 1) select count(*) into n from d;
+  assert n = 1, 'registrant deleted: deleted by an approver';
+  -- The current sibling can still delete their own registered kit.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000597a6', true);
+  with d as (delete from lab_kits where id = '00000000-0000-0000-0000-0000000597e3' returning 1) select count(*) into n from d;
+  assert n = 1, 'a registrant still deletes their own kit';
+end $$;
+reset role;
+do $$ begin
+  assert (select count(*) = 1 and bool_and(status = 'resulted') from lab_kits where family_id = '00000000-0000-0000-0000-0000000597f1'), 'only the resulted kit stays';
+  assert exists (select 1 from family_change_events where family_id = '00000000-0000-0000-0000-0000000597f1'), 'the delete sent the family''s cue';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

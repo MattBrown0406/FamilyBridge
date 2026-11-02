@@ -3125,3 +3125,17 @@ create policy tests_delete on public.drug_tests for delete
              and (logged_by_member is null
                   or exists (select 1 from public.family_members m where m.id = logged_by_member
                              and m.user_id is null and m.left_at is not null))));
+
+-- 59g) Likewise a lab kit: one registered by a member who later left (or deleted their account, which clears
+--     registered_by) could never be removed, since only its registrant could delete it. A parent or partner can now
+--     delete a kit that is still only registered and whose registrant is gone (no account and left_at set, or
+--     deleted). A kit the lab has moved on (collected, received, resulted, rejected) stays, as does a current
+--     member's kit; there is still no update policy (status comes only from the lab). The delete still sends the
+--     family's change cue (announce_family_delete).
+drop policy if exists kits_delete on public.lab_kits;
+create policy kits_delete on public.lab_kits for delete
+  using ((status = 'registered' and registered_by = public.my_member_id(family_id))
+         or (status = 'registered' and public.is_family_approver(family_id)
+             and (registered_by is null
+                  or exists (select 1 from public.family_members m where m.id = registered_by
+                             and m.user_id is null and m.left_at is not null))));
