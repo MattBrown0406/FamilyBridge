@@ -82,8 +82,9 @@ export default function Onboarding() {
     const you = { name, role, relation: relation.trim() || ROLE_LABEL[role] };
     const start = typeof n === 'number' ? dayKey(addDays(new Date(), -n)) : undefined;
     const pro = { name, title };
-    // A code they cleared from the field is forgotten, so Today doesn't offer it back.
-    if (path === 'create' && role !== 'recovery') await (cleanCode(providerCode) ? savePendingConnect(providerCode) : clearPendingConnect());
+    // A code they cleared from the field, or cut down to too short to be one, is forgotten (an older saved code isn't
+    // kept in its place), so Today doesn't offer it back.
+    if (path === 'create' && role !== 'recovery') await (cleanCode(providerCode).length >= 6 ? savePendingConnect(providerCode) : clearPendingConnect());
     const made = path === 'create' ? await createFamily(familyName, you, start, chosen ? { stage: chosen, focus: role !== 'recovery' ? focus ?? undefined : undefined } : undefined) : null;
     const e =
       made ? made.error
@@ -219,6 +220,9 @@ export default function Onboarding() {
                   autoCapitalize="characters"
                   placeholder={t('onboarding.providerCodePlaceholder')}
                 />
+                {providerCode && cleanCode(providerCode).length < 6 ? (
+                  <Small style={{ color: colors.coralDeep }}>{t('onboarding.providerCodeShort')}</Small>
+                ) : null}
                 <Small>{t('onboarding.providerCodeHint')}</Small>
               </>
             ) : null}

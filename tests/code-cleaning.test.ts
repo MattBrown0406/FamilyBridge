@@ -2,6 +2,7 @@
 // connect links clean them (upper-case, only A-Z0-9) before they are counted or sent, instead of being refused.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { loadModule } from './helpers/module';
 
 const clean = (c: string) => c.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -146,4 +147,27 @@ test('savePendingConnect: a pasted connect link is saved as its code', async () 
   assert.equal(await pc.readPendingConnect(), 'AB12CD34');
   await pc.savePendingConnect('ab12-cd99');
   assert.equal(await pc.readPendingConnect(), 'AB12CD99', 'a typed code is cleaned as before');
+});
+
+test('round 83: a provider code cut down below six characters is forgotten (not left as the old one) and says so', async () => {
+  const saved: string[] = [];
+  const o = onboarding([], saved);
+  o.render().filter((n) => n.type === 'CP')[0].props.onPress(); // Start a family
+  o.find((p) => p.label === 'onboarding.firstName')?.onChangeText('Ana');
+  o.find((p) => p.label === 'onboarding.providerCode').onChangeText('AB12');
+  assert.ok(o.render().some((n) => n.props?.children === 'onboarding.providerCodeShort'), 'says it is too short');
+  await o.find((p) => p.title === 'onboarding.createSubmit').onPress();
+  assert.deepEqual(saved, ['cleared'], 'the saved code is cleared, not kept');
+  const full: string[] = [];
+  const f = onboarding([], full);
+  f.render().filter((n) => n.type === 'CP')[0].props.onPress();
+  f.find((p) => p.label === 'onboarding.firstName')?.onChangeText('Ana');
+  f.find((p) => p.label === 'onboarding.providerCode').onChangeText('AB12CD');
+  assert.ok(!f.render().some((n) => n.props?.children === 'onboarding.providerCodeShort'));
+  await f.find((p) => p.title === 'onboarding.createSubmit').onPress();
+  assert.deepEqual(full, ['AB12CD']);
+});
+
+test('round 83: the short-code line exists in en and es', () => {
+  for (const l of ['en', 'es']) assert.ok(JSON.parse(readFileSync(`src/locales/${l}/auth.json`, 'utf8')).onboarding.providerCodeShort, l);
 });
