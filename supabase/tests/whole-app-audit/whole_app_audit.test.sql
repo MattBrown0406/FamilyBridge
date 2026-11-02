@@ -4475,5 +4475,35 @@ do $$ begin
     'its report holds its own messages, not the next session''s';
 end $$;
 
+-- 59z) A family member's message over a live crisis link gets through the respect filter even when the practice
+--      stops being the crisis line mid-session; once that link isn't a live crisis one, the filter applies again.
+reset role;
+update organizations set is_crisis_line = false where id = (select org from sos59y);
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000600a1';
+insert into care_messages(family_id, org_id, sender_member_id, text)
+  select '00000000-0000-0000-0000-0000000600f1', org, '00000000-0000-0000-0000-0000000600b1', 'He screamed "fuck you, I will end you" and left' from sos59y;
+reset role;
+do $$ begin
+  assert exists (select 1 from care_messages where family_id = '00000000-0000-0000-0000-0000000600f1' and text like 'He screamed%'),
+    'a quote of danger still gets through in an open crisis conversation after the flag change';
+end $$;
+-- The link becomes ongoing care (same row): the filter applies to a non-urgent message, not to an urgent one.
+update family_links set kind = 'ongoing', expires_at = null where id = (select link1 from sos59y);
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000600a1';
+do $$ begin
+  begin
+    insert into care_messages(family_id, org_id, sender_member_id, text)
+      select '00000000-0000-0000-0000-0000000600f1', org, '00000000-0000-0000-0000-0000000600b1', 'fuck you' from sos59y;
+    assert false, 'ongoing care goes through the filter';
+  exception when raise_exception then assert sqlerrm = 'blocked by the family respect filter', sqlerrm;
+  end;
+  insert into care_messages(family_id, org_id, sender_member_id, text, urgent)
+    select '00000000-0000-0000-0000-0000000600f1', org, '00000000-0000-0000-0000-0000000600b1', 'He said "fuck you" again', true from sos59y;
+end $$;
+reset role;
+update organizations set is_crisis_line = true where id = (select org from sos59y);
+
 select 'whole_app_audit: ok';
 rollback;
