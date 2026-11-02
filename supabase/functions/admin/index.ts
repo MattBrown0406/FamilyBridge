@@ -13,6 +13,8 @@ const CORS = {
 };
 const ROLES = ['recovery', 'parent', 'spouse', 'sibling', 'child', 'grandparent', 'professional'];
 const CONFIG_KEYS = ['crisis_requires_plus'];
+/** The most rows a family or practice list returns; with withMeta, `capped` says there were more (refine the search). */
+const LIST_CAP = 200;
 
 /** Why a value can't be stored for an app_config key the app reads, or null when it can (other keys aren't checked). */
 export function configValueError(key: string, value: unknown): string | null {
@@ -96,19 +98,20 @@ Deno.serve(async (req) => {
       }
 
       case 'families': {
-        let q = db.from('families').select('id, name, created_at, family_members(id, status, left_at), family_links(status, kind, expires_at, organizations(name)), family_subscriptions(active_until)').order('created_at', { ascending: false }).limit(200);
+        let q = db.from('families').select('id, name, created_at, family_members(id, status, left_at), family_links(status, kind, expires_at, organizations(name)), family_subscriptions(active_until)').order('created_at', { ascending: false }).limit(LIST_CAP + 1);
         if (body.q) q = q.ilike('name', `%${body.q}%`);
         const { data, error } = await q;
         if (error) return fail(error);
         const now = Date.now();
-        return json((data ?? []).map((f: Row) => ({
+        const families = (data ?? []).slice(0, LIST_CAP).map((f: Row) => ({
           id: f.id, name: f.name, createdAt: f.created_at,
           // A removed member keeps a row (status as it was, user_id null, left_at set): not counted.
           members: f.family_members.filter((m: Row) => m.status === 'active' && !m.left_at).length,
           pending: f.family_members.filter((m: Row) => m.status === 'pending' && !m.left_at).length,
           practices: f.family_links.filter((l: Row) => l.status === 'active' && (!l.expires_at || new Date(l.expires_at).getTime() > now)).map((l: Row) => l.organizations?.name).filter(Boolean),
           premium: (Array.isArray(f.family_subscriptions) ? f.family_subscriptions : [f.family_subscriptions]).some((s: Row) => s && new Date(s.active_until).getTime() > now),
-        })));
+        }));
+        return json(body.withMeta ? { families, capped: (data ?? []).length > LIST_CAP } : families);
       }
 
       case 'family': {
@@ -144,17 +147,18 @@ Deno.serve(async (req) => {
       }
 
       case 'practices': {
-        let q = db.from('organizations').select('id, name, kind, is_crisis_line, white_label_until, plan, plan_until, billing_period, created_at, org_staff(id, status), family_links(status, expires_at)').order('created_at', { ascending: false }).limit(200);
+        let q = db.from('organizations').select('id, name, kind, is_crisis_line, white_label_until, plan, plan_until, billing_period, created_at, org_staff(id, status), family_links(status, expires_at)').order('created_at', { ascending: false }).limit(LIST_CAP + 1);
         if (body.q) q = q.ilike('name', `%${body.q}%`);
         const { data, error } = await q;
         if (error) return fail(error);
         const now = Date.now();
-        return json((data ?? []).map((o: Row) => ({
+        const practices = (data ?? []).slice(0, LIST_CAP).map((o: Row) => ({
           id: o.id, name: o.name, kind: o.kind, isCrisisLine: o.is_crisis_line, whiteLabelUntil: o.white_label_until, plan: o.plan, planUntil: o.plan_until, billingPeriod: o.billing_period, createdAt: o.created_at,
           staff: o.org_staff.filter((s: Row) => s.status === 'active').length,
           pending: o.org_staff.filter((s: Row) => s.status === 'pending').length,
           families: o.family_links.filter((l: Row) => l.status === 'active' && (!l.expires_at || new Date(l.expires_at).getTime() > now)).length,
-        })));
+        }));
+        return json(body.withMeta ? { practices, capped: (data ?? []).length > LIST_CAP } : practices);
       }
 
       case 'practice': {
@@ -335,6 +339,8 @@ Deno.serve(async (req) => {
       }
       case 'practice.crisisLine': {
         const { data: updated, error } = await db.from('organizations').update({ is_crisis_line: !!body.value }).eq('id', body.id).select('id');
+        // organizations_one_crisis_line: every SOS goes to one practice.
+        if (error?.code === '23505') return json({ error: 'Another practice is already the crisis line. Turn it off there first.' }, 409);
         if (error) return fail(error);
         if (!updated?.length) return NO_PRACTICE();
         await audit('practice.crisisLine', 'practice', body.id, { value: !!body.value });
