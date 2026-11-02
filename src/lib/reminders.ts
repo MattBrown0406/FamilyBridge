@@ -61,7 +61,9 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
     const whose = (id: string) => (id === memberId ? undefined : (state.members.find((m) => m.id === id)?.name ?? ''));
     const meds = state.medications.filter((m) => remindsDoses(state, memberId, synced, m));
     const now = Date.now();
-    const appts = state.appointments.filter((a) => (a.memberId === memberId || (!!me && remindsApptCheckIn(state, me, synced, demo, a))) && a.status === 'upcoming' && new Date(a.at).getTime() - 3600e3 > now);
+    const appts = state.appointments.filter((a) => (a.memberId === memberId || (!!me && remindsApptCheckIn(state, me, synced, demo, a))) && a.status === 'upcoming' && new Date(a.at).getTime() - 3600e3 > now)
+      // Soonest first, so the 40 scheduled below are the next 40 and not whichever were added first.
+      .sort((x, y) => new Date(x.at).getTime() - new Date(y.at).getTime());
     const kits = (state.naloxoneKits ?? []).filter((k) => k.expiresOn && (me ? remindsKit(state, me, synced, demo, k) : k.holderId === memberId || (!k.holderId && k.createdBy === memberId)));
     // Naloxone: two weeks before it expires and on the day, at 10:00 (only dates still ahead).
     const kitAlerts = kits.flatMap((k) => {
@@ -69,7 +71,7 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
       return [{ at: new Date(exp.getFullYear(), exp.getMonth(), exp.getDate() - 14, 10), today: false }, { at: new Date(exp.getFullYear(), exp.getMonth(), exp.getDate(), 10), today: true }]
         .filter((x) => x.at.getTime() > now)
         .map((x) => ({ id: k.id, at: x.at, body: text.kitBody(k.location, dayKey(exp), x.today) }));
-    });
+    }).sort((x, y) => x.at.getTime() - y.at.getTime()); // soonest first, before the cap of 10
     const outreachDays = state.outreachRotation && state.members.some((m) => m.role === 'recovery' && !m.left) ? myDays(state, memberId) : [];
     // Who is reminded is in it too (synced, demo, and each item with whose it is), so a change reschedules.
     const signature = JSON.stringify([state.familyId, memberId, synced, demo,
