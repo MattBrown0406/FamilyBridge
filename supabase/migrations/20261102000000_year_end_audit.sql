@@ -10,14 +10,14 @@ drop policy if exists agenda_read on public.agenda_items;
 drop policy if exists agenda_insert on public.agenda_items;
 drop policy if exists agenda_update on public.agenda_items;
 drop policy if exists agenda_delete on public.agenda_items;
-create policy agenda_read on public.agenda_items for select
+create policy agenda_read on public.agenda_items for select to authenticated
   using (public.is_family_member(family_id) and not (helpers_only and public.i_am_recovery(family_id)));
-create policy agenda_insert on public.agenda_items for insert
+create policy agenda_insert on public.agenda_items for insert to authenticated
   with check (public.is_family_member(family_id) and not (helpers_only and public.i_am_recovery(family_id)));
-create policy agenda_update on public.agenda_items for update
+create policy agenda_update on public.agenda_items for update to authenticated
   using (public.is_family_member(family_id) and not (helpers_only and public.i_am_recovery(family_id)))
   with check (public.is_family_member(family_id) and not (helpers_only and public.i_am_recovery(family_id)));
-create policy agenda_delete on public.agenda_items for delete
+create policy agenda_delete on public.agenda_items for delete to authenticated
   using (public.is_family_member(family_id) and not (helpers_only and public.i_am_recovery(family_id)));
 
 -- 2) Who approves for a family, in one place, so is_family_approver and the money rules can't drift apart. Parents and
