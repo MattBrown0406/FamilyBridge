@@ -33,7 +33,7 @@ export function useUnsavedGuard(dirty: boolean) {
   usePreventRemove(dirty, ({ data }) => {
     void confirmLeave().then((leave) => {
       if (leave) navigation.dispatch(data.action);
-      else if (Platform.OS === 'web' && here.current && location.href !== here.current) history.pushState(history.state, '', here.current);
+      else if (Platform.OS === 'web' && here.current && location.href !== here.current) history.forward();
     });
   });
 }
