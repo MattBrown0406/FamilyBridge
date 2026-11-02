@@ -7,8 +7,12 @@ type Row = Record<string, any>;
 const DAY = 86400_000;
 
 class BillingChangedError extends Error {}
+class SquareError extends Error {
+  constructor(message: string, readonly detail?: unknown) { super(message); }
+}
 
-function setup(billFails: boolean, cancel: (...a: unknown[]) => Promise<boolean> = async () => true, failing: string[] = []) {
+function setup(billFails: boolean, cancel: (...a: unknown[]) => Promise<boolean> = async () => true, failing: string[] = [], checkoutFails?: Error) {
+  const logged: unknown[][] = [];
   const checkouts: Row[] = [];
   const tables: Record<string, Row | null> = {
     org_staff: { role: 'owner', status: 'active' },
@@ -27,20 +31,20 @@ function setup(billFails: boolean, cancel: (...a: unknown[]) => Promise<boolean>
     '../_shared/square.ts': {
       BillingChangedError,
       cancelSquareSubscription: cancel,
-      createCheckout: async (_db: unknown, o: Row) => (checkouts.push(o), { url: 'https://square.example/pay' }),
+      createCheckout: async (_db: unknown, o: Row) => { if (checkoutFails) throw checkoutFails; checkouts.push(o); return { url: 'https://square.example/pay' }; },
       finalizeCheckout: async () => ({ ok: true }),
       isPeriod: () => true,
       isPlan: () => true,
-      SquareError: class extends Error {},
+      SquareError,
       squareConfigured: () => true,
       unfinishedCheckout: async () => false,
     },
-  }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, console: { ...console, error: () => {} } });
+  }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, console: { ...console, error: (...a: unknown[]) => { logged.push(a); } } });
   const call = async (body: Row = { action: 'checkout', orgId: 'o1', plan: 'practice', period: 'month' }) => {
     const r = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify(body) }));
     return { status: r.status, body: await r.json() };
   };
-  return { call, checkouts, tables };
+  return { call, checkouts, tables, logged };
 }
 
 test('practice checkout: a failed practice_billing read answers 502 and starts no Square checkout', async () => {
@@ -81,9 +85,9 @@ test('practice billing: a practice that really isn\'t there still answers 404', 
   assert.equal((await h.call({ action: 'status', orgId: 'o1' })).status, 404);
 });
 
-// Round 65: only a live App Store plan holds a Square checkout; a canceled one doesn't, unless it still holds a
-// Square subscription.
-test('practice checkout: a canceled App Store plan no longer answers apple_active; one still holding a Square subscription does', async () => {
+// Round 65: only a live App Store plan holds a Square checkout; a canceled one doesn't. Round 66: nor does one still
+// holding a leftover Square subscription (the new checkout's renewal cancels that previous subscription).
+test('practice checkout: a canceled App Store plan no longer answers apple_active, leftover Square subscription or not', async () => {
   for (const status of ['active', 'canceling', 'past_due']) {
     const h = setup(false);
     h.tables.practice_billing = { source: 'apple', status, plan: 'practice', period: 'month', note: null, square_subscription_id: null };
@@ -96,9 +100,26 @@ test('practice checkout: a canceled App Store plan no longer answers apple_activ
   assert.equal(canceled.checkouts.length, 1);
   const leftover = setup(false);
   leftover.tables.practice_billing = { source: 'apple', status: 'canceled', plan: 'practice', period: 'month', note: null, square_subscription_id: 'SQ1' };
-  assert.deepEqual([(await leftover.call()).body.error, leftover.checkouts.length], ['apple_active', 0]);
+  const l = await leftover.call();
+  assert.deepEqual([l.status, l.body, leftover.checkouts.length], [200, { url: 'https://square.example/pay' }, 1]);
   // The status the app shows says the same, so its Apple notice matches the checkout's answer.
   assert.equal((await canceled.call({ action: 'status', orgId: 'o1' })).body.appleActive, false);
-  assert.equal((await leftover.call({ action: 'status', orgId: 'o1' })).body.appleActive, true);
+  assert.equal((await leftover.call({ action: 'status', orgId: 'o1' })).body.appleActive, false);
   assert.equal((await setup(false).call({ action: 'status', orgId: 'o1' })).body.appleActive, true);
+});
+
+// Round 66: Square's own error text is logged, never sent to the browser; only this code's own messages are.
+test('practice checkout: a Square refusal answers a fixed text; its wording and detail are only logged', async () => {
+  const h = setup(false, async () => true, [], new SquareError('Square: Card token abc_123 is invalid for merchant M9', [{ code: 'INVALID_VALUE' }]));
+  h.tables.practice_billing = null;
+  const r = await h.call();
+  assert.deepEqual([r.status, r.body], [502, { error: 'Something went wrong. Please try again.' }]);
+  const log = JSON.stringify(h.logged);
+  assert.match(log, /Card token abc_123/);
+  assert.match(log, /INVALID_VALUE/);
+  for (const own of ['Square is not set up yet.', 'Could not reach billing. Please try again.']) {
+    const o = setup(false, async () => true, [], new SquareError(own));
+    o.tables.practice_billing = null;
+    assert.deepEqual((await o.call()).body, { error: own });
+  }
 });

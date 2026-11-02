@@ -19,6 +19,8 @@ const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { sta
 // Where Square sends the owner after paying. Only FamilyBridge's own pages are accepted from the client.
 // Practice owners pay on familybridgeapp.com/practice-billing (the Lovable site); Lovable previews and localhost are for testing.
 const DEFAULT_RETURN = Deno.env.get('PRACTICE_BILLING_RETURN_URL') ?? 'https://familybridgeapp.com/practice-billing/complete';
+// SquareError messages written by _shared/square.ts itself (safe to show); any other is Square's own text.
+const OWN_MESSAGES = ['Square is not set up yet.', 'Could not reach billing. Please try again.'];
 const RETURN_OK = /^(https:\/\/((www|app)\.)?familybridgeapp\.com|https:\/\/[a-z0-9-]+\.(lovable\.app|lovableproject\.com)|http:\/\/localhost:\d+)\//;
 
 Deno.serve(async (req) => {
@@ -60,7 +62,7 @@ Deno.serve(async (req) => {
       return json({ error: 'Something went wrong. Please try again.' }, 502);
     }
     if (!org) return json({ error: 'Practice not found.' }, 404);
-    const { data: bill, error: billErr } = await db.from('practice_billing').select('source, status, plan, period, note, square_subscription_id').eq('org_id', body.orgId).maybeSingle();
+    const { data: bill, error: billErr } = await db.from('practice_billing').select('source, status, plan, period, note').eq('org_id', body.orgId).maybeSingle();
     // Without it the apple_active / already_on_plan guards below can't be checked: never start a checkout blind.
     if (billErr) {
       console.error('practice-billing read', billErr.message);
@@ -68,9 +70,10 @@ Deno.serve(async (req) => {
     }
     const active = org?.plan && org.plan !== 'none' && org.plan_until && new Date(org.plan_until).getTime() > Date.now();
     // An App Store plan that is still live (not 'canceled') renews there, so a Square checkout would charge twice. A
-    // canceled one that still holds a Square subscription (a takeover whose cancel failed) is held too, until that
-    // subscription is dealt with. The app reads this as `appleActive` (status) to match the checkout's apple_active.
-    const appleActive = !!active && bill?.source === 'apple' && (bill.status !== 'canceled' || !!bill.square_subscription_id);
+    // canceled one is not held, even with a leftover Square subscription on file (a takeover whose cancel failed): the
+    // new checkout's renewal cancels that previous subscription (or notes it for an admin). The app reads this as
+    // `appleActive` (status) to match the checkout's apple_active.
+    const appleActive = !!active && bill?.source === 'apple' && bill.status !== 'canceled';
 
     switch (body.action) {
       case 'status':
@@ -104,7 +107,8 @@ Deno.serve(async (req) => {
     }
   } catch (e) {
     if (e instanceof BillingChangedError) return json({ error: 'billing_changed' }, 409);
-    console.error('practice-billing', body.action, e);
-    return json({ error: e instanceof SquareError ? e.message : 'Something went wrong. Please try again.' }, 502);
+    // Square's own wording (and its error detail) is for the logs, never the browser: only this code's own messages go back.
+    console.error('practice-billing', body.action, e instanceof Error ? e.message : e, e instanceof SquareError ? JSON.stringify(e.detail ?? null) : e);
+    return json({ error: e instanceof SquareError && OWN_MESSAGES.includes(e.message) ? e.message : 'Something went wrong. Please try again.' }, 502);
   }
 });
