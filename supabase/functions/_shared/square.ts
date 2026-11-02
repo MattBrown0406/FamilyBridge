@@ -289,7 +289,13 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
     if (billError) throw billError;
     const done = { ok: true as const, plan, period, until: org?.plan_until, renews: !!bill?.square_subscription_id };
     const age = Date.now() - (c.completed_at ? new Date(c.completed_at).getTime() : 0);
-    if (!c.completed_at || age > RESUME_MS) return done;
+    // Finished: a refund Square reports on its payment afterwards (payment.updated, still COMPLETED) changes nothing
+    // here, but an admin is told once, to review the renewal and plan_until.
+    const finished = async () => {
+      if (by.paymentId) await noteLateRefund(db, c, by.paymentId);
+      return done;
+    };
+    if (!c.completed_at || age > RESUME_MS) return finished();
     // A later checkout for this practice has been paid since (e.g. both were opened at once): redoing this one would
     // overwrite its record. Checked before this one's own record, because on the same plan the later record reads as
     // this one's too. Once the later record is saved, a subscription this one made before its own record was lost is
@@ -305,7 +311,7 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
       // Bounded: past RESUME_MS this checkout reads as done above.
       return renewalRecorded(c, bill) ? done : { ok: false, pending: true, error: 'Still finishing this checkout.' };
     }
-    if (renewalRecorded(c, bill)) return done;
+    if (renewalRecorded(c, bill)) return finished();
     // The plan is on but the renewal record isn't saved: the call that claimed the checkout may still be working.
     if (age < FINISHING_MS) return { ok: false, pending: true, error: 'Still finishing this checkout.' };
     // That call failed after turning the plan on: set up the renewal, reusing a subscription it already made in
@@ -470,6 +476,16 @@ async function customerSubscriptions(customerId: string, locationId: string): Pr
     cursor = r.cursor;
   } while (cursor);
   return all;
+}
+
+/** The note a refund on a finished checkout's payment leaves for an admin (once per checkout). */
+export const lateRefundNote = (checkoutId: string) => `Payment refunded (checkout ${checkoutId}): review the renewal and plan_until.`;
+
+/** A finished checkout's payment shows a refund: note it for an admin. Throws if Square or the database can't be read. */
+async function noteLateRefund(db: SupabaseClient, c: Row, paymentId: string): Promise<void> {
+  const { payment } = await sq(`/v2/payments/${encodeURIComponent(paymentId)}`);
+  if (payment?.order_id !== c.square_order_id || !(Number(payment?.refunded_money?.amount ?? 0) > 0)) return;
+  await editNote(db, c.org_id, addNote(lateRefundNote(c.id)), { updated_at: new Date().toISOString() });
 }
 
 /**

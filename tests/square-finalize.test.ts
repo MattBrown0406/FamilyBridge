@@ -1223,3 +1223,18 @@ test('finalizeCheckout: a retry after the payment was refunded cancels the first
   plain.setFail();
   assert.equal(await plain.shared.unfinishedCheckout(plain.db, O), true);
 });
+
+test('finalizeCheckout: a refund reported after the checkout was finished leaves one admin note and changes nothing else', async () => {
+  const h = harness({ billing: { source: 'square', status: 'active', plan: 'solo', period: 'monthly', square_subscription_id: 'OLD', square_customer_id: 'CUST', last_payment_at: new Date(Date.now() - 30 * DAY).toISOString() } });
+  assert.equal(await h.webhook(paidEvent), 200);
+  const until = h.planUntil();
+  const sub = h.bill().square_subscription_id;
+  // Resent without a refund: no note.
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.equal(h.bill().note ?? null, null);
+  h.setHook(refundedPay(14900));
+  for (let i = 0; i < 2; i++) assert.equal(await h.webhook(paidEvent), 200);
+  assert.deepEqual(h.bill().note.split('\n'), [`Payment refunded (checkout ${CK}): review the renewal and plan_until.`], 'once per checkout');
+  assert.deepEqual([h.planUntil(), h.bill().square_subscription_id, h.bill().status], [until, sub, 'active'], 'the plan and renewal are left as they are');
+  assert.ok(!h.subs[sub].canceled_date);
+});
