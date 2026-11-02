@@ -62,6 +62,9 @@ export function ProTests({ row }: { row: CaseRow }) {
   };
 
   const canCorrect = (x: DrugTest) => practiceCanCorrect(x, pro?.org.id, pro?.meId);
+  // A result saved here waits for the practice's store: refused (and rolled back), the sheet stays with a note.
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const onCase = (fn: (tests: DrugTest[]) => DrugTest[]) =>
     update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === row.c.link.id ? { ...c, family: { ...c.family, drugTests: fn(c.family.drugTests ?? []) } } : c)) }));
   const startCorrect = (x: DrugTest) => {
@@ -86,19 +89,25 @@ export function ProTests({ row }: { row: CaseRow }) {
   };
   const remove = (x: DrugTest) => onCase((tests) => tests.filter((y) => y.id !== x.id));
 
-  const save = () => {
-    if (!pro) return;
+  const save = async () => {
+    if (!pro || saving) return;
     const fields = { day, kind, result, substances: result === 'positive' ? subs : [], observed, note: note.trim() || undefined };
+    let write: ReturnType<typeof onCase>;
     if (editing) {
       // Who logged it and for whom stay as they are; only the result's own fields change.
       const id = editing.id;
-      onCase((tests) => tests.map((y) => (y.id === id ? { ...y, ...fields } : y)));
+      write = onCase((tests) => tests.map((y) => (y.id === id ? { ...y, ...fields } : y)));
     } else {
       if (!logFor) return;
       const x: DrugTest = { id: uid(), memberId: logFor.id, source: 'program', ...fields, loggedByStaffId: pro.meId, createdAt: new Date().toISOString() };
-      onCase((tests) => [...tests, x]);
+      write = onCase((tests) => [...tests, x]);
       lastNew.current = { kind, observed };
     }
+    setSaving(true);
+    setSaveFailed(false);
+    const out = await write;
+    setSaving(false);
+    if (out === 'refused') return setSaveFailed(true);
     setOpen(false);
     setEditing(null);
     setSubs([]);
@@ -146,7 +155,7 @@ export function ProTests({ row }: { row: CaseRow }) {
         ))}
       </Section>
 
-      <Sheet visible={open && (!!editing || !!logFor)} onClose={() => { setOpen(false); setEditing(null); }} title={editing ? tp('correctTestTitle') : tp('logProgramTest', { name: logFor?.name ?? '' })}>
+      <Sheet visible={open && (!!editing || !!logFor)} onClose={() => { setOpen(false); setEditing(null); setSaveFailed(false); }} title={editing ? tp('correctTestTitle') : tp('logProgramTest', { name: logFor?.name ?? '' })}>
         <Label>{t('sheet.day')}</Label>
         <Chips options={days} value={day} onChange={setDay} labels={Object.fromEntries(days.map((d) => [d, fmtDay(d)]))} />
         <Label>{t('sheet.kind')}</Label>
@@ -162,7 +171,8 @@ export function ProTests({ row }: { row: CaseRow }) {
         </Row>
         <Field label={t('sheet.note')} value={note} onChangeText={(v) => setNote(limitTyped(note, v, LIMITS.testNote))} />
         <Small>{tp('programTestNote')}</Small>
-        <Button title={tp('saveResult')} onPress={save} />
+        {saveFailed ? <Small style={{ color: colors.coralDeep }}>{tp('notSaved')}</Small> : null}
+        <Button title={saving ? t('common:actions.oneMoment') : tp('saveResult')} disabled={saving} onPress={save} />
       </Sheet>
     </View>
   );
