@@ -39,25 +39,9 @@ const CORS = {
 const APPROVER_ROLES = ['parent', 'spouse', 'grandparent'];
 /** Same as HUDDLE_SIGNS in src/lib/safety.ts. */
 const HUDDLE_SIGNS = 3;
-// Appointment types, as in the app's appointments.json (kinds), for unnamed appointments.
-const APPT_KIND_EN: Record<string, string> = { therapy: 'Therapy', psychiatry: 'Psychiatry', medical: 'Medical', 'family-therapy': 'Family therapy', IOP: 'IOP / program', 'drug-test': 'Drug test', sponsor: 'Sponsor' };
-const APPT_KIND_ES: Record<string, string> = { therapy: 'Terapia', psychiatry: 'Psiquiatría', medical: 'Médica', 'family-therapy': 'Terapia familiar', IOP: 'IOP / programa', 'drug-test': 'Prueba de drogas', sponsor: 'Padrino' };
-/** "What's happening right now?" situations, as the push notification names them. */
-const SITUATIONS: Record<string, [string, string]> = {
-  unresponsive: ['Someone may be overdosing', 'Alguien podría estar teniendo una sobredosis'],
-  suicide: ['Someone is talking about suicide or self-harm', 'Alguien habla de suicidio o de hacerse daño'],
-  angry: ['Things are angry or unsafe at home', 'Hay enojo o peligro en casa'],
-  intoxicated: ['Your loved one is drunk or high', 'Tu ser querido está bajo los efectos del alcohol o las drogas'],
-  money: ['Your loved one is asking for money', 'Tu ser querido está pidiendo dinero'],
-  found: ['Drugs or alcohol were found', 'Se encontraron drogas o alcohol'],
-  missing: ['Your loved one can’t be reached', 'No se logra localizar a su ser querido'],
-  lying: ['A lie or a broken promise came out', 'Salió a la luz una mentira o una promesa rota'],
-  usingAgain: ['Your loved one may be using again', 'Puede que su ser querido haya vuelto a consumir'],
-  refusesHelp: ['Your loved one is refusing help', 'Tu ser querido está rechazando la ayuda'],
-  wantsHelp: ['Your loved one is asking for help', 'Tu ser querido está pidiendo ayuda'],
-  leavingTreatment: ['Your loved one wants to leave treatment', 'Tu ser querido quiere dejar el tratamiento'],
-  other: ['A hard moment at home', 'Un momento difícil en casa'],
-};
+// Pushes show on the lock screen (Android shows their text by default): the family-safety, came-home, missed-appointment
+// and money-request ones say who and that something needs them; what happened (a situation, a place, an appointment, an
+// amount) stays in the app.
 
 type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string; left_at?: string | null }
@@ -339,9 +323,8 @@ async function handle(req: Request): Promise<Response> {
     const helpers = (await membersOf(familyId!)).filter((m) => isCurrent(m) && m.user_id && m.role !== 'recovery');
     if (event === 'moment') {
       if (!row.told_family) return json({ sent: 0 });
-      const [en, es] = SITUATIONS[row.situation] ?? SITUATIONS.other;
       recipients = helpers;
-      set([`${me.name} is handling something right now`, `${en}. Open FamilyBridge to see the plan and back them up.`], [`${me.name} está manejando algo ahora mismo`, `${es}. Abre FamilyBridge para ver el plan y darle tu apoyo.`]);
+      set([`${me.name} needs the family right now`, 'Open FamilyBridge to see what’s happening and back them up.'], [`${me.name} necesita a la familia ahora mismo`, 'Abre FamilyBridge para ver qué está pasando y darle tu apoyo.']);
     } else {
       // Only when signs reach a huddle (HUDDLE_SIGNS distinct signs in 7 days), and at most once every 3 days.
       const { data: recent, error: recentError } = await admin.from('warning_observations').select('sign').eq('family_id', familyId).gte('created_at', new Date(Date.now() - 7 * 864e5).toISOString());
@@ -380,11 +363,9 @@ async function handle(req: Request): Promise<Response> {
     // The loved one may have no account of their own: they're found among every current member.
     const loved = current.find((m) => m.role === 'recovery');
     recipients = everyone.filter((m) => m.role !== 'recovery');
-    const from: Record<string, [string, string]> = { treatment: ['treatment', 'el tratamiento'], detox: ['detox', 'la desintoxicación'], jail: ['jail', 'la cárcel'], hospital: ['the hospital', 'el hospital'], other: ['time away', 'un tiempo fuera'] };
-    const [fEn, fEs] = from[home.from ?? 'other'] ?? from.other;
     set(
-      [`${loved?.name ?? 'Your loved one'} is home from ${fEn}`, 'After time without using, tolerance is lower and overdose risk is higher. Make sure there’s naloxone (Narcan) in the house and everyone knows where it is.'],
-      [`${loved?.name ?? 'Tu ser querido'} volvió de ${fEs}`, 'Después de un tiempo sin consumir, la tolerancia es menor y el riesgo de sobredosis, mayor. Asegúrense de tener naloxona (Narcan) en casa y de que todos sepan dónde está.'],
+      [`${loved?.name ?? 'Your loved one'} is home`, 'After time without using, tolerance is lower and overdose risk is higher. Make sure there’s naloxone (Narcan) in the house and everyone knows where it is.'],
+      [`${loved?.name ?? 'Tu ser querido'} está en casa`, 'Después de un tiempo sin consumir, la tolerancia es menor y el riesgo de sobredosis, mayor. Asegúrense de tener naloxona (Narcan) en casa y de que todos sepan dónde está.'],
     );
   } else {
     const table = { finance_request: 'finance_requests', finance_vote: 'finance_requests', pause: 'chat_messages', appointment_missed: 'appointments', win: 'wins', boundary_proposed: 'boundaries' }[event];
@@ -401,8 +382,7 @@ async function handle(req: Request): Promise<Response> {
 
     if (event === 'finance_request') {
       recipients = all.filter((m) => APPROVER_ROLES.includes(m.role) && m.id !== row.requester_id);
-      const amt = money(Number(row.amount));
-      set(['Money request', `${name(row.requester_id)} requested ${amt} — ${row.purpose}. Your vote is needed.`], ['Solicitud de dinero', `${name(row.requester_id)} pidió ${amt} — ${row.purpose}. Se necesita tu voto.`]);
+      set(['Money request', `${name(row.requester_id)} made a money request. Open FamilyBridge to vote.`], ['Solicitud de dinero', `${name(row.requester_id)} hizo una solicitud de dinero. Abre FamilyBridge para votar.`]);
     } else if (event === 'finance_vote') {
       if (row.status === 'pending') return json({ sent: 0 });
       recipients = all.filter((m) => m.id === row.requester_id);
@@ -423,14 +403,7 @@ async function handle(req: Request): Promise<Response> {
       // A coaching line for the helpers: not sent to the person who missed it, as the other helper pushes leave out
       // the person they're about.
       recipients = all.filter((m) => m.id !== row.member_id);
-      // An unnamed appointment is saved with no title: name it by its type in each reader's language.
-      const kind = String(row.kind ?? '');
-      const title = String(row.title ?? '').trim();
-      // Older versions saved the type label (in the adder's language) or the type key when nothing was typed.
-      const typed = title && title !== kind && title !== APPT_KIND_EN[kind] && title !== APPT_KIND_ES[kind] ? title : '';
-      const enTitle = typed || (APPT_KIND_EN[kind] ?? 'an appointment');
-      const esTitle = typed || (APPT_KIND_ES[kind] ?? 'una cita');
-      set(['Missed appointment', `${name(row.member_id)} missed ${enTitle}. A good moment for a calm check-in.`], ['Cita perdida', `${name(row.member_id)} faltó a ${esTitle}. Buen momento para hablar con calma.`]);
+      set(['Missed appointment', `${name(row.member_id)} missed an appointment. A good moment for a calm check-in.`], ['Cita perdida', `${name(row.member_id)} faltó a una cita. Buen momento para hablar con calma.`]);
     } else if (event === 'win') {
       recipients = all;
       set([`${name(row.member_id)} shared a win 🎉`, row.text], [`${name(row.member_id)} compartió un logro 🎉`, row.text]);

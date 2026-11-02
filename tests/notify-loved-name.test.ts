@@ -37,10 +37,11 @@ function setup() {
   return { call, pushed };
 }
 
-test('notify: "home from detox" and "earned something back" name a loved one who has no account', async () => {
+test('notify: "is home" and "earned something back" name a loved one who has no account', async () => {
   const h = setup();
   assert.equal(await h.call('came_home', 'f1'), 200);
-  assert.equal(h.pushed[0]?.title, 'Sam is home from detox');
+  // Round 67: without the place (detox here), which stays in the app.
+  assert.equal(h.pushed[0]?.title, 'Sam is home');
   assert.equal(await h.call('trust_earned', 't1'), 200);
   assert.equal(h.pushed[1]?.title, 'Sam earned something back 🎉');
 });
