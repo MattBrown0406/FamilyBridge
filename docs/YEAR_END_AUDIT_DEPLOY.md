@@ -2,6 +2,18 @@
 
 Migrations first, then functions. The functions below call columns and RPCs the migrations add.
 
+## Before you start: timing to decide
+
+**`pro-assistant` stops for every family the moment it deploys**, because every link starts with `ai_allowed = false`. Families can only turn it on with an app build that calls `set_link_ai`. Ship that build first, or expect practices to see `family_ai_off` until families update and allow it.
+
+Live Coaching keeps working between the two steps: `bump_live_usage` takes no argument too, and counts that as a cue until `live-coach` is deployed.
+
+## Before you start: needed outside this repo
+
+- Supabase Auth's redirect allow list must include `https://familybridge-app.vercel.app/**` (it's recorded in `supabase/config.toml`, but add it in the dashboard: never run `supabase config push`, which overwrites the live SMTP and redirect settings) before `admin` deploys. A reset link to an address not on the list goes to the site URL, `familybridge://`, which is dead on the web.
+- `app_admins.email` must hold the addresses to tell when a paid practice plan lands on `manual` (no renewal). `RESEND_API_KEY` is the existing one.
+- Payment links already open keep offering Apple Pay and Google Pay. A payment through one lands on `manual` and emails an admin.
+
 ## 1. Migrations
 
 Apply every pending migration, in order, then check that none is left:
@@ -56,18 +68,6 @@ for f in admin coach crisis-close delete-account doc-ai insights lab-results liv
 done
 ```
 
-## Timing to decide before deploying
-
-**`pro-assistant` stops for every family the moment it deploys**, because every link starts with `ai_allowed = false`. Families can only turn it on with an app build that calls `set_link_ai`. Ship that build first, or expect practices to see `family_ai_off` until families update and allow it.
-
-Live Coaching keeps working between the two steps: `bump_live_usage` takes no argument too, and counts that as a cue until `live-coach` is deployed.
-
-## Needed outside this repo
-
-- Supabase Auth's redirect allow list must include `https://familybridge-app.vercel.app/**` (it's recorded in `supabase/config.toml`, but add it in the dashboard: never run `supabase config push`, which overwrites the live SMTP and redirect settings) before `admin` deploys. A reset link to an address not on the list goes to the site URL, `familybridge://`, which is dead on the web.
-- `app_admins.email` must hold the addresses to tell when a paid practice plan lands on `manual` (no renewal). `RESEND_API_KEY` is the existing one.
-- Payment links already open keep offering Apple Pay and Google Pay. A payment through one lands on `manual` and emails an admin.
-
 ## Also in the migrations
 
 - `20261101000000` reopens money requests from the last 60 days that a bug declined with no "no" vote. They return as pending with no push.
@@ -82,6 +82,7 @@ Live Coaching keeps working between the two steps: `bump_live_usage` takes no ar
 - Someone on 6.1 who logs a money request for another account holder (a sibling, or in a recovery-only couple the other person) is refused, with a banner in English. No data is damaged.
 - Someone in recovery on 6.1 who edits the recovery date is refused the same way when the family has helpers.
 - 6.1's practice screen doesn't say who a reply reaches, so crisis line staff should be on 6.2 first.
+- In a family with no parent or partner, a sibling on 6.1 now gets the "open FamilyBridge to vote" push but 6.1's screen still says only parents can vote. Those requests were already stuck before this; 6.2 lets them vote.
 
 ## Decisions before submitting 6.2
 

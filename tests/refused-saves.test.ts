@@ -663,6 +663,7 @@ test('a boundary log entry just made can be taken back: through the server, once
   pill('didntHold').props.onPress();
   assert.ok(pill('undoLog'), 'offered right away');
   const undoing = pill('undoLog').props.onPress();
+  assert.deepEqual(store.state.boundaries[0].log, [], 'off this phone\'s list at once, so logging again can\'t put it back');
   await tick();
   assert.equal(rpcs.length, 0, 'waits for the entry\'s own save');
   await store.answer?.(null);
@@ -672,4 +673,18 @@ test('a boundary log entry just made can be taken back: through the server, once
   assert.equal(rpcs[0][1].p_boundary, 'b1');
   assert.equal(rpcs[0][1].p_held, false);
   assert.equal(rpcs[1], 'refresh', 'and the list is read back');
+});
+
+test('a boundary log entry whose save was refused has nothing on the server to take back', async () => {
+  const boundary = { id: 'b1', ownerId: 'x', category: 'communication', ifText: 'if', thenText: 'then', agreements: {}, log: [] };
+  const rpcs: any[] = [];
+  const store: any = familyStore({ ...base(), boundaries: [boundary] });
+  const scores = { canManageFamily: () => true, answeringMembers: () => [], boundaryAlignment: () => null, pct: () => '' };
+  const s = mount('app/tools/boundaries.tsx', store, { '@/lib/dates': days, '@/lib/scores': scores, '@/lib/supabase': { supabase: { rpc: async (name: string) => { rpcs.push(name); return { error: null }; } } } }, 'synced');
+  const pill = (label: string) => s.nodes().find((n: any) => n.props?.accessibilityLabel === label);
+  pill('didntHold').props.onPress();
+  const undoing = pill('undoLog').props.onPress();
+  await store.answer('refused');
+  await undoing;
+  assert.equal(rpcs.length, 0);
 });

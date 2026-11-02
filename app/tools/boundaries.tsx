@@ -71,23 +71,22 @@ export default function Boundaries() {
     if (!entry) return;
     setJustLogged(null);
     setUndoFailed(null);
-    if (mode !== 'synced' || !supabase) {
-      // The latest one that matches, as undo_boundary_log does.
-      const without = (log: Boundary['log']) => {
-        const at = log.map((l) => l.day === entry.day && l.held === entry.held).lastIndexOf(true);
-        return at < 0 ? log : log.filter((_, i) => i !== at);
-      };
-      update((s) => ({ ...s, boundaries: s.boundaries.map((x) => (x.id === entry.id ? { ...x, log: without(x.log) } : x)) }));
-      return;
-    }
-    // After its own save: taken back before it lands, there's nothing there yet to take back.
-    await entry.saved;
+    // The latest one that matches, as undo_boundary_log does. Off this phone's list at once: logged again before the read
+    // back, a list still holding it would put it back on the server (merge_boundary_log adds what a phone holds extra).
+    const without = (log: Boundary['log']) => {
+      const at = log.map((l) => l.day === entry.day && l.held === entry.held).lastIndexOf(true);
+      return at < 0 ? log : log.filter((_, i) => i !== at);
+    };
+    update((s) => ({ ...s, boundaries: s.boundaries.map((x) => (x.id === entry.id ? { ...x, log: without(x.log) } : x)) }));
+    if (mode !== 'synced' || !supabase) return;
+    // After its own save: taken back before it lands, there's nothing there yet to take back. Refused, it never landed,
+    // and an earlier entry just like it must stay.
+    if (await entry.saved) return;
     // The log only grows through a normal save (two parents logging at once both stay), so this goes through the server.
     const { error } = await supabase.rpc('undo_boundary_log', { p_boundary: entry.id, p_day: entry.day, p_held: entry.held }).then((r) => r, (e: unknown) => ({ error: { message: String(e) } }));
     if (error) {
       setJustLogged(entry);
       setUndoFailed(entry.id);
-      return;
     }
     await refresh().catch(() => {});
   };
