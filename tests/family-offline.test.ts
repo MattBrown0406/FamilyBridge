@@ -1591,6 +1591,24 @@ test('round 57: a start with no session left removes the data of an account whos
   }
 });
 
+// Round 58: the same with no account loaded (a start behind the offline screen with an expired token): auth-js's
+// SIGNED_OUT once the network is back, or Sign out on the offline screen, found no account and kept the data.
+test('round 58: a sign-out while no account is loaded removes the data of an account whose deletion was marked', async () => {
+  for (const [how, marked] of [['auth', true], ['hand', true], ['auth', false], ['hand', false]] as const) {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    h.render();
+    await h.idle();
+    for (const k of privateKeys) h.io.store.set(k, 'x');
+    h.io.store.set('familybridge:local:u1', '{}');
+    if (marked) h.io.store.set('familybridge:deleting:u1', JSON.stringify({ memberId: 'm1', familyId: 'fam' }));
+    if (how === 'auth') h.authEvent('SIGNED_OUT', null);
+    else await h.render().signOut();
+    await h.idle();
+    assert.deepEqual(leftOver(h), marked ? kept : [...privateKeys, 'familybridge:local:u1'].sort(), `${how} ${marked}`);
+  }
+});
+
 // Round 49: once a member is removed (remove_member clears user_id) or the family is deleted, this phone hears no
 // live event, and its updates match no row under RLS without any error. They read as saved, and a finance vote even
 // sent its push. Now an update that changed no row is a failed save: undone, read again, and nothing announced.

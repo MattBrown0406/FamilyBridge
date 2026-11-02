@@ -64,6 +64,14 @@ async function forgetIfDeleting(uid: string | null | undefined): Promise<boolean
   await AsyncStorage.multiRemove([...privateKeysToForget(keys ?? [], uid, str(rows.memberId), str(rows.familyId)), deletingKey(uid)]);
   return true;
 }
+/**
+ * forgetIfDeleting for every account with a deletion marker on this device: for a sign-out while no account is loaded
+ * (a start behind the offline screen, then auth-js's refresh fails, or Sign out there), and a start with no session.
+ */
+async function forgetAllDeleting(): Promise<void> {
+  const keys = await Promise.resolve(AsyncStorage.getAllKeys?.()).catch(() => undefined);
+  await Promise.all((keys ?? []).filter((k) => k.startsWith(DELETING)).map((k) => forgetIfDeleting(k.slice(DELETING.length)).catch(() => false)));
+}
 type StartPatch = { recovery_start_day?: string; stage?: FamilyStage; focus?: FamilyFocus | null };
 type UnsavedStart = { uid: string; familyName: string; familyId?: string; attempts: StartPatch[]; error: string };
 
@@ -661,9 +669,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         void teardownIdentity();
         // No session at all (auth-js dropped one it couldn't refresh while the app was closed): an account whose
         // deletion was asked for here may be gone, so its private data goes.
-        void Promise.resolve(AsyncStorage.getAllKeys?.())
-          .then((keys) => Promise.all((keys ?? []).filter((k) => k.startsWith(DELETING)).map((k) => forgetIfDeleting(k.slice(DELETING.length)))))
-          .catch(() => {});
+        void forgetAllDeleting().catch(() => {});
         // A saved demo is read back before it opens: stay on the splash meanwhile, so a link the app was opened
         // with isn't sent to the welcome screen and then on to Today.
         if (savedMode === 'demo') {
@@ -705,7 +711,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         if (!signingOut.current) {
           const uid = identity.current;
           void teardownIdentity();
-          void forgetIfDeleting(uid).catch(() => {});
+          // No account loaded (a start behind the offline screen): whichever account's deletion was asked for here.
+          void (uid ? forgetIfDeleting(uid) : forgetAllDeleting()).catch(() => {});
         }
       } else if (s && !signingOut.current) {
         const gone = signedOut.current;
@@ -946,6 +953,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         } else if (uid) {
           // A deletion asked for this account whose answer never came: it may be gone, so its data goes too.
           await forgetIfDeleting(uid);
+        } else {
+          // No account loaded (Sign out behind the offline screen): whichever account's deletion was asked for here.
+          await forgetAllDeleting();
         }
       } catch {
         setSyncError(i18n.t('common:signOutFailed'));
