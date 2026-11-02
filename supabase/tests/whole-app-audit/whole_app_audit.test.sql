@@ -1281,6 +1281,57 @@ do $$ begin
   assert (select updated_at > now() - interval '1 minute' and created_at is null from check_ins
           where family_id = '00000000-0000-0000-0000-0000000d0047'), 'updated_at set, created_at kept';
 end $$;
+-- 28b) (59j) The other things the insights read count as new too. Families 48 to 55 (Plus, Insights on, last insight
+--      24 hours ago, enough to read through a check-in saved two days ago). Since then 48 has only a warning sign,
+--      49 a hard moment, 50 an outreach text, 51 a money request, 52 a meeting log, 53 an appointment whose time has
+--      come; 54 only an upcoming appointment; 55 has each of these, all from before the last insight.
+insert into auth.users(id) select ('00000000-0000-0000-0000-0000000c00' || n)::uuid from generate_series(48, 55) n;
+insert into families(id, name, insights_enabled) select ('00000000-0000-0000-0000-0000000d00' || n)::uuid, 'Q' || n, true from generate_series(48, 55) n;
+insert into family_members(id, family_id, user_id, name, role, status)
+  select ('00000000-0000-0000-0000-0000000e00' || n)::uuid, ('00000000-0000-0000-0000-0000000d00' || n)::uuid,
+         ('00000000-0000-0000-0000-0000000c00' || n)::uuid, 'P', 'parent', 'active' from generate_series(48, 55) n;
+insert into family_subscriptions(family_id, active_until) select ('00000000-0000-0000-0000-0000000d00' || n)::uuid, now() + interval '30 days' from generate_series(48, 55) n;
+insert into family_insights(family_id, trigger, window_state, data, created_at)
+  select ('00000000-0000-0000-0000-0000000d00' || n)::uuid, 'daily', 'open', '{}', now() - interval '24 hours' from generate_series(48, 55) n;
+insert into check_ins(family_id, member_id, day, mood, stress, created_at)
+  select ('00000000-0000-0000-0000-0000000d00' || n)::uuid, ('00000000-0000-0000-0000-0000000e00' || n)::uuid,
+         ((now() - interval '48 hours') at time zone 'UTC')::date, 3, 3, now() - interval '48 hours' from generate_series(48, 55) n;
+insert into warning_observations(family_id, member_id, sign) values
+  ('00000000-0000-0000-0000-0000000d0048', '00000000-0000-0000-0000-0000000e0048', 'Isolating'),
+  ('00000000-0000-0000-0000-0000000d0055', '00000000-0000-0000-0000-0000000e0055', 'Isolating');
+insert into family_moments(family_id, member_id, situation, note) values
+  ('00000000-0000-0000-0000-0000000d0049', '00000000-0000-0000-0000-0000000e0049', 'usingAgain', 'found pills'),
+  ('00000000-0000-0000-0000-0000000d0055', '00000000-0000-0000-0000-0000000e0055', 'usingAgain', 'found pills');
+insert into outreach_messages(family_id, member_id, channel, body) values
+  ('00000000-0000-0000-0000-0000000d0050', '00000000-0000-0000-0000-0000000e0050', 'text', 'thinking of you'),
+  ('00000000-0000-0000-0000-0000000d0055', '00000000-0000-0000-0000-0000000e0055', 'text', 'thinking of you');
+insert into finance_requests(family_id, requester_id, amount, purpose, category, pay_to) values
+  ('00000000-0000-0000-0000-0000000d0051', '00000000-0000-0000-0000-0000000e0051', 12, 'rent', 'housing', 'vendor'),
+  ('00000000-0000-0000-0000-0000000d0055', '00000000-0000-0000-0000-0000000e0055', 12, 'rent', 'housing', 'vendor');
+insert into meeting_logs(family_id, member_id, type, name, date) values
+  ('00000000-0000-0000-0000-0000000d0052', '00000000-0000-0000-0000-0000000e0052', 'alanon', 'Tuesday group', current_date),
+  ('00000000-0000-0000-0000-0000000d0055', '00000000-0000-0000-0000-0000000e0055', 'alanon', 'Tuesday group', current_date - 2);
+insert into appointments(family_id, member_id, kind, title, at) values
+  ('00000000-0000-0000-0000-0000000d0053', '00000000-0000-0000-0000-0000000e0053', 'therapy', 'Session', now() - interval '2 hours'),
+  ('00000000-0000-0000-0000-0000000d0054', '00000000-0000-0000-0000-0000000e0054', 'therapy', 'Session', now() + interval '2 days'),
+  ('00000000-0000-0000-0000-0000000d0055', '00000000-0000-0000-0000-0000000e0055', 'therapy', 'Session', now() - interval '48 hours');
+-- Back-date 55's (after insert, in case a guard stamps the time).
+update warning_observations set created_at = now() - interval '48 hours' where family_id = '00000000-0000-0000-0000-0000000d0055';
+update family_moments set created_at = now() - interval '48 hours' where family_id = '00000000-0000-0000-0000-0000000d0055';
+update outreach_messages set sent_at = now() - interval '48 hours' where family_id = '00000000-0000-0000-0000-0000000d0055';
+set local session_replication_role = replica;  -- the money guard keeps created_at; skip it to back-date
+update finance_requests set created_at = now() - interval '48 hours' where family_id = '00000000-0000-0000-0000-0000000d0055';
+set local session_replication_role = origin;
+update meeting_logs set created_at = now() - interval '48 hours' where family_id = '00000000-0000-0000-0000-0000000d0055';
+do $$ declare n int; picked uuid[]; begin
+  -- One call (it claims what it returns); then each family by its own answer.
+  select array_agg(family_id) into picked from families_needing_insights(1000);
+  foreach n in array array[48, 49, 50, 51, 52, 53] loop
+    assert ('00000000-0000-0000-0000-0000000d00' || n)::uuid = any(picked), 'something new counts for Q' || n;
+  end loop;
+  assert not ('00000000-0000-0000-0000-0000000d0054'::uuid = any(picked)), 'an upcoming appointment isn''t new';
+  assert not ('00000000-0000-0000-0000-0000000d0055'::uuid = any(picked)), 'nothing new since the last insight';
+end $$;
 
 -- 29) The respect filter lets everyday phrases through and still blocks threats.
 do $$ begin
