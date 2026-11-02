@@ -10,6 +10,7 @@ import { EmergencyButtons } from '@/components/safety/SafetyBits';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, type IconName, Intro, Label, MemberPicker, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, relTime } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { demoSuggestion, suggestTexts, type OutreachSuggestion } from '@/lib/outreach';
@@ -26,7 +27,7 @@ const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
 export default function Outreach() {
   const { t, i18n } = useTranslation('safety');
   const { t: ti } = useTranslation('insights');
-  const { state, me, member, update, mode } = useFamily();
+  const { state, me, member, update, save, mode } = useFamily();
   const { lovedName, helper } = useTogether();
   const plus = usePlus();
   // Free families: a few rewrites a day, then the upgrade card.
@@ -44,6 +45,12 @@ export default function Outreach() {
   const [mood, setMood] = useState<LovedOneMood | null>(null);
   const [help, setHelp] = useState(false);
   const [logged, setLogged] = useState(false);
+  // The message went out but the family log refused it: say so instead of "Logged".
+  const [logErr, setLogErr] = useState<string | null>(null);
+  // Logging their reply waits for the store: a refused one keeps the form, with the reason.
+  const [replySaving, setReplySaving] = useState(false);
+  const replySavingNow = useRef(false);
+  const [replyErr, setReplyErr] = useState<string | null>(null);
   const [quick, setQuick] = useState<'call' | 'visit' | null>(null);
   const [quickNote, setQuickNote] = useState('');
   const [editDay, setEditDay] = useState<number | null>(null);
@@ -106,8 +113,12 @@ export default function Outreach() {
     }
   };
 
-  const log = (channel: OutreachMessage['channel'], body: string) =>
-    update((s) => ({ ...s, outreach: [...s.outreach, { id: uid(), memberId: me.id, channel, body: clip(body, 2000), sentAt: new Date().toISOString() }] }));
+  // Logs a message that went out; "Logged" shows only once the family's log has it.
+  const log = async (channel: OutreachMessage['channel'], body: string) => {
+    const refused = await save((s) => ({ ...s, outreach: [...s.outreach, { id: uid(), memberId: me.id, channel, body: clip(body, 2000), sentAt: new Date().toISOString() }] }));
+    if (refused) setLogErr(friendlyError(refused));
+    else setSent(true);
+  };
 
   const send = async () => {
     const message = draft.trim();
@@ -115,12 +126,12 @@ export default function Outreach() {
     if (Platform.OS === 'web') {
       const nav = globalThis.navigator as Navigator | undefined;
       setCopied(null);
+      setLogErr(null);
       if (nav?.share) {
         // Closed, refused or failed: nothing was sent, so it isn't logged.
         const shared = await nav.share({ text: message }).then(() => true, () => false);
         if (!shared) return;
-        log('text', message);
-        setSent(true);
+        await log('text', message);
         return;
       }
       // No share sheet (Firefox, Chrome on Linux): copy it to paste into their messages. A copy alone isn't a message
@@ -129,21 +140,25 @@ export default function Outreach() {
       setCopied(ok ? 'ok' : 'failed');
       return;
     }
+    setLogErr(null);
     const r = await Share.share({ message }).catch(() => null);
     // iOS reports a dismissed sheet; anything else counts as sent.
-    if (r && r.action !== Share.dismissedAction) {
-      log('text', message);
-      setSent(true);
-    }
+    if (r && r.action !== Share.dismissedAction) await log('text', message);
   };
 
-  const logReply = () => {
-    if (!theirs.trim() || !mood) return;
-    update((s) => ({
+  const logReply = async () => {
+    if (!theirs.trim() || !mood || replySavingNow.current) return;
+    replySavingNow.current = true;
+    setReplySaving(true);
+    setReplyErr(null);
+    const refused = await save((s) => ({
       ...s,
       conversations: [...s.conversations, { id: uid(), memberId: me.id, day: dayKey(), channel: 'text', theirMood: mood, helpMentioned: help, summary: t('outreach.replySummary', { name: lovedName, text: clip(theirs.trim(), 3500) }), source: 'outreach' }],
     }));
-    setLogged(true);
+    replySavingNow.current = false;
+    setReplySaving(false);
+    if (refused) setReplyErr(friendlyError(refused));
+    else setLogged(true);
   };
 
   const setRotation = (day: number, memberId: string | null) => {
@@ -186,7 +201,7 @@ export default function Outreach() {
 
       <Section title={t('outreach.composeTitle', { name: lovedName })}>
         <Card style={{ gap: space(3) }}>
-          <Field placeholder={t('outreach.placeholder', { name: lovedName })} value={draft} onChangeText={(v) => { setDraft(v); setSent(false); setCopied(null); }} multiline maxLength={1500} />
+          <Field placeholder={t('outreach.placeholder', { name: lovedName })} value={draft} onChangeText={(v) => { setDraft(v); setSent(false); setCopied(null); setLogErr(null); }} multiline maxLength={1500} />
           {tips.length ? (
             <View style={{ gap: 6 }}>
               {tips.map((tip) => (
@@ -206,6 +221,7 @@ export default function Outreach() {
           {!plus && mode === 'synced' ? <FreeLeft kind="outreach" left={free.left} /> : null}
           <Button icon="send" title={t('outreach.send')} disabled={!draft.trim()} onPress={send} />
           {sent ? <Small style={{ color: colors.sageDeep }}>{t('outreach.sent')}</Small> : null}
+          {logErr ? <Small style={{ color: colors.coralDeep }}>{t('outreach.sentNotLogged', { reason: logErr })}</Small> : null}
           {copied === 'ok' ? <Small style={{ color: colors.ink }}>{t('outreach.copied')}</Small> : copied === 'failed' ? <Small style={{ color: colors.coralDeep }}>{t('outreach.copyFailed')}</Small> : null}
           <Small>{t('outreach.sendNote', { name: lovedName })}</Small>
         </Card>
@@ -228,7 +244,7 @@ export default function Outreach() {
               <Card key={i} style={{ gap: space(2) }}>
                 <Body style={{ fontStyle: 'italic' }}>“{v.text}”</Body>
                 {v.why ? <Small>{v.why}</Small> : null}
-                <Button small kind="ghost" icon="checkmark" title={t('outreach.useThis')} onPress={() => { setDraft(v.text); setSent(false); setCopied(null); setIdeas(null); }} />
+                <Button small kind="ghost" icon="checkmark" title={t('outreach.useThis')} onPress={() => { setDraft(v.text); setSent(false); setCopied(null); setLogErr(null); setIdeas(null); }} />
               </Card>
             ))}
             {ideas.s.avoid ? (
@@ -256,7 +272,8 @@ export default function Outreach() {
                   <Body style={{ flex: 1 }}>{t('outreach.helpMentioned')}</Body>
                   <Switch value={help} onValueChange={setHelp} accessibilityLabel={t('outreach.helpMentioned')} />
                 </Row>
-                <Button small icon="bookmark" title={t('outreach.logReply')} disabled={!mood} onPress={logReply} />
+                {replyErr ? <Small style={{ color: colors.coralDeep }}>{replyErr}</Small> : null}
+                <Button small icon="bookmark" title={replySaving ? t('common:actions.oneMoment') : t('outreach.logReply')} disabled={!mood || replySaving} onPress={logReply} />
               </View>
             )
           ) : null}

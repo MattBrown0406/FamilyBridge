@@ -28,7 +28,7 @@ function mount() {
     '@/lib/freeAi': { useFreeAi: () => ({ left: null }) }, '@/components/together/useTogether': { useTogether: () => ({ lovedName: 'Jo', helper: true }) },
     '@/lib/dates': { dayKey: () => '2026-11-02', relTime: () => '' }, '@/lib/id': { uid: () => 'o1' }, '@/lib/limits': { clip: (x: string) => x },
     '@/lib/safety': { contactLoad: () => ({ busy: false }), contactsSince: () => [], onDuty: () => undefined, textTips: () => [] },
-    '@/store/FamilyStore': { useFamily: () => ({ state, me, member: () => me, update: (fn: any) => { state = fn(state); }, mode: 'synced' }) },
+    '@/store/FamilyStore': { useFamily: () => ({ state, me, member: () => me, update: (fn: any) => { state = fn(state); }, save: async (fn: any) => { state = fn(state); return null; }, mode: 'synced' }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 },
   });
   const { default: Outreach } = loadModule('app/tools/outreach.tsx', deps);

@@ -329,6 +329,7 @@
     "kinder": "Ayúdame a decirlo con amabilidad",
     "send": "Enviar desde mi teléfono",
     "sent": "Registrado: tu familia puede ver que te comunicaste.",
+    "sentNotLogged": "Enviado, pero no se agregó al registro de tu familia: {{reason}}",
     "copied": "Copiado: pégalo en tus mensajes para enviarlo.",
     "copyFailed": "No se pudo copiar. Selecciona el texto y cópialo en tus mensajes.",
     "sendNote": "Se envía desde tu propio teléfono, así que {{name}} lo recibe de ti. FamilyBridge registra que te comunicaste (y lo que enviaste) solo para los familiares que apoyan.",

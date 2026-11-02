@@ -63,9 +63,9 @@ test('live coach: leaving while the mic prompt is open does not start listening 
     'expo-keep-awake': { useKeepAwake: () => {} },
     'react-native': { ActivityIndicator: 'AI', Platform: { OS: 'web' }, Pressable: 'P', StyleSheet: { create: (x: any) => x }, Text: 'T', View: 'V' },
     '@/lib/limits': { clip: (x: string) => x, LIMITS: {} }, '@/lib/liveCoach': { askLive: async () => ({}), demoScript: () => [], LiveError: class extends Error {} },
-    '@/lib/scores': { familyMembers: () => [] }, '@/lib/dates': { dayKey: () => '2026-11-01' }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
+    '@/lib/scores': { familyMembers: () => [] }, '@/lib/dates': { dayKey: () => '2026-11-01' }, '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
     '@/lib/id': { uid: () => 'id' }, '@/lib/labels': { memberRelation: () => '' },
-    '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'f', members: [] }, me: { id: 'm' }, mode: 'synced', update: () => {} }) },
+    '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'f', members: [] }, me: { id: 'm' }, mode: 'synced', update: () => {}, save: async () => null }) },
   });
   r.render(LiveCoach);
   await tick(); // the saved consent is read

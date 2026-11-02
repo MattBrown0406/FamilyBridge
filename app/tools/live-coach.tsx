@@ -16,6 +16,7 @@ import { askLive, demoScript, LiveError, type LiveCue, type LiveState } from '@/
 import { familyMembers } from '@/lib/scores';
 import i18n from '@/i18n';
 import { dayKey } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
 import { memberRelation } from '@/lib/labels';
@@ -40,11 +41,15 @@ export default function LiveCoach() {
   const ai = useAiConsent();
   const plus = usePlus();
   const { t } = useTranslation('live');
-  const { state, me, mode, update } = useFamily();
+  const { state, me, mode, save } = useFamily();
   const live = mode === 'synced';
   const [phase, setPhase] = useState<'setup' | 'listening' | 'ask' | 'done'>('setup');
   const [saved, setSaved] = useState(false);
   const [logged, setLogged] = useState(false);
+  // Saving the summary to Coach or Insights waits for the store; a refusal says why and the button stays.
+  const [writing, setWriting] = useState<'coach' | 'log' | null>(null);
+  const writingNow = useRef(false);
+  const [writeErr, setWriteErr] = useState<string | null>(null);
   const [setting, setSetting] = useState<Setting>('in_person');
   const people = familyMembers(state).filter((m) => m.id !== me.id);
   const defaultTalkingTo = people.find((p) => p.role === 'recovery')?.id ?? 'other';
@@ -235,6 +240,7 @@ export default function LiveCoach() {
     }
     setSaved(false);
     setLogged(false);
+    setWriteErr(null);
     setPhase('ask');
   };
 
@@ -261,20 +267,31 @@ export default function LiveCoach() {
   // A conversation with the loved one becomes a note for Family Insights (the helper chooses).
   const lovedId = people.find((p) => p.role === 'recovery')?.id;
   const canLog = me.role !== 'recovery' && !!lovedId && talkingTo === lovedId;
-  const logToInsights = () => {
+  const write = async (which: 'coach' | 'log', fn: Parameters<typeof save>[0]) => {
+    if (writingNow.current) return false;
+    writingNow.current = true;
+    setWriting(which);
+    setWriteErr(null);
+    const refused = await save(fn);
+    writingNow.current = false;
+    setWriting(null);
+    if (refused) setWriteErr(friendlyError(refused));
+    return !refused;
+  };
+  const logToInsights = async () => {
     if (!debrief) return;
     const mood = debrief.state === 'calm' ? 'calm' : debrief.state === 'tense' ? 'defensive' : 'angry';
-    update(forFamily(sessionFamily.current, (s) => ({
+    const ok = await write('log', forFamily(sessionFamily.current, (s) => ({
       ...s,
       conversations: [{ id: uid(), memberId: me.id, day: dayKey(), channel: setting === 'phone' ? 'phone' : 'in_person', theirMood: mood, helpMentioned: false, summary: clip(debrief.cue, LIMITS.conversationSummary), source: 'live_coach' }, ...(s.conversations ?? [])],
     })));
-    setLogged(true);
+    if (ok) setLogged(true);
   };
 
-  const saveToCoach = () => {
+  const saveToCoach = async () => {
     if (!debrief) return;
     const now = new Date().toISOString();
-    update(forFamily(sessionFamily.current, (s) => ({
+    const ok = await write('coach', forFamily(sessionFamily.current, (s) => ({
       ...s,
       coach: [
         ...s.coach,
@@ -282,7 +299,7 @@ export default function LiveCoach() {
         { id: uid(), from: 'coach', text: debrief.cue, at: now },
       ],
     })));
-    setSaved(true);
+    if (ok) setSaved(true);
   };
 
   useEffect(() => {
@@ -450,9 +467,10 @@ export default function LiveCoach() {
             <Small>{error ?? t('noDebrief')}</Small>
           )}
           {debrief && !sample ? (
-            <Button kind={saved ? 'success' : 'secondary'} icon={saved ? 'checkmark' : 'bookmark'} title={saved ? t('savedDone') : t('saveToCoach')} disabled={saved} onPress={saveToCoach} />
+            <Button kind={saved ? 'success' : 'secondary'} icon={saved ? 'checkmark' : 'bookmark'} title={saved ? t('savedDone') : writing === 'coach' ? t('common:actions.oneMoment') : t('saveToCoach')} disabled={saved || !!writing} onPress={saveToCoach} />
           ) : null}
-          {canLog ? <Button kind={logged ? 'success' : 'secondary'} icon={logged ? 'checkmark' : 'sparkles'} title={logged ? t('loggedDone') : t('logToInsights')} disabled={logged} onPress={logToInsights} /> : null}
+          {canLog ? <Button kind={logged ? 'success' : 'secondary'} icon={logged ? 'checkmark' : 'sparkles'} title={logged ? t('loggedDone') : writing === 'log' ? t('common:actions.oneMoment') : t('logToInsights')} disabled={logged || !!writing} onPress={logToInsights} /> : null}
+          {writeErr ? <Small style={{ color: colors.coralDeep }}>{writeErr}</Small> : null}
           <Small>{t('privacySummary')}</Small>
           <Button icon="refresh" title={t('again')} onPress={() => { setDebrief(null); setPhase('setup'); }} />
           <Button kind="ghost" title={t('common:actions.done')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />

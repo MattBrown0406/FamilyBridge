@@ -7,6 +7,7 @@ import { View } from 'react-native';
 import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Empty, Field, H1, Label, Pill, Row, Screen, Small } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { doneBy, lessonOpen, LESSONS, trackFor } from '@/lib/together';
@@ -18,7 +19,7 @@ export default function Lesson() {
   const { t } = useTranslation('together');
   const { t: tp } = useTranslation('program');
   const { key } = useLocalSearchParams<{ key: string }>();
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, update, save } = useFamily();
   const { lovedName, helper } = useTogether();
   const plus = usePlus();
   const track = trackFor(state.stage);
@@ -30,6 +31,9 @@ export default function Lesson() {
   const noteKey = `familybridge:reflect:${me.id}:${key}`;
   const [note, setNote] = useState('');
   const [added, setAdded] = useState(false);
+  // Adding to the meeting waits for the store: "Added" only once it's there, else the reason and the button again.
+  const [adding, setAdding] = useState(false);
+  const [addErr, setAddErr] = useState<string | null>(null);
   useEffect(() => {
     AsyncStorage.getItem(noteKey).then((v) => setNote(v ?? '')).catch(() => {});
   }, [noteKey]);
@@ -62,10 +66,15 @@ export default function Lesson() {
       progress: mine ? s.progress.filter((p) => !(p.memberId === me.id && p.lesson === key)) : [...s.progress, { memberId: me.id, lesson: key, doneAt: new Date().toISOString() }],
       programStartedAt: s.programStartedAt ?? new Date().toISOString(),
     }));
-  const toAgenda = () => {
+  const toAgenda = async () => {
+    if (adding) return;
     const text = f('together');
-    update((s) => (s.agenda.some((a) => !a.done && a.text === text) ? s : { ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'lesson' }] }));
-    setAdded(true);
+    setAdding(true);
+    setAddErr(null);
+    const refused = await save((s) => (s.agenda.some((a) => !a.done && a.text === text) ? s : { ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'lesson' }] }));
+    setAdding(false);
+    if (refused) setAddErr(friendlyError(refused));
+    else setAdded(true);
   };
 
   if (!lessonOpen(track, key, plus)) {
@@ -118,7 +127,8 @@ export default function Lesson() {
       <Card tint={colors.bridgeSoft} style={{ gap: space(2) }}>
         <Label>{t('program.together')}</Label>
         <Body>{f('together')}</Body>
-        {added ? <Pill text={t('program.added')} color={colors.sage} icon="checkmark" /> : <Button small kind="secondary" icon="people-circle" title={t('program.addToMeeting')} onPress={toAgenda} />}
+        {added ? <Pill text={t('program.added')} color={colors.sage} icon="checkmark" /> : <Button small kind="secondary" icon="people-circle" title={adding ? t('common:actions.oneMoment') : t('program.addToMeeting')} disabled={adding} onPress={toAgenda} />}
+        {addErr ? <Small style={{ color: colors.coralDeep }}>{addErr}</Small> : null}
       </Card>
 
       <Row style={{ gap: 6 }}>

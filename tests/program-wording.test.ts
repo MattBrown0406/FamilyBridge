@@ -21,9 +21,9 @@ function lesson(role: string, key: string, helper: boolean) {
     '@/components/PlusUpsell': { PlusUpsell: 'PU', usePlus: () => true },
     '@/components/together/useTogether': { useTogether: () => ({ lovedName: 'Jordan', helper }) },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
-    '@/lib/id': { uid: () => 'id' }, '@/lib/limits': { clip: (x: string) => x },
+    '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/id': { uid: () => 'id' }, '@/lib/limits': { clip: (x: string) => x },
     '@/lib/together': { doneBy: () => [], lessonOpen: () => true, LESSONS: { early: ['a1'] }, trackFor: () => 'early' },
-    '@/store/FamilyStore': { useFamily: () => ({ state: { stage: 'x', progress: [] }, me: { id: 'm1', role }, member: () => undefined, update: () => {} }) },
+    '@/store/FamilyStore': { useFamily: () => ({ state: { stage: 'x', progress: [] }, me: { id: 'm1', role }, member: () => undefined, update: () => {}, save: async () => null }) },
     '@/theme': { colors: {}, space: () => 0 },
   });
   at = 0;
