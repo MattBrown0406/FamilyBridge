@@ -119,3 +119,14 @@ test('Our Professionals: a connect code typed with a dash is looked up cleaned',
   await find((p) => p.title === 'connect.lookUp').onPress();
   assert.deepEqual(looked, ['AB12CD34']);
 });
+
+test('links: a pasted invite or connect link cleans to its code', () => {
+  const { cleanCode, codeFromPath } = loadModule('src/lib/links.ts', {});
+  assert.equal(cleanCode('https://familybridge-app.vercel.app/join/AB12CD34'), 'AB12CD34');
+  assert.equal(cleanCode(' https://familybridge-app.vercel.app/connect/ab12-cd34?utm_source=qr#top '), 'AB12CD34');
+  assert.equal(cleanCode('familybridge://join/AB12CD34/'), 'AB12CD34');
+  assert.equal(cleanCode('/connect/XYZ789'), 'XYZ789');
+  assert.equal(cleanCode('https://x.example/join/OLD111 then https://x.example/join/NEW222'), 'NEW222', 'the last link wins');
+  assert.equal(cleanCode('ab12 cd34'), 'AB12CD34', 'a typed code is unchanged');
+  assert.equal(codeFromPath('AB12CD34'), 'AB12CD34');
+});
