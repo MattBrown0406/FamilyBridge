@@ -4,6 +4,7 @@
 // extends the plan on every renewal and records failures and cancellations.
 // Secrets: SQUARE_ACCESS_TOKEN (required), SQUARE_ENVIRONMENT = 'sandbox' to test (default production).
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { esc, sendEach } from './email.ts';
 
 // Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
 // UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
@@ -193,7 +194,9 @@ export async function createCheckout(db: SupabaseClient, o: { orgId: string; org
       checkout_options: {
         ask_for_shipping_address: false,
         redirect_url: `${o.returnUrl}${sep}checkout=${checkout.id}`,
-        accepted_payment_methods: { apple_pay: true, google_pay: true },
+        // No wallets: Square's Cards API can't save a card from an Apple Pay or Google Pay payment, so a plan paid that
+        // way could never renew (saveRenewal). Every plan here renews.
+        accepted_payment_methods: { apple_pay: false, google_pay: false },
       },
       payment_note: `FamilyBridge ${o.plan} ${o.period} · practice ${o.orgId} · checkout ${checkout.id}`,
   });
@@ -588,14 +591,16 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
     return { ok: false, pending: true, error: 'Still finishing this checkout.' };
   }
 
-  // A plan change replaces the previous Square subscription (it stops at the end of its paid period).
+  // A plan change replaces the previous Square subscription (it stops at the end of its paid period). Only a new one
+  // replaces it: with none (the card couldn't be saved), the previous one is what still renews, so it stays on file
+  // and the note says so, until an admin sets the new plan up.
   const { data: prev, error: prevError } = await db.from('practice_billing').select('square_subscription_id').eq('org_id', c.org_id).maybeSingle();
   if (prevError) throw prevError;
   const prevId: string | null = prev?.square_subscription_id ?? null;
   // Set once the previous subscription is known to be stopped: an earlier attempt's "couldn't be cancelled" for it is
   // stale (e.g. that attempt noted it, then failed to save the record, and this retry's cancel worked).
   let prevStopped = false;
-  if (prevId && prevId !== subscriptionId) {
+  if (prevId && subscriptionId && prevId !== subscriptionId) {
     await sq(`/v2/subscriptions/${prevId}/cancel`, { method: 'POST' }).then(() => { prevStopped = true; }, async (e) => {
       // Already stopped or stopping (e.g. an earlier attempt at this checkout cancelled it): nothing to follow up on.
       const s = await sq(`/v2/subscriptions/${prevId}`).then((r) => r.subscription, () => null);
@@ -605,6 +610,7 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
       prevNote = prevCancelFailedNote(prevId);
     });
   }
+  if (prevId && !subscriptionId) prevNote = prevKeptNote(prevId);
   // The note keeps every message this flow doesn't own (an admin's, a stray-subscription or double-billing warning, an
   // earlier "previous subscription couldn't be cancelled" for another subscription). It clears what this payment
   // settles: a failed or refunded renewal, "confirm who pays" (an owner just paid), a takeover's "cancel it in Square"
@@ -612,9 +618,9 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
   // subscription once it is stopped, and an earlier "renewal couldn't be set up"; then adds its own. Saved
   // before the record, so a failure is retried with the whole call rather than losing a warning.
   const own = [note, prevNote].filter((x): x is string => !!x).map((x) => x.replace(/\s*\n\s*/g, ' '));
-  const stoppedNote = prevStopped && prevId ? prevCancelFailedNote(prevId) : null;
+  const stoppedNotes = prevStopped && prevId ? [prevCancelFailedNote(prevId), prevKeptNote(prevId)] : [];
   const noteEdit = (lines: string[]) => [
-    ...lines.filter((l) => !RENEWAL_SETTLES.includes(l) && l !== stoppedNote && !l.startsWith(RENEWAL_FAILED_PREFIX) && !(l.startsWith('Paid, but renewal') && l.includes(`(checkout ${c.id})`))),
+    ...lines.filter((l) => !RENEWAL_SETTLES.includes(l) && !stoppedNotes.includes(l) && !l.startsWith(RENEWAL_FAILED_PREFIX) && !(l.startsWith('Paid, but renewal') && l.includes(`(checkout ${c.id})`))),
     ...own,
   ];
   if (prev) await editNote(db, c.org_id, noteEdit);
@@ -624,7 +630,7 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
     apple_user_id: null,
     square_customer_id: customerId,
     square_card_id: cardId,
-    square_subscription_id: subscriptionId,
+    square_subscription_id: subscriptionId ?? prevId,
     // A reused subscription someone has since set to cancel stays 'canceling'.
     status: subscriptionId ? (existing?.canceled_date ? 'canceling' : 'active') : 'manual',
     plan,
@@ -636,7 +642,26 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
   });
   // The plan is on; a later call (Square's retry of the webhook, or the return page) saves this record.
   if (saveError) throw saveError;
-  return { ok: true, plan, period, until: until.toISOString(), renews: !!subscriptionId };
+  if (!subscriptionId) await alertManualRenewal(db, c, org, own);
+  return { ok: true, plan, period, until: until.toISOString(), renews: !!(subscriptionId ?? prevId) };
+}
+
+/**
+ * A paid plan that isn't set to renew lapses after one period, and only the billing note says so: the app's admins are
+ * emailed, once per checkout (a retry carries the same key). Best effort: the plan and its record are saved either way.
+ */
+async function alertManualRenewal(db: SupabaseClient, c: Row, org: Row | null, lines: string[]): Promise<void> {
+  try {
+    const { data, error } = await db.from('app_admins').select('email');
+    if (error) throw error;
+    const to = ((data ?? []) as Row[]).map((a) => a.email as string).filter(Boolean);
+    if (!to.length) return console.error('square: no admin to tell about a manual renewal', c.id);
+    const who = org?.name ?? c.org_id;
+    const body = `${who} paid for ${c.plan} (${c.period}), but its renewal isn't set up, so the plan ends after this period. ${lines.join(' ')}`.trim();
+    await sendEach(to, `Renewal needs setting up: ${who}`, `<p>${esc(body)}</p>`, body, { idempotencyKey: `renewal-manual-${c.id}` });
+  } catch (e) {
+    console.error('square: could not tell an admin about a manual renewal', c.id, e);
+  }
 }
 
 /**
@@ -648,6 +673,10 @@ export const SQUARE_CANCEL_FAILED_NOTE = 'Moved to the App Store, but the Square
 /** saveRenewal's note when a plan change couldn't cancel the previous subscription; cleared once a retry stops it. */
 export const prevCancelFailedNote = (subId: string) =>
   `The previous Square subscription (${subId}) couldn't be cancelled — cancel it in Square so the card isn't charged twice.`;
+
+/** saveRenewal's note when a plan change couldn't set up its renewal and the previous subscription was left running. */
+export const prevKeptNote = (subId: string) =>
+  `The previous Square subscription (${subId}) is still running and still charges the old plan: set up the new plan in Square, then cancel it.`;
 
 /** saveRenewal's own note when a renewal couldn't be set up; a later paid checkout's renewal replaces it. */
 const RENEWAL_FAILED_PREFIX = "Paid, but renewal couldn't be set up:";

@@ -126,7 +126,7 @@ function harness(o: { billing?: Row; planUntil?: number; forgetKeys?: boolean; n
     }
     return Response.json({ errors: [{ detail: `unexpected ${method} ${path}` }] }, { status: 404 });
   };
-  const env: Record<string, string> = { SUPABASE_URL: 'https://x', SUPABASE_SERVICE_ROLE_KEY: 'k', SQUARE_WEBHOOK_SIGNATURE_KEY: 'sig', SQUARE_ACCESS_TOKEN: 't' };
+  const env: Record<string, string> = { SUPABASE_URL: 'https://x', SUPABASE_SERVICE_ROLE_KEY: 'k', SQUARE_WEBHOOK_SIGNATURE_KEY: 'sig', SQUARE_ACCESS_TOKEN: 't', RESEND_API_KEY: 're', EMAIL_FROM: 'x@example.com' };
   let handler: (r: Request) => Promise<Response> = async () => new Response('none');
   const deno = { env: { get: (k: string) => env[k] }, serve: (h: any) => { handler = h; } };
   const shared = loadModule('supabase/functions/_shared/square.ts', {}, { Deno: deno, fetch });
@@ -1066,4 +1066,79 @@ test('finalizeCheckout: a retry after the customer POST failed (and the record s
   assert.match(h.bill().note, /renewal couldn't be set up/);
   assert.doesNotMatch(h.bill().note, /check Square/);
   assert.equal(h.square.filter((x) => x === 'POST /v2/customers').length, 1, 'no new customer on the retry');
+});
+
+// Square can't store a card from a wallet payment, so a plan paid that way can never renew.
+const cardRefused = async (path: string) => { if (path === '/v2/cards') return Response.json({ errors: [{ detail: 'not a card payment' }] }, { status: 400 }); };
+const OLD_ON_FILE = { billing: { source: 'square', status: 'active', plan: 'solo', period: 'monthly', square_subscription_id: 'OLD', square_customer_id: 'CUST' } };
+
+test('createCheckout: Apple Pay and Google Pay are not offered, since a wallet payment can never renew', async () => {
+  const h = harness();
+  let link: Row | undefined;
+  h.setHook(async (path, body) => {
+    if (path === '/v2/locations') return Response.json({ locations: [{ id: 'LOC', status: 'ACTIVE' }] });
+    if (path === '/v2/online-checkout/payment-links') {
+      link = body;
+      return Response.json({ payment_link: { id: 'PL', order_id: 'O2', url: 'https://square.link/x' } });
+    }
+  });
+  await quiet(() => h.shared.createCheckout(h.db, { orgId: O, orgName: 'P', plan: 'solo', period: 'monthly', email: 'o@x.test', userId: 'u', returnUrl: 'https://familybridge-app.vercel.app/pro/billing' }));
+  assert.deepEqual(link?.checkout_options.accepted_payment_methods, { apple_pay: false, google_pay: false });
+});
+
+test("saveRenewal: when the card can't be saved, the previous subscription keeps running and stays on file, and an admin is emailed", async () => {
+  const h = harness(OLD_ON_FILE);
+  h.tables.app_admins = [{ email: 'admin@example.com' }, { email: null }];
+  const emails: Row[] = [];
+  h.setHook(async (path, body) => {
+    if (path === '/emails/batch') { emails.push(...(body as unknown as Row[])); return Response.json({ data: [{ id: 'e' }] }); }
+    return cardRefused(path);
+  });
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  assert.equal(h.bill().status, 'manual');
+  assert.equal(h.bill().square_subscription_id, 'OLD', 'still tracked: it is what renews');
+  assert.equal(h.subs.OLD.canceled_date, undefined, 'the working subscription is not cancelled');
+  assert.match(h.bill().note, /\(OLD\) is still running/);
+  assert.match(h.bill().note, /renewal couldn't be set up/);
+  assert.deepEqual(emails.map((e) => e.to), [['admin@example.com']]);
+  assert.match(emails[0].subject, /Renewal needs setting up: Practice/);
+  assert.match(emails[0].text, /\(OLD\) is still running/);
+  assert.equal((await h.finalize()).renews, true, 'the previous subscription still renews');
+});
+
+test('saveRenewal: with no previous subscription the record is manual, says it does not renew, and an admin is emailed', async () => {
+  const h = harness();
+  h.tables.app_admins = [{ email: 'admin@example.com' }];
+  const emails: Row[] = [];
+  h.setHook(async (path, body) => {
+    if (path === '/emails/batch') { emails.push(...(body as unknown as Row[])); return Response.json({ data: [{ id: 'e' }] }); }
+    return cardRefused(path);
+  });
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  assert.deepEqual([h.bill().status, h.bill().square_subscription_id], ['manual', null]);
+  assert.equal((await h.finalize()).renews, false);
+  assert.equal(emails.length, 1);
+});
+
+test('saveRenewal: a failed admin email or read never fails the save', async () => {
+  const h = harness();
+  h.setHook(cardRefused);
+  h.setFail((t) => t === 'app_admins');
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  assert.equal(h.bill().status, 'manual');
+});
+
+test('saveRenewal: a new subscription still replaces the previous one, and a later success clears the kept note', async () => {
+  const h = harness(OLD_ON_FILE);
+  h.setHook(cardRefused);
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  assert.match(h.bill().note, /is still running/);
+  h.setHook();
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'practice', period: 'monthly', amount_cents: 39900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await h.finalize({ checkoutId: 'B' })).ok, true);
+  assert.equal(h.bill().status, 'active');
+  assert.notEqual(h.bill().square_subscription_id, 'OLD');
+  assert.ok(h.subs.OLD.canceled_date, 'the replaced one is cancelled');
+  assert.equal(h.bill().note, null, 'and nothing says it is still running');
 });
