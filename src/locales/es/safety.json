@@ -88,7 +88,7 @@
         ]
       },
       "angry": {
-        "label": "{{name}} tiene mucho enojo, grita o amenaza",
+        "label": "{{name, cap}} tiene mucho enojo, grita o amenaza",
         "now": [
           "Tu seguridad es lo primero. Si alguien está siendo lastimado o amenazado, sal de ahí y llama al 911.",
           "Baja la voz, mantén distancia y quédate cerca de una salida.",
@@ -109,7 +109,7 @@
         ]
       },
       "intoxicated": {
-        "label": "{{name}} está bajo los efectos del alcohol o las drogas ahora",
+        "label": "{{name, cap}} está bajo los efectos del alcohol o las drogas ahora",
         "now": [
           "Primero revisa si hay peligro: si cuesta mucho despertarle, respira lento o con ruido, vomita después de beber mucho, tiene dolor en el pecho o una convulsión, llama al 911.",
           "No intentes hablar del problema ahora. Sé breve y mantén la calma.",
@@ -130,7 +130,7 @@
         ]
       },
       "money": {
-        "label": "{{name}} está pidiendo dinero",
+        "label": "{{name, cap}} está pidiendo dinero",
         "now": [
           "No tienes que responder ahora. «Déjame consultarlo con la familia» es una respuesta completa.",
           "Revisa lo que tu familia acordó sobre el dinero antes de decir nada más.",
@@ -172,7 +172,7 @@
         ]
       },
       "missing": {
-        "label": "{{name}} no aparece o no contesta",
+        "label": "{{name, cap}} no aparece o no contesta",
         "now": [
           "Si crees que podría estar teniendo una sobredosis, tener alguna herida o estar en peligro, llama al 911. Si no, la línea de la policía para casos que no son emergencias puede ir a verificar que esté bien.",
           "Llama a las personas con quienes es más probable que esté y revisa los lugares donde suele estar.",
@@ -213,7 +213,7 @@
         ]
       },
       "usingAgain": {
-        "label": "{{name}} volvió a consumir",
+        "label": "{{name, cap}} volvió a consumir",
         "now": [
           "Primero la seguridad: después de un tiempo sin consumir, la tolerancia baja, así que una cantidad que antes usaba ahora puede causar una sobredosis. Asegúrate de tener naloxona cerca.",
           "Respira. Las recaídas son comunes y no son el fin de la recuperación.",
@@ -234,7 +234,7 @@
         ]
       },
       "refusesHelp": {
-        "label": "{{name}} dice que no hay ningún problema o rechaza la ayuda",
+        "label": "{{name, cap}} dice que no hay ningún problema o rechaza la ayuda",
         "now": [
           "Es normal, y no es tu última oportunidad. La mayoría de las personas dicen que no antes de decir que sí.",
           "Mantén la calma y deja la puerta abierta.",
@@ -255,7 +255,7 @@
         ]
       },
       "wantsHelp": {
-        "label": "{{name}} pide ayuda o quiere tratamiento",
+        "label": "{{name, cap}} pide ayuda o quiere tratamiento",
         "now": [
           "Esta es la ventana. Actúa hoy: la disposición puede desvanecerse.",
           "Abre su plan de tratamiento: los programas que revisaron, el seguro, quién le lleva.",
@@ -276,7 +276,7 @@
         ]
       },
       "leavingTreatment": {
-        "label": "{{name}} quiere dejar el tratamiento antes de tiempo",
+        "label": "{{name, cap}} quiere dejar el tratamiento antes de tiempo",
         "now": [
           "Llama primero al personal del programa. Ven esto a menudo y pueden ayudar.",
           "No aceptes ir a recogerle de inmediato. Di que necesitas hablarlo con la familia.",
@@ -313,7 +313,7 @@
       "talk": "{{who}} registró una conversación {{when}}."
     },
     "noContact": "Nadie ha registrado contacto en las últimas dos semanas.",
-    "busy": "{{name}} ya tuvo noticias de la familia {{count}} veces hoy. Quizás sea mejor darle espacio y comunicarte mañana.",
+    "busy": "{{name, cap}} ya tuvo noticias de la familia {{count}} veces hoy. Quizás sea mejor darle espacio y comunicarte mañana.",
     "composeTitle": "Tu mensaje para {{name}}",
     "placeholder": "¿Qué quieres que {{name}} sepa?",
     "tips": {
@@ -349,14 +349,14 @@
     "demoNote": "Sugerencias de ejemplo (demostración).",
     "safetyDefault": "Esto suena a una posible emergencia. Llama primero al 911 (o llama o envía un mensaje al 988 si hay pensamientos de suicidio).",
     "useThis": "Usar este",
-    "repliedTitle": "{{name}} respondió",
+    "repliedTitle": "{{name, cap}} respondió",
     "repliedPlaceholder": "Pega lo que dijo {{name}}",
     "helpAnswer": "Ayúdame a responder",
     "howSeemed": "¿Cómo se notaba {{name}}?",
     "helpMentioned": "Mencionó ayuda o tratamiento",
     "logReply": "Guardar en nuestro registro de conversaciones",
     "logged": "Guardado en tu registro de conversaciones.",
-    "replySummary": "{{name}} escribió: «{{text}}»",
+    "replySummary": "{{name, cap}} escribió: «{{text}}»",
     "quickTitle": "¿Hablaron de otra forma?",
     "called": "Le llamé",
     "saw": "Le vi en persona",
@@ -432,10 +432,10 @@
       "signs_other": "Se notaron {{count}} señales de alerta distintas esta semana",
       "craving": "El pensamiento obsesivo de {{name}} promedió {{recent}} esta semana (antes {{prior}})",
       "cravingNew": "El pensamiento obsesivo de {{name}} promedió {{recent}} esta semana",
-      "missedAppointments_one": "{{name}} faltó a {{count}} cita",
-      "missedAppointments_other": "{{name}} faltó a {{count}} citas",
-      "selfReport_one": "{{name}} reportó {{count}} señal por su cuenta: es una buena señal de honestidad",
-      "selfReport_other": "{{name}} reportó {{count}} señales por su cuenta: es una buena señal de honestidad"
+      "missedAppointments_one": "{{name, cap}} faltó a {{count}} cita",
+      "missedAppointments_other": "{{name, cap}} faltó a {{count}} citas",
+      "selfReport_one": "{{name, cap}} reportó {{count}} señal por su cuenta: es una buena señal de honestidad",
+      "selfReport_other": "{{name, cap}} reportó {{count}} señales por su cuenta: es una buena señal de honestidad"
     },
     "self": {
       "introShared": "Tu familia comparte el radar contigo. Ves lo que cada quien nota, y lo que toques sobre ti también aparece aquí. Es para apoyarte, no para juzgarte.",
@@ -494,21 +494,21 @@
     "saved": "Anotado: «{{sign}}».",
     "savedSelf": "Gracias por tu honestidad. Tu familia lo verá.",
     "privacy": "Solo los familiares que apoyan ven lo que anotas aquí; {{name}} no lo ve, a menos que una madre, un padre o la pareja comparta el radar.",
-    "privacyShared": "{{name}} también puede ver el radar. Anota lo que ves, no lo que sospechas.",
+    "privacyShared": "{{name, cap}} también puede ver el radar. Anota lo que ves, no lo que sospechas.",
     "selfPrivacy": "Lo que toques aquí se comparte con tu familia.",
     "thisWeek": "Esta semana",
-    "selfReported": "{{name}} también lo dijo",
+    "selfReported": "{{name, cap}} también lo dijo",
     "nothingThisWeek": "No se anotó nada esta semana.",
     "riskTitle": "Momentos de mayor riesgo",
     "windows": {
-      "cameHome_one": "{{name}} volvió {{from}} hace {{count}} día",
-      "cameHome_other": "{{name}} volvió {{from}} hace {{count}} días",
-      "cameHomeToday": "{{name}} volvió {{from}} hoy",
+      "cameHome_one": "{{name, cap}} volvió {{from}} hace {{count}} día",
+      "cameHome_other": "{{name, cap}} volvió {{from}} hace {{count}} días",
+      "cameHomeToday": "{{name, cap}} volvió {{from}} hoy",
       "cameHomeTip": "Después de un tiempo sin consumir la tolerancia es menor, así que el riesgo de sobredosis es mayor durante las primeras semanas. Asegúrense de tener naloxona en casa y de que todos sepan dónde está.",
       "relapse": "Puede que {{name}} haya vuelto a consumir",
       "relapseTip": "Después de un tiempo sin consumir, la misma cantidad puede causar una sobredosis. Tengan la naloxona cerca.",
-      "early_one": "{{name}} lleva {{count}} día en recuperación",
-      "early_other": "{{name}} lleva {{count}} días en recuperación",
+      "early_one": "{{name, cap}} lleva {{count}} día en recuperación",
+      "early_other": "{{name, cap}} lleva {{count}} días en recuperación",
       "earlyTip": "Los primeros meses de recuperación son cuando las recaídas son más comunes. Las rutinas estables, las reuniones y el tiempo cálido en familia son lo que más ayuda.",
       "holidayTip": "Planeen el día juntos: quién estará, cosas que hacer sin consumir y una forma fácil de que {{name}} se vaya temprano.",
       "customTip": "Los días difíciles pueden remover viejos sentimientos. Planeen un poco más de apoyo para {{name}}, y para ustedes."
@@ -539,7 +539,7 @@
     },
     "checkNaloxone": "Revisar nuestra naloxona",
     "noRisk": "No hay momentos de mayor riesgo en las próximas dos semanas.",
-    "cameHome": "{{name}} volvió a casa",
+    "cameHome": "{{name, cap}} volvió a casa",
     "cameHomeFrom": "Volvió de",
     "cameHomeDay": "Cuándo",
     "cameHomeWhy": "Después de un tratamiento, una desintoxicación, la cárcel o una hospitalización, la tolerancia de {{name}} es menor: las primeras semanas en casa son cuando una sobredosis es más probable. Los familiares que apoyan recibirán un recordatorio sobre la naloxona.",
@@ -552,7 +552,7 @@
     "dateSave": "Agregar",
     "shareTitle": "Compartir",
     "share": "Compartir el radar con {{name}}",
-    "shareWhy": "Algunas familias sienten que a {{name}} le ayuda ver lo que todos notan; otras lo mantienen entre quienes apoyan. {{name}} siempre ve sus propias notas.",
+    "shareWhy": "Algunas familias sienten que a {{name}} le ayuda ver lo que todos notan; otras lo mantienen entre quienes apoyan. {{name, cap}} siempre ve sus propias notas.",
     "noteLabel": "¿Qué notaste? (opcional)",
     "notePlaceholder": "Solo lo que viste, no lo que crees que significa",
     "save": "Anotarlo",
@@ -697,7 +697,7 @@
     "huddleSub_other": "{{count}} señales de alerta esta semana",
     "outreachDay": "Hoy te toca comunicarte con {{name}}",
     "outreachDaySub": "Un mensaje breve y cálido",
-    "tolerance": "{{name}} está en un momento de mayor riesgo",
+    "tolerance": "{{name, cap}} está en un momento de mayor riesgo",
     "toleranceSub": "Revisen que haya naloxona y que todos sepan dónde está",
     "kitExpired": "Nuestra naloxona venció",
     "kitExpiring": "Nuestra naloxona vence el {{day}}",

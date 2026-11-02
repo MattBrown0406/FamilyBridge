@@ -86,6 +86,12 @@ export default function Welcome() {
               <Small style={{ color: colors.ink }}>{t('welcome.invitedSub', { code: invite })}</Small>
             </Card>
           ) : null}
+          {connect ? (
+            <Card style={{ gap: 4, backgroundColor: colors.bridgeSoft, borderColor: 'transparent' }}>
+              <Text style={{ fontWeight: '800', color: colors.ink, fontSize: 16 }}>{t('welcome.connecting')}</Text>
+              <Small style={{ color: colors.ink }}>{t('welcome.connectingSub', { code: connect })}</Small>
+            </Card>
+          ) : null}
           {Platform.OS === 'web' && (invite || connect) ? <Button kind="secondary" icon="logo-apple" title={t('welcome.getApp')} onPress={() => void RNLinking.openURL(APP_STORE_URL)} /> : null}
           {supabase ? (
           <Card style={styles.card}>
@@ -100,6 +106,7 @@ export default function Welcome() {
             </View>
             <Field label={t('welcome.email')} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" textContentType="emailAddress" />
             <Field label={t('welcome.password')} value={password} onChangeText={setPassword} secureTextEntry autoComplete={tab === 'signup' ? 'new-password' : 'current-password'} textContentType={tab === 'signup' ? 'newPassword' : 'password'} placeholder={tab === 'signup' ? t('welcome.passwordHint') : undefined} onSubmitEditing={submit} />
+            {tab === 'signup' && password.length > 0 && password.length < 8 ? <Small>{t('welcome.passwordHint')}</Small> : null}
             {msg ? <Small style={{ color: colors.coralDeep }}>{msg}</Small> : null}
             {note ? <Small style={{ color: colors.sageDeep }}>{note}</Small> : null}
             <Button title={busy ? t('common:actions.oneMoment') : tab === 'signup' ? t('welcome.createAccount') : t('welcome.signIn')} onPress={submit} disabled={busy || !canSubmit} />

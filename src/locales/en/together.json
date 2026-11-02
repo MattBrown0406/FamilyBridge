@@ -23,7 +23,7 @@
     "lessonDone_other": "{{count}} of you finished it",
     "meeting": "Family meeting",
     "window": "The window is open",
-    "windowSub": "{{name}} asked for help. Your plan is ready.",
+    "windowSub": "{{name, cap}} asked for help. Your plan is ready.",
     "treatment": "Treatment plan",
     "treatmentSub": "Everything ready for when {{name}} says yes",
     "treatmentEmpty": "Get everything ready before {{name}} says yes.",
@@ -42,15 +42,15 @@
     "label": "Where we are",
     "active": {
       "name": "Still using",
-      "desc": "{{name}} is using and isn't in treatment yet."
+      "desc": "{{name, cap}} is using and isn't in treatment yet."
     },
     "treatment": {
       "name": "In treatment",
-      "desc": "{{name}} is in a program right now."
+      "desc": "{{name, cap}} is in a program right now."
     },
     "recovery": {
       "name": "Early recovery",
-      "desc": "{{name}} is working on recovery — at home, in sober living or in outpatient care."
+      "desc": "{{name, cap}} is working on recovery — at home, in sober living or in outpatient care."
     },
     "activeConfirm": "Moving back to still using clears the day count everyone in the family (and their professionals) sees. When you move on again, the count starts over from that day. Continue?",
     "activeConfirmButton": "Clear the count"
@@ -64,7 +64,7 @@
     "retake": "Change my answers",
     "intro": "Answer for yourself, honestly. Nobody sees your answers — the family only sees where you agree and where you're split, never who said what.",
     "privacyTwo": "With only two of you answering, the map stays hidden: it needs three people so nobody can tell how the other answered.",
-    "helpersOnly": "The Alignment Check is for family helpers. {{name}}'s voice comes in at the family meeting.",
+    "helpersOnly": "The Alignment Check is for family helpers. {{name, cap}}'s voice comes in at the family meeting.",
     "progress": "{{n}} of {{total}}",
     "needTitle": "One more thing",
     "needLabel": "What do you most need from the rest of the family right now?",
@@ -250,7 +250,7 @@
   },
   "ask": {
     "title": "Before you say yes",
-    "helpersOnly": "This tool is for family helpers. {{name}}'s voice comes in at the family meeting.",
+    "helpersOnly": "This tool is for family helpers. {{name, cap}}'s voice comes in at the family meeting.",
     "intro": "When {{name}} asks you for something, take ten seconds here first. Your family's plan is your answer — so nobody gets played against anyone else.",
     "what": "What did {{name}} ask for?",
     "kinds": {
@@ -300,14 +300,15 @@
       "yes": "Said yes",
       "struggling": "Needs support"
     },
-    "asked": "{{name}} was asked",
-    "supportTitle": "{{name}} could use support",
-    "supportBody": "{{name}} is struggling to hold the line on this. A quick call or text can make all the difference."
+    "asked": "{{name, cap}} was asked",
+    "supportTitle": "{{name, cap}} could use support",
+    "supportBody": "{{name, cap}} is struggling to hold the line on this. A quick call or text can make all the difference."
   },
   "pact": {
     "title": "Our pact",
     "intro": "One living agreement for your whole family. Any change makes a new version, and everyone signs it again — so you always know you're on the same page.",
     "empty": "You haven't written your pact yet. Start with a goal you can all say yes to.",
+    "emptyForYou": "Your family hasn't written a pact yet. When they do, you'll be able to read it here.",
     "start": "Write our pact",
     "edit": "Edit",
     "goal": "Our goal",
@@ -356,14 +357,15 @@
       "bills": "We decide on bills together, as a family.",
       "legal": "We won't pay bail or fines. We'll help find support."
     },
-    "templateInvitation": "{{name}}, we love you and we're on your side. We're asking you to get help — and we'll be right there with you."
+    "templateInvitation": "{{name, cap}}, we love you and we're on your side. We're asking you to get help — and we'll be right there with you.",
+    "templateInvitationNoName": "We love you and we're on your side. We're asking you to get help — and we'll be right there with you."
   },
   "words": {
     "title": "Our words",
     "intro": "The lines you've agreed to use in hard moments. Saying the same thing, the same way, is how a family speaks with one voice.",
     "add": "Add our words",
     "situation": "When…",
-    "situationPlaceholder": "e.g. {{name}} asks for cash",
+    "situationPlaceholder": "e.g. {{name, cap}} asks for cash",
     "wordsLabel": "We say…",
     "wordsPlaceholder": "e.g. I love you, and I'm not going to give cash. I'll gladly pay that bill directly.",
     "kind": "About",
@@ -404,7 +406,7 @@
     "locked": "Part of Family Plus",
     "safety": "If anyone is in danger right now, call 911. For a mental-health crisis, call or text 988.",
     "forRecovery": "The family program is for the people supporting you. They'll bring what they learn to your family meetings.",
-    "helpersOnly": "The family program is for family helpers. {{name}}'s voice comes in at the family meeting.",
+    "helpersOnly": "The family program is for family helpers. {{name, cap}}'s voice comes in at the family meeting.",
     "notInTrack": "This lesson isn't part of your family's program right now.",
     "seeProgram": "See your family's program"
   },
@@ -412,7 +414,7 @@
     "title": "Treatment plan",
     "intro": "Windows open and close fast. Get everything ready now, so the moment {{name}} says yes, you can move the same day.",
     "windowTitle": "The window may be open",
-    "windowBody": "{{name}} asked for help {{when}}. Stay calm, keep it short, and use the plan below.",
+    "windowBody": "{{name, cap}} asked for help {{when}}. Stay calm, keep it short, and use the plan below.",
     "windowSteps": [
       "Thank them. Keep your voice calm and warm.",
       "Make the invitation below — then listen.",
@@ -455,6 +457,7 @@
     "title": "Trust ladder",
     "intro": "Trust comes back through steady actions over time. Agree ahead of time on what each step takes — and what it earns back — so nobody has to argue about it later.",
     "empty": "No steps yet. Start with something small that {{name}} would like back.",
+    "emptyForYou": "Nothing here yet. When your family sets out something you can earn back, it shows here.",
     "add": "Add a step",
     "stepTitle": "What it earns back",
     "stepTitlePlaceholder": "e.g. Car keys back",
@@ -475,7 +478,7 @@
     "agreed": "Everyone agrees",
     "notAgreed": "Not everyone agrees yet",
     "forYou": "These are the steps your family agreed on with you. Tell them if a step doesn't feel fair — that's what the family meeting is for.",
-    "notice": "{{name}} earned something back"
+    "notice": "{{name, cap}} earned something back"
   },
   "meeting": {
     "helpersOnly": "Helpers only",
@@ -576,16 +579,16 @@
     "signSub": "Version {{version}} changed — read it and sign",
     "lesson": "This week's lesson: {{title}}",
     "lessonSub": "{{minutes}} minutes, then try it for a week",
-    "support": "{{name}} could use support",
+    "support": "{{name, cap}} could use support",
     "supportSub": "They're struggling to hold the line",
-    "window": "{{name}} asked for help",
+    "window": "{{name, cap}} asked for help",
     "windowSub": "The window may be open — open your plan",
     "carrying": "You're carrying a lot",
     "carryingSub": "Support for you",
     "askQuick": "I was asked…"
   },
   "notify": {
-    "helpTitle": "{{name}} asked for help",
+    "helpTitle": "{{name, cap}} asked for help",
     "helpBody": "The window may be open. Open FamilyBridge — your plan is ready."
   },
   "errors": {

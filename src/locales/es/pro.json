@@ -159,6 +159,8 @@
   "guidanceVisible": "La familia puede ver esta orientación.",
   "guidanceLength": "{{count}} de {{max}} caracteres",
   "guidanceNotSaved": "Tu orientación no se guardó. Lo que escribiste sigue aquí; intenta Guardar de nuevo.",
+  "guidanceChanged": "Alguien de tu equipo cambió esto mientras escribías. Si guardas, reemplazas lo suyo: «{{text}}»",
+  "guidanceUseTheirs": "Usar lo suyo",
   "saved": "Guardado",
   "notSavedKept": "Eso no se guardó. Lo que escribiste sigue aquí para que puedas intentarlo de nuevo.",
   "leadTitle": "Profesional responsable",

@@ -4,6 +4,10 @@
   "subhead": "One subscription covers everyone in your family.",
   "active": "Your family has FamilyBridge Plus. Thank you for supporting FamilyBridge.",
   "benefits": {
+    "program": {
+      "title": "The full family program",
+      "body": "A new lesson every week, with practice and a question for your family meeting."
+    },
     "coach": {
       "title": "Every AI feature",
       "body": "AI Coach, Live Coaching, conversation practice with realistic voices, Family Insights, letter feedback and document reading."
@@ -18,7 +22,7 @@
     },
     "support": {
       "title": "Everything else stays free",
-      "body": "Every accountability and planning tool is free for every family."
+      "body": "Every accountability and planning tool, and the first three lessons, stay free for every family."
     }
   },
   "subscribe": "Subscribe",
@@ -37,6 +41,7 @@
   "nothingToRestore": "No previous purchases found for this account.",
   "demo": "Create an account to subscribe. Demo mode is free and local to this device.",
   "webOnly": "Subscriptions are available in the FamilyBridge iPhone app.",
+  "getApp": "Get the iPhone app",
   "comingSoon": "Subscriptions are coming soon. Everything else is free to use today.",
   "legal": "Payment is charged to your Apple ID. Subscriptions renew automatically unless cancelled at least 24 hours before the end of the period. Manage or cancel anytime in your App Store settings.",
   "terms": "Terms of Service",

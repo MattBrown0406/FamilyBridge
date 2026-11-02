@@ -124,7 +124,7 @@ export default function Letters() {
     // Feedback stores the letter, and the sync would refuse one over the letters.body check: say so first.
     if (overLimit(editing.body, LIMITS.letterBody)) return tooLong(editing.id);
     if (live && !plus) {
-      router.push('/tools/subscription');
+      router.push({ pathname: '/tools/subscription', params: { why: 'letters' } });
       return;
     }
     if (live && !(await ai.request())) return;

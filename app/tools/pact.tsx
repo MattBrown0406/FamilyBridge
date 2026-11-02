@@ -26,7 +26,7 @@ export default function PactScreen() {
   const { state, me, member, mode, update, save: saveEdit, poll, readGen } = useFamily();
   // Who can vote on money (as on the Finances screen): approvers still in the family, with an account when synced.
   const approverCount = state.members.filter((m) => !m.left && isApprover(m) && (mode !== 'synced' || !!m.userId)).length;
-  const { lovedName, helper, demo } = useTogether();
+  const { loved, lovedName, helper, demo } = useTogether();
   const pact = currentPact(state);
   const [editing, setEditing] = useState<PactBody | null>(null);
   const openedAs = useRef<string | null>(null);
@@ -80,7 +80,7 @@ export default function PactScreen() {
     will: (t('pact.templateWill', { returnObjects: true }) as string[]).map(name),
     wont: (t('pact.templateWont', { returnObjects: true }) as string[]).map(name),
     answers: Object.fromEntries(PACT_ANSWER_KINDS.map((k) => [k, t(`pact.templateAnswers.${k}`)])),
-    invitation: t('pact.templateInvitation', { name: lovedName }),
+    invitation: loved ? t('pact.templateInvitation', { name: lovedName }) : t('pact.templateInvitationNoName'),
   });
   const save = async () => {
     if (!editing || flight.on) return;
@@ -208,7 +208,7 @@ export default function PactScreen() {
 
       {!pact ? (
         <Card style={{ gap: space(3) }}>
-          <Body>{t('pact.empty')}</Body>
+          <Body>{helper ? t('pact.empty') : t('pact.emptyForYou')}</Body>
           {helper ? <Button icon="create" title={t('pact.start')} disabled={busy} onPress={() => open(undefined)} /> : null}
         </Card>
       ) : (

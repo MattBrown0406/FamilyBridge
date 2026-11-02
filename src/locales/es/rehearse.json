@@ -32,7 +32,7 @@
     "body": "Una voz realista acorde a su edad, o la voz de tu teléfono si no tienes conexión."
   },
   "start": "Empezar a practicar",
-  "privacy": "Tu práctica es privada: solo tú puedes verla. {{name}} nunca la ve.",
+  "privacy": "Tu práctica es privada: solo tú puedes verla. {{name, cap}} nunca la ve.",
   "youFirst": "Tú empiezas. Di lo que quieres decirle a {{name}}: escríbelo, o toca el micrófono y dilo en voz alta.",
   "placeholder": "¿Qué le dirías a {{name}}?",
   "listening": "Escuchando…",

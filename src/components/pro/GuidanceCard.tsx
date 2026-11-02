@@ -24,6 +24,8 @@ export function GuidanceCard({ guidance, save, kept }: {
   const [draft, setDraft] = useState(kept?.[0] || guidance);
   const [saved, setSaved] = useState(false);
   const [refused, setRefused] = useState(false);
+  // A teammate's guidance that came in while this person was typing: saving would replace it, so they're told.
+  const [theirs, setTheirs] = useState<string | null>(null);
   const base = useRef(guidance);
   const saving = useRef<{ text: string } | null>(null);
   // After a refused save the box keeps what was typed until this person types or saves again: the old guidance can
@@ -34,15 +36,17 @@ export function GuidanceCard({ guidance, save, kept }: {
     const was = base.current;
     base.current = guidance;
     if (saving.current || keepDraft.current) return;
+    setTheirs(draft === was ? null : guidance);
     setDraft((d) => (d === was ? guidance : d));
     setSaved(false);
-  }, [guidance]);
+  }, [guidance]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onSave = async () => {
     const mine = { text: draft.trim().slice(0, GUIDANCE_MAX) };
     saving.current = mine;
     keepDraft.current = false;
     kept?.[1]('');
+    setTheirs(null);
     setRefused(false);
     setSaved(true);
     const outcome = await save(mine.text);
@@ -87,6 +91,12 @@ export function GuidanceCard({ guidance, save, kept }: {
       />
       {draft.length >= GUIDANCE_MAX - 200 ? <Small style={{ alignSelf: 'flex-end', color: draft.length >= GUIDANCE_MAX ? colors.coralDeep : colors.muted }}>{t('guidanceLength', { count: draft.length, max: GUIDANCE_MAX })}</Small> : null}
       {refused ? <Small style={{ color: colors.coralDeep }}>{t('guidanceNotSaved')}</Small> : null}
+      {theirs !== null && theirs !== draft ? (
+        <>
+          <Small style={{ color: colors.coralDeep }}>{t('guidanceChanged', { text: theirs })}</Small>
+          <Button small kind="ghost" title={t('guidanceUseTheirs')} onPress={() => { setDraft(theirs); kept?.[1](''); setTheirs(null); setSaved(false); }} />
+        </>
+      ) : null}
       <Row style={{ justifyContent: 'space-between' }}>
         <Small>{t('guidanceVisible')}</Small>
         <Button small title={saved ? t('saved') : t('common:actions.save')} kind={saved ? 'success' : 'primary'} disabled={draft === guidance && !saved} onPress={onSave} />

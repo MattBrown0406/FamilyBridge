@@ -159,6 +159,8 @@
   "guidanceVisible": "The family can see this guidance.",
   "guidanceLength": "{{count}} of {{max}} characters",
   "guidanceNotSaved": "Your guidance wasn't saved. What you typed is still here — try Save again.",
+  "guidanceChanged": "A teammate changed this while you were typing. Saving replaces theirs: “{{text}}”",
+  "guidanceUseTheirs": "Use theirs instead",
   "saved": "Saved",
   "notSavedKept": "That wasn't saved. What you typed is still here, so you can try again.",
   "leadTitle": "Lead professional",

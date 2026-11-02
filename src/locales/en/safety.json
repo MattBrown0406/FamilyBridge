@@ -88,7 +88,7 @@
         ]
       },
       "angry": {
-        "label": "{{name}} is angry, yelling or threatening",
+        "label": "{{name, cap}} is angry, yelling or threatening",
         "now": [
           "Your safety comes first. If anyone is being hurt or threatened, get out and call 911.",
           "Lower your voice, keep space between you, and stay near a way out.",
@@ -109,7 +109,7 @@
         ]
       },
       "intoxicated": {
-        "label": "{{name}} is drunk or high right now",
+        "label": "{{name, cap}} is drunk or high right now",
         "now": [
           "Check for danger first: very hard to wake, slow or noisy breathing, vomiting while very drunk, chest pain or a seizure means call 911.",
           "Don't try to talk about the problem now. Keep it short and calm.",
@@ -130,7 +130,7 @@
         ]
       },
       "money": {
-        "label": "{{name}} is asking for money",
+        "label": "{{name, cap}} is asking for money",
         "now": [
           "You don't have to answer right now. “Let me check with the family” is a full answer.",
           "Look at what your family agreed about money before you say anything else.",
@@ -172,7 +172,7 @@
         ]
       },
       "missing": {
-        "label": "{{name}} is missing or not answering",
+        "label": "{{name, cap}} is missing or not answering",
         "now": [
           "If you think they may be overdosing, hurt or in danger, call 911. Otherwise, your local police non-emergency line can do a welfare check.",
           "Call the people they're most likely to be with, and check their usual places.",
@@ -213,7 +213,7 @@
         ]
       },
       "usingAgain": {
-        "label": "{{name}} is using again",
+        "label": "{{name, cap}} is using again",
         "now": [
           "Safety first: after time without using, tolerance drops, so an amount they used to take can now cause an overdose. Make sure naloxone is close by.",
           "Breathe. Relapse is common, and it isn't the end of recovery.",
@@ -234,7 +234,7 @@
         ]
       },
       "refusesHelp": {
-        "label": "{{name}} says there's no problem or refuses help",
+        "label": "{{name, cap}} says there's no problem or refuses help",
         "now": [
           "This is normal, and it isn't your last chance. Most people say no before they say yes.",
           "Stay calm and keep the door open.",
@@ -255,7 +255,7 @@
         ]
       },
       "wantsHelp": {
-        "label": "{{name}} is asking for help or wants treatment",
+        "label": "{{name, cap}} is asking for help or wants treatment",
         "now": [
           "This is the window. Act today — willingness can fade.",
           "Open your treatment plan: the programs you looked at, insurance, who drives.",
@@ -276,7 +276,7 @@
         ]
       },
       "leavingTreatment": {
-        "label": "{{name}} wants to leave treatment early",
+        "label": "{{name, cap}} wants to leave treatment early",
         "now": [
           "Call the program staff first. They see this often and can help.",
           "Don't agree to pick them up right away. Say you need to talk with the family.",
@@ -313,7 +313,7 @@
       "talk": "{{who}} logged a talk {{when}}."
     },
     "noContact": "No one has logged contact in the last two weeks.",
-    "busy": "{{name}} has already heard from the family {{count}} times today. Consider giving them some space and reaching out tomorrow.",
+    "busy": "{{name, cap}} has already heard from the family {{count}} times today. Consider giving them some space and reaching out tomorrow.",
     "composeTitle": "Your message to {{name}}",
     "placeholder": "What do you want {{name}} to know?",
     "tips": {
@@ -349,14 +349,14 @@
     "demoNote": "Sample suggestions (demo).",
     "safetyDefault": "This sounds like it could be an emergency. Call 911 first (or call or text 988 for thoughts of suicide).",
     "useThis": "Use this",
-    "repliedTitle": "{{name}} replied",
+    "repliedTitle": "{{name, cap}} replied",
     "repliedPlaceholder": "Paste what {{name}} said",
     "helpAnswer": "Help me answer",
     "howSeemed": "How did {{name}} seem?",
     "helpMentioned": "They mentioned help or treatment",
     "logReply": "Save to our conversation log",
     "logged": "Saved to your conversation log.",
-    "replySummary": "{{name}} texted: “{{text}}”",
+    "replySummary": "{{name, cap}} texted: “{{text}}”",
     "quickTitle": "Talked another way?",
     "called": "I called them",
     "saw": "I saw them",
@@ -430,12 +430,12 @@
     "reasons": {
       "signs_one": "{{count}} warning sign noticed this week",
       "signs_other": "{{count}} different warning signs noticed this week",
-      "craving": "{{name}}'s obsessive thinking averaged {{recent}} this week (was {{prior}})",
-      "cravingNew": "{{name}}'s obsessive thinking averaged {{recent}} this week",
-      "missedAppointments_one": "{{name}} missed {{count}} appointment",
-      "missedAppointments_other": "{{name}} missed {{count}} appointments",
-      "selfReport_one": "{{name}} reported {{count}} sign themselves — that's a good sign of honesty",
-      "selfReport_other": "{{name}} reported {{count}} signs themselves — that's a good sign of honesty"
+      "craving": "{{name, cap}}'s obsessive thinking averaged {{recent}} this week (was {{prior}})",
+      "cravingNew": "{{name, cap}}'s obsessive thinking averaged {{recent}} this week",
+      "missedAppointments_one": "{{name, cap}} missed {{count}} appointment",
+      "missedAppointments_other": "{{name, cap}} missed {{count}} appointments",
+      "selfReport_one": "{{name, cap}} reported {{count}} sign themselves — that's a good sign of honesty",
+      "selfReport_other": "{{name, cap}} reported {{count}} signs themselves — that's a good sign of honesty"
     },
     "self": {
       "introShared": "Your family shares the radar with you. You see what everyone notices, and what you tap about yourself goes here too. It's here to support you, not to judge you.",
@@ -494,21 +494,21 @@
     "saved": "Noted: “{{sign}}”.",
     "savedSelf": "Thank you for being honest. Your family will see this.",
     "privacy": "Only your family's helpers see what you note here — {{name}} doesn't, unless a parent or partner shares the radar.",
-    "privacyShared": "{{name}} can see the radar too. Note what you see, not what you suspect.",
+    "privacyShared": "{{name, cap}} can see the radar too. Note what you see, not what you suspect.",
     "selfPrivacy": "What you tap here is shared with your family.",
     "thisWeek": "This week",
-    "selfReported": "{{name}} said so too",
+    "selfReported": "{{name, cap}} said so too",
     "nothingThisWeek": "Nothing noted this week.",
     "riskTitle": "High-risk times",
     "windows": {
-      "cameHome_one": "{{name}} came home from {{from}} {{count}} day ago",
-      "cameHome_other": "{{name}} came home from {{from}} {{count}} days ago",
-      "cameHomeToday": "{{name}} came home from {{from}} today",
+      "cameHome_one": "{{name, cap}} came home from {{from}} {{count}} day ago",
+      "cameHome_other": "{{name, cap}} came home from {{from}} {{count}} days ago",
+      "cameHomeToday": "{{name, cap}} came home from {{from}} today",
       "cameHomeTip": "Tolerance is lower after time without using, so overdose risk is higher for the first weeks. Make sure there's naloxone in the house and everyone knows where it is.",
-      "relapse": "{{name}} may be using again",
+      "relapse": "{{name, cap}} may be using again",
       "relapseTip": "After time without using, the same amount can cause an overdose. Keep naloxone close.",
-      "early_one": "{{name}} is {{count}} day into recovery",
-      "early_other": "{{name}} is {{count}} days into recovery",
+      "early_one": "{{name, cap}} is {{count}} day into recovery",
+      "early_other": "{{name, cap}} is {{count}} days into recovery",
       "earlyTip": "The first months of recovery are when relapse is most common. Steady routines, meetings and warm family time help most.",
       "holidayTip": "Plan the day together: who'll be there, sober things to do, and an easy way for {{name}} to leave early.",
       "customTip": "Hard days can stir up old feelings. Plan a little extra support for {{name}} — and for yourselves."
@@ -539,7 +539,7 @@
     },
     "checkNaloxone": "Check our naloxone",
     "noRisk": "No high-risk times in the next two weeks.",
-    "cameHome": "{{name}} came home",
+    "cameHome": "{{name, cap}} came home",
     "cameHomeFrom": "Home from",
     "cameHomeDay": "When",
     "cameHomeWhy": "After treatment, detox, jail or a hospital stay, {{name}}'s tolerance is lower — the first weeks home are when an overdose is most likely. Your family's helpers get a reminder about naloxone.",
@@ -552,7 +552,7 @@
     "dateSave": "Add",
     "shareTitle": "Sharing",
     "share": "Share the radar with {{name}}",
-    "shareWhy": "Some families find it helps {{name}} to see what everyone notices; others keep it among the helpers. {{name}} always sees their own notes.",
+    "shareWhy": "Some families find it helps {{name}} to see what everyone notices; others keep it among the helpers. {{name, cap}} always sees their own notes.",
     "noteLabel": "What did you notice? (optional)",
     "notePlaceholder": "Just what you saw — not what you think it means",
     "save": "Note it",
@@ -562,14 +562,14 @@
   "naloxone": {
     "title": "Overdose Ready",
     "intro": "Naloxone (Narcan) reverses an opioid overdose, including fentanyl. It's sold without a prescription and is easy to use. Keep it where everyone knows, make sure it hasn't expired, and practice once.",
-    "lowTitle": "{{name}}'s tolerance may be lower right now",
+    "lowTitle": "{{name, cap}}'s tolerance may be lower right now",
     "lowCameHome": "After time without using (treatment, detox, jail or a hospital stay), {{name}}'s tolerance is lower, so the same amount can cause an overdose. Keep naloxone close and make sure everyone knows where it is and how to use it.",
     "lowTitleSelf": "Your tolerance may be lower right now",
     "lowSelf": "After any time without using (treatment, detox, jail, a hospital stay or a break on your own), your body can't handle what it used to, so the same amount can cause an overdose. This is about keeping you safe, not about judging you. Keep naloxone close and make sure someone near you knows where it is.",
     "lowRelapse": "If {{name}} used again after a break, their tolerance may be lower than they think, so overdose risk is higher. Keep naloxone close and make sure everyone knows where it is.",
     "whereTitle": "Where's our naloxone?",
     "noLocation": "No place noted",
-    "heldBy": "{{name}} has it",
+    "heldBy": "{{name, cap}} has it",
     "noHolder": "Shared spot",
     "status": {
       "ok": "Good until {{day}}",
@@ -697,7 +697,7 @@
     "huddleSub_other": "{{count}} warning signs this week",
     "outreachDay": "Your day to reach out to {{name}}",
     "outreachDaySub": "One short, warm message",
-    "tolerance": "{{name}} is in a high-risk window",
+    "tolerance": "{{name, cap}} is in a high-risk window",
     "toleranceSub": "Check that there's naloxone and everyone knows where it is",
     "kitExpired": "Our naloxone has expired",
     "kitExpiring": "Our naloxone expires {{day}}",

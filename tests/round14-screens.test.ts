@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import i18next from 'i18next';
+import { loadModule } from './helpers/module';
+
+const { webLink } = loadModule('src/lib/webLink.ts', {});
+
+test('a website as most people type it opens; anything else isn\'t a link', () => {
+  assert.equal(webLink('hopecenter.org'), 'https://hopecenter.org');
+  assert.equal(webLink(' www.hope-center.org/intake '), 'https://www.hope-center.org/intake');
+  assert.equal(webLink('https://hopecenter.org'), 'https://hopecenter.org');
+  assert.equal(webLink('HTTP://hopecenter.org'), 'HTTP://hopecenter.org');
+  for (const no of ['', '   ', 'call them', 'javascript:alert(1)', 'mailto:a@b.org', 'a@b.org', 'intake line', undefined, null]) assert.equal(webLink(no), null, String(no));
+});
+
+test('a name at the start of a sentence is capitalized in both languages', async () => {
+  const i18n = i18next.createInstance();
+  await i18n.init({ lng: 'en', resources: {}, interpolation: { escapeValue: false }, initAsync: false });
+  // The same formatter the app adds in src/i18n/index.ts.
+  const src = readFileSync('src/i18n/index.ts', 'utf8');
+  assert.match(src, /formatter\?\.add\('cap'/);
+  i18n.services.formatter?.add('cap', (v: unknown) => String(v).charAt(0).toLocaleUpperCase() + String(v).slice(1));
+  assert.equal(i18n.t('{{name, cap}} replied.', { name: 'your loved one' }), 'Your loved one replied.');
+  assert.equal(i18n.t('{{name, cap}} replied.', { name: 'Jordan' }), 'Jordan replied.');
+  for (const lang of ['en', 'es']) {
+    const together = JSON.parse(readFileSync(`src/locales/${lang}/together.json`, 'utf8'));
+    assert.match(together.pact.templateInvitation, /^\{\{name, cap\}\}/, lang);
+    assert.ok(together.pact.templateInvitationNoName, lang);
+    assert.ok(together.pact.emptyForYou && together.trust.emptyForYou, lang);
+  }
+});
+
+test('the Plus page lists the program it charges for, and doesn\'t call it free', () => {
+  assert.match(readFileSync('app/tools/subscription.tsx', 'utf8'), /BENEFITS = \[[^\]]*'program'/);
+  for (const lang of ['en', 'es']) {
+    const sub = JSON.parse(readFileSync(`src/locales/${lang}/subscription.json`, 'utf8'));
+    assert.ok(sub.benefits.program.title && sub.benefits.program.body, lang);
+    assert.match(sub.benefits.support.body, lang === 'en' ? /first three lessons/ : /tres primeras lecciones/);
+    assert.ok(sub.getApp && sub.upsell.docs && sub.upsell.letters, lang);
+  }
+});

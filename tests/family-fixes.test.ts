@@ -71,7 +71,7 @@ function drugTests(plus: boolean, consent: boolean) {
 test('scan a lab report: a free family goes to the upgrade screen, and no sheet opens behind it', async () => {
   const x = drugTests(false, true);
   await x.scanButton().props.onPress();
-  assert.deepEqual(x.pushes, ['/tools/subscription']);
+  assert.deepEqual(x.pushes, [{ pathname: '/tools/subscription', params: { why: 'docs' } }], 'and that page says why');
   assert.ok(x.sheets().every((s) => !s.props.visible));
 });
 
@@ -809,8 +809,8 @@ test('Before You Say Yes: its note to the person in recovery does not mention th
 
 test('Spanish: "came home" reads "volvió del hospital", and naloxone is an application, not a shot', () => {
   const r = es('safety').radar;
-  assert.equal(r.windows.cameHome_other.replace('{{name}}', 'Ana').replace('{{from}}', r.from.hospital).replace('{{count}}', '3'), 'Ana volvió del hospital hace 3 días');
-  assert.equal(r.windows.cameHomeToday.replace('{{name}}', 'Ana').replace('{{from}}', r.from.treatment), 'Ana volvió del tratamiento hoy');
+  assert.equal(r.windows.cameHome_other.replace('{{name, cap}}', 'Ana').replace('{{from}}', r.from.hospital).replace('{{count}}', '3'), 'Ana volvió del hospital hace 3 días');
+  assert.equal(r.windows.cameHomeToday.replace('{{name, cap}}', 'Ana').replace('{{from}}', r.from.treatment), 'Ana volvió del tratamiento hoy');
   assert.equal(r.self.windows.cameHomeToday.replace('{{from}}', r.from.detox), 'Volviste de la desintoxicación hoy');
   assert.doesNotMatch(JSON.stringify(es('crisis')), /disparo/);
 });

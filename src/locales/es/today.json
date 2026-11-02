@@ -22,10 +22,10 @@
   "forYou": "Para ti hoy · {{n}}",
   "caughtUp": "Estás al día. Bien hecho por estar presente.",
   "todo": {
-    "wantsToJoin": "{{name}} quiere unirse",
+    "wantsToJoin": "{{name, cap}} quiere unirse",
     "wantsToJoinSub": "Aprueba o rechaza en Miembros de la familia",
     "someone": "Alguien",
-    "moneyRequested": "{{name}} pidió {{amount}}",
+    "moneyRequested": "{{name, cap}} pidió {{amount}}",
     "boundary": "Un nuevo límite necesita tu respuesta",
     "boundarySub": "Si {{ifText}}…",
     "apptCheckIn": "Confirma: {{title}}",

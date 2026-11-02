@@ -23,7 +23,7 @@
     "lessonDone_other": "{{count}} de ustedes la terminaron",
     "meeting": "Reunión familiar",
     "window": "La ventana está abierta",
-    "windowSub": "{{name}} pidió ayuda. Su plan está listo.",
+    "windowSub": "{{name, cap}} pidió ayuda. Su plan está listo.",
     "treatment": "Plan de tratamiento",
     "treatmentSub": "Todo listo para cuando {{name}} diga que sí",
     "treatmentEmpty": "Tengan todo listo antes de que {{name}} diga que sí.",
@@ -42,15 +42,15 @@
     "label": "Dónde estamos",
     "active": {
       "name": "Todavía consume",
-      "desc": "{{name}} está consumiendo y todavía no está en tratamiento."
+      "desc": "{{name, cap}} está consumiendo y todavía no está en tratamiento."
     },
     "treatment": {
       "name": "En tratamiento",
-      "desc": "{{name}} está en un programa en este momento."
+      "desc": "{{name, cap}} está en un programa en este momento."
     },
     "recovery": {
       "name": "Recuperación temprana",
-      "desc": "{{name}} está trabajando en su recuperación — en casa, en una vivienda de apoyo o en tratamiento ambulatorio."
+      "desc": "{{name, cap}} está trabajando en su recuperación — en casa, en una vivienda de apoyo o en tratamiento ambulatorio."
     },
     "activeConfirm": "Volver a «Todavía consume» borra el conteo de días que ve toda la familia (y sus profesionales). Cuando avancen de nuevo, el conteo empieza otra vez desde ese día. ¿Continuar?",
     "activeConfirmButton": "Borrar el conteo"
@@ -301,13 +301,14 @@
       "struggling": "Necesita apoyo"
     },
     "asked": "Le pidieron a {{name}}",
-    "supportTitle": "{{name}} necesita apoyo",
+    "supportTitle": "{{name, cap}} necesita apoyo",
     "supportBody": "A {{name}} le está costando mantener el acuerdo sobre esto. Una llamada o un mensaje rápido pueden hacer toda la diferencia."
   },
   "pact": {
     "title": "Nuestro pacto",
     "intro": "Un solo acuerdo vivo para toda la familia. Cada cambio crea una nueva versión y todos la firman otra vez — así siempre saben que están de acuerdo.",
     "empty": "Todavía no han escrito su pacto. Empiecen con una meta a la que todos puedan decir que sí.",
+    "emptyForYou": "Tu familia todavía no ha escrito un pacto. Cuando lo haga, podrás leerlo aquí.",
     "start": "Escribir nuestro pacto",
     "edit": "Editar",
     "goal": "Nuestra meta",
@@ -356,7 +357,8 @@
       "bills": "Las cuentas las decidimos juntos, en familia.",
       "legal": "No pagamos fianzas ni multas. Ayudamos a buscar apoyo."
     },
-    "templateInvitation": "{{name}}, te queremos y estamos de tu lado. Te pedimos que busques ayuda — y vamos a estar contigo."
+    "templateInvitation": "{{name, cap}}, te queremos y estamos de tu lado. Te pedimos que busques ayuda — y vamos a estar contigo.",
+    "templateInvitationNoName": "Te queremos y estamos de tu lado. Te pedimos que busques ayuda, y estaremos a tu lado."
   },
   "words": {
     "title": "Nuestras palabras",
@@ -412,7 +414,7 @@
     "title": "Plan de tratamiento",
     "intro": "Las ventanas se abren y se cierran rápido. Tengan todo listo ahora, para que el momento en que {{name}} diga que sí, puedan actuar el mismo día.",
     "windowTitle": "Puede que la ventana esté abierta",
-    "windowBody": "{{name}} pidió ayuda {{when}}. Mantén la calma, sé breve y usa el plan de abajo.",
+    "windowBody": "{{name, cap}} pidió ayuda {{when}}. Mantén la calma, sé breve y usa el plan de abajo.",
     "windowSteps": [
       "Dale las gracias. Mantén tu voz tranquila y cálida.",
       "Haz la invitación de abajo — y luego escucha.",
@@ -455,6 +457,7 @@
     "title": "Escalera de confianza",
     "intro": "La confianza regresa con acciones constantes a lo largo del tiempo. Acuerden de antemano qué requiere cada paso — y qué se recupera con él — para que nadie tenga que discutirlo después.",
     "empty": "Todavía no hay pasos. Empiecen con algo pequeño que a {{name}} le gustaría recuperar.",
+    "emptyForYou": "Todavía no hay nada aquí. Cuando tu familia defina algo que puedas volver a ganar, aparecerá aquí.",
     "add": "Agregar un paso",
     "stepTitle": "Qué se recupera",
     "stepTitlePlaceholder": "p. ej., Las llaves del carro",
@@ -475,7 +478,7 @@
     "agreed": "Todos están de acuerdo",
     "notAgreed": "Todavía no todos están de acuerdo",
     "forYou": "Estos son los pasos que tu familia acordó contigo. Diles si un paso no te parece justo — para eso es la reunión familiar.",
-    "notice": "{{name}} recuperó algo"
+    "notice": "{{name, cap}} recuperó algo"
   },
   "meeting": {
     "helpersOnly": "Solo familiares que apoyan",
@@ -576,16 +579,16 @@
     "signSub": "La versión {{version}} cambió — léela y fírmala",
     "lesson": "Lección de esta semana: {{title}}",
     "lessonSub": "{{minutes}} minutos, y luego pruébala una semana",
-    "support": "{{name}} necesita apoyo",
+    "support": "{{name, cap}} necesita apoyo",
     "supportSub": "Le está costando mantener el acuerdo",
-    "window": "{{name}} pidió ayuda",
+    "window": "{{name, cap}} pidió ayuda",
     "windowSub": "Puede que la ventana esté abierta — abre su plan",
     "carrying": "Estás cargando mucho",
     "carryingSub": "Apoyo para ti",
     "askQuick": "Me pidieron…"
   },
   "notify": {
-    "helpTitle": "{{name}} pidió ayuda",
+    "helpTitle": "{{name, cap}} pidió ayuda",
     "helpBody": "Puede que la ventana esté abierta. Abre FamilyBridge — su plan está listo."
   },
   "errors": {

@@ -8,6 +8,7 @@ import { useUnsavedGuard } from '@/components/unsavedChanges';
 import { useTogether } from '@/components/together/useTogether';
 import { Body, Button, Card, Empty, Field, H2, IconButton, Intro, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
+import { webLink } from '@/lib/webLink';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
@@ -220,8 +221,10 @@ export default function TreatmentPlanScreen() {
             {o.note ? <Small style={{ color: colors.ink }}>{o.note}</Small> : null}
             <Row style={{ flexWrap: 'wrap', gap: 8 }}>
               {o.phone ? <Button small kind="secondary" icon="call" title={`${t('treatment.call')} ${o.phone}`} onPress={() => callNumber(o.phone!)} /> : null}
-              {o.url && /^https?:\/\//i.test(o.url) ? <Button small kind="ghost" icon="open-outline" title={t('treatment.optionUrl')} onPress={() => Linking.openURL(o.url!).catch(() => {})} /> : null}
+              {webLink(o.url) ? <Button small kind="ghost" icon="open-outline" title={t('treatment.optionUrl')} onPress={() => Linking.openURL(webLink(o.url)!).catch(() => {})} /> : null}
             </Row>
+            {/* What can't be a link is still what they typed: an address of some kind, shown rather than dropped. */}
+            {o.url && !webLink(o.url) ? <Small style={{ color: colors.ink }}>{o.url}</Small> : null}
           </Card>
         ))}
       </Section>

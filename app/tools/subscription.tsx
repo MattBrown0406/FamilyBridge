@@ -7,18 +7,21 @@ import type { PurchasesPackage } from 'react-native-purchases';
 import { Body, Button, Card, H1, H2, Intro, Row, Screen, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
+import { APP_STORE_URL } from '@/lib/links';
 import { buy, getPackages, purchasesAvailable, restore, isPaymentPending } from '@/lib/purchases';
 import { serverNowMs } from '@/lib/serverClock';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
-const BENEFITS = ['coach', 'sos', 'family', 'support'] as const;
+const BENEFITS = ['coach', 'program', 'sos', 'family', 'support'] as const;
+/** What sent someone here, said first: a tool's own button lands on this page. */
+const WHY = ['docs', 'letters'] as const;
 /** RevenueCat package types → how often it bills (shown next to the App Store's price). */
 const PERIODS: Partial<Record<string, string>> = { WEEKLY: 'week', MONTHLY: 'month', TWO_MONTH: 'twoMonths', THREE_MONTH: 'threeMonths', SIX_MONTH: 'sixMonths', ANNUAL: 'year' };
 
 export default function Subscription() {
   const { t } = useTranslation('subscription');
-  const { from } = useLocalSearchParams<{ from?: string }>();
+  const { from, why } = useLocalSearchParams<{ from?: string; why?: string }>();
   const { state, mode, refresh } = useFamily();
   // Plan dates are the server's, so they are read against its clock (serverClock.ts), as the store does.
   const future = (v?: string) => !!v && new Date(v).getTime() > serverNowMs();
@@ -118,6 +121,7 @@ export default function Subscription() {
       </View>
 
       {/* Sent here with a question unanswered: it might have been an emergency in words the app didn't recognize. */}
+      {(WHY as readonly string[]).includes(why ?? '') ? <Intro icon="star">{t(`upsell.${why}`)}</Intro> : null}
       {from === 'limit' ? (
         <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
           <Body style={{ fontWeight: '800', color: colors.coralDeep }}>{t('safety.title')}</Body>
@@ -156,7 +160,10 @@ export default function Subscription() {
         mode === 'demo' ? (
           <Intro icon="information-circle">{t('demo')}</Intro>
         ) : !storeReady ? (
-          <Intro icon="information-circle">{Platform.OS === 'web' ? t('webOnly') : t('comingSoon')}</Intro>
+          <View style={{ gap: space(2) }}>
+            <Intro icon="information-circle">{Platform.OS === 'web' ? t('webOnly') : t('comingSoon')}</Intro>
+            {Platform.OS === 'web' ? <Button kind="secondary" icon="logo-apple" title={t('getApp')} onPress={() => void Linking.openURL(APP_STORE_URL).catch(() => {})} /> : null}
+          </View>
         ) : loadFailed ? (
           <View style={{ gap: space(2), alignItems: 'center' }}>
             <Body style={{ textAlign: 'center' }}>{t('loadFailed')}</Body>

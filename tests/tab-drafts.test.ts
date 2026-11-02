@@ -93,3 +93,36 @@ test('guidance typed on the Plan tab comes back after another tab, and a saved o
   again.box().onChangeText('saved words');
   assert.equal(keptText, '', 'typing back the saved words is no change');
 });
+
+test('a teammate\'s guidance arriving mid-typing is shown, and can be taken instead', () => {
+  const cells: any[] = [];
+  let at = 0;
+  const useState = (init: any) => { const i = at++; if (!(i in cells)) cells[i] = init; return [cells[i], (n: any) => { cells[i] = typeof n === 'function' ? n(cells[i]) : n; }]; };
+  const refs: any[] = [];
+  const useRef = (current: any) => { const i = at++; return (refs[i] ??= { current }); };
+  let lastDep: any;
+  const useEffect = (fn: () => void, deps: any[]) => { if (deps[0] !== lastDep) { lastDep = deps[0]; fn(); } };
+  const el = (type: any, props: any) => ({ type, props });
+  const { GuidanceCard } = loadModule('src/components/pro/GuidanceCard.tsx', {
+    '@expo/vector-icons': { Ionicons: 'I' }, react: { useState, useRef, useEffect }, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
+    'react-i18next': { useTranslation: () => ({ t: (k: string, o?: any) => (o?.text ? `${k}:${o.text}` : k) }) }, 'react-native': { TextInput: 'TextInput' },
+    '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/guidanceDraft': { GUIDANCE_MAX: 2000 }, '@/theme': { colors: {}, radius: {}, space: () => 0 },
+  });
+  const all = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(all) : [n, ...all(n.props?.children)]);
+  const render = (guidance: string) => { at = 0; return all(GuidanceCard({ guidance, save: async () => 'saved' })); };
+  const box = (g: string) => render(g).find((n) => n.type === 'TextInput').props;
+  const notice = (g: string) => render(g).some((n) => typeof n.props?.children === 'string' && n.props.children.startsWith('guidanceChanged'));
+
+  box('old').onChangeText('mine');
+  render('teammate');
+  assert.equal(box('teammate').value, 'mine', 'what\'s typed stays');
+  assert.ok(notice('teammate'), 'and they\'re told saving replaces theirs');
+  render('teammate').find((n) => n.props?.title === 'guidanceUseTheirs').props.onPress();
+  assert.equal(box('teammate').value, 'teammate');
+  assert.equal(notice('teammate'), false);
+
+  // Not typing: it just follows, with nothing to say.
+  render('later');
+  assert.equal(box('later').value, 'later');
+  assert.equal(notice('later'), false);
+});

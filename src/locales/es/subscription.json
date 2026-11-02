@@ -4,6 +4,10 @@
   "subhead": "Una sola suscripción cubre a toda tu familia.",
   "active": "Tu familia tiene FamilyBridge Plus. Gracias por apoyar a FamilyBridge.",
   "benefits": {
+    "program": {
+      "title": "El programa familiar completo",
+      "body": "Una lección nueva cada semana, con práctica y una pregunta para su reunión familiar."
+    },
     "coach": {
       "title": "Todas las funciones de IA",
       "body": "Coach de IA, Coaching en vivo, práctica de conversaciones con voces realistas, Family Insights, comentarios sobre cartas y lectura de documentos."
@@ -18,7 +22,7 @@
     },
     "support": {
       "title": "Todo lo demás sigue gratis",
-      "body": "Todas las herramientas de responsabilidad y planificación son gratis para todas las familias."
+      "body": "Todas las herramientas de responsabilidad y planificación, y las tres primeras lecciones, siguen gratis para todas las familias."
     }
   },
   "subscribe": "Suscribirme",
@@ -37,6 +41,7 @@
   "nothingToRestore": "No encontramos compras anteriores para esta cuenta.",
   "demo": "Crea una cuenta para suscribirte. El modo demo es gratis y solo existe en este dispositivo.",
   "webOnly": "Las suscripciones están disponibles en la app de FamilyBridge para iPhone.",
+  "getApp": "Consigue la app para iPhone",
   "comingSoon": "Las suscripciones llegarán pronto. Todo lo demás ya se puede usar gratis.",
   "legal": "El pago se carga a tu Apple ID. Las suscripciones se renuevan automáticamente a menos que se cancelen al menos 24 horas antes del final del período. Adminístralas o cancélalas cuando quieras en los ajustes de tu App Store.",
   "terms": "Términos del servicio",

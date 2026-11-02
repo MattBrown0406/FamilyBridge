@@ -55,6 +55,7 @@ export default function Family() {
   // As in StagePicker: someone who can't set the stage isn't shown the choices, written about them in the third person.
   const canSetStage = me.role === 'recovery' ? canManage : me.role !== 'professional';
   const [removeErr, setRemoveErr] = useState<string | null>(null);
+  const [copyFailed, setCopyFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [relation, setRelation] = useState('');
@@ -113,6 +114,7 @@ export default function Family() {
   const regenerateCode = async () => {
     setCodeErr(false);
     setCopied(false);
+    setCopyFailed(false);
     const was = state.inviteCode;
     const { data, error } = (await supabase?.rpc('regenerate_family_code', { p_family: state.familyId })) ?? { data: null, error: { message: 'offline' } };
     if (error || typeof data !== 'string' || !data) return setCodeErr(true);
@@ -127,7 +129,8 @@ export default function Family() {
       const nav = globalThis.navigator as Navigator | undefined;
       if (nav?.share) nav.share({ text: message }).catch(() => {});
       // Alert does nothing on the web, so confirm the copy on the page itself.
-      else nav?.clipboard?.writeText(message).then(() => setCopied(true)).catch(() => {});
+      else if (nav?.clipboard) nav.clipboard.writeText(message).then(() => setCopied(true)).catch(() => setCopyFailed(true));
+      else setCopyFailed(true);
     } else {
       Share.share({ message }).catch(() => {});
     }
@@ -153,6 +156,7 @@ export default function Family() {
           <Text selectable style={{ color: colors.bridgeDeep, fontWeight: '700', fontSize: 13 }}>{inviteLink(inviteCode ?? '')}</Text>
           <Button small icon="share-outline" title={t('shareInvite')} onPress={shareInvite} />
           {copied ? <Small style={{ color: colors.ink }}>{t('copiedTitle')} · {t('copiedBody')}</Small> : null}
+          {copyFailed ? <Small style={{ color: colors.coralDeep }}>{t('copyFailed')}</Small> : null}
           {canManage ? <ConfirmButton icon="refresh" title={t('newCode.button')} confirmTitle={t('newCode.confirmTitle')} message={t('newCode.confirm')} onConfirm={regenerateCode} /> : null}
           {newCodeShown && !codeErr ? <Small style={{ color: colors.ink }}>{t('newCode.done')}</Small> : null}
           {codeErr ? <Small style={{ color: colors.coralDeep }}>{t('newCode.failed')}</Small> : null}
@@ -284,7 +288,7 @@ export default function Family() {
 
       <Sheet visible={open} onClose={() => { if (!saving) { setOpen(false); setFailed(null); } }} title={synced ? t('addWithoutPhone') : t('addMemberSheet')}>
         {synced ? <Small>{t('noPhoneHelp')}</Small> : null}
-        <Field label={t('name')} value={name} onChangeText={setName} />
+        <Field label={t('name')} value={name} onChangeText={setName} maxLength={40} />
         <Label>{t('role')}</Label>
         <Chips options={ROLES} value={role} onChange={setRole} labels={Object.fromEntries(ROLES.map((r) => [r, roleLabel(r)]))} />
         <Field label={t('relationLabel')} value={relation} onChangeText={setRelation} placeholder={t('relationPlaceholder')} />

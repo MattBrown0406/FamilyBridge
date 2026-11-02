@@ -76,7 +76,7 @@
   "share": {
     "title": "Sharing",
     "family": "Share with family",
-    "familyHint": "Other family helpers can read it. {{name}} never can.",
+    "familyHint": "Other family helpers can read it. {{name, cap}} never can.",
     "lovedOne": "your loved one",
     "pro": "Share with our professional",
     "proHint": "Your interventionist or coach can read it and help.",

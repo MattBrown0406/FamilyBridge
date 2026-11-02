@@ -75,7 +75,7 @@ export default function Aftercare() {
 
   const read = async (input: { files?: DocFile[]; text?: string }) => {
     if (live && !plus) {
-      router.push('/tools/subscription');
+      router.push({ pathname: '/tools/subscription', params: { why: 'docs' } });
       return;
     }
     if (live && !(await ai.request())) return;

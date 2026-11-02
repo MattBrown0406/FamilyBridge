@@ -32,7 +32,7 @@
     "body": "A realistic voice matched to their age — or your phone’s voice if you’re offline."
   },
   "start": "Start practicing",
-  "privacy": "Your practice is private — only you can see it. {{name}} never does.",
+  "privacy": "Your practice is private — only you can see it. {{name, cap}} never does.",
   "youFirst": "You go first. Say what you want to say to {{name}} — type it, or tap the mic and say it out loud.",
   "placeholder": "What would you say to {{name}}?",
   "listening": "Listening…",

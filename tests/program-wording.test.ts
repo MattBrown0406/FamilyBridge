@@ -46,6 +46,6 @@ test('the person in recovery gets the program wording, not the Alignment Check',
   for (const l of ['en', 'es']) {
     const p = JSON.parse(readFileSync(`src/locales/${l}/together.json`, 'utf8')).program;
     for (const k of ['forRecovery', 'helpersOnly', 'notInTrack', 'seeProgram']) assert.ok(p[k], `${l} ${k}`);
-    assert.match(p.helpersOnly, /\{\{name\}\}/);
+    assert.match(p.helpersOnly, /\{\{name(, cap)?\}\}/);
   }
 });

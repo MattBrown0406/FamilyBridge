@@ -4,6 +4,7 @@
   "inviteHelp": "Cada persona descarga FamilyBridge, crea su propia cuenta, toca \"Unirme a mi familia\" e ingresa este código.",
   "shareInvite": "Compartir invitación",
   "shareMessage": "Únete a nuestra familia en FamilyBridge. Descarga la app, crea una cuenta, elige \"Unirme a mi familia\" e ingresa el código {{code}}",
+  "copyFailed": "No se pudo copiar. Copia el enlace de invitación de arriba.",
   "copiedTitle": "Copiado",
   "copiedBody": "El mensaje de invitación se copió al portapapeles.",
   "newCode": {

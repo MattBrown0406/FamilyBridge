@@ -114,7 +114,7 @@ export default function DrugTests() {
   // Asked before the sheet opens: the upgrade screen would be behind it, and iOS won't show the consent sheet over it.
   const startScan = async () => {
     if (live && !plus) {
-      router.push('/tools/subscription');
+      router.push({ pathname: '/tools/subscription', params: { why: 'docs' } });
       return;
     }
     if (live && !(await ai.request())) return;

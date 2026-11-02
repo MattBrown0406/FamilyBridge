@@ -11,7 +11,7 @@ import { colors, space } from '@/theme';
 /** Why a good invite link can't be used right now; the person is told before going on. */
 const NOTICE: Partial<Record<Mode, string>> = {
   synced: 'join.alreadyInFamily',
-  pending: 'join.alreadyInFamily',
+  pending: 'join.alreadyAsked',
   pro: 'join.alreadyPro',
   proPending: 'join.alreadyPro',
   demo: 'join.demo',
