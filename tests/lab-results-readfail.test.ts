@@ -127,3 +127,45 @@ test('lab-results: a failed read of the tested person says "temporary error, ple
   assert.deepEqual(r.body.results, [{ kit_code: 'KIT-1234', ok: false, error: 'temporary error, please retry' }]);
   assert.deepEqual(h.tables.drug_tests, []);
 });
+
+// Round 73: who to tell is read before the kit is linked. A failed read of the family's members or push tokens asks
+// the lab to resend and leaves the kit unlinked; the resend links the saved result (found again by its kit code) and
+// tells the family exactly once.
+for (const [what, failing] of [['members', ['family_members', 2]], ['push tokens', ['push_tokens', 1]]] as const) {
+  test(`lab-results: a failed ${what} read leaves the kit unlinked; the resend tells the family exactly once`, async () => {
+    const tables: Record<string, Row[]> = {
+      lab_partners: [{ id: 'lab1', name: 'Lab', slug: 'generic', active: true, key_hash: createHash('sha256').update(KEY).digest('hex') }],
+      lab_kits: [{ id: 'k1', family_id: 'f1', member_id: 'm1', lab_id: 'lab1', kit_code: 'KIT-1234', status: 'registered', test_id: null }],
+      drug_tests: [],
+      family_members: [{ id: 'm1', family_id: 'f1', user_id: 'u1', name: 'Sam', role: 'parent', status: 'active', left_at: null }],
+      push_tokens: [{ user_id: 'u1', token: 'ExponentPushToken[a]', locale: 'en' }],
+    };
+    // The saved result's unique kit code: a second insert is refused (23505), as in the database.
+    const d = failDb(tables, (t, op, n) => (t === failing[0] && op === 'select' && n === failing[1]) || (t === 'drug_tests' && op === 'insert' && n > 1 ? '23505' : false));
+    let handler: any;
+    const pushed: Row[] = [];
+    const labs = loadModule('supabase/functions/_shared/labs.ts', {});
+    loadModule('supabase/functions/lab-results/index.ts', {
+      'npm:@supabase/supabase-js@2': { createClient: () => ({ from: d.from }) },
+      '../_shared/labs.ts': labs,
+      '../_shared/push.ts': { sendPush: async (_a: unknown, m: Row[]) => (pushed.push(...m), { sent: m.length, failed: 0 }) },
+    }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, console: { ...console, error: () => {} } });
+    const call = async () => {
+      const r = await handler(new Request('https://x', { method: 'POST', headers: { 'x-lab-key': KEY }, body: JSON.stringify(RESULT) }));
+      return { status: r.status, body: await r.json() };
+    };
+    const r1 = await call();
+    assert.deepEqual([r1.status, r1.body.results[0].error], [207, TEMP]);
+    assert.equal(tables.lab_kits[0].test_id, null, 'left unlinked for the resend');
+    assert.equal(pushed.length, 0);
+    const r2 = await call();
+    assert.deepEqual([r2.status, r2.body.results[0].ok], [200, true]);
+    assert.equal(tables.drug_tests.length, 1, 'the saved result is reused');
+    assert.equal(tables.lab_kits[0].test_id, tables.drug_tests[0].id);
+    assert.equal(pushed.length, 1);
+    assert.equal(pushed[0].title, 'Lab result ready');
+    // A third send (a repeat) is a correction: nobody is told again.
+    await call();
+    assert.equal(pushed.length, 1);
+  });
+}

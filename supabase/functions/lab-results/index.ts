@@ -127,14 +127,22 @@ Deno.serve(async (req) => {
       testId = t.id;
       if (first) notifyId = t.id;
     }
+    // Who to tell is read before the kit is linked: a failed read leaves the kit unlinked and asks the lab to resend,
+    // so the resend links it (the saved result is found again by its kit code) and tells the family exactly once.
+    // Nobody is told of a correction for a person who has left.
+    let notices: PushMessage[] = [];
+    if (notifyId && !left) {
+      const got = await familyNotices(admin, kit.family_id, kit.member_id, notifyId);
+      if (!got) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
+      notices = got;
+    }
     // Unsaved, the next update for this kit wouldn't find its result: the lab is told to send it again.
     const forward = (RANK[r.status] ?? 0) >= (RANK[kit.status] ?? 0);
     const { error: kitSaveError } = await admin.from('lab_kits')
       .update({ test_id: testId, ...(forward ? { status: r.status, status_at: new Date().toISOString() } : {}) }).eq('id', kit.id);
     if (kitSaveError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
     // Told only once the result is linked, so a resend after a failed link (or a lost reply) tells them exactly once.
-    // Nobody is told of a correction for a person who has left.
-    if (notifyId && !left) toNotify.push(...(await familyNotices(admin, kit.family_id, kit.member_id, notifyId)));
+    toNotify.push(...notices);
     out.push({ kit_code: r.kitCode, ok: true });
   }
   if (toNotify.length) {
@@ -172,15 +180,18 @@ const cut = (s: string, n: number) => {
   return out;
 };
 
-// "A lab result is ready" — the result itself is only shown in the app. The messages for one result, to send later.
-async function familyNotices(admin: SupabaseClient, familyId: string, memberId: string, testId: string): Promise<PushMessage[]> {
+// "A lab result is ready" — the result itself is only shown in the app. The messages for one result, to send later;
+// null when a read failed (not "nobody to tell").
+async function familyNotices(admin: SupabaseClient, familyId: string, memberId: string, testId: string): Promise<PushMessage[] | null> {
   // Those still in the family (a member who left keeps a row with left_at).
-  const { data: members } = await admin.from('family_members').select('id, user_id, name, role').eq('family_id', familyId).eq('status', 'active').is('left_at', null);
+  const { data: members, error: membersError } = await admin.from('family_members').select('id, user_id, name, role').eq('family_id', familyId).eq('status', 'active').is('left_at', null);
+  if (membersError) { console.error('lab result push: members read', membersError.message); return null; }
   // Cut, so a long name can't push the message past Expo's 4096-byte limit.
   const who = cut((members ?? []).find((m: { id: string }) => m.id === memberId)?.name ?? '', 60);
   const userIds = (members ?? []).map((m: { user_id: string | null }) => m.user_id).filter(Boolean);
   if (!userIds.length) return [];
-  const { data: tokens } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
+  const { data: tokens, error: tokensError } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
+  if (tokensError) { console.error('lab result push: tokens read', tokensError.message); return null; }
   if (!tokens?.length) return [];
   return tokens.map((t: { token: string; locale: string }) => ({
     to: t.token,
