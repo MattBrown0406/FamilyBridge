@@ -578,6 +578,10 @@ test('Spanish: clear profanity blocks; what is said to someone warns; how a fami
   warns('Te voy a matar', 'threat');
   warns('te mato', 'threat');
   warns('Te vas a arrepentir', 'threat');
+  for (const m of ['Te voy a pegar un tiro', 'Te voy a pegar una paliza', 'Te pego un tiro', 'Le voy a pegar un tiro', 'Te voy a pegar fuerte', 'Te voy a pegar un balazo', 'Te voy a partir el alma', 'Te voy a partir la cara']) warns(m, 'threat');
+  warns('Dije que no vales nada', 'contempt');
+  warns('Ya sé que no vales nada', 'contempt');
+  for (const m of ['Chingate', 'Chingadazo', 'Chingatumadre']) assert.equal(moderate(m).level, 'block', m);
   warns('Ojalá estuvieras muerto', 'contempt');
   warns('Te odio', 'contempt');
   warns('Cállate', 'contempt');
@@ -602,6 +606,8 @@ test('Spanish: clear profanity blocks; what is said to someone warns; how a fami
     'Te voy a llamar a las tres',
     'Te voy a pegar el recibo aquí',
     'Te pego el enlace aquí abajo',
+    'Te voy a pegar un recibo aquí',
+    'Te pego una foto del recibo',
     'Lo voy a partir en dos',
     'Le va a hacer daño seguir bebiendo',
     'No eres un fracasado, hijo. Te queremos.',

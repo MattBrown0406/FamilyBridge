@@ -320,7 +320,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       AsyncStorage.getItem(DEMO_KEY)
         .then((raw) => {
           const saved = raw ? (JSON.parse(raw) as ProState) : null;
-          if (live) set(usableProDemo(saved) && !demoIsStale(saved.cases.flatMap((c) => (c.family.chat ?? []).map((m) => m.at))) ? saved : seedPractice());
+          if (live) set(usableProDemo(saved) && !demoIsStale([...saved.messages.map((m) => m.at), ...saved.cases.flatMap((c) => (c.family.chat ?? []).map((m) => m.at))]) ? saved : seedPractice());
         })
         .catch(() => live && set(seedPractice()));
     } else if (mode === 'pro') {
