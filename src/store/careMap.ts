@@ -22,7 +22,7 @@ export const staffFrom = (r: Row): Staff => ({ id: r.id, orgId: r.org_id, name: 
 export const linkFrom = (r: Row): FamilyLink => ({
   id: r.id, familyId: r.family_id, orgId: r.org_id, status: r.status, scopes: { ...DEFAULT_SCOPES, ...(r.scopes ?? {}) },
   leadStaffId: opt(r.lead_staff_id), guidance: r.guidance ?? '', createdAt: ts(r.created_at)!, kind: r.kind ?? 'ongoing', expiresAt: ts(r.expires_at),
-  revokedAt: ts(r.revoked_at), endedBy: opt(r.ended_by), endNote: opt(r.end_note), aiAllowed: !!r.ai_allowed, connectedAt: ts(r.connected_at),
+  revokedAt: ts(r.revoked_at), endedBy: opt(r.ended_by), endNote: opt(r.end_note), aiAllowed: !!r.ai_allowed, connectedAt: ts(r.connected_at), connectedBy: r.connected_by ?? undefined,
   careEndedAt: ts(r.care_ended_at), careEndedBy: opt(r.care_ended_by), careEndNote: opt(r.care_end_note),
 });
 
@@ -105,6 +105,7 @@ export const messageFrom = (r: Row): CareMessage => ({
 export const messageTo = (x: CareMessage): Row => ({
   id: x.id, family_id: x.familyId, org_id: x.orgId, sender_member_id: x.senderMemberId ?? null,
   sender_staff_id: x.senderStaffId && !isFormerStaff(x.senderStaffId) ? x.senderStaffId : null, text: x.text, urgent: !!x.urgent,
+  ...(x.audience ? { audience_choice: x.audience } : {}), ...(x.answersMemberId ? { answers_member: x.answersMemberId } : {}),
 });
 
 export const sessionFrom = (r: Row): CareSession => ({

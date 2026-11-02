@@ -208,7 +208,7 @@ export default function Chat() {
 
       {/* Above the composer and able to scroll: together with the filter's card, the keyboard would push help off screen. */}
       <ScrollView style={{ flexGrow: 0, maxHeight: '55%' }} keyboardShouldPersistTaps="handled">
-      {crisis ? <CrisisNotice onDismiss={() => setCrisis(false)} /> : null}
+      {crisis ? <CrisisNotice note={me.role === 'recovery' ? undefined : t('crisisAudience')} onDismiss={() => setCrisis(false)} /> : null}
       {check ? (
         <View style={[styles.check, { backgroundColor: check.level === 'block' ? colors.coralSoft : colors.sunriseSoft }]}>
           <Row style={{ alignItems: 'flex-start' }}>

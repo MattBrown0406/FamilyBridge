@@ -528,7 +528,7 @@ create function pg_temp.sam_reads(oid uuid) returns text language plpgsql as $$
 declare r text;
 begin
   perform pg_temp.be('a2');
-  select string_agg(right(id::text, 4), ',' order by id) into r from care_messages where family_id = '00000000-0000-0000-0000-0000000000a9' and org_id = oid;
+  select string_agg(right(id::text, 4), ',' order by id) into r from care_messages where family_id = '00000000-0000-0000-0000-0000000000a9' and org_id = oid and text not like 'Asked for help%';
   perform pg_temp.be(null);
   return coalesce(r, '');
 end $$;
@@ -549,7 +549,21 @@ select pg_temp.be('a1');
 select pg_temp.ok((select count(*) = 8 from care_messages where family_id = :fam), 'a helper reads the whole thread');
 select pg_temp.be(null);
 -- A day later a routine message reaches everyone, and the privacy doesn't depend on the urgent message surviving.
-select pg_temp.ok(not (care_message_audience(:fam, :plain, null, false, now() + interval '2 days')).hidden, 'a practice''s routine message a day later reaches everyone');
+select pg_temp.ok(not (care_message_audience(:fam, :plain, null, false, now() + interval '2 days')).hidden, 'a practice''s routine message a day after answering reaches everyone');
+-- An urgent message nobody has answered: the first answer stays private however late it is, for a week.
+insert into organizations(id, name, kind) values ('00000000-0000-0000-0000-00000000b0b3', 'Third', 'interventionist');
+insert into org_staff(id, org_id, name, role, status) values ('00000000-0000-0000-0000-00000000d0d3', '00000000-0000-0000-0000-00000000b0b3', 'Lee', 'owner', 'active');
+insert into family_links(id, family_id, org_id, status, kind, scopes, connected_by) values ('00000000-0000-0000-0000-00000000e0e3', :fam, '00000000-0000-0000-0000-00000000b0b3', 'active', 'ongoing', '{}', :mom);
+select pg_temp.say(30, '00000000-0000-0000-0000-00000000b0b3', :mom, null, 'he had a knife', '30 hours', true);
+select pg_temp.ok((care_message_audience(:fam, '00000000-0000-0000-0000-00000000b0b3', null, false, now())).hidden, 'the first answer to an urgent message stays private past 24 hours');
+select pg_temp.ok(not (care_message_audience(:fam, '00000000-0000-0000-0000-00000000b0b3', null, false, now() + interval '8 days')).hidden, 'not for good: a message a week later is a routine one');
+-- The practice can say who a message is for.
+select pg_temp.ok(not (care_message_audience(:fam, '00000000-0000-0000-0000-00000000b0b3', null, false, now(), 'everyone')).hidden, 'a practice can send to everyone outside a session');
+select pg_temp.ok((care_message_audience(:fam, :plain, null, false, now(), 'helpers')).hidden, 'a practice can keep a reply to helpers');
+select pg_temp.ok((care_message_audience(:fam, :plain, null, false, now(), null, :sam)).answers = :sam, 'a practice can answer someone who wrote in the thread');
+select pg_temp.ok((care_message_audience(:fam, '00000000-0000-0000-0000-00000000b0b3', null, false, now(), null, :sam)).answers is distinct from :sam, 'not someone who has no part in the thread');
+-- A client's forged audience is ignored on a family member's message.
+select pg_temp.ok(not (care_message_audience(:fam, :plain, :sam, false, now(), 'helpers', :mom)).hidden, 'a family member can''t set the audience');
 delete from care_messages where id = '00000000-0000-0000-0000-0000000f0003';
 select pg_temp.ok(pg_temp.sam_reads(:plain) = '0001,0002,0007,0008', 'the answer stays private after the urgent message is gone');
 -- Mom's SOS: Sam sees neither it nor the link, is offered Start, and asking for help joins it free and pages the line.
@@ -581,9 +595,9 @@ select pg_temp.be(null);
 select pg_temp.ok((care_message_audience(:fam, :line, null, false, now())).hidden, 'a practice''s reply in a helper''s new session stays private');
 -- The line as an ongoing practice is an ordinary thread again.
 update family_links set kind = 'ongoing', expires_at = null where id = :linel;
-delete from crisis_sessions where link_id = :linel;
+select pg_temp.ok((select count(*) = 0 from crisis_sessions where link_id = :linel and ends_at > now()), 'becoming a client ends the session');
 delete from care_messages where org_id = :line;
-select pg_temp.say(15, :line, null, :founder, 'hi Sam, first session is Tuesday', '1 minute');
+select pg_temp.say(15, :line, null, :founder, 'hi Sam, first session is Tuesday', '0 seconds');
 select pg_temp.ok(pg_temp.sam_reads(:line) = '0015', 'a crisis line that became the family''s practice reaches everyone');
 -- An invitation from the crisis line is for those who decide.
 update family_links set kind = 'crisis', expires_at = now() + interval '1 hour' where id = :linel;

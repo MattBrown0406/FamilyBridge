@@ -71,6 +71,7 @@
     "purchaseUnavailable": "Las sesiones adicionales se pueden comprar en la app de FamilyBridge para iPhone.",
     "packageFailed": "No pudimos cargar la compra de la sesión en este momento. Inténtalo de nuevo o usa las líneas de arriba. Si alguien está en peligro, llama al 911, o llama o envía un mensaje de texto al 988.",
     "familyCanRead": "Otras personas de tu familia pueden leer esta conversación. Si no es seguro que la vean, llama al 988 o al 911.",
+    "careUnread": "No pudimos comprobar con quién está conectada tu familia. Inténtalo de nuevo, o llama al 911 o al 988 ahora si alguien está en peligro.",
     "urgentPrivate": "La persona en recuperación no verá este mensaje ni la respuesta.",
     "purchaseHeld": "Tu compra está esperando aprobación (por ejemplo, Ask to Buy), así que todavía no se ha cobrado nada. Podrás empezar la sesión cuando se apruebe. Si alguien está en peligro ahora, llama al 911 o al 988.",
     "purchasePending": "Recibimos el pago — lo estamos confirmando con el App Store. Intenta iniciar la sesión de nuevo en un minuto.",

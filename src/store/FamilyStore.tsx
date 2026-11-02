@@ -191,6 +191,7 @@ interface Store {
   /** Family name shown on the "waiting for approval" screen. */
   pendingFamilyName: string | null;
   stillLoading: boolean;
+  careUnread: boolean;
   /** A one-off read the person asked for (Retry, after connecting): replaces a read already running, can fail, and an
    *  explicit read that can't reach the server shows the offline screen. */
   refresh: () => Promise<void>;
@@ -305,6 +306,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const [pendingFamilyName, setPendingFamilyName] = useState<string | null>(null);
   // The offline screen opened only because the first read is slow: it's still running and opens the app when it lands.
   const [stillLoading, setStillLoading] = useState(false);
+  // The care part of the last read failed: its empty lists don't mean this family has no professional.
+  const [careUnread, setCareUnread] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const stateRef = useRef(state);
   const modeRef = useRef<Mode>('loading');
@@ -636,6 +639,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           // way keep a warning up until a read where it loads.
           const careLost = careUnreadable && !loaded.care;
           careMissing.current = careLost;
+          setCareUnread(careLost);
           if (careUnreadable && (unresolvedFailure.current || careLost)) {
             if (!unresolvedFailure.current) setSyncError(friendlyError(null, 'auth:errors.loadFailed'));
           } else {
@@ -931,6 +935,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
                   shown = true;
                   // Shown: whether the care part is missing from screen now follows this read.
                   careMissing.current = careUnreadable && !loaded.care;
+                  setCareUnread(careMissing.current);
                   // Without the care part this read is not the server's copy: keep the warning and read again later.
                   reconciled = !careUnreadable;
                 }
@@ -1353,11 +1358,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     const byId = new Map(state.members.map((m) => [m.id, m]));
     const me = byId.get(state.currentMemberId) ?? state.members[0];
     return {
-      state, mode, ready: mode !== 'loading', me, session, syncError: cleanupError ?? syncError, isAdmin, pendingFamilyName, stillLoading,
+      state, mode, ready: mode !== 'loading', me, session, syncError: cleanupError ?? syncError, isAdmin, pendingFamilyName, stillLoading, careUnread,
       update, save, reset, member: (id) => byId.get(id), refresh, poll, approveMember,
       startDemo, leaveDemo, signIn, signUp, signOut, readGen, markDeletion, unmarkDeletion, forgetDeleted, createFamily, joinFamily, createOrg, joinOrg,
     };
-  }, [state, mode, session, syncError, cleanupError, isAdmin, pendingFamilyName, stillLoading, update, save, reset, refresh, poll, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, readGen, markDeletion, unmarkDeletion, forgetDeleted, createFamily, joinFamily, createOrg, joinOrg]);
+  }, [state, mode, session, syncError, cleanupError, isAdmin, pendingFamilyName, stillLoading, careUnread, update, save, reset, refresh, poll, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, readGen, markDeletion, unmarkDeletion, forgetDeleted, createFamily, joinFamily, createOrg, joinOrg]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

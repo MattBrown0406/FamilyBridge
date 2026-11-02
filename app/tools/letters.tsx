@@ -28,10 +28,13 @@ export default function Letters() {
   const ai = useAiConsent();
   const plus = usePlus();
   const { t } = useTranslation('letters');
-  const { state, me, member, mode, update, save: saveFamily, poll } = useFamily();
+  const { state, me, member, mode, update, save: saveFamily, poll, save: saveEdit } = useFamily();
   const live = mode === 'synced';
   const loved = recoveryMember(state);
   const [editing, setEditing] = useState<InterventionLetter | null>(null);
+  // What's in the editor now, for a save that answers after more was typed.
+  const latestBody = useRef('');
+  latestBody.current = editing?.body ?? '';
   const [guide, setGuide] = useState(false);
   // The letter whose AI read is running, and the last error with the letter it is about (another letter shows neither).
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -87,7 +90,7 @@ export default function Letters() {
   // Over the letters.body check the sync would refuse it: the text stays as it is, with this message.
   const tooLong = (id: string) => setErr({ id, text: t('common:errors.tooLong', { max: LIMITS.letterBody }) });
 
-  const save = (l: InterventionLetter) => {
+  const save = async (l: InterventionLetter) => {
     // Over the letters.body check the sync would fail later: keep the text and say so now.
     if (overLimit(l.body, LIMITS.letterBody)) {
       tooLong(l.id);
@@ -96,9 +99,15 @@ export default function Letters() {
     }
     if (err?.id === l.id) setErr(null);
     const next = { ...l, updatedAt: new Date().toISOString() };
-    update((s) => ({ ...s, letters: (s.letters ?? []).some((x) => x.id === l.id) ? (s.letters ?? []).map((x) => (x.id === l.id ? next : x)) : [...(s.letters ?? []), next] }));
     setEditing(next);
-    setSaved(true);
+    const refused = await saveEdit((s) => ({ ...s, letters: (s.letters ?? []).some((x) => x.id === l.id) ? (s.letters ?? []).map((x) => (x.id === l.id ? next : x)) : [...(s.letters ?? []), next] }));
+    // "Saved" only once it has: a refused save was taken back, and leaving must still ask.
+    if (refused) {
+      setSaved(false);
+      setErr({ id: l.id, text: friendlyError(refused) });
+    } else if (latestBody.current === next.body) {
+      setSaved(true);
+    }
   };
 
   const feedback = async () => {

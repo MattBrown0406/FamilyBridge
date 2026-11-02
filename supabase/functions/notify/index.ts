@@ -98,7 +98,7 @@ async function handle(req: Request): Promise<Response> {
     userId = u.user.id;
   }
 
-  let body: { event?: Event; id?: string; member?: string };
+  let body: { event?: Event; id?: string };
   const got = await readJson(req, SMALL_BODY);
   if (!got.ok && got.tooLarge) return tooLarge(CORS);
   if (!got.ok) return json({ error: 'bad json' }, 400);
@@ -116,7 +116,8 @@ async function handle(req: Request): Promise<Response> {
   const caller = (callerRows ?? []) as (Member & { family_id: string })[];
 
   const load = async (table: string) => {
-    const { data } = await admin.from(table).select('*').eq('id', id).maybeSingle();
+    const { data, error } = await admin.from(table).select('*').eq('id', id).maybeSingle();
+    if (error) throw error; // a failed read isn't "not found": answered as a 5xx
     return data as Record<string, any> | null;
   };
   const membersOf = async (fid: string) => {
@@ -183,8 +184,7 @@ async function handle(req: Request): Promise<Response> {
     if (!link || link.kind !== 'crisis') return json({ error: 'not found' }, 404);
     familyId = link.family_id;
     const { data: fam } = await admin.from('families').select('name').eq('id', familyId).single();
-    // member: someone in recovery joining a session a helper opened.
-    const { data: starter } = await admin.from('family_members').select('name, user_id').eq('id', body.member ?? link.connected_by).maybeSingle();
+    const { data: starter } = await admin.from('family_members').select('name, user_id').eq('id', link.connected_by).maybeSingle();
     senderUserId = starter?.user_id ?? null;
     const staff = await staffOf(link.org_id);
     recipients = asRecipients(staff);

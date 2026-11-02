@@ -8,6 +8,7 @@ import { Segmented } from '@/components/care/Segmented';
 import { StatusPill } from '@/components/care/StatusPill';
 import { TaskList } from '@/components/care/TaskList';
 import { InviteToPractice } from '@/components/pro/InviteToPractice';
+import { replyAudience, type ReplyAudience } from '@/lib/messageAudience';
 import { ProChat } from '@/components/pro/ProChat';
 import { ProInsights } from '@/components/pro/ProInsights';
 import { ProJourney } from '@/components/pro/ProJourney';
@@ -54,6 +55,8 @@ export default function FamilyFile() {
   const { t } = useTranslation('pro');
   const { id, tab: initialTab } = useLocalSearchParams<{ id: string; tab?: string }>();
   const { pro, update, staffName, logView, loading, error } = usePro();
+  // Who the next message reaches, when the thread has something private in it and the practice chose.
+  const [replyPick, setReplyPick] = useState<ReplyAudience | null>(null);
   const { rows } = useCaseload();
   const row = rows.find((r) => r.c.link.familyId === id);
   // An unknown ?tab= (an old or mistyped link) opens the overview rather than a blank file.
@@ -93,6 +96,11 @@ export default function FamilyFile() {
   const link = row.c.link;
   const people = familyMembers(f);
   const memberName = (mid?: string) => f.members.find((m) => m.id === mid)?.name ?? '';
+  const replyNow = replyAudience(row.messages, f.members, link, serverNowMs());
+  const replyOptions = replyNow.options;
+  const replyChosen = replyPick && replyOptions.includes(replyPick) ? replyPick : replyNow.auto;
+  const replyLabels = Object.fromEntries(replyOptions.map((o) => [o, o === 'everyone' ? t('audience.everyone') : o === 'helpers' ? t('audience.helpers') : memberName(o)]));
+  const replyFields = !replyOptions.length ? {} : replyChosen === 'everyone' ? { audience: 'everyone' as const, hiddenFromRecovery: false } : replyChosen === 'helpers' ? { audience: 'helpers' as const, hiddenFromRecovery: true } : { answersMemberId: replyChosen, hiddenFromRecovery: true };
 
   return (
     <Screen>
@@ -141,7 +149,7 @@ export default function FamilyFile() {
             messages={row.messages}
             mineIs="pro"
             nameOf={(m) => (m.senderStaffId ? (m.senderStaffId === pro.meId ? t('common:you') : staffName(m.senderStaffId)) : memberName(m.senderMemberId))}
-            onSend={(text) => update((s) => ({ ...s, messages: [...s.messages, { id: uid(), familyId: link.familyId, orgId: s.org.id, senderStaffId: s.meId, text, at: new Date(serverNowMs()).toISOString() }] }))}
+            onSend={(text) => { setReplyPick(null); return update((s) => ({ ...s, messages: [...s.messages, { ...replyFields, id: uid(), familyId: link.familyId, orgId: s.org.id, senderStaffId: s.meId, text, at: new Date(serverNowMs()).toISOString() }] })); }}
             placeholder={t('messagePlaceholder', { family: f.familyName })}
             empty={t('noMessages')}
             // The server decides who reads a message as it's written; the practice sees which way it went.
@@ -149,11 +157,8 @@ export default function FamilyFile() {
               const reaches = (id?: string) => f.members.find((x) => x.id === id)?.role === 'recovery';
               return m.hiddenFromRecovery && !reaches(m.senderMemberId) && !reaches(m.answersMemberId) ? t('hiddenFromRecovery') : null;
             }}
-            composerNote={(() => {
-              const last = [...row.messages].filter((m) => m.senderMemberId).sort((a, b) => b.at.localeCompare(a.at))[0];
-              if (!last?.hiddenFromRecovery || f.members.find((x) => x.id === last.senderMemberId)?.role === 'recovery') return null;
-              return link.kind === 'crisis' || serverNowMs() - new Date(last.at).getTime() < 24 * 3600e3 ? t('privateNext') : null;
-            })()}
+            composerTop={replyOptions.length ? <Chips options={replyOptions} value={replyChosen} onChange={setReplyPick} labels={replyLabels} /> : null}
+            composerNote={replyOptions.length ? (replyChosen === 'everyone' ? t('audience.reachEveryone') : replyChosen === 'helpers' ? t('audience.reachHelpers') : t('audience.reachMember', { name: memberName(replyChosen) })) : null}
           />
         </View>
       ) : null}

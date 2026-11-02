@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Pill, Row, Small } from '@/components/ui';
@@ -18,7 +18,7 @@ import { isFormerStaff, serverNowMs } from '@/store/careMap';
  * The same respect filter as family chat applies (and is enforced again on the server), except where `unfiltered` says
  * the server lets the message through.
  */
-export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, disabled, unfiltered, badge, composerNote }: {
+export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, disabled, unfiltered, badge, composerNote, composerTop }: {
   messages: CareMessage[];
   mineIs: 'family' | 'pro';
   nameOf: (m: CareMessage) => string;
@@ -37,6 +37,8 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
   badge?: (m: CareMessage) => string | null;
   /** A line above the composer: who the next message reaches. */
   composerNote?: string | null;
+  /** Above that line: the practice's choice of who the next message reaches. */
+  composerTop?: ReactNode;
 }) {
   const { t } = useTranslation('careTeam');
   const [text, setText] = useState('');
@@ -104,6 +106,7 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
       {tooLong ? <Small style={{ color: colors.coralDeep }}>{t('common:errors.tooLong', { max: LIMITS.message })}</Small> : null}
       {crisis ? <CrisisNotice onDismiss={() => setCrisis(false)} /> : null}
       {notSent ? <Small style={{ color: colors.coralDeep }}>{t('notSentKept')}</Small> : null}
+      {composerTop}
       {composerNote ? <Small style={{ color: colors.ink }}>{composerNote}</Small> : null}
       <View style={styles.composer}>
         <TextInput

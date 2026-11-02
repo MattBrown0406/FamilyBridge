@@ -298,11 +298,13 @@ begin
   -- Preserve an already-active practice connection and its explicit consent.
   select id into lid from family_links where family_id = p_family and org_id = oid and status = 'active' and (expires_at is null or expires_at > now());
   if lid is not null then
-    -- Someone in recovery asking for help in a session a helper opened joins it, and the line is told someone new is asking.
+    -- Someone in recovery asking for help in a session a helper opened joins it. An urgent line in the thread alerts the
+    -- crisis line, and makes them who the next answer reaches.
     if i_am_recovery(p_family) and not crisis_link_open_to_me(lid) then
       insert into crisis_participants(link_id, member_id) values (lid, my_member_id(p_family))
       on conflict (link_id, member_id) do update set joined_at = now();
-      perform call_edge('notify', jsonb_build_object('event', 'crisis_started', 'id', lid, 'member', my_member_id(p_family), 'internal', true));
+      insert into care_messages(family_id, org_id, sender_member_id, text, urgent)
+      values (p_family, oid, my_member_id(p_family), 'Asked for help here. / Pidió ayuda aquí.', true);
     end if;
     return lid;
   end if;
@@ -720,15 +722,18 @@ end $$;
 --     - hidden_from_recovery: someone in recovery reads it only if they wrote it or it answers them (answers_member);
 --     - an urgent message, anything written during a crisis session, and a helper's messages for 24 hours after a
 --       helper's urgent one are hidden;
---     - a practice's message follows the last family message in the window (24 hours, or the session), so a practice
---       answers whoever wrote last. With none in a session, it goes to whoever started the session.
---     Everything else stays as it was: an ordinary thread, routine messages a day later, a crisis line that became the
---     family's ongoing practice. Helpers and practices read everything. The practice's screen shows which is which.
+--     - a practice's message follows the last family message: in a session, whoever wrote last (with none yet, whoever
+--       started it). Outside one, a hidden message's answers stay hidden for 24 hours, and until it's answered (up to 7 days).
+--     - a practice can say otherwise when it writes: audience_choice ('everyone', not during a session, or 'helpers') or
+--       answers_member, someone who started, joined or wrote in this thread. The 6.1 app sends neither and gets the rule.
+--     Everything else stays as it was: an ordinary thread, a crisis line that became the family's ongoing practice.
+--     Helpers and practices read everything. The practice's screen says who each message reaches and who the next will.
 alter table public.care_messages add column if not exists hidden_from_recovery boolean not null default false;
 alter table public.care_messages add column if not exists answers_member uuid references public.family_members(id) on delete set null;
+alter table public.care_messages add column if not exists audience_choice text check (audience_choice in ('everyone', 'helpers'));
 create index if not exists care_messages_answers_member_idx on public.care_messages (answers_member);
 
-create or replace function public.care_message_audience(fid uuid, oid uuid, p_sender uuid, p_urgent boolean, p_at timestamptz, out hidden boolean, out answers uuid)
+create or replace function public.care_message_audience(fid uuid, oid uuid, p_sender uuid, p_urgent boolean, p_at timestamptz, p_choice text default null, p_answers uuid default null, out hidden boolean, out answers uuid)
 language plpgsql stable security definer set search_path = public as $$
 declare
   sess record;
@@ -738,7 +743,7 @@ begin
   select s.started_at, s.started_by into sess
     from crisis_sessions s join family_links l on l.id = s.link_id
    where s.family_id = fid and l.org_id = oid and s.started_at <= p_at and p_at < s.ends_at
-   order by s.started_at limit 1;
+   order by s.started_at desc limit 1;
   if p_sender is not null then
     hidden := coalesce(p_urgent, false) or sess.started_at is not null
       or (coalesce((select m.role from family_members m where m.id = p_sender), '') <> 'recovery'
@@ -747,33 +752,74 @@ begin
                         and c.at > p_at - interval '24 hours' and c.at <= p_at));
     return;
   end if;
-  select c.hidden_from_recovery as h, c.sender_member_id as who into last_msg
+  -- No sender, urgent: a family member's message whose member is gone.
+  if coalesce(p_urgent, false) then
+    hidden := true;
+    return;
+  end if;
+  if p_choice = 'helpers' then
+    hidden := true;
+    return;
+  end if;
+  if p_choice = 'everyone' and sess.started_at is null then
+    return;
+  end if;
+  if p_answers is not null and (
+       p_answers = sess.started_by
+       or exists (select 1 from crisis_participants p join family_links l on l.id = p.link_id
+                  where p.member_id = p_answers and l.family_id = fid and l.org_id = oid and sess.started_at is not null and p.joined_at >= sess.started_at)
+       or exists (select 1 from care_messages c where c.family_id = fid and c.org_id = oid and c.sender_member_id = p_answers
+                  and c.at <= p_at and c.at >= coalesce(sess.started_at, p_at - interval '7 days'))) then
+    hidden := true;
+    answers := p_answers;
+    return;
+  end if;
+  select c.hidden_from_recovery as h, c.sender_member_id as who, c.at as sent into last_msg
     from care_messages c
    where c.family_id = fid and c.org_id = oid and c.sender_member_id is not null
-     and c.at >= coalesce(sess.started_at, p_at - interval '24 hours') and c.at <= p_at
+     and c.at >= coalesce(sess.started_at, p_at - interval '7 days') and c.at <= p_at
    order by c.at desc limit 1;
   if found then
-    hidden := last_msg.h;
-    answers := case when last_msg.h then last_msg.who end;
+    if last_msg.h and (sess.started_at is not null or last_msg.sent > p_at - interval '24 hours'
+                       or not exists (select 1 from care_messages c where c.family_id = fid and c.org_id = oid and c.sender_staff_id is not null
+                                      and c.at > last_msg.sent and c.at <= p_at)) then
+      hidden := true;
+      answers := last_msg.who;
+    end if;
   elsif sess.started_at is not null then
     hidden := true;
     answers := sess.started_by;
   end if;
 end $$;
-revoke all on function public.care_message_audience(uuid, uuid, uuid, boolean, timestamptz) from public, anon, authenticated;
+revoke all on function public.care_message_audience(uuid, uuid, uuid, boolean, timestamptz, text, uuid) from public, anon, authenticated;
 
--- Runs after guard_care_message (triggers run by name), which sets the time. Whatever a client sent for these is ignored.
+-- Runs after guard_care_message (triggers run by name), which sets the time. What a client sent counts only as a
+-- practice's choice, checked above; the choice itself isn't kept.
 create or replace function public.set_care_message_audience()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare a record;
 begin
-  select * into a from care_message_audience(new.family_id, new.org_id, new.sender_member_id, new.urgent, coalesce(new.at, now()));
+  select * into a from care_message_audience(new.family_id, new.org_id, new.sender_member_id, new.urgent, coalesce(new.at, now()), new.audience_choice, new.answers_member);
   new.hidden_from_recovery := a.hidden;
   new.answers_member := a.answers;
+  new.audience_choice := null;
   return new;
 end $$;
 drop trigger if exists zz_care_message_audience on public.care_messages;
 create trigger zz_care_message_audience before insert on public.care_messages for each row execute function public.set_care_message_audience();
+
+-- A session ends when its link stops being a live crisis link (the family became a client, or it was ended), so what's
+-- written afterward is an ordinary thread.
+create or replace function public.end_crisis_session_with_link()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  update crisis_sessions set ends_at = now() where link_id = new.id and ends_at > now();
+  return new;
+end $$;
+drop trigger if exists end_crisis_session_with_link on public.family_links;
+create trigger end_crisis_session_with_link after update on public.family_links for each row
+  when (old.kind = 'crisis' and old.status = 'active' and (new.kind <> 'crisis' or new.status <> 'active'))
+  execute function public.end_crisis_session_with_link();
 
 -- What's already there, oldest first, by the same rule.
 do $$
@@ -828,19 +874,11 @@ drop policy if exists sessions_read on public.crisis_sessions;
 create policy sessions_read on public.crisis_sessions for select using (
   public.is_family_member(family_id) and (not public.i_am_recovery(family_id) or started_by = public.my_member_id(family_id)));
 
--- An invitation from the crisis line says an SOS happened, and carries the practice's note: for those who decide on it.
--- A function because links_read hides the very link this asks about from someone in recovery.
-create or replace function public.family_has_crisis_link(fid uuid, oid uuid)
-returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from family_links l where l.family_id = fid and l.org_id = oid and l.kind = 'crisis');
-$$;
-revoke all on function public.family_has_crisis_link(uuid, uuid) from public, anon;
-grant execute on function public.family_has_crisis_link(uuid, uuid) to authenticated;
+-- An invitation to become a client comes only from a crisis line: it says an SOS happened, and carries the practice's
+-- note. For those who decide on it, before and after.
 drop policy if exists handoffs_read on public.care_handoffs;
 create policy handoffs_read on public.care_handoffs for select using (
-  (public.is_family_member(family_id)
-   and (not public.i_am_recovery(family_id) or public.is_family_approver(family_id) or kind <> 'invite'
-        or not public.family_has_crisis_link(family_id, to_org)))
+  (public.is_family_member(family_id) and (not public.i_am_recovery(family_id) or public.is_family_approver(family_id) or kind <> 'invite'))
   or public.is_org_staff(from_org)
   or (status = 'accepted' and public.is_org_staff(to_org)));
 

@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { callNumber } from '@/components/callNumber';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Field, H2, IconButton, Intro, Row, Screen, Sheet, Small } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -12,7 +13,8 @@ import type { CareContact } from '@/types';
 
 export default function CareTeam() {
   const { t } = useTranslation('care');
-  const { state, member, update } = useFamily();
+  const { state, member, update, save: saveEdit } = useFamily();
+  const [failed, setFailed] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [role, setRole] = useState('');
@@ -38,15 +40,19 @@ export default function CareTeam() {
   const save = () => {
     if (!name.trim()) return;
     const fields = { name: name.trim(), role: role.trim(), phone: phone.trim() || undefined };
-    update((s) => ({
+    setFailed(null);
+    // The sheet stays until the answer: a refused save keeps what was typed and says why.
+    void saveEdit((s) => ({
       ...s,
       careTeam: editId ? s.careTeam.map((c) => (c.id === editId ? { ...c, ...fields } : c)) : [...s.careTeam, { id: uid(), ...fields }],
-    }));
-    setOpen(false);
-    setEditId(null);
-    setName('');
-    setRole('');
-    setPhone('');
+    })).then((refused) => {
+      if (refused) return setFailed(friendlyError(refused));
+      setOpen(false);
+      setEditId(null);
+      setName('');
+      setRole('');
+      setPhone('');
+    });
   };
 
   // A wrong number (for example one read from an aftercare document) can be removed so it isn't dialled again.
@@ -87,6 +93,7 @@ export default function CareTeam() {
         <Field label={t('fields.name')} value={name} onChangeText={setName} />
         <Field label={t('fields.role')} value={role} onChangeText={setRole} placeholder={t('fields.rolePlaceholder')} />
         <Field label={t('fields.phone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+        {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
         <Button title={t('common:actions.save')} onPress={save} disabled={!name.trim()} />
       </Sheet>
     </Screen>

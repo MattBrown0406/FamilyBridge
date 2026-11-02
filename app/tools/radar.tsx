@@ -191,7 +191,7 @@ export default function RadarScreen() {
           }) : <Card><Small>{t('radar.noRisk')}</Small></Card>}
           {helper ? (
             <Row style={{ gap: space(2) }}>
-              <Button small kind="secondary" icon="home" title={t('radar.cameHome', { name: lovedName })} onPress={() => { setHomeFrom(null); setHomeDay(new Date()); setHomeOpen(true); }} style={{ flex: 1 }} />
+              <Button small kind="secondary" icon="home" title={(() => { const s = t('radar.cameHome', { name: lovedName }); return s.charAt(0).toUpperCase() + s.slice(1); })()} onPress={() => { setHomeFrom(null); setHomeDay(new Date()); setHomeOpen(true); }} style={{ flex: 1 }} />
               <Button small kind="secondary" icon="calendar" title={t('radar.addDate')} onPress={() => { setDateLabel(''); setDateDay(new Date()); setYearly(true); setDateOpen(true); }} style={{ flex: 1 }} />
             </Row>
           ) : null}

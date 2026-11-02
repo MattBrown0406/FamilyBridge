@@ -42,7 +42,13 @@
   "moreSignals_one": "+{{count}} más",
   "moreSignals_other": "+{{count}} más",
   "hiddenFromRecovery": "No se le muestra a la persona en recuperación",
-  "privateNext": "Tu respuesta no se le mostrará a la persona en recuperación: viene después de un mensaje urgente o de SOS de otro familiar.",
+  "audience": {
+    "everyone": "Toda la familia",
+    "helpers": "Solo los familiares de apoyo",
+    "reachEveryone": "Esto le llega a toda la familia, incluida la persona en recuperación.",
+    "reachHelpers": "Esto le llega a los familiares de apoyo, no a la persona en recuperación.",
+    "reachMember": "Esto le llega a {{name}} y a los familiares de apoyo."
+  },
   "checkInNotes": "Notas de los check-ins",
   "onTrackLine": "Cumpliendo lo acordado — nada requiere atención.",
   "nothingSharedLine": "Esta familia todavía no ha compartido nada contigo.",

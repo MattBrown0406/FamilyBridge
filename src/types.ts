@@ -682,6 +682,7 @@ export interface FamilyLink {
   aiAllowed?: boolean;
   /** When this connection last began: reconnecting starts a new one, unlike createdAt. */
   connectedAt?: string;
+  connectedBy?: string;
   /**
    * Crisis rows only: an SOS session that took over this practice's ended ongoing care keeps that end here (when, who,
    * the practice's note). Read only while kind is 'crisis'; undefined on an older server.
@@ -709,6 +710,8 @@ export interface CareMessage {
   /** Kept from someone in recovery unless they wrote it or it answers them (set by the server as it's written). */
   hiddenFromRecovery?: boolean;
   answersMemberId?: string;
+  /** A practice's choice as it writes (the server checks it, and answersMemberId is its other form). */
+  audience?: 'everyone' | 'helpers';
   id: string;
   familyId: string;
   orgId: string;

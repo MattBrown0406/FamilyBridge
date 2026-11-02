@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fmtDay } from '@/lib/dates';
-import { ActivityIndicator, AppState, Image, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Image, StyleSheet, Text, View, Pressable } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { apptName } from '@/lib/labels';
@@ -44,6 +44,7 @@ function Gate() {
   const { t } = useTranslation();
   const segments = useSegments();
   const seg = segments as string[];
+  const [dismissedError, setDismissedError] = useState<string | null>(null);
   const at = seg[0];
 
   useEffect(() => {
@@ -111,12 +112,13 @@ function Gate() {
     );
   }
   // The offline screen says it itself, and the banner would sit over its heading.
-  if (syncError && mode !== 'offline') {
+  // Nor over Crisis & Safety, where it would hide "Call 911". It can be dismissed, as it sits over the screen below.
+  if (syncError && mode !== 'offline' && !seg.includes('crisis') && syncError !== dismissedError) {
     return (
-      <View style={styles.banner} pointerEvents="none">
+      <Pressable style={styles.banner} accessibilityRole="button" accessibilityHint={t('actions.dismiss')} onPress={() => setDismissedError(syncError)}>
         {/* Only a failed save gets "Couldn't save": this is also where a failed read says so. */}
         <Text style={styles.bannerText}>{syncError === t('auth:errors.loadFailed') || syncError === t('reminderCleanup') || syncError === t('signOutFailed') ? syncError : t('syncError', { message: syncError })}</Text>
-      </View>
+      </Pressable>
     );
   }
   return null;

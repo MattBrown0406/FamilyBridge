@@ -68,3 +68,30 @@ test('crisis checks cover the check-in note and messages to a practice; a family
   assert.equal(caseStatus([], { chat: true, plan: false }), 'green');
   assert.equal(caseStatus([{ key: 'crisisSession', level: 'medium' }], { chat: false }), 'yellow');
 });
+
+test('the practice\'s composer offers who a reply reaches, with the server\'s rule as the default', () => {
+  const { replyAudience } = loadModule('src/lib/messageAudience.ts', {});
+  const now = Date.parse('2026-11-10T12:00:00Z');
+  const members = [{ id: 'mom', role: 'parent' }, { id: 'sam', role: 'recovery' }] as any[];
+  const ago = (h: number) => new Date(now - h * 3600e3).toISOString();
+  const link = { kind: 'ongoing' } as any;
+  // Nothing private: no choice comes up.
+  assert.deepEqual(replyAudience([{ senderMemberId: 'mom', at: ago(1) }], members, link, now).options, []);
+  // An urgent message from a helper, unanswered 30 hours on: still helpers only, and the practice can choose.
+  const urgent = { senderMemberId: 'mom', hiddenFromRecovery: true, at: ago(30) };
+  let r = replyAudience([urgent], members, link, now);
+  assert.equal(r.auto, 'helpers');
+  assert.deepEqual(r.options, ['everyone', 'helpers']);
+  // Answered, a day on: routine again, with the choice still there for a while.
+  r = replyAudience([urgent, { senderStaffId: 's', at: ago(29) }], members, link, now);
+  assert.equal(r.auto, 'everyone');
+  assert.deepEqual(r.options, ['everyone', 'helpers']);
+  // A session Sam joined: the last writer is the default, either of them can be chosen, and not "everyone".
+  const session = { kind: 'crisis', connectedBy: 'mom', expiresAt: new Date(now + 20 * 3600e3).toISOString() } as any;
+  r = replyAudience([{ senderMemberId: 'mom', hiddenFromRecovery: true, at: ago(3) }, { senderMemberId: 'sam', hiddenFromRecovery: true, at: ago(1) }], members, session, now);
+  assert.equal(r.auto, 'sam');
+  assert.deepEqual(r.options, ['helpers', 'sam']);
+  // Sam's own session before anyone has written: to him.
+  r = replyAudience([], members, { ...session, connectedBy: 'sam' }, now);
+  assert.equal(r.auto, 'sam');
+});

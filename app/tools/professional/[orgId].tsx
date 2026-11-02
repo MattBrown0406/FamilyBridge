@@ -9,6 +9,7 @@ import { ScopeToggles } from '@/components/care/ScopeToggles';
 import { TaskList } from '@/components/care/TaskList';
 import { Thread } from '@/components/care/Thread';
 import { Avatar, Body, Button, Card, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
+import { uid } from '@/lib/id';
 import { looksLikeCrisis } from '@/lib/coach';
 import { fmtWhen, relTime } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
@@ -30,6 +31,7 @@ export default function ProfessionalDetail() {
   const { t } = useTranslation('careTeam');
   const { orgId } = useLocalSearchParams<{ orgId: string }>();
   const { member, me } = useFamily();
+  const urgentIds = useRef(new Map<string, string>());
   const { care, canDecide, sendMessage, sendUrgent, toggleTask, canToggleTask, setScopes, setLinkAi, disconnect } = useCare();
   const [tab, setTab] = useState<Tab>('messages');
   const [confirmOff, setConfirmOff] = useState(false);
@@ -140,8 +142,14 @@ export default function ProfessionalDetail() {
           mineIs="family"
           nameOf={(m) => (m.senderStaffId ? staffName(m.senderStaffId) : m.senderMemberId === me.id ? t('common:you') : member(m.senderMemberId ?? '')?.name ?? '')}
           // Words of danger go as urgent: the practice is alerted at once, and it stays private from the person in recovery.
-          onSend={(text) => (looksLikeCrisis(text) ? sendUrgent(org.id, text).then((ok) => (ok ? ('saved' as const) : ('refused' as const)), () => 'refused' as const) : sendMessage(org.id, text))}
-          composerNote={link.kind !== 'crisis' && me.role !== 'recovery' ? t('threadAudience') : null}
+          onSend={(text) => {
+            if (!looksLikeCrisis(text)) return sendMessage(org.id, text);
+            // One id across retries, so a send that landed and timed out isn't a second alert.
+            const id = urgentIds.current.get(text) ?? uid();
+            urgentIds.current.set(text, id);
+            return sendUrgent(org.id, text, id).then((ok) => (ok ? ('saved' as const) : ('refused' as const)), () => 'refused' as const);
+          }}
+          composerNote={link.kind === 'crisis' ? null : t(me.role === 'recovery' ? 'crisisFamilySees' : 'threadAudience')}
           placeholder={t('messagePlaceholder', { name: org.name })}
           empty={link.kind === 'crisis' ? t('crisisEmpty') : t('noMessages')}
           disabled={expired}

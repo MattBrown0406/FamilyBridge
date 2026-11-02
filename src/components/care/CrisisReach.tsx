@@ -26,7 +26,7 @@ const openThread = (orgId: string) => router.push({ pathname: '/tools/profession
  */
 export function CrisisReach() {
   const { t } = useTranslation('crisis');
-  const { mode, me } = useFamily();
+  const { mode, me, careUnread, refresh } = useFamily();
   const { care, sendUrgent, crisisStatus, startCrisis, buyExtraSession, creditPending, creditArrived, whenCreditKnown } = useCare();
   const [composeFor, setComposeFor] = useState<string | null>(null);
   const [text, setText] = useState('');
@@ -104,6 +104,16 @@ export function CrisisReach() {
     );
   }
 
+  // The family's care connections couldn't be read: not "no professional", and no purchase on the strength of that.
+  if (careUnread) {
+    return (
+      <Card tint={colors.plumSoft} style={styles.card}>
+        <Small style={{ color: colors.ink }}>{t('sos.careUnread')}</Small>
+        <Button small kind="secondary" icon="refresh" title={t('common:actions.tryAgain')} onPress={() => void refresh().catch(() => {})} />
+      </Card>
+    );
+  }
+
   // 1) Families working with a professional: one tap to reach them, marked urgent.
   if (ongoing.length) {
     return (
@@ -116,7 +126,7 @@ export function CrisisReach() {
           composeFor === l.orgId ? (
             <View key={l.id} style={{ gap: space(2) }}>
               <Field value={text} onChangeText={(v) => setText(limitTyped(text, v, LIMITS.message))} multiline accessibilityLabel={t('sos.messageLabel')} />
-              {me?.role !== 'recovery' ? <Small>{t('sos.urgentPrivate')}</Small> : null}
+              <Small>{t(me?.role === 'recovery' ? 'sos.familyCanRead' : 'sos.urgentPrivate')}</Small>
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
                 <Button
                   icon="alert-circle"
@@ -187,6 +197,7 @@ export function CrisisReach() {
           <H2 style={{ flex: 1, fontSize: 16 }}>{t('sos.sessionOpen', { count: hours })}</H2>
         </Row>
         <Small style={{ color: colors.ink }}>{t('sos.sessionOpenBody')}</Small>
+        {me?.role === 'recovery' ? <Small style={{ color: colors.ink }}>{t('sos.familyCanRead')}</Small> : null}
         <Button icon="chatbubbles" title={t('sos.openConversation')} onPress={() => openThread(crisis.orgId)} />
         {(care.handoffs ?? []).filter((h) => h.kind === 'invite' && h.status === 'pending' && h.toOrgId === crisis.orgId).map((h) => (
           <HandoffReview key={h.id} h={h} quietRead />
@@ -204,7 +215,7 @@ export function CrisisReach() {
       setStatus(st);
       if (!st.configured) {
         setNote('notConfigured');
-      } else if (st.requiresPlus && !st.premium) {
+      } else if (st.requiresPlus && !st.premium && st.includedRemaining < 1) {
         setNote('plus');
       } else {
         const r = await startCrisis();
@@ -313,7 +324,7 @@ export function CrisisReach() {
           {status && status.includedRemaining < 1 && status.credits > 0 ? (
             <Small style={{ color: colors.ink }}>{t('sos.usesCredit', { count: status.credits })}</Small>
           ) : (
-            <Small style={{ color: colors.ink }}>{t('sos.includedNote')}</Small>
+            status?.premium === false ? null : <Small style={{ color: colors.ink }}>{t('sos.includedNote')}</Small>
           )}
         </View>
       )}
