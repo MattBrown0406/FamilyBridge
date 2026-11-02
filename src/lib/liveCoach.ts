@@ -8,7 +8,8 @@ export interface LiveCue {
 }
 
 export class LiveError extends Error {
-  constructor(readonly code: 'offline' | 'consent' | 'limit' | 'plus_required' | 'generic', message?: string) {
+  /** not_in_family: this account is no longer in the session's family, so asking again can't work. */
+  constructor(readonly code: 'offline' | 'consent' | 'limit' | 'plus_required' | 'not_in_family' | 'generic', message?: string) {
     super(message ?? code);
   }
 }
@@ -26,6 +27,7 @@ export async function askLive(familyId: string, kind: 'cue' | 'help' | 'debrief'
     const status = ctx instanceof Response ? ctx.status : 0;
     // Codes the screen translates; the Family Plus message already comes back in the person's language.
     if (b?.code === 'plus_required' && b.error) throw new LiveError('plus_required', b.error);
+    if (status === 403 && b?.error === 'not_in_family') throw new LiveError('not_in_family');
     throw new LiveError(!ctx || !(ctx instanceof Response) ? 'offline' : b?.error === 'ai_consent_required' ? 'consent' : status === 429 ? 'limit' : 'generic');
   }
   return data as LiveCue;

@@ -86,6 +86,8 @@ export async function functionFailure(error: unknown): Promise<FunctionFailure> 
 export function aiFailureText(f: FunctionFailure): string {
   if (f.status === 0) return i18n.t('auth:errors.network');
   if (f.error === 'ai_consent_required') return i18n.t('common:errors.aiConsent');
+  // Asked about a family this account is no longer in (coach, live coach): not a "try again".
+  if (f.status === 403 && f.error === 'not_in_family') return i18n.t('common:errors.notInFamily');
   // The free allowance ran out: the server's sentence says which one and when it comes back.
   if (f.code === 'plus_required' && f.reason === 'free_limit' && f.error) return f.error;
   if (f.code === 'plus_required') return i18n.t('common:errors.plusRequired');

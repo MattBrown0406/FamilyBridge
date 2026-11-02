@@ -76,6 +76,7 @@ export default function LiveCoach() {
   const sampleTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const lastCueWords = useRef(0);
   const lastCueAt = useRef(0);
+  const notInFamily = useRef(false);
   const inFlight = useRef(false);
   const startedAt = useRef(0);
   // The family the session ran in: its debrief is saved there only (not after a move to another family).
@@ -100,7 +101,7 @@ export default function LiveCoach() {
   const request = useCallback(
     async (kind: 'cue' | 'help' | 'debrief') => {
       const text = fullText();
-      if (!text || (kind === 'cue' && inFlight.current)) return;
+      if (!text || (kind === 'cue' && inFlight.current) || notInFamily.current) return;
       inFlight.current = true;
       setBusy(kind);
       setError(null);
@@ -114,7 +115,9 @@ export default function LiveCoach() {
         lastCueWords.current = wordCount(text);
       } catch (e) {
         const code = e instanceof LiveError ? e.code : 'generic';
-        setError(code === 'plus_required' && e instanceof Error ? e.message : t(`errors.${code}`));
+        // No longer in this family: say so, and ask nothing more in this session (every ask would be refused).
+        if (code === 'not_in_family') notInFamily.current = true;
+        setError(code === 'plus_required' && e instanceof Error ? e.message : code === 'not_in_family' ? t('common:errors.notInFamily') : t(`errors.${code}`));
       } finally {
         // After a failure too, so a server problem isn't retried on every word (and doesn't use up the daily limit).
         lastCueAt.current = Date.now();
@@ -180,6 +183,7 @@ export default function LiveCoach() {
     interim.current = '';
     lastCueWords.current = 0;
     lastCueAt.current = 0;
+    notInFamily.current = false;
     setTranscript('');
     setCue(null);
     setDebrief(null);
