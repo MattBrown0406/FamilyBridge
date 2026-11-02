@@ -3575,3 +3575,18 @@ begin
   return new;
 end $$;
 revoke all on function public.guard_insight_after_clear() from public, anon, authenticated;
+
+-- 59u) The SOS cycle for a family without a Plus period (crisis_cycle's calendar month) was cut in the session's
+--     time zone, which a signed-in caller can choose (PostgREST's Prefer: timezone=), so start_crisis_session could
+--     count a different month and give a second included SOS. The month is now the UTC calendar month whatever the
+--     session's time zone, start and end alike. (The AI usage counters cut their day with current_date too, but they
+--     gate only when the edge functions call them, in sessions the caller doesn't set; see the report.)
+create or replace function public.crisis_cycle(fid uuid, out cycle_start timestamptz, out cycle_end timestamptz)
+language sql stable security definer set search_path = public as $$
+  select coalesce(s.period_start, date_trunc('month', now() at time zone 'UTC') at time zone 'UTC'),
+         coalesce(s.active_until, (date_trunc('month', now() at time zone 'UTC') + interval '1 month') at time zone 'UTC')
+  from (select 1) x
+  left join family_subscriptions s on s.family_id = fid and s.active_until > now() and s.period_start is not null;
+$$;
+revoke all on function public.crisis_cycle(uuid) from public, anon, authenticated;
+grant execute on function public.crisis_cycle(uuid) to service_role;

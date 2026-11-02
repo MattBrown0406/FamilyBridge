@@ -4313,5 +4313,21 @@ do $$ begin
   assert (select pg_get_functiondef('public.clear_family_insights(uuid)'::regprocedure) like '%clock_timestamp()%'), 'the stamp is the clock';
 end $$;
 
+-- 59u) crisis_cycle's calendar month is the UTC month whatever the session's time zone.
+reset role;
+insert into families(id, name) values ('00000000-0000-0000-0000-00000005d0f1', 'Cycle 59u');
+do $$ declare z text; s timestamptz; e timestamptz;
+  want_s timestamptz := date_trunc('month', now() at time zone 'UTC') at time zone 'UTC';
+  want_e timestamptz := (date_trunc('month', now() at time zone 'UTC') + interval '1 month') at time zone 'UTC';
+begin
+  foreach z in array array['Etc/GMT+12', 'Etc/GMT-14', 'America/Los_Angeles', 'UTC'] loop
+    perform set_config('timezone', z, true);
+    select cycle_start, cycle_end into s, e from crisis_cycle('00000000-0000-0000-0000-00000005d0f1');
+    assert s = want_s and e = want_e, 'the UTC month in ' || z || ': ' || s || ' to ' || e;
+  end loop;
+  perform set_config('timezone', 'UTC', true);
+end $$;
+reset timezone;
+
 select 'whole_app_audit: ok';
 rollback;
