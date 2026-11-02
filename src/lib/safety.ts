@@ -1,7 +1,7 @@
 import { addDays, dayKey, daysBetween, parseDay } from '@/lib/dates';
 import { savedStartDay } from '@/lib/recoveryDays';
 import type {
-  BoundaryCategory, ConversationLog, FamilyStage, FamilyState, Member, NaloxoneKit, OutreachMessage, ScriptKind, Situation,
+  BoundaryCategory, ConversationLog, FamilyStage, FamilyState, Member, NaloxoneKit, OutreachMessage, RiskDate, ScriptKind, Situation,
 } from '@/types';
 
 /** The family-safety parts of a family with nothing in them yet. */
@@ -231,6 +231,20 @@ export function lowerTolerance(s: FamilyState, now = new Date()): { since: strin
   const relapse = s.moments.filter((m) => m.situation === 'usingAgain' && new Date(m.createdAt).getTime() > since(now, 14)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   return relapse ? { since: dayKey(new Date(relapse.createdAt)), reason: 'relapse' } : null;
 }
+
+/** The most hard dates a family can save (the database's limit). */
+export const MAX_RISK_DATES = 30;
+/** A one-time date that has passed: it no longer shows anywhere and is dropped when the dates are next saved. */
+export const riskDatePassed = (r: RiskDate, today = dayKey()) => !r.yearly && r.day < today;
+/** The day a hard date next falls on (today or later for a yearly one; its own day for a one-time one). */
+export function nextRiskDay(r: RiskDate, today = dayKey()): string {
+  if (!r.yearly) return r.day;
+  const y = Number(today.slice(0, 4));
+  const md = r.day.slice(5);
+  return `${y}-${md}` >= today ? `${y}-${md}` : `${y + 1}-${md}`;
+}
+/** The saved dates in the order they next come round, for the list where each can be removed. */
+export const riskDateList = (dates: RiskDate[], today = dayKey()) => [...dates].sort((a, b) => nextRiskDay(a, today).localeCompare(nextRiskDay(b, today)));
 
 /** What's risky now and in the next `horizon` days, the active windows first. */
 export function riskWindows(s: FamilyState, now = new Date(), horizon = 14): RiskWindow[] {

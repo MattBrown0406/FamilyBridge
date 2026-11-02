@@ -409,18 +409,22 @@
     "title": "Early-Warning Radar",
     "intro": "Relapse usually starts weeks before anyone uses: skipped meetings, old friends, not sleeping. Each of you sees one piece. Tap what you notice about {{name}} — when signs add up, FamilyBridge suggests a calm family huddle, before a crisis.",
     "selfIntro": "Noticing your own warning signs is a real recovery skill. Tap what you notice in yourself — it's shared with your family so they can support you, not to judge you.",
+    "selfIntroShared": "Noticing your own warning signs is a real recovery skill. Your family shares what they notice here too, so you all see the same picture. It's there to support you, not to judge you.",
     "level": {
       "calm": {
         "title": "All quiet",
-        "body": "No warning signs this week. Keep noticing the good things too — and tell {{name}}."
+        "body": "No warning signs this week. Keep noticing the good things too — and tell {{name}}.",
+        "bodySelf": "No warning signs this week. Keep noticing the good things too."
       },
       "watch": {
         "title": "Worth watching",
-        "body": "Something was noticed this week. One sign isn't a relapse — keep an eye out, stay warm, and keep talking."
+        "body": "Something was noticed this week. One sign isn't a relapse — keep an eye out, stay warm, and keep talking.",
+        "bodySelf": "Something was noticed this week. One sign isn't a relapse. Keep talking with your family."
       },
       "huddle": {
         "title": "Time for a calm family huddle",
-        "body": "Several signs this week. Talk together, calmly, and agree on what you'll each do — before talking with {{name}}."
+        "body": "Several signs this week. Talk together, calmly, and agree on what you'll each do — before talking with {{name}}.",
+        "bodySelf": "Several signs this week. It may help to sit down calmly with your family and agree on what would help."
       }
     },
     "reasons": {
@@ -469,14 +473,25 @@
     "windows": {
       "cameHome_one": "{{name}} came home from {{from}} {{count}} day ago",
       "cameHome_other": "{{name}} came home from {{from}} {{count}} days ago",
+      "cameHomeToday": "{{name}} came home from {{from}} today",
+      "cameHomeSelf_one": "You came home from {{from}} {{count}} day ago",
+      "cameHomeSelf_other": "You came home from {{from}} {{count}} days ago",
+      "cameHomeSelfToday": "You came home from {{from}} today",
       "cameHomeTip": "Tolerance is lower after time without using, so overdose risk is higher for the first weeks. Make sure there's naloxone in the house and everyone knows where it is.",
       "relapse": "{{name}} may be using again",
+      "relapseSelf": "Your tolerance may be lower right now",
       "relapseTip": "After time without using, the same amount can cause an overdose. Keep naloxone close.",
       "early_one": "{{name}} is {{count}} day into recovery",
       "early_other": "{{name}} is {{count}} days into recovery",
+      "earlyToday": "{{name}} starts recovery today",
+      "earlySelf_one": "You're {{count}} day into recovery",
+      "earlySelf_other": "You're {{count}} days into recovery",
+      "earlySelfToday": "You start recovery today",
       "earlyTip": "The first months of recovery are when relapse is most common. Steady routines, meetings and warm family time help most.",
       "holidayTip": "Plan the day together: who'll be there, sober things to do, and an easy way for {{name}} to leave early.",
-      "customTip": "Hard days can stir up old feelings. Plan a little extra support for {{name}} — and for yourselves."
+      "holidayTipSelf": "Plan the day with your family: who'll be there, sober things to do, and an easy way for you to leave early.",
+      "customTip": "Hard days can stir up old feelings. Plan a little extra support for {{name}} — and for yourselves.",
+      "customTipSelf": "Hard days can stir up old feelings. Plan a little extra support for yourself, and let your family know."
     },
     "from": {
       "treatment": "treatment",
@@ -514,6 +529,9 @@
     "dateLabel": "What's the date?",
     "datePlaceholder": "e.g. anniversary of a loss, {{name}}'s birthday",
     "yearly": "Every year",
+    "datesTitle": "Your dates",
+    "datePast": "A one-time date needs to be today or later.",
+    "dateLimit": "You've saved 30 dates, the most there can be. Remove one to add another.",
     "dateSave": "Add",
     "shareTitle": "Sharing",
     "share": "Share the radar with {{name}}",
@@ -530,6 +548,9 @@
     "lowTitle": "{{name}}'s tolerance may be lower right now",
     "lowCameHome": "After time without using (treatment, detox, jail or a hospital stay), {{name}}'s tolerance is lower, so the same amount can cause an overdose. Keep naloxone close and make sure everyone knows where it is and how to use it.",
     "lowRelapse": "If {{name}} used again after a break, their tolerance may be lower than they think, so overdose risk is higher. Keep naloxone close and make sure everyone knows where it is.",
+    "lowTitleSelf": "Your tolerance may be lower right now",
+    "lowCameHomeSelf": "After time without using (treatment, detox, jail or a hospital stay), your tolerance is lower, so the same amount can cause an overdose. Keep naloxone close and make sure your family knows where it is.",
+    "lowRelapseSelf": "If you used again after a break, your tolerance may be lower than you think, so overdose risk is higher. Keep naloxone close, try not to use alone, and make sure someone knows where it is.",
     "whereTitle": "Where's our naloxone?",
     "noLocation": "No place noted",
     "heldBy": "{{name}} has it",

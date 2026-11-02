@@ -10,7 +10,7 @@ import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
-import { radar, type RadarLevel, type RadarReason, riskWindows, type RiskWindow } from '@/lib/safety';
+import { MAX_RISK_DATES, nextRiskDay, radar, type RadarLevel, type RadarReason, riskDateList, riskDatePassed, riskWindows, type RiskWindow } from '@/lib/safety';
 import { isApprover } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space, textColor } from '@/theme';
@@ -72,6 +72,10 @@ export default function RadarScreen() {
   const [dateLabel, setDateLabel] = useState('');
   const [dateDay, setDateDay] = useState(new Date());
   const [yearly, setYearly] = useState(true);
+  const todayKey = dayKey();
+  // Passed one-time dates don't count: they're dropped on the next save.
+  const datesFull = state.riskDates.filter((d) => !riskDatePassed(d, todayKey)).length >= MAX_RISK_DATES;
+  const pastPick = !yearly && dayKey(dateDay) < todayKey;
 
   const self = me.role === 'recovery';
   const fullView = helper || (self && state.radarShared);
@@ -135,18 +139,20 @@ export default function RadarScreen() {
     return t(`radar.reasons.${x.key}`, { count: x.count, name: lovedName });
   };
   const windowText = (w: RiskWindow) => {
-    if (w.kind === 'cameHome') return { title: t('radar.windows.cameHome', { name: lovedName, from: t(`radar.from.${w.from}`), count: w.daysIn }), tip: t('radar.windows.cameHomeTip') };
-    if (w.kind === 'relapse') return { title: t('radar.windows.relapse', { name: lovedName }), tip: t('radar.windows.relapseTip') };
-    if (w.kind === 'early') return { title: t('radar.windows.early', { name: lovedName, count: w.daysIn }), tip: t('radar.windows.earlyTip') };
+    // The person in recovery reads these about themselves ("You came home…"), and day 0 reads as today.
+    const who = self ? 'Self' : '';
+    if (w.kind === 'cameHome') return { title: t(`radar.windows.cameHome${who}${w.daysIn === 0 ? 'Today' : ''}`, { name: lovedName, from: t(`radar.from.${w.from}`), count: w.daysIn }), tip: t('radar.windows.cameHomeTip') };
+    if (w.kind === 'relapse') return { title: t(`radar.windows.relapse${who}`, { name: lovedName }), tip: t('radar.windows.relapseTip') };
+    if (w.kind === 'early') return { title: t(`radar.windows.early${who}${w.daysIn === 0 ? 'Today' : ''}`, { name: lovedName, count: w.daysIn }), tip: t('radar.windows.earlyTip') };
     const when = w.daysAway === 0 ? t('radar.today') : t('radar.inDays', { count: w.daysAway });
-    if (w.kind === 'holiday') return { title: `${t(`radar.holidays.${w.key}`)} · ${when}`, tip: t('radar.windows.holidayTip', { name: lovedName }) };
-    return { title: `${w.label} · ${when}`, tip: t('radar.windows.customTip', { name: lovedName }) };
+    if (w.kind === 'holiday') return { title: `${t(`radar.holidays.${w.key}`)} · ${when}`, tip: t(`radar.windows.holidayTip${who}`, { name: lovedName }) };
+    return { title: `${w.label} · ${when}`, tip: t(`radar.windows.customTip${who}`, { name: lovedName }) };
   };
 
   return (
     <Screen>
       <Stack.Screen options={{ title: t('radar.title') }} />
-      <Intro icon="radio" color={colors.plum}>{self && !state.radarShared ? t('radar.selfIntro') : t('radar.intro', { name: lovedName })}</Intro>
+      <Intro icon="radio" color={colors.plum}>{self ? t(state.radarShared ? 'radar.selfIntroShared' : 'radar.selfIntro') : t('radar.intro', { name: lovedName })}</Intro>
 
       {fullView ? (
         <Card tint={`${LEVEL_COLOR[r.level]}14`} style={{ gap: space(2), borderColor: `${LEVEL_COLOR[r.level]}66` }}>
@@ -154,7 +160,7 @@ export default function RadarScreen() {
             <Ionicons name={LEVEL_ICON[r.level]} size={24} color={LEVEL_COLOR[r.level]} />
             <H2 style={{ flex: 1, color: textColor(LEVEL_COLOR[r.level]) }}>{t(`radar.level.${r.level}.title`)}</H2>
           </Row>
-          <Body>{t(`radar.level.${r.level}.body`, { name: lovedName })}</Body>
+          <Body>{t(`radar.level.${r.level}.${self ? 'bodySelf' : 'body'}`, { name: lovedName })}</Body>
           {r.reasons.map((x) => (
             <Row key={x.key} style={{ alignItems: 'flex-start' }}>
               <Ionicons name="ellipse" size={8} color={LEVEL_COLOR[r.level]} style={{ marginTop: 7 }} />
@@ -299,19 +305,45 @@ export default function RadarScreen() {
 
       <Sheet visible={dateOpen} onClose={() => { setDateOpen(false); setWriteErr(null); }} title={t('radar.addDate')}>
         <Field label={t('radar.dateLabel')} placeholder={t('radar.datePlaceholder', { name: lovedName })} value={dateLabel} onChangeText={setDateLabel} maxLength={80} />
-        <DateTimeField value={dateDay} onChange={setDateDay} label={t('radar.addDate')} />
+        {/* A one-time date in the past would never show: from today on (a yearly one can be any day, e.g. a loss years ago). */}
+        <DateTimeField value={dateDay} onChange={setDateDay} label={t('radar.addDate')} minimumDate={yearly ? undefined : startOfToday()} />
         <Row>
           <Body style={{ flex: 1 }}>{t('radar.yearly')}</Body>
           <Switch value={yearly} onValueChange={setYearly} accessibilityLabel={t('radar.yearly')} />
         </Row>
+        {pastPick ? <Small style={{ color: colors.coralDeep }}>{t('radar.datePast')}</Small> : null}
+        {datesFull ? <Small style={{ color: colors.coralDeep }}>{t('radar.dateLimit')}</Small> : null}
         {errOn('date')}
-        <Button icon="calendar" title={writing === 'date' ? t('common:actions.oneMoment') : t('radar.dateSave')} disabled={!dateLabel.trim() || state.riskDates.length >= 30 || !!writing} onPress={async () => {
-          if (await write('date', (s) => ({ ...s, riskDates: [...s.riskDates, { id: uid(), day: dayKey(dateDay), label: clip(dateLabel.trim(), 80), yearly }] }))) setDateOpen(false);
+        <Button icon="calendar" title={writing === 'date' ? t('common:actions.oneMoment') : t('radar.dateSave')} disabled={!dateLabel.trim() || datesFull || pastPick || !!writing} onPress={async () => {
+          // Passed one-time dates are dropped as this saves, so they don't count against the limit for good.
+          const today = dayKey();
+          if (await write('date', (s) => ({ ...s, riskDates: [...s.riskDates.filter((d) => !riskDatePassed(d, today)), { id: uid(), day: dayKey(dateDay), label: clip(dateLabel.trim(), 80), yearly }] }))) setDateOpen(false);
         }} />
+        {state.riskDates.length ? (
+          <View style={{ gap: space(2) }}>
+            <Label>{t('radar.datesTitle')}</Label>
+            {/* Every saved date, also those further out than the two weeks above, each with Remove. */}
+            {riskDateList(state.riskDates, todayKey).map((d) => (
+              <Row key={d.id}>
+                <View style={{ flex: 1 }}>
+                  <Body>{d.label}</Body>
+                  <Small>{d.yearly ? `${fmtDay(nextRiskDay(d, todayKey))} · ${t('radar.yearly')}` : fmtDay(d.day)}</Small>
+                </View>
+                <IconButton icon="close" color={colors.muted} label={`${t('common:actions.remove')}: ${d.label}`} onPress={() => update((s) => ({ ...s, riskDates: s.riskDates.filter((x) => x.id !== d.id) }))} />
+              </Row>
+            ))}
+          </View>
+        ) : null}
       </Sheet>
     </Screen>
   );
 }
+
+const startOfToday = () => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+};
 
 const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

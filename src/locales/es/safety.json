@@ -409,18 +409,22 @@
     "title": "Radar de alerta temprana",
     "intro": "Una recaída suele empezar semanas antes de que alguien consuma: faltar a reuniones, viejas amistades, no dormir. Cada uno de ustedes ve una parte. Toca lo que notes en {{name}}: cuando las señales se suman, FamilyBridge sugiere hablar con calma en familia, antes de una crisis.",
     "selfIntro": "Notar tus propias señales de alerta es una verdadera herramienta de recuperación. Toca lo que notes en ti: se comparte con tu familia para que te apoye, no para juzgarte.",
+    "selfIntroShared": "Notar tus propias señales de alerta es una verdadera herramienta de recuperación. Tu familia también comparte aquí lo que nota, para que todos vean lo mismo. Es para apoyarte, no para juzgarte.",
     "level": {
       "calm": {
         "title": "Todo tranquilo",
-        "body": "No hubo señales de alerta esta semana. Sigan notando también lo bueno, y díganselo a {{name}}."
+        "body": "No hubo señales de alerta esta semana. Sigan notando también lo bueno, y díganselo a {{name}}.",
+        "bodySelf": "No hubo señales de alerta esta semana. Sigue notando también lo bueno."
       },
       "watch": {
         "title": "Vale la pena estar atentos",
-        "body": "Se notó algo esta semana. Una señal no es una recaída: estén atentos, mantengan la calidez y sigan hablando."
+        "body": "Se notó algo esta semana. Una señal no es una recaída: estén atentos, mantengan la calidez y sigan hablando.",
+        "bodySelf": "Se notó algo esta semana. Una señal no es una recaída. Sigue hablando con tu familia."
       },
       "huddle": {
         "title": "Es momento de hablar con calma en familia",
-        "body": "Hubo varias señales esta semana. Hablen entre ustedes con calma y acuerden qué hará cada uno, antes de hablar con {{name}}."
+        "body": "Hubo varias señales esta semana. Hablen entre ustedes con calma y acuerden qué hará cada uno, antes de hablar con {{name}}.",
+        "bodySelf": "Hubo varias señales esta semana. Puede ayudar sentarte con calma con tu familia y acordar qué les ayudaría."
       }
     },
     "reasons": {
@@ -469,14 +473,25 @@
     "windows": {
       "cameHome_one": "{{name}} volvió de {{from}} hace {{count}} día",
       "cameHome_other": "{{name}} volvió de {{from}} hace {{count}} días",
+      "cameHomeToday": "{{name}} volvió de {{from}} hoy",
+      "cameHomeSelf_one": "Volviste de {{from}} hace {{count}} día",
+      "cameHomeSelf_other": "Volviste de {{from}} hace {{count}} días",
+      "cameHomeSelfToday": "Volviste de {{from}} hoy",
       "cameHomeTip": "Después de un tiempo sin consumir la tolerancia es menor, así que el riesgo de sobredosis es mayor durante las primeras semanas. Asegúrense de tener naloxona en casa y de que todos sepan dónde está.",
       "relapse": "Puede que {{name}} haya vuelto a consumir",
+      "relapseSelf": "Ahora mismo, tu tolerancia puede ser más baja",
       "relapseTip": "Después de un tiempo sin consumir, la misma cantidad puede causar una sobredosis. Tengan la naloxona cerca.",
       "early_one": "{{name}} lleva {{count}} día en recuperación",
       "early_other": "{{name}} lleva {{count}} días en recuperación",
+      "earlyToday": "{{name}} empieza su recuperación hoy",
+      "earlySelf_one": "Llevas {{count}} día en recuperación",
+      "earlySelf_other": "Llevas {{count}} días en recuperación",
+      "earlySelfToday": "Empiezas tu recuperación hoy",
       "earlyTip": "Los primeros meses de recuperación son cuando las recaídas son más comunes. Las rutinas estables, las reuniones y el tiempo cálido en familia son lo que más ayuda.",
       "holidayTip": "Planeen el día juntos: quién estará, cosas que hacer sin consumir y una forma fácil de que {{name}} se vaya temprano.",
-      "customTip": "Los días difíciles pueden remover viejos sentimientos. Planeen un poco más de apoyo para {{name}}, y para ustedes."
+      "holidayTipSelf": "Planea el día con tu familia: quién estará, cosas que hacer sin consumir y una forma fácil de irte temprano.",
+      "customTip": "Los días difíciles pueden remover viejos sentimientos. Planeen un poco más de apoyo para {{name}}, y para ustedes.",
+      "customTipSelf": "Los días difíciles pueden remover viejos sentimientos. Planea un poco más de apoyo para ti y avísale a tu familia."
     },
     "from": {
       "treatment": "el tratamiento",
@@ -514,6 +529,9 @@
     "dateLabel": "¿Qué fecha es?",
     "datePlaceholder": "p. ej., aniversario de una pérdida, el cumpleaños de {{name}}",
     "yearly": "Cada año",
+    "datesTitle": "Tus fechas",
+    "datePast": "Una fecha de una sola vez tiene que ser hoy o más adelante.",
+    "dateLimit": "Guardaste 30 fechas, el máximo posible. Quita una para agregar otra.",
     "dateSave": "Agregar",
     "shareTitle": "Compartir",
     "share": "Compartir el radar con {{name}}",
@@ -530,6 +548,9 @@
     "lowTitle": "Ahora mismo, la tolerancia de {{name}} puede ser más baja",
     "lowCameHome": "Después de un tiempo sin consumir (tratamiento, desintoxicación, cárcel u hospital), la tolerancia de {{name}} es más baja: la misma cantidad puede causar una sobredosis. Tengan naloxona a mano y asegúrense de que todos sepan dónde está y cómo usarla.",
     "lowRelapse": "Si {{name}} volvió a consumir después de un tiempo sin hacerlo, su tolerancia puede ser más baja de lo que cree, así que el riesgo de sobredosis es mayor. Tengan naloxona cerca y asegúrense de que todos sepan dónde está.",
+    "lowTitleSelf": "Ahora mismo, tu tolerancia puede ser más baja",
+    "lowCameHomeSelf": "Después de un tiempo sin consumir (tratamiento, desintoxicación, cárcel u hospital), tu tolerancia es más baja: la misma cantidad puede causar una sobredosis. Ten naloxona a mano y asegúrate de que tu familia sepa dónde está.",
+    "lowRelapseSelf": "Si volviste a consumir después de un tiempo sin hacerlo, tu tolerancia puede ser más baja de lo que crees, así que el riesgo de sobredosis es mayor. Ten naloxona cerca, trata de no consumir a solas y asegúrate de que alguien sepa dónde está.",
     "whereTitle": "¿Dónde está nuestra naloxona?",
     "noLocation": "Sin lugar anotado",
     "heldBy": "La tiene {{name}}",

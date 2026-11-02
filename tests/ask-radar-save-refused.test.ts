@@ -2,6 +2,7 @@
 // reason, and only a save that went through shows Saved / Noted and clears the form. Save can't be tapped twice.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { loadModule } from './helpers/module';
 
 const el = (type: any, props: any) => ({ type, props });
@@ -53,12 +54,17 @@ function mountAsk(refuse: (string | null)[]) {
   return { render, ...h };
 }
 
-function mountRadar(refuse: (string | null)[]) {
-  const me = { id: 'm1', name: 'Dana', role: 'parent' };
-  const h = harness(refuse, { familyId: 'f', members: [me], observations: [], agenda: [], radarShared: false, relapsePlan: { warningSigns: ['Skipping meals', 'Up all night'], steps: [], whatWeWillNotDo: [] } }, me);
+// The real hard-date helpers (the screen's "today" is the stubbed dayKey, 2026-11-02).
+const dayKeys = loadModule('src/lib/dayKeys.ts', {});
+const safety = { ...loadModule('src/lib/safety.ts', { '@/lib/dates': dayKeys, '@/lib/recoveryDays': { savedStartDay: () => null } }), __dayKey: dayKeys.dayKey };
+function mountRadar(refuse: (string | null)[], extra: any = {}, opts: { role?: string; windows?: any[] } = {}) {
+  const me = { id: 'm1', name: 'Dana', role: opts.role ?? 'parent' };
+  const h = harness(refuse, { familyId: 'f', members: [me], observations: [], agenda: [], radarShared: false, riskDates: [], relapsePlan: { warningSigns: ['Skipping meals', 'Up all night'], steps: [], whatWeWillNotDo: [] }, ...extra }, me);
   const { default: Radar } = loadModule('app/tools/radar.tsx', {
     ...h.common,
-    '@/lib/safety': { radar: (st: any) => ({ level: 'calm', reasons: [], signs: st.observations.map((o: any) => ({ sign: o.sign, count: 1, observers: [o.memberId], last: o.createdAt })) }), riskWindows: () => [] },
+    // A given day keeps its own date; "today" is 2026-11-02.
+    '@/lib/dates': { ...h.common['@/lib/dates'], dayKey: (d?: Date) => (d ? safety.__dayKey(d) : '2026-11-02') },
+    '@/lib/safety': { ...safety, radar: (st: any) => ({ level: 'calm', reasons: [], signs: st.observations.map((o: any) => ({ sign: o.sign, count: 1, observers: [o.memberId], last: o.createdAt })) }), riskWindows: () => opts.windows ?? [] },
     '@/lib/scores': { isApprover: () => true },
   });
   const render = () => { h.reset(); return all(Radar()); };
@@ -284,4 +290,93 @@ test('radar: a sign typed in the Other box clears that box once saved, unless it
   nodes = n.render();
   assert.equal(otherBox(nodes).props.value, 'Pacing at night');
   assert.deepEqual(n.box.state.observations.map((o: any) => o.sign), ['Pacing']);
+});
+
+// Hard dates ("today" is 2026-11-02 here).
+const dateSheet = (nodes: any[]) => nodes.find((x) => x.type === 'Sheet' && x.props.title === 'radar.addDate');
+const openDates = (m: ReturnType<typeof mountRadar>) => m.render().find((x) => x.type === 'Button' && x.props.title === 'radar.addDate').props.onPress();
+const inSheet = (m: ReturnType<typeof mountRadar>) => all(dateSheet(m.render()).props.children);
+
+test('hard dates: every saved date is listed in the sheet, far out ones too, and each can be removed', async () => {
+  const riskDates = [
+    { id: 'far', day: '2027-03-01', label: 'Court date', yearly: false },
+    { id: 'yr', day: '2019-01-15', label: 'Dad died', yearly: true },
+    { id: 'soon', day: '2026-11-05', label: 'Hearing', yearly: false },
+  ];
+  const m = mountRadar([], { riskDates });
+  openDates(m);
+  const labels = inSheet(m).filter((x) => x.type === 'Body').map((x) => x.props.children);
+  assert.deepEqual(labels.filter((l) => ['Court date', 'Dad died', 'Hearing'].includes(l)), ['Hearing', 'Dad died', 'Court date'], 'in the order they next come round');
+  inSheet(m).find((x) => x.type === 'IconButton' && x.props.label === 'common:actions.remove: Court date').props.onPress();
+  await m.flush();
+  assert.deepEqual(m.box.state.riskDates.map((d: any) => d.id), ['yr', 'soon']);
+});
+
+test('hard dates: a one-time date can\'t be in the past; saving drops one-time dates that passed', async () => {
+  const m = mountRadar([], { riskDates: [{ id: 'old', day: '2026-10-01', label: 'Old', yearly: false }, { id: 'yr', day: '2019-01-15', label: 'Dad died', yearly: true }] });
+  openDates(m);
+  inSheet(m).find((x) => x.type === 'Field' && x.props.label === 'radar.dateLabel').props.onChangeText('Sentencing');
+  inSheet(m).find((x) => x.type === 'Switch').props.onValueChange(false);
+  assert.ok(inSheet(m).find((x) => x.type === 'DTF').props.minimumDate instanceof Date, 'one-time: from today');
+  inSheet(m).find((x) => x.type === 'DTF').props.onChange(new Date(2026, 9, 20));
+  assert.ok(inSheet(m).some((x) => x.type === 'Small' && x.props.children === 'radar.datePast'));
+  assert.equal(inSheet(m).find((x) => x.type === 'Button' && x.props.icon === 'calendar').props.disabled, true);
+  inSheet(m).find((x) => x.type === 'DTF').props.onChange(new Date(2026, 11, 1));
+  const saved = inSheet(m).find((x) => x.type === 'Button' && x.props.icon === 'calendar').props.onPress();
+  await m.flush(); await saved;
+  assert.deepEqual(m.box.state.riskDates.map((d: any) => d.label), ['Dad died', 'Sentencing'], 'the passed one-time date is dropped');
+  // Yearly: any day, no minimum.
+  const y = mountRadar([]);
+  openDates(y);
+  assert.equal(all(dateSheet(y.render()).props.children).find((x) => x.type === 'DTF').props.minimumDate, undefined);
+});
+
+test('hard dates: at 30 Save says why it is off; passed one-time dates don\'t count', () => {
+  const many = (n: number, day: string, yearly: boolean) => Array.from({ length: n }, (_x, i) => ({ id: `${day}${i}`, day, label: `D${i}`, yearly }));
+  const full = mountRadar([], { riskDates: many(30, '2027-01-01', false) });
+  openDates(full);
+  inSheet(full).find((x) => x.type === 'Field' && x.props.label === 'radar.dateLabel').props.onChangeText('One more');
+  assert.ok(inSheet(full).some((x) => x.type === 'Small' && x.props.children === 'radar.dateLimit'));
+  assert.equal(inSheet(full).find((x) => x.type === 'Button' && x.props.icon === 'calendar').props.disabled, true);
+  const stale = mountRadar([], { riskDates: [...many(29, '2027-01-01', false), ...many(5, '2026-01-01', false)] });
+  openDates(stale);
+  inSheet(stale).find((x) => x.type === 'Field' && x.props.label === 'radar.dateLabel').props.onChangeText('One more');
+  assert.ok(!inSheet(stale).some((x) => x.type === 'Small' && x.props.children === 'radar.dateLimit'));
+  assert.equal(inSheet(stale).find((x) => x.type === 'Button' && x.props.icon === 'calendar').props.disabled, false);
+  for (const l of ['en', 'es']) {
+    const r = JSON.parse(readFileSync(`src/locales/${l}/safety.json`, 'utf8')).radar;
+    for (const k of ['datesTitle', 'datePast', 'dateLimit']) assert.ok(r[k], `${l} ${k}`);
+  }
+});
+
+test('risk windows: day 0 reads as today, and the person in recovery reads them about themselves', () => {
+  const windows = [
+    { kind: 'cameHome', from: 'treatment', day: '2026-11-02', daysIn: 0, active: true },
+    { kind: 'early', daysIn: 0, active: true },
+    { kind: 'relapse', day: '2026-11-01', active: true },
+    { kind: 'holiday', key: 'thanksgiving', day: '2026-11-26', daysAway: 3, active: false },
+    { kind: 'custom', id: 'c', label: 'Court', day: '2026-11-04', daysAway: 2, active: false },
+  ];
+  const titles = (role: string) => {
+    const nodes = mountRadar([], {}, { role, windows }).render();
+    return nodes.filter((x) => x.type === 'Body' && x.props.style?.fontWeight === '700').map((x) => x.props.children)
+      .concat(nodes.filter((x) => x.type === 'Small').map((x) => x.props.children)).filter((c) => typeof c === 'string');
+  };
+  const helper = titles('parent');
+  for (const k of ['radar.windows.cameHomeToday', 'radar.windows.earlyToday', 'radar.windows.relapse', 'radar.windows.holidayTip', 'radar.windows.customTip']) assert.ok(helper.includes(k), k);
+  const self = titles('recovery');
+  for (const k of ['radar.windows.cameHomeSelfToday', 'radar.windows.earlySelfToday', 'radar.windows.relapseSelf', 'radar.windows.holidayTipSelf', 'radar.windows.customTipSelf']) assert.ok(self.includes(k), k);
+  for (const l of ['en', 'es']) {
+    const w = JSON.parse(readFileSync(`src/locales/${l}/safety.json`, 'utf8')).radar.windows;
+    for (const k of ['cameHomeToday', 'cameHomeSelf_one', 'cameHomeSelf_other', 'cameHomeSelfToday', 'earlyToday', 'earlySelf_one', 'earlySelf_other', 'earlySelfToday', 'relapseSelf', 'holidayTipSelf', 'customTipSelf']) assert.ok(w[k], `${l} ${k}`);
+  }
+});
+
+test('radar: the person in recovery gets their own intro and level text when the radar is shared', () => {
+  const nodes = mountRadar([], { radarShared: true }, { role: 'recovery' }).render();
+  assert.ok(nodes.some((x) => x.type === 'Intro' && x.props.children === 'radar.selfIntroShared'));
+  assert.ok(nodes.some((x) => x.type === 'Body' && x.props.children === 'radar.level.calm.bodySelf'));
+  const helper = mountRadar([]).render();
+  assert.ok(helper.some((x) => x.type === 'Intro' && x.props.children === 'radar.intro'));
+  assert.ok(helper.some((x) => x.type === 'Body' && x.props.children === 'radar.level.calm.body'));
 });
