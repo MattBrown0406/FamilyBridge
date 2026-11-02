@@ -14,7 +14,14 @@ export async function savePendingConnect(code: string): Promise<void> {
 }
 
 export async function readPendingConnect(): Promise<string | null> {
-  return AsyncStorage.getItem(KEY).catch(() => null);
+  const v = await AsyncStorage.getItem(KEY).catch(() => null);
+  if (v === null || v.length <= 12) return v;
+  // Saved by a build that ran a pasted link together (HTTPS…CONNECTAB12CD34): the code is what follows the last
+  // CONNECT or JOIN. Anything else that long isn't a code, so it's dropped.
+  const legacy = /(?:CONNECT|JOIN)([A-Z0-9]{6,12})$/.exec(v)?.[1];
+  if (legacy) return legacy;
+  await AsyncStorage.removeItem(KEY).catch(() => {});
+  return null;
 }
 
 export async function clearPendingConnect(): Promise<void> {
