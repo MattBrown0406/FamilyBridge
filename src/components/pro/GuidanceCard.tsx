@@ -20,11 +20,14 @@ export function GuidanceCard({ guidance, save }: { guidance: string; save: (text
   const [refused, setRefused] = useState(false);
   const base = useRef(guidance);
   const saving = useRef<{ text: string } | null>(null);
+  // After a refused save the box keeps what was typed until this person types or saves again: the old guidance can
+  // come back later than the refusal (a read after another edit that saved on top), not only in its rollback.
+  const keepDraft = useRef(false);
   useEffect(() => {
     if (guidance === base.current) return;
     const was = base.current;
     base.current = guidance;
-    if (saving.current) return;
+    if (saving.current || keepDraft.current) return;
     setDraft((d) => (d === was ? guidance : d));
     setSaved(false);
   }, [guidance]);
@@ -32,6 +35,7 @@ export function GuidanceCard({ guidance, save }: { guidance: string; save: (text
   const onSave = async () => {
     const mine = { text: draft.trim().slice(0, GUIDANCE_MAX) };
     saving.current = mine;
+    keepDraft.current = false;
     setRefused(false);
     setSaved(true);
     const outcome = await save(mine.text);
@@ -39,6 +43,7 @@ export function GuidanceCard({ guidance, save }: { guidance: string; save: (text
     if (saving.current !== mine) return;
     saving.current = null;
     if (outcome === 'refused') {
+      keepDraft.current = true;
       setSaved(false);
       setRefused(true);
       return;
@@ -59,6 +64,7 @@ export function GuidanceCard({ guidance, save }: { guidance: string; save: (text
       <TextInput
         value={draft}
         onChangeText={(v) => {
+          keepDraft.current = false;
           setDraft(v);
           setSaved(false);
           setRefused(false);

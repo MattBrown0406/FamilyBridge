@@ -76,3 +76,49 @@ test('mid-edit: a teammate\'s change doesn\'t overwrite what this person is typi
   await h.value.refresh(); await h.flush();
   assert.equal(card.draft(), 'typing');
 });
+
+test('M1: a refused save with another Plan edit saved on top: the later reload keeps the typed text', async () => {
+  const h = proStoreHarness();
+  h.io.load = async () => practice('old');
+  h.render(); await h.flush();
+  const card = mount(h);
+  card.type('new guidance');
+  let release!: (v: any) => void;
+  let calls = 0;
+  h.io.push = async () => (++calls === 1 ? new Promise((r) => { release = r; }) : { errors: [], events: [] });
+  const saving = card.save(); await h.flush();
+  // Lead staff picked on the same tab while the guidance save is out: it saves on top, so no rollback runs.
+  const lead = h.value.update((s: any) => ({ ...s, cases: s.cases.map((x: any) => ({ ...x, link: { ...x.link, leadStaffId: 's2' } })) }));
+  await h.flush();
+  release({ errors: ['permission denied'], events: [] });
+  await saving; await h.flush(); await lead; await h.flush();
+  // The read scheduled after the refusal brings the server's copy back.
+  h.io.load = async () => practice('old');
+  for (const [id, fn] of [...h.timers]) { h.timers.delete(id); await fn(); }
+  await h.flush();
+  assert.equal(h.value.pro.cases[0].link.guidance, 'old');
+  assert.equal(card.draft(), 'new guidance', 'what was typed stays');
+  assert.equal(card.notSaved(), true);
+  // Once they act (save again, it goes through), a teammate's later edit is followed again.
+  h.io.load = async () => practice('new guidance');
+  const again = card.save(); await h.flush(); await again; await h.flush();
+  assert.equal(card.notSaved(), false);
+  h.io.load = async () => practice('theirs');
+  await h.value.refresh(); await h.flush();
+  assert.equal(card.draft(), 'theirs');
+});
+
+test('M1: after a refusal and more typing, a teammate\'s edit doesn\'t overwrite the draft', async () => {
+  const h = proStoreHarness();
+  h.io.load = async () => practice('old');
+  h.render(); await h.flush();
+  const card = mount(h);
+  card.type('new');
+  h.io.push = async () => ({ errors: ['permission denied'], events: [] });
+  const saving = card.save(); await h.flush(); await saving; await h.flush();
+  assert.equal(card.draft(), 'new');
+  card.type('new, edited');
+  h.io.load = async () => practice('theirs');
+  await h.value.refresh(); await h.flush();
+  assert.equal(card.draft(), 'new, edited', 'mid-edit: kept');
+});
