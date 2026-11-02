@@ -120,12 +120,13 @@ Deno.serve(async (req) => {
     const { data: fam } = await db.from('families').select('name').eq('id', s.family_id).single();
     const { data: members, error: membersError } = await db.from('family_members').select('id, name, relation, user_id').eq('family_id', s.family_id);
     const { data: staff, error: staffError } = orgId ? await db.from('org_staff').select('id, name').eq('org_id', orgId) : { data: [], error: null };
-    const end = new Date(new Date(s.ends_at).getTime() + 5 * 60e3).toISOString();
-    // Every message, a page at a time (a read returns at most 1000 rows), in order of (at, id).
+    // Every message, a page at a time (a read returns at most 1000 rows), in order of (at, id). Up to ends_at and no
+    // further: a message is only sent while the link is live (its expires_at, set with ends_at, is after now()) and its
+    // time is the server's (at := now()), so a later one belongs to what came next, e.g. the next SOS session.
     const msgs: Row[] = [];
     let msgsError: { message: string } | null = null;
     for (let last: Row | null = null; orgId;) {
-      let q = db.from('care_messages').select('id, at, text, urgent, sender_member_id, sender_staff_id').eq('family_id', s.family_id).eq('org_id', orgId).gte('at', s.started_at).lte('at', end);
+      let q = db.from('care_messages').select('id, at, text, urgent, sender_member_id, sender_staff_id').eq('family_id', s.family_id).eq('org_id', orgId).gte('at', s.started_at).lt('at', s.ends_at);
       if (last) q = q.or(`at.gt."${last.at}",and(at.eq."${last.at}",id.gt.${last.id})`);
       const { data, error } = await q.order('at').order('id').limit(PAGE);
       if (error) { msgsError = error; break; }

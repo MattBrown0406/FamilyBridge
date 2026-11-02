@@ -27,7 +27,11 @@ function harness(o: { messages?: number; sessions?: number; consent?: boolean; f
     const f: ((r: Row) => boolean)[] = [];
     const orders: string[] = [];
     const q: any = {
-      select: () => q, gte: () => q, lte: () => q, lt: () => q,
+      select: () => q,
+      // Range filters on a column the row has (ISO times compare as strings).
+      gte: (c: string, v: string) => (f.push((r) => !(c in r) || r[c] >= v), q),
+      lte: (c: string, v: string) => (f.push((r) => !(c in r) || r[c] <= v), q),
+      lt: (c: string, v: string) => (f.push((r) => !(c in r) || r[c] < v), q),
       order: (c: string) => (orders.push(c), q),
       limit: (k: number) => ((lim = k), q),
       // Only the keyset filter crisis-close uses: at.gt."X",and(at.eq."X",id.gt.Y)
@@ -178,4 +182,24 @@ test('crisis-close: no report email starts late in a run (the rest wait for the 
   assert.equal(h.sent.length, 2, 'the third would start 400 s in');
   assert.ok(results.some((r) => /out of time/.test(r)), results.join('; '));
   assert.equal(h.tables.crisis_session_reports.filter((r) => r.emailed_at == null).length, 1);
+});
+
+// Round 61: a session's transcript ends at its ends_at. A message there is sent while the link is live (expires_at, set
+// with ends_at, > now()) and timed by the server (at := now()), so any later one belongs to what came next: here, the
+// next SOS session, started on the same link a minute after this one ended.
+test("crisis-close: a session's transcript stops at its end, without the next session's first messages", async () => {
+  const h = harness({ messages: 0 });
+  const end = '2026-10-31T00:00:00Z';
+  const next = { id: 's9', family_id: 'f1', link_id: 'l1', started_at: '2026-10-31T00:01:00.000Z', ends_at: '2026-11-01T00:01:00.000Z', reported_at: null };
+  h.tables.crisis_sessions.push(next);
+  h.tables.care_messages.push(
+    { id: 'c1', family_id: 'f1', org_id: 'o1', at: '2026-10-30T23:59:59.000Z', text: 'last of this session', urgent: false, sender_member_id: 'm1' },
+    { id: 'c2', family_id: 'f1', org_id: 'o1', at: '2026-10-31T00:02:00.000Z', text: 'first of the next session', urgent: true, sender_member_id: 'm1' },
+  );
+  await h.run();
+  const report = (id: string) => h.tables.crisis_session_reports.find((r) => r.session_id === id);
+  assert.equal(h.tables.crisis_sessions[0].ends_at, end);
+  assert.deepEqual(report('s0').transcript.map((t: Row) => t.text), ['last of this session']);
+  assert.equal(report('s0').message_count, 1);
+  assert.deepEqual(report('s9').transcript.map((t: Row) => t.text), ['first of the next session']);
 });
