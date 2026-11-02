@@ -4643,3 +4643,33 @@ begin
 end $$;
 revoke all on function public.start_crisis_session(uuid) from public, anon;
 grant execute on function public.start_crisis_session(uuid) to authenticated;
+
+-- 60q) crisis_line_status didn't say whether the family had a live crisis link, so with crisis_requires_plus on and
+--     the only credit just spent, another member's app showed the Plus panel instead of the live session that
+--     start_crisis_session (60p) would hand back. It now also returns 'live': true when the family has an active,
+--     unexpired link to the crisis-line organization, the test start_crisis_session uses for that return. The other
+--     keys, and null for a non-member, are unchanged.
+create or replace function public.crisis_line_status(p_family uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare cyc record;
+begin
+  if my_member_id(p_family) is null then return null; end if;
+  select * into cyc from crisis_cycle(p_family);
+  return jsonb_build_object(
+    'configured', exists (select 1 from organizations where is_crisis_line),
+    'requires_plus', coalesce((select scope_on(jsonb_build_object('v', value), 'v') from app_config where key = 'crisis_requires_plus'), false),
+    'premium', family_is_premium(p_family),
+    'included_remaining', case
+      when not family_is_premium(p_family) then 0
+      when exists (select 1 from crisis_sessions where family_id = p_family and source = 'included' and started_at >= cyc.cycle_start) then 0
+      else 1 end,
+    'credits', (select count(*) from crisis_credits where family_id = p_family and used_at is null and refunded_at is null),
+    'cycle_ends_at', cyc.cycle_end,
+    -- The same test start_crisis_session uses to hand back a live link, so the app can open it (60q).
+    'live', exists (select 1 from family_links l
+                    where l.family_id = p_family
+                      and l.org_id = (select id from organizations where is_crisis_line order by created_at limit 1)
+                      and l.status = 'active' and (l.expires_at is null or l.expires_at > now())));
+end $$;
+revoke all on function public.crisis_line_status(uuid) from public, anon;
+grant execute on function public.crisis_line_status(uuid) to authenticated;

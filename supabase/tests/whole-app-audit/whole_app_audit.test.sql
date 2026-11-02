@@ -5072,5 +5072,31 @@ do $$ begin
 end $$;
 delete from app_config where key = 'crisis_requires_plus';
 
+-- 60q) crisis_line_status says whether the family has a live crisis link: false with none, true after a start,
+--      false once the link has expired.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000614a1');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000614f1', 'Live 60q');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000614b1', '00000000-0000-0000-0000-0000000614f1', '00000000-0000-0000-0000-0000000614a1', 'Mom', 'parent', 'active');
+insert into crisis_credits(family_id, source) values ('00000000-0000-0000-0000-0000000614f1', 'admin');
+set local role authenticated;
+do $$ begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000614a1', true);
+  assert (crisis_line_status('00000000-0000-0000-0000-0000000614f1')->>'live')::boolean = false, 'not live without a link';
+  perform start_crisis_session('00000000-0000-0000-0000-0000000614f1');
+  assert (crisis_line_status('00000000-0000-0000-0000-0000000614f1')->>'live')::boolean, 'live after a start';
+end $$;
+reset role;
+update family_links set expires_at = now() - interval '1 minute' where family_id = '00000000-0000-0000-0000-0000000614f1';
+set local role authenticated;
+do $$ begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000614a1', true);
+  assert (crisis_line_status('00000000-0000-0000-0000-0000000614f1')->>'live')::boolean = false, 'not live once the link expired';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000999', true);
+  assert crisis_line_status('00000000-0000-0000-0000-0000000614f1') is null, 'null for a non-member';
+end $$;
+reset role;
+
 select 'whole_app_audit: ok';
 rollback;
