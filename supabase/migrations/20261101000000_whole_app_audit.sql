@@ -3818,3 +3818,33 @@ begin
 end $$;
 revoke all on function public.set_link_guidance(uuid, text, uuid, text[]) from public, anon;
 grant execute on function public.set_link_guidance(uuid, text, uuid, text[]) to authenticated;
+
+-- 60c) A crisis link that became ongoing care during the SOS (e.g. the crisis line's invite accepted) and was then
+--     disconnected (revoke_link ended sessions only for a 'crisis' link) or completed (complete_care ended none) left
+--     its SOS session open until its 24-hour end, so crisis-close's report went out a day late with the old end.
+--     Both now end that link's sessions still open (ends_at = now()) when they end the link, whatever its kind. A
+--     link with no open session is unaffected. Otherwise both are as before (14 and 59y).
+create or replace function public.revoke_link(p_link uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare fid uuid;
+begin
+  select family_id into fid from family_links where id = p_link;
+  if fid is null or not is_family_approver(fid) then raise exception 'only a parent or partner can disconnect a professional'; end if;
+  update family_links set status = 'revoked', revoked_at = now(), ended_by = 'family' where id = p_link and status = 'active';
+  if found then
+    update crisis_sessions set ends_at = now() where link_id = p_link and ends_at > now();
+  end if;
+end $$;
+
+create or replace function public.complete_care(p_link uuid, p_note text)
+returns void language plpgsql security definer set search_path = public as $$
+declare l record;
+begin
+  select * into l from family_links where id = p_link;
+  if l.id is null or l.status <> 'active' or l.kind <> 'ongoing' or not is_org_staff(l.org_id) then raise exception 'not your family'; end if;
+  update family_links set status = 'revoked', revoked_at = now(), ended_by = 'practice', end_note = left(trim(coalesce(p_note, '')), 2000)
+   where id = p_link and status = 'active' and kind = 'ongoing';
+  if not found then return; end if;
+  update crisis_sessions set ends_at = now() where link_id = p_link and ends_at > now();
+  perform call_edge('notify', jsonb_build_object('event', 'care_completed', 'id', p_link, 'internal', true));
+end $$;

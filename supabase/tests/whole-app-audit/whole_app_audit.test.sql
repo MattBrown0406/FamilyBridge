@@ -4512,8 +4512,9 @@ end $$;
 reset role;
 update organizations set is_crisis_line = true where id = (select org from sos59y);
 
--- 60a) An SOS whose link became ongoing care (an accepted invite) and was then disconnected: a new SOS ends the
---      first session there and then and opens only the new one; crisis-close's selection and window stay right.
+-- 60a/60c) An SOS whose link became ongoing care (an accepted invite) and was then disconnected: the disconnect ends
+--      the session (60c). A session still left open (as before 60c) is ended by the next SOS (60a), which opens only
+--      the new one; crisis-close's selection and window stay right.
 reset role;
 insert into auth.users(id) values ('00000000-0000-0000-0000-0000000601a1'), ('00000000-0000-0000-0000-0000000601a2');
 insert into families(id, name) values ('00000000-0000-0000-0000-0000000601f1', 'SOS 60a');
@@ -4538,10 +4539,13 @@ select revoke_link(link1) from sos60a;
 reset role;
 do $$ begin
   assert (select kind = 'ongoing' and status = 'revoked' from family_links where id = (select link1 from sos60a)), 'ongoing care, then disconnected';
-  assert (select ends_at > now() from crisis_sessions where family_id = '00000000-0000-0000-0000-0000000601f1'), 'the session is still marked open';
+  assert (select ends_at = now() from crisis_sessions where family_id = '00000000-0000-0000-0000-0000000601f1'),
+    'the disconnect ends the session there and then (60c)';
 end $$;
--- The first session (and its message) really started two hours ago.
-update crisis_sessions set started_at = started_at - interval '2 hours' where family_id = '00000000-0000-0000-0000-0000000601f1';
+-- The first session (and its message) really started two hours ago; and, as one the disconnect left open before 60c,
+-- it is still marked open.
+update crisis_sessions set started_at = started_at - interval '2 hours', ends_at = now() + interval '22 hours'
+ where family_id = '00000000-0000-0000-0000-0000000601f1';
 update care_messages set at = at - interval '2 hours' where family_id = '00000000-0000-0000-0000-0000000601f1';
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000601a1';
@@ -4625,6 +4629,43 @@ end $$;
 reset role;
 do $$ begin
   assert (select count(*) = 1 from pg_proc where proname = 'set_link_guidance' and pronamespace = 'public'::regnamespace), 'still one set_link_guidance';
+end $$;
+
+-- 60c) The practice completes care on a link that became ongoing during an SOS: the session ends there and then, and
+--      crisis-close picks it up. Completing care on a link with no open session ends nothing else.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000603a1'), ('00000000-0000-0000-0000-0000000603a2');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000603f1', 'SOS 60c');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000603b1', '00000000-0000-0000-0000-0000000603f1', '00000000-0000-0000-0000-0000000603a1', 'Mom', 'parent', 'active');
+insert into crisis_credits(family_id, source) values ('00000000-0000-0000-0000-0000000603f1', 'admin');
+create temp table sos60c as select (select id from organizations where is_crisis_line order by created_at limit 1) as org, null::uuid as link, null::uuid as h;
+grant all on sos60c to authenticated;
+insert into org_staff(id, org_id, user_id, name, role, status)
+  select '00000000-0000-0000-0000-0000000603d1', org, '00000000-0000-0000-0000-0000000603a2', 'Lead', 'owner', 'active' from sos60c;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000603a1';
+update sos60c set link = start_crisis_session('00000000-0000-0000-0000-0000000603f1');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000603a2';
+update sos60c set h = invite_to_practice('00000000-0000-0000-0000-0000000603f1', org, 'join us');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000603a1';
+select decide_handoff(h, true, null) from sos60c;
+reset role;
+do $$ begin
+  assert (select kind = 'ongoing' and status = 'active' from family_links where id = (select link from sos60c)), 'the SOS link is now ongoing care';
+  assert (select ends_at > now() from crisis_sessions where family_id = '00000000-0000-0000-0000-0000000603f1'), 'its session is open';
+end $$;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000603a2';
+select complete_care(link, 'All done') from sos60c;
+reset role;
+do $$ begin
+  assert (select status = 'revoked' and ended_by = 'practice' and end_note = 'All done' from family_links where id = (select link from sos60c)),
+    'care completed as before';
+  assert (select ends_at = now() from crisis_sessions where family_id = '00000000-0000-0000-0000-0000000603f1'),
+    'completing care ends the SOS session there and then';
+  assert (select count(*) = 1 from crisis_sessions where family_id = '00000000-0000-0000-0000-0000000603f1'
+          and ends_at < clock_timestamp() and reported_at is null), 'crisis-close picks it up';
 end $$;
 
 select 'whole_app_audit: ok';
