@@ -4786,5 +4786,34 @@ do $$ declare ok boolean := false; n int; begin
 end $$;
 reset role;
 
+-- 60g) connect_org again for a practice the family is already a client of keeps their sharing; reconnecting a
+--      revoked link takes the new scopes.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000607a1');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000607f1', 'Connect 60g');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000607b1', '00000000-0000-0000-0000-0000000607f1', '00000000-0000-0000-0000-0000000607a1', 'Mom', 'parent', 'active');
+insert into organizations(id, name, kind, connect_code, staff_code) values
+  ('00000000-0000-0000-0000-0000000607c1', 'Practice 607', 'interventionist', 'C607C0DE', 'S607C0DE'),
+  ('00000000-0000-0000-0000-0000000607c2', 'Practice 607b', 'interventionist', 'C607C0D2', 'S607C0D2');
+insert into family_links(id, family_id, org_id, status, kind, scopes, connected_by) values
+  ('00000000-0000-0000-0000-0000000607e1', '00000000-0000-0000-0000-0000000607f1', '00000000-0000-0000-0000-0000000607c1', 'active', 'ongoing',
+   '{"money":false,"meetings":true,"appointments":false,"meds":false,"tests":false,"plan":false,"checkins":false,"chat":true}', '00000000-0000-0000-0000-0000000607b1'),
+  ('00000000-0000-0000-0000-0000000607e2', '00000000-0000-0000-0000-0000000607f1', '00000000-0000-0000-0000-0000000607c2', 'revoked', 'ongoing',
+   '{"money":false,"meetings":false,"appointments":false,"meds":false,"tests":false,"plan":false,"checkins":false,"chat":false}', '00000000-0000-0000-0000-0000000607b1');
+update family_links set revoked_at = now() - interval '1 day', ended_by = 'family' where id = '00000000-0000-0000-0000-0000000607e2';
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000607a1';
+do $$ declare full_ jsonb := '{"money":true,"meetings":true,"appointments":true,"meds":true,"tests":true,"plan":true,"checkins":true,"chat":true}'; begin
+  assert connect_org('00000000-0000-0000-0000-0000000607f1', 'C607C0DE', full_) = '00000000-0000-0000-0000-0000000607e1', 'the same link';
+  assert (select scopes = '{"money":false,"meetings":true,"appointments":false,"meds":false,"tests":false,"plan":false,"checkins":false,"chat":true}'::jsonb
+          and status = 'active' and kind = 'ongoing' from family_links where id = '00000000-0000-0000-0000-0000000607e1'),
+    'connecting again keeps what the family shares';
+  assert connect_org('00000000-0000-0000-0000-0000000607f1', 'c607c0d2', full_) = '00000000-0000-0000-0000-0000000607e2', 'the revoked link';
+  assert (select scopes = full_ and status = 'active' and revoked_at is null and ended_by is null from family_links
+          where id = '00000000-0000-0000-0000-0000000607e2'), 'a revoked link reconnected takes the new scopes';
+end $$;
+reset role;
+
 select 'whole_app_audit: ok';
 rollback;

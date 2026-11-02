@@ -3965,3 +3965,28 @@ revoke all on function public.guard_care_session_staff() from public, anon, auth
 drop trigger if exists guard_care_session_staff on public.care_sessions;
 create trigger guard_care_session_staff before insert or update of staff_id on public.care_sessions
   for each row execute function public.guard_care_session_staff();
+
+-- 60g) Connecting again with a practice's code while the family is already its client (an active ongoing link)
+--     overwrote what the family shares with what the call sent (usually the defaults). Such a link now keeps its
+--     scopes and who connected it; sharing changes go through update_link_scopes. Reconnecting a revoked or ended
+--     link, or turning a crisis link into ongoing care, takes the new scopes as before. Otherwise as in 16.
+create or replace function public.connect_org(p_family uuid, p_code text, p_scopes jsonb)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare oid uuid; lid uuid;
+begin
+  if not is_family_approver(p_family) then raise exception 'only a parent or partner can connect a professional'; end if;
+  select id into oid from organizations where connect_code = upper(trim(p_code));
+  if oid is null then raise exception 'invalid connect code'; end if;
+  perform assert_org_capacity(oid, p_family);
+  insert into family_links(family_id, org_id, status, kind, scopes, connected_by)
+  values (p_family, oid, 'active', 'ongoing', p_scopes, my_member_id(p_family))
+  on conflict (family_id, org_id) do update set status = 'active', kind = 'ongoing', expires_at = null,
+    -- Already the family's practice (active, ongoing): what they share, and who connected, stay as they set them.
+    scopes = case when family_links.status = 'active' and family_links.kind = 'ongoing' then family_links.scopes else excluded.scopes end,
+    revoked_at = null, ended_by = null, end_note = null,
+    connected_by = case when family_links.status = 'active' and family_links.kind = 'ongoing' then family_links.connected_by else excluded.connected_by end
+  returning id into lid;
+  update care_handoffs set status = 'cancelled', decided_at = now()
+   where family_id = p_family and to_org = oid and kind = 'invite' and status = 'pending';
+  return lid;
+end $$;
