@@ -66,6 +66,7 @@
     "changedElsewhere": "This was changed or removed on another device.",
     "savedByAnother": "Someone else in your family saved a change while you were editing, so nothing was saved. This is their version now: make your change again and save.",
     "notInFamily": "You're no longer in this family.",
+    "chatNotShared": "This family no longer shares chat with your practice.",
     "memberLeft": "That person is no longer in this family, so the task wasn't given to them. The list will refresh.",
     "alreadyHandled": "Someone already took care of this.",
     "aiConsent": "Turn on AI features in Settings to use this.",

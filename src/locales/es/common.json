@@ -66,6 +66,7 @@
     "changedElsewhere": "Esto se cambió o se quitó en otro dispositivo.",
     "savedByAnother": "Alguien más de tu familia guardó un cambio mientras editabas, así que no se guardó nada. Esta es su versión ahora: vuelve a hacer tu cambio y guarda.",
     "notInFamily": "Ya no formas parte de esta familia.",
+    "chatNotShared": "Esta familia ya no comparte el chat con tu consulta.",
     "memberLeft": "Esa persona ya no forma parte de esta familia, así que la tarea no se le asignó. La lista se actualizará.",
     "alreadyHandled": "Alguien ya se encargó de esto.",
     "aiConsent": "Activa las funciones de IA en Configuración para usar esto.",
