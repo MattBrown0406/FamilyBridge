@@ -46,6 +46,30 @@ const PRACTICE_GONE = 'Report not built: the practice for this session was delet
 /** Reports saved without their messages: the email's transcript says why, not "No messages." */
 const NOT_BUILT = new Set([UNREADABLE, PRACTICE_GONE]);
 
+/** The crisis_report_email value as addresses: a non-empty string, or a non-empty list of non-empty strings; else null. */
+function reportAddress(v: unknown): string | string[] | null {
+  if (typeof v === 'string') return v.trim() || null;
+  if (Array.isArray(v) && v.length && v.every((x) => typeof x === 'string' && x.trim())) return v.map((x: string) => x.trim());
+  return null;
+}
+
+// A long transcript is shortened for the summary from the middle, never the end (how the session ended and any late
+// risk statement matter most): the first messages up to HEAD_CHARS and the last up to TAIL_CHARS, with a line saying
+// how many were left out. One message is never more than LINE_CHARS of it.
+const HEAD_CHARS = 40_000;
+const TAIL_CHARS = 110_000;
+const LINE_CHARS = 8_000;
+function forSummary(lines: string[]): { text: string; omitted: number } {
+  const all = lines.map((l) => cut(l, LINE_CHARS));
+  if (all.reduce((n, l) => n + l.length + 1, 0) <= HEAD_CHARS + TAIL_CHARS) return { text: all.join('\n'), omitted: 0 };
+  let tailStart = all.length, tail = 0;
+  while (tailStart > 0 && tail + all[tailStart - 1].length + 1 <= TAIL_CHARS) tail += all[--tailStart].length + 1;
+  let headEnd = 0, head = 0;
+  while (headEnd < tailStart && head + all[headEnd].length + 1 <= HEAD_CHARS) head += all[headEnd++].length + 1;
+  const omitted = tailStart - headEnd;
+  return { text: [...all.slice(0, headEnd), `[${omitted} messages omitted]`, ...all.slice(tailStart)].join('\n'), omitted };
+}
+
 Deno.serve(async (req) => {
   const startedAt = Date.now();
   const secret = Deno.env.get('INTERNAL_HOOK_SECRET');
@@ -53,9 +77,12 @@ Deno.serve(async (req) => {
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const { data: cfg, error: cfgErr } = await db.from('app_config').select('value').eq('key', 'crisis_report_email').maybeSingle();
   // A failed read is not "not set": rather than send the transcripts to the default address, email nothing this run
-  // (the reports stay unsent and go out on a later run). Summaries are still made and saved.
+  // (the reports stay unsent and go out on a later run). Summaries are still made and saved. A value that isn't an
+  // address or a list of addresses (a number, an object, null, an empty string or list) is handled the same way: it
+  // was set, just wrongly, so it never falls back to the default. Only a missing row uses the default.
   if (cfgErr) console.error('crisis report email: could not read crisis_report_email', cfgErr.message);
-  const reportTo = cfgErr ? null : typeof cfg?.value === 'string' ? cfg.value : 'matt@freedominterventions.com';
+  const reportTo = cfgErr ? null : !cfg ? 'matt@freedominterventions.com' : reportAddress(cfg.value);
+  if (cfg && !cfgErr && !reportTo) console.error('crisis report email: crisis_report_email is not an address or a list of addresses', JSON.stringify(cfg.value)?.slice(0, 200));
   const results: string[] = [];
 
   // Email any report that hasn't been sent yet. Run first, so reports waiting from earlier runs go out even if this
@@ -91,7 +118,7 @@ Deno.serve(async (req) => {
       const text = `Crisis session report — ${fam}\n${when(r.started_at)} → ${when(r.ended_at)} (Pacific) · ${r.message_count} messages\n\nSUMMARY\n${r.summary ?? ''}\n\nFULL TRANSCRIPT\n${(r.transcript as Row[]).map((t) => `[${when(t.at)}] ${t.from}${t.urgent ? ' [URGENT]' : ''}: ${t.text}`).join('\n') || noMessages}`;
       // One key per report: if the send went out but saving that it did failed, the retry isn't emailed again.
       const sent = await sendEmail(reportTo, subject, html, text, { idempotencyKey: `crisis-report-${r.id}` });
-      const { error: markError } = await db.from('crisis_session_reports').update(sent.ok ? { emailed_at: new Date().toISOString(), emailed_to: reportTo, email_error: null } : { email_error: sent.error }).eq('id', r.id);
+      const { error: markError } = await db.from('crisis_session_reports').update(sent.ok ? { emailed_at: new Date().toISOString(), emailed_to: Array.isArray(reportTo) ? reportTo.join(', ') : reportTo, email_error: null } : { email_error: sent.error }).eq('id', r.id);
       if (markError) console.error('crisis report email: could not save the send', r.id, markError);
       results.push(`email ${r.id}: ${sent.ok ? (markError ? 'sent, not marked' : 'sent') : sent.error}`);
       if (!sent.ok && sent.timedOut) {
@@ -180,6 +207,7 @@ Deno.serve(async (req) => {
 
     const UNAVAILABLE = 'Summary unavailable — please read the transcript below.';
     const NO_CONSENT = 'Summary not created — not everyone in this conversation has turned on AI features.';
+    let shortened = 0;
     let summary = !s.link_id ? PRACTICE_GONE : !transcript.length ? 'No messages were exchanged during this session.' : consented ? UNAVAILABLE : NO_CONSENT;
     if (transcript.length && consented && Deno.env.get('ANTHROPIC_API_KEY')) {
       const left = SAFE_END_MS - (Date.now() - startedAt);
@@ -189,19 +217,25 @@ Deno.serve(async (req) => {
       }
       try {
         const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY'), timeout: Math.min(120_000, left), maxRetries: 0 });
-        const lines = transcript.map((t) => `[${t.at}] ${quote(t.from)}${t.urgent ? ' [URGENT]' : ''}: ${quote(t.text)}`).join('\n');
+        const lines = forSummary(transcript.map((t) => `[${t.at}] ${quote(t.from)}${t.urgent ? ' [URGENT]' : ''}: ${quote(t.text)}`));
+        shortened = lines.omitted;
+        const partial = lines.omitted
+          ? `\nThis session is too long to send whole: ${lines.omitted} of its ${transcript.length} messages, from the middle, are left out (shown as "[${lines.omitted} messages omitted]"); the beginning and the end are complete. Say near the top of the report that it is based on a partial transcript.\n`
+          : '';
         const r = await client.messages.create({
           model: 'claude-sonnet-5',
           max_tokens: 16000,
           thinking: { type: 'adaptive' },
           output_config: { effort: 'medium' },
           system: [{ type: 'text', text: SUMMARY_SYSTEM, cache_control: { type: 'ephemeral' } }],
-          messages: [{ role: 'user', content: `Family: ${quote(fam?.name ?? 'Unknown')}\nSession: ${s.started_at} to ${s.ends_at}\n\n<transcript>\n${cut(lines, 150000).replace(/<\/?transcript>/gi, '')}\n</transcript>` }],
+          messages: [{ role: 'user', content: `Family: ${quote(fam?.name ?? 'Unknown')}\nSession: ${s.started_at} to ${s.ends_at}\n${partial}\n<transcript>\n${lines.text.replace(/<\/?transcript>/gi, '')}\n</transcript>` }],
         });
         // A summary cut off at the token limit is incomplete: treat it like a failed call (retried, then UNAVAILABLE).
         if (r.stop_reason === 'max_tokens') throw new Error('summary cut off at max_tokens');
         if (r.stop_reason !== 'refusal') {
           summary = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('\n').trim() || UNAVAILABLE;
+          // Said in the stored report (and so in the email) too, whatever the summary says.
+          if (summary !== UNAVAILABLE && shortened) summary = `Note: made from a shortened transcript (${shortened} of ${transcript.length} messages in the middle were left out of the summary); the full transcript is below.\n\n${summary}`;
         }
       } catch (e) {
         console.error('summary failed', e);
