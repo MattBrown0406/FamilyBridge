@@ -15,6 +15,8 @@ const RANK: Record<string, number> = { registered: 0, collected: 1, received: 2,
 // A save the data itself can never pass (a bad date, number or value, a failed check): resending it won't help, so it
 // says what's wrong. Anything else (a lost connection, a timeout, a lookup that failed) is worth sending again.
 const PERMANENT_CODES = new Set(['23502', '23514']);
+// When the lab reports a sample as rejected, its result never stood: the test it had saved leaves the family's Drug Tests
+// (the kit keeps the rejected status). A later result for the kit is saved as a new one.
 // A result sent with no collection or result time is dated today in US Pacific time (the app's families are in the
 // US): a UTC date would put a result that arrives on a US evening on the next day.
 const usToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -73,6 +75,8 @@ Deno.serve(async (req) => {
     }
     let testId: string | null = kit.test_id;
     let notifyId: string | null = null;
+    // Sent however the kit's save below goes: the test has already changed, and a resend wouldn't see a change.
+    const changed = async (id: string) => toNotify.push(...(await familyNotices(admin, kit.family_id, kit.member_id, id, 'changed')));
     if (r.status === 'resulted' && r.result && r.result !== 'pending') {
       const row = {
         family_id: kit.family_id, member_id: kit.member_id, lab_id: lab.id, external_ref: r.kitCode,
@@ -93,6 +97,13 @@ Deno.serve(async (req) => {
         ...(r.reportUrl ? { report_url: r.reportUrl } : {}),
       };
       let first = !testId; // a result no kit links yet: the family is told once it is linked (below)
+      // What it said before: a correction that changes the result is told (never what it says; that's for the app).
+      let before: string | null = null;
+      if (testId) {
+        const { data: old, error: oldError } = await admin.from('drug_tests').select('result').eq('id', testId).maybeSingle();
+        if (oldError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
+        before = old?.result ?? null;
+      }
       let { data: t, error } = testId
         ? await admin.from('drug_tests').update(correction).eq('id', testId).select('id').single()
         : await admin.from('drug_tests').insert(row).select('id').single();
@@ -100,10 +111,11 @@ Deno.serve(async (req) => {
         // The result was saved before but not linked to the kit (that save failed, or its reply was lost): link and
         // update that one, for this kit's own family and member only. The family hears about a result once, when it is
         // first linked to a kit, so it is still new here if no kit links it yet.
-        const { data: had, error: findError } = await admin.from('drug_tests').select('id, family_id, member_id').eq('lab_id', lab.id).eq('external_ref', r.kitCode).maybeSingle();
+        const { data: had, error: findError } = await admin.from('drug_tests').select('id, family_id, member_id, result').eq('lab_id', lab.id).eq('external_ref', r.kitCode).maybeSingle();
         if (!findError && had && had.family_id === kit.family_id && had.member_id === kit.member_id) {
           const { data: linked, error: linkedError } = await admin.from('lab_kits').select('id').eq('test_id', had.id).limit(1);
           if (linkedError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
+          before = had.result ?? null;
           ({ data: t, error } = await admin.from('drug_tests').update(correction).eq('id', had.id).select('id').single());
           first = !linked?.length;
         } else if (!findError && had) {
@@ -114,6 +126,14 @@ Deno.serve(async (req) => {
       if (error || !t) { out.push({ kit_code: r.kitCode, ok: false, error: saveFailure(error) }); continue; }
       testId = t.id;
       if (first) notifyId = t.id;
+      else if (before && before !== row.result) await changed(t.id);
+    }
+    // A rejected sample has no result: the test it had saved goes (the family is told below, once the kit says so).
+    const rejecting = r.status === 'rejected' && kit.status !== 'rejected';
+    if (r.status === 'rejected' && testId) {
+      const { error: removeError } = await admin.from('drug_tests').delete().eq('id', testId);
+      if (removeError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
+      testId = null;
     }
     // Unsaved, the next update for this kit wouldn't find its result: the lab is told to send it again.
     const forward = (RANK[r.status] ?? 0) >= (RANK[kit.status] ?? 0);
@@ -122,6 +142,7 @@ Deno.serve(async (req) => {
     if (kitSaveError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
     // Told only once the result is linked, so a resend after a failed link (or a lost reply) tells them exactly once.
     if (notifyId) toNotify.push(...(await familyNotices(admin, kit.family_id, kit.member_id, notifyId)));
+    if (rejecting) toNotify.push(...(await familyNotices(admin, kit.family_id, kit.member_id, kit.id, 'rejected')));
     out.push({ kit_code: r.kitCode, ok: true });
   }
   if (toNotify.length) {
@@ -153,8 +174,24 @@ const cut = (s: string, n: number) => {
   return out;
 };
 
-// "A lab result is ready" — the result itself is only shown in the app. The messages for one result, to send later.
-async function familyNotices(admin: SupabaseClient, familyId: string, memberId: string, testId: string): Promise<PushMessage[]> {
+const NOTICES = {
+  ready: {
+    en: { title: 'Lab result ready', body: (who: string) => `${who}'s test result is in Drug Tests.` },
+    es: { title: 'Resultado de laboratorio listo', body: (who: string) => `El resultado de la prueba de ${who} está en Pruebas de drogas.` },
+  },
+  changed: {
+    en: { title: 'Lab result corrected', body: (who: string) => `The lab corrected ${who}'s test result. See Drug Tests.` },
+    es: { title: 'Resultado de laboratorio corregido', body: (who: string) => `El laboratorio corrigió el resultado de la prueba de ${who}. Míralo en Pruebas de drogas.` },
+  },
+  rejected: {
+    en: { title: 'Lab sample rejected', body: (who: string) => `The lab couldn't test ${who}'s sample, so there is no result from it.` },
+    es: { title: 'Muestra de laboratorio rechazada', body: (who: string) => `El laboratorio no pudo analizar la muestra de ${who}, así que no hay resultado.` },
+  },
+};
+
+// "A lab result is ready", corrected or rejected — the result itself is only shown in the app. The messages for one
+// result, to send later.
+async function familyNotices(admin: SupabaseClient, familyId: string, memberId: string, id: string, what: keyof typeof NOTICES = 'ready'): Promise<PushMessage[]> {
   const { data: members } = await admin.from('family_members').select('id, user_id, name, role').eq('family_id', familyId).eq('status', 'active');
   // Cut, so a long name can't push the message past Expo's 4096-byte limit.
   const who = cut((members ?? []).find((m: { id: string }) => m.id === memberId)?.name ?? '', 60);
@@ -162,13 +199,10 @@ async function familyNotices(admin: SupabaseClient, familyId: string, memberId: 
   if (!userIds.length) return [];
   const { data: tokens } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
   if (!tokens?.length) return [];
-  return tokens.map((t: { token: string; locale: string }) => ({
-    to: t.token,
-    title: t.locale === 'es' ? 'Resultado de laboratorio listo' : 'Lab result ready',
-    body: t.locale === 'es' ? `El resultado de la prueba de ${who} está en Pruebas de drogas.` : `${who}'s test result is in Drug Tests.`,
-    sound: 'default',
-    data: { event: 'lab_result', id: testId },
-  }));
+  return tokens.map((t: { token: string; locale: string }) => {
+    const copy = NOTICES[what][t.locale === 'es' ? 'es' : 'en'];
+    return { to: t.token, title: copy.title, body: copy.body(who), sound: 'default', data: { event: 'lab_result', id } };
+  });
 }
 
 function json(data: unknown, status = 200) {

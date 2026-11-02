@@ -26,7 +26,7 @@ function harness(o: { drugTests?: Row[]; memberName?: string; now?: string } = {
       select: () => q, single: () => ((one = true), q), maybeSingle: () => ((one = true), q),
       eq: (c: string, v: unknown) => (f.push((r) => r[c] === v), q),
       in: (c: string, vs: unknown[]) => (f.push((r) => vs.includes(r[c])), q), limit: () => q,
-      insert: (v: Row) => ((op = 'insert'), (val = v), q), update: (v: Row) => ((op = 'update'), (val = v), q),
+      insert: (v: Row) => ((op = 'insert'), (val = v), q), update: (v: Row) => ((op = 'update'), (val = v), q), delete: () => ((op = 'delete'), q),
       then: (res: any) => {
         const rows = tables[t];
         if (op === 'insert') {
@@ -40,6 +40,11 @@ function harness(o: { drugTests?: Row[]; memberName?: string; now?: string } = {
         if (op === 'update' && t === 'lab_kits' && failKitSave) return res({ data: null, error: { message: 'connection lost' } });
         const m = rows.filter((r) => f.every((fn) => fn(r)));
         if (op === 'update') m.forEach((r) => Object.assign(r, val));
+        if (op === 'delete') {
+          tables[t] = rows.filter((r) => !m.includes(r));
+          // lab_kits.test_id: on delete set null.
+          if (t === 'drug_tests') tables.lab_kits.forEach((k) => { if (m.some((x) => x.id === k.test_id)) k.test_id = null; });
+        }
         return res({ data: one ? m[0] ?? null : m, error: null });
       },
     };
@@ -156,6 +161,54 @@ test('lab-results: a retried earlier status never moves a kit back; corrections 
   // A resulted kit can still be rejected (and the other way round).
   await h.send({ kit_code: 'KIT-1234', status: 'rejected' });
   assert.equal(h.tables.lab_kits[0].status, 'rejected');
+});
+
+const pushed = (h: { pushes: unknown[] }) => (h.pushes.flat() as Row[]).map((m) => m.title);
+
+test('lab-results: a rejected kit takes its lab-verified result with it, and the family is told once', async () => {
+  const h = harness();
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' });
+  assert.equal(h.tables.drug_tests.length, 1);
+  assert.deepEqual(pushed(h), ['Lab result ready']);
+  const r = await h.send({ kit_code: 'KIT-1234', status: 'rejected' });
+  assert.deepEqual([r.status, r.body.results[0].ok], [200, true]);
+  assert.equal(h.tables.drug_tests.length, 0, 'the result the lab took back no longer shows as verified');
+  assert.deepEqual([h.tables.lab_kits[0].status, h.tables.lab_kits[0].test_id], ['rejected', null]);
+  assert.deepEqual(pushed(h), ['Lab result ready', 'Lab sample rejected']);
+  // A resend tells nobody again; a later result is a new one, and new to the family.
+  await h.send({ kit_code: 'KIT-1234', status: 'rejected' });
+  assert.equal(pushed(h).length, 2);
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'positive' });
+  assert.deepEqual([h.tables.lab_kits[0].status, h.tables.drug_tests[0].result], ['resulted', 'positive']);
+  assert.deepEqual(pushed(h).slice(2), ['Lab result ready']);
+});
+
+test('lab-results: a rejected kit that never had a result is still told, once; a failed kit save tells on the resend', async () => {
+  const h = harness();
+  h.setFailKitSave(true);
+  assert.equal((await h.send({ kit_code: 'KIT-1234', status: 'rejected' })).status, 207);
+  assert.deepEqual(pushed(h), [], 'not told until the kit says so');
+  h.setFailKitSave(false);
+  await h.send({ kit_code: 'KIT-1234', status: 'rejected' });
+  assert.deepEqual(pushed(h), ['Lab sample rejected']);
+});
+
+test('lab-results: a correction that changes the result tells the family without saying it; the same result tells nobody', async () => {
+  const h = harness();
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' });
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative', note: 'same result' });
+  assert.deepEqual(pushed(h), ['Lab result ready']);
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'positive', analytes: [{ name: 'THC', result: 'positive' }] });
+  assert.equal(h.tables.drug_tests[0].result, 'positive');
+  assert.deepEqual(pushed(h), ['Lab result ready', 'Lab result corrected']);
+  assert.doesNotMatch(JSON.stringify(h.pushes), /positive|THC/);
+  // Saved but the kit's save failed: told now, since the resend won't see a change.
+  h.setFailKitSave(true);
+  assert.equal((await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'dilute' })).status, 207);
+  h.setFailKitSave(false);
+  assert.equal(pushed(h).length, 3);
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'dilute' });
+  assert.equal(pushed(h).length, 3);
 });
 
 test('lab-results: a result saved before its reply was lost tells the family on the resend, and only once', async () => {
