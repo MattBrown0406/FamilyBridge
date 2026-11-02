@@ -77,7 +77,8 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
   }
 
   // Family Insights (only present when the family shares chat): a readiness window is actionable now.
-  const insight = s.insights?.[0];
+  // Not from a reading the family has since switched off (the rows stay).
+  const insight = s.insightsEnabled ? s.insights?.[0] : undefined;
   if (insight && t - new Date(insight.createdAt).getTime() < 3 * DAY && insight.data.window.state !== 'closed') {
     out.push({ key: 'windowOpen', level: insight.data.window.state === 'open' ? 'high' : 'medium', params: { context: insight.data.window.state } });
   }

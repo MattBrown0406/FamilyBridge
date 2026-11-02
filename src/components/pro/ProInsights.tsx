@@ -19,7 +19,8 @@ export function ProInsights({ row }: { row: CaseRow }) {
   const { t: tl } = useTranslation('letters');
   const f = row.c.family;
   const name = row.lovedOne?.name ?? t('lovedOne');
-  const ins = f.insights?.[0];
+  // The family turned Family Insights off: its last reading is not shown (the rows stay).
+  const ins = f.insightsEnabled ? f.insights?.[0] : undefined;
   const d = ins?.data;
   const letters = (f.letters ?? []).filter((l) => l.sharePro);
   const memberName = (id?: string | null) => f.members.find((m) => m.id === id)?.name ?? '';

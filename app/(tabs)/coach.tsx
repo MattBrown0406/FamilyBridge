@@ -118,7 +118,8 @@ export default function Coach() {
     // Removed members aren't named to the AI.
     `Our family: ${familyMembers(state).map(relationOf).join(', ')}.`,
     // Keep the Coach consistent with the latest Family Insights (helpers only; never shown to the person in recovery).
-    me.role !== 'recovery' && state.insights?.[0]
+    // Insights turned off: the last reading isn't passed on as if it were current.
+    me.role !== 'recovery' && state.insightsEnabled && state.insights?.[0]
       ? (() => {
           const d = state.insights![0].data;
           const mine = d.coaching.find((c) => c.memberId === me.id);
