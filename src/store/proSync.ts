@@ -236,7 +236,11 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
     // Only the field(s) this edit changed: the other keeps what's stored (a teammate may have changed it meanwhile).
     const fields = [...(old.guidance !== c.link.guidance ? ['guidance'] : []), ...(old.leadStaffId !== c.link.leadStaffId ? ['lead'] : [])];
     if (fields.length) {
-      ops.push(sb.rpc('set_link_guidance', { p_link: c.link.id, p_guidance: c.link.guidance, p_lead: c.link.leadStaffId ?? null, p_fields: fields }));
+      // No lead is null, never '' (not a uuid). A lead who isn't on the team (removed on another device meanwhile) is
+      // refused with 'staff not on this team' and nothing is written: a save the server didn't take, read back like one
+      // whose row another device changed.
+      ops.push(Promise.resolve(sb.rpc('set_link_guidance', { p_link: c.link.id, p_guidance: c.link.guidance, p_lead: c.link.leadStaffId || null, p_fields: fields }))
+        .then((r) => (r.error && /staff not on this team/i.test(r.error.message ?? '') ? { ...r, error: { ...r.error, message: LEAD_NOT_ON_TEAM } } : r)));
     }
   }
 
@@ -244,6 +248,9 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
   const errors = results.map((r) => r.error?.message).filter((m): m is string => !!m);
   return { errors, events: errors.length ? [] : events };
 }
+
+/** set_link_guidance's refusal of a lead who isn't on the team, as a message friendlyError knows (changedElsewhere). */
+const LEAD_NOT_ON_TEAM = 'not saved: no family_links row was changed';
 
 /** onStatus hears every channel status (e.g. SUBSCRIBED again after a reconnect, when changes may have been missed). */
 export function subscribePractice(sb: SupabaseClient, orgId: string, onChange: () => void, onStatus?: (status: string) => void): RealtimeChannel {
