@@ -13,7 +13,7 @@ function mount(role: 'owner' | 'clinician', rpc: (name: string, args: any) => Pr
     useRef: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; },
     useEffect: (fn: () => any, deps: any[]) => { const k = at++; const old = slots[k]; if (!old || old.deps.some((d: any, i: number) => !Object.is(d, deps[i]))) { slots[k] = { deps }; effects.push(() => { old?.cleanup?.(); slots[k].cleanup = fn(); }); } },
   };
-  const el = (type: any, props: any) => ({ type, props });
+  const el = (type: any, props: any, key?: any) => ({ type, props, key });
   const calls: any[] = [];
   const pro = { org: { id: 'o1', name: 'Harbor', kind: 'therapist', connectCode: null }, meId: 's1', staff: [{ id: 's1', name: 'Ann', role: role, status: 'active' }], cases: [] };
   const { default: Practice } = loadModule('app/pro/(tabs)/practice.tsx', {
@@ -47,6 +47,8 @@ test('the owner makes a new staff code: shown at once, read again, "done" while 
   assert.ok(nodes.some((n) => n.props?.children === 'staffNewCode.done'));
   assert.deepEqual(m.calls.filter((c) => c[0] === 'regenerate_staff_code'), [['regenerate_staff_code', { p_org: 'o1' }]]);
   assert.equal(m.calls.filter((c) => c[0] === 'org_staff_code').length, 2, 'read again after');
+  // Round 61: the card is keyed on the code, so its own "Copied" goes back to Share for the new code.
+  assert.equal(m.card(nodes).key, 'NEW98765');
 });
 
 test('a read that started before a newer code was made never puts the older code back', async () => {

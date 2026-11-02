@@ -185,7 +185,17 @@ export function useCare() {
     [update, me.id],
   );
 
-  const canToggleTask = (x: CareTask) => !x.assignedMemberId || x.assignedMemberId === me.id;
+  /**
+   * Who can tick a task off: as can_act_for. Yours, a whole-family one, or (in a synced family) one for a member without
+   * an account of their own. A task for someone who has left becomes a whole-family one, so it doesn't stay overdue with
+   * nobody able to close it. The server lets any family member update it (tasks_update) and stamps who did.
+   */
+  const canToggleTask = (x: CareTask) => {
+    if (!x.assignedMemberId || x.assignedMemberId === me.id) return true;
+    const who = state.members.find((m) => m.id === x.assignedMemberId);
+    if (!who || who.left) return true;
+    return synced && !who.userId;
+  };
 
   const crisisStatus = useCallback(async (): Promise<CrisisLineStatus> => {
     if (!synced || !supabase || !state.familyId) {

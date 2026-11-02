@@ -89,7 +89,7 @@ test('pro assistant: a long-standing family keeps its latest sessions and privat
 
 const PRACTICE = () => ({
   org_staff: [{ org_id: 'o1' }],
-  family_links: [{ org_id: 'o1', scopes: { plan: true }, guidance: 'g', ai_allowed: true, organizations: { name: 'P' } }],
+  family_links: [{ org_id: 'o1', scopes: { plan: true, meds: true }, guidance: 'g', ai_allowed: true, organizations: { name: 'P' } }],
   organizations: [{ id: 'o1', plan: 'practice', plan_until: new Date(Date.now() + 30 * DAY).toISOString() }],
 });
 
@@ -237,7 +237,7 @@ test('pro assistant: removed family members and pending join requests are left o
 test('pro assistant: a failed read answers 502 instead of telling the AI there is nothing recorded', async () => {
   const base = {
     org_staff: [{ org_id: 'o1' }],
-    family_links: [{ org_id: 'o1', scopes: {}, guidance: '', ai_allowed: true, organizations: { name: 'P' } }],
+    family_links: [{ org_id: 'o1', scopes: { checkins: true, meds: true }, guidance: '', ai_allowed: true, organizations: { name: 'P' } }],
     organizations: [{ id: 'o1', plan: 'practice', plan_until: new Date(Date.now() + 30 * DAY).toISOString() }],
     pro_notes: [{ body: 'note', created_at: new Date().toISOString() }],
   };
@@ -308,6 +308,37 @@ for (const t of ['org_staff', 'family_links', 'organizations']) {
     assert.equal(h.sent.length, 0);
   });
 }
+
+// Round 61: row-level security lets an area through when ANY of the caller's links shares it, so an area only another
+// practice's link shares must stay out of the answer given under the chosen link.
+test("pro assistant: an area only another practice's link shares is neither read nor sent under the chosen link", async () => {
+  const fam = {
+    org_staff: [{ org_id: 'o1' }, { org_id: 'o2' }],
+    organizations: [{ id: 'o1', plan: 'practice', plan_until: new Date(Date.now() + 30 * DAY).toISOString() }],
+    finance_requests: [{ amount: 900, purpose: 'rent', pay_to: 'landlord', status: 'open', created_at: new Date().toISOString() }],
+    check_ins: [{ member_id: 'm1', day: new Date().toISOString().slice(0, 10), mood: 2, stress: 4, craving: 6, self_care: 'walk' }],
+    wins: [{ member_id: 'm1', text: 'went to a meeting', at: new Date().toISOString() }],
+  };
+  // o1 (paid, chosen) shares plan only, and spells "no" for money as a string; o2 (no paid plan) shares money and check-ins.
+  const h = setup({ ...fam, family_links: [
+    { org_id: 'o1', scopes: { plan: true, money: 'false' }, guidance: 'g', ai_allowed: true, organizations: { name: 'P1' } },
+    { org_id: 'o2', scopes: { money: true, checkins: true }, guidance: '', ai_allowed: true, organizations: { name: 'P2' } },
+  ] });
+  assert.equal(await h.call(), 200);
+  const snap = h.snapshot();
+  assert.equal(snap.money_requests, undefined);
+  assert.equal(snap.check_ins, undefined);
+  assert.equal(snap.family.finance_rules, undefined);
+  assert.equal(h.reads.finance_requests, undefined, 'not read at all');
+  assert.equal(h.reads.check_ins, undefined, 'not read at all');
+  assert.doesNotMatch(h.sent[0], /landlord|walk/);
+  assert.equal(snap.wins.length, 1, 'what the chosen link shares is still there');
+  // Shared by the chosen link itself (a string "yes" reads as on, as the database's scope_on reads it): sent.
+  const shared = setup({ ...fam, family_links: [{ org_id: 'o1', scopes: { plan: true, money: ' Yes ', checkins: true }, guidance: 'g', ai_allowed: true, organizations: { name: 'P1' } }] });
+  assert.equal(await shared.call(), 200);
+  assert.equal(shared.snapshot().money_requests.length, 1);
+  assert.equal(shared.snapshot().check_ins.length, 1);
+});
 
 test('pro assistant: with the family\'s AI permission off it answers family_ai_off, reads nothing of theirs and counts no use', async () => {
   const until = new Date(Date.now() + 30 * DAY).toISOString();

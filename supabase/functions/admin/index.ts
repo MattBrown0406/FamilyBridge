@@ -39,7 +39,12 @@ Deno.serve(async (req) => {
   const { data: u } = await asUser.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
   if (!u?.user) return json({ error: 'Please sign in.' }, 401);
   const db = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-  const { data: adminRow } = await db.from('app_admins').select('user_id, email').eq('user_id', u.user.id).maybeSingle();
+  const { data: adminRow, error: adminErr } = await db.from('app_admins').select('user_id, email').eq('user_id', u.user.id).maybeSingle();
+  // A failed read isn't "not an admin": busy (nothing done), so an admin isn't told they have no access.
+  if (adminErr) {
+    console.error('app_admins read failed', adminErr.message);
+    return json({ error: 'The admin tools are busy. Try again in a minute.' }, 503);
+  }
   if (!adminRow) return json({ error: 'Admins only.' }, 403);
 
   const got = await readJson(req, SMALL_BODY);

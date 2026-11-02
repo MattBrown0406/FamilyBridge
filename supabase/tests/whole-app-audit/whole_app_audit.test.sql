@@ -3429,5 +3429,102 @@ do $$ begin
   assert (select staff_code = 'S59C0DE2' from organizations where id = '00000000-0000-0000-0000-0000000592c2'), 'other practice untouched';
 end $$;
 
+-- 59c) Removing a member makes their open care tasks whole-family ones (an account and a member without one alike);
+--      a done task keeps who it was for; a client still can't change who a task is for, even while a removal's flag
+--      is set; and a practice can't give a task to a member who has left (made or reassigned), only to one who hasn't.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000593a1'), ('00000000-0000-0000-0000-0000000593a2'),
+  ('00000000-0000-0000-0000-0000000593a3');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000593f1', 'Tasks 59');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000593b1', '00000000-0000-0000-0000-0000000593f1', '00000000-0000-0000-0000-0000000593a1', 'Mom', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000593b2', '00000000-0000-0000-0000-0000000593f1', '00000000-0000-0000-0000-0000000593a2', 'Dad', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000593b3', '00000000-0000-0000-0000-0000000593f1', null, 'Grandma', 'grandparent', 'active');
+insert into organizations(id, name, kind, connect_code, staff_code) values
+  ('00000000-0000-0000-0000-0000000593c1', 'Practice 593', 'interventionist', 'C593C0DE', 'S593C0DE');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000593d1', '00000000-0000-0000-0000-0000000593c1', '00000000-0000-0000-0000-0000000593a3', 'Pro', 'owner', 'active');
+insert into family_links(family_id, org_id, status, kind, scopes) values
+  ('00000000-0000-0000-0000-0000000593f1', '00000000-0000-0000-0000-0000000593c1', 'active', 'ongoing', '{"chat":true,"plan":true}');
+insert into care_tasks(id, family_id, org_id, assigned_member_id, title, done_at, done_by_member_id) values
+  ('00000000-0000-0000-0000-0000000593e1', '00000000-0000-0000-0000-0000000593f1', '00000000-0000-0000-0000-0000000593c1', '00000000-0000-0000-0000-0000000593b2', 'dad open', null, null),
+  ('00000000-0000-0000-0000-0000000593e2', '00000000-0000-0000-0000-0000000593f1', '00000000-0000-0000-0000-0000000593c1', '00000000-0000-0000-0000-0000000593b2', 'dad done', now(), '00000000-0000-0000-0000-0000000593b2'),
+  ('00000000-0000-0000-0000-0000000593e3', '00000000-0000-0000-0000-0000000593f1', '00000000-0000-0000-0000-0000000593c1', '00000000-0000-0000-0000-0000000593b3', 'grandma open', null, null),
+  ('00000000-0000-0000-0000-0000000593e4', '00000000-0000-0000-0000-0000000593f1', '00000000-0000-0000-0000-0000000593c1', '00000000-0000-0000-0000-0000000593b1', 'mom open', null, null);
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000593a1';
+do $$ declare ok boolean; t uuid; begin
+  perform set_config('familybridge.removing', '', true);
+  -- Before: the family can't clear who a task is for.
+  ok := false;
+  begin
+    update care_tasks set assigned_member_id = null where id = '00000000-0000-0000-0000-0000000593e4';
+  exception when others then ok := sqlerrm = 'only the professional can change a task';
+  end;
+  assert ok, 'a client cannot clear the assignee';
+  perform remove_member('00000000-0000-0000-0000-0000000593b2');  -- Dad (an account)
+  perform remove_member('00000000-0000-0000-0000-0000000593b3');  -- Grandma (no account)
+  -- With the removal's flag still set (it lasts to the end of the transaction, here the whole test), a client
+  -- still can't clear a current member's task, a done task for someone who left, or change anything else.
+  foreach t in array array['00000000-0000-0000-0000-0000000593e4', '00000000-0000-0000-0000-0000000593e2']::uuid[] loop
+    ok := false;
+    begin
+      update care_tasks set assigned_member_id = null where id = t;
+    exception when others then ok := sqlerrm = 'only the professional can change a task';
+    end;
+    assert ok, 'still refused under the flag: ' || t;
+  end loop;
+  ok := false;
+  begin
+    update care_tasks set title = 'renamed', assigned_member_id = null where id = '00000000-0000-0000-0000-0000000593e2';
+  exception when others then ok := sqlerrm = 'only the professional can change a task';
+  end;
+  assert ok, 'and no other change rides along';
+end $$;
+reset role;
+do $$ begin
+  assert (select assigned_member_id is null from care_tasks where id = '00000000-0000-0000-0000-0000000593e1'), 'Dad''s open task: whole family';
+  assert (select assigned_member_id is null from care_tasks where id = '00000000-0000-0000-0000-0000000593e3'), 'Grandma''s open task: whole family';
+  assert (select assigned_member_id = '00000000-0000-0000-0000-0000000593b2' and done_by_member_id = '00000000-0000-0000-0000-0000000593b2'
+          and title = 'dad done' from care_tasks where id = '00000000-0000-0000-0000-0000000593e2'), 'Dad''s done task keeps him, for history';
+  assert (select assigned_member_id = '00000000-0000-0000-0000-0000000593b1' from care_tasks where id = '00000000-0000-0000-0000-0000000593e4'), 'Mom''s task untouched';
+end $$;
+-- The practice: a new task or a reassign to someone who left is refused; to a current member it works, and
+-- clearing to no one still works.
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000593a3';
+do $$ declare ok boolean; m uuid; begin
+  perform set_config('familybridge.removing', '', true);
+  foreach m in array array['00000000-0000-0000-0000-0000000593b2', '00000000-0000-0000-0000-0000000593b3']::uuid[] loop
+    ok := false;
+    begin
+      insert into care_tasks(family_id, org_id, assigned_member_id, title, created_by_staff_id) values
+        ('00000000-0000-0000-0000-0000000593f1', '00000000-0000-0000-0000-0000000593c1', m, 'new for left', '00000000-0000-0000-0000-0000000593d1');
+    exception when others then ok := sqlerrm = 'that person has left this family';
+    end;
+    assert ok, 'a new task for a left member is refused: ' || m;
+    ok := false;
+    begin
+      update care_tasks set assigned_member_id = m where id = '00000000-0000-0000-0000-0000000593e4';
+    exception when others then ok := sqlerrm = 'that person has left this family';
+    end;
+    assert ok, 'a reassign to a left member is refused: ' || m;
+  end loop;
+  insert into care_tasks(family_id, org_id, assigned_member_id, title, created_by_staff_id) values
+    ('00000000-0000-0000-0000-0000000593f1', '00000000-0000-0000-0000-0000000593c1', '00000000-0000-0000-0000-0000000593b1', 'new for mom', '00000000-0000-0000-0000-0000000593d1');
+  update care_tasks set assigned_member_id = '00000000-0000-0000-0000-0000000593b1' where id = '00000000-0000-0000-0000-0000000593e1';
+  update care_tasks set assigned_member_id = null where id = '00000000-0000-0000-0000-0000000593e4';
+  -- A done task still for a member who left can still be edited (its assignee isn't being set).
+  update care_tasks set title = 'dad done (edited)' where id = '00000000-0000-0000-0000-0000000593e2';
+end $$;
+reset role;
+do $$ begin
+  assert exists (select 1 from care_tasks where title = 'new for mom' and assigned_member_id = '00000000-0000-0000-0000-0000000593b1'), 'new task for Mom';
+  assert (select assigned_member_id = '00000000-0000-0000-0000-0000000593b1' from care_tasks where id = '00000000-0000-0000-0000-0000000593e1'), 'reassigned to Mom';
+  assert (select assigned_member_id is null from care_tasks where id = '00000000-0000-0000-0000-0000000593e4'), 'cleared by the practice';
+  assert (select title = 'dad done (edited)' and assigned_member_id = '00000000-0000-0000-0000-0000000593b2' from care_tasks
+          where id = '00000000-0000-0000-0000-0000000593e2'), 'done task edited, keeps Dad';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

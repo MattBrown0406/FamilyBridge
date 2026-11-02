@@ -133,11 +133,12 @@ export interface UnityBreakdown {
 
 /** One 0–100 number the family can rally around. Missing data is left out rather than counted as zero. */
 export function unityScore(s: FamilyState, now = new Date()): UnityBreakdown {
-  const r = recoveryMember(s);
+  // Only someone still in the family: a removed row's meds can't be logged any more, so that part is left out, not 0.
+  const rId = activeRecoveryId(s.members);
   const parts = [
     { key: 'meetings', label: 'Meeting goals', value: meetingGoalProgress(s, now) },
     { key: 'appts', label: 'Appointments kept', value: apptAttendance(s, undefined, 30, now) },
-    { key: 'meds', label: 'Medication on track', value: r ? medAdherence(s, r.id, 7, now) : null },
+    { key: 'meds', label: 'Medication on track', value: rId ? medAdherence(s, rId, 7, now) : null },
     { key: 'align', label: 'On the same page', value: boundaryAlignment(s) },
   ];
   const known = parts.filter((p) => p.value !== null) as { value: number }[];

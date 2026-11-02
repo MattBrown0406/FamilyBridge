@@ -63,16 +63,31 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
 
   const confirmWithoutPhoto = () => update((s) => ({ ...s, financeRequests: s.financeRequests.map((r) => (r.id === request.id ? { ...r, receiptConfirmed: true } : r)) }));
 
-  // An address older than 50 minutes is made again before opening (one opened at once keeps a browser's tap-to-open).
+  // An address older than 50 minutes (or none yet, when the first one failed) is made again before opening. On the
+  // web a window opened after that wait is outside the tap and a browser blocks it, so a blank one is opened in the
+  // tap itself and sent to the new address once it is made (closed again if that fails).
   const openPhoto = async () => {
     if (!photo) return;
     setErr(null);
     if (url && Date.now() - urlAt.current < 50 * 60e3) return void Linking.openURL(url).catch(() => {});
+    let win: Window | null = null;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        win = window.open('', '_blank');
+        if (win) win.opener = null;
+      } catch {
+        win = null;
+      }
+    }
     const fresh = await receiptUrl(photo, where).catch(() => null);
-    if (!fresh) return setErr(t('openFailed'));
+    if (!fresh) {
+      win?.close();
+      return setErr(t('openFailed'));
+    }
     urlAt.current = Date.now();
     setUrl(fresh);
-    Linking.openURL(fresh).catch(() => {});
+    if (win) win.location.href = fresh;
+    else Linking.openURL(fresh).catch(() => {});
   };
 
   if (photo) {
@@ -84,7 +99,10 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
             <Image source={{ uri: url }} style={{ width: 64, height: 64, borderRadius: radius.sm, backgroundColor: colors.line }} />
           </Pressable>
         ) : (
-          <View style={{ width: 64, height: 64, borderRadius: radius.sm, backgroundColor: colors.line }} />
+          // Not signed yet, or the first signing failed: a tap signs it again (and says so if that fails too).
+          <Pressable accessibilityRole="button" accessibilityLabel={t('openPhoto')} onPress={openPhoto}>
+            <View style={{ width: 64, height: 64, borderRadius: radius.sm, backgroundColor: colors.line }} />
+          </Pressable>
         )}
         <Pill text={t('photoAttached')} color={colors.sage} icon="receipt" />
       </Row>

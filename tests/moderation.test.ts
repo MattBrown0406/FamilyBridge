@@ -512,23 +512,30 @@ test('round 34: every pattern stays linear on crafted 4000-character input', () 
   const cases = ['…'.repeat(4000), '•'.repeat(4000), '😡'.repeat(2000), '😡 '.repeat(2000), '\ud800'.repeat(4000), '-😡'.repeat(1333), 'just go '.repeat(500),
     'just go '.repeat(499) + 'kill yourselfx', 'kill yourself…'.repeat(285), '.'.repeat(3987) + 'kill yourself', '!?#%&'.repeat(800), '- '.repeat(2000),
     'kill yourself' + ' now'.repeat(996), 'kill yourself '.repeat(285), 'kys '.repeat(1000), "don't ".repeat(800), "you're a ".repeat(444), '‼$@'.repeat(1333)];
-  // Under load a single timing is mostly the machine's: take the fastest of a few runs (load only ever adds time),
-  // and allow it as much time as 30 runs of the same length of everyday text, timed alongside. A pattern that
-  // backtracks takes thousands of times longer on 4000 characters, far over either; a linear one stays well under.
-  const fastest = (s: string, runs = 5) => {
+  // Under load a single timing is mostly the machine's: take the fastest of a few runs (load only ever adds time). The
+  // machine's speed is measured by a fixed linear regex scan of 4000 characters that never calls moderate(), so a
+  // slowdown that hits every text (e.g. a pattern quadratic on any input) can't raise its own budget. Everyday text
+  // stays within a small multiple of that yardstick (about 3-4x here; a quadratic pattern is in the hundreds), and each
+  // crafted input within a budget capped at 200 ms (a backtracking pattern takes thousands of times longer).
+  const fastest = (fn: () => unknown, runs = 5) => {
     let best = Infinity;
     for (let i = 0; i < runs; i++) {
       const t0 = performance.now();
-      moderate(s);
+      fn();
       best = Math.min(best, performance.now() - t0);
     }
     return best;
   };
   const everyday = 'we can talk about the plan tomorrow after dinner, okay? '.repeat(72).slice(0, 4000);
+  const scan = () => { let n = 0; for (const re of [/\S+\s+/g, /[a-z]+/g, /\w+[,.?!]?/g]) for (const _ of everyday.matchAll(re)) n++; return n; };
+  for (let i = 0; i < 3; i++) { scan(); moderate(everyday); } // warmed up, so neither timing includes compiling
+  const yardstick = fastest(scan, 7);
+  const everydayMs = fastest(() => moderate(everyday), 7);
+  assert.ok(everydayMs < Math.max(2, 40 * yardstick), `everyday text: ${everydayMs.toFixed(2)} ms (yardstick ${yardstick.toFixed(3)} ms)`);
+  const budget = Math.min(200, Math.max(50, 300 * yardstick));
   for (const s of cases) {
     moderate(s);
-    const ms = fastest(s);
-    const budget = Math.max(50, 30 * fastest(everyday));
+    const ms = fastest(() => moderate(s));
     assert.ok(ms < budget, `${Math.round(ms)} ms (budget ${Math.round(budget)}) on ${JSON.stringify(s.slice(0, 12))}...`);
   }
 });

@@ -79,6 +79,7 @@
   },
   "file": "Expediente familiar",
   "notLinked": "Esta familia no está conectada a tu consulta (o se desconectó).",
+  "notLinkedBack": "Volver a casos",
   "leadLine": "Responsable: {{name}}",
   "unassigned": "Sin asignar",
   "sharing": "Lo que esta familia comparte contigo",

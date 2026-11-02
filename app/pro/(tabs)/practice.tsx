@@ -129,12 +129,13 @@ export default function Practice() {
 
       {pro.org.connectCode ? (
         <>
-          <CodeCard label={t('connectCodeLabel')} code={pro.org.connectCode} body={t('connectCodeBody')} share={t('connectShare', { name: pro.org.name, code: pro.org.connectCode })} />
+          <CodeCard key={pro.org.connectCode} label={t('connectCodeLabel')} code={pro.org.connectCode} body={t('connectCodeBody')} share={t('connectShare', { name: pro.org.name, code: pro.org.connectCode })} />
           <ConnectFamilies code={pro.org.connectCode} practice={brand?.name ?? pro.org.brandName ?? pro.org.name} />
         </>
       ) : null}
+      {/* Keyed on the code: a new code starts with Share again, not the old code's "Copied". */}
       {owner && code ? (
-        <CodeCard label={t('staffCodeLabel')} code={code} body={t('staffCodeBody')} share={t('staffShare', { name: pro.org.name, code })}>
+        <CodeCard key={code} label={t('staffCodeLabel')} code={code} body={t('staffCodeBody')} share={t('staffShare', { name: pro.org.name, code })}>
           {mode === 'pro' ? <ConfirmButton icon="refresh" title={t('staffNewCode.button')} confirmTitle={t('staffNewCode.confirmTitle')} message={t('staffNewCode.confirm')} onConfirm={newStaffCode} /> : null}
           {madeCode && madeCode.org === orgId && madeCode.code === code && !codeErr ? <Small style={{ color: colors.ink }}>{t('staffNewCode.done')}</Small> : null}
           {codeErr ? <Small style={{ color: colors.coral }}>{codeErr}</Small> : null}

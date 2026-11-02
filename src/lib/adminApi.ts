@@ -113,6 +113,8 @@ function adminFailureText(f: FunctionFailure): string {
   if (f.status === 0) return i18n.t('auth:errors.network');
   if (f.status === 401) return i18n.t('auth:errors.signInFirst');
   if (f.status === 403) return i18n.t('admin:errors.adminsOnly');
+  // The admin list couldn't be read just now (the function answers 503): try again, not "something went wrong".
+  if (f.status === 503) return i18n.t('admin:errors.busy');
   const hit = ADMIN_ERRORS.find(([re]) => re.test(f.error ?? ''));
   return i18n.t(hit ? hit[1] : 'auth:errors.generic');
 }

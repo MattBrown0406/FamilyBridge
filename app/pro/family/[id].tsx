@@ -84,6 +84,8 @@ export default function FamilyFile() {
       <Screen>
         <Stack.Screen options={{ title: t('file') }} />
         <Intro icon="unlink">{t('notLinked')}</Intro>
+        {/* Opened from a link or a refresh on the web there is nothing to go back to: the caseload instead. */}
+        <Button kind="secondary" icon="arrow-back" title={t('notLinkedBack')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/pro'))} />
       </Screen>
     );
   }
