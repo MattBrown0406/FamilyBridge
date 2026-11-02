@@ -1,3 +1,4 @@
+import { currentRecovery, recoveryWatchIds } from './recoveryRows';
 import { addDays, dayKey, daysBetween, parseDay } from '@/lib/dates';
 import { savedStartDay } from '@/lib/recoveryDays';
 import type {
@@ -18,7 +19,10 @@ export const emptySafety = (): Pick<FamilyState, 'moments' | 'outreach' | 'obser
 
 const DAY = 864e5;
 const since = (now: Date, days: number) => now.getTime() - days * DAY;
-const lovedOne = (s: FamilyState): Member | undefined => s.members.find((m) => m.role === 'recovery' && !m.left);
+const lovedOne = (s: FamilyState): Member | undefined => {
+  const r = currentRecovery(s.members);
+  return r && !r.left ? r : undefined;
+};
 const isHelper = (m: Member | undefined) => !!m && m.role !== 'recovery' && m.role !== 'professional' && !m.left && m.status !== 'pending';
 
 /* ---------- 1) What's happening right now ---------- */
@@ -176,14 +180,16 @@ export function radar(s: FamilyState, now = new Date()): Radar {
     const today = dayKey(now);
     const weekAgo = dayKey(addDays(now, -RADAR_DAYS));
     const twoWeeks = dayKey(addDays(now, -2 * RADAR_DAYS));
-    const mine = s.checkIns.filter((c) => c.memberId === loved.id && c.craving != null);
+    // Every row of theirs, and anyone else in recovery here: a warning sign on any of them counts.
+    const watched = new Set(recoveryWatchIds(s.members));
+    const mine = s.checkIns.filter((c) => watched.has(c.memberId) && c.craving != null);
     const recent = avg(mine.filter((c) => c.day > weekAgo && c.day <= today).map((c) => c.craving!));
     const prior = avg(mine.filter((c) => c.day > twoWeeks && c.day <= weekAgo).map((c) => c.craving!));
     if (recent !== undefined && recent >= 6 && (prior === undefined || recent - prior >= 2)) {
       reasons.push({ key: 'craving', recent: Math.round(recent * 10) / 10, prior: prior === undefined ? undefined : Math.round(prior * 10) / 10 });
       score += 1;
     }
-    const missed = s.appointments.filter((a) => a.memberId === loved.id && a.status === 'missed' && new Date(a.at).getTime() > from).length;
+    const missed = s.appointments.filter((a) => watched.has(a.memberId) && a.status === 'missed' && new Date(a.at).getTime() > from).length;
     if (missed) {
       reasons.push({ key: 'missedAppointments', count: missed });
       score += Math.min(missed, 2);

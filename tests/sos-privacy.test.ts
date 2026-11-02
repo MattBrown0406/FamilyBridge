@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { loadModule } from './helpers/module';
 import { sharedPause } from './helpers/shared-pause';
@@ -107,4 +108,12 @@ test('a loved one added without a phone who later joined: the row with the accou
   assert.deepEqual(recoveryHistoryIds(members), ['real', 'old']);
   // Someone else in recovery with an account stays someone else.
   assert.deepEqual(recoveryHistoryIds([...members, { id: 'other', name: 'Jordan', role: 'recovery', userId: 'u3' }]), ['real', 'old']);
+});
+
+test('the radar reads the row with the account, and anyone else in recovery', () => {
+  const src = readFileSync('src/lib/safety.ts', 'utf8');
+  assert.match(src, /currentRecovery\(s\.members\)/);
+  assert.match(src, /recoveryWatchIds\(s\.members\)/);
+  const { recoveryWatchIds } = loadModule('src/lib/recoveryRows.ts', {});
+  assert.deepEqual(recoveryWatchIds([{ id: 'a', name: 'Alex', role: 'recovery' }, { id: 's', name: 'Sam', role: 'recovery', userId: 'u' }, { id: 'm', role: 'parent', userId: 'v' }]).sort(), ['a', 's']);
 });

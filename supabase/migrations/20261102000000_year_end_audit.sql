@@ -58,6 +58,8 @@ declare
   yes int;
   no int;
 begin
+  -- merge_placeholder_member moving a request to the same person's other row: nothing else about it changes.
+  if tg_op = 'UPDATE' and coalesce(current_setting('familybridge.merging', true), '') = 'on' then return new; end if;
   if tg_op = 'INSERT' then
     if not exists (select 1 from family_members where id = new.requester_id and family_id = new.family_id) then
       raise exception 'the person asking must be in this family';
@@ -960,4 +962,55 @@ begin
   end if;
   return new;
 end $$;
+
+-- 21) A loved one added without a phone who later joins has two rows: the medication, tests and appointments a parent kept
+--     on the first, and an account on the second. Removing the first would strand its data (nobody can act for someone who
+--     has left, and a lab kit for them is refused). An approver can say they're the same person: everything that points
+--     at the earlier row moves to the account's row, and the earlier row goes. Where the account's row already has that
+--     (a check-in for the same day), its own stays. Every column that references family_members, so a new one is covered.
+create or replace function public.merge_placeholder_member(p_from uuid, p_to uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  f family_members;
+  t family_members;
+  c record;
+  r record;
+  still boolean;
+begin
+  select * into f from family_members where id = p_from for update;
+  select * into t from family_members where id = p_to for update;
+  if f.id is null or t.id is null or f.id = t.id or f.family_id <> t.family_id then raise exception 'those aren''t two people in one family'; end if;
+  if not is_family_approver(f.family_id) then raise exception 'only a parent or partner can do this'; end if;
+  if f.user_id is not null or f.left_at is not null or f.role <> 'recovery' then raise exception 'only an entry with no account can be merged'; end if;
+  if t.user_id is null or t.left_at is not null or t.status <> 'active' or t.role <> 'recovery' then raise exception 'merge into someone in recovery with an account'; end if;
+  perform set_config('familybridge.merging', 'on', true);
+  for c in
+    select con.conrelid::regclass as tbl, a.attname as col
+      from pg_constraint con
+      join pg_attribute a on a.attrelid = con.conrelid and a.attnum = con.conkey[1]
+     where con.contype = 'f' and con.confrelid = 'public.family_members'::regclass and array_length(con.conkey, 1) = 1
+  loop
+    for r in execute format('select ctid as row_at from %s where %I = $1', c.tbl, c.col) using p_from loop
+      begin
+        execute format('update %s set %I = $1 where ctid = $2', c.tbl, c.col) using p_to, r.row_at;
+      exception when unique_violation then
+        execute format('delete from %s where ctid = $1', c.tbl) using r.row_at;
+      end;
+    end loop;
+  end loop;
+  perform set_config('familybridge.merging', 'off', true);
+  -- Nothing may still point there: the delete below would take it along, or leave it pointing at nothing.
+  for c in
+    select con.conrelid::regclass as tbl, a.attname as col
+      from pg_constraint con
+      join pg_attribute a on a.attrelid = con.conrelid and a.attnum = con.conkey[1]
+     where con.contype = 'f' and con.confrelid = 'public.family_members'::regclass and array_length(con.conkey, 1) = 1
+  loop
+    execute format('select exists (select 1 from %s where %I = $1)', c.tbl, c.col) into still using p_from;
+    if still then raise exception 'could not move %.%', c.tbl, c.col; end if;
+  end loop;
+  delete from family_members where id = p_from;
+end $$;
+revoke all on function public.merge_placeholder_member(uuid, uuid) from public, anon;
+grant execute on function public.merge_placeholder_member(uuid, uuid) to authenticated;
 

@@ -74,6 +74,8 @@ Live Coaching keeps working between the two steps: `bump_live_usage` takes no ar
 - `20261102000000` moves the Family Insights run to the US evening (`0 22-23,0-4 * * *` UTC), so reads and their pushes stop drifting into the night.
 - `20261102000000` also keeps urgent and SOS messages, the answers to them, crisis links and sessions, and crisis line invitations away from the person in recovery unless they're their own. Each message stores its audience (`hidden_from_recovery`, `answers_member`), existing messages are filled in by the same rule, and `notify` reads it before pushing a practice's reply, so deploy `notify` after the migration. Someone in recovery who starts SOS during a helper's session joins it at no cost and the line is paged (`crisis_participants`).
 
+- `merge_placeholder_member` is new: an approver can say someone added without a phone is the same person as someone who joined. It moves everything pointing at the earlier row. There's no undo.
+
 ## The 6.1 app against this backend
 
 - Someone on 6.1 who logs a money request for another account holder (a sibling, or in a recovery-only couple the other person) is refused, with a banner in English. No data is damaged.

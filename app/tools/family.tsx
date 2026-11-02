@@ -178,6 +178,21 @@ export default function Family() {
               {m.id === me.id ? <Pill text={synced ? t('common:you') : t('viewingAs')} color={m.color} /> : synced && !m.userId ? <Pill text={t('common:noAccount')} color={colors.muted} /> : <Pill text={roleLabel(m.role)} color={colors.muted} />}
             </Card>
           </Pressable>
+          {/* Added without a phone and has since joined: one person, and what's kept here moves to their account. */}
+          {synced && canManage && !m.userId && m.role === 'recovery' ? state.members.filter((x) => x.role === 'recovery' && !x.left && x.userId).map((x) => (
+            <ConfirmButton
+              key={x.id}
+              icon="git-merge"
+              title={t('samePerson', { name: x.name })}
+              message={t('samePersonConfirm', { name: x.name })}
+              onConfirm={async () => {
+                setRemoveErr(null);
+                const { error } = (await supabase?.rpc('merge_placeholder_member', { p_from: m.id, p_to: x.id })) ?? { error: null };
+                if (error) setRemoveErr(t('samePersonFailed'));
+                await refresh().catch(() => {});
+              }}
+            />
+          )) : null}
           {/* Someone without an account (added here, no phone) can be removed too: remove_member marks them left. */}
           {synced && canManage && m.id !== me.id && (m.userId || !m.left) ? (
             <ConfirmButton

@@ -20,6 +20,11 @@ export const activeRecoveryId = (members: Member[]): string | undefined => {
   return r && !r.left ? r.id : undefined;
 };
 
+/** Everyone a safety read should cover: every active person in recovery, plus the current one's earlier rows. */
+export const recoveryWatchIds = (members: Member[]): string[] => [
+  ...new Set([...members.filter((m) => m.role === 'recovery' && !m.left).map((m) => m.id), ...recoveryHistoryIds(members)]),
+];
+
 const nameKey = (m: Member) => (m.name ?? '').trim().toLowerCase();
 
 /**

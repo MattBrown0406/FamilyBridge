@@ -1,5 +1,5 @@
 import { addDays, dayKey, daysBetween, parseDay } from './dayKeys';
-import { currentRecovery, recoveryHistoryIds } from './recoveryRows';
+import { currentRecovery, recoveryHistoryIds, recoveryWatchIds } from './recoveryRows';
 import { serverNowMs } from './serverClock';
 import type { CareMessage, CareTask, FamilyState, Scopes } from '../types';
 
@@ -61,6 +61,8 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
   // Someone the family can still act for. A removed row keeps its history (tests below), but its meds, check-ins and
   // meetings raise nothing: nobody can log a dose or a check-in for someone who has left.
   const here = r && !r.left ? r : undefined;
+  // Everyone a safety signal covers: a second person in recovery, or a row kept for them before they joined.
+  const watched = new Set(recoveryWatchIds(s.members).filter((id) => !s.members.find((m) => m.id === id)?.left));
   const since = (days: number) => t - days * DAY;
 
   if (scopes.appointments) {
@@ -70,7 +72,7 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
 
   if (scopes.tests && r) {
     // Their tests from before a remove-and-rejoin count too, never another person's (recoveryRows.ts).
-    const theirs = new Set(recoveryHistoryIds(s.members));
+    const theirs = new Set([...recoveryHistoryIds(s.members), ...watched]);
     const recent = (s.drugTests ?? []).filter((x) => theirs.has(x.memberId) && parseDay(x.day).getTime() >= since(14));
     const pos = recent.filter((x) => x.result === 'positive');
     // No substances recorded: left out, so the text says no "()" (signalText picks the wording without them).
@@ -99,7 +101,7 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
     return Number.isFinite(at) && Number.isFinite(started) && at < started;
   };
   if (scopes.meds && here) {
-    const meds = s.medications.filter((m) => m.memberId === here.id && m.shareWithFamily);
+    const meds = s.medications.filter((m) => watched.has(m.memberId) && m.shareWithFamily);
     let expected = 0;
     let taken = 0;
     for (let i = 1; i <= 7; i++) {
@@ -120,10 +122,10 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
   }
 
   if (scopes.checkins && here) {
-    const recent = s.checkIns.filter((c) => c.memberId === here.id && parseDay(c.day).getTime() >= since(3));
+    const recent = s.checkIns.filter((c) => watched.has(c.memberId) && parseDay(c.day).getTime() >= since(3));
     const peak = Math.max(0, ...recent.map((c) => c.craving ?? 0));
     if (peak >= 7) out.push({ key: 'highCraving', level: 'high', params: { level: peak } });
-    const last = s.checkIns.filter((c) => c.memberId === here.id).map((c) => c.day).sort().reverse()[0];
+    const last = s.checkIns.filter((c) => watched.has(c.memberId)).map((c) => c.day).sort().reverse()[0];
     const daysSince = last === undefined ? null : daysBetween(parseDay(last), now);
     // Check-ins are logged by the signed-in member: someone with no account can never log one, so "never" says nothing
     // (and would keep the family yellow for good).

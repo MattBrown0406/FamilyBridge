@@ -659,5 +659,28 @@ alter table care_messages enable trigger guard_care_message;
 -- Deleting an account stamps the family's insights, so a read already running can't store that person's words.
 select pg_temp.ok(pg_get_functiondef('public.delete_account_membership'::regproc) like '%clear_family_insights(%', 'deleting an account clears insights with the stamp');
 
+-- An entry added without a phone and the account of the same person become one, with everything that was on the first.
+\set ph '''00000000-0000-0000-0000-00000000a0a3'''
+insert into family_members(id, family_id, name, role, relation, status) values (:ph, :fam, 'Sam', 'recovery', 'Son', 'active');
+alter table medications disable trigger user; alter table check_ins disable trigger user; alter table finance_requests disable trigger user;
+insert into medications(id, family_id, member_id, name, dose, purpose, times, share_with_family) values ('00000000-0000-0000-0000-0000000fb001', :fam, :ph, 'Naltrexone', '50', '', '{}', true);
+insert into check_ins(family_id, member_id, day, mood, stress, self_care) values (:fam, :ph, '2026-10-01', 3, 3, '{}'), (:fam, :ph, '2026-10-02', 3, 3, '{}'), (:fam, :sam, '2026-10-02', 5, 1, '{}');
+insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to, status, votes) values ('00000000-0000-0000-0000-0000000fb002', :fam, :ph, 40, 'bus', 'transport', 'vendor', 'pending', '{}');
+alter table medications enable trigger user; alter table check_ins enable trigger user; alter table finance_requests enable trigger user;
+select pg_temp.be('a2');
+do $$ begin
+  perform merge_placeholder_member('00000000-0000-0000-0000-00000000a0a3', '00000000-0000-0000-0000-00000000a0a2');
+  raise exception 'FAIL: someone in recovery merged rows with helpers in the family';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+end $$;
+select pg_temp.be('a1');
+select merge_placeholder_member(:ph, :sam);
+select pg_temp.be(null);
+select pg_temp.ok((select count(*) = 0 from family_members where id = :ph), 'the earlier entry is gone');
+select pg_temp.ok((select member_id = :sam from medications where id = '00000000-0000-0000-0000-0000000fb001'), 'its medication moved');
+select pg_temp.ok((select requester_id = :sam from finance_requests where id = '00000000-0000-0000-0000-0000000fb002'), 'its money request moved');
+select pg_temp.ok((select count(*) = 2 and min(mood) = 3 and max(mood) = 5 from check_ins where member_id = :sam and day in ('2026-10-01', '2026-10-02')), 'its check-ins moved; the account''s own stays on a day both have');
+
 select 'year-end audit: all passed' as result;
 rollback;

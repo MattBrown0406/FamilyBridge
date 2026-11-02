@@ -15,7 +15,7 @@
   "approve": "Aprobar",
   "decline": "Rechazar",
   "onlyParents": "Un padre, madre o pareja tiene que aprobar esto.",
-  "samePerson": "Ya agregaste a alguien en recuperación sin teléfono. Si es la misma persona, apruébala y luego quita la entrada anterior en Miembros de la familia.",
+  "samePerson": "Ya agregaste a alguien en recuperación sin teléfono. Si es la misma persona, apruébala y luego elige “Es la misma persona” en la entrada anterior, en Miembros de la familia. Lo que está ahí pasa a su cuenta.",
   "checkRole": "Asegúrate de conocer a esta persona y de que su rol sea correcto — los roles no se pueden cambiar después.",
   "declineConfirm": "¿Rechazar la solicitud de {{name}} para unirse a la familia?"
 }

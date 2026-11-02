@@ -536,7 +536,7 @@ test('family store: a failed save still allows a later same-session save', async
 const text = { doseTitle: (s: string) => s, doseBody: (s: string) => s, apptTitle: (s: string) => s, apptBody: (s: string) => s, kitTitle: () => 'kit', kitBody: (w: string) => w, outreachTitle: () => 'reach out', outreachBody: () => 'reach out' };
 const dayKeysModule = loadModule('src/lib/dayKeys.ts', {});
 const datesForSafety = { ...dayKeysModule, daysBetween: (a: Date, b: Date) => Math.round((dayKeysModule.parseDay(dayKeysModule.dayKey(b)).getTime() - dayKeysModule.parseDay(dayKeysModule.dayKey(a)).getTime()) / 864e5) };
-const safetyModule = loadModule('src/lib/safety.ts', { '@/lib/dates': datesForSafety, '@/lib/recoveryDays': recoveryDays });
+const safetyModule = loadModule('src/lib/safety.ts', { '@/lib/dates': datesForSafety, '@/lib/recoveryDays': recoveryDays, './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}) });
 function reminderHarness() {
   const scheduled: any[] = [];
   let permission = async () => ({ granted: true });

@@ -15,7 +15,7 @@
   "approve": "Approve",
   "decline": "Decline",
   "onlyParents": "A parent or partner needs to approve this.",
-  "samePerson": "You already added someone in recovery without a phone. If this is the same person, approve them, then remove the earlier entry in Family Members.",
+  "samePerson": "You already added someone in recovery without a phone. If this is the same person, approve them, then choose “Same person” on the earlier entry in Family Members. What's kept there moves to them.",
   "checkRole": "Make sure you know this person and their role is right — roles can't be changed later.",
   "declineConfirm": "Decline {{name}}'s request to join the family?"
 }
