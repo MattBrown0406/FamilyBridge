@@ -4269,5 +4269,33 @@ do $$ begin
   assert (select count(*) = 1 from lab_kits where kit_code = 'KIT-59R'), 'one kit';
 end $$;
 
+-- 59s) A member the family removed (remove_member), whose words an insight then quotes, removed later in the admin
+--      portal: their chat goes and so do the family's insights. A placeholder that never had an account doesn't clear.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-00000005c0a1'), ('00000000-0000-0000-0000-00000005c0a2');
+insert into families(id, name) values ('00000000-0000-0000-0000-00000005c0f1', 'Left 59s');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-00000005c0b1', '00000000-0000-0000-0000-00000005c0f1', '00000000-0000-0000-0000-00000005c0a1', 'Pa', 'parent', 'active'),
+  ('00000000-0000-0000-0000-00000005c0b2', '00000000-0000-0000-0000-00000005c0f1', '00000000-0000-0000-0000-00000005c0a2', 'Sib', 'sibling', 'active'),
+  ('00000000-0000-0000-0000-00000005c0b3', '00000000-0000-0000-0000-00000005c0f1', null, 'Grandma', 'grandparent', 'active');
+insert into chat_messages(family_id, member_id, text) values ('00000000-0000-0000-0000-00000005c0f1', '00000000-0000-0000-0000-00000005c0b2', 'Sib''s words');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000005c0a1';
+select remove_member('00000000-0000-0000-0000-00000005c0b2');
+select set_config('familybridge.removing', '', true);
+reset role;
+insert into family_insights(family_id, trigger, data, created_at)
+  values ('00000000-0000-0000-0000-00000005c0f1', 'daily', '{"window": {"signals": [{"quote": "Sib''s words"}]}}', clock_timestamp());
+do $$ begin
+  -- A placeholder never had an account: removing it in the admin portal keeps the insight.
+  assert admin_remove_member('00000000-0000-0000-0000-00000005c0b3') = 'removed', 'Grandma removed';
+  assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-00000005c0f1'), 'kept for a placeholder';
+  assert (select left_at is not null and user_id is null and status = 'active' from family_members
+          where id = '00000000-0000-0000-0000-00000005c0b2'), 'Sib was removed by the family';
+  assert admin_remove_member('00000000-0000-0000-0000-00000005c0b2') = 'removed', 'and now in the admin portal';
+  assert not exists (select 1 from chat_messages where member_id = '00000000-0000-0000-0000-00000005c0b2'), 'their chat goes';
+  assert not exists (select 1 from family_insights where family_id = '00000000-0000-0000-0000-00000005c0f1'), 'and the insight quoting them';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

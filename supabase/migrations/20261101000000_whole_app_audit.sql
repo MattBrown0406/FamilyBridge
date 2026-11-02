@@ -3515,3 +3515,33 @@ exception when unique_violation then
 end $$;
 revoke all on function public.register_lab_kit(uuid, uuid, uuid, text) from public, anon;
 grant execute on function public.register_lab_kit(uuid, uuid, uuid, text) to authenticated;
+
+-- 59s) 59o cleared insights in the admin portal only for an active member with an account. A member the family had
+--     already removed (remove_member keeps status 'active', clears the account and sets left_at) still has chat and
+--     care messages, which the admin removal deletes, but insights quoting them were kept. Such a member clears
+--     them now too; a pending member still doesn't, and neither does a placeholder that never had an account.
+create or replace function public.admin_remove_member(p_member uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare fid uuid; target family_members;
+begin
+  select family_id into fid from family_members where id = p_member;
+  if fid is null then return 'gone'; end if;
+  perform 1 from families where id = fid for update;
+  select * into target from family_members where id = p_member;
+  if target.id is null then return 'gone'; end if;
+  if target.status = 'active' and target.user_id is not null and not exists (
+       select 1 from family_members m where m.family_id = fid and m.id <> p_member and m.user_id is not null and m.status = 'active') then
+    raise exception 'last_account';
+  end if;
+  delete from chat_messages where member_id = p_member;
+  delete from care_messages where sender_member_id = p_member;
+  -- Stored Family Insights quote their words: cleared for an active account, or one the family already removed
+  -- (status stays 'active', the account is cleared and left_at set); not for a pending one, who never posted.
+  if target.status = 'active' and (target.user_id is not null or target.left_at is not null) then
+    perform clear_family_insights(fid);
+  end if;
+  delete from family_members where id = p_member;
+  return 'removed';
+end $$;
+revoke all on function public.admin_remove_member(uuid) from public, anon, authenticated;
+grant execute on function public.admin_remove_member(uuid) to service_role;
