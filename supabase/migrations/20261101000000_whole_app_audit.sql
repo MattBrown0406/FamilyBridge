@@ -3108,3 +3108,20 @@ exception when unique_violation then
 end $$;
 revoke all on function public.register_lab_kit(uuid, uuid, uuid, text) from public, anon;
 grant execute on function public.register_lab_kit(uuid, uuid, uuid, text) to authenticated;
+
+-- 59f) A drug test a family member logged could never be removed once that member had left (or deleted their
+--     account, which clears logged_by_member): only its logger could delete it. A parent or partner (an approver)
+--     can now delete the family's own entry whose logger is gone: left (no account, left_at set) or deleted. Lab
+--     results and tests a professional or practice logged stay as they were, and nobody else's rights change;
+--     correcting such a test (update) is still for its logger only. guard_drug_test runs on insert and update only,
+--     and the delete still sends the family's change cue (announce_family_delete).
+drop policy if exists tests_delete on public.drug_tests;
+create policy tests_delete on public.drug_tests for delete
+  using ((logged_by_member is not null and logged_by_member = public.my_member_id(family_id))
+         or (logged_by_staff is not null and public.is_my_staff_id(logged_by_staff) and public.pro_can_view(family_id, 'tests'))
+         or (logged_by_org is not null and public.pro_org_can_view(family_id, logged_by_org, 'tests'))
+         or (lab_id is null and external_ref is null and logged_by_staff is null and logged_by_org is null
+             and public.is_family_approver(family_id)
+             and (logged_by_member is null
+                  or exists (select 1 from public.family_members m where m.id = logged_by_member
+                             and m.user_id is null and m.left_at is not null))));

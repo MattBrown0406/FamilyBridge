@@ -3607,5 +3607,84 @@ do $$ begin
           and status = 'registered' from lab_kits where family_id = '00000000-0000-0000-0000-0000000595f1'), 'registered as before';
 end $$;
 
+-- 59f) A parent or partner can delete a drug test the family logged whose logger has left or was deleted; nobody
+--      else can (a sibling, the person in recovery); a current member's test, a lab result and a test a
+--      professional logged stay out of an approver's reach; and correcting such a test is still for its logger only.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000596a1'), ('00000000-0000-0000-0000-0000000596a2'),
+  ('00000000-0000-0000-0000-0000000596a3'), ('00000000-0000-0000-0000-0000000596a4'), ('00000000-0000-0000-0000-0000000596a5'),
+  ('00000000-0000-0000-0000-0000000596a6'), ('00000000-0000-0000-0000-0000000596a7');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000596f1', 'Tests 59');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000596b1', '00000000-0000-0000-0000-0000000596f1', '00000000-0000-0000-0000-0000000596a1', 'Mom', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000596b2', '00000000-0000-0000-0000-0000000596f1', '00000000-0000-0000-0000-0000000596a2', 'Dad', 'spouse', 'active'),
+  ('00000000-0000-0000-0000-0000000596b3', '00000000-0000-0000-0000-0000000596f1', '00000000-0000-0000-0000-0000000596a3', 'R', 'recovery', 'active'),
+  ('00000000-0000-0000-0000-0000000596b4', '00000000-0000-0000-0000-0000000596f1', '00000000-0000-0000-0000-0000000596a4', 'Sib left', 'sibling', 'active'),
+  ('00000000-0000-0000-0000-0000000596b5', '00000000-0000-0000-0000-0000000596f1', '00000000-0000-0000-0000-0000000596a5', 'Sib deleted', 'sibling', 'active'),
+  ('00000000-0000-0000-0000-0000000596b6', '00000000-0000-0000-0000-0000000596f1', '00000000-0000-0000-0000-0000000596a6', 'Sib here', 'sibling', 'active');
+insert into organizations(id, name, kind, connect_code, staff_code) values
+  ('00000000-0000-0000-0000-0000000596c1', 'Practice 596', 'interventionist', 'C596C0DE', 'S596C0DE');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000596d1', '00000000-0000-0000-0000-0000000596c1', '00000000-0000-0000-0000-0000000596a7', 'Pro', 'owner', 'active');
+insert into lab_partners(id, name, slug, key_hash, active) values
+  ('00000000-0000-0000-0000-0000000596c2', 'Lab 596', 'lab-596', 'x', true);
+insert into drug_tests(id, family_id, member_id, day, kind, result, logged_by_member) values
+  ('00000000-0000-0000-0000-0000000596e1', '00000000-0000-0000-0000-0000000596f1', '00000000-0000-0000-0000-0000000596b3', current_date, 'urine', 'negative', '00000000-0000-0000-0000-0000000596b4'),
+  ('00000000-0000-0000-0000-0000000596e2', '00000000-0000-0000-0000-0000000596f1', '00000000-0000-0000-0000-0000000596b3', current_date, 'urine', 'negative', '00000000-0000-0000-0000-0000000596b5'),
+  ('00000000-0000-0000-0000-0000000596e3', '00000000-0000-0000-0000-0000000596f1', '00000000-0000-0000-0000-0000000596b3', current_date, 'urine', 'negative', '00000000-0000-0000-0000-0000000596b6');
+insert into drug_tests(id, family_id, member_id, day, kind, result, logged_by_staff) values
+  ('00000000-0000-0000-0000-0000000596e5', '00000000-0000-0000-0000-0000000596f1', '00000000-0000-0000-0000-0000000596b3', current_date, 'urine', 'negative', '00000000-0000-0000-0000-0000000596d1');
+select set_config('request.jwt.claim.role', 'service_role', true);
+insert into drug_tests(id, family_id, member_id, day, kind, result, lab_id, external_ref) values
+  ('00000000-0000-0000-0000-0000000596e4', '00000000-0000-0000-0000-0000000596f1', '00000000-0000-0000-0000-0000000596b3', current_date, 'urine', 'negative', '00000000-0000-0000-0000-0000000596c2', 'REF-596');
+select set_config('request.jwt.claim.role', '', true);
+-- Sib left is removed; Sib deleted's member row goes (account deletion clears logged_by_member).
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000596a1';
+select remove_member('00000000-0000-0000-0000-0000000596b4');
+select set_config('familybridge.removing', '', true);
+reset role;
+delete from family_members where id = '00000000-0000-0000-0000-0000000596b5';
+do $$ begin
+  assert (select logged_by_member is null and lab_id is null and logged_by_staff is null and logged_by_org is null from drug_tests
+          where id = '00000000-0000-0000-0000-0000000596e2'), 'the deleted logger is cleared';
+  assert (select logged_by_org = '00000000-0000-0000-0000-0000000596c1' from drug_tests where id = '00000000-0000-0000-0000-0000000596e5'), 'staff row has its practice';
+  assert (select lab_id is not null from drug_tests where id = '00000000-0000-0000-0000-0000000596e4'), 'lab row has its lab';
+end $$;
+delete from family_change_events where family_id = '00000000-0000-0000-0000-0000000596f1';  -- so the cue below is the test's
+set local role authenticated;
+do $$ declare who text; n int; begin
+  -- Not an approver: the person in recovery, a current sibling (while a parent has an account).
+  foreach who in array array['00000000-0000-0000-0000-0000000596a3', '00000000-0000-0000-0000-0000000596a6'] loop
+    perform set_config('request.jwt.claim.sub', who, true);
+    with d as (delete from drug_tests where id in ('00000000-0000-0000-0000-0000000596e1', '00000000-0000-0000-0000-0000000596e2') returning 1)
+    select count(*) into n from d;
+    assert n = 0, 'a non-approver deletes nothing: ' || who;
+  end loop;
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000596a1', true);
+  -- The approver can't correct a test whose logger is gone (update stays the logger's).
+  with u as (update drug_tests set result = 'positive' where id = '00000000-0000-0000-0000-0000000596e1' returning 1)
+  select count(*) into n from u;
+  assert n = 0, 'no correction by the approver';
+  -- Nor delete a current member's test, a lab result or a professional's test.
+  with d as (delete from drug_tests where id in ('00000000-0000-0000-0000-0000000596e3', '00000000-0000-0000-0000-0000000596e4',
+                                                 '00000000-0000-0000-0000-0000000596e5') returning 1)
+  select count(*) into n from d;
+  assert n = 0, 'current member, lab and staff rows stay';
+  -- Dad (a partner, also an approver) deletes the one whose logger left; Mom the one whose logger was deleted.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000596a2', true);
+  with d as (delete from drug_tests where id = '00000000-0000-0000-0000-0000000596e1' returning 1) select count(*) into n from d;
+  assert n = 1, 'logger left: deleted by an approver';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000596a1', true);
+  with d as (delete from drug_tests where id = '00000000-0000-0000-0000-0000000596e2' returning 1) select count(*) into n from d;
+  assert n = 1, 'logger deleted: deleted by an approver';
+end $$;
+reset role;
+do $$ begin
+  assert (select count(*) = 3 from drug_tests where family_id = '00000000-0000-0000-0000-0000000596f1'), 'the other three stay';
+  assert (select result = 'negative' from drug_tests where id = '00000000-0000-0000-0000-0000000596e3'), 'unchanged';
+  assert exists (select 1 from family_change_events where family_id = '00000000-0000-0000-0000-0000000596f1'), 'the delete sent the family''s cue';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
