@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { DateTimeField } from '@/components/DateTimeField';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Chips, Field, H2, IconButton, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { radar, type RadarLevel, type RadarReason, riskWindows, type RiskWindow } from '@/lib/safety';
@@ -22,12 +23,16 @@ const list = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]) : [])
 /** Early-warning radar: everyone's small observations in one place, before drift becomes a relapse. */
 export default function RadarScreen() {
   const { t } = useTranslation('safety');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, update, save } = useFamily();
   const { lovedName, helper } = useTogether();
   const [picked, setPicked] = useState<string | null>(null);
   const [other, setOther] = useState('');
   const [note, setNote] = useState('');
   const [savedSign, setSavedSign] = useState<string | null>(null);
+  // Noting a sign waits for the store: a refused one keeps the sheet open, with the reason, for Save again.
+  const [saving, setSaving] = useState(false);
+  const savingNow = useRef(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
   const [homeOpen, setHomeOpen] = useState(false);
   const [homeFrom, setHomeFrom] = useState<CameHomeFrom | null>(null);
   const [homeDay, setHomeDay] = useState(new Date());
@@ -46,10 +51,19 @@ export default function RadarScreen() {
   const signs = plan.warningSigns.length ? plan.warningSigns : list(t('radar.commonSigns', { returnObjects: true }));
   const usingCommon = !plan.warningSigns.length;
 
-  const observe = (sign: string) => {
+  const observe = async (sign: string) => {
     const clean = clip(sign.trim(), 200);
-    if (!clean) return;
-    update((s) => ({ ...s, observations: [...s.observations, { id: uid(), memberId: me.id, sign: clean, note: clip(note.trim(), 500), selfReport: self, createdAt: new Date().toISOString() }] }));
+    if (!clean || savingNow.current) return;
+    savingNow.current = true;
+    setSaving(true);
+    setSaveErr(null);
+    const refused = await save((s) => ({ ...s, observations: [...s.observations, { id: uid(), memberId: me.id, sign: clean, note: clip(note.trim(), 500), selfReport: self, createdAt: new Date().toISOString() }] }));
+    savingNow.current = false;
+    setSaving(false);
+    if (refused) {
+      setSaveErr(friendlyError(refused));
+      return;
+    }
     setSavedSign(clean);
     setPicked(null);
     setOther('');
@@ -204,9 +218,10 @@ export default function RadarScreen() {
         </Section>
       ) : null}
 
-      <Sheet visible={picked !== null} onClose={() => setPicked(null)} title={picked ?? ''}>
+      <Sheet visible={picked !== null} onClose={() => { setPicked(null); setSaveErr(null); }} title={picked ?? ''}>
         <Field label={t('radar.noteLabel')} placeholder={t('radar.notePlaceholder')} value={note} onChangeText={setNote} multiline maxLength={500} />
-        <Button icon="eye" title={self ? t('radar.saveSelf') : t('radar.save')} onPress={() => picked && observe(picked)} />
+        {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
+        <Button icon="eye" title={saving ? t('common:actions.oneMoment') : self ? t('radar.saveSelf') : t('radar.save')} disabled={saving} onPress={() => picked && observe(picked)} />
         {picked && helper && !plan.warningSigns.includes(picked) ? (
           <Button kind="ghost" icon="add-circle" title={t('radar.addToPlan')} onPress={() => addToPlan(picked)} />
         ) : null}

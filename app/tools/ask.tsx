@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 import { parseAmount } from '@/components/amount';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, type IconName, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { money, relTime } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { centsAmount, clip } from '@/lib/limits';
 import { asksSince, currentPact } from '@/lib/together';
@@ -22,7 +23,7 @@ const RESPONSE_COLOR: Record<AskResponse, string> = { holding: colors.sage, fami
 /** "Before you say yes": ten seconds with the family's plan before answering the loved one. */
 export default function BeforeYouSayYes() {
   const { t } = useTranslation('together');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, save: saveFamily } = useFamily();
   const { lovedName, helper } = useTogether();
   const params = useLocalSearchParams<{ kind?: string }>();
   const [kind, setKind] = useState<AskKind | null>(ASK_KINDS.includes(params.kind as AskKind) ? (params.kind as AskKind) : null);
@@ -31,6 +32,10 @@ export default function BeforeYouSayYes() {
   const [amountErr, setAmountErr] = useState(false);
   const [response, setResponse] = useState<AskResponse | null>(null);
   const [saved, setSaved] = useState<{ kind: AskKind; response: AskResponse } | null>(null);
+  // Saving waits for the store: a refused ask keeps the form, with the reason, for Save again.
+  const [saving, setSaving] = useState(false);
+  const savingNow = useRef(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
   const pact = currentPact(state);
 
   if (!helper) {
@@ -47,12 +52,21 @@ export default function BeforeYouSayYes() {
   const withAmount = kind === 'money' || kind === 'bills' || kind === 'legal';
   const recent = [...asksSince(state, 30)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 12);
 
-  const save = () => {
-    if (!kind || !response) return;
+  const save = async () => {
+    if (!kind || !response || savingNow.current) return;
     // Optional, but a typed amount must be one the column takes (0.01 to 99,999,999.99): else keep it and say so.
     const n = withAmount && amount.trim() ? centsAmount(parseAmount(amount)) : undefined;
     if (n === null) return setAmountErr(true);
-    update((s) => ({ ...s, asks: [...s.asks, { id: uid(), memberId: me.id, kind, note: clip(note.trim(), 500), amount: n, response, createdAt: new Date().toISOString() }] }));
+    savingNow.current = true;
+    setSaving(true);
+    setSaveErr(null);
+    const refused = await saveFamily((s) => ({ ...s, asks: [...s.asks, { id: uid(), memberId: me.id, kind, note: clip(note.trim(), 500), amount: n, response, createdAt: new Date().toISOString() }] }));
+    savingNow.current = false;
+    setSaving(false);
+    if (refused) {
+      setSaveErr(friendlyError(refused));
+      return;
+    }
     setSaved({ kind, response });
     setKind(null);
     setNote('');
@@ -84,7 +98,7 @@ export default function BeforeYouSayYes() {
           {ASK_KINDS.map((k) => {
             const on = kind === k;
             return (
-              <ChoicePressable key={k} accessibilityRole="radio" aria-checked={on} onPress={() => { setKind(k); setSaved(null); }} style={[styles.kind, on && { borderColor: colors.plum, backgroundColor: colors.plumSoft }]}>
+              <ChoicePressable key={k} accessibilityRole="radio" aria-checked={on} onPress={() => { setKind(k); setSaved(null); setSaveErr(null); }} style={[styles.kind, on && { borderColor: colors.plum, backgroundColor: colors.plumSoft }]}>
                 <Ionicons name={KIND_ICON[k]} size={20} color={on ? colors.plum : colors.muted} />
                 <Text style={[styles.kindText, on && { color: colors.plumDeep }]}>{t(`ask.kinds.${k}`)}</Text>
               </ChoicePressable>
@@ -141,7 +155,8 @@ export default function BeforeYouSayYes() {
               })}
             </View>
           </Section>
-          <Button icon="people" title={t('ask.save')} disabled={!response} onPress={save} />
+          {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
+          <Button icon="people" title={saving ? t('common:actions.oneMoment') : t('ask.save')} disabled={!response || saving} onPress={save} />
         </>
       ) : null}
 
