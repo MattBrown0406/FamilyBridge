@@ -1151,7 +1151,7 @@ test('finalizeCheckout: a checkout refunded before it was finalized is refused (
     const h = harness({ planUntil: Date.now() - DAY });
     const before = h.planUntil();
     h.setHook(refundedPay(refunded));
-    const r = await quiet(() => h.finalize());
+    const r: Row = await quiet(() => h.finalize());
     assert.deepEqual([r.ok, r.pending, r.error], [false, undefined, 'Payment was refunded.'], String(refunded));
     assert.equal(h.planUntil(), before, 'plan not extended');
     assert.equal(h.bill(), undefined, 'no renewal saved');
@@ -1161,7 +1161,7 @@ test('finalizeCheckout: a checkout refunded before it was finalized is refused (
   // A refund of nothing (refunded_money 0) still finalizes.
   const ok = harness();
   ok.setHook(refundedPay(0));
-  assert.equal((await quiet(() => ok.finalize())).ok, true);
+  assert.equal(((await quiet(() => ok.finalize())) as Row).ok, true);
 });
 
 test('paidOpenCheckout: a pending checkout whose payment was refunded below its price is not counted as paid', async () => {
