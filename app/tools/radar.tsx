@@ -29,6 +29,17 @@ export default function RadarScreen() {
   const [observeFailed, setObserveFailed] = useState<string | null>(null);
   const { lovedName, helper } = useTogether();
   const [picked, setPicked] = useState<string | null>(null);
+  const lastSign = useRef<string | null>(null);
+  // A note kept from closing the sheet belongs to that sign: another one starts clean.
+  const pickSign = (sign: string) => {
+    if (lastSign.current !== sign) {
+      setNote('');
+      setObserveFailed(null);
+    }
+    lastSign.current = sign;
+    setPicked(sign);
+    setSavedSign(null);
+  };
   const [other, setOther] = useState('');
   const [note, setNote] = useState('');
   const [savedSign, setSavedSign] = useState<string | null>(null);
@@ -139,7 +150,7 @@ export default function RadarScreen() {
           {usingCommon ? <Small>{t('radar.commonNote')}</Small> : null}
           <View style={styles.chips}>
             {signs.map((sign) => (
-              <Pressable key={sign} accessibilityRole="button" onPress={() => { setPicked(sign); setSavedSign(null); }} style={styles.chip}>
+              <Pressable key={sign} accessibilityRole="button" onPress={() => pickSign(sign)} style={styles.chip}>
                 <Text style={styles.chipText}>{sign}</Text>
               </Pressable>
             ))}
@@ -148,7 +159,7 @@ export default function RadarScreen() {
             <View style={{ flex: 1 }}>
               <Field placeholder={t('radar.otherPlaceholder')} value={other} onChangeText={setOther} maxLength={200} />
             </View>
-            <Button small title={t('radar.noticed')} disabled={!other.trim()} onPress={() => { setPicked(other.trim()); setSavedSign(null); }} />
+            <Button small title={t('radar.noticed')} disabled={!other.trim()} onPress={() => pickSign(other.trim())} />
           </Row>
           {savedSign ? (
             <Row>

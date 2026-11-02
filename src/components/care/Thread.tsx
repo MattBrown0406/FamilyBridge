@@ -9,6 +9,7 @@ import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { looksLikeCrisis } from '@/lib/coach';
 import { moderate } from '@/lib/moderation';
 import { restoreDraft } from '@/lib/refusedDraft';
+import type { Draft } from '@/lib/tabDrafts';
 import { colors, radius, space } from '@/theme';
 import type { CareMessage } from '@/types';
 import { isFormerStaff, serverNowMs } from '@/store/careMap';
@@ -18,7 +19,7 @@ import { isFormerStaff, serverNowMs } from '@/store/careMap';
  * The same respect filter as family chat applies (and is enforced again on the server), except where `unfiltered` says
  * the server lets the message through.
  */
-export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, disabled, unfiltered, badge, composerNote, composerTop }: {
+export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, disabled, unfiltered, badge, composerNote, composerTop, draft }: {
   messages: CareMessage[];
   mineIs: 'family' | 'pro';
   nameOf: (m: CareMessage) => string;
@@ -39,9 +40,12 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
   composerNote?: string | null;
   /** Above that line: the practice's choice of who the next message reaches. */
   composerTop?: ReactNode;
+  /** What's typed, when it's kept above this (a tab's own state goes when another tab is picked). */
+  draft?: Draft;
 }) {
   const { t } = useTranslation('careTeam');
-  const [text, setText] = useState('');
+  const ownDraft = useState('');
+  const [text, setText] = draft ?? ownDraft;
   const [blocked, setBlocked] = useState<string[] | null>(null);
   const [tooLong, setTooLong] = useState(false);
   const [notSent, setNotSent] = useState(false);

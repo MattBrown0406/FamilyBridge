@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef, type Dispatch, type SetStateAction } from 'react';
+import { useTabDrafts, type Draft } from '@/lib/tabDrafts';
+import { useUnsavedGuard } from '@/components/unsavedChanges';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { SCOPE_ICON } from '@/components/care/ScopeToggles';
@@ -62,6 +64,12 @@ export default function FamilyFile() {
   const row = rows.find((r) => r.c.link.familyId === id);
   // An unknown ?tab= (an old or mistyped link) opens the overview rather than a blank file.
   const [chosenTab, setTab] = useState<Tab>(isTab(initialTab) ? initialTab : 'overview');
+  // What's typed stays through a look at another tab, and leaving asks first.
+  const { draft, dirty } = useTabDrafts();
+  useUnsavedGuard(dirty);
+  const recapOpen = useState<string | null>(null);
+  // Replying to an older message: the reply is written at the end of the chat.
+  const [chatJump, setChatJump] = useState(0);
   // A tab this link doesn't have (a link from before, or the link became an SOS session) opens the overview.
   const tabs = row?.c.link.kind === 'crisis' ? CRISIS_TABS : TABS;
   const tab = tabs.includes(chosenTab) ? chosenTab : 'overview';
@@ -108,7 +116,7 @@ export default function FamilyFile() {
   const replyFields = !replyPicked ? {} : replyChosen === 'everyone' ? { audience: 'everyone' as const, hiddenFromRecovery: false } : replyChosen === 'helpers' ? { audience: 'helpers' as const, hiddenFromRecovery: true } : { answersMemberId: replyChosen, hiddenFromRecovery: true };
 
   return (
-    <Screen endKey={tab === 'messages' ? `${link.id}:${row.messages.length}` : tab === 'chat' ? `${link.id}:chat` : undefined}>
+    <Screen endKey={tab === 'messages' ? `${link.id}:messages` : tab === 'chat' ? `${link.id}:chat:${chatJump}` : undefined} followKey={tab === 'messages' ? row.messages.length : tab === 'chat' ? f.chat?.length : undefined}>
       <ProErrorBanner />
       <Stack.Screen options={{ title: t('file') }} />
       <Card style={{ gap: space(3) }}>
@@ -141,18 +149,19 @@ export default function FamilyFile() {
       />
 
       {tab === 'overview' ? <Overview row={row} /> : null}
-      {tab === 'chat' ? <ProChat row={row} /> : null}
+      {tab === 'chat' ? <ProChat row={row} draft={draft(`chat:${id}`)} onReplying={() => setChatJump((n) => n + 1)} /> : null}
       {tab === 'insights' ? <ProInsights row={row} /> : null}
       {tab === 'journey' ? <ProJourney row={row} /> : null}
       {tab === 'tests' ? <ProTests row={row} /> : null}
       {tab === 'plan' ? <Plan row={row} /> : null}
-      {tab === 'tasks' ? <Tasks row={row} /> : null}
+      {tab === 'tasks' ? <Tasks row={row} draft={draft(`task:${id}`)} /> : null}
       {tab === 'messages' ? (
         <View style={{ gap: space(3) }}>
           <Small>{(() => { const h = medianReplyHours(row.messages); return h === null ? t('replyNone') : t('replyStat', { hours: Math.max(1, Math.round(h)) }); })()}</Small>
           <Thread
             messages={row.messages}
             mineIs="pro"
+            draft={draft(`messages:${id}`)}
             nameOf={(m) => (m.senderStaffId ? (m.senderStaffId === pro.meId ? t('common:you') : staffName(m.senderStaffId)) : memberName(m.senderMemberId))}
             // The choice stays until the family writes again: the next line of a private reply must not go to someone else.
             // One id per message across tries: a save can land and lose its answer.
@@ -172,8 +181,8 @@ export default function FamilyFile() {
           />
         </View>
       ) : null}
-      {tab === 'notes' ? <Notes familyId={link.familyId} /> : null}
-      {tab === 'sessions' ? <Sessions familyId={link.familyId} sessions={row.sessions} /> : null}
+      {tab === 'notes' ? <Notes familyId={link.familyId} draft={draft(`note:${id}`)} /> : null}
+      {tab === 'sessions' ? <Sessions familyId={link.familyId} sessions={row.sessions} draft={draft(`recap:${id}`)} open={recapOpen} /> : null}
     </Screen>
   );
 }
@@ -382,7 +391,7 @@ function Plan({ row: r }: { row: CaseRow }) {
   );
 }
 
-function Tasks({ row: r }: { row: CaseRow }) {
+function Tasks({ row: r, draft }: { row: CaseRow; draft: Draft }) {
   const { t } = useTranslation('pro');
   const { pro, update, staffName } = usePro();
   const f = r.c.family;
@@ -390,7 +399,7 @@ function Tasks({ row: r }: { row: CaseRow }) {
   const memberName = (mid?: string) => f.members.find((m) => m.id === mid)?.name ?? '';
   const ppl = people;
   const nameOf = memberName;
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = draft;
   const [who, setWho] = useState<string>('family');
   const [due, setDue] = useState<(typeof DUE)[number]>('in3');
   const [notSaved, setNotSaved] = useState(false);
@@ -434,10 +443,10 @@ function Tasks({ row: r }: { row: CaseRow }) {
   );
 }
 
-function Notes({ familyId }: { familyId: string }) {
+function Notes({ familyId, draft }: { familyId: string; draft: Draft }) {
   const { t } = useTranslation('pro');
   const { pro, me, update, staffName } = usePro();
-  const [body, setBody] = useState('');
+  const [body, setBody] = draft;
   const [confirmNote, setConfirmNote] = useState<string | null>(null);
   const [notSaved, setNotSaved] = useState(false);
   const notes = pro!.notes.filter((n) => n.familyId === familyId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -487,12 +496,12 @@ function Notes({ familyId }: { familyId: string }) {
   );
 }
 
-function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSession[] }) {
+function Sessions({ familyId, sessions, draft, open }: { familyId: string; sessions: CareSession[]; draft: Draft; open: [string | null, Dispatch<SetStateAction<string | null>>] }) {
   const { t } = useTranslation('pro');
   const { update, staffName } = usePro();
   const [when, setWhen] = useState<Date>(defaultSessionTime);
-  const [recapFor, setRecapFor] = useState<string | null>(null);
-  const [recap, setRecap] = useState('');
+  const [recapFor, setRecapFor] = open;
+  const [recap, setRecap] = draft;
   const [recapNotSaved, setRecapNotSaved] = useState(false);
   const now = Date.now();
   const inPast = when.getTime() <= now;

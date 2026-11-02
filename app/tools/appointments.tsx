@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
-import { addDays, fmtClock, fmtWhen } from '@/lib/dates';
+import { DateTimeField } from '@/components/DateTimeField';
+import { addDays, fmtWhen } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { apptName } from '@/lib/labels';
@@ -15,20 +16,19 @@ import { colors, space } from '@/theme';
 import type { ApptKind, ApptStatus, Appointment } from '@/types';
 
 const KINDS: readonly ApptKind[] = ['therapy', 'psychiatry', 'medical', 'family-therapy', 'IOP', 'drug-test', 'sponsor'];
-const DAYS = ['today', 'tomorrow', 'in2', 'in3', 'nextWeek'] as const;
-const DAY_OFFSET = [0, 1, 2, 3, 7];
-// Every half hour from 7:00 to 20:30, picked as an hour and then on the hour or half past: as one list, 28 chips would
-// fill the sheet on a phone.
-const HOURS = ['7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20'] as const;
-const MINUTES = ['00', '30'] as const;
-const MINUTE_LABEL = { '00': ':00', '30': ':30' };
 const STATUS_COLOR: Record<ApptStatus, string> = { upcoming: colors.bridge, attended: colors.sage, missed: colors.coral, rescheduled: colors.sunrise };
+
+/** A new appointment starts at tomorrow, 11:00. */
+function defaultApptTime() {
+  const d = addDays(new Date(), 1);
+  d.setHours(11, 0, 0, 0);
+  return d;
+}
 
 export default function Appointments() {
   const { t } = useTranslation('appointments');
   const { state, me, member, mode, update, save: saveEdit } = useFamily();
   const KIND_LABEL = Object.fromEntries(KINDS.map((k) => [k, t(`kinds.${k}`)])) as Record<ApptKind, string>;
-  const DAY_LABEL = Object.fromEntries(DAYS.map((d) => [d, t(`days.${d}`)])) as Record<(typeof DAYS)[number], string>;
   const [open, setOpen] = useState(false);
   const [pickedWho, setWho] = useState(recoveryDefault(state, me.id));
   // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
@@ -36,10 +36,7 @@ export default function Appointments() {
   const [kind, setKind] = useState<ApptKind>('therapy');
   const [title, setTitle] = useState('');
   const [provider, setProvider] = useState('');
-  const [day, setDay] = useState<(typeof DAYS)[number]>('tomorrow');
-  const [hour, setHour] = useState<(typeof HOURS)[number]>('11');
-  const [minute, setMinute] = useState<(typeof MINUTES)[number]>('00');
-  const HOUR_LABEL = Object.fromEntries(HOURS.map((h) => [h, fmtClock(`${h}:${minute}`)])) as Record<(typeof HOURS)[number], string>;
+  const [when, setWhen] = useState<Date>(defaultApptTime);
   const [noteFor, setNoteFor] = useState<Appointment | null>(null);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
@@ -56,24 +53,17 @@ export default function Appointments() {
   const past = sorted.filter((a) => a.status !== 'upcoming').reverse();
   const r = recoveryMember(state);
 
-  const pickedTime = () => {
-    const d = addDays(new Date(), DAY_OFFSET[DAYS.indexOf(day)]);
-    d.setHours(Number(hour), Number(minute), 0, 0);
-    return d;
-  };
-
   const save = () => {
     if (inFlight.current) return;
     inFlight.current = true;
     setSaving(true);
     setFailed(null);
-    const d = pickedTime();
     // Nothing typed still saves the type label, so builds from before reader-language labels show a name; newer builds
     // read a saved label as nothing typed and show it in the reader's language (src/lib/labels.ts).
     // The sheet stays until the answer: a refused save keeps what was typed and says why.
     const id = (newId.current ??= uid());
     void saveEdit((s) => {
-      const appointments = withNewRow(s.appointments, { id, memberId: who, kind, title: title.trim() || KIND_LABEL[kind], provider: provider.trim(), at: d.toISOString(), status: 'upcoming' }, { keep: ['status', 'note'] });
+      const appointments = withNewRow(s.appointments, { id, memberId: who, kind, title: title.trim() || KIND_LABEL[kind], provider: provider.trim(), at: when.toISOString(), status: 'upcoming' }, { keep: ['status', 'note'] });
       return appointments === s.appointments ? s : { ...s, appointments };
     }).then((refused) => {
       inFlight.current = false;
@@ -88,9 +78,7 @@ export default function Appointments() {
     newId.current = null;
     setTitle('');
     setProvider('');
-    setDay('tomorrow');
-    setHour('11');
-    setMinute('00');
+    setWhen(defaultApptTime());
   };
   // Back on the list after a lost answer: it saved, so the form starts fresh and the next entry gets its own id.
   const openSheet = () => {
@@ -183,12 +171,9 @@ export default function Appointments() {
         <Chips options={KINDS} value={kind} onChange={setKind} labels={KIND_LABEL} />
         <Field label={t('sheet.title')} value={title} onChangeText={setTitle} placeholder={KIND_LABEL[kind]} />
         <Field label={t('sheet.provider')} value={provider} onChangeText={setProvider} placeholder={t('sheet.providerPlaceholder')} />
-        <Label>{t('sheet.day')}</Label>
-        <Chips options={DAYS} value={day} onChange={setDay} labels={DAY_LABEL} />
-        <Label>{t('sheet.time')}</Label>
-        <Chips options={HOURS} value={hour} onChange={setHour} labels={HOUR_LABEL} />
-        <Chips options={MINUTES} value={minute} onChange={setMinute} labels={MINUTE_LABEL} />
-        {pickedTime() < now ? <Small style={{ color: colors.coralDeep }}>{t('sheet.pastTime')}</Small> : null}
+        <Label>{t('sheet.when')}</Label>
+        <DateTimeField value={when} onChange={setWhen} label={t('sheet.when')} />
+        {when < now ? <Small style={{ color: colors.coralDeep }}>{t('sheet.pastTime')}</Small> : null}
         {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
         <Button title={saving ? t('common:actions.oneMoment') : t('common:actions.save')} disabled={saving} onPress={save} />
       </Sheet>

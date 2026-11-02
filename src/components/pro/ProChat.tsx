@@ -8,6 +8,7 @@ import { uid } from '@/lib/id';
 import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { moderate } from '@/lib/moderation';
 import { restoreDraft } from '@/lib/refusedDraft';
+import type { Draft } from '@/lib/tabDrafts';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
 import type { CaseRow } from '@/store/useCaseload';
@@ -17,11 +18,12 @@ import { isFormerMember, isFormerStaff } from '@/store/careMap';
 import { pauseNoticeText } from '@/lib/pauseNotice';
 
 /** A practice observing a family's own chat (when shared) — and replying in it, clearly labeled. */
-export function ProChat({ row }: { row: CaseRow }) {
+export function ProChat({ row, draft, onReplying }: { row: CaseRow; draft?: Draft; onReplying?: () => void }) {
   const { t } = useTranslation('pro');
   const { mode } = useFamily();
   const { pro, update, poll, staffName } = usePro();
-  const [text, setText] = useState('');
+  const ownDraft = useState('');
+  const [text, setText] = draft ?? ownDraft;
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [warn, setWarn] = useState<string | null>(null);
   const f = row.c.family;
@@ -93,7 +95,7 @@ export function ProChat({ row }: { row: CaseRow }) {
         return (
           <View key={m.id}>
             {dayLabel}
-            <Pressable onPress={() => setReplyTo(m)} accessibilityRole="button" accessibilityHint={t('chat.tapToReply')}>
+            <Pressable onPress={() => { setReplyTo(m); onReplying?.(); }} accessibilityRole="button" accessibilityHint={t('chat.tapToReply')}>
               <Row style={{ alignItems: 'flex-end', flexDirection: mine ? 'row-reverse' : 'row' }}>
                 {!mine ? (
                   m.senderStaffId ? (

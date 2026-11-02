@@ -64,9 +64,10 @@ export default function Finances() {
   const saveRules = () => {
     if (draft && base) {
       const patch: Partial<typeof rules> = {};
-      if (draft.cap !== base.cap) patch.monthlyCap = Number(draft.cap.replace(/\D/g, '')) || 0;
+      // A field left empty keeps what it was: empty isn't a limit of $0.
+      if (draft.cap !== base.cap && /\d/.test(draft.cap)) patch.monthlyCap = Number(draft.cap.replace(/\D/g, ''));
       // 1 to 10 (a typo like 3000000000 can't lock every request out of approval).
-      if (draft.approvals !== base.approvals) patch.approvalsNeeded = parseApprovals(draft.approvals);
+      if (draft.approvals !== base.approvals && /\d/.test(draft.approvals)) patch.approvalsNeeded = parseApprovals(draft.approvals);
       if (draft.noCash !== base.noCash) patch.noCash = draft.noCash;
       if (draft.receipt !== base.receipt) patch.requireReceipt = draft.receipt;
       if (Object.keys(patch).length) update((s) => ({ ...s, financeRules: { ...s.financeRules, ...patch } }));

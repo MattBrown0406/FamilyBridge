@@ -48,7 +48,8 @@
   "remove": {
     "button": "Remove {{name}}",
     "confirm": "Remove {{name}} from the family? Their account loses access right away. What they’ve added stays in the family’s history.",
-    "confirmNoAccount": "Remove {{name}} from the family? They had no account here. What was added for them stays in the family’s history.",
+    "confirmNoAccount": "Remove {{name}} from the family? They had no account here. Reminders for their medications stop, and what was added for them stays in the family’s history.",
+    "confirmSamePerson": "Remove {{name}} from the family? If they’ve joined with their own account, use “Same person” instead, which moves their medications and appointments. Removing leaves those behind.",
     "failed": "Couldn’t remove them. Please try again.",
     "lastAccount": "You're the last account in this family. To leave, use Delete my account under Privacy & account, which deletes the family's data.",
     "changed": "That didn't go through because the family changed. Check the member list."

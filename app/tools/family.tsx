@@ -58,7 +58,7 @@ export default function Family() {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [relation, setRelation] = useState('');
-  const [role, setRole] = useState<Role>('sibling');
+  const [role, setRole] = useState<Role | null>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   // Holds off a second tap made before the re-render that disables the button.
@@ -67,7 +67,7 @@ export default function Family() {
   const newId = useRef<string | null>(null);
 
   const add = () => {
-    if (!name.trim() || inFlight.current) return;
+    if (!name.trim() || !role || inFlight.current) return;
     inFlight.current = true;
     setSaving(true);
     setFailed(null);
@@ -92,7 +92,7 @@ export default function Family() {
     newId.current = null;
     setName('');
     setRelation('');
-    setRole('sibling');
+    setRole(null);
   };
   // Back on the list after a lost answer: it saved, so the form starts fresh and the next entry gets its own id.
   const openSheet = () => {
@@ -198,7 +198,7 @@ export default function Family() {
             <ConfirmButton
               icon="person-remove"
               title={t('remove.button', { name: m.name })}
-              message={m.userId ? t('remove.confirm', { name: m.name }) : t('remove.confirmNoAccount', { name: m.name })}
+              message={m.userId ? t('remove.confirm', { name: m.name }) : t(m.role === 'recovery' && state.members.some((x) => x.role === 'recovery' && !x.left && x.userId) ? 'remove.confirmSamePerson' : 'remove.confirmNoAccount', { name: m.name })}
               onConfirm={async () => {
                 setRemoveErr(null);
                 const { error } = (await supabase?.rpc('remove_member', { p_member: m.id })) ?? { error: null };
@@ -289,7 +289,7 @@ export default function Family() {
         <Chips options={ROLES} value={role} onChange={setRole} labels={Object.fromEntries(ROLES.map((r) => [r, roleLabel(r)]))} />
         <Field label={t('relationLabel')} value={relation} onChangeText={setRelation} placeholder={t('relationPlaceholder')} />
         {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
-        <Button title={saving ? t('common:actions.oneMoment') : t('common:actions.add')} onPress={add} disabled={saving || !name.trim()} />
+        <Button title={saving ? t('common:actions.oneMoment') : t('common:actions.add')} onPress={add} disabled={saving || !name.trim() || !role} />
       </Sheet>
     </Screen>
   );

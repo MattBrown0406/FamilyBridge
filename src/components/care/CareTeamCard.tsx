@@ -37,7 +37,7 @@ export function CareTeamCard() {
   const staff = (id?: string) => care.staff.find((s) => s.id === id)?.name ?? org?.name ?? '';
   return (
     <Section title={t('todayTitle')}>
-      <Pressable accessibilityRole="button" onPress={() => router.push(links.length === 1 ? { pathname: '/tools/professional/[orgId]', params: { orgId: links[0].orgId } } : '/tools/professionals')}>
+      <Pressable accessibilityRole="button" onPress={() => router.push(links.length === 1 ? { pathname: '/tools/professional/[orgId]', params: { orgId: links[0].orgId, ...(!fresh && myTasks.length ? { tab: 'tasks' } : {}) } } : '/tools/professionals')}>
         <Card style={{ gap: space(2.5) }}>
           <Row>
             <Ionicons name="briefcase" size={18} color={colors.bridgeDeep} />

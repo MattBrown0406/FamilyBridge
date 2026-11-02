@@ -2,7 +2,6 @@
   "title": "Citas",
   "intro": "Ten las citas de terapia, psiquiatría, programa y médicas en un solo lugar. Después de cada una, confirma tu asistencia para que la familia sepa que fuiste — sin interrogatorios.",
   "kinds": { "therapy": "Terapia", "psychiatry": "Psiquiatría", "medical": "Médica", "family-therapy": "Terapia familiar", "IOP": "IOP / programa", "drug-test": "Prueba de drogas", "sponsor": "Padrino" },
-  "days": { "today": "Hoy", "tomorrow": "Mañana", "in2": "En 2 días", "in3": "En 3 días", "nextWeek": "La próxima semana" },
   "status": { "upcoming": "próxima", "attended": "asistió", "missed": "faltó", "rescheduled": "reprogramada" },
   "note": "Nota: {{note}}",
   "checkIn": {
@@ -23,8 +22,7 @@
     "title": "Título (opcional)",
     "provider": "Profesional / lugar",
     "providerPlaceholder": "p. ej., Dra. Álvarez",
-    "day": "Día",
-    "time": "Hora",
+    "when": "Cuándo",
     "pastTime": "Esa hora ya pasó."
   },
   "removeConfirm": "¿Quitar esta cita? Sale de la lista de la familia y de los números de asistencia.",

@@ -90,6 +90,9 @@ const SHEETS: { path: string; open: string; sheet: string; fields: string[]; lis
     given: { '@/lib/dates': days, '@/lib/scores': { canManageFamily: () => true }, '@/lib/recoveryDays': { savedStartDay: () => null }, '@/lib/labels': { memberRelation: () => '' }, '@/lib/supabase': { supabase: null } } },
 ];
 
+// Adding someone asks who they are (nothing is picked for them); the other sheets have no such choice.
+const pickRole = (s: any) => s.nodes().find((n: any) => n.type === 'Chips' && n.props.options?.includes('sibling'))?.props.onChange('sibling');
+
 for (const c of SHEETS) {
   test(`${c.path}: the sheet stays with what was typed until the answer, a refusal says why, a double tap saves once`, async () => {
     const store = familyStore(base());
@@ -99,6 +102,7 @@ for (const c of SHEETS) {
     s.button(c.open).props.onPress();
     assert.equal(sheet().visible, true);
     for (const f of c.fields) field(f).onChangeText(`typed ${f}`);
+    pickRole(s);
 
     const firstTap = s.button(c.save).props.onPress;
     firstTap();
@@ -348,24 +352,19 @@ const appointments = (store: any, canManage = true) => mount('app/tools/appointm
   '@/lib/labels': { apptName: (a: any) => a.title },
 });
 
-test('appointments: half-hour times, and a warning in the sheet when the time has passed', (t) => {
+test('appointments: any date and time, and a warning in the sheet when the time has passed', (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 10, 2, 12, 15) });
   const s = appointments(familyStore(base()));
   s.button('add').props.onPress();
-  const chips = () => s.nodes().filter((n) => n.type === 'Chips');
-  const byOption = (o: string) => chips().find((n) => n.props.options.includes(o)).props;
+  const when = () => s.nodes().find((n) => n.type === 'DateTimeField').props;
   const past = () => s.shows('sheet.pastTime');
   assert.equal(past(), false, 'tomorrow is the default');
-  byOption('today').onChange('today');
-  byOption('7').onChange('12');
-  assert.equal(byOption('7').labels['12'], '12:00');
+  assert.equal(when().value.getTime(), new Date(2026, 10, 3, 11, 0).getTime());
+  when().onChange(new Date(2026, 10, 2, 12, 0));
   assert.equal(past(), true, '12:00 today is past at 12:15');
-  byOption('00').onChange('30');
-  assert.equal(byOption('7').labels['12'], '12:30', 'the hours read as the times they pick');
-  assert.equal(past(), false, '12:30 today is still ahead');
-  byOption('today').onChange('tomorrow');
-  byOption('7').onChange('7');
-  assert.equal(past(), false);
+  when().onChange(new Date(2027, 2, 14, 9, 45));
+  assert.equal(past(), false, 'months ahead is fine');
+  assert.equal(when().value.getTime(), new Date(2027, 2, 14, 9, 45).getTime());
 });
 
 test('appointments: Remove asks first, is offered as the server allows, and a refusal says why', async () => {
@@ -513,7 +512,7 @@ for (const c of SHEETS) {
     const s = mount(c.path, store, c.given, c.mode);
     const sheet = () => s.nodes().find((n) => n.type === 'Sheet' && n.props.title === c.sheet).props;
     const field = (label: string) => s.nodes().find((n) => n.props?.label === label).props;
-    const fill = (text: string) => { for (const f of c.fields) field(f).onChangeText(`${text} ${f}`); };
+    const fill = (text: string) => { for (const f of c.fields) field(f).onChangeText(`${text} ${f}`); pickRole(s); };
     const send = async () => { s.button(c.save).props.onPress(); await tick(); await tick(); };
     const first = base()[c.list as 'goals'].length;
     return { store, s, sheet, field, fill, send, added: () => store.server.length - first, open: () => s.button(c.open).props.onPress() };

@@ -4,7 +4,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fmtDay } from '@/lib/dates';
-import { ActivityIndicator, AppState, Image, StyleSheet, Text, View, Pressable } from 'react-native';
+import { ActivityIndicator, AppState, Image, Platform, StyleSheet, Text, View, Pressable } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { apptName } from '@/lib/labels';
@@ -142,14 +143,16 @@ export default function RootLayout() {
           // Family screens (tabs, tools) wait for the real family and start over when it changes: their forms copy
           // store data into their own state, and the store starts from demo data while it loads.
           screenLayout={familyScreenLayout}
-          screenOptions={{
+          screenOptions={({ navigation }) => ({
             headerStyle: { backgroundColor: colors.bg },
             headerShadowVisible: false,
             headerTintColor: colors.bridgeDeep,
             headerTitleStyle: { fontWeight: '800', color: colors.ink },
             headerBackTitle: t('actions.back'),
             contentStyle: { backgroundColor: colors.bg },
-          }}
+            // Reloaded on a tool's page on the web: nothing is behind it to go back to, so home instead.
+            ...(Platform.OS === 'web' && !navigation.canGoBack() ? { headerLeft: () => <WebHomeButton label={t('actions.back')} /> } : {}),
+          })}
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="welcome" options={{ headerShown: false, animation: 'fade' }} />
@@ -170,6 +173,14 @@ export default function RootLayout() {
       </FamilyProvider>
       </KeyboardProvider>
     </SafeAreaProvider>
+  );
+}
+
+function WebHomeButton({ label }: { label: string }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => router.replace('/')} hitSlop={10} style={{ paddingHorizontal: 8 }}>
+      <Ionicons name="chevron-back" size={24} color={colors.bridgeDeep} />
+    </Pressable>
   );
 }
 

@@ -23,8 +23,14 @@ import { ChoicePressable } from '@/components/ChoicePressable';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
-/** endKey: a conversation at the bottom of the screen. It opens at the end, and goes back there when this changes. */
-export function Screen({ children, scroll = true, pad = true, endKey }: { children: ReactNode; scroll?: boolean; pad?: boolean; endKey?: string | number }) {
+/** How near the end of a conversation still counts as being at the end. */
+const END_SLACK = 160;
+
+/**
+ * endKey: a conversation at the bottom of the screen. It opens at the end, and goes back there when this changes.
+ * followKey: its message count. A new message moves the screen only for someone already at the end, not one reading back.
+ */
+export function Screen({ children, scroll = true, pad = true, endKey, followKey }: { children: ReactNode; scroll?: boolean; pad?: boolean; endKey?: string | number; followKey?: number }) {
   const body = pad ? <View style={s.pad}>{children}</View> : children;
   const scroller = useRef<any>(null);
   const toEnd = useRef(false);
@@ -33,6 +39,12 @@ export function Screen({ children, scroll = true, pad = true, endKey }: { childr
     toEnd.current = true;
     scroller.current?.scrollToEnd?.({ animated: false });
   }, [endKey]);
+  const atEnd = useRef(true);
+  useEffect(() => {
+    if (endKey === undefined || followKey === undefined || !atEnd.current) return;
+    toEnd.current = true;
+    scroller.current?.scrollToEnd?.({ animated: false });
+  }, [followKey]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <SafeAreaView style={s.screen} edges={['left', 'right']}>
       {scroll ? (
@@ -41,6 +53,10 @@ export function Screen({ children, scroll = true, pad = true, endKey }: { childr
           contentContainerStyle={s.scrollContent}
           keyboardShouldPersistTaps="handled"
           bottomOffset={24}
+          scrollEventThrottle={100}
+          onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }: any) => {
+            atEnd.current = contentSize.height - contentOffset.y - layoutMeasurement.height < END_SLACK;
+          }}
           onContentSizeChange={() => {
             if (!toEnd.current) return;
             toEnd.current = false;

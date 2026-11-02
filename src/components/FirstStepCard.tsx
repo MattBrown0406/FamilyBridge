@@ -44,6 +44,8 @@ export function FirstStepCard({ helper }: { helper: boolean }) {
   if (mode !== 'synced' || !helper || state.firstStepDoneAt || (!focus && !usableCode && fresh === null)) return null;
   // An AI step only once a free Coach question is known to be left (unknown counts as none, so nothing leads to a paywall).
   const step = firstStep(state.stage, focus, usableCode, plus || (coach.left ?? 0) > 0, plus);
+  // Only a parent or partner sets the money rules: it stays on their card, and starting it here would clear it for them.
+  if (step.key === 'money' && !canManageFamily(me, state.members)) return null;
   const done = () => {
     // Started or dismissed: the saved code is forgotten (Start opens Our Professionals with it in the link).
     setFresh(null);

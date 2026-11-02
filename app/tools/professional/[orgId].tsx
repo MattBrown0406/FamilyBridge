@@ -2,6 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { isLinkLive, serverNowMs } from '@/store/careMap';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
+import { useUnsavedGuard } from '@/components/unsavedChanges';
+import { useTabDrafts } from '@/lib/tabDrafts';
 import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { Segmented } from '@/components/care/Segmented';
@@ -29,11 +31,11 @@ const CRISIS_TABS: readonly Tab[] = ['messages', 'privacy'];
 
 export default function ProfessionalDetail() {
   const { t } = useTranslation('careTeam');
-  const { orgId } = useLocalSearchParams<{ orgId: string }>();
+  const { orgId, tab: initialTab } = useLocalSearchParams<{ orgId: string; tab?: string }>();
   const { member, me } = useFamily();
   const urgentIds = useRef(new Map<string, string>());
   const { care, canDecide, sendMessage, sendUrgent, toggleTask, canToggleTask, setScopes, setLinkAi, disconnect } = useCare();
-  const [tab, setTab] = useState<Tab>('messages');
+  const [chosenTab, setTab] = useState<Tab>(initialTab === 'tasks' ? 'tasks' : 'messages');
   const [confirmOff, setConfirmOff] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   // Sharing switches: what's showing while changes are saved, one request at a time (a second tap can't undo the first).
@@ -45,11 +47,16 @@ export default function ProfessionalDetail() {
   // A disconnect on its way: a second tap is ignored, so revoke_link runs once and the screen goes back once (a second
   // back would pop Our Professionals too). The ref also holds off a tap made before the re-render.
   const [disconnecting, setDisconnecting] = useState(false);
+  // What's typed stays through a look at another tab, and leaving asks first.
+  const { draft, dirty } = useTabDrafts();
+  useUnsavedGuard(dirty && !disconnecting);
   const leaving = useRef(false);
   const now = useNow();
   // An SOS session that just ran out stays on screen (read-only), so nothing typed is lost.
   const link = care.links.find((l) => l.orgId === orgId && (isLinkLive(l, now) || (l.kind === 'crisis' && l.status === 'active')));
   const expired = !!link && !isLinkLive(link, now);
+  // An SOS session has no tasks tab: a link to them opens its messages.
+  const tab = link?.kind === 'crisis' && !CRISIS_TABS.includes(chosenTab) ? 'messages' : chosenTab;
   const org = care.orgs.find((o) => o.id === orgId);
   const staffName = (id?: string) => care.staff.find((s) => s.id === id)?.name ?? org?.name ?? '';
   const messages = care.messages.filter((m) => m.orgId === orgId);
@@ -101,7 +108,7 @@ export default function ProfessionalDetail() {
   }
 
   return (
-    <Screen endKey={tab === 'messages' ? `${link.id}:${messages.length}` : undefined}>
+    <Screen endKey={tab === 'messages' ? `${link.id}:messages` : undefined} followKey={tab === 'messages' ? messages.length : undefined}>
       <Stack.Screen options={{ title: org.name }} />
       {familyPendingHandoffs(care.handoffs, care.links).filter((h) => h.kind === 'invite' && h.toOrgId === org.id).map((h) => (
         <HandoffReview key={h.id} h={h} />
@@ -140,6 +147,7 @@ export default function ProfessionalDetail() {
         <Thread
           messages={messages}
           mineIs="family"
+          draft={draft(`messages:${orgId}`)}
           nameOf={(m) => (m.senderStaffId ? staffName(m.senderStaffId) : m.senderMemberId === me.id ? t('common:you') : member(m.senderMemberId ?? '')?.name ?? '')}
           // Words of danger go as urgent: the practice is alerted at once, and it stays private from the person in recovery.
           onSend={(text) => {
