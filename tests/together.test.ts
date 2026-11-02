@@ -88,6 +88,8 @@ test('together: trust progress counts days from the saved start day; burnout nee
   // No saved day (the loaded copy only shows a default): nothing is counted, whatever the stage.
   for (const stage of ['active', 'recovery']) assert.equal(T.trustProgress({ days: 90 }, family({ stage, recoveryStartDay: day, recoveryStartSaved: null }), NOW), 0);
   const ci = (day: string, stress: number) => ({ id: day, memberId: 'mom', day, mood: 3, stress, selfCare: [] });
-  assert.equal(T.carryingALot(family({ checkIns: [ci('2026-09-28', 5), ci('2026-09-27', 4), ci('2026-09-26', 2)] }), 'mom'), false);
-  assert.equal(T.carryingALot(family({ checkIns: [ci('2026-09-28', 5), ci('2026-09-27', 4), ci('2026-09-26', 4)] }), 'mom'), true);
+  assert.equal(T.carryingALot(family({ checkIns: [ci('2026-09-28', 9), ci('2026-09-27', 7), ci('2026-09-26', 2)] }), 'mom'), false);
+  assert.equal(T.carryingALot(family({ checkIns: [ci('2026-09-28', 9), ci('2026-09-27', 7), ci('2026-09-26', 7)] }), 'mom'), true);
+  // The scale is 0-10 (default 3): moderate stress, however steady, is not "carrying a lot".
+  assert.equal(T.carryingALot(family({ checkIns: [ci('2026-09-28', 6), ci('2026-09-27', 5), ci('2026-09-26', 4), ci('2026-09-25', 6)] }), 'mom'), false);
 });
