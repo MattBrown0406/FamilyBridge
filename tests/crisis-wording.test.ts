@@ -15,6 +15,7 @@ test('crisis wording: family phrasing in English is caught', () => {
     'kill myself', 'he might kill himself', 'I keep thinking about killing myself', 'he wants to end his life', 'he tried to take his own life', "he doesn't want to live anymore", "I don't want to be alive",
     'he took too many pills', 'she took too much', 'he took a whole bottle of tylenol', "he's unconscious", "he's foaming at the mouth", "he isn't moving", "he's not responsive", 'non-responsive', "she won't respond", "can't get him to wake up", 'i gave him narcan', 'he needs narcan',
     'he has a knife', 'he has a rifle', "he's got a pistol", 'he is choking me', 'he beat me', 'he threw me against the wall', 'he will kill me', "he said he'd kill us", 'slit his wrists', 'she cut herself', 'i just want it to end', 'everyone would be better off without me', "he can't breathe", "he's choking", 'he is throwing up blood',
+    'he stabbed me', 'he raped me', "he's dying", 'I am not safe',
     'my son hit me', 'my husband hit me', 'my husband choked me', 'my daughter punched me', "he's going to kill me", 'he said he would kill me', 'he wants to kill me', 'my husband said he’d kill me',
     "he won't wake up at all", "he's not responding", 'he is turning blue', 'she has no pulse', 'he took all his pills', 'he took a bunch of pills', 'he hung himself', 'no reason to live', "I can't go on", "I can't go on like this", "I don't want to be here anymore",
     'he hit me', 'he choked me', 'threatening to kill us', 'he has a gun', 'seizures', 'unresponsive on the floor', 'her lips are blue', 'self-harm', 'he is cutting himself',
@@ -24,6 +25,7 @@ test('crisis wording: family phrasing in English is caught', () => {
 test('crisis wording: family phrasing in Spanish is caught, with or without its accents', () => {
   for (const text of [
     'se quiere matar', 'quiere quitarse la vida', 'se quiere morir', 'quiere morirse', 'no quiere vivir', 'no quiere vivir más', 'no despierta', 'no se despierta', 'se está cortando', 'se esta cortando', 'se está cortando los brazos', 'no está respirando', 'no esta respirando', 'no respira',
+    'nos va a matar', 'se pasó de dosis',
     'se tomó muchas pastillas', 'tomó demasiadas pastillas', 'se tomó un montón de pastillas', 'no se mueve', 'perdió el conocimiento', 'tiene los labios morados', 'respira muy lento', 'le di naloxona', 'necesito naloxona', 'tiene un cuchillo', 'me está ahorcando', 'me estranguló', 'estaría mejor muerta', 'se quiere ahorcar', 'se quiere tirar del puente', 'está inconsciente',
     'no quiero seguir viviendo', 'no lo puedo despertar', 'no la podemos despertar', 'se desmayó', 'no tiene pulso', 'se ahorcó', 'se tomó todas las pastillas', 'no responde', 'se está poniendo azul',
     'me pegó', 'Me pegó anoche', 'me pego', 'me pega', 'me quiero morir', 'quiero morir', 'matarme', 'cortarme', 'quitarme la vida', 'hacerme daño', 'se va a hacer daño', 'amenazó con matarme', 'tiene un arma', 'tiene una pistola', 'convulsión', 'tuvo una convulsión', 'se suicidó', 'sobredosis',

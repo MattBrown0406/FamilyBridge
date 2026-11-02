@@ -70,6 +70,7 @@
     "buyFine": "One-time purchase through the App Store. The session starts as soon as payment goes through.",
     "purchaseUnavailable": "Extra sessions can be purchased in the FamilyBridge iPhone app.",
     "packageFailed": "We couldn't load the session purchase just now. Try again, or use the lines above. If anyone is in danger, call 911, or call or text 988.",
+    "familyCanRead": "Others in your family can read this conversation. If it isn't safe for them to see it, call 988 or 911 instead.",
     "urgentPrivate": "The person in recovery won't see this message or the answer to it.",
     "purchaseHeld": "Your purchase is waiting for approval (for example, Ask to Buy), so nothing has been charged yet. You can start the session once it's approved. If someone is in danger now, call 911 or 988.",
     "purchasePending": "Payment received — we're confirming it with the App Store. Try starting the session again in a minute.",

@@ -1241,7 +1241,7 @@ test('round 31: a family writing to a crisis line is not stopped by the client f
   const thread = readFileSync('src/components/care/Thread.tsx', 'utf8');
   const send = thread.slice(thread.indexOf('const send'), thread.indexOf('return ('));
   // The filter is skipped only when the screen says so; the length guard still runs first.
-  assert.match(send, /const r = unfiltered \? null : moderate\(body\);\s*if \(r\?\.level === 'block'\)/);
+  assert.match(send, /const r = unfiltered \|\| danger \? null : moderate\(body\);\s*if \(r\?\.level === 'block'\)/);
   assert.ok(send.indexOf('overLimit(body, LIMITS.message)') < send.indexOf('moderate(body)'));
   // The family screen sets it from the organisation's crisis-line flag, as the server's guard reads it.
   const family = readFileSync('app/tools/professional/[orgId].tsx', 'utf8');

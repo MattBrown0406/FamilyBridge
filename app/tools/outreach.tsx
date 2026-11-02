@@ -36,7 +36,7 @@ export default function Outreach() {
   const ai = useAiConsent();
   const [draft, setDraft] = useState('');
   const [theirs, setTheirs] = useState('');
-  const [crisisSeen, setCrisisSeen] = useState('');
+  const [crisisSeen, setCrisisSeen] = useState(false);
   const [busy, setBusy] = useState<'rewrite' | 'reply' | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [upsell, setUpsell] = useState(false);
@@ -258,7 +258,7 @@ export default function Outreach() {
       <Section title={t('outreach.repliedTitle', { name: lovedName })}>
         <Card style={{ gap: space(3) }}>
           {/* What they wrote back can be the emergency. */}
-          {theirs !== crisisSeen && looksLikeCrisis(theirs) ? <CrisisNotice onDismiss={() => setCrisisSeen(theirs)} /> : null}
+          {!crisisSeen && looksLikeCrisis(theirs) ? <CrisisNotice onDismiss={() => setCrisisSeen(true)} /> : null}
           <Field placeholder={t('outreach.repliedPlaceholder', { name: lovedName })} value={theirs} onChangeText={(v) => { setTheirs(v); setLogged(false); }} multiline maxLength={1500} />
           <Button kind="secondary" icon="sparkles" title={busy === 'reply' ? t('common:actions.oneMoment') : t('outreach.helpAnswer')} disabled={!theirs.trim() || !!busy} onPress={() => ask('reply')} />
           {theirs.trim() ? (

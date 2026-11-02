@@ -67,7 +67,11 @@ export default function RightNow() {
     );
   }
 
-  const label = (s: Situation) => t(`rightNow.situations.${s}.label`, { name: lovedName });
+  // With no one added yet the name is "your loved one", at the start of the sentence.
+  const label = (s: Situation) => {
+    const text = t(`rightNow.situations.${s}.label`, { name: lovedName });
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  };
   const choose = (s: Situation) => {
     setSel(s);
     setSaved(null);

@@ -5,6 +5,7 @@ import { Text, View } from 'react-native';
 import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { looksLikeCrisis } from '@/lib/coach';
 import { Avatar, Body, Button, Card, Field, H2, Intro, Label, Row, Screen, Section, Small } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
@@ -43,7 +44,7 @@ function Scale({ value, onChange, max = 10, color, label }: { value: number; onC
 export default function CheckIn() {
   const { t } = useTranslation('checkin');
   const selfCareLabel = (v: string) => (SELF_CARE_KEYS[v] ? t(`selfCare.${SELF_CARE_KEYS[v]}`) : v);
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, update, save: saveEdit } = useFamily();
   const today = dayKey();
   const existing = state.checkIns.find((c) => c.memberId === me.id && c.day === today);
   const [mood, setMoodRaw] = useState(existing?.mood ?? 3);
@@ -79,18 +80,22 @@ export default function CheckIn() {
   }, [existingId]);
   const inRecovery = me.role === 'recovery';
   const [crisis, setCrisis] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
 
-  const save = () => {
+  const saveNow = async () => {
     // Read the day at save time: a screen left open past midnight files the check-in under the new day.
     const day = dayKey();
-    update((s) => {
+    setFailed(null);
+    // The person writing may be the one in danger, and no one reads this at once: help comes up right here.
+    setCrisis(looksLikeCrisis(note));
+    const refused = await saveEdit((s) => {
       const prev = s.checkIns.find((c) => c.memberId === me.id && c.day === day);
       const entry = { id: prev?.id ?? uid(), memberId: me.id, day, mood, stress, craving: inRecovery ? craving : undefined, selfCare: care, note: note.trim() || undefined };
       return { ...s, checkIns: [...s.checkIns.filter((c) => !(c.memberId === me.id && c.day === day)), entry] };
     });
-    setSaved(true);
-    // The person writing may be the one in danger, and no one reads this at once: help comes up right here.
-    setCrisis(looksLikeCrisis(note));
+    // "Saved" only once it has: a refused save was taken back.
+    if (refused) setFailed(friendlyError(refused));
+    else setSaved(true);
   };
 
   const recent = [...state.checkIns].sort((a, b) => b.day.localeCompare(a.day)).slice(0, 8);
@@ -137,9 +142,11 @@ export default function CheckIn() {
             })}
           </Row>
         </View>
-        <Field label={t('noteLabel')} value={note} onChangeText={setNote} multiline />
-        <Button title={saved ? t('saved') : existing ? t('update') : t('save')} onPress={save} kind={saved ? 'success' : 'primary'} />
+        <Field label={t(inRecovery ? 'noteLabel' : 'noteLabelHelper')} value={note} onChangeText={setNote} multiline />
+        {/* Above the button, where the tap was: below it, it opens off screen. */}
         {crisis ? <CrisisNotice onDismiss={() => setCrisis(false)} /> : null}
+        {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
+        <Button title={saved ? t('saved') : existing ? t('update') : t('save')} onPress={saveNow} kind={saved ? 'success' : 'primary'} />
       </Card>
 
       <Section title={t('familyCheckIns')}>
@@ -157,8 +164,8 @@ export default function CheckIn() {
                   {c.craving !== undefined ? ` · ${t('cravingValue', { value: c.craving })}` : ''}
                   {c.selfCare.length ? ` · ${c.selfCare.map(selfCareLabel).join(', ')}` : ''}
                 </Small>
-                {/* The note says it's shared with the family. */}
-                {c.note ? <Small style={{ color: colors.ink, marginTop: 2 }}>{c.note}</Small> : null}
+                {/* Shared as its label says. A helper's note may be about the person in recovery, who sees only their own. */}
+                {c.note && (!inRecovery || c.memberId === me.id) ? <Small style={{ color: colors.ink, marginTop: 2 }}>{c.note}</Small> : null}
               </View>
             </Card>
           );

@@ -100,7 +100,7 @@ export const isFormerMember = (memberId?: string): boolean => memberId === FORME
 
 export const messageFrom = (r: Row): CareMessage => ({
   id: r.id, familyId: r.family_id, orgId: r.org_id, senderMemberId: opt(r.sender_member_id),
-  senderStaffId: r.sender_staff_id ?? (r.sender_member_id ? undefined : FORMER_STAFF_ID), text: r.text, at: ts(r.at)!, urgent: !!r.urgent,
+  senderStaffId: r.sender_staff_id ?? (r.sender_member_id ? undefined : FORMER_STAFF_ID), text: r.text, at: ts(r.at)!, urgent: !!r.urgent, hiddenFromRecovery: !!r.hidden_from_recovery, answersMemberId: r.answers_member ?? undefined,
 });
 export const messageTo = (x: CareMessage): Row => ({
   id: x.id, family_id: x.familyId, org_id: x.orgId, sender_member_id: x.senderMemberId ?? null,

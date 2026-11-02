@@ -295,12 +295,20 @@ begin
 
   select id into oid from organizations where is_crisis_line order by created_at limit 1;
   if oid is null then raise exception 'crisis line not configured'; end if;
-  select coalesce(scope_on(jsonb_build_object('v', value), 'v'), false) into needs_plus from app_config where key = 'crisis_requires_plus';
-  if coalesce(needs_plus, false) and not family_is_premium(p_family) then raise exception 'plus required'; end if;
-
   -- Preserve an already-active practice connection and its explicit consent.
   select id into lid from family_links where family_id = p_family and org_id = oid and status = 'active' and (expires_at is null or expires_at > now());
-  if lid is not null then return lid; end if;
+  if lid is not null then
+    -- Someone in recovery asking for help in a session a helper opened joins it, and the line is told someone new is asking.
+    if i_am_recovery(p_family) and not crisis_link_open_to_me(lid) then
+      insert into crisis_participants(link_id, member_id) values (lid, my_member_id(p_family))
+      on conflict (link_id, member_id) do update set joined_at = now();
+      perform call_edge('notify', jsonb_build_object('event', 'crisis_started', 'id', lid, 'member', my_member_id(p_family), 'internal', true));
+    end if;
+    return lid;
+  end if;
+
+  select coalesce(scope_on(jsonb_build_object('v', value), 'v'), false) into needs_plus from app_config where key = 'crisis_requires_plus';
+  if coalesce(needs_plus, false) and not family_is_premium(p_family) then raise exception 'plus required'; end if;
 
   select * into cyc from crisis_cycle(p_family);
   if family_is_premium(p_family)
@@ -707,44 +715,152 @@ begin
 end $$;
 
 -- 19) SOS and urgent messages were open to everyone in the family, and a practice's replies were pushed to all of them.
---     "He has a knife and I'm hiding in the bathroom" reached the person it was about. For someone in recovery:
---     - an urgent message from someone else, and a practice's answer to one, stay out of sight;
---     - a crisis line or crisis-link thread shows only their own messages, and the practice's from when they started the
---       session or first wrote in it, so a person in recovery in crisis is still answered;
---     - the crisis link and session rows (which would announce an SOS) follow: theirs only.
---     Helpers and practices read as before; ordinary threads with a practice are unchanged. Notify asks the same function.
-create or replace function public.care_message_readable_by(p_member uuid, fid uuid, oid uuid, p_sender uuid, p_staff uuid, p_urgent boolean, p_at timestamptz)
-returns boolean language sql stable security definer set search_path = public as $$
-  select case
-    when coalesce((select m.role from family_members m where m.id = p_member and m.family_id = fid), '') <> 'recovery' then true
-    when p_sender = p_member then true
-    when p_urgent then false
-    -- A practice's words after someone else's urgent message are the answer to it, until the family writes again.
-    when p_staff is not null and coalesce((select m.urgent and m.sender_member_id <> p_member from care_messages m
-                                           where m.family_id = fid and m.org_id = oid and m.sender_member_id is not null and m.at <= p_at
-                                           order by m.at desc limit 1), false) then false
-    when not exists (select 1 from organizations o where o.id = oid and o.is_crisis_line)
-         and not exists (select 1 from family_links l where l.family_id = fid and l.org_id = oid and l.kind = 'crisis') then true
-    when p_staff is null then false
-    else exists (select 1 from crisis_sessions s join family_links l on l.id = s.link_id
-                 where s.family_id = fid and l.org_id = oid and s.started_by = p_member and s.started_at <= p_at)
-      or exists (select 1 from care_messages m where m.family_id = fid and m.org_id = oid and m.sender_member_id = p_member and m.at <= p_at)
-  end;
-$$;
-revoke all on function public.care_message_readable_by(uuid, uuid, uuid, uuid, uuid, boolean, timestamptz) from public, anon;
-grant execute on function public.care_message_readable_by(uuid, uuid, uuid, uuid, uuid, boolean, timestamptz) to authenticated, service_role;
+--     "He has a knife and I'm hiding in the bathroom" reached the person it was about. Each message now stores its own
+--     audience when it's written, so it doesn't change later when other rows come and go:
+--     - hidden_from_recovery: someone in recovery reads it only if they wrote it or it answers them (answers_member);
+--     - an urgent message, anything written during a crisis session, and a helper's messages for 24 hours after a
+--       helper's urgent one are hidden;
+--     - a practice's message follows the last family message in the window (24 hours, or the session), so a practice
+--       answers whoever wrote last. With none in a session, it goes to whoever started the session.
+--     Everything else stays as it was: an ordinary thread, routine messages a day later, a crisis line that became the
+--     family's ongoing practice. Helpers and practices read everything. The practice's screen shows which is which.
+alter table public.care_messages add column if not exists hidden_from_recovery boolean not null default false;
+alter table public.care_messages add column if not exists answers_member uuid references public.family_members(id) on delete set null;
+create index if not exists care_messages_answers_member_idx on public.care_messages (answers_member);
+
+create or replace function public.care_message_audience(fid uuid, oid uuid, p_sender uuid, p_urgent boolean, p_at timestamptz, out hidden boolean, out answers uuid)
+language plpgsql stable security definer set search_path = public as $$
+declare
+  sess record;
+  last_msg record;
+begin
+  hidden := false;
+  select s.started_at, s.started_by into sess
+    from crisis_sessions s join family_links l on l.id = s.link_id
+   where s.family_id = fid and l.org_id = oid and s.started_at <= p_at and p_at < s.ends_at
+   order by s.started_at limit 1;
+  if p_sender is not null then
+    hidden := coalesce(p_urgent, false) or sess.started_at is not null
+      or (coalesce((select m.role from family_members m where m.id = p_sender), '') <> 'recovery'
+          and exists (select 1 from care_messages c join family_members w on w.id = c.sender_member_id
+                      where c.family_id = fid and c.org_id = oid and c.urgent and w.role <> 'recovery'
+                        and c.at > p_at - interval '24 hours' and c.at <= p_at));
+    return;
+  end if;
+  select c.hidden_from_recovery as h, c.sender_member_id as who into last_msg
+    from care_messages c
+   where c.family_id = fid and c.org_id = oid and c.sender_member_id is not null
+     and c.at >= coalesce(sess.started_at, p_at - interval '24 hours') and c.at <= p_at
+   order by c.at desc limit 1;
+  if found then
+    hidden := last_msg.h;
+    answers := case when last_msg.h then last_msg.who end;
+  elsif sess.started_at is not null then
+    hidden := true;
+    answers := sess.started_by;
+  end if;
+end $$;
+revoke all on function public.care_message_audience(uuid, uuid, uuid, boolean, timestamptz) from public, anon, authenticated;
+
+-- Runs after guard_care_message (triggers run by name), which sets the time. Whatever a client sent for these is ignored.
+create or replace function public.set_care_message_audience()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare a record;
+begin
+  select * into a from care_message_audience(new.family_id, new.org_id, new.sender_member_id, new.urgent, coalesce(new.at, now()));
+  new.hidden_from_recovery := a.hidden;
+  new.answers_member := a.answers;
+  return new;
+end $$;
+drop trigger if exists zz_care_message_audience on public.care_messages;
+create trigger zz_care_message_audience before insert on public.care_messages for each row execute function public.set_care_message_audience();
+
+-- What's already there, oldest first, by the same rule.
+do $$
+declare r record; a record;
+begin
+  for r in select id, family_id, org_id, sender_member_id, urgent, at from public.care_messages order by at, id loop
+    select * into a from public.care_message_audience(r.family_id, r.org_id, r.sender_member_id, r.urgent, r.at);
+    if a.hidden or a.answers is not null then
+      update public.care_messages set hidden_from_recovery = a.hidden, answers_member = a.answers where id = r.id;
+    end if;
+  end loop;
+end $$;
 
 drop policy if exists msgs_read on public.care_messages;
 create policy msgs_read on public.care_messages for select using (
-  (public.is_family_member(family_id) and public.care_message_readable_by(public.my_member_id(family_id), family_id, org_id, sender_member_id, sender_staff_id, urgent, at))
+  (public.is_family_member(family_id)
+   and (not hidden_from_recovery or not public.i_am_recovery(family_id)
+        or sender_member_id = public.my_member_id(family_id) or answers_member = public.my_member_id(family_id)))
   or public.pro_linked(family_id, org_id));
+
+-- Someone in recovery who asks for help while a helper's session is open joins it (start_crisis_session): the crisis
+-- line is paged, and from then on the link is theirs to see. Server-only.
+create table if not exists public.crisis_participants (
+  link_id uuid not null references public.family_links(id) on delete cascade,
+  member_id uuid not null references public.family_members(id) on delete cascade,
+  joined_at timestamptz not null default now(),
+  primary key (link_id, member_id)
+);
+create index if not exists crisis_participants_member_id_idx on public.crisis_participants (member_id);
+alter table public.crisis_participants enable row level security;
+revoke all on public.crisis_participants from anon, authenticated;
+
+-- A crisis link is this person's if they started its latest session or joined since then. An old session of theirs on
+-- a link that a helper has reopened doesn't count.
+create or replace function public.crisis_link_open_to_me(lid uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from family_links l where l.id = lid and (
+    l.kind <> 'crisis'
+    or (select s.started_by from crisis_sessions s where s.link_id = l.id order by s.started_at desc limit 1) = my_member_id(l.family_id)
+    or exists (select 1 from crisis_participants p where p.link_id = l.id and p.member_id = my_member_id(l.family_id)
+               and p.joined_at >= coalesce((select max(s.started_at) from crisis_sessions s where s.link_id = l.id), 'epoch'::timestamptz))));
+$$;
+revoke all on function public.crisis_link_open_to_me(uuid) from public, anon;
+grant execute on function public.crisis_link_open_to_me(uuid) to authenticated;
 
 drop policy if exists links_read on public.family_links;
 create policy links_read on public.family_links for select using (
-  (public.is_family_member(family_id) and (kind <> 'crisis' or not public.i_am_recovery(family_id) or connected_by = public.my_member_id(family_id)))
+  (public.is_family_member(family_id) and (kind <> 'crisis' or not public.i_am_recovery(family_id) or public.crisis_link_open_to_me(id)))
   or public.is_org_staff(org_id));
 
 drop policy if exists sessions_read on public.crisis_sessions;
 create policy sessions_read on public.crisis_sessions for select using (
   public.is_family_member(family_id) and (not public.i_am_recovery(family_id) or started_by = public.my_member_id(family_id)));
 
+-- An invitation from the crisis line says an SOS happened, and carries the practice's note: for those who decide on it.
+-- A function because links_read hides the very link this asks about from someone in recovery.
+create or replace function public.family_has_crisis_link(fid uuid, oid uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from family_links l where l.family_id = fid and l.org_id = oid and l.kind = 'crisis');
+$$;
+revoke all on function public.family_has_crisis_link(uuid, uuid) from public, anon;
+grant execute on function public.family_has_crisis_link(uuid, uuid) to authenticated;
+drop policy if exists handoffs_read on public.care_handoffs;
+create policy handoffs_read on public.care_handoffs for select using (
+  (public.is_family_member(family_id)
+   and (not public.i_am_recovery(family_id) or public.is_family_approver(family_id) or kind <> 'invite'
+        or not public.family_has_crisis_link(family_id, to_org)))
+  or public.is_org_staff(from_org)
+  or (status = 'accepted' and public.is_org_staff(to_org)));
+
+-- Someone in recovery with a helper's session open is offered Start, not "used up" or a purchase: joining costs nothing.
+create or replace function public.crisis_line_status(p_family uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare cyc record;
+begin
+  if my_member_id(p_family) is null then return null; end if;
+  select * into cyc from crisis_cycle(p_family);
+  return jsonb_build_object(
+    'configured', exists (select 1 from organizations where is_crisis_line),
+    'requires_plus', coalesce((select scope_on(jsonb_build_object('v', value), 'v') from app_config where key = 'crisis_requires_plus'), false),
+    'premium', family_is_premium(p_family),
+    'included_remaining', case
+      when i_am_recovery(p_family) and exists (select 1 from family_links l join organizations o on o.id = l.org_id
+                                               where l.family_id = p_family and o.is_crisis_line and l.status = 'active' and l.kind = 'crisis' and l.expires_at > now()) then 1
+      when not family_is_premium(p_family) then 0
+      when exists (select 1 from crisis_sessions where family_id = p_family and source = 'included' and started_at >= cyc.cycle_start) then 0
+      else 1 end,
+    'credits', (select count(*) from crisis_credits where family_id = p_family and used_at is null and refunded_at is null),
+    'cycle_ends_at', cyc.cycle_end);
+end $$;

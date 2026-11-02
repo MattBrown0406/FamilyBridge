@@ -387,8 +387,10 @@ Deno.serve(async (req) => {
         return json({ ok: true });
       }
       case 'practice.delete': {
-        const { data: o } = await db.from('organizations').select('name').eq('id', body.id).single();
+        const { data: o } = await db.from('organizations').select('name, is_crisis_line').eq('id', body.id).single();
         if (!o || body.confirm !== o.name) return json({ error: 'Type the practice name exactly to confirm.' }, 400);
+        // Deleting the crisis line would end open SOS sessions and remove their messages.
+        if (o.is_crisis_line) return json({ error: 'This is the SOS crisis line. Choose another practice as the crisis line first.' }, 400);
         // A paid checkout still being finished may have started a Square subscription that isn't on file yet.
         // So may a payment link that was paid but not processed yet (the money would stay with a deleted practice).
         // Recent paid checkouts get one more finalize first, so a superseded one stops its stray subscription.

@@ -18,7 +18,7 @@ import { isFormerStaff, serverNowMs } from '@/store/careMap';
  * The same respect filter as family chat applies (and is enforced again on the server), except where `unfiltered` says
  * the server lets the message through.
  */
-export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, disabled, unfiltered }: {
+export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, disabled, unfiltered, badge, composerNote }: {
   messages: CareMessage[];
   mineIs: 'family' | 'pro';
   nameOf: (m: CareMessage) => string;
@@ -33,6 +33,10 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
    * family reporting danger has to be able to quote the threat, so the client doesn't stop it either.
    */
   unfiltered?: boolean;
+  /** A line under a message, for what a reader should know about it (who it's kept from). */
+  badge?: (m: CareMessage) => string | null;
+  /** A line above the composer: who the next message reaches. */
+  composerNote?: string | null;
 }) {
   const { t } = useTranslation('careTeam');
   const [text, setText] = useState('');
@@ -48,8 +52,10 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
     // Over the database's 4000 characters: keep the text and say so.
     if (overLimit(body, LIMITS.message)) return setTooLong(true);
     // A family writing to a practice that "usually replies within 8h" may be in danger now, sent or filtered.
-    if (mineIs === 'family' && looksLikeCrisis(body)) setCrisis(true);
-    const r = unfiltered ? null : moderate(body);
+    const danger = mineIs === 'family' && looksLikeCrisis(body);
+    if (danger) setCrisis(true);
+    // Words of danger go through (they're sent as urgent, which the server lets through): they often quote a threat.
+    const r = unfiltered || danger ? null : moderate(body);
     if (r?.level === 'block') {
       setBlocked(r.reasons);
       return;
@@ -83,6 +89,7 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
             <Small style={{ fontSize: 11 }}>
               {relTime(m.at, serverNow)} · {fmtTime(m.at)}
             </Small>
+            {badge?.(m) ? <Small style={{ fontSize: 11, color: colors.plum }}>{badge(m)}</Small> : null}
           </View>
         );
       })}
@@ -97,6 +104,7 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
       {tooLong ? <Small style={{ color: colors.coralDeep }}>{t('common:errors.tooLong', { max: LIMITS.message })}</Small> : null}
       {crisis ? <CrisisNotice onDismiss={() => setCrisis(false)} /> : null}
       {notSent ? <Small style={{ color: colors.coralDeep }}>{t('notSentKept')}</Small> : null}
+      {composerNote ? <Small style={{ color: colors.ink }}>{composerNote}</Small> : null}
       <View style={styles.composer}>
         <TextInput
           value={text}

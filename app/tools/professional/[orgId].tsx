@@ -9,6 +9,7 @@ import { ScopeToggles } from '@/components/care/ScopeToggles';
 import { TaskList } from '@/components/care/TaskList';
 import { Thread } from '@/components/care/Thread';
 import { Avatar, Body, Button, Card, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
+import { looksLikeCrisis } from '@/lib/coach';
 import { fmtWhen, relTime } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { familyPendingHandoffs } from '@/lib/handoffs';
@@ -29,7 +30,7 @@ export default function ProfessionalDetail() {
   const { t } = useTranslation('careTeam');
   const { orgId } = useLocalSearchParams<{ orgId: string }>();
   const { member, me } = useFamily();
-  const { care, canDecide, sendMessage, toggleTask, canToggleTask, setScopes, setLinkAi, disconnect } = useCare();
+  const { care, canDecide, sendMessage, sendUrgent, toggleTask, canToggleTask, setScopes, setLinkAi, disconnect } = useCare();
   const [tab, setTab] = useState<Tab>('messages');
   const [confirmOff, setConfirmOff] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -127,7 +128,7 @@ export default function ProfessionalDetail() {
             </Body>
           </Row>
           <Small style={{ color: colors.ink }}>{expired ? t('crisisEndedBody') : t('crisisBannerBody')}</Small>
-          {!expired && me.role !== 'recovery' ? <Small style={{ color: colors.ink }}>{t('crisisPrivate')}</Small> : null}
+          {!expired ? <Small style={{ color: colors.ink }}>{t(me.role === 'recovery' ? 'crisisFamilySees' : 'crisisPrivate')}</Small> : null}
         </Card>
       ) : null}
 
@@ -138,7 +139,9 @@ export default function ProfessionalDetail() {
           messages={messages}
           mineIs="family"
           nameOf={(m) => (m.senderStaffId ? staffName(m.senderStaffId) : m.senderMemberId === me.id ? t('common:you') : member(m.senderMemberId ?? '')?.name ?? '')}
-          onSend={(text) => sendMessage(org.id, text)}
+          // Words of danger go as urgent: the practice is alerted at once, and it stays private from the person in recovery.
+          onSend={(text) => (looksLikeCrisis(text) ? sendUrgent(org.id, text).then((ok) => (ok ? ('saved' as const) : ('refused' as const)), () => 'refused' as const) : sendMessage(org.id, text))}
+          composerNote={link.kind !== 'crisis' && me.role !== 'recovery' ? t('threadAudience') : null}
           placeholder={t('messagePlaceholder', { name: org.name })}
           empty={link.kind === 'crisis' ? t('crisisEmpty') : t('noMessages')}
           disabled={expired}

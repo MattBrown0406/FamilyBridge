@@ -501,39 +501,100 @@ update practice_billing set status = 'canceling', apple_user_id = '00000000-0000
 select pg_temp.ok(move_apple_plan('00000000-0000-0000-0000-00000000c0a2', '00000000-0000-0000-0000-00000000c0a3', '00000000-0000-0000-0000-000000000006', now(), false, null), 'moved to a practice with no row');
 select pg_temp.ok((select status = 'canceling' and note is null from practice_billing where org_id = '00000000-0000-0000-0000-00000000c0a3'), 'a canceling plan stays canceling');
 
--- SOS and urgent messages don't reach the person in recovery; ordinary threads do; their own session answers them.
-insert into families(id, name) values ('00000000-0000-0000-0000-0000000000a9', 'Hidden');
+-- SOS and urgent messages don't reach the person in recovery. Each message stores its audience as it's written.
+\set fam '''00000000-0000-0000-0000-0000000000a9'''
+\set mom '''00000000-0000-0000-0000-00000000a0a1'''
+\set sam '''00000000-0000-0000-0000-00000000a0a2'''
+\set line '''00000000-0000-0000-0000-00000000b0b1'''
+\set plain '''00000000-0000-0000-0000-00000000b0b2'''
+\set linel '''00000000-0000-0000-0000-00000000e0e1'''
+\set founder '''00000000-0000-0000-0000-00000000d0d1'''
+\set pat '''00000000-0000-0000-0000-00000000d0d2'''
+insert into families(id, name) values (:fam, 'Hidden');
 insert into auth.users(id) values ('00000000-0000-0000-0000-0000000000a1'), ('00000000-0000-0000-0000-0000000000a2') on conflict do nothing;
 insert into family_members(id, family_id, user_id, name, role, relation, status) values
-  ('00000000-0000-0000-0000-00000000a0a1', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-0000000000a1', 'Mom', 'parent', 'Mom', 'active'),
-  ('00000000-0000-0000-0000-00000000a0a2', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-0000000000a2', 'Sam', 'recovery', 'Son', 'active');
-insert into organizations(id, name, kind, is_crisis_line) values
-  ('00000000-0000-0000-0000-00000000b0b1', 'Line', 'interventionist', true), ('00000000-0000-0000-0000-00000000b0b2', 'Plain', 'interventionist', false);
-insert into org_staff(id, org_id, user_id, name, role, status) values
-  ('00000000-0000-0000-0000-00000000d0d1', '00000000-0000-0000-0000-00000000b0b1', null, 'Founder', 'owner', 'active'),
-  ('00000000-0000-0000-0000-00000000d0d2', '00000000-0000-0000-0000-00000000b0b2', null, 'Pat', 'owner', 'active');
+  (:mom, :fam, '00000000-0000-0000-0000-0000000000a1', 'Mom', 'parent', 'Mom', 'active'),
+  (:sam, :fam, '00000000-0000-0000-0000-0000000000a2', 'Sam', 'recovery', 'Son', 'active');
+insert into organizations(id, name, kind, is_crisis_line) values (:line, 'Line', 'interventionist', true), (:plain, 'Plain', 'interventionist', false);
+insert into org_staff(id, org_id, user_id, name, role, status) values (:founder, :line, null, 'Founder', 'owner', 'active'), (:pat, :plain, null, 'Pat', 'owner', 'active');
 insert into family_links(id, family_id, org_id, status, kind, scopes, connected_by) values
-  ('00000000-0000-0000-0000-00000000e0e1', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b1', 'active', 'crisis', '{}', '00000000-0000-0000-0000-00000000a0a1'),
-  ('00000000-0000-0000-0000-00000000e0e2', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b2', 'active', 'ongoing', '{}', '00000000-0000-0000-0000-00000000a0a1');
-alter table care_messages disable trigger user;
-insert into care_messages(id, family_id, org_id, sender_member_id, sender_staff_id, text, urgent, at) values
-  ('00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b1', '00000000-0000-0000-0000-00000000a0a1', null, 'he has a knife', true, now() - interval '50 minutes'),
-  ('00000000-0000-0000-0000-00000000f002', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b1', null, '00000000-0000-0000-0000-00000000d0d1', 'leave the house', false, now() - interval '40 minutes'),
-  ('00000000-0000-0000-0000-00000000f003', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b2', '00000000-0000-0000-0000-00000000a0a1', null, 'see you Tuesday', false, now() - interval '30 minutes'),
-  ('00000000-0000-0000-0000-00000000f004', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b2', null, '00000000-0000-0000-0000-00000000d0d2', 'see you then', false, now() - interval '29 minutes'),
-  ('00000000-0000-0000-0000-00000000f005', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b2', '00000000-0000-0000-0000-00000000a0a1', null, 'he threatened me', true, now() - interval '20 minutes'),
-  ('00000000-0000-0000-0000-00000000f006', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b2', null, '00000000-0000-0000-0000-00000000d0d2', 'are you safe?', false, now() - interval '19 minutes'),
-  ('00000000-0000-0000-0000-00000000f007', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b1', '00000000-0000-0000-0000-00000000a0a2', null, 'i need help too', false, now() - interval '10 minutes'),
-  ('00000000-0000-0000-0000-00000000f008', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b1', null, '00000000-0000-0000-0000-00000000d0d1', 'here for you', false, now() - interval '9 minutes');
-alter table care_messages enable trigger user;
+  ('00000000-0000-0000-0000-00000000e0e2', :fam, :plain, 'active', 'ongoing', '{}', :mom);
+alter table care_messages disable trigger guard_care_message;
+create function pg_temp.say(tag int, oid uuid, member uuid, staff uuid, body text, ago interval, is_urgent boolean default false) returns void language sql as $$
+  insert into care_messages(id, family_id, org_id, sender_member_id, sender_staff_id, text, urgent, at)
+  values (('00000000-0000-0000-0000-0000000f' || lpad(tag::text, 4, '0'))::uuid, '00000000-0000-0000-0000-0000000000a9', oid, member, staff, body, is_urgent, now() - ago);
+$$;
+create function pg_temp.sam_reads(oid uuid) returns text language plpgsql as $$
+declare r text;
+begin
+  perform pg_temp.be('a2');
+  select string_agg(right(id::text, 4), ',' order by id) into r from care_messages where family_id = '00000000-0000-0000-0000-0000000000a9' and org_id = oid;
+  perform pg_temp.be(null);
+  return coalesce(r, '');
+end $$;
+-- An ordinary thread: everyone reads it.
+select pg_temp.say(1, :plain, :mom, null, 'see you Tuesday', '3 days');
+select pg_temp.say(2, :plain, null, :pat, 'see you then', '3 days');
+-- Mom's urgent message, the answer, and the rest of the emergency stay away from Sam.
+select pg_temp.say(3, :plain, :mom, null, 'he threatened me', '2 hours', true);
+select pg_temp.say(4, :plain, null, :pat, 'are you safe?', '119 minutes');
+select pg_temp.say(5, :plain, :mom, null, 'he took the keys', '118 minutes');
+select pg_temp.say(6, :plain, null, :pat, 'call 911, do not go home', '117 minutes');
+select pg_temp.ok(pg_temp.sam_reads(:plain) = '0001,0002', 'an urgent message, the answers and what follows stay away from the person in recovery');
+-- Sam writes himself: he reads what he wrote and the answer to it, not what came before.
+select pg_temp.say(7, :plain, :sam, null, 'whats going on', '60 minutes');
+select pg_temp.say(8, :plain, null, :pat, 'we can talk Thursday', '59 minutes');
+select pg_temp.ok(pg_temp.sam_reads(:plain) = '0001,0002,0007,0008', 'someone in recovery reads their own message and the answer to it');
 select pg_temp.be('a1');
-select pg_temp.ok((select count(*) = 8 from care_messages where family_id = '00000000-0000-0000-0000-0000000000a9'), 'a parent reads the whole family''s threads');
-select pg_temp.be('a2');
-select pg_temp.ok((select array_agg(right(id::text, 1) order by id) = array['3','4','7','8'] from care_messages where family_id = '00000000-0000-0000-0000-0000000000a9'), 'the person in recovery reads ordinary messages, their own and answers to them, not an urgent or SOS one');
-select pg_temp.ok((select count(*) = 1 from family_links where family_id = '00000000-0000-0000-0000-0000000000a9'), 'someone else''s crisis link is out of sight for the person in recovery');
+select pg_temp.ok((select count(*) = 8 from care_messages where family_id = :fam), 'a helper reads the whole thread');
 select pg_temp.be(null);
-select pg_temp.ok(not care_message_readable_by('00000000-0000-0000-0000-00000000a0a2', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b2', null, '00000000-0000-0000-0000-00000000d0d2', false, now()), 'notify doesn''t push an answer to an urgent message to the person in recovery');
-select pg_temp.ok(care_message_readable_by('00000000-0000-0000-0000-00000000a0a1', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b2', null, '00000000-0000-0000-0000-00000000d0d2', false, now()), 'notify pushes it to the parent');
+-- A day later a routine message reaches everyone, and the privacy doesn't depend on the urgent message surviving.
+select pg_temp.ok(not (care_message_audience(:fam, :plain, null, false, now() + interval '2 days')).hidden, 'a practice''s routine message a day later reaches everyone');
+delete from care_messages where id = '00000000-0000-0000-0000-0000000f0003';
+select pg_temp.ok(pg_temp.sam_reads(:plain) = '0001,0002,0007,0008', 'the answer stays private after the urgent message is gone');
+-- Mom's SOS: Sam sees neither it nor the link, is offered Start, and asking for help joins it free and pages the line.
+insert into family_links(id, family_id, org_id, status, kind, scopes, expires_at, connected_by) values (:linel, :fam, :line, 'active', 'crisis', '{}', now() + interval '20 hours', :mom);
+insert into crisis_sessions(family_id, link_id, started_by, started_at, ends_at, source) values (:fam, :linel, :mom, now() - interval '4 hours', now() + interval '20 hours', 'included');
+select pg_temp.say(9, :line, :mom, null, 'he has a knife', '3 hours', true);
+select pg_temp.say(10, :line, null, :founder, 'leave the house', '179 minutes');
+select pg_temp.ok(pg_temp.sam_reads(:line) = '', 'someone in recovery reads nothing of a helper''s SOS');
+select pg_temp.be('a2');
+select pg_temp.ok((select count(*) = 0 from family_links where id = :linel), 'a helper''s crisis link is out of sight');
+select pg_temp.ok((select count(*) = 0 from crisis_sessions where link_id = :linel), 'a helper''s session is out of sight');
+select pg_temp.ok((crisis_line_status(:fam)->>'included_remaining')::int = 1, 'someone in recovery is offered Start, not a purchase, with a session open');
+select pg_temp.ok(start_crisis_session(:fam) = :linel, 'asking for help joins the open session');
+select pg_temp.ok((select count(*) = 1 from family_links where id = :linel), 'once joined, the link is theirs to see');
+select pg_temp.be(null);
+select pg_temp.ok((select count(*) = 1 from crisis_sessions where link_id = :linel), 'joining makes no new session and spends nothing');
+select pg_temp.say(11, :line, :sam, null, 'i need help too', '10 minutes');
+select pg_temp.say(12, :line, null, :founder, 'here for you', '9 minutes');
+select pg_temp.say(13, :line, :mom, null, 'he is still here', '8 minutes');
+select pg_temp.say(14, :line, null, :founder, 'stay in the bedroom', '7 minutes');
+select pg_temp.ok(pg_temp.sam_reads(:line) = '0011,0012', 'in a session the practice answers whoever wrote last; a helper''s lines and the answers to them stay hidden');
+-- A session helper reopened later: Sam's old part in it doesn't bring the link back.
+update crisis_sessions set started_at = now() - interval '60 days', ends_at = now() - interval '59 days', started_by = :sam where link_id = :linel;
+delete from crisis_participants;
+insert into crisis_sessions(family_id, link_id, started_by, started_at, ends_at, source) values (:fam, :linel, :mom, now() - interval '1 minute', now() + interval '20 hours', 'included');
+select pg_temp.be('a2');
+select pg_temp.ok((select count(*) = 0 from family_links where id = :linel), 'an old session of theirs doesn''t bring back a helper''s new one');
+select pg_temp.be(null);
+select pg_temp.ok((care_message_audience(:fam, :line, null, false, now())).hidden, 'a practice''s reply in a helper''s new session stays private');
+-- The line as an ongoing practice is an ordinary thread again.
+update family_links set kind = 'ongoing', expires_at = null where id = :linel;
+delete from crisis_sessions where link_id = :linel;
+delete from care_messages where org_id = :line;
+select pg_temp.say(15, :line, null, :founder, 'hi Sam, first session is Tuesday', '1 minute');
+select pg_temp.ok(pg_temp.sam_reads(:line) = '0015', 'a crisis line that became the family''s practice reaches everyone');
+-- An invitation from the crisis line is for those who decide.
+update family_links set kind = 'crisis', expires_at = now() + interval '1 hour' where id = :linel;
+insert into care_handoffs(id, family_id, from_org, to_org, from_org_name, to_org_name, to_org_kind, kind, note) values
+  ('00000000-0000-0000-0000-0000000fa001', :fam, :line, :line, 'Line', 'Line', 'interventionist', 'invite', 'after what happened Tuesday');
+select pg_temp.be('a2');
+select pg_temp.ok((select count(*) = 0 from care_handoffs where family_id = :fam), 'a crisis line invitation stays away from the person in recovery');
+select pg_temp.be('a1');
+select pg_temp.ok((select count(*) = 1 from care_handoffs where family_id = :fam), 'an approver sees it');
+select pg_temp.be(null);
+alter table care_messages enable trigger guard_care_message;
 
 select 'year-end audit: all passed' as result;
 rollback;

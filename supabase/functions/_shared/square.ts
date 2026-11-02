@@ -651,6 +651,13 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
   // The plan is on; a later call (Square's retry of the webhook, or the return page) saves this record.
   if (saveError) throw saveError;
   if (!subscriptionId) await alertManualRenewal(db, c, org, own);
+  // The renewal's start_date is that day on Square's calendar, and the charge lands some time that day: the plan runs a
+  // little past it, as later renewals do (paidThrough), or an evening purchase lapses the night before its first renewal.
+  // Only now: a retry reads its renewal date from this field. If this write fails, later renewals still set it.
+  if (subscriptionId) {
+    const { error: graceError } = await db.from('organizations').update({ plan_until: paidThrough(ymd(until)) }).eq('id', c.org_id).eq('plan_until', until.toISOString());
+    if (graceError) console.error('first renewal grace', graceError);
+  }
   return { ok: true, plan, period, until: until.toISOString(), renews: !!(subscriptionId ?? prevId) };
 }
 

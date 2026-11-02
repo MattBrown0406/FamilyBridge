@@ -110,11 +110,12 @@ function Gate() {
       </View>
     );
   }
-  if (syncError) {
+  // The offline screen says it itself, and the banner would sit over its heading.
+  if (syncError && mode !== 'offline') {
     return (
       <View style={styles.banner} pointerEvents="none">
         {/* Only a failed save gets "Couldn't save": this is also where a failed read says so. */}
-        <Text style={styles.bannerText}>{syncError === t('auth:errors.loadFailed') || syncError === t('reminderCleanup') ? syncError : t('syncError', { message: syncError })}</Text>
+        <Text style={styles.bannerText}>{syncError === t('auth:errors.loadFailed') || syncError === t('reminderCleanup') || syncError === t('signOutFailed') ? syncError : t('syncError', { message: syncError })}</Text>
       </View>
     );
   }

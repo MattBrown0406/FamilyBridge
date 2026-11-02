@@ -98,7 +98,7 @@ async function handle(req: Request): Promise<Response> {
     userId = u.user.id;
   }
 
-  let body: { event?: Event; id?: string };
+  let body: { event?: Event; id?: string; member?: string };
   const got = await readJson(req, SMALL_BODY);
   if (!got.ok && got.tooLarge) return tooLarge(CORS);
   if (!got.ok) return json({ error: 'bad json' }, 400);
@@ -183,7 +183,8 @@ async function handle(req: Request): Promise<Response> {
     if (!link || link.kind !== 'crisis') return json({ error: 'not found' }, 404);
     familyId = link.family_id;
     const { data: fam } = await admin.from('families').select('name').eq('id', familyId).single();
-    const { data: starter } = await admin.from('family_members').select('name, user_id').eq('id', link.connected_by).maybeSingle();
+    // member: someone in recovery joining a session a helper opened.
+    const { data: starter } = await admin.from('family_members').select('name, user_id').eq('id', body.member ?? link.connected_by).maybeSingle();
     senderUserId = starter?.user_id ?? null;
     const staff = await staffOf(link.org_id);
     recipients = asRecipients(staff);
@@ -270,14 +271,8 @@ async function handle(req: Request): Promise<Response> {
       const author = staff.find((st) => st.id === (row.sender_staff_id ?? row.created_by_staff_id));
       senderUserId = author?.user_id ?? null;
       if (event === 'care_message') {
-        // Only those who can read it: an answer to an urgent or SOS message doesn't reach the person it may be about. If
-        // that can't be checked, they get nothing rather than someone else's emergency on their lock screen.
-        const readable = await Promise.all(family.map(async (m) => {
-          if (m.role !== 'recovery') return true;
-          const { data, error } = await admin.rpc('care_message_readable_by', { p_member: m.id, fid: familyId, oid: row.org_id, p_sender: row.sender_member_id ?? null, p_staff: row.sender_staff_id ?? null, p_urgent: !!row.urgent, p_at: row.at });
-          return !error && data === true;
-        }));
-        recipients = family.filter((_, i) => readable[i]);
+        // Only those who can read it: the row says if it's kept from someone in recovery (who it answers still gets it).
+        recipients = family.filter((m) => m.role !== 'recovery' || !row.hidden_from_recovery || m.id === row.answers_member);
         set([`${practice} · ${author?.name ?? ''}`, row.text], [`${practice} · ${author?.name ?? ''}`, row.text]);
       } else {
         const assignee = row.assigned_member_id ? family.find((m) => m.id === row.assigned_member_id) : null;

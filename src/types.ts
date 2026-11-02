@@ -703,6 +703,9 @@ export interface CareTask {
 }
 
 export interface CareMessage {
+  /** Kept from someone in recovery unless they wrote it or it answers them (set by the server as it's written). */
+  hiddenFromRecovery?: boolean;
+  answersMemberId?: string;
   id: string;
   familyId: string;
   orgId: string;

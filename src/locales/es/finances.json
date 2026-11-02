@@ -20,10 +20,12 @@
     "cash": "Efectivo"
   },
   "flags": {
+    "cashSuggested": "Solicitud de efectivo: la regla sugerida es no dar efectivo",
     "cash": "Solicitud en efectivo — el acuerdo familiar dice: nada de efectivo",
     "overLimit": "Superaría el límite mensual de {{limit}}"
   },
   "stats": {
+    "ofSuggested": "del límite sugerido de {{limit}}",
     "thisMonth": "Este mes",
     "ofLimit": "de {{limit}} de límite",
     "awaitingVote": "Esperando votación",

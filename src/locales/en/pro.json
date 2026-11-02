@@ -41,6 +41,8 @@
   "waitingHours_other": "Waiting {{count}}h",
   "moreSignals_one": "+{{count}} more",
   "moreSignals_other": "+{{count}} more",
+  "hiddenFromRecovery": "Not shown to the person in recovery",
+  "privateNext": "Your reply won't be shown to the person in recovery: it follows an urgent or SOS message from someone else in the family.",
   "checkInNotes": "Notes from check-ins",
   "onTrackLine": "Following through — nothing needs attention.",
   "nothingSharedLine": "This family hasn't shared anything with you yet.",

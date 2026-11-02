@@ -18,6 +18,7 @@
     "outside": "tiempo al aire libre",
     "hobby": "pasatiempo"
   },
+  "noteLabelHelper": "¿Algo que tengas en mente? (la persona en recuperación no lo ve; lo ven los demás familiares y los profesionales con quienes tu familia comparte los check-ins)",
   "noteLabel": "¿Algo que tengas en mente? (lo ve tu familia y los profesionales con quienes tu familia comparte los check-ins)",
   "saved": "Guardado ✓",
   "update": "Actualizar registro",

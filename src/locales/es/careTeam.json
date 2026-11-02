@@ -135,7 +135,9 @@
   "urgent": "Urgente",
   "crisisBanner_one": "Sesión de crisis de 24 horas · queda {{count}} hora",
   "crisisBanner_other": "Sesión de crisis de 24 horas · quedan {{count}} horas",
-  "crisisPrivate": "La persona en recuperación no ve esta conversación.",
+  "crisisPrivate": "La persona en recuperación no ve lo que escribes aquí ni las respuestas.",
+  "crisisFamilySees": "Otras personas de tu familia pueden leer esta conversación. Si no es seguro que la vean, llama al 988 o al 911.",
+  "threadAudience": "Toda tu familia puede leer esta conversación, excepto lo urgente y sus respuestas, que no ve la persona en recuperación.",
   "crisisBannerBody": "Ven el nombre de tu familia, los nombres de sus miembros, los días en recuperación y estos mensajes. Nada más a menos que decidas compartirlo (Privacidad). Esta conversación se guarda para el cuidado de tu familia. Si alguien está en peligro, llama al 911.",
   "crisisEmpty": "Cuéntale lo que está pasando, con tus propias palabras. Te responderá aquí.",
   "handoff": {

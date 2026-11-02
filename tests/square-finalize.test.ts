@@ -185,7 +185,8 @@ test('finalizeCheckout: a failed renewal save fails the call, and a later retry 
   h.ageClaim(10 * 60e3);
   assert.equal(await h.webhook(paidEvent), 200);
   assert.deepEqual([h.bill()?.source, h.bill()?.status, h.bill()?.square_subscription_id], ['square', 'active', 'NEW1']);
-  assert.equal(h.planUntil(), extended, 'plan not extended twice');
+  // Not extended twice: only the same grace past the first renewal's day that later renewals get.
+  assert.equal(h.planUntil(), new Date(`${new Date(extended).toISOString().slice(0, 10)}T23:59:59Z`).getTime() + 2 * DAY, 'plan not extended twice');
   assert.equal(h.subs.NEW1.start_date, new Date(extended).toISOString().slice(0, 10));
   assert.equal(h.square.filter((x) => x === 'POST /v2/subscriptions').length, 1, 'the first attempt\'s subscription is found, not created again');
   assert.ok(h.square.includes('POST /v2/subscriptions/search'));

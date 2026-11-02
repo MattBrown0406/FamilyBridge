@@ -37,21 +37,26 @@ async function replyPushes(rpc: any) {
 }
 
 // A reply like "leave the house now" must not land on the phone of the person it may be about.
-test('a practice reply the person in recovery can\'t read isn\'t pushed to them', async () => {
-  const to = await replyPushes(async (_fn: string, a: any) => ({ data: a.p_member !== 'm-sam', error: null }));
+test('a practice reply kept from the person in recovery isn\'t pushed to them', async () => {
+  tables.care_messages[0].hidden_from_recovery = true;
+  tables.care_messages[0].answers_member = null;
+  const to = await replyPushes(async () => ({ data: null, error: null }));
   assert.ok(to.includes('T-mom'), String(to));
   assert.ok(!to.includes('T-sam'), String(to));
 });
 
-test('if that can\'t be checked, the person in recovery gets nothing', async () => {
-  const to = await replyPushes(async () => ({ data: null, error: { message: 'down' } }));
-  assert.ok(to.includes('T-mom'), String(to));
-  assert.ok(!to.includes('T-sam'), String(to));
-});
-
-test('a reply they can read is pushed to them', async () => {
-  const to = await replyPushes(async () => ({ data: true, error: null }));
+test('a reply that answers them is pushed to them', async () => {
+  tables.care_messages[0].hidden_from_recovery = true;
+  tables.care_messages[0].answers_member = 'm-sam';
+  const to = await replyPushes(async () => ({ data: null, error: null }));
   assert.ok(to.includes('T-sam'), String(to));
+});
+
+test('an ordinary reply is pushed to the whole family', async () => {
+  tables.care_messages[0].hidden_from_recovery = false;
+  tables.care_messages[0].answers_member = null;
+  const to = await replyPushes(async () => ({ data: null, error: null }));
+  assert.ok(to.includes('T-mom') && to.includes('T-sam'), String(to));
 });
 
 test('crisis checks cover the check-in note and messages to a practice; a family sharing nothing isn\'t "on track"', async () => {

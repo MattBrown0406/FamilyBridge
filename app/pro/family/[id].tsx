@@ -144,6 +144,16 @@ export default function FamilyFile() {
             onSend={(text) => update((s) => ({ ...s, messages: [...s.messages, { id: uid(), familyId: link.familyId, orgId: s.org.id, senderStaffId: s.meId, text, at: new Date(serverNowMs()).toISOString() }] }))}
             placeholder={t('messagePlaceholder', { family: f.familyName })}
             empty={t('noMessages')}
+            // The server decides who reads a message as it's written; the practice sees which way it went.
+            badge={(m) => {
+              const reaches = (id?: string) => f.members.find((x) => x.id === id)?.role === 'recovery';
+              return m.hiddenFromRecovery && !reaches(m.senderMemberId) && !reaches(m.answersMemberId) ? t('hiddenFromRecovery') : null;
+            }}
+            composerNote={(() => {
+              const last = [...row.messages].filter((m) => m.senderMemberId).sort((a, b) => b.at.localeCompare(a.at))[0];
+              if (!last?.hiddenFromRecovery || f.members.find((x) => x.id === last.senderMemberId)?.role === 'recovery') return null;
+              return link.kind === 'crisis' || serverNowMs() - new Date(last.at).getTime() < 24 * 3600e3 ? t('privateNext') : null;
+            })()}
           />
         </View>
       ) : null}

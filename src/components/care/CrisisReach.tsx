@@ -274,6 +274,7 @@ export function CrisisReach() {
         <Text style={styles.title}>{t('sos.founderTitle')}</Text>
       </Row>
       <Body>{t('sos.founderBody')}</Body>
+      {me?.role === 'recovery' ? <Small style={{ color: colors.ink }}>{t('sos.familyCanRead')}</Small> : null}
       {needsPurchase && awaitingCredit ? (
         <View style={{ gap: space(2) }}>
           <Button icon="chatbubbles" title={busy ? t('common:actions.oneMoment') : t('sos.founderButton')} disabled={busy} onPress={begin} />

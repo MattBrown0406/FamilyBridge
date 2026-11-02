@@ -72,7 +72,7 @@ Live Coaching keeps working between the two steps: `bump_live_usage` takes no ar
 
 - `20261101000000` reopens money requests from the last 60 days that a bug declined with no "no" vote. They return as pending with no push.
 - `20261102000000` moves the Family Insights run to the US evening (`0 22-23,0-4 * * *` UTC), so reads and their pushes stop drifting into the night.
-- `20261102000000` also keeps urgent and SOS messages, and crisis links and sessions, away from the person in recovery unless it's their own; `notify` asks the same rule before pushing a practice's reply, so deploy it after the migration.
+- `20261102000000` also keeps urgent and SOS messages, the answers to them, crisis links and sessions, and crisis line invitations away from the person in recovery unless they're their own. Each message stores its audience (`hidden_from_recovery`, `answers_member`), existing messages are filled in by the same rule, and `notify` reads it before pushing a practice's reply, so deploy `notify` after the migration. Someone in recovery who starts SOS during a helper's session joins it at no cost and the line is paged (`crisis_participants`).
 
 ## Decisions before submitting 6.2
 
