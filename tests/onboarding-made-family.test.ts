@@ -53,3 +53,11 @@ test('a create that made nothing keeps the invite; a join after it clears it wit
   await m.fill(1, 'onboarding.joinSubmit');
   assert.deepEqual(m.did, ['clearInvite']);
 });
+
+test('made, then the first read fails (offline): the invite is used up and the family marked fresh anyway', async () => {
+  // createFamily answers null, but the store went offline, so this screen never sees "synced".
+  const store = { mode: 'noFamily', createFamily: async () => { store.mode = 'offline'; return null; } };
+  const m = mount(store);
+  await m.fill(0, 'onboarding.createSubmit');
+  assert.deepEqual(m.did, ['clearInvite', 'fresh:null']);
+});

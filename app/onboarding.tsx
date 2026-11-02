@@ -101,9 +101,15 @@ export default function Onboarding() {
       : path === 'practice' ? await createOrg(orgName, orgKind, pro)
       : await joinOrg(staffCode, pro);
     setBusy(false);
-    // Joined: the invite from the link is used up. A family made here does the same (and marks itself fresh) once it
-    // opens, above.
+    // Joined, or made a family: the invite from the link is used up, and a family made here is marked fresh. Done
+    // here too (not only once the family opens, above), since a family whose first read failed sends this screen to
+    // /offline and the effect never runs. Both are safe to run twice.
     if (!e && path === 'join') void clearPendingInvite();
+    if (!e && path === 'create') {
+      madeHere.current = null;
+      void clearPendingInvite();
+      if (role !== 'recovery') void markFreshFamily(focus);
+    }
     // Already in the person's language (a wrong invite code and a wrong staff code each have their own message).
     if (e) setErr(e);
   };
