@@ -28,10 +28,10 @@ function setup(messages: Row[], readFails = false, sendFails: string[] = []) {
   };
   const from = (t: string) => {
     const f: ((r: Row) => boolean)[] = [];
-    let one = false, ranged = false;
+    let one = false, ranged = false, lim = Infinity;
     const sorts: [string, boolean][] = [];
     const q: any = {
-      select: () => q, limit: () => q,
+      select: () => q, limit: (n: number) => ((lim = n), q),
       order: (c: string, o?: { ascending?: boolean }) => (sorts.push([c, o?.ascending !== false]), q),
       eq: (c: string, v: unknown) => (f.push((r) => r[c] === v), q),
       in: (c: string, vs: unknown[]) => (f.push((r) => vs.includes(r[c])), q),
@@ -43,7 +43,8 @@ function setup(messages: Row[], readFails = false, sendFails: string[] = []) {
         const m = (tables[t] ?? []).filter((r) => f.every((fn) => fn(r)));
         const key = (r: Row, c: string) => (c === 'at' ? us(r[c]) : r[c]);
         for (const [c, asc] of [...sorts].reverse()) m.sort((x, y) => (key(x, c) < key(y, c) ? -1 : key(x, c) > key(y, c) ? 1 : 0) * (asc ? 1 : -1));
-        return res({ data: one ? m[0] ?? null : m, error: null });
+        const page = m.slice(0, lim);
+        return res({ data: one ? page[0] ?? null : page, error: null });
       },
     };
     return q;
@@ -101,5 +102,15 @@ test('notify: when a run\'s first urgent email fails to send, the next message i
   const h = setup([urgent('m1', 0), urgent('m2', 3), urgent('m3', 5), urgent('m4', 11)], false, ['m1']);
   for (const id of ['m1', 'm2', 'm3', 'm4']) await h.send(id);
   assert.deepEqual(h.emails.map((e) => e.text.match(/msg (m\d)/)?.[1]), ['m2', 'm4']);
+  assert.equal(h.pushes.length, 4);
+});
+
+// Round 69: past the run check's read (1,000 urgent messages that day) the message isn't in it: its own 10-minute slot
+// stands in for its run, so a flood still emails once per slot, not once per message.
+test('notify: past a day of 1,000 urgent messages, the email still goes at most once per 10-minute slot', async () => {
+  const earlier = Array.from({ length: 1000 }, (_, i) => urgent(`e${i}`, -1001 + i));
+  const h = setup([...earlier, urgent('m1', 0), urgent('m2', 1), urgent('m3', 2), urgent('m4', 11)]);
+  for (const id of ['m1', 'm2', 'm3', 'm4']) await h.send(id);
+  assert.deepEqual(h.emails.map((e) => e.text.match(/msg (m\d)/)?.[1]), ['m1', 'm4']);
   assert.equal(h.pushes.length, 4);
 });

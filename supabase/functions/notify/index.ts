@@ -48,6 +48,8 @@ const HUDDLE_SIGNS = 3;
 
 /** A practice is emailed about one family's urgent messages at most this often (each one is still pushed). */
 const URGENT_EMAIL_GAP_MS = 10 * 60e3;
+/** How many of a day's urgent messages the run check reads. */
+const URGENT_RUN_READ = 1000;
 
 type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string; left_at?: string | null }
@@ -490,14 +492,15 @@ async function handle(req: Request): Promise<Response> {
  * then the next one at least URGENT_EMAIL_GAP_MS after the last run's start. Worked out from the urgent family messages
  * of the day before it (their own times), so nothing extra is stored and every call agrees. The upper bound is the
  * row's own `at` as the database gave it (microseconds; a Date would drop them and leave the row itself out). A failed
- * read, or not finding the message, makes it a run of its own: an urgent email is never held back by this check.
+ * read, or not finding the message, makes it a run of its own: an urgent email is never held back by this check. Past
+ * URGENT_RUN_READ messages that day, the message's own 10-minute slot is its run.
  */
 async function urgentEmailRun(admin: ReturnType<typeof createClient>, row: Record<string, any>): Promise<string> {
   try {
     const at = row.at ? new Date(row.at).getTime() : NaN;
     if (!Number.isFinite(at) || typeof row.at !== 'string') return row.id;
     const { data, error } = await admin.from('care_messages').select('id, at, sender_member_id').eq('family_id', row.family_id).eq('org_id', row.org_id).eq('urgent', true)
-      .gte('at', new Date(at - 864e5).toISOString()).lte('at', row.at).order('at', { ascending: true }).order('id', { ascending: true }).limit(1000);
+      .gte('at', new Date(at - 864e5).toISOString()).lte('at', row.at).order('at', { ascending: true }).order('id', { ascending: true }).limit(URGENT_RUN_READ);
     if (error || !data) return row.id;
     let last = -Infinity;
     let start = row.id as string;
@@ -510,6 +513,9 @@ async function urgentEmailRun(admin: ReturnType<typeof createClient>, row: Recor
       }
       if (m.id === row.id) return start;
     }
+    // Past URGENT_RUN_READ urgent messages that day the message itself is beyond the read: a 10-minute slot of its own
+    // time stands in for its run, so a flood still emails at most once per slot rather than once per message.
+    if (data.length >= URGENT_RUN_READ) return `${row.family_id}-${row.org_id}-${Math.floor(at / URGENT_EMAIL_GAP_MS)}`;
     return row.id;
   } catch (e) {
     console.error('notify: urgent email check', e);
