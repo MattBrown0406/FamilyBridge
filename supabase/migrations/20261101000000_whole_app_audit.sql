@@ -3490,3 +3490,28 @@ revoke all on function public.guard_insight_after_clear() from public, anon, aut
 drop trigger if exists guard_insight_after_clear on public.family_insights;
 create trigger guard_insight_after_clear before insert on public.family_insights
   for each row execute function public.guard_insight_after_clear();
+
+-- 59r) Registering a lab kit again after the answer was lost (a retry) said 'kit already registered' for the
+--     family's own kit. When the kit code is already registered at that lab for the same family, member and lab, the
+--     existing kit's id is returned; a kit registered to anyone else still answers 'kit already registered'. The
+--     checks and everything else are as in 59e.
+create or replace function public.register_lab_kit(p_family uuid, p_member uuid, p_lab uuid, p_code text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare kid uuid;
+begin
+  if my_member_id(p_family) is null then raise exception 'not a member of this family'; end if;
+  if not exists (select 1 from family_members where id = p_member and family_id = p_family and status = 'active'
+                 and left_at is null) then raise exception 'unknown member'; end if;
+  if not exists (select 1 from lab_partners where id = p_lab and active) then raise exception 'lab not available'; end if;
+  insert into lab_kits(family_id, member_id, lab_id, kit_code, registered_by)
+  values (p_family, p_member, p_lab, upper(trim(p_code)), my_member_id(p_family))
+  returning id into kid;
+  return kid;
+exception when unique_violation then
+  select k.id into kid from lab_kits k
+   where k.lab_id = p_lab and k.kit_code = upper(trim(p_code)) and k.family_id = p_family and k.member_id = p_member;
+  if kid is not null then return kid; end if;
+  raise exception 'kit already registered';
+end $$;
+revoke all on function public.register_lab_kit(uuid, uuid, uuid, text) from public, anon;
+grant execute on function public.register_lab_kit(uuid, uuid, uuid, text) to authenticated;

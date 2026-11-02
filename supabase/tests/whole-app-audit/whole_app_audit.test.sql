@@ -4233,5 +4233,41 @@ do $$ begin
   assert exists (select 1 from pg_trigger where tgname = 'stamp_outreach_created' and tgrelid = 'public.outreach_messages'::regclass), 'the trigger is back';
 end $$;
 
+-- 59r) register_lab_kit retried for the same family, member and lab returns the existing kit's id; the same code at
+--      that lab for another member or another family still answers 'kit already registered'.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-00000005b0a1'), ('00000000-0000-0000-0000-00000005b0a2');
+insert into families(id, name) values ('00000000-0000-0000-0000-00000005b0f1', 'Kits 59r'), ('00000000-0000-0000-0000-00000005b0f2', 'Other 59r');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-00000005b0b1', '00000000-0000-0000-0000-00000005b0f1', '00000000-0000-0000-0000-00000005b0a1', 'Mom', 'parent', 'active'),
+  ('00000000-0000-0000-0000-00000005b0b2', '00000000-0000-0000-0000-00000005b0f1', null, 'Son', 'recovery', 'active'),
+  ('00000000-0000-0000-0000-00000005b0b3', '00000000-0000-0000-0000-00000005b0f2', '00000000-0000-0000-0000-00000005b0a2', 'Q', 'parent', 'active');
+insert into lab_partners(id, name, slug, key_hash, active) values
+  ('00000000-0000-0000-0000-00000005b0c1', 'Lab 59r', 'lab-59r', 'x', true);
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000005b0a1';
+do $$ declare k1 uuid; k2 uuid; ok boolean; begin
+  k1 := register_lab_kit('00000000-0000-0000-0000-00000005b0f1', '00000000-0000-0000-0000-00000005b0b2', '00000000-0000-0000-0000-00000005b0c1', 'KIT-59R');
+  k2 := register_lab_kit('00000000-0000-0000-0000-00000005b0f1', '00000000-0000-0000-0000-00000005b0b2', '00000000-0000-0000-0000-00000005b0c1', ' kit-59r ');
+  assert k1 is not null and k2 = k1, 'a retry returns the same kit';
+  ok := false;
+  begin
+    perform register_lab_kit('00000000-0000-0000-0000-00000005b0f1', '00000000-0000-0000-0000-00000005b0b1', '00000000-0000-0000-0000-00000005b0c1', 'KIT-59R');
+  exception when others then ok := sqlerrm = 'kit already registered';
+  end;
+  assert ok, 'the same code for another member: already registered';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000005b0a2', true);
+  ok := false;
+  begin
+    perform register_lab_kit('00000000-0000-0000-0000-00000005b0f2', '00000000-0000-0000-0000-00000005b0b3', '00000000-0000-0000-0000-00000005b0c1', 'KIT-59R');
+  exception when others then ok := sqlerrm = 'kit already registered';
+  end;
+  assert ok, 'the same code in another family: already registered';
+end $$;
+reset role;
+do $$ begin
+  assert (select count(*) = 1 from lab_kits where kit_code = 'KIT-59R'), 'one kit';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
