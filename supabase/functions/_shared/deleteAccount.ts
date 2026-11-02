@@ -10,10 +10,16 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { addNote, cancelSquareSubscription, closeOpenCheckouts, editNote, OWNER_LEFT_NOTE, paidOpenCheckout, settlePaidCheckouts, unfinishedCheckout } from './square.ts';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-export type DeleteResult = { status: number; body: Record<string, unknown> };
+/** `done`: what was changed before the result (on a failure too), for the admin portal's audit; never sent to the app. */
+export type DeleteResult = { status: number; body: Record<string, unknown>; done?: DeleteProgress };
+export type DeleteProgress = { families: number; members: number; practices: number; staff: number; billing_started: string[]; billing_stopped: string[]; handed_on: string[]; owner_notes: string[]; push_tokens_removed: boolean };
 
 export async function deleteAccount(admin: SupabaseClient, uid: string): Promise<DeleteResult> {
-  const json = (body: Record<string, unknown>, status = 200): DeleteResult => ({ status, body });
+  const removed = { families: 0, members: 0, practices: 0, staff: 0 };
+  // Practices whose Square billing was being stopped (payment links closed, renewal cancelled) or was stopped, staff
+  // made owner, and practices given a "confirm who pays" note.
+  const progress = { billing_started: [] as string[], billing_stopped: [] as string[], handed_on: [] as string[], owner_notes: [] as string[], push_tokens_removed: false };
+  const json = (body: Record<string, unknown>, status = 200): DeleteResult => ({ status, body, done: { ...removed, ...progress, billing_started: [...progress.billing_started], billing_stopped: [...progress.billing_stopped], handed_on: [...progress.handed_on], owner_notes: [...progress.owner_notes] } });
   try {
   // Practices first: the crisis line can't be removed from inside the app. Only an active seat there blocks;
   // a pending request to join it is simply withdrawn below.
@@ -22,8 +28,6 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
     const org = Array.isArray(s.organizations) ? s.organizations[0] : s.organizations;
     if (org?.is_crisis_line && s.status !== 'pending') return json({ error: 'crisis_line' }, 409);
   }
-
-  const removed = { families: 0, members: 0, practices: 0, staff: 0 };
 
   // Before anything changes: which practices go with this account (nobody else active on the team), and whether
   // each can go. A refusal after another practice was already handed on or left would say "not deleted" about an
@@ -49,8 +53,10 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
     // would take money for nothing) and cancel the renewal. If that fails, don't delete (the card would keep being
     // charged, or a link could still be paid).
     try {
+      progress.billing_started.push(s.org_id);
       await closeOpenCheckouts(admin, s.org_id);
       await cancelSquareSubscription(admin, s.org_id);
+      progress.billing_stopped.push(s.org_id);
     } catch (e) {
       console.error('cancel square on delete', e);
       return json({ error: 'billing_cancel_failed' }, 409);
@@ -72,7 +78,13 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
       continue;
     }
     if (s.role === 'owner' && !others.some((x) => x.role === 'owner')) {
-      await handOnOwnership(admin, s.org_id, others[0].id);
+      const step: HandOnProgress = {};
+      try {
+        await handOnOwnership(admin, s.org_id, others[0].id, OWNER_LEFT_NOTE, step);
+      } finally {
+        if (step.noted) progress.owner_notes.push(s.org_id);
+        if (step.promoted) progress.handed_on.push(others[0].id);
+      }
     }
     await admin.from('org_staff').delete().eq('id', s.id).throwOnError();
     removed.staff++;
@@ -103,6 +115,7 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
   }
 
   await admin.from('push_tokens').delete().eq('user_id', uid).throwOnError();
+  progress.push_tokens_removed = true;
   const { error } = await admin.auth.admin.deleteUser(uid);
   if (error) return json({ error: error.message }, 500);
   return json({ deleted: true, ...removed });
@@ -154,9 +167,12 @@ export async function removeReceiptPaths(admin: SupabaseClient, paths: string[])
  * next owner is named: a retry after a failed note write then still sees no owner and writes it. Throws on failure.
  * `note` says why the owner is leaving: their account was deleted (the default), or an admin removed them.
  */
-export async function handOnOwnership(admin: SupabaseClient, orgId: string, nextStaffId: string, note: string = OWNER_LEFT_NOTE) {
+export type HandOnProgress = { noted?: boolean; promoted?: boolean };
+export async function handOnOwnership(admin: SupabaseClient, orgId: string, nextStaffId: string, note: string = OWNER_LEFT_NOTE, progress: HandOnProgress = {}) {
   await editNote(admin, orgId, addNote(note), { updated_at: new Date().toISOString() });
+  progress.noted = true;
   await admin.rpc('admin_set_staff', { p_staff: nextStaffId, p_status: null, p_role: 'owner' }).throwOnError();
+  progress.promoted = true;
 }
 
 /** Removes every file in a family's (receipts) or practice's (branding) storage folder. Throws on failure. */

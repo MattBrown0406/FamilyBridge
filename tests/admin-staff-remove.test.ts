@@ -11,7 +11,7 @@ const OWNER_REMOVED = 'The owner who set up billing was removed from the practic
 function setup(staff: Row[], billing: Row | null = { org_id: 'o1', note: null }, env: Record<string, string | undefined> = {}) {
   const tables: Record<string, Row[]> = { org_staff: staff.map((s) => ({ org_id: 'o1', ...s })), practice_billing: billing ? [billing] : [], admin_audit: [] };
   const rpcs: Row[] = [];
-  const hooks: { beforeRpc?: () => void } = {};
+  const hooks: { beforeRpc?: () => void; failDelete?: (t: string) => boolean; rpcError?: (name: string) => Row | null } = {};
   const from = (t: string) => {
     const f: ((r: Row) => boolean)[] = [];
     let op = 'select', val: Row = {}, one = false, thr = false;
@@ -19,6 +19,7 @@ function setup(staff: Row[], billing: Row | null = { org_id: 'o1', note: null },
       const rows = (tables[t] ??= []);
       const match = rows.filter((r) => f.every((fn) => fn(r)));
       if (op === 'update') { match.forEach((r) => Object.assign(r, val)); return { data: match, error: null }; }
+      if (op === 'delete' && hooks.failDelete?.(t)) return { data: null, error: { message: `${t} delete failed` } };
       if (op === 'delete') { tables[t] = rows.filter((r) => !match.includes(r)); return { data: null, error: null }; }
       if (op === 'insert') { rows.push(val); return { data: null, error: null }; }
       if (t === 'app_admins') return { data: { user_id: 'a1', email: 'a@x.com' }, error: null };
@@ -44,7 +45,9 @@ function setup(staff: Row[], billing: Row | null = { org_id: 'o1', note: null },
     rpcs.push({ name, ...args });
     hooks.beforeRpc?.();
     let r: Row = { data: null, error: null };
-    if (name === 'admin_set_staff') {
+    const injected = hooks.rpcError?.(name);
+    if (injected) r = { data: null, error: injected };
+    else if (name === 'admin_set_staff') {
       // As the RPC does: the only active owner is not demoted or set back to pending (raises last_owner).
       const t = tables.org_staff.find((s) => s.id === args.p_staff);
       const stops = t && t.role === 'owner' && t.status === 'active' && ((args.p_role ?? t.role) !== 'owner' || (args.p_status ?? t.status) !== 'active');
@@ -188,4 +191,34 @@ test('admin member.remove: a family\'s last active account is not removed (409 l
   h.tables.family_members.push({ id: 'aunt', family_id: 'f1', user_id: 'u4', status: 'active', name: 'Aunt' });
   assert.equal((await h.run({ action: 'member.remove', id: 'mom' })).status, 200);
   assert.deepEqual(h.tables.family_members.map((m) => m.id), ['dad', 'aunt']);
+});
+
+// Round 79: a lasting change made before staff.remove fails is audited.
+test('admin staff.remove: a removal that fails after the next owner was named is audited as partial, with the promoted staff id', async () => {
+  const team = () => [{ id: 's1', role: 'owner', status: 'active', created_at: '1' }, { id: 's3', role: 'staff', status: 'active', created_at: '3' }];
+  const h = setup(team());
+  h.hooks.failDelete = (t) => t === 'org_staff';
+  const r = await h.remove('s1');
+  assert.equal(r.status, 400);
+  assert.equal(h.staff().find((s) => s.id === 's3')?.role, 'owner', 'the hand-on stays');
+  const rows = h.tables.admin_audit;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].action, 'staff.remove.partial');
+  assert.equal(rows[0].target_id, 's1');
+  assert.deepEqual([rows[0].detail.promoted_staff_id, rows[0].detail.removed, rows[0].detail.owner_note_added], ['s3', false, true]);
+  // The hand-on itself failing after the note was saved: audited, with no one promoted.
+  const k = setup(team());
+  k.hooks.rpcError = (name) => (name === 'admin_set_staff' ? { message: 'timeout' } : null);
+  assert.equal((await k.remove('s1')).status, 500);
+  assert.equal(k.note(), OWNER_REMOVED);
+  assert.deepEqual(k.tables.admin_audit.map((a) => [a.action, a.detail.promoted_staff_id, a.detail.next_owner_id]), [['staff.remove.partial', null, 's3']]);
+  // A success names who was promoted too.
+  const ok = setup(team());
+  assert.equal((await ok.remove('s1')).status, 200);
+  assert.deepEqual(ok.tables.admin_audit.map((a) => [a.action, a.detail.promoted_staff_id]), [['staff.remove', 's3']]);
+  // A failure before anything changed writes no audit row.
+  const none = setup([{ id: 's1', role: 'staff', status: 'active', created_at: '1' }, { id: 's3', role: 'owner', status: 'active', created_at: '3' }]);
+  none.hooks.failDelete = (t) => t === 'org_staff';
+  assert.equal((await none.remove('s1')).status, 400);
+  assert.equal(none.tables.admin_audit.length, 0);
 });

@@ -2,7 +2,7 @@
 // (chat, money, meds, check-ins). Every request re-checks that the caller is an app admin, and every
 // change is written to admin_audit.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { deleteAccount, handOnOwnership, ownReceiptPaths, removeFolder, removeReceiptPaths } from '../_shared/deleteAccount.ts';
+import { deleteAccount, handOnOwnership, type HandOnProgress, ownReceiptPaths, removeFolder, removeReceiptPaths } from '../_shared/deleteAccount.ts';
 import { cancelSquareSubscription, closeOpenCheckouts, OWNER_REMOVED_NOTE, paidOpenCheckout, settlePaidCheckouts, unfinishedCheckout } from '../_shared/square.ts';
 import { readJson, SMALL_BODY, tooLarge } from '../_shared/body.ts';
 
@@ -315,6 +315,7 @@ Deno.serve(async (req) => {
         const { data: s, error: readError } = await db.from('org_staff').select('name, org_id, role, status').eq('id', body.id).maybeSingle();
         if (readError) return fail(readError);
         if (!s) return json({ error: 'not found' }, 404);
+        let promoted: string | null = null;
         if (s.status === 'active') {
           // As when someone deletes their own account: the last active member can't be removed (the practice would
           // keep renewing, and sponsoring families, with nobody in it); delete the practice or the account instead.
@@ -325,17 +326,25 @@ Deno.serve(async (req) => {
           const others = ((team ?? []) as { id: string; role: string; status: string }[]).filter((x) => x.status === 'active');
           if (!others.length) return json({ error: 'last_seat' }, 409);
           if (s.role === 'owner' && !others.some((x) => x.role === 'owner')) {
+            const step: HandOnProgress = {};
             try {
-              await handOnOwnership(db, s.org_id, others[0].id, OWNER_REMOVED_NOTE);
+              await handOnOwnership(db, s.org_id, others[0].id, OWNER_REMOVED_NOTE, step);
+              promoted = others[0].id;
             } catch (e) {
               console.error('staff.remove: hand on ownership', e);
+              // The "confirm who pays" note may already be saved: that change is audited, with who was to be owner.
+              if (step.noted) await audit('staff.remove.partial', 'staff', body.id, { ...s, removed: false, owner_note_added: true, promoted_staff_id: null, next_owner_id: others[0].id });
               return json({ error: 'Could not hand the practice on to another owner. Please try again.' }, 500);
             }
           }
         }
         const { error } = await db.from('org_staff').delete().eq('id', body.id);
-        if (error) return fail(error);
-        await audit('staff.remove', 'staff', body.id, s ?? {});
+        if (error) {
+          // Someone was already made owner: that lasting change is audited even though the removal failed.
+          if (promoted) await audit('staff.remove.partial', 'staff', body.id, { ...s, removed: false, owner_note_added: true, promoted_staff_id: promoted, error: error.message });
+          return fail(error);
+        }
+        await audit('staff.remove', 'staff', body.id, { ...s, ...(promoted ? { promoted_staff_id: promoted } : {}) });
         return json({ ok: true });
       }
       case 'practice.crisisLine': {
@@ -395,16 +404,24 @@ Deno.serve(async (req) => {
           return json({ error: "Couldn't check this practice's billing, so it wasn't deleted. Please try again." }, 502);
         }
         if (settling) return json({ error: "A payment for this practice is still being set up, so it wasn't deleted. Try again in a few minutes." }, 409);
+        // What was changed before a failure is audited (payment links may be closed, the renewal cancelled) even
+        // though the practice wasn't deleted.
+        let linksClosed = false;
         try {
           // Open payment links are closed too, so none can be paid once the practice is gone.
           await closeOpenCheckouts(db, body.id);
+          linksClosed = true;
           await cancelSquareSubscription(db, body.id);
         } catch (e) {
           console.error('cancel square on delete', e);
+          await audit('practice.delete.partial', 'practice', body.id, { name: o.name, deleted: false, payment_links: linksClosed ? 'closed' : 'some may be closed', renewal_cancelled: false, error: e instanceof Error ? e.message : String(e) });
           return json({ error: "Couldn't cancel this practice's Square renewal, so it wasn't deleted. Cancel it in Square first, then try again." }, 409);
         }
         const { error } = await db.from('organizations').delete().eq('id', body.id);
-        if (error) return fail(error);
+        if (error) {
+          await audit('practice.delete.partial', 'practice', body.id, { name: o.name, deleted: false, payment_links: 'closed', renewal_cancelled: true, error: error.message });
+          return fail(error);
+        }
         await removeStored('branding', body.id);
         await audit('practice.delete', 'practice', body.id, { name: o.name });
         return json({ ok: true });
@@ -450,7 +467,14 @@ Deno.serve(async (req) => {
         // Same routine as the app's own "Delete account": family/practice rows first (deleting only the sign-in
         // was blocked by the family and staff guards), Square renewal stopped, last-account families removed.
         const r = await deleteAccount(db, body.id);
-        if (r.status !== 200) return json({ error: String(r.body.error ?? 'deletion_failed') }, r.status);
+        if (r.status !== 200) {
+          // Some of it may have been done (billing stopped, practices or family rows removed, an owner named): audited.
+          const d = r.done;
+          if (d && (d.families || d.members || d.practices || d.staff || d.billing_started.length || d.handed_on.length || d.owner_notes.length || d.push_tokens_removed)) {
+            await audit('account.delete.partial', 'account', body.id, { email: data.user.email, deleted: false, error: String(r.body.error ?? 'deletion_failed'), ...d });
+          }
+          return json({ error: String(r.body.error ?? 'deletion_failed') }, r.status);
+        }
         await audit('account.delete', 'account', body.id, { email: data.user.email, ...r.body });
         return json({ ok: true });
       }
