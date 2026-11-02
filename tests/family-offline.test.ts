@@ -1211,6 +1211,71 @@ test('round 17 L: a new family\'s start lost to a dropped connection is saved af
   assert.equal(h.io.updates.length, 3, 'nothing more to save');
 });
 
+test('round 78: a new family\'s start that could not be saved survives the app closing, and is saved after the next read', async () => {
+  const KEY = 'familybridge:unsavedStart:u1';
+  const open = async (store: Map<string, string>, server?: any, family = true) => {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    h.io.store = store;
+    freshFamily(h);
+    if (server) Object.assign(h.server, structuredClone(server));
+    h.io.updates = [];
+    h.render();
+    if (family) { await h.render().signIn('x', 'y'); await h.idle(); h.takeTimer(); }
+    return h;
+  };
+  // Made, but its start didn't save (and the retry after the read that follows dropped too).
+  const h1 = await open(new Map());
+  h1.io.updates = [];
+  h1.io.rpcs = { create_family: { data: 'fam', error: null } };
+  h1.io.updateErrors = [network, network];
+  await h1.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' });
+  await h1.idle();
+  assert.ok(h1.io.store.has(KEY), 'kept on the device');
+  // The app is closed and opened again: its first read saves the start, and nothing is kept any more.
+  const h2 = await open(new Map(h1.io.store), h1.server);
+  assert.deepEqual(h2.io.updates.map((u: any) => u.patch), [start]);
+  assert.equal(h2.io.store.has(KEY), false);
+  // The person set the stage on another device meanwhile: never overwritten, and dropped.
+  const h3 = await open(new Map(h1.io.store), { ...h1.server, stage: 'recovery', recoveryStartSaved: '2026-10-01' });
+  assert.deepEqual(h3.io.updates, []);
+  assert.equal(h3.io.store.has(KEY), false);
+  // Signing out drops it too.
+  const h4 = await open(new Map(h1.io.store), h1.server, false);
+  await h4.render().signOut(); await h4.idle();
+  h4.io.store.set(KEY, h1.io.store.get(KEY)!);
+  await h4.render().signIn('x', 'y'); await h4.idle();
+  await h4.render().signOut(); await h4.idle();
+  assert.equal(h4.io.store.has(KEY), false);
+});
+
+test('round 78: a create retried while offline still uses up the invite and marks the family fresh after the app is closed', async () => {
+  const h1 = familyHarness(() => 0);
+  h1.io.latency = false;
+  h1.io.noFamily = true;
+  freshFamily(h1);
+  h1.render();
+  await h1.render().signIn('x', 'y');
+  await h1.idle();
+  h1.io.noFamily = false;
+  h1.io.rpcs = { create_family: { data: null, error: { message: 'already a member of a family' } } };
+  h1.io.failLoad = true;
+  await h1.render().createFamily('Brown', you, undefined, { stage: 'active', focus: 'staying' });
+  await h1.idle();
+  assert.equal(h1.render().mode, 'offline');
+  assert.ok(!(h1.io.marks ?? []).some((m: string) => m === 'invite' || m.startsWith('fresh:')), 'not known yet');
+  // Closed before a read reached the server; opened again online.
+  const h2 = familyHarness(() => 0);
+  h2.io.latency = false;
+  h2.io.store = new Map(h1.io.store);
+  freshFamily(h2);
+  h2.render();
+  await h2.render().signIn('x', 'y');
+  await h2.idle();
+  assert.deepEqual((h2.io.marks ?? []).filter((m: string) => m === 'invite' || m.startsWith('fresh:')), ['invite', 'fresh:fam:staying']);
+  assert.equal(h2.io.store.has('familybridge:unsavedStart:u1'), false);
+});
+
 test('round 64: a create retried after a lost answer says it made the family only when it opens the one it just made', async () => {
   for (const kind of ['fresh', 'older', 'shared', 'renamed', 'pending']) {
     const h = familyHarness(() => 0);

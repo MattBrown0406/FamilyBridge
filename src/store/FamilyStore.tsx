@@ -83,6 +83,21 @@ type UnsavedStart = {
   fresh?: { mark: boolean; focus: FamilyFocus | null };
 };
 
+/** A new family's start that couldn't be saved yet, kept on the device for this account (see unsavedStart). */
+export const startKey = (uid: string) => `familybridge:unsavedStart:${uid}`;
+/** A stored start as this version reads it, for this account; anything else is dropped. */
+function parseStart(raw: string, uid: string): UnsavedStart | null {
+  try {
+    const u = JSON.parse(raw) as Partial<UnsavedStart> | null;
+    if (!u || u.uid !== uid || typeof u.familyName !== 'string' || !Array.isArray(u.attempts) || !u.attempts.every((a) => !!a && typeof a === 'object')) return null;
+    if (u.familyId !== undefined && typeof u.familyId !== 'string') return null;
+    const fresh = u.fresh && typeof u.fresh === 'object' ? { mark: !!u.fresh.mark, focus: u.fresh.focus ?? null } : undefined;
+    return { uid, familyName: u.familyName, familyId: u.familyId, attempts: u.attempts, error: typeof u.error === 'string' ? u.error : '', ...(fresh ? { fresh } : {}) };
+  } catch {
+    return null;
+  }
+}
+
 /** The family as create_family just made it: the name asked for, this person its only member, nothing set yet. */
 const startFresh = (f: FamilyState, uid: string, familyName: string, familyId?: string) =>
   !!f.familyId && (!familyId || f.familyId === familyId) && f.familyName === familyName && f.members.length === 1 && f.members[0].userId === uid
@@ -357,7 +372,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const freshRead = useRef<(uid: string) => Promise<void>>(() => Promise.resolve());
   // A new family's start (date, stage, focus) that couldn't be saved when it was made: saved after the next read that
   // shows the family still plainly as just made (see startFresh), with a warning until then. Never on an older family.
+  // Kept on the device too (startKey), so it isn't lost if the app is closed first: written on every change, read back
+  // on the account's first read here, removed once saved or no longer for a family just made, and at a real teardown.
   const unsavedStart = useRef<UnsavedStart | null>(null);
+  const startRead = useRef<string | null>(null);
   const savingStart = useRef(false);
   const retryStart = useRef<(uid: string, loaded: FamilyState) => void>(() => {});
   const identity = useRef<string | null>(null);
@@ -559,7 +577,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     // Pushes owed for this account go with it (they're for its own asks and signs), unless the app is only restoring it.
     const leaving = identity.current;
     owedGen.current++;
-    if (leaving && !opts.restoring) void queueOwed(() => Promise.resolve(AsyncStorage.removeItem(owedKey(leaving)))).catch(() => {});
+    if (leaving && !opts.restoring) void queueOwed(() => Promise.resolve(AsyncStorage.multiRemove([owedKey(leaving), startKey(leaving)]))).catch(() => {});
     identity.current = null;
     // The server clock offset was this account's reads: the next account's first read (or the demo, all device times)
     // starts from the device's clock, and a read still in flight can't set it afterwards.
@@ -569,6 +587,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     pushAsked.current = null;
     owedEvents.current = [];
     owedRead.current = null;
+    startRead.current = null;
+    if (!opts.restoring) unsavedStart.current = null;
     unresolvedFailure.current = false;
     writesInFlight.current = 0;
     loadedFamily.current = null;
@@ -1240,12 +1260,43 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
 
   // After a read that reached the server: save a new family's start that couldn't be saved when it was made, while the
   // family is still plainly as create_family left it. Until it saves, keep the warning (a read clears it otherwise).
+  /** Store the start kept for `uid` (null: none any more), in turn with the other storage work; never after a teardown. */
+  const persistStart = (uid: string, u: UnsavedStart | null) => {
+    const gen = owedGen.current;
+    const value = u ? JSON.stringify(u) : null;
+    void queueOwed(async () => {
+      if (gen !== owedGen.current) return;
+      await (value ? AsyncStorage.setItem(startKey(uid), value) : AsyncStorage.removeItem(startKey(uid)));
+    }).catch(() => {});
+  };
+  const setUnsavedStart = (uid: string, u: UnsavedStart | null) => {
+    unsavedStart.current = u;
+    persistStart(uid, u);
+  };
   retryStart.current = (uid, loaded) => {
+    // The account's first read here: a start kept on the device (the app was closed before it saved) is read back first.
+    if (startRead.current !== uid) {
+      startRead.current = uid;
+      if (!unsavedStart.current) {
+        const gen = owedGen.current;
+        void queueOwed(() => Promise.resolve(AsyncStorage.getItem(startKey(uid)))).then((raw) => {
+          if (gen !== owedGen.current || identity.current !== uid || unsavedStart.current || !raw) return;
+          const u = parseStart(raw, uid);
+          if (!u) return persistStart(uid, null);
+          unsavedStart.current = u;
+          applyStart(uid, loaded);
+        }, () => {});
+        return;
+      }
+    }
+    applyStart(uid, loaded);
+  };
+  const applyStart = (uid: string, loaded: FamilyState) => {
     const u = unsavedStart.current;
     if (!u || u.uid !== uid || !supabase) return;
     if (!startFresh(loaded, uid, u.familyName, u.familyId)) {
       // Saved after all (an answer lost on the way back), changed since, or not the family it was for: leave it be.
-      unsavedStart.current = null;
+      setUnsavedStart(uid, null);
       return;
     }
     if (u.fresh) {
@@ -1253,9 +1304,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       u.fresh = undefined;
       void clearPendingInvite();
       if (f.mark) void markFreshFamily(loaded.familyId!, f.focus);
+      if (u.attempts.length) persistStart(uid, u);
     }
     if (!u.attempts.length) {
-      unsavedStart.current = null;
+      setUnsavedStart(uid, null);
       return;
     }
     setSyncError(u.error);
@@ -1277,10 +1329,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (err) {
         u.error = friendlyError(err.message);
         setSyncError(u.error);
+        persistStart(uid, u);
         return;
       }
       // Saved, or set on the server meanwhile (nothing applied): nothing left to save either way.
-      unsavedStart.current = null;
+      setUnsavedStart(uid, null);
       // Show it (and clear the warning) with a fresh read.
       reloadSoon.current?.();
     }).catch(() => {}).finally(() => {
@@ -1310,7 +1363,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       const saveStart = (familyId: string) => saveStartPatch(sb, familyId, attempts, stale);
       // Not saved now: keep it to save after the next read that still shows this family as just made.
       const keepStart = (message: string, familyId?: string) => {
-        if (attempts.length) unsavedStart.current = { uid, familyName: familyName.trim(), familyId, attempts, error: friendlyError(message) };
+        if (attempts.length) setUnsavedStart(uid, { uid, familyName: familyName.trim(), familyId, attempts, error: friendlyError(message) });
       };
       const { data: fid, error } = await sb.rpc('create_family', { p_name: familyName.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
       if (error && alreadySetUp(error.message)) {
@@ -1323,7 +1376,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         await loadSynced(session);
         if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));
         if (modeRef.current === 'noFamily') {
-          unsavedStart.current = null;
+          setUnsavedStart(uid, null);
           return notMade(friendlyError(error.message));
         }
         // Made by this attempt only when what opened is plainly the family it just made (startFresh). A pending join,
@@ -1333,6 +1386,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         if (modeRef.current === 'offline') {
           const u = unsavedStart.current?.uid === uid ? unsavedStart.current : (unsavedStart.current = { uid, familyName: familyName.trim(), attempts: [], error: '' });
           u.fresh = { mark: helper, focus: start?.focus ?? null };
+          persistStart(uid, u);
           return { error: null, created: false };
         }
         const opened = modeRef.current === 'synced' && startFresh(stateRef.current, uid, familyName.trim());
