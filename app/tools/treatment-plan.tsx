@@ -10,7 +10,7 @@ import { relTime } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
-import { helpRequest, planChangedSince, samePactBody } from '@/lib/together';
+import { helpRequest, samePactBody } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import type { TreatmentOption, TreatmentPlanData } from '@/types';
