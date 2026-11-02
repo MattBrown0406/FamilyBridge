@@ -40,7 +40,7 @@ function takeNext(): string | null {
 
 /** Sends people to the right place for their state: welcome → onboarding → the app. */
 function Gate() {
-  const { mode, syncError, state, me, isAdmin, session } = useFamily();
+  const { mode, syncError, syncErrorKind, state, me, isAdmin, session } = useFamily();
   const { t } = useTranslation();
   const segments = useSegments();
   const seg = segments as string[];
@@ -114,7 +114,7 @@ function Gate() {
   if (syncError) {
     return (
       <View style={styles.banner} pointerEvents="none">
-        <Text style={styles.bannerText}>{t('syncError', { message: syncError })}</Text>
+        <Text style={styles.bannerText}>{syncErrorKind === 'other' ? syncError : t(syncErrorKind === 'read' ? 'syncReadError' : 'syncError', { message: syncError })}</Text>
       </View>
     );
   }

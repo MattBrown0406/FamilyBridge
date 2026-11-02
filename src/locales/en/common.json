@@ -50,6 +50,7 @@
     "tools": "Tools"
   },
   "syncError": "Couldn't save a change: {{message}}",
+  "syncReadError": "Couldn't refresh: {{message}}",
   "noAccount": "No account",
   "you": "You",
   "formerMember": "Former family member",

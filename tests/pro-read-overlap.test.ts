@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as serverClock from '../src/lib/serverClock';
+import { readFileSync } from 'node:fs';
 import { deferred, loadModule, tick } from './helpers/module';
 
 const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
@@ -184,4 +185,61 @@ test('round 73: an edit to a case during a read is put on that read field by fie
   assert.deepEqual(pro.sessions.map((x: any) => x.id), ['sess1']);
   assert.equal(pro.cases[0].link.guidance, 'new');
   assert.deepEqual(pro.cases[0].family.chat.map((m: any) => m.id), ['c1', 'c2']);
+});
+
+test('round 74: the warning says whether a read or a save failed, and the newest one wins', async () => {
+  const h = proHarness();
+  h.render(); await settle(); h.render();
+  const good = h.io.load;
+  const fail = async () => { throw new Error('Network request failed'); };
+  const warning = () => [h.render().errorKind, h.render().error];
+  // A background read fails.
+  h.io.load = fail;
+  await h.poll(); await settle();
+  assert.deepEqual(warning(), ['read', 'Network request failed']);
+  // A save then is refused (its read back works): the save is the newest.
+  h.io.load = good;
+  h.io.plan = [true];
+  assert.equal(await h.render().update(addNote('n1', 'x')), 'refused');
+  await settle();
+  assert.deepEqual(warning(), ['save', 'Network request failed']);
+  // A background read failing after it is the newest again.
+  h.io.load = fail;
+  await h.poll(); await settle();
+  assert.deepEqual(warning(), ['read', 'Network request failed']);
+  h.io.load = good;
+  await h.poll(); await settle();
+  assert.deepEqual(warning(), [null, null]);
+});
+
+/** The real ProErrorBanner, with the store's warning and keys shown as `key|message`. */
+function banner(error: string | null, errorKind: string | null) {
+  const { ProErrorBanner } = loadModule('src/components/pro/ProErrorBanner.tsx', {
+    '@expo/vector-icons': { Ionicons: 'Ionicons' },
+    'react-i18next': { useTranslation: () => ({ t: (k: string, o?: any) => (o ? `${k}|${o.message}` : k) }) },
+    'react-native': { Pressable: 'Pressable', Text: 'Text', View: 'View' },
+    '@/store/ProStore': { usePro: () => ({ pro: {}, error, errorKind, clearError() {} }) },
+    '@/theme': { colors: {}, radius: {}, space: () => 0 },
+    'react/jsx-runtime': { jsx: (type: any, props: any) => ({ type, props }), jsxs: (type: any, props: any) => ({ type, props }) },
+  });
+  const texts: string[] = [];
+  const walk = (n: any) => { if (!n || typeof n !== 'object') return; if (n.type === 'Text') texts.push(n.props.children); [n.props?.children].flat().forEach(walk); };
+  walk(ProErrorBanner());
+  return texts;
+}
+
+test('round 74: the Pro banner words a failed read as a refresh, and a failed save as a save', () => {
+  assert.deepEqual(banner('Network request failed', 'read'), ['syncReadError|Network request failed']);
+  assert.deepEqual(banner('Network request failed', 'save'), ['syncError|Network request failed']);
+  assert.deepEqual(banner(null, null), []);
+});
+
+test('round 74: the family banner words a failed read as a refresh, a failed save as a save, and shows anything else as is', () => {
+  const src = readFileSync('app/_layout.tsx', 'utf8');
+  assert.match(src, /syncErrorKind === 'other' \? syncError : t\(syncErrorKind === 'read' \? 'syncReadError' : 'syncError', \{ message: syncError \}\)/);
+  for (const lang of ['en', 'es']) {
+    const common = JSON.parse(readFileSync(`src/locales/${lang}/common.json`, 'utf8'));
+    assert.match(common.syncReadError, /\{\{message\}\}/, lang);
+    assert.notEqual(common.syncReadError, common.syncError, lang);
+  }
 });

@@ -50,6 +50,7 @@
     "tools": "Recursos"
   },
   "syncError": "No se pudo guardar un cambio: {{message}}",
+  "syncReadError": "No se pudo actualizar: {{message}}",
   "noAccount": "Sin cuenta",
   "you": "Tú",
   "formerMember": "Antiguo miembro de la familia",
