@@ -89,7 +89,7 @@ test('white text sits on deep fills: selected check-in scales and self-care, tak
 });
 
 // Text elements (Small, Body, Label, headings, Text) never take a brand color as their text color: fills, borders and
-// icons may. The onboarding screen is another fixer's this round and is left out.
+// icons may.
 const TEXT_TAG = /<(?:Small|Body|Label|H1|H2|H3|Text|Intro|Display)\b/g;
 function openingTags(src: string): string[] {
   const out: string[] = [];
@@ -113,7 +113,6 @@ function files(dir: string): string[] {
 test('no text element uses sunrise, sage or coral as its text color', () => {
   const bad: string[] = [];
   for (const p of [...files('app'), ...files('src')]) {
-    if (p === 'app/onboarding.tsx') continue;
     for (const tag of openingTags(readFileSync(p, 'utf8'))) {
       // Only the color: value (not backgroundColor / borderColor), up to the next , or } at its own depth.
       for (const m of tag.matchAll(/(?<![A-Za-z])color: /g)) {
