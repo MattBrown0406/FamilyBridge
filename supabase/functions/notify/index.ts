@@ -315,7 +315,6 @@ async function handle(req: Request): Promise<Response> {
     // The loved one may have no account of their own: they're found among every current member.
     const loved = current.find((m) => m.role === 'recovery');
     if (event === 'ask') {
-      const kinds: Record<string, [string, string]> = { money: ['money', 'dinero'], housing: ['a place to stay', 'un lugar donde quedarse'], ride: ['a ride', 'que lo lleven'], bills: ['a bill to be paid', 'que le paguen una cuenta'], legal: ['legal help', 'ayuda legal'], other: ['something', 'algo'] };
       if (row.kind === 'help') {
         if (row.member_id !== me.id) return json({ error: 'forbidden' }, 403);
         recipients = helpers;
@@ -323,13 +322,12 @@ async function handle(req: Request): Promise<Response> {
       } else {
         if (row.member_id !== me.id) return json({ error: 'forbidden' }, 403);
         recipients = helpers;
-        const [en, es] = kinds[row.kind] ?? kinds.other;
         if (row.response === 'struggling') {
-          set([`${me.name} could use support`, `${me.name} is finding it hard to hold the line on ${en}. A quick call or text can help.`], [`${me.name} necesita apoyo`, `A ${me.name} le está costando mantener el acuerdo sobre ${es}. Una llamada o un mensaje pueden ayudar.`]);
+          set([`${me.name} could use support`, `${me.name} is finding it hard to hold the line. A quick call or text can help.`], [`${me.name} necesita apoyo`, `A ${me.name} le está costando mantener el acuerdo. Una llamada o un mensaje pueden ayudar.`]);
         } else {
           const how: Record<string, [string, string]> = { holding: ['held the line', 'mantuvo el acuerdo'], family: ['is bringing it to the family', 'lo traerá a la familia'], yes: ['said yes', 'dijo que sí'] };
           const [hEn, hEs] = how[row.response] ?? how.holding;
-          set([`${loved?.name ?? 'Your loved one'} asked ${me.name} for ${en}`, `${me.name} ${hEn}.`], [`${loved?.name ?? 'Tu ser querido'} le pidió ${es} a ${me.name}`, `${me.name} ${hEs}.`]);
+          set([`${loved?.name ?? 'Your loved one'} asked ${me.name} for something`, `${me.name} ${hEn}.`], [`${loved?.name ?? 'Tu ser querido'} le pidió algo a ${me.name}`, `${me.name} ${hEs}.`]);
         }
       }
     } else if (event === 'pact_updated') {
@@ -391,8 +389,8 @@ async function handle(req: Request): Promise<Response> {
     const loved = current.find((m) => m.role === 'recovery');
     recipients = everyone.filter((m) => m.role !== 'recovery');
     set(
-      [`${loved?.name ?? 'Your loved one'} is home`, 'After time without using, tolerance is lower and overdose risk is higher. Make sure there’s naloxone (Narcan) in the house and everyone knows where it is.'],
-      [`${loved?.name ?? 'Tu ser querido'} está en casa`, 'Después de un tiempo sin consumir, la tolerancia es menor y el riesgo de sobredosis, mayor. Asegúrense de tener naloxona (Narcan) en casa y de que todos sepan dónde está.'],
+      [`${loved?.name ?? 'Your loved one'} is home`, 'Open FamilyBridge for what to have ready this week.'],
+      [`${loved?.name ?? 'Tu ser querido'} está en casa`, 'Abre FamilyBridge para ver qué tener listo esta semana.'],
     );
   } else {
     const table = { finance_request: 'finance_requests', finance_vote: 'finance_requests', pause: 'chat_messages', appointment_missed: 'appointments', win: 'wins', boundary_proposed: 'boundaries' }[event];
@@ -414,9 +412,9 @@ async function handle(req: Request): Promise<Response> {
     } else if (event === 'finance_vote') {
       if (row.status === 'pending') return json({ sent: 0 });
       recipients = all.filter((m) => m.id === row.requester_id);
-      const amt = money(Number(row.amount));
-      if (row.status === 'approved') set(['Request approved', `Your ${amt} request for ${row.purpose} was approved.`], ['Solicitud aprobada', `Tu solicitud de ${amt} para ${row.purpose} fue aprobada.`]);
-      else set(['Request declined', `Your ${amt} request for ${row.purpose} was declined.`], ['Solicitud rechazada', `Tu solicitud de ${amt} para ${row.purpose} fue rechazada.`]);
+      // No amount or purpose on a lock screen, as with the request itself.
+      if (row.status === 'approved') set(['Request approved', 'Your money request was approved.'], ['Solicitud aprobada', 'Tu solicitud de dinero fue aprobada.']);
+      else set(['Request declined', 'Your money request was declined.'], ['Solicitud rechazada', 'Tu solicitud de dinero fue rechazada.']);
     } else if (event === 'pause') {
       if (row.kind !== 'pause') return json({ sent: 0 });
       // A pause the server recorded a poster for is announced only by that poster, with their name as it is now and
@@ -437,7 +435,7 @@ async function handle(req: Request): Promise<Response> {
       set([`${name(row.member_id)} shared a win 🎉`, row.text], [`${name(row.member_id)} compartió un logro 🎉`, row.text]);
     } else if (event === 'boundary_proposed') {
       recipients = all;
-      set(['New boundary proposed', `If ${row.if_text}, then ${row.then_text}. Do you agree?`], ['Nuevo límite propuesto', `Si ${row.if_text}, entonces ${row.then_text}. ¿Estás de acuerdo?`]);
+      set(['New boundary proposed', 'Your family proposed a boundary. Open FamilyBridge to answer.'], ['Nuevo límite propuesto', 'Tu familia propuso un límite. Abre FamilyBridge para responder.']);
     }
   }
 
@@ -500,6 +498,8 @@ async function handle(req: Request): Promise<Response> {
 // deno-lint-ignore no-explicit-any
 async function urgentEmailDue(admin: any, row: Record<string, any>): Promise<boolean> {
   try {
+    // Someone new asking for help in a session always gets through.
+    if (row.text === 'Asked for help here. / Pidió ayuda aquí.') return true;
     const at = row.at ? new Date(row.at).getTime() : Date.now();
     if (!Number.isFinite(at)) return true;
     const { data, error } = await admin.from('care_messages').select('id, at, sender_member_id').eq('family_id', row.family_id).eq('org_id', row.org_id).eq('urgent', true)

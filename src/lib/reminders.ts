@@ -12,6 +12,8 @@ export interface ReminderText {
   /** kind: an appointment saved without a name is called by its type, in the reader's language. */
   apptTitle: (title: string, kind: ApptKind, whose?: string) => string;
   apptBody: (provider: string) => string;
+  /** The body for someone else's medication or appointment: what it is stays in the app. */
+  forSomeoneBody: () => string;
   /** Naloxone expiring (two weeks before, and on the day). */
   kitTitle: () => string;
   kitBody: (where: string, day: string, expiresToday: boolean) => string;
@@ -91,7 +93,7 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
         if (started !== generation) return;
         const [hour, minute] = t.split(':').map(Number);
         await Notifications.scheduleNotificationAsync({
-          content: { title: text.doseTitle(med.name, whose(med.memberId)), body: text.doseBody(med.dose), data: { route: '/tools/medications' } },
+          content: { title: text.doseTitle(med.name, whose(med.memberId)), body: whose(med.memberId) !== undefined ? text.forSomeoneBody() : text.doseBody(med.dose), data: { route: '/tools/medications' } },
           trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour, minute },
         });
       }
@@ -99,7 +101,7 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
     for (const a of appts.slice(0, 40)) {
       if (started !== generation) return;
       await Notifications.scheduleNotificationAsync({
-        content: { title: text.apptTitle(a.title, a.kind, whose(a.memberId)), body: text.apptBody(a.provider), data: { route: '/tools/appointments' } },
+        content: { title: text.apptTitle(a.title, a.kind, whose(a.memberId)), body: whose(a.memberId) !== undefined ? text.forSomeoneBody() : text.apptBody(a.provider), data: { route: '/tools/appointments' } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(new Date(a.at).getTime() - 3600e3) },
       });
     }

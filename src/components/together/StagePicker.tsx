@@ -5,6 +5,7 @@ import { Text, View } from 'react-native';
 import { useTogether } from '@/components/together/useTogether';
 import { Button, Small } from '@/components/ui';
 import { pickStage, savedStartDay } from '@/lib/recoveryDays';
+import { canManageFamily } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import { FAMILY_STAGES, type FamilyStage } from '@/types';
@@ -18,8 +19,10 @@ const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function StagePicker({ onPicked }: { onPicked?: () => void }) {
   const { t } = useTranslation('together');
-  const { state, update } = useFamily();
-  const { lovedName, helper } = useTogether();
+  const { state, me, mode, update } = useFamily();
+  const { lovedName, helper: isHelper } = useTogether();
+  // Family helpers, and in a recovery-only family its approver (matches guard_family_update).
+  const helper = me.role === 'recovery' ? canManageFamily(me, state.members, mode === 'demo') : isHelper;
   // Back to still using clears the saved start day, which the whole family (and their professionals) sees. A mis-tap
   // and a tap back would restart the count today, so that one asks first.
   const [asking, setAsking] = useState(false);

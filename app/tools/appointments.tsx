@@ -8,6 +8,7 @@ import { addDays, fmtClock, fmtWhen } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { apptName } from '@/lib/labels';
+import { withNewRow } from '@/lib/newRow';
 import { apptAttendance, canManageFamily, pct, recoveryDefault, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -46,6 +47,8 @@ export default function Appointments() {
   const [removeFailed, setRemoveFailed] = useState<{ id: string; message: string } | null>(null);
   // Holds off a second tap made before the re-render that disables the button.
   const inFlight = useRef(false);
+  // One id across tries: a save can land and lose its answer, and trying again must not add a second row.
+  const newId = useRef<string | null>(null);
   const now = new Date();
   const sorted = [...state.appointments].sort((a, b) => a.at.localeCompare(b.at));
   const needsCheckIn = sorted.filter((a) => a.status === 'upcoming' && new Date(a.at) < now);
@@ -68,14 +71,28 @@ export default function Appointments() {
     // Nothing typed still saves the type label, so builds from before reader-language labels show a name; newer builds
     // read a saved label as nothing typed and show it in the reader's language (src/lib/labels.ts).
     // The sheet stays until the answer: a refused save keeps what was typed and says why.
-    void saveEdit((s) => ({ ...s, appointments: [...s.appointments, { id: uid(), memberId: who, kind, title: title.trim() || KIND_LABEL[kind], provider: provider.trim(), at: d.toISOString(), status: 'upcoming' }] })).then((refused) => {
+    const id = (newId.current ??= uid());
+    void saveEdit((s) => {
+      const appointments = withNewRow(s.appointments, { id, memberId: who, kind, title: title.trim() || KIND_LABEL[kind], provider: provider.trim(), at: d.toISOString(), status: 'upcoming' }, { keep: ['status', 'note'] });
+      return appointments === s.appointments ? s : { ...s, appointments };
+    }).then((refused) => {
       inFlight.current = false;
       setSaving(false);
       if (refused) return setFailed(friendlyError(refused));
       setOpen(false);
-      setTitle('');
-      setProvider('');
+      clearForm();
     });
+  };
+
+  const clearForm = () => {
+    newId.current = null;
+    setTitle('');
+    setProvider('');
+  };
+  // Back on the list after a lost answer: it saved, so the form starts fresh and the next entry gets its own id.
+  const openSheet = () => {
+    if (state.appointments.some((x) => x.id === newId.current)) clearForm();
+    setOpen(true);
   };
 
   const setStatus = (id: string, status: ApptStatus) =>
@@ -150,7 +167,7 @@ export default function Appointments() {
         <Stat label={t('stats.kept')} value={pct(apptAttendance(state))} color={colors.sage} icon="checkmark-done" />
         <Stat label={r ? t('stats.rateFor', { name: r.name }) : t('upcoming')} value={r ? pct(apptAttendance(state, r.id)) : `${upcoming.length}`} color={colors.bridge} icon="person" />
       </Row>
-      <Button title={t('add')} icon="add" onPress={() => setOpen(true)} />
+      <Button title={t('add')} icon="add" onPress={openSheet} />
 
       {needsCheckIn.length ? <Section title={t('needsCheckIn')}>{needsCheckIn.map((a) => card(a, true))}</Section> : null}
       <Section title={t('upcoming')}>{upcoming.length ? upcoming.map((a) => card(a, false)) : <Empty icon="calendar-outline" title={t('empty.title')} body={t('empty.body')} />}</Section>

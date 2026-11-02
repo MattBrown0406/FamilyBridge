@@ -9,6 +9,7 @@ import { canManageFamily } from '@/lib/scores';
 import { dayKey } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
+import { withNewRow } from '@/lib/newRow';
 import { answeringMembers, boundaryAlignment, pct } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -32,6 +33,8 @@ export default function Boundaries() {
   const [failed, setFailed] = useState<string | null>(null);
   // Holds off a second tap made before the re-render that disables the button.
   const inFlight = useRef(false);
+  // One id across tries: a save can land and lose its answer, and trying again must not add a second row.
+  const newId = useRef<string | null>(null);
   // Whose answers count: people who can answer for themselves (not removed members or no-account placeholders).
   const people = answeringMembers(state);
   const align = boundaryAlignment(state);
@@ -55,19 +58,32 @@ export default function Boundaries() {
 
   const save = () => {
     if (!ifText.trim() || !thenText.trim() || inFlight.current) return;
-    const b: Boundary = { id: uid(), ownerId: me.id, category: cat, ifText: ifText.trim(), thenText: thenText.trim(), agreements: { [me.id]: 'agree' }, log: [] };
+    const b: Boundary = { id: (newId.current ??= uid()), ownerId: me.id, category: cat, ifText: ifText.trim(), thenText: thenText.trim(), agreements: { [me.id]: 'agree' }, log: [] };
     inFlight.current = true;
     setSaving(true);
     setFailed(null);
     // The sheet stays until the answer: a refused save keeps what was typed and says why.
-    void saveEdit((s) => ({ ...s, boundaries: [...s.boundaries, b] })).then((refused) => {
+    void saveEdit((s) => {
+      const boundaries = withNewRow(s.boundaries, b, { keep: ['agreements', 'log'] });
+      return boundaries === s.boundaries ? s : { ...s, boundaries };
+    }).then((refused) => {
       inFlight.current = false;
       setSaving(false);
       if (refused) return setFailed(friendlyError(refused));
       setOpen(false);
-      setIf('');
-      setThen('');
+      clearForm();
     });
+  };
+
+  const clearForm = () => {
+    newId.current = null;
+    setIf('');
+    setThen('');
+  };
+  // Back on the list after a lost answer: it saved, so the form starts fresh and the next entry gets its own id.
+  const openSheet = () => {
+    if (state.boundaries.some((x) => x.id === newId.current)) clearForm();
+    setOpen(true);
   };
 
   return (
@@ -85,7 +101,7 @@ export default function Boundaries() {
           <Progress value={align ?? 0} color={colors.plum} />
         </View>
       </Card>
-      <Button title={t('propose')} icon="add" onPress={() => setOpen(true)} />
+      <Button title={t('propose')} icon="add" onPress={openSheet} />
 
       <Section title={t('ourBoundaries', { n: state.boundaries.length })}>
         {state.boundaries.map((b) => {

@@ -7,6 +7,7 @@ import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, isPickable, Label,
 import { addDays, dayKey, fmtDay } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
+import { withNewRow } from '@/lib/newRow';
 import { familyMembers, meetingsThisWeek } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -38,6 +39,8 @@ export default function Meetings() {
   const [failed, setFailed] = useState<string | null>(null);
   // Holds off a second tap made before the re-render that disables the button.
   const inFlight = useRef(false);
+  // One id across tries: a save can land and lose its answer, and trying again must not add a second row.
+  const newId = useRef<string | null>(null);
   const people = familyMembers(state);
   const logs = [...state.meetings].sort((a, b) => b.date.localeCompare(a.date));
 
@@ -48,14 +51,28 @@ export default function Meetings() {
     setFailed(null);
     const date = dayKey(addDays(new Date(), -WHEN.indexOf(when)));
     // The sheet stays until the answer: a refused save keeps what was typed and says why.
-    void saveEdit((s) => ({ ...s, meetings: [{ id: uid(), memberId: who, type: kind, name: name.trim(), date, verification, takeaway: takeaway.trim() || undefined }, ...s.meetings] })).then((refused) => {
+    const id = (newId.current ??= uid());
+    void saveEdit((s) => {
+      const meetings = withNewRow(s.meetings, { id, memberId: who, type: kind, name: name.trim(), date, verification, takeaway: takeaway.trim() || undefined }, { first: true });
+      return meetings === s.meetings ? s : { ...s, meetings };
+    }).then((refused) => {
       inFlight.current = false;
       setSaving(false);
       if (refused) return setFailed(friendlyError(refused));
       setOpen(false);
-      setName('');
-      setTakeaway('');
+      clearForm();
     });
+  };
+
+  const clearForm = () => {
+    newId.current = null;
+    setName('');
+    setTakeaway('');
+  };
+  // Back on the list after a lost answer: it saved, so the form starts fresh and the next entry gets its own id.
+  const openSheet = () => {
+    if (state.meetings.some((x) => x.id === newId.current)) clearForm();
+    setOpen(true);
   };
 
   const setGoal = (id: string, delta: number) =>
@@ -67,7 +84,7 @@ export default function Meetings() {
       <Intro icon="people" color={colors.bridge}>
         {t('intro')}
       </Intro>
-      <Button title={t('logMeeting')} icon="add" onPress={() => setOpen(true)} />
+      <Button title={t('logMeeting')} icon="add" onPress={openSheet} />
       <FamilySquaresOffer />
 
       <Section title={t('weeklyGoals')}>
@@ -81,7 +98,7 @@ export default function Meetings() {
                   <Avatar member={p} />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <H2 style={{ fontSize: 15 }}>{p.name}</H2>
-                    <Small>{t('progress', { done, count: goal })}</Small>
+                    <Small>{goal ? t('progress', { done, count: goal }) : t('progressNoGoal', { done })}</Small>
                   </View>
                 </Row>
                 <Row style={{ gap: 4, flexShrink: 0 }}>
@@ -113,8 +130,8 @@ export default function Meetings() {
                 <Small>
                   {p?.name} · {fmtDay(m.date)}
                 </Small>
-                {/* Photo and location ask for neither, so they show as what the person says, not as proof. */}
-                <Pill text={VERIFY_LABEL[m.verification]} icon={m.verification === 'sponsor' ? 'checkmark-circle' : 'person'} color={m.verification === 'sponsor' ? colors.sage : colors.muted} />
+                {/* The person logging simply picks this and nothing is checked: what they say, not proof. */}
+                <Pill text={VERIFY_LABEL[m.verification]} icon="person" color={colors.muted} />
               </Row>
               {m.takeaway ? <Body style={{ fontStyle: 'italic', color: colors.muted }}>"{m.takeaway}"</Body> : null}
             </Card>

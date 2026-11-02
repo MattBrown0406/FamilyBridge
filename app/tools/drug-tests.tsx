@@ -16,6 +16,7 @@ import { canManageFamily, recoveryDefault, recoveryMember, recoveryMemberIds } f
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { LIMITS, limitTyped } from '@/lib/limits';
+import { withNewRow } from '@/lib/newRow';
 import { familyLoggerGone, negativeStreak, newestFirst, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
 import { colors, space } from '@/theme';
 import type { DrugTest, LabKit, TestKind, TestResult, TestSource } from '@/types';
@@ -57,6 +58,8 @@ export default function DrugTests() {
   const [failed, setFailed] = useState<string | null>(null);
   // Holds off a second tap made before the re-render that disables the button.
   const inFlight = useRef(false);
+  // One id across tries: a save can land and lose its answer, and trying again must not add a second row.
+  const newId = useRef<string | null>(null);
 
   const tests = [...(state.drugTests ?? [])].sort(newestFirst);
   // Their stats span their rows across a remove-and-rejoin (never another person's); new tests default to the current row.
@@ -84,6 +87,7 @@ export default function DrugTests() {
     setObserved(true);
     setNote('');
     setReading(null);
+    newId.current = null;
   };
 
   const save = () => {
@@ -91,9 +95,12 @@ export default function DrugTests() {
     inFlight.current = true;
     setSaving(true);
     setFailed(null);
-    const x: DrugTest = { id: uid(), memberId: who, day, kind, source, result, substances: result === 'positive' ? subs : [], observed, note: note.trim() || undefined, loggedByMemberId: me.id, createdAt: new Date().toISOString() };
+    const x: DrugTest = { id: (newId.current ??= uid()), memberId: who, day, kind, source, result, substances: result === 'positive' ? subs : [], observed, note: note.trim() || undefined, loggedByMemberId: me.id, createdAt: new Date().toISOString() };
     // The sheet stays until the answer: a refused save keeps what was entered and says why.
-    void saveEdit((s) => ({ ...s, drugTests: [...(s.drugTests ?? []), x] })).then((refused) => {
+    void saveEdit((s) => {
+      const drugTests = withNewRow(s.drugTests ?? [], x, { keep: ['createdAt'] });
+      return drugTests === s.drugTests ? s : { ...s, drugTests };
+    }).then((refused) => {
       inFlight.current = false;
       setSaving(false);
       if (refused) return setFailed(friendlyError(refused));

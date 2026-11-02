@@ -623,5 +623,18 @@ update families set recovery_start_day = '2024-01-01' where id = '00000000-0000-
 select pg_temp.ok((select recovery_start_day = '2024-01-01' from families where id = '00000000-0000-0000-0000-0000000000a9'), 'a helper can set the recovery date');
 select pg_temp.be(null);
 
+-- A session someone in recovery started stays theirs when a helper writes in it, unless the helper's message is urgent.
+alter table care_messages disable trigger guard_care_message;
+delete from care_handoffs where family_id = :fam;
+delete from care_messages where org_id = :line;
+update family_links set kind = 'crisis', status = 'active', expires_at = now() + interval '20 hours', connected_by = :sam where id = :linel;
+insert into crisis_sessions(family_id, link_id, started_by, started_at, ends_at, source) values (:fam, :linel, :sam, now() - interval '4 hours', now() + interval '20 hours', 'included');
+select pg_temp.say(40, :line, :sam, null, 'i took everything', '3 hours');
+select pg_temp.say(41, :line, :mom, null, 'i am on my way', '2 hours');
+select pg_temp.ok((care_message_audience(:fam, :line, null, false, now())).answers = :sam, 'a helper writing doesn''t cut off who started the session');
+select pg_temp.say(42, :line, :mom, null, 'he has a gun', '1 hour', true);
+select pg_temp.ok((care_message_audience(:fam, :line, null, false, now())).answers = :mom, 'a helper''s urgent message is answered privately');
+alter table care_messages enable trigger guard_care_message;
+
 select 'year-end audit: all passed' as result;
 rollback;

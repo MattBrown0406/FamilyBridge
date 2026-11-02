@@ -91,6 +91,10 @@ test('the practice\'s composer offers who a reply reaches, with the server\'s ru
   r = replyAudience([{ senderMemberId: 'mom', hiddenFromRecovery: true, at: ago(3) }, { senderMemberId: 'sam', hiddenFromRecovery: true, at: ago(1) }], members, session, now);
   assert.equal(r.auto, 'sam');
   assert.deepEqual(r.options, ['helpers', 'sam']);
+  // Sam's own session: a helper writing doesn't cut him off, unless her message is urgent.
+  const own = { ...session, connectedBy: 'sam' };
+  assert.equal(replyAudience([{ senderMemberId: 'mom', hiddenFromRecovery: true, at: ago(1) }], members, own, now).auto, 'sam');
+  assert.equal(replyAudience([{ senderMemberId: 'mom', hiddenFromRecovery: true, urgent: true, at: ago(1) }], members, own, now).auto, 'helpers');
   // Sam's own session before anyone has written: to him.
   r = replyAudience([], members, { ...session, connectedBy: 'sam' }, now);
   assert.equal(r.auto, 'sam');

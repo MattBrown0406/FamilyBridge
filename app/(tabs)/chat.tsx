@@ -22,6 +22,9 @@ import { isFormerMember, isFormerStaff, isLinkLive } from '@/store/careMap';
 
 const PAUSE_WINDOWS = ['1h', 'tonight', '24h'] as const;
 
+/** How many of the latest messages open at once; the rest come a page at a time. */
+const CHAT_PAGE = 60;
+
 export default function Chat() {
   // Measured, so the composer clears the keyboard on every iPhone (incl. Dynamic Island).
   const headerHeight = useHeaderHeight();
@@ -37,7 +40,7 @@ export default function Chat() {
   // The server refused the pause (a name changed on another device, a lost connection): the sheet stays open to retry.
   const [pauseFailed, setPauseFailed] = useState<string | null>(null);
   const [pauseBusy, setPauseBusy] = useState(false);
-  const list = useRef<FlatList<ChatMessage>>(null);
+  const [showing, setShowing] = useState(CHAT_PAGE);
   const [crisis, setCrisis] = useState(false);
   const [crisisHeld, setCrisisHeld] = useState(false);
   // Today's "Ask for a pause" opens the sheet, not just the chat.
@@ -50,6 +53,8 @@ export default function Chat() {
     router.setParams({ pause: undefined });
   }, [pause]);
   const messages = [...state.chat].sort((a, b) => a.at.localeCompare(b.at));
+  const shown = messages.slice(-showing);
+  const newestFirst = [...shown].reverse();
   const care = state.care;
   // Practices the family shares its chat with can read and post here — everyone should know.
   const watchers = (care?.links ?? [])
@@ -80,12 +85,7 @@ export default function Chat() {
     );
   };
 
-  useEffect(() => {
-    const timer = setTimeout(() => list.current?.scrollToEnd({ animated: false }), 50);
-    return () => clearTimeout(timer);
-  }, [messages.length]);
-
-  const send = (force = false) => {
+  const send = (force = false, crisisOk = false) => {
     const body = text.trim();
     if (!body) return;
     // The database takes up to 4000 characters: keep what was typed and say so, rather than lose it to a refused save.
@@ -94,7 +94,7 @@ export default function Chat() {
     if (looksLikeCrisis(body)) {
       setCrisis(true);
       // A helper is told before it posts that the person it may be about can read this chat. They can still send it.
-      if (me.role !== 'recovery' && !force) return setCrisisHeld(true);
+      if (me.role !== 'recovery' && !force && !crisisOk) return setCrisisHeld(true);
     }
     setCrisisHeld(false);
     const result = moderate(body);
@@ -153,12 +153,17 @@ export default function Chat() {
         </Small>
       </View>
       <FlatList
-        ref={list}
-        data={messages}
+        // Takes the room left over: without it, a long chat squeezes the cards above the composer to nothing.
+        style={{ flex: 1 }}
+        // Newest first and turned over, so it opens at the latest message and a new one lands in view, however long the
+        // chat, with no scrolling to rows that haven't measured yet.
+        inverted
+        data={newestFirst}
         keyExtractor={(m) => m.id}
         contentContainerStyle={styles.listContent}
+        ListFooterComponent={messages.length > shown.length ? <Button small kind="ghost" title={t('showEarlier')} onPress={() => setShowing((n) => n + CHAT_PAGE)} /> : null}
         renderItem={({ item, index }) => {
-          const prev = messages[index - 1];
+          const prev = newestFirst[index + 1];
           const showDay = !prev || dayKey(new Date(prev.at)) !== dayKey(new Date(item.at));
           const dayLabel = showDay ? <Text style={styles.day}>{fmtDay(dayKey(new Date(item.at)))}</Text> : null;
           if (item.senderStaffId) {
@@ -214,8 +219,8 @@ export default function Chat() {
 
       {/* Above the composer and able to scroll: together with the filter's card, the keyboard would push help off screen. */}
       <ScrollView style={{ flexGrow: 0, maxHeight: '55%' }} keyboardShouldPersistTaps="handled">
-      {crisis ? <CrisisNotice note={me.role === 'recovery' ? undefined : t('crisisAudience')} onDismiss={() => setCrisis(false)} /> : null}
-      {crisisHeld ? <View style={{ paddingHorizontal: space(3), paddingBottom: space(2) }}><Button small kind="ghost" title={t('check.sendAnyway')} onPress={() => send(true)} /></View> : null}
+      {crisis ? <CrisisNotice note={crisisHeld ? t('crisisAudience') : undefined} onDismiss={() => setCrisis(false)} /> : null}
+      {crisisHeld ? <View style={{ paddingHorizontal: space(3), paddingBottom: space(2) }}><Button small kind="ghost" title={t('check.sendAnyway')} onPress={() => send(false, true)} /></View> : null}
       {check ? (
         <View style={[styles.check, { backgroundColor: check.level === 'block' ? colors.coralSoft : colors.sunriseSoft }]}>
           <Row style={{ alignItems: 'flex-start' }}>
@@ -230,7 +235,7 @@ export default function Chat() {
           </Row>
           <Row style={{ flexWrap: 'wrap', marginTop: space(2), gap: 8 }}>
             <Button small kind="secondary" icon="sparkles" title={t('check.reword')} onPress={() => { router.push({ pathname: '/(tabs)/coach', params: { reword: text } }); setText(''); setCheck(null); }} />
-            {check.level === 'nudge' ? <Button small kind="ghost" title={t('check.sendAnyway')} onPress={() => send(true)} /> : null}
+            {check.level === 'nudge' ? <Button small kind="ghost" title={t('check.sendAnyway')} onPress={() => send(true, true)} /> : null}
             <Button small kind="ghost" title={t('common:actions.edit')} onPress={() => setCheck(null)} />
           </Row>
         </View>

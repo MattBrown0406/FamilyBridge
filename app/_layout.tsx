@@ -96,6 +96,8 @@ function Gate() {
       doseBody: (dose) => doseBodyText(t, dose),
       apptTitle: (title, kind, whose) => t(whose !== undefined ? 'reminders:apptTitleFor' : 'reminders:apptTitle', { title: apptName({ title, kind }, t), name: whose }),
       apptBody: (provider) => t('reminders:apptBody', { provider }),
+      // Someone else's medication or appointment on this phone's lock screen: the name of it stays in the app.
+      forSomeoneBody: () => t('reminders:forSomeoneBody'),
       kitTitle: () => t('safety:reminders.kitTitle'),
       kitBody: (where, day, today) => (today ? t('safety:reminders.kitExpiredBody', { where }) : t('safety:reminders.kitBody', { where, day: fmtDay(day) })),
       outreachTitle: () => t('safety:reminders.outreachTitle'),

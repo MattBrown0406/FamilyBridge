@@ -18,7 +18,7 @@ function mount(mode: string) {
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, '@/components/ChoicePressable': { ChoicePressable: 'CP' },
     'react-native': { Switch: 'Switch', Text: 'Text', View: 'View' }, '@/components/ConfirmButton': { ConfirmButton: 'ConfirmButton' },
     '@/components/ui': new Proxy({ isPickable: (ms: any[], id: string) => ms.some((m) => m.id === id) }, { get: (o: any, k) => (k in o ? o[k] : String(k)) }),
-    '@/lib/dates': { ...dayKeys, daysBetween: () => 0, fmtClock: (x: string) => x, fmtDay: (d: string) => d }, '@/lib/id': { uid: () => 'new' },
+    '@/lib/dates': { ...dayKeys, daysBetween: () => 0, fmtClock: (x: string) => x, fmtDay: (d: string) => d }, '@/lib/id': { uid: () => `new${store.state.medications.length}` },
     '@/lib/limits': { MAX_REFILL_DAYS: 3650, parseRefillDays: () => 30 }, '@/lib/useNow': { useNow: () => Date.now() },
     '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/scores': scores, '@/store/FamilyStore': { useFamily: () => ({ ...store, state: store.state }) }, '@/theme': { colors: new Proxy({}, { get: (_o, k) => String(k) }), radius: {}, space: () => 0 },
   }).default;

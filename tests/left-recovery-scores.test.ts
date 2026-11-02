@@ -16,7 +16,7 @@ function family(left: boolean) {
   const mom = { id: 'mom', name: 'Ann', role: 'parent', userId: 'u1' };
   const med = { id: 'm', memberId: 'sam', name: 'Bup', dose: '', purpose: '', times: ['08:00'], shareWithFamily: true, startDay: dk.dayKey(dk.addDays(NOW, -40)), startedAt: dk.addDays(NOW, -40).toISOString() };
   const f: any = { familyName: 'F', members: [sam, mom], medications: [med], doseLogs: [], checkIns: [], appointments: [], meetings: [], financeRequests: [], boundaries: [], wins: [], chat: [], drugTests: [], meetingGoals: { sam: 4 }, insights: [], financeRules: { monthlyCap: 0 } };
-  const row: any = { c: { family: f, link: { familyId: 'f1', id: 'l1', scopes: { meds: true, meetings: true, appointments: false, plan: false, checkins: false, money: false } } }, lovedOne: sam, status: 'green', daysSober: 12, signals: [], tasks: [], overdue: 0 };
+  const row: any = { messages: [], c: { family: f, link: { familyId: 'f1', id: 'l1', scopes: { meds: true, meetings: true, appointments: false, plan: false, checkins: false, money: false } } }, lovedOne: sam, status: 'green', daysSober: 12, signals: [], tasks: [], overdue: 0 };
   return row;
 }
 

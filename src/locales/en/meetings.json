@@ -5,6 +5,7 @@
   "weeklyGoals": "This week's goals",
   "progress_one": "{{done}} of {{count}} this week",
   "progress_other": "{{done}} of {{count}} this week",
+  "progressNoGoal": "{{done}} this week",
   "recent": "Recent meetings",
   "types": {
     "AA": "AA",
@@ -19,7 +20,7 @@
   },
   "verify": {
     "self": "Self-reported",
-    "sponsor": "Sponsor confirmed",
+    "sponsor": "Says their sponsor confirmed",
     "photo": "Says there's a photo or signed slip",
     "location": "Says they checked in there"
   },

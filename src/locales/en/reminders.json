@@ -1,9 +1,10 @@
 {
   "doseTitle": "Time for {{med}}",
-  "doseTitleFor": "Time for {{med}} ({{name}})",
+  "doseTitleFor": "Time for {{name}}'s medication",
+  "forSomeoneBody": "Open FamilyBridge for the details.",
   "doseBody": "{{dose}} — tap to check it off in FamilyBridge.",
   "doseBodyNoDose": "Tap to check it off in FamilyBridge.",
   "apptTitle": "In 1 hour: {{title}}",
-  "apptTitleFor": "In 1 hour: {{title}} ({{name}})",
+  "apptTitleFor": "{{name}} has an appointment in 1 hour",
   "apptBody": "{{provider}}"
 }

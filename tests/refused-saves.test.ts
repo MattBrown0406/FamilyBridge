@@ -35,7 +35,7 @@ const base = () => ({
   progress: [], recoveryStartDay: '2026-01-01', relapsePlan: { warningSigns: [], steps: [], whatWeWillNotDo: [] },
 });
 
-function mount(path: string, store: any, given: Record<string, any> = {}, mode = 'synced') {
+function mount(path: string, store: any, given: Record<string, any> = {}, mode = 'synced', exportName = 'default') {
   const slots: any[] = [];
   let at = 0;
   const react = {
@@ -54,6 +54,7 @@ function mount(path: string, store: any, given: Record<string, any> = {}, mode =
     'expo-router': { Stack: { Screen: 'SS' }, router: { replace() {}, push() {} }, useLocalSearchParams: () => ({}) },
     '@/components/ui': new Proxy({ isPickable: () => true }, { get: (o: any, k) => (k in o ? o[k] : String(k)) }),
     '@/lib/errors': { friendlyError: (m: string) => `friendly:${m}` },
+    '@/lib/newRow': loadModule('src/lib/newRow.ts', {}),
     '@/lib/id': { uid: (() => { let n = 0; return () => `id${n++}`; })() },
     '@/lib/limits': { LIMITS: {}, overLimit: () => false, limitTyped: (_a: string, b: string) => b, clip: (s: string) => s, centsAmount: (n: number) => n, parseRefillDays: () => 30, MAX_REFILL_DAYS: 3650 },
     '@/store/FamilyStore': { useFamily: () => ({ state: store.state, me: store.state.members[0], member: (id: string) => store.state.members.find((m: any) => m.id === id), mode, update: store.update, save: store.save, refresh: async () => {}, reset() {}, signOut() {}, leaveDemo() {}, isAdmin: false }) },
@@ -61,7 +62,7 @@ function mount(path: string, store: any, given: Record<string, any> = {}, mode =
   };
   const deps = new Proxy(baseDeps, { has: () => true, get: (o, k) => (k in o ? o[k as string] : names()) });
   const mod = loadModule(path, deps);
-  const nodes = () => { at = 0; return all(mod.default()); };
+  const nodes = () => { at = 0; return all(mod[exportName]({})); };
   const button = (title: string) => nodes().find((n) => n.type === 'Button' && n.props.title === title);
   const shows = (text: string) => nodes().some((n) => n.props?.children === text || n.props?.text === text);
   return { nodes, button, shows };
@@ -70,22 +71,22 @@ function mount(path: string, store: any, given: Record<string, any> = {}, mode =
 const days = { addDays: (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; }, dayKey: () => '2026-11-01', daysBetween: () => 0, fmtClock: (x: string) => x, fmtDay: () => '', fmtWhen: () => '', parseDay: () => new Date(), relTime: () => '' };
 const together = { useTogether: () => ({ lovedName: 'Jordan', helper: true, demo: false, current: null, previous: null, rounds: [], round: 'r' }) };
 
-const SHEETS: { path: string; open: string; sheet: string; fields: string[]; save: string; given?: Record<string, any>; mode?: string }[] = [
-  { path: 'app/tools/goals.tsx', open: 'addGoal', sheet: 'newGoal', fields: ['goalLabel', 'whyLabel'], save: 'saveGoal' },
-  { path: 'app/tools/meetings.tsx', open: 'logMeeting', sheet: 'logMeeting', fields: ['sheet.name', 'sheet.takeaway'], save: 'common:actions.save',
+const SHEETS: { path: string; open: string; sheet: string; fields: string[]; list: string; save: string; given?: Record<string, any>; mode?: string }[] = [
+  { path: 'app/tools/goals.tsx', open: 'addGoal', sheet: 'newGoal', fields: ['goalLabel', 'whyLabel', 'stepsLabel'], list: 'goals', save: 'saveGoal' },
+  { path: 'app/tools/meetings.tsx', open: 'logMeeting', sheet: 'logMeeting', fields: ['sheet.name', 'sheet.takeaway'], list: 'meetings', save: 'common:actions.save',
     given: { '@/lib/dates': days, '@/lib/scores': { familyMembers: (s: any) => s.members, meetingsThisWeek: () => 0 } } },
-  { path: 'app/tools/appointments.tsx', open: 'add', sheet: 'add', fields: ['sheet.title', 'sheet.provider'], save: 'common:actions.save',
+  { path: 'app/tools/appointments.tsx', open: 'add', sheet: 'add', fields: ['sheet.title', 'sheet.provider'], list: 'appointments', save: 'common:actions.save',
     given: { '@/lib/dates': days, '@/lib/labels': { apptName: (a: any) => a.title }, '@/lib/scores': { apptAttendance: () => null, canManageFamily: () => true, pct: () => '', recoveryDefault: () => 'jordan', recoveryMember: () => undefined } } },
-  { path: 'app/tools/medications.tsx', open: 'add', sheet: 'add', fields: ['sheet.name', 'sheet.dose'], save: 'common:actions.save',
+  { path: 'app/tools/medications.tsx', open: 'add', sheet: 'add', fields: ['sheet.name', 'sheet.dose'], list: 'medications', save: 'common:actions.save',
     given: { '@/lib/dates': days, '@/lib/useNow': { useNow: () => Date.now() }, '@/lib/scores': { beforeMedStart: () => false, doseSlots: () => [], managesMedsFor: () => true, medAdherence: () => null, pct: () => '', visibleMeds: () => [] } } },
-  { path: 'app/tools/boundaries.tsx', open: 'propose', sheet: 'propose', fields: ['ifLabel', 'thenLabel'], save: 'sendForAgreement',
+  { path: 'app/tools/boundaries.tsx', open: 'propose', sheet: 'propose', fields: ['ifLabel', 'thenLabel'], list: 'boundaries', save: 'sendForAgreement',
     given: { '@/lib/dates': days, '@/lib/scores': { canManageFamily: () => true, answeringMembers: () => [], boundaryAlignment: () => null, pct: () => '' } } },
-  { path: 'app/tools/drug-tests.tsx', open: 'add', sheet: 'add', fields: ['sheet.note'], save: 'common:actions.save',
+  { path: 'app/tools/drug-tests.tsx', open: 'add', sheet: 'add', fields: ['sheet.note'], list: 'drugTests', save: 'common:actions.save',
     given: { '@/lib/dates': days, '@/components/AiConsent': { useAiConsent: () => ({ request: async () => true }) }, '@/components/PlusUpsell': { PlusUpsell: 'PU', usePlus: () => true }, '@/lib/aftercare': { labDay: () => null }, '@/lib/supabase': { supabase: null },
       '@/lib/scores': { canManageFamily: () => true, recoveryDefault: () => 'jordan', recoveryMember: () => undefined, recoveryMemberIds: () => [] }, '@/lib/drugTests': { familyLoggerGone: () => false, negativeStreak: () => 0, newestFirst: () => 0, RESULT_COLOR: {}, SUBSTANCES: [] } } },
-  { path: 'app/tools/trust.tsx', open: 'trust.add', sheet: 'trust.add', fields: ['trust.stepTitle', 'trust.requirement'], save: 'common:actions.save',
+  { path: 'app/tools/trust.tsx', open: 'trust.add', sheet: 'trust.add', fields: ['trust.stepTitle', 'trust.requirement'], list: 'trustSteps', save: 'common:actions.save',
     given: { '@/lib/dates': days, '@/components/together/useTogether': together, '@/lib/recoveryDays': { daysInRecovery: () => 0 }, '@/lib/together': { everyoneAgrees: () => false, signers: () => [], trustProgress: () => null } } },
-  { path: 'app/tools/family.tsx', open: 'addMember', sheet: 'addMemberSheet', fields: ['name', 'relationLabel'], save: 'common:actions.add', mode: 'demo',
+  { path: 'app/tools/family.tsx', open: 'addMember', sheet: 'addMemberSheet', fields: ['name', 'relationLabel'], list: 'members', save: 'common:actions.add', mode: 'demo',
     given: { '@/lib/dates': days, '@/lib/scores': { canManageFamily: () => true }, '@/lib/recoveryDays': { savedStartDay: () => null }, '@/lib/labels': { memberRelation: () => '' }, '@/lib/supabase': { supabase: null } } },
 ];
 
@@ -414,17 +415,17 @@ test('appointments: the "I went" sheet keeps the note on a refusal', async () =>
   assert.equal(store.state.appointments[0].note, 'Good session');
 });
 
-test('meetings: photo and location read as what the person says, with no green check', () => {
+test('meetings: every way of backing a log up reads as what the person says, with no green check', () => {
   const rows = ['self', 'sponsor', 'photo', 'location'].map((verification, i) => ({ id: `m${i}`, memberId: 'dana', type: 'AA', name: 'Group', date: '2026-11-01', verification }));
   const s = mount('app/tools/meetings.tsx', familyStore({ ...base(), meetings: rows }), { '@/lib/dates': days, '@/lib/scores': { familyMembers: () => [], meetingsThisWeek: () => 0 } });
   const pill = (v: string) => s.nodes().find((n) => n.type === 'Pill' && n.props.text === `verify.${v}`).props;
-  for (const v of ['photo', 'location', 'self']) {
+  for (const v of ['photo', 'location', 'sponsor', 'self']) {
     assert.notEqual(pill(v).icon, 'checkmark-circle', v);
     assert.equal(pill(v).color, 'muted', v);
   }
   for (const lang of ['en', 'es']) {
     const { verify } = JSON.parse(readFileSync(`src/locales/${lang}/meetings.json`, 'utf8'));
-    for (const v of ['photo', 'location']) assert.match(verify[v], lang === 'en' ? /^Says / : /^Dice /, `${lang} ${v} is a claim`);
+    for (const v of ['photo', 'location', 'sponsor']) assert.match(verify[v], lang === 'en' ? /^Says / : /^Dice /, `${lang} ${v} is a claim`);
   }
 });
 
@@ -435,4 +436,197 @@ test('the new strings are in both languages', () => {
     assert.ok(a.removeConfirm);
   }
   assert.equal(JSON.parse(readFileSync('src/locales/en/appointments.json', 'utf8')).sheet.pastTime, 'That time has already passed.');
+});
+
+test('meetings: with no goal set it shows just the count, not "1 of 0"', () => {
+  const state = { ...base(), meetingGoals: { jordan: 2 } };
+  const s = mount('app/tools/meetings.tsx', familyStore(state), { '@/lib/dates': days, '@/lib/scores': { familyMembers: (st: any) => st.members, meetingsThisWeek: () => 1 } });
+  const lines = s.nodes().filter((n) => n.type === 'Small').map((n) => n.props.children);
+  assert.equal(lines.filter((x) => x === 'progressNoGoal').length, 1, 'Dana has no goal');
+  assert.equal(lines.filter((x) => x === 'progress').length, 1, 'Jordan has one');
+  for (const lang of ['en', 'es']) assert.match(JSON.parse(readFileSync(`src/locales/${lang}/meetings.json`, 'utf8')).progressNoGoal, /^\{\{done\}\} /);
+});
+
+test('family: "where we are" shows only to someone who can set it, and the radios agree', () => {
+  const given = (canManage: boolean) => ({ '@/lib/dates': days, '@/lib/scores': { canManageFamily: () => canManage }, '@/lib/recoveryDays': { savedStartDay: () => null, pickStage: (x: any) => x }, '@/lib/labels': { memberRelation: () => '' }, '@/lib/links': { inviteLink: () => '' }, '@/lib/supabase': { supabase: null } });
+  const as = (role: string) => ({ ...base(), members: [{ id: 'me', name: 'Me', role, userId: 'u', color: '#000' }] });
+  const shown = (role: string, canManage: boolean) => mount('app/tools/family.tsx', familyStore(as(role)), given(canManage)).shows('together:stage.sub');
+  assert.equal(shown('recovery', false), false, 'in recovery, and it isn\'t hers to change');
+  assert.equal(shown('recovery', true), true, 'a recovery-only family\'s approver can');
+  assert.equal(shown('parent', true), true);
+  assert.equal(shown('sibling', false), true, 'a helper who doesn\'t manage the family still can');
+
+  const radios = (role: string, canManage: boolean) => mount('src/components/together/StagePicker.tsx', familyStore({ ...as(role), stage: 'recovery' }), {
+    ...given(canManage), '@/components/together/useTogether': { useTogether: () => ({ lovedName: 'Jordan', helper: role !== 'recovery' }) }, '@/types': { FAMILY_STAGES: ['active', 'treatment', 'recovery'] },
+  }, 'synced', 'StagePicker').nodes().filter((n) => n.props?.accessibilityRole === 'radio');
+  assert.ok(radios('recovery', false).every((r) => r.props.disabled));
+  assert.ok(radios('recovery', true).every((r) => !r.props.disabled));
+  assert.ok(radios('sibling', false).every((r) => !r.props.disabled));
+});
+
+/* ---------- A save that lands and loses its answer ---------- */
+
+/** The server's copy as a read gives it back: its own timestamps (an appointment's `at` is the one typed), and JSON keys in the server's order, not ours. */
+const readBack = (x: any): any => {
+  if (Array.isArray(x)) return x.map(readBack);
+  if (!x || typeof x !== 'object') return x;
+  const out: any = {};
+  for (const k of Object.keys(x).reverse()) out[k] = ['startedAt', 'createdAt', 'at'].includes(k) && !x.title ? '2026-01-01T00:00:00.000Z' : readBack(x[k]);
+  return out;
+};
+
+/**
+ * FamilyStore's save over a server that holds the rows: an edit that changes nothing sends nothing and answers null; a
+ * new id the server already has is a 23505. `next` says what happens to the next save that is sent.
+ */
+function serverStore(initial: any, list: string) {
+  const box: any = { state: initial, server: [...initial[list]], sends: 0, next: {} };
+  box.update = () => {};
+  box.save = async (fn: any) => {
+    const before = box.state;
+    const edited = fn(before);
+    if (edited === before) return null;
+    box.sends++;
+    box.state = edited;
+    const { loseAnswer = false, readsBack = true } = box.next;
+    box.next = {};
+    let error: string | null = null;
+    for (const row of edited[list]) {
+      const was = before[list].find((x: any) => x.id === row.id);
+      const onServer = box.server.findIndex((x: any) => x.id === row.id);
+      if (!was && onServer >= 0) error = `duplicate key value violates unique constraint "${list}_pkey"`;
+      else if (!was) box.server.push(row);
+      else if (was !== row) box.server[onServer] = row;
+    }
+    if (loseAnswer) error = 'Network request failed';
+    await tick();
+    // The store's read back after any failure: the server's copy, or the screen as it was when that read fails too.
+    if (error) box.state = readsBack ? { ...before, [list]: readBack(box.server) } : before;
+    return error;
+  };
+  return box;
+}
+
+for (const c of SHEETS) {
+  const start = () => {
+    const store = serverStore(base(), c.list);
+    const s = mount(c.path, store, c.given, c.mode);
+    const sheet = () => s.nodes().find((n) => n.type === 'Sheet' && n.props.title === c.sheet).props;
+    const field = (label: string) => s.nodes().find((n) => n.props?.label === label).props;
+    const fill = (text: string) => { for (const f of c.fields) field(f).onChangeText(`${text} ${f}`); };
+    const send = async () => { s.button(c.save).props.onPress(); await tick(); await tick(); };
+    const first = base()[c.list as 'goals'].length;
+    return { store, s, sheet, field, fill, send, added: () => store.server.length - first, open: () => s.button(c.open).props.onPress() };
+  };
+
+  test(`${c.path}: it saved but the answer was lost, and the read back shows it: Save again leaves one row and closes`, async () => {
+    const x = start();
+    x.open();
+    x.fill('Mine');
+    x.store.next = { loseAnswer: true };
+    await x.send();
+    assert.equal(x.added(), 1);
+    assert.equal(x.sheet().visible, true);
+    assert.ok(x.s.shows('friendly:Network request failed'));
+    await x.send();
+    assert.equal(x.added(), 1, 'one row');
+    assert.equal(x.store.state[c.list].length, x.store.server.length, 'one row on screen');
+    assert.equal(x.store.sends, 1, 'nothing differs, so nothing is sent');
+    assert.equal(x.sheet().visible, false, 'closes as saved');
+    for (const f of c.fields) assert.equal(x.field(f).value, '');
+  });
+
+  test(`${c.path}: a change made before trying again replaces that row, under the same id`, async () => {
+    const x = start();
+    x.open();
+    x.fill('Mine');
+    x.store.next = { loseAnswer: true };
+    await x.send();
+    const id = x.store.server[x.store.server.length - 1].id;
+    x.field(c.fields[0]).onChangeText('Corrected');
+    await x.send();
+    assert.equal(x.added(), 1, 'one row');
+    assert.equal(x.store.server.filter((r: any) => r.id === id).length, 1);
+    assert.equal(x.sheet().visible, false);
+    assert.ok(JSON.stringify(x.store.server.find((r: any) => r.id === id)).includes('Corrected'), 'with the new value');
+  });
+
+  test(`${c.path}: no read back yet: the retry meets 23505, says so, and the next try resolves it with one row`, async () => {
+    const x = start();
+    x.open();
+    x.fill('Mine');
+    x.store.next = { loseAnswer: true, readsBack: false };
+    await x.send();
+    assert.equal(x.added(), 1, 'it landed');
+    assert.equal(x.store.state[c.list].length + 1, x.store.server.length, 'the screen doesn\'t know yet');
+    await x.send();
+    assert.equal(x.added(), 1, 'the same id can\'t make a second row');
+    assert.equal(x.sheet().visible, true, 'refused, so still open');
+    assert.ok(x.s.nodes().some((n) => typeof n.props?.children === 'string' && n.props.children.includes('duplicate key')));
+    assert.equal(x.store.state[c.list].length, x.store.server.length, 'that refusal\'s read back shows the row');
+    await x.send();
+    assert.equal(x.added(), 1);
+    assert.equal(x.sheet().visible, false, 'closes as saved');
+  });
+
+  test(`${c.path}: after that, the next entry is a new row, not a replacement`, async () => {
+    const x = start();
+    x.open();
+    x.fill('First');
+    await x.send();
+    assert.equal(x.sheet().visible, false);
+    x.open();
+    x.fill('Second');
+    await x.send();
+    assert.equal(x.added(), 2, 'after a save that was answered');
+
+    const y = start();
+    y.open();
+    y.fill('First');
+    y.store.next = { loseAnswer: true };
+    await y.send();
+    y.sheet().onClose();
+    y.open();
+    for (const f of c.fields) assert.equal(y.field(f).value, '', 'it\'s on the list: the form starts fresh');
+    y.fill('Second');
+    await y.send();
+    assert.equal(y.added(), 2, 'closed and started over after seeing it on the list');
+  });
+}
+
+test('wins: it saved but the answer was lost: Post again leaves one win, and keeps its cheers', async () => {
+  const store = serverStore(base(), 'wins');
+  const s = mount('app/tools/wins.tsx', store, { '@/lib/dates': days, '@/lib/moderation': { moderate: () => ({ level: 'ok' }) } });
+  const field = () => s.nodes().find((n) => n.type === 'Field').props;
+  const send = async () => { s.button('post').props.onPress(); await tick(); await tick(); };
+  field().onChangeText('Slept well');
+  store.next = { loseAnswer: true };
+  await send();
+  assert.equal(store.server.length, 1);
+  store.state = { ...store.state, wins: store.state.wins.map((w: any) => ({ ...w, cheers: ['jordan'] })) };
+  await send();
+  assert.equal(store.sends, 1, 'nothing differs, so nothing is sent');
+  assert.equal(store.state.wins.length, 1);
+  assert.deepEqual(store.state.wins[0].cheers, ['jordan']);
+  assert.equal(field().value, '');
+  field().onChangeText('Went for a walk');
+  await send();
+  assert.equal(store.server.length, 2, 'the next win is a new row');
+});
+
+test('the 23505 a retry can meet reads as "something went wrong, try again", never as server text', () => {
+  const errors = loadModule('src/lib/errors.ts', { '@/i18n': { __esModule: true, default: { t: (k: string) => k } } });
+  assert.equal(errors.friendlyError('duplicate key value violates unique constraint "medications_pkey"'), 'auth:errors.generic');
+});
+
+test('withNewRow: adds, replaces, keeps what it was told to, and hands back the same list when nothing differs', () => {
+  const { withNewRow } = loadModule('src/lib/newRow.ts', {});
+  const row = { id: 'a', name: 'x', steps: [{ text: 't', done: false }], at: 'then' };
+  const rows = [row];
+  assert.deepEqual(withNewRow([], row), [row]);
+  assert.deepEqual(withNewRow([{ id: 'b' }], row, { first: true }).map((r: any) => r.id), ['a', 'b']);
+  assert.equal(withNewRow(rows, { ...row, at: 'now' }, { keep: ['at'] }), rows, 'a kept field doesn\'t count as a change');
+  assert.equal(withNewRow(rows, { ...row, steps: [{ done: false, text: 't' }] }), rows, 'nor does the order of JSON keys');
+  const edited = withNewRow(rows, { ...row, name: 'y', at: 'now' }, { keep: ['at'] });
+  assert.deepEqual(edited, [{ ...row, name: 'y', at: 'then' }]);
 });

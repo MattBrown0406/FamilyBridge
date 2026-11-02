@@ -11,6 +11,7 @@ import { dayKey, parseDay, fmtDayYear } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { memberRelation } from '@/lib/labels';
+import { withNewRow } from '@/lib/newRow';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, memberPalette, space } from '@/theme';
 import type { Role } from '@/types';
@@ -51,6 +52,8 @@ export default function Family() {
   // Parents/partners manage the family (or anyone, while no parent/partner has an account) — matches the server.
   const canManage = canManageFamily(me, state.members, mode === 'demo');
   const canSetStart = me.role !== 'recovery' || canManage;
+  // As in StagePicker: someone who can't set the stage isn't shown the choices, written about them in the third person.
+  const canSetStage = me.role === 'recovery' ? canManage : me.role !== 'professional';
   const [removeErr, setRemoveErr] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
@@ -60,6 +63,8 @@ export default function Family() {
   const [failed, setFailed] = useState<string | null>(null);
   // Holds off a second tap made before the re-render that disables the button.
   const inFlight = useRef(false);
+  // One id across tries: a save can land and lose its answer, and trying again must not add a second row.
+  const newId = useRef<string | null>(null);
 
   const add = () => {
     if (!name.trim() || inFlight.current) return;
@@ -70,14 +75,28 @@ export default function Family() {
     // Nothing typed still saves the role label, so builds from before reader-language labels show a name; newer builds
     // read a saved label as nothing typed and show it in the reader's language (src/lib/labels.ts).
     // The sheet stays until the answer: a refused save keeps what was typed and says why.
-    void save((s) => ({ ...s, members: [...s.members, { id: uid(), name: name.trim(), role, relation: relation.trim() || roleLabel(role), color }] })).then((refused) => {
+    const id = (newId.current ??= uid());
+    void save((s) => {
+      const members = withNewRow(s.members, { id, name: name.trim(), role, relation: relation.trim() || roleLabel(role), color }, { keep: ['color'] });
+      return members === s.members ? s : { ...s, members };
+    }).then((refused) => {
       inFlight.current = false;
       setSaving(false);
       if (refused) return setFailed(friendlyError(refused));
       setOpen(false);
-      setName('');
-      setRelation('');
+      clearForm();
     });
+  };
+
+  const clearForm = () => {
+    newId.current = null;
+    setName('');
+    setRelation('');
+  };
+  // Back on the list after a lost answer: it saved, so the form starts fresh and the next entry gets its own id.
+  const openSheet = () => {
+    if (state.members.some((x) => x.id === newId.current)) clearForm();
+    setOpen(true);
   };
 
   const switchTo = (id: string) => {
@@ -176,7 +195,7 @@ export default function Family() {
         ))}
         {removeErr ? <Small style={{ color: colors.coralDeep }}>{removeErr}</Small> : null}
       </Section>
-      <Button title={synced ? t('addWithoutPhone') : t('addMember')} kind={synced ? 'secondary' : 'primary'} icon="person-add" onPress={() => setOpen(true)} />
+      <Button title={synced ? t('addWithoutPhone') : t('addMember')} kind={synced ? 'secondary' : 'primary'} icon="person-add" onPress={openSheet} />
 
       <Section title={t('languageTitle')}>
         <LanguagePicker />
@@ -191,7 +210,7 @@ export default function Family() {
         </Pressable>
       </Section>
 
-      {synced || mode === 'demo' ? (
+      {(synced || mode === 'demo') && canSetStage ? (
         <Section title={t('together:stage.label')}>
           <Small>{t('together:stage.sub')}</Small>
           <StagePicker />

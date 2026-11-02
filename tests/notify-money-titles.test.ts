@@ -52,7 +52,8 @@ test('notify: a money request or vote shows cents when there are any, whole doll
   // The requester (u1) is told how their request went, by the member who voted (u2).
   h.user.id = 'u2';
   for (const id of ['r1', 'r2', 'r3']) await h.call({ Authorization: 'Bearer x' }, { event: 'finance_vote', id });
-  assert.deepEqual(h.sent.map((m) => m.body.match(/Your (\S+) request/)?.[1]), ['$12.50', '$0.40', '$40']);
+  // The requester's own result leaves them off the lock screen too.
+  for (const m of h.sent) assert.doesNotMatch(m.body, /\$|gas|stamp|phone/);
 });
 
 test('notify: a push whose title carries a 5000-character family name stays under Expo\'s 4096-byte limit', async () => {

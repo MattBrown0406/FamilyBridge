@@ -9,6 +9,7 @@ import { addDays, dayKey, daysBetween, fmtClock, fmtDay, parseDay } from '@/lib/
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { MAX_REFILL_DAYS, parseRefillDays } from '@/lib/limits';
+import { withNewRow } from '@/lib/newRow';
 import { useNow } from '@/lib/useNow';
 import { beforeMedStart, doseSlots, managesMedsFor, medAdherence, pct, visibleMeds } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
@@ -43,6 +44,8 @@ export default function Medications() {
   const [failed, setFailed] = useState<string | null>(null);
   // Holds off a second tap made before the re-render that disables the button.
   const inFlight = useRef(false);
+  // One id across tries: a save can land and lose its answer, and trying again must not add a second row.
+  const newId = useRef<string | null>(null);
   // Re-render each minute so "today" moves on at midnight while the screen stays open.
   const now = useNow();
   const today = dayKey(new Date(now));
@@ -73,15 +76,29 @@ export default function Medications() {
     setSaving(true);
     setFailed(null);
     // The sheet stays until the answer: a refused save keeps what was typed and says why.
-    void saveEdit((s) => ({ ...s, medications: [...s.medications, { id: uid(), memberId: who, name: name.trim(), dose: dose.trim(), purpose: purpose.trim(), times: SCHEDULE_TIMES[sched], refillDate: refill, shareWithFamily: share, startDay: dayKey(), startedAt: new Date().toISOString() }] })).then((refused) => {
+    const id = (newId.current ??= uid());
+    void saveEdit((s) => {
+      const medications = withNewRow(s.medications, { id, memberId: who, name: name.trim(), dose: dose.trim(), purpose: purpose.trim(), times: SCHEDULE_TIMES[sched], refillDate: refill, shareWithFamily: share, startDay: dayKey(), startedAt: new Date().toISOString() }, { keep: ['startDay', 'startedAt'] });
+      return medications === s.medications ? s : { ...s, medications };
+    }).then((refused) => {
       inFlight.current = false;
       setSaving(false);
       if (refused) return setFailed(friendlyError(refused));
       setOpen(false);
-      setName('');
-      setDose('');
-      setPurpose('');
+      clearForm();
     });
+  };
+
+  const clearForm = () => {
+    newId.current = null;
+    setName('');
+    setDose('');
+    setPurpose('');
+  };
+  // Back on the list after a lost answer: it saved, so the form starts fresh and the next entry gets its own id.
+  const openSheet = () => {
+    if (state.medications.some((x) => x.id === newId.current)) clearForm();
+    setOpen(true);
   };
 
   const setShareFor = (id: string, v: boolean) => update((s) => ({ ...s, medications: s.medications.map((m) => (m.id === id ? { ...m, shareWithFamily: v } : m)) }));
@@ -96,7 +113,7 @@ export default function Medications() {
       <Intro icon="medical" color={colors.plum}>
         {t('intro')}
       </Intro>
-      <Button title={t('add')} icon="add" onPress={() => setOpen(true)} />
+      <Button title={t('add')} icon="add" onPress={openSheet} />
 
       {meds.length === 0 ? <Empty icon="medical-outline" title={t('empty.title')} body={t('empty.body')} /> : null}
 

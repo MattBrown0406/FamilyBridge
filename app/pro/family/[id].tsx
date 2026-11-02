@@ -56,7 +56,7 @@ export default function FamilyFile() {
   const { id, tab: initialTab } = useLocalSearchParams<{ id: string; tab?: string }>();
   const { pro, update, staffName, logView, loading, error } = usePro();
   // Who the next message reaches, when the thread has something private in it and the practice chose.
-  const [replyPick, setReplyPick] = useState<{ value: ReplyAudience; auto: ReplyAudience } | null>(null);
+  const [replyPick, setReplyPick] = useState<{ value: ReplyAudience; latest: string } | null>(null);
   const { rows } = useCaseload();
   const row = rows.find((r) => r.c.link.familyId === id);
   // An unknown ?tab= (an old or mistyped link) opens the overview rather than a blank file.
@@ -98,8 +98,9 @@ export default function FamilyFile() {
   const memberName = (mid?: string) => f.members.find((m) => m.id === mid)?.name ?? '';
   const replyNow = replyAudience(row.messages, f.members, link, serverNowMs());
   const replyOptions = replyNow.options;
-  // A choice made before the thread changed (a new urgent message) doesn't carry over to what's now a different reply.
-  const replyChosen = replyPick && replyPick.auto === replyNow.auto && replyOptions.includes(replyPick.value) ? replyPick.value : replyNow.auto;
+  // A choice made before the family wrote again (a new urgent message) doesn't carry over to what's now a different reply.
+  const latestFromFamily = row.messages.filter((m) => m.senderMemberId).reduce((newest, m) => (m.at > newest ? m.at : newest), '');
+  const replyChosen = replyPick && replyPick.latest === latestFromFamily && replyOptions.includes(replyPick.value) ? replyPick.value : replyNow.auto;
   const replyLabels = Object.fromEntries(replyOptions.map((o) => [o, o === 'everyone' ? t('audience.everyone') : o === 'helpers' ? t('audience.helpers') : memberName(o)]));
   const replyFields = !replyOptions.length ? {} : replyChosen === 'everyone' ? { audience: 'everyone' as const, hiddenFromRecovery: false } : replyChosen === 'helpers' ? { audience: 'helpers' as const, hiddenFromRecovery: true } : { answersMemberId: replyChosen, hiddenFromRecovery: true };
 
@@ -162,7 +163,7 @@ export default function FamilyFile() {
               const reaches = (id?: string) => f.members.find((x) => x.id === id)?.role === 'recovery';
               return m.hiddenFromRecovery && !reaches(m.senderMemberId) && !reaches(m.answersMemberId) ? t('hiddenFromRecovery') : null;
             }}
-            composerTop={replyOptions.length ? <Chips options={replyOptions} value={replyChosen} onChange={(value) => setReplyPick({ value, auto: replyNow.auto })} labels={replyLabels} /> : null}
+            composerTop={replyOptions.length ? <Chips options={replyOptions} value={replyChosen} onChange={(value) => setReplyPick({ value, latest: latestFromFamily })} labels={replyLabels} /> : null}
             composerNote={replyOptions.length ? (replyChosen === 'everyone' ? t('audience.reachEveryone') : replyChosen === 'helpers' ? t('audience.reachHelpers') : t('audience.reachMember', { name: memberName(replyChosen) })) : null}
           />
         </View>

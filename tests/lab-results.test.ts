@@ -271,7 +271,8 @@ test('lab-results: the result push with a 5000-character member name stays under
   const msgs = h.pushes.flat() as Row[];
   assert.equal(msgs.length, 1);
   assert.ok(new TextEncoder().encode(JSON.stringify(msgs[0])).length < 4096, 'payload under 4096 bytes');
-  assert.match(msgs[0].body, /^(😊){60}'s test result is in Drug Tests\.$/);
+  // Who it's about stays off the lock screen.
+  assert.doesNotMatch(msgs[0].body, /😊/);
 });
 
 test('lab-results: with no collection time the test is dated by resulted_at, else today in US Pacific time (not UTC)', async () => {
@@ -302,7 +303,7 @@ test('lab-results: the member name in the push is cut at 60 characters without s
   const h = harness({ memberName: 'a'.repeat(59) + '🇺🇸 Smith' });
   await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' });
   const msg = (h.pushes.flat() as Row[])[0];
-  assert.equal(msg.body, `${'a'.repeat(59)}'s test result is in Drug Tests.`);
+  assert.doesNotMatch(msg.body, /aaa/);
 });
 
 test('lab-results: a resulted_at that isn\'t a real YYYY-MM-DD date is ignored and the day is today in US Pacific time', async () => {

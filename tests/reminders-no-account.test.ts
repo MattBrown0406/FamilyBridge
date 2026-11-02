@@ -40,7 +40,7 @@ const base = () => ({
 });
 const text = {
   doseTitle: (m: string, whose?: string) => (whose === undefined ? m : `${m} (${whose})`), doseBody: (d: string) => d,
-  apptTitle: (t: string, _k: string, whose?: string) => (whose === undefined ? t : `${t} (${whose})`), apptBody: (p: string) => p,
+  apptTitle: (t: string, _k: string, whose?: string) => (whose === undefined ? t : `${t} (${whose})`), apptBody: (p: string) => p, forSomeoneBody: () => 'open the app',
   kitTitle: () => 'kit', kitBody: (w: string) => w, outreachTitle: () => '', outreachBody: () => '',
 };
 const titles = () => scheduled.map((n) => `${n.content.data.route}:${n.content.title}${n.content.data.route === '/tools/naloxone' ? `:${n.content.body}` : ''}`);
@@ -81,7 +81,8 @@ test('the app passes synced, and en and es have the titles for someone else\'s d
   assert.match(src('app/_layout.tsx'), /\}, \{ synced: true, demo: false \}\)\.catch\(/);
   for (const l of ['en', 'es']) {
     const r = JSON.parse(src(`src/locales/${l}/reminders.json`));
-    assert.match(r.doseTitleFor, /\{\{med\}\}/); assert.match(r.doseTitleFor, /\{\{name\}\}/);
-    assert.match(r.apptTitleFor, /\{\{title\}\}/); assert.match(r.apptTitleFor, /\{\{name\}\}/);
+    // What it is stays off someone else's lock screen.
+    assert.doesNotMatch(r.doseTitleFor, /\{\{med\}\}/); assert.match(r.doseTitleFor, /\{\{name\}\}/);
+    assert.doesNotMatch(r.apptTitleFor, /\{\{title\}\}/); assert.match(r.apptTitleFor, /\{\{name\}\}/); assert.ok(r.forSomeoneBody);
   }
 });

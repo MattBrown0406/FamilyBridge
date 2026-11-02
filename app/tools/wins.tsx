@@ -8,6 +8,7 @@ import { relTime } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { moderate } from '@/lib/moderation';
+import { withNewRow } from '@/lib/newRow';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
@@ -19,6 +20,8 @@ export default function Wins() {
   const [saving, setSaving] = useState(false);
   // Holds off a second tap made before the re-render that disables the button.
   const inFlight = useRef(false);
+  // One id across tries: a save can land and lose its answer, and trying again must not add a second row.
+  const newId = useRef<string | null>(null);
   const wins = [...state.wins].sort((a, b) => b.at.localeCompare(a.at));
 
   const share = () => {
@@ -28,10 +31,15 @@ export default function Wins() {
     inFlight.current = true;
     setSaving(true);
     setErr('');
-    void save((s) => ({ ...s, wins: [{ id: uid(), memberId: me.id, text: body, at: new Date().toISOString(), cheers: [] }, ...s.wins] })).then((refused) => {
+    const id = (newId.current ??= uid());
+    void save((s) => {
+      const list = withNewRow(s.wins, { id, memberId: me.id, text: body, at: new Date().toISOString(), cheers: [] }, { keep: ['at', 'cheers'], first: true });
+      return list === s.wins ? s : { ...s, wins: list };
+    }).then((refused) => {
       inFlight.current = false;
       setSaving(false);
       if (refused) return setErr(friendlyError(refused));
+      newId.current = null;
       // Anything typed on top of it meanwhile stays.
       setText((now) => (now.trim() === body ? '' : now));
     });
@@ -46,7 +54,7 @@ export default function Wins() {
         {t('intro')}
       </Intro>
       <Card style={{ gap: space(2) }}>
-        <Field value={text} onChangeText={(v) => { setText(v); setErr(''); }} placeholder={t('placeholder')} multiline />
+        <Field value={text} onChangeText={(v) => { setText(v); setErr(''); if (!v.trim()) newId.current = null; }} placeholder={t('placeholder')} multiline />
         {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
         <Button title={saving ? t('common:actions.oneMoment') : t('post')} icon="sparkles" onPress={share} disabled={saving || !text.trim()} />
       </Card>

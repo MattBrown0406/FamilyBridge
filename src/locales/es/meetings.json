@@ -5,6 +5,7 @@
   "weeklyGoals": "Metas de esta semana",
   "progress_one": "{{done}} de {{count}} esta semana",
   "progress_other": "{{done}} de {{count}} esta semana",
+  "progressNoGoal": "{{done}} esta semana",
   "recent": "Reuniones recientes",
   "types": {
     "AA": "AA",
@@ -19,7 +20,7 @@
   },
   "verify": {
     "self": "Autorreportado",
-    "sponsor": "Confirmado por el padrino",
+    "sponsor": "Dice que su padrino o madrina lo confirmó",
     "photo": "Dice que hay foto u hoja firmada",
     "location": "Dice que se registró en el lugar"
   },

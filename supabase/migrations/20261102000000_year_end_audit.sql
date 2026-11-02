@@ -786,7 +786,7 @@ begin
     answers := p_answers;
     return;
   end if;
-  select c.hidden_from_recovery as h, c.sender_member_id as who, c.at as sent into last_msg
+  select c.hidden_from_recovery as h, c.sender_member_id as who, c.at as sent, c.urgent as urgent into last_msg
     from care_messages c
    where c.family_id = fid and c.org_id = oid and c.sender_member_id is not null
      and c.at >= coalesce(sess.started_at, p_at - interval '7 days') and c.at <= p_at
@@ -797,6 +797,13 @@ begin
                                       and c.at > last_msg.sent and c.at <= p_at)) then
       hidden := true;
       answers := last_msg.who;
+      -- A session someone in recovery started is theirs: a helper writing in it doesn't cut them off from the answers,
+      -- unless it's urgent, which is about something they shouldn't see.
+      if sess.started_at is not null and not coalesce(last_msg.urgent, false)
+         and (select m.role from family_members m where m.id = last_msg.who) <> 'recovery'
+         and (select m.role from family_members m where m.id = sess.started_by) = 'recovery' then
+        answers := sess.started_by;
+      end if;
     end if;
   elsif sess.started_at is not null then
     hidden := true;
@@ -905,7 +912,7 @@ end $$;
 
 -- 20) Anyone in the family could change the recovery start date, the person in recovery included, with nobody told: it
 --     drives the day count a practice sees and the trust ladder. Helpers set it (or whoever acts as approver in a family
---     with no helpers). Everything else here is as in 20261101000000.
+--     with no helpers, who can also set its stage and plan now, as no one else could). The rest is as in 20261101000000.
 create or replace function public.guard_family_update()
 returns trigger language plpgsql as $$
 begin
@@ -920,6 +927,7 @@ begin
       raise exception 'only a parent or partner can change family settings';
     end if;
     if not is_family_helper(old.id)
+       and not is_family_approver(old.id)
        and (new.stage is distinct from old.stage or new.program_started_at is distinct from old.program_started_at
             or new.outreach_rotation is distinct from old.outreach_rotation or new.risk_dates is distinct from old.risk_dates
             or new.came_home is distinct from old.came_home

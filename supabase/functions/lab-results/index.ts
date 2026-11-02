@@ -195,16 +195,16 @@ const cut = (s: string, n: number) => {
 
 const NOTICES = {
   ready: {
-    en: { title: 'Lab result ready', body: (who: string) => `${who}'s test result is in Drug Tests.` },
-    es: { title: 'Resultado de laboratorio listo', body: (who: string) => `El resultado de la prueba de ${who} está en Pruebas de drogas.` },
+    en: { title: 'Lab result ready', body: () => 'A lab result is ready. Open FamilyBridge to see it.' },
+    es: { title: 'Resultado de laboratorio listo', body: () => 'Hay un resultado de laboratorio listo. Abre FamilyBridge para verlo.' },
   },
   changed: {
-    en: { title: 'Lab result corrected', body: (who: string) => `The lab corrected ${who}'s test result. See Drug Tests.` },
-    es: { title: 'Resultado de laboratorio corregido', body: (who: string) => `El laboratorio corrigió el resultado de la prueba de ${who}. Míralo en Pruebas de drogas.` },
+    en: { title: 'Lab result corrected', body: () => 'The lab corrected a result. Open FamilyBridge to see it.' },
+    es: { title: 'Resultado de laboratorio corregido', body: () => 'El laboratorio corrigió un resultado. Abre FamilyBridge para verlo.' },
   },
   rejected: {
-    en: { title: 'Lab sample rejected', body: (who: string) => `The lab couldn't test ${who}'s sample, so there is no result from it.` },
-    es: { title: 'Muestra de laboratorio rechazada', body: (who: string) => `El laboratorio no pudo analizar la muestra de ${who}, así que no hay resultado.` },
+    en: { title: 'Lab sample rejected', body: () => 'The lab couldn\'t finish a test. Open FamilyBridge to see it.' },
+    es: { title: 'Muestra de laboratorio rechazada', body: () => 'El laboratorio no pudo terminar una prueba. Abre FamilyBridge para verlo.' },
   },
 };
 

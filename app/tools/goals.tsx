@@ -7,6 +7,7 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Progress, Row, Screen, Sheet, Small } from '@/components/ui';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
+import { withNewRow } from '@/lib/newRow';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import { ChoicePressable } from '@/components/ChoicePressable';
@@ -26,6 +27,8 @@ export default function Goals() {
   const [failed, setFailed] = useState<string | null>(null);
   // Holds off a second tap made before the re-render that disables the button.
   const inFlight = useRef(false);
+  // One id across tries: a save can land and lose its answer, and trying again must not add a second row.
+  const newId = useRef<string | null>(null);
 
   const toggle = (gid: string, i: number) =>
     update((s) => ({ ...s, goals: s.goals.map((g) => (g.id === gid ? { ...g, steps: g.steps.map((st, j) => (j === i ? { ...st, done: !st.done } : st)) } : g)) }));
@@ -39,15 +42,29 @@ export default function Goals() {
     setSaving(true);
     setFailed(null);
     // The sheet stays until the answer: a refused save keeps what was typed and says why.
-    void saveEdit((s) => ({ ...s, goals: [...s.goals, { id: uid(), title: title.trim(), why: why.trim(), ownerId: family ? 'family' : owner, steps: list }] })).then((refused) => {
+    const id = (newId.current ??= uid());
+    void saveEdit((s) => {
+      const goals = withNewRow(s.goals, { id, title: title.trim(), why: why.trim(), ownerId: family ? 'family' : owner, steps: list });
+      return goals === s.goals ? s : { ...s, goals };
+    }).then((refused) => {
       inFlight.current = false;
       setSaving(false);
       if (refused) return setFailed(friendlyError(refused));
       setOpen(false);
-      setTitle('');
-      setWhy('');
-      setSteps('');
+      clearForm();
     });
+  };
+
+  const clearForm = () => {
+    newId.current = null;
+    setTitle('');
+    setWhy('');
+    setSteps('');
+  };
+  // Back on the list after a lost answer: it saved, so the form starts fresh and the next entry gets its own id.
+  const openSheet = () => {
+    if (state.goals.some((x) => x.id === newId.current)) clearForm();
+    setOpen(true);
   };
 
   return (
@@ -56,7 +73,7 @@ export default function Goals() {
       <Intro icon="flag" color={colors.sunrise}>
         {t('intro')}
       </Intro>
-      <Button title={t('addGoal')} icon="add" onPress={() => setOpen(true)} />
+      <Button title={t('addGoal')} icon="add" onPress={openSheet} />
       {state.goals.map((g) => {
         const done = g.steps.filter((s) => s.done).length;
         const who = g.ownerId === 'family' ? undefined : member(g.ownerId);

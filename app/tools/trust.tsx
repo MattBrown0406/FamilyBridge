@@ -11,6 +11,7 @@ import { friendlyError } from '@/lib/errors';
 import { clip } from '@/lib/limits';
 import { daysInRecovery } from '@/lib/recoveryDays';
 import { uid } from '@/lib/id';
+import { withNewRow } from '@/lib/newRow';
 import { everyoneAgrees, signers, trustProgress } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -29,6 +30,8 @@ export default function TrustLadder() {
   const [failed, setFailed] = useState<string | null>(null);
   // Holds off a second tap made before the re-render that disables the button.
   const inFlight = useRef(false);
+  // One id across tries: a save can land and lose its answer, and trying again must not add a second row.
+  const newId = useRef<string | null>(null);
   const people = signers(state, demo);
   // Days count only from a saved start day (none while the loved one is still using).
   const sober = Math.max(0, daysInRecovery(state) ?? 0);
@@ -41,27 +44,40 @@ export default function TrustLadder() {
   const add = () => {
     if (!title.trim() || inFlight.current) return;
     const n = Number(days.replace(/\D/g, ''));
-    const step: TrustStep = { id: uid(), title: clip(title.trim(), 120), requirement: clip(requirement.trim(), 300), days: n > 0 ? Math.min(n, 3650) : undefined, status: 'working', agreements: { [me.id]: 'agree' }, createdBy: me.id, createdAt: new Date().toISOString() };
+    const step: TrustStep = { id: (newId.current ??= uid()), title: clip(title.trim(), 120), requirement: clip(requirement.trim(), 300), days: n > 0 ? Math.min(n, 3650) : undefined, status: 'working', agreements: { [me.id]: 'agree' }, createdBy: me.id, createdAt: new Date().toISOString() };
     inFlight.current = true;
     setSaving(true);
     setFailed(null);
     // The sheet stays until the answer: a refused save keeps what was typed and says why.
-    void save((s) => ({ ...s, trustSteps: [...s.trustSteps, step] })).then((refused) => {
+    void save((s) => {
+      const trustSteps = withNewRow(s.trustSteps, step, { keep: ['status', 'agreements', 'createdBy', 'createdAt'] });
+      return trustSteps === s.trustSteps ? s : { ...s, trustSteps };
+    }).then((refused) => {
       inFlight.current = false;
       setSaving(false);
       if (refused) return setFailed(friendlyError(refused));
-      setTitle('');
-      setRequirement('');
-      setDays('');
+      clearForm();
       setOpen(false);
     });
+  };
+
+  const clearForm = () => {
+    newId.current = null;
+    setTitle('');
+    setRequirement('');
+    setDays('');
+  };
+  // Back on the list after a lost answer: it saved, so the form starts fresh and the next entry gets its own id.
+  const openSheet = () => {
+    if (state.trustSteps.some((x) => x.id === newId.current)) clearForm();
+    setOpen(true);
   };
 
   return (
     <Screen>
       <Stack.Screen options={{ title: t('trust.title') }} />
       <Intro icon="trending-up" color={colors.sage}>{helper ? t('trust.intro') : t('trust.forYou')}</Intro>
-      {helper ? <Button icon="add" title={t('trust.add')} onPress={() => setOpen(true)} /> : null}
+      {helper ? <Button icon="add" title={t('trust.add')} onPress={openSheet} /> : null}
       {steps.length === 0 ? <Small>{t('trust.empty', { name: lovedName })}</Small> : null}
 
       <Section title={t('trust.title')}>

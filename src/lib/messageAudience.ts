@@ -20,7 +20,10 @@ export function replyAudience(messages: CareMessage[], members: Member[], link: 
   if (last) {
     const answered = messages.some((m) => m.senderStaffId && time(m) > time(last));
     // Everything in a session is private.
-    if (live || (last.hiddenFromRecovery && (now - time(last) < DAY || !answered))) auto = inRecovery(last.senderMemberId) ? last.senderMemberId! : 'helpers';
+    if (live || (last.hiddenFromRecovery && (now - time(last) < DAY || !answered))) {
+      // A session someone in recovery started is theirs, unless a helper's urgent message is what's being answered.
+      auto = inRecovery(last.senderMemberId) ? last.senderMemberId! : live && inRecovery(link.connectedBy) && !last.urgent ? link.connectedBy! : 'helpers';
+    }
   } else if (live) {
     auto = inRecovery(link.connectedBy) ? link.connectedBy! : 'helpers';
   }
