@@ -131,7 +131,8 @@ export default function Letters() {
 
   const useSuggestion = (quote: string, suggestion: string) => {
     if (!editing || !editing.body.includes(quote)) return;
-    const body = editing.body.replace(quote, suggestion);
+    // A function, so a $$, $& or $' in the suggestion is written as typed (not read as a replace pattern).
+    const body = editing.body.replace(quote, () => suggestion);
     // A longer suggestion could take the letter past what it can hold: keep the text as it is and say so.
     if (overLimit(body, LIMITS.letterBody)) return tooLong(editing.id);
     setEditing({ ...editing, body });
