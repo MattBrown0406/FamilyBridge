@@ -531,6 +531,7 @@
     "decisionPlaceholder": "¿Qué acordamos?",
     "addDecision": "Agregar decisión",
     "addToPact": "Agregar a nuestro pacto",
+    "pactTooLong": "Acórtala a {{max}} caracteres para agregarla a tu pacto.",
     "finish": "Terminar la reunión",
     "saved": "Reunión guardada. Bien hecho, todos.",
     "scheduleNext": "Programar la siguiente"

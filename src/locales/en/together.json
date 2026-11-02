@@ -531,6 +531,7 @@
     "decisionPlaceholder": "What did we agree?",
     "addDecision": "Add decision",
     "addToPact": "Add to our pact",
+    "pactTooLong": "Shorten it to {{max}} characters to add it to your pact.",
     "finish": "Finish the meeting",
     "saved": "Meeting saved. Well done, all of you.",
     "scheduleNext": "Schedule the next one"

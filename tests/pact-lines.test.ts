@@ -26,8 +26,9 @@ test('the editor and the meeting use the shared cap, stop offering more lines th
   assert.doesNotMatch(run, /slice\(0, 20\)/, 'meeting decisions are not dropped');
   assert.match(run, /will: \[\.\.\.cur\.body\.will, \.\.\.toPact\] \}/);
   assert.match(run, /const pactFull = !!pact && pact\.body\.will\.length \+ decisions\.filter\(\(d\) => d\.pact\)\.length >= PACT_LINES;/);
-  assert.match(run, /disabled=\{!d\.pact && pactFull\}/, 'a decision can still be unticked, but no more can be ticked');
-  assert.match(run, /\{!d\.pact && pactFull \? <Small>\{t\('pact\.full', \{ count: PACT_LINES \}\)\}<\/Small> : null\}/);
+  // (Round 67: a decision longer than a pact line can't be ticked either.)
+  assert.match(run, /const blocked = !d\.pact && \(pactFull \|\| tooLong\);[\s\S]*?disabled=\{blocked\}/, 'a decision can still be unticked, but no more can be ticked');
+  assert.match(run, /\{!d\.pact && pactFull \? <Small>\{t\('pact\.full', \{ count: PACT_LINES \}\)\}<\/Small> : tooLong \?/);
   for (const l of ['en', 'es']) assert.match(JSON.parse(readFileSync(`src/locales/${l}/together.json`, 'utf8')).pact.full, /\{\{count\}\}/, l);
 });
 

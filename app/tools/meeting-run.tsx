@@ -8,7 +8,8 @@ import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Field, H1, H2, Label, Pill, Progress, Row, Screen, Small } from '@/components/ui';
 import { addDays, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
-import { clip } from '@/lib/limits';
+import { clip, overLimit } from '@/lib/limits';
+import { nextMeetingAfter } from '@/lib/meetingNext';
 import { familyMembers } from '@/lib/scores';
 import { currentPact, PACT_LINES, splitTopic } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
@@ -17,6 +18,9 @@ import { ChoicePressable } from '@/components/ChoicePressable';
 
 const STEPS = ['checkin', 'wins', 'week', 'topic', 'decide', 'thanks'] as const;
 const TURN = 120;
+/** A pact line holds 200 characters (as on the pact sheet); a decision on its own, 300. */
+const PACT_LINE_MAX = 200;
+const DECISION_MAX = 300;
 
 /** A guided family meeting: everyone speaks, one topic, decisions written down. */
 export default function MeetingRun() {
@@ -64,17 +68,17 @@ export default function MeetingRun() {
     finished.current = true;
     const agreed = decisions.map((d) => ({ ...d, text: d.text.trim() })).filter((d) => d.text);
     const now = new Date();
-    const next = new Date(now);
-    next.setDate(next.getDate() + 7);
     update((st) => {
       const cur = currentPact(st);
+      // Ticked decisions are kept to a pact line's length while typing (clip is only a safety net).
       const toPact = agreed.filter((d) => d.pact).map((d) => clip(d.text, 200));
       return {
         ...st,
         familyMeetings: [...st.familyMeetings, { id: uid(), heldAt: now.toISOString(), topic: clip(topic.trim(), 300), decisions: agreed.map((d) => clip(d.text, 300)), attendees: here, createdBy: me.id }],
         agenda: agendaId ? st.agenda.map((a) => (a.id === agendaId ? { ...a, done: true } : a)) : st.agenda,
         pacts: cur && toPact.length && helper ? [{ ...cur, body: { ...cur.body, will: [...cur.body.will, ...toPact] }, version: cur.version + 1, updatedBy: me.id, updatedAt: now.toISOString() }] : st.pacts,
-        nextFamilyMeeting: !st.nextFamilyMeeting || new Date(st.nextFamilyMeeting) < now ? next.toISOString() : st.nextFamilyMeeting,
+        // Finished on (or after) the scheduled day, even a little early: the next one is a week on, same time.
+        nextFamilyMeeting: nextMeetingAfter(st.nextFamilyMeeting, now),
       };
     });
     if (timer.current) clearInterval(timer.current);
@@ -168,16 +172,21 @@ export default function MeetingRun() {
           {topic ? <Pill text={topic} color={colors.bridge} icon="chatbubbles" /> : null}
           {decisions.map((d, i) => (
             <Card key={i} style={{ gap: space(2) }}>
-              <Field placeholder={t('meeting.decisionPlaceholder')} value={d.text} onChangeText={(v) => setDecisions((ds) => ds.map((x, j) => (j === i ? { ...x, text: v } : x)))} multiline maxLength={300} />
-              {pact && helper ? (
+              <Field placeholder={t('meeting.decisionPlaceholder')} value={d.text} onChangeText={(v) => setDecisions((ds) => ds.map((x, j) => (j === i ? { ...x, text: v } : x)))} multiline maxLength={pact && helper && d.pact ? PACT_LINE_MAX : DECISION_MAX} />
+              {pact && helper ? (() => {
+                // Longer than a pact line: it can't be ticked (rather than being cut when the meeting is saved).
+                const tooLong = !d.pact && overLimit(d.text.trim(), PACT_LINE_MAX);
+                const blocked = !d.pact && (pactFull || tooLong);
+                return (
                 <>
-                  <ChoicePressable accessibilityRole="checkbox" aria-checked={d.pact} aria-disabled={!d.pact && pactFull} disabled={!d.pact && pactFull} onPress={() => setDecisions((ds) => ds.map((x, j) => (j === i ? { ...x, pact: !x.pact } : x)))} style={{ flexDirection: 'row', gap: 8, alignItems: 'center', opacity: !d.pact && pactFull ? 0.5 : 1 }}>
+                  <ChoicePressable accessibilityRole="checkbox" aria-checked={d.pact} aria-disabled={blocked} disabled={blocked} onPress={() => setDecisions((ds) => ds.map((x, j) => (j === i ? { ...x, pact: !x.pact } : x)))} style={{ flexDirection: 'row', gap: 8, alignItems: 'center', opacity: blocked ? 0.5 : 1 }}>
                     <Ionicons name={d.pact ? 'checkbox' : 'square-outline'} size={20} color={colors.plum} />
                     <Small style={{ color: colors.ink, flexShrink: 1 }}>{t('meeting.addToPact')}</Small>
                   </ChoicePressable>
-                  {!d.pact && pactFull ? <Small>{t('pact.full', { count: PACT_LINES })}</Small> : null}
+                  {!d.pact && pactFull ? <Small>{t('pact.full', { count: PACT_LINES })}</Small> : tooLong ? <Small>{t('meeting.pactTooLong', { max: PACT_LINE_MAX })}</Small> : null}
                 </>
-              ) : null}
+                );
+              })() : null}
             </Card>
           ))}
           <Button small kind="ghost" icon="add" title={t('meeting.addDecision')} onPress={() => setDecisions((ds) => [...ds, { text: '', pact: false }])} />
