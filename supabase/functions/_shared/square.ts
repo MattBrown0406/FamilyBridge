@@ -381,6 +381,9 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
  * The checkout's completed Square payment. The Payment record is the source of truth (a Payment Link's Order can stay
  * OPEN after capture). The webhook already knows the payment; the return page finds it on the order.
  */
+/** What a Square payment has left after refunds (a refunded payment stays COMPLETED, with refunded_money set). */
+const netPaid = (payment: Row) => Number(payment?.amount_money?.amount ?? 0) - Number(payment?.refunded_money?.amount ?? 0);
+
 async function completedPayment(c: Row, knownId?: string): Promise<{ ok: true; payment: Row; paymentId: string } | { ok: false; pending?: boolean; error: string }> {
   let paymentId: string | undefined = knownId;
   if (!paymentId) {
@@ -392,6 +395,8 @@ async function completedPayment(c: Row, knownId?: string): Promise<{ ok: true; p
   if (payment?.order_id !== c.square_order_id) return { ok: false, error: 'Payment is for a different checkout.' };
   if (payment?.status !== 'COMPLETED') return { ok: false, pending: true, error: `Payment is ${String(payment?.status ?? 'pending').toLowerCase()}.` };
   if ((payment.amount_money?.amount ?? 0) < c.amount_cents) return { ok: false, error: 'Payment amount does not match the plan.' };
+  // A refund keeps the payment COMPLETED and sets refunded_money: what's left must still pay for the plan (final).
+  if (netPaid(payment) < c.amount_cents) return { ok: false, error: 'Payment was refunded.' };
   return { ok: true, payment, paymentId };
 }
 
@@ -760,7 +765,7 @@ export const notFound = (e: unknown) => e instanceof SquareError && Array.isArra
  * practice that's gone, so deletion waits. Throws if Square can't be asked.
  */
 export async function paidOpenCheckout(db: SupabaseClient, orgId: string): Promise<boolean> {
-  const { data, error } = await db.from('practice_checkouts').select('id, square_order_id').eq('org_id', orgId).eq('status', 'pending');
+  const { data, error } = await db.from('practice_checkouts').select('id, square_order_id, amount_cents').eq('org_id', orgId).eq('status', 'pending');
   if (error) throw error;
   for (const c of (data ?? []) as Row[]) {
     if (!c.square_order_id) continue;
@@ -771,8 +776,10 @@ export async function paidOpenCheckout(db: SupabaseClient, orgId: string): Promi
     for (const t of (r?.order?.tenders ?? []) as Row[]) {
       if (!t.payment_id) continue;
       const { payment } = await sq(`/v2/payments/${encodeURIComponent(t.payment_id)}`);
-      // Completed, or on its way to it.
-      if (['COMPLETED', 'APPROVED', 'PENDING'].includes(payment?.status)) return true;
+      // Completed, or on its way to it, unless refunded below the checkout's price (a refund keeps it COMPLETED and sets
+      // refunded_money; when in doubt it counts as paid, so deletion waits).
+      const refunded = !!payment?.refunded_money && netPaid(payment) < Number(c.amount_cents ?? 1);
+      if (['COMPLETED', 'APPROVED', 'PENDING'].includes(payment?.status) && !refunded) return true;
     }
   }
   return false;

@@ -1141,3 +1141,38 @@ test('finalizeCheckout: the first period\'s plan_until runs past the renewal\'s 
   want.setUTCMonth(want.getUTCMonth() + 1);
   assert.ok(Math.abs(Date.parse(`${start}T00:00:00Z`) - want.getTime()) <= 4 * DAY, start);
 });
+
+// Round 78: a refund keeps a Square payment COMPLETED and sets refunded_money.
+const refundedPay = (refunded: number) => async (path: string) =>
+  path === '/v2/payments/PAY' ? Response.json({ payment: { id: 'PAY', order_id: 'ORD', status: 'COMPLETED', amount_money: { amount: 14900 }, refunded_money: { amount: refunded }, customer_id: 'CUST', location_id: 'LOC' } }) : undefined;
+
+test('finalizeCheckout: a checkout refunded before it was finalized is refused (final), and turns nothing on', async () => {
+  for (const refunded of [14900, 100]) {
+    const h = harness({ planUntil: Date.now() - DAY });
+    const before = h.planUntil();
+    h.setHook(refundedPay(refunded));
+    const r = await quiet(() => h.finalize());
+    assert.deepEqual([r.ok, r.pending, r.error], [false, undefined, 'Payment was refunded.'], String(refunded));
+    assert.equal(h.planUntil(), before, 'plan not extended');
+    assert.equal(h.bill(), undefined, 'no renewal saved');
+    assert.ok(!h.square.includes('POST /v2/subscriptions'), 'no subscription made');
+    assert.equal(h.checkout().status, 'pending');
+  }
+  // A refund of nothing (refunded_money 0) still finalizes.
+  const ok = harness();
+  ok.setHook(refundedPay(0));
+  assert.equal((await quiet(() => ok.finalize())).ok, true);
+});
+
+test('paidOpenCheckout: a pending checkout whose payment was refunded below its price is not counted as paid', async () => {
+  const paid = harness();
+  assert.equal(await paid.shared.paidOpenCheckout(paid.db, O), true);
+  for (const refunded of [14900, 1]) {
+    const h = harness();
+    h.setHook(refundedPay(refunded));
+    assert.equal(await h.shared.paidOpenCheckout(h.db, O), false, String(refunded));
+  }
+  const none = harness();
+  none.setHook(refundedPay(0));
+  assert.equal(await none.shared.paidOpenCheckout(none.db, O), true);
+});
