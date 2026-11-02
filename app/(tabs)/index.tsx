@@ -17,6 +17,7 @@ import { useTogether } from '@/components/together/useTogether';
 import { carryingALot, currentPact, doneBy, hasSignedLatest, helpRequest, lessonOfWeek, myResponse, signers, trackFor } from '@/lib/together';
 import { kitStatus, lowerTolerance, onDuty, radar } from '@/lib/safety';
 import { remindsApptCheckIn, remindsDoses, remindsKit } from '@/lib/todayReminders';
+import { useNow } from '@/lib/useNow';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space, textColor } from '@/theme';
 
@@ -73,7 +74,8 @@ export default function Today() {
   const { t: ts } = useTranslation('safety');
   const { state, me, member, mode } = useFamily();
   const { lovedName, helper, current, demo, round } = useTogether();
-  const now = new Date();
+  // Ticks each minute, so a Today left open rolls over to the new day (and its doses) without a tap.
+  const now = new Date(useNow());
   const today = dayKey(now);
   const r = recoveryMember(state);
   // The days counter shows only when a start day is saved, whatever the stage: a family that signed up while still

@@ -33,8 +33,8 @@ export function fmtTime(iso: string): string {
 
 export function fmtClock(hhmm: string): string {
   const [h, m] = hhmm.split(':').map(Number);
-  const d = new Date();
-  d.setHours(h, m, 0, 0);
+  // A fixed day with no clock change: on a DST day "02:30" doesn't exist today and would read as 3:30.
+  const d = new Date(2000, 0, 1, h, m, 0, 0);
   return d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
 }
 
