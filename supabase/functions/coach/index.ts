@@ -205,8 +205,9 @@ Deno.serve(async (req) => {
       .map((b) => b.text)
       .join('\n')
       .trim();
-    if (!reply) {
-      // All thinking, no answer (the app shows this as an error): give the free question back.
+    if (!reply || response.stop_reason === 'max_tokens') {
+      // All thinking, no answer, or an answer cut off at the length limit (the app shows this as an error): give the
+      // free question back.
       if (freePeriod) await refundFreeAi('coach', userData.user.id, freePeriod);
       return json({ error: 'The coach is unavailable right now.' }, 502);
     }
