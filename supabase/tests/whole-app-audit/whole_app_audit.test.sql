@@ -3265,5 +3265,48 @@ do $$ begin
     'remove_member keeps the code';
 end $$;
 
+-- 58c) The insights run claims what it picks: a family picked is stamped and not picked again for 6 hours (a read
+--      that failed stores nothing), then is; a stored read still holds it off for 20 hours; the app can't set the
+--      stamp.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000583a1');
+insert into families(id, name, insights_enabled) values ('00000000-0000-0000-0000-0000000583f1', 'Tried 58', true);
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000583b1', '00000000-0000-0000-0000-0000000583f1', '00000000-0000-0000-0000-0000000583a1', 'P', 'parent', 'active');
+insert into family_subscriptions(family_id, active_until) values ('00000000-0000-0000-0000-0000000583f1', now() + interval '30 days');
+insert into chat_messages(family_id, member_id, text, at) values
+  ('00000000-0000-0000-0000-0000000583f1', '00000000-0000-0000-0000-0000000583b1', 'one', now() - interval '2 hours'),
+  ('00000000-0000-0000-0000-0000000583f1', '00000000-0000-0000-0000-0000000583b1', 'two', now() - interval '1 hour');
+do $$ declare F uuid := '00000000-0000-0000-0000-0000000583f1'; begin
+  assert (select provolatile = 'v' from pg_proc where oid = 'public.families_needing_insights(int)'::regprocedure), 'volatile';
+  assert exists (select 1 from families_needing_insights(1000) where family_id = F), 'picked';
+  assert (select insights_tried_at = now() from families where id = F), 'stamped when picked';
+  -- Its read failed (nothing stored): the next hourly runs leave it alone.
+  assert not exists (select 1 from families_needing_insights(1000) where family_id = F), 'not again within 6 hours';
+  update families set insights_tried_at = now() - interval '5 hours 59 minutes' where id = F;
+  assert not exists (select 1 from families_needing_insights(1000) where family_id = F), 'still not at 5 h 59 min';
+  update families set insights_tried_at = now() - interval '6 hours 1 minute' where id = F;
+  assert exists (select 1 from families_needing_insights(1000) where family_id = F), 'picked again after 6 hours';
+  -- This time the read was stored: the 20-hour rule holds it off even once 6 hours have passed.
+  insert into family_insights(family_id, trigger, window_state, data) values (F, 'daily', 'open', '{}');
+  insert into chat_messages(family_id, member_id, text, at) values (F, '00000000-0000-0000-0000-0000000583b1', 'three', now() + interval '1 second');
+  update families set insights_tried_at = now() - interval '7 hours' where id = F;
+  assert not exists (select 1 from families_needing_insights(1000) where family_id = F), 'a stored read holds it off for 20 hours';
+  assert (select insights_tried_at = now() - interval '7 hours' from families where id = F), 'and it isn''t stamped then';
+end $$;
+-- The app can't set the stamp (to hold its family off, or let it jump the queue); other settings still save.
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000583a1';
+do $$ declare ok boolean := false; begin
+  begin
+    update families set insights_tried_at = null where id = '00000000-0000-0000-0000-0000000583f1';
+  exception when others then ok := sqlerrm = 'insights runs are set by the server';
+  end;
+  assert ok, 'an app write of insights_tried_at is refused';
+  update families set name = 'Tried 58b' where id = '00000000-0000-0000-0000-0000000583f1';
+  assert (select name = 'Tried 58b' from families where id = '00000000-0000-0000-0000-0000000583f1'), 'the parent still renames it';
+end $$;
+reset role;
+
 select 'whole_app_audit: ok';
 rollback;

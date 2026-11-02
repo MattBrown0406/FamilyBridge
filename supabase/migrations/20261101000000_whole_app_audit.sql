@@ -2784,3 +2784,75 @@ begin
 end $$;
 revoke all on function public.regenerate_family_code(uuid) from public, anon, service_role;
 grant execute on function public.regenerate_family_code(uuid) to authenticated;
+
+-- 58c) Hourly insights (58a) would try a family whose read keeps failing (the AI or a read fails, nothing is stored)
+--     every hour: it keeps its old last-read time, so it is picked first again each run. families_needing_insights
+--     is now the run's claim: it skips a family tried in the last 6 hours and stamps insights_tried_at on the families
+--     it returns, in the same statement (it is no longer stable). The 20-hour rule after a stored read, the ordering
+--     (oldest read first) and the limit are unchanged. Only the hourly job calls it; asking for a read in the app
+--     doesn't use it or the stamp. insights_tried_at is the server's: an app write can't change it (as radar_alert_at).
+alter table public.families add column if not exists insights_tried_at timestamptz;
+
+-- Same as 20261031000100_stage_onboarding, plus insights_tried_at.
+create or replace function public.guard_family_update()
+returns trigger language plpgsql as $$
+begin
+  -- Only direct app writes are checked (security-definer RPCs and the service role run as other roles).
+  if current_user in ('authenticated', 'anon') then
+    if new.insights_enabled is distinct from old.insights_enabled or new.insights_enabled_by is distinct from old.insights_enabled_by then
+      raise exception 'use set_insights_enabled to change Family Insights';
+    end if;
+    if not is_family_approver(old.id)
+       and (new.finance_rules is distinct from old.finance_rules or new.name is distinct from old.name or new.invite_code is distinct from old.invite_code
+            or new.radar_shared is distinct from old.radar_shared) then
+      raise exception 'only a parent or partner can change family settings';
+    end if;
+    if not is_family_helper(old.id)
+       and (new.stage is distinct from old.stage or new.program_started_at is distinct from old.program_started_at
+            or new.outreach_rotation is distinct from old.outreach_rotation or new.risk_dates is distinct from old.risk_dates
+            or new.came_home is distinct from old.came_home
+            or new.focus is distinct from old.focus or new.first_step_done_at is distinct from old.first_step_done_at) then
+      raise exception 'family helpers set the family''s stage, program and safety plan';
+    end if;
+    if new.radar_alert_at is distinct from old.radar_alert_at then
+      raise exception 'radar alerts are set by the server';
+    end if;
+    if new.insights_tried_at is distinct from old.insights_tried_at then
+      raise exception 'insights runs are set by the server';
+    end if;
+  end if;
+  return new;
+end $$;
+
+create or replace function public.families_needing_insights(p_limit int default 40)
+returns table (family_id uuid) language sql volatile security definer set search_path = public as $$
+  with last as (select f.id, coalesce(max(i.created_at), 'epoch'::timestamptz) at from families f
+                left join family_insights i on i.family_id = f.id
+                where f.insights_enabled
+                  and (f.insights_tried_at is null or f.insights_tried_at < now() - interval '6 hours')
+                group by f.id),
+  picked as materialized (
+    select l.id, l.at from last l
+    where l.at < now() - interval '20 hours'
+      and family_is_premium(l.id)
+      and (exists (select 1 from chat_messages c where c.family_id = l.id and c.at > l.at)
+        or exists (select 1 from conversation_logs v where v.family_id = l.id and v.created_at > l.at)
+        or exists (select 1 from check_ins k where k.family_id = l.id
+                   and coalesce(k.updated_at, k.created_at, k.day::timestamp at time zone 'UTC') > l.at)
+        or exists (select 1 from drug_tests d where d.family_id = l.id and d.created_at > l.at))
+      -- Enough to read (as the insights function counts it: chat since 30 days ago; logs and check-ins by UTC day).
+      and ((select count(*) from (select 1 from chat_messages c where c.family_id = l.id and c.at >= now() - interval '30 days' limit 2) x)
+           + (select count(*) from (select 1 from conversation_logs v where v.family_id = l.id
+                                    and v.day >= ((now() - interval '30 days') at time zone 'UTC')::date limit 2) y) >= 2
+        or exists (select 1 from check_ins k where k.family_id = l.id and k.day >= ((now() - interval '30 days') at time zone 'UTC')::date))
+      and exists (select 1 from family_members m where m.family_id = l.id and m.status = 'active' and m.role <> 'recovery' and m.user_id is not null)
+    order by l.at
+    limit p_limit),
+  -- The claim. Checked again on the row it updates, so a run overlapping another doesn't take a family twice.
+  claimed as (
+    update families f set insights_tried_at = now() from picked p
+     where f.id = p.id and (f.insights_tried_at is null or f.insights_tried_at < now() - interval '6 hours')
+    returning f.id)
+  select p.id from picked p join claimed c on c.id = p.id order by p.at;
+$$;
+revoke all on function public.families_needing_insights(int) from public, anon, authenticated;
