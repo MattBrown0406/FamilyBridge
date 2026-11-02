@@ -4816,7 +4816,7 @@ end $$;
 reset role;
 
 -- 60h/60j) Pending requests to one practice: create_handoff and invite_to_practice take the family lock (no key
---      update) before any check, and so does decide_handoff, then the receiving practice, then the request; accepting one request cancels every other pending request
+--      update) before any check, and so does decide_handoff, then both practices (60k), then the request; accepting one request cancels every other pending request
 --      to that practice (a duplicate from before the lock included), so a leftover can't be accepted later.
 reset role;
 do $$ begin
@@ -4826,8 +4826,8 @@ do $$ begin
   assert (select pg_get_functiondef('public.invite_to_practice(uuid, uuid, text)'::regprocedure)
           like '%begin%from families where id = p_family for no key update;%is_org_staff%if exists (select 1 from care_handoffs%'), 'invite_to_practice too';
   assert (select pg_get_functiondef('public.decide_handoff(uuid, boolean, jsonb)'::regprocedure)
-          like '%from families where id = fid for no key update;%from organizations where id = tid for update;%from care_handoffs where id = p_handoff for update%'),
-    'decide_handoff: the family (no key update), then the receiving practice, then the request (60j)';
+          like '%from families where id = fid for no key update;%from organizations where id in (tid, sid) order by id for update;%from care_handoffs where id = p_handoff for update%'),
+    'decide_handoff: the family (no key update), then both practices in id order, then the request (60k)';
 end $$;
 insert into auth.users(id) values ('00000000-0000-0000-0000-0000000608a1'), ('00000000-0000-0000-0000-0000000608a2');
 insert into families(id, name) values ('00000000-0000-0000-0000-0000000608f1', 'Handoffs 60h');
