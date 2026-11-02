@@ -266,8 +266,16 @@ async function handle(req: Request): Promise<Response> {
         recipients = family;
         set([`${practice} · ${author?.name ?? ''}`, row.text], [`${practice} · ${author?.name ?? ''}`, row.text]);
       } else {
-        recipients = row.assigned_member_id ? family.filter((m) => m.id === row.assigned_member_id) : family;
-        set([`New task from ${practice}`, row.title], [`Nueva tarea de ${practice}`, row.title]);
+        const assignee = row.assigned_member_id ? family.find((m) => m.id === row.assigned_member_id) : null;
+        if (assignee && !assignee.user_id && !assignee.left_at) {
+          // A member with no account of their own (who hasn't left) gets nothing on a phone: the task goes to those who
+          // can act for them, as can_act_for allows (the family's current members with an account), naming them.
+          recipients = family.filter((m) => m.id !== assignee.id && m.user_id && !m.left_at);
+          set([`New task from ${practice}`, `For ${assignee.name}: ${row.title}`], [`Nueva tarea de ${practice}`, `Para ${assignee.name}: ${row.title}`]);
+        } else {
+          recipients = row.assigned_member_id ? family.filter((m) => m.id === row.assigned_member_id) : family;
+          set([`New task from ${practice}`, row.title], [`Nueva tarea de ${practice}`, row.title]);
+        }
       }
     }
     if (emailTo.length) {
