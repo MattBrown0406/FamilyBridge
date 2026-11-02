@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { SCOPE_ICON } from '@/components/care/ScopeToggles';
@@ -352,7 +352,9 @@ function Tasks({ row: r }: { row: CaseRow }) {
   const ppl = people;
   const nameOf = memberName;
   const [title, setTitle] = useState('');
-  const [who, setWho] = useState<string>('family');
+  const [picked, setWho] = useState<string>('family');
+  // A member removed since they were picked is no longer a choice: back to the whole family, so Assign isn't refused.
+  const who = picked === 'family' || ppl.some((p) => p.id === picked) ? picked : 'family';
   const [due, setDue] = useState<(typeof DUE)[number]>('in3');
   const write = useAwaitedWrite();
   const add = async () => {
@@ -444,8 +446,15 @@ function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSess
   const { update, staffName } = usePro();
   const [when, setWhen] = useState<Date>(defaultSessionTime);
   const [recapFor, setRecapFor] = useState<string | null>(null);
-  const [recap, setRecap] = useState('');
+  const [recap, setRecapState] = useState('');
+  // What the box holds right now (not as of the last render), for closing only when the sent text is still there.
+  const recapNow = useRef('');
+  const setRecap = (v: string) => { recapNow.current = v; setRecapState(v); };
   const recapWrite = useAwaitedWrite();
+  // A recap opens with no old "not saved" line from another session's recap.
+  const openRecap = (sid: string) => { setRecapFor(sid); setRecap(''); recapWrite.clear(); };
+  // The session being recapped was removed on another device: its card is gone, so the typed recap is kept here.
+  const recapGone = recapFor !== null && !sessions.some((x) => x.id === recapFor);
   const now = Date.now();
   const inPast = when.getTime() <= now;
   const setSession = (sid: string, patch: Partial<CareSession>) => update((s) => ({ ...s, sessions: s.sessions.map((x) => (x.id === sid ? { ...x, ...patch } : x)) }));
@@ -456,6 +465,13 @@ function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSess
   };
   return (
     <View style={{ gap: space(3) }}>
+      {recapGone ? (
+        <Card style={{ gap: 6 }}>
+          <Small style={{ color: colors.coralDeep }}>{t('common:errors.changedElsewhere')}</Small>
+          {recap.trim() ? <Field value={recap} onChangeText={setRecap} multiline /> : null}
+          <Button small kind="secondary" title={t('common:actions.close')} onPress={() => { setRecapFor(null); setRecap(''); }} />
+        </Card>
+      ) : null}
       <Card style={{ gap: space(2.5) }}>
         <Label>{t('scheduleTitle')}</Label>
         <DateTimeField value={when} onChange={setWhen} minimumDate={new Date()} label={t('scheduleTitle')} />
@@ -474,12 +490,12 @@ function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSess
             {s.summary ? <Body style={{ color: colors.muted }}>{s.summary}</Body> : null}
             {s.status === 'upcoming' && past ? (
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-                <Button small kind="success" title={t('markAttended')} onPress={() => { setSession(s.id, { status: 'attended' }); setRecapFor(s.id); setRecap(''); }} />
+                <Button small kind="success" title={t('markAttended')} onPress={() => { setSession(s.id, { status: 'attended' }); openRecap(s.id); }} />
                 <Button small kind="danger" title={t('markMissed')} onPress={() => setSession(s.id, { status: 'missed' })} />
               </Row>
             ) : null}
             {s.status === 'upcoming' && !past ? <ConfirmButton title={t('cancelSession')} message={t('cancelSessionConfirm', { when: fmtWhen(s.at) })} dismissTitle={t('keepSession')} onConfirm={() => setSession(s.id, { status: 'cancelled' })} /> : null}
-            {s.status === 'attended' && !s.summary && recapFor !== s.id ? <Button small kind="secondary" icon="create" title={t('addRecap')} onPress={() => { setRecapFor(s.id); setRecap(''); }} /> : null}
+            {s.status === 'attended' && !s.summary && recapFor !== s.id ? <Button small kind="secondary" icon="create" title={t('addRecap')} onPress={() => openRecap(s.id)} /> : null}
             {recapFor === s.id ? (
               <View style={{ gap: 6 }}>
                 <Field value={recap} onChangeText={(v) => { setRecap(v); recapWrite.clear(); }} multiline placeholder={t('recapPlaceholder')} />
@@ -487,9 +503,17 @@ function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSess
                 {recapWrite.failed ? <Small style={{ color: colors.coralDeep }}>{t('notSaved')}</Small> : null}
                 <Button small title={recapWrite.busy ? t('common:actions.oneMoment') : t('common:actions.save')} disabled={!recap.trim() || recapWrite.busy} onPress={async () => {
                   const sid = s.id;
-                  const ok = await recapWrite.run((st) => ({ ...st, sessions: st.sessions.map((x) => (x.id === sid ? { ...x, summary: recap.trim() } : x)) }));
-                  // Closed only once saved, and only if this recap is still the one open.
-                  if (ok) setRecapFor((cur) => (cur === sid ? null : cur));
+                  const sent = recap;
+                  let found = false;
+                  const ok = await recapWrite.run((st) => {
+                    found = st.sessions.some((x) => x.id === sid);
+                    return found ? { ...st, sessions: st.sessions.map((x) => (x.id === sid ? { ...x, summary: sent.trim() } : x)) } : st;
+                  });
+                  // Closed only once saved into a session that's still there, and only if this recap is still the one
+                  // open with the text that was sent. A session removed elsewhere keeps the recap, with the message above.
+                  if (ok && found) {
+                    setRecapFor((cur) => (cur === sid && recapNow.current === sent ? null : cur));
+                  }
                 }} />
               </View>
             ) : null}
