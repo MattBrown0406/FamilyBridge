@@ -19,6 +19,7 @@ import { useTogether } from '@/components/together/useTogether';
 import { carryingALot, currentPact, doneBy, hasSignedLatest, helpRequest, lessonOfWeek, myResponse, signers, trackFor } from '@/lib/together';
 import { kitStatus, lowerTolerance, onDuty, radar } from '@/lib/safety';
 import { DEFAULT_FINANCE_RULES } from '@/lib/financeRules';
+import { remindsApptCheckIn, remindsDoses, remindsKit } from '@/lib/todayReminders';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space, textColor } from '@/theme';
 
@@ -108,7 +109,9 @@ export default function Today() {
   if (helper && lowerTolerance(state, now)) todos.push({ key: 'tolerance', icon: 'alert-circle', color: colors.coral, title: ts('today.tolerance', { name: lovedName }), sub: ts('today.toleranceSub'), href: '/tools/naloxone' });
   const signs = helper || (me.role === 'recovery' && state.radarShared) ? radar(state, now) : undefined;
   if (signs?.level === 'huddle') todos.push({ key: 'huddle', icon: 'people', color: colors.coral, title: ts('today.huddle'), sub: ts('today.huddleSub', { count: signs.signs.length }), href: '/tools/radar' });
-  for (const k of state.naloxoneKits.filter((x) => x.holderId === me.id || (!x.holderId && x.createdBy === me.id))) {
+  const synced = mode === 'synced';
+  // A kit whose holder has no account or left reminds its creator, or a parent or partner (see remindsKit).
+  for (const k of state.naloxoneKits.filter((x) => remindsKit(state, me, synced, demo, x))) {
     const st = kitStatus(k, now);
     if (st === 'expired' || st === 'expiring') todos.push({ key: `kit-${k.id}`, icon: 'medkit', color: st === 'expired' ? colors.coral : colors.sunrise, title: st === 'expired' ? ts('today.kitExpired') : ts('today.kitExpiring', { day: fmtDayYear(k.expiresOn!) }), sub: ts('today.kitSub', { where: k.location }), href: '/tools/naloxone' });
   }
@@ -155,16 +158,19 @@ export default function Today() {
   }
   for (const a of state.appointments) {
     const when = new Date(a.at);
-    if (a.memberId === me.id && a.status === 'upcoming' && when < now) {
+    // Also a no-account member's appointment, for a parent or partner (nobody else would check in on it).
+    if (a.status === 'upcoming' && when < now && remindsApptCheckIn(state, me, synced, demo, a)) {
       todos.push({ key: a.id, icon: 'calendar', color: colors.coral, title: t('todo.apptCheckIn', { title: apptName(a, t) }), sub: t('todo.apptCheckInSub', { when: fmtWhen(a.at) }), href: '/tools/appointments' });
     } else if (a.memberId === me.id && a.status === 'upcoming' && dayKey(when) === today) {
       todos.push({ key: a.id, icon: 'calendar-outline', color: colors.bridge, title: apptName(a, t), sub: `${fmtWhen(a.at)} · ${a.provider}`, href: '/tools/appointments' });
     }
   }
-  for (const med of state.medications.filter((m) => m.memberId === me.id)) {
+  // Your medications and those you look after (a member with no account), as the medications screen does.
+  for (const med of state.medications.filter((m) => remindsDoses(state, me.id, synced, m))) {
     // A dose time from before the medication was added today isn't due (as in the medications grid).
     const missing = med.times.filter((tm) => !beforeMedStart(med, today, tm) && !state.doseLogs.some((l) => l.medId === med.id && l.day === today && l.time === tm));
-    if (missing.length) todos.push({ key: med.id, icon: 'medical', color: colors.sage, title: `${med.name} ${med.dose}`, sub: t('todo.dosesLeft', { count: missing.length }), href: '/tools/medications' });
+    const whose = med.memberId === me.id ? '' : ` · ${member(med.memberId)?.name ?? ''}`;
+    if (missing.length) todos.push({ key: med.id, icon: 'medical', color: colors.sage, title: `${med.name} ${med.dose}${whose}`, sub: t('todo.dosesLeft', { count: missing.length }), href: '/tools/medications' });
   }
   for (const med of visibleMeds(state, me.id, mode === 'synced')) {
     // A member who left: nobody can refill or clear their medication, so it isn't a to-do.

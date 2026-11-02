@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { seedFamily } from '@/data/seed';
 import { dayKey } from '@/lib/dates';
 import { notifyFamily } from '@/lib/notify';
-import { clearPendingCodes, clearPendingInvite, markFreshFamily } from '@/lib/pendingConnect';
+import { clearFreshFamily, clearPendingCodes, clearPendingInvite, markFreshFamily } from '@/lib/pendingConnect';
 import { friendlyAuthError, CONFIRM_EMAIL } from '@/lib/authErrors';
 import { alreadySetUp, friendlyError } from '@/lib/errors';
 import { configurePurchases, logOutPurchases } from '@/lib/purchases';
@@ -171,6 +171,8 @@ export type Mode = 'loading' | 'signedOut' | 'demo' | 'noFamily' | 'pending' | '
 export interface CreateFamilyResult {
   error: string | null;
   created: boolean;
+  /** The family made, when created (its fresh mark is kept with it). */
+  familyId?: string;
 }
 
 export interface JoinInfo {
@@ -576,6 +578,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             failedBase.current = null;
             setBoth(seedFamily());
             void clearReminders().catch(() => { if (!stale()) setCleanupError(reminderCleanupError()); });
+            // No family now: a first-step mark from one made here before is over.
+            void clearFreshFamily();
             go('noFamily');
             return;
           }
@@ -587,6 +591,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             setBoth(seedFamily());
             void clearReminders().catch(() => { if (!stale()) setCleanupError(reminderCleanupError()); });
             setPendingFamilyName(membership.familyName ?? null);
+            void clearFreshFamily();
             go('pending');
             return;
           }
@@ -1115,7 +1120,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       const f = u.fresh;
       u.fresh = undefined;
       void clearPendingInvite();
-      if (f.mark) void markFreshFamily(f.focus);
+      if (f.mark) void markFreshFamily(loaded.familyId!, f.focus);
     }
     if (!u.attempts.length) {
       unsavedStart.current = null;
@@ -1154,7 +1159,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
 
   const createFamily = useCallback(
     async (familyName: string, you: JoinInfo, recoveryStartDay?: string, start?: { stage: FamilyStage; focus?: FamilyFocus }): Promise<CreateFamilyResult> => {
-      const made = (error: string | null) => ({ error, created: true });
+      const made = (error: string | null, familyId: string) => ({ error, created: true, familyId });
       const notMade = (error: string) => ({ error, created: false });
       if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return notMade(i18n.t('auth:errors.signInFirst'));
       const stale = () => epoch.current !== renderEpoch || identity.current !== session.user.id;
@@ -1198,7 +1203,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           u.fresh = { mark: helper, focus: start?.focus ?? null };
           return { error: null, created: false };
         }
-        return { error: null, created: modeRef.current === 'synced' && startFresh(stateRef.current, uid, familyName.trim()) };
+        const opened = modeRef.current === 'synced' && startFresh(stateRef.current, uid, familyName.trim());
+        return opened ? made(null, stateRef.current.familyId!) : { error: null, created: false };
       }
       if (error) return notMade(friendlyError(error.message));
       if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));
@@ -1212,7 +1218,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       // another, but retain the failed date-save feedback after reconciliation.
       if (dateError) setSyncError(friendlyError(dateError.message));
       // Made either way, also when the read failed and the Gate has moved on (offline): the screen finishes its part.
-      return made(dateError ? friendlyError(dateError.message) : null);
+      return made(dateError ? friendlyError(dateError.message) : null, fid);
     },
     [go, loadSynced, session, renderEpoch],
   );
@@ -1224,6 +1230,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       const { data: fid, error } = await supabase.rpc('join_family', { p_code: code.trim(), p_member_name: you.name.trim(), p_role: you.role, p_relation: you.relation.trim() });
       if (error) return friendlyError(error.message);
       if (stale()) return i18n.t('auth:errors.signInFirst');
+      // Joined another family: not one made here, so no first step from an earlier one.
+      void clearFreshFamily();
       // The approvers' push needs the new member's id, which join_family doesn't return: look it up, a few times if the
       // connection drops (nothing on the server sends this push).
       let mine: Awaited<ReturnType<typeof findMyFamily>> = null;

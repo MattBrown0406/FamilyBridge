@@ -1251,3 +1251,39 @@ test('TRANSFER: a practice Square is paying for keeps Square, with a note; a lap
   assert.ok(lapsed.square.some((c) => c.endsWith('/v2/subscriptions/SUB1/cancel')), 'its renewal is stopped');
   assert.equal(org(lapsed, 'org-V').plan, 'practice');
 });
+
+test('admin practice.delete: a failed Square billing check answers a fixed text and deletes nothing', async () => {
+  let handler: any;
+  let deleted = 0;
+  const logged: unknown[][] = [];
+  const db = {
+    auth: { getUser: async () => ({ data: { user: { id: 'admin1' } } }) },
+    from: (t: string) => {
+      let op = 'select';
+      const q: any = {
+        select: () => q, eq: () => q, maybeSingle: () => q, single: () => q, insert: () => ((op = 'insert'), q), delete: () => ((op = 'delete'), q),
+        then: (res: any) => {
+          if (op === 'delete' && t === 'organizations') deleted++;
+          if (t === 'app_admins') return res({ data: { user_id: 'admin1', email: 'a@x.test' }, error: null });
+          if (t === 'organizations') return res({ data: { name: 'Practice' }, error: null });
+          return res({ data: null, error: null });
+        },
+      };
+      return q;
+    },
+    storage: { from: () => ({ list: async () => ({ data: [], error: null }), remove: async () => ({ error: null }) }) },
+  };
+  const refusal = Object.assign(new Error('Square: Merchant M9 location L2 token sq0_secret is not allowed'), { detail: [{ code: 'FORBIDDEN' }] });
+  loadModule('supabase/functions/admin/index.ts', {
+    'npm:@supabase/supabase-js@2': { createClient: () => db },
+    '../_shared/deleteAccount.ts': { deleteAccount: async () => ({ status: 200, body: {} }), removeFolder: async () => {} },
+    '../_shared/square.ts': { unfinishedCheckout: async () => false, paidOpenCheckout: async () => { throw refusal; }, settlePaidCheckouts: async () => true, closeOpenCheckouts: async () => {}, cancelSquareSubscription: async () => true },
+  }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, console: { ...console, error: (...a: unknown[]) => { logged.push(a); } } });
+  const r = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ action: 'practice.delete', id: O, confirm: 'Practice' }) }));
+  const body = await r.json();
+  assert.equal(r.status, 502);
+  assert.doesNotMatch(JSON.stringify(body), /Merchant|sq0_|Square:/);
+  assert.match(body.error, /wasn't deleted/);
+  assert.equal(deleted, 0);
+  assert.match(JSON.stringify(logged), /sq0_secret/);
+});

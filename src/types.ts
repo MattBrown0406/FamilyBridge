@@ -779,6 +779,8 @@ export interface ProAssistantMessage {
   text: string;
   at: string;
   familyId?: string;
+  /** The practice it was asked in: the thread is stored per account, and a family can be linked to two practices. */
+  orgId?: string;
 }
 
 export interface ProState {

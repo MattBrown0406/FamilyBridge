@@ -224,6 +224,8 @@ Deno.serve(async (req) => {
           system: [{ type: 'text', text: SUMMARY_SYSTEM, cache_control: { type: 'ephemeral' } }],
           messages: [{ role: 'user', content: `Family: ${quote(fam?.name ?? 'Unknown')}\nSession: ${s.started_at} to ${s.ends_at}\n\n<transcript>\n${cut(lines, 150000).replace(/<\/?transcript>/gi, '')}\n</transcript>` }],
         });
+        // A summary cut off at the token limit is incomplete: treat it like a failed call (retried, then UNAVAILABLE).
+        if (r.stop_reason === 'max_tokens') throw new Error('summary cut off at max_tokens');
         if (r.stop_reason !== 'refusal') {
           summary = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('\n').trim() || UNAVAILABLE;
         }

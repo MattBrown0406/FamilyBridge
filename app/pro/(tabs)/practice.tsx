@@ -67,6 +67,22 @@ export default function Practice() {
   // A new code made on this screen ('done' shows while it is the code on screen; a newer one read later replaces it).
   const [madeCode, setMadeCode] = useState<{ org?: string; code: string } | null>(null);
   const [codeErr, setCodeErr] = useState<string | null>(null);
+  // The pending staff member whose Approve or Decline is running: both wait for it (a second Approve tap answered
+  // "Someone already took care of this"). The ref also catches a second tap before the screen redraws.
+  const [staffBusy, setStaffBusy] = useState<string | null>(null);
+  const staffBusyRef = useRef<string | null>(null);
+  const decideStaff = async (id: string, approve: boolean) => {
+    if (staffBusyRef.current) return;
+    staffBusyRef.current = id;
+    setStaffBusy(id);
+    setErr(null);
+    try {
+      setErr(await approveStaff(id, approve));
+    } finally {
+      staffBusyRef.current = null;
+      setStaffBusy(null);
+    }
+  };
   useEffect(() => {
     let live = true;
     const key = `${mode}:${owner}:${orgId}`;
@@ -161,8 +177,8 @@ export default function Practice() {
               </Row>
               <Small>{t('approveStaffNote')}</Small>
               <Row style={{ gap: 8 }}>
-                <Button small kind="success" icon="checkmark" title={t('approve')} onPress={async () => setErr(await approveStaff(s.id, true))} />
-                <ConfirmButton kind="danger" icon="close" title={t('decline')} message={t('declineConfirm', { name: s.name })} onConfirm={async () => setErr(await approveStaff(s.id, false))} />
+                <Button small kind="success" icon="checkmark" title={t('approve')} disabled={staffBusy === s.id} onPress={() => decideStaff(s.id, true)} />
+                <ConfirmButton kind="danger" icon="close" title={t('decline')} message={t('declineConfirm', { name: s.name })} disabled={staffBusy === s.id} onConfirm={() => decideStaff(s.id, false)} />
               </Row>
             </Card>
           ))}

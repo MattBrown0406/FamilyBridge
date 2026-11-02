@@ -28,11 +28,13 @@ export function FirstStepCard({ helper }: { helper: boolean }) {
   const plus = usePlus();
   const coach = useFreeAi('coach', plus);
   // Re-read on each visit: connecting in Our Professionals clears the saved code.
+  // The fresh mark counts only for the family it was made for (not one joined later on this device).
+  const familyId = state.familyId;
   useFocusEffect(
     useCallback(() => {
       void readPendingConnect().then(setCode);
-      void readFreshFamily().then(setFresh);
-    }, []),
+      void readFreshFamily(familyId).then(setFresh);
+    }, [familyId]),
   );
   // Only someone who can connect the family gets the provider step; for anyone else the code stays saved for them.
   const usableCode = code && canManageFamily(me, state.members) ? code : null;

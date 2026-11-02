@@ -103,7 +103,7 @@ function storeHarness(opts: { getSession?: () => Promise<any> } = {}) {
     react, 'react/jsx-runtime': { jsx: (_: any, props: any) => ({ props }) },
     '@/data/seed': { seedFamily: () => ({ ...seed(), familyId: undefined }) },
     '@/lib/dates': { dayKey: () => '2026-09-29' }, '@/lib/serverClock': serverClock, '@/lib/notify': { notifyFamily() {} },
-    '@/lib/pendingConnect': { clearPendingCodes: async () => {} },
+    '@/lib/pendingConnect': { clearPendingCodes: async () => {}, clearPendingInvite: async () => {}, markFreshFamily: async () => {}, clearFreshFamily: async () => {} },
     '@/lib/authErrors': { friendlyAuthError: (s: string) => s },
     '@/lib/errors': { friendlyError: (s: string | null, fallback?: string) => s ?? fallback, alreadySetUp: (s: string) => /already a member|already on a practice/.test(s ?? '') },
     '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => {} },

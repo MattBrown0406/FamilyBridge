@@ -1285,6 +1285,57 @@ do $$ begin
   assert (select updated_at > now() - interval '1 minute' and created_at is null from check_ins
           where family_id = '00000000-0000-0000-0000-0000000d0047'), 'updated_at set, created_at kept';
 end $$;
+-- 28b) (59j) The other things the insights read count as new too. Families 48 to 55 (Plus, Insights on, last insight
+--      24 hours ago, enough to read through a check-in saved two days ago). Since then 48 has only a warning sign,
+--      49 a hard moment, 50 an outreach text, 51 a money request, 52 a meeting log, 53 an appointment whose time has
+--      come; 54 only an upcoming appointment; 55 has each of these, all from before the last insight.
+insert into auth.users(id) select ('00000000-0000-0000-0000-0000000c00' || n)::uuid from generate_series(48, 55) n;
+insert into families(id, name, insights_enabled) select ('00000000-0000-0000-0000-0000000d00' || n)::uuid, 'Q' || n, true from generate_series(48, 55) n;
+insert into family_members(id, family_id, user_id, name, role, status)
+  select ('00000000-0000-0000-0000-0000000e00' || n)::uuid, ('00000000-0000-0000-0000-0000000d00' || n)::uuid,
+         ('00000000-0000-0000-0000-0000000c00' || n)::uuid, 'P', 'parent', 'active' from generate_series(48, 55) n;
+insert into family_subscriptions(family_id, active_until) select ('00000000-0000-0000-0000-0000000d00' || n)::uuid, now() + interval '30 days' from generate_series(48, 55) n;
+insert into family_insights(family_id, trigger, window_state, data, created_at)
+  select ('00000000-0000-0000-0000-0000000d00' || n)::uuid, 'daily', 'open', '{}', now() - interval '24 hours' from generate_series(48, 55) n;
+insert into check_ins(family_id, member_id, day, mood, stress, created_at)
+  select ('00000000-0000-0000-0000-0000000d00' || n)::uuid, ('00000000-0000-0000-0000-0000000e00' || n)::uuid,
+         ((now() - interval '48 hours') at time zone 'UTC')::date, 3, 3, now() - interval '48 hours' from generate_series(48, 55) n;
+insert into warning_observations(family_id, member_id, sign) values
+  ('00000000-0000-0000-0000-0000000d0048', '00000000-0000-0000-0000-0000000e0048', 'Isolating'),
+  ('00000000-0000-0000-0000-0000000d0055', '00000000-0000-0000-0000-0000000e0055', 'Isolating');
+insert into family_moments(family_id, member_id, situation, note) values
+  ('00000000-0000-0000-0000-0000000d0049', '00000000-0000-0000-0000-0000000e0049', 'usingAgain', 'found pills'),
+  ('00000000-0000-0000-0000-0000000d0055', '00000000-0000-0000-0000-0000000e0055', 'usingAgain', 'found pills');
+insert into outreach_messages(family_id, member_id, channel, body) values
+  ('00000000-0000-0000-0000-0000000d0050', '00000000-0000-0000-0000-0000000e0050', 'text', 'thinking of you'),
+  ('00000000-0000-0000-0000-0000000d0055', '00000000-0000-0000-0000-0000000e0055', 'text', 'thinking of you');
+insert into finance_requests(family_id, requester_id, amount, purpose, category, pay_to) values
+  ('00000000-0000-0000-0000-0000000d0051', '00000000-0000-0000-0000-0000000e0051', 12, 'rent', 'housing', 'vendor'),
+  ('00000000-0000-0000-0000-0000000d0055', '00000000-0000-0000-0000-0000000e0055', 12, 'rent', 'housing', 'vendor');
+insert into meeting_logs(family_id, member_id, type, name, date) values
+  ('00000000-0000-0000-0000-0000000d0052', '00000000-0000-0000-0000-0000000e0052', 'alanon', 'Tuesday group', current_date),
+  ('00000000-0000-0000-0000-0000000d0055', '00000000-0000-0000-0000-0000000e0055', 'alanon', 'Tuesday group', current_date - 2);
+insert into appointments(family_id, member_id, kind, title, at) values
+  ('00000000-0000-0000-0000-0000000d0053', '00000000-0000-0000-0000-0000000e0053', 'therapy', 'Session', now() - interval '2 hours'),
+  ('00000000-0000-0000-0000-0000000d0054', '00000000-0000-0000-0000-0000000e0054', 'therapy', 'Session', now() + interval '2 days'),
+  ('00000000-0000-0000-0000-0000000d0055', '00000000-0000-0000-0000-0000000e0055', 'therapy', 'Session', now() - interval '48 hours');
+-- Back-date 55's (after insert, in case a guard stamps the time).
+update warning_observations set created_at = now() - interval '48 hours' where family_id = '00000000-0000-0000-0000-0000000d0055';
+update family_moments set created_at = now() - interval '48 hours' where family_id = '00000000-0000-0000-0000-0000000d0055';
+update outreach_messages set sent_at = now() - interval '48 hours' where family_id = '00000000-0000-0000-0000-0000000d0055';
+set local session_replication_role = replica;  -- the money guard keeps created_at; skip it to back-date
+update finance_requests set created_at = now() - interval '48 hours' where family_id = '00000000-0000-0000-0000-0000000d0055';
+set local session_replication_role = origin;
+update meeting_logs set created_at = now() - interval '48 hours' where family_id = '00000000-0000-0000-0000-0000000d0055';
+do $$ declare n int; picked uuid[]; begin
+  -- One call (it claims what it returns); then each family by its own answer.
+  select array_agg(family_id) into picked from families_needing_insights(1000);
+  foreach n in array array[48, 49, 50, 51, 52, 53] loop
+    assert ('00000000-0000-0000-0000-0000000d00' || n)::uuid = any(picked), 'something new counts for Q' || n;
+  end loop;
+  assert not ('00000000-0000-0000-0000-0000000d0054'::uuid = any(picked)), 'an upcoming appointment isn''t new';
+  assert not ('00000000-0000-0000-0000-0000000d0055'::uuid = any(picked)), 'nothing new since the last insight';
+end $$;
 
 -- 29) The respect filter lets everyday phrases through and still blocks threats.
 do $$ begin
@@ -3873,6 +3924,86 @@ do $$ begin
   assert (select share_family and body = 'current (edited)' from intervention_letters where id = '00000000-0000-0000-0000-0000000598e4'), 'current member''s letter kept';
   assert (select share_family from intervention_letters where id = '00000000-0000-0000-0000-0000000598e5'), 'other family''s letter kept';
   assert exists (select 1 from intervention_letters where id = '00000000-0000-0000-0000-0000000598e3'), 'the draft is still there';
+end $$;
+
+-- 59i) set_link_guidance with p_fields: a lead-only call keeps the guidance, a guidance-only call keeps the lead,
+--      no p_fields writes both as before; an unknown, null or empty field list is refused; the caller checks hold
+--      (staff of the linked practice only; a lead from another practice is ignored). There is one function.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000599a1'), ('00000000-0000-0000-0000-0000000599a2'),
+  ('00000000-0000-0000-0000-0000000599a3'), ('00000000-0000-0000-0000-0000000599a4');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000599f1', 'Guidance 59');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000599b1', '00000000-0000-0000-0000-0000000599f1', '00000000-0000-0000-0000-0000000599a1', 'Mom', 'parent', 'active');
+insert into organizations(id, name, kind, connect_code, staff_code) values
+  ('00000000-0000-0000-0000-0000000599c1', 'Practice 599', 'interventionist', 'C599C0DE', 'S599C0DE'),
+  ('00000000-0000-0000-0000-0000000599c2', 'Other 599', 'interventionist', 'C599C0D2', 'S599C0D2');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000599d1', '00000000-0000-0000-0000-0000000599c1', '00000000-0000-0000-0000-0000000599a2', 'Ann', 'owner', 'active'),
+  ('00000000-0000-0000-0000-0000000599d2', '00000000-0000-0000-0000-0000000599c1', '00000000-0000-0000-0000-0000000599a3', 'Ben', 'staff', 'active'),
+  ('00000000-0000-0000-0000-0000000599d3', '00000000-0000-0000-0000-0000000599c2', '00000000-0000-0000-0000-0000000599a4', 'Out', 'owner', 'active');
+insert into family_links(id, family_id, org_id, status, kind, scopes) values
+  ('00000000-0000-0000-0000-0000000599e1', '00000000-0000-0000-0000-0000000599f1', '00000000-0000-0000-0000-0000000599c1', 'active', 'ongoing', '{"chat":true}');
+do $$ begin
+  assert (select count(*) = 1 from pg_proc where proname = 'set_link_guidance' and pronamespace = 'public'::regnamespace), 'one set_link_guidance';
+  assert has_function_privilege('authenticated', 'public.set_link_guidance(uuid, text, uuid, text[])', 'execute'), 'signed-in users';
+  assert not has_function_privilege('anon', 'public.set_link_guidance(uuid, text, uuid, text[])', 'execute'), 'not anon';
+end $$;
+set local role authenticated;
+do $$ declare L uuid := '00000000-0000-0000-0000-0000000599e1'; ok boolean; f text[]; g text; ld uuid; who text; begin
+  -- Without p_fields: both written, as before (Ann: guidance and herself as lead).
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000599a2', true);
+  perform set_link_guidance(L, 'Ann''s guidance', '00000000-0000-0000-0000-0000000599d1');
+  select guidance, lead_staff_id into g, ld from family_links where id = L;
+  assert g = 'Ann''s guidance' and ld = '00000000-0000-0000-0000-0000000599d1', 'both written';
+  -- Ben, from an older copy (empty guidance), changes only the lead: the guidance stays.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000599a3', true);
+  perform set_link_guidance(L, '', '00000000-0000-0000-0000-0000000599d2', array['lead']);
+  select guidance, lead_staff_id into g, ld from family_links where id = L;
+  assert g = 'Ann''s guidance' and ld = '00000000-0000-0000-0000-0000000599d2', 'lead-only keeps the guidance';
+  -- Ann, from her older copy (herself as lead), changes only the guidance: the lead stays Ben.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000599a2', true);
+  perform set_link_guidance(L, 'Newer guidance', '00000000-0000-0000-0000-0000000599d1', array['guidance']);
+  select guidance, lead_staff_id into g, ld from family_links where id = L;
+  assert g = 'Newer guidance' and ld = '00000000-0000-0000-0000-0000000599d2', 'guidance-only keeps the lead';
+  -- Both named: both written. A null lead keeps the lead; a lead from another practice is ignored.
+  perform set_link_guidance(L, 'Both', '00000000-0000-0000-0000-0000000599d1', array['lead', 'guidance']);
+  select guidance, lead_staff_id into g, ld from family_links where id = L;
+  assert g = 'Both' and ld = '00000000-0000-0000-0000-0000000599d1', 'both named';
+  perform set_link_guidance(L, 'Null lead', null);
+  perform set_link_guidance(L, 'Outside lead', '00000000-0000-0000-0000-0000000599d3', array['guidance', 'lead']);
+  select guidance, lead_staff_id into g, ld from family_links where id = L;
+  assert g = 'Outside lead' and ld = '00000000-0000-0000-0000-0000000599d1', 'null and outside leads keep the lead';
+  -- Unknown, null or empty field lists: refused, nothing written.
+  foreach f slice 1 in array array[array['title', 'lead'], array['lead', null], array['Guidance', 'lead']] loop
+    ok := false;
+    begin
+      perform set_link_guidance(L, 'nope', '00000000-0000-0000-0000-0000000599d2', f);
+    exception when others then ok := sqlerrm = 'unknown field' and sqlstate = '22023';
+    end;
+    assert ok, 'refused: ' || array_to_string(f, ',', 'null');
+  end loop;
+  ok := false;
+  begin
+    perform set_link_guidance(L, 'nope', '00000000-0000-0000-0000-0000000599d2', '{}'::text[]);
+  exception when others then ok := sqlerrm = 'unknown field';
+  end;
+  assert ok, 'an empty list is refused';
+  -- Not the linked practice's staff (a family member, another practice's owner): not your family.
+  foreach who in array array['00000000-0000-0000-0000-0000000599a1', '00000000-0000-0000-0000-0000000599a4'] loop
+    perform set_config('request.jwt.claim.sub', who, true);
+    ok := false;
+    begin
+      perform set_link_guidance(L, 'nope', null, array['guidance']);
+    exception when others then ok := sqlerrm = 'not your family';
+    end;
+    assert ok, 'refused for ' || who;
+  end loop;
+end $$;
+reset role;
+do $$ begin
+  assert (select guidance = 'Outside lead' and lead_staff_id = '00000000-0000-0000-0000-0000000599d1' from family_links
+          where id = '00000000-0000-0000-0000-0000000599e1'), 'nothing written by the refused calls';
 end $$;
 
 select 'whole_app_audit: ok';

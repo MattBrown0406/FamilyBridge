@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadModule } from './helpers/module';
 
-function mount(store: { mode: string; createFamily: () => Promise<{ error: string | null; created: boolean }>; joinFamily?: () => Promise<string | null> }) {
+function mount(store: { mode: string; createFamily: () => Promise<{ error: string | null; created: boolean; familyId?: string }>; joinFamily?: () => Promise<string | null> }) {
   const slots: any[] = []; let at = 0; const effects: (() => void)[] = [];
   const react = {
     useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; },
@@ -19,7 +19,7 @@ function mount(store: { mode: string; createFamily: () => Promise<{ error: strin
     'react-native-safe-area-context': { SafeAreaView: 'SA' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': { addDays: (d: Date) => d, dayKey: () => '2026-11-01' },
-    '@/lib/pendingRequest': { takeEndedRequest: async () => null }, '@/lib/pendingConnect': { clearPendingConnect: async () => {}, clearPendingInvite: async () => { did.push('clearInvite'); }, markFreshFamily: async (f: any) => { did.push(`fresh:${f}`); }, readPendingConnect: async () => null, readPendingInvite: async () => null, savePendingConnect: async () => {} },
+    '@/lib/pendingRequest': { takeEndedRequest: async () => null }, '@/lib/pendingConnect': { clearPendingConnect: async () => {}, clearPendingInvite: async () => { did.push('clearInvite'); }, markFreshFamily: async (id: any, f: any) => { did.push(`fresh:${id}:${f}`); }, readPendingConnect: async () => null, readPendingInvite: async () => null, savePendingConnect: async () => {} },
     '@/lib/onboardingForm': { asksStage: () => false, createReady: () => true, MAX_DAYS: 36500, parseDays: () => undefined, stageFor: () => null },
     '@/store/FamilyStore': { useFamily: () => ({ syncError: null, mode: store.mode, joinFamily: store.joinFamily ?? (async () => null), createFamily: store.createFamily, createOrg: async () => null, joinOrg: async () => null }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 }, '@/types': { FAMILY_FOCUSES: [], FAMILY_STAGES: [] },
@@ -37,10 +37,10 @@ function mount(store: { mode: string; createFamily: () => Promise<{ error: strin
 }
 
 test('a family made, then a "start not saved" error: the invite is used up and Today gets its first step', async () => {
-  const store = { mode: 'noFamily', createFamily: async () => { store.mode = 'synced'; return { error: 'The start date did not save', created: true }; } };
+  const store = { mode: 'noFamily', createFamily: async () => { store.mode = 'synced'; return { error: 'The start date did not save', created: true, familyId: 'fam' }; } };
   const m = mount(store);
   await m.fill(0, 'onboarding.createSubmit');
-  assert.deepEqual(m.did, ['clearInvite', 'fresh:null']);
+  assert.deepEqual(m.did, ['clearInvite', 'fresh:fam:null']);
   m.render();
   assert.equal(m.did.length, 2, 'once');
 });
@@ -56,18 +56,18 @@ test('a create that made nothing keeps the invite; a join after it clears it wit
 
 test('made, then the first read fails (offline): the invite is used up and the family marked fresh anyway', async () => {
   // createFamily answers null, but the store went offline, so this screen never sees "synced".
-  const store = { mode: 'noFamily', createFamily: async () => { store.mode = 'offline'; return { error: null, created: true }; } };
+  const store = { mode: 'noFamily', createFamily: async () => { store.mode = 'offline'; return { error: null, created: true, familyId: 'fam' }; } };
   const m = mount(store);
   await m.fill(0, 'onboarding.createSubmit');
-  assert.deepEqual(m.did, ['clearInvite', 'fresh:null']);
+  assert.deepEqual(m.did, ['clearInvite', 'fresh:fam:null']);
 });
 
 test('round 63: made, its start not saved and its first read failed (offline): used up and marked fresh, and the error shows', async () => {
   // The screen goes to /offline, so "synced" never comes here; only the answer says the family was made.
-  const store = { mode: 'noFamily', createFamily: async () => { store.mode = 'offline'; return { error: 'The start date did not save', created: true }; } };
+  const store = { mode: 'noFamily', createFamily: async () => { store.mode = 'offline'; return { error: 'The start date did not save', created: true, familyId: 'fam' }; } };
   const m = mount(store);
   await m.fill(0, 'onboarding.createSubmit');
-  assert.deepEqual(m.did, ['clearInvite', 'fresh:null']);
+  assert.deepEqual(m.did, ['clearInvite', 'fresh:fam:null']);
   assert.ok(m.render().some((n) => n.props?.children === 'The start date did not save'), 'the start error still shows');
   store.mode = 'synced';
   m.render();
@@ -84,7 +84,7 @@ test('round 65: a retry that opened a family that already existed: the screen ma
 });
 
 test('round 65: a join never marks the family fresh', async () => {
-  const store = { mode: 'noFamily', createFamily: async () => ({ error: null, created: true }), joinFamily: async () => { store.mode = 'synced'; return null; } };
+  const store = { mode: 'noFamily', createFamily: async () => ({ error: null, created: true, familyId: 'fam' }), joinFamily: async () => { store.mode = 'synced'; return null; } };
   const m = mount(store);
   await m.fill(1, 'onboarding.joinSubmit');
   m.render();
