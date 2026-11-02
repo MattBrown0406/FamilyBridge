@@ -9,7 +9,8 @@ import { loadModule } from './helpers/module';
 // loadFamily, withRestTimeout queue and supabase-js run against a fetch double that answers each request after LAT.
 // Time is scaled 1:100. A caseload read takes longer than the gap between changes, so a store that starts a new read
 // for every change (dropping the one running) never shows anything new, and keeps every dropped read's requests going.
-// Round 12: the same for the Chat tab's 20-second re-read, which used the explicit refresh() and so did the same.
+// Round 12: the same for the Chat tab's 20-second re-read, which used the explicit refresh() and so did the same. Its
+// timer now reads only its own family.
 
 const SCALE = 100;
 const TIMEOUT = 20_000 / SCALE;
@@ -151,7 +152,7 @@ test('round 12 M: with the Chat tab open (a re-read every 20 s) on a caseload th
     let lastShown = h.render().pro;
     let shown = 0;
     // What ProChat's timer does while the tab is open; no live changes at all.
-    chat = setInterval(() => { h.version++; h.render().poll(); }, 20 * 1000 / SCALE);
+    chat = setInterval(() => { h.version++; h.render().poll('f0'); }, 20 * 1000 / SCALE);
     const end = now() + RUN;
     while (now() < end) {
       await wait(5);
@@ -162,7 +163,7 @@ test('round 12 M: with the Chat tab open (a re-read every 20 s) on a caseload th
     console.log(`chat: ${shown} shown over ${RUN} s, ${h.version} re-reads asked, ${h.started - startedBefore} reads started, peak at once ${h.peakRunning}`);
     assert.ok(shown >= 2, `fresh reads are shown while the Chat tab is open (${shown} shown over ${RUN} s)`);
     assert.equal(h.peakRunning, 1, 'one caseload read at a time');
-    assert.ok(h.started - startedBefore < h.version, 're-reads asked for while one runs are folded into one');
+    assert.ok(h.started - startedBefore < h.version, 'the timer reads its family, not the practice each time');
   } finally {
     if (chat) clearInterval(chat);
     h.unmount();
