@@ -3545,3 +3545,33 @@ begin
 end $$;
 revoke all on function public.admin_remove_member(uuid) from public, anon, authenticated;
 grant execute on function public.admin_remove_member(uuid) to service_role;
+
+-- 59t) 59p stamped the clear with now(), when its transaction started, so a run that started while the clearing
+--     transaction was still open (it read the old messages) had a later created_at and passed the check. The stamp is
+--     now the clock at the end of the clear (clock_timestamp(), its last statement), and the insert check first
+--     takes a share lock on the family's row, so it waits for a clear still in progress (which holds the row for
+--     update) and then reads its stamp. Only the insights function adds insights, one insert on its own, so the
+--     share lock can only wait, never deadlock (delete_account_membership and admin_remove_member lock the family
+--     first, then delete; nothing locks the family and then inserts an insight).
+create or replace function public.clear_family_insights(p_family uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  delete from family_insights where family_id = p_family;
+  insert into family_insights_cleared(family_id, cleared_at) values (p_family, clock_timestamp())
+  on conflict (family_id) do update set cleared_at = excluded.cleared_at;
+end $$;
+revoke all on function public.clear_family_insights(uuid) from public, anon, authenticated;
+grant execute on function public.clear_family_insights(uuid) to service_role;
+
+create or replace function public.guard_insight_after_clear()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  -- Wait for a clear of this family still in progress, then read its stamp (a new snapshot for this statement).
+  perform 1 from families where id = new.family_id for share;
+  if exists (select 1 from family_insights_cleared c where c.family_id = new.family_id and new.created_at < c.cleared_at) then
+    raise exception 'insights_cleared' using errcode = '23514',
+      detail = 'This insight was read before the family''s insights were cleared.';
+  end if;
+  return new;
+end $$;
+revoke all on function public.guard_insight_after_clear() from public, anon, authenticated;

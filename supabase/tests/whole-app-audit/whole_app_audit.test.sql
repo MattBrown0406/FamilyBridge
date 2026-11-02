@@ -4194,7 +4194,8 @@ insert into family_members(id, family_id, user_id, name, role, status) values
   ('00000000-0000-0000-0000-000000059fb2', '00000000-0000-0000-0000-000000059ff1', '00000000-0000-0000-0000-000000059fa2', 'Sib', 'sibling', 'active');
 do $$ declare ok boolean := false; begin
   assert delete_account_membership('00000000-0000-0000-0000-000000059fb2') = 'member', 'Sib''s account goes';
-  assert (select cleared_at = now() from family_insights_cleared where family_id = '00000000-0000-0000-0000-000000059ff1'), 'stamped';
+  assert (select cleared_at > now() and cleared_at <= clock_timestamp() from family_insights_cleared
+          where family_id = '00000000-0000-0000-0000-000000059ff1'), 'stamped with the clock at the end of the clear (59t)';
   -- The run that started a minute ago, before the clear, finishes now: refused.
   begin
     insert into family_insights(family_id, trigger, data, created_at)
@@ -4202,8 +4203,15 @@ do $$ declare ok boolean := false; begin
   exception when others then ok := sqlerrm = 'insights_cleared' and sqlstate = '23514';
   end;
   assert ok, 'an insight read before the clear is refused';
-  -- A run that starts after it (here: the same moment) is stored; another family's older read is too.
-  insert into family_insights(family_id, trigger, data) values ('00000000-0000-0000-0000-000000059ff1', 'daily', '{}');
+  -- A run whose read started when this transaction did, before the clear finished, is refused too (59t).
+  ok := false;
+  begin
+    insert into family_insights(family_id, trigger, data) values ('00000000-0000-0000-0000-000000059ff1', 'daily', '{}');
+  exception when others then ok := sqlerrm = 'insights_cleared';
+  end;
+  assert ok, 'a read that started while the clear was under way is refused';
+  -- A run that starts after it is stored; another family's older read is too.
+  insert into family_insights(family_id, trigger, data, created_at) values ('00000000-0000-0000-0000-000000059ff1', 'daily', '{}', clock_timestamp());
   insert into family_insights(family_id, trigger, data, created_at) values ('00000000-0000-0000-0000-000000059ff2', 'daily', '{}', now() - interval '1 minute');
   assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-000000059ff1'), 'the new read is stored';
   assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-000000059ff2'), 'another family is untouched';
@@ -4295,6 +4303,14 @@ do $$ begin
   assert admin_remove_member('00000000-0000-0000-0000-00000005c0b2') = 'removed', 'and now in the admin portal';
   assert not exists (select 1 from chat_messages where member_id = '00000000-0000-0000-0000-00000005c0b2'), 'their chat goes';
   assert not exists (select 1 from family_insights where family_id = '00000000-0000-0000-0000-00000005c0f1'), 'and the insight quoting them';
+end $$;
+
+-- 59t) The insert check waits for a clear in progress: it takes a share lock on the family row, which a clear holds
+--      for update. (Here, in one transaction: the check's lock is taken and the clear's stamp is the clock after it.)
+do $$ begin
+  assert (select pg_get_functiondef('public.guard_insight_after_clear()'::regprocedure) like '%from families where id = new.family_id for share%'),
+    'the check takes the family row''s share lock first';
+  assert (select pg_get_functiondef('public.clear_family_insights(uuid)'::regprocedure) like '%clock_timestamp()%'), 'the stamp is the clock';
 end $$;
 
 select 'whole_app_audit: ok';
