@@ -40,11 +40,13 @@ export default function Assistant() {
     if (rows[0] && !rows.some((r) => r.c.link.familyId === familyId)) setFamilyId(rows[0].c.link.familyId);
   }, [familyId, rows]);
   const row = rows.find((r) => r.c.link.familyId === familyId);
-  // Only a family in the caseload: the saved conversation about one no longer linked isn't shown.
-  const thread = row ? (pro?.assistant ?? []).filter((m) => m.familyId === familyId) : [];
+  // Only a family in the caseload, and only what was asked in this practice: the thread is kept per account, so after
+  // moving practices a family linked to both doesn't show the old practice's summaries (older messages say no practice).
+  const orgId = pro?.org.id;
+  const thread = row && orgId ? (pro?.assistant ?? []).filter((m) => m.orgId === orgId && m.familyId === familyId) : [];
 
   const push = (from: 'me' | 'ai', body: string) =>
-    update((s) => ({ ...s, assistant: [...s.assistant, { id: uid(), from, text: body, at: new Date().toISOString(), familyId }] }));
+    update((s) => ({ ...s, assistant: [...s.assistant, { id: uid(), from, text: body, at: new Date().toISOString(), familyId, orgId: s.org.id }] }));
 
   const run = async (task: AssistantTask | null, question?: string) => {
     if (!row || busy || !paid) return;
