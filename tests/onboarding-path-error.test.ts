@@ -8,6 +8,7 @@ test('onboarding: switching path clears the last path\'s error', async () => {
   const react = {
     useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; },
     useEffect: () => { at++; },
+    useRef: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; },
   };
   const el = (type: any, props: any) => ({ type, props });
   const { default: Onboarding } = loadModule('app/onboarding.tsx', { 'react-native-keyboard-controller': { KeyboardAwareScrollView: 'KASV' },

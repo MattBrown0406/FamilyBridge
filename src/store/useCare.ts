@@ -188,12 +188,14 @@ export function useCare() {
   /**
    * Who can tick a task off: as can_act_for. Yours, a whole-family one, or (in a synced family) one for a member without
    * an account of their own. A task for someone who has left becomes a whole-family one, so it doesn't stay overdue with
-   * nobody able to close it. The server lets any family member update it (tasks_update) and stamps who did.
+   * nobody able to close it, but only to close: a done one stays done (reopening it would leave an open task for
+   * someone gone, and ticking it again would overwrite their completion). The same in the offline demo. The server lets
+   * any family member update it (tasks_update) and stamps who did.
    */
   const canToggleTask = (x: CareTask) => {
     if (!x.assignedMemberId || x.assignedMemberId === me.id) return true;
     const who = state.members.find((m) => m.id === x.assignedMemberId);
-    if (!who || who.left) return true;
+    if (!who || who.left) return !x.doneAt;
     return synced && !who.userId;
   };
 

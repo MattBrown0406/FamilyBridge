@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { AccountSection } from '@/components/AccountSection';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -21,7 +21,7 @@ const ORG_KINDS = ['interventionist', 'treatment_center', 'outpatient', 'sober_l
 
 export default function Onboarding() {
   const { t } = useTranslation('auth');
-  const { createFamily, joinFamily, createOrg, joinOrg, signOut, syncError, session } = useFamily();
+  const { createFamily, joinFamily, createOrg, joinOrg, signOut, syncError, session, mode } = useFamily();
   const ROLE_LABEL: Record<Role, string> = {
     recovery: t('onboarding.roleRecovery'),
     parent: t('common:roles.parent'),
@@ -55,6 +55,16 @@ export default function Onboarding() {
   useEffect(() => {
     if (userId) void takeEndedRequest(userId).then(setEnded);
   }, [userId]);
+  // A family being made here. Its invite is used up and Today's first step is set once the family opens, even when
+  // createFamily answers with an error after the family was made (its start date or stage didn't save).
+  const madeHere = useRef<{ fresh: boolean; focus: FamilyFocus | null } | null>(null);
+  useEffect(() => {
+    if (mode !== 'synced' || !madeHere.current) return;
+    const made = madeHere.current;
+    madeHere.current = null;
+    void clearPendingInvite();
+    if (made.fresh) void markFreshFamily(made.focus);
+  }, [mode]);
 
   // Opened from a family invite link: "Join my family" with the code filled in.
   useEffect(() => {
@@ -91,15 +101,16 @@ export default function Onboarding() {
     const pro = { name, title };
     // A code they cleared from the field is forgotten, so Today doesn't offer it back.
     if (path === 'create' && role !== 'recovery') await (providerCode.trim() ? savePendingConnect(providerCode) : clearPendingConnect());
+    madeHere.current = path === 'create' ? { fresh: role !== 'recovery', focus } : null;
     const e =
       path === 'create' ? await createFamily(familyName, you, start, chosen ? { stage: chosen, focus: role !== 'recovery' ? focus ?? undefined : undefined } : undefined)
       : path === 'join' ? await joinFamily(code, you)
       : path === 'practice' ? await createOrg(orgName, orgKind, pro)
       : await joinOrg(staffCode, pro);
     setBusy(false);
-    // Joined, or made their own family instead: the invite from the link is used up either way.
-    if (!e && (path === 'join' || path === 'create')) void clearPendingInvite();
-    if (!e && path === 'create' && role !== 'recovery') void markFreshFamily(focus);
+    // Joined: the invite from the link is used up. A family made here does the same (and marks itself fresh) once it
+    // opens, above.
+    if (!e && path === 'join') void clearPendingInvite();
     // Already in the person's language (a wrong invite code and a wrong staff code each have their own message).
     if (e) setErr(e);
   };

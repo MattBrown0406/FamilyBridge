@@ -22,9 +22,11 @@ export function buildBrief(row: CaseRow, t: TFunction): string {
     good.forEach((x) => lines.push(`• ${signalText(t, x)}`));
   }
   lines.push('', t('pro:brief.numbers'));
-  if (s.meetings && r) lines.push(`• ${t('pro:metrics.meetings')}: ${meetingsThisWeek(f, r.id)}/${f.meetingGoals[r.id] ?? 0}`);
+  // Meetings and medication are scored only for a person in recovery still in the family (one who left isn't).
+  const active = r && !r.left ? r : undefined;
+  if (s.meetings && active) lines.push(`• ${t('pro:metrics.meetings')}: ${meetingsThisWeek(f, active.id)}/${f.meetingGoals[active.id] ?? 0}`);
   if (s.appointments) lines.push(`• ${t('pro:metrics.appts')}: ${pct(apptAttendance(f))}`);
-  if (s.meds && r) lines.push(`• ${t('pro:metrics.meds')}: ${pct(medAdherence(f, r.id))}`);
+  if (s.meds && active) lines.push(`• ${t('pro:metrics.meds')}: ${pct(medAdherence(f, active.id))}`);
   if (s.plan) lines.push(`• ${t('pro:metrics.align')}: ${pct(boundaryAlignment(f))}`);
   const open = row.tasks.filter((x) => !x.doneAt);
   lines.push('', t('pro:brief.tasks', { open: open.length, overdue: row.overdue }));

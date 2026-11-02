@@ -3526,5 +3526,90 @@ do $$ begin
           where id = '00000000-0000-0000-0000-0000000593e2'), 'done task edited, keeps Dad';
 end $$;
 
+-- 59d) Reopening a done task for someone who has left reopens it for the whole family, whether the family or the
+--      practice reopens it; a done task for a current member reopens as theirs; and a family member still can't
+--      change who a task is for while reopening it.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000594a1'), ('00000000-0000-0000-0000-0000000594a2'),
+  ('00000000-0000-0000-0000-0000000594a3');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000594f1', 'Reopen 59');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000594b1', '00000000-0000-0000-0000-0000000594f1', '00000000-0000-0000-0000-0000000594a1', 'Mom', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000594b2', '00000000-0000-0000-0000-0000000594f1', '00000000-0000-0000-0000-0000000594a2', 'Dad', 'parent', 'active');
+insert into organizations(id, name, kind, connect_code, staff_code) values
+  ('00000000-0000-0000-0000-0000000594c1', 'Practice 594', 'interventionist', 'C594C0DE', 'S594C0DE');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000594d1', '00000000-0000-0000-0000-0000000594c1', '00000000-0000-0000-0000-0000000594a3', 'Pro', 'owner', 'active');
+insert into family_links(family_id, org_id, status, kind, scopes) values
+  ('00000000-0000-0000-0000-0000000594f1', '00000000-0000-0000-0000-0000000594c1', 'active', 'ongoing', '{"chat":true,"plan":true}');
+insert into care_tasks(id, family_id, org_id, assigned_member_id, title, done_at, done_by_member_id) values
+  ('00000000-0000-0000-0000-0000000594e1', '00000000-0000-0000-0000-0000000594f1', '00000000-0000-0000-0000-0000000594c1', '00000000-0000-0000-0000-0000000594b2', 'dad done (family)', now(), '00000000-0000-0000-0000-0000000594b2'),
+  ('00000000-0000-0000-0000-0000000594e2', '00000000-0000-0000-0000-0000000594f1', '00000000-0000-0000-0000-0000000594c1', '00000000-0000-0000-0000-0000000594b2', 'dad done (practice)', now(), '00000000-0000-0000-0000-0000000594b2'),
+  ('00000000-0000-0000-0000-0000000594e3', '00000000-0000-0000-0000-0000000594f1', '00000000-0000-0000-0000-0000000594c1', '00000000-0000-0000-0000-0000000594b1', 'mom done', now(), '00000000-0000-0000-0000-0000000594b1'),
+  ('00000000-0000-0000-0000-0000000594e4', '00000000-0000-0000-0000-0000000594f1', '00000000-0000-0000-0000-0000000594c1', '00000000-0000-0000-0000-0000000594b1', 'mom done (practice)', now(), '00000000-0000-0000-0000-0000000594b1');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000594a1';
+do $$ declare ok boolean := false; begin
+  perform remove_member('00000000-0000-0000-0000-0000000594b2');  -- Dad
+  perform set_config('familybridge.removing', '', true);
+  update care_tasks set done_at = null, done_by_member_id = null where id = '00000000-0000-0000-0000-0000000594e1';
+  -- Mom's own done task reopens as hers; and reopening it can't hand it to no one (or anyone else).
+  begin
+    update care_tasks set done_at = null, assigned_member_id = null where id = '00000000-0000-0000-0000-0000000594e3';
+  exception when others then ok := sqlerrm = 'only the professional can change a task';
+  end;
+  assert ok, 'a client cannot clear a current member''s task while reopening it';
+  update care_tasks set done_at = null where id = '00000000-0000-0000-0000-0000000594e3';
+end $$;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000594a3';
+update care_tasks set done_at = null, done_by_member_id = null where id in ('00000000-0000-0000-0000-0000000594e2', '00000000-0000-0000-0000-0000000594e4');
+reset role;
+do $$ begin
+  assert (select done_at is null and done_by_member_id is null and assigned_member_id is null from care_tasks
+          where id = '00000000-0000-0000-0000-0000000594e1'), 'reopened by the family: open, whole family';
+  assert (select done_at is null and done_by_member_id is null and assigned_member_id is null from care_tasks
+          where id = '00000000-0000-0000-0000-0000000594e2'), 'reopened by the practice: open, whole family';
+  assert (select done_at is null and assigned_member_id = '00000000-0000-0000-0000-0000000594b1' from care_tasks
+          where id = '00000000-0000-0000-0000-0000000594e3'), 'Mom''s task reopened by the family stays hers';
+  assert (select done_at is null and assigned_member_id = '00000000-0000-0000-0000-0000000594b1' from care_tasks
+          where id = '00000000-0000-0000-0000-0000000594e4'), 'Mom''s task reopened by the practice stays hers';
+end $$;
+
+-- 59e) register_lab_kit: refused ('unknown member') for a member who has left, an account or not; works for a
+--      current member.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000595a1'), ('00000000-0000-0000-0000-0000000595a2');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000595f1', 'Kits 59');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000595b1', '00000000-0000-0000-0000-0000000595f1', '00000000-0000-0000-0000-0000000595a1', 'Mom', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000595b2', '00000000-0000-0000-0000-0000000595f1', '00000000-0000-0000-0000-0000000595a2', 'Son', 'recovery', 'active'),
+  ('00000000-0000-0000-0000-0000000595b3', '00000000-0000-0000-0000-0000000595f1', null, 'Grandpa', 'grandparent', 'active'),
+  ('00000000-0000-0000-0000-0000000595b4', '00000000-0000-0000-0000-0000000595f1', null, 'Grandma', 'grandparent', 'active');
+insert into lab_partners(id, name, slug, key_hash, active) values
+  ('00000000-0000-0000-0000-0000000595c1', 'Lab 595', 'lab-595', 'x', true);
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000595a1';
+do $$ declare ok boolean; m uuid; k uuid; begin
+  perform remove_member('00000000-0000-0000-0000-0000000595b2');  -- an account
+  perform remove_member('00000000-0000-0000-0000-0000000595b3');  -- no account
+  perform set_config('familybridge.removing', '', true);
+  foreach m in array array['00000000-0000-0000-0000-0000000595b2', '00000000-0000-0000-0000-0000000595b3']::uuid[] loop
+    ok := false;
+    begin
+      perform register_lab_kit('00000000-0000-0000-0000-0000000595f1', m, '00000000-0000-0000-0000-0000000595c1', 'KIT-' || left(m::text, 4));
+    exception when others then ok := sqlerrm = 'unknown member';
+    end;
+    assert ok, 'refused for a member who left: ' || m;
+  end loop;
+  k := register_lab_kit('00000000-0000-0000-0000-0000000595f1', '00000000-0000-0000-0000-0000000595b4', '00000000-0000-0000-0000-0000000595c1', ' kit-595 ');
+  assert k is not null, 'a kit for a current member';
+end $$;
+reset role;
+do $$ begin
+  assert (select count(*) = 1 from lab_kits where family_id = '00000000-0000-0000-0000-0000000595f1'), 'only the one kit';
+  assert (select member_id = '00000000-0000-0000-0000-0000000595b4' and kit_code = 'KIT-595' and registered_by = '00000000-0000-0000-0000-0000000595b1'
+          and status = 'registered' from lab_kits where family_id = '00000000-0000-0000-0000-0000000595f1'), 'registered as before';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

@@ -45,3 +45,17 @@ test('offline demo: only your own (nobody has an account there), but a left memb
   assert.equal(c.canToggleTask(task('gran')), false);
   assert.equal(c.canToggleTask(task('sam')), true);
 });
+
+test('round 62: a done task for someone who has left can\'t be reopened (synced and demo); an open one can still be ticked', () => {
+  const done = { ...task('sam'), doneAt: '2026-08-30T10:00:00.000Z', doneByMemberId: 'sam' };
+  for (const [mode, list] of [['synced', members], ['demo', members.map(({ userId, ...m }) => m)]] as const) {
+    const c = careFor(mode, list as any[]);
+    assert.equal(c.canToggleTask(done), false, `${mode}: stays done`);
+    assert.equal(c.canToggleTask(task('sam')), true, `${mode}: open one can be ticked`);
+    assert.equal(c.canToggleTask({ ...task('gone'), doneAt: done.doneAt }), false, `${mode}: assignee row missing, done`);
+  }
+  // Your own done task, and a whole-family one, can still be reopened.
+  const c = careFor('synced');
+  assert.equal(c.canToggleTask({ ...task('mom'), doneAt: '2026-08-30T10:00:00.000Z' }), true);
+  assert.equal(c.canToggleTask({ ...task(), doneAt: '2026-08-30T10:00:00.000Z' }), true);
+});

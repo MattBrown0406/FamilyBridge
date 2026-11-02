@@ -66,6 +66,11 @@ Deno.serve(async (req) => {
     const { data: kit, error: kitError } = await admin.from('lab_kits').select('*').eq('lab_id', lab.id).eq('kit_code', r.kitCode).maybeSingle();
     if (kitError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
     if (!kit) { out.push({ kit_code: r.kitCode, ok: false, error: 'unknown kit (not registered in FamilyBridge)' }); continue; }
+    // The tested person agreed to share results with the family they were in: once they have left it, nothing about
+    // this kit is saved there and nobody is told. A permanent refusal (resending can't change it).
+    const { data: tested, error: testedError } = await admin.from('family_members').select('family_id, left_at').eq('id', kit.member_id).maybeSingle();
+    if (testedError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
+    if (!tested || tested.left_at || tested.family_id !== kit.family_id) { out.push({ kit_code: r.kitCode, ok: false, error: LEFT_FAMILY }); continue; }
 
     // A kit reported as resulted with no result to save (no overall result, or one still pending or unclear) would be
     // shown as resulted with nothing in it: it is left as it was and this entry comes back for the lab to resend.
@@ -154,6 +159,9 @@ Deno.serve(async (req) => {
   return json({ lab: lab.name, processed: out.length, results: out }, out.every((o) => o.ok) ? 200 : 207);
 });
 
+/** The per-entry refusal for a kit whose tested person has left the family it was registered in. */
+const LEFT_FAMILY = 'tested person is no longer in this family';
+
 // Cut text to at most n characters (code points, as Postgres char_length counts them), backing off to a whole
 // grapheme so a family emoji, a flag or a skin tone isn't split (where Intl.Segmenter is missing, a code-point cut,
 // which still never leaves half a surrogate pair).
@@ -192,7 +200,8 @@ const NOTICES = {
 // "A lab result is ready", corrected or rejected — the result itself is only shown in the app. The messages for one
 // result, to send later.
 async function familyNotices(admin: SupabaseClient, familyId: string, memberId: string, id: string, what: keyof typeof NOTICES = 'ready'): Promise<PushMessage[]> {
-  const { data: members } = await admin.from('family_members').select('id, user_id, name, role').eq('family_id', familyId).eq('status', 'active');
+  // Those still in the family (a member who left keeps a row with left_at).
+  const { data: members } = await admin.from('family_members').select('id, user_id, name, role').eq('family_id', familyId).eq('status', 'active').is('left_at', null);
   // Cut, so a long name can't push the message past Expo's 4096-byte limit.
   const who = cut((members ?? []).find((m: { id: string }) => m.id === memberId)?.name ?? '', 60);
   const userIds = (members ?? []).map((m: { user_id: string | null }) => m.user_id).filter(Boolean);

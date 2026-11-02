@@ -125,6 +125,8 @@ async function handle(req: Request): Promise<Response> {
     return (data ?? []) as Member[];
   };
   const activeIn = (fid: string) => caller.find((c) => c.family_id === fid && c.status === 'active');
+  // Who a push can go to: active and still in the family (a member who left keeps a row with left_at).
+  const isCurrent = (m: Member) => m.status === 'active' && !m.left_at;
 
   let familyId: string | undefined;
   let recipients: Member[] = [];
@@ -195,7 +197,7 @@ async function handle(req: Request): Promise<Response> {
     const { data: fam } = await admin.from('families').select('name').eq('id', familyId).single();
     senderUserId = null;
     if (event === 'handoff_request') {
-      recipients = approversOf((await membersOf(familyId!)).filter((m) => m.status === 'active'));
+      recipients = approversOf((await membersOf(familyId!)).filter(isCurrent));
       if (h.kind === 'invite')
         set([`${h.to_org_name} invited you to keep working together`, `Accept to stay connected after your SOS session. Open FamilyBridge to respond.`],
             [`${h.to_org_name} te invitó a seguir trabajando juntos`, `Acepta para seguir conectados después de tu sesión SOS. Abre FamilyBridge para responder.`]);
@@ -230,7 +232,7 @@ async function handle(req: Request): Promise<Response> {
     const { data: st } = await admin.from('org_staff').select('name, user_id, organizations(name, brand_name)').eq('id', row.sender_staff_id).single();
     const org = Array.isArray(st?.organizations) ? st?.organizations[0] : st?.organizations;
     senderUserId = st?.user_id ?? null;
-    recipients = (await membersOf(familyId!)).filter((m) => m.status === 'active');
+    recipients = (await membersOf(familyId!)).filter(isCurrent);
     const who = `${st?.name ?? 'Your professional'} (${org?.brand_name ?? org?.name ?? ''})`;
     set([`${who} · Family chat`, row.text], [`${who} · Chat familiar`, row.text]);
   } else if (event === 'care_completed') {
@@ -239,7 +241,7 @@ async function handle(req: Request): Promise<Response> {
     familyId = link.family_id;
     const { data: org } = await admin.from('organizations').select('name, brand_name').eq('id', link.org_id).single();
     const name = org?.brand_name ?? org?.name ?? 'Your care team';
-    recipients = (await membersOf(familyId!)).filter((m) => m.status === 'active');
+    recipients = (await membersOf(familyId!)).filter(isCurrent);
     senderUserId = null;
     set([`${name} completed their part of your care 🎉`, link.end_note || 'Your history stays with your family in FamilyBridge.'],
         [`${name} completó su parte de tu cuidado 🎉`, link.end_note || 'Tu historial sigue con tu familia en FamilyBridge.']);
@@ -250,10 +252,11 @@ async function handle(req: Request): Promise<Response> {
     const { data: org } = await admin.from('organizations').select('name').eq('id', row.org_id).single();
     const { data: fam } = await admin.from('families').select('name').eq('id', familyId).single();
     const staff = await staffOf(row.org_id);
-    const family = (await membersOf(familyId!)).filter((m) => m.status === 'active');
+    const everyone = await membersOf(familyId!);
+    const family = everyone.filter(isCurrent);
     const practice = org?.name ?? 'Your care team';
     if (event === 'care_message' && row.sender_member_id) {
-      const sender = family.find((m) => m.id === row.sender_member_id);
+      const sender = everyone.find((m) => m.id === row.sender_member_id);
       senderUserId = sender?.user_id ?? null;
       const who = sender?.name ?? 'Family';
       recipients = asRecipients(staff);
@@ -270,8 +273,16 @@ async function handle(req: Request): Promise<Response> {
         recipients = family;
         set([`${practice} · ${author?.name ?? ''}`, row.text], [`${practice} · ${author?.name ?? ''}`, row.text]);
       } else {
-        recipients = row.assigned_member_id ? family.filter((m) => m.id === row.assigned_member_id) : family;
-        set([`New task from ${practice}`, row.title], [`Nueva tarea de ${practice}`, row.title]);
+        const assignee = row.assigned_member_id ? family.find((m) => m.id === row.assigned_member_id) : null;
+        if (assignee && !assignee.user_id && !assignee.left_at) {
+          // A member with no account of their own (who hasn't left) gets nothing on a phone: the task goes to those who
+          // can act for them, as can_act_for allows (the family's current members with an account), naming them.
+          recipients = family.filter((m) => m.id !== assignee.id && m.user_id && !m.left_at);
+          set([`New task from ${practice}`, `For ${assignee.name}: ${row.title}`], [`Nueva tarea de ${practice}`, `Para ${assignee.name}: ${row.title}`]);
+        } else {
+          recipients = row.assigned_member_id ? family.filter((m) => m.id === row.assigned_member_id) : family;
+          set([`New task from ${practice}`, row.title], [`Nueva tarea de ${practice}`, row.title]);
+        }
       }
     }
     if (emailTo.length) {
@@ -282,7 +293,7 @@ async function handle(req: Request): Promise<Response> {
     const me = caller.find((c) => c.id === id && c.status === 'pending');
     if (!me) return json({ error: 'not found' }, 404);
     familyId = me.family_id;
-    recipients = approversOf((await membersOf(familyId)).filter((m) => m.status === 'active'));
+    recipients = approversOf((await membersOf(familyId)).filter(isCurrent));
     set(['Someone wants to join', `${me.name} asked to join your family. Open FamilyBridge to approve.`], ['Alguien quiere unirse', `${me.name} pidió unirse a tu familia. Abre FamilyBridge para aprobar.`]);
   } else if (event === 'ask' || event === 'pact_updated' || event === 'trust_earned') {
     // Together: one voice (asks), the loved one asking for help, pact changes and trust earned back.
@@ -329,7 +340,7 @@ async function handle(req: Request): Promise<Response> {
     familyId = row.family_id;
     const me = activeIn(familyId!);
     if (!me || row.member_id !== me.id) return json({ error: 'forbidden' }, 403);
-    const helpers = (await membersOf(familyId!)).filter((m) => m.status === 'active' && m.user_id && m.role !== 'recovery');
+    const helpers = (await membersOf(familyId!)).filter((m) => isCurrent(m) && m.user_id && m.role !== 'recovery');
     if (event === 'moment') {
       if (!row.told_family) return json({ sent: 0 });
       const [en, es] = SITUATIONS[row.situation] ?? SITUATIONS.other;
@@ -387,9 +398,11 @@ async function handle(req: Request): Promise<Response> {
     familyId = row.family_id;
     const me = activeIn(familyId!);
     if (!me) return json({ error: 'forbidden' }, 403);
-    const active = (await membersOf(familyId!)).filter((m) => m.status === 'active');
+    const others = (await membersOf(familyId!)).filter((m) => m.status === 'active');
+    // Pushed: those still in the family. Named: anyone the row is about, a member who has since left included.
+    const active = others.filter((m) => !m.left_at);
     const all = active.filter((m) => m.id !== me.id);
-    const name = (mid: string) => all.find((m) => m.id === mid)?.name ?? me.name;
+    const name = (mid: string) => others.find((m) => m.id === mid)?.name ?? me.name;
 
     if (event === 'finance_request') {
       recipients = approversOf(active).filter((m) => m.id !== me.id && m.id !== row.requester_id);

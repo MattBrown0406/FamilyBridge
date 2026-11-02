@@ -38,3 +38,9 @@ test('lesson: the "Done by" names wrap beside the avatars', () => {
 test('money card: a long name and time wrap beside the pay-to pill (as on the meetings card)', () => {
   assert.match(src('app/tools/finances.tsx'), /<Row style=\{\{ flex: 1, minWidth: 0 \}\}>\s*<Avatar member=\{who\} \/>\s*<View style=\{\{ flex: 1, minWidth: 0 \}\}>\s*<H2>\{money\(r\.amount\)\}<\/H2>/);
 });
+
+test('money: Approve and Decline wrap at large text, and a history line shrinks beside its status pill', () => {
+  const s = src('app/tools/finances.tsx');
+  assert.match(s, /<Row style=\{\{ flexWrap: 'wrap', gap: 8 \}\}>\s+<Button small kind="success"[^\n]*vote\(r\.id, 'yes'\)[^\n]*\/>\s+<Button small kind="danger"/);
+  assert.match(s, /<Body style=\{\{ fontWeight: '700', flex: 1, minWidth: 0 \}\}>\s+\{money\(r\.amount\)\} · \{CAT_LABEL/);
+});
