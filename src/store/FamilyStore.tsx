@@ -133,6 +133,11 @@ export const EXPLICIT_WAIT_MS = 12_000;
  */
 export type Mode = 'loading' | 'signedOut' | 'demo' | 'noFamily' | 'pending' | 'synced' | 'pro' | 'proPending' | 'proDemo' | 'adminDemo' | 'offline';
 
+export interface CreateFamilyResult {
+  error: string | null;
+  created: boolean;
+}
+
 export interface JoinInfo {
   name: string;
   role: Role;
@@ -190,7 +195,11 @@ interface Store {
   /** The session of an account being deleted is gone: remove its private data now, if a deletion was asked for it. */
   forgetDeleted: (uid: string) => Promise<boolean>;
   /** `start`: where the family is and what's hardest (stage-first onboarding). */
-  createFamily: (familyName: string, you: JoinInfo, recoveryStartDay?: string, start?: { stage: FamilyStage; focus?: FamilyFocus }) => Promise<string | null>;
+  /**
+   * `error` is what to show (null when all of it saved). `created` says whether the family exists now, also when its
+   * start didn't save or its first read failed: the screen then still uses up the invite and marks the family fresh.
+   */
+  createFamily: (familyName: string, you: JoinInfo, recoveryStartDay?: string, start?: { stage: FamilyStage; focus?: FamilyFocus }) => Promise<CreateFamilyResult>;
   joinFamily: (code: string, you: JoinInfo) => Promise<string | null>;
 }
 
@@ -1018,8 +1027,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   };
 
   const createFamily = useCallback(
-    async (familyName: string, you: JoinInfo, recoveryStartDay?: string, start?: { stage: FamilyStage; focus?: FamilyFocus }) => {
-      if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return i18n.t('auth:errors.signInFirst');
+    async (familyName: string, you: JoinInfo, recoveryStartDay?: string, start?: { stage: FamilyStage; focus?: FamilyFocus }): Promise<CreateFamilyResult> => {
+      const made = (error: string | null) => ({ error, created: true });
+      const notMade = (error: string) => ({ error, created: false });
+      if (!supabase || !session || epoch.current !== renderEpoch || identity.current !== session.user.id) return notMade(i18n.t('auth:errors.signInFirst'));
       const stale = () => epoch.current !== renderEpoch || identity.current !== session.user.id;
       const sb = supabase;
       const uid = session.user.id;
@@ -1047,25 +1058,26 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         keepStart('Network request failed');
         go('loading');
         await loadSynced(session);
-        if (stale()) return i18n.t('auth:errors.signInFirst');
+        if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));
         if (modeRef.current === 'noFamily') {
           unsavedStart.current = null;
-          return friendlyError(error.message);
+          return notMade(friendlyError(error.message));
         }
-        return null;
+        return made(null);
       }
-      if (error) return friendlyError(error.message);
-      if (stale()) return i18n.t('auth:errors.signInFirst');
+      if (error) return notMade(friendlyError(error.message));
+      if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));
       const dateError = await saveStart(fid);
-      if (stale()) return i18n.t('auth:errors.signInFirst');
+      if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));
       if (dateError) keepStart(dateError.message, fid);
       go('loading');
       await loadSynced(session);
-      if (stale()) return i18n.t('auth:errors.signInFirst');
+      if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));
       // Creation already committed: load that family rather than offering to create
       // another, but retain the failed date-save feedback after reconciliation.
       if (dateError) setSyncError(friendlyError(dateError.message));
-      return dateError ? friendlyError(dateError.message) : null;
+      // Made either way, also when the read failed and the Gate has moved on (offline): the screen finishes its part.
+      return made(dateError ? friendlyError(dateError.message) : null);
     },
     [go, loadSynced, session, renderEpoch],
   );

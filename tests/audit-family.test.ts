@@ -165,8 +165,9 @@ test('second audit: failure to save a new family recovery date is visible withou
   const h = storeHarness();
   await h.render().signIn('a@example.invalid', 'test-only');
   h.setFollowupError({ message: 'date update rejected' });
-  const error = await h.render().createFamily('Family', { name: 'A', role: 'parent', relation: 'Parent' }, '2020-01-01');
+  const { error, created } = await h.render().createFamily('Family', { name: 'A', role: 'parent', relation: 'Parent' }, '2020-01-01');
   assert.equal(error, 'date update rejected');
+  assert.equal(created, true, 'the family was made; only its start date did not save');
   assert.equal(h.render().syncError, 'date update rejected');
   assert.equal(h.render().mode, 'synced');
 });

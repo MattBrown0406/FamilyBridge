@@ -719,6 +719,33 @@ test('round 15 M: a quiet check that cannot reach the server stays on the waitin
 const you = { name: 'A', role: 'parent', relation: 'Mom' } as any;
 const network = { message: 'Network request failed' };
 
+test('round 63: made, its start not saved and its first read failed: the error is the start\'s, and it says the family was made', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.io.rpcs = { create_family: { data: 'fam', error: null } };
+  h.io.updates = [];
+  h.io.updateErrors = [network];
+  h.io.failLoad = true;
+  const r = await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' });
+  assert.deepEqual(r, { error: 'Network request failed', created: true });
+  assert.equal(h.render().mode, 'offline');
+  h.io.failLoad = false;
+  await h.idle();
+});
+
+test('round 63: a create the server refused says nothing was made', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.io.rpcs = { create_family: { data: null, error: network } };
+  assert.deepEqual(await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' }), { error: 'Network request failed', created: false });
+});
+
 test('round 16 L: saving a new family\'s start falls back only for a missing column; a dropped connection stops and is reported', async () => {
   const h = familyHarness(() => 0);
   h.io.latency = false;
@@ -729,7 +756,7 @@ test('round 16 L: saving a new family\'s start falls back only for a missing col
   // Older server without the focus column: date and stage are still saved.
   h.io.updates = [];
   h.io.updateErrors = [{ code: 'PGRST204', message: "Could not find the 'focus' column of 'families' in the schema cache" }];
-  assert.equal(await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' }), null);
+  assert.equal((await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' })).error, null);
   assert.deepEqual(h.io.updates.map((u: any) => u.patch), [
     { recovery_start_day: '2026-10-31', stage: 'recovery', focus: 'staying' },
     { recovery_start_day: '2026-10-31', stage: 'recovery' },
@@ -737,7 +764,7 @@ test('round 16 L: saving a new family\'s start falls back only for a missing col
   // A dropped connection: nothing less is saved in its place, and the person is told.
   h.io.updates = [];
   h.io.updateErrors = [network];
-  assert.equal(await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' }), 'Network request failed');
+  assert.equal((await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' })).error, 'Network request failed');
   assert.equal(h.io.updates.length, 1);
   await h.idle();
 });
@@ -754,7 +781,7 @@ test('round 16 L: a create whose answer was lost saves the start on the retry, b
     await h.idle();
     h.io.rpcs = { create_family: { data: null, error: { message: 'already a member of a family' } } };
     h.io.updates = [];
-    assert.equal(await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' }), null, kind);
+    assert.equal((await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' })).error, null, kind);
     await h.idle();
     assert.equal(h.render().mode, 'synced');
     if (kind === 'fresh') assert.deepEqual(h.io.updates, [{ table: 'families', id: 'fam', patch: { recovery_start_day: '2026-10-31', stage: 'recovery', focus: 'staying' }, conds: { stage: 'active', focus: null, recovery_start_day: null } }]);
@@ -798,7 +825,7 @@ test('round 17 L: a new family\'s start lost to a dropped connection is saved af
   h.io.updates = [];
   // The save when it's made, and the retry after the read that follows, both drop.
   h.io.updateErrors = [network, network];
-  assert.equal(await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' }), 'Network request failed');
+  assert.equal((await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' })).error, 'Network request failed');
   await h.idle();
   assert.equal(h.io.updates.length, 2);
   // The new channel's first read: the warning stays (it used to be cleared here, and the start silently lost)...
@@ -825,7 +852,7 @@ test('round 17 L: a retry whose read can\'t reach the server still saves the sta
   h.io.rpcs = { create_family: { data: null, error: { message: 'already a member of a family' } } };
   h.io.updates = [];
   h.io.failLoad = true;
-  assert.equal(await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' }), null);
+  assert.equal((await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' })).error, null);
   await h.idle();
   assert.deepEqual(h.io.updates, []);
   h.io.failLoad = false;
@@ -933,7 +960,7 @@ test('round 18 L: the warning while a lost create\'s start is saved says the sta
   const hold = deferred<void>();
   h.io.updateHold = hold.promise;
   h.io.updates = [];
-  assert.equal(await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' }), null);
+  assert.equal((await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' })).error, null);
   for (let i = 0; i < 50 && h.io.updates.length < 1; i++) await tick();
   assert.equal(h.io.updates.length, 1, 'the retry is on its way');
   assert.notEqual(h.render().syncError, 'already a member of a family');
