@@ -39,6 +39,7 @@ export default function Chat() {
   const [pauseBusy, setPauseBusy] = useState(false);
   const list = useRef<FlatList<ChatMessage>>(null);
   const [crisis, setCrisis] = useState(false);
+  const [crisisHeld, setCrisisHeld] = useState(false);
   // Today's "Ask for a pause" opens the sheet, not just the chat.
   const { pause } = useLocalSearchParams<{ pause?: string }>();
   useEffect(() => {
@@ -90,7 +91,12 @@ export default function Chat() {
     // The database takes up to 4000 characters: keep what was typed and say so, rather than lose it to a refused save.
     if (overLimit(body, LIMITS.message)) return setTooLong(true);
     // The family isn't an emergency line: this comes up whatever happens to the message.
-    if (looksLikeCrisis(body)) setCrisis(true);
+    if (looksLikeCrisis(body)) {
+      setCrisis(true);
+      // A helper is told before it posts that the person it may be about can read this chat. They can still send it.
+      if (me.role !== 'recovery' && !force) return setCrisisHeld(true);
+    }
+    setCrisisHeld(false);
     const result = moderate(body);
     if (result.level === 'block') {
       setCheck(result);
@@ -209,6 +215,7 @@ export default function Chat() {
       {/* Above the composer and able to scroll: together with the filter's card, the keyboard would push help off screen. */}
       <ScrollView style={{ flexGrow: 0, maxHeight: '55%' }} keyboardShouldPersistTaps="handled">
       {crisis ? <CrisisNotice note={me.role === 'recovery' ? undefined : t('crisisAudience')} onDismiss={() => setCrisis(false)} /> : null}
+      {crisisHeld ? <View style={{ paddingHorizontal: space(3), paddingBottom: space(2) }}><Button small kind="ghost" title={t('check.sendAnyway')} onPress={() => send(true)} /></View> : null}
       {check ? (
         <View style={[styles.check, { backgroundColor: check.level === 'block' ? colors.coralSoft : colors.sunriseSoft }]}>
           <Row style={{ alignItems: 'flex-start' }}>
@@ -237,7 +244,7 @@ export default function Chat() {
         </Pressable>
         <TextInput
           value={text}
-          onChangeText={(v) => { setText(limitTyped(text, v, LIMITS.message)); if (check) setCheck(null); setTooLong(false); }}
+          onChangeText={(v) => { setText(limitTyped(text, v, LIMITS.message)); if (check) setCheck(null); setCrisisHeld(false); setTooLong(false); }}
           placeholder={t('placeholder')}
           placeholderTextColor="#9AA5B1"
           style={styles.input}

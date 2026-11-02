@@ -10,7 +10,7 @@ const find = (n: any, pred: (p: any) => boolean): any => { if (!n || typeof n !=
 
 function lesson(role: string, key: string, helper: boolean) {
   const slots: any[] = []; let at = 0; let replaced: any = null;
-  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => { slots[k] = v; }]; }, useEffect: () => {} };
+  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => { slots[k] = v; }]; }, useRef: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; }, useEffect: () => {} };
   const { default: Lesson } = loadModule('app/tools/lesson/[key].tsx', {
     '@react-native-async-storage/async-storage': { default: { getItem: async () => null } },
     '@expo/vector-icons': { Ionicons: 'I' },
@@ -23,7 +23,7 @@ function lesson(role: string, key: string, helper: boolean) {
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/id': { uid: () => 'id' }, '@/lib/limits': { clip: (x: string) => x },
     '@/lib/together': { doneBy: () => [], lessonOpen: () => true, LESSONS: { early: ['a1'] }, trackFor: () => 'early' },
-    '@/store/FamilyStore': { useFamily: () => ({ state: { stage: 'x', progress: [] }, me: { id: 'm1', role }, member: () => undefined, update: () => {} }) },
+    '@/lib/errors': { friendlyError: (m: string) => m }, '@/store/FamilyStore': { useFamily: () => ({ state: { stage: 'x', progress: [] }, me: { id: 'm1', role }, member: () => undefined, update: () => {} }) },
     '@/theme': { colors: {}, space: () => 0 },
   });
   at = 0;

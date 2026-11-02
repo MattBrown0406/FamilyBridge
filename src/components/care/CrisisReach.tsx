@@ -45,6 +45,7 @@ export function CrisisReach() {
   // Paid, but the credit hasn't reached the server yet: offer to start the session, never a second purchase.
   const [awaitingCredit, setAwaitingCredit] = useState(creditPending);
   const [held, setHeld] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const now = useNow();
 
   // Know up front whether this family has its included session (or a purchased one) left.
@@ -109,7 +110,7 @@ export function CrisisReach() {
     return (
       <Card tint={colors.plumSoft} style={styles.card}>
         <Small style={{ color: colors.ink }}>{t('sos.careUnread')}</Small>
-        <Button small kind="secondary" icon="refresh" title={t('common:actions.tryAgain')} onPress={() => void refresh().catch(() => {})} />
+        <Button small kind="secondary" icon="refresh" disabled={retrying} title={retrying ? t('common:actions.oneMoment') : t('common:actions.tryAgain')} onPress={() => { setRetrying(true); void refresh().catch(() => {}).finally(() => setRetrying(false)); }} />
       </Card>
     );
   }

@@ -9,6 +9,7 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, MultiChips, Pill, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
 import { labDay } from '@/lib/aftercare';
 import { addDays, dayKey, fmtDay, relTime } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { readDocument, type DocFile, type LabReading } from '@/lib/docAi';
 import { uid } from '@/lib/id';
 import { canManageFamily, recoveryDefault, recoveryMember, recoveryMemberIds } from '@/lib/scores';
@@ -27,7 +28,7 @@ export default function DrugTests() {
   const ai = useAiConsent();
   const plus = usePlus();
   const { t } = useTranslation('tests');
-  const { state, me, member, update, mode, refresh } = useFamily();
+  const { state, me, member, update, save: saveEdit, mode, refresh } = useFamily();
   const live = mode === 'synced';
   const r = recoveryMember(state);
   const [open, setOpen] = useState(false);
@@ -52,6 +53,10 @@ export default function DrugTests() {
   const [kitCode, setKitCode] = useState('');
   const [pickedLab, setKitLab] = useState(state.labs?.[0]?.id ?? '');
   const [kitErr, setKitErr] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // Holds off a second tap made before the re-render that disables the button.
+  const inFlight = useRef(false);
 
   const tests = [...(state.drugTests ?? [])].sort(newestFirst);
   // Their stats span their rows across a remove-and-rejoin (never another person's); new tests default to the current row.
@@ -82,10 +87,19 @@ export default function DrugTests() {
   };
 
   const save = () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setSaving(true);
+    setFailed(null);
     const x: DrugTest = { id: uid(), memberId: who, day, kind, source, result, substances: result === 'positive' ? subs : [], observed, note: note.trim() || undefined, loggedByMemberId: me.id, createdAt: new Date().toISOString() };
-    update((s) => ({ ...s, drugTests: [...(s.drugTests ?? []), x] }));
-    setOpen(false);
-    reset();
+    // The sheet stays until the answer: a refused save keeps what was entered and says why.
+    void saveEdit((s) => ({ ...s, drugTests: [...(s.drugTests ?? []), x] })).then((refused) => {
+      inFlight.current = false;
+      setSaving(false);
+      if (refused) return setFailed(friendlyError(refused));
+      setOpen(false);
+      reset();
+    });
   };
 
   const remove = (id: string) => update((s) => ({ ...s, drugTests: (s.drugTests ?? []).filter((x) => x.id !== id) }));
@@ -236,7 +250,7 @@ export default function DrugTests() {
       <Small>{t('privacy')}</Small>
 
       {/* Stays open while a report is being read, so the result has a sheet to show in. */}
-      <Sheet visible={open} onClose={() => { if (!busy) setOpen(false); }} title={scanStep ? t('scan.title') : t('add')}>
+      <Sheet visible={open} onClose={() => { if (!busy && !saving) { setOpen(false); setFailed(null); } }} title={scanStep ? t('scan.title') : t('add')}>
         {scanStep ? (
           <>
             <Body>{t('scan.body')}</Body>
@@ -279,7 +293,8 @@ export default function DrugTests() {
               <Switch value={observed} onValueChange={setObserved} accessibilityLabel={t('sheet.observed')} />
             </Row>
             <Field label={t('sheet.note')} value={note} onChangeText={(v) => setNote(limitTyped(note, v, LIMITS.testNote))} placeholder={t('sheet.notePlaceholder')} />
-            <Button title={t('common:actions.save')} onPress={save} />
+            {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
+            <Button title={saving ? t('common:actions.oneMoment') : t('common:actions.save')} disabled={saving} onPress={save} />
           </>
         )}
       </Sheet>

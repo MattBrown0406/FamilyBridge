@@ -5,8 +5,10 @@ import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import { WeekSummaryCard } from '@/components/together/WeekSummaryCard';
 import { useTogether } from '@/components/together/useTogether';
+import { useUnsavedGuard } from '@/components/unsavedChanges';
 import { Avatar, Body, Button, Card, Field, H1, H2, Label, Pill, Progress, Row, Screen, Small } from '@/components/ui';
 import { addDays, relTime } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { familyMembers } from '@/lib/scores';
@@ -21,7 +23,7 @@ const TURN = 120;
 /** A guided family meeting: everyone speaks, one topic, decisions written down. */
 export default function MeetingRun() {
   const { t } = useTranslation('together');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, save } = useFamily();
   const { lovedName, helper, current } = useTogether();
   const people = familyMembers(state).filter((m) => !m.left && m.status !== 'pending');
   const [step, setStep] = useState(0);
@@ -44,6 +46,10 @@ export default function MeetingRun() {
   const privateTopic = (!!splitText && topic === splitText) || openAgenda.some((a) => a.helpersOnly && a.id === agendaId && a.text === topic);
   const [decisions, setDecisions] = useState<{ text: string; pact: boolean }[]>([{ text: '', pact: false }]);
   const [done, setDone] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // Decisions typed here exist nowhere else until Finish has saved them.
+  useUnsavedGuard(!done && decisions.some((d) => !!d.text.trim()));
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const pact = currentPact(state);
   // The pact's "will" list holds PACT_LINES lines: once the ticked decisions would fill it, no more can be ticked
@@ -66,26 +72,39 @@ export default function MeetingRun() {
   };
   // A second tap on Finish before the saved screen shows must not save the meeting twice.
   const finished = useRef(false);
+  // The same id on every try: each table saves on its own, so a refused save can leave the meeting itself saved
+  // (the read back shows it), and trying again must not add a second one.
+  const meetingId = useRef<string | null>(null);
   const finish = () => {
     if (finished.current) return;
     finished.current = true;
+    setFailed(null);
+    setSaving(true);
+    const id = (meetingId.current ??= uid());
     const agreed = decisions.map((d) => ({ ...d, text: d.text.trim() })).filter((d) => d.text);
     const now = new Date();
     const next = new Date(now);
     next.setDate(next.getDate() + 7);
-    update((st) => {
+    void save((st) => {
       const cur = currentPact(st);
-      const toPact = agreed.filter((d) => d.pact).map((d) => clip(d.text, 200));
+      const toPact = agreed.filter((d) => d.pact).map((d) => clip(d.text, 200)).filter((line) => !cur?.body.will.includes(line));
       return {
         ...st,
-        familyMeetings: [...st.familyMeetings, { id: uid(), heldAt: now.toISOString(), topic: privateTopic ? t('meeting.helpersTopic') : clip(topic.trim(), 300), decisions: agreed.map((d) => clip(d.text, 300)), attendees: here, createdBy: me.id }],
+        familyMeetings: st.familyMeetings.some((m) => m.id === id) ? st.familyMeetings : [...st.familyMeetings, { id, heldAt: now.toISOString(), topic: privateTopic ? t('meeting.helpersTopic') : clip(topic.trim(), 300), decisions: agreed.map((d) => clip(d.text, 300)), attendees: here, createdBy: me.id }],
         agenda: agendaId ? st.agenda.map((a) => (a.id === agendaId ? { ...a, done: true } : a)) : st.agenda,
         pacts: cur && toPact.length && helper ? [{ ...cur, body: { ...cur.body, will: [...cur.body.will, ...toPact] }, version: cur.version + 1, updatedBy: me.id, updatedAt: now.toISOString() }] : st.pacts,
         nextFamilyMeeting: !st.nextFamilyMeeting || new Date(st.nextFamilyMeeting) < now ? next.toISOString() : st.nextFamilyMeeting,
       };
+    }).then((refused) => {
+      setSaving(false);
+      // "Saved" only once it has: a refused save was taken back, and the last step still holds what was typed.
+      if (refused) {
+        finished.current = false;
+        return setFailed(friendlyError(refused));
+      }
+      if (timer.current) clearInterval(timer.current);
+      setDone(true);
     });
-    if (timer.current) clearInterval(timer.current);
-    setDone(true);
   };
 
   if (done) {
@@ -195,12 +214,13 @@ export default function MeetingRun() {
         </>
       ) : null}
 
+      {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
       <Row style={{ justifyContent: 'space-between', marginTop: space(2) }}>
-        <Button small kind="ghost" icon="chevron-back" title={t('check.back')} disabled={step === 0} onPress={() => setStep((x) => x - 1)} />
+        <Button small kind="ghost" icon="chevron-back" title={t('check.back')} disabled={step === 0 || saving} onPress={() => { setFailed(null); setStep((x) => x - 1); }} />
         {step < STEPS.length - 1 ? (
           <Button small kind="secondary" title={t('check.next')} onPress={() => { if (timer.current) clearInterval(timer.current); setLeft(null); setStep((x) => x + 1); }} />
         ) : (
-          <Button icon="checkmark" title={t('meeting.finish')} onPress={finish} />
+          <Button icon="checkmark" title={saving ? t('common:actions.oneMoment') : t('meeting.finish')} disabled={saving} onPress={finish} />
         )}
       </Row>
     </Screen>

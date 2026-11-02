@@ -20,8 +20,8 @@
   "verify": {
     "self": "Autorreportado",
     "sponsor": "Confirmado por el padrino",
-    "photo": "Foto / hoja firmada",
-    "location": "Registro de ubicación"
+    "photo": "Dice que hay foto u hoja firmada",
+    "location": "Dice que se registró en el lugar"
   },
   "when": {
     "today": "Hoy",
@@ -34,7 +34,7 @@
     "name": "Nombre de la reunión (opcional)",
     "namePlaceholder": "p. ej., Grupo Serenidad del Amanecer",
     "when": "Cuándo",
-    "verification": "Verificación",
+    "verification": "En qué se basa esto",
     "takeaway": "Algo que me llevé (opcional)"
   },
   "goalLower": "Bajar la meta de {{name}}",

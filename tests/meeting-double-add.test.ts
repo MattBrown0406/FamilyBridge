@@ -2,7 +2,7 @@
 // tap on Finish before the saved screen shows saves one meeting record.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadModule } from './helpers/module';
+import { loadModule, tick } from './helpers/module';
 
 function hooks() {
   const slots: any[] = []; let at = 0;
@@ -17,15 +17,15 @@ const el = (type: any, props: any) => ({ type, props });
 const all = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(all) : [n, ...all(n.props?.children)]);
 const common = { 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
   '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { Stack: { Screen: 'SS' }, router: { push() {}, replace() {} } },
-  '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/theme': { colors: {}, radius: {}, space: () => 0, textColor: (c: string) => c }, '@/components/ChoicePressable': { ChoicePressable: 'CP' } };
+  '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/theme': { colors: {}, radius: {}, space: () => 0, textColor: (c: string) => c }, '@/components/ChoicePressable': { ChoicePressable: 'CP' }, '@/lib/errors': { friendlyError: (m: string) => m } };
 let n = 0;
 function store() {
   const box = { state: { familyId: 'f', members: [{ id: 'm1', name: 'Dana', color: '#000', role: 'helper' }], agenda: [] as any[], familyMeetings: [] as any[], pacts: [], wins: [], nextFamilyMeeting: null as string | null } };
   const me = box.state.members[0];
-  return { box, family: { useFamily: () => ({ state: box.state, me, member: () => me, update: (fn: any) => { box.state = fn(box.state); } }) } };
+  return { box, family: { useFamily: () => ({ state: box.state, me, member: () => me, update: (fn: any) => { box.state = fn(box.state); }, save: async (fn: any) => { box.state = fn(box.state); return null; } }) } };
 }
 
-test('agenda: Enter and the Add button on the same text add it once; typing it again adds it again', () => {
+test('agenda: Enter and the Add button on the same text add it once; typing it again adds it again', async () => {
   const h = hooks(); const s = store();
   const { default: FamilyMeeting } = loadModule('app/tools/family-meeting.tsx', {
     ...common, react: h.react, 'react-native': { View: 'View' }, '@/components/together/PastMeetings': { PastMeetings: 'PM' }, '@/components/together/WeekSummaryCard': { WeekSummaryCard: 'WS' },
@@ -37,6 +37,7 @@ test('agenda: Enter and the Add button on the same text add it once; typing it a
   nodes.find((x) => x.type === 'Field').props.onSubmitEditing();
   nodes.find((x) => x.props?.title === 'common:actions.add').props.onPress();
   assert.equal(s.box.state.agenda.length, 1);
+  await tick();
   render().find((x) => x.type === 'Field').props.onChangeText('Curfew');
   render().find((x) => x.props?.title === 'common:actions.add').props.onPress();
   assert.equal(s.box.state.agenda.length, 2, 'a new entry with the same words is still added');

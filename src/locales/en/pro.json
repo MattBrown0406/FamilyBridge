@@ -188,7 +188,7 @@
   "tasksAccountability": "Only the family can check tasks off — you'll see who did it and when.",
   "replyNone": "Your reply time appears here once you've answered a message. The family sees it too.",
   "replyStat": "You usually reply within {{hours}}h. The family sees this.",
-  "messagePlaceholder": "Message the {{family}}…",
+  "messagePlaceholder": "Message {{family}}…",
   "noMessages": "No messages yet.",
   "notesPrivate": "Private to your practice. The family never sees these notes.",
   "notePlaceholder": "Clinical impressions, patterns, things to follow up…",
@@ -430,7 +430,7 @@
   },
   "chat": {
     "notShared": "This family hasn't shared their family chat with your practice. A parent or partner can turn on “Family chat” in Our Professionals.",
-    "intro": "The {{family}} family chat. Everyone in the family sees what you post here — tap a message to reply to it.",
+    "intro": "Family chat: {{family}}. Everyone in the family sees what you post here — tap a message to reply to it.",
     "empty": "No messages yet.",
     "otherPractice": "Another professional",
     "lovedOne": "in recovery",

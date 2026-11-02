@@ -24,8 +24,10 @@
     "provider": "Profesional / lugar",
     "providerPlaceholder": "p. ej., Dra. Álvarez",
     "day": "Día",
-    "time": "Hora"
+    "time": "Hora",
+    "pastTime": "Esa hora ya pasó."
   },
+  "removeConfirm": "¿Quitar esta cita? Sale de la lista de la familia y de los números de asistencia.",
   "attended": {
     "title": "Qué bien — fuiste",
     "body": "¿Algo que quieras que la familia sepa? (Opcional — comparte solo lo que te haga sentir cómoda.)",

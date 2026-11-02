@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { canManageFamily } from '@/lib/scores';
 import { dayKey } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { answeringMembers, boundaryAlignment, pct } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
@@ -22,11 +23,15 @@ const TEMPLATES: readonly BoundaryCategory[] = ['money', 'substances', 'communic
 
 export default function Boundaries() {
   const { t } = useTranslation('boundaries');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, update, save: saveEdit } = useFamily();
   const [open, setOpen] = useState(false);
   const [cat, setCat] = useState<BoundaryCategory>('communication');
   const [ifText, setIf] = useState('');
   const [thenText, setThen] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // Holds off a second tap made before the re-render that disables the button.
+  const inFlight = useRef(false);
   // Whose answers count: people who can answer for themselves (not removed members or no-account placeholders).
   const people = answeringMembers(state);
   const align = boundaryAlignment(state);
@@ -49,12 +54,20 @@ export default function Boundaries() {
     update((s) => ({ ...s, boundaries: s.boundaries.map((x) => (x.id === b.id ? { ...x, log: [...x.log, { day: dayKey(), held }] } : x)) }));
 
   const save = () => {
-    if (!ifText.trim() || !thenText.trim()) return;
+    if (!ifText.trim() || !thenText.trim() || inFlight.current) return;
     const b: Boundary = { id: uid(), ownerId: me.id, category: cat, ifText: ifText.trim(), thenText: thenText.trim(), agreements: { [me.id]: 'agree' }, log: [] };
-    update((s) => ({ ...s, boundaries: [...s.boundaries, b] }));
-    setOpen(false);
-    setIf('');
-    setThen('');
+    inFlight.current = true;
+    setSaving(true);
+    setFailed(null);
+    // The sheet stays until the answer: a refused save keeps what was typed and says why.
+    void saveEdit((s) => ({ ...s, boundaries: [...s.boundaries, b] })).then((refused) => {
+      inFlight.current = false;
+      setSaving(false);
+      if (refused) return setFailed(friendlyError(refused));
+      setOpen(false);
+      setIf('');
+      setThen('');
+    });
   };
 
   return (
@@ -127,7 +140,7 @@ export default function Boundaries() {
         })}
       </Section>
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title={t('propose')}>
+      <Sheet visible={open} onClose={() => { if (!saving) { setOpen(false); setFailed(null); } }} title={t('propose')}>
         <Label>{t('startFromTemplate')}</Label>
         <View style={{ gap: 8 }}>
           {TEMPLATES.map((c) => (
@@ -145,7 +158,8 @@ export default function Boundaries() {
         <Field label={t('ifLabel')} value={ifText} onChangeText={setIf} placeholder={t('ifPlaceholder')} />
         <Field label={t('thenLabel')} value={thenText} onChangeText={setThen} placeholder={t('thenPlaceholder')} />
         <Small>{t('tip')}</Small>
-        <Button title={t('sendForAgreement')} onPress={save} disabled={!ifText.trim() || !thenText.trim()} />
+        {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
+        <Button title={saving ? t('common:actions.oneMoment') : t('sendForAgreement')} onPress={save} disabled={saving || !ifText.trim() || !thenText.trim()} />
       </Sheet>
     </Screen>
   );

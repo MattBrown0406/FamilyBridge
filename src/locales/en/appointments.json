@@ -24,8 +24,10 @@
     "provider": "Provider / location",
     "providerPlaceholder": "e.g. Dr. Alvarez",
     "day": "Day",
-    "time": "Time"
+    "time": "Time",
+    "pastTime": "That time has already passed."
   },
+  "removeConfirm": "Remove this appointment? It comes off the family's list and out of the attendance numbers.",
   "attended": {
     "title": "Nice — you made it",
     "body": "Anything you want the family to know? (Optional — share only what you're comfortable with.)",

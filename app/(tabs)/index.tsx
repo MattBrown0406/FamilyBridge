@@ -16,7 +16,8 @@ import { forgetPendingRequest } from '@/lib/pendingRequest';
 import { daysInRecovery } from '@/lib/recoveryDays';
 import { beforeMedStart, canManageFamily, milestone, moneyApprovers, moneyThisMonth, pct, recoveryMember, unityScore, visibleMeds } from '@/lib/scores';
 import { useTogether } from '@/components/together/useTogether';
-import { carryingALot, currentPact, doneBy, hasSignedLatest, helpRequest, lessonOfWeek, myResponse, signers, trackFor } from '@/lib/together';
+import { carryingALot, currentPact, doneBy, hasSignedLatest, helpRequest, lessonOfWeek, lessonOpen, myResponse, signers, trackFor } from '@/lib/together';
+import { usePlus } from '@/components/PlusUpsell';
 import { kitStatus, lowerTolerance, onDuty, radar } from '@/lib/safety';
 import { DEFAULT_FINANCE_RULES } from '@/lib/financeRules';
 import { remindsApptCheckIn, remindsDoses, remindsKit } from '@/lib/todayReminders';
@@ -71,6 +72,7 @@ function InsightsCard() {
 }
 
 export default function Today() {
+  const plus = usePlus();
   const { t } = useTranslation('today');
   const { t: tt } = useTranslation('together');
   const { t: tp } = useTranslation('program');
@@ -129,7 +131,8 @@ export default function Today() {
     todos.push({ key: 'alignment', icon: 'git-network', color: colors.plum, title: tt('today.check'), sub: tt('today.checkSub'), href: '/tools/alignment-check' });
   }
   const lesson = lessonOfWeek(state, now);
-  if (helper && state.programStartedAt && !doneBy(state, lesson).includes(me.id)) {
+  // Not one past the free lessons: it would lead to the upgrade screen every day, and it can't be cleared.
+  if (helper && state.programStartedAt && !doneBy(state, lesson).includes(me.id) && lessonOpen(trackFor(state.stage), lesson, plus)) {
     todos.push({ key: 'lesson', icon: 'school', color: colors.bridge, title: tt('today.lesson', { title: tp(`tracks.${trackFor(state.stage)}.lessons.${lesson}.title`, { name: lovedName }) }), sub: tt('today.lessonSub', { minutes: 5 }), href: { pathname: '/tools/lesson/[key]', params: { key: lesson } } });
   }
   if (helper && carryingALot(state, me.id)) {
@@ -162,7 +165,7 @@ export default function Today() {
     if (a.status === 'upcoming' && when < now && remindsApptCheckIn(state, me, synced, demo, a)) {
       todos.push({ key: a.id, icon: 'calendar', color: colors.coral, title: t('todo.apptCheckIn', { title: apptName(a, t) }), sub: t('todo.apptCheckInSub', { when: fmtWhen(a.at) }), href: '/tools/appointments' });
     } else if (a.memberId === me.id && a.status === 'upcoming' && dayKey(when) === today) {
-      todos.push({ key: a.id, icon: 'calendar-outline', color: colors.bridge, title: apptName(a, t), sub: `${fmtWhen(a.at)} · ${a.provider}`, href: '/tools/appointments' });
+      todos.push({ key: a.id, icon: 'calendar-outline', color: colors.bridge, title: apptName(a, t), sub: a.provider ? `${fmtWhen(a.at)} · ${a.provider}` : fmtWhen(a.at), href: '/tools/appointments' });
     }
   }
   // Your medications and those you look after (a member with no account), as the medications screen does.

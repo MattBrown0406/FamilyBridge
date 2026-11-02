@@ -190,7 +190,8 @@ Deno.serve(async (req) => {
     // account is gone (or can't be checked) counts as not agreeing.
     let consented = true;
     let lookupFailed = false;
-    for (const mid of new Set((msgs ?? []).map((m: Row) => m.sender_member_id).filter(Boolean))) {
+    // start_crisis_session's line when someone joins isn't their words: it doesn't take a summary away.
+    for (const mid of new Set((msgs ?? []).filter((m: Row) => m.text !== 'Asked for help here. / Pidió ayuda aquí.').map((m: Row) => m.sender_member_id).filter(Boolean))) {
       const uid = (members ?? []).find((x: Row) => x.id === mid)?.user_id;
       const { data: who, error: whoError } = uid ? await db.auth.admin.getUserById(uid) : { data: null, error: null };
       if (whoError) lookupFailed = true;

@@ -7,6 +7,7 @@ import { PastMeetings } from '@/components/together/PastMeetings';
 import { WeekSummaryCard } from '@/components/together/WeekSummaryCard';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { addDays, fmtWhen, meetingIsPast } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -18,7 +19,7 @@ const WHEN = ['in2', 'in3', 'nextWeek'] as const;
 
 export default function FamilyMeeting() {
   const { t } = useTranslation('familyMeeting');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, update, save } = useFamily();
   const [text, setText] = useState('');
   const [when, setWhen] = useState<(typeof WHEN)[number]>('nextWeek');
   // The database keeps helpers-only items from the person in recovery; the demo holds everyone's, so filter here too.
@@ -31,15 +32,24 @@ export default function FamilyMeeting() {
   const shownDone = showDone ? done : done.filter((a) => ticked.includes(a.id));
   const past = !!state.nextFamilyMeeting && meetingIsPast(state.nextFamilyMeeting);
 
-  // Enter and the Add button can both fire before the field clears: the text just added isn't added again
-  // until it's typed anew.
-  const added = useRef<string | null>(null);
-  const type = (v: string) => { added.current = null; setText(v); };
+  const [adding, setAdding] = useState(false);
+  const [addFailed, setAddFailed] = useState<string | null>(null);
+  // Enter and the Add button can both fire before the re-render that disables the button: one add at a time.
+  const inFlight = useRef(false);
+  const type = (v: string) => { setAddFailed(null); setText(v); };
   const add = () => {
-    if (!text.trim() || added.current === text) return;
-    added.current = text;
-    update((s) => ({ ...s, agenda: [...s.agenda, { id: uid(), text: text.trim(), addedBy: me.id, done: false, source: 'manual' }] }));
-    setText('');
+    const typed = text.trim();
+    if (!typed || inFlight.current) return;
+    inFlight.current = true;
+    setAdding(true);
+    setAddFailed(null);
+    void save((s) => ({ ...s, agenda: [...s.agenda, { id: uid(), text: typed, addedBy: me.id, done: false, source: 'manual' }] })).then((refused) => {
+      inFlight.current = false;
+      setAdding(false);
+      if (refused) return setAddFailed(friendlyError(refused));
+      // Anything typed on top of it meanwhile stays.
+      setText((now) => (now.trim() === typed ? '' : now));
+    });
   };
   const toggle = (id: string) => {
     setTicked((ids) => (ids.includes(id) ? ids : [...ids, id]));
@@ -90,8 +100,9 @@ export default function FamilyMeeting() {
           <View style={{ flex: 1 }}>
             <Field value={text} onChangeText={type} placeholder={t('addPlaceholder')} onSubmitEditing={add} />
           </View>
-          <Button small title={t('common:actions.add')} onPress={add} />
+          <Button small title={adding ? t('common:actions.oneMoment') : t('common:actions.add')} disabled={adding} onPress={add} />
         </Row>
+        {addFailed ? <Small style={{ color: colors.coralDeep }}>{addFailed}</Small> : null}
         {shownDone.map(row)}
         {done.length ? <Button small kind="ghost" icon={showDone ? 'chevron-down' : 'chevron-forward'} title={t('doneCount', { count: done.length })} onPress={() => setShowDone((v) => !v)} /> : null}
       </Section>

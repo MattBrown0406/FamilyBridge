@@ -11,7 +11,7 @@ const med = { id: 'm1', memberId: 'me', name: 'Trazodone', dose: '', purpose: ''
 function mountMeds(state: any, now: Date) {
   const slots: any[] = [];
   let at = 0;
-  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; } };
+  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; }, useRef: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; } };
   const el = (type: any, props: any, key?: string) => ({ type, props, key });
   const store: any = { state, me: state.members[0], mode: 'local', member: (id: string) => state.members.find((m: any) => m.id === id), update: (fn: any) => { store.state = fn(store.state); } };
   const colors = new Proxy({}, { get: (_o, k) => String(k) });
@@ -28,7 +28,7 @@ function mountMeds(state: any, now: Date) {
     // useNow re-renders once a minute: the rendered `now` can be up to a minute behind the clock.
     '@/lib/useNow': { useNow: () => now.getTime() },
     '@/lib/scores': { ...scores, managesMedsFor: () => true, visibleMeds: (s: any) => s.medications },
-    '@/store/FamilyStore': { useFamily: () => store },
+    '@/lib/errors': { friendlyError: (m: string) => m }, '@/store/FamilyStore': { useFamily: () => store },
     '@/theme': { colors, radius: {}, space: () => 0 },
   }).default;
   const all = (node: any, hit: (p: any) => boolean, acc: any[] = []): any[] => {

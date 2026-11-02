@@ -194,6 +194,8 @@ interface Store {
   pendingFamilyName: string | null;
   stillLoading: boolean;
   careUnread: boolean;
+  /** Takes the banner away; the next failure shows it again. */
+  dismissSyncError: () => void;
   /** A one-off read the person asked for (Retry, after connecting): replaces a read already running, can fail, and an
    *  explicit read that can't reach the server shows the offline screen. */
   refresh: () => Promise<void>;
@@ -986,6 +988,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     [setBoth, renderEpoch],
   );
   const update = useCallback((fn: (s: FamilyState) => FamilyState) => void save(fn), [save]);
+  const dismissSyncError = useCallback(() => {
+    setSyncError(null);
+    setCleanupError(null);
+  }, []);
 
   const reset = useCallback((next?: FamilyState) => {
     if (epoch.current !== renderEpoch) return;
@@ -1366,11 +1372,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     const byId = new Map(state.members.map((m) => [m.id, m]));
     const me = byId.get(state.currentMemberId) ?? state.members[0];
     return {
-      state, mode, ready: mode !== 'loading', me, session, syncError: cleanupError ?? syncError, isAdmin, pendingFamilyName, stillLoading, careUnread,
+      state, mode, ready: mode !== 'loading', me, session, syncError: cleanupError ?? syncError, isAdmin, pendingFamilyName, stillLoading, careUnread, dismissSyncError,
       update, save, reset, member: (id) => byId.get(id), refresh, poll, approveMember,
       startDemo, leaveDemo, signIn, signUp, signOut, readGen, markDeletion, unmarkDeletion, forgetDeleted, createFamily, joinFamily, createOrg, joinOrg,
     };
-  }, [state, mode, session, syncError, cleanupError, isAdmin, pendingFamilyName, stillLoading, careUnread, update, save, reset, refresh, poll, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, readGen, markDeletion, unmarkDeletion, forgetDeleted, createFamily, joinFamily, createOrg, joinOrg]);
+  }, [state, mode, session, syncError, cleanupError, isAdmin, pendingFamilyName, stillLoading, careUnread, dismissSyncError, update, save, reset, refresh, poll, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, readGen, markDeletion, unmarkDeletion, forgetDeleted, createFamily, joinFamily, createOrg, joinOrg]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -8,7 +8,7 @@ import { loadModule } from './helpers/module';
 
 function mount(me: any, rpc: (name: string, args: any) => Promise<any>) {
   const slots: any[] = []; let at = 0;
-  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; } };
+  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; }, useRef: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; } };
   const el = (type: any, props: any) => ({ type, props });
   const members = [{ id: 'p', name: 'Pat', role: 'parent', userId: 'u1', color: '#000' }, { id: 's', name: 'Sam', role: 'sibling', userId: 'u2', color: '#111' }];
   const state: any = { familyId: 'f1', familyName: 'Fam', inviteCode: 'OLD12345', members };
@@ -19,7 +19,7 @@ function mount(me: any, rpc: (name: string, args: any) => Promise<any>) {
     '@/components/admin/AdminEntry': { AdminEntry: 'AE' }, '@/components/LanguagePicker': { LanguagePicker: 'LP' }, '@/components/PendingApprovals': { PendingApprovals: 'PA' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/dates': { dayKey: () => '2026-11-02', parseDay: () => new Date(), fmtDay: () => '' },
     '@/lib/id': { uid: () => 'x' }, '@/lib/labels': { memberRelation: () => '' },
-    '@/store/FamilyStore': { useFamily: () => ({ state, me: members.find((m) => m.id === me)!, mode: 'synced', update: () => {}, reset: () => {}, signOut: async () => {}, leaveDemo: () => {}, isAdmin: false, refresh: async () => { refreshed++; } }) },
+    '@/lib/errors': { friendlyError: (m: string) => m }, '@/store/FamilyStore': { useFamily: () => ({ state, me: members.find((m) => m.id === me)!, mode: 'synced', update: () => {}, reset: () => {}, signOut: async () => {}, leaveDemo: () => {}, isAdmin: false, refresh: async () => { refreshed++; } }) },
     '@/theme': { colors: {}, memberPalette: ['#000'], space: () => 0 }, '@/lib/supabase': { supabase: { rpc: async (n: string, a: any) => (calls.push([n, a]), rpc(n, a)) } },
     '@/lib/scores': loadModule('src/lib/scores.ts', { '@/lib/dates': { addDays: () => new Date(), dayKey: () => '', isThisMonth: () => true, isThisWeek: () => true }, './recoveryRows': loadModule('src/lib/recoveryRows.ts', { './milestone': {} }), './milestone': {} }),
     '@/components/ConfirmButton': { ConfirmButton: 'ConfirmButton' }, '@/components/together/StagePicker': { StagePicker: 'SP' },

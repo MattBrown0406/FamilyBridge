@@ -1,12 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Empty, Field, H1, Label, Pill, Row, Screen, Small } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { doneBy, lessonOpen, LESSONS, trackFor } from '@/lib/together';
@@ -18,7 +19,7 @@ export default function Lesson() {
   const { t } = useTranslation('together');
   const { t: tp } = useTranslation('program');
   const { key } = useLocalSearchParams<{ key: string }>();
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, update, save } = useFamily();
   const { lovedName, helper } = useTogether();
   const plus = usePlus();
   const track = trackFor(state.stage);
@@ -30,6 +31,10 @@ export default function Lesson() {
   const noteKey = `familybridge:reflect:${me.id}:${key}`;
   const [note, setNote] = useState('');
   const [added, setAdded] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [addFailed, setAddFailed] = useState<string | null>(null);
+  // Holds off a second tap made before the re-render that disables the button.
+  const inFlight = useRef(false);
   useEffect(() => {
     AsyncStorage.getItem(noteKey).then((v) => setNote(v ?? '')).catch(() => {});
   }, [noteKey]);
@@ -63,9 +68,17 @@ export default function Lesson() {
       programStartedAt: s.programStartedAt ?? new Date().toISOString(),
     }));
   const toAgenda = () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setAdding(true);
+    setAddFailed(null);
     const text = f('together');
-    update((s) => (s.agenda.some((a) => !a.done && a.text === text) ? s : { ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'lesson' }] }));
-    setAdded(true);
+    void save((s) => (s.agenda.some((a) => !a.done && a.text === text) ? s : { ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'lesson' }] })).then((refused) => {
+      inFlight.current = false;
+      setAdding(false);
+      if (refused) return setAddFailed(friendlyError(refused));
+      setAdded(true);
+    });
   };
 
   if (!lessonOpen(track, key, plus)) {
@@ -118,7 +131,8 @@ export default function Lesson() {
       <Card tint={colors.bridgeSoft} style={{ gap: space(2) }}>
         <Label>{t('program.together')}</Label>
         <Body>{f('together')}</Body>
-        {added ? <Pill text={t('program.added')} color={colors.sage} icon="checkmark" /> : <Button small kind="secondary" icon="people-circle" title={t('program.addToMeeting')} onPress={toAgenda} />}
+        {addFailed ? <Small style={{ color: colors.coralDeep }}>{addFailed}</Small> : null}
+        {added ? <Pill text={t('program.added')} color={colors.sage} icon="checkmark" /> : <Button small kind="secondary" icon="people-circle" title={adding ? t('common:actions.oneMoment') : t('program.addToMeeting')} disabled={adding} onPress={toAgenda} />}
       </Card>
 
       <Row style={{ gap: 6 }}>

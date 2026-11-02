@@ -23,7 +23,7 @@ test('round 45: a plan\'s medication with no readable times is still added, with
 function mountMeds(state: any, now: Date, scores: any) {
   const slots: any[] = [];
   let at = 0;
-  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; } };
+  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; }, useRef: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; } };
   const el = (type: any, props: any, key?: string) => ({ type, props, key });
   const store: any = { state, me: state.members[0], mode: 'local', member: (id: string) => state.members.find((m: any) => m.id === id), update: (fn: any) => { store.state = fn(store.state); } };
   const colors = new Proxy({}, { get: (_o, k) => String(k) });
@@ -39,7 +39,7 @@ function mountMeds(state: any, now: Date, scores: any) {
     '@/lib/limits': { MAX_REFILL_DAYS: 3650, parseRefillDays: () => 30 },
     '@/lib/useNow': { useNow: () => now.getTime() },
     '@/lib/scores': { beforeMedStart: () => false, managesMedsFor: () => true, medAdherence: () => null, pct: () => '-', recoveryDefault: () => 'me', visibleMeds: (s: any) => s.medications, ...scores },
-    '@/store/FamilyStore': { useFamily: () => store },
+    '@/lib/errors': { friendlyError: (m: string) => m }, '@/store/FamilyStore': { useFamily: () => store },
     '@/theme': { colors, radius: {}, space: () => 0 },
   }).default;
   const all = (node: any, hit: (p: any) => boolean, acc: any[] = []): any[] => {

@@ -214,7 +214,8 @@ function meetingRun(me: any, agenda: any[], helper: boolean) {
     '@/lib/dates': { addDays: (d: Date) => d, relTime: () => '' }, '@/lib/id': { uid: () => 'm' }, '@/lib/limits': { clip: (s: string) => s },
     '@/lib/scores': { familyMembers: (s: any) => s.members },
     '@/lib/together': { currentPact: () => null, PACT_LINES: 12, splitTopic: () => null },
-    '@/store/FamilyStore': { useFamily: () => ({ state, me, member: () => undefined, update: (f: any) => { state = f(state); } }) },
+    '@/components/unsavedChanges': { useUnsavedGuard() {} }, '@/lib/errors': { friendlyError: (m: string) => m },
+    '@/store/FamilyStore': { useFamily: () => ({ state, me, member: () => undefined, save: async (f: any) => { state = f(state); return null; } }) },
   });
   return { h, saved: () => state.familyMeetings };
 }
@@ -764,6 +765,7 @@ function today(over: any, me: any = { id: 'dana', name: 'Dana', role: 'parent', 
   const state = family({ pacts: [], checkIns: [], appointments: [], medications: [], doseLogs: [], insights: [], ...over });
   const finance = loadModule('src/lib/financeRules.ts', {});
   return mount('app/(tabs)/index.tsx', {
+    '@/components/PlusUpsell': { usePlus: () => true },
     '@/components/together/useTogether': { useTogether: () => ({ ...usable, lovedName: 'your loved one', round: 'r' }) },
     '@/lib/dates': { addDays: (d: Date) => d, dayKey: () => 'd', fmtDay: () => '', fmtDayYear: () => '', fmtWhen: () => '', money: (n: number) => `$${n}`, parseDay: () => new Date(0), relTime: () => '' },
     '@/lib/financeRules': finance, '@/lib/handoffs': { familyPendingHandoffs: () => [] }, '@/lib/labels': { apptName: () => '' },

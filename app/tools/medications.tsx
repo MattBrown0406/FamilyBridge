@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch, Text, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, daysBetween, fmtClock, fmtDay, parseDay } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { MAX_REFILL_DAYS, parseRefillDays } from '@/lib/limits';
 import { useNow } from '@/lib/useNow';
@@ -20,7 +21,7 @@ const SCHEDULE_TIMES: Record<(typeof SCHEDULES)[number], string[]> = { morning: 
 
 export default function Medications() {
   const { t } = useTranslation('medications');
-  const { state, me, mode, member, update } = useFamily();
+  const { state, me, mode, member, update, save: saveEdit } = useFamily();
   const SCHEDULE_LABEL = Object.fromEntries(SCHEDULES.map((k) => [k, t(`schedules.${k}`)])) as Record<(typeof SCHEDULES)[number], string>;
   const synced = mode === 'synced';
   // Only whose meds you look after can be picked: in the demo that's your own, so a med you add stays on the list
@@ -38,6 +39,10 @@ export default function Medications() {
   const [refillIn, setRefillIn] = useState('30');
   const [refillErr, setRefillErr] = useState(false);
   const [share, setShare] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // Holds off a second tap made before the re-render that disables the button.
+  const inFlight = useRef(false);
   // Re-render each minute so "today" moves on at midnight while the screen stays open.
   const now = useNow();
   const today = dayKey(new Date(now));
@@ -59,16 +64,24 @@ export default function Medications() {
     });
 
   const save = () => {
-    if (!name.trim()) return;
+    if (!name.trim() || inFlight.current) return;
     // Up to ten years out; anything else keeps what was typed and says so.
     const days = parseRefillDays(refillIn);
     if (days === null) return setRefillErr(true);
     const refill = days ? dayKey(addDays(new Date(), days)) : undefined;
-    update((s) => ({ ...s, medications: [...s.medications, { id: uid(), memberId: who, name: name.trim(), dose: dose.trim(), purpose: purpose.trim(), times: SCHEDULE_TIMES[sched], refillDate: refill, shareWithFamily: share, startDay: dayKey(), startedAt: new Date().toISOString() }] }));
-    setOpen(false);
-    setName('');
-    setDose('');
-    setPurpose('');
+    inFlight.current = true;
+    setSaving(true);
+    setFailed(null);
+    // The sheet stays until the answer: a refused save keeps what was typed and says why.
+    void saveEdit((s) => ({ ...s, medications: [...s.medications, { id: uid(), memberId: who, name: name.trim(), dose: dose.trim(), purpose: purpose.trim(), times: SCHEDULE_TIMES[sched], refillDate: refill, shareWithFamily: share, startDay: dayKey(), startedAt: new Date().toISOString() }] })).then((refused) => {
+      inFlight.current = false;
+      setSaving(false);
+      if (refused) return setFailed(friendlyError(refused));
+      setOpen(false);
+      setName('');
+      setDose('');
+      setPurpose('');
+    });
   };
 
   const setShareFor = (id: string, v: boolean) => update((s) => ({ ...s, medications: s.medications.map((m) => (m.id === id ? { ...m, shareWithFamily: v } : m)) }));
@@ -189,7 +202,7 @@ export default function Medications() {
         <Small style={{ flex: 1, color: colors.ink }}>{t('disclaimer')}</Small>
       </Card>
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title={t('add')}>
+      <Sheet visible={open} onClose={() => { if (!saving) { setOpen(false); setFailed(null); } }} title={t('add')}>
         <Label>{t('sheet.whose')}</Label>
         <MemberPicker value={who} onChange={setWho} only={managed} />
         <Field label={t('sheet.name')} value={name} onChangeText={setName} placeholder={t('sheet.namePlaceholder')} />
@@ -212,7 +225,8 @@ export default function Medications() {
           <Body style={{ flex: 1 }}>{t('sheet.shareProgress')}</Body>
           <Switch accessibilityLabel={t('sheet.shareProgress')} value={share} onValueChange={setShare} />
         </Row>
-        <Button title={t('common:actions.save')} onPress={save} disabled={!name.trim()} />
+        {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
+        <Button title={saving ? t('common:actions.oneMoment') : t('common:actions.save')} onPress={save} disabled={saving || !name.trim()} />
       </Sheet>
     </Screen>
   );

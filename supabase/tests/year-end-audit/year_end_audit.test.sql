@@ -610,5 +610,18 @@ select pg_temp.ok((select count(*) = 1 from care_handoffs where family_id = :fam
 select pg_temp.be(null);
 alter table care_messages enable trigger guard_care_message;
 
+-- The recovery date is the helpers' to set when a family has helpers.
+select pg_temp.be('a2');
+do $$ begin
+  update families set recovery_start_day = '2024-01-01' where id = '00000000-0000-0000-0000-0000000000a9';
+  raise exception 'FAIL: someone in recovery changed the date with helpers in the family';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+end $$;
+select pg_temp.be('a1');
+update families set recovery_start_day = '2024-01-01' where id = '00000000-0000-0000-0000-0000000000a9';
+select pg_temp.ok((select recovery_start_day = '2024-01-01' from families where id = '00000000-0000-0000-0000-0000000000a9'), 'a helper can set the recovery date');
+select pg_temp.be(null);
+
 select 'year-end audit: all passed' as result;
 rollback;

@@ -1,13 +1,14 @@
 import { Stack, router } from 'expo-router';
 import { AccountSection } from '@/components/AccountSection';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Platform, Pressable, Share, Text, View } from 'react-native';
 import { AdminEntry } from '@/components/admin/AdminEntry';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { PendingApprovals } from '@/components/PendingApprovals';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
-import { dayKey, parseDay, fmtDay } from '@/lib/dates';
+import { dayKey, parseDay, fmtDayYear } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { memberRelation } from '@/lib/labels';
 import { useFamily } from '@/store/FamilyStore';
@@ -25,7 +26,7 @@ const ROLES: readonly Role[] = ['recovery', 'parent', 'spouse', 'sibling', 'chil
 
 export default function Family() {
   const { t } = useTranslation('family');
-  const { state, me, mode, update, reset, signOut, leaveDemo, isAdmin, refresh } = useFamily();
+  const { state, me, mode, update, save, reset, signOut, leaveDemo, isAdmin, refresh } = useFamily();
   // Edit the start day as a draft; save it only when it's a real date that isn't in the future.
   const [startDraft, setStartDraft] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -49,21 +50,34 @@ export default function Family() {
   const synced = mode === 'synced';
   // Parents/partners manage the family (or anyone, while no parent/partner has an account) — matches the server.
   const canManage = canManageFamily(me, state.members, mode === 'demo');
+  const canSetStart = me.role !== 'recovery' || canManage;
   const [removeErr, setRemoveErr] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [relation, setRelation] = useState('');
   const [role, setRole] = useState<Role>('sibling');
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // Holds off a second tap made before the re-render that disables the button.
+  const inFlight = useRef(false);
 
   const add = () => {
-    if (!name.trim()) return;
+    if (!name.trim() || inFlight.current) return;
+    inFlight.current = true;
+    setSaving(true);
+    setFailed(null);
     const color = memberPalette[state.members.length % memberPalette.length];
     // Nothing typed still saves the role label, so builds from before reader-language labels show a name; newer builds
     // read a saved label as nothing typed and show it in the reader's language (src/lib/labels.ts).
-    update((s) => ({ ...s, members: [...s.members, { id: uid(), name: name.trim(), role, relation: relation.trim() || roleLabel(role), color }] }));
-    setOpen(false);
-    setName('');
-    setRelation('');
+    // The sheet stays until the answer: a refused save keeps what was typed and says why.
+    void save((s) => ({ ...s, members: [...s.members, { id: uid(), name: name.trim(), role, relation: relation.trim() || roleLabel(role), color }] })).then((refused) => {
+      inFlight.current = false;
+      setSaving(false);
+      if (refused) return setFailed(friendlyError(refused));
+      setOpen(false);
+      setName('');
+      setRelation('');
+    });
   };
 
   const switchTo = (id: string) => {
@@ -187,29 +201,36 @@ export default function Family() {
       <Section title={t('recoveryDate')}>
         <Card style={{ gap: 8 }}>
           {/* With no saved start day there's no count yet; the field below only suggests a day. */}
-          {savedStartDay(state) !== null ? <Body>{t('countedFrom', { day: fmtDay(state.recoveryStartDay) })}</Body> : null}
-          <Field
-            value={startDraft ?? state.recoveryStartDay}
-            onChangeText={setStartDraft}
-            onBlur={commitStart}
-            onSubmitEditing={commitStart}
-            placeholder={t('datePlaceholder')}
-            autoCapitalize="none"
-          />
-          {startError ? <Small style={{ color: colors.coralDeep }}>{t('dateInvalid')}</Small> : null}
-          <Small>{t('resetDateHelp')}</Small>
-          {/* Resets the day count everyone (and their professionals) sees, so it asks first. */}
-          <ConfirmButton
-            kind="secondary"
-            title={t('startToday')}
-            message={t('startTodayConfirm')}
-            onConfirm={() => {
-              setStartDraft(null);
-              setStartError(false);
-              const today = dayKey();
-              update((s) => ({ ...s, recoveryStartDay: today, recoveryStartSaved: today }));
-            }}
-          />
+          {savedStartDay(state) !== null ? <Body>{t('countedFrom', { day: fmtDayYear(state.recoveryStartDay) })}</Body> : null}
+          {/* The day count a practice sees and the trust ladder run on it: helpers set it (the server enforces this too). */}
+          {canSetStart ? (
+            <>
+              <Field
+                value={startDraft ?? state.recoveryStartDay}
+                onChangeText={setStartDraft}
+                onBlur={commitStart}
+                onSubmitEditing={commitStart}
+                placeholder={t('datePlaceholder')}
+                autoCapitalize="none"
+              />
+              {startError ? <Small style={{ color: colors.coralDeep }}>{t('dateInvalid')}</Small> : null}
+              <Small>{t('resetDateHelp')}</Small>
+              {/* Resets the day count everyone (and their professionals) sees, so it asks first. */}
+              <ConfirmButton
+                kind="secondary"
+                title={t('startToday')}
+                message={t('startTodayConfirm')}
+                onConfirm={() => {
+                  setStartDraft(null);
+                  setStartError(false);
+                  const today = dayKey();
+                  update((s) => ({ ...s, recoveryStartDay: today, recoveryStartSaved: today }));
+                }}
+              />
+            </>
+          ) : (
+            <Small>{t('dateHelpersOnly')}</Small>
+          )}
         </Card>
       </Section>
 
@@ -226,13 +247,14 @@ export default function Family() {
         </>
       )}
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title={synced ? t('addWithoutPhone') : t('addMemberSheet')}>
+      <Sheet visible={open} onClose={() => { if (!saving) { setOpen(false); setFailed(null); } }} title={synced ? t('addWithoutPhone') : t('addMemberSheet')}>
         {synced ? <Small>{t('noPhoneHelp')}</Small> : null}
         <Field label={t('name')} value={name} onChangeText={setName} />
         <Label>{t('role')}</Label>
         <Chips options={ROLES} value={role} onChange={setRole} labels={Object.fromEntries(ROLES.map((r) => [r, roleLabel(r)]))} />
         <Field label={t('relationLabel')} value={relation} onChangeText={setRelation} placeholder={t('relationPlaceholder')} />
-        <Button title={t('common:actions.add')} onPress={add} disabled={!name.trim()} />
+        {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
+        <Button title={saving ? t('common:actions.oneMoment') : t('common:actions.add')} onPress={add} disabled={saving || !name.trim()} />
       </Sheet>
     </Screen>
   );

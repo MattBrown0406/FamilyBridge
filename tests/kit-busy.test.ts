@@ -28,7 +28,7 @@ test('Register kit: a second tap while the first saves makes no second call and 
     '@/lib/docAi': { readDocument: async () => ({}) }, '@/lib/id': { uid: () => 'id' },
     '@/lib/scores': { recoveryDefault: () => 'm1', recoveryMember: () => state.members[0], recoveryMemberIds: () => ['m1'] },
     '@/lib/supabase': { supabase },
-    '@/store/FamilyStore': { useFamily: () => ({ state, me: { id: 'm2' }, member: () => undefined, update: () => {}, mode: 'synced', refresh: () => readDone.promise }) },
+    '@/lib/errors': { friendlyError: (m: string) => m }, '@/store/FamilyStore': { useFamily: () => ({ state, me: { id: 'm2' }, member: () => undefined, update: () => {}, mode: 'synced', refresh: () => readDone.promise }) },
     '@/lib/limits': { LIMITS: { kitCode: 40, testNote: 500 }, limitTyped: (_a: string, b: string) => b },
     '@/lib/drugTests': { negativeStreak: () => 0, newestFirst: () => 0, RESULT_COLOR: {}, SUBSTANCES: [] },
     '@/theme': { colors: {}, space: () => 0 },

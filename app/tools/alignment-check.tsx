@@ -1,9 +1,10 @@
 import { Stack, router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 import { useTogether } from '@/components/together/useTogether';
 import { Body, Button, Card, Empty, Field, H2, Intro, Progress, Row, Screen, Small } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { alignmentQuestions, checkTakers, myResponse } from '@/lib/together';
@@ -16,7 +17,7 @@ const OPTIONS = [1, 2, 3, 4, 5] as const;
 /** The monthly Alignment Check: private answers, one question at a time. */
 export default function AlignmentCheck() {
   const { t } = useTranslation('together');
-  const { state, me, update } = useFamily();
+  const { state, me, save: saveEdit } = useFamily();
   const { lovedName, helper, round, demo } = useTogether();
   const questions = alignmentQuestions(state.stage);
   const mine = myResponse(state, me.id, round);
@@ -24,6 +25,10 @@ export default function AlignmentCheck() {
   const [need, setNeed] = useState(mine?.need ?? '');
   const [shareNeed, setShareNeed] = useState(mine?.shareNeed ?? false);
   const [step, setStep] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // Holds off a second tap made before the re-render that disables the button.
+  const inFlight = useRef(false);
   const takers = checkTakers(state, demo).length;
 
   if (!helper) {
@@ -44,13 +49,22 @@ export default function AlignmentCheck() {
     setTimeout(() => setStep((s) => (s === answered ? Math.min(s + 1, total - 1) : s)), 180);
   };
   const save = () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setSaving(true);
+    setFailed(null);
     const now = new Date().toISOString();
-    update((s) => {
+    void saveEdit((s) => {
       const existing = s.alignment.find((r) => r.memberId === me.id && r.round === round);
       const next = { id: existing?.id ?? uid(), memberId: me.id, round, answers, need: clip(need.trim(), 500), shareNeed: shareNeed && !!need.trim(), updatedAt: now };
       return { ...s, alignment: existing ? s.alignment.map((r) => (r.id === existing.id ? next : r)) : [...s.alignment, next] };
+    }).then((refused) => {
+      inFlight.current = false;
+      setSaving(false);
+      // Stays until the answer: leaving on a refused save would lose the answers and the private "need".
+      if (refused) return setFailed(friendlyError(refused));
+      router.replace('/tools/alignment');
     });
-    router.replace('/tools/alignment');
   };
 
   return (
@@ -95,12 +109,13 @@ export default function AlignmentCheck() {
         </Card>
       )}
 
+      {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
       <Row style={{ justifyContent: 'space-between' }}>
-        <Button small kind="ghost" icon="chevron-back" title={t('check.back')} disabled={step === 0} onPress={() => setStep((s) => Math.max(0, s - 1))} />
+        <Button small kind="ghost" icon="chevron-back" title={t('check.back')} disabled={step === 0 || saving} onPress={() => { setFailed(null); setStep((s) => Math.max(0, s - 1)); }} />
         {q ? (
           <Button small kind="secondary" title={t('check.next')} disabled={!answers[q.key]} onPress={() => setStep((s) => s + 1)} />
         ) : (
-          <Button icon="checkmark" title={t('check.save')} disabled={questions.some((x) => !answers[x.key])} onPress={save} />
+          <Button icon="checkmark" title={saving ? t('common:actions.oneMoment') : t('check.save')} disabled={saving || questions.some((x) => !answers[x.key])} onPress={save} />
         )}
       </Row>
     </Screen>

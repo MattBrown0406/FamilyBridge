@@ -15,6 +15,7 @@ export default function CareTeam() {
   const { t } = useTranslation('care');
   const { state, member, update, save: saveEdit } = useFamily();
   const [failed, setFailed] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [role, setRole] = useState('');
@@ -38,14 +39,16 @@ export default function CareTeam() {
   };
 
   const save = () => {
-    if (!name.trim()) return;
+    if (!name.trim() || saving) return;
     const fields = { name: name.trim(), role: role.trim(), phone: phone.trim() || undefined };
     setFailed(null);
+    setSaving(true);
     // The sheet stays until the answer: a refused save keeps what was typed and says why.
     void saveEdit((s) => ({
       ...s,
       careTeam: editId ? s.careTeam.map((c) => (c.id === editId ? { ...c, ...fields } : c)) : [...s.careTeam, { id: uid(), ...fields }],
     })).then((refused) => {
+      setSaving(false);
       if (refused) return setFailed(friendlyError(refused));
       setOpen(false);
       setEditId(null);
@@ -94,7 +97,7 @@ export default function CareTeam() {
         <Field label={t('fields.role')} value={role} onChangeText={setRole} placeholder={t('fields.rolePlaceholder')} />
         <Field label={t('fields.phone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
         {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
-        <Button title={t('common:actions.save')} onPress={save} disabled={!name.trim()} />
+        <Button title={t('common:actions.save')} onPress={save} disabled={saving || !name.trim()} />
       </Sheet>
     </Screen>
   );

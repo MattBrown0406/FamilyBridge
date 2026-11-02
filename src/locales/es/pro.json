@@ -430,7 +430,7 @@
   },
   "chat": {
     "notShared": "Esta familia no ha compartido su chat familiar con tu práctica. Un padre, madre o pareja puede activar “Chat familiar” en Nuestros profesionales.",
-    "intro": "El chat de la familia {{family}}. Todos en la familia ven lo que publiques aquí; toca un mensaje para responderlo.",
+    "intro": "Chat familiar: {{family}}. Todos en la familia ven lo que publiques aquí; toca un mensaje para responderlo.",
     "empty": "Aún no hay mensajes.",
     "otherPractice": "Otro profesional",
     "lovedOne": "en recuperación",

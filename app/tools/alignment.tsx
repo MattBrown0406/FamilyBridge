@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTogether } from '@/components/together/useTogether';
 import { Body, Button, Card, Empty, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { analyzeRound, myResponse, type TopicResult, type TopicStatus } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
@@ -18,9 +19,13 @@ export default function AlignmentMap() {
   const { t } = useTranslation('together');
   // Larger text (Dynamic Type / font scale) needs a taller history chart, or its labels spill above the card.
   const { fontScale } = useWindowDimensions();
-  const { state, me, update } = useFamily();
+  const { state, me, save } = useFamily();
   const { lovedName, helper, current, previous, rounds, round } = useTogether();
   const [added, setAdded] = useState<string[]>([]);
+  const [adding, setAdding] = useState<string | null>(null);
+  const [addFailed, setAddFailed] = useState<{ key: string; message: string } | null>(null);
+  // Holds off a second tap made before the re-render that disables the button.
+  const inFlight = useRef(false);
   const mine = myResponse(state, me.id, round);
 
   if (!helper) {
@@ -34,9 +39,17 @@ export default function AlignmentMap() {
 
   const label = (key: string, v: number) => t(`check.q.${key}.${Math.min(5, Math.max(1, Math.round(v)))}`);
   const toMeeting = (topic: TopicResult) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setAdding(topic.key);
+    setAddFailed(null);
     const text = t('map.agendaItem', { topic: t(`check.q.${topic.key}.text`, { name: lovedName }) });
-    update((s) => (s.agenda.some((a) => !a.done && a.text === text) ? s : { ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'alignment', helpersOnly: true }] }));
-    setAdded((a) => [...a, topic.key]);
+    void save((s) => (s.agenda.some((a) => !a.done && a.text === text) ? s : { ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'alignment', helpersOnly: true }] })).then((refused) => {
+      inFlight.current = false;
+      setAdding(null);
+      if (refused) return setAddFailed({ key: topic.key, message: friendlyError(refused) });
+      setAdded((a) => [...a, topic.key]);
+    });
   };
   const approach = current?.topics.filter((x) => x.kind === 'approach') ?? [];
   const feelings = current?.topics.filter((x) => x.kind === 'feeling') ?? [];
@@ -82,7 +95,10 @@ export default function AlignmentMap() {
                   added.includes(x.key) ? (
                     <Pill text={t('map.added')} color={colors.sage} icon="checkmark" />
                   ) : (
-                    <Button small kind="secondary" icon="people-circle" title={t('map.talkAbout')} onPress={() => toMeeting(x)} />
+                    <>
+                      {addFailed?.key === x.key ? <Small style={{ color: colors.coralDeep }}>{addFailed.message}</Small> : null}
+                      <Button small kind="secondary" icon="people-circle" title={adding === x.key ? t('common:actions.oneMoment') : t('map.talkAbout')} disabled={adding !== null} onPress={() => toMeeting(x)} />
+                    </>
                   )
                 ) : null}
               </Card>

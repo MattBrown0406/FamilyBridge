@@ -62,6 +62,8 @@ const meetings: Spec<MeetingLog> = {
 };
 const appointments: Spec<Appointment> = {
   table: 'appointments',
+  // A delete the server's policy refuses changes no rows and answers no error: read back, so it isn't taken for done.
+  deleteReadBack: () => true,
   key: (x) => x.id,
   toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, kind: x.kind, title: x.title, provider: x.provider, at: x.at, status: x.status, note: x.note ?? null }),
   fromRow: (r) => ({ id: r.id, memberId: r.member_id, kind: r.kind, title: r.title, provider: r.provider, at: ts(r.at)!, status: r.status, note: opt(r.note) }),

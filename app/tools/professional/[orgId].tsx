@@ -196,6 +196,8 @@ export default function ProfessionalDetail() {
             <H2>{t('whatTheySee', { name: org.name })}</H2>
             {!canDecide ? <Small>{t('onlyParentsChange')}</Small> : null}
             <ScopeToggles value={draftScopes ?? link.scopes} disabled={!canDecide || expired} onChange={changeScopes} />
+            {/* Here, where the switch that snapped back is: at the bottom of the tab it's off screen. */}
+            {err && !confirmOff ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
             <Small>{t('connect.alwaysShared')}</Small>
           </Card>
 
@@ -266,7 +268,7 @@ export default function ProfessionalDetail() {
               <Button kind="ghost" icon="unlink" title={t('disconnect')} onPress={() => setConfirmOff(true)} />
             )
           ) : null}
-          {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
+          {err && confirmOff ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
         </View>
       ) : null}
     </Screen>

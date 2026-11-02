@@ -10,7 +10,7 @@ export type ReplyAudience = 'everyone' | 'helpers' | string;
  * in step). `options` is empty when the thread has nothing private in it, and the choice doesn't come up.
  */
 export function replyAudience(messages: CareMessage[], members: Member[], link: Pick<FamilyLink, 'kind' | 'expiresAt' | 'connectedBy'>, now: number): { auto: ReplyAudience; options: ReplyAudience[] } {
-  const inRecovery = (id?: string) => members.find((m) => m.id === id)?.role === 'recovery';
+  const inRecovery = (id?: string) => { const m = members.find((x) => x.id === id); return m?.role === 'recovery' && !m.left; };
   const live = link.kind === 'crisis' && !!link.expiresAt && new Date(link.expiresAt).getTime() > now;
   const since = live ? new Date(link.expiresAt!).getTime() - DAY : now - 7 * DAY;
   const time = (m: CareMessage) => new Date(m.at).getTime();

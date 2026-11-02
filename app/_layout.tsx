@@ -40,11 +40,10 @@ function takeNext(): string | null {
 
 /** Sends people to the right place for their state: welcome → onboarding → the app. */
 function Gate() {
-  const { mode, syncError, state, me, isAdmin, session } = useFamily();
+  const { mode, syncError, state, me, isAdmin, session, dismissSyncError } = useFamily();
   const { t } = useTranslation();
   const segments = useSegments();
   const seg = segments as string[];
-  const [dismissedError, setDismissedError] = useState<string | null>(null);
   const at = seg[0];
 
   useEffect(() => {
@@ -113,9 +112,9 @@ function Gate() {
   }
   // The offline screen says it itself, and the banner would sit over its heading.
   // Nor over Crisis & Safety, where it would hide "Call 911". It can be dismissed, as it sits over the screen below.
-  if (syncError && mode !== 'offline' && !seg.includes('crisis') && syncError !== dismissedError) {
+  if (syncError && mode !== 'offline' && !seg.includes('crisis')) {
     return (
-      <Pressable style={styles.banner} accessibilityRole="button" accessibilityHint={t('actions.dismiss')} onPress={() => setDismissedError(syncError)}>
+      <Pressable style={styles.banner} accessibilityRole="button" accessibilityHint={t('actions.dismiss')} onPress={dismissSyncError}>
         {/* Only a failed save gets "Couldn't save": this is also where a failed read says so. */}
         <Text style={styles.bannerText}>{syncError === t('auth:errors.loadFailed') || syncError === t('reminderCleanup') || syncError === t('signOutFailed') ? syncError : t('syncError', { message: syncError })}</Text>
       </Pressable>

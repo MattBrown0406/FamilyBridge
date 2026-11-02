@@ -182,6 +182,8 @@ export default function Practice() {
               </Row>
             </Card>
           ))}
+          {/* Here, next to the buttons: lower down it's off screen and Approve looks like it did nothing. */}
+          {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
         </Section>
       ) : null}
 
@@ -239,7 +241,7 @@ export default function Practice() {
 
       <AccountSection />
 
-      {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
+      {err && !(owner && pending.length) ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
       {mode === 'proDemo' ? (
         <>
           <Button kind="ghost" icon="refresh" title={t('resetDemo')} onPress={resetDemo} />

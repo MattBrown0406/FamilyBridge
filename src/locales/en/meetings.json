@@ -20,8 +20,8 @@
   "verify": {
     "self": "Self-reported",
     "sponsor": "Sponsor confirmed",
-    "photo": "Photo / signed slip",
-    "location": "Location check-in"
+    "photo": "Says there's a photo or signed slip",
+    "location": "Says they checked in there"
   },
   "when": {
     "today": "Today",
@@ -34,7 +34,7 @@
     "name": "Meeting name (optional)",
     "namePlaceholder": "e.g. Sunrise Serenity Group",
     "when": "When",
-    "verification": "Verification",
+    "verification": "What this is based on",
     "takeaway": "One thing I took away (optional)"
   },
   "goalLower": "Lower {{name}}'s goal",

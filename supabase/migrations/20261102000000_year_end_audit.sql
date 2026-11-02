@@ -793,7 +793,7 @@ begin
    order by c.at desc limit 1;
   if found then
     if last_msg.h and (sess.started_at is not null or last_msg.sent > p_at - interval '24 hours'
-                       or not exists (select 1 from care_messages c where c.family_id = fid and c.org_id = oid and c.sender_staff_id is not null
+                       or not exists (select 1 from care_messages c where c.family_id = fid and c.org_id = oid and c.sender_member_id is null
                                       and c.at > last_msg.sent and c.at <= p_at)) then
       hidden := true;
       answers := last_msg.who;
@@ -902,3 +902,40 @@ begin
     'credits', (select count(*) from crisis_credits where family_id = p_family and used_at is null and refunded_at is null),
     'cycle_ends_at', cyc.cycle_end);
 end $$;
+
+-- 20) Anyone in the family could change the recovery start date, the person in recovery included, with nobody told: it
+--     drives the day count a practice sees and the trust ladder. Helpers set it (or whoever acts as approver in a family
+--     with no helpers). Everything else here is as in 20261101000000.
+create or replace function public.guard_family_update()
+returns trigger language plpgsql as $$
+begin
+  -- Only direct app writes are checked (security-definer RPCs and the service role run as other roles).
+  if current_user in ('authenticated', 'anon') then
+    if new.insights_enabled is distinct from old.insights_enabled or new.insights_enabled_by is distinct from old.insights_enabled_by then
+      raise exception 'use set_insights_enabled to change Family Insights';
+    end if;
+    if not is_family_approver(old.id)
+       and (new.finance_rules is distinct from old.finance_rules or new.name is distinct from old.name or new.invite_code is distinct from old.invite_code
+            or new.radar_shared is distinct from old.radar_shared) then
+      raise exception 'only a parent or partner can change family settings';
+    end if;
+    if not is_family_helper(old.id)
+       and (new.stage is distinct from old.stage or new.program_started_at is distinct from old.program_started_at
+            or new.outreach_rotation is distinct from old.outreach_rotation or new.risk_dates is distinct from old.risk_dates
+            or new.came_home is distinct from old.came_home
+            or new.focus is distinct from old.focus or new.first_step_done_at is distinct from old.first_step_done_at) then
+      raise exception 'family helpers set the family''s stage, program and safety plan';
+    end if;
+    if not is_family_helper(old.id) and not is_family_approver(old.id) and new.recovery_start_day is distinct from old.recovery_start_day then
+      raise exception 'family helpers set the family''s stage, program and safety plan';
+    end if;
+    if new.radar_alert_at is distinct from old.radar_alert_at then
+      raise exception 'radar alerts are set by the server';
+    end if;
+    if new.insights_tried_at is distinct from old.insights_tried_at then
+      raise exception 'insights runs are set by the server';
+    end if;
+  end if;
+  return new;
+end $$;
+
