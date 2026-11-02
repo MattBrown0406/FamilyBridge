@@ -120,7 +120,10 @@ export default function AlignmentMap() {
             {history.map((h) => (
               <View key={h.round} style={{ flex: 1, alignItems: 'center', gap: 4, justifyContent: 'flex-end', height: '100%' }} accessibilityLabel={`${h.round}: ${h.score}`}>
                 <Small style={{ fontWeight: '700', color: colors.ink }}>{h.score}</Small>
-                <View style={{ width: '70%', height: `${Math.max(6, h.score!)}%`, maxHeight: 80, backgroundColor: scoreColor(h.score), borderRadius: 6 }} />
+                {/* The bar is a share of the room between the two labels, so 76 and 100 differ and a high score stays in the card. */}
+                <View style={{ flex: 1, width: '70%', justifyContent: 'flex-end' }}>
+                  <View style={{ width: '100%', height: `${Math.max(6, h.score!)}%`, backgroundColor: scoreColor(h.score), borderRadius: 6 }} />
+                </View>
                 <Small>{h.round.slice(5)}</Small>
               </View>
             ))}
@@ -136,8 +139,9 @@ export default function AlignmentMap() {
 }
 
 /**
- * The history chart is a fixed height (its bars are a share of it). Its two label rows grow with the text size,
- * so the chart grows with them: 140 at 1x, and about 18 more per label row for each extra 1x of font scale.
+ * The history chart is a fixed height (each bar is a share of the room left between its two labels). The label rows
+ * grow with the text size, so the chart grows with them: 140 at 1x, and 18 more per label row for each extra 1x of
+ * font scale, which keeps the bars' room the same (62 pt inside the card's padding) at any size.
  */
 export const chartHeight = (fontScale: number) => 140 + Math.round(36 * Math.max(0, fontScale - 1));
 
