@@ -307,8 +307,8 @@ export default function PactScreen() {
               <Field key={k} label={t(`ask.kinds.${k}`)} placeholder={t('pact.answerPlaceholder')} value={editing.answers[k] ?? ''} onChangeText={(v) => setEditing({ ...editing, answers: { ...editing.answers, [k]: v } })} maxLength={300} />
             ))}
             <Field label={t('pact.invitation', { name: lovedName })} placeholder={t('pact.invitationPlaceholder', { name: lovedName })} value={editing.invitation} onChangeText={(v) => setEditing({ ...editing, invitation: v })} multiline maxLength={600} />
-            {stale ? <Small style={{ color: colors.coral }}>{t('common:errors.savedByAnother')}</Small> : null}
-            {failed ? <Small style={{ color: colors.coral }}>{failed}</Small> : null}
+            {stale ? <Small style={{ color: colors.coralDeep }}>{t('common:errors.savedByAnother')}</Small> : null}
+            {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
             <Button icon="ribbon" title={busy ? t('common:actions.saving') : t('pact.save')} disabled={busy || !editing.goal.trim()} onPress={save} />
           </>
         ) : null}

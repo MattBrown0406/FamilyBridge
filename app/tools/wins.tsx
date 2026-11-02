@@ -36,7 +36,7 @@ export default function Wins() {
       </Intro>
       <Card style={{ gap: space(2) }}>
         <Field value={text} onChangeText={(v) => { setText(v); setErr(''); }} placeholder={t('placeholder')} multiline />
-        {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+        {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
         <Button title={t('post')} icon="sparkles" onPress={share} disabled={!text.trim()} />
       </Card>
       {wins.map((w) => {

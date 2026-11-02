@@ -400,7 +400,7 @@ function Notes({ familyId }: { familyId: string }) {
             {n.authorStaffId === pro!.meId || (me?.role === 'owner' && !n.authorStaffId) ? (
               confirmNote === n.id ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.confirmDelete')} hitSlop={12} onPress={() => { setConfirmNote(null); update((s) => ({ ...s, notes: s.notes.filter((x) => x.id !== n.id) })); }}>
-                  <Text style={{ color: colors.coral, fontWeight: '800' }}>{t('common:actions.confirmDelete')}</Text>
+                  <Text style={{ color: colors.coralDeep, fontWeight: '800' }}>{t('common:actions.confirmDelete')}</Text>
                 </Pressable>
               ) : (
                 <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.delete')} hitSlop={12} onPress={() => setConfirmNote(n.id)}>
@@ -434,7 +434,7 @@ function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSess
       <Card style={{ gap: space(2.5) }}>
         <Label>{t('scheduleTitle')}</Label>
         <DateTimeField value={when} onChange={setWhen} minimumDate={new Date()} label={t('scheduleTitle')} />
-        {inPast ? <Small style={{ color: colors.coral }}>{t('sessionInPast')}</Small> : null}
+        {inPast ? <Small style={{ color: colors.coralDeep }}>{t('sessionInPast')}</Small> : null}
         <Button small icon="calendar" title={t('scheduleAt', { when: fmtWhen(when.toISOString()) })} disabled={inPast} onPress={schedule} />
       </Card>
       {[...sessions].reverse().map((s) => {

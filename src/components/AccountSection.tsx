@@ -89,7 +89,7 @@ export function AccountSection() {
           <Button small kind="ghost" icon="document-text-outline" title={t('terms')} onPress={() => Linking.openURL(TERMS_URL)} />
         </Row>
         {live ? <Button small kind="danger" icon="trash-outline" title={t('delete.button')} onPress={() => { setTyped(''); setErr(null); setOpen(true); }} /> : null}
-        {err && !open ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+        {err && !open ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
       </Card>
 
       <Sheet visible={open} onClose={() => setOpen(false)} title={t('delete.title')}>
@@ -99,7 +99,7 @@ export function AccountSection() {
         <Body>{t('delete.what')}</Body>
         <Small>{t('delete.subscriptions')}</Small>
         <Field label={t('delete.typeLabel')} value={typed} onChangeText={setTyped} autoCapitalize="characters" autoCorrect={false} placeholder="DELETE" />
-        {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+        {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
         <Button kind="danger" icon="trash" title={busy ? t('common:actions.oneMoment') : t('delete.confirm')} disabled={busy || typed.trim().toUpperCase() !== 'DELETE'} onPress={remove} />
         <Button kind="ghost" title={t('common:actions.cancel')} onPress={() => setOpen(false)} />
       </Sheet>

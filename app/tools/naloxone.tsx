@@ -103,7 +103,7 @@ export default function Naloxone() {
         <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
           <Row>
             <Ionicons name="alert-circle" size={22} color={colors.coral} />
-            <H2 style={{ flex: 1, color: colors.coral, fontSize: 17 }}>{t('naloxone.lowTitle', { name: lovedName })}</H2>
+            <H2 style={{ flex: 1, color: colors.coralDeep, fontSize: 17 }}>{t('naloxone.lowTitle', { name: lovedName })}</H2>
           </Row>
           <Body>{t(low.reason === 'cameHome' ? 'naloxone.lowCameHome' : 'naloxone.lowRelapse', { name: lovedName })}</Body>
         </Card>
@@ -129,7 +129,7 @@ export default function Naloxone() {
                 </Row>
               );
             })}
-            {ready.attention.length ? <Small style={{ color: colors.coral }}>{t('naloxone.replaceTip')}</Small> : null}
+            {ready.attention.length ? <Small style={{ color: colors.coralDeep }}>{t('naloxone.replaceTip')}</Small> : null}
           </Card>
         ) : (
           <Card style={{ gap: space(2) }}>

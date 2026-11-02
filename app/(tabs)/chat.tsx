@@ -210,7 +210,7 @@ export default function Chat() {
         </View>
       ) : null}
 
-      {tooLong ? <Small style={{ color: colors.coral, paddingHorizontal: space(4) }}>{t('common:errors.tooLong', { max: LIMITS.message })}</Small> : null}
+      {tooLong ? <Small style={{ color: colors.coralDeep, paddingHorizontal: space(4) }}>{t('common:errors.tooLong', { max: LIMITS.message })}</Small> : null}
       <View style={styles.composer}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('pause.title')} onPress={() => { setPauseCheck(null); setPauseFailed(null); setPauseOpen(true); }} style={styles.pauseBtn}>
           <Ionicons name="hand-left-outline" size={20} color={colors.plum} />
@@ -247,7 +247,7 @@ export default function Chat() {
             </Row>
           </View>
         ) : null}
-        {pauseFailed ? <Small style={{ color: colors.coral }}>{pauseFailed}</Small> : null}
+        {pauseFailed ? <Small style={{ color: colors.coralDeep }}>{pauseFailed}</Small> : null}
         <Button title={pauseBusy ? t('common:actions.oneMoment') : t('pause.post')} icon="hand-left" disabled={pauseBusy} onPress={askPause} />
       </Sheet>
     </KeyboardAvoidingView>

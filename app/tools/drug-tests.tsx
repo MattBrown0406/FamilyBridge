@@ -168,7 +168,7 @@ export default function DrugTests() {
           </Row>
           <Pill text={t(`results.${x.result}`)} color={RESULT_COLOR[x.result]} icon={x.labId ? 'shield-checkmark' : undefined} />
         </Row>
-        {x.substances.length ? <Small style={{ color: colors.coral }}>{t('card.positiveFor', { list: x.substances.map((s) => t(`substances.${s}`)).join(', ') })}</Small> : null}
+        {x.substances.length ? <Small style={{ color: colors.coralDeep }}>{t('card.positiveFor', { list: x.substances.map((s) => t(`substances.${s}`)).join(', ') })}</Small> : null}
         {x.note ? <Small style={{ color: colors.ink }}>{x.note}</Small> : null}
         <Row style={{ justifyContent: 'space-between' }}>
           <Small style={{ flex: 1 }}>{whoLogged(x)}</Small>
@@ -223,7 +223,7 @@ export default function DrugTests() {
       <Sheet visible={scanOpen} onClose={() => setScanOpen(false)} title={t('scan.title')}>
         <Body>{t('scan.body')}</Body>
         <DocSource busy={busy} onFiles={(files) => scan({ files })} onText={(text) => scan({ text })} />
-        {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+        {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
         {!live ? <Small>{t('scan.demo')}</Small> : null}
       </Sheet>
 
@@ -271,7 +271,7 @@ export default function DrugTests() {
         <Label>{t('sheet.who')}</Label>
         <MemberPicker value={who} onChange={setWho} />
         <Field label={t('kits.code')} value={kitCode} onChangeText={setKitCode} editable={!kitBusy} autoCapitalize="characters" autoCorrect={false} placeholder="SK-000000" maxLength={LIMITS.kitCode} />
-        {kitErr ? <Small style={{ color: colors.coral }}>{kitErr}</Small> : null}
+        {kitErr ? <Small style={{ color: colors.coralDeep }}>{kitErr}</Small> : null}
         <Button title={kitBusy ? t('common:actions.oneMoment') : t('kits.save')} icon="checkmark" disabled={kitBusy} onPress={registerKit} />
       </Sheet>
     </Screen>

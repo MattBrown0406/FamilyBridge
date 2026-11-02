@@ -54,7 +54,7 @@ export function TaskList({ tasks, assigneeName, doneByName, canToggle, onToggle,
                 <Text style={{ color: colors.muted, fontWeight: '700' }}>{t('common:actions.cancel')}</Text>
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.confirmDelete')} onPress={() => { setConfirming(null); onDelete(x); }} hitSlop={8}>
-                <Text style={{ color: colors.coral, fontWeight: '800' }}>{t('common:actions.confirmDelete')}</Text>
+                <Text style={{ color: colors.coralDeep, fontWeight: '800' }}>{t('common:actions.confirmDelete')}</Text>
               </Pressable>
             </View>
           ) : (

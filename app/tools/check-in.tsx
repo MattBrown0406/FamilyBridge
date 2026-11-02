@@ -6,7 +6,7 @@ import { Avatar, Body, Button, Card, Field, H2, Intro, Label, Row, Screen, Secti
 import { dayKey, fmtDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, textColor } from '@/theme';
 import { ChoicePressable } from '@/components/ChoicePressable';
 
 const MOODS = ['😞', '😕', '😐', '🙂', '😄'];
@@ -30,7 +30,7 @@ function Scale({ value, onChange, max = 10, color, label }: { value: number; onC
   return (
     <Row style={{ gap: 4, flexWrap: 'wrap' }}>
       {Array.from({ length: max + 1 }, (_, n) => (
-        <ChoicePressable key={n} accessibilityRole="radio" aria-checked={n === value} accessibilityLabel={t('scaleA11y', { label, value: n })} onPress={() => onChange(n)} style={{ width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: n === value ? color : colors.card, borderWidth: 1, borderColor: n === value ? color : colors.line }}>
+        <ChoicePressable key={n} accessibilityRole="radio" aria-checked={n === value} accessibilityLabel={t('scaleA11y', { label, value: n })} onPress={() => onChange(n)} style={{ width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: n === value ? textColor(color) : colors.card, borderWidth: 1, borderColor: n === value ? textColor(color) : colors.line }}>
           <Text style={{ fontWeight: '700', color: n === value ? '#fff' : colors.ink }}>{n}</Text>
         </ChoicePressable>
       ))}
@@ -116,7 +116,7 @@ export default function CheckIn() {
             <Label>{t('cravingLabel')}</Label>
             <Small>{t('cravingHelp')}</Small>
             <Scale value={craving} onChange={setCraving} color={colors.coral} label={t('cravingLabel')} />
-            {craving >= 7 ? <Small style={{ color: colors.coral }}>{t('strongCraving')}</Small> : null}
+            {craving >= 7 ? <Small style={{ color: colors.coralDeep }}>{t('strongCraving')}</Small> : null}
           </View>
         ) : null}
         <View style={{ gap: 8 }}>
@@ -125,7 +125,7 @@ export default function CheckIn() {
             {SELF_CARE.map((c) => {
               const on = care.includes(c);
               return (
-                <ChoicePressable key={c} accessibilityRole="checkbox" aria-checked={on} onPress={() => setCare(on ? care.filter((x) => x !== c) : [...care, c])} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: on ? colors.sage : colors.card, borderWidth: 1, borderColor: on ? colors.sage : colors.line }}>
+                <ChoicePressable key={c} accessibilityRole="checkbox" aria-checked={on} onPress={() => setCare(on ? care.filter((x) => x !== c) : [...care, c])} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: on ? colors.sageDeep : colors.card, borderWidth: 1, borderColor: on ? colors.sageDeep : colors.line }}>
                   <Text style={{ fontWeight: '600', color: on ? '#fff' : colors.ink, fontSize: 13 }}>{selfCareLabel(c)}</Text>
                 </ChoicePressable>
               );

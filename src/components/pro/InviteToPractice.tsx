@@ -94,7 +94,7 @@ export function InviteToPractice({ row }: { row: CaseRow }) {
           <Button icon="person-add" title={t('invite.button')} onPress={() => { setErr(null); setCancelErr(null); setOpen(true); }} />
         </>
       )}
-      {cancelErr ? <Small style={{ color: colors.coral }}>{cancelErr}</Small> : null}
+      {cancelErr ? <Small style={{ color: colors.coralDeep }}>{cancelErr}</Small> : null}
       <Sheet visible={open} onClose={() => setOpen(false)} title={t('invite.button')}>
         <Body>{t('invite.sheetBody')}</Body>
         <Field label={t('invite.note')} value={note} onChangeText={(v) => setNote(limitTyped(note, v, LIMITS.handoffNote))} multiline style={{ minHeight: 100 }} />
@@ -102,7 +102,7 @@ export function InviteToPractice({ row }: { row: CaseRow }) {
           <Small>{t('invite.billing')}</Small>
           <Small>{t('invite.capacity')}</Small>
         </View>
-        {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+        {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
         <Button title={busy ? t('common:actions.oneMoment') : t('invite.send')} icon="paper-plane" disabled={busy} onPress={send} />
       </Sheet>
     </Card>

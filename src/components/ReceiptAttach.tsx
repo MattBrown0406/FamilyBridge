@@ -106,7 +106,7 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
         )}
         <Pill text={t('photoAttached')} color={colors.sage} icon="receipt" />
       </Row>
-      {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+      {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
       </View>
     );
   }
@@ -119,7 +119,7 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
         <Button small kind="secondary" icon="image" title={busy ? t('uploading') : t('choosePhoto')} disabled={busy} onPress={() => attach('library')} />
         <Button small kind="ghost" title={t('confirmNoPhoto')} onPress={confirmWithoutPhoto} />
       </Row>
-      {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+      {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
     </View>
   );
 }

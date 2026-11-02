@@ -39,7 +39,7 @@ export function ProInsights({ row }: { row: CaseRow }) {
               <Label>{t('updated', { when: relTime(ins.createdAt, new Date(serverNowMs())) })}</Label>
               <Pill text={t(`stage.${d.stage}`)} color={colors.plum} />
             </Row>
-            {d.safety ? <Body style={{ color: colors.coral, fontWeight: '700' }}>{d.safety}</Body> : null}
+            {d.safety ? <Body style={{ color: colors.coralDeep, fontWeight: '700' }}>{d.safety}</Body> : null}
             <H2 style={{ fontSize: 16 }}>{d.headline}</H2>
           </Card>
           <Card style={{ gap: space(2) }}>

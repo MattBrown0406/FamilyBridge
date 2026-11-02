@@ -44,7 +44,7 @@ export function DocSource({ onFiles, onText, busy, allowText = true }: { onFiles
           <Button small title={t('source.read')} disabled={text.trim().length < 20} onPress={() => onText(text.trim())} />
         </View>
       ) : null}
-      {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+      {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
     </View>
   );
 }

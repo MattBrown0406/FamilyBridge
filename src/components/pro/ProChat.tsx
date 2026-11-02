@@ -139,7 +139,7 @@ export function ProChat({ row }: { row: CaseRow }) {
           placeholderTextColor="#9AA5B1"
           style={{ minHeight: 60, fontSize: 15, color: colors.ink, textAlignVertical: 'top' }}
         />
-        {warn ? <Small style={{ color: colors.coral }}>{warn}</Small> : null}
+        {warn ? <Small style={{ color: colors.coralDeep }}>{warn}</Small> : null}
         <Row style={{ justifyContent: 'space-between' }}>
           <Small style={{ flex: 1 }}>{t('chat.visibleNote')}</Small>
           <Button small icon="send" title={t('chat.post')} disabled={!text.trim()} onPress={send} />

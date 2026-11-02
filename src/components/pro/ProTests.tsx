@@ -134,7 +134,7 @@ export function ProTests({ row }: { row: CaseRow }) {
               </View>
               <Pill text={t(`results.${x.result}`)} color={RESULT_COLOR[x.result]} icon={x.labId ? 'shield-checkmark' : undefined} />
             </Row>
-            {x.substances.length ? <Small style={{ color: colors.coral }}>{t('card.positiveFor', { list: x.substances.map((s) => t(`substances.${s}`)).join(', ') })}</Small> : null}
+            {x.substances.length ? <Small style={{ color: colors.coralDeep }}>{t('card.positiveFor', { list: x.substances.map((s) => t(`substances.${s}`)).join(', ') })}</Small> : null}
             {x.note ? <Small style={{ color: colors.ink }}>{x.note}</Small> : null}
             {canCorrect(x) ? (
               <Row style={{ gap: 8 }}>

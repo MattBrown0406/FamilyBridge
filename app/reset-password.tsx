@@ -85,7 +85,7 @@ export default function ResetPassword() {
           <Intro icon="key">{t('reset.intro', { email })}</Intro>
           <Field label={t('reset.new')} value={pw} onChangeText={setPw} secureTextEntry autoComplete="new-password" textContentType="newPassword" />
           <Field label={t('reset.confirm')} value={pw2} onChangeText={setPw2} secureTextEntry autoComplete="new-password" textContentType="newPassword" onSubmitEditing={save} />
-          {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+          {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
           <Button title={busy ? t('common:actions.oneMoment') : t('reset.save')} disabled={busy} onPress={save} />
         </Card>
       )}

@@ -234,7 +234,7 @@ export default function Coach() {
             <Row style={{ alignItems: 'flex-start' }}>
               <Ionicons name="warning" size={20} color={colors.coral} />
               <View style={{ flex: 1, gap: 6 }}>
-                <Body style={{ fontWeight: '800', color: colors.coral }}>{t('crisis.title')}</Body>
+                <Body style={{ fontWeight: '800', color: colors.coralDeep }}>{t('crisis.title')}</Body>
                 <Small style={{ color: colors.ink }}>{t('crisis.body')}</Small>
                 <Button small kind="danger" icon="call" title={t('crisis.open')} onPress={() => router.push('/tools/crisis')} />
               </View>
@@ -321,7 +321,7 @@ export default function Coach() {
           {t('disclaimer')}
         </Small>
       </ScrollView>
-      {shotErr ? <Small style={{ color: colors.coral, paddingHorizontal: space(3), paddingTop: space(2) }}>{shotErr}</Small> : null}
+      {shotErr ? <Small style={{ color: colors.coralDeep, paddingHorizontal: space(3), paddingTop: space(2) }}>{shotErr}</Small> : null}
       {shots.length ? (
         <View style={styles.shotsRow}>
           {shots.map((sh, i) => (

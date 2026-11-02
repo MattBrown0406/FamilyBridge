@@ -11,7 +11,7 @@ const React = req('react');
 const { renderToStaticMarkup } = req('react-dom/server');
 const rnw = req('react-native-web/dist/cjs/index.js');
 const jsx = req('react/jsx-runtime');
-const theme = { colors: new Proxy({}, { get: () => '#336699' }), radius: new Proxy({}, { get: () => 8 }), space: (n: number) => n * 4, type: new Proxy({}, { get: () => ({}) }) };
+const theme = { colors: new Proxy({}, { get: () => '#336699' }), radius: new Proxy({}, { get: () => 8 }), space: (n: number) => n * 4, type: new Proxy({}, { get: () => ({}) }), textColor: (c: string) => c };
 const choice = loadModule('src/components/ChoicePressable.tsx', { react: React, 'react/jsx-runtime': jsx, 'react-native': rnw });
 const members = [{ id: 'm1', name: 'Ana', role: 'parent', color: '#336699' }, { id: 'm2', name: 'Ben', role: 'parent', color: '#336699' }];
 const ui = loadModule('src/components/ui.tsx', {

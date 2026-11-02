@@ -63,7 +63,7 @@ export default function Plan() {
               </View>
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={{ fontSize: 30, fontWeight: '900', color: colors.plum }}>{current?.score ?? '—'}</Text>
-                {change !== null ? <Small style={{ color: change >= 0 ? colors.sage : colors.coral, fontWeight: '700' }}>{t('hub.trend', { change: `${change >= 0 ? '+' : ''}${change}` })}</Small> : null}
+                {change !== null ? <Small style={{ color: change >= 0 ? colors.sageDeep : colors.coralDeep, fontWeight: '700' }}>{t('hub.trend', { change: `${change >= 0 ? '+' : ''}${change}` })}</Small> : null}
               </View>
             </Row>
             {current && current.respondents >= 3 ? (

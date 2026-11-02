@@ -366,7 +366,7 @@ export default function LiveCoach() {
               <Button icon="play" title={t('trySample')} onPress={startSample} />
             </Card>
           )}
-          {error ? <Small style={{ color: colors.coral }}>{error}</Small> : null}
+          {error ? <Small style={{ color: colors.coralDeep }}>{error}</Small> : null}
           <Small>{t('privacy')}</Small>
         </View>
       ) : null}
@@ -404,7 +404,7 @@ export default function LiveCoach() {
             <Text style={styles.helpText}>{t('help')}</Text>
           </Pressable>
 
-          {error ? <Small style={{ color: colors.coral }}>{error}</Small> : null}
+          {error ? <Small style={{ color: colors.coralDeep }}>{error}</Small> : null}
 
           <Pressable accessibilityRole="button" aria-expanded={showTranscript} onPress={() => setShowTranscript(!showTranscript)}>
             <Small style={{ color: colors.bridge, fontWeight: '700' }}>{showTranscript ? t('hideTranscript') : t('showTranscript')}</Small>

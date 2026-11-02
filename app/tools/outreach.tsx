@@ -197,13 +197,13 @@ export default function Outreach() {
           <Button kind="secondary" icon="sparkles" title={busy === 'rewrite' ? t('common:actions.oneMoment') : t('outreach.kinder')} disabled={!draft.trim() || !!busy} onPress={() => ask('rewrite')} />
           {!plus && mode === 'synced' ? <FreeLeft kind="outreach" left={free.left} /> : null}
           <Button icon="send" title={t('outreach.send')} disabled={!draft.trim()} onPress={send} />
-          {sent ? <Small style={{ color: colors.sage }}>{t('outreach.sent')}</Small> : null}
+          {sent ? <Small style={{ color: colors.sageDeep }}>{t('outreach.sent')}</Small> : null}
           <Small>{t('outreach.sendNote', { name: lovedName })}</Small>
         </Card>
       </Section>
 
       {upsell ? <PlusUpsell feature="outreach" usedUp={free.usedUp && free.hadFree} /> : null}
-      {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+      {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
 
       {ideas ? (
         <Section title={t(ideas.action === 'reply' ? 'outreach.replyIdeas' : 'outreach.ideas')}>
@@ -211,7 +211,7 @@ export default function Outreach() {
             {mode !== 'synced' ? <Small>{t('outreach.demoNote')}</Small> : null}
             {ideas.s.safety ? (
               <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
-                <Body style={{ fontWeight: '700', color: colors.coral }}>{ideas.s.safetyNote || t('outreach.safetyDefault')}</Body>
+                <Body style={{ fontWeight: '700', color: colors.coralDeep }}>{ideas.s.safetyNote || t('outreach.safetyDefault')}</Body>
                 <EmergencyButtons lines={['call911', 'call988']} />
               </Card>
             ) : null}
@@ -238,7 +238,7 @@ export default function Outreach() {
           <Button kind="secondary" icon="sparkles" title={busy === 'reply' ? t('common:actions.oneMoment') : t('outreach.helpAnswer')} disabled={!theirs.trim() || !!busy} onPress={() => ask('reply')} />
           {theirs.trim() ? (
             logged ? (
-              <Small style={{ color: colors.sage }}>{t('outreach.logged')}</Small>
+              <Small style={{ color: colors.sageDeep }}>{t('outreach.logged')}</Small>
             ) : (
               <View style={{ gap: space(2) }}>
                 <Label>{t('outreach.howSeemed', { name: lovedName })}</Label>

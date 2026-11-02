@@ -131,7 +131,7 @@ export default function Medications() {
                               accessibilityLabel={label}
                               disabled={!isMine}
                               onPress={() => toggleDose(med, tm, day)}
-                              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: on ? colors.sage : colors.bg, borderWidth: 1, borderColor: on ? colors.sage : colors.line }}
+                              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: on ? colors.sageDeep : colors.bg, borderWidth: 1, borderColor: on ? colors.sageDeep : colors.line }}
                             >
                               <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={on ? '#fff' : colors.muted} />
                               <Text style={{ fontWeight: '700', color: on ? '#fff' : colors.ink }}>{label}</Text>
@@ -207,7 +207,7 @@ export default function Medications() {
           keyboardType="number-pad"
           maxLength={String(MAX_REFILL_DAYS).length}
         />
-        {refillErr ? <Small style={{ color: colors.coral }}>{t('sheet.refillInvalid')}</Small> : null}
+        {refillErr ? <Small style={{ color: colors.coralDeep }}>{t('sheet.refillInvalid')}</Small> : null}
         <Row style={{ justifyContent: 'space-between' }}>
           <Body style={{ flex: 1 }}>{t('sheet.shareProgress')}</Body>
           <Switch accessibilityLabel={t('sheet.shareProgress')} value={share} onValueChange={setShare} />

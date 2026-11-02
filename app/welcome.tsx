@@ -95,8 +95,8 @@ export default function Welcome() {
             </View>
             <Field label={t('welcome.email')} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" textContentType="emailAddress" />
             <Field label={t('welcome.password')} value={password} onChangeText={setPassword} secureTextEntry autoComplete={tab === 'signup' ? 'new-password' : 'current-password'} textContentType={tab === 'signup' ? 'newPassword' : 'password'} placeholder={tab === 'signup' ? t('welcome.passwordHint') : undefined} onSubmitEditing={submit} />
-            {msg ? <Small style={{ color: colors.coral }}>{msg}</Small> : null}
-            {note ? <Small style={{ color: colors.sage }}>{note}</Small> : null}
+            {msg ? <Small style={{ color: colors.coralDeep }}>{msg}</Small> : null}
+            {note ? <Small style={{ color: colors.sageDeep }}>{note}</Small> : null}
             <Button title={busy ? t('common:actions.oneMoment') : tab === 'signup' ? t('welcome.createAccount') : t('welcome.signIn')} onPress={submit} disabled={busy || !canSubmit} />
             {tab === 'signin' ? <Button small kind="ghost" title={t('welcome.forgot')} onPress={forgot} disabled={busy} /> : null}
             <Small style={{ textAlign: 'center' }}>

@@ -42,7 +42,7 @@ export function DangerConfirm({ label, expected, body, onConfirm }: { label: str
         />
         <Button small kind="ghost" title={t('common:actions.cancel')} onPress={() => { setOpen(false); setTyped(''); }} />
       </View>
-      {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+      {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
     </Card>
   );
 }

@@ -81,7 +81,7 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
           </Small>
         </View>
       ) : null}
-      {tooLong ? <Small style={{ color: colors.coral }}>{t('common:errors.tooLong', { max: LIMITS.message })}</Small> : null}
+      {tooLong ? <Small style={{ color: colors.coralDeep }}>{t('common:errors.tooLong', { max: LIMITS.message })}</Small> : null}
       <View style={styles.composer}>
         <TextInput
           value={text}

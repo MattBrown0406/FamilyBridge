@@ -228,7 +228,7 @@ export function MemberPicker({ value, onChange, includeProfessionals = false, on
         return (
           <ChoicePressable key={m.id} accessibilityRole="radio" aria-checked={on} accessibilityLabel={m.name} onPress={() => onChange(m.id)} style={[s.memberChip, on && { borderColor: m.color, backgroundColor: `${m.color}14` }]}>
             <Avatar member={m} size={22} />
-            <Text style={[s.chipText, on && { color: m.color }]}>{m.name}</Text>
+            <Text style={[s.chipText, on && { color: textColor(m.color) }]}>{m.name}</Text>
           </ChoicePressable>
         );
       })}
@@ -263,7 +263,7 @@ export function Stat({ label, value, sub, color = colors.bridge, icon }: { label
         {icon ? <Ionicons name={icon} size={15} color={color} /> : null}
         <Label>{label}</Label>
       </View>
-      <Text style={{ fontSize: 26, fontWeight: '800', color }}>{value}</Text>
+      <Text style={{ fontSize: 26, fontWeight: '800', color: textColor(color) }}>{value}</Text>
       {sub ? <Small>{sub}</Small> : null}
     </Card>
   );

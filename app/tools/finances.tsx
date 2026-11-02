@@ -207,13 +207,13 @@ export default function Finances() {
           keyboardType="decimal-pad"
           placeholder="$0"
         />
-        {amountErr ? <Small style={{ color: colors.coral }}>{t('common:errors.amountRange')}</Small> : null}
+        {amountErr ? <Small style={{ color: colors.coralDeep }}>{t('common:errors.amountRange')}</Small> : null}
         <Field label={t('sheet.purpose')} value={purpose} onChangeText={setPurpose} placeholder={t('sheet.purposePlaceholder')} />
         <Label>{t('sheet.category')}</Label>
         <Chips options={CATS} value={cat} onChange={setCat} labels={CAT_LABEL} />
         <Label>{t('sheet.howPaid')}</Label>
         <Chips options={PAY} value={pay} onChange={setPay} labels={PAY_LABEL} />
-        {pay === 'cash' && rules.noCash ? <Small style={{ color: colors.coral }}>{t('sheet.noCashWarning')}</Small> : null}
+        {pay === 'cash' && rules.noCash ? <Small style={{ color: colors.coralDeep }}>{t('sheet.noCashWarning')}</Small> : null}
         <Button title={t('sheet.send')} onPress={submit} disabled={!amount || !purpose.trim()} />
       </Sheet>
 
