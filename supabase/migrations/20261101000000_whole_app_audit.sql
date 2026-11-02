@@ -2929,3 +2929,93 @@ begin
 end $$;
 revoke all on function public.regenerate_staff_code(uuid) from public, anon, service_role;
 grant execute on function public.regenerate_staff_code(uuid) to authenticated;
+
+-- 59c) Care tasks for someone who left: removing a member (or leaving on your own) left their open tasks assigned to
+--     them, so a task stayed on its own for someone who is gone (and the practice could still give a new task to a
+--     member who had left). remove_member now makes each open task for the member a whole-family one (assigned to
+--     no one), in the same transaction that marks them left, for an account and a member without one alike. Done
+--     tasks keep who they were for, as history. The task guard lets exactly that change through while a removal
+--     runs: an open task whose assignee has left goes to no one, and nothing else on the row changes; every other
+--     client change is checked as before. Deleting a member (account deletion, the admin portal) already clears
+--     every task for them through the foreign key. Tasks already assigned to someone who left are cleared once here.
+create or replace function public.guard_task_update()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if pg_trigger_depth() > 1 then return new; end if;
+  -- A removal (remove_member) making an open task for the member who left a whole-family one, and nothing else.
+  if coalesce(current_setting('familybridge.removing', true), '') = 'on'
+     and old.done_at is null and old.assigned_member_id is not null and new.assigned_member_id is null
+     and (to_jsonb(new) - 'assigned_member_id') = (to_jsonb(old) - 'assigned_member_id')
+     and exists (select 1 from family_members m where m.id = old.assigned_member_id and m.left_at is not null) then
+    return new;
+  end if;
+  if not pro_linked(old.family_id, old.org_id) then
+    if new.title <> old.title or new.detail is distinct from old.detail or new.due_day is distinct from old.due_day
+       or new.assigned_member_id is distinct from old.assigned_member_id or new.family_id <> old.family_id or new.org_id <> old.org_id then
+      raise exception 'only the professional can change a task';
+    end if;
+    new.created_at := old.created_at;
+    new.created_by_staff_id := old.created_by_staff_id;
+    if new.done_at is not null and old.done_at is null then
+      new.done_by_member_id := my_member_id(old.family_id);
+      new.done_at := now();
+    elsif new.done_at is not null then
+      new.done_by_member_id := old.done_by_member_id;
+      new.done_at := old.done_at;
+    else
+      new.done_by_member_id := null;
+    end if;
+  end if;
+  return new;
+end $$;
+
+create or replace function public.remove_member(p_member uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare fid uuid; target family_members;
+begin
+  select family_id into fid from family_members where id = p_member;
+  if fid is null then raise exception 'no such member'; end if;
+  perform 1 from families where id = fid for update;
+  select * into target from family_members where id = p_member;
+  if target.id is null then raise exception 'no such member'; end if;
+  if target.user_id is null then
+    -- A placeholder (no account). One removed before, or an account removed before (user_id cleared), has left.
+    if target.left_at is not null then raise exception 'no such member'; end if;
+    if not is_family_approver(target.family_id) then
+      raise exception 'only a parent or partner can remove someone';
+    end if;
+    perform set_config('familybridge.removing', 'on', true);
+    update family_members set left_at = now() where id = p_member;
+    update care_tasks set assigned_member_id = null
+     where family_id = target.family_id and assigned_member_id = p_member and done_at is null;
+    return;
+  end if;
+  if target.user_id <> auth.uid() and not is_family_approver(target.family_id) then
+    raise exception 'only a parent or partner can remove someone';
+  end if;
+  if target.status = 'active' and not exists (
+       select 1 from family_members m where m.family_id = target.family_id and m.id <> target.id
+         and m.user_id is not null and m.status = 'active') then
+    raise exception 'last_account'
+      using hint = 'You''re the last account in this family: use Delete account instead.';
+  end if;
+  perform set_config('familybridge.removing', 'on', true);
+  update family_members set user_id = null, left_at = now() where id = p_member;
+  update care_tasks set assigned_member_id = null
+   where family_id = target.family_id and assigned_member_id = p_member and done_at is null;
+  delete from push_tokens where user_id = target.user_id
+    and not exists (select 1 from family_members m where m.user_id = target.user_id and m.status = 'active')
+    and not exists (select 1 from org_staff o where o.user_id = target.user_id and o.status = 'active');
+end $$;
+revoke all on function public.remove_member(uuid) from public, anon;
+grant execute on function public.remove_member(uuid) to authenticated;
+
+
+do $$
+begin
+  perform set_config('familybridge.removing', 'on', true);
+  update care_tasks t set assigned_member_id = null
+    from family_members m
+   where m.id = t.assigned_member_id and m.left_at is not null and t.done_at is null;
+  perform set_config('familybridge.removing', '', true);
+end $$;
