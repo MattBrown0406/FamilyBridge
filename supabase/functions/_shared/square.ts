@@ -456,6 +456,9 @@ async function stopSuperseded(db: SupabaseClient, c: Row, later: Row, paymentId?
   const from = new Date(c.completed_at).getTime() - CLOCK_SKEW_MS;
   const to = new Date(later.completed_at).getTime() + CLOCK_SKEW_MS;
   const noCustomer = !pay.payment.customer_id;
+  // Its renewal set-up stopped at the customer, before any card or subscription: nothing of its own to stop (a customer
+  // Square may have made anyway, e.g. on a 5xx, has no subscription to search for).
+  if (noCustomer && c.renewal_setup === 'no_customer') return true;
   const customerIds: string[] = !noCustomer
     ? [pay.payment.customer_id]
     : (await practiceCustomers(c.org_id)).filter((x) => {
@@ -478,8 +481,6 @@ async function stopSuperseded(db: SupabaseClient, c: Row, later: Row, paymentId?
   // claim, come back later (the webhook retries; the return page reads "still processing").
   const lagging = Date.now() - new Date(c.completed_at).getTime() < FINISHING_MS;
   if (noCustomer && !customerIds.length) {
-    // Its renewal set-up stopped before any customer was made: nothing of its own to stop.
-    if (c.renewal_setup === 'no_customer') return true;
     if (lagging) throw new Error('Square customer not searchable yet');
     // After that, an admin checks Square.
     await flag(`A payment (checkout ${c.id}) was replaced by a later one before its renewal was saved — check Square for an extra subscription for this practice and cancel it.`);
@@ -514,7 +515,10 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
   let note: string | null = null;
   let prevNote: string | null = null;
   let existing: Row | null = null;
-  if (resume && !customerId) {
+  if (resume && !customerId && c.renewal_setup === 'no_customer') {
+    // The first attempt stopped at the customer, before any card or subscription: nothing in Square to check.
+    note = `Paid, but renewal couldn't be set up (checkout ${c.id}): set it up in Square.`;
+  } else if (resume && !customerId) {
     // The first attempt may have created a customer and a subscription that can't be found again reliably: no new
     // ones (a second subscription would charge the card twice). An admin finishes the renewal.
     note = `Paid, but renewal set-up was interrupted — check Square for a subscription for this practice (checkout ${c.id}) before setting one up.`;
@@ -552,14 +556,17 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
       // made the customer, card or subscription: nothing is saved, the claim stays, and a retry after FINISHING_MS
       // finds what was made (findCheckoutSubscription) instead of saving the plan as manual with a subscription
       // charging untracked.
-      if (!(e instanceof SquareError)) {
+      // A failure at the customer itself (no customer id yet) is different: the card and subscription come after it, so
+      // none was made, whatever the outcome (a 429 or 5xx included). At most a customer exists, which charges nothing:
+      // the plan is saved as manual now, with the mark below, so no retry or later checkout writes a "check Square" note.
+      if (customerId && !(e instanceof SquareError)) {
         console.error('square renewal setup: outcome unknown, left for a retry', c.id, e);
         throw e;
       }
       note = `Paid, but renewal couldn't be set up: ${e instanceof Error ? e.message : String(e)}`;
       console.error('square renewal setup', c.id, e);
-      // No customer was made for this checkout, so it can have no subscription either: noted on the checkout, so a
-      // later finalize of it (once a later checkout's record replaced this one) knows there is nothing to stop.
+      // It stopped before any customer was known for this checkout, so it can have no subscription either: noted on the
+      // checkout, so a later finalize of it (once a later checkout's record replaced this one) knows there is nothing to stop.
       // Best effort: an older database without the column, or a failed write, leaves the checkout as before.
       if (!customerId) {
         const { error } = await db.from('practice_checkouts').update({ renewal_setup: 'no_customer' }).eq('id', c.id);

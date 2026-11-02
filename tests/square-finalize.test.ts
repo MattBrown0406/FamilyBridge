@@ -1019,3 +1019,51 @@ test('sq: a 5xx or 429 is SquareUnavailableError (retry later), another 4xx stay
   await assert.rejects(shared.sq('/b'), (e) => e instanceof shared.SquareError);
   await assert.rejects(shared.sq('/c'), (e: any) => e instanceof shared.SquareUnavailableError && !(e instanceof shared.SquareError) && e.status === 429);
 });
+
+// Round 60: a failure at the customer POST (the payment has no customer) comes before any card or subscription, so it
+// is settled as "renewal couldn't be set up", with the no_customer mark, whatever Square answered: no retry note asking
+// to check Square, and a later checkout leaves no "extra subscription" note and holds no deletion.
+for (const [what, answer, madeAnyway] of [
+  ['a 429 RATE_LIMITED', () => Response.json({ errors: [{ category: 'RATE_LIMIT_ERROR', code: 'RATE_LIMITED', detail: 'slow down' }] }, { status: 429 }), false],
+  ['a 503 (nothing made)', () => Response.json({ errors: [{ category: 'API_ERROR', code: 'SERVICE_UNAVAILABLE', detail: 'down' }] }, { status: 503 }), false],
+  ['a 503 after Square made the customer anyway', () => Response.json({ errors: [{ category: 'API_ERROR', code: 'SERVICE_UNAVAILABLE', detail: 'down' }] }, { status: 503 }), true],
+] as const) {
+  test(`finalizeCheckout: ${what} on the customer POST with no payment customer is settled with the no_customer mark`, async () => {
+    const h = harness({ noCustomer: true });
+    h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'practice', period: 'monthly', amount_cents: 39900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+    h.setHook(async (path, body) => {
+      if (path !== '/v2/customers' || body.idempotency_key !== `cust-${CK}`) return;
+      if (madeAnyway) h.customers.push({ id: 'CUSTX', reference_id: body.reference_id, note: body.note, created_at: new Date().toISOString() });
+      return answer();
+    });
+    assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+    assert.equal(h.bill().status, 'manual');
+    assert.match(h.bill().note, /^Paid, but renewal couldn't be set up/);
+    assert.equal(h.checkout().renewal_setup, 'no_customer');
+    assert.ok(!h.square.some((x) => x === 'POST /v2/cards' || x === 'POST /v2/subscriptions'), 'no card or subscription tried');
+    h.setHook();
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal((await quiet(() => h.finalize({ checkoutId: 'B' }))).ok, true);
+    assert.equal(await quiet(() => h.shared.settlePaidCheckouts(h.db, O)), true, 'nothing to wait for, even right after the claim');
+    h.ageClaim(10 * 60e3);
+    assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+    assert.equal(await quiet(() => h.shared.settlePaidCheckouts(h.db, O)), true);
+    assert.doesNotMatch(String(h.bill().note ?? ''), /check Square|extra subscription/);
+  });
+}
+
+test('finalizeCheckout: a retry after the customer POST failed (and the record save too) writes no "check Square" note', async () => {
+  const h = harness({ noCustomer: true });
+  h.setHook(async (path) => (path === '/v2/customers' ? Response.json({ errors: [{ detail: 'slow down' }] }, { status: 429 }) : undefined));
+  h.setFail((t, op, n) => t === 'practice_billing' && op === 'upsert' && n === 1);
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 500);
+  assert.equal(h.checkout().renewal_setup, 'no_customer');
+  h.setHook();
+  h.setFail();
+  h.ageClaim(10 * 60e3);
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  assert.equal(h.bill().status, 'manual');
+  assert.match(h.bill().note, /renewal couldn't be set up/);
+  assert.doesNotMatch(h.bill().note, /check Square/);
+  assert.equal(h.square.filter((x) => x === 'POST /v2/customers').length, 1, 'no new customer on the retry');
+});
