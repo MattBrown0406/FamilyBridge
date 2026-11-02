@@ -33,3 +33,18 @@ test('a long stored value with no code is dropped; a normal code reads as saved'
   store.set(KEY, 'ABCDEFGHIJKL');
   assert.equal(await pc.readPendingConnect(), 'ABCDEFGHIJKL', 'twelve characters is still a code');
 });
+
+test('a code saved before any family is offered in any family; once a family is made with it, in that family only', async () => {
+  const { pc } = load();
+  await pc.savePendingConnect('AB12CD34');
+  assert.equal(await pc.readPendingConnect(), 'AB12CD34', 'before any family');
+  assert.equal(await pc.readPendingConnect('fam-b'), 'AB12CD34', 'a family joined after a connect link was opened');
+  await pc.tagPendingConnect('fam-a');
+  assert.equal(await pc.readPendingConnect('fam-a'), 'AB12CD34', 'the family made with it');
+  assert.equal(await pc.readPendingConnect('fam-b'), null, 'not a family joined later on this device');
+  assert.equal(await pc.readPendingConnect(), null, 'not a new sign-up on this device either');
+  await pc.tagPendingConnect('fam-b');
+  assert.equal(await pc.readPendingConnect('fam-a'), 'AB12CD34', 'stays the first family\'s');
+  await pc.clearPendingConnect();
+  assert.equal(await pc.readPendingConnect('fam-a'), null);
+});

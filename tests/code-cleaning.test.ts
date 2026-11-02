@@ -47,7 +47,7 @@ function onboarding(calls: string[], saved: string[] = []) {
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': { addDays: (d: Date) => d, dayKey: () => '2026-11-01' },
     '@/lib/links': loadModule('src/lib/links.ts', {}),
-    '@/lib/pendingConnect': { clearPendingConnect: async () => { saved.push('cleared'); }, clearPendingInvite: async () => {}, markFreshFamily: async () => {}, readPendingConnect: async () => null, readPendingInvite: async () => null, savePendingConnect: async (c: string) => { saved.push(c); } },
+    '@/lib/pendingConnect': { clearPendingConnect: async () => { saved.push('cleared'); }, clearPendingInvite: async () => {}, markFreshFamily: async () => {}, readPendingConnect: async () => null, readPendingInvite: async () => null, savePendingConnect: async (c: string) => { saved.push(c); }, tagPendingConnect: async () => {} },
     '@/lib/onboardingForm': { asksStage: () => true, createReady: () => true, MAX_DAYS: 36500, parseDays: () => undefined, stageFor: () => null },
     '@/store/FamilyStore': { useFamily: () => ({ syncError: null, createFamily: async () => null, createOrg: async () => null,
       joinFamily: async (c: string) => { calls.push(`family:${c}`); return 'stop'; }, joinOrg: async (c: string) => { calls.push(`org:${c}`); return 'stop'; } }) },

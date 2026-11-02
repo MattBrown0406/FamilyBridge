@@ -13,6 +13,7 @@ function mount(store: { mode: string; createFamily: () => Promise<{ error: strin
   };
   const el = (type: any, props: any) => ({ type, props });
   const did: string[] = [];
+  const tagged: string[] = [];
   const { default: Onboarding } = loadModule('app/onboarding.tsx', { 'react-native-keyboard-controller': { KeyboardAwareScrollView: 'KASV' },
     '@expo/vector-icons': { Ionicons: 'I' }, '@/components/AccountSection': { AccountSection: 'AS' }, react,
     'react-native': { ScrollView: 'SV', StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
@@ -20,7 +21,7 @@ function mount(store: { mode: string; createFamily: () => Promise<{ error: strin
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': { addDays: (d: Date) => d, dayKey: () => '2026-11-01' },
     '@/lib/links': { cleanCode: (c: string) => c.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') },
-    '@/lib/pendingConnect': { clearPendingConnect: async () => {}, clearPendingInvite: async () => { did.push('clearInvite'); }, markFreshFamily: async (id: any, f: any) => { did.push(`fresh:${id}:${f}`); }, readPendingConnect: async () => null, readPendingInvite: async () => null, savePendingConnect: async () => {} },
+    '@/lib/pendingConnect': { clearPendingConnect: async () => {}, clearPendingInvite: async () => { did.push('clearInvite'); }, markFreshFamily: async (id: any, f: any) => { did.push(`fresh:${id}:${f}`); }, readPendingConnect: async () => null, readPendingInvite: async () => null, savePendingConnect: async () => {}, tagPendingConnect: async (id: string) => { tagged.push(id); } },
     '@/lib/onboardingForm': { asksStage: () => false, createReady: () => true, MAX_DAYS: 36500, parseDays: () => undefined, stageFor: () => null },
     '@/store/FamilyStore': { useFamily: () => ({ syncError: null, mode: store.mode, joinFamily: store.joinFamily ?? (async () => null), createFamily: store.createFamily, createOrg: async () => null, joinOrg: async () => null }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 }, '@/types': { FAMILY_FOCUSES: [], FAMILY_STAGES: [] },
@@ -34,7 +35,7 @@ function mount(store: { mode: string; createFamily: () => Promise<{ error: strin
     await render().find((n) => n.props?.title === submit).props.onPress();
     render();
   };
-  return { did, render, fill };
+  return { did, tagged, render, fill };
 }
 
 test('a family made, then a "start not saved" error: the invite is used up and Today gets its first step', async () => {
@@ -90,4 +91,14 @@ test('round 65: a join never marks the family fresh', async () => {
   await m.fill(1, 'onboarding.joinSubmit');
   m.render();
   assert.deepEqual(m.did, ['clearInvite']);
+});
+
+test('round 79: a family made here keeps the saved provider code as its own; a create that made nothing does not', async () => {
+  const made = { mode: 'noFamily', createFamily: async () => { made.mode = 'synced'; return { error: null, created: true, familyId: 'fam' }; } };
+  const m = mount(made);
+  await m.fill(0, 'onboarding.createSubmit');
+  assert.deepEqual(m.tagged, ['fam']);
+  const none = mount({ mode: 'noFamily', createFamily: async () => ({ error: 'Network request failed', created: false }) });
+  await none.fill(0, 'onboarding.createSubmit');
+  assert.deepEqual(none.tagged, []);
 });

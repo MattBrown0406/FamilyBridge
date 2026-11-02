@@ -13,15 +13,44 @@ export async function savePendingConnect(code: string): Promise<void> {
   if (c.length >= 6) await AsyncStorage.setItem(KEY, c).catch(() => {});
 }
 
-export async function readPendingConnect(): Promise<string | null> {
+/**
+ * The saved code, and the family it was saved for once one is made with it. A code with no family was saved before
+ * any family existed here (sign-up, or a connect link opened first) and is for whichever family this person is in.
+ */
+async function readStored(): Promise<{ code: string; familyId?: string } | null> {
   const v = await AsyncStorage.getItem(KEY).catch(() => null);
-  if (v === null || v.length <= 12) return v;
-  // Saved by a build that ran a pasted link together (HTTPS…CONNECTAB12CD34): the code is what follows the last
-  // CONNECT or JOIN. Anything else that long isn't a code, so it's dropped.
-  const legacy = /(?:CONNECT|JOIN)([A-Z0-9]{6,12})$/.exec(v)?.[1];
-  if (legacy) return legacy;
+  if (v === null) return null;
+  if (v.startsWith('{')) {
+    try {
+      const o = JSON.parse(v) as { code?: unknown; familyId?: unknown };
+      if (typeof o.code === 'string' && typeof o.familyId === 'string') return { code: o.code, familyId: o.familyId };
+    } catch {
+      /* not a saved code: dropped below */
+    }
+  } else if (v.length <= 12) return { code: v };
+  else {
+    // Saved by a build that ran a pasted link together (HTTPS…CONNECTAB12CD34): the code is what follows the last
+    // CONNECT or JOIN. Anything else that long isn't a code, so it's dropped.
+    const legacy = /(?:CONNECT|JOIN)([A-Z0-9]{6,12})$/.exec(v)?.[1];
+    if (legacy) return { code: legacy };
+  }
   await AsyncStorage.removeItem(KEY).catch(() => {});
   return null;
+}
+
+/**
+ * The saved code for `familyId` (the family this person is in now; none before they have one). A code saved while
+ * making another family on this device is that family's, so it isn't offered in a family joined later.
+ */
+export async function readPendingConnect(familyId?: string | null): Promise<string | null> {
+  const s = await readStored();
+  return s && (!s.familyId || s.familyId === familyId) ? s.code : null;
+}
+
+/** A family was just made with the saved code: from now on it is offered in that family only. */
+export async function tagPendingConnect(familyId: string): Promise<void> {
+  const s = await readStored();
+  if (s && !s.familyId) await AsyncStorage.setItem(KEY, JSON.stringify({ code: s.code, familyId })).catch(() => {});
 }
 
 export async function clearPendingConnect(): Promise<void> {

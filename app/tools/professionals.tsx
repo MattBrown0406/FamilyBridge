@@ -21,7 +21,9 @@ export default function Professionals() {
   const { t } = useTranslation('careTeam');
   const { care, careKnown, canDecide, previewOrg, connect, defaultScopes } = useCare();
   // The code saved from a link or at sign-up is for the real account, not the demo.
-  const { mode, refresh } = useFamily();
+  const { mode, refresh, state } = useFamily();
+  // A code saved while making another family on this device is that family's (pendingConnect.ts).
+  const familyId = state?.familyId;
   const [retrying, setRetrying] = useState(false);
   const synced = mode === 'synced';
   const loaded = mode !== 'loading';
@@ -91,7 +93,7 @@ export default function Professionals() {
       prefilled.current = p;
       setCode(p);
     } else if (synced) {
-      void readPendingConnect().then((c) => {
+      void readPendingConnect(familyId).then((c) => {
         const saved = clean(c);
         if (!saved) return;
         setCode((v) => {
@@ -101,7 +103,7 @@ export default function Professionals() {
         });
       });
     }
-  }, [params.code, synced]);
+  }, [params.code, synced, familyId]);
 
   // Look the prefilled code up once this person can decide, so they only have to choose what to share.
   useEffect(() => {

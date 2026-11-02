@@ -35,6 +35,7 @@ test('an older mark without a family id is not fresh', async () => {
 
 test('Today\'s first-step card reads the mark for the family on screen', async () => {
   const asked: any[] = [];
+  const askedCode: any[] = [];
   const el = (type: any, props: any) => ({ type, props });
   const { FirstStepCard } = loadModule('src/components/FirstStepCard.tsx', {
     '@expo/vector-icons': { Ionicons: 'I' },
@@ -48,11 +49,12 @@ test('Today\'s first-step card reads the mark for the family on screen', async (
     '@/lib/firstStep': { firstStep: () => ({ key: 'k', icon: 'i', href: '/' }) },
     '@/lib/freeAi': { useFreeAi: () => ({ left: 0 }) },
     '@/lib/scores': { canManageFamily: () => true },
-    '@/lib/pendingConnect': { clearFreshFamily: async () => {}, clearPendingConnect: async () => {}, readFreshFamily: async (id: any) => { asked.push(id); return null; }, readPendingConnect: async () => null },
+    '@/lib/pendingConnect': { clearFreshFamily: async () => {}, clearPendingConnect: async () => {}, readFreshFamily: async (id: any) => { asked.push(id); return null; }, readPendingConnect: async (id: any) => { askedCode.push(id); return null; } },
     '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'famB', members: [] }, update: () => {}, mode: 'synced', me: { id: 'm' } }) },
     '@/theme': { colors: {}, space: () => 0 },
     '@/types': { FAMILY_FOCUSES: ['staying', 'safety'] },
   });
   FirstStepCard({ helper: true });
   assert.deepEqual(asked, ['famB']);
+  assert.deepEqual(askedCode, ['famB'], 'round 79: the saved provider code is read for this family');
 });

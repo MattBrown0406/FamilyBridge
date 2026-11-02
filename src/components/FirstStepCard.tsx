@@ -32,7 +32,7 @@ export function FirstStepCard({ helper }: { helper: boolean }) {
   const familyId = state.familyId;
   useFocusEffect(
     useCallback(() => {
-      void readPendingConnect().then(setCode);
+      void readPendingConnect(familyId).then(setCode);
       void readFreshFamily(familyId).then(setFresh);
     }, [familyId]),
   );

@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { Body, Button, Card, Chips, Field, H1, Label, Small } from '@/components/ui';
 import { addDays, dayKey } from '@/lib/dates';
 import { cleanCode } from '@/lib/links';
-import { clearPendingConnect, clearPendingInvite, markFreshFamily, readPendingConnect, readPendingInvite, savePendingConnect } from '@/lib/pendingConnect';
+import { clearPendingConnect, clearPendingInvite, markFreshFamily, readPendingConnect, readPendingInvite, savePendingConnect, tagPendingConnect } from '@/lib/pendingConnect';
 import { asksStage, createReady, MAX_DAYS, parseDays, stageFor } from '@/lib/onboardingForm';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -98,6 +98,8 @@ export default function Onboarding() {
     if (!e && path === 'join') void clearPendingInvite();
     if (made?.created) {
       void clearPendingInvite();
+      // The provider code saved for this family is its own: not offered in a family joined later on this device.
+      if (made.familyId) void tagPendingConnect(made.familyId);
       if (role !== 'recovery' && made.familyId) void markFreshFamily(made.familyId, focus);
     }
     // Already in the person's language (a wrong invite code and a wrong staff code each have their own message).
