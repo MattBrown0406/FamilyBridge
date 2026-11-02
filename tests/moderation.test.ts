@@ -600,6 +600,30 @@ test('Spanish: clear profanity blocks; what is said to someone warns; how a fami
     'Esa película fue buena',
     'Eres muy valiente',
     'Te voy a llamar a las tres',
-    'Te voy a pegar el recibo aquí'.replace('pegar', 'mandar'),
+    'Te voy a pegar el recibo aquí',
+    'Te pego el enlace aquí abajo',
+    'Lo voy a partir en dos',
+    'Le va a hacer daño seguir bebiendo',
+    'No eres un fracasado, hijo. Te queremos.',
+    'No eres una vergüenza',
+    'Tú no eres basura',
+    'Una recaída no significa que eres un fracasado',
+    'No te voy a hacer daño',
+    'Nunca te voy a lastimar',
+    'Ve al tratamiento, no te vas a arrepentir',
+    'Mis dos hijos son adictos',
+    'Las drogas son una desgracia',
+    'Un cono de helado',
+    'Trabajo de pinche en un restaurante',
+    'Nadie te quiere como yo',
+    '¿Quién te dijo que no vales nada?',
+    'Fuimos al parque Chingaza',
   ]) assert.equal(moderate(m).level, 'ok', m);
+});
+
+test('Spanish: a long run of small words can\'t freeze the filter', () => {
+  const started = Date.now();
+  moderate(`eres ${'una '.repeat(1500)}inútil`);
+  moderate(`tu ${'un '.repeat(1500)}`);
+  assert.ok(Date.now() - started < 200, `${Date.now() - started} ms`);
 });

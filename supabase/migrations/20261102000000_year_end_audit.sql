@@ -1155,7 +1155,7 @@ begin
   end loop;
   return t ~ '\m(f+u+c*k+\w*|fck\w*|fuk\w*|motherf\w*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard\w*|a+s+s+h+o+l+e+\w*|dickhead\w*|cunt\w*|whore\w*|slut\w*|twat\w*|stfu|gtfo|wtf)\M'
       or t ~ '(\myou(''|\s+a)?re\s+(an?\s+|such\s+an?\s+|so\s+)?|\m(you|your|ur)\s+(an?|such\s+an?)\s+|\m(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?\M(?!''s\M)'
-      or t ~ '\m(mierdas?|pendej[oa]s?|cabr[oó]n(es)?|cabronas?|hij[oa]s?\s+de\s+(puta|perra)|hijueputas?|chinga\w*|chingue\w*|maric[oó]n(es)?)\M'
+      or t ~ '\m(mierdas?|pendej[oa]s?|cabr[oó]n(es)?|cabronas?|hij[oa]s?\s+de\s+(puta|perra)|hijueputas?|chinga(s|n|r|d[oa]s?|der[oa]s?|ste|ron|mos|ndo|r(te|se|me|lo|la))?|chingue(s|n)?|maric[oó]n(es)?)\M'
       or t ~ '\m(junkie|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend|retard|retarded)s?\M'
       or t ~ '^[^[:alnum:]]*((just|go|please|plz|pls|u|you|should|now|seriously|literally|so|then|ok|okay)[^[:alnum:]]+)*(kill\s+(yourself|urself)|kys)([^[:alnum:]]+(now|already|lol|then|please|pls|plz))*[^[:alnum:]]*$';
 end $$;

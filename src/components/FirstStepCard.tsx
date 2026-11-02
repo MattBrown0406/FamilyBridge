@@ -48,16 +48,16 @@ export function FirstStepCard({ helper }: { helper: boolean }) {
   // Only a parent or partner sets the money rules: it stays on their card, and starting it here would clear it for them.
   if (step.key === 'money' && !canManageFamily(me, state.members)) return null;
   const done = () => {
-    // Started or dismissed: the saved code is forgotten (Start opens Our Professionals with it in the link).
-    setFresh(null);
+    // Dismissing a provider's code leaves the family's own first step, which shows next.
     if (usableCode) {
       setCode(null);
       void clearPendingConnect();
+      return;
     }
+    setFresh(null);
     void clearFreshFamily();
-    // Only a code (no focus): the server may predate first_step_done_at, so the code was all there was to clear.
-    // Not for a provider's code: the family's own first step is still theirs to take.
-    if (!usableCode && state.focus && !state.firstStepDoneAt) update((s) => ({ ...s, firstStepDoneAt: new Date().toISOString() }));
+    // No focus: the server may predate first_step_done_at, so there's nothing to stamp.
+    if (state.focus && !state.firstStepDoneAt) update((s) => ({ ...s, firstStepDoneAt: new Date().toISOString() }));
   };
   const start = () => {
     // A provider's code stays until it's used (Our Professionals clears it), so backing out doesn't lose it.

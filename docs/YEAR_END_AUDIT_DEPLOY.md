@@ -82,6 +82,7 @@ done
 - Someone on 6.1 who logs a money request for another account holder (a sibling, or in a recovery-only couple the other person) is refused, with a banner in English. No data is damaged.
 - Someone in recovery on 6.1 who edits the recovery date is refused the same way when the family has helpers.
 - 6.1's practice screen doesn't say who a reply reaches, so crisis line staff should be on 6.2 first.
+- Someone on 6.1 who writes clear Spanish profanity (`mierda`, `pendejo`, ...) sees it post, then disappear, with an English banner: 6.1's own filter doesn't know these words, and its message isn't restored. To avoid that, hold section 25's one regex line until 6.1 retires; 6.2's client stops these words either way.
 - In a family with no parent or partner, a sibling on 6.1 now gets the "open FamilyBridge to vote" push but 6.1's screen still says only parents can vote. Those requests were already stuck before this; 6.2 lets them vote.
 
 ## Decisions before submitting 6.2
