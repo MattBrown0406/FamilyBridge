@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { callNumber } from '@/components/callNumber';
@@ -10,13 +10,14 @@ import { useTogether } from '@/components/together/useTogether';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { NALOXONE_NATIONAL, NALOXONE_STATES, nextDistroFor, RESOURCES_VERIFIED_ON, STATE_CODES, type ResourceLink } from '@/data/naloxone';
-import { addDays, dayKey, fmtDay, parseDay } from '@/lib/dates';
+import { addDays, dayKey, fmtDayYear, parseDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { kitStatus, lowerTolerance, naloxoneReadiness } from '@/lib/safety';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { NaloxoneKit } from '@/types';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 const KINDS: NaloxoneKit['kind'][] = ['nasal', 'injection', 'other'];
 const QUIZ = ['first', 'how', 'second', 'stay', 'safe'] as const;
@@ -51,6 +52,8 @@ export default function Naloxone() {
   const [viewState, setViewState] = useState<string | null>(null);
   const [picker, setPicker] = useState(false);
 
+  // The person in recovery reads the same safety facts as "you"; the reason behind the window stays the helpers'.
+  const self = me.role === 'recovery';
   const ready = naloxoneReadiness(state);
   const low = lowerTolerance(state);
   const iTrained = state.training.some((x) => x.memberId === me.id && x.kind === 'naloxone');
@@ -62,7 +65,8 @@ export default function Naloxone() {
 
   const openKit = (k: NaloxoneKit | null) => {
     setEdit(k ?? { id: '', location: '', kind: 'nasal', createdAt: '' });
-    setHolder(k?.holderId ?? me.id);
+    // A new kit starts with you; a kit in a shared spot stays in a shared spot until someone is picked.
+    setHolder(k ? k.holderId ?? '' : me.id);
     setWhere(k?.location ?? '');
     setExpires(k?.expiresOn ? parseDay(k.expiresOn) : addDays(new Date(), 365));
     setNoDate(!!k && !k.expiresOn);
@@ -87,8 +91,11 @@ export default function Naloxone() {
   const correct = (q: string) => answers[q] === 0;
   const done = QUIZ.every((q) => answers[q] !== undefined);
   const allRight = QUIZ.every(correct);
+  // On the last right answer, not on Done: the screen already says the family can see it.
+  useEffect(() => {
+    if (quiz && allRight && !iTrained) update((s) => ({ ...s, training: [...s.training, { memberId: me.id, kind: 'naloxone', doneAt: new Date().toISOString() }] }));
+  }, [quiz, allRight]); // eslint-disable-line react-hooks/exhaustive-deps
   const finishQuiz = () => {
-    if (allRight && !iTrained) update((s) => ({ ...s, training: [...s.training, { memberId: me.id, kind: 'naloxone', doneAt: new Date().toISOString() }] }));
     setQuiz(false);
     setAnswers({});
   };
@@ -102,9 +109,9 @@ export default function Naloxone() {
         <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
           <Row>
             <Ionicons name="alert-circle" size={22} color={colors.coral} />
-            <H2 style={{ flex: 1, color: colors.coral, fontSize: 17 }}>{t('naloxone.lowTitle', { name: lovedName })}</H2>
+            <H2 style={{ flex: 1, color: colors.coralDeep, fontSize: 17 }}>{self ? t('naloxone.lowTitleSelf') : t('naloxone.lowTitle', { name: lovedName })}</H2>
           </Row>
-          <Body>{t(low.reason === 'cameHome' ? 'naloxone.lowCameHome' : 'naloxone.lowRelapse', { name: lovedName })}</Body>
+          <Body>{self ? t('naloxone.lowSelf') : t(low.reason === 'cameHome' ? 'naloxone.lowCameHome' : 'naloxone.lowRelapse', { name: lovedName })}</Body>
         </Card>
       ) : null}
 
@@ -114,25 +121,31 @@ export default function Naloxone() {
             {state.naloxoneKits.map((k) => {
               const status = kitStatus(k);
               const h = k.holderId ? member(k.holderId) : undefined;
+              const where = k.location || t('naloxone.noLocation');
+              const who = [h ? t('naloxone.heldBy', { name: h.name }) : t('naloxone.noHolder'), t(`naloxone.kinds.${k.kind}`)].join(' · ');
+              const statusText = status === 'noDate' ? t('naloxone.status.noDate') : t(`naloxone.status.${status}`, { day: fmtDayYear(k.expiresOn!) });
               return (
-                <Row key={k.id} style={{ alignItems: 'flex-start' }}>
+                <View key={k.id} style={{ gap: space(1) }}>
+                <Row style={{ alignItems: 'flex-start' }}>
                   {h ? <Avatar member={h} size={28} /> : <Ionicons name="location" size={24} color={colors.sage} />}
-                  <Pressable style={{ flex: 1, gap: 3 }} onPress={() => openKit(k)} accessibilityRole="button" accessibilityLabel={t('naloxone.edit')}>
-                    <Body style={{ fontWeight: '700' }}>{k.location || t('naloxone.noLocation')}</Body>
-                    <Small>{[h ? t('naloxone.heldBy', { name: h.name }) : t('naloxone.noHolder'), t(`naloxone.kinds.${k.kind}`)].join(' · ')}</Small>
+                  {/* A screen reader reads the kit itself (where, who, type, status); "Edit kit" is what a tap does. */}
+                  <Pressable style={{ flex: 1, gap: 3 }} onPress={() => openKit(k)} accessibilityRole="button" accessibilityLabel={[where, who, statusText].join(', ')} accessibilityHint={t('naloxone.edit')}>
+                    <Body style={{ fontWeight: '700' }}>{where}</Body>
+                    <Small>{who}</Small>
                     <View style={{ flexDirection: 'row' }}>
-                      <Pill text={status === 'noDate' ? t('naloxone.status.noDate') : t(`naloxone.status.${status}`, { day: fmtDay(k.expiresOn!) })} color={KIT_STATUS_COLOR[status]} />
+                      <Pill text={statusText} color={KIT_STATUS_COLOR[status]} />
                     </View>
                   </Pressable>
-                  <ConfirmButton icon="trash-outline" title={t('common:actions.remove')} message={t('naloxone.removeConfirm', { where: k.location || t('naloxone.noLocation') })} onConfirm={() => removeKit(k.id)} />
                 </Row>
+                  <ConfirmButton icon="trash-outline" title={t('common:actions.remove')} message={t('naloxone.removeConfirm', { where: k.location || t('naloxone.noLocation') })} onConfirm={() => removeKit(k.id)} />
+                </View>
               );
             })}
-            {ready.attention.length ? <Small style={{ color: colors.coral }}>{t('naloxone.replaceTip')}</Small> : null}
+            {ready.attention.length ? <Small style={{ color: colors.coralDeep }}>{t('naloxone.replaceTip')}</Small> : null}
           </Card>
         ) : (
           <Card style={{ gap: space(2) }}>
-            <Body>{t('naloxone.noneYet')}</Body>
+            <Body>{t(self ? 'naloxone.noneYetSelf' : 'naloxone.noneYet')}</Body>
             <Button icon="add-circle" title={t('naloxone.addFirst')} onPress={() => openKit(null)} />
           </Card>
         )}
@@ -169,9 +182,9 @@ export default function Naloxone() {
                     const on = picked === j;
                     const color = picked === undefined ? colors.line : j === 0 ? colors.sage : on ? colors.coral : colors.line;
                     return (
-                      <Pressable key={j} accessibilityRole="radio" accessibilityState={{ selected: on }} disabled={picked !== undefined} onPress={() => setAnswers((a) => ({ ...a, [q]: j }))} style={[styles.option, { borderColor: color, backgroundColor: picked !== undefined && j === 0 ? colors.sageSoft : on ? colors.coralSoft : colors.card }]}>
+                      <ChoicePressable key={j} accessibilityRole="radio" aria-checked={on} disabled={picked !== undefined} onPress={() => setAnswers((a) => ({ ...a, [q]: j }))} style={[styles.option, { borderColor: color, backgroundColor: picked !== undefined && j === 0 ? colors.sageSoft : on ? colors.coralSoft : colors.card }]}>
                         <Text style={styles.optionText}>{o}</Text>
-                      </Pressable>
+                      </ChoicePressable>
                     );
                   })}
                   {picked !== undefined ? <Small style={{ color: colors.ink }}>{t(`naloxone.quiz.${q}.why`)}</Small> : null}
@@ -258,17 +271,17 @@ export default function Naloxone() {
         </Card>
       </Section>
 
-      <Small>{RESOURCES_VERIFIED_ON ? t('naloxone.verified', { day: fmtDay(RESOURCES_VERIFIED_ON) }) : t('naloxone.verifiedNoDate')}</Small>
+      <Small>{RESOURCES_VERIFIED_ON ? t('naloxone.verified', { day: fmtDayYear(RESOURCES_VERIFIED_ON) }) : t('naloxone.verifiedNoDate')}</Small>
 
       <Sheet visible={edit !== null} onClose={() => setEdit(null)} title={edit?.id ? t('naloxone.edit') : t('naloxone.add')}>
         <Label>{t('naloxone.holder')}</Label>
         <MemberPicker value={holder} onChange={setHolder} />
-        <Button small kind="ghost" title={t('naloxone.sharedSpot')} onPress={() => setHolder('')} />
+        <Button small kind={holder ? 'ghost' : 'secondary'} icon={holder ? undefined : 'checkmark'} title={t('naloxone.sharedSpot')} onPress={() => setHolder('')} />
         <Field label={t('naloxone.where')} placeholder={t('naloxone.wherePlaceholder')} value={where} onChangeText={setWhere} maxLength={200} />
         <Label>{t('naloxone.kind')}</Label>
         <Chips options={KINDS} value={kind} onChange={setKind} labels={Object.fromEntries(KINDS.map((k) => [k, t(`naloxone.kinds.${k}`)]))} />
         <Label>{t('naloxone.expires')}</Label>
-        {noDate ? null : <DateTimeField value={expires} onChange={setExpires} />}
+        {noDate ? null : <DateTimeField value={expires} onChange={setExpires} label={t('naloxone.expires')} />}
         <Row>
           <Body style={{ flex: 1 }}>{t('naloxone.noDateToggle')}</Body>
           <Switch value={noDate} onValueChange={setNoDate} accessibilityLabel={t('naloxone.noDateToggle')} />

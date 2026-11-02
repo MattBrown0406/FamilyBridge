@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadModule } from './helpers/module';
+import { median as realMedian } from '../src/lib/signals';
+import * as serverClock from '../src/lib/serverClock';
 
 const i18n = { t: (k: string) => k, language: 'en' };
 const errors = loadModule('src/lib/errors.ts', { '@/i18n': { __esModule: true, default: i18n } });
@@ -47,7 +49,7 @@ test('invite and connect links carry a clean code; only code-shaped paths are ac
   assert.equal(links.codeFromPath(undefined), null);
 });
 
-const careMap = { isLinkLive: (l: { status: string; expiresAt?: string }, now = Date.now()) => l.status === 'active' && (!l.expiresAt || new Date(l.expiresAt).getTime() > now) };
+const careMap = { isLinkLive: (l: { status: string; expiresAt?: string }, now = Date.now()) => l.status === 'active' && (!l.expiresAt || new Date(l.expiresAt).getTime() > now), serverNowMs: (now = Date.now()) => now };
 const offers = loadModule('src/lib/serviceOffers.ts', { '@/store/careMap': careMap });
 
 test('service offers: hidden while a practice works with the family; coaching follows a recently ended SOS', () => {
@@ -71,6 +73,21 @@ test('service links carry UTM tags so each brand can see which app moment sent t
 
 const bulk = loadModule('src/lib/bulkInvite.ts', {});
 
+test('bulk invite: says how many families past the limit were left out, repeats not counted', () => {
+  const lines = Array.from({ length: 205 }, (_, i) => `Family ${i}`);
+  const rows = bulk.parseInviteList([...lines, 'Family 204', 'Family 0'].join('\n'));
+  assert.equal(rows.length, 200);
+  assert.equal(rows.dropped, 5);
+  assert.equal(bulk.parseInviteList('One\nTwo').dropped, 0);
+  assert.ok(Array.isArray(rows), 'still a plain list of rows');
+});
+
+test('bulk invite: punctuation around a pasted address is not part of it', () => {
+  const rows = bulk.parseInviteList('Sam, sam@example.org.\nAna (ana@example.org)\nLee: lee@example.org!\nMo "mo@example.co.uk",\nnot an address a@b..');
+  assert.deepEqual(rows.map((r: any) => r.email), ['sam@example.org', 'ana@example.org', 'lee@example.org', 'mo@example.co.uk', null]);
+  assert.deepEqual(rows.map((r: any) => r.name), ['Sam', 'Ana', 'Lee:', 'Mo', 'not an address a@b..']);
+});
+
 test('bulk invite: one family per line, with or without an email, no blanks or repeats', () => {
   const rows = bulk.parseInviteList('Jordan Lee, Jordan@Example.com\n\n  The Rivera family \nSam <sam@example.org>\nJordan Lee, jordan@example.com\nsolo@example.net');
   assert.deepEqual(rows, [
@@ -92,11 +109,11 @@ test('QR code: the connect link encodes to a square grid of dark runs', async ()
   assert.deepEqual(q.rows[0][0], [0, 7]);
 });
 
-const signals = { medianReplyHours: (t: { at: string; senderStaffId?: string }[]) => (t.length >= 2 ? 2 : null) };
+const signals = { median: realMedian, medianReplyHours: (t: { at: string; senderStaffId?: string }[]) => (t.length >= 2 ? 2 : null) };
 const outcomeDayKeys = loadModule('src/lib/dayKeys.ts', {});
 const outcomeDates = { ...outcomeDayKeys, daysBetween: (a: Date, b: Date) => Math.round((outcomeDayKeys.parseDay(outcomeDayKeys.dayKey(b)).getTime() - outcomeDayKeys.parseDay(outcomeDayKeys.dayKey(a)).getTime()) / 864e5) };
 const outcomes = loadModule('src/lib/outcomes.ts', {
-  '@/lib/signals': signals, '@/lib/dates': outcomeDates, '@/lib/recoveryDays': loadModule('src/lib/recoveryDays.ts', { '@/lib/dates': outcomeDates }),
+  '@/lib/serverClock': serverClock, '@/lib/signals': signals, '@/lib/dates': outcomeDates, '@/lib/recoveryDays': loadModule('src/lib/recoveryDays.ts', { '@/lib/dates': outcomeDates }),
 });
 
 test('outcomes report: counts this month from shared data, and new, SOS and engaged families', () => {
@@ -153,6 +170,17 @@ test('Blueprint Integrity Check: week 1 to 13 from the day the family connected,
   assert.equal(outcomes.integrityWeek('2026-07-01T00:00:00Z', now), null);
 });
 
+test('round 52: the Integrity Check week counts from the server\'s connect time on the server\'s clock', (t) => {
+  t.after(() => serverClock.setClockOffset(0));
+  // Connected 6.5 days ago by the server; this phone runs a day fast, so by its clock alone it would be week 2.
+  serverClock.setClockOffset(-864e5);
+  const connected = new Date(Date.now() - 864e5 - 6.5 * 864e5).toISOString();
+  assert.equal(outcomes.integrityWeek(connected), 1);
+  // And on a phone a day slow, a family 13.5 weeks in by the server is past week 13.
+  serverClock.setClockOffset(864e5);
+  assert.equal(outcomes.integrityWeek(new Date(Date.now() + 864e5 - 13.5 * 7 * 864e5).toISOString()), null);
+});
+
 test('tools tab: filtered by stage and role, with everything one tap away', async () => {
   const { toolsFor, TOOLS } = await import('../src/data/tools');
   const keys = (r: { shown: { key: string }[] }) => r.shown.map((x) => x.key);
@@ -170,4 +198,46 @@ test('tools tab: filtered by stage and role, with everything one tap away', asyn
   // ...and always sees their own tools, whatever the stage says (they can't change it).
   const own = toolsFor('recovery', 'active');
   assert.ok(keys(own).includes('tests') && keys(own).includes('medications') && own.hidden === 0);
+});
+
+test('round 52: a post after leaving the family, and a write row security refused, get their own wording', () => {
+  const f = errors.friendlyError;
+  assert.equal(f('you can only post in your own family'), 'common:errors.notInFamily');
+  // The same text for a member posting as someone else and a professional no longer on the team: stays "not yours".
+  assert.equal(f('you can only post as yourself'), 'common:errors.notYours');
+  assert.equal(f('you can only cast your own vote'), 'common:errors.notYours');
+  assert.equal(f('only the person who proposed a boundary can change it'), 'common:errors.notYours');
+  assert.equal(f('new row violates row-level security policy for table "chat_messages"'), 'common:errors.changedElsewhere');
+  // Mappings before it still win; unknown text still gets the fallback.
+  assert.equal(f('Network request failed'), 'auth:errors.network');
+  assert.equal(f('JWT expired'), 'auth:errors.signInFirst');
+  assert.equal(f('permission denied for table x'), 'auth:errors.generic');
+  for (const l of ['en', 'es']) {
+    const e = JSON.parse(require('node:fs').readFileSync(`src/locales/${l}/common.json`, 'utf8')).errors;
+    assert.ok(e.notInFamily && e.changedElsewhere, l);
+  }
+});
+
+test('round 53: a refused urgent SOS message keeps the call-911 wording', () => {
+  const u = errors.urgentSendFailure;
+  assert.equal(u('new row violates row-level security policy for table "care_messages"'), 'crisis:sos.sendFailed');
+  assert.equal(u('not saved: no care_messages row was changed'), 'crisis:sos.sendFailed');
+  assert.equal(u('you can only post in your own family'), 'crisis:sos.sendFailed');
+  // Unchanged: the filter's own crisis wording, network and unknown failures.
+  assert.equal(u('blocked by the family respect filter'), 'crisis:sos.filtered');
+  assert.equal(u('Network request failed'), 'crisis:sos.sendFailed');
+  assert.equal(u('boom'), 'crisis:sos.sendFailed');
+});
+
+test('round 53: a family with nothing to score yet has no unity score, not 0', () => {
+  const dk = loadModule('src/lib/dayKeys.ts', {});
+  const scores = loadModule('src/lib/scores.ts', { '@/lib/dates': { ...dk, isThisMonth: () => false, isThisWeek: () => false }, './milestone': loadModule('src/lib/milestone.ts', {}), './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}) });
+  const s: any = { members: [], medications: [], doseLogs: [], appointments: [], meetings: [], meetingGoals: {}, boundaries: [], checkIns: [], wins: [] };
+  const empty = scores.unityScore(s);
+  assert.equal(empty.score, null);
+  assert.ok(empty.parts.every((p: any) => p.value === null));
+  // One known part scores as before.
+  const now = new Date();
+  const kept = scores.unityScore({ ...s, appointments: [{ id: 'a', at: new Date(now.getTime() - 864e5).toISOString(), status: 'attended' }] }, now);
+  assert.equal(kept.score, 100);
 });

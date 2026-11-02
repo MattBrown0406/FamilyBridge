@@ -7,15 +7,15 @@ const env = (v: string | undefined, fallback: string) => (v && /^https:\/\//.tes
 /** Where the FamilyBridge web app is served (it handles /join/<code> and /connect/<code>): the Vercel production domain. */
 export const APP_WEB_URL = env(process.env.EXPO_PUBLIC_APP_URL, 'https://familybridge-app.vercel.app');
 
-/** The App Store listing. PLACEHOLDER: the search page until the real listing URL is set. */
-export const APP_STORE_URL = env(process.env.EXPO_PUBLIC_APP_STORE_URL, 'https://apps.apple.com/us/search?term=Family%20Bridge%20Recovery');
+/** The App Store listing. */
+export const APP_STORE_URL = env(process.env.EXPO_PUBLIC_APP_STORE_URL, 'https://apps.apple.com/app/id6757375159');
 
 const clean = (code: string) => code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 /** Opens the app (or the web app) with the family invite code filled in. */
 export const inviteLink = (code: string) => `${APP_WEB_URL}/join/${clean(code)}`;
 
-/** Opens Our Professionals with the practice's connect code looked up (the family still chooses what to share). */
+/** Keeps the practice's connect code, and Today offers it (the family still chooses what to share). */
 export const connectLink = (code: string) => `${APP_WEB_URL}/connect/${clean(code)}`;
 
 /** A code from a /join or /connect path, or null when it doesn't look like one. */

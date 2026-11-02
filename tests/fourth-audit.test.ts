@@ -98,7 +98,7 @@ test('fourth audit: server errors are translated, never shown raw', async () => 
   assert.equal(errors.friendlyError('already a member of a family'), 'auth:errors.alreadyInFamily');
   assert.equal(errors.friendlyError('invalid staff code'), 'pro:onboarding.invalidStaffCode');
   assert.equal(errors.friendlyError('invalid invite code'), 'auth:onboarding.invalidCode');
-  assert.equal(errors.friendlyError('new row violates row-level security policy for table "check_ins"'), 'auth:errors.generic');
+  assert.equal(errors.friendlyError('new row violates row-level security policy for table "check_ins"'), 'common:errors.changedElsewhere'); // round 52: translated, not the generic error
   assert.equal(errors.friendlyError('TypeError: Network request failed'), 'auth:errors.network');
   assert.equal(errors.friendlyError('boom', 'auth:errors.loadFailed'), 'auth:errors.loadFailed');
   assert.equal(errors.alreadySetUp('already on a practice team'), true);

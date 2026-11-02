@@ -10,7 +10,7 @@ import type { CaseStatus } from '@/lib/signals';
 import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
 import { usePro } from '@/store/ProStore';
 import { useCaseload } from '@/store/useCaseload';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, textColor } from '@/theme';
 
 const WHO = ['mine', 'all'] as const;
 
@@ -29,7 +29,7 @@ export default function Caseload() {
     );
   }
   const hour = new Date().getHours();
-  const greeting = t(hour < 12 ? 'greeting.morning' : hour < 17 ? 'greeting.afternoon' : 'greeting.evening', { name: me?.name.split(' ')[0] ?? '' });
+  const greeting = t(hour < 12 ? 'greeting.morning' : hour < 17 ? 'greeting.afternoon' : 'greeting.evening', { name: me?.name.split(' ').find((word) => word && !word.endsWith('.') && !/^(dr|dra|mr|mrs|ms|sr|sra)$/i.test(word)) ?? me?.name ?? '' });
   // Tiles count the families in the current view (All / Mine), so tapping one lists exactly that many.
   const mine = rows.filter((r) => who === 'all' || r.c.link.leadStaffId === pro.meId);
   const shown = { red: mine.filter((r) => r.status === 'red').length, yellow: mine.filter((r) => r.status === 'yellow').length, green: mine.filter((r) => r.status === 'green').length };
@@ -47,8 +47,8 @@ export default function Caseload() {
         {(['red', 'yellow', 'green'] as const).map((s) => {
           const on = filter === s;
           return (
-            <Pressable key={s} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => setFilter(on ? null : s)} style={[styles.tile, on && { borderColor: STATUS_COLOR[s], backgroundColor: `${STATUS_COLOR[s]}14` }]}>
-              <Text style={[styles.tileNum, { color: STATUS_COLOR[s] }]}>{shown[s]}</Text>
+            <Pressable key={s} accessibilityRole="button" aria-selected={on} onPress={() => setFilter(on ? null : s)} style={[styles.tile, on && { borderColor: STATUS_COLOR[s], backgroundColor: `${STATUS_COLOR[s]}14` }]}>
+              <Text style={[styles.tileNum, { color: textColor(STATUS_COLOR[s]) }]}>{shown[s]}</Text>
               <Text style={styles.tileLabel}>{t(`triage.${s}`)}</Text>
             </Pressable>
           );
@@ -58,7 +58,7 @@ export default function Caseload() {
       {awaiting || overdue ? (
         <Card tint={colors.sunriseSoft} style={{ gap: 6 }}>
           {awaiting ? (
-            <Pressable onPress={() => router.push('/pro/inbox')}>
+            <Pressable accessibilityRole="button" onPress={() => router.push('/pro/inbox')}>
               <Row>
                 <Ionicons name="mail-unread" size={18} color={colors.sunrise} />
                 <Small style={{ flex: 1, color: colors.ink, fontWeight: '700' }}>{t('awaitingStrip', { count: awaiting })}</Small>

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadModule } from './helpers/module';
+import { todayReminders } from './helpers/todayReminders';
+import * as serverClock from '../src/lib/serverClock';
 
 const i18n = { t: (k: string) => k, language: 'es' };
 const errors = loadModule('src/lib/errors.ts', { '@/i18n': { __esModule: true, default: i18n } });
@@ -55,7 +57,7 @@ test('round 8: the coach free limit still carries its code, reason and server se
   assert.equal(plus.e.reason, undefined);
 });
 
-const handoffs = loadModule('src/lib/handoffs.ts', { '@/i18n': { __esModule: true, default: i18n }, '@/lib/errors': errors });
+const handoffs = loadModule('src/lib/handoffs.ts', { '@/i18n': { __esModule: true, default: i18n }, '@/lib/errors': errors, '@/lib/serverClock': serverClock });
 
 test('round 8: practice handoff errors are friendly text, never raw server or Postgres text', () => {
   assert.equal(handoffs.handoffError(new Error('TypeError: Failed to fetch')), 'auth:errors.network');
@@ -145,7 +147,7 @@ test('round 9: a failed handoff cancel says why, and reloads when the family alr
   assert.deepEqual({ ...handoffs.cancelFailure({ message: 'permission denied for function cancel_handoff' }) }, { text: 'auth:errors.generic', reload: false });
 });
 
-const careMap = loadModule('src/store/careMap.ts', {});
+const careMap = loadModule('src/store/careMap.ts', { '@/lib/serverClock': serverClock });
 
 test('round 9: an SOS row that took over ended care keeps that care on the family journey', () => {
   const base = { family_id: 'f', scopes: {}, guidance: '', created_at: '2026-05-01T00:00:00Z' };
@@ -478,7 +480,7 @@ test('round 17: the person in recovery is not asked for a family stage that is n
 test('round 18: after a remove-and-rejoin the current person in recovery is used, not the old removed row', () => {
   const dk = loadModule('src/lib/dayKeys.ts', {});
   const scores = loadModule('src/lib/scores.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}),  '@/lib/dates': { ...dk, isThisMonth: () => false, isThisWeek: () => false }, './milestone': loadModule('src/lib/milestone.ts', {}) });
-  const signals = loadModule('src/lib/signals.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}),  './dayKeys': dk });
+  const signals = loadModule('src/lib/signals.ts', { './serverClock': serverClock, './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}),  './dayKeys': dk });
   const now = new Date();
   const old = { id: 'old', name: 'Sam', role: 'recovery', relation: 'son', color: '#000', left: true };
   const cur = { id: 'new', name: 'Sam', role: 'recovery', relation: 'son', color: '#000', userId: 'u2' };
@@ -493,7 +495,7 @@ test('round 18: after a remove-and-rejoin the current person in recovery is used
   assert.ok(!keys.some((k: string) => /checkin/i.test(k)), keys.join(','));
   const pro = { org: { id: 'o' }, tasks: [], messages: [], sessions: [], cases: [{ link: { familyId: 'f', scopes: {} }, family: { ...s, checkIns: [], wins: [] } }] };
   const { useCaseload } = loadModule('src/store/useCaseload.ts', {
-    react: { useMemo: (fn: any) => fn() }, '@/lib/dates': dk, '@/store/ProStore': { usePro: () => ({ pro }) }, '@/lib/recoveryDays': { daysInRecovery: () => null },
+    '@/lib/serverClock': serverClock, react: { useMemo: (fn: any) => fn() }, '@/lib/dates': dk, '@/store/ProStore': { usePro: () => ({ pro }) }, '@/lib/recoveryDays': { daysInRecovery: () => null },
     '@/lib/signals': { awaitingReplySince: () => null, caseStatus: () => 'green', computeSignals: () => [], medianReplyHours: () => null },
   });
   assert.equal(useCaseload().rows[0].lovedOne.id, 'new');
@@ -517,6 +519,7 @@ test('round 18: a private medication of a member you look after stays visible, a
 
   const scheduled: any[] = [];
   const R = loadModule('src/lib/reminders.ts', {
+    '@/lib/todayReminders': todayReminders(),
     'react-native': { Platform: { OS: 'ios' } }, '@/lib/dates': dk, '@/lib/safety': { kitsToRemind: () => [], myDays: () => [] },
     'expo-notifications': {
       getPermissionsAsync: async () => ({ granted: true }), cancelAllScheduledNotificationsAsync: async () => { scheduled.length = 0; },
@@ -552,7 +555,7 @@ test('round 18: account search asks for the truncated flag and still reads an ol
 test('round 19: drug-test history and the 14-day signal span the person in recovery before and after a rejoin', () => {
   const dk = loadModule('src/lib/dayKeys.ts', {});
   const scores = loadModule('src/lib/scores.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}),  '@/lib/dates': { ...dk, isThisMonth: () => false, isThisWeek: () => false }, './milestone': loadModule('src/lib/milestone.ts', {}) });
-  const signals = loadModule('src/lib/signals.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}),  './dayKeys': dk });
+  const signals = loadModule('src/lib/signals.ts', { './serverClock': serverClock, './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}),  './dayKeys': dk });
   const now = new Date();
   const s: any = {
     members: [{ id: 'old', name: 'Sam ', role: 'recovery', left: true }, { id: 'mom', name: 'Ann', role: 'parent', userId: 'u1' }, { id: 'new', name: 'sam', role: 'recovery', userId: 'u2' }],
@@ -571,7 +574,7 @@ test('round 20: a rejoin keeps one person\'s test history, never another recover
   const dk = loadModule('src/lib/dayKeys.ts', {});
   const rr = loadModule('src/lib/recoveryRows.ts', {});
   const scores = loadModule('src/lib/scores.ts', { './recoveryRows': rr, '@/lib/dates': { ...dk, isThisMonth: () => false, isThisWeek: () => false }, './milestone': loadModule('src/lib/milestone.ts', {}) });
-  const signals = loadModule('src/lib/signals.ts', { './recoveryRows': rr, './dayKeys': dk });
+  const signals = loadModule('src/lib/signals.ts', { './serverClock': serverClock, './recoveryRows': rr, './dayKeys': dk });
   const now = new Date();
   const jake = { id: 'jake', name: 'Jake', role: 'recovery', left: true };
   const emma = { id: 'emma', name: 'Emma', role: 'recovery', userId: 'u2' };
@@ -687,7 +690,8 @@ test('round 24: a Coach answer or blocked-count bump that arrives after a move t
   const { readFileSync } = await import('node:fs');
   const coach = readFileSync('app/(tabs)/coach.tsx', 'utf8');
   assert.match(coach, /update\(forFamily\(fid, \(s\) => \(\{ \.\.\.s, coach: \[\.\.\.s\.coach, msg\] \}\)\)\)/);
-  for (const line of ["push({ from: 'coach', text: reply }, fid)", "text: coachFailureText(e) }, fid)"]) assert.ok(coach.includes(line), line);
+  // Every answer (a reply or a failure) goes through answer(), which pushes into the family asked in.
+  for (const line of ["const msg = push(m, fid);", "answer({ from: 'coach', text: reply })", "answer({ from: 'coach', text: coachFailureText(e) })"]) assert.ok(coach.includes(line), line);
   const chat = readFileSync('app/(tabs)/chat.tsx', 'utf8');
   assert.equal((chat.match(/chatBlockedCount: s\.chatBlockedCount \+ 1/g) ?? []).length, (chat.match(/forFamily\(state\.familyId, \(s\) => \(\{ \.\.\.s, chatBlockedCount/g) ?? []).length);
 });
@@ -707,6 +711,7 @@ test('round 24: the waiting-for-approval screens scroll, so Sign out and Delete 
     '@expo/vector-icons': { Ionicons: tag('Ionicons') }, '@/components/AccountSection': { AccountSection: tag('AccountSection') },
     react: { useEffect: () => {}, useState: (v: any) => [v, () => {}] }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react-native': { ScrollView: tag('ScrollView'), View: tag('View') }, 'react-native-safe-area-context': { SafeAreaView: tag('SafeAreaView') },
+    '@/components/ConfirmButton': { ConfirmButton: tag('ConfirmButton') }, '@/lib/pendingRequest': { rememberPendingRequest: async () => {}, forgetPendingRequest: async () => {} }, '@/lib/supabase': { supabase: null },
     '@/components/ui': ui, '@/store/FamilyStore': { useFamily: () => ({ pendingFamilyName: 'Lee', refresh: async () => {}, poll: async () => {}, signOut: () => {} }) },
     '@/theme': { colors: {}, space: (n: number) => n * 4 }, ...extra,
   });
@@ -743,7 +748,7 @@ test('round 24: the practice header counts the families the caseload shows (not 
   const pro = { org: { id: 'o' }, tasks: [], messages: [], sessions: [],
     cases: [{ link: link('a'), family: fam('A') }, { link: link('b', { kind: 'crisis', expiresAt: past }), family: fam('B') }, { link: link('c', { kind: 'crisis', expiresAt: future }), family: fam('C') }] };
   const { useCaseload } = loadModule('src/store/useCaseload.ts', {
-    react: { useMemo: (fn: any) => fn() }, '@/lib/dates': dk, '@/store/ProStore': { usePro: () => ({ pro }) }, '@/lib/recoveryDays': { daysInRecovery: () => null },
+    '@/lib/serverClock': serverClock, react: { useMemo: (fn: any) => fn() }, '@/lib/dates': dk, '@/store/ProStore': { usePro: () => ({ pro }) }, '@/lib/recoveryDays': { daysInRecovery: () => null },
     '@/lib/signals': { awaitingReplySince: () => null, caseStatus: () => 'green', computeSignals: () => [], medianReplyHours: () => null },
   });
   assert.deepEqual(useCaseload().rows.map((r: any) => r.c.family.familyName), ['A', 'C']);
@@ -804,8 +809,7 @@ test('round 25: every typed field with a database length check stops at the same
   assert.match(sql, new RegExp(`char_length\\(body\\) <= ${LIMITS.letterBody}`));
   assert.match(sql, new RegExp(`char_length\\(summary\\) between 1 and ${LIMITS.conversationSummary}`));
   assert.match(sql, new RegExp(`char_length\\(note\\) <= ${LIMITS.handoffNote}`));
-  // care_end_note (2000) arrives with the whole-app-audit migration; the live complete_care keeps 2000 of end_note.
-  assert.match(sql, new RegExp(`end_note = left\\(trim\\(coalesce\\(p_note, ''\\)\\), ${LIMITS.careEndNote}\\)`));
+  assert.match(sql, new RegExp(`char_length\\(care_end_note\\) <= ${LIMITS.careEndNote}`));
   assert.match(sql, new RegExp(`\\{4,${LIMITS.kitCode}\\}`));
   const fields: [string, string, number][] = [
     ['app/tools/drug-tests.tsx', 'LIMITS.testNote', 1],
@@ -827,7 +831,8 @@ test('round 25: every typed field with a database length check stops at the same
   // A suggestion swapped into a letter can grow it past what was typed: the save keeps the text and says so.
   const letters = readFileSync('app/tools/letters.tsx', 'utf8');
   const save = letters.slice(letters.indexOf('const save = '), letters.indexOf('const feedback'));
-  assert.ok(save.indexOf('overLimit(l.body, LIMITS.letterBody)') > 0 && save.indexOf('overLimit(l.body') < save.indexOf('update('));
+  // (Round 69: the save goes through the store's awaited save.)
+  assert.ok(save.indexOf('overLimit(l.body, LIMITS.letterBody)') > 0 && save.indexOf('overLimit(l.body') < save.indexOf('saveFamily('));
   assert.match(save, /tooLong\(l\.id\)/);
   assert.match(letters, /const tooLong = \(id: string\) => setErr\(\{ id, text: t\('common:errors\.tooLong'/);
 });
@@ -881,7 +886,9 @@ test('round 25: money amounts must fit numeric(10,2) above 0, and a wrong one ke
   assert.equal(read('99,999,999.99'), 99999999.99);
   assert.equal(read('99.999.999,99'), 99999999.99);
   // Rounded to cents first, as the column stores it.
-  assert.equal(read('10.456'), 10.46);
+  assert.equal(read('10.4567'), 10.46);
+  // Three digits after one dot are thousands, as in much of the Spanish-speaking world.
+  assert.equal(read('1.250'), 1250);
   assert.equal(read('0.004'), null);
   assert.equal(read('0'), null);
   assert.equal(read(''), null);
@@ -921,7 +928,7 @@ test('round 25: a refill is due in 1 to 3650 days or not at all, and a wrong num
   const src = readFileSync('app/tools/medications.tsx', 'utf8');
   assert.match(src, /maxLength=\{String\(MAX_REFILL_DAYS\)\.length\}/);
   const save = src.slice(src.indexOf('const save = '), src.indexOf('const setShareFor'));
-  assert.ok(save.indexOf('if (days === null) return setRefillErr(true);') < save.indexOf('update('));
+  assert.ok(save.indexOf('if (days === null) return setRefillErr(true);') < save.indexOf('saveEdit('));
   assert.match(src, /t\('sheet\.refillInvalid'\)/);
   for (const l of ['en', 'es']) assert.match(JSON.parse(readFileSync(`src/locales/${l}/medications.json`, 'utf8')).sheet.refillInvalid, /3650/);
 });
@@ -968,6 +975,8 @@ test('round 26: a receipt photo is not uploaded once another family is open', as
     'src/lib/receipts.ts',
     {
       'expo-image-picker': {},
+      'react-native': { Platform: { OS: 'ios' } },
+      '@/lib/webImagePick': { pickWebImages: async () => [] },
       '@/lib/supabase': { supabase: { storage: { from: () => ({ upload: async (path: string) => (uploads.push(path), { error: null }) }) } } },
     },
     { fetch: async () => ({ arrayBuffer: async () => new ArrayBuffer(4) }) },
@@ -1223,23 +1232,30 @@ test('round 30: an SOS urgent message is never stopped by the client filter; a s
   assert.ok(!/moderate\(/.test(src), 'no client filter on the urgent send');
   assert.ok(!/return;\s*\}\s*setBusy\(true\)/.test(press), 'nothing returns before the send');
   assert.match(press, /\(e: unknown\) => urgentSendFailure\(e instanceof Error \? e\.message : null\)/);
-  assert.match(src, /\{sendFailed \? <Small style=\{\{ color: colors\.coral \}\}>\{sendFailed\}<\/Small> : null\}/);
+  assert.match(src, /\{sendFailed \? <Small style=\{\{ color: colors\.coralDeep \}\}>\{sendFailed\}<\/Small> : null\}/);
   for (const l of ['en', 'es']) {
     const c = JSON.parse(readFileSync(`src/locales/${l}/crisis.json`, 'utf8'));
     assert.match(c.sos.filtered, /911/);
   }
 });
 
-test('round 31 (held back): the family thread keeps the client filter until the server lets crisis-line messages through', async () => {
+test('round 31: a family writing to a crisis line is not stopped by the client filter; staff and other practices still are', async () => {
   const { readFileSync } = await import('node:fs');
   const thread = readFileSync('src/components/care/Thread.tsx', 'utf8');
   const send = thread.slice(thread.indexOf('const send'), thread.indexOf('return ('));
-  assert.match(send, /const r = unfiltered \? null : moderate\(body\);\s*if \(r\?\.level === 'block'\)/);
+  // The filter is skipped only when the screen says so; the length guard still runs first.
+  assert.match(send, /const r = unfiltered \|\| danger \? null : moderate\(body\);\s*if \(r\?\.level === 'block'\)/);
   assert.ok(send.indexOf('overLimit(body, LIMITS.message)') < send.indexOf('moderate(body)'));
-  // The live guard_care_message still filters every message, so no screen skips the client filter yet.
-  assert.ok(!readFileSync('app/tools/professional/[orgId].tsx', 'utf8').includes('unfiltered'));
+  // The family screen sets it from the organisation's crisis-line flag, as the server's guard reads it.
+  const family = readFileSync('app/tools/professional/[orgId].tsx', 'utf8');
+  assert.match(family, /<Thread[\s\S]*?unfiltered=\{!!org\.isCrisisLine\}[\s\S]*?\/>/);
+  // Staff messages are filtered on the server even to a crisis line: the practice side never sets it.
   assert.ok(!readFileSync('app/pro/family/[id].tsx', 'utf8').includes('unfiltered'));
+  // The family's organisations carry the flag.
+  assert.match(readFileSync('src/store/sync.ts', 'utf8'), /from\('organizations'\)\.select\('id, name, kind, is_crisis_line/);
+  assert.match(readFileSync('src/store/careMap.ts', 'utf8'), /isCrisisLine: !!r\.is_crisis_line/);
 });
+
 test('round 31 (L4): the SOS "Message lead" field is held to the message limit, and an over-long one says so', async () => {
   const { readFileSync } = await import('node:fs');
   const { LIMITS } = await import('../src/lib/limits');

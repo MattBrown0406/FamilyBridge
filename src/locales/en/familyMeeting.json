@@ -9,6 +9,7 @@
   "setFor7": "Set for 7 PM",
   "agendaTitle": "Agenda · {{n}}",
   "fromAgreement": "From Family Agreement",
+  "helpersOnly": "Helpers only",
   "addPlaceholder": "Add something to talk about",
   "doneCount_one": "{{count}} item already talked through",
   "doneCount_other": "{{count}} items already talked through",

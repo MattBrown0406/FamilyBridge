@@ -22,7 +22,7 @@ export default function TabsLayout() {
         tabBarActiveTintColor: colors.bridge,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.line },
-        tabBarLabelStyle: { fontWeight: '600', fontSize: 11 },
+        tabBarLabelStyle: { fontWeight: '600', fontSize: 11, lineHeight: 14, flexShrink: 0 },
         sceneStyle: { backgroundColor: colors.bg },
       }}
     >

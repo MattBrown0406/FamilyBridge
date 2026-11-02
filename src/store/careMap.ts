@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { serverNowMs } from '@/lib/serverClock';
 import type { AccessEntry, CareHandoff, CareMessage, HistoryGrant, CareSession, CareTask, FamilyLink, Organization, ProNote, Scopes, Staff } from '@/types';
 
 type Row = Record<string, any>;
@@ -21,7 +22,7 @@ export const staffFrom = (r: Row): Staff => ({ id: r.id, orgId: r.org_id, name: 
 export const linkFrom = (r: Row): FamilyLink => ({
   id: r.id, familyId: r.family_id, orgId: r.org_id, status: r.status, scopes: { ...DEFAULT_SCOPES, ...(r.scopes ?? {}) },
   leadStaffId: opt(r.lead_staff_id), guidance: r.guidance ?? '', createdAt: ts(r.created_at)!, kind: r.kind ?? 'ongoing', expiresAt: ts(r.expires_at),
-  revokedAt: ts(r.revoked_at), endedBy: opt(r.ended_by), endNote: opt(r.end_note),
+  revokedAt: ts(r.revoked_at), endedBy: opt(r.ended_by), endNote: opt(r.end_note), aiAllowed: !!r.ai_allowed, connectedAt: ts(r.connected_at), connectedBy: r.connected_by ?? undefined,
   careEndedAt: ts(r.care_ended_at), careEndedBy: opt(r.care_ended_by), careEndNote: opt(r.care_end_note),
 });
 
@@ -44,7 +45,8 @@ export function journeySteps(links: FamilyLink[]): JourneyStep[] {
   const steps: JourneyStep[] = [];
   for (const l of links) {
     if ((l.kind ?? 'ongoing') === 'ongoing') {
-      steps.push({ id: l.id, orgId: l.orgId, createdAt: l.createdAt, current: l.status === 'active', endedAt: l.revokedAt, endedBy: l.endedBy, endNote: l.endNote });
+      // Reconnecting starts a new stretch of care: it runs from then, not from the first connection.
+      steps.push({ id: l.id, orgId: l.orgId, createdAt: l.connectedAt ?? l.createdAt, current: l.status === 'active', endedAt: l.revokedAt, endedBy: l.endedBy, endNote: l.endNote });
     } else if (l.kind === 'crisis' && l.careEndedAt) {
       steps.push({ id: l.id, orgId: l.orgId, createdAt: l.createdAt, current: false, endedAt: l.careEndedAt, endedBy: l.careEndedBy, endNote: l.careEndNote });
     }
@@ -55,8 +57,14 @@ export function journeySteps(links: FamilyLink[]): JourneyStep[] {
 /** Whether the family has a care journey to show (an ongoing practice, or ended care an SOS session took over). */
 export const hasCareJourney = (links: FamilyLink[]) => journeySteps(links).length > 0;
 
-/** Active, and (for 24-hour crisis sessions) not yet expired. */
-export const isLinkLive = (l: FamilyLink, now = Date.now()) => l.status === 'active' && (!l.expiresAt || new Date(l.expiresAt).getTime() > now);
+/**
+ * Active, and (for 24-hour crisis sessions) not yet expired. `now` is this device's time (Date.now(), useNow());
+ * the expiry is the server's, so it is compared with the server's clock (serverClock.ts): a phone whose clock runs
+ * ahead doesn't end a fresh session early.
+ */
+export const isLinkLive = (l: FamilyLink, now = Date.now()) => l.status === 'active' && (!l.expiresAt || new Date(l.expiresAt).getTime() > serverNowMs(now));
+// The server clock for the stores, which read it with every load (sync.ts, proSync.ts).
+export { serverNowMs, syncServerClock } from '@/lib/serverClock';
 
 export const taskFrom = (r: Row): CareTask => ({
   id: r.id, familyId: r.family_id, orgId: r.org_id, assignedMemberId: opt(r.assigned_member_id), title: r.title, detail: opt(r.detail),
@@ -92,11 +100,12 @@ export const isFormerMember = (memberId?: string): boolean => memberId === FORME
 
 export const messageFrom = (r: Row): CareMessage => ({
   id: r.id, familyId: r.family_id, orgId: r.org_id, senderMemberId: opt(r.sender_member_id),
-  senderStaffId: r.sender_staff_id ?? (r.sender_member_id ? undefined : FORMER_STAFF_ID), text: r.text, at: ts(r.at)!, urgent: !!r.urgent,
+  senderStaffId: r.sender_staff_id ?? (r.sender_member_id ? undefined : FORMER_STAFF_ID), text: r.text, at: ts(r.at)!, urgent: !!r.urgent, hiddenFromRecovery: !!r.hidden_from_recovery, answersMemberId: r.answers_member ?? undefined,
 });
 export const messageTo = (x: CareMessage): Row => ({
   id: x.id, family_id: x.familyId, org_id: x.orgId, sender_member_id: x.senderMemberId ?? null,
   sender_staff_id: x.senderStaffId && !isFormerStaff(x.senderStaffId) ? x.senderStaffId : null, text: x.text, urgent: !!x.urgent,
+  ...(x.audience ? { audience_choice: x.audience } : {}), ...(x.answersMemberId ? { answers_member: x.answersMemberId } : {}),
 });
 
 export const sessionFrom = (r: Row): CareSession => ({

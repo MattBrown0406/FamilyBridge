@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Platform, Text, View } from 'react-native';
 import { Body, Button, Card, Field, Label, Pill, Row, Section, Small } from '@/components/ui';
 import { brandPalette, isHex, logoUrl, staleLogos } from '@/lib/brand';
 import { friendlyError } from '@/lib/errors';
@@ -10,7 +10,9 @@ import { clip, LIMITS, limitTyped } from '@/lib/limits';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
+import { pickWebImages } from '@/lib/webImagePick';
 import { colors, radius, space } from '@/theme';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 const SWATCHES = ['#1F6F78', '#2B4C8C', '#3E6FB0', '#5B3E96', '#8E3B5E', '#B4432F', '#C97B1A', '#2E7D4F', '#37474F', '#0E5A8A'];
 
@@ -46,6 +48,9 @@ function Preview({ name, logo, primary }: { name: string; logo?: string; primary
   );
 }
 
+/** The logo types the branding bucket takes. */
+const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+
 export function BrandingCard() {
   const { t } = useTranslation('pro');
   const { mode } = useFamily();
@@ -76,8 +81,19 @@ export function BrandingCard() {
 
   const pickLogo = async () => {
     setMsg(null);
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85, allowsEditing: true, aspect: [1, 1] }).catch(() => null);
-    const a = r && !r.canceled ? r.assets[0] : null;
+    let a: { uri: string; mimeType?: string | null } | null = null;
+    if (Platform.OS === 'web') {
+      // On the web, through the file picker (the image picker never settles on a non-image), with the logo types the
+      // branding bucket takes; another type says so instead of nothing happening.
+      try {
+        a = (await pickWebImages(LOGO_TYPES, false))[0] ?? null;
+      } catch {
+        return setMsg({ ok: false, text: t('common:errors.imageOnly') });
+      }
+    } else {
+      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85, allowsEditing: true, aspect: [1, 1] }).catch(() => null);
+      a = r && !r.canceled ? r.assets[0] : null;
+    }
     if (!a) return;
     if (!live || !supabase) return setLogoPath(a.uri);
     setBusy('logo');
@@ -225,10 +241,10 @@ export function BrandingCard() {
         <Label>{t('brand.color')}</Label>
         <Row style={{ flexWrap: 'wrap', gap: 10 }}>
           {SWATCHES.map((c) => (
-            <Pressable key={c} accessibilityRole="radio" accessibilityState={{ selected: c === primary.toUpperCase() }} accessibilityLabel={c} onPress={() => pickColor(c)}
+            <ChoicePressable key={c} accessibilityRole="radio" aria-checked={c === primary.toUpperCase()} accessibilityLabel={c} onPress={() => pickColor(c)}
               style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: c, alignItems: 'center', justifyContent: 'center', borderWidth: c === primary.toUpperCase() ? 3 : 0, borderColor: colors.ink }}>
               {c === primary.toUpperCase() ? <Ionicons name="checkmark" size={16} color="#fff" /> : null}
-            </Pressable>
+            </ChoicePressable>
           ))}
         </Row>
         <Field
@@ -245,7 +261,7 @@ export function BrandingCard() {
         />
         {adjusted ? <Small>{t('brand.adjusted', { color: brandPalette(primary).primary })}</Small> : null}
 
-        {msg ? <Small style={{ color: msg.ok ? colors.sage : colors.coral }}>{msg.text}</Small> : null}
+        {msg ? <Small style={{ color: msg.ok ? colors.sageDeep : colors.coralDeep }}>{msg.text}</Small> : null}
         <Button title={t('brand.save')} icon="color-palette" disabled={busy !== null} onPress={save} />
       </Card>
     </Section>

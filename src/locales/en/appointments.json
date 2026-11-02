@@ -2,7 +2,6 @@
   "title": "Appointments",
   "intro": "Keep therapy, psychiatry, program and medical appointments in one place. After each one, check in so the family knows it happened — no interrogation needed.",
   "kinds": { "therapy": "Therapy", "psychiatry": "Psychiatry", "medical": "Medical", "family-therapy": "Family therapy", "IOP": "IOP / program", "drug-test": "Drug test", "sponsor": "Sponsor" },
-  "days": { "today": "Today", "tomorrow": "Tomorrow", "in2": "In 2 days", "in3": "In 3 days", "nextWeek": "Next week" },
   "status": { "upcoming": "upcoming", "attended": "attended", "missed": "missed", "rescheduled": "rescheduled" },
   "note": "Note: {{note}}",
   "checkIn": {
@@ -23,9 +22,10 @@
     "title": "Title (optional)",
     "provider": "Provider / location",
     "providerPlaceholder": "e.g. Dr. Alvarez",
-    "day": "Day",
-    "time": "Time"
+    "when": "When",
+    "pastTime": "That time has already passed."
   },
+  "removeConfirm": "Remove this appointment? It comes off the family's list and out of the attendance numbers.",
   "attended": {
     "title": "Nice — you made it",
     "body": "Anything you want the family to know? (Optional — share only what you're comfortable with.)",

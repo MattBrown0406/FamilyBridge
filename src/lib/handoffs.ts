@@ -1,5 +1,6 @@
 import i18n from '@/i18n';
 import { friendlyError } from '@/lib/errors';
+import { serverNowMs } from '@/lib/serverClock';
 import type { CareHandoff, FamilyLink, Organization } from '@/types';
 
 /** A failed handoff, cancel or complete-care call in the person's language — never raw server or Postgres text. */
@@ -160,12 +161,13 @@ export function journeyHandoffs(handoffs: CareHandoff[] | undefined, familyId: s
 /**
  * The handoffs a family still has to decide. A practice's pending "invite to keep working together" is left out once the
  * family already has a live ongoing link to that practice (they connected with its code): accepting it would only reset
- * what they share.
+ * what they share. `now` is this device's clock; the link's expiry is the server's, so it is compared with the
+ * server's time (serverClock.ts).
  */
 export function familyPendingHandoffs(handoffs: CareHandoff[] | undefined, links: FamilyLink[] | undefined, now = Date.now()): CareHandoff[] {
   const ongoing = new Set(
     (links ?? [])
-      .filter((l) => (l.kind ?? 'ongoing') === 'ongoing' && l.status === 'active' && (!l.expiresAt || new Date(l.expiresAt).getTime() > now))
+      .filter((l) => (l.kind ?? 'ongoing') === 'ongoing' && l.status === 'active' && (!l.expiresAt || new Date(l.expiresAt).getTime() > serverNowMs(now)))
       .map((l) => l.orgId),
   );
   return (handoffs ?? []).filter((h) => h.status === 'pending' && !(h.kind === 'invite' && ongoing.has(h.toOrgId)));

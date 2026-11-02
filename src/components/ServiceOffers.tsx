@@ -4,6 +4,7 @@ import { Linking, Text, View } from 'react-native';
 import { useBrand } from '@/components/BrandProvider';
 import { Button, Card, Row, Small } from '@/components/ui';
 import { COACHING_URL, FAMILY_SQUARES_URL, FREEDOM_CONSULT_URL, tracked } from '@/lib/links';
+import { serverNowMs } from '@/lib/serverClock';
 import { offersAllowed, recentSosEnded } from '@/lib/serviceOffers';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -59,6 +60,7 @@ export function ConsultOffer({ window, readAt }: { window: 'closed' | 'opening' 
   const { t } = useTranslation('tools');
   const { ok } = useOffers();
   if (!ok || !FREEDOM_CONSULT_URL || (window !== 'opening' && window !== 'open')) return null;
-  if (readAt && Date.now() - new Date(readAt).getTime() > 7 * 864e5) return null;
+  // readAt is the server's time, so its age is measured on the server's clock (serverClock.ts).
+  if (readAt && serverNowMs() - new Date(readAt).getTime() > 7 * 864e5) return null;
   return <Offer icon="call" color={colors.sage} title={t(`offers.consult.title_${window}`)} body={t('offers.consult.body')} cta={t('offers.consult.cta')} url={tracked(FREEDOM_CONSULT_URL, 'insights_window')} />;
 }

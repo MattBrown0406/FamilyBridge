@@ -1,6 +1,7 @@
 // Deletes the signed-in person's account and their data (App Store 5.1.1(v)). See _shared/deleteAccount.ts.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { deleteAccount } from '../_shared/deleteAccount.ts';
+import { readJson, SMALL_BODY, tooLarge } from '../_shared/body.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -16,7 +17,9 @@ Deno.serve(async (req) => {
   const asUser = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } });
   const { data: u } = await asUser.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
   if (!u?.user) return json({ error: 'Please sign in first.' }, 401);
-  const body = (await req.json().catch(() => ({}))) as { confirm?: string };
+  const got = await readJson(req, SMALL_BODY);
+  if (!got.ok && got.tooLarge) return tooLarge(CORS);
+  const body = ((got.ok ? got.value : null) ?? {}) as { confirm?: string };
   if (body.confirm !== 'DELETE') return json({ error: 'confirmation required' }, 400);
   const r = await deleteAccount(admin, u.user.id);
   return json(r.body, r.status);

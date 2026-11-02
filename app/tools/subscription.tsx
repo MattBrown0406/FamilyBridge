@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Linking, Platform, Text, View } from 'react-native';
@@ -7,41 +7,69 @@ import type { PurchasesPackage } from 'react-native-purchases';
 import { Body, Button, Card, H1, H2, Intro, Row, Screen, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
-import { buy, getPackages, purchasesAvailable, restore } from '@/lib/purchases';
+import { APP_STORE_URL } from '@/lib/links';
+import { buy, getPackages, purchasesAvailable, restore, isPaymentPending } from '@/lib/purchases';
+import { serverNowMs } from '@/lib/serverClock';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
-const BENEFITS = ['coach', 'sos', 'family', 'support'] as const;
+const BENEFITS = ['coach', 'program', 'sos', 'family', 'support'] as const;
+/** What sent someone here, said first: a tool's own button lands on this page. */
+const WHY = ['docs', 'letters'] as const;
 /** RevenueCat package types → how often it bills (shown next to the App Store's price). */
 const PERIODS: Partial<Record<string, string>> = { WEEKLY: 'week', MONTHLY: 'month', TWO_MONTH: 'twoMonths', THREE_MONTH: 'threeMonths', SIX_MONTH: 'sixMonths', ANNUAL: 'year' };
 
 export default function Subscription() {
   const { t } = useTranslation('subscription');
+  const { from, why } = useLocalSearchParams<{ from?: string; why?: string }>();
   const { state, mode, refresh } = useFamily();
-  const future = (v?: string) => !!v && new Date(v).getTime() > Date.now();
+  // Plan dates are the server's, so they are read against its clock (serverClock.ts), as the store does.
+  const future = (v?: string) => !!v && new Date(v).getTime() > serverNowMs();
   // Family Plus is either the family's own subscription or included by a practice they work with.
   const sponsored = future(state.plan?.sponsorUntil);
-  const ownActive = future(state.plan?.ownUntil) || (!!state.premium && !sponsored);
-  const sponsorEndsSoon = sponsored && new Date(state.plan!.sponsorUntil!).getTime() - Date.now() < 15 * 864e5;
+  // Synced: the server's dates decide (premium is read from them, and goes stale once a sponsorship ends between
+  // reads). The demo has no dates, so its premium flag stands for its own subscription.
+  const ownActive = future(state.plan?.ownUntil) || (mode !== 'synced' && !!state.premium && !sponsored);
+  const sponsorEndsSoon = sponsored && new Date(state.plan!.sponsorUntil!).getTime() - serverNowMs() < 15 * 864e5;
+  // null while loading; loadFailed when the store couldn't be reached (a Retry, not "coming soon").
   const [pkgs, setPkgs] = useState<PurchasesPackage[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const loadSeq = useRef(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   // A purchase or restore went through in the App Store; the message follows what the family's plan actually shows.
   const [done, setDone] = useState<'bought' | 'restored' | null>(null);
-  const premium = useRef(!!state.premium);
-  premium.current = !!state.premium;
+  // The family's own Plus (the same test as ownActive): a sponsored family's premium is already true, so it can't tell
+  // whether the purchase has reached the server yet.
+  const ownPlus = useRef(ownActive);
+  ownPlus.current = ownActive;
   const storeReady = purchasesAvailable && Platform.OS !== 'web' && mode === 'synced';
   const per = (p: PurchasesPackage) => (PERIODS[p.packageType] ? t(`per.${PERIODS[p.packageType]}`) : '');
   const monthly = pkgs?.find((p) => p.packageType === 'MONTHLY') ?? pkgs?.[0];
 
+  // Only the latest load answers (a Retry, or the store becoming ready, starts a new one).
+  const loadPackages = async () => {
+    const seq = ++loadSeq.current;
+    setLoadFailed(false);
+    setPkgs(null);
+    const found = await getPackages().catch(() => null);
+    if (seq !== loadSeq.current) return;
+    if (found) setPkgs(found);
+    else setLoadFailed(true);
+  };
+
   useEffect(() => {
-    if (storeReady) getPackages().then(setPkgs);
-    else setPkgs([]);
+    if (storeReady) void loadPackages();
+    else {
+      loadSeq.current++;
+      setLoadFailed(false);
+      setPkgs([]);
+    }
   }, [storeReady]);
 
   // App Store → RevenueCat → our server takes a moment: reload the family until Plus shows (or give up quietly).
   const settle = async () => {
-    for (let i = 0; i < 5 && !premium.current; i++) {
+    for (let i = 0; i < 5 && !ownPlus.current; i++) {
       await refresh().catch(() => {});
       await new Promise((r) => setTimeout(r, 3000));
     }
@@ -57,7 +85,8 @@ export default function Subscription() {
       else setMsg(t('pending'));
     } catch (e) {
       const cancelled = (e as { userCancelled?: boolean })?.userCancelled;
-      if (!cancelled) setMsg(t('failed'));
+      // Ask to Buy or a held payment: nothing was refused, and it can still be charged once approved.
+      if (!cancelled) setMsg(t(isPaymentPending(e) ? 'paymentPending' : 'failed'));
       return;
     } finally {
       setBusy(null);
@@ -73,7 +102,7 @@ export default function Subscription() {
       if (!(await restore())) return setMsg(t('nothingToRestore'));
       setDone('restored');
     } catch {
-      return setMsg(t('failed'));
+      return setMsg(t('restoreFailed'));
     } finally {
       setBusy(null);
     }
@@ -90,6 +119,16 @@ export default function Subscription() {
         <H1>{t('headline')}</H1>
         <Small style={{ textAlign: 'center', maxWidth: 420 }}>{t('subhead')}</Small>
       </View>
+
+      {/* Sent here with a question unanswered: it might have been an emergency in words the app didn't recognize. */}
+      {(WHY as readonly string[]).includes(why ?? '') ? <Intro icon="star">{t(`upsell.${why}`)}</Intro> : null}
+      {from === 'limit' ? (
+        <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
+          <Body style={{ fontWeight: '800', color: colors.coralDeep }}>{t('safety.title')}</Body>
+          <Small style={{ color: colors.ink }}>{t('safety.body')}</Small>
+          <Button small kind="danger" icon="call" title={t('safety.open')} onPress={() => router.push('/tools/crisis')} />
+        </Card>
+      ) : null}
 
       {ownActive ? (
         <Intro icon="checkmark-circle" color={colors.sage}>
@@ -121,7 +160,15 @@ export default function Subscription() {
         mode === 'demo' ? (
           <Intro icon="information-circle">{t('demo')}</Intro>
         ) : !storeReady ? (
-          <Intro icon="information-circle">{Platform.OS === 'web' ? t('webOnly') : t('comingSoon')}</Intro>
+          <View style={{ gap: space(2) }}>
+            <Intro icon="information-circle">{Platform.OS === 'web' ? t('webOnly') : t('comingSoon')}</Intro>
+            {Platform.OS === 'web' ? <Button kind="secondary" icon="logo-apple" title={t('getApp')} onPress={() => void Linking.openURL(APP_STORE_URL).catch(() => {})} /> : null}
+          </View>
+        ) : loadFailed ? (
+          <View style={{ gap: space(2), alignItems: 'center' }}>
+            <Body style={{ textAlign: 'center' }}>{t('loadFailed')}</Body>
+            <Button small kind="secondary" icon="refresh" title={t('common:actions.tryAgain')} onPress={() => void loadPackages()} />
+          </View>
         ) : pkgs === null ? (
           <ActivityIndicator color={colors.bridge} />
         ) : pkgs.length === 0 ? (
@@ -143,12 +190,12 @@ export default function Subscription() {
         )
       ) : null}
 
-      {done ? <Body style={{ textAlign: 'center' }}>{state.premium ? t(done === 'restored' ? 'restored' : 'thanks') : t('received')}</Body> : null}
+      {done ? <Body style={{ textAlign: 'center' }}>{ownActive ? t(done === 'restored' ? 'restored' : 'thanks') : t('received')}</Body> : null}
       {msg ? <Body style={{ textAlign: 'center' }}>{msg}</Body> : null}
 
       {storeReady ? <Button kind="ghost" title={busy === 'restore' ? t('common:actions.oneMoment') : t('restore')} onPress={restoreAll} disabled={!!busy} /> : null}
       <Small style={{ textAlign: 'center' }}>{t('legal')}</Small>
-      <Row style={{ justifyContent: 'center', gap: space(4) }}>
+      <Row style={{ justifyContent: 'center', gap: space(2), flexWrap: 'wrap' }}>
         <Button small kind="ghost" title={t('terms')} onPress={() => Linking.openURL(TERMS_URL)} />
         <Button small kind="ghost" title={t('privacy')} onPress={() => Linking.openURL(PRIVACY_URL)} />
         <Button small kind="ghost" title={t('eula')} onPress={() => Linking.openURL('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/')} />

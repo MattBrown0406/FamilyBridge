@@ -51,7 +51,7 @@ export default function RelapsePlanScreen() {
       <Section title={t('whoDoesWhat')}>
         {plan.steps.map((st, i) => (
           <Card key={i} style={{ flexDirection: 'row', gap: space(3), alignItems: 'flex-start' }}>
-            <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.coral, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.coralDeep, alignItems: 'center', justifyContent: 'center' }}>
               <H2 style={{ color: '#fff', fontSize: 14 }}>{i + 1}</H2>
             </View>
             <View style={{ flex: 1 }}>
@@ -64,7 +64,7 @@ export default function RelapsePlanScreen() {
         <Card style={{ gap: 8 }}>
           <Field value={who} onChangeText={setWho} placeholder={t('whoPlaceholder')} />
           <Field value={action} onChangeText={setAction} placeholder={t('actionPlaceholder')} />
-          <Button small title={t('addStep')} onPress={() => { if (who.trim() && action.trim()) set((p) => ({ ...p, steps: [...p.steps, { who: who.trim(), action: action.trim() }] })); setWho(''); setAction(''); }} />
+          <Button small title={t('addStep')} onPress={() => { if (!who.trim() || !action.trim()) return; set((p) => ({ ...p, steps: [...p.steps, { who: who.trim(), action: action.trim() }] })); setWho(''); setAction(''); }} />
         </Card>
       </Section>
 

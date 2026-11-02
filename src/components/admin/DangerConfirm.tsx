@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Button, Card, Field, Small } from '@/components/ui';
@@ -10,6 +10,8 @@ export function DangerConfirm({ label, expected, body, onConfirm }: { label: str
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
+  // A second tap before the re-render that disables the button is ignored too.
+  const running = useRef(false);
   const [err, setErr] = useState<string | null>(null);
   if (!open) return <Button small kind="danger" icon="trash" title={label} onPress={() => setOpen(true)} />;
   return (
@@ -24,6 +26,8 @@ export function DangerConfirm({ label, expected, body, onConfirm }: { label: str
           title={busy ? t('common:actions.oneMoment') : label}
           disabled={typed !== expected || busy}
           onPress={async () => {
+            if (running.current) return;
+            running.current = true;
             setBusy(true);
             setErr(null);
             try {
@@ -31,13 +35,14 @@ export function DangerConfirm({ label, expected, body, onConfirm }: { label: str
             } catch (e) {
               setErr(e instanceof Error ? e.message : String(e));
             } finally {
+              running.current = false;
               setBusy(false);
             }
           }}
         />
         <Button small kind="ghost" title={t('common:actions.cancel')} onPress={() => { setOpen(false); setTyped(''); }} />
       </View>
-      {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+      {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
     </Card>
   );
 }

@@ -1,15 +1,19 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { dayKey, parseDay } from '@/lib/dates';
-import { kitsToRemind, myDays } from '@/lib/safety';
+import { myDays } from '@/lib/safety';
+import { remindsApptCheckIn, remindsDoses, remindsKit } from '@/lib/todayReminders';
 import type { ApptKind, FamilyState } from '@/types';
 
 export interface ReminderText {
-  doseTitle: (med: string) => string;
+  /** whose: the member's name for a medication you look after for someone else (none for your own). */
+  doseTitle: (med: string, whose?: string) => string;
   doseBody: (dose: string) => string;
   /** kind: an appointment saved without a name is called by its type, in the reader's language. */
-  apptTitle: (title: string, kind: ApptKind) => string;
+  apptTitle: (title: string, kind: ApptKind, whose?: string) => string;
   apptBody: (provider: string) => string;
+  /** The body for someone else's medication or appointment: what it is stays in the app. */
+  forSomeoneBody: () => string;
   /** Naloxone expiring (two weeks before, and on the day). */
   kitTitle: () => string;
   kitBody: (where: string, day: string, expiresToday: boolean) => string;
@@ -17,6 +21,12 @@ export interface ReminderText {
   outreachTitle: () => string;
   outreachBody: () => string;
 }
+
+/** A dose reminder's body: with no dose saved it starts with the tap hint, not a dash. */
+export const doseBodyText = (t: (key: string, opts?: Record<string, unknown>) => string, dose: string | undefined): string => {
+  const d = (dose ?? '').trim();
+  return d ? t('reminders:doseBody', { dose: d }) : t('reminders:doseBodyNoDose');
+};
 
 let lastSignature = '';
 let pending: Promise<void> = Promise.resolve();
@@ -32,10 +42,13 @@ function enqueue(task: () => Promise<void>): Promise<void> {
 }
 
 /**
- * On-device reminders for the viewer's own medication times (daily) and appointments (1 hour before).
+ * On-device reminders for the medication times (daily) and appointments (1 hour before) the viewer is reminded about
+ * on Today: their own, and those of a member with no account they look after (doses: whoever manages them;
+ * appointments: a parent or partner). Naloxone kits follow Today's rule too (remindsKit). `who`: whether the family
+ * is synced and whether this is the demo (in the offline demo nobody has an account, so only your own things).
  * Rebuilt whenever those change; no server involved.
  */
-export async function syncReminders(state: FamilyState, memberId: string, text: ReminderText): Promise<void> {
+export async function syncReminders(state: FamilyState, memberId: string, text: ReminderText, who: { synced?: boolean; demo?: boolean } = {}): Promise<void> {
   if (Platform.OS === 'web') return;
   const started = generation;
   return enqueue(async () => {
@@ -43,20 +56,27 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
     // Cleanup is independent of permission and must precede any new identity's schedule.
     await cancelPendingCleanup();
     if (started !== generation) return;
-    const meds = state.medications.filter((m) => m.memberId === memberId);
+    const synced = !!who.synced;
+    const demo = !!who.demo;
+    // The viewer's own member row (a parent or partner is reminded about more); without it, only their own things.
+    const me = state.members.find((m) => m.id === memberId);
+    const whose = (id: string) => (id === memberId ? undefined : (state.members.find((m) => m.id === id)?.name ?? ''));
+    const meds = state.medications.filter((m) => remindsDoses(state, memberId, synced, m));
     const now = Date.now();
-    const appts = state.appointments.filter((a) => a.memberId === memberId && a.status === 'upcoming' && new Date(a.at).getTime() - 3600e3 > now);
+    const appts = state.appointments.filter((a) => (a.memberId === memberId || (!!me && remindsApptCheckIn(state, me, synced, demo, a))) && a.status === 'upcoming' && new Date(a.at).getTime() - 3600e3 > now);
+    const kits = (state.naloxoneKits ?? []).filter((k) => k.expiresOn && (me ? remindsKit(state, me, synced, demo, k) : k.holderId === memberId || (!k.holderId && k.createdBy === memberId)));
     // Naloxone: two weeks before it expires and on the day, at 10:00 (only dates still ahead).
-    const kitAlerts = (state.naloxoneKits ? kitsToRemind(state, memberId) : []).flatMap((k) => {
+    const kitAlerts = kits.flatMap((k) => {
       const exp = parseDay(k.expiresOn!);
       return [{ at: new Date(exp.getFullYear(), exp.getMonth(), exp.getDate() - 14, 10), today: false }, { at: new Date(exp.getFullYear(), exp.getMonth(), exp.getDate(), 10), today: true }]
         .filter((x) => x.at.getTime() > now)
         .map((x) => ({ id: k.id, at: x.at, body: text.kitBody(k.location, dayKey(exp), x.today) }));
     });
     const outreachDays = state.outreachRotation && state.members.some((m) => m.role === 'recovery' && !m.left) ? myDays(state, memberId) : [];
-    const signature = JSON.stringify([state.familyId, memberId,
-      meds.map((m) => [m.id, text.doseTitle(m.name), text.doseBody(m.dose), m.times]),
-      appts.map((a) => [a.id, a.at, text.apptTitle(a.title, a.kind), text.apptBody(a.provider)]),
+    // Who is reminded is in it too (synced, demo, and each item with whose it is), so a change reschedules.
+    const signature = JSON.stringify([state.familyId, memberId, synced, demo,
+      meds.map((m) => [m.id, m.memberId, text.doseTitle(m.name, whose(m.memberId)), text.doseBody(m.dose), m.times]),
+      appts.map((a) => [a.id, a.memberId, a.at, text.apptTitle(a.title, a.kind, whose(a.memberId)), text.apptBody(a.provider)]),
       kitAlerts.map((k) => [k.id, k.at.toISOString(), k.body, text.kitTitle()]),
       outreachDays, outreachDays.length ? [text.outreachTitle(), text.outreachBody()] : [],
     ]);
@@ -73,7 +93,7 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
         if (started !== generation) return;
         const [hour, minute] = t.split(':').map(Number);
         await Notifications.scheduleNotificationAsync({
-          content: { title: text.doseTitle(med.name), body: text.doseBody(med.dose), data: { route: '/tools/medications' } },
+          content: { title: text.doseTitle(med.name, whose(med.memberId)), body: whose(med.memberId) !== undefined ? text.forSomeoneBody() : text.doseBody(med.dose), data: { route: '/tools/medications' } },
           trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour, minute },
         });
       }
@@ -81,7 +101,7 @@ export async function syncReminders(state: FamilyState, memberId: string, text: 
     for (const a of appts.slice(0, 40)) {
       if (started !== generation) return;
       await Notifications.scheduleNotificationAsync({
-        content: { title: text.apptTitle(a.title, a.kind), body: text.apptBody(a.provider), data: { route: '/tools/appointments' } },
+        content: { title: text.apptTitle(a.title, a.kind, whose(a.memberId)), body: whose(a.memberId) !== undefined ? text.forSomeoneBody() : text.apptBody(a.provider), data: { route: '/tools/appointments' } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(new Date(a.at).getTime() - 3600e3) },
       });
     }

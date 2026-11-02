@@ -6,7 +6,7 @@ import { loadModule } from './helpers/module';
 // Round 40: a referral from a practice that was deleted afterwards (its family_links row cascaded away, from_org set
 // null, the referral still pending) must still reach the family, even when it was the family's only practice.
 const sync = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-11-01' }, '@/store/careMap': careMap });
-const handoffs = loadModule('src/lib/handoffs.ts', { '@/i18n': { default: { t: (k: string) => k } }, '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/supabase': { supabase: null } });
+const handoffs = loadModule('src/lib/handoffs.ts', { '@/i18n': { default: { t: (k: string) => k } }, '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/supabase': { supabase: null }, '@/lib/serverClock': careMap });
 
 // In-memory PostgREST double: eq / in filters, order, limit, range; failing tables answer with an error.
 function db(tables: Record<string, any[]>, failing: string[] = []) {

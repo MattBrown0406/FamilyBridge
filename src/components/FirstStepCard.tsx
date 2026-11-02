@@ -28,33 +28,40 @@ export function FirstStepCard({ helper }: { helper: boolean }) {
   const plus = usePlus();
   const coach = useFreeAi('coach', plus);
   // Re-read on each visit: connecting in Our Professionals clears the saved code.
+  // The fresh mark counts only for the family it was made for (not one joined later on this device).
+  const familyId = state.familyId;
   useFocusEffect(
     useCallback(() => {
       void readPendingConnect().then(setCode);
-      void readFreshFamily().then(setFresh);
-    }, []),
+      void readFreshFamily(familyId).then(setFresh);
+    }, [familyId]),
   );
   // Only someone who can connect the family gets the provider step; for anyone else the code stays saved for them.
   const usableCode = code && canManageFamily(me, state.members) ? code : null;
   const savedFocus = FAMILY_FOCUSES.includes(fresh as FamilyFocus) ? (fresh as FamilyFocus) : undefined;
   const focus = state.focus ?? savedFocus;
   // Not in the demo: a code saved from a real link stays for when they sign up.
-  if (mode !== 'synced' || !helper || state.firstStepDoneAt || (!focus && !usableCode && fresh === null)) return null;
+  // A provider's code is still waiting to be used, whenever it came: it shows past the first step, and to whoever can use it.
+  if (mode !== 'synced' || (!usableCode && (!helper || state.firstStepDoneAt || (!focus && fresh === null)))) return null;
   // An AI step only once a free Coach question is known to be left (unknown counts as none, so nothing leads to a paywall).
   const step = firstStep(state.stage, focus, usableCode, plus || (coach.left ?? 0) > 0, plus);
+  // Only a parent or partner sets the money rules: it stays on their card, and starting it here would clear it for them.
+  if (step.key === 'money' && !canManageFamily(me, state.members)) return null;
   const done = () => {
-    // Started or dismissed: the saved code is forgotten (Start opens Our Professionals with it in the link).
-    setFresh(null);
+    // Dismissing a provider's code leaves the family's own first step, which shows next.
     if (usableCode) {
       setCode(null);
       void clearPendingConnect();
+      return;
     }
+    setFresh(null);
     void clearFreshFamily();
-    // Only a code (no focus): the server may predate first_step_done_at, so the code was all there was to clear.
-    if (state.focus) update((s) => ({ ...s, firstStepDoneAt: new Date().toISOString() }));
+    // No focus: the server may predate first_step_done_at, so there's nothing to stamp.
+    if (state.focus && !state.firstStepDoneAt) update((s) => ({ ...s, firstStepDoneAt: new Date().toISOString() }));
   };
   const start = () => {
-    done();
+    // A provider's code stays until it's used (Our Professionals clears it), so backing out doesn't lose it.
+    if (!usableCode) done();
     if (step.ask) router.push({ pathname: '/(tabs)/coach', params: { ask: t(`firstStep.ask.${step.ask}`) } });
     else router.push(step.href as Href);
   };

@@ -1,15 +1,17 @@
 import { Stack, router } from 'expo-router';
 import { AccountSection } from '@/components/AccountSection';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Platform, Pressable, Share, Text, View } from 'react-native';
 import { AdminEntry } from '@/components/admin/AdminEntry';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { PendingApprovals } from '@/components/PendingApprovals';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
-import { dayKey, parseDay, fmtDay } from '@/lib/dates';
+import { dayKey, parseDay, fmtDayYear } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { memberRelation } from '@/lib/labels';
+import { withNewRow } from '@/lib/newRow';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, memberPalette, space } from '@/theme';
 import type { Role } from '@/types';
@@ -25,10 +27,14 @@ const ROLES: readonly Role[] = ['recovery', 'parent', 'spouse', 'sibling', 'chil
 
 export default function Family() {
   const { t } = useTranslation('family');
-  const { state, me, mode, update, reset, signOut, leaveDemo, isAdmin, refresh } = useFamily();
+  const { state, me, mode, update, save, reset, signOut, leaveDemo, isAdmin, refresh } = useFamily();
   // Edit the start day as a draft; save it only when it's a real date that isn't in the future.
   const [startDraft, setStartDraft] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // A new invite code made here shows at once (the family re-reads after it); 'failed' if the server refused or was unreachable.
+  // `was`: the code showing when it was made. Once the family's code is neither (another approver made a newer one), it's stale.
+  const [newCode, setNewCode] = useState<{ familyId?: string; was?: string; code: string } | null>(null);
+  const [codeErr, setCodeErr] = useState(false);
   const [startError, setStartError] = useState(false);
   const commitStart = () => {
     if (startDraft === null) return;
@@ -45,21 +51,54 @@ export default function Family() {
   const synced = mode === 'synced';
   // Parents/partners manage the family (or anyone, while no parent/partner has an account) — matches the server.
   const canManage = canManageFamily(me, state.members, mode === 'demo');
+  const canSetStart = me.role !== 'recovery' || canManage;
+  // As in StagePicker: someone who can't set the stage isn't shown the choices, written about them in the third person.
+  const canSetStage = me.role === 'recovery' ? canManage : me.role !== 'professional';
   const [removeErr, setRemoveErr] = useState<string | null>(null);
+  const [copyFailed, setCopyFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [relation, setRelation] = useState('');
-  const [role, setRole] = useState<Role>('sibling');
+  const [role, setRole] = useState<Role | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // Holds off a second tap made before the re-render that disables the button.
+  const inFlight = useRef(false);
+  // One id across tries: a save can land and lose its answer, and trying again must not add a second row.
+  const newId = useRef<string | null>(null);
 
   const add = () => {
-    if (!name.trim()) return;
+    if (!name.trim() || !role || inFlight.current) return;
+    inFlight.current = true;
+    setSaving(true);
+    setFailed(null);
     const color = memberPalette[state.members.length % memberPalette.length];
     // Nothing typed still saves the role label, so builds from before reader-language labels show a name; newer builds
     // read a saved label as nothing typed and show it in the reader's language (src/lib/labels.ts).
-    update((s) => ({ ...s, members: [...s.members, { id: uid(), name: name.trim(), role, relation: relation.trim() || roleLabel(role), color }] }));
-    setOpen(false);
+    // The sheet stays until the answer: a refused save keeps what was typed and says why.
+    const id = (newId.current ??= uid());
+    void save((s) => {
+      const members = withNewRow(s.members, { id, name: name.trim(), role, relation: relation.trim() || roleLabel(role), color }, { keep: ['color'] });
+      return members === s.members ? s : { ...s, members };
+    }).then((refused) => {
+      inFlight.current = false;
+      setSaving(false);
+      if (refused) return setFailed(friendlyError(refused));
+      setOpen(false);
+      clearForm();
+    });
+  };
+
+  const clearForm = () => {
+    newId.current = null;
     setName('');
     setRelation('');
+    setRole(null);
+  };
+  // Back on the list after a lost answer: it saved, so the form starts fresh and the next entry gets its own id.
+  const openSheet = () => {
+    if (state.members.some((x) => x.id === newId.current)) clearForm();
+    setOpen(true);
   };
 
   const switchTo = (id: string) => {
@@ -69,14 +108,29 @@ export default function Family() {
     else router.replace('/');
   };
 
+  const newCodeShown = !!newCode && newCode.familyId === state.familyId && (state.inviteCode === newCode.was || state.inviteCode === newCode.code);
+  const inviteCode = newCodeShown ? newCode!.code : state.inviteCode;
+  // An approver can replace the code, so someone removed (or never meant to join) can't keep asking with the old one.
+  const regenerateCode = async () => {
+    setCodeErr(false);
+    setCopied(false);
+    setCopyFailed(false);
+    const was = state.inviteCode;
+    const { data, error } = (await supabase?.rpc('regenerate_family_code', { p_family: state.familyId })) ?? { data: null, error: { message: 'offline' } };
+    if (error || typeof data !== 'string' || !data) return setCodeErr(true);
+    setNewCode({ familyId: state.familyId, was, code: data });
+    await refresh().catch(() => {});
+  };
+
   const shareInvite = () => {
     // One tap for the relative: the link opens FamilyBridge with "Join my family" and the code filled in.
-    const message = t('shareMessageLink', { code: state.inviteCode, link: inviteLink(state.inviteCode ?? '') });
+    const message = t('shareMessageLink', { code: inviteCode, link: inviteLink(inviteCode ?? '') });
     if (Platform.OS === 'web') {
       const nav = globalThis.navigator as Navigator | undefined;
       if (nav?.share) nav.share({ text: message }).catch(() => {});
       // Alert does nothing on the web, so confirm the copy on the page itself.
-      else nav?.clipboard?.writeText(message).then(() => setCopied(true)).catch(() => {});
+      else if (nav?.clipboard) nav.clipboard.writeText(message).then(() => { setCopied(true); setCopyFailed(false); }).catch(() => { setCopied(false); setCopyFailed(true); });
+      else setCopyFailed(true);
     } else {
       Share.share({ message }).catch(() => {});
     }
@@ -97,11 +151,15 @@ export default function Family() {
       {synced ? (
         <Card tint={colors.bridgeSoft} style={{ gap: space(2) }}>
           <Label>{t('inviteCode')}</Label>
-          <H2 style={{ fontSize: 30, letterSpacing: 4, color: colors.bridgeDeep }}>{state.inviteCode}</H2>
+          <H2 style={{ fontSize: 30, letterSpacing: 4, color: colors.bridgeDeep }}>{inviteCode}</H2>
           <Small style={{ color: colors.ink }}>{t('inviteHelpLink')}</Small>
-          <Text selectable style={{ color: colors.bridgeDeep, fontWeight: '700', fontSize: 13 }}>{inviteLink(state.inviteCode ?? '')}</Text>
+          <Text selectable style={{ color: colors.bridgeDeep, fontWeight: '700', fontSize: 13 }}>{inviteLink(inviteCode ?? '')}</Text>
           <Button small icon="share-outline" title={t('shareInvite')} onPress={shareInvite} />
           {copied ? <Small style={{ color: colors.ink }}>{t('copiedTitle')} · {t('copiedBody')}</Small> : null}
+          {copyFailed ? <Small style={{ color: colors.coralDeep }}>{t('copyFailed')}</Small> : null}
+          {canManage ? <ConfirmButton icon="refresh" title={t('newCode.button')} confirmTitle={t('newCode.confirmTitle')} message={t('newCode.confirm')} onConfirm={regenerateCode} /> : null}
+          {newCodeShown && !codeErr ? <Small style={{ color: colors.ink }}>{t('newCode.done')}</Small> : null}
+          {codeErr ? <Small style={{ color: colors.coralDeep }}>{t('newCode.failed')}</Small> : null}
         </Card>
       ) : (
         <Intro icon="people" color={colors.bridge}>
@@ -113,7 +171,8 @@ export default function Family() {
         {/* People who were removed keep their history but aren't in the family any more. */}
         {state.members.filter((m) => !m.left).map((m) => (
           <View key={m.id} style={{ gap: 6 }}>
-          <Pressable onPress={() => switchTo(m.id)}>
+          {/* Switching who you see the app as is for the demo only: with real accounts a card is not a button. */}
+          <Pressable accessibilityRole={synced ? undefined : 'button'} disabled={synced} onPress={synced ? undefined : () => switchTo(m.id)}>
             <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), borderColor: m.id === me.id ? m.color : colors.line, borderWidth: m.id === me.id ? 2 : 1 }}>
               <Avatar member={m} size={40} />
               <View style={{ flex: 1 }}>
@@ -123,11 +182,27 @@ export default function Family() {
               {m.id === me.id ? <Pill text={synced ? t('common:you') : t('viewingAs')} color={m.color} /> : synced && !m.userId ? <Pill text={t('common:noAccount')} color={colors.muted} /> : <Pill text={roleLabel(m.role)} color={colors.muted} />}
             </Card>
           </Pressable>
-          {synced && canManage && m.userId && m.id !== me.id ? (
+          {/* Added without a phone and has since joined: one person, and what's kept here moves to their account. */}
+          {synced && canManage && !m.userId && m.role === 'recovery' ? state.members.filter((x) => x.role === 'recovery' && !x.left && x.userId).map((x) => (
+            <ConfirmButton
+              key={x.id}
+              icon="git-merge"
+              title={t('samePerson', { name: x.name })}
+              message={t('samePersonConfirm', { name: x.name })}
+              onConfirm={async () => {
+                setRemoveErr(null);
+                const { error } = (await supabase?.rpc('merge_placeholder_member', { p_from: m.id, p_to: x.id })) ?? { error: null };
+                if (error) setRemoveErr(t('samePersonFailed'));
+                await refresh().catch(() => {});
+              }}
+            />
+          )) : null}
+          {/* Someone without an account (added here, no phone) can be removed too: remove_member marks them left. */}
+          {synced && canManage && m.id !== me.id && (m.userId || !m.left) ? (
             <ConfirmButton
               icon="person-remove"
               title={t('remove.button', { name: m.name })}
-              message={t('remove.confirm', { name: m.name })}
+              message={m.userId ? t('remove.confirm', { name: m.name }) : t(m.role === 'recovery' && state.members.some((x) => x.role === 'recovery' && !x.left && x.userId) ? 'remove.confirmSamePerson' : 'remove.confirmNoAccount', { name: m.name })}
               onConfirm={async () => {
                 setRemoveErr(null);
                 const { error } = (await supabase?.rpc('remove_member', { p_member: m.id })) ?? { error: null };
@@ -138,16 +213,16 @@ export default function Family() {
           ) : null}
           </View>
         ))}
-        {removeErr ? <Small style={{ color: colors.coral }}>{removeErr}</Small> : null}
+        {removeErr ? <Small style={{ color: colors.coralDeep }}>{removeErr}</Small> : null}
       </Section>
-      <Button title={synced ? t('addWithoutPhone') : t('addMember')} kind={synced ? 'secondary' : 'primary'} icon="person-add" onPress={() => setOpen(true)} />
+      <Button title={synced ? t('addWithoutPhone') : t('addMember')} kind={synced ? 'secondary' : 'primary'} icon="person-add" onPress={openSheet} />
 
       <Section title={t('languageTitle')}>
         <LanguagePicker />
       </Section>
 
       <Section title="FamilyBridge Plus">
-        <Pressable onPress={() => router.push('/tools/subscription')}>
+        <Pressable accessibilityRole="button" onPress={() => router.push('/tools/subscription')}>
           <Card tint={colors.sunriseSoft} style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
             <Pill text={state.premium ? t('plusActive') : t('plusFree')} color={state.premium ? colors.sage : colors.sunrise} icon="star" />
             <Body style={{ flex: 1 }}>{state.premium ? t('plusHas') : t('plusPitch')}</Body>
@@ -155,7 +230,7 @@ export default function Family() {
         </Pressable>
       </Section>
 
-      {synced || mode === 'demo' ? (
+      {(synced || mode === 'demo') && canSetStage ? (
         <Section title={t('together:stage.label')}>
           <Small>{t('together:stage.sub')}</Small>
           <StagePicker />
@@ -165,29 +240,36 @@ export default function Family() {
       <Section title={t('recoveryDate')}>
         <Card style={{ gap: 8 }}>
           {/* With no saved start day there's no count yet; the field below only suggests a day. */}
-          {savedStartDay(state) !== null ? <Body>{t('countedFrom', { day: fmtDay(state.recoveryStartDay) })}</Body> : null}
-          <Field
-            value={startDraft ?? state.recoveryStartDay}
-            onChangeText={setStartDraft}
-            onBlur={commitStart}
-            onSubmitEditing={commitStart}
-            placeholder={t('datePlaceholder')}
-            autoCapitalize="none"
-          />
-          {startError ? <Small style={{ color: colors.coral }}>{t('dateInvalid')}</Small> : null}
-          <Small>{t('resetDateHelp')}</Small>
-          {/* Resets the day count everyone (and their professionals) sees, so it asks first. */}
-          <ConfirmButton
-            kind="secondary"
-            title={t('startToday')}
-            message={t('startTodayConfirm')}
-            onConfirm={() => {
-              setStartDraft(null);
-              setStartError(false);
-              const today = dayKey();
-              update((s) => ({ ...s, recoveryStartDay: today, recoveryStartSaved: today }));
-            }}
-          />
+          {savedStartDay(state) !== null ? <Body>{t('countedFrom', { day: fmtDayYear(state.recoveryStartDay) })}</Body> : null}
+          {/* The day count a practice sees and the trust ladder run on it: helpers set it (the server enforces this too). */}
+          {canSetStart ? (
+            <>
+              <Field
+                value={startDraft ?? state.recoveryStartDay}
+                onChangeText={setStartDraft}
+                onBlur={commitStart}
+                onSubmitEditing={commitStart}
+                placeholder={t('datePlaceholder')}
+                autoCapitalize="none"
+              />
+              {startError ? <Small style={{ color: colors.coralDeep }}>{t('dateInvalid')}</Small> : null}
+              <Small>{t('resetDateHelp')}</Small>
+              {/* Resets the day count everyone (and their professionals) sees, so it asks first. */}
+              <ConfirmButton
+                kind="secondary"
+                title={t('startToday')}
+                message={t('startTodayConfirm')}
+                onConfirm={() => {
+                  setStartDraft(null);
+                  setStartError(false);
+                  const today = dayKey();
+                  update((s) => ({ ...s, recoveryStartDay: today, recoveryStartSaved: today }));
+                }}
+              />
+            </>
+          ) : (
+            <Small>{t('dateHelpersOnly')}</Small>
+          )}
         </Card>
       </Section>
 
@@ -204,13 +286,14 @@ export default function Family() {
         </>
       )}
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title={synced ? t('addWithoutPhone') : t('addMemberSheet')}>
+      <Sheet visible={open} onClose={() => { if (!saving) { setOpen(false); setFailed(null); } }} title={synced ? t('addWithoutPhone') : t('addMemberSheet')}>
         {synced ? <Small>{t('noPhoneHelp')}</Small> : null}
-        <Field label={t('name')} value={name} onChangeText={setName} />
+        <Field label={t('name')} value={name} onChangeText={setName} maxLength={40} />
         <Label>{t('role')}</Label>
         <Chips options={ROLES} value={role} onChange={setRole} labels={Object.fromEntries(ROLES.map((r) => [r, roleLabel(r)]))} />
         <Field label={t('relationLabel')} value={relation} onChangeText={setRelation} placeholder={t('relationPlaceholder')} />
-        <Button title={t('common:actions.add')} onPress={add} disabled={!name.trim()} />
+        {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
+        <Button title={saving ? t('common:actions.oneMoment') : t('common:actions.add')} onPress={add} disabled={saving || !name.trim() || !role} />
       </Sheet>
     </Screen>
   );

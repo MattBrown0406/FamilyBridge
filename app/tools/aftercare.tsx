@@ -2,36 +2,58 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAiConsent } from '@/components/AiConsent';
 import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { router, Stack } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { DocSource } from '@/components/docs/DocSource';
 import { Body, Button, Card, H2, Intro, isPickable, Label, MemberPicker, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { apptName } from '@/lib/labels';
 import { readDocument, type AftercareReading, type DocFile } from '@/lib/docAi';
 import { addedCount, applyAftercare, aftercareDate, medTimes, type Pick } from '@/lib/aftercare';
 import { recoveryDefault } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
+import type { FamilyState } from '@/types';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 function CheckRow({ on, onPress, title, sub }: { on: boolean; onPress: () => void; title: string; sub?: string }) {
   return (
-    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={onPress} style={{ flexDirection: 'row', gap: space(3), alignItems: 'flex-start', paddingVertical: space(1.5) }}>
+    <ChoicePressable accessibilityRole="checkbox" aria-checked={on} onPress={onPress} style={{ flexDirection: 'row', gap: space(3), alignItems: 'flex-start', paddingVertical: space(1.5) }}>
       <Ionicons name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? colors.bridge : colors.muted} />
       <View style={{ flex: 1 }}>
         <Body>{title}</Body>
         {sub ? <Small>{sub}</Small> : null}
       </View>
-    </Pressable>
+    </ChoicePressable>
   );
+}
+
+/** The rows `after` added on top of `before`, less any already there. */
+function newRows<T>(before: T[], after: T[], same: (a: T, b: T) => boolean): T[] {
+  return [...before, ...after.slice(before.length).filter((x) => !before.some((y) => same(x, y)))];
+}
+
+/**
+ * Each table saves on its own, so a refused save can leave part of a plan saved (the read back shows it). Trying again
+ * adds only the rest: the same medication twice would mean two sets of reminders.
+ */
+function withoutSaved(before: FamilyState, after: FamilyState): FamilyState {
+  return {
+    ...after,
+    appointments: newRows(before.appointments, after.appointments, (a, b) => a.memberId === b.memberId && a.title === b.title && a.at === b.at),
+    medications: newRows(before.medications, after.medications, (a, b) => a.memberId === b.memberId && a.name === b.name && a.dose === b.dose),
+    goals: newRows(before.goals, after.goals, (a, b) => a.ownerId === b.ownerId && a.title === b.title),
+    careTeam: newRows(before.careTeam, after.careTeam, (a, b) => a.forMemberId === b.forMemberId && a.name === b.name),
+  };
 }
 
 export default function Aftercare() {
   const ai = useAiConsent();
   const plus = usePlus();
   const { t } = useTranslation('aftercare');
-  const { state, me, mode, update } = useFamily();
+  const { state, me, mode, save } = useFamily();
   const live = mode === 'synced';
   const [pickedFor, setForId] = useState(recoveryDefault(state, me.id));
   // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
@@ -44,10 +66,16 @@ export default function Aftercare() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [added, setAdded] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // Holds off a second tap made before the re-render that disables the button.
+  const inFlight = useRef(false);
+  // Stays set if the person starts over and reads the same plan again: what saved is still saved.
+  const refusedBefore = useRef(false);
 
   const read = async (input: { files?: DocFile[]; text?: string }) => {
     if (live && !plus) {
-      router.push('/tools/subscription');
+      router.push({ pathname: '/tools/subscription', params: { why: 'docs' } });
       return;
     }
     if (live && !(await ai.request())) return;
@@ -64,6 +92,7 @@ export default function Aftercare() {
       out.contacts.forEach((c, i) => (all[`c${i}`] = !/^tbd$/i.test(c.name)));
       setPick(all);
       setPlan(out);
+      setFailed(null);
     } catch (e) {
       setErr(e instanceof Error ? e.message : t('failed'));
     } finally {
@@ -75,15 +104,28 @@ export default function Aftercare() {
   const count = Object.entries(pick).filter(([k, on]) => on && (canAddMeds || !/^m\d/.test(k))).length;
 
   const apply = () => {
-    if (!plan) return;
+    if (!plan || inFlight.current) return;
+    inFlight.current = true;
+    setSaving(true);
+    setFailed(null);
+    setAdded(null);
     let n = 0;
-    update((s) => {
+    void save((s) => {
       const next = applyAftercare(s, plan, pick, forId, { setup: t('setupGoal'), setupWhy: t('setupWhy'), kind: (k) => t(`appointments:kinds.${k}`) }, canAddMeds);
       n = addedCount(s, next);
-      return next;
+      return refusedBefore.current ? withoutSaved(s, next) : next;
+    }).then((refused) => {
+      inFlight.current = false;
+      setSaving(false);
+      // The plan took an AI read to get: a refused save keeps it, with what was ticked, to try again.
+      if (refused) {
+        refusedBefore.current = true;
+        return setFailed(friendlyError(refused));
+      }
+      refusedBefore.current = false;
+      setAdded(n);
+      setPlan(null);
     });
-    setAdded(n);
-    setPlan(null);
   };
 
   const when = (a: AftercareReading['appointments'][number]) => {
@@ -117,7 +159,7 @@ export default function Aftercare() {
       {!plan ? (
         <Section title={t('step1')}>
           <DocSource busy={busy} onFiles={(files) => read({ files })} onText={(text) => read({ text })} />
-          {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+          {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
           {!live ? <Small>{t('demo')}</Small> : null}
         </Section>
       ) : (
@@ -129,7 +171,7 @@ export default function Aftercare() {
           </Card>
           {plan.cautions.length ? (
             <Card tint={colors.coralSoft} style={{ gap: space(1) }}>
-              <Label style={{ color: colors.coral }}>{t('cautions')}</Label>
+              <Label style={{ color: colors.coralDeep }}>{t('cautions')}</Label>
               {plan.cautions.map((c) => (
                 <Body key={c}>• {c}</Body>
               ))}
@@ -176,8 +218,9 @@ export default function Aftercare() {
             </Section>
           ) : null}
 
-          <Button title={t('apply', { count })} icon="add-circle" disabled={!count} onPress={apply} />
-          <Button kind="ghost" title={t('startOver')} onPress={() => setPlan(null)} />
+          {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
+          <Button title={saving ? t('common:actions.oneMoment') : t('apply', { count })} icon="add-circle" disabled={!count || saving} onPress={apply} />
+          <Button kind="ghost" title={t('startOver')} disabled={saving} onPress={() => setPlan(null)} />
         </>
       )}
       <Small>{t('privacy')}</Small>

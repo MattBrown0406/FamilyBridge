@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Button, Small, type IconName } from '@/components/ui';
@@ -28,6 +28,8 @@ export function ConfirmButton({
   const { t } = useTranslation();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
+  // A second tap on the confirm before the re-render that disables it is ignored too.
+  const running = useRef(false);
   if (!asking) return <Button small kind={kind} icon={icon} title={title} disabled={disabled} onPress={() => setAsking(true)} />;
   return (
     <View style={{ gap: space(1.5), flexShrink: 1 }}>
@@ -39,10 +41,13 @@ export function ConfirmButton({
           title={busy ? t('actions.oneMoment') : confirmTitle ?? title}
           disabled={busy || disabled}
           onPress={async () => {
+            if (running.current) return;
+            running.current = true;
             setBusy(true);
             try {
               await onConfirm();
             } finally {
+              running.current = false;
               setBusy(false);
               setAsking(false);
             }

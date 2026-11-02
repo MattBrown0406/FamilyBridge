@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as serverClock from '../src/lib/serverClock';
 import * as careMap from '../src/store/careMap';
 import { deferred, loadModule, tick } from './helpers/module';
 
@@ -66,22 +67,32 @@ function familyHarness(r: () => number) {
       const entry: any = { table, op, value, where: {} };
       const chain: any = {
         eq: (c: string, v: any) => { entry.where[c] = v; return chain; },
+        // An update's .select('id'): the rows it changed, as the server reads them back (none once the row is gone).
+        select: () => { entry.select = true; return chain; },
         then: (res: any, rej: any) => (async () => {
           io.busy++;
           try {
             await lag();
             const fail = !io.online || mode === 'R' || (mode === 'P' && r() < 0.5);
             if (fail) { io.onReject?.(entry); return { error: { message: 'Network request failed' } }; }
-            const err = apply(entry);
+            const err = entry.op === 'update' && io.removedFromFamily ? null : apply(entry);
             if (err) return { error: { message: err } };
             if (mode === 'G') { io.onReject?.(entry, true); return { error: { message: 'Network request failed' } }; }
-            return { error: null };
+            return entry.select ? { error: null, data: changed(entry) ? [{ id: entry.where.id }] : [] } : { error: null };
           } finally { io.busy--; }
         })().then(res, rej),
       };
       return chain;
     };
     return { from: (t: string) => ({ insert: (v: any) => q(t, 'insert', v), update: (v: any) => q(t, 'update', v), delete: () => q(t, 'delete') }) };
+  }
+  // Whether an update found its row (RLS hides a removed member's family: io.removedFromFamily).
+  function changed(e: any): boolean {
+    if (io.removedFromFamily) return false;
+    if (e.table === 'goals') return server.goals.some((x: any) => x.id === e.where.id);
+    if (e.table === 'care_tasks') return server.care.tasks.some((x: any) => x.id === e.where.id);
+    if (e.table === 'wins') return server.wins.some((x: any) => x.id === e.where.id);
+    return true;
   }
   function apply(e: any): string | null {
     if (e.table === 'care_messages' && e.op === 'insert') {
@@ -137,6 +148,7 @@ function familyHarness(r: () => number) {
       const chain: any = {
         eq: (c: string, v: any) => { if (c === 'id') id = v; else conds.push([c, v]); return chain; },
         is: (c: string, v: any) => { conds.push([c, v]); return chain; },
+        select: () => chain,
         then: (a: any, b: any) => run().then(a, b),
       };
       return chain;
@@ -154,18 +166,19 @@ function familyHarness(r: () => number) {
     '@react-native-async-storage/async-storage': {
       getItem: async (k: string) => io.store.get(k) ?? null, setItem: async (k: string, v: string) => { io.store.set(k, v); },
       removeItem: async (k: string) => { io.store.delete(k); }, multiRemove: async (ks: string[]) => { ks.forEach((k) => io.store.delete(k)); },
+      getAllKeys: async () => [...io.store.keys()],
     },
     'react-native': { AppState: { addEventListener: (_: string, cb: any) => { foreground = cb; return { remove() {} }; } } }, react, 'react/jsx-runtime': { jsx: (_: any, p: any) => ({ props: p }) },
-    '@/data/seed': { seedFamily: () => ({ ...base(), familyId: undefined }) }, '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/lib/notify': { notifyFamily: (kind: string, id: string) => (io.notified ??= []).push(`${kind}:${id}`) },
-    '@/lib/pendingConnect': { clearPendingCodes: async () => {} }, '@/lib/authErrors': { friendlyAuthError: (s: string) => s, CONFIRM_EMAIL: 'c' },
+    '@/data/seed': { seedFamily: () => ({ ...base(), familyId: undefined }) }, '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/lib/serverClock': serverClock, '@/lib/notify': { notifyFamily: (kind: string, id: string) => (io.notified ??= []).push(`${kind}:${id}`) },
+    '@/lib/pendingConnect': { clearPendingCodes: async () => {}, clearPendingInvite: async () => { (io.marks ??= []).push('invite'); }, markFreshFamily: async (id: string, f?: string | null) => { (io.marks ??= []).push(`fresh:${id}:${f}`); }, clearFreshFamily: async () => { (io.marks ??= []).push('clearFresh'); } }, '@/lib/authErrors': { friendlyAuthError: (s: string) => s, CONFIRM_EMAIL: 'c' },
     '@/lib/errors': { friendlyError: (s: string | null, f?: string) => s ?? f, alreadySetUp: (m: string) => /already a member/.test(m) },
     '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => {} },
     '@/lib/reminders': { clearReminders: async () => {}, retryReminderCleanup: async () => {} },
-    '@/lib/push': { registerForPush: async () => true, unregisterPush: async () => {} },
+    '@/lib/push': { registerForPush: async (uid: string, o: any) => { (io.pushes ??= []).push(`${uid}:${o?.ask ? 'ask' : 'quiet'}`); return true; }, unregisterPush: async () => {} },
     '@/lib/recoveryDays': recoveryDays,
     '@/lib/supabase': { supabase: sb }, '@/store/proSync': { findMyStaff: async () => { await lag(); if (!io.online) throw new Error('Network request failed'); return io.staff ?? null; } },
     '@/store/sync': {
-      findMyFamily: async () => { await lag(); if (!io.online || (io.findFails > 0 && io.findFails--)) throw new Error('Network request failed'); return { familyId: io.familyId ?? 'fam', memberId: 'm1', status: io.memberStatus ?? 'active' }; },
+      findMyFamily: async () => { await lag(); if (!io.online || (io.findFails > 0 && io.findFails--)) throw new Error('Network request failed'); if (io.noFamily) return null; return { familyId: io.familyId ?? 'fam', memberId: 'm1', status: io.memberStatus ?? 'active' }; },
       loadFamily: load,
       // The real subscribeFamily on recording channels: io.channels[name] lists what each registers, io.on(table) is the
       // handler for a table; supabase.removeChannel records into io.removed.
@@ -195,6 +208,7 @@ function familyHarness(r: () => number) {
     render, server, io, idle,
     foreground: () => foreground?.('active'),
     remoteChange: () => onChange?.(),
+    authEvent: (event: string, s: any) => { session = s; authChange(event, s); },
     channelStatus: (s: string) => onStatus?.(s),
     takeTimer: () => { const cb = [...timers.values()].at(-1); timers.clear(); return cb; },
     timerCount: () => timers.size,
@@ -524,14 +538,23 @@ test('round 9 M: a database request that answers in time is untouched and clears
   assert.equal(t.calls[1].init.signal.aborted, true);
 });
 
-test('round 9 M: edge functions, storage and auth requests get no timeout', async () => {
+test('round 9 M: edge functions and storage requests get no timeout', async () => {
   const t = restTimeout();
   const init = { method: 'POST' };
-  for (const url of ['https://x.supabase.co/functions/v1/coach', 'https://x.supabase.co/storage/v1/object/receipts/a.jpg', 'https://x.supabase.co/auth/v1/token']) {
+  for (const url of ['https://x.supabase.co/functions/v1/coach', 'https://x.supabase.co/storage/v1/object/receipts/a.jpg']) {
     void t.wrapped(url, init);
   }
   assert.equal(t.timers.size, 0);
   assert.ok(t.calls.every((c) => c.init === init), 'passed through as given');
+});
+
+test('year-end: an auth request has a timeout of its own, and fails like a dropped connection', async () => {
+  const t = restTimeout();
+  const reply = t.wrapped('https://x.supabase.co/auth/v1/token?grant_type=refresh_token', { method: 'POST' });
+  assert.equal(t.calls.length, 1, 'sent at once, not queued');
+  assert.equal(t.timers.size, 1);
+  [...t.timers.values()][0]();
+  await assert.rejects(reply, (e: Error) => e.name === 'AbortError' && e.message === 'Network request failed');
 });
 
 test('round 10 L: a failed save whose read back loads the care part clears the care-missing warning for later saves', async () => {
@@ -705,6 +728,33 @@ test('round 15 M: a quiet check that cannot reach the server stays on the waitin
 const you = { name: 'A', role: 'parent', relation: 'Mom' } as any;
 const network = { message: 'Network request failed' };
 
+test('round 63: made, its start not saved and its first read failed: the error is the start\'s, and it says the family was made', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.io.rpcs = { create_family: { data: 'fam', error: null } };
+  h.io.updates = [];
+  h.io.updateErrors = [network];
+  h.io.failLoad = true;
+  const r = await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' });
+  assert.deepEqual(r, { error: 'Network request failed', created: true, familyId: 'fam' });
+  assert.equal(h.render().mode, 'offline');
+  h.io.failLoad = false;
+  await h.idle();
+});
+
+test('round 63: a create the server refused says nothing was made', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.io.rpcs = { create_family: { data: null, error: network } };
+  assert.deepEqual(await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' }), { error: 'Network request failed', created: false });
+});
+
 test('round 16 L: saving a new family\'s start falls back only for a missing column; a dropped connection stops and is reported', async () => {
   const h = familyHarness(() => 0);
   h.io.latency = false;
@@ -715,7 +765,7 @@ test('round 16 L: saving a new family\'s start falls back only for a missing col
   // Older server without the focus column: date and stage are still saved.
   h.io.updates = [];
   h.io.updateErrors = [{ code: 'PGRST204', message: "Could not find the 'focus' column of 'families' in the schema cache" }];
-  assert.equal(await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' }), null);
+  assert.equal((await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' })).error, null);
   assert.deepEqual(h.io.updates.map((u: any) => u.patch), [
     { recovery_start_day: '2026-10-31', stage: 'recovery', focus: 'staying' },
     { recovery_start_day: '2026-10-31', stage: 'recovery' },
@@ -723,7 +773,7 @@ test('round 16 L: saving a new family\'s start falls back only for a missing col
   // A dropped connection: nothing less is saved in its place, and the person is told.
   h.io.updates = [];
   h.io.updateErrors = [network];
-  assert.equal(await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' }), 'Network request failed');
+  assert.equal((await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' })).error, 'Network request failed');
   assert.equal(h.io.updates.length, 1);
   await h.idle();
 });
@@ -740,7 +790,7 @@ test('round 16 L: a create whose answer was lost saves the start on the retry, b
     await h.idle();
     h.io.rpcs = { create_family: { data: null, error: { message: 'already a member of a family' } } };
     h.io.updates = [];
-    assert.equal(await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' }), null, kind);
+    assert.equal((await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' })).error, null, kind);
     await h.idle();
     assert.equal(h.render().mode, 'synced');
     if (kind === 'fresh') assert.deepEqual(h.io.updates, [{ table: 'families', id: 'fam', patch: { recovery_start_day: '2026-10-31', stage: 'recovery', focus: 'staying' }, conds: { stage: 'active', focus: null, recovery_start_day: null } }]);
@@ -767,6 +817,54 @@ test('round 16 L: after joining, the approvers are told even if the first lookup
   assert.equal(h.render().mode, 'pending');
 });
 
+test('round 66: the device\'s first-step mark is cleared once a read finds no family or a pending join, and on a join', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  assert.equal(h.render().mode, 'synced');
+  h.io.marks = [];
+  await h.render().refresh(); await h.idle();
+  assert.deepEqual(h.io.marks, [], 'a read of the family keeps it');
+  h.io.noFamily = true; // removed from the family
+  await h.render().refresh(); await h.idle();
+  assert.equal(h.render().mode, 'noFamily');
+  assert.deepEqual(h.io.marks, ['clearFresh']);
+  h.io.noFamily = false;
+  h.io.marks = [];
+  h.io.rpcs = { join_family: { data: 'fam2', error: null } };
+  h.io.memberStatus = 'pending';
+  assert.equal(await h.render().joinFamily('ABC123', you), null);
+  await h.idle();
+  assert.equal(h.render().mode, 'pending');
+  assert.deepEqual(h.io.marks, ['clearFresh', 'clearFresh'], 'on the join, and on the read that finds it pending');
+});
+
+test('round 67: removed, then back in a family without restarting: the synced landing claims a push token again', async () => {
+  for (const via of ['noFamily', 'pending']) {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    h.render();
+    await h.render().signIn('x', 'y');
+    await h.idle();
+    assert.equal(h.io.pushes?.length, 1, 'the first landing claims one');
+    await h.render().refresh(); await h.idle();
+    await h.render().refresh(); await h.idle();
+    assert.equal(h.io.pushes.length, 1, 'a normal reload doesn\'t claim again');
+    if (via === 'noFamily') h.io.noFamily = true; else h.io.memberStatus = 'pending';
+    await h.render().refresh(); await h.idle();
+    assert.equal(h.render().mode, via);
+    h.io.noFamily = false;
+    h.io.memberStatus = 'active';
+    await h.render().refresh(); await h.idle();
+    assert.equal(h.render().mode, 'synced');
+    assert.equal(h.io.pushes.length, 2, `${via}: claimed again on the way back`);
+    await h.render().refresh(); await h.idle();
+    assert.equal(h.io.pushes.length, 2, `${via}: and only once`);
+  }
+});
+
 // Round 17: a new family's start that couldn't be saved when it was made is saved after a later read, while the family
 // is still plainly as just made, with a warning until then.
 const freshFamily = (h: any) => Object.assign(h.server, { familyName: 'Brown', stage: 'active', focus: undefined, recoveryStartDay: undefined, recoveryStartSaved: null, members: [{ id: 'm1', name: 'A', role: 'parent', userId: 'u1' }] });
@@ -784,7 +882,7 @@ test('round 17 L: a new family\'s start lost to a dropped connection is saved af
   h.io.updates = [];
   // The save when it's made, and the retry after the read that follows, both drop.
   h.io.updateErrors = [network, network];
-  assert.equal(await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' }), 'Network request failed');
+  assert.equal((await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' })).error, 'Network request failed');
   await h.idle();
   assert.equal(h.io.updates.length, 2);
   // The new channel's first read: the warning stays (it used to be cleared here, and the start silently lost)...
@@ -801,6 +899,82 @@ test('round 17 L: a new family\'s start lost to a dropped connection is saved af
   assert.equal(h.io.updates.length, 3, 'nothing more to save');
 });
 
+test('round 64: a create retried after a lost answer says it made the family only when it opens the one it just made', async () => {
+  for (const kind of ['fresh', 'older', 'shared', 'renamed', 'pending']) {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    freshFamily(h);
+    if (kind === 'older') Object.assign(h.server, { stage: 'recovery', recoveryStartSaved: '2026-01-02' });
+    if (kind === 'shared') h.server.members.push({ id: 'm2', name: 'B', role: 'spouse', userId: 'u2' });
+    if (kind === 'renamed') h.server.familyName = 'Smith';
+    if (kind === 'pending') h.io.memberStatus = 'pending';
+    h.render();
+    await h.render().signIn('x', 'y');
+    await h.idle();
+    h.io.rpcs = { create_family: { data: null, error: { message: 'already a member of a family' } } };
+    const r = await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' });
+    assert.deepEqual(r, kind === 'fresh' ? { error: null, created: true, familyId: 'fam' } : { error: null, created: false }, `${kind} (mode ${h.render().mode})`);
+    await h.idle();
+  }
+});
+
+test('round 65: whether a new family is fresh is the store\'s call; a retry whose read failed is marked after the next good read', async () => {
+  const setup = async (kind: string) => {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    h.io.noFamily = true; // signed in with no family yet, as in the app
+    freshFamily(h);
+    if (kind === 'older') Object.assign(h.server, { stage: 'recovery', recoveryStartSaved: '2026-01-02' });
+    if (kind === 'shared') h.server.members.push({ id: 'm2', name: 'B', role: 'spouse', userId: 'u2' });
+    h.render();
+    await h.render().signIn('x', 'y');
+    await h.idle();
+    assert.equal(h.render().mode, 'noFamily');
+    h.io.noFamily = false;
+    h.io.marks = [];
+    return h;
+  };
+  // A first create that went through: made, and the screen marks it (the store marks nothing itself).
+  let h = await setup('fresh');
+  h.io.rpcs = { create_family: { data: 'fam', error: null } };
+  assert.deepEqual(await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' }), { error: null, created: true, familyId: 'fam' });
+  await h.idle();
+  assert.deepEqual(h.io.marks, []);
+  // A retry onto an older or shared family: not made here, and nothing marked, then or later.
+  for (const kind of ['older', 'shared']) {
+    h = await setup(kind);
+    h.io.rpcs = { create_family: { data: null, error: { message: 'already a member of a family' } } };
+    assert.deepEqual(await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' }), { error: null, created: false }, kind);
+    await h.idle();
+    await h.render().refresh(); await h.idle();
+    assert.deepEqual(h.io.marks, [], kind);
+  }
+  // A retry whose read fails (offline): can't be told yet; the next good read shows the family as just made, so the
+  // store uses up the invite and marks it fresh, once.
+  for (const kind of ['fresh', 'older']) {
+    h = await setup(kind);
+    h.io.rpcs = { create_family: { data: null, error: { message: 'already a member of a family' } } };
+    h.io.failLoad = true;
+    assert.deepEqual(await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' }), { error: null, created: false });
+    assert.equal(h.render().mode, 'offline');
+    await h.idle();
+    assert.deepEqual(h.io.marks, []);
+    h.io.failLoad = false;
+    await h.render().refresh(); await h.idle();
+    await h.render().refresh(); await h.idle();
+    assert.deepEqual(h.io.marks, kind === 'fresh' ? ['invite', 'fresh:fam:staying'] : [], kind);
+  }
+  // The person in recovery: the invite is used up, but no first-step mark (they don't set the stage).
+  h = await setup('fresh');
+  h.io.rpcs = { create_family: { data: null, error: { message: 'already a member of a family' } } };
+  h.io.failLoad = true;
+  await h.render().createFamily('Brown', { ...you, role: 'recovery' }, undefined, { stage: 'active' });
+  h.io.failLoad = false;
+  await h.idle();
+  await h.render().refresh(); await h.idle();
+  assert.deepEqual(h.io.marks, ['invite']);
+});
+
 test('round 17 L: a retry whose read can\'t reach the server still saves the start after the next read that does', async () => {
   const h = familyHarness(() => 0);
   h.io.latency = false;
@@ -811,7 +985,7 @@ test('round 17 L: a retry whose read can\'t reach the server still saves the sta
   h.io.rpcs = { create_family: { data: null, error: { message: 'already a member of a family' } } };
   h.io.updates = [];
   h.io.failLoad = true;
-  assert.equal(await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' }), null);
+  assert.equal((await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' })).error, null);
   await h.idle();
   assert.deepEqual(h.io.updates, []);
   h.io.failLoad = false;
@@ -919,7 +1093,7 @@ test('round 18 L: the warning while a lost create\'s start is saved says the sta
   const hold = deferred<void>();
   h.io.updateHold = hold.promise;
   h.io.updates = [];
-  assert.equal(await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' }), null);
+  assert.equal((await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' })).error, null);
   for (let i = 0; i < 50 && h.io.updates.length < 1; i++) await tick();
   assert.equal(h.io.updates.length, 1, 'the retry is on its way');
   assert.notEqual(h.render().syncError, 'already a member of a family');
@@ -1471,4 +1645,179 @@ test('round 43: save() resolves with the server\'s refusal of that edit (and the
   assert.equal(await h.render().save(pauseRow('p2')), null);
   await h.idle();
   assert.ok(h.render().state.chat.some((m: any) => m.id === 'p2'));
+});
+
+// Round 46: "Delete my account" left this person's private lesson reflections and the family's rehearsal settings on
+// the device (they're kept under the member and family, not the account).
+test('round 46: signing out with forget removes the account\'s reflections and rehearsal settings; others stay', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  Object.assign(h.server, { members: [{ id: 'm1', name: 'A', role: 'parent', userId: 'u1' }, { id: 'm2', name: 'B', role: 'parent', userId: 'u2' }] });
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  assert.equal(h.render().me.id, 'm1');
+  for (const k of ['familybridge:reflect:m1:a1', 'familybridge:reflect:m1:r12', 'familybridge:reflect:m2:a1', 'familybridge:practice:fam', 'familybridge:practice:other', 'familybridge:language'])
+    h.io.store.set(k, 'x');
+  await h.render().signOut({ forget: true });
+  await h.idle();
+  assert.deepEqual([...h.io.store.keys()].filter((k: string) => /reflect|practice|language/.test(k)).sort(), ['familybridge:language', 'familybridge:practice:other', 'familybridge:reflect:m2:a1']);
+  assert.ok(!h.io.store.has('familybridge:local:u1'));
+});
+
+test('round 46: a plain sign-out keeps the reflections', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  Object.assign(h.server, { members: [{ id: 'm1', name: 'A', role: 'parent', userId: 'u1' }] });
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.io.store.set('familybridge:reflect:m1:a1', 'x');
+  await h.render().signOut();
+  await h.idle();
+  assert.ok(h.io.store.has('familybridge:reflect:m1:a1'));
+});
+
+// Round 57: "Delete my account" whose answer was lost, and then the token expired: auth-js's refresh failed and signed
+// out by itself, and the app's own teardown kept the account's reflections and rehearsal settings on the device.
+const privateKeys = ['familybridge:reflect:m1:a1', 'familybridge:practice:fam', 'familybridge:reflect:m2:a1', 'familybridge:practice:other', 'familybridge:language'];
+async function signedInWithNotes() {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  Object.assign(h.server, { members: [{ id: 'm1', name: 'A', role: 'parent', userId: 'u1' }, { id: 'm2', name: 'B', role: 'parent', userId: 'u2' }] });
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  for (const k of privateKeys) h.io.store.set(k, 'x');
+  return h;
+}
+const leftOver = (h: any) => [...h.io.store.keys()].filter((k: string) => /reflect|practice|language|local:u1|deleting/.test(k)).sort();
+const kept = ['familybridge:language', 'familybridge:practice:other', 'familybridge:reflect:m2:a1'];
+
+test('round 57: a sign-out auth-js makes by itself after a deletion was asked for removes the private data', async () => {
+  const h = await signedInWithNotes();
+  assert.equal(await h.render().markDeletion(), 'u1');
+  assert.ok(h.io.store.has('familybridge:deleting:u1'));
+  h.authEvent('SIGNED_OUT', null);
+  await h.idle();
+  assert.deepEqual(leftOver(h), kept);
+  assert.equal(h.render().mode, 'signedOut');
+});
+
+test('round 57: without a deletion asked for, a sign-out by auth-js or by hand keeps the data as before', async () => {
+  for (const how of ['auth', 'hand'] as const) {
+    const h = await signedInWithNotes();
+    if (how === 'auth') h.authEvent('SIGNED_OUT', null);
+    else await h.render().signOut();
+    await h.idle();
+    assert.ok(h.io.store.has('familybridge:reflect:m1:a1') && h.io.store.has('familybridge:practice:fam'), how);
+  }
+});
+
+test('round 57: a sign-out by hand while a deletion is marked, and a cleared marker, behave as their answers say', async () => {
+  const h = await signedInWithNotes();
+  await h.render().markDeletion();
+  await h.render().signOut();
+  await h.idle();
+  assert.deepEqual(leftOver(h), kept);
+  const h2 = await signedInWithNotes();
+  await h2.render().markDeletion();
+  await h2.render().unmarkDeletion('u1');
+  h2.authEvent('SIGNED_OUT', null);
+  await h2.idle();
+  assert.ok(h2.io.store.has('familybridge:reflect:m1:a1'), 'the server said it did not delete: kept');
+});
+
+test('round 57: the screen\'s forgetDeleted removes the data only when a deletion was marked', async () => {
+  const h = await signedInWithNotes();
+  assert.equal(await h.render().forgetDeleted('u1'), false);
+  assert.ok(h.io.store.has('familybridge:reflect:m1:a1'));
+  await h.render().markDeletion();
+  assert.equal(await h.render().forgetDeleted('u1'), true);
+  assert.deepEqual(leftOver(h), kept);
+});
+
+test('round 57: a start with no session left removes the data of an account whose deletion was marked, only that', async () => {
+  for (const marked of [true, false]) {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    // Stored before the start reads anything: the app was closed while auth-js dropped the session.
+    for (const k of privateKeys) h.io.store.set(k, 'x');
+    h.io.store.set('familybridge:local:u1', '{}');
+    if (marked) h.io.store.set('familybridge:deleting:u1', JSON.stringify({ memberId: 'm1', familyId: 'fam' }));
+    h.render();
+    await h.idle();
+    assert.deepEqual(leftOver(h), marked ? kept : [...privateKeys, 'familybridge:local:u1'].sort());
+  }
+});
+
+// Round 58: the same with no account loaded (a start behind the offline screen with an expired token): auth-js's
+// SIGNED_OUT once the network is back, or Sign out on the offline screen, found no account and kept the data.
+test('round 58: a sign-out while no account is loaded removes the data of an account whose deletion was marked', async () => {
+  for (const [how, marked] of [['auth', true], ['hand', true], ['auth', false], ['hand', false]] as const) {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    h.render();
+    await h.idle();
+    for (const k of privateKeys) h.io.store.set(k, 'x');
+    h.io.store.set('familybridge:local:u1', '{}');
+    if (marked) h.io.store.set('familybridge:deleting:u1', JSON.stringify({ memberId: 'm1', familyId: 'fam' }));
+    if (how === 'auth') h.authEvent('SIGNED_OUT', null);
+    else await h.render().signOut();
+    await h.idle();
+    assert.deepEqual(leftOver(h), marked ? kept : [...privateKeys, 'familybridge:local:u1'].sort(), `${how} ${marked}`);
+  }
+});
+
+// Round 49: once a member is removed (remove_member clears user_id) or the family is deleted, this phone hears no
+// live event, and its updates match no row under RLS without any error. They read as saved, and a finance vote even
+// sent its push. Now an update that changed no row is a failed save: undone, read again, and nothing announced.
+test('round 49: an update that changed no row on the server is undone and read again, not shown as saved', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  // Another phone deleted the goal meanwhile (no live event reached this one).
+  h.server.goals = [];
+  const loads = h.io.loads;
+  const refused = await h.render().save(stepDone(0));
+  await h.idle();
+  assert.ok(refused, 'save() reports it');
+  assert.ok(h.render().syncError, 'warned');
+  assert.ok(h.io.loads > loads, 'read again');
+  assert.deepEqual(h.render().state.goals, [], 'the screen follows the server, not the lost edit');
+});
+
+test('round 49: removed from the family meanwhile: a finance vote is not shown as saved and its push is not sent', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.server.financeRequests = [{ id: 'fr1', memberId: 'm1', amount: 20, reason: 'Gas', category: 'other', status: 'pending', votes: {}, createdAt: '2026-10-30T00:00:00Z' }];
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.io.removedFromFamily = true;
+  const vote = (s: any) => ({ ...s, financeRequests: s.financeRequests.map((r: any) => ({ ...r, votes: { m1: 'yes' } })) });
+  const refused = await h.render().save(vote);
+  await h.idle();
+  assert.ok(refused);
+  assert.ok(!(h.io.notified ?? []).some((n: string) => n.startsWith('finance_vote')), 'no push for a vote the server never stored');
+});
+
+test('round 49: an update that changed its row stays saved, and its push goes out', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.server.financeRequests = [{ id: 'fr1', memberId: 'm1', amount: 20, reason: 'Gas', category: 'other', status: 'pending', votes: {}, createdAt: '2026-10-30T00:00:00Z' }];
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  const loads = h.io.loads;
+  assert.equal(await h.render().save(stepDone(0)), null);
+  await h.idle();
+  assert.deepEqual(steps(h.server), [true, false, false]);
+  assert.equal(h.render().syncError, null);
+  assert.equal(h.io.loads, loads, 'no read back');
+  assert.equal(await h.render().save((s: any) => ({ ...s, financeRequests: s.financeRequests.map((r: any) => ({ ...r, votes: { m1: 'yes' } })) })), null);
+  await h.idle();
+  assert.ok((h.io.notified ?? []).includes('finance_vote:fr1'));
 });

@@ -76,12 +76,14 @@
   "share": {
     "title": "Sharing",
     "family": "Share with family",
-    "familyHint": "Other family helpers can read it. {{name}} never can.",
+    "familyHint": "Other family helpers can read it. {{name, cap}} never can.",
     "lovedOne": "your loved one",
     "pro": "Share with our professional",
     "proHint": "Your interventionist or coach can read it and help.",
     "ready": "Ready to read",
     "readyHint": "Mark it final so your team knows."
   },
-  "deleteConfirm": "Delete this letter? This can't be undone."
+  "deleteConfirm": "Delete this letter? This can't be undone.",
+  "stopSharing": "Stop sharing",
+  "stopSharingConfirm": "Stop sharing this letter? The family and your professional will no longer see it, and only its author could share it again."
 }

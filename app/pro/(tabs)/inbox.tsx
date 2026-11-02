@@ -5,11 +5,13 @@ import { Pressable, View } from 'react-native';
 import { STATUS_COLOR } from '@/components/care/StatusPill';
 import { Body, Card, Empty, Pill, Row, Screen, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
+import { serverNowMs } from '@/lib/serverClock';
 import { usePro } from '@/store/ProStore';
 import { useCaseload } from '@/store/useCaseload';
 import { colors, space } from '@/theme';
 import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
 import { isFormerStaff } from '@/store/careMap';
+import { ProNotLoaded } from '@/components/pro/ProNotLoaded';
 
 export default function Inbox() {
   const { t } = useTranslation('pro');
@@ -20,13 +22,17 @@ export default function Inbox() {
     .map((r) => ({ r, last: [...r.messages].sort((a, b) => b.at.localeCompare(a.at))[0] }))
     .sort((a, b) => (a.r.awaitingSince ?? Infinity) - (b.r.awaitingSince ?? Infinity) || b.last.at.localeCompare(a.last.at));
 
+  // Message times are the server's: "5 min ago" and the waiting hours are counted on its clock (serverClock.ts).
+  const serverNow = new Date(serverNowMs());
+  // Not read yet (or the first read failed): not "no messages".
+  if (!pro) return <ProNotLoaded />;
   return (
     <Screen>
       <ProErrorBanner />
       {threads.length === 0 ? <Empty icon="mail-outline" title={t('inboxEmptyTitle')} body={t('inboxEmptyBody')} /> : null}
       {threads.map(({ r, last }) => {
         const waiting = r.awaitingSince !== null;
-        const hours = waiting ? Math.floor((Date.now() - (r.awaitingSince as number)) / 3600e3) : 0;
+        const hours = waiting ? Math.floor((serverNow.getTime() - (r.awaitingSince as number)) / 3600e3) : 0;
         const who = last.senderStaffId
           ? last.senderStaffId === pro?.meId
             ? t('common:you')
@@ -35,13 +41,13 @@ export default function Inbox() {
               : staffName(last.senderStaffId)
           : r.c.family.members.find((m) => m.id === last.senderMemberId)?.name ?? '';
         return (
-          <Pressable key={r.c.link.id} onPress={() => router.push({ pathname: '/pro/family/[id]', params: { id: r.c.link.familyId, tab: 'messages' } })}>
+          <Pressable accessibilityRole="button" key={r.c.link.id} onPress={() => router.push({ pathname: '/pro/family/[id]', params: { id: r.c.link.familyId, tab: 'messages' } })}>
             <Card style={{ flexDirection: 'row', gap: space(3), alignItems: 'flex-start', borderColor: waiting ? colors.sunrise : colors.line }}>
               <View style={{ width: 10, height: 10, borderRadius: 5, marginTop: 7, backgroundColor: STATUS_COLOR[r.status] }} />
               <View style={{ flex: 1, gap: 4 }}>
                 <Row style={{ justifyContent: 'space-between' }}>
                   <Body style={{ fontWeight: '800', flex: 1 }}>{r.c.family.familyName}</Body>
-                  <Small>{relTime(last.at)}</Small>
+                  <Small>{relTime(last.at, serverNow)}</Small>
                 </Row>
                 <Small numberOfLines={2} style={{ color: colors.ink }}>
                   {who}: {last.text}

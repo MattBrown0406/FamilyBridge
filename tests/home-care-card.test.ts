@@ -106,3 +106,19 @@ test('the home screen uses this card', () => {
   assert.match(home, /import \{ CareTeamCard \} from '@\/components\/care\/CareTeamCard'/);
   assert.match(home, /<CareTeamCard \/>/);
 });
+
+test('a 24-hour SOS link shows its messages but counts no tasks or sessions: the family has no tab to open them in', () => {
+  const care = {
+    links: [{ id: 'lc', orgId: 'C', status: 'active', kind: 'crisis', expiresAt: future }],
+    orgs: [{ id: 'C', name: 'Crisis line', kind: 'interventionist' }],
+    staff: [{ id: 'sc', orgId: 'C', name: 'Dana' }],
+    tasks: [{ id: 't1', orgId: 'C', title: 'Go to Al-Anon', createdAt: '2026-10-01T00:00:00Z' }],
+    sessions: [{ id: 's1', orgId: 'C', status: 'upcoming', at: future }],
+    messages: [{ id: 'm1', orgId: 'C', senderStaffId: 'sc', at: '2026-10-25T00:00:00Z', text: 'I am here' }],
+  };
+  const { out } = card(care);
+  assert.ok(out.includes('Crisis line'));
+  assert.ok(out.includes('I am here'), 'the conversation still shows');
+  assert.ok(!out.some((s) => s.startsWith('nextSession')));
+  assert.ok(!out.some((s) => s.startsWith('yourTasks')));
+});

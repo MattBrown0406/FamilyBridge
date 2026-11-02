@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { loadModule } from './helpers/module';
+import { todayReminders } from './helpers/todayReminders';
 
 const json = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 const locales: Record<string, Record<string, any>> = {};
@@ -57,6 +58,7 @@ test('the Coach context leaves out a saved role label', () => {
 test('round 4: an appointment reminder is told the type, so an unnamed one is titled in the reader\'s language', async () => {
   const scheduled: any[] = [];
   const reminders = loadModule('src/lib/reminders.ts', {
+    '@/lib/todayReminders': todayReminders(),
     'react-native': { Platform: { OS: 'ios' } },
     '@/lib/dates': { dayKey: () => '2099-01-01', parseDay: (d: string) => new Date(d) },
     '@/lib/safety': { kitsToRemind: () => [], myDays: () => [] },
@@ -78,6 +80,9 @@ test('a missed unnamed appointment on the caseload is named by its type in the r
   assert.equal(signalText(t, { key: 'missedAppointment', level: 'high', params: { count: 1, title: '', kind: 'therapy' } }), 'Missed Terapia');
   assert.equal(signalText(t, { key: 'missedAppointment', level: 'high', params: { count: 1, title: 'Dr. Lee', kind: 'therapy' } }), 'Missed Dr. Lee');
 });
+
+// Round 67: the notify push for a missed appointment no longer names it (by title or type), so it has no type labels
+// to keep in step with the app's; tests/notify-lockscreen.test.ts checks the push.
 
 test('an aftercare appointment with no title is named by its type, not its raw key', () => {
   const aftercare = loadModule('src/lib/aftercare.ts', { '@/lib/id': { uid: () => 'id' }, '@/lib/dayKeys': { dayKey: (d: Date) => d.toISOString().slice(0, 10) } });

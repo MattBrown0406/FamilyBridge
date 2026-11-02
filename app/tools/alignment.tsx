@@ -1,14 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTogether } from '@/components/together/useTogether';
 import { Body, Button, Card, Empty, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { analyzeRound, myResponse, type TopicResult, type TopicStatus } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, textColor } from '@/theme';
 
 const STATUS_COLOR: Record<TopicStatus, string> = { aligned: colors.sage, split: colors.sunrise, apart: colors.coral };
 const STATUS_ICON: Record<TopicStatus, 'checkmark-circle' | 'git-compare' | 'alert-circle'> = { aligned: 'checkmark-circle', split: 'git-compare', apart: 'alert-circle' };
@@ -16,9 +17,15 @@ const STATUS_ICON: Record<TopicStatus, 'checkmark-circle' | 'git-compare' | 'ale
 /** How the family answered the Alignment Check: where you agree and where you're split — never who said what. */
 export default function AlignmentMap() {
   const { t } = useTranslation('together');
-  const { state, me, update } = useFamily();
+  // Larger text (Dynamic Type / font scale) needs a taller history chart, or its labels spill above the card.
+  const { fontScale } = useWindowDimensions();
+  const { state, me, save } = useFamily();
   const { lovedName, helper, current, previous, rounds, round } = useTogether();
   const [added, setAdded] = useState<string[]>([]);
+  const [adding, setAdding] = useState<string | null>(null);
+  const [addFailed, setAddFailed] = useState<{ key: string; message: string } | null>(null);
+  // Holds off a second tap made before the re-render that disables the button.
+  const inFlight = useRef(false);
   const mine = myResponse(state, me.id, round);
 
   if (!helper) {
@@ -32,9 +39,17 @@ export default function AlignmentMap() {
 
   const label = (key: string, v: number) => t(`check.q.${key}.${Math.min(5, Math.max(1, Math.round(v)))}`);
   const toMeeting = (topic: TopicResult) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setAdding(topic.key);
+    setAddFailed(null);
     const text = t('map.agendaItem', { topic: t(`check.q.${topic.key}.text`, { name: lovedName }) });
-    update((s) => (s.agenda.some((a) => !a.done && a.text === text) ? s : { ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'alignment' }] }));
-    setAdded((a) => [...a, topic.key]);
+    void save((s) => (s.agenda.some((a) => !a.done && a.text === text) ? s : { ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'alignment', helpersOnly: true }] })).then((refused) => {
+      inFlight.current = false;
+      setAdding(null);
+      if (refused) return setAddFailed({ key: topic.key, message: friendlyError(refused) });
+      setAdded((a) => [...a, topic.key]);
+    });
   };
   const approach = current?.topics.filter((x) => x.kind === 'approach') ?? [];
   const feelings = current?.topics.filter((x) => x.kind === 'feeling') ?? [];
@@ -54,8 +69,8 @@ export default function AlignmentMap() {
             <Small>{t('map.respondents', { count: current?.respondents ?? 0 })}</Small>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
-            <Text style={[styles.score, { color: scoreColor(current?.score ?? null) }]}>{current?.score ?? '—'}</Text>
-            {change !== null ? <Small style={{ color: change >= 0 ? colors.sage : colors.coral, fontWeight: '700' }}>{t('hub.trend', { change: `${change >= 0 ? '+' : ''}${change}` })}</Small> : null}
+            <Text style={[styles.score, { color: textColor(scoreColor(current?.score ?? null)) }]}>{current?.score ?? '—'}</Text>
+            {change !== null ? <Small style={{ color: change >= 0 ? colors.sageDeep : colors.coralDeep, fontWeight: '700' }}>{t('hub.trend', { change: `${change >= 0 ? '+' : ''}${change}` })}</Small> : null}
           </View>
         </Row>
         <Button small kind={mine ? 'secondary' : 'primary'} icon="create-outline" title={mine ? t('check.retake') : t('check.take')} onPress={() => router.push('/tools/alignment-check')} />
@@ -80,7 +95,10 @@ export default function AlignmentMap() {
                   added.includes(x.key) ? (
                     <Pill text={t('map.added')} color={colors.sage} icon="checkmark" />
                   ) : (
-                    <Button small kind="secondary" icon="people-circle" title={t('map.talkAbout')} onPress={() => toMeeting(x)} />
+                    <>
+                      {addFailed?.key === x.key ? <Small style={{ color: colors.coralDeep }}>{addFailed.message}</Small> : null}
+                      <Button small kind="secondary" icon="people-circle" title={adding === x.key ? t('common:actions.oneMoment') : t('map.talkAbout')} disabled={adding !== null} onPress={() => toMeeting(x)} />
+                    </>
                   )
                 ) : null}
               </Card>
@@ -114,11 +132,14 @@ export default function AlignmentMap() {
         {history.length < 2 ? (
           <Small>{t('map.noHistory')}</Small>
         ) : (
-          <Card style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space(2), height: 140 }}>
+          <Card style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space(2), height: chartHeight(fontScale) }}>
             {history.map((h) => (
               <View key={h.round} style={{ flex: 1, alignItems: 'center', gap: 4, justifyContent: 'flex-end', height: '100%' }} accessibilityLabel={`${h.round}: ${h.score}`}>
                 <Small style={{ fontWeight: '700', color: colors.ink }}>{h.score}</Small>
-                <View style={{ width: '70%', height: `${Math.max(6, h.score!)}%`, maxHeight: 80, backgroundColor: scoreColor(h.score), borderRadius: 6 }} />
+                {/* The bar is a share of the room between the two labels, so 76 and 100 differ and a high score stays in the card. */}
+                <View style={{ flex: 1, width: '70%', justifyContent: 'flex-end' }}>
+                  <View style={{ width: '100%', height: `${Math.max(6, h.score!)}%`, backgroundColor: scoreColor(h.score), borderRadius: 6 }} />
+                </View>
                 <Small>{h.round.slice(5)}</Small>
               </View>
             ))}
@@ -132,6 +153,13 @@ export default function AlignmentMap() {
     </Screen>
   );
 }
+
+/**
+ * The history chart is a fixed height (each bar is a share of the room left between its two labels). The label rows
+ * grow with the text size, so the chart grows with them: 140 at 1x, and 18 more per label row for each extra 1x of
+ * font scale, which keeps the bars' room the same (62 pt inside the card's padding) at any size.
+ */
+export const chartHeight = (fontScale: number) => 140 + Math.round(36 * Math.max(0, fontScale - 1));
 
 function scoreColor(score: number | null) {
   return score === null ? colors.muted : score >= 75 ? colors.sage : score >= 50 ? colors.sunrise : colors.coral;
@@ -154,8 +182,8 @@ function Spread({ counts, color }: { counts: number[]; color: string }) {
 
 const styles = StyleSheet.create({
   score: { fontSize: 40, fontWeight: '900', letterSpacing: -1 },
-  spread: { flexDirection: 'row', gap: 6, alignItems: 'flex-end', height: 52 },
+  spread: { flexDirection: 'row', gap: 6, alignItems: 'flex-end', minHeight: 52 },
   col: { flex: 1, alignItems: 'center', gap: 2, justifyContent: 'flex-end' },
   bar: { width: '100%', borderRadius: radius.sm },
-  n: { fontSize: 11, color: colors.muted, fontWeight: '700', height: 14 },
+  n: { fontSize: 11, color: colors.muted, fontWeight: '700', minHeight: 14 },
 });

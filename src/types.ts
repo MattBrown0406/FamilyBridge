@@ -78,6 +78,8 @@ export interface Medication {
   shareWithFamily: boolean;
   /** Day it was added (YYYY-MM-DD, local): adherence starts counting from here. */
   startDay?: string;
+  /** When it was added (ISO): on startDay, a dose time before this wasn't due yet. Absent on older data. */
+  startedAt?: string;
 }
 
 export interface DoseLog {
@@ -137,6 +139,8 @@ export interface AgendaItem {
   addedBy: string;
   done: boolean;
   source?: 'boundary' | 'manual' | 'alignment' | 'lesson';
+  /** Only the family's helpers can read it (e.g. a radar huddle); the person in recovery never sees it. */
+  helpersOnly?: boolean;
 }
 
 export interface Win {
@@ -194,6 +198,9 @@ export interface DrugTest {
   loggedByOrgId?: string;
   /** Set when a partner lab sent this result (lab-verified; nobody in the family can edit it). */
   labId?: string;
+  /** The lab's own id for this result (external_ref). It stays when the lab partner is deleted (labId then empty), so
+   *  such a row is still a lab result, not one the family logged. Read only; never written by the app. */
+  externalRef?: string;
   reportUrl?: string;
   createdAt: string;
 }
@@ -671,6 +678,11 @@ export interface FamilyLink {
   /** Why the link ended: the family disconnected, the practice completed care, or it was handed off. */
   endedBy?: 'family' | 'practice' | 'handoff';
   endNote?: string;
+  /** The family lets this practice use AI on what it shares (the practice's AI Assistant). Off by default. */
+  aiAllowed?: boolean;
+  /** When this connection last began: reconnecting starts a new one, unlike createdAt. */
+  connectedAt?: string;
+  connectedBy?: string;
   /**
    * Crisis rows only: an SOS session that took over this practice's ended ongoing care keeps that end here (when, who,
    * the practice's note). Read only while kind is 'crisis'; undefined on an older server.
@@ -695,6 +707,11 @@ export interface CareTask {
 }
 
 export interface CareMessage {
+  /** Kept from someone in recovery unless they wrote it or it answers them (set by the server as it's written). */
+  hiddenFromRecovery?: boolean;
+  answersMemberId?: string;
+  /** A practice's choice as it writes (the server checks it, and answersMemberId is its other form). */
+  audience?: 'everyone' | 'helpers';
   id: string;
   familyId: string;
   orgId: string;
@@ -762,6 +779,8 @@ export interface ProAssistantMessage {
   text: string;
   at: string;
   familyId?: string;
+  /** The practice it was asked in: the thread is stored per account, and a family can be linked to two practices. */
+  orgId?: string;
 }
 
 export interface ProState {

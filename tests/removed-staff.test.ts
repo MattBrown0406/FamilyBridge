@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadModule } from './helpers/module';
+import * as serverClock from '../src/lib/serverClock';
 
 // Round 43: a practice's staff member who wrote to a family is removed (remove_staff, account deletion, a deleted
 // practice): care_messages.sender_staff_id and chat_messages.sender_staff_id are set null on delete. Their replies must
 // stay the practice's, not turn into the family's (or into app notices in the family chat).
-const careMap = loadModule('src/store/careMap.ts', {});
+const careMap = loadModule('src/store/careMap.ts', { '@/lib/serverClock': serverClock });
 const dk = loadModule('src/lib/dayKeys.ts', {});
-const signals = loadModule('src/lib/signals.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}), './dayKeys': dk });
+const signals = loadModule('src/lib/signals.ts', { './serverClock': serverClock, './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}), './dayKeys': dk });
 const outcomeDates = { ...dk, daysBetween: (a: Date, b: Date) => Math.round((dk.parseDay(dk.dayKey(b)).getTime() - dk.parseDay(dk.dayKey(a)).getTime()) / 864e5) };
 const outcomes = loadModule('src/lib/outcomes.ts', {
-  '@/lib/signals': signals, '@/lib/dates': outcomeDates, '@/lib/recoveryDays': loadModule('src/lib/recoveryDays.ts', { '@/lib/dates': outcomeDates }),
+  '@/lib/serverClock': serverClock, '@/lib/signals': signals, '@/lib/dates': outcomeDates, '@/lib/recoveryDays': loadModule('src/lib/recoveryDays.ts', { '@/lib/dates': outcomeDates }),
 });
 const sync = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-11-01' }, '@/store/careMap': careMap });
 
@@ -97,6 +98,7 @@ test('round 43: the conversation names a removed staff member\'s reply "Former t
     '@/lib/dates': { fmtTime: () => '', relTime: () => '' },
     '@/lib/limits': { LIMITS: { message: 4000 }, limitTyped: (_a: string, b: string) => b, overLimit: () => false },
     '@/lib/moderation': { moderate: () => null },
+    '@/lib/refusedDraft': { restoreDraft: (_now: string, typed: string) => typed },
     '@/store/careMap': careMap,
     '@/theme': { colors: {}, radius: {}, space: () => 0 },
   });

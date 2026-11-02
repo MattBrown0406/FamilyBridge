@@ -5,9 +5,14 @@ export interface PracticeBillingStatus {
   plan: PracticePlan;
   planUntil: string | null;
   billingPeriod: BillingPeriod | null;
+  /** The plan last paid for, once it has ended (absent from an older function). */
+  lastPlan?: Exclude<PracticePlan, 'none'> | null;
+  lastPeriod?: BillingPeriod | null;
   /** How the plan is paid: an App Store subscription or Square on the web. */
   source: 'apple' | 'square' | null;
   status: 'active' | 'canceling' | 'past_due' | 'canceled' | 'manual' | null;
+  /** Whether an App Store subscription is still in force (the server's answer; absent from an older function). */
+  appleActive?: boolean;
   squareReady: boolean;
 }
 export type FinalizeResult = { ok: true; plan: Exclude<PracticePlan, 'none'>; period: BillingPeriod; until: string; renews: boolean } | { ok: false; pending?: boolean; error: string };
@@ -54,5 +59,24 @@ export async function finishCheckout(
     if (attempt < attempts - 1) await new Promise((res) => setTimeout(res, o.waitMs ?? 2500));
   }
   return o.cancelled?.() ? null : last;
+}
+
+/**
+ * After an App Store purchase or restore: App Store → RevenueCat → webhook takes a moment, so read the plan until it
+ * shows (a read that fails counts as not yet). True once it shows; false after the last try, or if cancelled.
+ */
+export async function settleAppStorePlan(
+  read: () => Promise<PracticeBillingStatus | null>,
+  shows: (status: PracticeBillingStatus) => boolean,
+  o: { attempts?: number; waitMs?: number; cancelled?: () => boolean } = {},
+): Promise<boolean> {
+  const attempts = o.attempts ?? 6;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    if (o.cancelled?.()) return false;
+    const status = await read().catch(() => null);
+    if (status && shows(status)) return true;
+    if (attempt < attempts - 1) await new Promise((res) => setTimeout(res, o.waitMs ?? 3000));
+  }
+  return false;
 }
 export const cancelRenewal = (orgId: string) => call<{ ok: boolean }>({ action: 'cancel', orgId });

@@ -1,18 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { parseAmount } from '@/components/amount';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, type IconName, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { money, relTime } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { centsAmount, clip } from '@/lib/limits';
 import { asksSince, currentPact } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, textColor } from '@/theme';
 import { ASK_KINDS, PACT_ANSWER_KINDS, type AskKind, type AskResponse, type PactAnswerKind } from '@/types';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 const KIND_ICON: Record<AskKind, IconName> = { money: 'cash', housing: 'home', ride: 'car', bills: 'receipt', legal: 'hammer', help: 'heart', other: 'ellipsis-horizontal-circle' };
 const RESPONSES: AskResponse[] = ['holding', 'family', 'yes', 'struggling'];
@@ -21,7 +23,8 @@ const RESPONSE_COLOR: Record<AskResponse, string> = { holding: colors.sage, fami
 /** "Before you say yes": ten seconds with the family's plan before answering the loved one. */
 export default function BeforeYouSayYes() {
   const { t } = useTranslation('together');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, save: saveEdit } = useFamily();
+  const askRow = useRef<string | null>(null);
   const { lovedName, helper } = useTogether();
   const params = useLocalSearchParams<{ kind?: string }>();
   const [kind, setKind] = useState<AskKind | null>(ASK_KINDS.includes(params.kind as AskKind) ? (params.kind as AskKind) : null);
@@ -30,13 +33,17 @@ export default function BeforeYouSayYes() {
   const [amountErr, setAmountErr] = useState(false);
   const [response, setResponse] = useState<AskResponse | null>(null);
   const [saved, setSaved] = useState<{ kind: AskKind; response: AskResponse } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // Holds off a second tap made before the re-render that disables the button.
+  const inFlight = useRef(false);
   const pact = currentPact(state);
 
   if (!helper) {
     return (
       <Screen>
         <Stack.Screen options={{ title: t('ask.title') }} />
-        <Empty icon="hand-left" title={t('ask.title')} body={t('check.helpersOnly', { name: lovedName })} />
+        <Empty icon="hand-left" title={t('ask.title')} body={t('ask.helpersOnly', { name: lovedName })} />
       </Screen>
     );
   }
@@ -47,17 +54,29 @@ export default function BeforeYouSayYes() {
   const recent = [...asksSince(state, 30)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 12);
 
   const save = () => {
-    if (!kind || !response) return;
+    if (!kind || !response || inFlight.current) return;
     // Optional, but a typed amount must be one the column takes (0.01 to 99,999,999.99): else keep it and say so.
     const n = withAmount && amount.trim() ? centsAmount(parseAmount(amount)) : undefined;
     if (n === null) return setAmountErr(true);
-    update((s) => ({ ...s, asks: [...s.asks, { id: uid(), memberId: me.id, kind, note: clip(note.trim(), 500), amount: n, response, createdAt: new Date().toISOString() }] }));
-    setSaved({ kind, response });
-    setKind(null);
-    setNote('');
-    setAmount('');
-    setAmountErr(false);
-    setResponse(null);
+    inFlight.current = true;
+    setSaving(true);
+    setFailed(null);
+    // One id across tries: a save can land and lose its answer.
+    if (state.asks.some((x) => x.id === askRow.current && (x.kind !== kind || x.response !== response || x.note !== clip(note.trim(), 500) || x.amount !== n))) askRow.current = null;
+    const askId = (askRow.current ??= uid());
+    void saveEdit((s) => ({ ...s, asks: [...s.asks.filter((x) => x.id !== askId), { id: askId, memberId: me.id, kind, note: clip(note.trim(), 500), amount: n, response, createdAt: new Date().toISOString() }] })).then((refused) => {
+      inFlight.current = false;
+      setSaving(false);
+      // "Logged" only once it has: a refused save was taken back, and what was typed stays to try again.
+      if (refused) return setFailed(friendlyError(refused));
+      askRow.current = null;
+      setSaved({ kind, response });
+      setKind(null);
+      setNote('');
+      setAmount('');
+      setAmountErr(false);
+      setResponse(null);
+    });
   };
   const practice = (line: string) => router.push({ pathname: '/tools/rehearse', params: { topic: clip(line, 600) } });
 
@@ -83,10 +102,10 @@ export default function BeforeYouSayYes() {
           {ASK_KINDS.map((k) => {
             const on = kind === k;
             return (
-              <Pressable key={k} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => { setKind(k); setSaved(null); }} style={[styles.kind, on && { borderColor: colors.plum, backgroundColor: colors.plumSoft }]}>
+              <ChoicePressable key={k} accessibilityRole="radio" aria-checked={on} onPress={() => { setKind(k); setSaved(null); setFailed(null); }} style={[styles.kind, on && { borderColor: colors.plum, backgroundColor: colors.plumSoft }]}>
                 <Ionicons name={KIND_ICON[k]} size={20} color={on ? colors.plum : colors.muted} />
-                <Text style={[styles.kindText, on && { color: colors.plum }]}>{t(`ask.kinds.${k}`)}</Text>
-              </Pressable>
+                <Text style={[styles.kindText, on && { color: colors.plumDeep }]}>{t(`ask.kinds.${k}`)}</Text>
+              </ChoicePressable>
             );
           })}
         </View>
@@ -107,7 +126,7 @@ export default function BeforeYouSayYes() {
               placeholder="$0"
             />
           ) : null}
-          {withAmount && amountErr ? <Small style={{ color: colors.coral }}>{t('common:errors.amountRange')}</Small> : null}
+          {withAmount && amountErr ? <Small style={{ color: colors.coralDeep }}>{t('common:errors.amountRange')}</Small> : null}
 
           <Card tint={colors.plumSoft} style={{ gap: space(2) }}>
             <Label>{t('ask.ourAnswer')}</Label>
@@ -129,18 +148,19 @@ export default function BeforeYouSayYes() {
               {RESPONSES.map((r) => {
                 const on = response === r;
                 return (
-                  <Pressable key={r} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => setResponse(r)} style={[styles.response, on && { borderColor: RESPONSE_COLOR[r], backgroundColor: `${RESPONSE_COLOR[r]}14` }]}>
+                  <ChoicePressable key={r} accessibilityRole="radio" aria-checked={on} onPress={() => setResponse(r)} style={[styles.response, on && { borderColor: RESPONSE_COLOR[r], backgroundColor: `${RESPONSE_COLOR[r]}14` }]}>
                     <View style={[styles.dot, on && { borderColor: RESPONSE_COLOR[r], backgroundColor: RESPONSE_COLOR[r] }]} />
                     <View style={{ flex: 1 }}>
-                      <Text style={[styles.responseTitle, on && { color: RESPONSE_COLOR[r] }]}>{t(`ask.responses.${r}.title`)}</Text>
+                      <Text style={[styles.responseTitle, on && { color: textColor(RESPONSE_COLOR[r]) }]}>{t(`ask.responses.${r}.title`)}</Text>
                       <Small>{t(`ask.responses.${r}.desc`)}</Small>
                     </View>
-                  </Pressable>
+                  </ChoicePressable>
                 );
               })}
             </View>
           </Section>
-          <Button icon="people" title={t('ask.save')} disabled={!response} onPress={save} />
+          {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
+          <Button icon="people" title={saving ? t('common:actions.oneMoment') : t('ask.save')} disabled={!response || saving} onPress={save} />
         </>
       ) : null}
 

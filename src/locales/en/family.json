@@ -4,8 +4,16 @@
   "inviteHelp": "Each person downloads FamilyBridge, creates their own account, taps \"Join my family\" and enters this code.",
   "shareInvite": "Share invite",
   "shareMessage": "Join our family on FamilyBridge. Download the app, create an account, choose \"Join my family\" and enter code {{code}}",
+  "copyFailed": "Couldn't copy it. Copy the invite link above instead.",
   "copiedTitle": "Copied",
   "copiedBody": "Invite message copied to clipboard.",
+  "newCode": {
+    "button": "New code",
+    "confirmTitle": "Make a new code",
+    "confirm": "Make a new invite code? The old code and link stop working for anyone who hasn't joined yet. Members who already joined stay in the family.",
+    "done": "New code ready. Share it with anyone who still needs to join.",
+    "failed": "Couldn't make a new code. Check your connection and try again."
+  },
   "demoIntro": "Demo mode: tap a person to see FamilyBridge through their eyes. With a real account, each person signs in on their own phone.",
   "viewingAs": "Viewing as",
   "addWithoutPhone": "Add someone without a phone",
@@ -16,6 +24,10 @@
   "plusFree": "Free",
   "plusHas": "Your family has Plus.",
   "plusPitch": "More AI Coach for the whole family.",
+  "samePerson": "Same person as {{name}}",
+  "samePersonConfirm": "Is this {{name}}? Medications, tests, appointments and everything else kept on this entry moves to {{name}}, and this entry goes away. This can't be undone.",
+  "samePersonFailed": "Those couldn’t be combined, and nothing has changed. Try again in a moment. If it keeps happening, contact support.",
+  "dateHelpersOnly": "Someone else in your family sets this date. Ask them if it needs to change.",
   "recoveryDate": "Recovery date",
   "countedFrom": "Sobriety counted from {{day}}",
   "datePlaceholder": "YYYY-MM-DD",
@@ -37,6 +49,8 @@
   "remove": {
     "button": "Remove {{name}}",
     "confirm": "Remove {{name}} from the family? Their account loses access right away. What they’ve added stays in the family’s history.",
+    "confirmNoAccount": "Remove {{name}} from the family? They had no account here. Reminders for their medications stop, and what was added for them stays in the family’s history.",
+    "confirmSamePerson": "Remove {{name}} from the family? If they’ve joined with their own account, use “Same person” instead, which moves their medications and appointments. Removing leaves those behind.",
     "failed": "Couldn’t remove them. Please try again.",
     "lastAccount": "You're the last account in this family. To leave, use Delete my account under Privacy & account, which deletes the family's data.",
     "changed": "That didn't go through because the family changed. Check the member list."

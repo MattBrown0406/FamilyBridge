@@ -11,3 +11,9 @@ test('the note delete shows for your own notes and, for an owner, notes with no 
   // A note whose author was removed reads back with no author (the cascade empties author_staff_id).
   assert.match(readFileSync('src/store/careMap.ts', 'utf8'), /authorStaffId: opt\(r\.author_staff_id\)/);
 });
+
+test('the note delete and its confirm have a touch target bigger than the 16 px icon', () => {
+  const src = readFileSync('app/pro/family/[id].tsx', 'utf8');
+  assert.match(src, /accessibilityLabel=\{t\('common:actions\.confirmDelete'\)\} hitSlop=\{12\}/);
+  assert.match(src, /accessibilityLabel=\{t\('common:actions\.delete'\)\} hitSlop=\{12\} onPress=\{\(\) => setConfirmNote\(n\.id\)\}/);
+});

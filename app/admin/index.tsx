@@ -2,17 +2,21 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ConfirmSwitch } from '@/components/admin/ConfirmSwitch';
 import { DangerConfirm } from '@/components/admin/DangerConfirm';
 import { useAdminApi, useAdminQuery } from '@/components/admin/useAdmin';
+import { AdminLoading as Loading } from '@/components/admin/AdminLoading';
 import { Segmented } from '@/components/care/Segmented';
 import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Small } from '@/components/ui';
 import { fmtDay, dayKey, relTime } from '@/lib/dates';
 import type { AdminAccount } from '@/lib/adminApi';
+import { ADMIN_LIST_MAX, adminListCapped } from '@/lib/adminLinks';
 import { flagOn } from '@/lib/configFlag';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, textColor } from '@/theme';
 import { ConfirmButton } from '@/components/ConfirmButton';
+import { useBusy } from '@/components/useBusy';
 
 const SECTIONS = ['overview', 'families', 'practices', 'accounts', 'settings', 'activity'] as const;
 type Section = (typeof SECTIONS)[number];
@@ -51,18 +55,6 @@ export default function AdminHome() {
   );
 }
 
-function Loading({ error, reload }: { error: string | null; reload: () => void }) {
-  const { t } = useTranslation('admin');
-  return error ? (
-    <Card tint={colors.coralSoft} style={{ gap: 8 }}>
-      <Small style={{ color: colors.ink }}>{error}</Small>
-      <Button small kind="secondary" title={t('common:actions.tryAgain')} onPress={reload} />
-    </Card>
-  ) : (
-    <ActivityIndicator color={colors.ink} style={{ marginTop: space(6) }} />
-  );
-}
-
 function Overview({ go }: { go: (s: Section) => void }) {
   const { t } = useTranslation('admin');
   const { data, error, reload } = useAdminQuery((api) => api.overview(), []);
@@ -90,8 +82,8 @@ function Overview({ go }: { go: (s: Section) => void }) {
       ) : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2.5) }}>
         {tiles.map(([k, n, target, color]) => (
-          <Pressable key={k} onPress={() => go(target)} style={{ flexGrow: 1, flexBasis: '30%', minWidth: 100, backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: color ?? colors.line, padding: space(3), gap: 2 }}>
-            <Text style={{ fontSize: 24, fontWeight: '900', color: color ?? colors.ink, fontVariant: ['tabular-nums'] }}>{n ?? '—'}</Text>
+          <Pressable accessibilityRole="button" key={k} onPress={() => go(target)} style={{ flexGrow: 1, flexBasis: '30%', minWidth: 100, backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: color ?? colors.line, padding: space(3), gap: 2 }}>
+            <Text style={{ fontSize: 24, fontWeight: '900', color: color ? textColor(color) : colors.ink, fontVariant: ['tabular-nums'] }}>{n ?? '—'}</Text>
             <Small style={{ fontSize: 12, fontWeight: '700' }}>{t(`overview.${k}`)}</Small>
           </Pressable>
         ))}
@@ -100,15 +92,27 @@ function Overview({ go }: { go: (s: Section) => void }) {
   );
 }
 
+/** The list stops at the server's limit: say so, so a family or practice that isn't here isn't read as missing. */
+function useCappedNote(list: { length: number; capped?: boolean } | null, q: string, tile: 'families' | 'practices') {
+  const { t } = useTranslation('admin');
+  // The Overview's count is read only for a list that's full (it's what says there are more).
+  const full = !!list && list.length >= ADMIN_LIST_MAX;
+  const { data: overview } = useAdminQuery((api) => (full ? api.overview() : Promise.resolve(null)), [full]);
+  if (!list || !adminListCapped(list, overview?.[tile], !!q.trim())) return null;
+  return <Small style={{ color: colors.ink }}>{t(`listCapped.${tile}`, { count: list.length })}</Small>;
+}
+
 function Families({ q }: { q: string }) {
   const { t } = useTranslation('admin');
   const { data, error, reload } = useAdminQuery((api) => api.families(q.trim() || undefined), [q]);
+  const capped = useCappedNote(data, q, 'families');
   if (!data) return <Loading error={error} reload={reload} />;
   if (!data.length) return <Empty icon="home-outline" title={t('empty.families')} body={q ? t('empty.search') : t('empty.familiesBody')} />;
   return (
     <View style={{ gap: space(2.5) }}>
+      {capped}
       {data.map((f) => (
-        <Pressable key={f.id} onPress={() => router.push({ pathname: '/admin/family/[id]', params: { id: f.id } })}>
+        <Pressable accessibilityRole="button" key={f.id} onPress={() => router.push({ pathname: '/admin/family/[id]', params: { id: f.id } })}>
           <Card style={{ gap: 6 }}>
             <Row style={{ justifyContent: 'space-between' }}>
               <H2 style={{ fontSize: 16, flex: 1 }}>{f.name}</H2>
@@ -131,12 +135,14 @@ function Families({ q }: { q: string }) {
 function Practices({ q }: { q: string }) {
   const { t } = useTranslation('admin');
   const { data, error, reload } = useAdminQuery((api) => api.practices(q.trim() || undefined), [q]);
+  const capped = useCappedNote(data, q, 'practices');
   if (!data) return <Loading error={error} reload={reload} />;
   if (!data.length) return <Empty icon="business-outline" title={t('empty.practices')} body={q ? t('empty.search') : t('empty.practicesBody')} />;
   return (
     <View style={{ gap: space(2.5) }}>
+      {capped}
       {data.map((p) => (
-        <Pressable key={p.id} onPress={() => router.push({ pathname: '/admin/practice/[id]', params: { id: p.id } })}>
+        <Pressable accessibilityRole="button" key={p.id} onPress={() => router.push({ pathname: '/admin/practice/[id]', params: { id: p.id } })}>
           <Card style={{ gap: 6 }}>
             <Row style={{ justifyContent: 'space-between' }}>
               <H2 style={{ fontSize: 16, flex: 1 }}>{p.name}</H2>
@@ -162,19 +168,22 @@ function AccountRow({ a, onChanged }: { a: AdminAccount; onChanged: () => void }
   const api = useAdminApi();
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const run = async (fn: () => Promise<void>, done: string) => {
-    setMsg(null);
-    try {
-      await fn();
-      setMsg(done);
-      onChanged();
-    } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
-    }
-  };
+  // One action at a time (a double tap on Reset password sent two emails).
+  const { busy, guard } = useBusy();
+  const run = (fn: () => Promise<void>, done: string) =>
+    guard(async () => {
+      setMsg(null);
+      try {
+        await fn();
+        setMsg(done);
+        onChanged();
+      } catch (e) {
+        setMsg(e instanceof Error ? e.message : String(e));
+      }
+    });
   return (
     <Card style={{ gap: 8, borderColor: a.banned ? colors.coral : colors.line }}>
-      <Pressable onPress={() => setOpen(!open)}>
+      <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)}>
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ flex: 1, gap: 2 }}>
             <Body style={{ fontWeight: '800' }}>{a.email}</Body>
@@ -194,11 +203,11 @@ function AccountRow({ a, onChanged }: { a: AdminAccount; onChanged: () => void }
         <View style={{ gap: 8 }}>
           <Row style={{ flexWrap: 'wrap', gap: 8 }}>
             {a.banned ? (
-              <Button small kind="success" icon="checkmark-circle" title={t('enable')} onPress={() => run(() => api.run({ action: 'account.unban', id: a.id }), t('enabled'))} />
+              <Button small kind="success" icon="checkmark-circle" title={t('enable')} disabled={busy} onPress={() => run(() => api.run({ action: 'account.unban', id: a.id }), t('enabled'))} />
             ) : (
-              <ConfirmButton kind="secondary" icon="ban" title={t('disable')} message={t('confirm.disable', { email: a.email })} onConfirm={() => run(() => api.run({ action: 'account.ban', id: a.id }), t('disabledDone'))} />
+              <ConfirmButton kind="secondary" icon="ban" disabled={busy} title={t('disable')} message={t('confirm.disable', { email: a.email })} onConfirm={() => run(() => api.run({ action: 'account.ban', id: a.id }), t('disabledDone'))} />
             )}
-            <Button small kind="secondary" icon="key" title={t('resetPassword')} onPress={() => run(() => api.run({ action: 'account.resetPassword', id: a.id }), t('resetSent', { email: a.email }))} />
+            <Button small kind="secondary" icon="key" title={t('resetPassword')} disabled={busy} onPress={() => run(() => api.run({ action: 'account.resetPassword', id: a.id }), t('resetSent', { email: a.email }))} />
           </Row>
           <DangerConfirm label={t('deleteAccount')} expected={a.email} body={t('deleteAccountBody')} onConfirm={async (typed) => { await api.run({ action: 'account.delete', id: a.id, confirm: typed }); onChanged(); }} />
         </View>
@@ -230,31 +239,32 @@ function Settings() {
   const { t } = useTranslation('admin');
   const { data, error, reload, api } = useAdminQuery((a) => a.overview(), []);
   const [settingErr, setSettingErr] = useState<string | null>(null);
+  const { busy, guard } = useBusy();
   if (!data) return <Loading error={error} reload={reload} />;
   // As the database reads it (a hand-written "true" or 1 also turns it on).
   const requiresPlus = flagOn(data.config.crisis_requires_plus);
   return (
     <Card style={{ gap: space(2) }}>
-      <Row style={{ alignItems: 'flex-start' }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Body style={{ fontWeight: '800' }}>{t('settings.crisisPlus')}</Body>
-          <Small>{t('settings.crisisPlusBody')}</Small>
-        </View>
-        <Switch
-          accessibilityLabel={t('settings.crisisPlus')}
-          value={requiresPlus}
-          onValueChange={async (v) => {
+      <ConfirmSwitch
+        title={t('settings.crisisPlus')}
+        body={t('settings.crisisPlusBody')}
+        value={requiresPlus}
+        disabled={busy}
+        messageOn={t('confirm.crisisPlusOn')}
+        messageOff={t('confirm.crisisPlusOff')}
+        onConfirm={(v) =>
+          guard(async () => {
             setSettingErr(null);
             try {
               await api.run({ action: 'config.set', key: 'crisis_requires_plus', value: v });
             } catch (e) {
               setSettingErr(e instanceof Error ? e.message : String(e));
             }
-            reload();
-          }}
-        />
-      </Row>
-      {settingErr ? <Small style={{ color: colors.coral }}>{settingErr}</Small> : null}
+            await reload();
+          })
+        }
+      />
+      {settingErr ? <Small style={{ color: colors.coralDeep }}>{settingErr}</Small> : null}
     </Card>
   );
 }

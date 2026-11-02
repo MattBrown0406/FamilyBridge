@@ -1,10 +1,31 @@
 {
+  "alone": {
+    "body": "Por ahora solo estás tú, así que una solicitud tuya no tiene quién la decida. Invita a tu familia, o agrega a tu ser querido si no va a usar la app, para registrar sus solicitudes.",
+    "action": "Ir a la familia"
+  },
   "title": "Dinero y solicitudes",
   "intro": "El dinero es uno de los lugares donde más fácil se esconde la adicción. Las solicitudes llegan a toda la familia, los padres deciden juntos y cada dólar tiene un propósito y un recibo.",
-  "categories": { "rent": "Renta", "transport": "Transporte", "phone": "Teléfono", "food": "Comida", "medical": "Médico", "legal": "Legal", "other": "Otro" },
-  "pay": { "vendor": "Pagar directo al proveedor", "reimburse": "Reembolso con recibo", "cash": "Efectivo" },
-  "flags": { "cash": "Solicitud en efectivo — el acuerdo familiar dice: nada de efectivo", "overLimit": "Superaría el límite mensual de {{limit}}" },
+  "categories": {
+    "rent": "Renta",
+    "transport": "Transporte",
+    "phone": "Teléfono",
+    "food": "Comida",
+    "medical": "Médico",
+    "legal": "Legal",
+    "other": "Otro"
+  },
+  "pay": {
+    "vendor": "Pagar directo al proveedor",
+    "reimburse": "Reembolso con recibo",
+    "cash": "Efectivo"
+  },
+  "flags": {
+    "cashSuggested": "Solicitud de efectivo: la regla sugerida es no dar efectivo",
+    "cash": "Solicitud en efectivo — el acuerdo familiar dice: nada de efectivo",
+    "overLimit": "Superaría el límite mensual de {{limit}}"
+  },
   "stats": {
+    "ofSuggested": "del límite sugerido de {{limit}}",
     "thisMonth": "Este mes",
     "ofLimit": "de {{limit}} de límite",
     "awaitingVote": "Esperando votación",
@@ -14,7 +35,10 @@
   "newRequest": "Nueva solicitud",
   "moneyRules": "Reglas del dinero",
   "needsDecision": "Necesita una decisión",
-  "empty": { "title": "Nada pendiente", "body": "Las nuevas solicitudes aparecerán aquí para que los padres voten." },
+  "empty": {
+    "title": "Nada pendiente",
+    "body": "Las nuevas solicitudes aparecerán aquí para que los padres voten."
+  },
   "vote": {
     "yes": "Sí",
     "no": "No",
@@ -23,19 +47,29 @@
     "decline": "Rechazar",
     "youDeclined": "Rechazaste",
     "waiting": "Esperando a que la familia decida.",
+    "noOneYet": "Todavía nadie más puede votar esto. Invita a alguien a la familia, o retíralo.",
     "onlyParents": "Solo los padres o parejas votan sobre el dinero."
   },
+  "withdraw": {
+    "button": "Retirar",
+    "confirm": "¿Retirar esta solicitud? Se quita para toda la familia."
+  },
   "history": "Historial",
-  "status": { "approved": "Aprobada", "declined": "Rechazada" },
+  "status": {
+    "approved": "Aprobada",
+    "declined": "Rechazada"
+  },
   "sheet": {
     "title": "Nueva solicitud de dinero",
     "whoAsking": "¿Quién lo pide?",
     "amount": "Monto",
     "purpose": "¿Para qué es?",
-    "purposePlaceholder": "Sé específico — p. ej., factura del teléfono, junio",
+    "purposePlaceholder": "Sé específica — p. ej., factura del teléfono, junio",
     "category": "Categoría",
     "howPaid": "¿Cómo se pagará?",
-    "noCashWarning": "Ojo: tu familia acordó no usar efectivo. Pagarle directo al proveedor mantiene a todos seguros.",
+    "noCashSuggested": "Ojo: la regla sugerida es no dar efectivo. Pagarle directamente al proveedor protege a todos.",
+    "pickCategory": "Elige una categoría.",
+    "noCashWarning": "Ojo: tu familia acordó no usar efectivo. Pagarle directo al proveedor mantiene a todos a salvo.",
     "send": "Enviar a la familia"
   },
   "rules": {

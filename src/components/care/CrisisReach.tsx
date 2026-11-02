@@ -2,16 +2,17 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Row, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
+import { orgName } from '@/lib/orgName';
 import { urgentSendFailure } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { getCrisisPackage } from '@/lib/purchases';
 import { useNow } from '@/lib/useNow';
 import { HandoffReview } from '@/components/care/HandoffReview';
-import { isLinkLive } from '@/store/careMap';
+import { isLinkLive, serverNowMs } from '@/store/careMap';
 import { useFamily } from '@/store/FamilyStore';
 import type { CrisisLineStatus } from '@/store/useCare';
 import { useCare } from '@/store/useCare';
@@ -26,8 +27,8 @@ const openThread = (orgId: string) => router.push({ pathname: '/tools/profession
  */
 export function CrisisReach() {
   const { t } = useTranslation('crisis');
-  const { mode } = useFamily();
-  const { care, sendUrgent, crisisStatus, startCrisis, buyExtraSession, creditPending, creditArrived } = useCare();
+  const { mode, me, careUnread, refresh } = useFamily();
+  const { care, sendUrgent, crisisStatus, startCrisis, buyExtraSession, creditPending, creditArrived, whenCreditKnown } = useCare();
   const [composeFor, setComposeFor] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -44,12 +45,16 @@ export function CrisisReach() {
   const [price, setPrice] = useState<string | null | 'none'>(null);
   // Paid, but the credit hasn't reached the server yet: offer to start the session, never a second purchase.
   const [awaitingCredit, setAwaitingCredit] = useState(creditPending);
+  const [held, setHeld] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const now = useNow();
 
   // Know up front whether this family has its included session (or a purchased one) left.
   useEffect(() => {
     let live = true;
     crisisStatus().then((st) => live && setStatus(st)).catch(() => {});
+    // A purchase from before the app was last closed.
+    void whenCreditKnown().then(() => { if (live && creditPending()) setAwaitingCredit(true); });
     getCrisisPackage().then((p) => live && setPrice(p ? p.product.priceString : 'none')).catch(() => live && setPrice('none'));
     return () => {
       live = false;
@@ -85,11 +90,31 @@ export function CrisisReach() {
   useEffect(() => {
     if (crisisId && note === 'started') setNote(null);
   }, [crisisId, note]);
-  const orgName = (id: string) => care.orgs.find((o) => o.id === id)?.name ?? '';
+  const practiceName = (id: string) => orgName(care.orgs.find((o) => o.id === id));
   const leadName = (id: string) => {
     const l = live.find((x) => x.orgId === id);
-    return care.staff.find((s) => s.id === l?.leadStaffId)?.name ?? orgName(id);
+    return care.staff.find((s) => s.id === l?.leadStaffId)?.name ?? practiceName(id);
   };
+
+  // 0) The account couldn't be loaded (offline): no message or session can go out, and the store's offline answers are
+  // the demo's, so nothing here would be real. Say so quietly; the phone lines above still work.
+  if (mode === 'offline') {
+    return (
+      <Card tint={colors.plumSoft} style={styles.card}>
+        <Small style={{ color: colors.ink }}>{t('sos.offline')}</Small>
+      </Card>
+    );
+  }
+
+  // The family's care connections couldn't be read: not "no professional", and no purchase on the strength of that.
+  if (careUnread) {
+    return (
+      <Card tint={colors.plumSoft} style={styles.card}>
+        <Small style={{ color: colors.ink }}>{t('sos.careUnread')}</Small>
+        <Button small kind="secondary" icon="refresh" disabled={retrying} title={retrying ? t('common:actions.oneMoment') : t('common:actions.tryAgain')} onPress={() => { setRetrying(true); void refresh().catch(() => {}).finally(() => setRetrying(false)); }} />
+      </Card>
+    );
+  }
 
   // 1) Families working with a professional: one tap to reach them, marked urgent.
   if (ongoing.length) {
@@ -103,6 +128,7 @@ export function CrisisReach() {
           composeFor === l.orgId ? (
             <View key={l.id} style={{ gap: space(2) }}>
               <Field value={text} onChangeText={(v) => setText(limitTyped(text, v, LIMITS.message))} multiline accessibilityLabel={t('sos.messageLabel')} />
+              <Small>{t(me?.role === 'recovery' ? 'sos.familyCanRead' : 'sos.urgentPrivate')}</Small>
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
                 <Button
                   icon="alert-circle"
@@ -135,13 +161,13 @@ export function CrisisReach() {
                 />
                 <Button kind="ghost" title={t('common:actions.cancel')} onPress={() => setComposeFor(null)} />
               </Row>
-              {sendFailed ? <Small style={{ color: colors.coral }}>{sendFailed}</Small> : null}
+              {sendFailed ? <Small style={{ color: colors.coralDeep }}>{sendFailed}</Small> : null}
             </View>
           ) : sentTo === l.orgId ? (
             <View key={l.id} style={{ gap: space(2) }}>
               <Row>
                 <Ionicons name="checkmark-circle" size={20} color={colors.sage} />
-                <Body style={{ flex: 1 }}>{t('sos.sent', { name: orgName(l.orgId) })}</Body>
+                <Body style={{ flex: 1 }}>{t('sos.sent', { name: practiceName(l.orgId) })}</Body>
               </Row>
               <Button kind="secondary" icon="chatbubbles" title={t('sos.openConversation')} onPress={() => openThread(l.orgId)} />
             </View>
@@ -158,14 +184,14 @@ export function CrisisReach() {
             />
           ),
         )}
-        <Small style={{ color: colors.ink }}>{t('sos.careTeamNote', { name: orgName(ongoing[0].orgId) })}</Small>
+        <Small style={{ color: colors.ink }}>{t('sos.careTeamNote', { name: practiceName(ongoing[0].orgId) })}</Small>
       </Card>
     );
   }
 
   // 2) A 24-hour crisis session is already open.
   if (crisis) {
-    const hours = Math.max(1, Math.ceil((new Date(crisis.expiresAt ?? 0).getTime() - now) / 3600e3));
+    const hours = Math.max(1, Math.ceil((new Date(crisis.expiresAt ?? 0).getTime() - serverNowMs(now)) / 3600e3));
     return (
       <Card tint={colors.plumSoft} style={styles.card}>
         <Row>
@@ -173,6 +199,7 @@ export function CrisisReach() {
           <H2 style={{ flex: 1, fontSize: 16 }}>{t('sos.sessionOpen', { count: hours })}</H2>
         </Row>
         <Small style={{ color: colors.ink }}>{t('sos.sessionOpenBody')}</Small>
+        {me?.role === 'recovery' ? <Small style={{ color: colors.ink }}>{t('sos.familyCanRead')}</Small> : null}
         <Button icon="chatbubbles" title={t('sos.openConversation')} onPress={() => openThread(crisis.orgId)} />
         {(care.handoffs ?? []).filter((h) => h.kind === 'invite' && h.status === 'pending' && h.toOrgId === crisis.orgId).map((h) => (
           <HandoffReview key={h.id} h={h} quietRead />
@@ -190,21 +217,26 @@ export function CrisisReach() {
       setStatus(st);
       if (!st.configured) {
         setNote('notConfigured');
-      } else if (st.requiresPlus && !st.premium) {
+      } else if (st.requiresPlus && !st.premium && st.includedRemaining < 1) {
         setNote('plus');
       } else {
         const r = await startCrisis();
         if (r.orgId) {
+          creditArrived();
           setAwaitingCredit(false);
           openThread(r.orgId);
         } else if (r.started) {
           // Started, but the connection dropped before it could be opened: not an error.
+          creditArrived();
           setAwaitingCredit(false);
           setNote('started');
         } else if (r.error === 'purchase-required') {
           setStatus({ ...st, includedRemaining: 0, credits: 0 });
-          // Paid a moment ago: the credit is still on its way.
-          if (creditPending()) setNote('pending');
+          // Paid a moment ago: the credit is still on its way, and buying again would charge twice.
+          if (creditPending()) {
+            setAwaitingCredit(true);
+            setNote('pending');
+          }
         } else setNote(r.error === 'plus-required' ? 'plus' : r.error === 'not-configured' ? 'notConfigured' : 'error');
       }
     } catch {
@@ -219,18 +251,28 @@ export function CrisisReach() {
     setNote(null);
     const r = await buyExtraSession();
     if (r === 'ok') {
-      creditArrived();
+      // The credit is on the server. If the next read fails, this screen still offers to start, never to buy again; the
+      // purchase counts as still on its way until a session opens.
+      setStatus((s) => (s ? { ...s, credits: Math.max(s.credits, 1) } : s));
       await begin();
       return;
     }
     setBusy(false);
     if (r === 'unavailable') setNote('unavailable');
-    else if (r === 'pending') {
+    else if (r === 'pending' || r === 'held') {
+      setHeld(r === 'held');
       setAwaitingCredit(true);
       setNote('pending');
     } else if (r !== 'cancelled') setNote('error');
   };
 
+  // On an iPhone a session is sold here, so a store that can't answer is a failure to retry, not "buy it in the app".
+  const native = Platform.OS !== 'web';
+  const retryPrice = () => {
+    setNote(null);
+    setPrice(null);
+    getCrisisPackage().then((p) => setPrice(p ? p.product.priceString : 'none')).catch(() => setPrice('none'));
+  };
   const needsPurchase = !!status && status.configured && status.includedRemaining < 1 && status.credits < 1;
   // The admin setting makes the session a Plus benefit: free families can't buy one either.
   const plusOnly = !!status && status.requiresPlus && !status.premium;
@@ -245,10 +287,11 @@ export function CrisisReach() {
         <Text style={styles.title}>{t('sos.founderTitle')}</Text>
       </Row>
       <Body>{t('sos.founderBody')}</Body>
+      {me?.role === 'recovery' ? <Small style={{ color: colors.ink }}>{t('sos.familyCanRead')}</Small> : null}
       {needsPurchase && awaitingCredit ? (
         <View style={{ gap: space(2) }}>
           <Button icon="chatbubbles" title={busy ? t('common:actions.oneMoment') : t('sos.founderButton')} disabled={busy} onPress={begin} />
-          <Small style={{ color: colors.ink }}>{t('sos.purchasePending')}</Small>
+          <Small style={{ color: colors.ink }}>{t(held ? 'sos.purchaseHeld' : 'sos.purchasePending')}</Small>
         </View>
       ) : needsPurchase && plusOnly ? (
         <View style={{ gap: 6 }}>
@@ -267,6 +310,11 @@ export function CrisisReach() {
             </>
           ) : price === null ? (
             <ActivityIndicator color={colors.plum} />
+          ) : native ? (
+            <View style={{ gap: space(2) }}>
+              <Small style={{ color: colors.ink }}>{t('sos.packageFailed')}</Small>
+              <Button small kind="secondary" icon="refresh" title={t('common:actions.tryAgain')} onPress={retryPrice} />
+            </View>
           ) : (
             <Small style={{ color: colors.ink }}>{t('sos.purchaseUnavailable')}</Small>
           )}
@@ -278,7 +326,7 @@ export function CrisisReach() {
           {status && status.includedRemaining < 1 && status.credits > 0 ? (
             <Small style={{ color: colors.ink }}>{t('sos.usesCredit', { count: status.credits })}</Small>
           ) : (
-            <Small style={{ color: colors.ink }}>{t('sos.includedNote')}</Small>
+            status?.premium === false ? null : <Small style={{ color: colors.ink }}>{t('sos.includedNote')}</Small>
           )}
         </View>
       )}
@@ -288,11 +336,11 @@ export function CrisisReach() {
           <Button small kind="secondary" icon="star" title={t('sos.seePlus')} onPress={() => router.push('/tools/subscription')} />
         </View>
       ) : null}
-      {note === 'notConfigured' ? <Small style={{ color: colors.coral }}>{t('sos.notConfigured')}</Small> : null}
-      {note === 'unavailable' ? <Small style={{ color: colors.coral }}>{t('sos.purchaseUnavailable')}</Small> : null}
-      {note === 'pending' && !(needsPurchase && awaitingCredit) ? <Small style={{ color: colors.ink }}>{t('sos.purchasePending')}</Small> : null}
+      {note === 'notConfigured' ? <Small style={{ color: colors.coralDeep }}>{t('sos.notConfigured')}</Small> : null}
+      {note === 'unavailable' ? <Small style={{ color: colors.coralDeep }}>{native ? t('sos.packageFailed') : t('sos.purchaseUnavailable')}</Small> : null}
+      {note === 'pending' && !(needsPurchase && awaitingCredit) ? <Small style={{ color: colors.ink }}>{t(held ? 'sos.purchaseHeld' : 'sos.purchasePending')}</Small> : null}
       {note === 'started' ? <Small style={{ color: colors.ink }}>{t('sos.startedOffline')}</Small> : null}
-      {note === 'error' ? <Small style={{ color: colors.coral }}>{t('sos.error')}</Small> : null}
+      {note === 'error' ? <Small style={{ color: colors.coralDeep }}>{t('sos.error')}</Small> : null}
       <Small>{t('sos.founderFine')}</Small>
     </Card>
   );

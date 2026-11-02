@@ -7,7 +7,7 @@ import { loadModule } from './helpers/module';
 
 test('each goal card has a Delete that asks first and removes only that goal', () => {
   const slots: any[] = []; let at = 0;
-  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => { slots[k] = v; }]; } };
+  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => { slots[k] = v; }]; }, useRef: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; } };
   let state: any = {
     members: [{ id: 'm1', name: 'Ana' }],
     goals: [
@@ -20,11 +20,11 @@ test('each goal card has a Delete that asks first and removes only that goal', (
     '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { Stack: { Screen: 'S' } },
     react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
-    'react-native': { Pressable: 'P', View: 'V' },
+    '@/components/ChoicePressable': { ChoicePressable: 'P' }, 'react-native': { Pressable: 'P', View: 'V' },
     '@/components/ConfirmButton': { ConfirmButton: 'CB' },
     '@/components/ui': new Proxy({ isPickable: () => true }, { get: (o: any, k) => (k in o ? o[k] : String(k)) }),
     '@/lib/id': { uid: () => 'id' },
-    '@/store/FamilyStore': { useFamily: () => ({ state, me: { id: 'm1' }, member: (id: string) => state.members.find((m: any) => m.id === id), update: (f: any) => { state = f(state); } }) },
+    '@/lib/errors': { friendlyError: (m: string) => m }, '@/store/FamilyStore': { useFamily: () => ({ state, me: { id: 'm1' }, member: (id: string) => state.members.find((m: any) => m.id === id), update: (f: any) => { state = f(state); } }) },
     '@/theme': { colors: {}, space: () => 0 },
   });
   const all = (n: any, pred: (x: any) => boolean, out: any[] = []): any[] => { if (!n || typeof n !== 'object') return out; if (Array.isArray(n)) { for (const x of n) all(x, pred, out); return out; } if (pred(n)) out.push(n.props); return all(n.props?.children, pred, out); };

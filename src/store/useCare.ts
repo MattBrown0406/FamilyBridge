@@ -1,11 +1,12 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback } from 'react';
 import i18n from '@/i18n';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { canManageFamily } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
-import { DEFAULT_SCOPES, isLinkLive, messageTo } from '@/store/careMap';
-import { buyCrisisSession, getCrisisPackage } from '@/lib/purchases';
+import { DEFAULT_SCOPES, isLinkLive, messageTo, serverNowMs } from '@/store/careMap';
+import { buyCrisisSession, getCrisisPackage, isPaymentPending } from '@/lib/purchases';
 import { useFamily } from '@/store/FamilyStore';
 import type { CareHandoff, CareTask, FamilyCare, Organization, Scopes } from '@/types';
 
@@ -24,8 +25,29 @@ const DEMO_FOUNDER = { id: 'demo-staff-founder', orgId: DEMO_CRISIS_ORG.id, name
  * When this device last bought an extra SOS session, per family. The credit arrives a little later (App Store →
  * RevenueCat → webhook); until it does, the screen offers "Start my session" instead of a second purchase.
  */
-const bought = new Map<string, number>();
+const bought = new Map<string, number>(); // family → until when
+/** The message to a practice being sent, for a retry of the same words. */
+const sendingMessage = { text: '', id: '' };
 const CREDIT_WAIT = 30 * 60e3;
+/** A payment the store is holding (Ask to Buy) can take a while, but not so long that a declined one blocks SOS for days. */
+const HELD_WAIT = 2 * 3600e3;
+/** On the device too: paying $399, then closing the app before the credit arrives, must not offer the purchase again. */
+const BOUGHT_KEY = 'fb.sosBought';
+let boughtRead: Promise<void> | null = null;
+const readBought = () =>
+  (boughtRead ??= AsyncStorage.getItem(BOUGHT_KEY)
+    .then((raw) => {
+      for (const [family, until] of JSON.parse(raw ?? '[]') as [string, number][]) if (!bought.has(family)) bought.set(family, until);
+    })
+    .catch(() => {}));
+const keepBought = () => void AsyncStorage.setItem(BOUGHT_KEY, JSON.stringify([...bought])).catch(() => {});
+const markBought = (family: string, wait: number) => {
+  bought.set(family, Date.now() + wait);
+  keepBought();
+};
+const clearBought = (family: string) => {
+  if (bought.delete(family)) keepBought();
+};
 
 export interface CrisisLineStatus {
   configured: boolean;
@@ -40,7 +62,7 @@ export interface CrisisLineStatus {
 
 /** Family-side actions for working with professionals. Consent changes go through server RPCs. */
 export function useCare() {
-  const { state, me, mode, update, refresh, poll } = useFamily();
+  const { state, me, mode, update, save, refresh, poll } = useFamily();
   const care = state.care ?? EMPTY;
   const synced = mode === 'synced';
   const canDecide = canManageFamily(me, state.members, mode === 'demo');
@@ -99,6 +121,21 @@ export function useCare() {
     [synced, refresh, update],
   );
 
+  /** Whether this practice may use AI on what the family shares (an approver's choice; the server checks). */
+  const setLinkAi = useCallback(
+    async (linkId: string, allowed: boolean): Promise<string | null> => {
+      if (synced && supabase) {
+        const { error } = await supabase.rpc('set_link_ai', { p_link: linkId, p_allowed: allowed });
+        if (error) return friendlyError(error.message);
+        await refresh();
+        return null;
+      }
+      update((s) => ({ ...s, care: { ...(s.care ?? EMPTY), links: (s.care ?? EMPTY).links.map((l) => (l.id === linkId ? { ...l, aiAllowed: allowed } : l)) } }));
+      return null;
+    },
+    [synced, refresh, update],
+  );
+
   const disconnect = useCallback(
     async (linkId: string): Promise<string | null> => {
       if (synced && supabase) {
@@ -144,30 +181,57 @@ export function useCare() {
     [synced, refresh, poll, update],
   );
 
+  /** Resolves 'refused' when the server refused it (the store takes it back), so the screen can put the text back. */
   const sendMessage = useCallback(
-    (orgId: string, text: string) =>
-      update((s) => ({
+    async (orgId: string, text: string): Promise<'saved' | 'refused'> => {
+      // One id across tries of the same words: a save can land and lose its answer.
+      if (sendingMessage.text !== text) Object.assign(sendingMessage, { text, id: uid() });
+      const { id } = sendingMessage;
+      const refused = await save((s) => (s.care ?? EMPTY).messages.some((m) => m.id === id) ? s : ({
         ...s,
-        care: { ...(s.care ?? EMPTY), messages: [...(s.care ?? EMPTY).messages, { id: uid(), familyId: s.familyId ?? 'demo', orgId, senderMemberId: me.id, text, at: new Date().toISOString() }] },
-      })),
-    [update, me.id],
+        care: { ...(s.care ?? EMPTY), messages: [...(s.care ?? EMPTY).messages, { id, familyId: s.familyId ?? 'demo', orgId, senderMemberId: me.id, text, at: new Date(serverNowMs()).toISOString() }] },
+      }));
+      if (!refused) sendingMessage.text = '';
+      return refused ? 'refused' : 'saved';
+    },
+    [save, me.id],
   );
 
   const toggleTask = useCallback(
     (task: CareTask) =>
-      update((s) => ({
-        ...s,
-        care: {
-          ...(s.care ?? EMPTY),
-          tasks: (s.care ?? EMPTY).tasks.map((x) =>
-            x.id === task.id ? (x.doneAt ? { ...x, doneAt: undefined, doneByMemberId: undefined } : { ...x, doneAt: new Date().toISOString(), doneByMemberId: me.id }) : x,
-          ),
-        },
-      })),
+      update((s) => {
+        // Reopening a done task for someone who has left makes it a whole-family one, as guard_task_update does on the
+        // server (only done_at is sent; the server clears the assignee itself), so the screen matches what it stores.
+        const gone = (id?: string) => !!id && !!s.members.find((m) => m.id === id)?.left;
+        return {
+          ...s,
+          care: {
+            ...(s.care ?? EMPTY),
+            tasks: (s.care ?? EMPTY).tasks.map((x) =>
+              x.id !== task.id
+                ? x
+                : x.doneAt
+                  ? { ...x, doneAt: undefined, doneByMemberId: undefined, ...(gone(x.assignedMemberId) ? { assignedMemberId: undefined } : {}) }
+                  : { ...x, doneAt: new Date(serverNowMs()).toISOString(), doneByMemberId: me.id },
+            ),
+          },
+        };
+      }),
     [update, me.id],
   );
 
-  const canToggleTask = (x: CareTask) => !x.assignedMemberId || x.assignedMemberId === me.id;
+  /**
+   * Who can tick a task off: as can_act_for. Yours, a whole-family one, or (in a synced family) one for a member without
+   * an account of their own. A task for someone who has left becomes a whole-family one, so it doesn't stay overdue with
+   * nobody able to close it; reopening a done one makes it the family's (toggleTask, as the server does). The same in
+   * the offline demo. The server lets any family member update it (tasks_update) and stamps who did.
+   */
+  const canToggleTask = (x: CareTask) => {
+    if (!x.assignedMemberId || x.assignedMemberId === me.id) return true;
+    const who = state.members.find((m) => m.id === x.assignedMemberId);
+    if (!who || who.left) return true;
+    return synced && !who.userId;
+  };
 
   const crisisStatus = useCallback(async (): Promise<CrisisLineStatus> => {
     if (!synced || !supabase || !state.familyId) {
@@ -194,7 +258,7 @@ export function useCare() {
         const m = error.message;
         return { error: m.includes('purchase required') ? 'purchase-required' : m.includes('plus required') ? 'plus-required' : m.includes('not configured') ? 'not-configured' : 'error' };
       }
-      bought.delete(state.familyId);
+      clearBought(state.familyId);
       // The session has started: a failed read now must not swap the SOS screen for the offline one (the caller opens
       // the conversation from the link read below). A quiet read keeps the screen, and one that starts after this write
       // (not a read already running from before it); the live change event and the reconnect catch-up read bring the
@@ -238,16 +302,16 @@ export function useCare() {
 
   /** A purchase from this device whose credit hasn't reached the server yet (so don't offer to buy again). */
   const creditPending = useCallback(() => {
-    const at = bought.get(state.familyId ?? 'demo');
-    return !!at && Date.now() - at < CREDIT_WAIT;
+    const until = bought.get(state.familyId ?? 'demo');
+    return !!until && Date.now() < until;
   }, [state.familyId]);
-  const creditArrived = useCallback(() => void bought.delete(state.familyId ?? 'demo'), [state.familyId]);
+  const creditArrived = useCallback(() => clearBought(state.familyId ?? 'demo'), [state.familyId]);
 
   /**
    * Buy one extra 24-hour session, then wait for the server to record the credit
    * (RevenueCat → webhook). Returns 'ok' | 'cancelled' | 'pending' | 'unavailable' | 'error'.
    */
-  const buyExtraSession = useCallback(async (): Promise<'ok' | 'cancelled' | 'pending' | 'unavailable' | 'error'> => {
+  const buyExtraSession = useCallback(async (): Promise<'ok' | 'cancelled' | 'pending' | 'unavailable' | 'error' | 'held'> => {
     if (!synced) {
       update((s) => {
         const c = s.care ?? EMPTY;
@@ -261,12 +325,16 @@ export function useCare() {
     const before = (await crisisStatus().catch(() => null))?.credits ?? 0;
     let paid: boolean;
     try {
-      paid = await buyCrisisSession(pkg);
-    } catch {
-      return 'error';
+      // Tagged with the family on screen, so the credit lands where it's polled for below (not the buyer's oldest family).
+      paid = await buyCrisisSession(pkg, state.familyId ?? undefined);
+    } catch (e) {
+      if (!isPaymentPending(e)) return 'error';
+      // Waiting for approval: another purchase now would charge twice once it's approved.
+      markBought(state.familyId ?? 'demo', HELD_WAIT);
+      return 'held';
     }
     if (!paid) return 'cancelled';
-    bought.set(state.familyId ?? 'demo', Date.now());
+    markBought(state.familyId ?? 'demo', CREDIT_WAIT);
     for (let i = 0; i < 15; i++) {
       await new Promise((r) => setTimeout(r, 2000));
       if (((await crisisStatus().catch(() => null))?.credits ?? 0) > before) return 'ok';
@@ -283,7 +351,8 @@ export function useCare() {
    */
   const sendUrgent = useCallback(
     async (orgId: string, text: string, id: string = uid()): Promise<boolean> => {
-      const msg = { id, familyId: state.familyId ?? 'demo', orgId, senderMemberId: me.id, text, at: new Date().toISOString(), urgent: true };
+      // Stamped on the server's clock, like the row it becomes, so it sorts and reads as "just now" beside the others.
+      const msg = { id, familyId: state.familyId ?? 'demo', orgId, senderMemberId: me.id, text, at: new Date(serverNowMs()).toISOString(), urgent: true };
       if (synced && supabase) {
         const { error: refused } = await supabase.from('care_messages').insert(messageTo(msg));
         // 23505 on the id (the table's only unique key): the earlier try of this same message is already on the server,
@@ -304,5 +373,5 @@ export function useCare() {
     [synced, state.familyId, update, poll, me.id],
   );
 
-  return { care, canDecide, previewOrg, connect, setScopes, disconnect, decideHandoff, sendMessage, toggleTask, canToggleTask, defaultScopes: DEFAULT_SCOPES, crisisStatus, startCrisis, sendUrgent, buyExtraSession, creditPending, creditArrived };
+  return { care, canDecide, previewOrg, connect, setScopes, setLinkAi, disconnect, decideHandoff, sendMessage, toggleTask, canToggleTask, defaultScopes: DEFAULT_SCOPES, crisisStatus, startCrisis, sendUrgent, buyExtraSession, creditPending, creditArrived, whenCreditKnown: readBought };
 }

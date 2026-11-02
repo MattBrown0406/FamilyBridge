@@ -50,7 +50,7 @@
     },
     "selfCare": {
       "label": "Cuidarme a mí",
-      "q": "Estoy agotado/a y con ansiedad todo el tiempo. ¿Cómo me cuido mientras alguien que quiero vive una adicción?"
+      "q": "Siento agotamiento y ansiedad todo el tiempo. ¿Cómo me cuido mientras alguien que quiero vive una adicción?"
     },
     "kids": {
       "label": "Hablar con los niños",
@@ -58,6 +58,7 @@
     }
   },
   "thinking": "El coach está pensando…",
+  "newConversationConfirm": "¿Empezar de nuevo? Esta conversación solo se guarda en este teléfono, así que no se podrá recuperar.",
   "newConversation": "Nueva conversación",
   "disclaimer": "El coach ofrece información y apoyo, no consejos médicos, legales ni de seguros. Nunca cambies un medicamento sin hablar con quien lo recetó.",
   "placeholder": "Pregunta lo que quieras…",

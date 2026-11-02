@@ -1,25 +1,30 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Pill, Row, Small } from '@/components/ui';
 import { fmtTime, relTime } from '@/lib/dates';
 import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
+import { CrisisNotice } from '@/components/safety/CrisisNotice';
+import { looksLikeCrisis } from '@/lib/coach';
 import { moderate } from '@/lib/moderation';
+import { restoreDraft } from '@/lib/refusedDraft';
+import type { Draft } from '@/lib/tabDrafts';
 import { colors, radius, space } from '@/theme';
 import type { CareMessage } from '@/types';
-import { isFormerStaff } from '@/store/careMap';
+import { isFormerStaff, serverNowMs } from '@/store/careMap';
 
 /**
  * Family ↔ professional conversation. Used by both sides; `mineIs` decides which bubbles are "mine".
  * The same respect filter as family chat applies (and is enforced again on the server), except where `unfiltered` says
  * the server lets the message through.
  */
-export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, disabled, unfiltered }: {
+export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, disabled, unfiltered, badge, composerNote, composerTop, draft }: {
   messages: CareMessage[];
   mineIs: 'family' | 'pro';
   nameOf: (m: CareMessage) => string;
-  onSend: (text: string) => void;
+  /** Resolves 'refused' when the server refused the message (and the store took it back): what was typed returns. */
+  onSend: (text: string) => void | Promise<'saved' | 'refused'>;
   placeholder: string;
   empty: string;
   /** The conversation has closed (e.g. a 24-hour session ran out): read-only, but anything typed stays. */
@@ -29,28 +34,50 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
    * family reporting danger has to be able to quote the threat, so the client doesn't stop it either.
    */
   unfiltered?: boolean;
+  /** A line under a message, for what a reader should know about it (who it's kept from). */
+  badge?: (m: CareMessage) => string | null;
+  /** A line above the composer: who the next message reaches. */
+  composerNote?: string | null;
+  /** Above that line: the practice's choice of who the next message reaches. */
+  composerTop?: ReactNode;
+  /** What's typed, when it's kept above this (a tab's own state goes when another tab is picked). */
+  draft?: Draft;
 }) {
   const { t } = useTranslation('careTeam');
-  const [text, setText] = useState('');
+  const ownDraft = useState('');
+  const [text, setText] = draft ?? ownDraft;
   const [blocked, setBlocked] = useState<string[] | null>(null);
   const [tooLong, setTooLong] = useState(false);
+  const [notSent, setNotSent] = useState(false);
+  const [crisis, setCrisis] = useState(false);
   const sorted = [...messages].sort((a, b) => a.at.localeCompare(b.at));
 
-  const send = () => {
+  const send = async () => {
     const body = text.trim();
     if (!body || disabled) return;
     // Over the database's 4000 characters: keep the text and say so.
     if (overLimit(body, LIMITS.message)) return setTooLong(true);
-    const r = unfiltered ? null : moderate(body);
+    // A family writing to a practice that "usually replies within 8h" may be in danger now, sent or filtered.
+    const danger = mineIs === 'family' && looksLikeCrisis(body);
+    if (danger) setCrisis(true);
+    // Words of danger go through (they're sent as urgent, which the server lets through): they often quote a threat.
+    const r = unfiltered || danger ? null : moderate(body);
     if (r?.level === 'block') {
       setBlocked(r.reasons);
       return;
     }
-    onSend(body);
     setText('');
     setBlocked(null);
+    setNotSent(false);
+    const outcome = await Promise.resolve(onSend(body)).catch(() => 'refused' as const);
+    if (outcome === 'refused') {
+      setText((now) => restoreDraft(now, body));
+      setNotSent(true);
+    }
   };
 
+  // Care messages carry the server's times, so "5 min ago" is counted on its clock (serverClock.ts).
+  const serverNow = new Date(serverNowMs());
   return (
     <View style={{ gap: space(3) }}>
       {sorted.length === 0 ? <Small style={{ textAlign: 'center', paddingVertical: space(4) }}>{empty}</Small> : null}
@@ -66,8 +93,9 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
               <Text style={{ color: mine ? '#fff' : colors.ink, fontSize: 15, lineHeight: 21 }}>{m.text}</Text>
             </View>
             <Small style={{ fontSize: 11 }}>
-              {relTime(m.at)} · {fmtTime(m.at)}
+              {relTime(m.at, serverNow)} · {fmtTime(m.at)}
             </Small>
+            {badge?.(m) ? <Small style={{ fontSize: 11, color: colors.plumDeep }}>{badge(m)}</Small> : null}
           </View>
         );
       })}
@@ -79,7 +107,11 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
           </Small>
         </View>
       ) : null}
-      {tooLong ? <Small style={{ color: colors.coral }}>{t('common:errors.tooLong', { max: LIMITS.message })}</Small> : null}
+      {tooLong ? <Small style={{ color: colors.coralDeep }}>{t('common:errors.tooLong', { max: LIMITS.message })}</Small> : null}
+      {crisis ? <CrisisNotice onDismiss={() => setCrisis(false)} /> : null}
+      {notSent ? <Small style={{ color: colors.coralDeep }}>{t('notSentKept')}</Small> : null}
+      {composerTop}
+      {composerNote ? <Small style={{ color: colors.ink }}>{composerNote}</Small> : null}
       <View style={styles.composer}>
         <TextInput
           value={text}
@@ -87,6 +119,7 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
             setText(limitTyped(text, v, LIMITS.message));
             if (blocked) setBlocked(null);
             setTooLong(false);
+            setNotSent(false);
           }}
           placeholder={placeholder}
           placeholderTextColor="#9AA5B1"
@@ -94,7 +127,7 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
           multiline
           editable={!disabled}
         />
-        <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.send')} accessibilityState={{ disabled: disabled || !text.trim() }} onPress={send} disabled={disabled || !text.trim()} style={[styles.send, { backgroundColor: colors.bridge }, (disabled || !text.trim()) && { opacity: 0.4 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.send')} aria-disabled={disabled || !text.trim()} onPress={send} disabled={disabled || !text.trim()} style={[styles.send, { backgroundColor: colors.bridge }, (disabled || !text.trim()) && { opacity: 0.4 }]}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
       </View>

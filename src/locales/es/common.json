@@ -1,4 +1,14 @@
 {
+  "notFound": {
+    "title": "Página no encontrada",
+    "body": "Ese enlace no lleva a ninguna parte de FamilyBridge. Puede estar mal escrito o desactualizado.",
+    "home": "Ir a FamilyBridge"
+  },
+  "crash": {
+    "title": "Algo salió mal en esta pantalla",
+    "body": "Lo que guardaste está a salvo. Inténtalo de nuevo y, si sigue pasando, cierra la app y vuelve a abrirla.",
+    "danger": "Si alguien está en peligro ahora mismo:"
+  },
   "appName": "FamilyBridge",
   "actions": {
     "save": "Guardar",
@@ -10,11 +20,13 @@
     "back": "Atrás",
     "done": "Listo",
     "tryAgain": "Intentar de nuevo",
+    "continue": "Continuar",
     "seeAll": "Ver todo",
     "share": "Compartir",
     "send": "Enviar",
     "remove": "Quitar",
     "oneMoment": "Un momento…",
+    "saving": "Guardando…",
     "dismiss": "Descartar",
     "confirmDelete": "¿Eliminar?"
   },
@@ -48,6 +60,11 @@
     "coach": "Coach IA",
     "tools": "Recursos"
   },
+  "unsaved": {
+    "question": "Tienes cambios sin guardar. ¿Salir sin guardar?",
+    "leave": "Salir sin guardar",
+    "stay": "Seguir editando"
+  },
   "syncError": "No se pudo guardar un cambio: {{message}}",
   "noAccount": "Sin cuenta",
   "you": "Tú",
@@ -61,6 +78,11 @@
     "respectFilter": "No se envió: el filtro de respeto de la familia marcó estas palabras. Intenta decirlo de otra forma.",
     "parentsOnly": "Solo un padre, una madre o una pareja puede hacer eso.",
     "notYours": "Solo la persona a la que le corresponde puede cambiar eso.",
+    "changedElsewhere": "Esto se cambió o se quitó en otro dispositivo.",
+    "copyFailed": "No se pudo copiar. Selecciona el texto y cópialo tú.",
+    "savedByAnother": "Alguien más de tu familia guardó un cambio mientras editabas, así que no se guardó nada. Esta es su versión ahora: vuelve a hacer tu cambio y guarda.",
+    "notInFamily": "Ya no formas parte de esta familia.",
+    "memberLeft": "Esa persona ya no forma parte de esta familia, así que la tarea no se le asignó. La lista se actualizará.",
     "alreadyHandled": "Alguien ya se encargó de esto.",
     "aiConsent": "Activa las funciones de IA en Configuración para usar esto.",
     "plusRequired": "Las funciones de IA son parte de Family Plus.",
@@ -70,6 +92,7 @@
     "aiNotReady": "La IA todavía no está disponible. Inténtalo más tarde.",
     "aiUnavailable": "La IA no pudo responder en este momento. Inténtalo de nuevo.",
     "docUnreadable": "No se pudo leer ese archivo. Intenta con una foto más clara o un PDF más pequeño.",
+    "imageOnly": "Ese archivo no es una foto. Elige una imagen JPG, PNG o WebP.",
     "docTooLong": "Ese documento es demasiado largo. Intenta con menos páginas.",
     "docEmpty": "Agrega una foto, un PDF o pega el texto.",
     "letterTooShort": "Escribe un poco más primero.",

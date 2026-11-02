@@ -1,33 +1,38 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, Switch, Text, View } from 'react-native';
+import { Switch, Text, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
-import { addDays, dayKey, daysBetween, fmtClock, parseDay } from '@/lib/dates';
+import { addDays, dayKey, daysBetween, fmtClock, fmtDay, parseDay } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { MAX_REFILL_DAYS, parseRefillDays } from '@/lib/limits';
+import { withNewRow } from '@/lib/newRow';
 import { useNow } from '@/lib/useNow';
-import { doseSlots, managesMedsFor, medAdherence, pct, recoveryDefault, visibleMeds } from '@/lib/scores';
+import { beforeMedStart, doseSlots, managesMedsFor, medAdherence, pct, visibleMeds } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { Medication } from '@/types';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 const SCHEDULES = ['morning', 'evening', 'morningEvening', 'bedtime'] as const;
 const SCHEDULE_TIMES: Record<(typeof SCHEDULES)[number], string[]> = { morning: ['08:00'], evening: ['18:00'], morningEvening: ['08:00', '20:00'], bedtime: ['22:00'] };
 
 export default function Medications() {
   const { t } = useTranslation('medications');
-  const { state, me, mode, member, update } = useFamily();
+  const { state, me, mode, member, update, save: saveEdit } = useFamily();
   const SCHEDULE_LABEL = Object.fromEntries(SCHEDULES.map((k) => [k, t(`schedules.${k}`)])) as Record<(typeof SCHEDULES)[number], string>;
   const synced = mode === 'synced';
-  const managed = synced ? state.members.filter((m) => managesMedsFor(state, me.id, true, m.id)).map((m) => m.id) : undefined;
+  // Only whose meds you look after can be picked: in the demo that's your own, so a med you add stays on the list
+  // with its dose ticks, share switch and Remove (one added for Jordan would vanish, or show none of them).
+  const managed = state.members.filter((m) => managesMedsFor(state, me.id, synced, m.id)).map((m) => m.id);
   const [open, setOpen] = useState(false);
-  const defaultWho = me.role === 'recovery' || mode === 'synced' ? me.id : recoveryDefault(state, me.id);
+  const defaultWho = me.id;
   const [pickedWho, setWho] = useState(defaultWho);
   // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
-  const who = isPickable(state.members, pickedWho) && (!managed || managed.includes(pickedWho)) ? pickedWho : defaultWho;
+  const who = isPickable(state.members, pickedWho) && managed.includes(pickedWho) ? pickedWho : defaultWho;
   const [name, setName] = useState('');
   const [dose, setDose] = useState('');
   const [purpose, setPurpose] = useState('');
@@ -35,6 +40,12 @@ export default function Medications() {
   const [refillIn, setRefillIn] = useState('30');
   const [refillErr, setRefillErr] = useState(false);
   const [share, setShare] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // Holds off a second tap made before the re-render that disables the button.
+  const inFlight = useRef(false);
+  // One id across tries: a save can land and lose its answer, and trying again must not add a second row.
+  const newId = useRef<string | null>(null);
   // Re-render each minute so "today" moves on at midnight while the screen stays open.
   const now = useNow();
   const today = dayKey(new Date(now));
@@ -43,10 +54,11 @@ export default function Medications() {
 
   const taken = (med: Medication, day: string, time: string) => state.doseLogs.some((l) => l.medId === med.id && l.day === day && l.time === time);
 
-  // A dose from last night (listed until 04:00) is filed under last night; today's under the day it's tapped.
-  const toggleDose = (med: Medication, time: string, lastNightDay?: string) =>
+  // Each slot files under the day it shows: last night's (listed until 04:00) under last night, today's under the day
+  // on screen. The clock is not re-read here, because the screen redraws once a minute and in the first minute
+  // after midnight it still shows yesterday's slots as today's.
+  const toggleDose = (med: Medication, time: string, day: string) =>
     update((s) => {
-      const day = lastNightDay ?? dayKey();
       const has = s.doseLogs.some((l) => l.medId === med.id && l.day === day && l.time === time);
       return {
         ...s,
@@ -55,16 +67,41 @@ export default function Medications() {
     });
 
   const save = () => {
-    if (!name.trim()) return;
+    if (!name.trim() || inFlight.current) return;
     // Up to ten years out; anything else keeps what was typed and says so.
     const days = parseRefillDays(refillIn);
     if (days === null) return setRefillErr(true);
     const refill = days ? dayKey(addDays(new Date(), days)) : undefined;
-    update((s) => ({ ...s, medications: [...s.medications, { id: uid(), memberId: who, name: name.trim(), dose: dose.trim(), purpose: purpose.trim(), times: SCHEDULE_TIMES[sched], refillDate: refill, shareWithFamily: share, startDay: dayKey() }] }));
-    setOpen(false);
+    inFlight.current = true;
+    setSaving(true);
+    setFailed(null);
+    // The sheet stays until the answer: a refused save keeps what was typed and says why.
+    const id = (newId.current ??= uid());
+    void saveEdit((s) => {
+      const medications = withNewRow(s.medications, { id, memberId: who, name: name.trim(), dose: dose.trim(), purpose: purpose.trim(), times: SCHEDULE_TIMES[sched], refillDate: refill, shareWithFamily: share, startDay: dayKey(), startedAt: new Date().toISOString() }, { keep: ['startDay', 'startedAt'] });
+      return medications === s.medications ? s : { ...s, medications };
+    }).then((refused) => {
+      inFlight.current = false;
+      setSaving(false);
+      if (refused) return setFailed(friendlyError(refused));
+      setOpen(false);
+      clearForm();
+    });
+  };
+
+  const clearForm = () => {
+    newId.current = null;
     setName('');
     setDose('');
     setPurpose('');
+    setSched('morning');
+    setRefillIn('30');
+    setShare(true);
+  };
+  // Back on the list after a lost answer: it saved, so the form starts fresh and the next entry gets its own id.
+  const openSheet = () => {
+    if (state.medications.some((x) => x.id === newId.current)) clearForm();
+    setOpen(true);
   };
 
   const setShareFor = (id: string, v: boolean) => update((s) => ({ ...s, medications: s.medications.map((m) => (m.id === id ? { ...m, shareWithFamily: v } : m)) }));
@@ -79,7 +116,7 @@ export default function Medications() {
       <Intro icon="medical" color={colors.plum}>
         {t('intro')}
       </Intro>
-      <Button title={t('add')} icon="add" onPress={() => setOpen(true)} />
+      <Button title={t('add')} icon="add" onPress={openSheet} />
 
       {meds.length === 0 ? <Empty icon="medical-outline" title={t('empty.title')} body={t('empty.body')} /> : null}
 
@@ -120,18 +157,18 @@ export default function Medications() {
                           const time = lastNight ? t('dose.lastNight', { time: fmtClock(tm) }) : fmtClock(tm);
                           const label = on ? t('dose.taken', { time }) : isMine ? t('dose.take', { time }) : t('dose.notYet', { time });
                           return (
-                            <Pressable
+                            <ChoicePressable
                               key={`${day}-${tm}`}
                               accessibilityRole="checkbox"
-                              accessibilityState={{ checked: on, disabled: !isMine }}
+                              aria-checked={on} aria-disabled={!isMine}
                               accessibilityLabel={label}
                               disabled={!isMine}
-                              onPress={() => toggleDose(med, tm, lastNight ? day : undefined)}
-                              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: on ? colors.sage : colors.bg, borderWidth: 1, borderColor: on ? colors.sage : colors.line }}
+                              onPress={() => toggleDose(med, tm, day)}
+                              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: on ? colors.sageDeep : colors.bg, borderWidth: 1, borderColor: on ? colors.sageDeep : colors.line }}
                             >
                               <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={on ? '#fff' : colors.muted} />
                               <Text style={{ fontWeight: '700', color: on ? '#fff' : colors.ink }}>{label}</Text>
-                            </Pressable>
+                            </ChoicePressable>
                           );
                         })}
                       </Row>
@@ -145,12 +182,16 @@ export default function Medications() {
                           const day = dayKey(d);
                           // With no set times there is nothing to have taken: every day stays neutral.
                           const scheduled = med.times.length > 0;
-                          const all = scheduled && med.times.every((tm) => taken(med, day, tm));
+                          // On the day it was added, a time before it was added wasn't due (unless taken anyway).
+                          const due = med.times.filter((tm) => !beforeMedStart(med, day, tm) || taken(med, day, tm));
+                          const all = scheduled && due.every((tm) => taken(med, day, tm));
                           const some = med.times.some((tm) => taken(med, day, tm));
                           const isToday = day === today;
-                          const before = !!med.startDay && day < med.startDay;
+                          const before = (!!med.startDay && day < med.startDay) || (scheduled && !due.length);
+                          // Said in words as well as colour, for screen readers.
+                          const cell = before ? 'notStarted' : !scheduled ? 'noTimes' : all ? 'allTaken' : some ? 'someTaken' : isToday ? 'notYet' : 'missed';
                           return (
-                            <View key={day} style={{ alignItems: 'center', gap: 4, flex: 1 }}>
+                            <View key={day} accessible accessibilityLabel={t(`last7Day.${cell}`, { day: fmtDay(day) })} style={{ alignItems: 'center', gap: 4, flex: 1 }}>
                               <View style={{ width: '100%', maxWidth: 36, aspectRatio: 1, borderRadius: 8, backgroundColor: before || !scheduled ? colors.bg : all ? colors.sage : some ? colors.sunrise : isToday ? colors.bg : colors.coralSoft, borderWidth: isToday ? 1.5 : 0, borderColor: colors.line }} />
                               <Small style={{ fontSize: 11 }}>{t(`dow.${d.getDay()}`)}</Small>
                             </View>
@@ -181,7 +222,7 @@ export default function Medications() {
         <Small style={{ flex: 1, color: colors.ink }}>{t('disclaimer')}</Small>
       </Card>
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title={t('add')}>
+      <Sheet visible={open} onClose={() => { if (!saving) { setOpen(false); setFailed(null); } }} title={t('add')}>
         <Label>{t('sheet.whose')}</Label>
         <MemberPicker value={who} onChange={setWho} only={managed} />
         <Field label={t('sheet.name')} value={name} onChangeText={setName} placeholder={t('sheet.namePlaceholder')} />
@@ -199,12 +240,13 @@ export default function Medications() {
           keyboardType="number-pad"
           maxLength={String(MAX_REFILL_DAYS).length}
         />
-        {refillErr ? <Small style={{ color: colors.coral }}>{t('sheet.refillInvalid')}</Small> : null}
+        {refillErr ? <Small style={{ color: colors.coralDeep }}>{t('sheet.refillInvalid')}</Small> : null}
         <Row style={{ justifyContent: 'space-between' }}>
-          <Body>{t('sheet.shareProgress')}</Body>
+          <Body style={{ flex: 1 }}>{t('sheet.shareProgress')}</Body>
           <Switch accessibilityLabel={t('sheet.shareProgress')} value={share} onValueChange={setShare} />
         </Row>
-        <Button title={t('common:actions.save')} onPress={save} disabled={!name.trim()} />
+        {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
+        <Button title={saving ? t('common:actions.oneMoment') : t('common:actions.save')} onPress={save} disabled={saving || !name.trim()} />
       </Sheet>
     </Screen>
   );

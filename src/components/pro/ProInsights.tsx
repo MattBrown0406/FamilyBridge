@@ -2,16 +2,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Body, Card, H2, Intro, Label, Pill, Row, Section, Small } from '@/components/ui';
+import { INSIGHT_SCOPES } from '@/lib/accessLog';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
+import { serverNowMs } from '@/lib/serverClock';
 import type { CaseRow } from '@/store/useCaseload';
 import type { Scope } from '@/types';
-import { colors, space } from '@/theme';
+import { colors, space, textColor } from '@/theme';
 
 const WIN = { closed: colors.muted, opening: colors.sunrise, open: colors.sage };
 
-/** Family Insights (when the family shares chat) and letters the family chose to share. */
-const INSIGHT_SCOPES: Scope[] = ['chat', 'plan', 'checkins', 'money', 'appointments', 'tests', 'meetings'];
-
+/** Family Insights (when the family shares everything they're built from, and has them on) and letters they shared. */
 export function ProInsights({ row }: { row: CaseRow }) {
   const { t } = useTranslation('insights');
   const { t: tp } = useTranslation('pro');
@@ -24,27 +24,31 @@ export function ProInsights({ row }: { row: CaseRow }) {
   const memberName = (id?: string | null) => f.members.find((m) => m.id === id)?.name ?? '';
   // Insights are built from all of these, so a practice reads them only when the family shares every one.
   const insightsShared = INSIGHT_SCOPES.every((k) => row.c.link.scopes[k]);
+  // The family turned Insights off: the server stops giving them to the practice, and a copy on screen isn't shown.
+  const insightsOff = f.insightsEnabled === false;
 
   return (
     <View style={{ gap: space(4) }}>
       {!insightsShared ? (
         <Intro icon="lock-closed">{tp('insightsNotShared')}</Intro>
+      ) : insightsOff ? (
+        <Intro icon="power">{tp('insightsTurnedOff')}</Intro>
       ) : !d ? (
         <Small>{tp('insightsNone')}</Small>
       ) : (
         <>
           <Card style={{ gap: space(2.5) }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Label>{t('updated', { when: relTime(ins.createdAt) })}</Label>
+              <Label>{t('updated', { when: relTime(ins.createdAt, new Date(serverNowMs())) })}</Label>
               <Pill text={t(`stage.${d.stage}`)} color={colors.plum} />
             </Row>
-            {d.safety ? <Body style={{ color: colors.coral, fontWeight: '700' }}>{d.safety}</Body> : null}
+            {d.safety ? <Body style={{ color: colors.coralDeep, fontWeight: '700' }}>{d.safety}</Body> : null}
             <H2 style={{ fontSize: 16 }}>{d.headline}</H2>
           </Card>
           <Card style={{ gap: space(2) }}>
             <Row>
               <Ionicons name="sunny" size={18} color={WIN[d.window.state]} />
-              <H2 style={{ fontSize: 15, flex: 1, color: WIN[d.window.state] }}>{t(`window.headline.${d.window.state}`)}</H2>
+              <H2 style={{ fontSize: 15, flex: 1, color: textColor(WIN[d.window.state]) }}>{t(`window.headline.${d.window.state}`)}</H2>
               <Small>{t('window.confidence', { level: t(`confidence.${d.window.confidence}`) })}</Small>
             </Row>
             <Small style={{ color: colors.ink }}>{d.window.why}</Small>

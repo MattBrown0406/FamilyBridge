@@ -15,7 +15,7 @@ export function HeaderMe() {
       <Pressable accessibilityRole="button" accessibilityLabel={t('common:header.getHelp')} onPress={() => router.push('/tools/crisis')} hitSlop={8}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.coralSoft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 }}>
           <Ionicons name="medkit" size={14} color={colors.coral} />
-          <Text style={{ color: colors.coral, fontWeight: '800', fontSize: 12 }}>{t('common:header.sos')}</Text>
+          <Text style={{ color: colors.coralDeep, fontWeight: '800', fontSize: 12 }}>{t('common:header.sos')}</Text>
         </View>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={t('common:header.viewingAs', { name: me.name })} onPress={() => router.push('/tools/family')} hitSlop={8}>

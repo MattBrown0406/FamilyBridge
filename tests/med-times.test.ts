@@ -23,7 +23,7 @@ test('round 45: a plan\'s medication with no readable times is still added, with
 function mountMeds(state: any, now: Date, scores: any) {
   const slots: any[] = [];
   let at = 0;
-  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; } };
+  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; }, useRef: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; } };
   const el = (type: any, props: any, key?: string) => ({ type, props, key });
   const store: any = { state, me: state.members[0], mode: 'local', member: (id: string) => state.members.find((m: any) => m.id === id), update: (fn: any) => { store.state = fn(store.state); } };
   const colors = new Proxy({}, { get: (_o, k) => String(k) });
@@ -31,15 +31,15 @@ function mountMeds(state: any, now: Date, scores: any) {
     '@expo/vector-icons': { Ionicons: 'Ionicons' }, 'expo-router': { Stack: { Screen: 'Screen' } },
     react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'Fragment' },
     'react-i18next': { useTranslation: () => ({ t: (k: string, o?: any) => (o?.time ? `${k}|${o.time}` : k) }) },
-    'react-native': { Pressable: 'Pressable', Switch: 'Switch', Text: 'Text', View: 'View' },
+    '@/components/ChoicePressable': { ChoicePressable: 'Pressable' }, 'react-native': { Pressable: 'Pressable', Switch: 'Switch', Text: 'Text', View: 'View' },
     '@/components/ConfirmButton': { ConfirmButton: 'ConfirmButton' },
     '@/components/ui': new Proxy({ isPickable: () => true }, { get: (o: any, k) => (k in o ? o[k] : String(k)) }),
-    '@/lib/dates': { ...dayKeys, daysBetween: () => 0, fmtClock: (x: string) => x },
+    '@/lib/dates': { ...dayKeys, daysBetween: () => 0, fmtClock: (x: string) => x, fmtDay: (d: string) => d },
     '@/lib/id': { uid: () => 'new' },
     '@/lib/limits': { MAX_REFILL_DAYS: 3650, parseRefillDays: () => 30 },
     '@/lib/useNow': { useNow: () => now.getTime() },
-    '@/lib/scores': { managesMedsFor: () => true, medAdherence: () => null, pct: () => '-', recoveryDefault: () => 'me', visibleMeds: (s: any) => s.medications, ...scores },
-    '@/store/FamilyStore': { useFamily: () => store },
+    '@/lib/scores': { beforeMedStart: () => false, managesMedsFor: () => true, medAdherence: () => null, pct: () => '-', recoveryDefault: () => 'me', visibleMeds: (s: any) => s.medications, ...scores },
+    '@/lib/errors': { friendlyError: (m: string) => m }, '@/store/FamilyStore': { useFamily: () => store },
     '@/theme': { colors, radius: {}, space: () => 0 },
   }).default;
   const all = (node: any, hit: (p: any) => boolean, acc: any[] = []): any[] => {
@@ -79,7 +79,7 @@ test('round 45: until 04:00 last night\'s open evening dose is listed and a tap 
   doses()[0].onPress();
   assert.deepEqual(c.store.state.doseLogs.map((l: any) => [l.day, l.time]), [['2026-11-01', '22:00']]);
   // Still listed (taken) until 04:00, so a mistaken tap can be undone; tonight's 22:00 stays open.
-  assert.deepEqual(doses().map((p) => p.accessibilityState.checked), [true, false, false]);
+  assert.deepEqual(doses().map((p) => p['aria-checked']), [true, false, false]);
   // Today's doses file under today, as before.
   doses()[2].onPress();
   assert.deepEqual(c.store.state.doseLogs.map((l: any) => [l.day, l.time]), [['2026-11-01', '22:00'], ['2026-11-02', '22:00']]);
@@ -93,4 +93,21 @@ test('round 45: last night\'s dose is not listed once taken last night, after 04
   assert.deepEqual(slots([], at(3, 59)), ['2026-11-01 22:00 last night', '2026-11-02 08:00', '2026-11-02 22:00']);
   assert.deepEqual(slots([], at(1), { ...med, times: ['08:00', '17:30'] }), ['2026-11-02 08:00', '2026-11-02 17:30']);
   assert.deepEqual(slots([], at(1), { ...med, startDay: '2026-11-02' }), ['2026-11-02 08:00', '2026-11-02 22:00']);
+});
+
+// Round 48: an appointment time read as "8:30" fell back to 09:00, like no time at all.
+test('round 48: an appointment\'s "8:30" or "7:45" is read as that time; 09:00 only when no time can be read', () => {
+  const at = (time: any) => {
+    const d = aftercare.aftercareDate({ kind: 'therapy', title: 'x', provider: 'p', date: '2026-11-10', time, repeats: null });
+    return d && `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
+  assert.equal(at('8:30'), '08:30');
+  assert.equal(at('7:45'), '07:45');
+  assert.equal(at('08:30'), '08:30');
+  assert.equal(at(' 14:05 '), '14:05');
+  for (const unreadable of ['24:00', '8:60', '', null, undefined, 'morning', '8.30', '830']) assert.equal(at(unreadable), '09:00', String(unreadable));
+  // Saved at that time on the plan's day.
+  const next = aftercare.applyAftercare(base, { ...plan([]), medications: [], appointments: [{ kind: 'therapy', title: 'Therapy', provider: 'Kim', date: '2026-11-10', time: '8:30', repeats: null }] }, { a0: true }, 'me', { setup: 'Set up', setupWhy: '' });
+  const d = new Date(next.appointments[0].at);
+  assert.deepEqual([dayKeys.dayKey(d), d.getHours(), d.getMinutes()], ['2026-11-10', 8, 30]);
 });

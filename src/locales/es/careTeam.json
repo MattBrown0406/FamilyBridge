@@ -9,12 +9,13 @@
   "openTasks_one": "{{count}} tarea abierta",
   "openTasks_other": "{{count}} tareas abiertas",
   "connected": "Conectado",
+  "sessionEnded": "Sesión terminada",
   "kinds": {
     "treatment_center": "Centro de tratamiento",
     "interventionist": "Intervencionista",
     "therapist": "Terapeuta",
     "coach": "Coach de recuperación",
-    "sober_living": "Sober living",
+    "sober_living": "Vivienda de recuperación (sober living)",
     "other": "Profesional",
     "outpatient": "Ambulatorio / IOP"
   },
@@ -23,12 +24,13 @@
     "howTo": "Ingresa el código de conexión que te dio tu profesional.",
     "placeholder": "Código de conexión",
     "lookUp": "Buscar",
+    "already": "Ya tienes conexión con {{name}}. Puedes cambiar lo que ve desde su página, más arriba.",
     "notFound": "Ninguna consulta coincide con ese código. Verifícalo con tu profesional.",
     "chooseWhat": "Elige qué pueden ver. El chat familiar es privado a menos que lo actives.",
     "alwaysShared": "Los mensajes, las tareas y los resúmenes de sesión con esta consulta siempre se comparten con ellos. Nunca verás sus notas privadas, y cada vez que abran el expediente de tu familia, lo verás en el registro de accesos.",
     "confirm": "Conectar a {{name}}",
     "askParent": "Conectar a un profesional es una decisión familiar — un padre, una madre o una pareja puede hacerlo desde su FamilyBridge.",
-    "capacity": "Esta práctica llegó a su límite de familias por ahora. Avísales e inténtalo más tarde."
+    "capacity": "Esta consulta llegó a su límite de familias por ahora. Avísales e inténtalo más tarde."
   },
   "scopes": {
     "money": {
@@ -66,7 +68,7 @@
   },
   "pastTitle": "Desconectados",
   "disconnectedFrom": "Desconectado de {{name}}",
-  "notConnected": "No estás conectado a esta consulta.",
+  "notConnected": "No estás conectada a esta consulta.",
   "replyTime": "Suelen responder en menos de {{hours}} h.",
   "replyUnknown": "Los mensajes que envíes aquí llegan a todo su equipo.",
   "tabs": {
@@ -93,6 +95,10 @@
   "guidanceTitle": "Tu Coach IA sigue su orientación",
   "guidanceIntro": "Cuando alguien de tu familia le hace una pregunta al Coach IA, este se mantiene en línea con el enfoque de {{name}}:",
   "guidanceNone": "{{name}} aún no ha agregado orientación para tu Coach IA.",
+  "aiPermission": {
+    "title": "Permitir que esta consulta use IA con lo que compartimos",
+    "body": "Está desactivado a menos que lo actives. Cuando está activado, {{name}} puede usar el Asistente de IA de FamilyBridge con lo que compartes aquí, incluidos tus mensajes, tareas y resúmenes de sesión con ellos. Esa información va a Claude, una IA creada por Anthropic, para escribirles resúmenes y borradores. Anthropic no la usa para entrenar su IA. Puedes desactivarlo cuando quieras."
+  },
   "accessTitle": "Registro de accesos",
   "accessIntro": "Cada vez que alguien de esta consulta abre el expediente de tu familia.",
   "accessNone": "Nadie ha abierto tu expediente todavía.",
@@ -106,11 +112,14 @@
     "viewed_chat": "{{name}} leyó tu chat familiar",
     "viewed_tests": "{{name}} vio tus resultados de pruebas",
     "viewed_insights": "{{name}} vio tus Family Insights",
+    "viewed_letters": "{{name}} leyó las cartas que compartiste",
+    "viewed_insights_letters": "{{name}} vio tus Family Insights y leyó las cartas que compartiste",
     "viewed_journey": "{{name}} vio tu camino"
   },
   "disconnect": "Desconectar",
   "disconnectConfirm": "¿Desconectar a {{name}}? Perderán de inmediato el acceso a todo, incluidos los mensajes. Puedes volver a conectarte más adelante con su código.",
   "blocked": "No enviado —",
+  "notSentKept": "No se envió. Tu mensaje sigue aquí para que puedas intentarlo de nuevo.",
   "doneBy": "Hecho por {{name}} · {{when}}",
   "due": "Vence {{day}}",
   "overdue": "Vencida · {{day}}",
@@ -126,7 +135,11 @@
   "urgent": "Urgente",
   "crisisBanner_one": "Sesión de crisis de 24 horas · queda {{count}} hora",
   "crisisBanner_other": "Sesión de crisis de 24 horas · quedan {{count}} horas",
-  "crisisBannerBody": "Solo mensajes — no ven nada más a menos que decidas compartirlo (Privacidad). Esta conversación se guarda para el cuidado de tu familia. Si alguien está en peligro, llama al 911.",
+  "crisisPrivate": "La persona en recuperación no ve lo que escribes aquí ni las respuestas.",
+  "crisisFamilySees": "Otras personas de tu familia pueden leer esta conversación. Si no es seguro que la vean, llama al 988 o al 911.",
+  "threadPrivateHow": "Para enviar algo privado, toca SOS, escríbele a tu equipo de atención desde ahí y envíalo como urgente.",
+  "threadAudience": "Toda tu familia puede leer esta conversación, excepto lo urgente y sus respuestas, que no ve la persona en recuperación.",
+  "crisisBannerBody": "Ven el nombre de tu familia, los nombres de sus miembros, los días en recuperación y estos mensajes. Nada más a menos que decidas compartirlo (Privacidad). Esta conversación se guarda para el cuidado de tu familia. Si alguien está en peligro, llama al 911.",
   "crisisEmpty": "Cuéntale lo que está pasando, con tus propias palabras. Te responderá aquí.",
   "handoff": {
     "label": "Siguiente paso recomendado",
@@ -139,6 +152,7 @@
     "notesYes": "También se compartirán las notas clínicas de {{from}}.",
     "fromSteps": "{{from}} se retirará cuando aceptes.",
     "fromStays": "{{from}} seguirá participando también.",
+    "alreadyWorks": "{{to}} ya trabaja con tu familia, así que conserva lo que puede ver ahora salvo que lo cambies.",
     "fromGoneHistory": "{{to}} empezará desde cero: el historial de {{from}} ya no está disponible.",
     "fromGone": "{{from}} ya no está en FamilyBridge.",
     "chooseWhat": "Elige qué puede ver {{to}} (puedes cambiarlo cuando quieras):",

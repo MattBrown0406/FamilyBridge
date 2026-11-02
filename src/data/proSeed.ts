@@ -130,7 +130,7 @@ export function seedPractice(now: Date = new Date()): ProState {
       familyName: 'The Alvarez Family', lovedOne: ['Marisol', 'Daughter'], parent: ['Rosa', 'Mom'], daysSober: 188, adherence: 1, craving: 1, lastCheckInDaysAgo: 0,
       meetingsThisWeek: 3, meetingGoal: 3, win: 'Six months sober — cake and a family dinner 🎂', lead: DEMO_STAFF.rachel,
       guidance: 'Maintenance phase. Celebrate progress and keep the family meeting habit going.',
-      msgs: [['family', 'Six months today! Thank you for everything.', 26], ['pro', 'Congratulations Marisol and Rosa! This is huge. See you Monday.', 24]],
+      msgs: [['family', 'Six months today! Thank you for everything.', 26], ['pro', 'Congratulations Marisol and Rosa! This is huge. See you at your next session.', 24]],
     },
     {
       familyName: 'The Patel Family', lovedOne: ['Ravi', 'Brother'], parent: ['Anita', 'Sister'], daysSober: 44, adherence: 6 / 7, craving: 4, lastCheckInDaysAgo: 4,

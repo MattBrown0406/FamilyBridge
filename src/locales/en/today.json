@@ -5,7 +5,7 @@
     "evening": "Good evening, {{name}}"
   },
   "hero": {
-    "label": "{{name}}'S RECOVERY",
+    "label": "{{name, cap}}'S RECOVERY",
     "days_one": "day",
     "days_other": "days",
     "toMilestone_one": "{{count}} day to the {{next}}-day milestone",
@@ -22,10 +22,10 @@
   "forYou": "For you today · {{n}}",
   "caughtUp": "You're all caught up. Nice work showing up.",
   "todo": {
-    "wantsToJoin": "{{name}} wants to join",
+    "wantsToJoin": "{{name, cap}} wants to join",
     "wantsToJoinSub": "Approve or decline in Family Members",
     "someone": "Someone",
-    "moneyRequested": "{{name}} requested {{amount}}",
+    "moneyRequested": "{{name, cap}} requested {{amount}}",
     "boundary": "New boundary needs your answer",
     "boundarySub": "If {{ifText}}…",
     "apptCheckIn": "Check in: {{title}}",
@@ -33,7 +33,7 @@
     "dosesLeft_one": "{{count}} dose left today",
     "dosesLeft_other": "{{count}} doses left today",
     "refillDue": "{{med}} refill due",
-    "refillSub": "{{name}}'s refill · {{day}}",
+    "refillSub": "{{name, cap}}'s refill · {{day}}",
     "checkin": "Daily check-in",
     "checkinSub": "How are you doing today? 30 seconds.",
     "invite": "Invite your family",
@@ -49,7 +49,9 @@
   "money": {
     "title": "This month's money",
     "ofLimit": "of {{cap}} agreed limit",
-    "noCash": "No cash"
+    "ofSuggested": "of {{cap}} suggested limit",
+    "noCash": "No cash",
+    "noCashSuggested": "Suggested: no cash"
   },
   "latestWin": {
     "title": "Latest win",

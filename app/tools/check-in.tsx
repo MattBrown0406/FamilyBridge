@@ -1,12 +1,16 @@
 import { Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { CrisisNotice } from '@/components/safety/CrisisNotice';
+import { looksLikeCrisis } from '@/lib/coach';
 import { Avatar, Body, Button, Card, Field, H2, Intro, Label, Row, Screen, Section, Small } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, textColor } from '@/theme';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 const MOODS = ['😞', '😕', '😐', '🙂', '😄'];
 // Stored values — saved in check-in data, so they must never change. Display labels come from the `checkin` namespace.
@@ -29,9 +33,9 @@ function Scale({ value, onChange, max = 10, color, label }: { value: number; onC
   return (
     <Row style={{ gap: 4, flexWrap: 'wrap' }}>
       {Array.from({ length: max + 1 }, (_, n) => (
-        <Pressable key={n} accessibilityRole="radio" accessibilityState={{ selected: n === value }} accessibilityLabel={t('scaleA11y', { label, value: n })} onPress={() => onChange(n)} style={{ width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: n === value ? color : colors.card, borderWidth: 1, borderColor: n === value ? color : colors.line }}>
+        <ChoicePressable key={n} accessibilityRole="radio" aria-checked={n === value} accessibilityLabel={t('scaleA11y', { label, value: n })} onPress={() => onChange(n)} style={{ width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: n === value ? textColor(color) : colors.card, borderWidth: 1, borderColor: n === value ? textColor(color) : colors.line }}>
           <Text style={{ fontWeight: '700', color: n === value ? '#fff' : colors.ink }}>{n}</Text>
-        </Pressable>
+        </ChoicePressable>
       ))}
     </Row>
   );
@@ -40,7 +44,7 @@ function Scale({ value, onChange, max = 10, color, label }: { value: number; onC
 export default function CheckIn() {
   const { t } = useTranslation('checkin');
   const selfCareLabel = (v: string) => (SELF_CARE_KEYS[v] ? t(`selfCare.${SELF_CARE_KEYS[v]}`) : v);
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, save: saveFamily } = useFamily();
   const today = dayKey();
   const existing = state.checkIns.find((c) => c.memberId === me.id && c.day === today);
   const [mood, setMoodRaw] = useState(existing?.mood ?? 3);
@@ -49,12 +53,17 @@ export default function CheckIn() {
   const [care, setCareRaw] = useState<string[]>(existing?.selfCare ?? []);
   const [note, setNoteRaw] = useState(existing?.note ?? '');
   const [saved, setSaved] = useState(false);
+  // Saved shows once the store's save went through; a refusal (the store undoes it) keeps what was picked, with why.
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
+  const edits = useRef(0);
   // The store starts from the demo seed and loads the real family after the first render (web refresh, cold-start
   // deep link). Until the person edits something, follow today's real entry when it appears so Save doesn't
   // overwrite its self-care and note with the defaults.
   const touched = useRef(false);
   const touch = <T,>(set: (v: T) => void) => (v: T) => {
     touched.current = true;
+    edits.current++;
     // An edit after saving: the button offers Save again.
     setSaved(false);
     set(v);
@@ -75,16 +84,31 @@ export default function CheckIn() {
     // Keyed on the entry's id: re-seed when a different entry (the real one) shows up, not on every store change.
   }, [existingId]);
   const inRecovery = me.role === 'recovery';
+  const [crisis, setCrisis] = useState(false);
 
-  const save = () => {
+  const save = async () => {
+    if (saving) return;
     // Read the day at save time: a screen left open past midnight files the check-in under the new day.
     const day = dayKey();
-    update((s) => {
-      const prev = s.checkIns.find((c) => c.memberId === me.id && c.day === day);
-      const entry = { id: prev?.id ?? uid(), memberId: me.id, day, mood, stress, craving: inRecovery ? craving : undefined, selfCare: care, note: note.trim() || undefined };
-      return { ...s, checkIns: [...s.checkIns.filter((c) => !(c.memberId === me.id && c.day === day)), entry] };
-    });
-    setSaved(true);
+    const sent = edits.current;
+    setSaving(true);
+    setSaveErr(null);
+    setSaved(false);
+    // The person writing may be the one in danger, and no one reads this at once: help comes up right here.
+    setCrisis(looksLikeCrisis(note));
+    let refused: string | null;
+    try {
+      refused = await saveFamily((s) => {
+        const prev = s.checkIns.find((c) => c.memberId === me.id && c.day === day);
+        const entry = { id: prev?.id ?? uid(), memberId: me.id, day, mood, stress, craving: inRecovery ? craving : undefined, selfCare: care, note: note.trim() || undefined };
+        return { ...s, checkIns: [...s.checkIns.filter((c) => !(c.memberId === me.id && c.day === day)), entry] };
+      });
+    } finally {
+      setSaving(false);
+    }
+    if (refused) return setSaveErr(friendlyError(refused));
+    // Not Saved for a change made while the save was on its way.
+    if (edits.current === sent) setSaved(true);
   };
 
   const recent = [...state.checkIns].sort((a, b) => b.day.localeCompare(a.day)).slice(0, 8);
@@ -100,9 +124,9 @@ export default function CheckIn() {
           <Label>{t('moodToday')}</Label>
           <Row style={{ gap: 8 }}>
             {MOODS.map((m, i) => (
-              <Pressable key={m} accessibilityRole="radio" accessibilityState={{ selected: mood === i + 1 }} accessibilityLabel={t(`moods.${i + 1}`)} onPress={() => setMood(i + 1)} style={{ padding: 8, borderRadius: radius.md, backgroundColor: mood === i + 1 ? colors.sunriseSoft : 'transparent', borderWidth: 1.5, borderColor: mood === i + 1 ? colors.sunrise : 'transparent' }}>
+              <ChoicePressable key={m} accessibilityRole="radio" aria-checked={mood === i + 1} accessibilityLabel={t(`moods.${i + 1}`)} onPress={() => setMood(i + 1)} style={{ padding: 8, borderRadius: radius.md, backgroundColor: mood === i + 1 ? colors.sunriseSoft : 'transparent', borderWidth: 1.5, borderColor: mood === i + 1 ? colors.sunrise : 'transparent' }}>
                 <Text style={{ fontSize: 30 }}>{m}</Text>
-              </Pressable>
+              </ChoicePressable>
             ))}
           </Row>
         </View>
@@ -115,7 +139,7 @@ export default function CheckIn() {
             <Label>{t('cravingLabel')}</Label>
             <Small>{t('cravingHelp')}</Small>
             <Scale value={craving} onChange={setCraving} color={colors.coral} label={t('cravingLabel')} />
-            {craving >= 7 ? <Small style={{ color: colors.coral }}>{t('strongCraving')}</Small> : null}
+            {craving >= 7 ? <Small style={{ color: colors.coralDeep }}>{t('strongCraving')}</Small> : null}
           </View>
         ) : null}
         <View style={{ gap: 8 }}>
@@ -124,15 +148,18 @@ export default function CheckIn() {
             {SELF_CARE.map((c) => {
               const on = care.includes(c);
               return (
-                <Pressable key={c} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => setCare(on ? care.filter((x) => x !== c) : [...care, c])} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: on ? colors.sage : colors.card, borderWidth: 1, borderColor: on ? colors.sage : colors.line }}>
+                <ChoicePressable key={c} accessibilityRole="checkbox" aria-checked={on} onPress={() => setCare(on ? care.filter((x) => x !== c) : [...care, c])} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: on ? colors.sageDeep : colors.card, borderWidth: 1, borderColor: on ? colors.sageDeep : colors.line }}>
                   <Text style={{ fontWeight: '600', color: on ? '#fff' : colors.ink, fontSize: 13 }}>{selfCareLabel(c)}</Text>
-                </Pressable>
+                </ChoicePressable>
               );
             })}
           </Row>
         </View>
-        <Field label={t('noteLabel')} value={note} onChangeText={setNote} multiline />
-        <Button title={saved ? t('saved') : existing ? t('update') : t('save')} onPress={save} kind={saved ? 'success' : 'primary'} />
+        <Field label={t(inRecovery ? 'noteLabel' : 'noteLabelHelper')} value={note} onChangeText={setNote} multiline />
+        {/* Above the button, where the tap was: below it, it opens off screen. */}
+        {crisis ? <CrisisNotice onDismiss={() => setCrisis(false)} /> : null}
+        {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
+        <Button title={saved ? t('saved') : existing ? t('update') : t('save')} disabled={saving} onPress={save} kind={saved ? 'success' : 'primary'} />
       </Card>
 
       <Section title={t('familyCheckIns')}>
@@ -150,6 +177,8 @@ export default function CheckIn() {
                   {c.craving !== undefined ? ` · ${t('cravingValue', { value: c.craving })}` : ''}
                   {c.selfCare.length ? ` · ${c.selfCare.map(selfCareLabel).join(', ')}` : ''}
                 </Small>
+                {/* Shared as its label says. A helper's note may be about the person in recovery, who sees only their own. */}
+                {c.note && (!inRecovery || c.memberId === me.id) ? <Small style={{ color: colors.ink, marginTop: 2 }}>{c.note}</Small> : null}
               </View>
             </Card>
           );

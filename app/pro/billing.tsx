@@ -1,16 +1,17 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Linking, Platform, Text, View } from 'react-native';
 import type { PurchasesStoreProduct } from 'react-native-purchases';
 import { Body, Button, Card, Chips, H2, Intro, Label, Row, Screen, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
-import { billingStatus, cancelRenewal, startCheckout, type PracticeBillingStatus } from '@/lib/practiceBilling';
-import { buyStoreProduct, getPracticeProducts, PRACTICE_PRODUCTS, purchasesAvailable } from '@/lib/purchases';
+import { billingStatus, cancelRenewal, settleAppStorePlan, startCheckout, type PracticeBillingStatus } from '@/lib/practiceBilling';
+import { buyStoreProduct, getPracticeProducts, PRACTICE_PRODUCTS, purchasesAvailable, restorePracticePlan, isPaymentPending } from '@/lib/purchases';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
 import { colors, space } from '@/theme';
+import { ProNotLoaded } from '@/components/pro/ProNotLoaded';
 import { BILLING_PERIODS, PERIOD_MONTHS, PLAN_LIMITS, PLAN_PRICES, type BillingPeriod, type PracticePlan } from '@/types';
 
 type PaidPlan = Exclude<PracticePlan, 'none'>;
@@ -43,18 +44,30 @@ export default function PracticeBilling() {
   const [msg, setMsg] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  // A link can name a plan to buy. Otherwise the choices start on the plan they have: nobody fixing a card should land on
+  // the cheapest one.
+  const seeded = useRef(PAID.includes(params.plan as PaidPlan));
+  // Left the screen: stop waiting for the App Store's change to reach the plan.
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+    };
+  }, []);
 
-  /** Reads the plan; false when it couldn't be read (the plan shown, if any, is then the one read before). */
-  const load = useCallback(async (): Promise<boolean> => {
-    if (!orgId || demo || !owner) return false;
+  /** Reads the plan; null when it couldn't be read (the plan shown, if any, is then the one read before). */
+  const load = useCallback(async (): Promise<PracticeBillingStatus | null> => {
+    if (!orgId || demo || !owner) return null;
     try {
-      setStatus(await billingStatus(orgId));
+      const read = await billingStatus(orgId);
+      setStatus(read);
       setLoadFailed(false);
-      return true;
+      return read;
     } catch {
       // Never the server's wording. Without the current plan, the App Store options stay hidden (no double billing).
       setLoadFailed(true);
-      return false;
+      return null;
     }
   }, [orgId, demo, owner]);
 
@@ -64,7 +77,16 @@ export default function PracticeBilling() {
     else setProducts([]);
   }, [load, ios, demo]);
 
-  if (!pro) return null;
+  useEffect(() => {
+    if (seeded.current || !status) return;
+    seeded.current = true;
+    const held = PAID.includes(status.plan as PaidPlan) ? (status.plan as PaidPlan) : status.lastPlan;
+    if (held && PAID.includes(held)) setPlan(held);
+    const heldPeriod = status.billingPeriod ?? status.lastPeriod;
+    if (heldPeriod && !BILLING_PERIODS.includes(params.period as BillingPeriod)) setPeriod(heldPeriod);
+  }, [status, params.period]);
+
+  if (!pro) return <ProNotLoaded title={t('billing.title')} />;
   const title = <Stack.Screen options={{ title: t('billing.title') }} />;
   if (!owner) {
     return (
@@ -76,23 +98,55 @@ export default function PracticeBilling() {
   }
 
   const active = !!status && status.plan !== 'none' && !!status.planUntil;
-  const onApple = active && status?.source === 'apple';
+  // The plan they have or last had, so someone whose plan lapsed isn't walked down to the cheapest one.
+  const heldPlan = active ? (status!.plan as PaidPlan) : status?.lastPlan && PAID.includes(status.lastPlan) ? status.lastPlan : undefined;
+  const limitNow = heldPlan ? PLAN_LIMITS[heldPlan] : undefined;
+  const limitChosen = PLAN_LIMITS[plan];
+  // null is unlimited.
+  const fewerFamilies = limitNow !== undefined && limitChosen !== null && (limitNow === null || limitChosen! < limitNow);
+  // Still on the App Store: the server says so (appleActive); from an older function, an App Store row not canceled.
+  // A canceled App Store subscription can be followed by a card checkout on the web.
+  const onApple = active && (status?.appleActive ?? (status?.source === 'apple' && status?.status !== 'canceled'));
   const onSquare = active && status?.source === 'square';
   const renewingOnSquare = onSquare && (status?.status === 'active' || status?.status === 'past_due');
-  const reloadSoon = () =>
-    setTimeout(() => {
-      load();
-      refresh().catch(() => {});
-    }, 4000);
+  /** The App Store has the change and the webhook brings it to the plan: read until it shows (the buttons stay busy). */
+  const settle = async (shows: (s: PracticeBillingStatus) => boolean) => {
+    const shown = await settleAppStorePlan(load, shows, { cancelled: () => left.current });
+    if (!left.current) refresh().catch(() => {});
+    return shown;
+  };
 
   const buyApple = async (p: PurchasesStoreProduct) => {
+    const meta = PRACTICE_PRODUCTS.find((x) => x.id === p.identifier);
     setBusy(p.identifier);
     setMsg(null);
     try {
       if (await buyStoreProduct(p)) {
+        // The App Store applies an upgrade now, and any other change at the next renewal: no use waiting for that.
+        const upgrade = meta?.plan === 'practice' && status?.plan === 'solo';
+        if (onApple && !upgrade) {
+          setMsg(t('billing.changesAtRenewal'));
+          if (!left.current) refresh().catch(() => {});
+          return;
+        }
         setMsg(t('billing.thanks'));
-        reloadSoon();
+        const shown = await settle((s) => s.source === 'apple' && s.plan === meta?.plan && s.billingPeriod === meta?.period);
+        if (!shown) setMsg(t('billing.stillUpdating'));
       }
+    } catch (e) {
+      setMsg(t(isPaymentPending(e) ? 'billing.paymentPending' : 'billing.failed'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const restoreApple = async () => {
+    setBusy('restore');
+    setMsg(null);
+    try {
+      if (!(await restorePracticePlan())) return setMsg(t('subscription:nothingToRestore'));
+      const shown = await settle((s) => s.source === 'apple' && s.plan !== 'none' && !!s.planUntil);
+      setMsg(shown ? t('subscription:restored') : t('billing.stillUpdating'));
     } catch {
       setMsg(t('billing.failed'));
     } finally {
@@ -161,7 +215,7 @@ export default function PracticeBilling() {
           <Body>{t('billing.demo')}</Body>
         ) : loadFailed && !status ? (
           <View style={{ gap: space(2) }}>
-            <Small style={{ color: colors.coral }}>{t('billing.loadFailed')}</Small>
+            <Small style={{ color: colors.coralDeep }}>{t('billing.loadFailed')}</Small>
             <Button small kind="secondary" icon="refresh" title={t('common:actions.tryAgain')} onPress={load} />
           </View>
         ) : !status ? (
@@ -175,7 +229,7 @@ export default function PracticeBilling() {
             {status.source ? <Small>{t(`billing.source.${status.source}`)}</Small> : null}
           </>
         ) : (
-          <Body>{t('billing.trial')}</Body>
+          <Body>{status?.lastPlan ? t('billing.lapsed', { plan: t(`plan.names.${status.lastPlan}`) }) : t('billing.trial')}</Body>
         )}
       </Card>
 
@@ -212,6 +266,10 @@ export default function PracticeBilling() {
                 );
               })
             )}
+            {/* App Store guideline 3.1.1: auto-renewing plans sold here need a restore here (a practice can't reach /tools/subscription). */}
+            {purchasesAvailable ? (
+              <Button kind="secondary" icon="refresh" title={busy === 'restore' ? t('common:actions.oneMoment') : t('subscription:restore')} disabled={!!busy} onPress={restoreApple} />
+            ) : null}
             <Small>{t('billing.moreFamiliesIos')}</Small>
             <Small style={{ textAlign: 'center' }}>{t('billing.appleLegal')}</Small>
             <Row style={{ justifyContent: 'center', gap: space(4), flexWrap: 'wrap' }}>
@@ -244,6 +302,8 @@ export default function PracticeBilling() {
                 {PLAN_LIMITS[plan] === null ? t('plan.unlimited') : t('billing.families', { count: PLAN_LIMITS[plan]! })}
               </Small>
             </View>
+            {active && status?.status === 'past_due' ? <Small style={{ color: colors.ink }}>{t('billing.pastDueCard')}</Small> : null}
+            {fewerFamilies ? <Small style={{ color: colors.coralDeep }}>{t(active ? 'billing.fewerFamilies' : 'billing.fewerFamiliesLast', { limit: limitChosen })}</Small> : null}
             <Button icon="lock-closed" title={busy === 'checkout' ? t('common:actions.oneMoment') : t('billing.checkout')} disabled={!!busy} onPress={checkout} />
             <Small>{t('billing.squareNote')}</Small>
           </Card>

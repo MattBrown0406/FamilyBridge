@@ -3,7 +3,9 @@ import { View } from 'react-native';
 import { colors, radius } from '@/theme';
 
 const pad = (n: number) => String(n).padStart(2, '0');
-const toLocalInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+// The year is padded to 4 digits: while a year is being typed the browser can report one like 2, and "2-11-01T…" is
+// not a valid value, so the field would blank.
+const toLocalInput = (d: Date) => `${String(d.getFullYear()).padStart(4, '0')}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
 const STEP_MS = 5 * 60_000;
 /**
@@ -12,12 +14,13 @@ const STEP_MS = 5 * 60_000;
  */
 export const stepMin = (d: Date) => new Date(Math.ceil(d.getTime() / STEP_MS) * STEP_MS);
 
-/** Web: the browser's own date/time picker. */
-export function DateTimeField({ value, onChange, minimumDate }: { value: Date; onChange: (d: Date) => void; minimumDate?: Date }) {
+/** Web: the browser's own date/time picker. `label` names the input for screen readers (the visible label sits apart). */
+export function DateTimeField({ value, onChange, minimumDate, label }: { value: Date; onChange: (d: Date) => void; minimumDate?: Date; label?: string }) {
   return (
     <View>
       {createElement('input', {
         type: 'datetime-local',
+        'aria-label': label,
         value: toLocalInput(value),
         min: minimumDate ? toLocalInput(stepMin(minimumDate)) : undefined,
         step: 300,

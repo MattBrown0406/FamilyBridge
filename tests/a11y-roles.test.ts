@@ -25,7 +25,7 @@ test('the header Get help and viewing-as shortcuts are buttons with labels', () 
 
 test('dose buttons are checkboxes with checked and disabled state; follow-through buttons are labeled buttons', () => {
   const meds = readFileSync('app/tools/medications.tsx', 'utf8');
-  assert.match(meds, /accessibilityRole="checkbox"\s+accessibilityState=\{\{ checked: on, disabled: !isMine \}\}\s+accessibilityLabel=\{label\}\s+disabled=\{!isMine\}/);
+  assert.match(meds, /accessibilityRole="checkbox"\s+aria-checked=\{on\} aria-disabled=\{!isMine\}\s+accessibilityLabel=\{label\}\s+disabled=\{!isMine\}/);
   const b = readFileSync('app/tools/boundaries.tsx', 'utf8');
   assert.match(b, /<Pressable accessibilityRole="button" accessibilityLabel=\{t\('heldIt'\)\} onPress=\{\(\) => log\(b, true\)\}>/);
   assert.match(b, /<Pressable accessibilityRole="button" accessibilityLabel=\{t\('didntHold'\)\} onPress=\{\(\) => log\(b, false\)\}>/);

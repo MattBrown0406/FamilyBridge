@@ -44,6 +44,7 @@
     "read": "Read this",
     "reading": "Reading the document… this can take up to a minute.",
     "tooBig": "That file is too large (5 MB max). Try fewer pages.",
+    "cameraDenied": "FamilyBridge can't use the camera. Allow camera access for FamilyBridge in Settings, then try again.",
     "failed": "Couldn't open that file."
   },
   "medsOwnerOnly": "Medications can only be added by {{name}} (in Medications), so these weren’t included: {{list}}."

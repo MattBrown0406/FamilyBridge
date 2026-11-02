@@ -1,10 +1,12 @@
 {
+  "deleteConfirm": "Delete this meeting from the family's record?",
   "title": "Meeting Tracker",
   "intro": "Recovery is a family project. Your loved one goes to their meetings — and family members go to theirs (Al-Anon, Nar-Anon, CRAFT). Everyone sets a weekly goal.",
   "logMeeting": "Log a meeting",
   "weeklyGoals": "This week's goals",
   "progress_one": "{{done}} of {{count}} this week",
   "progress_other": "{{done}} of {{count}} this week",
+  "progressNoGoal": "{{done}} this week",
   "recent": "Recent meetings",
   "types": {
     "AA": "AA",
@@ -17,15 +19,26 @@
     "Family Squares": "Family Squares",
     "Other": "Other"
   },
-  "verify": { "self": "Self-reported", "sponsor": "Sponsor confirmed", "photo": "Photo / signed slip", "location": "Location check-in" },
-  "when": { "today": "Today", "yesterday": "Yesterday", "twoDaysAgo": "2 days ago" },
+  "verify": {
+    "self": "Self-reported",
+    "sponsor": "Says their sponsor confirmed",
+    "photo": "Says there's a photo or signed slip",
+    "location": "Says they checked in there"
+  },
+  "when": {
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "twoDaysAgo": "2 days ago"
+  },
   "sheet": {
     "whoWent": "Who went?",
     "type": "Meeting type",
     "name": "Meeting name (optional)",
     "namePlaceholder": "e.g. Sunrise Serenity Group",
     "when": "When",
-    "verification": "Verification",
+    "verification": "What this is based on",
     "takeaway": "One thing I took away (optional)"
-  }
+  },
+  "goalLower": "Lower {{name}}'s goal",
+  "goalRaise": "Raise {{name}}'s goal"
 }

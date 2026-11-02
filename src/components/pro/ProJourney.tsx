@@ -204,7 +204,7 @@ export function ProJourney({ row }: { row: CaseRow }) {
           ))}
         </Section>
       ) : null}
-      {cancelErr && !referOpen && !doneOpen ? <Small style={{ color: colors.coral }}>{cancelErr}</Small> : null}
+      {cancelErr && !referOpen && !doneOpen ? <Small style={{ color: colors.coralDeep }}>{cancelErr}</Small> : null}
 
       <Section title={t('journey.earlierCare')}>
         {!grants.length && !sessions.length ? <Small>{t('journey.noHistory')}</Small> : null}
@@ -265,7 +265,7 @@ export function ProJourney({ row }: { row: CaseRow }) {
             <Button kind="ghost" title={t('common:actions.cancel')} onPress={() => setTarget(null)} />
           </>
         )}
-        {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+        {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
       </Sheet>
 
       {/* Stays open while completing: it leaves for the caseload once done. */}
@@ -274,7 +274,7 @@ export function ProJourney({ row }: { row: CaseRow }) {
           {t('journey.completeBody')}
         </Intro>
         <Field label={t('journey.completeNote')} value={endNote} onChangeText={(v) => setEndNote(limitTyped(endNote, v, LIMITS.careEndNote))} multiline placeholder={t('journey.completePlaceholder')} />
-        {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+        {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
         <Button kind="success" icon="ribbon" title={busy ? t('common:actions.oneMoment') : t('journey.completeConfirm')} disabled={busy} onPress={complete} />
       </Sheet>
     </View>

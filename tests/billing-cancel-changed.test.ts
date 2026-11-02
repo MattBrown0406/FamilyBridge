@@ -10,6 +10,7 @@ function mount(cancel: () => Promise<unknown>, opts: { failReload?: boolean } = 
   const slots: any[] = []; let at = 0; let effects: any[] = []; const prev: Record<number, any[]> = {};
   const react = {
     useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => { slots[k] = typeof v === 'function' ? v(slots[k]) : v; }]; },
+    useRef: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; },
     useCallback: (f: any, deps: any[]) => { const k = at++; const c = slots[k]; if (!c || deps.some((d, j) => d !== c.deps[j])) slots[k] = { f, deps }; return slots[k].f; },
     useEffect: (fn: any, deps?: any[]) => { effects.push({ k: at++, fn, deps }); },
   };
@@ -31,7 +32,7 @@ function mount(cancel: () => Promise<unknown>, opts: { failReload?: boolean } = 
     '@/lib/practiceBilling': { billingStatus: async () => { if (opts.failReload && reads.length) { reads.push('failed'); throw new Error('offline'); } const s = statuses[Math.min(reads.length, 1)]; reads.push(s.plan); return s; }, cancelRenewal: cancel, startCheckout: async () => ({ url: '' }) },
     '@/lib/purchases': { buyStoreProduct: async () => false, getPracticeProducts: async () => [], PRACTICE_PRODUCTS: [], purchasesAvailable: false },
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'pro' }) },
-    '@/store/ProStore': { usePro: () => ({ pro: { org: { id: 'o1' } }, me: { role: 'owner' }, refresh: async () => { refreshed++; } }) },
+    '@/components/pro/ProNotLoaded': { ProNotLoaded: 'ProNotLoaded' }, '@/store/ProStore': { usePro: () => ({ pro: { org: { id: 'o1' } }, me: { role: 'owner' }, refresh: async () => { refreshed++; } }) },
     '@/theme': { colors: {}, space: () => 0 },
     '@/types': types,
   });

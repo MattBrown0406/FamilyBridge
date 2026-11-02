@@ -1,12 +1,15 @@
 import { Stack } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
+import { ConfirmButton } from '@/components/ConfirmButton';
 import { FamilySquaresOffer } from '@/components/ServiceOffers';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
-import { familyMembers, meetingsThisWeek } from '@/lib/scores';
+import { withNewRow } from '@/lib/newRow';
+import { canManageFamily, familyMembers, managesMedsFor, meetingsThisWeek } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import type { MeetingType, Verification } from '@/types';
@@ -17,7 +20,7 @@ const WHEN = ['today', 'yesterday', 'twoDaysAgo'] as const;
 
 export default function Meetings() {
   const { t } = useTranslation('meetings');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, mode, update, save: saveEdit } = useFamily();
   const TYPE_LABEL = Object.fromEntries(TYPES.map((k) => [k, t(`types.${k}`)])) as Record<MeetingType, string>;
   const VERIFY_LABEL = Object.fromEntries(VERIFY.map((v) => [v, t(`verify.${v}`)])) as Record<Verification, string>;
   const WHEN_LABEL = Object.fromEntries(WHEN.map((w) => [w, t(`when.${w}`)])) as Record<(typeof WHEN)[number], string>;
@@ -33,15 +36,46 @@ export default function Meetings() {
   const [verification, setVerification] = useState<Verification>('self');
   const [when, setWhen] = useState<(typeof WHEN)[number]>('today');
   const [takeaway, setTakeaway] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // Holds off a second tap made before the re-render that disables the button.
+  const inFlight = useRef(false);
+  // One id across tries: a save can land and lose its answer, and trying again must not add a second row.
+  const newId = useRef<string | null>(null);
   const people = familyMembers(state);
   const logs = [...state.meetings].sort((a, b) => b.date.localeCompare(a.date));
 
   const save = () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setSaving(true);
+    setFailed(null);
     const date = dayKey(addDays(new Date(), -WHEN.indexOf(when)));
-    update((s) => ({ ...s, meetings: [{ id: uid(), memberId: who, type: kind, name: name.trim(), date, verification, takeaway: takeaway.trim() || undefined }, ...s.meetings] }));
-    setOpen(false);
+    // The sheet stays until the answer: a refused save keeps what was typed and says why.
+    const id = (newId.current ??= uid());
+    void saveEdit((s) => {
+      const meetings = withNewRow(s.meetings, { id, memberId: who, type: kind, name: name.trim(), date, verification, takeaway: takeaway.trim() || undefined }, { first: true });
+      return meetings === s.meetings ? s : { ...s, meetings };
+    }).then((refused) => {
+      inFlight.current = false;
+      setSaving(false);
+      if (refused) return setFailed(friendlyError(refused));
+      setOpen(false);
+      clearForm();
+    });
+  };
+
+  const clearForm = () => {
+    newId.current = null;
     setName('');
     setTakeaway('');
+    setWhen('today');
+    setVerification('self');
+  };
+  // Back on the list after a lost answer: it saved, so the form starts fresh and the next entry gets its own id.
+  const openSheet = () => {
+    if (state.meetings.some((x) => x.id === newId.current)) clearForm();
+    setOpen(true);
   };
 
   const setGoal = (id: string, delta: number) =>
@@ -53,7 +87,7 @@ export default function Meetings() {
       <Intro icon="people" color={colors.bridge}>
         {t('intro')}
       </Intro>
-      <Button title={t('logMeeting')} icon="add" onPress={() => setOpen(true)} />
+      <Button title={t('logMeeting')} icon="add" onPress={openSheet} />
       <FamilySquaresOffer />
 
       <Section title={t('weeklyGoals')}>
@@ -67,12 +101,12 @@ export default function Meetings() {
                   <Avatar member={p} />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <H2 style={{ fontSize: 15 }}>{p.name}</H2>
-                    <Small>{t('progress', { done, count: goal })}</Small>
+                    <Small>{goal ? t('progress', { done, count: goal }) : t('progressNoGoal', { done })}</Small>
                   </View>
                 </Row>
                 <Row style={{ gap: 4, flexShrink: 0 }}>
-                  <Button small kind="secondary" title="−" onPress={() => setGoal(p.id, -1)} />
-                  <Button small kind="secondary" title="+" onPress={() => setGoal(p.id, 1)} />
+                  <Button small kind="secondary" title="−" accessibilityLabel={t('goalLower', { name: p.name })} onPress={() => setGoal(p.id, -1)} />
+                  <Button small kind="secondary" title="+" accessibilityLabel={t('goalRaise', { name: p.name })} onPress={() => setGoal(p.id, 1)} />
                 </Row>
               </Row>
               <Progress value={goal ? done / goal : 0} color={done >= goal && goal > 0 ? colors.sage : p.color} />
@@ -99,15 +133,20 @@ export default function Meetings() {
                 <Small>
                   {p?.name} · {fmtDay(m.date)}
                 </Small>
-                <Pill text={VERIFY_LABEL[m.verification]} icon={m.verification === 'self' ? 'person' : 'checkmark-circle'} color={m.verification === 'self' ? colors.muted : colors.sage} />
+                {/* The person logging simply picks this and nothing is checked: what they say, not proof. */}
+                <Pill text={VERIFY_LABEL[m.verification]} icon="person" color={colors.muted} />
               </Row>
               {m.takeaway ? <Body style={{ fontStyle: 'italic', color: colors.muted }}>"{m.takeaway}"</Body> : null}
+              {/* As the server allows: that person, whoever acts for them, or a parent or partner. */}
+              {managesMedsFor(state, me.id, mode === 'synced', m.memberId) || canManageFamily(me, state.members, mode === 'demo') ? (
+                <ConfirmButton title={t('common:actions.delete')} message={t('deleteConfirm')} icon="trash-outline" onConfirm={() => void update((s) => ({ ...s, meetings: s.meetings.filter((x) => x.id !== m.id) }))} />
+              ) : null}
             </Card>
           );
         })}
       </Section>
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title={t('logMeeting')}>
+      <Sheet visible={open} onClose={() => { if (!saving) { setOpen(false); setFailed(null); } }} title={t('logMeeting')}>
         <Label>{t('sheet.whoWent')}</Label>
         <MemberPicker value={who} onChange={setWho} />
         <Label>{t('sheet.type')}</Label>
@@ -118,7 +157,8 @@ export default function Meetings() {
         <Label>{t('sheet.verification')}</Label>
         <Chips options={VERIFY} value={verification} onChange={setVerification} labels={VERIFY_LABEL} />
         <Field label={t('sheet.takeaway')} value={takeaway} onChangeText={setTakeaway} multiline />
-        <Button title={t('common:actions.save')} onPress={save} />
+        {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
+        <Button title={saving ? t('common:actions.oneMoment') : t('common:actions.save')} disabled={saving} onPress={save} />
       </Sheet>
     </Screen>
   );

@@ -70,6 +70,27 @@ function practiceBilling(shared: Row, tables: Record<string, Row[]> = {}) {
   };
 }
 
+test('practice-billing finalize: a failure after payment answers "still processing" (200), not a 502', async () => {
+  const call = practiceBilling({ finalizeCheckout: async () => { throw new Error('practice_billing upsert failed'); } });
+  const r = await call({ action: 'finalize', checkoutId: '11111111-1111-1111-1111-111111111111' });
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.body.ok, r.body.pending], [false, true]);
+});
+
+test('practice-billing checkout: no new checkout while an earlier paid one is still being finished', async () => {
+  let created = 0;
+  const tables = {
+    org_staff: [{ org_id: 'o1', user_id: 'u1', role: 'owner', status: 'active' }],
+    organizations: [{ id: 'o1', name: 'P', plan: 'solo', plan_until: new Date(Date.now() + 30 * 864e5).toISOString(), billing_period: 'monthly' }],
+    practice_billing: [{ org_id: 'o1', source: 'square', status: 'past_due', plan: 'solo', period: 'monthly' }],
+  };
+  const call = (unfinished: boolean) => practiceBilling({ unfinishedCheckout: async () => unfinished, createCheckout: async () => (created++, { id: 'c', url: 'https://square.link/x' }) }, tables);
+  const r = await call(true)({ action: 'checkout', orgId: 'o1', plan: 'solo', period: 'monthly' });
+  assert.deepEqual([r.status, r.body.error, created], [409, 'checkout_finishing', 0]);
+  const ok = await call(false)({ action: 'checkout', orgId: 'o1', plan: 'solo', period: 'monthly' });
+  assert.deepEqual([ok.status, created], [200, 1]);
+});
+
 test('starting a checkout while the last payment is still being set up says so in both languages', () => {
   const page = readFileSync('app/pro/billing.tsx', 'utf8');
   assert.match(page, /code === 'checkout_finishing' \? t\('billing\.finishing'\)/);
@@ -84,9 +105,25 @@ test('deleting a practice or account while a payment is being set up says so in 
   const admin = readFileSync('src/lib/adminApi.ts', 'utf8');
   assert.match(admin, /\[\/still being set up\/i, 'admin:errors\.checkoutFinishing'\]/);
   assert.match(admin, /\[\/\^checkout_finishing\$\/, 'account:delete\.checkoutFinishing'\]/);
-  // The admin function's own wording ships with the PR 14 server changes, not with this client build.
+  assert.match(readFileSync('supabase/functions/admin/index.ts', 'utf8'), /still being set up/);
   for (const lng of ['en', 'es']) {
     assert.equal(typeof JSON.parse(readFileSync(`src/locales/${lng}/account.json`, 'utf8')).delete.checkoutFinishing, 'string');
     assert.equal(typeof JSON.parse(readFileSync(`src/locales/${lng}/admin.json`, 'utf8')).errors.checkoutFinishing, 'string');
   }
+});
+
+test('practice-billing: the production web host is an allowed return address; a look-alike is not', async () => {
+  const used: string[] = [];
+  const tables = {
+    org_staff: [{ org_id: 'o1', user_id: 'u1', role: 'owner', status: 'active' }],
+    organizations: [{ id: 'o1', name: 'P', plan: 'solo', plan_until: new Date(Date.now() - 864e5).toISOString(), billing_period: 'monthly' }],
+    practice_billing: [],
+  };
+  const call = practiceBilling({ unfinishedCheckout: async () => false, createCheckout: async (_db: unknown, o: Row) => (used.push(o.returnUrl), { id: 'c', url: 'https://square.link/x' }) }, tables);
+  for (const returnUrl of ['https://familybridge-app.vercel.app/pro/billing', 'https://familybridge-app.vercel.app.evil.com/x', 'https://evil-familybridge-app.vercel.app/x']) {
+    assert.equal((await call({ action: 'checkout', orgId: 'o1', plan: 'solo', period: 'monthly', returnUrl })).status, 200);
+  }
+  assert.equal(used[0], 'https://familybridge-app.vercel.app/pro/billing');
+  assert.equal(used[1], 'x', 'not the look-alike (the test environment has every setting as x, so the default is x)');
+  assert.equal(used[2], 'x');
 });

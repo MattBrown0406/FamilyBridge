@@ -14,9 +14,21 @@ const KNOWN: [RegExp, string][] = [
   [/invalid connect code/i, 'careTeam:connect.notFound'],
   [/practice at capacity/i, 'careTeam:connect.capacity'],
   [/respect filter/i, 'common:errors.respectFilter'],
-  [/only a parent or partner|only parents or partners/i, 'common:errors.parentsOnly'],
+  [/only a parent or partner|only parents or partners|logs their own money requests|family helpers set/i, 'common:errors.parentsOnly'],
+  // A practice task given to a member who has left (verify_member_family on care_tasks.assigned_member_id). The store
+  // reads the family again after the refusal, so the chip for them goes away.
+  [/that person has left this family/i, 'common:errors.memberLeft'],
+  // A family member's post after they left or were removed from the family (guard_chat_message): before notYours.
+  [/you can only post in your own family/i, 'common:errors.notInFamily'],
+  // "you can only post as yourself" stays here: the server sends it both when a member posts as someone else and when a
+  // professional who is no longer active on the team posts, and the message doesn't say which.
   [/only the person|only that person|you can only|as yourself/i, 'common:errors.notYours'],
   [/no pending request|not pending/i, 'common:errors.alreadyHandled'],
+  // pushDiff: an update that changed no row (another phone removed it, or this phone is no longer in the family).
+  [/^not saved: no \w+ row was changed$/, 'common:errors.changedElsewhere'],
+  // A write row security refused ("new row violates row-level security policy for table …"): the row or this person's
+  // access to it changed on another device (removed from the family, a link ended), not a problem to report as unknown.
+  [/violates row-level security/i, 'common:errors.changedElsewhere'],
   [/ai consent required/i, 'common:errors.aiConsent'],
 ];
 
@@ -37,7 +49,10 @@ export function urgentSendFailure(message?: string | null): string {
   // Over the 4000-character limit (the table's check constraint): say so, not "check your connection".
   if (/\b(care|chat)_messages_text_check\b/.test(m)) return i18n.t('common:errors.tooLong', { max: MESSAGE_MAX });
   const key = KNOWN.find(([re]) => re.test(m))?.[1];
-  return i18n.t(!key || key === 'auth:errors.network' ? 'crisis:sos.sendFailed' : key);
+  // Anything that only says why it didn't go (network, unknown, refused by row security, no longer in the family) keeps
+  // the "call 911" reminder: an urgent message must never fail with a sentence that doesn't say what to do now.
+  const keepsCall = !key || key === 'auth:errors.network' || key === 'common:errors.changedElsewhere' || key === 'common:errors.notInFamily';
+  return i18n.t(keepsCall ? 'crisis:sos.sendFailed' : key);
 }
 
 /** create_family / create_org refuse a second one: the account already has a family or practice to open. */
@@ -76,6 +91,8 @@ export function aiFailureText(f: FunctionFailure): string {
   if (f.code === 'plus_required') return i18n.t('common:errors.plusRequired');
   if (f.code === 'paid_plan_required') return i18n.t('common:errors.paidPlanRequired');
   if (f.status === 401) return i18n.t('auth:errors.signInFirst');
+  // The request was over the function's size limit: the app's "too long, send less" words.
+  if (f.status === 413) return i18n.t('common:errors.docTooLong');
   if (f.status === 429) return i18n.t(/limit/i.test(f.error ?? '') ? 'common:errors.aiLimit' : 'common:errors.aiBusy');
   if (f.status === 503) return i18n.t('common:errors.aiNotReady');
   return i18n.t('common:errors.aiUnavailable');

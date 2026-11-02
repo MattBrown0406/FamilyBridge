@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as serverClock from '../src/lib/serverClock';
 import * as careMap from '../src/store/careMap';
 import { loadModule, tick } from './helpers/module';
+
+/** An update double that also answers .select('id') (pushDiff reads back the rows its updates changed). */
+const selectable = (o: { eq: (...a: any[]) => Promise<any> }) => ({ eq: (...a: any[]) => { const p = o.eq(...a); return Object.assign(p, { select: () => p }); } });
 
 // Whole-app audit round 7, family side: a save the server rejected while the care part of the read back fails. The real
 // FamilyStore and sync.pushDiff run against recording Supabase doubles (no network, no accounts).
@@ -16,7 +20,7 @@ function recordingSb(log: any[]) {
   const q = (table: string, op: string, value?: any) => {
     const entry: any = { table, op, value, where: {} };
     log.push(entry);
-    const chain: any = { eq: (c: string, v: any) => { entry.where[c] = v; return chain; }, then: (r: any) => r({ error: null }) };
+    const chain: any = { eq: (c: string, v: any) => { entry.where[c] = v; return chain; }, select: () => chain, then: (r: any) => r({ error: null }) };
     return chain;
   };
   return { from: (t: string) => ({ insert: (v: any) => q(t, 'insert', v), update: (v: any) => q(t, 'update', v), delete: () => q(t, 'delete') }) };
@@ -68,7 +72,7 @@ function familyHarness() {
   };
   const sb = {
     rpc: async (name: string) => ({ data: name === 'create_family' ? 'fam' : false, error: null }),
-    from: (table: string) => ({ update: (value: any) => ({ eq: async () => { io.familyWrites.push({ table, value }); return { error: null }; } }) }),
+    from: (table: string) => ({ update: (value: any) => selectable({ eq: async () => { io.familyWrites.push({ table, value }); return { error: null }; } }) }),
     removeChannel() {},
     auth: {
       signInWithPassword: async () => { session = { user: { id: 'u1' } }; authChange('SIGNED_IN', session); return { data: { session }, error: null }; },
@@ -80,8 +84,8 @@ function familyHarness() {
     '@/i18n': { t: (s: string) => s },
     '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => {}, removeItem: async () => {}, multiRemove: async () => {} },
     'react-native': { AppState: { addEventListener: (_: string, cb: any) => { foreground = cb; return { remove() {} }; } } }, react, 'react/jsx-runtime': { jsx: (_: any, p: any) => ({ props: p }) },
-    '@/data/seed': { seedFamily: () => ({ ...base(), familyId: undefined }) }, '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/lib/notify': { notifyFamily() {} },
-    '@/lib/pendingConnect': { clearPendingCodes: async () => {} }, '@/lib/authErrors': { friendlyAuthError: (s: string) => s, CONFIRM_EMAIL: 'c' },
+    '@/data/seed': { seedFamily: () => ({ ...base(), familyId: undefined }) }, '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/lib/serverClock': serverClock, '@/lib/notify': { notifyFamily() {} },
+    '@/lib/pendingConnect': { clearPendingCodes: async () => {}, clearPendingInvite: async () => {}, markFreshFamily: async () => {}, clearFreshFamily: async () => {} }, '@/lib/authErrors': { friendlyAuthError: (s: string) => s, CONFIRM_EMAIL: 'c' },
     '@/lib/errors': { friendlyError: (s: string | null, f?: string) => s ?? f, alreadySetUp: () => false },
     '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => {} },
     '@/lib/reminders': { clearReminders: async () => {}, retryReminderCleanup: async () => {} },

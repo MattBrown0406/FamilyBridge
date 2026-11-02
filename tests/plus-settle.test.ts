@@ -1,0 +1,58 @@
+// After a purchase the Plus screen reads the family again until the family's own Plus shows. A sponsored family's
+// premium is already true, so going by premium skipped the re-read and thanked them before the server had it.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadModule, tick } from './helpers/module';
+
+const NOW = Date.parse('2026-11-01T15:05:00.000Z');
+const PKG = { identifier: 'm', packageType: 'MONTHLY', product: { title: 'M', priceString: '$9', description: '' } };
+
+function mount(state: any, refresh: () => Promise<void>) {
+  const slots: any[] = []; let at = 0;
+  const react = {
+    useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => { slots[k] = typeof v === 'function' ? v(slots[k]) : v; }]; },
+    useRef: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; },
+    useEffect: () => { at++; },
+  };
+  const el = (type: any, props: any) => ({ type, props });
+  const { default: Plus } = loadModule('app/tools/subscription.tsx', {
+    '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { Stack: { Screen: 'S' }, router: {}, useLocalSearchParams: () => ({}) },
+    react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
+    'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
+    'react-native': { ActivityIndicator: 'AI', Linking: {}, Platform: { OS: 'ios' }, Text: 'T', View: 'V' },
+    '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
+    '@/lib/dates': { dayKey: () => '', fmtDay: () => '' }, '@/lib/legal': { PRIVACY_URL: '', TERMS_URL: '' },
+    '@/lib/purchases': { buy: async () => true, restore: async () => true, purchasesAvailable: true, getPackages: async () => [] },
+    '@/lib/serverClock': { serverNowMs: () => NOW },
+    '@/store/FamilyStore': { useFamily: () => ({ state, mode: 'synced', refresh }) },
+    '@/theme': { colors: {}, space: () => 0 },
+  });
+  const find = (n: any, pred: (x: any) => boolean): any => { if (!n || typeof n !== 'object') return null; if (Array.isArray(n)) { for (const x of n) { const r = find(x, pred); if (r) return r; } return null; } if (pred(n)) return n; return find(n.props?.children, pred); };
+  const render = () => { at = 0; return Plus(); };
+  render();
+  slots[0] = [PKG]; // the plans loaded
+  return { render, find, shows: (k: string) => !!find(render(), (n) => n.props?.children === k) };
+}
+
+test('a sponsored family that buys Plus is read again until its own Plus shows, then thanked', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  // The sponsorship ends in 5 days, so the plans are offered; premium is already true.
+  const state: any = { premium: true, plan: { sponsorOrg: 'Harbor', sponsorUntil: '2026-11-06T00:00:00.000Z' } };
+  let reads = 0;
+  const s = mount(state, async () => {
+    reads++;
+    if (reads === 2) state.plan = { ...state.plan, ownUntil: '2026-12-01T15:05:00.000Z' }; // the purchase reached the server
+    s.render();
+  });
+  const sub = s.find(s.render(), (n) => n.props?.title === 'subscribe');
+  assert.ok(sub, 'Subscribe is offered while the sponsorship ends soon');
+  const done = sub.props.onPress();
+  await tick();
+  assert.ok(s.shows('received'), 'not thanked before the family\'s own Plus shows');
+  assert.equal(s.shows('thanks'), false);
+  for (let i = 0; i < 10 && reads < 2; i++) { t.mock.timers.tick(3000); await tick(); }
+  t.mock.timers.tick(3000);
+  await done;
+  assert.equal(reads, 2, 'read again until own Plus showed, then stopped');
+  assert.ok(s.shows('thanks'));
+});

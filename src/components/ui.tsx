@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { ComponentProps, ReactNode } from 'react';
+import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -17,17 +17,52 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius, space, type } from '@/theme';
+import { colors, radius, space, textColor, type } from '@/theme';
 import type { Member } from '@/types';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
-export function Screen({ children, scroll = true, pad = true }: { children: ReactNode; scroll?: boolean; pad?: boolean }) {
+/** How near the end of a conversation still counts as being at the end. */
+const END_SLACK = 160;
+
+/**
+ * endKey: a conversation at the bottom of the screen. It opens at the end, and goes back there when this changes.
+ * followKey: its message count. A new message moves the screen only for someone already at the end, not one reading back.
+ */
+export function Screen({ children, scroll = true, pad = true, endKey, followKey }: { children: ReactNode; scroll?: boolean; pad?: boolean; endKey?: string | number; followKey?: number }) {
   const body = pad ? <View style={s.pad}>{children}</View> : children;
+  const scroller = useRef<any>(null);
+  const toEnd = useRef(false);
+  useEffect(() => {
+    if (endKey === undefined) return;
+    toEnd.current = true;
+    scroller.current?.scrollToEnd?.({ animated: false });
+  }, [endKey]);
+  const atEnd = useRef(true);
+  useEffect(() => {
+    if (endKey === undefined || followKey === undefined || !atEnd.current) return;
+    toEnd.current = true;
+    scroller.current?.scrollToEnd?.({ animated: false });
+  }, [followKey]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <SafeAreaView style={s.screen} edges={['left', 'right']}>
       {scroll ? (
-        <KeyboardAwareScrollView contentContainerStyle={s.scrollContent} keyboardShouldPersistTaps="handled" bottomOffset={24}>
+        <KeyboardAwareScrollView
+          ref={scroller}
+          contentContainerStyle={s.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          bottomOffset={24}
+          scrollEventThrottle={100}
+          onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }: any) => {
+            atEnd.current = contentSize.height - contentOffset.y - layoutMeasurement.height < END_SLACK;
+          }}
+          onContentSizeChange={() => {
+            if (!toEnd.current) return;
+            toEnd.current = false;
+            scroller.current?.scrollToEnd?.({ animated: false });
+          }}
+        >
           <View style={s.maxWidth}>{body}</View>
         </KeyboardAwareScrollView>
       ) : (
@@ -86,6 +121,7 @@ export function Button({
   small,
   disabled,
   style,
+  accessibilityLabel,
 }: {
   title: string;
   onPress: () => void;
@@ -94,18 +130,22 @@ export function Button({
   small?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** What a screen reader says when the title alone doesn't (a bare "+" or "−"). */
+  accessibilityLabel?: string;
 }) {
-  const palette: Record<BtnKind, { bg: string; fg: string; border?: string }> = {
+  const palette: Record<BtnKind, { bg: string; fg: string; text?: string; border?: string }> = {
+    // text: the label's color where it differs from the icon's (the deep variant, so it is readable).
     primary: { bg: colors.bridge, fg: '#fff' },
     secondary: { bg: colors.card, fg: colors.bridgeDeep, border: colors.line },
     ghost: { bg: 'transparent', fg: colors.bridge },
-    danger: { bg: colors.coralSoft, fg: colors.coral },
-    success: { bg: colors.sageSoft, fg: colors.sage },
+    danger: { bg: colors.coralSoft, fg: colors.coral, text: colors.coralDeep },
+    success: { bg: colors.sageSoft, fg: colors.sage, text: colors.sageDeep },
   };
   const p = palette[kind];
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       disabled={disabled}
       style={({ pressed }) => [
@@ -116,7 +156,7 @@ export function Button({
       ]}
     >
       {icon ? <Ionicons name={icon} size={small ? 15 : 18} color={p.fg} /> : null}
-      <Text style={[s.btnText, small && { fontSize: 13 }, { color: p.fg }]}>{title}</Text>
+      <Text style={[s.btnText, small && { fontSize: 13 }, { color: p.text ?? p.fg }]}>{title}</Text>
     </Pressable>
   );
 }
@@ -133,20 +173,20 @@ export function Pill({ text, color = colors.bridge, bg, icon }: { text: string; 
   return (
     <View style={[s.pill, { backgroundColor: bg ?? `${color}1A` }]}>
       {icon ? <Ionicons name={icon} size={12} color={color} /> : null}
-      <Text style={[s.pillText, { color }]}>{text}</Text>
+      <Text style={[s.pillText, { color: textColor(color) }]}>{text}</Text>
     </View>
   );
 }
 
-export function Chips<T extends string>({ options, value, onChange, labels }: { options: readonly T[]; value: T | null; onChange: (v: T) => void; labels?: Partial<Record<T, string>> }) {
+export function Chips<T extends string>({ options, value, onChange, labels, disabled }: { options: readonly T[]; value: T | null; onChange: (v: T) => void; labels?: Partial<Record<T, string>>; disabled?: boolean }) {
   return (
-    <View style={s.chips}>
+    <View role="radiogroup" style={[s.chips, disabled && { opacity: 0.5 }]}>
       {options.map((o) => {
         const on = o === value;
         return (
-          <Pressable key={o} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => onChange(o)} style={[s.chip, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
+          <ChoicePressable key={o} accessibilityRole="radio" aria-checked={on} aria-disabled={!!disabled} disabled={disabled} onPress={() => onChange(o)} style={[s.chip, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
             <Text style={[s.chipText, on && { color: '#fff' }]}>{labels?.[o] ?? o}</Text>
-          </Pressable>
+          </ChoicePressable>
         );
       })}
     </View>
@@ -159,9 +199,9 @@ export function MultiChips<T extends string>({ options, values, onToggle, labels
       {options.map((o) => {
         const on = values.includes(o);
         return (
-          <Pressable key={o} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => onToggle(o)} style={[s.chip, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
+          <ChoicePressable key={o} accessibilityRole="checkbox" aria-checked={on} onPress={() => onToggle(o)} style={[s.chip, on && s.chipOn, on && { backgroundColor: colors.bridge, borderColor: colors.bridge }]}>
             <Text style={[s.chipText, on && { color: '#fff' }]}>{labels?.[o] ?? o}</Text>
-          </Pressable>
+          </ChoicePressable>
         );
       })}
     </View>
@@ -177,10 +217,11 @@ export function Field({ label, ...props }: TextInputProps & { label?: string }) 
   );
 }
 
+/** The member's color as the circle (its deep shade where it has one, so the white initial is AA readable). */
 export function Avatar({ member, size = 34 }: { member?: Member; size?: number }) {
   const initial = member?.name?.[0]?.toUpperCase() ?? '?';
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: member?.color ?? colors.muted, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: textColor(member?.color ?? colors.muted), alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ color: '#fff', fontWeight: '800', fontSize: size * 0.42 }}>{initial}</Text>
     </View>
   );
@@ -216,14 +257,14 @@ export function MemberPicker({ value, onChange, includeProfessionals = false, on
   // People who were removed keep their history but aren't a choice any more.
   const list = state.members.filter((m) => !m.left && (includeProfessionals || m.role !== 'professional') && (!only || only.includes(m.id)));
   return (
-    <View style={s.chips}>
+    <View role="radiogroup" style={s.chips}>
       {list.map((m) => {
         const on = m.id === value;
         return (
-          <Pressable key={m.id} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={m.name} onPress={() => onChange(m.id)} style={[s.memberChip, on && { borderColor: m.color, backgroundColor: `${m.color}14` }]}>
+          <ChoicePressable key={m.id} accessibilityRole="radio" aria-checked={on} accessibilityLabel={m.name} onPress={() => onChange(m.id)} style={[s.memberChip, on && { borderColor: m.color, backgroundColor: `${m.color}14` }]}>
             <Avatar member={m} size={22} />
-            <Text style={[s.chipText, on && { color: m.color }]}>{m.name}</Text>
-          </Pressable>
+            <Text style={[s.chipText, on && { color: textColor(m.color) }]}>{m.name}</Text>
+          </ChoicePressable>
         );
       })}
     </View>
@@ -235,7 +276,7 @@ export function Sheet({ visible, onClose, title, children }: { visible: boolean;
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.sheetBackdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('common:actions.close')} />
+        <Pressable accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('common:actions.close')} />
         <View style={s.sheet}>
           <View style={s.sheetHead}>
             <H2>{title}</H2>
@@ -257,7 +298,7 @@ export function Stat({ label, value, sub, color = colors.bridge, icon }: { label
         {icon ? <Ionicons name={icon} size={15} color={color} /> : null}
         <Label>{label}</Label>
       </View>
-      <Text style={{ fontSize: 26, fontWeight: '800', color }}>{value}</Text>
+      <Text style={{ fontSize: 26, fontWeight: '800', color: textColor(color) }}>{value}</Text>
       {sub ? <Small>{sub}</Small> : null}
     </Card>
   );
@@ -282,7 +323,7 @@ const s = StyleSheet.create({
   maxWidth: { width: '100%', maxWidth: 760, alignSelf: 'center' },
   pad: { padding: space(4), gap: space(3) },
   card: { backgroundColor: colors.card, borderRadius: radius.md, padding: space(4), borderWidth: 1, borderColor: colors.line },
-  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: space(2) },
+  sectionHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: space(2), marginBottom: space(2) },
   btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 13, paddingHorizontal: 18, borderRadius: radius.pill, borderWidth: 1 },
   btnSmall: { paddingVertical: 7, paddingHorizontal: 12 },
   btnText: { fontSize: 15, fontWeight: '700' },
@@ -290,9 +331,9 @@ const s = StyleSheet.create({
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 3, borderRadius: radius.pill, alignSelf: 'flex-start' },
   pillText: { fontSize: 12, fontWeight: '700' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
+  chip: { maxWidth: '100%', paddingHorizontal: 13, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
   chipOn: { backgroundColor: colors.bridge, borderColor: colors.bridge },
-  chipText: { fontSize: 13, fontWeight: '600', color: colors.ink },
+  chipText: { flexShrink: 1, fontSize: 13, fontWeight: '600', color: colors.ink },
   memberChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 5, paddingRight: 12, paddingVertical: 5, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.card },
   input: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, paddingHorizontal: 12, paddingVertical: 11, fontSize: 15, color: colors.ink },
   sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,25,35,0.45)' },

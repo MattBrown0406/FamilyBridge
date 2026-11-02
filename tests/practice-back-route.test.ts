@@ -13,7 +13,7 @@ function mount(care: any) {
   const nav: any[] = [];
   const el = (type: any, props: any) => ({ type, props });
   const { default: Screen } = loadModule('app/tools/professional/[orgId].tsx', {
-    '@expo/vector-icons': { Ionicons: 'I' }, '@/store/careMap': { isLinkLive: (l: any) => l.status === 'active' },
+    '@expo/vector-icons': { Ionicons: 'I' }, '@/store/careMap': { isLinkLive: (l: any) => l.status === 'active', serverNowMs: (n = Date.now()) => n },
     'expo-router': { Stack: { Screen: 'S' }, router: { canGoBack: () => false, back: () => nav.push('back'), replace: (r: any) => nav.push(['replace', r]) }, useLocalSearchParams: () => ({ orgId: 'o1' }) },
     react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, 'react-native': { View: 'V' },

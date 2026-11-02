@@ -18,11 +18,29 @@ test('rehearse: the turns line wraps beside Finish', () => {
 
 test('drug tests: who logged it wraps beside the report and delete buttons', () => {
   const s = src('app/tools/drug-tests.tsx');
-  assert.match(s, /<Small style=\{\{ flex: 1 \}\}>\{whoLogged\(x\)\}<\/Small>\s+<Row style=\{\{ gap: 4, flexShrink: 0 \}\}>/);
+  assert.match(s, /<Small style=\{\{ flexGrow: 1, flexShrink: 1 \}\}>\{whoLogged\(x\)\}<\/Small>\s+<Row style=\{\{ gap: 4, flexWrap: 'wrap', flexShrink: 1 \}\}>/);
 });
 
 test('meetings: a long name wraps beside the goal − and + buttons', () => {
   const s = src('app/tools/meetings.tsx');
   assert.match(s, /<Row style=\{\{ flex: 1, minWidth: 0 \}\}>\s+<Avatar member=\{p\} \/>\s+<View style=\{\{ flex: 1, minWidth: 0 \}\}>/);
   assert.match(s, /<Row style=\{\{ gap: 4, flexShrink: 0 \}\}>\s+<Button small kind="secondary" title="−"/);
+});
+
+test('medications: the share-progress label wraps beside its switch', () => {
+  assert.match(src('app/tools/medications.tsx'), /<Body style=\{\{ flex: 1 \}\}>\{t\('sheet\.shareProgress'\)\}<\/Body>\s+<Switch accessibilityLabel=\{t\('sheet\.shareProgress'\)\}/);
+});
+
+test('lesson: the "Done by" names wrap beside the avatars', () => {
+  assert.match(src('app/tools/lesson/[key].tsx'), /<Small style=\{\{ flex: 1 \}\}>\{t\('program\.doneBy'/);
+});
+
+test('money card: a long name and time wrap beside the pay-to pill (as on the meetings card)', () => {
+  assert.match(src('app/tools/finances.tsx'), /<Row style=\{\{ flex: 1, minWidth: 0 \}\}>\s*<Avatar member=\{who\} \/>\s*<View style=\{\{ flex: 1, minWidth: 0 \}\}>\s*<H2>\{money\(r\.amount\)\}<\/H2>/);
+});
+
+test('money: Approve and Decline wrap at large text, and a history line shrinks beside its status pill', () => {
+  const s = src('app/tools/finances.tsx');
+  assert.match(s, /<Row style=\{\{ flexWrap: 'wrap', gap: 8 \}\}>\s+<Button small kind="success"[^\n]*vote\(r\.id, 'yes'\)[^\n]*\/>\s+<Button small kind="danger"/);
+  assert.match(s, /<Body style=\{\{ fontWeight: '700', flex: 1, minWidth: 0 \}\}>\s+\{money\(r\.amount\)\} · \{CAT_LABEL/);
 });

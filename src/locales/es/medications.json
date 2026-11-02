@@ -24,6 +24,14 @@
   },
   "noTimes": "Sin horario fijo · según sea necesario",
   "last7": "Últimos 7 días",
+  "last7Day": {
+    "allTaken": "{{day}}: todas las dosis tomadas",
+    "someTaken": "{{day}}: algunas dosis tomadas",
+    "missed": "{{day}}: dosis no tomadas",
+    "notYet": "{{day}}: aún no tomada",
+    "notStarted": "{{day}}: aún no había empezado",
+    "noTimes": "{{day}}: sin horarios fijos"
+  },
   "dow": {
     "0": "D",
     "1": "L",

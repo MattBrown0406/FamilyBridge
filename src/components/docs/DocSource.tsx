@@ -6,7 +6,7 @@ import { pickFiles, pickPhotos, type DocFile } from '@/lib/docAi';
 import { colors, space } from '@/theme';
 
 /** Photo / library / PDF / paste — the ways a family can hand a document to the AI. */
-export function DocSource({ onFiles, onText, busy, allowText = true }: { onFiles: (f: DocFile[]) => void; onText?: (t: string) => void; busy: boolean; allowText?: boolean }) {
+export function DocSource({ onFiles, onText, busy, allowText = true, pastePlaceholder }: { onFiles: (f: DocFile[]) => void; onText?: (t: string) => void; busy: boolean; allowText?: boolean; pastePlaceholder?: string }) {
   const { t } = useTranslation('aftercare');
   const [pasting, setPasting] = useState(false);
   const [text, setText] = useState('');
@@ -17,7 +17,10 @@ export function DocSource({ onFiles, onText, busy, allowText = true }: { onFiles
       const f = await fn();
       if (f.length) onFiles(f);
     } catch (e) {
-      setErr(e instanceof Error && e.message === 'too-big' ? t('source.tooBig') : t('source.failed'));
+      // A choice that can't all be read says why (never a silent nothing): too many files, one that isn't a photo or a PDF,
+      // or the camera not allowed.
+      const m = e instanceof Error ? e.message : '';
+      setErr(m === 'camera-denied' ? t('source.cameraDenied') : m === 'too-big' ? t('source.tooBig') : m === 'too-many' ? t('common:errors.docTooLong') : m === 'unsupported' ? t('common:errors.docUnreadable') : t('source.failed'));
     }
   };
   if (busy)
@@ -37,11 +40,11 @@ export function DocSource({ onFiles, onText, busy, allowText = true }: { onFiles
       </Row>
       {pasting && onText ? (
         <View style={{ gap: space(2) }}>
-          <Field value={text} onChangeText={setText} multiline placeholder={t('source.pastePlaceholder')} style={{ minHeight: 120 }} />
+          <Field value={text} onChangeText={setText} multiline placeholder={pastePlaceholder ?? t('source.pastePlaceholder')} style={{ minHeight: 120 }} />
           <Button small title={t('source.read')} disabled={text.trim().length < 20} onPress={() => onText(text.trim())} />
         </View>
       ) : null}
-      {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+      {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
     </View>
   );
 }

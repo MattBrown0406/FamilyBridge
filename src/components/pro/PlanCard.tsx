@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { Platform, Text, View } from 'react-native';
 import { Body, Button, Card, Label, Pill, Progress, Row, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
+import { serverNowMs } from '@/lib/serverClock';
 import { usePro } from '@/store/ProStore';
 import { colors, space } from '@/theme';
 import { PLAN_LIMITS, PLAN_PRICES, type PracticePlan } from '@/types';
@@ -12,7 +13,7 @@ export function PlanCard() {
   const { t } = useTranslation('pro');
   const { pro } = usePro();
   if (!pro) return null;
-  const active = !!pro.org.planUntil && new Date(pro.org.planUntil).getTime() > Date.now();
+  const active = !!pro.org.planUntil && new Date(pro.org.planUntil).getTime() > serverNowMs(); // the server's date (serverClock.ts)
   const plan: PracticePlan = active ? pro.org.plan ?? 'none' : 'none';
   const limit = PLAN_LIMITS[plan];
   const used = pro.cases.filter((c) => (c.link.kind ?? 'ongoing') === 'ongoing').length;
@@ -24,7 +25,7 @@ export function PlanCard() {
         <Pill text={plan === 'none' ? t('plan.trial') : t(`plan.names.${plan}`)} color={plan === 'none' ? colors.sunrise : colors.sage} />
       </Row>
       <Row style={{ alignItems: 'flex-end', gap: 6 }}>
-        <Text style={{ fontSize: 26, fontWeight: '900', color: full ? colors.coral : colors.ink, fontVariant: ['tabular-nums'] }}>{used}</Text>
+        <Text style={{ fontSize: 26, fontWeight: '900', color: full ? colors.coralDeep : colors.ink, fontVariant: ['tabular-nums'] }}>{used}</Text>
         <Small style={{ marginBottom: 4 }}>{limit === null ? t('plan.unlimited') : t('plan.ofLimit', { limit })}</Small>
       </Row>
       {limit !== null ? <Progress value={used / limit} color={full ? colors.coral : colors.bridge} height={6} /> : null}

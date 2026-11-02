@@ -1,14 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
-import { isLinkLive } from '@/store/careMap';
+import { isLinkLive, serverNowMs } from '@/store/careMap';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
+import { useUnsavedGuard } from '@/components/unsavedChanges';
+import { useTabDrafts } from '@/lib/tabDrafts';
+import { orgName } from '@/lib/orgName';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { Switch, View } from 'react-native';
 import { Segmented } from '@/components/care/Segmented';
 import { ScopeToggles } from '@/components/care/ScopeToggles';
 import { TaskList } from '@/components/care/TaskList';
 import { Thread } from '@/components/care/Thread';
 import { Avatar, Body, Button, Card, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
+import { uid } from '@/lib/id';
+import { looksLikeCrisis } from '@/lib/coach';
 import { fmtWhen, relTime } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { familyPendingHandoffs } from '@/lib/handoffs';
@@ -27,26 +32,36 @@ const CRISIS_TABS: readonly Tab[] = ['messages', 'privacy'];
 
 export default function ProfessionalDetail() {
   const { t } = useTranslation('careTeam');
-  const { orgId } = useLocalSearchParams<{ orgId: string }>();
+  const { orgId, tab: initialTab } = useLocalSearchParams<{ orgId: string; tab?: string }>();
   const { member, me } = useFamily();
-  const { care, canDecide, sendMessage, toggleTask, canToggleTask, setScopes, disconnect } = useCare();
-  const [tab, setTab] = useState<Tab>('messages');
+  const urgentIds = useRef(new Map<string, string>());
+  const { care, canDecide, sendMessage, sendUrgent, toggleTask, canToggleTask, setScopes, setLinkAi, disconnect } = useCare();
+  const [chosenTab, setTab] = useState<Tab>(initialTab === 'tasks' ? 'tasks' : 'messages');
   const [confirmOff, setConfirmOff] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   // Sharing switches: what's showing while changes are saved, one request at a time (a second tap can't undo the first).
   const [draftScopes, setDraftScopes] = useState<Scopes | null>(null);
   const nextScopes = useRef<Scopes | null>(null);
   const savingScopes = useRef(false);
+  // The AI switch while its save is on its way (what it's going to; null when nothing is saving).
+  const [savingAi, setSavingAi] = useState<boolean | null>(null);
   // A disconnect on its way: a second tap is ignored, so revoke_link runs once and the screen goes back once (a second
   // back would pop Our Professionals too). The ref also holds off a tap made before the re-render.
   const [disconnecting, setDisconnecting] = useState(false);
+  // What's typed stays through a look at another tab, and leaving asks first.
+  const { draft, dirty } = useTabDrafts();
   const leaving = useRef(false);
   const now = useNow();
   // An SOS session that just ran out stays on screen (read-only), so nothing typed is lost.
   const link = care.links.find((l) => l.orgId === orgId && (isLinkLive(l, now) || (l.kind === 'crisis' && l.status === 'active')));
   const expired = !!link && !isLinkLive(link, now);
+  // With the link gone there is nothing to go back to the text for.
+  useUnsavedGuard(dirty && !disconnecting && !!link);
+  // An SOS session has no tasks tab: a link to them opens its messages.
+  const tab = link?.kind === 'crisis' && !CRISIS_TABS.includes(chosenTab) ? 'messages' : chosenTab;
   const org = care.orgs.find((o) => o.id === orgId);
-  const staffName = (id?: string) => care.staff.find((s) => s.id === id)?.name ?? org?.name ?? '';
+  const shownName = orgName(org);
+  const staffName = (id?: string) => care.staff.find((s) => s.id === id)?.name ?? shownName;
   const messages = care.messages.filter((m) => m.orgId === orgId);
   const tasks = care.tasks.filter((x) => x.orgId === orgId);
   const sessions = care.sessions.filter((s) => s.orgId === orgId).sort((a, b) => b.at.localeCompare(a.at));
@@ -72,6 +87,19 @@ export default function ProfessionalDetail() {
     setErr(e);
   };
 
+  const changeAi = async (allowed: boolean) => {
+    if (!link) return;
+    setSavingAi(allowed);
+    setErr(null);
+    try {
+      setErr(await setLinkAi(link.id, allowed));
+    } catch (x) {
+      setErr(friendlyError(x instanceof Error ? x.message : null));
+    } finally {
+      setSavingAi(null);
+    }
+  };
+
   if (!link || !org) {
     return (
       <Screen>
@@ -83,21 +111,22 @@ export default function ProfessionalDetail() {
   }
 
   return (
-    <Screen>
-      <Stack.Screen options={{ title: org.name }} />
+    <Screen endKey={tab === 'messages' ? `${link.id}:messages` : undefined} followKey={tab === 'messages' ? messages.length : undefined}>
+      <Stack.Screen options={{ title: shownName }} />
       {familyPendingHandoffs(care.handoffs, care.links).filter((h) => h.kind === 'invite' && h.toOrgId === org.id).map((h) => (
         <HandoffReview key={h.id} h={h} />
       ))}
       <Card style={{ gap: space(2) }}>
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ flex: 1 }}>
-            <H2>{org.name}</H2>
+            <H2>{shownName}</H2>
             <Small>
               {t(`kinds.${org.kind}`)}
               {link.leadStaffId ? ` · ${t('leadBy', { name: staffName(link.leadStaffId) })}` : ''}
             </Small>
           </View>
-          <Pill text={t('connected')} color={colors.sage} icon="link" />
+          {/* An SOS session that ran out stays on screen read-only: it isn't connected any more. */}
+          {expired ? <Pill text={t('sessionEnded')} color={colors.muted} icon="time" /> : <Pill text={t('connected')} color={colors.sage} icon="link" />}
         </Row>
         {link.kind === 'crisis' ? null : <Small>{reply === null ? t('replyUnknown') : t('replyTime', { hours: Math.max(1, Math.round(reply)) })}</Small>}
       </Card>
@@ -107,10 +136,11 @@ export default function ProfessionalDetail() {
           <Row>
             <Ionicons name="time" size={18} color={colors.plum} />
             <Body style={{ flex: 1, fontWeight: '800' }}>
-              {expired ? t('crisisEnded') : t('crisisBanner', { count: Math.max(1, Math.ceil((new Date(link.expiresAt ?? 0).getTime() - now) / 3600e3)) })}
+              {expired ? t('crisisEnded') : t('crisisBanner', { count: Math.max(1, Math.ceil((new Date(link.expiresAt ?? 0).getTime() - serverNowMs(now)) / 3600e3)) })}
             </Body>
           </Row>
           <Small style={{ color: colors.ink }}>{expired ? t('crisisEndedBody') : t('crisisBannerBody')}</Small>
+          {!expired ? <Small style={{ color: colors.ink }}>{t(me.role === 'recovery' ? 'crisisFamilySees' : 'crisisPrivate')}</Small> : null}
         </Card>
       ) : null}
 
@@ -120,11 +150,26 @@ export default function ProfessionalDetail() {
         <Thread
           messages={messages}
           mineIs="family"
+          draft={draft(`messages:${orgId}`)}
           nameOf={(m) => (m.senderStaffId ? staffName(m.senderStaffId) : m.senderMemberId === me.id ? t('common:you') : member(m.senderMemberId ?? '')?.name ?? '')}
-          onSend={(text) => sendMessage(org.id, text)}
-          placeholder={t('messagePlaceholder', { name: org.name })}
+          // Words of danger go as urgent: the practice is alerted at once, and it stays private from the person in recovery.
+          onSend={(text) => {
+            if (!looksLikeCrisis(text)) return sendMessage(org.id, text);
+            // One id across retries, so a send that landed and timed out isn't a second alert.
+            const id = urgentIds.current.get(text) ?? uid();
+            urgentIds.current.set(text, id);
+            return sendUrgent(org.id, text, id).then((ok) => {
+              if (!ok) return 'refused' as const;
+              urgentIds.current.delete(text);
+              return 'saved' as const;
+            }, () => 'refused' as const);
+          }}
+          composerNote={link.kind === 'crisis' ? null : me.role === 'recovery' ? t('crisisFamilySees') : `${t('threadAudience')} ${t('threadPrivateHow')}`}
+          placeholder={t('messagePlaceholder', { name: shownName })}
           empty={link.kind === 'crisis' ? t('crisisEmpty') : t('noMessages')}
           disabled={expired}
+          // A crisis line takes a family's quoted threat (the server skips the filter for it).
+          unfiltered={!!org.isCrisisLine}
         />
       ) : null}
 
@@ -163,10 +208,23 @@ export default function ProfessionalDetail() {
       {tab === 'privacy' ? (
         <View style={{ gap: space(4) }}>
           <Card style={{ gap: space(3) }}>
-            <H2>{t('whatTheySee', { name: org.name })}</H2>
+            <H2>{t('whatTheySee', { name: shownName })}</H2>
             {!canDecide ? <Small>{t('onlyParentsChange')}</Small> : null}
             <ScopeToggles value={draftScopes ?? link.scopes} disabled={!canDecide || expired} onChange={changeScopes} />
+            {/* Here, where the switch that snapped back is: at the bottom of the tab it's off screen. */}
+            {err && !confirmOff ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
             <Small>{t('connect.alwaysShared')}</Small>
+          </Card>
+
+          <Card style={{ gap: space(2) }}>
+            <Row style={{ alignItems: 'flex-start' }}>
+              <Ionicons name="sparkles" size={18} color={savingAi ?? link.aiAllowed ? colors.plum : colors.muted} style={{ marginTop: 2 }} />
+              <View style={{ flex: 1 }}>
+                <Body style={{ fontWeight: '700' }}>{t('aiPermission.title')}</Body>
+                <Small>{t('aiPermission.body', { name: shownName })}</Small>
+              </View>
+              <Switch accessibilityLabel={t('aiPermission.title')} value={savingAi ?? !!link.aiAllowed} disabled={!canDecide || expired || savingAi !== null} onValueChange={changeAi} />
+            </Row>
           </Card>
 
           <Card tint={colors.plumSoft} style={{ gap: space(2) }}>
@@ -174,7 +232,7 @@ export default function ProfessionalDetail() {
               <Ionicons name="sparkles" size={18} color={colors.plum} />
               <H2 style={{ fontSize: 15, flex: 1 }}>{t('guidanceTitle')}</H2>
             </Row>
-            <Small style={{ color: colors.ink }}>{link.guidance ? t('guidanceIntro', { name: org.name }) : t('guidanceNone', { name: org.name })}</Small>
+            <Small style={{ color: colors.ink }}>{link.guidance ? t('guidanceIntro', { name: shownName }) : t('guidanceNone', { name: shownName })}</Small>
             {link.guidance ? <Body style={{ fontStyle: 'italic' }}>“{link.guidance}”</Body> : null}
           </Card>
 
@@ -185,7 +243,7 @@ export default function ProfessionalDetail() {
               <Row key={a.id}>
                 <Avatar member={{ id: a.id, name: staffName(a.staffId), role: 'professional', relation: '', color: colors.bridge }} size={26} />
                 <Small style={{ flex: 1, color: colors.ink }}>{t(`access.${a.action}`, { name: staffName(a.staffId), defaultValue: t('access.viewed', { name: staffName(a.staffId) }) })}</Small>
-                <Small>{relTime(a.at)}</Small>
+                <Small>{relTime(a.at, new Date(serverNowMs()))}</Small>
               </Row>
             ))}
           </Section>
@@ -193,7 +251,7 @@ export default function ProfessionalDetail() {
           {canDecide ? (
             confirmOff ? (
               <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
-                <Body>{t('disconnectConfirm', { name: org.name })}</Body>
+                <Body>{t('disconnectConfirm', { name: shownName })}</Body>
                 <Row style={{ gap: 8, flexWrap: 'wrap' }}>
                   <Button kind="danger" icon="unlink" title={disconnecting ? t('common:actions.oneMoment') : t('disconnect')} disabled={disconnecting} onPress={async () => {
                     if (leaving.current) return;
@@ -225,7 +283,7 @@ export default function ProfessionalDetail() {
               <Button kind="ghost" icon="unlink" title={t('disconnect')} onPress={() => setConfirmOff(true)} />
             )
           ) : null}
-          {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+          {err && confirmOff ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
         </View>
       ) : null}
     </Screen>

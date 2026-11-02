@@ -1,23 +1,30 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useTranslation } from 'react-i18next';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Avatar, Body, Button, Chips, Field, Row, Sheet, Small } from '@/components/ui';
+import { withNewRow } from '@/lib/newRow';
 import { dayKey, fmtDay, fmtTime } from '@/lib/dates';
+import { CrisisNotice } from '@/components/safety/CrisisNotice';
+import { looksLikeCrisis } from '@/lib/coach';
 import { friendlyError } from '@/lib/errors';
 import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
 import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { moderate, type ModerationResult } from '@/lib/moderation';
 import { pauseNoticeText } from '@/lib/pauseNotice';
+import { restoreDraft } from '@/lib/refusedDraft';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, textColor } from '@/theme';
 import type { ChatMessage } from '@/types';
-import { isFormerMember, isFormerStaff } from '@/store/careMap';
+import { isFormerMember, isFormerStaff, isLinkLive } from '@/store/careMap';
 
 const PAUSE_WINDOWS = ['1h', 'tonight', '24h'] as const;
+
+/** How many of the latest messages open at once; the rest come a page at a time. */
+const CHAT_PAGE = 60;
 
 export default function Chat() {
   // Measured, so the composer clears the keyboard on every iPhone (incl. Dynamic Island).
@@ -33,13 +40,31 @@ export default function Chat() {
   const [pauseCheck, setPauseCheck] = useState<ModerationResult | null>(null);
   // The server refused the pause (a name changed on another device, a lost connection): the sheet stays open to retry.
   const [pauseFailed, setPauseFailed] = useState<string | null>(null);
+  // The topic as it was when the sheet last asked about it: tapping again sends that, as Send anyway does in the composer.
+  const pauseAsked = useRef<string | null>(null);
+  const [pauseAudience, setPauseAudience] = useState(false);
   const [pauseBusy, setPauseBusy] = useState(false);
+  const [showing, setShowing] = useState(CHAT_PAGE);
   const list = useRef<FlatList<ChatMessage>>(null);
+  const retry = useRef<{ text: string; id: string } | null>(null);
+  const [crisis, setCrisis] = useState(false);
+  const [crisisHeld, setCrisisHeld] = useState(false);
+  // Today's "Ask for a pause" opens the sheet, not just the chat.
+  const { pause } = useLocalSearchParams<{ pause?: string }>();
+  useEffect(() => {
+    if (!pause) return;
+    setPauseCheck(null);
+    setPauseFailed(null);
+    setPauseOpen(true);
+    router.setParams({ pause: undefined });
+  }, [pause]);
   const messages = [...state.chat].sort((a, b) => a.at.localeCompare(b.at));
+  const shown = messages.slice(-showing);
+  const newestFirst = [...shown].reverse();
   const care = state.care;
   // Practices the family shares its chat with can read and post here — everyone should know.
   const watchers = (care?.links ?? [])
-    .filter((l) => l.status === 'active' && (!l.expiresAt || new Date(l.expiresAt).getTime() > Date.now()) && l.scopes.chat)
+    .filter((l) => isLinkLive(l) && l.scopes.chat)
     .map((l) => care?.orgs.find((o) => o.id === l.orgId))
     .filter(Boolean)
     .map((o) => o!.brandName || o!.name);
@@ -66,19 +91,18 @@ export default function Chat() {
     );
   };
 
-  useEffect(() => {
-    const timer = setTimeout(() => list.current?.scrollToEnd({ animated: false }), 50);
-    return () => clearTimeout(timer);
-  }, [messages.length]);
-
-  const post = (msg: Omit<ChatMessage, 'id' | 'at'>) =>
-    update((s) => ({ ...s, chat: [...s.chat, { ...msg, id: uid(), at: new Date().toISOString() }] }));
-
-  const send = (force = false) => {
+  const send = (force = false, crisisOk = false) => {
     const body = text.trim();
     if (!body) return;
     // The database takes up to 4000 characters: keep what was typed and say so, rather than lose it to a refused save.
     if (overLimit(body, LIMITS.message)) return setTooLong(true);
+    // The family isn't an emergency line: this comes up whatever happens to the message.
+    if (looksLikeCrisis(body)) {
+      setCrisis(true);
+      // A helper is told before it posts that the person it may be about can read this chat. They can still send it.
+      if (me.role !== 'recovery' && !force && !crisisOk) return setCrisisHeld(true);
+    }
+    setCrisisHeld(false);
     const result = moderate(body);
     if (result.level === 'block') {
       setCheck(result);
@@ -89,14 +113,35 @@ export default function Chat() {
       setCheck(result);
       return;
     }
-    post({ memberId: me.id, text: body });
     setText('');
     setCheck(null);
+    // A refused or lost save takes the bubble back off: what was typed goes back in the box, to try again.
+    // The same id if this is a retry: a save can land and lose its answer, and then it would post twice.
+    const id = retry.current?.text === body ? retry.current.id : uid();
+    list.current?.scrollToOffset({ offset: 0, animated: true });
+    void save((s) => {
+      const chat = withNewRow(s.chat, { memberId: me.id, text: body, id, at: new Date().toISOString() }, { keep: ['at'] });
+      return chat === s.chat ? s : { ...s, chat };
+    }).then((refused) => {
+      retry.current = refused ? { text: body, id } : null;
+      if (refused) setText((now) => restoreDraft(now, body));
+    });
   };
 
   const askPause = async () => {
     if (pauseBusy) return;
     const topic = pauseTopic.trim();
+    const confirmed = pauseAsked.current === topic;
+    if (looksLikeCrisis(topic)) {
+      setCrisis(true);
+      // A helper is told before it posts that the person it may be about can read this chat, as in the composer: a pause
+      // tells the whole family at once.
+      if (me.role !== 'recovery' && !confirmed) {
+        pauseAsked.current = topic;
+        setPauseAudience(true);
+        return;
+      }
+    }
     // Starts with the poster's own name in every language: the server refuses a pause notice that doesn't (see
     // src/lib/pauseNotice.ts), and shows it from the poster it records, reading only the topic and window from it.
     const body = t(topic ? 'pause.messageTopic' : 'pause.message', { name: me.name, topic, window: t(`pause.windows.${pauseFor}`).toLowerCase() });
@@ -107,6 +152,13 @@ export default function Chat() {
       update(forFamily(state.familyId, (s) => ({ ...s, chatBlockedCount: s.chatBlockedCount + 1 })));
       return;
     }
+    if (result.level === 'nudge' && !confirmed) {
+      pauseAsked.current = topic;
+      setPauseCheck(result);
+      return;
+    }
+    pauseAsked.current = null;
+    setPauseAudience(false);
     setPauseCheck(null);
     setPauseFailed(null);
     setPauseBusy(true);
@@ -132,11 +184,18 @@ export default function Chat() {
       </View>
       <FlatList
         ref={list}
-        data={messages}
+        ListEmptyComponent={<Small style={{ textAlign: 'center', padding: space(6) }}>{t('emptyChat')}</Small>}
+        // Takes the room left over: without it, a long chat squeezes the cards above the composer to nothing.
+        style={{ flex: 1 }}
+        // Newest first and turned over, so it opens at the latest message and a new one lands in view, however long the
+        // chat, with no scrolling to rows that haven't measured yet.
+        inverted
+        data={newestFirst}
         keyExtractor={(m) => m.id}
         contentContainerStyle={styles.listContent}
+        ListFooterComponent={messages.length > shown.length ? <Button small kind="ghost" title={t('showEarlier')} onPress={() => setShowing((n) => n + CHAT_PAGE)} /> : null}
         renderItem={({ item, index }) => {
-          const prev = messages[index - 1];
+          const prev = newestFirst[index + 1];
           const showDay = !prev || dayKey(new Date(prev.at)) !== dayKey(new Date(item.at));
           const dayLabel = showDay ? <Text style={styles.day}>{fmtDay(dayKey(new Date(item.at)))}</Text> : null;
           if (item.senderStaffId) {
@@ -165,7 +224,7 @@ export default function Chat() {
                 {dayLabel}
                 <View style={styles.system}>
                   <Ionicons name={item.kind === 'pause' ? 'hand-left' : 'information-circle'} size={16} color={colors.plum} />
-                  <Small style={{ flex: 1, color: colors.plum }}>{item.kind === 'pause' ? pauseNoticeText(item, state.members, t) : item.text}</Small>
+                  <Small style={{ flex: 1, color: colors.plumDeep }}>{item.kind === 'pause' ? pauseNoticeText(item, state.members, t) : item.text}</Small>
                 </View>
               </View>
             );
@@ -178,8 +237,8 @@ export default function Chat() {
               <View style={[styles.msgRow, mine && { flexDirection: 'row-reverse' }]}>
                 {!mine ? <Avatar member={who} size={28} /> : null}
                 <View style={{ maxWidth: '78%', gap: 2, alignItems: mine ? 'flex-end' : 'flex-start' }}>
-                  {!mine ? <Small style={{ fontWeight: '700', color: who?.color }}>{memberName(item.memberId)}</Small> : null}
-                  <View style={[styles.bubble, mine ? [styles.mine, { backgroundColor: colors.bridge }] : styles.theirs]}>
+                  {!mine ? <Small style={{ fontWeight: '700', color: who ? textColor(who.color) : colors.ink }}>{memberName(item.memberId)}</Small> : null}
+                  <View style={[styles.bubble, { maxWidth: '100%' }, mine ? [styles.mine, { backgroundColor: colors.bridge }] : styles.theirs]}>
                     <Text style={{ color: mine ? '#fff' : colors.ink, fontSize: 15, lineHeight: 20 }}>{item.text}</Text>
                   </View>
                   <Small style={{ fontSize: 11 }}>{fmtTime(item.at)}</Small>
@@ -190,6 +249,10 @@ export default function Chat() {
         }}
       />
 
+      {/* Above the composer and able to scroll: together with the filter's card, the keyboard would push help off screen. */}
+      <ScrollView style={{ flexGrow: 0, maxHeight: '55%' }} keyboardShouldPersistTaps="handled">
+      {crisis ? <CrisisNotice note={crisisHeld ? t('crisisAudience') : undefined} onDismiss={() => { setCrisis(false); setCrisisHeld(false); }} /> : null}
+      {crisisHeld ? <View style={{ paddingHorizontal: space(3), paddingBottom: space(2) }}><Button small kind="ghost" title={t('check.sendAnyway')} onPress={() => send(false, true)} /></View> : null}
       {check ? (
         <View style={[styles.check, { backgroundColor: check.level === 'block' ? colors.coralSoft : colors.sunriseSoft }]}>
           <Row style={{ alignItems: 'flex-start' }}>
@@ -204,41 +267,42 @@ export default function Chat() {
           </Row>
           <Row style={{ flexWrap: 'wrap', marginTop: space(2), gap: 8 }}>
             <Button small kind="secondary" icon="sparkles" title={t('check.reword')} onPress={() => { router.push({ pathname: '/(tabs)/coach', params: { reword: text } }); setText(''); setCheck(null); }} />
-            {check.level === 'nudge' ? <Button small kind="ghost" title={t('check.sendAnyway')} onPress={() => send(true)} /> : null}
+            {check.level === 'nudge' ? <Button small kind="ghost" title={t('check.sendAnyway')} onPress={() => send(true, true)} /> : null}
             <Button small kind="ghost" title={t('common:actions.edit')} onPress={() => setCheck(null)} />
           </Row>
         </View>
       ) : null}
 
-      {tooLong ? <Small style={{ color: colors.coral, paddingHorizontal: space(4) }}>{t('common:errors.tooLong', { max: LIMITS.message })}</Small> : null}
+      {tooLong ? <Small style={{ color: colors.coralDeep, paddingHorizontal: space(4) }}>{t('common:errors.tooLong', { max: LIMITS.message })}</Small> : null}
+      </ScrollView>
       <View style={styles.composer}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('pause.title')} onPress={() => { setPauseCheck(null); setPauseFailed(null); setPauseOpen(true); }} style={styles.pauseBtn}>
           <Ionicons name="hand-left-outline" size={20} color={colors.plum} />
         </Pressable>
         <TextInput
           value={text}
-          onChangeText={(v) => { setText(limitTyped(text, v, LIMITS.message)); if (check) setCheck(null); setTooLong(false); }}
+          onChangeText={(v) => { setText(limitTyped(text, v, LIMITS.message)); if (check) setCheck(null); setCrisisHeld(false); setTooLong(false); }}
           placeholder={t('placeholder')}
           placeholderTextColor="#9AA5B1"
           style={styles.input}
           multiline
           onSubmitEditing={() => send()}
         />
-        <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.send')} accessibilityState={{ disabled: !text.trim() }} onPress={() => send()} style={[styles.sendBtn, { backgroundColor: colors.bridge }, !text.trim() && { opacity: 0.4 }]} disabled={!text.trim()}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.send')} aria-disabled={!text.trim()} onPress={() => send()} style={[styles.sendBtn, { backgroundColor: colors.bridge }, !text.trim() && { opacity: 0.4 }]} disabled={!text.trim()}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
       </View>
 
       <Sheet visible={pauseOpen} onClose={() => setPauseOpen(false)} title={t('pause.title')}>
         <Body>{t('pause.explainer')}</Body>
-        <Field label={t('pause.topicLabel')} value={pauseTopic} onChangeText={(v) => { setPauseTopic(v); setPauseCheck(null); }} placeholder={t('pause.topicPlaceholder')} maxLength={300} />
+        <Field label={t('pause.topicLabel')} value={pauseTopic} onChangeText={(v) => { setPauseTopic(v); setPauseCheck(null); setPauseAudience(false); }} placeholder={t('pause.topicPlaceholder')} maxLength={300} />
         <Chips options={PAUSE_WINDOWS} value={pauseFor} onChange={setPauseFor} labels={{ '1h': t('pause.windows.1h'), tonight: t('pause.windows.tonight'), '24h': t('pause.windows.24h') }} />
         {pauseCheck ? (
           <View style={[styles.check, { marginHorizontal: 0, backgroundColor: colors.coralSoft }]}>
             <Row style={{ alignItems: 'flex-start' }}>
               <Ionicons name="hand-left" size={20} color={colors.coral} />
               <View style={{ flex: 1, gap: 4 }}>
-                <Body style={{ fontWeight: '700' }}>{t('check.blocked')}</Body>
+                <Body style={{ fontWeight: '700' }}>{pauseCheck.level === 'block' ? t('check.blocked') : t('check.nudge')}</Body>
                 {pauseCheck.reasons.map((r) => (
                   <Small key={r}>• {t(`moderation:reasons.${r}`)}</Small>
                 ))}
@@ -247,8 +311,15 @@ export default function Chat() {
             </Row>
           </View>
         ) : null}
-        {pauseFailed ? <Small style={{ color: colors.coral }}>{pauseFailed}</Small> : null}
-        <Button title={pauseBusy ? t('common:actions.oneMoment') : t('pause.post')} icon="hand-left" disabled={pauseBusy} onPress={askPause} />
+        {pauseAudience ? (
+          <>
+            <Small style={{ color: colors.ink }}>{t('crisisAudience')}</Small>
+            {/* The crisis card is behind this sheet. */}
+            <Button small kind="secondary" icon="medkit" title={t('subscription:safety.open')} onPress={() => { setPauseOpen(false); router.push('/tools/crisis'); }} />
+          </>
+        ) : null}
+        {pauseFailed ? <Small style={{ color: colors.coralDeep }}>{pauseFailed}</Small> : null}
+        <Button title={pauseBusy ? t('common:actions.oneMoment') : pauseCheck?.level !== 'block' && (pauseAudience || pauseCheck?.level === 'nudge') ? t('check.sendAnyway') : t('pause.post')} icon="hand-left" disabled={pauseBusy} onPress={askPause} />
       </Sheet>
     </KeyboardAvoidingView>
   );

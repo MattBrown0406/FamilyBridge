@@ -24,7 +24,7 @@ function mountReach(care: any, actions: Record<string, any>) {
     'expo-router': { router: { push: (to: any) => (care.opened ??= []).push(to.params.orgId) } },
     react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'Fragment' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
-    'react-native': { ActivityIndicator: 'AI', StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
+    'react-native': { ActivityIndicator: 'AI', Platform: { OS: 'ios' }, StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': { dayKey: () => '2026-11-01', fmtDay: (d: string) => d },
     '@/lib/errors': { urgentSendFailure: () => 'crisis:sos.sendFailed' },
@@ -35,7 +35,7 @@ function mountReach(care: any, actions: Record<string, any>) {
     '@/components/care/HandoffReview': { HandoffReview: 'HandoffReview' },
     '@/store/careMap': careMap,
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'synced' }) },
-    '@/store/useCare': { useCare: () => ({ care, crisisStatus: async () => ({ configured: true, requiresPlus: false, premium: true, includedRemaining: 1, credits: 0 }), buyExtraSession: async () => 'cancelled', creditPending: () => false, creditArrived: () => {}, ...actions }) },
+    '@/store/useCare': { useCare: () => ({ care, crisisStatus: async () => ({ configured: true, requiresPlus: false, premium: true, includedRemaining: 1, credits: 0 }), buyExtraSession: async () => 'cancelled', creditPending: () => false, creditArrived: () => {}, whenCreditKnown: async () => {}, ...actions }) },
     '@/theme': { colors: {}, space: () => 0 },
   });
   const render = () => { at = 0; const tree = CrisisReach(); const run = effects; effects = []; run.forEach((f) => f()); return tree; };
@@ -128,6 +128,7 @@ test('round 37: the SOS card hands its invite review the quiet read; the review 
     'react-native': { Pressable: 'Pressable', View: 'View' },
     '@/components/care/ScopeToggles': { ScopeToggles: 'ScopeToggles' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
+    '@/store/careMap': { isLinkLive: (l: any) => l.status === 'active' },
     '@/store/useCare': { useCare: () => ({ care, canDecide: true, defaultScopes: {}, decideHandoff: async (...a: any[]) => { calls.push(a); return null; } }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 },
   });
@@ -151,6 +152,7 @@ test('round 38: the invite review is busy until the read after the decision ends
     'react-native': { Pressable: 'Pressable', View: 'View' },
     '@/components/care/ScopeToggles': { ScopeToggles: 'ScopeToggles' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
+    '@/store/careMap': { isLinkLive: (l: any) => l.status === 'active' },
     // decideHandoff resolves once the read after the decision has ended (here: it failed, the card is still pending).
     '@/store/useCare': { useCare: () => ({ care, canDecide: true, defaultScopes: {}, decideHandoff: () => new Promise((res) => { finishRead = () => res(null); }) }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 },

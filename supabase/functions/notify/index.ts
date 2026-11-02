@@ -1,7 +1,38 @@
 // Sends push notifications for family events. The client says WHAT happened (event + row id);
 // the message and recipients are built here from the real row, so it can't be used to spam text.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { esc, sendEmail } from '../_shared/email.ts';
+import { esc, sendEach } from '../_shared/email.ts';
+import { pauseText } from '../_shared/pause.ts';
+import { sendPush as sendExpoPush, type PushResult } from '../_shared/push.ts';
+import { readJson, SMALL_BODY, tooLarge } from '../_shared/body.ts';
+
+// Cut text to at most n characters (code points, as Postgres char_length counts them), backing off to a whole
+// grapheme so a family emoji, a flag or a skin tone isn't split (where Intl.Segmenter is missing, a code-point cut,
+// which still never leaves half a surrogate pair).
+const cut = (s: string, n: number) => {
+  if (s.length <= n) return s;
+  // Only the head is looked at (n code points are at most 2n code units; one more unit tells "longer than n"), so a
+  // huge field isn't spread whole. A grapheme cut short at the head's end never fits, as the head holds more than n.
+  const head = s.slice(0, 2 * n + 1);
+  const points = Array.from(head);
+  if (points.length <= n) return s;
+  const Segmenter = (Intl as unknown as { Segmenter?: new (l?: string, o?: { granularity: 'grapheme' }) => { segment: (t: string) => Iterable<{ segment: string }> } }).Segmenter;
+  if (!Segmenter) return points.slice(0, n).join('');
+  let out = '';
+  let count = 0;
+  for (const { segment } of new Segmenter(undefined, { granularity: 'grapheme' }).segment(head)) {
+    const size = Array.from(segment).length;
+    if (count + size > n) break;
+    out += segment;
+    count += size;
+  }
+  return out;
+};
+/** As the app's money(): whole dollars as "$40"; an amount with cents keeps them ("$12.50"), so it isn't shown rounded. */
+const money = (n: number) => {
+  const cents = Math.round(n * 100) % 100 !== 0;
+  return `$${n.toLocaleString('en-US', cents ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 })}`;
+};
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -11,39 +42,39 @@ const CORS = {
 const APPROVER_ROLES = ['parent', 'spouse', 'grandparent'];
 /** Same as HUDDLE_SIGNS in src/lib/safety.ts. */
 const HUDDLE_SIGNS = 3;
-/** "What's happening right now?" situations, as the push notification names them. */
-const SITUATIONS: Record<string, [string, string]> = {
-  unresponsive: ['Someone may be overdosing', 'Alguien podría estar teniendo una sobredosis'],
-  suicide: ['Someone is talking about suicide or self-harm', 'Alguien habla de suicidio o de hacerse daño'],
-  angry: ['Things are angry or unsafe at home', 'Hay enojo o peligro en casa'],
-  intoxicated: ['Your loved one is drunk or high', 'Tu ser querido está bajo los efectos del alcohol o las drogas'],
-  money: ['Your loved one is asking for money', 'Tu ser querido está pidiendo dinero'],
-  found: ['Drugs or alcohol were found', 'Se encontraron drogas o alcohol'],
-  missing: ['Your loved one can’t be reached', 'No se logra localizar a su ser querido'],
-  lying: ['A lie or a broken promise came out', 'Salió a la luz una mentira o una promesa rota'],
-  usingAgain: ['Your loved one may be using again', 'Puede que su ser querido haya vuelto a consumir'],
-  refusesHelp: ['Your loved one is refusing help', 'Tu ser querido está rechazando la ayuda'],
-  wantsHelp: ['Your loved one is asking for help', 'Tu ser querido está pidiendo ayuda'],
-  leavingTreatment: ['Your loved one wants to leave treatment', 'Tu ser querido quiere dejar el tratamiento'],
-  other: ['A hard moment at home', 'Un momento difícil en casa'],
-};
+// Pushes show on the lock screen (Android shows their text by default): the family-safety, came-home, missed-appointment
+// and money-request ones say who and that something needs them; what happened (a situation, a place, an appointment, an
+// amount) stays in the app.
+
+/** A practice is emailed about one family's urgent messages at most this often (each one is still pushed). */
+const URGENT_EMAIL_GAP_MS = 10 * 60e3;
+/** How many of a day's urgent messages the run check reads. */
+const URGENT_RUN_READ = 1000;
 
 type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home';
-interface Member { id: string; user_id: string | null; name: string; role: string; status: string }
+interface Member { id: string; user_id: string | null; name: string; role: string; status: string; left_at?: string | null; created_at?: string }
 
 /**
- * Who can approve new members and handoffs (mirrors is_family_approver): parents/partners with an account; with none,
- * the other account holders — the person in recovery only while they're the family's only account.
+ * Who approves for a family: members, handoffs, money (mirrors family_approver_ids): parents/partners with an account;
+ * with none, the other account holders; when all of them are the person in recovery, the earliest-joined of them.
  */
 function approversOf(active: Member[]): Member[] {
   const holders = active.filter((m) => m.user_id);
   const approvers = holders.filter((m) => APPROVER_ROLES.includes(m.role));
   if (approvers.length) return approvers;
   const others = holders.filter((m) => m.role !== 'recovery');
-  return others.length ? others : holders;
+  if (others.length) return others;
+  const first = [...holders].sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? '') || a.id.localeCompare(b.id))[0];
+  return first ? [first] : [];
 }
 
-Deno.serve(async (req) => {
+// A read that fails throws (rather than reading as "nobody to tell"), and is answered as a 503.
+Deno.serve((req) => handle(req).catch((e) => {
+  console.error('notify', e);
+  return json({ error: 'temporarily unavailable' }, 503);
+}));
+
+async function handle(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const url = Deno.env.get('SUPABASE_URL')!;
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -60,11 +91,10 @@ Deno.serve(async (req) => {
   }
 
   let body: { event?: Event; id?: string };
-  try {
-    body = await req.json();
-  } catch {
-    return json({ error: 'bad json' }, 400);
-  }
+  const got = await readJson(req, SMALL_BODY);
+  if (!got.ok && got.tooLarge) return tooLarge(CORS);
+  if (!got.ok) return json({ error: 'bad json' }, 400);
+  body = got.value;
   const { event, id } = body;
   if (!event || !id) return json({ error: 'event and id required' }, 400);
 
@@ -78,35 +108,66 @@ Deno.serve(async (req) => {
   const caller = (callerRows ?? []) as (Member & { family_id: string })[];
 
   const load = async (table: string) => {
-    const { data } = await admin.from(table).select('*').eq('id', id).maybeSingle();
+    const { data, error } = await admin.from(table).select('*').eq('id', id).maybeSingle();
+    if (error) throw error; // a failed read isn't "not found": answered as a 5xx
     return data as Record<string, any> | null;
   };
   const membersOf = async (fid: string) => {
-    const { data } = await admin.from('family_members').select('id, user_id, name, role, status').eq('family_id', fid);
+    const { data, error } = await admin.from('family_members').select('id, user_id, name, role, status, left_at, created_at').eq('family_id', fid);
+    if (error) throw error;
     return (data ?? []) as Member[];
   };
   const activeIn = (fid: string) => caller.find((c) => c.family_id === fid && c.status === 'active');
+  // Who a push can go to: active and still in the family (a member who left keeps a row with left_at).
+  const isCurrent = (m: Member) => m.status === 'active' && !m.left_at;
 
   let familyId: string | undefined;
   let recipients: Member[] = [];
+  // Set when this call claimed a once-every-few-days alert: undoes the claim if no push was accepted.
+  let unclaim: (() => Promise<void>) | null = null;
   const copy: Record<'en' | 'es', { title: string; message: string }> = { en: { title: 'FamilyBridge', message: '' }, es: { title: 'FamilyBridge', message: '' } };
   const set = (en: [string, string], es: [string, string]) => {
     copy.en = { title: en[0], message: en[1] };
     copy.es = { title: es[0], message: es[1] };
   };
+  // Further recipients who get a copy of their own (the referring practice on an accepted handoff). Someone among the
+  // main recipients gets only the main copy.
+  const extra: { recipients: Member[]; copy: typeof copy }[] = [];
 
   let senderUserId: string | null = userId;
-  let emailTo: string[] = [];
+  type Lang = 'en' | 'es';
+  let emailTo: { email: string; lang: Lang }[] = [];
+  let emailKey: string | undefined;
+  // Emails are queued and sent alongside the push at the end, so a failed email never holds up or loses a push.
+  // Each address gets the copy in its own language (as its pushes do): one email per language group.
+  const emails: { to: string[]; subject: string; html: string; text: string; key?: string }[] = [];
+  // `key`: a Resend idempotency key (one per language group), so at most one email goes out per key.
+  const queueEmail = (to: { email: string; lang: Lang }[], appNote: Record<Lang, string>, key?: string) => {
+    for (const lang of ['en', 'es'] as const) {
+      const group = to.filter((r) => r.lang === lang).map((r) => r.email);
+      if (!group.length) continue;
+      const c = copy[lang];
+      // Line breaks kept (after escaping), as in the crisis report: an urgent message doesn't run together.
+      emails.push({ ...(key ? { key: `${key}-${lang}` } : {}), to: group, subject: c.title, html: `<p><strong>${esc(c.title)}</strong></p><p>${esc(c.message).replace(/\n/g, '<br>')}</p><p style="color:#667384">${appNote[lang]}</p>`, text: `${c.title}\n\n${c.message}\n\n${appNote[lang]}` });
+    }
+  };
   const staffOf = async (orgId: string) => {
-    const { data } = await admin.from('org_staff').select('id, user_id, name').eq('org_id', orgId).eq('status', 'active');
+    const { data, error } = await admin.from('org_staff').select('id, user_id, name').eq('org_id', orgId).eq('status', 'active');
+    if (error) throw error; // not "nobody staffs this practice"
     return (data ?? []) as { id: string; user_id: string | null; name: string }[];
   };
+  // Each person's email address and language: the locale of their newest push token, else English.
   const emailsOf = async (userIds: (string | null)[]) => {
-    const out: string[] = [];
-    for (const uid of userIds) {
-      if (!uid) continue;
+    const ids = [...new Set(userIds.filter((x): x is string => !!x))];
+    const lang = new Map<string, Lang>();
+    if (ids.length) {
+      const { data: toks } = await admin.from('push_tokens').select('user_id, locale, updated_at').in('user_id', ids).order('updated_at', { ascending: false });
+      for (const t of (toks ?? []) as { user_id: string; locale: string | null }[]) if (!lang.has(t.user_id)) lang.set(t.user_id, t.locale === 'es' ? 'es' : 'en');
+    }
+    const out: { email: string; lang: Lang }[] = [];
+    for (const uid of ids) {
       const { data } = await admin.auth.admin.getUserById(uid);
-      if (data?.user?.email) out.push(data.user.email);
+      if (data?.user?.email) out.push({ email: data.user.email, lang: lang.get(uid) ?? 'en' });
     }
     return out;
   };
@@ -115,7 +176,8 @@ Deno.serve(async (req) => {
 
   if (event === 'crisis_started') {
     // A family started a 24-hour crisis session: push + email everyone staffing the crisis line.
-    const { data: link } = await admin.from('family_links').select('family_id, org_id, kind, connected_by').eq('id', id).maybeSingle();
+    const { data: link, error: linkError } = await admin.from('family_links').select('family_id, org_id, kind, connected_by').eq('id', id).maybeSingle();
+    if (linkError) throw linkError; // not "no such link": answered as a 503, and crisis-close pages again
     if (!link || link.kind !== 'crisis') return json({ error: 'not found' }, 404);
     familyId = link.family_id;
     const { data: fam } = await admin.from('families').select('name').eq('id', familyId).single();
@@ -133,7 +195,7 @@ Deno.serve(async (req) => {
     const { data: fam } = await admin.from('families').select('name').eq('id', familyId).single();
     senderUserId = null;
     if (event === 'handoff_request') {
-      recipients = approversOf((await membersOf(familyId!)).filter((m) => m.status === 'active'));
+      recipients = approversOf((await membersOf(familyId!)).filter(isCurrent));
       if (h.kind === 'invite')
         set([`${h.to_org_name} invited you to keep working together`, `Accept to stay connected after your SOS session. Open FamilyBridge to respond.`],
             [`${h.to_org_name} te invitó a seguir trabajando juntos`, `Acepta para seguir conectados después de tu sesión SOS. Abre FamilyBridge para responder.`]);
@@ -142,14 +204,32 @@ Deno.serve(async (req) => {
             [`${h.from_org_name} recomienda ${h.to_org_name}`, `Revisa la transferencia y elige qué compartir. Abre FamilyBridge para aprobar.`]);
     } else {
       const staffTo = await staffOf(h.to_org);
-      const staffFrom = h.from_org ? await staffOf(h.from_org) : [];
-      recipients = asRecipients([...staffTo, ...staffFrom]);
+      // An invitation's from_org is the inviting practice itself: only the receiving copy goes to it.
+      const staffFrom = h.from_org && h.from_org !== h.to_org ? await staffOf(h.from_org) : [];
+      recipients = asRecipients(staffTo);
+      if (staffFrom.length) {
+        const f = { en: fam?.name ?? 'A family', es: fam?.name ?? 'Una familia' };
+        extra.push({
+          recipients: asRecipients(staffFrom),
+          copy: { en: { title: `${f.en} moved to ${h.to_org_name}`, message: `${f.en} accepted your referral to ${h.to_org_name}.` }, es: { title: `${f.es} pasó a ${h.to_org_name}`, message: `${f.es} aceptó tu derivación a ${h.to_org_name}.` } },
+        });
+      }
       emailTo = await emailsOf(staffTo.map((st) => st.user_id));
       if (h.kind === 'invite')
         set([`New client: ${fam?.name ?? 'A family'}`, `${fam?.name ?? 'A family'} accepted your invitation and is now an ongoing family in your caseload.`],
             [`Nuevo cliente: ${fam?.name ?? 'Una familia'}`, `${fam?.name ?? 'Una familia'} aceptó tu invitación y ya es una familia de tu cartera.`]);
-      else set([`New family: ${fam?.name ?? 'A family'}`, `${fam?.name ?? 'A family'} accepted the handoff from ${h.from_org_name} to ${h.to_org_name}. Their history is in their family file.`],
-          [`Nueva familia: ${fam?.name ?? 'Una familia'}`, `${fam?.name ?? 'Una familia'} aceptó la transferencia de ${h.from_org_name} a ${h.to_org_name}. Su historial está en su expediente.`]);
+      else {
+        // History is only shared when the referral included it and the referring practice still exists (accept_handoff
+        // grants it only then): a referral without history, or from a deleted practice, doesn't claim any.
+        const history = !!(h.include_history && h.from_org);
+        set([`New family: ${fam?.name ?? 'A family'}`, `${fam?.name ?? 'A family'} accepted the handoff from ${h.from_org_name} to ${h.to_org_name}.${history ? ' Their history is in their family file.' : ''}`],
+            [`Nueva familia: ${fam?.name ?? 'Una familia'}`, `${fam?.name ?? 'Una familia'} aceptó la transferencia de ${h.from_org_name} a ${h.to_org_name}.${history ? ' Su historial está en su expediente.' : ''}`]);
+      }
+      // Nothing waits for a reply and nothing is urgent: a neutral note (the 911/988 one is for crisis sessions).
+      if (emailTo.length) {
+        queueEmail(emailTo, { en: 'Open FamilyBridge to see their family file.', es: 'Abre FamilyBridge para ver su expediente.' });
+        emailTo = [];
+      }
     }
   } else if (event === 'pro_chat') {
     const row = await load('chat_messages');
@@ -158,7 +238,7 @@ Deno.serve(async (req) => {
     const { data: st } = await admin.from('org_staff').select('name, user_id, organizations(name, brand_name)').eq('id', row.sender_staff_id).single();
     const org = Array.isArray(st?.organizations) ? st?.organizations[0] : st?.organizations;
     senderUserId = st?.user_id ?? null;
-    recipients = (await membersOf(familyId!)).filter((m) => m.status === 'active');
+    recipients = (await membersOf(familyId!)).filter(isCurrent);
     const who = `${st?.name ?? 'Your professional'} (${org?.brand_name ?? org?.name ?? ''})`;
     set([`${who} · Family chat`, row.text], [`${who} · Chat familiar`, row.text]);
   } else if (event === 'care_completed') {
@@ -167,7 +247,7 @@ Deno.serve(async (req) => {
     familyId = link.family_id;
     const { data: org } = await admin.from('organizations').select('name, brand_name').eq('id', link.org_id).single();
     const name = org?.brand_name ?? org?.name ?? 'Your care team';
-    recipients = (await membersOf(familyId!)).filter((m) => m.status === 'active');
+    recipients = (await membersOf(familyId!)).filter(isCurrent);
     senderUserId = null;
     set([`${name} completed their part of your care 🎉`, link.end_note || 'Your history stays with your family in FamilyBridge.'],
         [`${name} completó su parte de tu cuidado 🎉`, link.end_note || 'Tu historial sigue con tu familia en FamilyBridge.']);
@@ -175,18 +255,24 @@ Deno.serve(async (req) => {
     const row = await load(event === 'care_message' ? 'care_messages' : 'care_tasks');
     if (!row) return json({ error: 'not found' }, 404);
     familyId = row.family_id;
-    const { data: org } = await admin.from('organizations').select('name').eq('id', row.org_id).single();
+    const { data: org } = await admin.from('organizations').select('name, brand_name').eq('id', row.org_id).single();
     const { data: fam } = await admin.from('families').select('name').eq('id', familyId).single();
     const staff = await staffOf(row.org_id);
-    const family = (await membersOf(familyId!)).filter((m) => m.status === 'active');
-    const practice = org?.name ?? 'Your care team';
+    const everyone = await membersOf(familyId!);
+    const family = everyone.filter(isCurrent);
+    // The name it set for families, as every screen shows it.
+    const practice = org?.brand_name?.trim() || org?.name || 'Your care team';
     if (event === 'care_message' && row.sender_member_id) {
-      const sender = family.find((m) => m.id === row.sender_member_id);
+      const sender = everyone.find((m) => m.id === row.sender_member_id);
       senderUserId = sender?.user_id ?? null;
       const who = sender?.name ?? 'Family';
       recipients = asRecipients(staff);
       if (row.urgent) {
         set([`🚨 URGENT — ${fam?.name ?? who}`, `${who}: ${row.text}`], [`🚨 URGENTE — ${fam?.name ?? who}`, `${who}: ${row.text}`]);
+        // Every urgent message tries the email of its 10-minute run, keyed by the run's first message: Resend sends at
+        // most one email per key, so the run's email goes out once, by whichever message first gets it through (a
+        // failed send of the first one doesn't hold back the next).
+        emailKey = `urgent-email-${await urgentEmailRun(admin, row)}`;
         emailTo = await emailsOf(staff.map((st) => st.user_id));
       } else {
         set([`${who} (${practice})`, row.text], [`${who} (${practice})`, row.text]);
@@ -195,24 +281,35 @@ Deno.serve(async (req) => {
       const author = staff.find((st) => st.id === (row.sender_staff_id ?? row.created_by_staff_id));
       senderUserId = author?.user_id ?? null;
       if (event === 'care_message') {
-        recipients = family;
+        // Only those who can read it: the row says if it's kept from someone in recovery (who it answers still gets it).
+        recipients = family.filter((m) => m.role !== 'recovery' || !row.hidden_from_recovery || m.id === row.answers_member);
         set([`${practice} · ${author?.name ?? ''}`, row.text], [`${practice} · ${author?.name ?? ''}`, row.text]);
       } else {
-        recipients = row.assigned_member_id ? family.filter((m) => m.id === row.assigned_member_id) : family;
-        set([`New task from ${practice}`, row.title], [`Nueva tarea de ${practice}`, row.title]);
+        const assignee = row.assigned_member_id ? family.find((m) => m.id === row.assigned_member_id) : null;
+        if (assignee && !assignee.user_id && !assignee.left_at) {
+          // A member with no account of their own (who hasn't left) gets nothing on a phone: the task goes to those who
+          // can act for them, as can_act_for allows (the family's current members with an account), naming them.
+          recipients = family.filter((m) => m.id !== assignee.id && m.user_id && !m.left_at);
+          set([`New task from ${practice}`, `For ${assignee.name}: ${row.title}`], [`Nueva tarea de ${practice}`, `Para ${assignee.name}: ${row.title}`]);
+        } else {
+          recipients = row.assigned_member_id ? family.filter((m) => m.id === row.assigned_member_id) : family;
+          set([`New task from ${practice}`, row.title], [`Nueva tarea de ${practice}`, row.title]);
+        }
       }
     }
     if (emailTo.length) {
-      const subject = copy.en.title;
-      const appNote = 'Open FamilyBridge to reply.';
-      await sendEmail(emailTo, subject, `<p><strong>${esc(copy.en.title)}</strong></p><p>${esc(copy.en.message)}</p><p style="color:#667384">${appNote}</p>`, `${copy.en.title}\n\n${copy.en.message}\n\n${appNote}`);
+      // Only an urgent family message is emailed, at most once every 10 minutes per family and practice.
+      queueEmail(emailTo, {
+        en: 'Open FamilyBridge to reply. More urgent messages may follow in the app (this email is sent at most once every 10 minutes).',
+        es: 'Abre FamilyBridge para responder. Puede que lleguen más mensajes urgentes en la app (este correo se envía como máximo una vez cada 10 minutos).',
+      }, emailKey);
       emailTo = [];
     }
   } else if (event === 'member_pending') {
     const me = caller.find((c) => c.id === id && c.status === 'pending');
     if (!me) return json({ error: 'not found' }, 404);
     familyId = me.family_id;
-    recipients = approversOf((await membersOf(familyId)).filter((m) => m.status === 'active'));
+    recipients = approversOf((await membersOf(familyId)).filter(isCurrent));
     set(['Someone wants to join', `${me.name} asked to join your family. Open FamilyBridge to approve.`], ['Alguien quiere unirse', `${me.name} pidió unirse a tu familia. Abre FamilyBridge para aprobar.`]);
   } else if (event === 'ask' || event === 'pact_updated' || event === 'trust_earned') {
     // Together: one voice (asks), the loved one asking for help, pact changes and trust earned back.
@@ -221,11 +318,12 @@ Deno.serve(async (req) => {
     familyId = row.family_id;
     const me = activeIn(familyId!);
     if (!me) return json({ error: 'forbidden' }, 403);
-    const everyone = (await membersOf(familyId!)).filter((m) => m.status === 'active' && m.user_id);
+    const current = (await membersOf(familyId!)).filter((m) => m.status === 'active' && !m.left_at);
+    const everyone = current.filter((m) => m.user_id);
     const helpers = everyone.filter((m) => m.role !== 'recovery' && m.id !== row.member_id);
-    const loved = everyone.find((m) => m.role === 'recovery');
+    // The loved one may have no account of their own: they're found among every current member.
+    const loved = current.find((m) => m.role === 'recovery');
     if (event === 'ask') {
-      const kinds: Record<string, [string, string]> = { money: ['money', 'dinero'], housing: ['a place to stay', 'un lugar donde quedarse'], ride: ['a ride', 'que lo lleven'], bills: ['a bill to be paid', 'que le paguen una cuenta'], legal: ['legal help', 'ayuda legal'], other: ['something', 'algo'] };
       if (row.kind === 'help') {
         if (row.member_id !== me.id) return json({ error: 'forbidden' }, 403);
         recipients = helpers;
@@ -233,13 +331,12 @@ Deno.serve(async (req) => {
       } else {
         if (row.member_id !== me.id) return json({ error: 'forbidden' }, 403);
         recipients = helpers;
-        const [en, es] = kinds[row.kind] ?? kinds.other;
         if (row.response === 'struggling') {
-          set([`${me.name} could use support`, `${me.name} is finding it hard to hold the line on ${en}. A quick call or text can help.`], [`${me.name} necesita apoyo`, `A ${me.name} le está costando mantener el acuerdo sobre ${es}. Una llamada o un mensaje pueden ayudar.`]);
+          set([`${me.name} could use support`, `${me.name} is finding it hard to hold the line. A quick call or text can help.`], [`${me.name} necesita apoyo`, `A ${me.name} le está costando mantener el acuerdo. Una llamada o un mensaje pueden ayudar.`]);
         } else {
           const how: Record<string, [string, string]> = { holding: ['held the line', 'mantuvo el acuerdo'], family: ['is bringing it to the family', 'lo traerá a la familia'], yes: ['said yes', 'dijo que sí'] };
           const [hEn, hEs] = how[row.response] ?? how.holding;
-          set([`${loved?.name ?? 'Your loved one'} asked ${me.name} for ${en}`, `${me.name} ${hEn}.`], [`${loved?.name ?? 'Tu ser querido'} le pidió ${es} a ${me.name}`, `${me.name} ${hEs}.`]);
+          set([`${loved?.name ?? 'Your loved one'} asked ${me.name} for something`, `${me.name} ${hEn}.`], [`${loved?.name ?? 'Tu ser querido'} le pidió algo a ${me.name}`, `${me.name} ${hEs}.`]);
         }
       }
     } else if (event === 'pact_updated') {
@@ -257,20 +354,33 @@ Deno.serve(async (req) => {
     familyId = row.family_id;
     const me = activeIn(familyId!);
     if (!me || row.member_id !== me.id) return json({ error: 'forbidden' }, 403);
-    const helpers = (await membersOf(familyId!)).filter((m) => m.status === 'active' && m.user_id && m.role !== 'recovery');
+    const helpers = (await membersOf(familyId!)).filter((m) => isCurrent(m) && m.user_id && m.role !== 'recovery');
     if (event === 'moment') {
       if (!row.told_family) return json({ sent: 0 });
-      const [en, es] = SITUATIONS[row.situation] ?? SITUATIONS.other;
       recipients = helpers;
-      set([`${me.name} is handling something right now`, `${en}. Open FamilyBridge to see the plan and back them up.`], [`${me.name} está manejando algo ahora mismo`, `${es}. Abre FamilyBridge para ver el plan y darle tu apoyo.`]);
+      set([`${me.name} needs the family right now`, 'Open FamilyBridge to see what’s happening and back them up.'], [`${me.name} necesita a la familia ahora mismo`, 'Abre FamilyBridge para ver qué está pasando y darle tu apoyo.']);
     } else {
       // Only when signs reach a huddle (HUDDLE_SIGNS distinct signs in 7 days), and at most once every 3 days.
-      const { data: recent } = await admin.from('warning_observations').select('sign').eq('family_id', familyId).gte('created_at', new Date(Date.now() - 7 * 864e5).toISOString());
+      const { data: recent, error: recentError } = await admin.from('warning_observations').select('sign').eq('family_id', familyId).gte('created_at', new Date(Date.now() - 7 * 864e5).toISOString());
+      if (recentError) throw recentError; // not "too few signs": answered 503, so the app can try again
       const distinct = new Set(((recent ?? []) as { sign: string }[]).map((r) => r.sign.trim().toLowerCase())).size;
       if (distinct < HUDDLE_SIGNS) return json({ sent: 0 });
-      const cutoff = new Date(Date.now() - 3 * 864e5).toISOString();
-      const { data: claimed } = await admin.from('families').update({ radar_alert_at: new Date().toISOString() }).eq('id', familyId!).or(`radar_alert_at.is.null,radar_alert_at.lt.${cutoff}`).select('id');
+      // Claimed by a compare-and-set on the last alert's time, so that, if no push is accepted, it can be put back (and
+      // only if nobody claimed it since): otherwise the family's huddle alert would be silenced for 3 days.
+      const cutoff = Date.now() - 3 * 864e5;
+      const { data: fam, error: famError } = await admin.from('families').select('radar_alert_at').eq('id', familyId!).maybeSingle();
+      if (famError) throw famError;
+      const prev: string | null = fam?.radar_alert_at ?? null;
+      if (!fam || (prev && new Date(prev).getTime() >= cutoff)) return json({ sent: 0 });
+      const stamp = new Date().toISOString();
+      const claim = admin.from('families').update({ radar_alert_at: stamp }).eq('id', familyId!);
+      const { data: claimed, error: claimError } = await (prev ? claim.eq('radar_alert_at', prev) : claim.is('radar_alert_at', null)).select('id');
+      if (claimError) throw claimError;
       if (!claimed?.length) return json({ sent: 0 });
+      unclaim = async () => {
+        const { error } = await admin.from('families').update({ radar_alert_at: prev }).eq('id', familyId!).eq('radar_alert_at', stamp);
+        if (error) console.error('notify: could not put back radar_alert_at', familyId, error.message);
+      };
       recipients = helpers;
       set(['Time for a calm family huddle', `${distinct} warning signs were noticed this week. Talk it through together — your relapse plan is ready in FamilyBridge.`], ['Es momento de hablar en familia', `Se notaron ${distinct} señales de alerta esta semana. Háblenlo con calma entre ustedes: su plan ante una recaída está listo en FamilyBridge.`]);
     }
@@ -282,14 +392,14 @@ Deno.serve(async (req) => {
     const { data: fam } = await admin.from('families').select('came_home').eq('id', familyId).maybeSingle();
     const home = fam?.came_home as { from?: string; day?: string } | null;
     if (!home?.day || Math.abs(Date.now() - new Date(`${home.day}T12:00:00Z`).getTime()) > 4 * 864e5) return json({ sent: 0 });
-    const everyone = (await membersOf(familyId)).filter((m) => m.status === 'active' && m.user_id);
-    const loved = everyone.find((m) => m.role === 'recovery');
+    const current = (await membersOf(familyId)).filter((m) => m.status === 'active' && !m.left_at);
+    const everyone = current.filter((m) => m.user_id);
+    // The loved one may have no account of their own: they're found among every current member.
+    const loved = current.find((m) => m.role === 'recovery');
     recipients = everyone.filter((m) => m.role !== 'recovery');
-    const from: Record<string, [string, string]> = { treatment: ['treatment', 'el tratamiento'], detox: ['detox', 'la desintoxicación'], jail: ['jail', 'la cárcel'], hospital: ['the hospital', 'el hospital'], other: ['time away', 'un tiempo fuera'] };
-    const [fEn, fEs] = from[home.from ?? 'other'] ?? from.other;
     set(
-      [`${loved?.name ?? 'Your loved one'} is home from ${fEn}`, 'After time without using, tolerance is lower and overdose risk is higher. Make sure there’s naloxone (Narcan) in the house and everyone knows where it is.'],
-      [`${loved?.name ?? 'Tu ser querido'} volvió de ${fEs}`, 'Después de un tiempo sin consumir, la tolerancia es menor y el riesgo de sobredosis, mayor. Asegúrense de tener naloxona (Narcan) en casa y de que todos sepan dónde está.'],
+      [`${loved?.name ?? 'Your loved one'} is home`, 'Open FamilyBridge for what to have ready this week.'],
+      [`${loved?.name ?? 'Tu ser querido'} está en casa`, 'Abre FamilyBridge para ver qué tener listo esta semana.'],
     );
   } else {
     const table = { finance_request: 'finance_requests', finance_vote: 'finance_requests', pause: 'chat_messages', appointment_missed: 'appointments', win: 'wins', boundary_proposed: 'boundaries' }[event];
@@ -299,58 +409,133 @@ Deno.serve(async (req) => {
     familyId = row.family_id;
     const me = activeIn(familyId!);
     if (!me) return json({ error: 'forbidden' }, 403);
-    const all = (await membersOf(familyId!)).filter((m) => m.status === 'active' && m.id !== me.id);
-    const name = (mid: string) => all.find((m) => m.id === mid)?.name ?? me.name;
+    const others = (await membersOf(familyId!)).filter((m) => m.status === 'active');
+    // Pushed: those still in the family. Named: anyone the row is about, a member who has since left included.
+    const active = others.filter((m) => !m.left_at);
+    const all = active.filter((m) => m.id !== me.id);
+    const name = (mid: string) => others.find((m) => m.id === mid)?.name ?? me.name;
 
     if (event === 'finance_request') {
-      recipients = all.filter((m) => APPROVER_ROLES.includes(m.role) && m.id !== row.requester_id);
-      const amt = `$${Number(row.amount).toFixed(0)}`;
-      set(['Money request', `${name(row.requester_id)} requested ${amt} — ${row.purpose}. Your vote is needed.`], ['Solicitud de dinero', `${name(row.requester_id)} pidió ${amt} — ${row.purpose}. Se necesita tu voto.`]);
+      recipients = approversOf(active).filter((m) => m.id !== me.id && m.id !== row.requester_id);
+      set(['Money request', `${name(row.requester_id)} made a money request. Open FamilyBridge to vote.`], ['Solicitud de dinero', `${name(row.requester_id)} hizo una solicitud de dinero. Abre FamilyBridge para votar.`]);
     } else if (event === 'finance_vote') {
       if (row.status === 'pending') return json({ sent: 0 });
       recipients = all.filter((m) => m.id === row.requester_id);
-      const amt = `$${Number(row.amount).toFixed(0)}`;
-      if (row.status === 'approved') set(['Request approved', `Your ${amt} request for ${row.purpose} was approved.`], ['Solicitud aprobada', `Tu solicitud de ${amt} para ${row.purpose} fue aprobada.`]);
-      else set(['Request declined', `Your ${amt} request for ${row.purpose} was declined.`], ['Solicitud rechazada', `Tu solicitud de ${amt} para ${row.purpose} fue rechazada.`]);
+      // No amount or purpose on a lock screen, as with the request itself.
+      if (row.status === 'approved') set(['Request approved', 'Your money request was approved.'], ['Solicitud aprobada', 'Tu solicitud de dinero fue aprobada.']);
+      else set(['Request declined', 'Your money request was declined.'], ['Solicitud rechazada', 'Tu solicitud de dinero fue rechazada.']);
     } else if (event === 'pause') {
       if (row.kind !== 'pause') return json({ sent: 0 });
+      // A pause the server recorded a poster for is announced only by that poster, with their name as it is now and
+      // only the topic and window from its text (anything else in it never reaches a phone, as it never shows in the
+      // app). One posted before posters were recorded keeps its stored text.
+      if (row.posted_by && row.posted_by !== me.id) return json({ error: 'forbidden' }, 403);
       recipients = all;
-      set(['Pause requested', row.text], ['Se pidió una pausa', row.text]);
+      if (row.posted_by) set(['Pause requested', pauseText('en', me.name, String(row.text ?? ''))], ['Se pidió una pausa', pauseText('es', me.name, String(row.text ?? ''))]);
+      else set(['Pause requested', row.text], ['Se pidió una pausa', row.text]);
     } else if (event === 'appointment_missed') {
       if (row.status !== 'missed') return json({ sent: 0 });
-      recipients = all;
-      set(['Missed appointment', `${name(row.member_id)} missed ${row.title}. A good moment for a calm check-in.`], ['Cita perdida', `${name(row.member_id)} faltó a ${row.title}. Buen momento para hablar con calma.`]);
+      // A coaching line for the helpers: not sent to the person who missed it, as the other helper pushes leave out
+      // the person they're about, and not to the person in recovery when it's someone else's.
+      recipients = all.filter((m) => m.id !== row.member_id && m.role !== 'recovery');
+      set(['Missed appointment', `${name(row.member_id)} missed an appointment. A good moment for a calm check-in.`], ['Cita perdida', `${name(row.member_id)} faltó a una cita. Buen momento para hablar con calma.`]);
     } else if (event === 'win') {
       recipients = all;
       set([`${name(row.member_id)} shared a win 🎉`, row.text], [`${name(row.member_id)} compartió un logro 🎉`, row.text]);
     } else if (event === 'boundary_proposed') {
       recipients = all;
-      set(['New boundary proposed', `If ${row.if_text}, then ${row.then_text}. Do you agree?`], ['Nuevo límite propuesto', `Si ${row.if_text}, entonces ${row.then_text}. ¿Estás de acuerdo?`]);
+      set(['New boundary proposed', 'Your family proposed a boundary. Open FamilyBridge to answer.'], ['Nuevo límite propuesto', 'Tu familia propuso un límite. Abre FamilyBridge para responder.']);
     }
   }
 
   if (emailTo.length) {
-    const appNote = 'Open FamilyBridge to reply. If anyone is in danger, the family has been shown 911 and 988.';
-    await sendEmail(emailTo, copy.en.title, `<p><strong>${esc(copy.en.title)}</strong></p><p>${esc(copy.en.message)}</p><p style="color:#667384">${appNote}</p>`, `${copy.en.title}\n\n${copy.en.message}\n\n${appNote}`);
+    // Only crisis_started gets here (care_message and handoff_accepted queue their own).
+    queueEmail(emailTo, {
+      en: 'Open FamilyBridge to reply. If anyone is in danger, the family has been shown 911 and 988.',
+      es: 'Abre FamilyBridge para responder. Si alguien está en peligro, a la familia se le han mostrado el 911 y el 988.',
+    });
   }
-  const userIds = recipients.map((m) => m.user_id).filter((x): x is string => !!x && x !== senderUserId);
-  if (!userIds.length) return json({ sent: 0 });
-  const { data: tokens } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
-  const rows = (tokens ?? []) as { token: string; locale: 'en' | 'es' }[];
-  const list = rows.map((t) => t.token);
-  if (!list.length) return json({ sent: 0 });
 
-  const res = await fetch('https://exp.host/--/api/v2/push/send', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify(rows.map((r) => ({ to: r.token, title: copy[r.locale === 'es' ? 'es' : 'en'].title, body: copy[r.locale === 'es' ? 'es' : 'en'].message.slice(0, 180), sound: 'default', data: { event, id } }))),
-  });
-  // Drop tokens Expo says are dead.
-  const out = await res.json().catch(() => ({}));
-  const dead = (out?.data ?? []).map((r: any, i: number) => (r?.details?.error === 'DeviceNotRegistered' ? list[i] : null)).filter(Boolean);
-  if (dead.length) await admin.from('push_tokens').delete().in('token', dead);
-  return json({ sent: list.length - dead.length });
-});
+  const none: PushResult = { sent: 0, failed: 0, dead: [] };
+  const sendPush = async (): Promise<PushResult> => {
+    const seen = new Set<string>(senderUserId ? [senderUserId] : []);
+    const msgs: { to: string; title: string; body: string; sound: string; data: Record<string, unknown> }[] = [];
+    for (const g of [{ recipients, copy }, ...extra]) {
+      const userIds = [...new Set(g.recipients.map((m) => m.user_id).filter((x): x is string => !!x && !seen.has(x)))];
+      userIds.forEach((x) => seen.add(x));
+      if (!userIds.length) continue;
+      const { data: tokens, error: tokensError } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
+      if (tokensError) throw tokensError; // not "nobody has the app"
+      const rows = (tokens ?? []) as { token: string; locale: 'en' | 'es' }[];
+      // Title and body are cut (a long family, member or org name could otherwise push the message past Expo's
+      // 4096-byte limit and it would be lost).
+      for (const r of rows) {
+        const c = g.copy[r.locale === 'es' ? 'es' : 'en'];
+        msgs.push({ to: r.token, title: cut(c.title, 100), body: cut(c.message, 180), sound: 'default', data: { event, id } });
+      }
+    }
+    if (!msgs.length) return none;
+    // In chunks Expo accepts; tokens Expo says are dead are dropped.
+    return sendExpoPush(admin, msgs);
+  };
+
+  // The push goes out first and on its own; emails go alongside it and can't stop it (or each other).
+  // One email per address (Resend takes at most 50 recipients, and staff don't see each other's addresses).
+  const [push, ...mailed] = await Promise.allSettled([sendPush(), ...emails.map((e) => (e.key ? sendEach(e.to, e.subject, e.html, e.text, { idempotencyKey: e.key }) : sendEach(e.to, e.subject, e.html, e.text)))]);
+  // A crisis page counts once someone's push or email was accepted; until then crisis-close pages again.
+  if (event === 'crisis_started' && ((push.status === 'fulfilled' && push.value.sent > 0) || mailed.some((m) => m.status === 'fulfilled' && m.value.sent > 0))) {
+    const { error } = await admin.from('crisis_sessions').update({ paged_at: new Date().toISOString() }).eq('link_id', id).is('paged_at', null);
+    if (error) console.error('notify: could not record the crisis page', error.message);
+  }
+  if (unclaim && (push.status === 'rejected' || !push.value.sent)) await unclaim();
+  if (push.status === 'rejected') {
+    console.error('notify push failed', push.reason);
+    return json({ error: 'push failed' }, 502);
+  }
+  const { sent, failed } = push.value;
+  // Only what Expo accepted counts as sent; nothing accepted when some had to go is a failure.
+  if (failed && !sent) return json({ error: 'push failed', sent, failed }, 502);
+  return json({ sent, failed });
+}
+
+/**
+ * The id of the message that starts this urgent family message's run: the first urgent family message to the practice,
+ * then the next one at least URGENT_EMAIL_GAP_MS after the last run's start. Worked out from the urgent family messages
+ * of the day before it (their own times), so nothing extra is stored and every call agrees. The upper bound is the
+ * row's own `at` as the database gave it (microseconds; a Date would drop them and leave the row itself out). A failed
+ * read, or not finding the message, makes it a run of its own: an urgent email is never held back by this check. Past
+ * URGENT_RUN_READ messages that day, the message's own 10-minute slot is its run.
+ */
+// deno-lint-ignore no-explicit-any
+async function urgentEmailRun(admin: any, row: Record<string, any>): Promise<string> {
+  try {
+    // Someone new asking for help in a session always gets through.
+    if (row.text === 'Asked for help here. / Pidió ayuda aquí.') return row.id;
+    const at = row.at ? new Date(row.at).getTime() : NaN;
+    if (!Number.isFinite(at) || typeof row.at !== 'string') return row.id;
+    const { data, error } = await admin.from('care_messages').select('id, at, sender_member_id').eq('family_id', row.family_id).eq('org_id', row.org_id).eq('urgent', true)
+      .gte('at', new Date(at - 864e5).toISOString()).lte('at', row.at).order('at', { ascending: true }).order('id', { ascending: true }).limit(URGENT_RUN_READ);
+    if (error || !data) return row.id;
+    let last = -Infinity;
+    let start = row.id as string;
+    for (const m of data as { id: string; at: string; sender_member_id: string | null }[]) {
+      if (!m.sender_member_id) continue;
+      const t = new Date(m.at).getTime();
+      if (t - last >= URGENT_EMAIL_GAP_MS) {
+        last = t;
+        start = m.id;
+      }
+      if (m.id === row.id) return start;
+    }
+    // Past URGENT_RUN_READ urgent messages that day the message itself is beyond the read: a 10-minute slot of its own
+    // time stands in for its run, so a flood still emails at most once per slot rather than once per message.
+    if (data.length >= URGENT_RUN_READ) return `${row.family_id}-${row.org_id}-${Math.floor(at / URGENT_EMAIL_GAP_MS)}`;
+    return row.id;
+  } catch (e) {
+    console.error('notify: urgent email check', e);
+    return row.id;
+  }
+}
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });

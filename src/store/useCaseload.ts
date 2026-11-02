@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
 import { dayKey } from '@/lib/dates';
 import { daysInRecovery } from '@/lib/recoveryDays';
-import { awaitingReplySince, caseStatus, computeSignals, medianReplyHours, type CaseStatus, type Signal } from '@/lib/signals';
+import { serverNowMs } from '@/lib/serverClock';
+import { awaitingReplySince, caseStatus, computeSignals, median, medianReplyHours, type CaseStatus, type Signal } from '@/lib/signals';
+import { currentRecovery } from '@/lib/recoveryRows';
 import { usePro } from '@/store/ProStore';
 import type { CareSession, CareTask, CareMessage, Member, ProCase } from '@/types';
 
@@ -21,7 +23,7 @@ export interface CaseRow {
   lastActivity?: string;
 }
 
-const RANK: Record<CaseStatus, number> = { red: 0, yellow: 1, green: 2 };
+const RANK: Record<CaseStatus, number> = { red: 0, yellow: 1, green: 2, unknown: 3 };
 
 export function useCaseload() {
   const { pro } = usePro();
@@ -29,15 +31,16 @@ export function useCaseload() {
     if (!pro) return { rows: [] as CaseRow[], counts: { red: 0, yellow: 0, green: 0 }, awaiting: 0, overdue: 0 };
     const now = new Date();
     const today = dayKey(now);
-    // A time-limited link (an SOS session) that has run out is no longer on the caseload.
-    const live = pro.cases.filter((c) => !c.link.expiresAt || new Date(c.link.expiresAt).getTime() > now.getTime());
+    // A time-limited link (an SOS session) that has run out is no longer on the caseload: by the server's clock, so a
+    // staff phone whose clock runs ahead doesn't drop SOS families early (serverClock.ts).
+    const live = pro.cases.filter((c) => !c.link.expiresAt || new Date(c.link.expiresAt).getTime() > serverNowMs(now.getTime()));
     const rows: CaseRow[] = live.map((c) => {
       const fid = c.link.familyId;
       const tasks = pro.tasks.filter((x) => x.familyId === fid);
       const messages = pro.messages.filter((m) => m.familyId === fid);
       const sessions = pro.sessions.filter((s) => s.familyId === fid).sort((a, b) => a.at.localeCompare(b.at));
-      const signals = computeSignals({ family: c.family, scopes: c.link.scopes, tasks, messages, orgId: pro.org.id, now });
-      const lovedOne = c.family.members.find((m) => m.role === 'recovery' && !m.left) ?? c.family.members.find((m) => m.role === 'recovery');
+      const signals = computeSignals({ family: c.family, scopes: c.link.scopes, tasks, messages, orgId: pro.org.id, now, crisis: c.link.kind === 'crisis' });
+      const lovedOne = currentRecovery(c.family.members);
       const stamps = [
         ...messages.map((m) => m.at),
         ...c.family.meetings.map((m) => `${m.date}T12:00:00.000Z`),
@@ -47,7 +50,7 @@ export function useCaseload() {
       return {
         c,
         signals,
-        status: caseStatus(signals),
+        status: caseStatus(signals, c.link.scopes),
         lovedOne,
         daysSober: daysInRecovery(c.family, now),
         awaitingSince: awaitingReplySince(messages),
@@ -72,11 +75,12 @@ export function useCaseload() {
 /** Per-staff accountability for the practice owner. */
 export function staffStats(rows: CaseRow[], staffId: string) {
   const mine = rows.filter((r) => r.c.link.leadStaffId === staffId);
-  const replies = mine.map((r) => medianReplyHours(r.messages)).filter((x): x is number => x !== null).sort((a, b) => a - b);
+  const replies = mine.map((r) => medianReplyHours(r.messages)).filter((x): x is number => x !== null);
   return {
     families: mine.length,
     awaiting: mine.filter((r) => r.awaitingSince !== null).length,
     overdue: mine.reduce((n, r) => n + r.overdue, 0),
-    medianReply: replies.length ? replies[Math.floor(replies.length / 2)] : null,
+    // The same median as the practice's outcomes (outcomes.ts): for an even count, the mean of the two middle values.
+    medianReply: median(replies),
   };
 }

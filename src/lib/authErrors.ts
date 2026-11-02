@@ -19,3 +19,25 @@ export function friendlyAuthError(message?: string | null): string {
 
 /** Returned by signUp when the account needs email confirmation (shown as a note, not an error). */
 export const CONFIRM_EMAIL = 'confirm-email';
+
+/**
+ * True when the auth server says the signed-in user no longer exists (getUser's error after the account was deleted).
+ * A network failure, a missing session or any other error is not proof of that.
+ */
+export function userGone(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const e = error as { code?: unknown; status?: unknown; message?: unknown };
+  if (e.code === 'user_not_found') return true;
+  return (e.status === 403 || e.status === 404) && typeof e.message === 'string' && /user .*(does not exist|not found)/i.test(e.message);
+}
+
+/**
+ * True when there is no session left to ask with: none stored (auth-js removed it), or its refresh token is unknown to
+ * the auth server (as after the account was deleted). Not proof the account is gone, only that this device is out.
+ */
+export function sessionLost(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const e = error as { name?: unknown; code?: unknown; message?: unknown };
+  if (e.name === 'AuthSessionMissingError' || e.code === 'refresh_token_not_found') return true;
+  return typeof e.message === 'string' && /auth session missing|refresh token not found/i.test(e.message);
+}

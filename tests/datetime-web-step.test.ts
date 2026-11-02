@@ -28,3 +28,19 @@ test('min is "now" rounded up to the next 5 minutes, and a time on the hour is o
   // Rounding across midnight.
   assert.equal(render(new Date(2026, 10, 2, 9, 0), new Date(2026, 10, 1, 23, 58)).min, '2026-11-02T00:00');
 });
+
+test('a year being typed (say 2) keeps a valid 4-digit value, and the input is named by its label', () => {
+  let props: any = null;
+  const { DateTimeField } = loadModule('src/components/DateTimeField.web.tsx', {
+    react: { createElement: (_t: string, p: any) => { props = p; return null; } },
+    'react/jsx-runtime': { jsx: (type: any, p: any) => ({ type, props: p }), jsxs: (type: any, p: any) => ({ type, props: p }), Fragment: 'F' },
+    'react-native': { View: 'V' }, '@/theme': { colors: {}, radius: {} },
+  });
+  const typing = new Date(2026, 10, 1, 10, 30);
+  typing.setFullYear(2); // what the browser reports after the first digit of a new year
+  DateTimeField({ value: typing, onChange: () => {}, label: 'Expires' });
+  assert.equal(props.value, '0002-11-01T10:30');
+  assert.equal(props['aria-label'], 'Expires');
+  DateTimeField({ value: new Date(2026, 10, 1, 10, 30), onChange: () => {} });
+  assert.equal(props.value, '2026-11-01T10:30');
+});

@@ -1,7 +1,7 @@
 {
   "title": "Cartas de intervención",
   "editTitle": "Tu carta",
-  "intro": "Una carta de intervención se lee en voz alta a tu ser querido para invitarlo a aceptar ayuda hoy. Escríbela aquí, recibe comentarios amables y honestos de la IA y compártela con tu familia y tu intervencionista cuando estés listo.",
+  "intro": "Una carta de intervención se lee en voz alta a tu ser querido para invitarle a aceptar ayuda hoy. Escríbela aquí, recibe comentarios amables y honestos de la IA y compártela con tu familia y tu intervencionista cuando estés lista.",
   "new": "Escribir una carta",
   "mine": "Mis cartas",
   "shared": "Compartidas conmigo",
@@ -76,12 +76,14 @@
   "share": {
     "title": "Compartir",
     "family": "Compartir con la familia",
-    "familyHint": "Otros familiares que apoyan pueden leerla. {{name}} nunca puede.",
+    "familyHint": "Otros familiares que apoyan pueden leerla. {{name, cap}} nunca puede.",
     "lovedOne": "tu ser querido",
     "pro": "Compartir con nuestro profesional",
     "proHint": "Tu intervencionista o coach puede leerla y ayudarte.",
     "ready": "Lista para leer",
     "readyHint": "Márcala como final para que tu equipo lo sepa."
   },
-  "deleteConfirm": "¿Eliminar esta carta? No se puede deshacer."
+  "deleteConfirm": "¿Eliminar esta carta? No se puede deshacer.",
+  "stopSharing": "Dejar de compartir",
+  "stopSharingConfirm": "¿Dejar de compartir esta carta? La familia y el profesional ya no la verán, y solo su autor podría volver a compartirla."
 }

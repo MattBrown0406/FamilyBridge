@@ -2,15 +2,19 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAiConsent } from '@/components/AiConsent';
 import { FreeLeft, PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { useFreeAi } from '@/lib/freeAi';
+import { orgName } from '@/lib/orgName';
 import { isLinkLive } from '@/store/careMap';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ConfirmButton } from '@/components/ConfirmButton';
+import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { Body, Button, Card, H2, Label, Pill, Row, Small } from '@/components/ui';
 import * as ImagePicker from 'expo-image-picker';
-import { askCoach, coachConfigured, CoachError, coachFailureText, looksLikeCrisis, type CoachImage } from '@/lib/coach';
+import { pickWebImages, WEB_IMAGE_TYPES, webBase64 } from '@/lib/webImagePick';
+import { askCoach, coachConfigured, CoachError, coachFailureText, looksLikeCrisis, MAX_SHOT_BYTES, type CoachImage } from '@/lib/coach';
 import { clip } from '@/lib/limits';
 import { daysInRecovery } from '@/lib/recoveryDays';
 import { forFamily } from '@/lib/familyGuard';
@@ -46,7 +50,24 @@ export default function Coach() {
   const [shots, setShots] = useState<(CoachImage & { uri: string })[]>([]);
 
   // Screenshots of texts or emails (up to 3) sent with the next question.
+  const [shotErr, setShotErr] = useState('');
   const pickShots = async () => {
+    setShotErr('');
+    // On the web, through the file picker (the image picker never settles on a non-image), each with its real type;
+    // a file the Coach can't read is refused with a message instead of nothing happening.
+    if (Platform.OS === 'web') {
+      try {
+        const files = await pickWebImages(WEB_IMAGE_TYPES, true);
+        // Too big for the AI: refused here with the screen's "too long" words, before anything is read or sent.
+        if (files.some((f) => (f.size ?? 0) > MAX_SHOT_BYTES)) return setShotErr(t('common:errors.docTooLong'));
+        const picked = await Promise.all(files.map(async (f) => ({ uri: f.uri, data: await webBase64(f.uri), media_type: f.mimeType as CoachImage['media_type'] })));
+        setShots((prev) => [...prev, ...picked].slice(0, 3));
+      } catch (e) {
+        // Not a photo: the image-only words; a photo that couldn't be read: the "couldn't be read" words.
+        setShotErr(t(e instanceof Error && e.message === 'unsupported' ? 'common:errors.imageOnly' : 'common:errors.docUnreadable'));
+      }
+      return;
+    }
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 3, quality: 0.6, base64: true }).catch(() => null);
     if (!r || r.canceled) return;
     const picked = r.assets
@@ -57,6 +78,19 @@ export default function Coach() {
   const [crisis, setCrisis] = useState(false);
   const scroll = useRef<ScrollView>(null);
   const sending = useRef(false);
+  // Where the conversation is scrolled (offset, visible height, content height): a reply doesn't pull someone down who
+  // scrolled up to read while the Coach was thinking.
+  const view = useRef({ y: 0, h: 0, content: 0 });
+  const awayFromEnd = () => view.current.h > 0 && view.current.y + view.current.h < view.current.content - 120;
+  // Earlier conversation: shown from its end once, when it is first laid out.
+  const startedAtEnd = useRef(false);
+  // The reply to bring into view (its top, so a long answer is read from its start), once it is laid out.
+  const reveal = useRef<string | null>(null);
+  // What the composer and the family hold now (a failed question goes back only into an empty composer, in the same family).
+  const composer = useRef({ text, shots });
+  composer.current = { text, shots };
+  const familyNow = useRef(state.familyId);
+  familyNow.current = state.familyId;
   const plus = usePlus();
   // Free families: a few questions a day, then the upgrade card.
   const free = useFreeAi('coach', plus);
@@ -126,20 +160,22 @@ export default function Coach() {
       // Allowance not read yet (a quick first question): read it before the consent sheet or the network call.
       const usedUp = free.usedUp || (!plus && mode === 'synced' && free.left === null && (await free.refresh()) === 0);
       if (usedUp) {
-        // Safety first: crisis help is never behind the upgrade (the crisis card is already showing).
-        if (!looksLikeCrisis(body)) router.push('/tools/subscription');
+        // Safety first: crisis help is never behind the upgrade. The crisis card is already showing, and an emergency
+        // in words the check doesn't know still finds it at the top of this screen, which no AI answer will reach.
+        if (!looksLikeCrisis(body)) router.push({ pathname: '/tools/subscription', params: { from: 'limit' } });
         return;
       }
       if (mode === 'synced' && !(await ai.request())) return;
-      await ask(body, attached);
+      await ask(body, attached, q);
     } finally {
       sending.current = false;
     }
   };
 
-  const ask = async (body: string, attached: typeof shots) => {
+  const ask = async (body: string, attached: typeof shots, typed = body) => {
     setText('');
     setShots([]);
+    composer.current = { text: '', shots: [] };
     if (looksLikeCrisis(body)) setCrisis(true);
     const fid = state.familyId;
     // Only a note about the screenshots is kept in history; the images themselves aren't stored.
@@ -150,43 +186,58 @@ export default function Coach() {
       return;
     }
     setBusy(true);
+    // The reply is brought into view unless the person scrolled up to read meanwhile.
+    const answer = (m: Omit<CoachMessage, 'id' | 'at'>) => {
+      const follow = !awayFromEnd();
+      const msg = push(m, fid);
+      reveal.current = follow ? msg.id : null;
+    };
     try {
       const reply = await askCoach([...state.coach, mine], context, attached.map(({ media_type, data }) => ({ media_type, data })));
-      push({ from: 'coach', text: reply }, fid);
+      answer({ from: 'coach', text: reply });
     } catch (e) {
       if (e instanceof CoachError && e.code === 'plus_required') {
         // The server's sentence explains it; the upgrade card appears above.
         free.markUsedUp(e.reason);
-        push({ from: 'coach', text: e.reason === 'free_limit' ? e.message : t('common:errors.plusRequired') }, fid);
-      } else push({ from: 'coach', text: coachFailureText(e) }, fid);
+        answer({ from: 'coach', text: e.reason === 'free_limit' ? e.message : t('common:errors.plusRequired') });
+      } else {
+        answer({ from: 'coach', text: coachFailureText(e) });
+        // No answer at all (offline, timed out): the question and its screenshots go back into the composer, if it is
+        // still empty and the same family is open, so it can be sent again without retyping.
+        const noAnswer = !(e instanceof CoachError) || e.status === 0;
+        if (noAnswer && familyNow.current === fid && !composer.current.text.trim() && !composer.current.shots.length) {
+          setText(typed);
+          setShots(attached);
+        }
+      }
     } finally {
       if (!plus) void free.refresh();
       setBusy(false);
-      setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     }
   };
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={headerHeight}>
-      <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {crisis ? (
-          <Card tint={colors.coralSoft}>
-            <Row style={{ alignItems: 'flex-start' }}>
-              <Ionicons name="warning" size={20} color={colors.coral} />
-              <View style={{ flex: 1, gap: 6 }}>
-                <Body style={{ fontWeight: '800', color: colors.coral }}>{t('crisis.title')}</Body>
-                <Small style={{ color: colors.ink }}>{t('crisis.body')}</Small>
-                <Button small kind="danger" icon="call" title={t('crisis.open')} onPress={() => router.push('/tools/crisis')} />
-              </View>
-            </Row>
-          </Card>
-        ) : null}
-
+      <ScrollView
+        ref={scroll}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={64}
+        onLayout={(e) => { view.current.h = e.nativeEvent.layout.height; }}
+        onScroll={(e) => { view.current.y = e.nativeEvent.contentOffset.y; view.current.h = e.nativeEvent.layoutMeasurement.height; }}
+        onContentSizeChange={(_w, h) => {
+          view.current.content = h;
+          if (!startedAtEnd.current && state.coach.length > 0) {
+            startedAtEnd.current = true;
+            scroll.current?.scrollToEnd({ animated: false });
+          }
+        }}
+      >
         {(state.care?.links ?? []).some((l) => isLinkLive(l) && l.guidance) ? (
           <Pill
             icon="briefcase"
             color={colors.plum}
-            text={t('careTeam:coachFollows', { name: state.care?.orgs.find((o) => o.id === state.care?.links.find((l) => isLinkLive(l) && l.guidance)?.orgId)?.name ?? '' })}
+            text={t('careTeam:coachFollows', { name: orgName(state.care?.orgs.find((o) => o.id === state.care?.links.find((l) => isLinkLive(l) && l.guidance)?.orgId)) })}
           />
         ) : null}
         <View style={styles.modes}>
@@ -233,7 +284,11 @@ export default function Coach() {
           </View>
         ) : (
           state.coach.map((m) => (
-            <View key={m.id} style={[styles.bubble, m.from === 'me' ? [styles.me, { backgroundColor: colors.bridge }] : styles.bot]}>
+            <View
+              key={m.id}
+              onLayout={reveal.current === m.id ? (e) => { reveal.current = null; scroll.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - space(3)), animated: true }); } : undefined}
+              style={[styles.bubble, m.from === 'me' ? [styles.me, { backgroundColor: colors.bridge }] : styles.bot]}
+            >
               {m.from === 'coach' ? (
                 <Row style={{ gap: 6, marginBottom: 4 }}>
                   <Ionicons name="sparkles" size={13} color={colors.bridge} />
@@ -251,12 +306,14 @@ export default function Coach() {
           </Row>
         ) : null}
         {state.coach.length > 0 ? (
-          <Button small kind="ghost" icon="refresh" title={t('newConversation')} onPress={() => { update((s) => ({ ...s, coach: [] })); setCrisis(false); }} />
+          <ConfirmButton icon="refresh" title={t('newConversation')} message={t('newConversationConfirm')} onConfirm={() => { update((s) => ({ ...s, coach: [] })); setCrisis(false); }} />
         ) : null}
         <Small style={{ textAlign: 'center', fontSize: 11 }}>
           {t('disclaimer')}
         </Small>
       </ScrollView>
+      {crisis ? <CrisisNotice onDismiss={() => setCrisis(false)} /> : null}
+      {shotErr ? <Small style={{ color: colors.coralDeep, paddingHorizontal: space(3), paddingTop: space(2) }}>{shotErr}</Small> : null}
       {shots.length ? (
         <View style={styles.shotsRow}>
           {shots.map((sh, i) => (

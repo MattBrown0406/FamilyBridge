@@ -44,6 +44,7 @@
     "read": "Leer esto",
     "reading": "Leyendo el documento… puede tardar hasta un minuto.",
     "tooBig": "Ese archivo es muy grande (máximo 5 MB). Prueba con menos páginas.",
+    "cameraDenied": "FamilyBridge no puede usar la cámara. Permite el acceso a la cámara para FamilyBridge en Ajustes y vuelve a intentarlo.",
     "failed": "No se pudo abrir ese archivo."
   },
   "medsOwnerOnly": "Solo {{name}} puede agregar sus medicamentos (en Medicamentos), así que estos no se incluyeron: {{list}}."

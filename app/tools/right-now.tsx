@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useLocalSearchParams, type Href } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { EmergencyButtons, NaloxoneWhere, OverdoseSteps, SITUATION_ICON, type EmergencyLine } from '@/components/safety/SafetyBits';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Field, H1, H2, type IconName, Intro, Label, Row, Screen, Section, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { boundariesFor, recentMoments, scriptsFor, SITUATION_DEFS, situationsFor, type SituationLink } from '@/lib/safety';
@@ -19,6 +20,10 @@ const EMERGENCY: Partial<Record<Situation, EmergencyLine[]>> = {
   suicide: ['call911', 'call988'],
   angry: ['call911', 'dv'],
   missing: ['call911'],
+  intoxicated: ['call911'],
+  wantsHelp: ['samhsa'],
+  // Medicines and drugs left where a child or pet could reach them.
+  found: ['poison'],
 };
 const LINK: Record<Exclude<SituationLink, 'rehearse'>, { icon: IconName; href: Href }> = {
   crisis: { icon: 'medkit', href: '/tools/crisis' },
@@ -36,13 +41,22 @@ const list = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]) : [])
 /** "What's happening right now?" — a 60-second plan for the moments between "fine" and 911. */
 export default function RightNow() {
   const { t } = useTranslation('safety');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, save: saveFamily } = useFamily();
   const { lovedName, helper, demo } = useTogether();
   const params = useLocalSearchParams<{ s?: string }>();
   const [sel, setSel] = useState<Situation | null>((SITUATIONS as readonly string[]).includes(params.s ?? '') ? (params.s as Situation) : null);
   const [note, setNote] = useState('');
   const [tell, setTell] = useState(true);
   const [saved, setSaved] = useState<{ situation: Situation; told: boolean } | null>(null);
+  // The moment on its way: "told" is only said once it has saved (the notification goes out with the save).
+  const [saving, setSaving] = useState<Situation | null>(null);
+  // Saves that didn't land (and were undone): no one was told. Kept per situation, with why, so picking another
+  // situation while one saves doesn't hide its failure.
+  const [failed, setFailed] = useState<Partial<Record<Situation, { told: boolean; why: string }>>>({});
+  // The situation on screen now: a save that ends after the person picked another one leaves that one's note alone.
+  const shown = useRef(sel);
+  const momentIds = useRef<Record<string, string>>({});
+  shown.current = sel;
   // Other helpers who can get a notification (in the demo, everyone counts).
   const helpers = state.members.filter((m) => m.role !== 'recovery' && m.role !== 'professional' && !m.left && m.id !== me.id && (m.userId || demo));
 
@@ -58,19 +72,39 @@ export default function RightNow() {
     );
   }
 
-  const label = (s: Situation) => t(`rightNow.situations.${s}.label`, { name: lovedName });
+  // With no one added yet the name is "your loved one", at the start of the sentence.
+  const label = (s: Situation) => {
+    const text = t(`rightNow.situations.${s}.label`, { name: lovedName });
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  };
   const choose = (s: Situation) => {
     setSel(s);
     setSaved(null);
     setNote('');
     setTell(true);
   };
-  const save = () => {
-    if (!sel) return;
+  const save = async () => {
+    if (!sel || saving) return;
+    const situation = sel;
     const told = tell && helpers.length > 0;
-    update((s) => ({ ...s, moments: [...s.moments, { id: uid(), memberId: me.id, situation: sel, note: clip(note.trim(), 500), toldFamily: told, createdAt: new Date().toISOString() }] }));
-    setSaved({ situation: sel, told });
-    setNote('');
+    setSaving(situation);
+    setFailed((f) => {
+      const rest = { ...f };
+      delete rest[situation];
+      return rest;
+    });
+    // One id across tries: a save can land and lose its answer.
+    if (state.moments.some((x) => x.id === momentIds.current[situation] && x.note !== clip(note.trim(), 500))) delete momentIds.current[situation];
+    const momentId = (momentIds.current[situation] ??= uid());
+    const refused = await saveFamily((s) => ({ ...s, moments: [...s.moments.filter((x) => x.id !== momentId), { id: momentId, memberId: me.id, situation, note: clip(note.trim(), 500), toldFamily: told, createdAt: new Date().toISOString() }] }));
+    setSaving(null);
+    if (refused) {
+      setFailed((f) => ({ ...f, [situation]: { told, why: friendlyError(refused) } }));
+      return;
+    }
+    delete momentIds.current[situation];
+    setSaved({ situation, told });
+    if (shown.current === situation) setNote('');
   };
   const recent = recentMoments(state, 30).slice(0, 8);
 
@@ -85,7 +119,7 @@ export default function RightNow() {
             {order.filter((s) => SITUATION_DEFS[s].danger).map((s) => (
               <Pressable key={s} accessibilityRole="button" onPress={() => choose(s)} style={[styles.item, { borderColor: `${colors.coral}66`, backgroundColor: colors.coralSoft }]}>
                 <Ionicons name={SITUATION_ICON[s]} size={22} color={colors.coral} />
-                <Text style={[styles.itemText, { color: colors.coral }]}>{label(s)}</Text>
+                <Text style={[styles.itemText, { color: colors.coralDeep }]}>{label(s)}</Text>
                 <Ionicons name="chevron-forward" size={18} color={colors.coral} />
               </Pressable>
             ))}
@@ -146,7 +180,7 @@ export default function RightNow() {
 
       {EMERGENCY[sel] ? (
         <View style={{ gap: space(2) }}>
-          <Label style={{ color: colors.coral }}>{t(sel === 'missing' ? 'rightNow.ifDanger' : 'rightNow.safetyFirst')}</Label>
+          <Label style={{ color: colors.coralDeep }}>{t(sel === 'missing' ? 'rightNow.ifDanger' : 'rightNow.safetyFirst')}</Label>
           <EmergencyButtons lines={EMERGENCY[sel]!} />
         </View>
       ) : null}
@@ -155,7 +189,7 @@ export default function RightNow() {
         <Card style={{ gap: space(2.5) }}>
           {now.map((line, i) => (
             <View key={i} style={{ flexDirection: 'row', gap: 10 }}>
-              <H2 style={{ color: def.danger ? colors.coral : colors.bridge, fontSize: 15, width: 18 }}>{i + 1}</H2>
+              <H2 style={{ color: def.danger ? colors.coralDeep : colors.bridge, fontSize: 15, width: 18 }}>{i + 1}</H2>
               <Body style={{ flex: 1 }}>{line}</Body>
             </View>
           ))}
@@ -260,7 +294,15 @@ export default function RightNow() {
                 <Switch value={tell} onValueChange={setTell} accessibilityLabel={t('rightNow.tell', { name: lovedName })} />
               </Row>
             ) : null}
-            <Button icon="bookmark" title={t('rightNow.save')} onPress={save} />
+            {failed[sel] ? (
+              <View style={{ gap: space(2) }}>
+                <Body style={{ color: colors.coralDeep }}>
+                  {failed[sel]!.told ? t('rightNow.notToldFailed') : t('rightNow.notSavedFailed')} {failed[sel]!.why}
+                </Body>
+                {failed[sel]!.told ? <EmergencyButtons lines={['call911', 'call988']} /> : null}
+              </View>
+            ) : null}
+            <Button icon="bookmark" title={saving === sel ? t('common:actions.oneMoment') : t('rightNow.save')} disabled={!!saving} onPress={save} />
           </Card>
         )}
       </Section>

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 import { callNumber } from '@/components/callNumber';
 import { Avatar, Body, Button, Card, H2, type IconName, Pill, Row, Small } from '@/components/ui';
-import { fmtDay } from '@/lib/dates';
+import { fmtDayYear } from '@/lib/dates';
 import { kitStatus, type KitStatus } from '@/lib/safety';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -26,12 +26,14 @@ export const SITUATION_ICON: Record<Situation, IconName> = {
   leavingTreatment: 'exit',
 };
 
-export type EmergencyLine = 'call911' | 'call988' | 'samhsa' | 'dv';
+export type EmergencyLine = 'call911' | 'call988' | 'samhsa' | 'dv' | 'poison';
 const LINES: Record<EmergencyLine, { url: string; icon: IconName; color: string }> = {
-  call911: { url: 'tel:911', icon: 'call', color: colors.coral },
+  // Deep fills: white text (and the subtitle) on them is AA readable.
+  call911: { url: 'tel:911', icon: 'call', color: colors.coralDeep },
   call988: { url: 'tel:988', icon: 'chatbubble-ellipses', color: colors.plum },
   samhsa: { url: 'tel:18006624357', icon: 'medkit', color: colors.bridge },
-  dv: { url: 'tel:18007997233', icon: 'shield', color: colors.sunrise },
+  dv: { url: 'tel:18007997233', icon: 'shield', color: colors.sunriseDeep },
+  poison: { url: 'tel:18002221222', icon: 'alert-circle', color: colors.sunriseDeep },
 };
 
 /** Big one-tap emergency lines (the same ones as Crisis & Safety). */
@@ -65,7 +67,7 @@ export function OverdoseSteps() {
       <Small>{t('overdose.signs')}</Small>
       {OVERDOSE_STEPS.map((step, i) => (
         <View key={step} style={{ flexDirection: 'row', gap: 10 }}>
-          <H2 style={{ color: colors.coral, fontSize: 15, width: 18 }}>{i + 1}</H2>
+          <H2 style={{ color: colors.coralDeep, fontSize: 15, width: 18 }}>{i + 1}</H2>
           <Body style={{ flex: 1 }}>{t(`overdose.steps.${step}`)}</Body>
         </View>
       ))}
@@ -98,7 +100,7 @@ export function NaloxoneWhere({ showManage = true }: { showManage?: boolean }) {
                 <Body style={{ fontWeight: '700' }}>{k.location || t('naloxone.noLocation')}</Body>
                 <Small>{holder ? t('naloxone.heldBy', { name: holder.name }) : t('naloxone.noHolder')}</Small>
               </View>
-              <Pill text={status === 'noDate' ? t('naloxone.status.noDate') : t(`naloxone.status.${status}`, { day: fmtDay(k.expiresOn!) })} color={KIT_STATUS_COLOR[status]} />
+              <Pill text={status === 'noDate' ? t('naloxone.status.noDate') : t(`naloxone.status.${status}`, { day: fmtDayYear(k.expiresOn!) })} color={KIT_STATUS_COLOR[status]} />
             </Row>
           );
         })

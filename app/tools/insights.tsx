@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Switch, View } from 'react-native';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
+import { serverNowMs } from '@/lib/serverClock';
 import { uid } from '@/lib/id';
 import { memberRelation } from '@/lib/labels';
 import { forFamily } from '@/lib/familyGuard';
@@ -19,7 +20,7 @@ import { FreeLeft, PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { useFreeAi } from '@/lib/freeAi';
 import { recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, space } from '@/theme';
+import { colors, space, textColor } from '@/theme';
 import type { ConversationLog, InsightData, LovedOneMood, WindowState } from '@/types';
 
 const WINDOW: Record<WindowState, { color: string; icon: 'lock-closed' | 'partly-sunny' | 'sunny'; step: number }> = {
@@ -43,7 +44,7 @@ function WindowMeter({ state }: { state: WindowState }) {
       </View>
       <Row style={{ justifyContent: 'space-between' }}>
         {(['closed', 'opening', 'open'] as const).map((s) => (
-          <Small key={s} style={{ color: s === state ? w.color : colors.muted, fontWeight: s === state ? '800' : '400' }}>
+          <Small key={s} style={{ color: s === state ? textColor(w.color) : colors.muted, fontWeight: s === state ? '800' : '400' }}>
             {t(`window.${s}`)}
           </Small>
         ))}
@@ -172,7 +173,7 @@ export default function Insights() {
         <Card tint={colors.coralSoft} style={{ gap: space(2), borderColor: colors.coral }}>
           <Row>
             <Ionicons name="warning" size={20} color={colors.coral} />
-            <H2 style={{ flex: 1, color: colors.coral }}>{t('safety')}</H2>
+            <H2 style={{ flex: 1, color: colors.coralDeep }}>{t('safety')}</H2>
           </Row>
           <Body>{d.safety}</Body>
           <Row style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -199,7 +200,7 @@ export default function Insights() {
         <>
           <Card style={{ gap: space(3) }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Label>{t('updated', { when: latest ? relTime(latest.createdAt) : '' })}</Label>
+              <Label>{t('updated', { when: latest ? relTime(latest.createdAt, new Date(serverNowMs())) : '' })}</Label>
               <Pill text={t(`stage.${d.stage}`)} color={colors.plum} />
             </Row>
             <H2>{d.headline}</H2>
@@ -210,7 +211,7 @@ export default function Insights() {
               <Row>
                 <Ionicons name={WINDOW[d.window.state].icon} size={24} color={WINDOW[d.window.state].color} />
                 <View style={{ flex: 1 }}>
-                  <H2 style={{ color: WINDOW[d.window.state].color }}>{t(`window.headline.${d.window.state}`)}</H2>
+                  <H2 style={{ color: textColor(WINDOW[d.window.state].color) }}>{t(`window.headline.${d.window.state}`)}</H2>
                   <Small>{t('window.confidence', { level: t(`confidence.${d.window.confidence}`) })}</Small>
                 </View>
               </Row>
@@ -267,7 +268,7 @@ export default function Insights() {
           <Section title={t('coaching.forYou')}>
             {myCoaching ? (
               <Card tint={colors.bridgeSoft} style={{ gap: space(2) }}>
-                <Label style={{ color: colors.sage }}>{t('coaching.working')}</Label>
+                <Label style={{ color: colors.sageDeep }}>{t('coaching.working')}</Label>
                 <Body>{myCoaching.working}</Body>
                 {myCoaching.shifts.map((s) => (
                   <View key={s.said} style={{ gap: 2 }}>
@@ -348,7 +349,7 @@ export default function Insights() {
           )}
         </>
       )}
-      {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+      {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
 
       <Section title={t('logs.title')} action={<Button small kind="ghost" icon="add" title={t('logs.add')} onPress={() => setLogOpen(true)} />}>
         <Small>{t('logs.why', { name: lovedName })}</Small>

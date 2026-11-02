@@ -67,11 +67,22 @@ export function readAccountSearch(data: unknown): AdminAccountSearch {
   return { accounts: Array.isArray(d.accounts) ? d.accounts : [], truncated: d.truncated === true, capped: d.capped === true };
 }
 
+/** A list that may stop at the server's limit: `capped` says so when the server knows. */
+export type AdminList<T> = T[] & { capped?: boolean };
+/** `withMeta` answers { [key]: rows, capped }; an older admin function answers the plain list. */
+export function readAdminList<T>(data: unknown, key: string): AdminList<T> {
+  if (Array.isArray(data)) return data as AdminList<T>;
+  const d = (data ?? {}) as Record<string, unknown>;
+  const rows = (Array.isArray(d[key]) ? [...(d[key] as T[])] : []) as AdminList<T>;
+  rows.capped = d.capped === true;
+  return rows;
+}
+
 export interface AdminApi {
   overview(): Promise<AdminOverview>;
-  families(q?: string): Promise<AdminFamilyRow[]>;
+  families(q?: string): Promise<AdminList<AdminFamilyRow>>;
   family(id: string): Promise<AdminFamily>;
-  practices(q?: string): Promise<AdminPracticeRow[]>;
+  practices(q?: string): Promise<AdminList<AdminPracticeRow>>;
   practice(id: string): Promise<AdminPractice>;
   accounts(q?: string): Promise<AdminAccountSearch>;
   audit(): Promise<AdminAudit[]>;
@@ -89,16 +100,21 @@ const ADMIN_ERRORS: [RegExp, string][] = [
   [/square renewal/i, 'admin:errors.squareCancel'],
   [/no email on this account/i, 'admin:errors.noEmail'],
   [/^crisis_line$/, 'account:delete.crisisLine'],
+  // Setting a second practice as the crisis line (only one can be).
+  [/crisis[ _]line/i, 'admin:errors.crisisLineTaken'],
   [/^billing_cancel_failed$/, 'account:delete.billingCancelFailed'],
   [/still being set up/i, 'admin:errors.checkoutFinishing'],
   [/^checkout_finishing$/, 'account:delete.checkoutFinishing'],
   [/^last_seat$/, 'admin:errors.lastSeat'],
   [/^last_owner$/, 'admin:errors.lastOwner'],
+  [/^last_account$/, 'admin:errors.lastAccount'],
 ];
 function adminFailureText(f: FunctionFailure): string {
   if (f.status === 0) return i18n.t('auth:errors.network');
   if (f.status === 401) return i18n.t('auth:errors.signInFirst');
   if (f.status === 403) return i18n.t('admin:errors.adminsOnly');
+  // The admin list couldn't be read just now (the function answers 503): try again, not "something went wrong".
+  if (f.status === 503) return i18n.t('admin:errors.busy');
   const hit = ADMIN_ERRORS.find(([re]) => re.test(f.error ?? ''));
   return i18n.t(hit ? hit[1] : 'auth:errors.generic');
 }
@@ -113,9 +129,9 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 
 export const liveAdmin: AdminApi = {
   overview: () => call({ action: 'overview' }),
-  families: (q) => call({ action: 'families', q }),
+  families: async (q) => readAdminList<AdminFamilyRow>(await call({ action: 'families', q, withMeta: true }), 'families'),
   family: (id) => call({ action: 'family', id }),
-  practices: (q) => call({ action: 'practices', q }),
+  practices: async (q) => readAdminList<AdminPracticeRow>(await call({ action: 'practices', q, withMeta: true }), 'practices'),
   practice: (id) => call({ action: 'practice', id }),
   accounts: async (q) => readAccountSearch(await call({ action: 'accounts', q, withMeta: true })),
   audit: () => call({ action: 'audit' }),

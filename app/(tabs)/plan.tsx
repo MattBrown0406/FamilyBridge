@@ -28,7 +28,7 @@ export default function Plan() {
   const track = trackFor(state.stage);
   const lesson = lessonOfWeek(state);
   const lessonDone = doneBy(state, lesson);
-  const openAgenda = state.agenda.filter((a) => !a.done).length;
+  const openAgenda = state.agenda.filter((a) => !a.done && (me.role !== 'recovery' || !a.helpersOnly)).length;
   const earned = state.trustSteps.filter((x) => x.status === 'earned').length;
   const tool = (k: ToolKey) => TOOLS.find((x) => x.key === k)!;
   const change = current?.score != null && previous?.score != null ? current.score - previous.score : null;
@@ -43,7 +43,7 @@ export default function Plan() {
           <Small>
             {t('stage.label')}: <Text style={{ fontWeight: '800', color: colors.ink }}>{t(`stage.${state.stage}.name`)}</Text>
           </Small>
-          {helper ? <Small style={{ color: colors.plum, fontWeight: '700' }}>{t('common:actions.edit')}</Small> : null}
+          {helper ? <Small style={{ color: colors.plumDeep, fontWeight: '700' }}>{t('common:actions.edit')}</Small> : null}
         </Row>
       </Pressable>
 
@@ -62,8 +62,8 @@ export default function Plan() {
                 <Small>{t('hub.alignmentSub')}</Small>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
-                <Text style={{ fontSize: 30, fontWeight: '900', color: colors.plum }}>{current?.score ?? '—'}</Text>
-                {change !== null ? <Small style={{ color: change >= 0 ? colors.sage : colors.coral, fontWeight: '700' }}>{t('hub.trend', { change: `${change >= 0 ? '+' : ''}${change}` })}</Small> : null}
+                <Text style={{ fontSize: 30, fontWeight: '900', color: colors.plumDeep }}>{current?.score ?? '—'}</Text>
+                {change !== null ? <Small style={{ color: change >= 0 ? colors.sageDeep : colors.coralDeep, fontWeight: '700' }}>{t('hub.trend', { change: `${change >= 0 ? '+' : ''}${change}` })}</Small> : null}
               </View>
             </Row>
             {current && current.respondents >= 3 ? (

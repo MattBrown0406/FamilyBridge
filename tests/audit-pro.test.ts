@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as serverClock from '../src/lib/serverClock';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import ts from 'typescript';
@@ -16,6 +17,7 @@ function loadModule(path: string, mocks: Record<string, unknown>, globals: Recor
   } }).outputText;
   const module = { exports: {} as any };
   new Function('require', 'module', 'exports', ...Object.keys(globals), code)((id: string) => {
+    if (id === '@/lib/demoAge' && !(id in mocks)) return { demoIsStale: () => false };
     assert.ok(id in mocks, `Unexpected dependency: ${id}`);
     return mocks[id];
   }, module, module.exports, ...Object.values(globals));
@@ -47,6 +49,8 @@ function storeHarness() {
     membership: async (_sb: unknown, id: string): Promise<any> => ({ orgId: id, staffId: id, status: 'active' }),
     load: async (_sb: unknown, m: any): Promise<any> => practice(m.orgId),
     push: async (..._args: any[]): Promise<any> => ({ errors: [], events: [] }),
+    // The client's session (supabase.auth.getSession): this account's, unless a test makes the token refresh fail.
+    getSession: async (): Promise<any> => ({ data: { session: family.session }, error: null }),
   };
   const same = (a: any[], b: any[]) => a?.length === b?.length && a.every((x, i) => Object.is(x, b[i]));
   const memo = (fn: () => any, deps: any[]) => {
@@ -89,8 +93,8 @@ function storeHarness() {
       setItem: async (key: string, text: string) => { disk.set(key, text); writes.push([key, text]); },
     },
     '@/data/proSeed': { seedPractice: () => practice('demo') }, '@/lib/id': { uid: () => 'id' },
-    '@/lib/notify': { notifyFamily: () => {} }, '@/store/FamilyStore': { useFamily: () => family },
-    '@/lib/supabase': { supabase: { removeChannel: (ch: any) => { ch.removed = true; return Promise.resolve(); } } },
+    '@/lib/serverClock': serverClock, '@/lib/notify': { notifyFamily: () => {} }, '@/store/FamilyStore': { useFamily: () => family },
+    '@/lib/supabase': { supabase: { removeChannel: (ch: any) => { ch.removed = true; return Promise.resolve(); }, auth: { getSession: async () => io.getSession() } } },
     '@/store/proSync': {
       findMyStaff: (...args: [unknown, string]) => io.membership(...args),
       loadPractice: (...args: [unknown, any]) => io.load(...args),
@@ -262,4 +266,85 @@ test('practice loader rejects partial handoff/history reads', async () => {
 test('legitimate empty practice reads remain valid', async () => {
   const result = await practiceLoader()(queryClient(), membership, 'u', { assistant: [] });
   assert.deepEqual(result.cases, []); assert.deepEqual(result.messages, []);
+});
+
+// Round 52: once the token expired and its refresh failed, supabase-js drops the session and reads go out as anon:
+// findMyStaff finds no team. That must not clear the caseload or reroute the professional (to onboarding).
+test('round 52: no team found while the session cannot be confirmed keeps the caseload and does not reroute', async () => {
+  for (const got of [{ data: { session: null }, error: { name: 'AuthRetryableFetchError' } }, { data: { session: null }, error: null }, { data: { session: { user: { id: 'B' } } }, error: null }]) {
+    const h = storeHarness(); h.render(); await h.flush();
+    h.io.membership = async () => null;
+    h.io.getSession = async () => got;
+    await h.value.refresh().catch(() => {}); await h.flush();
+    assert.equal(h.value.pro?.org.id, 'A', JSON.stringify(got));
+    assert.equal(h.family.reroutes, 0);
+    assert.equal(h.channels[0].removed, false);
+    // The token is refreshed: the next read, with this account's session, finds the team again.
+    h.io.membership = async (_sb: unknown, id: string) => ({ orgId: id, staffId: id, status: 'active' });
+    h.io.getSession = async () => ({ data: { session: h.family.session }, error: null });
+    await h.value.refresh(); await h.flush();
+    assert.equal(h.value.pro?.org.id, 'A'); h.unmount();
+  }
+});
+
+test('round 53: no team found by a read sent before the token was refreshed keeps the caseload', async () => {
+  const fresh = { data: { session: { user: { id: 'A' }, access_token: 'b' } }, error: null };
+  for (const before of [{ data: { session: null }, error: { name: 'AuthRetryableFetchError' } }]) {
+    const h = storeHarness(); h.render(); await h.flush();
+    h.io.membership = async () => null;
+    const answers: any[] = [before, fresh];
+    h.io.getSession = async () => answers.shift() ?? fresh;
+    await h.value.refresh().catch(() => {}); await h.flush();
+    assert.equal(h.value.pro?.org.id, 'A', JSON.stringify(before));
+    assert.equal(h.family.reroutes, 0); h.unmount();
+  }
+  // The same token before and after: not on a team is trusted.
+  const h = storeHarness(); h.render(); await h.flush();
+  h.io.membership = async () => null;
+  h.io.getSession = async () => fresh;
+  await h.value.refresh(); await h.flush();
+  assert.equal(h.value.pro, null);
+  assert.equal(h.family.reroutes, 1); h.unmount();
+});
+
+test('round 54: a token refresh between the session reads reads the team once more, then trusts it (no loop)', async () => {
+  const tok = (t: string) => ({ data: { session: { user: { id: 'A' }, access_token: t } }, error: null });
+  // Refreshed once: the second read, with a stable token, is trusted.
+  const h = storeHarness(); h.render(); await h.flush();
+  let calls = 0;
+  h.io.membership = async () => { calls++; return null; };
+  const answers = [tok('a'), tok('b')];
+  h.io.getSession = async () => answers.shift() ?? tok('b');
+  await h.value.refresh(); await h.flush();
+  assert.equal(calls, 2);
+  assert.equal(h.value.pro, null);
+  assert.equal(h.family.reroutes, 1); h.unmount();
+  // A new token on every read: one retry, then a failed read that keeps the caseload.
+  const g = storeHarness(); g.render(); await g.flush();
+  let gc = 0;
+  g.io.membership = async () => { gc++; return null; };
+  let k = 0;
+  g.io.getSession = async () => tok(`t${k++}`);
+  await g.value.refresh().catch(() => {}); await g.flush();
+  assert.equal(gc, 2);
+  assert.equal(g.value.pro?.org.id, 'A');
+  assert.equal(g.family.reroutes, 0); g.unmount();
+});
+
+test('round 61: a task refused because its member has left reads the family again, so the stale member goes away', async () => {
+  const caseWith = (left: boolean) => ({ link: { id: 'l1', familyId: 'f1', orgId: 'A' }, family: { members: [{ id: 'sam', name: 'Sam', role: 'recovery', ...(left ? { left: true } : {}) }] } });
+  let reads = 0;
+  const h = storeHarness();
+  h.io.load = async (_sb: unknown, m: any) => { reads++; return { ...practice(m.orgId), cases: [caseWith(reads > 1)] }; };
+  h.render(); await h.flush();
+  assert.equal(h.value.pro.cases[0].family.members[0].left, undefined);
+  h.io.push = async () => ({ errors: ['that person has left this family'], events: [] });
+  const outcome = await h.value.update((s: any) => ({ ...s, tasks: [{ id: 't1', familyId: 'f1', orgId: 'A', title: 'Call', assignedMemberId: 'sam' }] }));
+  await h.flush();
+  assert.equal(outcome, 'refused');
+  assert.equal(reads, 2, 'the refusal reads the practice again');
+  assert.equal(h.value.pro.cases[0].family.members[0].left, true, 'the read shows that they have left');
+  assert.deepEqual(h.value.pro.tasks, [], 'the refused task is gone');
+  assert.equal(h.value.error, 'that person has left this family');
+  h.unmount();
 });

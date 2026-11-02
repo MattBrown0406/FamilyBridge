@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as careMap from '../src/store/careMap';
 import { deferred, loadModule, tick } from './helpers/module';
+import * as serverClock from '../src/lib/serverClock';
+
+/** An update double that also answers .select('id') (pushDiff reads back the rows its updates changed). */
+const selectable = (o: { eq: (...a: any[]) => Promise<any> }) => ({ eq: (...a: any[]) => { const p = o.eq(...a); return Object.assign(p, { select: () => p }); } });
 
 // Whole-app audit, client data layer: the real FamilyStore, sync.pushDiff, proSync and helpers run against recording
 // Supabase doubles (no network, no accounts).
@@ -16,7 +20,7 @@ function recordingSb(log: any[]) {
   const q = (table: string, op: string, value?: any) => {
     const entry: any = { table, op, value, where: {} };
     log.push(entry);
-    const chain: any = { eq: (c: string, v: any) => { entry.where[c] = v; return chain; }, then: (r: any) => r({ error: null }) };
+    const chain: any = { eq: (c: string, v: any) => { entry.where[c] = v; return chain; }, select: () => chain, then: (r: any) => r({ error: null }) };
     return chain;
   };
   return { from: (t: string) => ({ insert: (v: any) => q(t, 'insert', v), update: (v: any) => q(t, 'update', v), delete: () => q(t, 'delete') }) };
@@ -70,7 +74,7 @@ function familyHarness() {
   };
   const sb = {
     rpc: async (name: string) => ({ data: name === 'create_family' ? 'fam' : false, error: null }),
-    from: (table: string) => ({ update: (value: any) => ({ eq: async () => { io.familyWrites.push({ table, value }); return { error: null }; } }) }),
+    from: (table: string) => ({ update: (value: any) => selectable({ eq: async () => { io.familyWrites.push({ table, value }); return { error: null }; } }) }),
     removeChannel() {},
     auth: {
       signInWithPassword: async () => { session = { user: { id: 'u1' } }; authChange('SIGNED_IN', session); return { data: { session }, error: null }; },
@@ -82,8 +86,8 @@ function familyHarness() {
     '@/i18n': { t: (s: string) => s },
     '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => {}, removeItem: async () => {}, multiRemove: async () => {} },
     'react-native': { AppState: { addEventListener: (_: string, cb: any) => { foreground = cb; return { remove() {} }; } } }, react, 'react/jsx-runtime': { jsx: (_: any, p: any) => ({ props: p }) },
-    '@/data/seed': { seedFamily: () => ({ ...base(), familyId: undefined }) }, '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/lib/notify': { notifyFamily() {} },
-    '@/lib/pendingConnect': { clearPendingCodes: async () => {} }, '@/lib/authErrors': { friendlyAuthError: (s: string) => s, CONFIRM_EMAIL: 'c' },
+    '@/data/seed': { seedFamily: () => ({ ...base(), familyId: undefined }) }, '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/lib/serverClock': serverClock, '@/lib/notify': { notifyFamily() {} },
+    '@/lib/pendingConnect': { clearPendingCodes: async () => {}, clearPendingInvite: async () => {}, markFreshFamily: async () => {}, clearFreshFamily: async () => {} }, '@/lib/authErrors': { friendlyAuthError: (s: string) => s, CONFIRM_EMAIL: 'c' },
     '@/lib/errors': { friendlyError: (s: string | null, f?: string) => s ?? f, alreadySetUp: () => false },
     '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => {} },
     '@/lib/reminders': { clearReminders: async () => {}, retryReminderCleanup: async () => {} },
@@ -308,7 +312,7 @@ test('M3: a family that signs up while still using saves no recovery start day',
     h.render();
     await h.render().signIn('x', 'y');
     const writes = h.io.familyWrites.length;
-    const error = await h.render().createFamily('Fam', { name: 'A', role, relation: 'Mom' }, undefined, { stage: 'active' });
+    const { error } = await h.render().createFamily('Fam', { name: 'A', role, relation: 'Mom' }, undefined, { stage: 'active' });
     assert.equal(error, null);
     const sent = h.io.familyWrites.slice(writes).map((w: any) => w.value);
     assert.ok(sent.every((v: any) => !('recovery_start_day' in v)), `${role}: ${JSON.stringify(sent)}`);
@@ -382,7 +386,7 @@ test('days rule: the case card and brief count days only for a family with a sav
   const fam = (name: string) => ({ ...base(), familyName: name, recoveryStartDay: '2026-10-01', ...facts[name], members: [{ id: 'r', name: 'Sam', role: 'recovery' }] });
   const pro = { org: { id: 'o' }, tasks: [], messages: [], sessions: [], cases: Object.keys(facts).map((name) => ({ link: { familyId: name, scopes: {} }, family: fam(name) })) };
   const { useCaseload } = loadModule('src/store/useCaseload.ts', {
-    react: { useMemo: (fn: any) => fn() }, '@/lib/dates': datesStub, '@/store/ProStore': { usePro: () => ({ pro }) }, '@/lib/recoveryDays': recoveryDays,
+    '@/lib/serverClock': serverClock, react: { useMemo: (fn: any) => fn() }, '@/lib/dates': datesStub, '@/store/ProStore': { usePro: () => ({ pro }) }, '@/lib/recoveryDays': recoveryDays,
     '@/lib/signals': { awaitingReplySince: () => null, caseStatus: () => 'green', computeSignals: () => [], medianReplyHours: () => null },
   });
   const rows = useCaseload().rows;
@@ -391,7 +395,7 @@ test('days rule: the case card and brief count days only for a family with a sav
   assert.equal(row('unsaved').daysSober, null);
   assert.ok(row('legacy').daysSober > 0);
   assert.ok(row('recovery').daysSober > 0);
-  const { buildBrief } = loadModule('src/lib/brief.ts', { '@/lib/scores': { apptAttendance: () => 0, boundaryAlignment: () => 0, medAdherence: () => 0, meetingsThisWeek: () => 0, pct: () => '' } });
+  const { buildBrief } = loadModule('src/lib/brief.ts', { '@/components/care/signalText': { signalText: (t: any, x: any) => t(`pro:signals.${x.key}`, x.params) }, '@/lib/scores': { apptAttendance: () => 0, boundaryAlignment: () => 0, medAdherence: () => 0, meetingsThisWeek: () => 0, pct: () => '' } });
   const t = (k: string, o?: any) => `${k}${o?.count !== undefined ? `:${o.count}` : ''}`;
   assert.ok(!buildBrief(row('using'), t).includes('pro:brief.days'));
   assert.ok(buildBrief(row('legacy'), t).includes('pro:brief.days'));
@@ -552,4 +556,133 @@ test('money keeps cents when an amount has them, whole dollars otherwise', () =>
   assert.equal(money(19.99), '$19.99');
   assert.equal(money(0), '$0');
   assert.equal(money(10.001), '$10');
+});
+
+// Round 49: pushDiff's updates read back the rows they changed. None changed (the member was removed, the family or
+// the row deleted) is a failed save; inserts and deletes are unchanged.
+function rowsSb(changedRows: (table: string) => any[] | undefined, log: any[] = []) {
+  const q = (table: string, op: string, value?: any) => {
+    const entry: any = { table, op, value, where: {}, select: null };
+    log.push(entry);
+    const chain: any = {
+      eq: (c: string, v: any) => { entry.where[c] = v; return chain; },
+      select: (cols: string) => { entry.select = cols; return chain; },
+      then: (r: any, j: any) => Promise.resolve(entry.select ? { error: null, data: changedRows(table) } : { error: null }).then(r, j),
+    };
+    return chain;
+  };
+  return { from: (t: string) => ({ insert: (v: any) => q(t, 'insert', v), update: (v: any) => q(t, 'update', v), delete: () => q(t, 'delete') }) };
+}
+
+test('round 49: an update that changed no row is reported as not saved, and its push is held back', async () => {
+  const prev = { ...base(), financeRequests: [{ id: 'fr1', memberId: 'm1', amount: 20, reason: 'Gas', category: 'other', status: 'pending', votes: {}, createdAt: '' }] };
+  const next = { ...prev, familyName: 'Renamed', financeRequests: [{ ...prev.financeRequests[0], votes: { m1: 'yes' } }], goals: prev.goals.map((g: any) => ({ ...g, title: 'x' })) };
+  const log: any[] = [];
+  const lost = await syncModule.pushDiff(rowsSb(() => [], log), prev, next);
+  assert.deepEqual(log.filter((e) => e.op === 'update').map((e) => [e.table, e.select]).sort(), [['families', 'id'], ['finance_requests', 'id'], ['goals', 'id']]);
+  assert.equal(lost.errors.length, 3);
+  assert.deepEqual(lost.events, [], 'no finance_vote push');
+  const saved = await syncModule.pushDiff(rowsSb((t) => [{ id: t }]), prev, next);
+  assert.deepEqual(saved.errors, []);
+  assert.deepEqual(saved.events.map((e: any) => e.event), ['finance_vote']);
+});
+
+test('round 49: inserts and deletes are sent as before; a table that can\'t read its rows back is not checked', async () => {
+  const med = { id: 'med', memberId: 'm2', name: 'X', dose: '', purpose: '', times: ['08:00'], shareWithFamily: false };
+  const win = { id: 'w1', memberId: 'm1', text: 'x', at: '2026-10-31T00:00:00Z', kind: 'other', cheers: [] };
+  const prev = { ...base(), medications: [med], wins: [win] };
+  const next = { ...prev, medications: [{ ...med, dose: '5 mg' }], wins: [], agenda: [{ id: 'a1', text: 'x', addedBy: 'm1', done: false, createdAt: '' }] };
+  const log: any[] = [];
+  const r = await syncModule.pushDiff(rowsSb(() => [], log), prev, next);
+  assert.deepEqual(r.errors, [], 'a private medication updated for someone else comes back with no row and is still saved');
+  assert.deepEqual(log.map((e) => [e.table, e.op, e.select]).sort(), [['agenda_items', 'insert', null], ['medications', 'update', null], ['wins', 'delete', null]]);
+});
+
+// Round 50: one stale row (an agenda item another phone deleted) dropped every push of the same save, such as the
+// pact_updated of the meeting that did save. Each push now goes with its own request.
+test('round 50: a push is held back only when its own request failed', async () => {
+  const pact = { id: 'p1', body: { goal: 'g', will: ['a'], wont: [], answers: {}, invitation: '' }, version: 1, updatedAt: '' };
+  const fr = { id: 'fr1', memberId: 'm1', amount: 20, reason: 'Gas', category: 'other', status: 'pending', votes: {}, createdAt: '' };
+  const prev = { ...base(), agenda: [{ id: 'a1', addedBy: 'm1', text: 'Car rules', done: false }], pacts: [pact], financeRequests: [fr] };
+  const next = { ...prev, agenda: [{ ...prev.agenda[0], done: true }], pacts: [{ ...pact, body: { ...pact.body, will: ['a', 'b'] }, version: 2 }], financeRequests: [{ ...fr, votes: { m1: 'yes' } }] };
+  // The agenda item and the finance request are gone on the server; the pact is there.
+  const r = await syncModule.pushDiff(rowsSb((t) => (t === 'family_pacts' ? [{ id: 'p1' }] : [])), prev, next);
+  assert.equal(r.errors.length, 2);
+  assert.deepEqual(r.events, [{ event: 'pact_updated', id: 'p1' }], 'the pact\'s push goes out, the lost vote\'s does not');
+  const { friendlyError } = loadModule('src/lib/errors.ts', { '@/i18n': { __esModule: true, default: { t: (k: string) => k } } });
+  assert.equal(friendlyError(r.errors[0]), 'common:errors.changedElsewhere');
+  for (const l of ['en', 'es']) assert.ok(JSON.parse(require('node:fs').readFileSync(`src/locales/${l}/common.json`, 'utf8')).errors.changedElsewhere);
+});
+
+// Round 50: a professional's edit to a family that disconnected meanwhile matched no row under RLS and read as saved.
+test('round 50: a staff update of a task, session, note or drug test that changed no row is not saved', async () => {
+  const { pushProDiff } = loadModule('src/store/proSync.ts', { '@/store/careMap': careMap, '@/store/sync': { loadFamily: async () => ({}) } });
+  const task = { id: 't1', familyId: 'f', orgId: 'o', title: 'Call', dueDay: '2026-11-02', createdByStaffId: 's', createdAt: '' };
+  const session = { id: 'cs1', familyId: 'f', orgId: 'o', staffId: 's', at: '2026-11-01T10:00:00Z', kind: 'video', status: 'scheduled' };
+  const note = { id: 'n1', familyId: 'f', orgId: 'o', authorStaffId: 's', body: 'a', createdAt: '' };
+  const dt = { id: 'd1', memberId: 'r', day: '2026-10-31', kind: 'urine', source: 'program', result: 'negative', substances: [], observed: true, createdAt: '', loggedByStaffId: 's', loggedByOrgId: 'o' };
+  const caseOf = (drugTests: any[]) => ({ link: { id: 'l', familyId: 'f', guidance: '' }, family: { drugTests, chat: [] } });
+  const st = (x: any) => ({ meId: 's', org: { id: 'o' }, messages: [], ...x });
+  const prev = st({ tasks: [task], sessions: [session], notes: [note], cases: [caseOf([dt])] });
+  const next = st({ tasks: [{ ...task, title: 'Call IOP' }], sessions: [{ ...session, status: 'done' }], notes: [{ ...note, body: 'b' }], cases: [caseOf([{ ...dt, result: 'dilute' }])] });
+  const log: any[] = [];
+  const gone = await pushProDiff({ ...rowsSb(() => [], log), rpc: async () => ({ error: null }) }, prev, next);
+  assert.deepEqual(log.filter((e) => e.op === 'update').map((e) => [e.table, e.select]).sort(), [['care_sessions', 'id'], ['care_tasks', 'id'], ['drug_tests', 'id'], ['pro_notes', 'id']]);
+  assert.equal(gone.errors.length, 4);
+  assert.ok(gone.errors.every((m: string) => /^not saved: no \w+ row was changed$/.test(m)));
+  const ok = await pushProDiff({ ...rowsSb((t) => [{ id: t }]), rpc: async () => ({ error: null }) }, prev, next);
+  assert.deepEqual(ok.errors, []);
+});
+
+// Round 54: a pact edit saved the sheet's body from when Edit was pressed, with no version check, so it silently
+// erased another helper's pact saved meanwhile. treatment_plans.data is a whole document too.
+test('round 54: a pact or plan saved from a stale copy changes no row and is not saved', async () => {
+  const pact = { id: 'p1', body: { goal: 'g', will: ['a'], wont: [], answers: {}, invitation: '' }, version: 3, updatedAt: '' };
+  const plan = { id: 'tp1', data: { options: [], insurance: '', driver: '', bag: [], invitation: '' }, updatedAt: '2026-11-01T10:00:00.123Z' };
+  const prev = { ...base(), pacts: [pact], treatmentPlans: [plan] };
+  // The pact sheet's save, and meeting-run's (it appends agreed decisions to will), both bump the version locally.
+  const edited = { ...prev, pacts: [{ ...pact, body: { ...pact.body, goal: 'mine' }, version: 4 }], treatmentPlans: [{ ...plan, data: { ...plan.data, driver: 'Me' }, updatedAt: '2026-11-01T11:00:00.000Z' }] };
+  const log: any[] = [];
+  // Another helper saved first: the server has version 4 and a newer plan, so neither update matches a row.
+  const stale = await syncModule.pushDiff(rowsSb(() => [], log), prev, edited);
+  const updates = log.filter((e) => e.op === 'update');
+  assert.deepEqual(updates.find((e) => e.table === 'family_pacts').where, { id: 'p1', version: 3 });
+  assert.deepEqual(updates.find((e) => e.table === 'treatment_plans').where, { id: 'tp1', updated_at: '2026-11-01T10:00:00.123Z' });
+  assert.equal(stale.errors.length, 2);
+  const { friendlyError } = loadModule('src/lib/errors.ts', { '@/i18n': { __esModule: true, default: { t: (k: string) => k } } });
+  assert.ok(stale.errors.every((e: string) => friendlyError(e) === 'common:errors.changedElsewhere'));
+  assert.deepEqual(stale.events, [], 'no pact_updated push for a save that did not land');
+  // Not stale: saved, and the next edit on top of it matches the version the server moved to.
+  const ok = await syncModule.pushDiff(rowsSb((t) => [{ id: t }]), prev, edited);
+  assert.deepEqual(ok.errors, []);
+  const again: any[] = [];
+  const meeting = { ...edited, pacts: [{ ...edited.pacts[0], body: { ...edited.pacts[0].body, will: ['a', 'Dinner on Sundays'] }, version: 5 }] };
+  await syncModule.pushDiff(rowsSb((t) => [{ id: t }], again), edited, meeting);
+  assert.deepEqual(again.find((e) => e.table === 'family_pacts').where, { id: 'p1', version: 4 });
+});
+
+// Round 55: Withdraw deleted the request by id alone. A requester who is also an approver, on a phone still showing
+// it pending after someone else approved it, deleted the approved request (guard_finance_delete lets approvers).
+test('round 55: withdrawing a request someone decided meanwhile deletes nothing, fails and is read again', async () => {
+  const fr = { id: 'fr1', requesterId: 'm1', amount: 20, purpose: 'Gas', category: 'other', payTo: '', status: 'pending', votes: {}, receiptConfirmed: false, createdAt: '' };
+  const prev = { ...base(), financeRequests: [fr] };
+  const next = { ...prev, financeRequests: [] };
+  const log: any[] = [];
+  // Approved on the server: the delete matches no row.
+  const stale = await syncModule.pushDiff(rowsSb(() => [], log), prev, next);
+  const del = log.find((e) => e.op === 'delete' && e.table === 'finance_requests');
+  assert.deepEqual(del.where, { id: 'fr1', status: 'pending' });
+  assert.equal(del.select, 'id', 'read back');
+  assert.equal(stale.errors.length, 1);
+  const { friendlyError } = loadModule('src/lib/errors.ts', { '@/i18n': { __esModule: true, default: { t: (k: string) => k } } });
+  assert.equal(friendlyError(stale.errors[0]), 'common:errors.changedElsewhere');
+  // Still pending there: deleted, no error.
+  const ok = await syncModule.pushDiff(rowsSb(() => [{ id: 'fr1' }]), prev, next);
+  assert.deepEqual(ok.errors, []);
+  // A decided request an approver removes is still deleted by id, as before.
+  const decided = { ...fr, status: 'approved' };
+  const dlog: any[] = [];
+  const gone = await syncModule.pushDiff(rowsSb(() => [], dlog), { ...base(), financeRequests: [decided] }, { ...base(), financeRequests: [] });
+  assert.deepEqual(dlog.find((e) => e.op === 'delete').where, { id: 'fr1' });
+  assert.deepEqual(gone.errors, []);
 });

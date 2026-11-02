@@ -9,6 +9,7 @@ import { HandoffReview } from '@/components/care/HandoffReview';
 import { ScopeToggles } from '@/components/care/ScopeToggles';
 import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
+import { orgName } from '@/lib/orgName';
 import { familyPendingHandoffs } from '@/lib/handoffs';
 import { clearPendingConnect, readPendingConnect } from '@/lib/pendingConnect';
 import { useFamily } from '@/store/FamilyStore';
@@ -59,11 +60,20 @@ export default function Professionals() {
     // A lookup that failed says why (the code stays in the field to try again); only a real no-match is "not found".
     if (error) setErr(error);
     else if (!o) setErr(t('connect.notFound'));
+    // Connecting again would put what they can see back to the defaults.
+    else if (active.some((l) => l.orgId === o.id && l.kind !== 'crisis')) {
+      setErr(t('connect.already', { name: orgName(o) }));
+      setFound(null);
+      // A code saved from a link has done its job: it shouldn't fill in and say this again every visit.
+      if (synced) void clearPendingConnect();
+      return;
+    }
     setFound(o ? { org: o, code: c } : null);
   };
 
   const doConnect = async () => {
     if (!found) return;
+    setErr(null);
     setBusy(true);
     const e = await connect(found.code, scopes, found.org);
     setBusy(false);
@@ -119,18 +129,20 @@ export default function Professionals() {
       {active.map((l) => {
         const o = org(l.orgId);
         const lead = care.staff.find((s) => s.id === l.leadStaffId);
-        const next = care.sessions.filter((s) => s.orgId === l.orgId && s.status === 'upcoming' && new Date(s.at).getTime() > now).sort((a, b) => a.at.localeCompare(b.at))[0];
-        const open = care.tasks.filter((x) => x.orgId === l.orgId && !x.doneAt).length;
+        // A 24-hour SOS link has no tasks or sessions tab to open, so none are counted for it.
+        const ongoing = l.kind !== 'crisis';
+        const next = ongoing ? care.sessions.filter((s) => s.orgId === l.orgId && s.status === 'upcoming' && new Date(s.at).getTime() > now).sort((a, b) => a.at.localeCompare(b.at))[0] : undefined;
+        const open = ongoing ? care.tasks.filter((x) => x.orgId === l.orgId && !x.doneAt).length : 0;
         const last = [...care.messages].filter((m) => m.orgId === l.orgId).sort((a, b) => b.at.localeCompare(a.at))[0];
         return (
-          <Pressable key={l.id} onPress={() => router.push({ pathname: '/tools/professional/[orgId]', params: { orgId: l.orgId } })}>
+          <Pressable accessibilityRole="button" key={l.id} onPress={() => router.push({ pathname: '/tools/professional/[orgId]', params: { orgId: l.orgId } })}>
             <Card style={{ gap: space(3) }}>
               <Row>
                 <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: colors.bridgeSoft, alignItems: 'center', justifyContent: 'center' }}>
                   <Ionicons name="briefcase" size={22} color={colors.bridgeDeep} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <H2>{o?.name ?? t('unknownPractice')}</H2>
+                  <H2>{orgName(o) || t('unknownPractice')}</H2>
                   <Small>
                     {t(`kinds.${o?.kind ?? 'other'}`)}
                     {lead ? ` · ${t('leadBy', { name: lead.name })}` : ''}
@@ -177,7 +189,7 @@ export default function Professionals() {
               <Button title={t('connect.lookUp')} icon="search" disabled={busy || code.trim().length < 6} onPress={() => lookUp()} />
             </>
           )}
-          {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+          {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
         </Card>
       </Section>
 

@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { STATUS_COLOR } from '@/components/care/StatusPill';
 import { Avatar, Pill, Row, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
+import { serverNowMs } from '@/lib/serverClock';
 import { usePro } from '@/store/ProStore';
 import type { CaseRow } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
@@ -16,9 +17,9 @@ export function CaseCard({ row }: { row: CaseRow }) {
   const top = row.signals.filter((s) => s.level !== 'info').slice(0, 2);
   const more = row.signals.filter((s) => s.level !== 'info').length - top.length;
   const lead = staffName(row.c.link.leadStaffId);
-  const waitingH = row.awaitingSince ? Math.floor((Date.now() - row.awaitingSince) / 3600e3) : null;
+  const waitingH = row.awaitingSince ? Math.floor((serverNowMs() - row.awaitingSince) / 3600e3) : null;
   return (
-    <Pressable onPress={() => router.push({ pathname: '/pro/family/[id]', params: { id: row.c.link.familyId } })} style={({ pressed }) => [styles.card, { opacity: pressed ? 0.85 : 1 }]}>
+    <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/pro/family/[id]', params: { id: row.c.link.familyId } })} style={({ pressed }) => [styles.card, { opacity: pressed ? 0.85 : 1 }]}>
       <View style={[styles.stripe, { backgroundColor: STATUS_COLOR[row.status] }]} />
       <View style={{ flex: 1, padding: space(4), gap: space(2) }}>
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -30,7 +31,7 @@ export function CaseCard({ row }: { row: CaseRow }) {
           </View>
           <View style={{ alignItems: 'flex-end', gap: 4 }}>
             {row.c.link.kind === 'crisis' && row.c.link.expiresAt ? (
-              <Pill text={t('crisisPill', { count: Math.max(1, Math.ceil((new Date(row.c.link.expiresAt).getTime() - Date.now()) / 3600e3)) })} color={colors.coral} icon="time" />
+              <Pill text={t('crisisPill', { count: Math.max(1, Math.ceil((new Date(row.c.link.expiresAt).getTime() - serverNowMs()) / 3600e3)) })} color={colors.coral} icon="time" />
             ) : null}
             {waitingH !== null ? <Pill text={t('waitingHours', { count: waitingH })} color={waitingH >= 24 ? colors.coral : colors.sunrise} icon="mail-unread" /> : null}
           </View>
@@ -47,8 +48,17 @@ export function CaseCard({ row }: { row: CaseRow }) {
           </View>
         ) : (
           <Row style={{ gap: 6 }}>
-            <Ionicons name="checkmark-circle" size={15} color={colors.sage} />
-            <Small style={{ color: colors.ink }}>{t('onTrackLine')}</Small>
+            {Object.values(row.c.link.scopes).some(Boolean) ? (
+              <>
+                <Ionicons name="checkmark-circle" size={15} color={colors.sage} />
+                <Small style={{ color: colors.ink }}>{t('onTrackLine')}</Small>
+              </>
+            ) : (
+              <>
+                <Ionicons name="eye-off" size={15} color={colors.muted} />
+                <Small style={{ color: colors.ink }}>{t('nothingSharedLine')}</Small>
+              </>
+            )}
           </Row>
         )}
         <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>

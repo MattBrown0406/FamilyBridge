@@ -1,16 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
 import { AccountSection } from '@/components/AccountSection';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Body, Button, Card, Chips, Field, H1, Label, Small } from '@/components/ui';
 import { addDays, dayKey } from '@/lib/dates';
 import { clearPendingConnect, clearPendingInvite, markFreshFamily, readPendingConnect, readPendingInvite, savePendingConnect } from '@/lib/pendingConnect';
+import { takeEndedRequest } from '@/lib/pendingRequest';
 import { asksStage, createReady, MAX_DAYS, parseDays, stageFor } from '@/lib/onboardingForm';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import { FAMILY_FOCUSES, FAMILY_STAGES, type FamilyFocus, type FamilyStage, type Role } from '@/types';
+import { ChoicePressable } from '@/components/ChoicePressable';
 
 const ROLES: readonly Role[] = ['parent', 'spouse', 'sibling', 'child', 'grandparent', 'recovery'];
 const STAGE_ICON: Record<FamilyStage, 'alert-circle' | 'medkit' | 'sunny'> = { active: 'alert-circle', treatment: 'medkit', recovery: 'sunny' };
@@ -18,7 +21,7 @@ const ORG_KINDS = ['interventionist', 'treatment_center', 'outpatient', 'sober_l
 
 export default function Onboarding() {
   const { t } = useTranslation('auth');
-  const { createFamily, joinFamily, createOrg, joinOrg, signOut, syncError } = useFamily();
+  const { createFamily, joinFamily, createOrg, joinOrg, signOut, syncError, session, mode } = useFamily();
   const ROLE_LABEL: Record<Role, string> = {
     recovery: t('onboarding.roleRecovery'),
     parent: t('common:roles.parent'),
@@ -38,6 +41,8 @@ export default function Onboarding() {
   const [staffCode, setStaffCode] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('parent');
+  // Joining: nothing is preselected, or a sibling who doesn't change it asks to join with a parent's say.
+  const [rolePicked, setRolePicked] = useState(false);
   const [relation, setRelation] = useState('');
   const [days, setDays] = useState('');
   // Stage-first: where their loved one is, what's hardest, and an optional code from their provider.
@@ -46,7 +51,12 @@ export default function Onboarding() {
   const [providerCode, setProviderCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-
+  // They were waiting to join a family and it ended without them: a declined request just disappears.
+  const [ended, setEnded] = useState<{ family: string | null } | null>(null);
+  const userId = session?.user.id;
+  useEffect(() => {
+    if (userId) void takeEndedRequest(userId).then(setEnded);
+  }, [userId]);
   // Opened from a family invite link: "Join my family" with the code filled in.
   useEffect(() => {
     void readPendingInvite().then((c) => {
@@ -59,6 +69,12 @@ export default function Onboarding() {
       if (c) setProviderCode((v) => v || c);
     });
   }, []);
+
+  // Another path starts clean: an error from the one left (a bad code, days out of range) is about that one.
+  const choosePath = (k: NonNullable<typeof path>) => {
+    setPath(k);
+    setErr(null);
+  };
 
   const go = async () => {
     // The person in recovery isn't asked the stage (they can't set it); only their start day is saved.
@@ -76,34 +92,43 @@ export default function Onboarding() {
     const pro = { name, title };
     // A code they cleared from the field is forgotten, so Today doesn't offer it back.
     if (path === 'create' && role !== 'recovery') await (providerCode.trim() ? savePendingConnect(providerCode) : clearPendingConnect());
+    const made = path === 'create' ? await createFamily(familyName, you, start, chosen ? { stage: chosen, focus: role !== 'recovery' ? focus ?? undefined : undefined } : undefined) : null;
     const e =
-      path === 'create' ? await createFamily(familyName, you, start, chosen ? { stage: chosen, focus: role !== 'recovery' ? focus ?? undefined : undefined } : undefined)
+      made ? made.error
       : path === 'join' ? await joinFamily(code, you)
       : path === 'practice' ? await createOrg(orgName, orgKind, pro)
       : await joinOrg(staffCode, pro);
     setBusy(false);
-    // Joined, or made their own family instead: the invite from the link is used up either way.
-    if (!e && (path === 'join' || path === 'create')) void clearPendingInvite();
-    if (!e && path === 'create' && role !== 'recovery') void markFreshFamily(focus);
+    // Joined, or made a family: the invite from the link is used up, and a family made here is marked fresh. Only on
+    // the store's word (created): also when its start didn't save (an error) or its first read failed (this screen is
+    // on its way to /offline), never for a family that already existed. A retry the store can't tell yet, it marks
+    // itself after its next read. Both are safe to run twice.
+    if (!e && path === 'join') void clearPendingInvite();
+    if (made?.created) {
+      void clearPendingInvite();
+      if (role !== 'recovery' && made.familyId) void markFreshFamily(made.familyId, focus);
+    }
     // Already in the person's language (a wrong invite code and a wrong staff code each have their own message).
     if (e) setErr(e);
   };
 
-  const valid = name.trim() && (path === 'create' ? createReady(name, familyName, role, stage) : path === 'practice' ? orgName.trim() : (path === 'staff' ? staffCode : code).trim().length >= 6);
+  const valid = name.trim() && (path === 'create' ? createReady(name, familyName, role, stage) : path === 'practice' ? orgName.trim() : (path === 'staff' ? staffCode : code).trim().length >= 6 && (path !== 'join' || rolePicked));
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
+      {/* Keeps the focused field and the button above the keyboard on small phones, as Screen does. */}
+      <KeyboardAwareScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled" bottomOffset={24}>
         <H1>{t('onboarding.title')}</H1>
         <Body style={{ color: colors.muted }}>{t('onboarding.intro')}</Body>
-        {syncError ? <Small style={{ color: colors.coral }}>{syncError}</Small> : null}
+        {syncError ? <Small style={{ color: colors.coralDeep }}>{syncError}</Small> : null}
+        {ended ? <Small style={{ color: colors.ink }}>{t('onboarding.requestEnded', { family: ended.family ?? t('approval:yourFamily') })}</Small> : null}
 
         <View style={{ gap: space(3), marginTop: space(2) }}>
           {([
             ['create', 'home', t('onboarding.createTitle'), t('onboarding.createSub')],
             ['join', 'key', t('onboarding.joinTitle'), t('onboarding.joinSub')],
           ] as const).map(([k, icon, title, sub]) => (
-            <Pressable key={k} accessibilityRole="radio" accessibilityState={{ selected: path === k }} onPress={() => setPath(k)}>
+            <ChoicePressable key={k} accessibilityRole="radio" aria-checked={path === k} onPress={() => choosePath(k)}>
               <Card style={[styles.choice, path === k && { borderColor: colors.bridge, borderWidth: 2 }]}>
                 <View style={styles.choiceIcon}>
                   <Ionicons name={icon} size={22} color={colors.bridge} />
@@ -114,14 +139,14 @@ export default function Onboarding() {
                 </View>
                 <Ionicons name={path === k ? 'radio-button-on' : 'radio-button-off'} size={22} color={path === k ? colors.bridge : colors.muted} />
               </Card>
-            </Pressable>
+            </ChoicePressable>
           ))}
           <Label style={{ marginTop: space(2) }}>{t('pro:onboarding.forPros')}</Label>
           {([
             ['practice', 'business', t('pro:onboarding.practiceTitle'), t('pro:onboarding.practiceSub')],
             ['staff', 'id-card', t('pro:onboarding.staffTitle'), t('pro:onboarding.staffSub')],
           ] as const).map(([k, icon, ttl, sub]) => (
-            <Pressable key={k} accessibilityRole="radio" accessibilityState={{ selected: path === k }} onPress={() => setPath(k)}>
+            <ChoicePressable key={k} accessibilityRole="radio" aria-checked={path === k} onPress={() => choosePath(k)}>
               <Card style={[styles.choice, path === k && { borderColor: colors.bridgeDeep, borderWidth: 2 }]}>
                 <View style={[styles.choiceIcon, { backgroundColor: colors.plumSoft }]}>
                   <Ionicons name={icon} size={22} color={colors.plum} />
@@ -132,7 +157,7 @@ export default function Onboarding() {
                 </View>
                 <Ionicons name={path === k ? 'radio-button-on' : 'radio-button-off'} size={22} color={path === k ? colors.bridgeDeep : colors.muted} />
               </Card>
-            </Pressable>
+            </ChoicePressable>
           ))}
         </View>
 
@@ -149,7 +174,7 @@ export default function Onboarding() {
             )}
             <Field label={t('pro:onboarding.yourName')} value={name} onChangeText={setName} />
             <Field label={t('pro:onboarding.yourTitle')} value={title} onChangeText={setTitle} placeholder={t('pro:onboarding.titlePlaceholder')} />
-            {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+            {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
             <Button title={busy ? t('common:actions.oneMoment') : path === 'practice' ? t('pro:onboarding.createPractice') : t('pro:onboarding.joinPractice')} onPress={go} disabled={busy || !valid} />
           </Card>
         ) : path ? (
@@ -161,7 +186,8 @@ export default function Onboarding() {
             )}
             <Field label={t('onboarding.firstName')} value={name} onChangeText={setName} />
             <Label>{t('onboarding.role')}</Label>
-            <Chips options={ROLES} value={role} onChange={setRole} labels={ROLE_LABEL} />
+            <Chips options={ROLES} value={path === 'join' && !rolePicked ? null : role} onChange={(r) => { setRole(r); setRolePicked(true); }} labels={ROLE_LABEL} />
+            {path === 'join' && !rolePicked ? <Small>{t('onboarding.pickRole')}</Small> : null}
             <Field label={t('onboarding.relation')} value={relation} onChangeText={setRelation} placeholder={t('onboarding.relationPlaceholder')} />
             {path === 'create' && !asksStage(role) ? (
               // The person in recovery: only their start day (the stage is a helper's answer).
@@ -172,10 +198,10 @@ export default function Onboarding() {
                 <Label>{t('onboarding.stage.question')}</Label>
                 <View style={{ gap: 8 }} accessibilityRole="radiogroup">
                   {FAMILY_STAGES.map((k) => (
-                    <Pressable
+                    <ChoicePressable
                       key={k}
                       accessibilityRole="radio"
-                      accessibilityState={{ checked: stage === k }}
+                      aria-checked={stage === k}
                       onPress={() => setStage(k)}
                       style={[styles.stage, stage === k && { borderColor: colors.bridge, backgroundColor: colors.bridgeSoft }]}
                     >
@@ -184,7 +210,7 @@ export default function Onboarding() {
                         <Text style={styles.choiceTitle}>{t(`onboarding.stage.${k}`)}</Text>
                         <Small>{t(`onboarding.stage.${k}Sub`)}</Small>
                       </View>
-                    </Pressable>
+                    </ChoicePressable>
                   ))}
                 </View>
                 {stage && stage !== 'active' ? (
@@ -204,14 +230,14 @@ export default function Onboarding() {
                 <Small>{t('onboarding.providerCodeHint')}</Small>
               </>
             ) : null}
-            {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+            {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
             <Button title={busy ? t('common:actions.oneMoment') : path === 'create' ? t('onboarding.createSubmit') : t('onboarding.joinSubmit')} onPress={go} disabled={busy || !valid} />
           </Card>
         ) : null}
 
         <AccountSection />
         <Button title={t('onboarding.signOut')} kind="ghost" onPress={signOut} style={{ alignSelf: 'center' }} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }

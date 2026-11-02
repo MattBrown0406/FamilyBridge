@@ -5,9 +5,11 @@ import { Platform, Share, Text, View } from 'react-native';
 import { Body, Button, Card, Intro, Label, Pill, Row, Screen, Section, Small, Stat } from '@/components/ui';
 import { INTEGRITY_CHECK, INTEGRITY_CHECK_READY } from '@/data/integrityCheck';
 import { dayKey } from '@/lib/dayKeys';
-import { integrityWeek, outcomesReport, shiftMonth } from '@/lib/outcomes';
+import { integrityWeek, linkStartedAt, outcomesReport, shiftMonth } from '@/lib/outcomes';
+import { serverNowMs } from '@/lib/serverClock';
 import { usePro } from '@/store/ProStore';
 import { colors, space } from '@/theme';
+import { ProNotLoaded } from '@/components/pro/ProNotLoaded';
 
 const pct = (n: number | null) => (n === null ? '–' : `${Math.round(n * 100)}%`);
 
@@ -17,20 +19,22 @@ export default function OutcomesReportScreen() {
   const { pro } = usePro();
   const [month, setMonth] = useState(() => dayKey().slice(0, 7));
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   // "Copied" is about the month that was copied.
   useEffect(() => setCopied(false), [month]);
   const r = useMemo(() => (pro ? outcomesReport(pro, month) : null), [pro, month]);
-  if (!pro || !r) return <Screen><Stack.Screen options={{ title: t('report.title') }} /></Screen>;
+  if (!pro || !r) return <ProNotLoaded title={t('report.title')} />;
   const thisMonth = dayKey().slice(0, 7);
   // The practice only loads live links, so SOS sessions are reported as those open now, on this month's report.
-  // A crisis link stays in the list until it is cleaned up after its 24 hours, so count only those still open.
-  const sos = month === thisMonth ? pro.cases.filter((c) => c.link.kind === 'crisis' && (!c.link.expiresAt || new Date(c.link.expiresAt).getTime() > Date.now())).length : 0;
+  // A crisis link stays in the list until it is cleaned up after its 24 hours, so count only those still open (by the
+  // server's clock, which set the expiry: serverClock.ts).
+  const sos = month === thisMonth ? pro.cases.filter((c) => c.link.kind === 'crisis' && (!c.link.expiresAt || new Date(c.link.expiresAt).getTime() > serverNowMs())).length : 0;
   const label = new Date(`${month}-15T12:00:00Z`).toLocaleDateString(i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const name = pro.org.brandName || pro.org.name;
   const reply = r.medianReplyHours === null ? '–' : t('report.hours', { count: Math.round(r.medianReplyHours * 10) / 10, hours: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(r.medianReplyHours) });
   const inCheck = pro.cases
     .filter((c) => c.link.kind !== 'crisis')
-    .map((c) => ({ c, week: integrityWeek(c.link.createdAt) }))
+    .map((c) => ({ c, week: integrityWeek(linkStartedAt(c.link)) }))
     .filter((x): x is { c: (typeof pro.cases)[number]; week: number } => x.week !== null)
     .sort((a, b) => b.week - a.week);
 
@@ -51,8 +55,10 @@ export default function OutcomesReportScreen() {
       try {
         await navigator.clipboard.writeText(text);
         setCopied(true);
+        setCopyFailed(false);
       } catch {
         setCopied(false);
+        setCopyFailed(true);
       }
     } else Share.share({ message: text }).catch(() => {});
   };
@@ -93,11 +99,13 @@ export default function OutcomesReportScreen() {
         <Small>{t('report.footnote')}</Small>
       </Card>
       <Button small kind="secondary" icon={copied ? 'checkmark' : 'share-outline'} title={copied ? t('copied') : t('report.share')} onPress={share} />
+      {copyFailed ? <Small style={{ color: colors.coralDeep }}>{t('common:errors.copyFailed')}</Small> : null}
 
+      {/* Only once its content exists: until then it would read as an unfinished part of the app. */}
+      {INTEGRITY_CHECK_READY ? (
       <Section title={t('report.integrity.title')}>
         <Card style={{ gap: space(2) }}>
           <Small style={{ color: colors.ink }}>{t('report.integrity.body')}</Small>
-          {!INTEGRITY_CHECK_READY ? <Pill text={t('report.integrity.coming')} color={colors.sunrise} icon="construct" /> : null}
           {inCheck.length === 0 ? <Small>{t('report.integrity.none')}</Small> : null}
           {inCheck.map(({ c, week }) => {
             const w = INTEGRITY_CHECK[week - 1];
@@ -107,12 +115,13 @@ export default function OutcomesReportScreen() {
                   <Text style={{ fontWeight: '700', color: colors.ink, flex: 1 }}>{c.family.familyName}</Text>
                   <Pill text={t('report.integrity.week', { week })} color={colors.bridge} />
                 </Row>
-                {INTEGRITY_CHECK_READY && w.focus ? <Small>{w.focus}</Small> : null}
+                {w.focus ? <Small>{w.focus}</Small> : null}
               </View>
             );
           })}
         </Card>
       </Section>
+      ) : null}
     </Screen>
   );
 }

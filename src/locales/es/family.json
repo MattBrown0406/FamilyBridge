@@ -4,8 +4,16 @@
   "inviteHelp": "Cada persona descarga FamilyBridge, crea su propia cuenta, toca \"Unirme a mi familia\" e ingresa este código.",
   "shareInvite": "Compartir invitación",
   "shareMessage": "Únete a nuestra familia en FamilyBridge. Descarga la app, crea una cuenta, elige \"Unirme a mi familia\" e ingresa el código {{code}}",
+  "copyFailed": "No se pudo copiar. Copia el enlace de invitación de arriba.",
   "copiedTitle": "Copiado",
   "copiedBody": "El mensaje de invitación se copió al portapapeles.",
+  "newCode": {
+    "button": "Nuevo código",
+    "confirmTitle": "Crear nuevo código",
+    "confirm": "¿Crear un nuevo código de invitación? El código y el enlace anteriores dejarán de funcionar para quien aún no se haya unido. Quienes ya se unieron siguen en la familia.",
+    "done": "Nuevo código listo. Compártelo con quien todavía tenga que unirse.",
+    "failed": "No se pudo crear un nuevo código. Revisa tu conexión e inténtalo de nuevo."
+  },
   "demoIntro": "Modo demostración: toca a una persona para ver FamilyBridge a través de sus ojos. Con una cuenta real, cada persona inicia sesión en su propio teléfono.",
   "viewingAs": "Viendo como",
   "addWithoutPhone": "Agregar a alguien sin teléfono",
@@ -16,6 +24,10 @@
   "plusFree": "Gratis",
   "plusHas": "Tu familia tiene Plus.",
   "plusPitch": "Más Coach IA para toda la familia.",
+  "samePerson": "Es la misma persona que {{name}}",
+  "samePersonConfirm": "¿Es {{name}}? Los medicamentos, las pruebas, las citas y todo lo que está en esta entrada pasa a {{name}}, y esta entrada desaparece. No se puede deshacer.",
+  "samePersonFailed": "No se pudieron combinar y no cambió nada. Inténtalo de nuevo en un momento. Si sigue pasando, comunícate con soporte.",
+  "dateHelpersOnly": "Otra persona de tu familia fija esta fecha. Pídele que la cambie si hace falta.",
   "recoveryDate": "Fecha de recuperación",
   "countedFrom": "La sobriedad se cuenta desde {{day}}",
   "datePlaceholder": "AAAA-MM-DD",
@@ -37,6 +49,8 @@
   "remove": {
     "button": "Quitar a {{name}}",
     "confirm": "¿Quitar a {{name}} de la familia? Su cuenta pierde el acceso de inmediato. Lo que agregó se queda en el historial de la familia.",
+    "confirmNoAccount": "¿Quitar a {{name}} de la familia? No tenía cuenta aquí. Los recordatorios de sus medicamentos se detienen, y lo que se agregó para esta persona se queda en el historial de la familia.",
+    "confirmSamePerson": "¿Quitar a {{name}} de la familia? Si ya se unió con su propia cuenta, usa “Es la misma persona”, que mueve sus medicamentos y citas. Al quitarla, eso se queda atrás.",
     "failed": "No se pudo quitar. Inténtalo de nuevo.",
     "lastAccount": "Eres la última cuenta de esta familia. Para salir, usa Eliminar mi cuenta en Privacidad y cuenta, que elimina los datos de la familia.",
     "changed": "No se completó porque la familia cambió. Revisa la lista de miembros."

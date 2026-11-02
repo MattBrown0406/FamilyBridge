@@ -1,6 +1,7 @@
 import { parseDay } from '@/lib/dates';
 import { daysInRecovery } from '@/lib/recoveryDays';
-import { medianReplyHours } from '@/lib/signals';
+import { serverNowMs } from '@/lib/serverClock';
+import { median, medianReplyHours } from '@/lib/signals';
 import type { CareMessage, CareSession, CareTask, ProCase } from '@/types';
 
 /**
@@ -35,12 +36,6 @@ const localDay = (iso: string) => {
 const dayIn = (day: string | undefined, month: string) => !!day && day.slice(0, 7) === month;
 /** A timestamp in `month`, by the local calendar. */
 const inMonth = (iso: string | undefined, month: string) => !!iso && localDay(iso).slice(0, 7) === month;
-const median = (xs: number[]) => {
-  if (!xs.length) return null;
-  const s = [...xs].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-};
 
 /** The last day of `month` (YYYY-MM) as YYYY-MM-DD. */
 export function monthEnd(month: string): string {
@@ -55,6 +50,9 @@ export function shiftMonth(month: string, by: number): string {
   return d.toISOString().slice(0, 7);
 }
 
+/** When this connection began: a family that reconnected after months counts from then, not their first connection. */
+export const linkStartedAt = (link: { connectedAt?: string; createdAt: string }) => link.connectedAt ?? link.createdAt;
+
 /** `today` (YYYY-MM-DD, local) caps the current month, so days sober aren't counted past today. */
 export function outcomesReport(
   input: { cases: ProCase[]; sessions: CareSession[]; tasks: CareTask[]; messages: CareMessage[] },
@@ -63,7 +61,7 @@ export function outcomesReport(
 ): OutcomesReport {
   const end = monthEnd(month);
   const asOf = today < end ? today : end;
-  const connected = input.cases.filter((c) => localDay(c.link.createdAt) <= end);
+  const connected = input.cases.filter((c) => localDay(linkStartedAt(c.link)) <= end);
   const ongoing = connected.filter((c) => c.link.kind !== 'crisis');
   const ids = new Set(connected.map((c) => c.link.familyId));
   const msgs = input.messages.filter((m) => ids.has(m.familyId) && inMonth(m.at, month));
@@ -101,8 +99,8 @@ export function outcomesReport(
   return {
     month,
     families: ongoing.length,
-    newFamilies: ongoing.filter((c) => inMonth(c.link.createdAt, month)).length,
-    sosSessions: connected.filter((c) => c.link.kind === 'crisis' && inMonth(c.link.createdAt, month)).length,
+    newFamilies: ongoing.filter((c) => inMonth(linkStartedAt(c.link), month)).length,
+    sosSessions: connected.filter((c) => c.link.kind === 'crisis' && inMonth(linkStartedAt(c.link), month)).length,
     engaged,
     checkIns,
     meetings,
@@ -114,8 +112,11 @@ export function outcomesReport(
   };
 }
 
-/** Which week (1–13) of the Blueprint 13-week Integrity Check a family is in, or null once past week 13. */
-export function integrityWeek(connectedAt: string, now = Date.now()): number | null {
+/**
+ * Which week (1–13) of the Blueprint 13-week Integrity Check a family is in, or null once past week 13. `connectedAt`
+ * is the server's time, so `now` is too: the server's clock by default, not a phone's that may be off.
+ */
+export function integrityWeek(connectedAt: string, now = serverNowMs()): number | null {
   const w = Math.floor((now - Date.parse(connectedAt)) / (7 * 864e5)) + 1;
   return w >= 1 && w <= 13 ? w : null;
 }

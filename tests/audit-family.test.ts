@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as serverClock from '../src/lib/serverClock';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import ts from 'typescript';
+import { todayReminders } from './helpers/todayReminders';
+
+/** An update double that also answers .select('id') (pushDiff reads back the rows its updates changed). */
+const selectable = (o: { eq: (...a: any[]) => Promise<any> }) => ({ eq: (...a: any[]) => { const p = o.eq(...a); return Object.assign(p, { select: () => p }); } });
 
 // Execute the actual modules with boundary doubles; no native runtime, network,
 // real accounts, or reimplementation of the functions under test.
@@ -15,6 +20,7 @@ function loadModule(path: string, deps: Record<string, any>, globals: Record<str
   } }).outputText;
   const exports: any = {};
   const require = (name: string) => {
+    if (name === '@/lib/demoAge' && !(name in deps)) return { demoIsStale: () => false };
     assert.ok(name in deps, `Missing dependency double: ${name}`);
     return deps[name];
   };
@@ -34,7 +40,7 @@ const seed = (): any => ({ familyId: 'family-a', currentMemberId: 'member-a', me
   financeRequests: [], meetings: [], doseLogs: [], chat: [], boundaries: [], goals: [],
   agenda: [], wins: [], checkIns: [], careTeam: [], drugTests: [], letters: [], conversations: [] });
 
-function storeHarness() {
+function storeHarness(opts: { getSession?: () => Promise<any> } = {}) {
   const slots: any[] = [];
   let cursor = 0;
   const effects: (() => any)[] = [];
@@ -55,6 +61,10 @@ function storeHarness() {
   const timers = new Map<number, () => Promise<void>>();
   let timerId = 0;
   let session: any = null;
+  const removedKeys: string[] = [];
+  let signOutResult: (() => Promise<any>) | null = null;
+  // What supabase.auth.getSession answers: the session, unless a test makes the token refresh fail.
+  let getSession: () => Promise<any> = opts.getSession ?? (async () => ({ data: { session }, error: null }));
   const admin = deferred();
   let load: (...args: any[]) => Promise<any> = async () => seed();
   let push: (...args: any[]) => Promise<any> = async () => ({ errors: [], events: [] });
@@ -82,20 +92,20 @@ function storeHarness() {
     },
   };
   const sb = { rpc: (name: string, args: any) => name === 'is_app_admin' ? admin.promise : rpc(name, args),
-    from: () => ({ update: (value: any) => ({ eq: async () => { followupWrites.push(value); return { error: followupError }; } }) }),
+    from: () => ({ update: (value: any) => selectable({ eq: async () => { followupWrites.push(value); return { error: followupError }; } }) }),
     removeChannel: () => {}, auth: {
     signInWithPassword: async () => { session = { user: { id: 'user-a' } }; authChange('SIGNED_IN', session); return { data: { session }, error: null }; },
-    getSession: async () => ({ data: { session } }), signOut: async () => { signOutCalls++; session = null; authChange('SIGNED_OUT', null); return { error: null }; },
+    getSession: () => getSession(), storageKey: 'sb-test-auth-token', signOut: async () => { signOutCalls++; if (signOutResult) return signOutResult(); session = null; authChange('SIGNED_OUT', null); return { error: null }; },
     onAuthStateChange: (cb: typeof authChange) => { authChange = cb; return { data: { subscription: { unsubscribe() {} } } }; },
   } };
   const module = loadModule('src/store/FamilyStore.tsx', {
     '@/i18n': { t: (s: string) => s },
-    '@react-native-async-storage/async-storage': { getItem: (key: string) => storageRead(key), setItem: async (key: string, value: string) => { persisted.push({ key, value }); }, removeItem: async () => {} },
+    '@react-native-async-storage/async-storage': { getItem: (key: string) => storageRead(key), setItem: async (key: string, value: string) => { persisted.push({ key, value }); }, removeItem: async (key: string) => { removedKeys.push(key); } },
     'react-native': { AppState: { addEventListener: (_: string, cb: typeof foreground) => { foreground = cb; return { remove() {} }; } } },
     react, 'react/jsx-runtime': { jsx: (_: any, props: any) => ({ props }) },
     '@/data/seed': { seedFamily: () => ({ ...seed(), familyId: undefined }) },
-    '@/lib/dates': { dayKey: () => '2026-09-29' }, '@/lib/notify': { notifyFamily() {} },
-    '@/lib/pendingConnect': { clearPendingCodes: async () => {} },
+    '@/lib/dates': { dayKey: () => '2026-09-29' }, '@/lib/serverClock': serverClock, '@/lib/notify': { notifyFamily() {} },
+    '@/lib/pendingConnect': { clearPendingCodes: async () => {}, clearPendingInvite: async () => {}, markFreshFamily: async () => {}, clearFreshFamily: async () => {} },
     '@/lib/authErrors': { friendlyAuthError: (s: string) => s },
     '@/lib/errors': { friendlyError: (s: string | null, fallback?: string) => s ?? fallback, alreadySetUp: (s: string) => /already a member|already on a practice/.test(s ?? '') },
     '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => {} },
@@ -113,6 +123,7 @@ function storeHarness() {
   const render = () => { cursor = 0; const result = module.FamilyProvider({ children: null }).props.value; effects.splice(0).forEach((fn) => fn()); return result; };
   render();
   return { render, admin, followupWrites, setFollowupError: (error: any) => { followupError = error; }, setRpc: (fn: typeof rpc) => { rpc = fn; },
+    setGetSession: (fn: typeof getSession) => { getSession = fn; }, removedKeys, setSignOut: (fn: typeof signOutResult) => { signOutResult = fn; }, mySession: async () => ({ data: { session }, error: null }),
     setStorageRead: (fn: typeof storageRead) => { storageRead = fn; }, setMembership: (fn: typeof membership) => { membership = fn; }, setLoad: (fn: typeof load) => { load = fn; }, setPush: (fn: typeof push) => { push = fn; },
     emit: (event: string, next: any) => { session = next; authChange(event, next); },
     foreground: () => foreground('active'), persisted,
@@ -156,8 +167,9 @@ test('second audit: failure to save a new family recovery date is visible withou
   const h = storeHarness();
   await h.render().signIn('a@example.invalid', 'test-only');
   h.setFollowupError({ message: 'date update rejected' });
-  const error = await h.render().createFamily('Family', { name: 'A', role: 'parent', relation: 'Parent' }, '2020-01-01');
+  const { error, created } = await h.render().createFamily('Family', { name: 'A', role: 'parent', relation: 'Parent' }, '2020-01-01');
   assert.equal(error, 'date update rejected');
+  assert.equal(created, true, 'the family was made; only its start date did not save');
   assert.equal(h.render().syncError, 'date update rejected');
   assert.equal(h.render().mode, 'synced');
 });
@@ -228,6 +240,216 @@ test('second audit: revoked family membership clears cached state on realtime re
   await h.realtime();
   assert.equal(h.render().mode, 'noFamily');
   assert.equal(h.render().state.familyId, undefined);
+});
+
+// Round 52: once the access token expired and its refresh failed, supabase-js drops the session (getSession: null, or
+// an error) and reads go out with the anon key; row security answers with empty lists, so no family is found. That
+// is a failed read, not "no family": no onboarding screen and no clearing of reminders.
+const refreshFailed = [
+  async () => ({ data: { session: null }, error: { name: 'AuthRetryableFetchError', message: 'Network request failed' } }),
+  async () => ({ data: { session: null }, error: null }),
+];
+test('round 52: no family found while the session cannot be confirmed keeps the family on a live change, then reads again on TOKEN_REFRESHED', async () => {
+  for (const failed of refreshFailed) {
+    const h = storeHarness();
+    await h.render().signIn('a@example.invalid', 'test-only');
+    assert.equal(h.render().mode, 'synced');
+    const cleanups = h.cleanupCalls();
+    h.setMembership(async () => null);
+    h.setGetSession(failed);
+    await h.realtime();
+    assert.equal(h.render().mode, 'synced');
+    assert.equal(h.render().state.familyId, 'family-a');
+    assert.equal(h.cleanupCalls(), cleanups, 'reminders kept');
+    // The token is refreshed: read again (with this account's session the family is found).
+    h.setMembership(async () => ({ familyId: 'family-a', status: 'active' }));
+    h.setGetSession(h.mySession);
+    let loads = 0;
+    h.setLoad(async () => { loads++; return seed(); });
+    h.emit('TOKEN_REFRESHED', { user: { id: 'user-a' }, access_token: 'refreshed' });
+    for (let i = 0; i < 5; i++) await tick();
+    assert.equal(loads, 1, 'read again after the token refresh');
+    assert.equal(h.render().mode, 'synced');
+  }
+});
+
+test('round 52: an explicit read with an unconfirmed session opens the offline screen, not onboarding', async () => {
+  for (const failed of refreshFailed) {
+    const h = storeHarness();
+    await h.render().signIn('a@example.invalid', 'test-only');
+    const cleanups = h.cleanupCalls();
+    h.setMembership(async () => null);
+    h.setGetSession(failed);
+    await h.render().refresh();
+    assert.equal(h.render().mode, 'offline');
+    assert.equal(h.cleanupCalls(), cleanups);
+    // Retry from the offline screen once the session is back.
+    h.setMembership(async () => ({ familyId: 'family-a', status: 'active' }));
+    h.setGetSession(h.mySession);
+    await h.render().refresh();
+    assert.equal(h.render().mode, 'synced');
+  }
+  // With this account's session confirmed, no family found is still "no family".
+  const h = storeHarness();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  h.setMembership(async () => null);
+  await h.render().refresh();
+  assert.equal(h.render().mode, 'noFamily');
+});
+
+test('round 53: an empty read sent before the token was refreshed is not trusted once a refresh succeeds after it', async () => {
+  // Each case: what getSession answers before the membership reads, and after them.
+  // (Both this account's with different tokens reads once more: round 54, below.)
+  const cases = [
+    [{ data: { session: null }, error: { name: 'AuthRetryableFetchError' } }, { data: { session: { user: { id: 'user-a' }, access_token: 'b' } }, error: null }],
+  ];
+  for (const [before, after] of cases) {
+    const h = storeHarness();
+    await h.render().signIn('a@example.invalid', 'test-only');
+    const cleanups = h.cleanupCalls();
+    h.setMembership(async () => null);
+    const answers = [before, after];
+    h.setGetSession(async () => answers.shift() ?? after);
+    await h.render().refresh();
+    assert.equal(h.render().mode, 'offline', JSON.stringify(before));
+    assert.equal(h.cleanupCalls(), cleanups);
+  }
+  // The same token before and after: no family is trusted.
+  const h = storeHarness();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  h.setMembership(async () => null);
+  h.setGetSession(async () => ({ data: { session: { user: { id: 'user-a' }, access_token: 'a' } }, error: null }));
+  await h.render().refresh();
+  assert.equal(h.render().mode, 'noFamily');
+});
+
+// Round 54: a normal token refresh between the two session reads made a removed member's empty read look unconfirmed,
+// so they landed on the offline screen. Both reads this account's with different tokens: read the membership again,
+// once.
+test('round 54: a token refresh between the session reads reads the membership once more, then trusts it', async () => {
+  const tok = (t: string) => ({ data: { session: { user: { id: 'user-a' }, access_token: t } }, error: null });
+  const h = storeHarness();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  let reads = 0;
+  h.setGetSession(async () => tok(reads++ === 0 ? 'old' : 'new'));
+  let membershipCalls = 0;
+  h.setMembership(async () => { membershipCalls++; if (membershipCalls === 1) h.emit('TOKEN_REFRESHED', { user: { id: 'user-a' }, access_token: 'new' }); return null; });
+  await h.render().refresh();
+  for (let i = 0; i < 10; i++) { await tick(); h.render(); }
+  assert.equal(h.render().mode, 'noFamily', 'removed for real: no family, not offline');
+  assert.ok(membershipCalls >= 2);
+  // Still in the family: the second read finds it.
+  const f = storeHarness();
+  await f.render().signIn('a@example.invalid', 'test-only');
+  let n = 0;
+  f.setGetSession(async () => tok(n++ === 0 ? 'old' : 'new'));
+  let calls = 0;
+  f.setMembership(async () => (calls++ === 0 ? null : { familyId: 'family-a', status: 'active' }));
+  await f.render().refresh();
+  assert.equal(f.render().mode, 'synced');
+  // The token changes on every read: no loop, a failed read after the one retry.
+  const g = storeHarness();
+  await g.render().signIn('a@example.invalid', 'test-only');
+  let k = 0;
+  g.setGetSession(async () => tok(`t${k++}`));
+  let gc = 0;
+  g.setMembership(async () => { gc++; return null; });
+  await g.render().refresh();
+  assert.equal(g.render().mode, 'offline');
+  assert.equal(gc, 2, 'read twice, not more');
+});
+
+test('round 52: a stored session that cannot be restored at boot shows the offline screen; Retry or TOKEN_REFRESHED loads it', async () => {
+  for (const later of ['retry', 'event'] as const) {
+    let answer: () => Promise<any> = async () => ({ data: { session: null }, error: { name: 'AuthRetryableFetchError', message: 'Network request failed' } });
+    const h = storeHarness({ getSession: () => answer() });
+    for (let i = 0; i < 5; i++) { await tick(); h.render(); }
+    assert.equal(h.render().mode, 'offline');
+    const session = { user: { id: 'user-a' } };
+    answer = async () => ({ data: { session }, error: null });
+    if (later === 'retry') await h.render().refresh();
+    else h.emit('TOKEN_REFRESHED', session);
+    for (let i = 0; i < 8; i++) { await tick(); h.render(); }
+    assert.equal(h.render().mode, 'synced', later);
+  }
+});
+
+// Round 53: with the token expired and its refresh failing (offline), auth-js signOut returns the session error before
+// removing the stored session. The account then reopened by itself on TOKEN_REFRESHED when the network came back, and
+// at the next cold start.
+test('round 53: a sign-out auth-js gives up on offline removes the stored session, and the account does not reopen', async () => {
+  const keys = ['sb-test-auth-token', 'sb-test-auth-token-user', 'sb-test-auth-token-code-verifier'];
+  const failed = async () => ({ error: { name: 'AuthRetryableFetchError', message: 'Network request failed' } });
+  // Signed in, then signed out from the offline screen.
+  const h = storeHarness();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  assert.equal(h.render().mode, 'synced');
+  h.setSignOut(failed);
+  await h.render().signOut();
+  assert.equal(h.render().mode, 'signedOut');
+  for (const k of keys) assert.ok(h.removedKeys.includes(k), k);
+  // The network is back: the stored refresh that was in flight lands, and auth-js reports the session again.
+  h.removedKeys.length = 0;
+  h.emit('TOKEN_REFRESHED', { user: { id: 'user-a' }, access_token: 'b' });
+  h.emit('SIGNED_IN', { user: { id: 'user-a' }, access_token: 'b' });
+  for (let i = 0; i < 5; i++) { await tick(); h.render(); }
+  assert.equal(h.render().mode, 'signedOut', 'the account does not open itself again');
+  assert.ok(h.removedKeys.includes('sb-test-auth-token'), 'the session it stored again is removed');
+  // A real sign-in still works.
+  h.setSignOut(null);
+  await h.render().signIn('a@example.invalid', 'test-only');
+  assert.equal(h.render().mode, 'synced');
+
+  // Offline at boot (the stored session couldn't be restored), then Sign out: whose session it was comes from storage.
+  const b = storeHarness({ getSession: async () => ({ data: { session: null }, error: { name: 'AuthRetryableFetchError' } }) });
+  b.setStorageRead(async (key) => (key === 'sb-test-auth-token' ? JSON.stringify({ access_token: 'a', user: { id: 'user-a' } }) : null));
+  for (let i = 0; i < 5; i++) { await tick(); b.render(); }
+  assert.equal(b.render().mode, 'offline');
+  b.setSignOut(failed);
+  await b.render().signOut();
+  for (const k of keys) assert.ok(b.removedKeys.includes(k), k);
+  b.emit('TOKEN_REFRESHED', { user: { id: 'user-a' }, access_token: 'b' });
+  for (let i = 0; i < 5; i++) { await tick(); b.render(); }
+  assert.equal(b.render().mode, 'signedOut');
+});
+
+// Round 54: on the web, auth-js broadcasts another tab's SIGNED_IN and TOKEN_REFRESHED to every tab, and they share
+// one stored session. A tab that signed out must never remove another tab's live session.
+test('round 54: a signed-out tab leaves another tab\'s session for the same account alone', async () => {
+  // (Taking the account's reminders over clears the record of whose they are; that says nothing about the session.)
+  const sessionKeys = (keys: string[]) => keys.filter((k) => k !== 'familybridge:deviceOwner');
+  const failed = async () => ({ error: { name: 'AuthRetryableFetchError', message: 'Network request failed' } });
+  // A sign-out that worked: nothing is ignored or removed afterwards.
+  const h = storeHarness();
+  await h.render().signIn('a@example.invalid', 'test-only');
+  await h.render().signOut();
+  h.removedKeys.length = 0;
+  h.emit('SIGNED_IN', { user: { id: 'user-a' }, access_token: 'tab2' });
+  h.emit('TOKEN_REFRESHED', { user: { id: 'user-a' }, access_token: 'tab2-refreshed' });
+  for (let i = 0; i < 5; i++) { await tick(); h.render(); }
+  assert.deepEqual(sessionKeys(h.removedKeys), []);
+  // A sign-out auth-js gave up on, then a real sign-in in another tab (a new token): that session is left alone.
+  const f = storeHarness();
+  await f.render().signIn('a@example.invalid', 'test-only');
+  f.setSignOut(failed);
+  await f.render().signOut();
+  f.removedKeys.length = 0;
+  f.emit('SIGNED_IN', { user: { id: 'user-a' }, access_token: 'tab2' });
+  f.emit('TOKEN_REFRESHED', { user: { id: 'user-a' }, access_token: 'tab2-refreshed' });
+  for (let i = 0; i < 5; i++) { await tick(); f.render(); }
+  assert.deepEqual(sessionKeys(f.removedKeys), []);
+  // But a SIGNED_IN that only recovers the session the failed sign-out left behind (its own token, or one a refresh
+  // of it brought back) stays blocked.
+  const g = storeHarness();
+  await g.render().signIn('a@example.invalid', 'test-only');
+  g.setSignOut(failed);
+  await g.render().signOut();
+  g.emit('TOKEN_REFRESHED', { user: { id: 'user-a' }, access_token: 'refreshed' });
+  g.removedKeys.length = 0;
+  g.emit('SIGNED_IN', { user: { id: 'user-a' }, access_token: 'refreshed' });
+  for (let i = 0; i < 5; i++) { await tick(); g.render(); }
+  assert.equal(g.render().mode, 'signedOut');
+  assert.ok(g.removedKeys.includes('sb-test-auth-token'));
 });
 
 test('second audit: older family refresh cannot undo a newer membership revocation', async () => {
@@ -315,7 +537,7 @@ test('family store: a failed save still allows a later same-session save', async
 const text = { doseTitle: (s: string) => s, doseBody: (s: string) => s, apptTitle: (s: string) => s, apptBody: (s: string) => s, kitTitle: () => 'kit', kitBody: (w: string) => w, outreachTitle: () => 'reach out', outreachBody: () => 'reach out' };
 const dayKeysModule = loadModule('src/lib/dayKeys.ts', {});
 const datesForSafety = { ...dayKeysModule, daysBetween: (a: Date, b: Date) => Math.round((dayKeysModule.parseDay(dayKeysModule.dayKey(b)).getTime() - dayKeysModule.parseDay(dayKeysModule.dayKey(a)).getTime()) / 864e5) };
-const safetyModule = loadModule('src/lib/safety.ts', { '@/lib/dates': datesForSafety, '@/lib/recoveryDays': recoveryDays });
+const safetyModule = loadModule('src/lib/safety.ts', { '@/lib/dates': datesForSafety, '@/lib/recoveryDays': recoveryDays, './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}) });
 function reminderHarness() {
   const scheduled: any[] = [];
   let permission = async () => ({ granted: true });
@@ -323,6 +545,7 @@ function reminderHarness() {
   let cancellations = 0;
   let schedule = async (item: any) => { scheduled.push(item); return 'id'; };
   const module = loadModule('src/lib/reminders.ts', {
+    '@/lib/todayReminders': todayReminders(),
     'react-native': { Platform: { OS: 'ios' } },
     '@/lib/dates': datesForSafety,
     '@/lib/safety': safetyModule,
@@ -546,7 +769,7 @@ test('sync: editing an appointment status preserves another device\'s changed pr
   const old = { id: 'a', memberId: 'member-a', kind: 'therapy', title: 'Visit', provider: 'Old provider', at: '2026-09-29T10:00:00Z', status: 'upcoming' };
   const remote: any = { provider: 'New provider', status: 'upcoming' };
   const patches: any[] = [];
-  const sb = { from: (table: string) => { assert.equal(table, 'appointments'); return { update: (patch: any) => ({ eq: async () => { patches.push(patch); Object.assign(remote, patch); return { error: null }; } }) }; } };
+  const sb = { from: (table: string) => { assert.equal(table, 'appointments'); return { update: (patch: any) => selectable({ eq: async () => { patches.push(patch); Object.assign(remote, patch); return { error: null }; } }) }; } };
   const prev = { ...seed(), appointments: [old] };
   await pushDiff(sb, prev, { ...prev, appointments: [{ ...old, status: 'attended' }] });
   assert.deepEqual(patches, [{ status: 'attended' }]);
@@ -557,7 +780,7 @@ test('sync: changing a meeting goal does not revert a concurrent member profile 
   const { pushDiff } = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-09-29' }, '@/store/careMap': {} });
   const prev = { ...seed(), members: [{ id: 'm', name: 'Old name', role: 'recovery', relation: 'Son', color: '#000' }], meetingGoals: { m: 2 } };
   const patches: any[] = [];
-  const sb = { from: () => ({ update: (patch: any) => ({ eq: async () => { patches.push(patch); return { error: null }; } }) }) };
+  const sb = { from: () => ({ update: (patch: any) => selectable({ eq: async () => { patches.push(patch); return { error: null }; } }) }) };
   await pushDiff(sb, prev, { ...prev, meetingGoals: { m: 3 } });
   assert.deepEqual(patches, [{ meeting_goal: 3 }]);
 });
@@ -568,7 +791,7 @@ test('sync: clearing an optional field sends null and new rows still send full d
   const patches: any[] = [];
   const inserts: any[] = [];
   const sb = { from: () => ({
-    update: (patch: any) => ({ eq: async () => { patches.push(patch); return { error: null }; } }),
+    update: (patch: any) => selectable({ eq: async () => { patches.push(patch); return { error: null }; } }),
     insert: async (row: any) => { inserts.push(row); return { error: null }; },
   }) };
   const prev = { ...seed(), appointments: [appointment] };

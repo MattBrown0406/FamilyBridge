@@ -1,6 +1,6 @@
 import { addDays, dayKey, daysBetween } from '@/lib/dates';
 import { daysInRecovery } from '@/lib/recoveryDays';
-import type { AlignmentResponse, AlignmentRound, Ask, FamilyStage, FamilyState, Member, Pact, TrustStep } from '@/types';
+import type { AlignmentResponse, AlignmentRound, Ask, FamilyStage, FamilyState, Member, Pact, PactBody, TreatmentPlan, TrustStep } from '@/types';
 
 /* ---------- Alignment Check ---------- */
 
@@ -161,7 +161,8 @@ export const lessonOpen = (track: Track, key: string, plus: boolean) => plus || 
 export function lessonOfWeek(s: FamilyState, now = new Date()): string {
   const list = LESSONS[trackFor(s.stage)];
   if (!s.programStartedAt) return list[0];
-  const week = Math.floor(daysBetween(new Date(s.programStartedAt), now) / 7);
+  // Not before week 0: a phone clock behind the start can read a day earlier.
+  const week = Math.max(0, Math.floor(daysBetween(new Date(s.programStartedAt), now) / 7));
   const firstUndone = list.findIndex((k) => !s.progress.some((p) => p.lesson === k));
   const byWeek = Math.min(week, list.length - 1);
   return list[firstUndone === -1 ? byWeek : Math.min(byWeek, firstUndone)];
@@ -181,10 +182,12 @@ export const everyoneAgrees = (step: TrustStep, people: Member[]) => people.leng
 
 /* ---------- Taking care of you ---------- */
 
-/** Stress 4–5 on at least three of your last five check-ins. */
+/** High stress on the 0-10 scale, as check-ins save it (and as the craving signal reads the same scale). */
+const HIGH_STRESS = 7;
+/** Stress 7 or more on at least three of your last five check-ins. */
 export function carryingALot(s: FamilyState, memberId: string): boolean {
   const recent = s.checkIns.filter((c) => c.memberId === memberId).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 5);
-  return recent.filter((c) => c.stress >= 4).length >= 3;
+  return recent.filter((c) => c.stress >= HIGH_STRESS).length >= 3;
 }
 
 /** Empty Together data (for states built before these features, and for tests). */
@@ -237,3 +240,28 @@ export const PACT_LINES = 20;
 
 /** A pact list as saved: lines trimmed, empty ones dropped, and every other line kept. */
 export const cleanPactLines = (lines: string[]) => lines.map((x) => x.trim()).filter(Boolean);
+
+/** The same value with every object's keys in order, so two copies that differ only in key order compare equal. */
+function sortedKeys(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(sortedKeys);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, sortedKeys((v as Record<string, unknown>)[k])]));
+  return v;
+}
+/** Whether two pact bodies say the same thing (key order aside): saving one over the other changes nothing. */
+export const samePactBody = (a: unknown, b: unknown): boolean => JSON.stringify(sortedKeys(a)) === JSON.stringify(sortedKeys(b));
+
+/** The pact an edit sheet was opened from: its version and body then, or null when there was none (Start). */
+export type PactBase = { version: number; body: PactBody } | null;
+/**
+ * What saving `body` from a sheet opened on `base` does, now that the pact is `cur`. 'stale': the pact changed since
+ * (another helper saved, or created one, and a reload brought it here), so saving would erase their change; nothing is
+ * saved. 'unchanged': the same as the sheet started from, so no new version to sign. Otherwise 'save'.
+ * The body is compared as well as the version: a sheet opened on this device's own version while its save was on its
+ * way has the same number as another helper's real one if that save was refused, and saving would erase theirs.
+ */
+export function pactSaveOutcome(cur: Pact | undefined, base: PactBase, body: PactBody): 'stale' | 'unchanged' | 'save' {
+  if (base === null ? !!cur : !cur || cur.version !== base.version || !samePactBody(cur.body, base.body)) return 'stale';
+  return base && samePactBody(base.body, body) ? 'unchanged' : 'save';
+}
+/** Whether the treatment plan changed since a draft was taken from it (`base`: its updatedAt then, or null: none). */
+export const planChangedSince = (cur: TreatmentPlan | undefined, base: string | null): boolean => (cur?.updatedAt ?? null) !== base;

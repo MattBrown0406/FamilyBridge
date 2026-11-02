@@ -50,6 +50,7 @@ export default function Rehearse() {
   const [turnsLeft, setTurnsLeft] = useState(MAX_TURNS);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [upsell, setUpsell] = useState(false);
   // `crisis`: something they typed sounded like an emergency (show help, but practice can go on).
   // `ended`: the practice paused itself for safety.
   const [crisis, setCrisis] = useState(false);
@@ -151,9 +152,16 @@ export default function Rehearse() {
   };
   // Server messages are codes; anything unexpected gets the friendly generic line (never raw text).
   const errorText = (code: string) => ERRORS[code] ?? t('errors.generic');
+  // Plus ended since the screen opened, or the server knows better than this phone: the upgrade card, not an error.
+  const showError = (e: unknown) => {
+    const code = e instanceof Error ? e.message : '';
+    if (code === 'plus_required') setUpsell(true);
+    else setErr(errorText(code));
+  };
 
   const begin = async () => {
     setErr(null);
+    setUpsell(false);
     setLines([]);
     setDebrief(null);
     setCrisis(false);
@@ -173,7 +181,7 @@ export default function Rehearse() {
       setSessionId(s.sessionId);
       setPhase('chat');
     } catch (e) {
-      setErr(errorText(e instanceof Error ? e.message : ''));
+      showError(e);
     } finally {
       setBusy(null);
     }
@@ -209,7 +217,7 @@ export default function Rehearse() {
         } else say(r.reply, sessionId);
       }
     } catch (e) {
-      setErr(errorText(e instanceof Error ? e.message : ''));
+      showError(e);
       // Put the screen back in step with what was actually saved, and give them their words back to resend.
       const saved = await loadPractice(sessionId).catch(() => null);
       if (saved) {
@@ -236,7 +244,7 @@ export default function Rehearse() {
       setDebrief(demo ? demoDebrief() : await getDebrief(sessionId));
       setPhase('debrief');
     } catch (e) {
-      setErr(errorText(e instanceof Error ? e.message : ''));
+      showError(e);
     } finally {
       setBusy(null);
     }
@@ -246,6 +254,8 @@ export default function Rehearse() {
     setErr(null);
     if (listening) return stopListening();
     const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync().catch(() => null);
+    // Left (or crisis help opened on top) while the mic prompt was open: don't start a microphone no screen can stop.
+    if (!visible.current) return;
     if (!perm?.granted) return setErr(t('errors.mic'));
     if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) return setErr(t('errors.micUnavailable'));
     silence(); // including a reply that's still loading, so it can't play into the microphone
@@ -295,8 +305,8 @@ export default function Rehearse() {
           </View>
           <Switch accessibilityLabel={t('speak.title', { name: lovedName })} value={speak} onValueChange={setSpeak} />
         </Row>
-        {err ? <Body style={{ color: colors.coral }}>{err}</Body> : null}
-        {plus ? <Button icon="play" title={busy === 'start' ? t('common:actions.oneMoment') : t('start')} disabled={!!busy} onPress={begin} /> : <PlusUpsell feature="practice" />}
+        {err ? <Body style={{ color: colors.coralDeep }}>{err}</Body> : null}
+        {plus && !upsell ? <Button icon="play" title={busy === 'start' ? t('common:actions.oneMoment') : t('start')} disabled={!!busy} onPress={begin} /> : <PlusUpsell feature="practice" />}
         <Small style={{ textAlign: 'center' }}>{t('privacy', { name: lovedName })}</Small>
       </Screen>
     );
@@ -363,7 +373,7 @@ export default function Rehearse() {
           <Button small kind="secondary" icon="flag" title={busy === 'debrief' ? t('common:actions.oneMoment') : t('finish')} disabled={userTurns < 2 || !!busy} onPress={finish} />
         </Row>
         <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={{ gap: space(2.5), paddingBottom: space(4) }}>
-          {lines.length === 0 ? <Intro icon="mic">{t('youFirst', { name: lovedName })}</Intro> : null}
+          {lines.length === 0 ? <Intro icon="mic">{t(Platform.OS === 'web' ? 'youFirstTyped' : 'youFirst', { name: lovedName })}</Intro> : null}
           {lines.map((l, i) => (
             <View key={i} style={[styles.bubble, l.role === 'user' ? [styles.mine, { backgroundColor: colors.bridge }] : styles.theirs]}>
               {l.role === 'partner' ? <Text style={styles.who}>{l.coach ? t('coachLabel') : lovedName}</Text> : null}
@@ -387,7 +397,7 @@ export default function Rehearse() {
               )}
             </Card>
           ) : null}
-          {err ? <Body style={{ color: colors.coral }}>{err}</Body> : null}
+          {err ? <Body style={{ color: colors.coralDeep }}>{err}</Body> : null}
         </ScrollView>
         {!ended && turnsLeft > 0 ? (
           <View style={styles.composer}>

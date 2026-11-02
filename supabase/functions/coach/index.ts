@@ -1,11 +1,25 @@
 // FamilyBridge AI Coach — Supabase Edge Function (Deno).
 // Deploy: supabase functions deploy coach --project-ref <ref>  (verify_jwt=false in config.toml; auth is checked below)
 // Secret: supabase secrets set ANTHROPIC_API_KEY=... --project-ref <ref>
-import Anthropic from 'npm:@anthropic-ai/sdk';
+import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { freeLimitReached, plusRequired, refundFreeAi, useFreeAi } from '../_shared/plus.ts';
+import { readJson, tooLarge } from '../_shared/body.ts';
+/** Three screenshots at the 5,000,000-character limit, plus the conversation: generous, but bounded. */
+const MAX_BODY = 20_000_000;
+
+// Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
+// UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
+// The raw string is sliced first (n code points are at most 2n code units), so a huge field isn't spread whole.
+const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s.slice(0, 2 * n)).slice(0, n).join(''));
+const cutEnd = (s: string, n: number) => (s.length <= n ? s : Array.from(s.slice(-2 * n)).slice(-n).join(''));
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
+// The platform ends a request at 150 s. The model call (with its retry, if any) gives up well before that, so a failure is
+// answered (and a free use given back) instead of the worker being stopped mid-call: 120 s, no retry.
+/** The largest screenshot sent, in base64 characters (the AI takes at most 5 MB per image). */
+const MAX_IMAGE_B64 = 5_000_000;
+const AI_REQUEST = { timeout: 120_000, maxRetries: 0 };
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -39,7 +53,7 @@ interface Incoming {
   context?: string;
   language?: 'en' | 'es';
   /** Screenshots of texts/emails attached to the latest question (base64 JPEG/PNG). */
-  images?: { media_type: 'image/jpeg' | 'image/png'; data: string }[];
+  images?: { media_type: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif'; data: string }[];
 }
 
 Deno.serve(async (req) => {
@@ -61,18 +75,60 @@ Deno.serve(async (req) => {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'The coach is not configured yet.' }, 503);
 
   let body: Incoming;
-  try {
-    body = await req.json();
-  } catch {
-    return json({ error: 'Invalid JSON' }, 400);
+  const got = await readJson(req, MAX_BODY);
+  if (!got.ok && got.tooLarge) return tooLarge(CORS);
+  if (!got.ok) return json({ error: 'Invalid JSON' }, 400);
+  body = got.value;
+
+  // Bound cost and abuse: last 20 turns, 4k chars each. The app sends the whole conversation, so the window can begin
+  // on a coach turn: it starts at the first question in it and ends on the latest one. Back-to-back turns from the
+  // same side (e.g. two questions after a failed answer) are joined, so user and coach always alternate.
+  const turns: { role: 'user' | 'assistant'; content: string }[] = [];
+  for (const m of body.messages ?? []) {
+    if ((m.role !== 'user' && m.role !== 'assistant') || typeof m.content !== 'string' || !m.content.trim()) continue;
+    const last = turns[turns.length - 1];
+    const content = cut(m.content, 4000);
+    if (last?.role === m.role) last.content = `${last.content}\n\n${content}`;
+    else turns.push({ role: m.role, content });
+  }
+  const recent = turns.slice(-20);
+  while (recent.length && recent[0].role !== 'user') recent.shift();
+  while (recent.length && recent[recent.length - 1].role !== 'user') recent.pop();
+  // A joined turn keeps its latest 4k (the newest question).
+  const history = recent.map((m) => ({ role: m.role, content: cutEnd(m.content, 4000) }));
+  if (!history.length) return json({ error: 'Conversation must start with a user message' }, 400);
+  // A screenshot over the AI's 5 MB per image is refused, never dropped (the AI would answer as if none was attached),
+  // before any use is counted. Measured on the base64 itself, so it stays under the cap however it is counted.
+  if ((Array.isArray(body.images) ? body.images : []).some((im) => typeof im?.data === 'string' && im.data.length > MAX_IMAGE_B64)) {
+    return json({ error: 'That screenshot is too large. Try a smaller one.', code: 'too_large' }, 422);
   }
 
-  // Bound cost and abuse: last 20 turns, 4k chars each.
-  const history = (body.messages ?? [])
-    .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
-    .slice(-20)
-    .map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
-  if (!history.length || history[0].role !== 'user') return json({ error: 'Conversation must start with a user message' }, 400);
+  // Guidance from professionals this family has connected (the family can see this text in the app).
+  // Only this person's own families, and only links that are still live (a 24-hour SOS link's guidance ends with it;
+  // RLS alone would also return every family of a practice this person works at).
+  const { data: mine, error: mineErr } = await supabase.from('family_members').select('family_id').eq('user_id', userData.user.id).eq('status', 'active');
+  const familyIds = (mine ?? []).map((m: { family_id: string }) => m.family_id);
+  const { data: links, error: linksErr } = familyIds.length && !mineErr
+    ? await supabase
+        .from('family_links')
+        .select('guidance, organizations(name)')
+        .in('family_id', familyIds)
+        .eq('status', 'active')
+        .neq('guidance', '')
+        .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+    : { data: [], error: null };
+  // Read before the use is counted: a failed read isn't "no guidance" (the answer would go out without the practice's
+  // steering), so it answers busy and uses nothing.
+  if (mineErr || linksErr) {
+    console.error('coach guidance read failed', (mineErr ?? linksErr)?.message);
+    return json({ error: 'The coach is busy. Try again in a minute.' }, 503);
+  }
+  const guidance = (links ?? [])
+    .map((l: { guidance: string; organizations: { name: string } | { name: string }[] | null }) => {
+      const org = Array.isArray(l.organizations) ? l.organizations[0] : l.organizations;
+      return `${org?.name ?? 'Their professional'}: ${l.guidance}`;
+    })
+    .join('\n');
 
   // Count today's use only once the request is valid (a malformed request doesn't use up the allowance).
   // A free use is given back if the AI then fails, so an outage doesn't eat someone's free questions.
@@ -95,32 +151,12 @@ Deno.serve(async (req) => {
 
   // Family context rides in the first user turn (after the cached system prompt) so the prefix stays stable.
   if (body.context) {
-    history[0] = { role: 'user', content: `[About my family: ${body.context.slice(0, 1500)}]\n\n${history[0].content}` };
+    history[0] = { role: 'user', content: `[About my family: ${cut(body.context, 1500)}]\n\n${history[0].content}` };
   }
-  // Guidance from professionals this family has connected (the family can see this text in the app).
-  // Only this person's own families, and only links that are still live (a 24-hour SOS link's guidance ends with it;
-  // RLS alone would also return every family of a practice this person works at).
-  const { data: mine } = await supabase.from('family_members').select('family_id').eq('user_id', userData.user.id).eq('status', 'active');
-  const familyIds = (mine ?? []).map((m: { family_id: string }) => m.family_id);
-  const { data: links } = familyIds.length
-    ? await supabase
-        .from('family_links')
-        .select('guidance, organizations(name)')
-        .in('family_id', familyIds)
-        .eq('status', 'active')
-        .neq('guidance', '')
-        .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
-    : { data: [] };
-  const guidance = (links ?? [])
-    .map((l: { guidance: string; organizations: { name: string } | { name: string }[] | null }) => {
-      const org = Array.isArray(l.organizations) ? l.organizations[0] : l.organizations;
-      return `${org?.name ?? 'Their professional'}: ${l.guidance}`;
-    })
-    .join('\n');
   if (guidance) {
     history[0] = {
       role: 'user',
-      content: `[This family works with a professional. Stay consistent with their approach and encourage the family to bring bigger decisions to them. Guidance:\n${guidance.slice(0, 2500)}]\n\n${history[0].content}`,
+      content: `[This family works with a professional. Stay consistent with their approach and encourage the family to bring bigger decisions to them. Guidance:\n${cut(guidance, 2500)}]\n\n${history[0].content}`,
     };
   }
   if (body.language === 'es') {
@@ -128,7 +164,9 @@ Deno.serve(async (req) => {
   }
 
   // Screenshots go on the latest question as image blocks.
-  const images = (body.images ?? []).filter((im) => (im.media_type === 'image/jpeg' || im.media_type === 'image/png') && typeof im.data === 'string' && im.data.length < 6_000_000).slice(0, 3);
+  // The types the AI reads (as doc-ai takes them): a web screenshot is often WebP or GIF.
+  const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+  const images = (body.images ?? []).filter((im) => IMAGE_TYPES.includes(im.media_type) && typeof im.data === 'string' && im.data.length <= MAX_IMAGE_B64).slice(0, 3);
   const apiMessages: Anthropic.MessageParam[] = history.map((m, i) =>
     i === history.length - 1 && images.length && m.role === 'user'
       ? {
@@ -152,14 +190,15 @@ Deno.serve(async (req) => {
       output_config: { effort: 'medium' },
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
       messages: apiMessages,
-    });
+    }, AI_REQUEST);
 
     if (response.stop_reason === 'refusal') {
       // No real answer: the free question is given back.
       if (freePeriod) await refundFreeAi('coach', userData.user.id, freePeriod);
       return json({
-        reply:
-          "I can't help with that one. If someone is in danger, call 911 or call/text 988. For treatment referrals, SAMHSA's free helpline is 1-800-662-4357.",
+        reply: body.language === 'es'
+          ? 'No puedo ayudarte con eso. Si alguien está en peligro, llama al 911 o llama o envía un mensaje de texto al 988. Para recibir referencias a tratamiento, la línea gratuita de SAMHSA es 1-800-662-4357.'
+          : "I can't help with that one. If someone is in danger, call 911 or call/text 988. For treatment referrals, SAMHSA's free helpline is 1-800-662-4357.",
       });
     }
     const reply = response.content
@@ -167,8 +206,9 @@ Deno.serve(async (req) => {
       .map((b) => b.text)
       .join('\n')
       .trim();
-    if (!reply) {
-      // All thinking, no answer (the app shows this as an error): give the free question back.
+    if (!reply || response.stop_reason === 'max_tokens') {
+      // All thinking, no answer, or an answer cut off at the length limit (the app shows this as an error): give the
+      // free question back.
       if (freePeriod) await refundFreeAi('coach', userData.user.id, freePeriod);
       return json({ error: 'The coach is unavailable right now.' }, 502);
     }

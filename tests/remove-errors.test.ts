@@ -31,5 +31,5 @@ test('both screens show the mapped message and reload the list after a refusal',
   const fam = readFileSync('app/tools/family.tsx', 'utf8');
   assert.match(fam, /if \(error\) setRemoveErr\(t\(removeMemberErrorKey\(error\.message\)\)\);\s+await refresh\(\)\.catch/);
   const team = readFileSync('app/pro/(tabs)/practice.tsx', 'utf8');
-  assert.match(team, /if \(error\) setErr\(t\(removeStaffErrorKey\(error\.message\)\)\);\s+await refresh\(\)\.catch/);
+  assert.match(team, /if \(error\) setStaffErr\(\{ id: s\.id, text: t\(removeStaffErrorKey\(error\.message\)\) \}\);\s+await refresh\(\)\.catch/);
 });

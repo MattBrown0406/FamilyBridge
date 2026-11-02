@@ -16,6 +16,22 @@ if (Platform.OS !== 'web') {
 // A release that fails is retried by the sign-out cleanup that runs on every signed-out launch.
 const TOKEN_KEY = 'familybridge:push:token';
 
+/** Asking Expo for the token can hang. A lookup that never answers must not hold the token queue (and so a later claim). */
+export const TOKEN_LOOKUP_MS = 8_000;
+async function expoToken(): Promise<string> {
+  const projectId = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const { data } = await Promise.race([
+      Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('push token lookup timed out')), TOKEN_LOOKUP_MS); }),
+    ]);
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 let generation = 0;
 // The token this device claimed for the person signed in now, and the locale it was claimed with (none after sign-out).
 let claimed: { token: string; locale: 'en' | 'es' } | null = null;
@@ -27,11 +43,14 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   return result;
 }
 
-async function release(token: string): Promise<void> {
+/** false: not released (offline, a server error); retried by the next clean-up. */
+async function release(token: string): Promise<boolean> {
   try {
-    await supabase?.rpc('release_push_token', { p_token: token });
+    const r = await supabase?.rpc('release_push_token', { p_token: token });
+    return !r?.error;
   } catch {
     /* offline: retried on the next signed-out launch */
+    return false;
   }
 }
 
@@ -47,8 +66,7 @@ export async function registerForPush(userId: string, opts: { ask?: boolean } = 
     if (!current.granted && opts.ask === false) return false;
     const status = current.granted ? 'granted' : (await Notifications.requestPermissionsAsync()).status;
     if (status !== 'granted' || started !== generation) return false;
-    const projectId = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;
-    const { data: token } = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
+    const token = await expoToken();
     return await enqueue(async () => {
       if (started !== generation || !supabase || !userId) return false;
       const locale = localeOf(i18n.language);
@@ -89,23 +107,24 @@ export async function refreshPushLocale(): Promise<void> {
 // Every language change (the settings switch, or the saved language restored at launch after registering).
 i18n.on?.('languageChanged', () => void refreshPushLocale());
 
-export async function unregisterPush(): Promise<void> {
+/** Resolves false when this device's token couldn't be released (the caller keeps the clean-up owed). */
+export async function unregisterPush(): Promise<boolean> {
   // Invalidate permission/token lookups immediately, but drain an accepted write
   // before deleting it. Permission dialogs never block logout.
   generation++;
   claimed = null;
-  if (Platform.OS === 'web' || !Device.isDevice || !supabase) return;
-  await enqueue(async () => {
+  if (Platform.OS === 'web' || !Device.isDevice || !supabase) return true;
+  return enqueue(async () => {
     // The saved token works offline; asking Expo for it needs the network.
     let token = await AsyncStorage.getItem(TOKEN_KEY).catch(() => null);
     if (!token) {
       try {
-        const projectId = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;
-        token = (await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined)).data;
+        token = await expoToken();
       } catch {
-        return;
+        // No token saved and none to look up (never registered here): nothing to release.
+        return true;
       }
     }
-    await release(token);
+    return release(token);
   });
 }

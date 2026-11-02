@@ -1,7 +1,7 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import { accessFrom, grantFrom, handoffFrom, isLinkLive, linkFrom, messageFrom, messageTo, noteFrom, noteTo, orgFrom, sessionFrom, sessionTo, staffFrom, taskFrom, taskTo } from '@/store/careMap';
-import { isFamilyUnavailable, loadFamily, readAll, readAllIn, type NotifyEvent } from '@/store/sync';
-import type { DrugTest, ProState, Scopes } from '@/types';
+import { accessFrom, grantFrom, handoffFrom, isLinkLive, syncServerClock, linkFrom, messageFrom, messageTo, noteFrom, noteTo, orgFrom, sessionFrom, sessionTo, staffFrom, taskFrom, taskTo } from '@/store/careMap';
+import { isFamilyUnavailable, loadFamily, readAll, readAllIn, type NotifyEvent, type ProReads } from '@/store/sync';
+import type { DrugTest, FamilyState, ProState, Scopes } from '@/types';
 
 export interface StaffMembership {
   orgId: string;
@@ -10,8 +10,11 @@ export interface StaffMembership {
   orgName?: string;
 }
 
-export async function findMyStaff(sb: SupabaseClient, userId: string): Promise<StaffMembership | null> {
-  const { data, error } = await sb.from('org_staff').select('id, org_id, status, organizations(name)').eq('user_id', userId).order('created_at').limit(1);
+export async function findMyStaff(sb: SupabaseClient, userId: string, opts: { noRetry?: boolean } = {}): Promise<StaffMembership | null> {
+  const read = sb.from('org_staff').select('id, org_id, status, organizations(name)').eq('user_id', userId).order('created_at').limit(1);
+  const q = read as typeof read & { retry?: (enabled: boolean) => typeof read };
+  // No automatic retries while the splash waits on this (see loadSynced): they would hold it about 7 s with no network.
+  const { data, error } = await (opts.noRetry && typeof q.retry === 'function' ? q.retry(false) : read);
   if (error) throw error;
   const r = data?.[0] as Record<string, any> | undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
   if (!r) return null;
@@ -31,6 +34,14 @@ export interface PracticeLoadOptions {
   /** False once the caller no longer wants this read (a newer one replaced it, or the person signed out): it then
    *  starts no more families and fails with PracticeReadAbandoned. */
   isWanted?: () => boolean;
+  /**
+   * Given the families with a live link, the ones to read now; none given: all of them. Any other family keeps its copy
+   * from `prev` (the practice's own rows and links are read every time). One with no copy, or whose link now shares
+   * something else, is read regardless.
+   */
+  pickFamilies?: (familyIds: string[]) => Set<string>;
+  /** Called with the families this load did read (not those it kept, or that failed). */
+  onFamiliesRead?: (familyIds: string[]) => void;
 }
 
 /** A practice read stopped because its caller no longer wanted it (see PracticeLoadOptions.isWanted). */
@@ -41,11 +52,38 @@ export class PracticeReadAbandoned extends Error {
   }
 }
 
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 /** Shared before but not now: the family turned an area off, so an older copy may show what it no longer shares. */
 const narrowed = (before: Scopes, now: Scopes) => (Object.keys(before) as (keyof Scopes)[]).some((k) => before[k] && !now[k]);
 
-/** Families read at once: each is a few dozen requests, and a caseload read must not crowd out the professional's saves. */
+/** Families read at once: each is several requests, and a caseload read must not crowd out the professional's saves. */
 export const FAMILIES_AT_ONCE = 3;
+/**
+ * A poll re-reads the families that waited longest, not the whole caseload (nothing says which changed): at least this
+ * many a minute, and enough to get round everyone in FAMILIES_POLL_ROUND polls.
+ */
+export const FAMILIES_PER_POLL = 5;
+export const FAMILIES_POLL_ROUND = 5;
+
+/** The families a read should take: all of `must`, then, oldest read first, up to `batch` more. */
+export function familiesToRead(familyIds: string[], must: ReadonlySet<string>, readAt: ReadonlyMap<string, number>, batch: number): Set<string> {
+  const picked = new Set(familyIds.filter((id) => must.has(id)));
+  const others = familyIds.filter((id) => !must.has(id)).sort((a, b) => (readAt.get(a) ?? 0) - (readAt.get(b) ?? 0));
+  for (const id of others.slice(0, batch)) picked.add(id);
+  return picked;
+}
+/** How many families beyond those that must be read a poll takes, for a caseload this size. */
+export const pollBatch = (families: number) => Math.max(FAMILIES_PER_POLL, Math.ceil(families / FAMILIES_POLL_ROUND));
+
+/** One family's file, for a screen re-reading only that family. Null: the server refused it (see FamilyUnavailableError). */
+export async function loadProFamily(sb: SupabaseClient, familyId: string, userId: string): Promise<FamilyState | null> {
+  try {
+    return await loadFamily(sb, familyId, userId, { coach: [], chatBlockedCount: 0 }, { care: false, asPro: true });
+  } catch (e) {
+    if (isFamilyUnavailable(e)) return null;
+    throw e;
+  }
+}
 
 /** `fn` over `xs`, at most `limit` at a time; results in the order of `xs`. Starts no more once `wanted` says no. */
 async function mapLimited<T, R>(xs: T[], limit: number, fn: (x: T) => Promise<R>, wanted: () => boolean = () => true): Promise<R[]> {
@@ -64,6 +102,8 @@ async function mapLimited<T, R>(xs: T[], limit: number, fn: (x: T) => Promise<R>
 export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userId: string, local: Pick<ProState, 'assistant'>, opts: PracticeLoadOptions = {}): Promise<ProState> {
   const orgId = m.orgId;
   const wanted = opts.isWanted ?? (() => true);
+  // The server's clock, once per practice load: which SOS links are still live is decided with it (serverClock.ts).
+  const clock = syncServerClock(sb);
   const [org, staff, links, tasks, messages, sessions, notes, access] = await Promise.all([
     // Not '*': the staff code is readable by the owner only (org_staff_code).
     sb.from('organizations').select('id, name, kind, connect_code, is_crisis_line, brand_name, brand_logo_path, brand_primary, brand_accent, white_label_until, plan, plan_until, billing_period').eq('id', orgId).single(),
@@ -80,6 +120,7 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
   for (const result of [org, staff, links, tasks, messages, sessions, notes, access]) {
     if (result.error) throw result.error;
   }
+  await clock;
   const linkList = (links.data ?? []).map(linkFrom).filter((l) => isLinkLive(l));
   // Each family loads on its own: one that can't be read right now doesn't take the whole caseload down with it.
   // While its link is still live, the copy already on screen stays (a hiccup must not close the file a professional
@@ -87,9 +128,16 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
   // tries it again. A family the server refused (the practice may no longer see it) drops out at once, earlier copy or not.
   const before = opts.prev && opts.prev.org.id === orgId ? new Map(opts.prev.cases.map((c) => [c.link.familyId, c])) : new Map<string, ProState['cases'][number]>();
   const unreadable: string[] = [];
+  const read: string[] = [];
+  const picked = opts.pickFamilies?.(linkList.map((l) => l.familyId));
+  const proReads: ProReads = {};
   const loadedCases = await mapLimited(linkList, FAMILIES_AT_ONCE, async (link) => {
+    const copy = before.get(link.familyId);
+    if (picked && !picked.has(link.familyId) && copy && same(copy.link.scopes, link.scopes)) return { link, family: copy.family };
     try {
-      return { link, family: await loadFamily(sb, link.familyId, userId, { coach: [], chatBlockedCount: 0 }, { care: false, asPro: true }) };
+      const family = await loadFamily(sb, link.familyId, userId, { coach: [], chatBlockedCount: 0 }, { care: false, asPro: true, proReads });
+      read.push(link.familyId);
+      return { link, family };
     } catch (e) {
       if (isFamilyUnavailable(e)) return null;
       unreadable.push(link.familyId);
@@ -99,6 +147,7 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
   }, wanted);
   if (!wanted()) throw new PracticeReadAbandoned();
   if (unreadable.length) opts.onUnreadable?.(unreadable);
+  opts.onFamiliesRead?.(read);
   const cases = loadedCases.filter((c): c is NonNullable<typeof c> => c !== null);
   const activeFamilies = new Set(cases.map((c) => c.link.familyId));
   const mine = <T extends { familyId: string }>(xs: T[]) => xs.filter((x) => activeFamilies.has(x.familyId));
@@ -141,11 +190,26 @@ export async function loadPractice(sb: SupabaseClient, m: StaffMembership, userI
   };
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 /** Only the columns this edit changed: the practice's copy can be a minute old, and writing the whole row from it would
  *  undo what the family changed meanwhile (a task they ticked done). */
 const changed = (old: Record<string, unknown>, now: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(now).filter(([k, v]) => k !== 'id' && !same(v, old[k])));
+
+/**
+ * A professional's update that comes back with no row changed nothing: the family disconnected (or the row was
+ * removed) since this caseload was read, and RLS says nothing. It counts as a failed save, as on the family side
+ * (changedRow in sync.ts, same message). Checked on the tables where staff read back every row they may update: the
+ * SELECT and UPDATE policies of care_tasks, care_sessions and pro_notes both rest on pro_linked(family_id, org_id),
+ * and drug_tests' staff UPDATE (pro_can_view / pro_org_can_view with 'tests') is covered by tests_read.
+ */
+const READ_BACK = new Set(['care_tasks', 'care_sessions', 'pro_notes', 'drug_tests']);
+type UpdateQuery = PromiseLike<{ error: { message: string } | null }> & { select: (columns: string) => PromiseLike<{ error: { message: string } | null; data?: unknown }> };
+function changedRow(table: string, q: UpdateQuery): PromiseLike<{ error: { message: string } | null }> {
+  if (!READ_BACK.has(table)) return q;
+  return Promise.resolve(q.select('id')).then((r) =>
+    !r.error && Array.isArray(r.data) && r.data.length === 0 ? { ...r, error: { message: `not saved: no ${table} row was changed` } } : r,
+  );
+}
 
 /** Write a professional's changes: tasks, messages, sessions, notes, and AI-coach guidance. */
 export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProState): Promise<{ errors: string[]; events: { event: NotifyEvent; id: string }[] }> {
@@ -162,7 +226,7 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
         if (opts.onInsert) events.push({ event: opts.onInsert, id: x.id });
       } else if (!opts.insertOnly && !same(to(old), to(x))) {
         const patch = changed(to(old), to(x));
-        if (Object.keys(patch).length) ops.push(sb.from(table).update(patch).eq('id', x.id));
+        if (Object.keys(patch).length) ops.push(changedRow(table, sb.from(table).update(patch).eq('id', x.id)));
       }
     }
     if (!opts.insertOnly) for (const x of a) if (!after.has(x.id)) ops.push(sb.from(table).delete().eq('id', x.id));
@@ -194,7 +258,7 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
         if (x.loggedByStaffId === next.meId && !x.labId) ops.push(sb.from('drug_tests').insert({ id: x.id, family_id: c.link.familyId, logged_by_staff: next.meId, ...testRow(x) }));
       } else if (editable(old) && JSON.stringify(old) !== JSON.stringify(x)) {
         const patch = changed(testRow(old), testRow(x));
-        if (Object.keys(patch).length) ops.push(sb.from('drug_tests').update(patch).eq('id', x.id));
+        if (Object.keys(patch).length) ops.push(changedRow('drug_tests', sb.from('drug_tests').update(patch).eq('id', x.id)));
       }
     }
     const nowIds = new Set(c.family.drugTests.map((x) => x.id));
@@ -213,8 +277,11 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
   const prevLinks = new Map(prev.cases.map((c) => [c.link.id, c.link]));
   for (const c of next.cases) {
     const old = prevLinks.get(c.link.id);
-    if (old && (old.guidance !== c.link.guidance || old.leadStaffId !== c.link.leadStaffId)) {
-      ops.push(sb.rpc('set_link_guidance', { p_link: c.link.id, p_guidance: c.link.guidance, p_lead: c.link.leadStaffId ?? null }));
+    if (!old) continue;
+    // Only the field(s) this edit changed: the other keeps what's stored (a teammate may have changed it meanwhile).
+    const fields = [...(old.guidance !== c.link.guidance ? ['guidance'] : []), ...(old.leadStaffId !== c.link.leadStaffId ? ['lead'] : [])];
+    if (fields.length) {
+      ops.push(sb.rpc('set_link_guidance', { p_link: c.link.id, p_guidance: c.link.guidance, p_lead: c.link.leadStaffId ?? null, p_fields: fields }));
     }
   }
 
@@ -223,11 +290,22 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
   return { errors, events: errors.length ? [] : events };
 }
 
-/** onStatus hears every channel status (e.g. SUBSCRIBED again after a reconnect, when changes may have been missed). */
-export function subscribePractice(sb: SupabaseClient, orgId: string, onChange: () => void, onStatus?: (status: string) => void): RealtimeChannel {
+/** The family a live change names, when it does (a delete sends only the row's key; org_staff has no family). */
+const familyNamed = (payload: unknown): string | undefined => {
+  const { new: now, old } = (payload ?? {}) as { new?: { family_id?: unknown }; old?: { family_id?: unknown } };
+  const id = now?.family_id ?? old?.family_id;
+  return typeof id === 'string' ? id : undefined;
+};
+
+/**
+ * onChange hears the family a change names, if any; onStatus every channel status (e.g. SUBSCRIBED again after a
+ * reconnect, when changes may have been missed).
+ */
+export function subscribePractice(sb: SupabaseClient, orgId: string, onChange: (familyId?: string) => void, onStatus?: (status: string) => void): RealtimeChannel {
   let ch = sb.channel(`org:${orgId}`);
-  for (const table of ['family_links', 'care_tasks', 'care_messages', 'care_sessions', 'org_staff', 'care_history_access']) {
-    ch = ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `org_id=eq.${orgId}` }, onChange);
+  // pro_notes too: a teammate's note on a family shows without waiting for the minute poll.
+  for (const table of ['family_links', 'care_tasks', 'care_messages', 'care_sessions', 'org_staff', 'care_history_access', 'pro_notes']) {
+    ch = ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `org_id=eq.${orgId}` }, (payload) => onChange(familyNamed(payload)));
   }
   return ch.subscribe((status) => onStatus?.(status));
 }

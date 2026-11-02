@@ -1,4 +1,7 @@
 {
+  "undoLog": "Deshacer",
+  "undoFailed": "No se pudo deshacer. Revisa tu conexión e inténtalo de nuevo.",
+  "removeConfirm": "¿Quitar este límite? Sale de la lista de la familia, junto con su seguimiento.",
   "title": "Acuerdo familiar",
   "intro": {
     "before": "Un límite es lo que ",
@@ -42,6 +45,6 @@
   "ifPlaceholder": "la situación",
   "thenLabel": "Entonces yo / nosotros…",
   "thenPlaceholder": "lo que harás (algo que tú controlas)",
-  "tip": "Consejo: pon solo límites que estés listo/a para cumplir cada vez. Las consecuencias inconsistentes enseñan que presionar funciona.",
+  "tip": "Consejo: pon solo límites que puedas cumplir cada vez. Las consecuencias inconsistentes enseñan que presionar funciona.",
   "sendForAgreement": "Enviar a la familia para acordarlo"
 }

@@ -66,6 +66,10 @@
   "accountsIntro": "Tap an account to disable it, send a password reset, or delete it.",
   "accountsTruncated": "Only the newest 50,000 accounts are searched here, so an older account won't show up.",
   "accountsCapped": "Showing the first 100 matches; type more of the email.",
+  "listCapped": {
+    "families": "Showing the newest {{count}} families. Search by name to find an older one.",
+    "practices": "Showing the newest {{count}} practices. Search by name to find an older one."
+  },
   "enable": "Re-enable",
   "enabled": "Account re-enabled.",
   "disable": "Disable",
@@ -77,7 +81,7 @@
   "typeToConfirm": "Type {{value}} to confirm",
   "settings": {
     "crisisPlus": "24-hour crisis session requires Plus",
-    "crisisPlusBody": "Off: every family can start a session from SOS. On: it's a FamilyBridge Plus benefit (turn on once subscriptions are live)."
+    "crisisPlusBody": "Off: any family can start a session from SOS (Plus families have one included each cycle; others buy one). On: only Plus families can (turn on once subscriptions are live)."
   },
   "activityIntro": "Everything done in the admin portal, newest first.",
   "actions": {
@@ -116,11 +120,13 @@
   "connectedPractices": "Connected practices",
   "noneConnected": "None",
   "crisisSession": "Crisis session",
+  "crisisSessionEnded": "Crisis session ended",
   "linkStatus": {
     "active": "Connected",
     "revoked": "Disconnected"
   },
   "endsAt": "Ends {{when}}",
+  "endedAt": "Ended {{when}}",
   "dangerZone": "Danger zone",
   "deleteFamily": "Delete family",
   "deleteFamilyBody": "Deletes this family and everything in it — members, plan, messages, history — for everyone. This can't be undone.",
@@ -140,7 +146,7 @@
   "showMoreFamilies_other": "Show {{count}} more families",
   "openFamily": "Open family",
   "deletePractice": "Delete practice",
-  "deletePracticeBody": "Deletes this practice, its staff list, tasks, notes and connections to families. Families keep their own data. This can't be undone.",
+  "deletePracticeBody": "Deletes this practice, its staff list, tasks, notes and connections to families. Families keep their own data. If the owner pays through the App Store, deleting doesn't cancel it: Apple keeps charging them until they cancel in Settings → their name → Subscriptions. This can't be undone.",
   "crisis": {
     "title": "SOS sessions",
     "includedAvailable": "Included session available this cycle",
@@ -196,7 +202,15 @@
     "regenerate": "Make new codes? Every family and staff code this practice has shared stops working.",
     "disable": "Disable {{email}}? They can’t sign in until you enable the account again.",
     "removePlan": "Remove this practice’s paid plan now? Its families lose included Family Plus.",
-    "removePlanYes": "Remove plan"
+    "removePlanYes": "Remove plan",
+    "turnOn": "Turn on",
+    "turnOff": "Turn off",
+    "crisisLineOn": "Make {{name}} the crisis line? Families without a professional who tap SOS will reach this practice's team for a 24-hour messaging session.",
+    "crisisLineOff": "Stop {{name}} being the crisis line? Families without a professional can't start a 24-hour SOS session until another practice is set as the crisis line.",
+    "crisisPlusOn": "Require Plus for the 24-hour session? Families without FamilyBridge Plus won't be able to start or buy one from SOS. They'll still see the 911 and 988 lines.",
+    "crisisPlusOff": "Stop requiring Plus? Families without FamilyBridge Plus will be able to reach the crisis line from SOS again, so it may get more sessions to answer.",
+    "makeOwner": "Make {{name}} an owner of this practice? They can then change its plan and billing, manage its staff and make new staff codes.",
+    "makeStaff": "Make {{name}} staff? They lose control of this practice's plan, billing and staff right away."
   },
   "plusPill": "Plus",
   "errors": {
@@ -211,8 +225,11 @@
     "checkoutFinishing": "A payment for this practice is still being set up, so it wasn’t deleted. Try again in a few minutes.",
     "noEmail": "There’s no email on this account.",
     "adminsOnly": "Only FamilyBridge admins can do this.",
+    "busy": "The admin tools are busy. Try again in a minute.",
     "lastSeat": "This is the practice's last active member. To remove them, delete the practice (or their account) instead.",
-    "lastOwner": "This is the practice's only active owner. Make someone else an owner first."
+    "lastOwner": "This is the practice's only active owner. Make someone else an owner first.",
+    "lastAccount": "This is the family's last account. Remove the family instead, or add another account first.",
+    "crisisLineTaken": "Another practice is already the crisis line. Turn it off there first."
   },
   "checkFailed": "Couldn’t check admin access"
 }

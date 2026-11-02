@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 import { Card, Pill, Row, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
+import { orgName } from '@/lib/orgName';
 import { isLinkLive } from '@/store/careMap';
 import { useFamily } from '@/store/FamilyStore';
 import { useCare } from '@/store/useCare';
@@ -19,8 +20,11 @@ export function CareTeamCard() {
   // Only the practices this family still works with: a handed-off, disconnected or expired (SOS) practice's sessions,
   // tasks and messages stay in care for their own screens, but never title, fill or count this card.
   const liveOrgs = new Set(links.map((l) => l.orgId));
-  const sessions = care.sessions.filter((s) => liveOrgs.has(s.orgId));
-  const tasks = care.tasks.filter((x) => liveOrgs.has(x.orgId));
+  // A 24-hour SOS link is a conversation: the practice's screen has no tasks or sessions for it, so none are counted
+  // (older ones, from care that ended before this session, would point to a tab that isn't there).
+  const ongoingOrgs = new Set(links.filter((l) => l.kind !== 'crisis').map((l) => l.orgId));
+  const sessions = care.sessions.filter((s) => ongoingOrgs.has(s.orgId));
+  const tasks = care.tasks.filter((x) => ongoingOrgs.has(x.orgId));
   const messages = care.messages.filter((m) => liveOrgs.has(m.orgId));
   const now = Date.now();
   const next = sessions.filter((s) => s.status === 'upcoming' && new Date(s.at).getTime() > now).sort((a, b) => a.at.localeCompare(b.at))[0];
@@ -31,14 +35,14 @@ export function CareTeamCard() {
   for (const m of messages) if (m.senderMemberId === me.id && m.at > (lastMine.get(m.orgId) ?? '')) lastMine.set(m.orgId, m.at);
   const fresh = messages.filter((m) => m.senderStaffId && m.at > (lastMine.get(m.orgId) ?? '')).sort((a, b) => b.at.localeCompare(a.at))[0];
   const org = care.orgs.find((o) => o.id === (fresh?.orgId ?? links[0].orgId));
-  const staff = (id?: string) => care.staff.find((s) => s.id === id)?.name ?? org?.name ?? '';
+  const staff = (id?: string) => care.staff.find((s) => s.id === id)?.name ?? orgName(org);
   return (
     <Section title={t('todayTitle')}>
-      <Pressable onPress={() => router.push(links.length === 1 ? { pathname: '/tools/professional/[orgId]', params: { orgId: links[0].orgId } } : '/tools/professionals')}>
+      <Pressable accessibilityRole="button" onPress={() => router.push(links.length === 1 ? { pathname: '/tools/professional/[orgId]', params: { orgId: links[0].orgId, ...(!fresh && myTasks.length ? { tab: 'tasks' } : {}) } } : '/tools/professionals')}>
         <Card style={{ gap: space(2.5) }}>
           <Row>
             <Ionicons name="briefcase" size={18} color={colors.bridgeDeep} />
-            <Text style={{ flex: 1, fontWeight: '800', color: colors.ink }}>{links.length === 1 ? org?.name : t('practicesCount', { count: links.length })}</Text>
+            <Text style={{ flex: 1, fontWeight: '800', color: colors.ink }}>{links.length === 1 ? orgName(org) : t('practicesCount', { count: links.length })}</Text>
             <Ionicons name="chevron-forward" size={16} color={colors.muted} />
           </Row>
           {fresh ? (

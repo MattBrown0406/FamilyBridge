@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef, type Dispatch, type SetStateAction } from 'react';
+import { useTabDrafts, type Draft } from '@/lib/tabDrafts';
+import { useUnsavedGuard } from '@/components/unsavedChanges';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { SCOPE_ICON } from '@/components/care/ScopeToggles';
@@ -8,6 +10,7 @@ import { Segmented } from '@/components/care/Segmented';
 import { StatusPill } from '@/components/care/StatusPill';
 import { TaskList } from '@/components/care/TaskList';
 import { InviteToPractice } from '@/components/pro/InviteToPractice';
+import { replyAudience, type ReplyAudience } from '@/lib/messageAudience';
 import { ProChat } from '@/components/pro/ProChat';
 import { ProInsights } from '@/components/pro/ProInsights';
 import { ProJourney } from '@/components/pro/ProJourney';
@@ -17,21 +20,30 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { DateTimeField } from '@/components/DateTimeField';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay, fmtWhen, isThisMonth, money, parseDay, relTime } from '@/lib/dates';
+import { serverNowMs } from '@/lib/serverClock';
+import { moneyEventAt } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
+import { viewLogAction } from '@/lib/accessLog';
 import { apptName } from '@/lib/labels';
-import { apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
+import { restoreDraft } from '@/lib/refusedDraft';
+import { answeringMembers, apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
 import { medianReplyHours } from '@/lib/signals';
 import { fileShown } from '@/lib/shownFile';
+import { GuidanceCard } from '@/components/pro/GuidanceCard';
 import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
+import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
 import { TogetherSummary } from '@/components/pro/TogetherSummary';
 import { useCaseload, type CaseRow } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
-import { SCOPES, type CareSession, type Scope } from '@/types';
+import { SCOPES, type CareSession, type ChatMessage, type Scope } from '@/types';
 import { signalText } from '@/components/care/signalText';
 
 const TABS = ['overview', 'chat', 'insights', 'journey', 'tests', 'plan', 'tasks', 'messages', 'notes', 'sessions'] as const;
 type Tab = (typeof TABS)[number];
+const isTab = (x: unknown): x is Tab => typeof x === 'string' && (TABS as readonly string[]).includes(x);
+/** A 24-hour SOS link is a conversation: no tasks or sessions, which the family's side has no screen for. */
+const CRISIS_TABS: readonly Tab[] = TABS.filter((x) => x !== 'tasks' && x !== 'sessions');
 const DUE = ['none', 'today', 'tomorrow', 'in3', 'week'] as const;
 const DUE_OFFSET: Record<(typeof DUE)[number], number | null> = { none: null, today: 0, tomorrow: 1, in3: 3, week: 7 };
 /** Suggested default: tomorrow at 7 PM. */
@@ -43,17 +55,36 @@ const defaultSessionTime = () => {
 
 export default function FamilyFile() {
   const { t } = useTranslation('pro');
-  const { id, tab: initialTab } = useLocalSearchParams<{ id: string; tab?: Tab }>();
+  const { id, tab: initialTab } = useLocalSearchParams<{ id: string; tab?: string }>();
   const { pro, update, staffName, logView, loading, error } = usePro();
+  // Who the next message reaches, when the thread has something private in it and the practice chose.
+  const [replyPick, setReplyPick] = useState<{ value: ReplyAudience; latest: string } | null>(null);
+  const replyId = useRef<{ text: string; id: string } | null>(null);
   const { rows } = useCaseload();
   const row = rows.find((r) => r.c.link.familyId === id);
-  const [tab, setTab] = useState<Tab>((initialTab as Tab) ?? 'overview');
+  // An unknown ?tab= (an old or mistyped link) opens the overview rather than a blank file.
+  const [chosenTab, setTab] = useState<Tab>(isTab(initialTab) ? initialTab : 'overview');
+  // What's typed stays through a look at another tab, and leaving asks first.
+  const { draft, dirty } = useTabDrafts();
+  // With the link gone there is nothing to go back to the text for.
+  useUnsavedGuard(dirty && !!row);
+  const recapOpen = useState<string | null>(null);
+  const taskWho = useState<string>('family');
+  const taskDue = useState<(typeof DUE)[number]>('in3');
+  const chatReply = useState<ChatMessage | null>(null);
+  // Replying to an older message: the reply is written at the end of the chat.
+  const [chatJump, setChatJump] = useState(0);
+  // A tab this link doesn't have (a link from before, or the link became an SOS session) opens the overview.
+  const tabs = row?.c.link.kind === 'crisis' ? CRISIS_TABS : TABS;
+  const tab = tabs.includes(chosenTab) ? chosenTab : 'overview';
   // Which family's file is in front (complete care leaves for the caseload only if it still is).
   useFocusEffect(useCallback(() => (id ? fileShown(id) : undefined), [id]));
 
+  // Logged only when something of the family's opened: a tab behind a lock card isn't "read your family chat".
+  const viewed = row ? viewLogAction(tab, row.c.link.scopes, row.c.family.insightsEnabled, (row.c.family.letters ?? []).some((l) => l.sharePro)) : null;
   useEffect(() => {
-    if (row && tab !== 'notes') logView(row.c.link.familyId, `viewed_${tab}`);
-  }, [row?.c.link.familyId, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (row && viewed) logView(row.c.link.familyId, viewed);
+  }, [row?.c.link.familyId, viewed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The caseload's read is still running, or the first one failed (offline): say that, not "isn't connected".
   if (!row && (loading || (!pro && error))) {
@@ -69,6 +100,8 @@ export default function FamilyFile() {
       <Screen>
         <Stack.Screen options={{ title: t('file') }} />
         <Intro icon="unlink">{t('notLinked')}</Intro>
+        {/* Opened from a link or a refresh on the web there is nothing to go back to: the caseload instead. */}
+        <Button kind="secondary" icon="arrow-back" title={t('notLinkedBack')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/pro'))} />
       </Screen>
     );
   }
@@ -76,9 +109,18 @@ export default function FamilyFile() {
   const link = row.c.link;
   const people = familyMembers(f);
   const memberName = (mid?: string) => f.members.find((m) => m.id === mid)?.name ?? '';
+  const replyNow = replyAudience(row.messages, f.members, link, serverNowMs());
+  const replyOptions = replyNow.options;
+  // A choice made before the family wrote again (a new urgent message) doesn't carry over to what's now a different reply.
+  const latestFromFamily = row.messages.filter((m) => m.senderMemberId).reduce((newest, m) => (m.at > newest ? m.at : newest), '');
+  const replyChosen = replyPick && replyPick.latest === latestFromFamily && replyOptions.includes(replyPick.value) ? replyPick.value : replyNow.auto;
+  const replyLabels = Object.fromEntries(replyOptions.map((o) => [o, o === 'everyone' ? t('audience.everyone') : o === 'helpers' ? t('audience.helpers') : memberName(o)]));
+  // Sent only when the practice chose: otherwise the server decides, from what it has now (this screen may be behind).
+  const replyPicked = !!replyPick && replyPick.latest === latestFromFamily && replyOptions.includes(replyPick.value);
+  const replyFields = !replyPicked ? {} : replyChosen === 'everyone' ? { audience: 'everyone' as const, hiddenFromRecovery: false } : replyChosen === 'helpers' ? { audience: 'helpers' as const, hiddenFromRecovery: true } : { answersMemberId: replyChosen, hiddenFromRecovery: true };
 
   return (
-    <Screen>
+    <Screen endKey={tab === 'messages' ? `${link.id}:messages` : tab === 'chat' ? `${link.id}:chat:${chatJump}` : undefined} followKey={tab === 'messages' ? row.messages.length : tab === 'chat' ? f.chat?.length : undefined}>
       <ProErrorBanner />
       <Stack.Screen options={{ title: t('file') }} />
       <Card style={{ gap: space(3) }}>
@@ -103,55 +145,73 @@ export default function FamilyFile() {
       <InviteToPractice row={row} />
 
       <Segmented
-        options={TABS}
+        options={tabs}
         value={tab}
         onChange={setTab}
-        labels={Object.fromEntries(TABS.map((x) => [x, t(`fileTabs.${x}`)])) as Record<Tab, string>}
+        labels={Object.fromEntries(tabs.map((x) => [x, t(`fileTabs.${x}`)])) as Record<Tab, string>}
         badges={{ messages: row.awaitingSince ? 1 : 0, tasks: row.overdue, insights: row.signals.some((x) => x.key === 'windowOpen') ? 1 : 0, tests: row.signals.filter((x) => x.key === 'positiveTest' || x.key === 'testMissed').length }}
       />
 
       {tab === 'overview' ? <Overview row={row} /> : null}
-      {tab === 'chat' ? <ProChat row={row} /> : null}
+      {tab === 'chat' ? <ProChat row={row} draft={draft(`chat:${id}`)} replying={chatReply} onReplying={() => setChatJump((n) => n + 1)} /> : null}
       {tab === 'insights' ? <ProInsights row={row} /> : null}
       {tab === 'journey' ? <ProJourney row={row} /> : null}
       {tab === 'tests' ? <ProTests row={row} /> : null}
-      {tab === 'plan' ? <Plan row={row} /> : null}
-      {tab === 'tasks' ? <Tasks row={row} /> : null}
+      {tab === 'plan' ? <Plan row={row} guidanceDraft={draft(`guidance:${id}`)} /> : null}
+      {tab === 'tasks' ? <Tasks row={row} draft={draft(`task:${id}`)} who={taskWho} due={taskDue} /> : null}
       {tab === 'messages' ? (
         <View style={{ gap: space(3) }}>
           <Small>{(() => { const h = medianReplyHours(row.messages); return h === null ? t('replyNone') : t('replyStat', { hours: Math.max(1, Math.round(h)) }); })()}</Small>
           <Thread
             messages={row.messages}
             mineIs="pro"
+            draft={draft(`messages:${id}`)}
             nameOf={(m) => (m.senderStaffId ? (m.senderStaffId === pro.meId ? t('common:you') : staffName(m.senderStaffId)) : memberName(m.senderMemberId))}
-            onSend={(text) => update((s) => ({ ...s, messages: [...s.messages, { id: uid(), familyId: link.familyId, orgId: s.org.id, senderStaffId: s.meId, text, at: new Date().toISOString() }] }))}
+            // The choice stays until the family writes again: the next line of a private reply must not go to someone else.
+            // One id per message across tries: a save can land and lose its answer.
+            onSend={(text) => Promise.resolve(update((s) => s.messages.some((m) => m.id === (replyId.current?.text === text ? replyId.current.id : '')) ? s : ({ ...s, messages: [...s.messages, { ...replyFields, id: (replyId.current = replyId.current?.text === text ? replyId.current : { text, id: uid() }).id, familyId: link.familyId, orgId: s.org.id, senderStaffId: s.meId, text, at: new Date(serverNowMs()).toISOString() }] }))).then((out) => {
+              if (out !== 'refused') replyId.current = null;
+              return out;
+            })}
             placeholder={t('messagePlaceholder', { family: f.familyName })}
             empty={t('noMessages')}
+            // The server decides who reads a message as it's written; the practice sees which way it went.
+            badge={(m) => {
+              const reaches = (id?: string) => f.members.find((x) => x.id === id)?.role === 'recovery';
+              return m.hiddenFromRecovery && !reaches(m.senderMemberId) && !reaches(m.answersMemberId) ? t('hiddenFromRecovery') : null;
+            }}
+            composerTop={replyOptions.length ? <Chips options={replyOptions} value={replyChosen} onChange={(value) => setReplyPick({ value, latest: latestFromFamily })} labels={replyLabels} /> : null}
+            composerNote={replyOptions.length ? (replyChosen === 'everyone' ? t('audience.reachEveryone') : replyChosen === 'helpers' ? t('audience.reachHelpers') : t('audience.reachMember', { name: memberName(replyChosen) })) : null}
           />
         </View>
       ) : null}
-      {tab === 'notes' ? <Notes familyId={link.familyId} /> : null}
-      {tab === 'sessions' ? <Sessions familyId={link.familyId} sessions={row.sessions} /> : null}
+      {tab === 'notes' ? <Notes familyId={link.familyId} draft={draft(`note:${id}`)} /> : null}
+      {tab === 'sessions' ? <Sessions familyId={link.familyId} sessions={row.sessions} draftFor={(sid) => draft(`recap:${id}:${sid}`)} open={recapOpen} /> : null}
     </Screen>
   );
 }
 
 function Overview({ row: r }: { row: CaseRow }) {
   const { t } = useTranslation('pro');
+  const { mode } = useFamily();
+  // The family decides, per practice, whether AI may be used on what they share (the demo has no AI).
+  const familyAiOff = mode === 'pro' && !r.c.link.aiAllowed;
   const { pro, update, staffName } = usePro();
   const f = r.c.family;
   const people = familyMembers(f);
   const memberName = (mid?: string) => f.members.find((m) => m.id === mid)?.name ?? '';
   const s = r.c.link.scopes;
   const lo = r.lovedOne;
+  // Meetings and medication are scored only for a person in recovery still in the family ('—' once they've left).
+  const loActive = lo && !lo.left ? lo : undefined;
   const recentCheckins = f.checkIns.filter((c) => lo && c.memberId === lo.id).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 7);
   const moodAvg = recentCheckins.length ? recentCheckins.reduce((n, c) => n + c.mood, 0) / recentCheckins.length : null;
   const cravingPeak = recentCheckins.length ? Math.max(...recentCheckins.map((c) => c.craving ?? 0)) : null;
   const spent = f.financeRequests.filter((x) => x.status === 'approved' && isThisMonth(x.decidedAt ?? x.createdAt)).reduce((n, x) => n + x.amount, 0);
   const tiles: { key: string; scope: Scope; value: string; bar?: number | null }[] = [
-    { key: 'meetings', scope: 'meetings', value: lo ? `${meetingsThisWeek(f, lo.id)}/${f.meetingGoals[lo.id] ?? 0}` : '—', bar: lo && f.meetingGoals[lo.id] ? meetingsThisWeek(f, lo.id) / f.meetingGoals[lo.id] : null },
+    { key: 'meetings', scope: 'meetings', value: loActive ? `${meetingsThisWeek(f, loActive.id)}/${f.meetingGoals[loActive.id] ?? 0}` : '—', bar: loActive && f.meetingGoals[loActive.id] ? meetingsThisWeek(f, loActive.id) / f.meetingGoals[loActive.id] : null },
     { key: 'appts', scope: 'appointments', value: pct(apptAttendance(f)), bar: apptAttendance(f) },
-    { key: 'meds', scope: 'meds', value: lo ? pct(medAdherence(f, lo.id)) : '—', bar: lo ? medAdherence(f, lo.id) : null },
+    { key: 'meds', scope: 'meds', value: loActive ? pct(medAdherence(f, loActive.id)) : '—', bar: loActive ? medAdherence(f, loActive.id) : null },
     { key: 'align', scope: 'plan', value: pct(boundaryAlignment(f)), bar: boundaryAlignment(f) },
     { key: 'mood', scope: 'checkins', value: moodAvg === null ? '—' : `${moodAvg.toFixed(1)}/5`, bar: moodAvg === null ? null : moodAvg / 5 },
     { key: 'craving', scope: 'checkins', value: cravingPeak === null ? '—' : `${cravingPeak}/10`, bar: cravingPeak === null ? null : cravingPeak / 10 },
@@ -169,7 +229,7 @@ function Overview({ row: r }: { row: CaseRow }) {
     const items: { at: string; icon: React.ComponentProps<typeof Ionicons>['name']; color: string; text: string }[] = [];
     if (s.meetings) f.meetings.forEach((m) => items.push({ at: onDay(m.date, 20), icon: 'people', color: colors.bridge, text: t('act.meeting', { name: memberName(m.memberId), type: t(`meetings:types.${m.type}`, { defaultValue: m.type }) }) }));
     if (s.appointments) f.appointments.filter((a) => a.status !== 'upcoming').forEach((a) => items.push({ at: a.at, icon: 'calendar', color: a.status === 'missed' ? colors.coral : colors.sage, text: t(`act.appt_${a.status}`, { name: memberName(a.memberId), title: apptName(a, t) }) }));
-    if (s.money) f.financeRequests.forEach((x) => items.push({ at: x.createdAt, icon: 'wallet', color: x.payTo === 'cash' ? colors.coral : colors.sage, text: t(`act.money_${x.status}`, { name: memberName(x.requesterId), amount: money(x.amount), purpose: x.purpose }) }));
+    if (s.money) f.financeRequests.forEach((x) => items.push({ at: moneyEventAt(x), icon: 'wallet', color: x.payTo === 'cash' ? colors.coral : colors.sage, text: t(`act.money_${x.status}`, { name: memberName(x.requesterId), amount: money(x.amount), purpose: x.purpose }) }));
     if (s.plan) {
       f.wins.forEach((w) => items.push({ at: w.at, icon: 'trophy', color: colors.sunrise, text: t('act.win', { name: memberName(w.memberId), text: w.text }) }));
       f.boundaries.forEach((b) => b.log.forEach((l) => items.push({ at: onDay(l.day, 18), icon: l.held ? 'shield-checkmark' : 'shield-outline', color: l.held ? colors.sage : colors.coral, text: t(l.held ? 'act.held' : 'act.notHeld', { rule: b.ifText }) })));
@@ -179,11 +239,13 @@ function Overview({ row: r }: { row: CaseRow }) {
     return items.filter((i) => new Date(i.at).getTime() >= since).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 14);
   }, [r, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const checkInNotes = [...f.checkIns].filter((c) => c.note).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 5);
+
   return (
     <View style={{ gap: space(4) }}>
       <Card style={{ gap: space(2.5) }}>
         <H2 style={{ fontSize: 15 }}>{t('attentionTitle')}</H2>
-        {r.signals.length === 0 ? <Small>{t('onTrackLine')}</Small> : null}
+        {r.signals.length === 0 ? <Small>{t(Object.values(r.c.link.scopes).some(Boolean) ? 'onTrackLine' : 'nothingSharedLine')}</Small> : null}
         {r.signals.map((x) => (
           <Row key={x.key} style={{ alignItems: 'flex-start' }}>
             <Ionicons name={x.level === 'high' ? 'alert-circle' : x.level === 'medium' ? 'eye' : 'sparkles'} size={17} color={x.level === 'high' ? colors.coral : x.level === 'medium' ? colors.sunrise : colors.sage} />
@@ -214,16 +276,32 @@ function Overview({ row: r }: { row: CaseRow }) {
         })}
       </View>
 
+      {/* What the family wrote in their check-ins, which the note's label says is shared with the practice. */}
+      {s.checkins && checkInNotes.length ? (
+        <Card style={{ gap: space(2) }}>
+          <H2 style={{ fontSize: 15 }}>{t('checkInNotes')}</H2>
+          {checkInNotes.map((c) => (
+            <Small key={c.id} style={{ color: colors.ink }}>
+              {memberName(c.memberId)} · {fmtDay(c.day)}: {c.note}
+            </Small>
+          ))}
+        </Card>
+      ) : null}
+
       <Card tint={colors.plumSoft} style={{ gap: space(2.5) }}>
         <Row>
           <Ionicons name="sparkles" size={18} color={colors.plum} />
           <H2 style={{ fontSize: 15, flex: 1 }}>{t('aiTitle')}</H2>
         </Row>
-        <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-          {(['summary', 'draft_message', 'next_steps', 'session_prep', 'handoff'] as const).map((task) => (
-            <Button key={task} small kind="secondary" title={t(`aiTasks.${task}`)} onPress={() => router.push({ pathname: '/pro/assistant', params: { family: r.c.link.familyId, task } })} />
-          ))}
-        </Row>
+        {familyAiOff ? (
+          <Small style={{ color: colors.ink }}>{t('familyAiOffBody')}</Small>
+        ) : (
+          <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+            {(['summary', 'draft_message', 'next_steps', 'session_prep', 'handoff'] as const).map((task) => (
+              <Button key={task} small kind="secondary" title={t(`aiTasks.${task}`)} onPress={() => router.push({ pathname: '/pro/assistant', params: { family: r.c.link.familyId, task } })} />
+            ))}
+          </Row>
+        )}
       </Card>
 
       <Section title={t('activityTitle')}>
@@ -244,51 +322,19 @@ function Overview({ row: r }: { row: CaseRow }) {
   );
 }
 
-function Plan({ row: r }: { row: CaseRow }) {
+function Plan({ row: r, guidanceDraft }: { row: CaseRow; guidanceDraft: Draft }) {
   const { t } = useTranslation('pro');
   const { pro, update, staffName } = usePro();
   const f = r.c.family;
-  const people = familyMembers(f);
+  // Only members who can answer for themselves agree to a boundary (as boundaries.tsx and boundaryAlignment count).
+  const people = answeringMembers(f);
   const memberName = (mid?: string) => f.members.find((m) => m.id === mid)?.name ?? '';
-  const [draft, setDraft] = useState(r.c.link.guidance);
-  const [saved, setSaved] = useState(false);
-  // Follow changes made by a teammate (or a save that was rolled back) unless this person is mid-edit.
-  const base = useRef(r.c.link.guidance);
-  const lastSaved = useRef<string | null>(null);
-  useEffect(() => {
-    const next = r.c.link.guidance;
-    if (next === base.current) return;
-    setDraft((d) => (d === base.current ? next : d));
-    setSaved((was) => was && next === lastSaved.current);
-    base.current = next;
-  }, [r.c.link.guidance]);
   const staff = pro!.staff.filter((x) => x.status === 'active');
   const setLink = (patch: Partial<typeof r.c.link>) =>
     update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === r.c.link.id ? { ...c, link: { ...c.link, ...patch } } : c)) }));
   return (
     <View style={{ gap: space(4) }}>
-      <Card tint={colors.plumSoft} style={{ gap: space(2.5) }}>
-        <Row>
-          <Ionicons name="sparkles" size={18} color={colors.plum} />
-          <H2 style={{ fontSize: 15, flex: 1 }}>{t('guidanceTitle')}</H2>
-        </Row>
-        <Small style={{ color: colors.ink }}>{t('guidanceBody')}</Small>
-        <TextInput
-          value={draft}
-          onChangeText={(v) => {
-            setDraft(v);
-            setSaved(false);
-          }}
-          multiline
-          placeholder={t('guidancePlaceholder')}
-          placeholderTextColor="#9AA5B1"
-          style={{ minHeight: 110, backgroundColor: colors.card, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line, padding: 12, fontSize: 15, color: colors.ink, textAlignVertical: 'top' }}
-        />
-        <Row style={{ justifyContent: 'space-between' }}>
-          <Small>{t('guidanceVisible')}</Small>
-          <Button small title={saved ? t('saved') : t('common:actions.save')} kind={saved ? 'success' : 'primary'} disabled={draft === r.c.link.guidance && !saved} onPress={() => { lastSaved.current = draft.trim(); setLink({ guidance: draft.trim() }); setSaved(true); }} />
-        </Row>
-      </Card>
+      <GuidanceCard key={r.c.link.id} guidance={r.c.link.guidance} save={(guidance) => setLink({ guidance })} kept={guidanceDraft} />
 
       <Card style={{ gap: space(2) }}>
         <Label>{t('leadTitle')}</Label>
@@ -307,9 +353,9 @@ function Plan({ row: r }: { row: CaseRow }) {
               return (
                 <Card key={b.id} style={{ gap: 6 }}>
                   <Body>
-                    <Text style={{ fontWeight: '800', color: colors.plum }}>{t('if')} </Text>
-                    {b.ifText}, <Text style={{ fontWeight: '800', color: colors.plum }}>{t('then')} </Text>
-                    {b.thenText}.
+                    <Text style={{ fontWeight: '800', color: colors.plumDeep }}>{t('if')} </Text>
+                    {b.ifText}, <Text style={{ fontWeight: '800', color: colors.plumDeep }}>{t('then')} </Text>
+                    {b.thenText.replace(/[.!?\s]+$/, '')}.
                   </Body>
                   <Row style={{ flexWrap: 'wrap', gap: 6 }}>
                     <Pill text={t('agreeCount', { agree, total: people.length })} color={agree === people.length ? colors.sage : colors.sunrise} icon="people" />
@@ -349,7 +395,7 @@ function Plan({ row: r }: { row: CaseRow }) {
   );
 }
 
-function Tasks({ row: r }: { row: CaseRow }) {
+function Tasks({ row: r, draft, who: whoState, due: dueState }: { row: CaseRow; draft: Draft; who: [string, Dispatch<SetStateAction<string>>]; due: [(typeof DUE)[number], Dispatch<SetStateAction<(typeof DUE)[number]>>] }) {
   const { t } = useTranslation('pro');
   const { pro, update, staffName } = usePro();
   const f = r.c.family;
@@ -357,26 +403,34 @@ function Tasks({ row: r }: { row: CaseRow }) {
   const memberName = (mid?: string) => f.members.find((m) => m.id === mid)?.name ?? '';
   const ppl = people;
   const nameOf = memberName;
-  const [title, setTitle] = useState('');
-  const [who, setWho] = useState<string>('family');
-  const [due, setDue] = useState<(typeof DUE)[number]>('in3');
-  const add = () => {
-    if (!title.trim()) return;
+  const [title, setTitle] = draft;
+  const [who, setWho] = whoState;
+  const [due, setDue] = dueState;
+  const [notSaved, setNotSaved] = useState(false);
+  const add = async () => {
+    const typed = title.trim();
+    if (!typed) return;
     const off = DUE_OFFSET[due];
-    update((s) => ({
-      ...s,
-      tasks: [...s.tasks, { id: uid(), familyId: r.c.link.familyId, orgId: s.org.id, assignedMemberId: who === 'family' ? undefined : who, title: title.trim(), dueDay: off === null ? undefined : dayKey(addDays(new Date(), off)), createdByStaffId: s.meId, createdAt: new Date().toISOString() }],
-    }));
     setTitle('');
+    setNotSaved(false);
+    const outcome = await update((s) => ({
+      ...s,
+      tasks: [...s.tasks, { id: uid(), familyId: r.c.link.familyId, orgId: s.org.id, assignedMemberId: who === 'family' ? undefined : who, title: typed, dueDay: off === null ? undefined : dayKey(addDays(new Date(), off)), createdByStaffId: s.meId, createdAt: new Date().toISOString() }],
+    }));
+    if (outcome === 'refused') {
+      setTitle((now) => restoreDraft(now, typed));
+      setNotSaved(true);
+    }
   };
   return (
     <View style={{ gap: space(4) }}>
       <Card style={{ gap: space(3) }}>
-        <Field label={t('newTask')} value={title} onChangeText={setTitle} placeholder={t('taskPlaceholder')} />
+        <Field label={t('newTask')} value={title} onChangeText={(v) => { setTitle(v); setNotSaved(false); }} placeholder={t('taskPlaceholder')} />
         <Label>{t('assignTo')}</Label>
         <Chips options={['family', ...ppl.map((p) => p.id)]} value={who} onChange={setWho} labels={{ family: t('wholeFamily'), ...Object.fromEntries(ppl.map((p) => [p.id, p.name])) }} />
         <Label>{t('dueLabel')}</Label>
         <Chips options={DUE} value={due} onChange={setDue} labels={Object.fromEntries(DUE.map((d) => [d, t(`dueOptions.${d}`)])) as Record<(typeof DUE)[number], string>} />
+        {notSaved ? <Small style={{ color: colors.coralDeep }}>{t('notSavedKept')}</Small> : null}
         <Button title={t('assign')} icon="add" disabled={!title.trim()} onPress={add} />
       </Card>
       <TaskList
@@ -393,11 +447,12 @@ function Tasks({ row: r }: { row: CaseRow }) {
   );
 }
 
-function Notes({ familyId }: { familyId: string }) {
+function Notes({ familyId, draft }: { familyId: string; draft: Draft }) {
   const { t } = useTranslation('pro');
   const { pro, me, update, staffName } = usePro();
-  const [body, setBody] = useState('');
+  const [body, setBody] = draft;
   const [confirmNote, setConfirmNote] = useState<string | null>(null);
+  const [notSaved, setNotSaved] = useState(false);
   const notes = pro!.notes.filter((n) => n.familyId === familyId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return (
     <View style={{ gap: space(3) }}>
@@ -405,10 +460,17 @@ function Notes({ familyId }: { familyId: string }) {
         {t('notesPrivate')}
       </Intro>
       <Card style={{ gap: space(2) }}>
-        <TextInput value={body} onChangeText={setBody} multiline placeholder={t('notePlaceholder')} placeholderTextColor="#9AA5B1" style={{ minHeight: 80, fontSize: 15, color: colors.ink, textAlignVertical: 'top' }} />
-        <Button small title={t('addNote')} disabled={!body.trim()} onPress={() => {
-          update((s) => ({ ...s, notes: [{ id: uid(), familyId, orgId: s.org.id, authorStaffId: s.meId, body: body.trim(), createdAt: new Date().toISOString() }, ...s.notes] }));
+        <TextInput value={body} onChangeText={(v) => { setBody(v); setNotSaved(false); }} multiline placeholder={t('notePlaceholder')} placeholderTextColor="#9AA5B1" style={{ minHeight: 80, fontSize: 15, color: colors.ink, textAlignVertical: 'top' }} />
+        {notSaved ? <Small style={{ color: colors.coralDeep }}>{t('notSavedKept')}</Small> : null}
+        <Button small title={t('addNote')} disabled={!body.trim()} onPress={async () => {
+          const typed = body.trim();
           setBody('');
+          setNotSaved(false);
+          const outcome = await update((s) => ({ ...s, notes: [{ id: uid(), familyId, orgId: s.org.id, authorStaffId: s.meId, body: typed, createdAt: new Date(serverNowMs()).toISOString() }, ...s.notes] }));
+          if (outcome === 'refused') {
+            setBody((now) => restoreDraft(now, typed));
+            setNotSaved(true);
+          }
         }} />
       </Card>
       {notes.map((n) => (
@@ -417,16 +479,16 @@ function Notes({ familyId }: { familyId: string }) {
           <Row style={{ justifyContent: 'space-between' }}>
             <Small>
               {/* A note by a team member removed since keeps a name: they're a former team member. */}
-              {staffName(n.authorStaffId) || t('common:formerStaff')} · {relTime(n.createdAt)}
+              {staffName(n.authorStaffId) || t('common:formerStaff')} · {relTime(n.createdAt, new Date(serverNowMs()))}
             </Small>
             {/* Your own notes, and (for an owner) notes whose author has been removed, as the notes_delete policy allows. */}
             {n.authorStaffId === pro!.meId || (me?.role === 'owner' && !n.authorStaffId) ? (
               confirmNote === n.id ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.confirmDelete')} onPress={() => { setConfirmNote(null); update((s) => ({ ...s, notes: s.notes.filter((x) => x.id !== n.id) })); }}>
-                  <Text style={{ color: colors.coral, fontWeight: '800' }}>{t('common:actions.confirmDelete')}</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.confirmDelete')} hitSlop={12} onPress={() => { setConfirmNote(null); update((s) => ({ ...s, notes: s.notes.filter((x) => x.id !== n.id) })); }}>
+                  <Text style={{ color: colors.coralDeep, fontWeight: '800' }}>{t('common:actions.confirmDelete')}</Text>
                 </Pressable>
               ) : (
-                <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.delete')} onPress={() => setConfirmNote(n.id)}>
+                <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.delete')} hitSlop={12} onPress={() => setConfirmNote(n.id)}>
                   <Ionicons name="trash-outline" size={16} color={colors.muted} />
                 </Pressable>
               )
@@ -438,12 +500,13 @@ function Notes({ familyId }: { familyId: string }) {
   );
 }
 
-function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSession[] }) {
+function Sessions({ familyId, sessions, draftFor, open }: { familyId: string; sessions: CareSession[]; draftFor: (sessionId: string) => Draft; open: [string | null, Dispatch<SetStateAction<string | null>>] }) {
   const { t } = useTranslation('pro');
   const { update, staffName } = usePro();
   const [when, setWhen] = useState<Date>(defaultSessionTime);
-  const [recapFor, setRecapFor] = useState<string | null>(null);
-  const [recap, setRecap] = useState('');
+  const [recapFor, setRecapFor] = open;
+  const [recap, setRecap] = draftFor(recapFor ?? '');
+  const [recapNotSaved, setRecapNotSaved] = useState(false);
   const now = Date.now();
   const inPast = when.getTime() <= now;
   const setSession = (sid: string, patch: Partial<CareSession>) => update((s) => ({ ...s, sessions: s.sessions.map((x) => (x.id === sid ? { ...x, ...patch } : x)) }));
@@ -456,8 +519,8 @@ function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSess
     <View style={{ gap: space(3) }}>
       <Card style={{ gap: space(2.5) }}>
         <Label>{t('scheduleTitle')}</Label>
-        <DateTimeField value={when} onChange={setWhen} minimumDate={new Date()} />
-        {inPast ? <Small style={{ color: colors.coral }}>{t('sessionInPast')}</Small> : null}
+        <DateTimeField value={when} onChange={setWhen} minimumDate={new Date()} label={t('scheduleTitle')} />
+        {inPast ? <Small style={{ color: colors.coralDeep }}>{t('sessionInPast')}</Small> : null}
         <Button small icon="calendar" title={t('scheduleAt', { when: fmtWhen(when.toISOString()) })} disabled={inPast} onPress={schedule} />
       </Card>
       {[...sessions].reverse().map((s) => {
@@ -472,17 +535,24 @@ function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSess
             {s.summary ? <Body style={{ color: colors.muted }}>{s.summary}</Body> : null}
             {s.status === 'upcoming' && past ? (
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-                <Button small kind="success" title={t('markAttended')} onPress={() => { setSession(s.id, { status: 'attended' }); setRecapFor(s.id); setRecap(''); }} />
+                <Button small kind="success" title={t('markAttended')} onPress={() => { setSession(s.id, { status: 'attended' }); setRecapFor(s.id); setRecapNotSaved(false); }} />
                 <Button small kind="danger" title={t('markMissed')} onPress={() => setSession(s.id, { status: 'missed' })} />
               </Row>
             ) : null}
             {s.status === 'upcoming' && !past ? <ConfirmButton title={t('cancelSession')} message={t('cancelSessionConfirm', { when: fmtWhen(s.at) })} dismissTitle={t('keepSession')} onConfirm={() => setSession(s.id, { status: 'cancelled' })} /> : null}
-            {s.status === 'attended' && !s.summary && recapFor !== s.id ? <Button small kind="secondary" icon="create" title={t('addRecap')} onPress={() => { setRecapFor(s.id); setRecap(''); }} /> : null}
+            {s.status === 'attended' && !s.summary && recapFor !== s.id ? <Button small kind="secondary" icon="create" title={t('addRecap')} onPress={() => { setRecapFor(s.id); setRecapNotSaved(false); }} /> : null}
             {recapFor === s.id ? (
               <View style={{ gap: 6 }}>
-                <Field value={recap} onChangeText={setRecap} multiline placeholder={t('recapPlaceholder')} />
+                <Field value={recap} onChangeText={(v) => { setRecap(v); setRecapNotSaved(false); }} multiline placeholder={t('recapPlaceholder')} />
                 <Small>{t('recapShared')}</Small>
-                <Button small title={t('common:actions.save')} disabled={!recap.trim()} onPress={() => { setSession(s.id, { summary: recap.trim() }); setRecapFor(null); }} />
+                {recapNotSaved ? <Small style={{ color: colors.coralDeep }}>{t('notSavedKept')}</Small> : null}
+                {/* The box stays until the server has it: a refused save keeps what was typed here. */}
+                <Button small title={t('common:actions.save')} disabled={!recap.trim()} onPress={async () => {
+                  setRecapNotSaved(false);
+                  if ((await setSession(s.id, { summary: recap.trim() })) === 'refused') return setRecapNotSaved(true);
+                  setRecap('');
+                  setRecapFor((open) => (open === s.id ? null : open));
+                }} />
               </View>
             ) : null}
           </Card>

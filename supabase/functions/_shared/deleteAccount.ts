@@ -7,7 +7,7 @@
 // Subscriptions bought through Apple must be cancelled in the Apple ID settings (the app says so). A practice's Square
 // renewal is stopped when the practice itself is deleted.
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { cancelSquareSubscription } from './square.ts';
+import { addNote, cancelSquareSubscription, closeOpenCheckouts, editNote, OWNER_LEFT_NOTE, paidOpenCheckout, settlePaidCheckouts, unfinishedCheckout } from './square.ts';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type DeleteResult = { status: number; body: Record<string, unknown> };
@@ -15,45 +15,84 @@ export type DeleteResult = { status: number; body: Record<string, unknown> };
 export async function deleteAccount(admin: SupabaseClient, uid: string): Promise<DeleteResult> {
   const json = (body: Record<string, unknown>, status = 200): DeleteResult => ({ status, body });
   try {
-  // Practices first: the crisis line can't be removed from inside the app.
+  // Practices first: the crisis line can't be removed from inside the app. Only an active seat there blocks;
+  // a pending request to join it is simply withdrawn below.
   const { data: staffRows } = await admin.from('org_staff').select('id, org_id, role, status, organizations(is_crisis_line)').eq('user_id', uid).throwOnError();
   for (const s of (staffRows ?? []) as Row[]) {
     const org = Array.isArray(s.organizations) ? s.organizations[0] : s.organizations;
-    if (org?.is_crisis_line) return json({ error: 'crisis_line' }, 409);
+    if (org?.is_crisis_line && s.status !== 'pending') return json({ error: 'crisis_line' }, 409);
   }
 
   const removed = { families: 0, members: 0, practices: 0, staff: 0 };
 
+  // Before anything changes: which practices go with this account (nobody else active on the team), and whether
+  // each can go. A refusal after another practice was already handed on or left would say "not deleted" about an
+  // account that was partly changed.
+  const teams = new Map<string, Row[]>();
   for (const s of (staffRows ?? []) as Row[]) {
+    if (s.status === 'pending') continue;
     const { data: team } = await admin.from('org_staff').select('id, role, status, created_at').eq('org_id', s.org_id).neq('id', s.id).order('created_at').throwOnError();
-    const others = ((team ?? []) as Row[]).filter((x) => x.status === 'active');
+    teams.set(s.id, ((team ?? []) as Row[]).filter((x) => x.status === 'active'));
+  }
+  const lastSeat = ((staffRows ?? []) as Row[]).filter((s) => s.status !== 'pending' && !teams.get(s.id)?.length);
+  for (const s of lastSeat) {
+    // A paid checkout still being finished may have started a Square subscription that isn't on file yet: deleting
+    // now would leave it charging with nothing to flag it. A payment link paid but not processed yet would leave the
+    // money with a practice that's gone. Recent paid checkouts get one more finalize first (a superseded one stops its
+    // stray subscription). Wait for any of these (minutes; a retry finishes it).
+    if (!(await settlePaidCheckouts(admin, s.org_id)) || (await unfinishedCheckout(admin, s.org_id)) || (await paidOpenCheckout(admin, s.org_id))) {
+      return json({ error: 'checkout_finishing' }, 409);
+    }
+  }
+  for (const s of lastSeat) {
+    // Stop each such practice's Square billing: close open payment links (paying one after the practice is gone
+    // would take money for nothing) and cancel the renewal. If that fails, don't delete (the card would keep being
+    // charged, or a link could still be paid).
+    try {
+      await closeOpenCheckouts(admin, s.org_id);
+      await cancelSquareSubscription(admin, s.org_id);
+    } catch (e) {
+      console.error('cancel square on delete', e);
+      return json({ error: 'billing_cancel_failed' }, 409);
+    }
+  }
+
+  for (const s of (staffRows ?? []) as Row[]) {
+    if (s.status === 'pending') {
+      // A pending request to join a practice: withdraw it. It never deletes the practice or hands on ownership.
+      await admin.from('org_staff').delete().eq('id', s.id).throwOnError();
+      removed.staff++;
+      continue;
+    }
+    const others = teams.get(s.id) ?? [];
     if (!others.length) {
-      // Stop the practice's Square renewal first; if that fails, don't delete (the card would keep being charged).
-      try {
-        await cancelSquareSubscription(admin, s.org_id);
-      } catch (e) {
-        console.error('cancel square on delete', e);
-        return json({ error: 'billing_cancel_failed' }, 409);
-      }
       await removeFolder(admin, 'branding', s.org_id);
       await admin.from('organizations').delete().eq('id', s.org_id).throwOnError();
       removed.practices++;
       continue;
     }
     if (s.role === 'owner' && !others.some((x) => x.role === 'owner')) {
-      await admin.rpc('admin_set_staff', { p_staff: others[0].id, p_status: null, p_role: 'owner' }).throwOnError();
-      // The departing owner's card may still be paying for the plan: flag it for an admin.
-      await admin.from('practice_billing').update({ note: 'The owner who set up billing deleted their account — confirm who pays.', updated_at: new Date().toISOString() }).eq('org_id', s.org_id).throwOnError();
+      await handOnOwnership(admin, s.org_id, others[0].id);
     }
     await admin.from('org_staff').delete().eq('id', s.id).throwOnError();
     removed.staff++;
   }
 
-  const { data: memberRows } = await admin.from('family_members').select('id, family_id').eq('user_id', uid).throwOnError();
+  const { data: memberRows } = await admin.from('family_members').select('id, family_id, status').eq('user_id', uid).throwOnError();
   for (const m of (memberRows ?? []) as Row[]) {
-    // Receipts first while the family still exists, so a failure here can simply be retried.
-    const { data: others } = await admin.from('family_members').select('id').eq('family_id', m.family_id).neq('id', m.id).not('user_id', 'is', null).throwOnError();
-    if (!others?.length) await removeFolder(admin, 'receipts', m.family_id);
+    // Receipts first while the family still exists, so a failure here can simply be retried. Only active account
+    // holders keep a family going: someone still waiting to be approved doesn't. A pending request of this
+    // person's own is only withdrawn by the same call below (it never removes the family), so its receipts stay.
+    // (status is 'active' or 'pending', not null: this is delete_account_membership's mine = 'active'.)
+    let continues = true;
+    if (m.status !== 'pending') {
+      const { data: others } = await admin.from('family_members').select('id').eq('family_id', m.family_id).neq('id', m.id).not('user_id', 'is', null).eq('status', 'active').throwOnError();
+      continues = !!others?.length;
+      if (!continues) await removeFolder(admin, 'receipts', m.family_id);
+    }
+    // The family goes on: their own requests go with their member row, so remove those requests' receipt photos too
+    // (the others could still open them). Best effort, like other file cleanup: a failure is logged, not blocking.
+    if (continues) await removeOwnReceipts(admin, m.id, m.family_id);
     // Leaves the family, or deletes it if they're its last account — decided under a lock, so two people deleting
     // at the same moment can't both leave and strand the family's records.
     const { data: outcome } = await admin.rpc('delete_account_membership', { p_member: m.id }).throwOnError();
@@ -67,14 +106,62 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
   const { error } = await admin.auth.admin.deleteUser(uid);
   if (error) return json({ error: error.message }, 500);
   return json({ deleted: true, ...removed });
-  } catch {
+  } catch (e) {
     // Never treat a failed read as an empty family/team or report a failed write
     // as deletion. This is fail-closed, not a transaction across external APIs.
+    console.error('delete-account failed:', e instanceof Error ? e.message : String(e));
     return json({ error: 'deletion_failed' }, 500);
   }
 }
 
-async function removeFolder(admin: SupabaseClient, bucket: string, folder: string) {
+/**
+ * Removes the receipt photos of one member's own money requests (requester_id = that member): only each request's own
+ * photo, the path the app uploads for it (`<familyId>/<request id>-…`). A path saved before the database checked it
+ * could name another request's photo in the same folder, which isn't theirs to remove. Never throws: a failed read or
+ * removal is logged.
+ */
+export async function removeOwnReceipts(admin: SupabaseClient, memberId: string, familyId: string) {
+  await removeReceiptPaths(admin, await ownReceiptPaths(admin, memberId, familyId));
+}
+
+/** The paths removeOwnReceipts would remove, read now (before the requests go with the member's row). [] on a failed read (logged). */
+export async function ownReceiptPaths(admin: SupabaseClient, memberId: string, familyId: string): Promise<string[]> {
+  const { data, error } = await admin.from('finance_requests').select('id, receipt_path').eq('requester_id', memberId).eq('family_id', familyId);
+  if (error) {
+    console.error('remove receipts on delete: read', error.message);
+    return [];
+  }
+  return [...new Set(((data ?? []) as { id: string; receipt_path: string | null }[])
+    .filter((r) => typeof r.receipt_path === 'string' && r.receipt_path.startsWith(`${familyId}/${r.id}-`) && !r.receipt_path.includes('..'))
+    .map((r) => r.receipt_path as string))];
+}
+
+/** Removes those receipt photos. Never throws: a failed removal is logged. */
+export async function removeReceiptPaths(admin: SupabaseClient, paths: string[]) {
+  try {
+    for (let i = 0; i < paths.length; i += 1000) {
+      const { error: removeError } = await admin.storage.from('receipts').remove(paths.slice(i, i + 1000));
+      if (removeError) throw removeError;
+    }
+  } catch (e) {
+    console.error('remove receipts on delete', e);
+  }
+}
+
+/**
+ * A practice's last active owner is leaving while others stay on: the next active member becomes owner. The departing
+ * owner's card may still be paying for the plan, so an admin is asked to confirm who pays, next to any note already
+ * there (e.g. "cancel it in Square"), never in its place; a second run doesn't add it twice. The note goes before the
+ * next owner is named: a retry after a failed note write then still sees no owner and writes it. Throws on failure.
+ * `note` says why the owner is leaving: their account was deleted (the default), or an admin removed them.
+ */
+export async function handOnOwnership(admin: SupabaseClient, orgId: string, nextStaffId: string, note: string = OWNER_LEFT_NOTE) {
+  await editNote(admin, orgId, addNote(note), { updated_at: new Date().toISOString() });
+  await admin.rpc('admin_set_staff', { p_staff: nextStaffId, p_status: null, p_role: 'owner' }).throwOnError();
+}
+
+/** Removes every file in a family's (receipts) or practice's (branding) storage folder. Throws on failure. */
+export async function removeFolder(admin: SupabaseClient, bucket: string, folder: string) {
   // Listing returns at most 1,000 files, so keep going until the folder is empty.
   for (;;) {
     const { data, error } = await admin.storage.from(bucket).list(folder, { limit: 1000 });

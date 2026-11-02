@@ -1,7 +1,7 @@
 {
   "lovedOne": "tu ser querido",
   "hub": {
-    "intro": "Todo lo que su familia ha acordado, en un solo lugar — y qué tan cerca están de remar en la misma dirección.",
+    "intro": "Todo lo que tu familia ha acordado, en un solo lugar — y qué tan cerca están de remar en la misma dirección.",
     "alignment": "Alineación",
     "alignmentSub": "Qué tanto coinciden en qué hacer",
     "alignmentEmpty": "Hagan el Chequeo de alineación para ver dónde está cada uno.",
@@ -9,7 +9,7 @@
     "trend": "{{change}} desde el mes pasado",
     "splitOn": "Divididos en: {{topics}}",
     "pact": "Nuestro pacto",
-    "pactNone": "Pongan por escrito lo que su familia acuerda — y fírmenlo juntos.",
+    "pactNone": "Pon por escrito lo que tu familia acuerda — y fírmenlo juntos.",
     "pactSigned": "Todos firmaron la versión {{version}}",
     "pactWaiting_one": "Falta {{count}} por firmar la versión {{version}}",
     "pactWaiting_other": "Faltan {{count}} por firmar la versión {{version}}",
@@ -23,7 +23,7 @@
     "lessonDone_other": "{{count}} de ustedes la terminaron",
     "meeting": "Reunión familiar",
     "window": "La ventana está abierta",
-    "windowSub": "{{name}} pidió ayuda. Su plan está listo.",
+    "windowSub": "{{name, cap}} pidió ayuda. Su plan está listo.",
     "treatment": "Plan de tratamiento",
     "treatmentSub": "Todo listo para cuando {{name}} diga que sí",
     "treatmentEmpty": "Tengan todo listo antes de que {{name}} diga que sí.",
@@ -37,20 +37,20 @@
     "helpSent": "Tu familia ya lo sabe. Alguien se comunicará contigo pronto. Si estás en peligro, llama al 911 — o llama o envía un mensaje al 988."
   },
   "stage": {
-    "title": "¿Dónde está su familia ahora?",
+    "title": "¿Dónde está tu familia ahora?",
     "sub": "Esto cambia lo que FamilyBridge pone primero. Pueden cambiarlo cuando quieran.",
     "label": "Dónde estamos",
     "active": {
       "name": "Todavía consume",
-      "desc": "{{name}} está consumiendo y todavía no está en tratamiento."
+      "desc": "{{name, cap}} está consumiendo y todavía no está en tratamiento."
     },
     "treatment": {
       "name": "En tratamiento",
-      "desc": "{{name}} está en un programa en este momento."
+      "desc": "{{name, cap}} está en un programa en este momento."
     },
     "recovery": {
       "name": "Recuperación temprana",
-      "desc": "{{name}} está trabajando en su recuperación — en casa, en una vivienda de apoyo o en tratamiento ambulatorio."
+      "desc": "{{name, cap}} está trabajando en su recuperación — en casa, en una vivienda de apoyo o en tratamiento ambulatorio."
     },
     "activeConfirm": "Volver a «Todavía consume» borra el conteo de días que ve toda la familia (y sus profesionales). Cuando avancen de nuevo, el conteo empieza otra vez desde ese día. ¿Continuar?",
     "activeConfirmButton": "Borrar el conteo"
@@ -71,7 +71,7 @@
     "needPlaceholder": "Opcional",
     "shareNeed": "Compartirlo con la familia, sin mi nombre",
     "save": "Guardar mis respuestas",
-    "saved": "Guardado. Gracias por ser honesto.",
+    "saved": "Guardado. Gracias por tu honestidad.",
     "next": "Siguiente",
     "back": "Atrás",
     "q": {
@@ -132,8 +132,8 @@
         "5": "Todo el tiempo"
       },
       "ready": {
-        "text": "¿Qué tan listo estoy para mantener un límite, aunque {{name}} se moleste?",
-        "1": "Nada listo",
+        "text": "¿Cuánta disposición siento para mantener un límite, aunque {{name}} se moleste?",
+        "1": "Ninguna",
         "2": "Un poco",
         "3": "Algo",
         "4": "Casi del todo",
@@ -207,7 +207,7 @@
   },
   "map": {
     "title": "Dónde estamos",
-    "intro": "Cómo respondió su familia el Chequeo de alineación de este mes. Ven en qué coinciden y en qué están divididos — nunca quién dijo qué.",
+    "intro": "Cómo respondió tu familia el Chequeo de alineación de este mes. Mira en qué coinciden y en qué están divididos — nunca quién dijo qué.",
     "respondents_one": "Respondió {{count}} persona",
     "respondents_other": "Respondieron {{count}} personas",
     "waiting": "Cuando respondan tres personas, verán en qué coincide la familia y en qué está dividida.",
@@ -250,7 +250,8 @@
   },
   "ask": {
     "title": "Antes de decir que sí",
-    "intro": "Cuando {{name}} te pida algo, tómate diez segundos aquí primero. El plan de su familia es tu respuesta — así nadie queda enfrentado con nadie.",
+    "helpersOnly": "Esta herramienta es para los familiares que apoyan. La voz de {{name}} se escucha en la reunión familiar.",
+    "intro": "Cuando {{name}} te pida algo, tómate diez segundos aquí primero. El plan de tu familia es tu respuesta — así nadie queda enfrentado con nadie.",
     "what": "¿Qué te pidió {{name}}?",
     "kinds": {
       "money": "Dinero",
@@ -267,7 +268,7 @@
     "ourAnswer": "Lo que acordamos",
     "noAnswer": "Su pacto todavía no cubre esto. Gana tiempo: “Déjame hablarlo con la familia y te respondo.”",
     "ourWords": "Nuestras palabras",
-    "defaultWords": "“Te quiero. No voy a decidir esto yo solo — déjame hablarlo con la familia y te respondo.”",
+    "defaultWords": "“Te quiero. No voy a decidir esto sin la familia — déjame hablarlo con la familia y te respondo.”",
     "practice": "Practicar cómo decirlo",
     "howRespond": "¿Qué vas a hacer?",
     "responses": {
@@ -289,7 +290,7 @@
       }
     },
     "save": "Avisar a la familia",
-    "saved": "Registrado. La familia lo puede ver — no estás haciendo esto solo.",
+    "saved": "Registrado. La familia lo puede ver — no estás haciendo esto sola.",
     "moneyVote": "¿Quieres que la familia lo vote? Crea una solicitud de dinero.",
     "recent": "Peticiones recientes",
     "none": "Todavía no hay nada registrado.",
@@ -300,13 +301,14 @@
       "struggling": "Necesita apoyo"
     },
     "asked": "Le pidieron a {{name}}",
-    "supportTitle": "{{name}} necesita apoyo",
+    "supportTitle": "{{name, cap}} necesita apoyo",
     "supportBody": "A {{name}} le está costando mantener el acuerdo sobre esto. Una llamada o un mensaje rápido pueden hacer toda la diferencia."
   },
   "pact": {
     "title": "Nuestro pacto",
     "intro": "Un solo acuerdo vivo para toda la familia. Cada cambio crea una nueva versión y todos la firman otra vez — así siempre saben que están de acuerdo.",
     "empty": "Todavía no han escrito su pacto. Empiecen con una meta a la que todos puedan decir que sí.",
+    "emptyForYou": "Tu familia todavía no ha escrito un pacto. Cuando lo haga, podrás leerlo aquí.",
     "start": "Escribir nuestro pacto",
     "edit": "Editar",
     "goal": "Nuestra meta",
@@ -355,7 +357,8 @@
       "bills": "Las cuentas las decidimos juntos, en familia.",
       "legal": "No pagamos fianzas ni multas. Ayudamos a buscar apoyo."
     },
-    "templateInvitation": "{{name}}, te queremos y estamos de tu lado. Te pedimos que busques ayuda — y vamos a estar contigo."
+    "templateInvitation": "{{name, cap}}, te queremos y estamos de tu lado. Te pedimos que busques ayuda — y vamos a estar contigo.",
+    "templateInvitationNoName": "Te queremos y estamos de tu lado. Te pedimos que busques ayuda, y estaremos a tu lado."
   },
   "words": {
     "title": "Nuestras palabras",
@@ -377,7 +380,7 @@
       "other": "Otro"
     },
     "practice": "Practicar",
-    "empty": "Todavía no hay palabras. Agreguen la primera frase que su familia acuerde usar."
+    "empty": "Todavía no hay palabras. Agrega la primera frase que tu familia acuerde usar."
   },
   "program": {
     "title": "Programa familiar",
@@ -401,13 +404,17 @@
     "addToMeeting": "Agregar a la agenda de la reunión",
     "added": "Agregado a la agenda",
     "locked": "Parte de Family Plus",
-    "safety": "Si alguien está en peligro ahora mismo, llama al 911. Para una crisis de salud mental, llama o envía un mensaje al 988."
+    "safety": "Si alguien está en peligro ahora mismo, llama al 911. Para una crisis de salud mental, llama o envía un mensaje al 988.",
+    "forRecovery": "El programa familiar es para quienes te apoyan. Traerán lo que aprendan a sus reuniones familiares.",
+    "helpersOnly": "El programa familiar es para los familiares que apoyan. La voz de {{name}} se escucha en la reunión familiar.",
+    "notInTrack": "Esta lección no es parte del programa de tu familia por ahora.",
+    "seeProgram": "Ver el programa de tu familia"
   },
   "treatment": {
     "title": "Plan de tratamiento",
     "intro": "Las ventanas se abren y se cierran rápido. Tengan todo listo ahora, para que el momento en que {{name}} diga que sí, puedan actuar el mismo día.",
     "windowTitle": "Puede que la ventana esté abierta",
-    "windowBody": "{{name}} pidió ayuda {{when}}. Mantén la calma, sé breve y usa el plan de abajo.",
+    "windowBody": "{{name, cap}} pidió ayuda {{when}}. Mantén la calma, sé breve y usa el plan de abajo.",
     "windowSteps": [
       "Dale las gracias. Mantén tu voz tranquila y cálida.",
       "Haz la invitación de abajo — y luego escucha.",
@@ -418,6 +425,7 @@
     "options": "Opciones de tratamiento",
     "optionsEmpty": "Agreguen dos o tres programas a los que ya llamaron — idealmente que acepten su seguro.",
     "addOption": "Agregar una opción",
+    "optionsFull": "Un plan admite {{count}} opciones. Quita una para agregar otra.",
     "optionName": "Nombre del programa",
     "optionPhone": "Teléfono",
     "optionUrl": "Sitio web",
@@ -436,8 +444,9 @@
       "Cargador del teléfono"
     ],
     "addItem": "Agregar algo",
+    "bagFull": "La lista admite {{count}} cosas. Quita una para agregar otra.",
     "invitation": "La invitación",
-    "invitationPlaceholder": "p. ej., Te queremos y no estamos enojados. Hay una cama lista hoy. ¿Nos dejas llevarte?",
+    "invitationPlaceholder": "p. ej., Te queremos y no hay enojo. Hay una cama lista hoy. ¿Nos dejas llevarte?",
     "messenger": "Quién debería pedírselo",
     "messengerHint": "La persona a la que {{name}} más escucha en este momento.",
     "save": "Guardar el plan",
@@ -448,6 +457,7 @@
     "title": "Escalera de confianza",
     "intro": "La confianza regresa con acciones constantes a lo largo del tiempo. Acuerden de antemano qué requiere cada paso — y qué se recupera con él — para que nadie tenga que discutirlo después.",
     "empty": "Todavía no hay pasos. Empiecen con algo pequeño que a {{name}} le gustaría recuperar.",
+    "emptyForYou": "Todavía no hay nada aquí. Cuando tu familia defina algo que puedas volver a ganar, aparecerá aquí.",
     "add": "Agregar un paso",
     "stepTitle": "Qué se recupera",
     "stepTitlePlaceholder": "p. ej., Las llaves del carro",
@@ -468,9 +478,12 @@
     "agreed": "Todos están de acuerdo",
     "notAgreed": "Todavía no todos están de acuerdo",
     "forYou": "Estos son los pasos que tu familia acordó contigo. Diles si un paso no te parece justo — para eso es la reunión familiar.",
-    "notice": "{{name}} recuperó algo"
+    "notice": "{{name, cap}} recuperó algo"
   },
   "meeting": {
+    "helpersOnly": "Solo familiares que apoyan",
+    "helpersTopic": "Un tema para los familiares que apoyan",
+    "topicPrivate": "Este tema es para los familiares que apoyan. En el historial de reuniones, {{name}} solo ve «Un tema para los familiares que apoyan».",
     "thisWeek": "Esta semana, para la reunión",
     "asks_one": "{{count}} petición — {{together}} respondida como acordaron",
     "asks_other": "{{count}} peticiones — {{together}} respondidas como acordaron",
@@ -527,13 +540,14 @@
     "decisionPlaceholder": "¿Qué acordamos?",
     "addDecision": "Agregar decisión",
     "addToPact": "Agregar a nuestro pacto",
+    "pactTooLong": "Acórtala a {{max}} caracteres para agregarla a tu pacto.",
     "finish": "Terminar la reunión",
     "saved": "Reunión guardada. Bien hecho, todos.",
     "scheduleNext": "Programar la siguiente"
   },
   "support": {
     "title": "Apoyo para ti",
-    "intro": "No puedes dar de lo que no tienes. Los familiares también sanan — y no tienes que hacer esto solo.",
+    "intro": "No puedes dar de lo que no tienes. Los familiares también sanan — y no tienes que hacer esto sola.",
     "carrying": "Estás cargando mucho",
     "carryingBody": "Tus últimos chequeos muestran mucho estrés. Es normal en una etapa difícil — y es un buen momento para apoyarte en otros.",
     "groups": "Grupos para familias",
@@ -565,16 +579,16 @@
     "signSub": "La versión {{version}} cambió — léela y fírmala",
     "lesson": "Lección de esta semana: {{title}}",
     "lessonSub": "{{minutes}} minutos, y luego pruébala una semana",
-    "support": "{{name}} necesita apoyo",
+    "support": "{{name, cap}} necesita apoyo",
     "supportSub": "Le está costando mantener el acuerdo",
-    "window": "{{name}} pidió ayuda",
+    "window": "{{name, cap}} pidió ayuda",
     "windowSub": "Puede que la ventana esté abierta — abre su plan",
     "carrying": "Estás cargando mucho",
     "carryingSub": "Apoyo para ti",
     "askQuick": "Me pidieron…"
   },
   "notify": {
-    "helpTitle": "{{name}} pidió ayuda",
+    "helpTitle": "{{name, cap}} pidió ayuda",
     "helpBody": "Puede que la ventana esté abierta. Abre FamilyBridge — su plan está listo."
   },
   "errors": {

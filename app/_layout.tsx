@@ -1,14 +1,16 @@
-import '@/i18n';
-import { Stack, router, useSegments } from 'expo-router';
+import i18n from '@/i18n';
+import { Stack, router, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fmtDay } from '@/lib/dates';
-import { ActivityIndicator, AppState, Image, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Image, Linking, Platform, ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
+import { WebHomeButton } from '@/components/WebHomeButton';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { apptName } from '@/lib/labels';
-import { syncReminders } from '@/lib/reminders';
+import { openWhileOffline } from '@/lib/offlineRoutes';
+import { doseBodyText, syncReminders } from '@/lib/reminders';
 import { recoveryMember } from '@/lib/scores';
 import { FamilyProvider, useFamily } from '@/store/FamilyStore';
 import { ProProvider } from '@/store/ProStore';
@@ -39,7 +41,7 @@ function takeNext(): string | null {
 
 /** Sends people to the right place for their state: welcome → onboarding → the app. */
 function Gate() {
-  const { mode, syncError, state, me, isAdmin, session } = useFamily();
+  const { mode, syncError, state, me, isAdmin, session, dismissSyncError } = useFamily();
   const { t } = useTranslation();
   const segments = useSegments();
   const seg = segments as string[];
@@ -68,7 +70,8 @@ function Gate() {
     // Web: a plan picked on familybridgeapp.com (/pro/billing?plan=…) survives the sign-in.
     if (mode === 'signedOut' && at === 'pro' && seg[1] === 'billing') rememberNext();
     if (mode === 'offline') {
-      if (at !== 'offline') router.replace('/offline');
+      // Crisis & Safety stays reachable: its call buttons and overdose steps need no connection.
+      if (!openWhileOffline(seg)) router.replace('/offline');
       return;
     }
     if (mode === 'signedOut' && at !== 'welcome') router.replace('/welcome');
@@ -79,7 +82,8 @@ function Gate() {
     else if ((mode === 'demo' || mode === 'synced') && (at === 'welcome' || at === 'onboarding' || at === 'pending' || at === 'pro' || at === 'offline')) router.replace('/');
   }, [mode, at, segments, isAdmin, session]);
 
-  // Real accounts only: remind this person about their own doses and appointments. Also re-checked when the app
+  // Real accounts only: remind this person about the doses, appointments and kits Today reminds them of (their own and
+  // a no-account member's they look after). Also re-checked when the app
   // comes back to the foreground (e.g. right after they allow notifications).
   const [foreground, setForeground] = useState(0);
   useEffect(() => {
@@ -89,15 +93,17 @@ function Gate() {
   useEffect(() => {
     if (mode !== 'synced' || !me) return;
     syncReminders(state, me.id, {
-      doseTitle: (med) => t('reminders:doseTitle', { med }),
-      doseBody: (dose) => t('reminders:doseBody', { dose }),
-      apptTitle: (title, kind) => t('reminders:apptTitle', { title: apptName({ title, kind }, t) }),
+      doseTitle: (med, whose) => (whose !== undefined ? t('reminders:doseTitleFor', { med, name: whose }) : t('reminders:doseTitle', { med })),
+      doseBody: (dose) => doseBodyText(t, dose),
+      apptTitle: (title, kind, whose) => t(whose !== undefined ? 'reminders:apptTitleFor' : 'reminders:apptTitle', { title: apptName({ title, kind }, t), name: whose }),
       apptBody: (provider) => t('reminders:apptBody', { provider }),
+      // Someone else's medication or appointment on this phone's lock screen: the name of it stays in the app.
+      forSomeoneBody: () => t('reminders:forSomeoneBody'),
       kitTitle: () => t('safety:reminders.kitTitle'),
       kitBody: (where, day, today) => (today ? t('safety:reminders.kitExpiredBody', { where }) : t('safety:reminders.kitBody', { where, day: fmtDay(day) })),
       outreachTitle: () => t('safety:reminders.outreachTitle'),
       outreachBody: () => t('safety:reminders.outreachBody', { name: recoveryMember(state)?.name.split(' ')[0] ?? '' }),
-    }).catch(() => { /* Next foreground/state change retries; never leak native error payloads. */ });
+    }, { synced: true, demo: false }).catch(() => { /* Next foreground/state change retries; never leak native error payloads. */ });
   }, [mode, me, state, t, foreground]);
 
   if (mode === 'loading') {
@@ -108,14 +114,42 @@ function Gate() {
       </View>
     );
   }
-  if (syncError) {
+  // The offline screen says it itself, and the banner would sit over its heading.
+  // Nor over Crisis & Safety, where it would hide "Call 911". It can be dismissed, as it sits over the screen below.
+  if (syncError && mode !== 'offline' && !seg.includes('crisis')) {
     return (
-      <View style={styles.banner} pointerEvents="none">
-        <Text style={styles.bannerText}>{t('syncError', { message: syncError })}</Text>
-      </View>
+      <Pressable style={styles.banner} accessibilityRole="button" accessibilityHint={t('actions.dismiss')} onPress={dismissSyncError}>
+        {/* Only a failed save gets "Couldn't save": this is also where a failed read says so. */}
+        <Text style={styles.bannerText}>{syncError === t('auth:errors.loadFailed') || syncError === t('reminderCleanup') || syncError === t('signOutFailed') ? syncError : t('syncError', { message: syncError })}</Text>
+      </Pressable>
     );
   }
   return null;
+}
+
+/**
+ * Anything that fails while drawing a screen ends here rather than on a blank page. Plain pieces and i18n directly, since
+ * whatever broke may be a provider. The crisis numbers come first: whoever opened the app may need them now.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => {
+    console.error('screen failed to draw', error);
+  }, [error]);
+  return (
+    <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: 16, padding: 24, backgroundColor: colors.bg }}>
+      <Text style={{ fontSize: 22, fontWeight: '800', color: colors.ink }}>{i18n.t('common:crash.title')}</Text>
+      <Text style={{ fontSize: 15, lineHeight: 21, color: colors.ink }}>{i18n.t('common:crash.body')}</Text>
+      <Pressable accessibilityRole="button" onPress={() => void retry()} style={{ backgroundColor: colors.bridgeDeep, borderRadius: 12, padding: 14, alignItems: 'center' }}>
+        <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{i18n.t('common:actions.tryAgain')}</Text>
+      </Pressable>
+      <Text style={{ fontSize: 15, lineHeight: 21, color: colors.ink, fontWeight: '700' }}>{i18n.t('common:crash.danger')}</Text>
+      {([['tel:911', 'crisis:lines.call911.title', colors.coralDeep], ['tel:988', 'crisis:lines.call988.title', colors.plum]] as const).map(([url, key, color]) => (
+        <Pressable key={url} accessibilityRole="button" onPress={() => void Linking.openURL(url).catch(() => {})} style={{ backgroundColor: color, borderRadius: 12, padding: 14, alignItems: 'center' }}>
+          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{i18n.t(key)}</Text>
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
 }
 
 export default function RootLayout() {
@@ -134,14 +168,16 @@ export default function RootLayout() {
           // Family screens (tabs, tools) wait for the real family and start over when it changes: their forms copy
           // store data into their own state, and the store starts from demo data while it loads.
           screenLayout={familyScreenLayout}
-          screenOptions={{
+          screenOptions={({ navigation }) => ({
             headerStyle: { backgroundColor: colors.bg },
             headerShadowVisible: false,
             headerTintColor: colors.bridgeDeep,
             headerTitleStyle: { fontWeight: '800', color: colors.ink },
             headerBackTitle: t('actions.back'),
             contentStyle: { backgroundColor: colors.bg },
-          }}
+            // Reloaded on a tool's page on the web: nothing is behind it to go back to, so home instead.
+            ...(Platform.OS === 'web' && !navigation.canGoBack() ? { headerLeft: () => <WebHomeButton label={t('actions.back')} href="/" /> } : {}),
+          })}
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="welcome" options={{ headerShown: false, animation: 'fade' }} />
@@ -167,6 +203,7 @@ export default function RootLayout() {
 
 const styles = StyleSheet.create({
   splash: { backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', gap: 16 },
-  banner: { position: 'absolute', bottom: 90, left: 16, right: 16, backgroundColor: colors.coral, borderRadius: 12, padding: 12 },
+  // At the top: lower down it sat over the composer on Chat and Coach, with what was typed underneath.
+  banner: { position: 'absolute', top: 100, left: 16, right: 16, backgroundColor: colors.coralDeep, borderRadius: 12, padding: 12 },
   bannerText: { color: '#fff', fontWeight: '700', fontSize: 13, textAlign: 'center' },
 });

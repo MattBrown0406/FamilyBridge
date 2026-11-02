@@ -20,7 +20,7 @@ import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
 import { memberRelation } from '@/lib/labels';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, textColor } from '@/theme';
 
 const CONSENT_KEY = 'familybridge:liveConsent';
 const SETTINGS = ['phone', 'in_person'] as const;
@@ -61,6 +61,8 @@ export default function LiveCoach() {
   const [elapsed, setElapsed] = useState(0);
   const [sample, setSample] = useState(false);
   const [localCrisis, setLocalCrisis] = useState(false);
+  // Where in the transcript to look for crisis words: after a dismissed alarm, only what's said from then on.
+  const crisisFrom = useRef(0);
 
   const committed = useRef('');
   const interim = useRef('');
@@ -75,6 +77,8 @@ export default function LiveCoach() {
   const sessionFamily = useRef(state.familyId);
   // The sample's timers call onText from an earlier render, so whether this is the sample lives in a ref.
   const sampleRef = useRef(false);
+  // Whether the screen is still here: start() waits on the AI consent and the mic prompt, and someone can leave meanwhile.
+  const mounted = useRef(true);
 
   useEffect(() => {
     AsyncStorage.getItem(CONSENT_KEY)
@@ -116,7 +120,7 @@ export default function LiveCoach() {
   const onText = useCallback(() => {
     const text = fullText();
     setTranscript(text);
-    if (looksLikeCrisis(text)) setLocalCrisis(true);
+    if (looksLikeCrisis(text.slice(crisisFrom.current))) setLocalCrisis(true);
     if (!live || sampleRef.current) return;
     const newWords = wordCount(text) - lastCueWords.current;
     if (newWords >= WORDS_PER_CUE && Date.now() - lastCueAt.current >= MIN_GAP_MS) request('cue');
@@ -173,6 +177,7 @@ export default function LiveCoach() {
     setDebrief(null);
     setError(null);
     setLocalCrisis(false);
+    crisisFrom.current = 0;
     setElapsed(0);
     startedAt.current = Date.now();
     sessionFamily.current = state.familyId;
@@ -184,7 +189,10 @@ export default function LiveCoach() {
     sampleRef.current = false;
     if (!consent) return;
     if (live && !(await ai.request())) return;
+    if (!mounted.current) return;
     const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync().catch(() => null);
+    // Left while the mic prompt was open (the web keeps the page): don't start a microphone no screen can stop.
+    if (!mounted.current) return;
     if (!perm?.granted) {
       setError(t('errors.permission'));
       return;
@@ -286,8 +294,10 @@ export default function LiveCoach() {
     return () => clearInterval(id);
   }, [phase]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       listening.current = false;
       sampleTimers.current.forEach(clearTimeout);
       try {
@@ -295,11 +305,10 @@ export default function LiveCoach() {
       } catch {
         /* not running */
       }
-    },
-    [],
-  );
+    };
+  }, []);
 
-  const shown = localCrisis ? { state: 'crisis' as LiveState, cue: t('crisisCue') } : cue;
+  const shown = cue;
   const mmss = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
 
   return (
@@ -360,7 +369,7 @@ export default function LiveCoach() {
               <Button icon="play" title={t('trySample')} onPress={startSample} />
             </Card>
           )}
-          {error ? <Small style={{ color: colors.coral }}>{error}</Small> : null}
+          {error ? <Small style={{ color: colors.coralDeep }}>{error}</Small> : null}
           <Small>{t('privacy')}</Small>
         </View>
       ) : null}
@@ -375,7 +384,19 @@ export default function LiveCoach() {
             <Text style={styles.timer}>{mmss}</Text>
           </Row>
 
-          <View style={[styles.cueCard, { backgroundColor: shown ? STATE_COLOR[shown.state] : colors.bridgeDeep }]}>
+          {/* Words in the transcript can be a false alarm ("I can't go on"), so this sits above the coaching, not in its place. */}
+          {localCrisis ? (
+            <View style={[styles.cueCard, { backgroundColor: textColor(STATE_COLOR.crisis) }]}>
+              <Row style={{ gap: 8 }}>
+                <Ionicons name={STATE_ICON.crisis} size={20} color="#fff" />
+                <Text style={styles.stateLabel}>{t('state.crisis')}</Text>
+              </Row>
+              <Text style={styles.cueText}>{t('crisisCue')}</Text>
+            </View>
+          ) : null}
+
+          {/* The deep variant of the state's color, so the white words on it are AA readable. */}
+          <View style={[styles.cueCard, { backgroundColor: shown ? textColor(STATE_COLOR[shown.state]) : colors.bridgeDeep }]}>
             <Row style={{ gap: 8 }}>
               <Ionicons name={shown ? STATE_ICON[shown.state] : 'ear'} size={20} color="#fff" />
               <Text style={styles.stateLabel}>{shown ? t(`state.${shown.state}`) : t('state.waiting')}</Text>
@@ -385,11 +406,12 @@ export default function LiveCoach() {
             {sample && cue ? <Text style={styles.sampleTag}>{t('sampleTag')}</Text> : null}
           </View>
 
-          {shown?.state === 'crisis' ? (
+          {localCrisis || shown?.state === 'crisis' ? (
             <Row style={{ gap: 8, flexWrap: 'wrap' }}>
               <Button kind="danger" icon="call" title="911" onPress={() => callNumber('911')} />
               <Button kind="danger" icon="chatbubble-ellipses" title="988" onPress={() => callNumber('988')} />
               <Button kind="ghost" title={t('openSos')} onPress={() => router.push('/tools/crisis')} />
+              {localCrisis ? <Button kind="ghost" title={t('crisisDismiss')} onPress={() => { crisisFrom.current = fullText().length; setLocalCrisis(false); }} /> : null}
             </Row>
           ) : null}
 
@@ -398,9 +420,9 @@ export default function LiveCoach() {
             <Text style={styles.helpText}>{t('help')}</Text>
           </Pressable>
 
-          {error ? <Small style={{ color: colors.coral }}>{error}</Small> : null}
+          {error ? <Small style={{ color: colors.coralDeep }}>{error}</Small> : null}
 
-          <Pressable onPress={() => setShowTranscript(!showTranscript)}>
+          <Pressable accessibilityRole="button" aria-expanded={showTranscript} onPress={() => setShowTranscript(!showTranscript)}>
             <Small style={{ color: colors.bridge, fontWeight: '700' }}>{showTranscript ? t('hideTranscript') : t('showTranscript')}</Small>
           </Pressable>
           {showTranscript ? (
@@ -445,7 +467,7 @@ export default function LiveCoach() {
           {debrief && !sample ? (
             <Button kind={saved ? 'success' : 'secondary'} icon={saved ? 'checkmark' : 'bookmark'} title={saved ? t('savedDone') : t('saveToCoach')} disabled={saved} onPress={saveToCoach} />
           ) : null}
-          {canLog ? <Button kind={logged ? 'success' : 'secondary'} icon={logged ? 'checkmark' : 'sparkles'} title={logged ? t('loggedDone') : t('logToInsights')} disabled={logged} onPress={logToInsights} /> : null}
+          {canLog && debrief && !sample ? <Button kind={logged ? 'success' : 'secondary'} icon={logged ? 'checkmark' : 'sparkles'} title={logged ? t('loggedDone') : t('logToInsights')} disabled={logged} onPress={logToInsights} /> : null}
           <Small>{t('privacySummary')}</Small>
           <Button icon="refresh" title={t('again')} onPress={() => { setDebrief(null); setPhase('setup'); }} />
           <Button kind="ghost" title={t('common:actions.done')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
@@ -462,7 +484,7 @@ const styles = StyleSheet.create({
   cueCard: { borderRadius: radius.lg, padding: space(5), gap: space(3), minHeight: 180, justifyContent: 'center' },
   stateLabel: { color: '#fff', fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase', fontSize: 13, flex: 1 },
   cueText: { color: '#fff', fontSize: 22, fontWeight: '800', lineHeight: 30 },
-  sampleTag: { color: 'rgba(255,255,255,0.8)', fontSize: 12, fontWeight: '700' },
+  sampleTag: { color: 'rgba(255,255,255,0.9)', fontSize: 12, fontWeight: '700' },
   helpBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: colors.plumSoft, borderRadius: radius.lg, paddingVertical: space(5) },
   helpText: { fontSize: 18, fontWeight: '800', color: colors.plum },
 });

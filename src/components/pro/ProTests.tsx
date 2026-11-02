@@ -8,7 +8,7 @@ import { LIMITS, limitTyped } from '@/lib/limits';
 import { negativeStreak, newestFirst, practiceCanCorrect, RESULT_COLOR, SUBSTANCES, testLogger } from '@/lib/drugTests';
 import { recoveryMemberIds } from '@/lib/scores';
 import { uid } from '@/lib/id';
-import { usePro } from '@/store/ProStore';
+import { usePro, type WriteOutcome } from '@/store/ProStore';
 import type { CaseRow } from '@/store/useCaseload';
 import { colors, space } from '@/theme';
 import type { DrugTest, TestKind, TestResult } from '@/types';
@@ -37,6 +37,11 @@ export function ProTests({ row }: { row: CaseRow }) {
   // The kind and observed choice of the last new test: a correction fills the sheet with its test's own, and a new
   // test afterwards starts again from these, not from the corrected test.
   const lastNew = useRef<{ kind: TestKind; observed: boolean }>({ kind: 'urine', observed: true });
+  // Save waits for the server, so a refused one keeps the sheet and what's in it. A sheet opened or closed since is
+  // left alone, and a second tap meanwhile saves nothing more.
+  const [saving, setSaving] = useState(false);
+  const [notSaved, setNotSaved] = useState(false);
+  const sheet = useRef(0);
   // Removed from the family while the sheet is open: close it (Save would have nobody to log the test for).
   useEffect(() => {
     if (!logFor && !editing) setOpen(false);
@@ -47,7 +52,10 @@ export function ProTests({ row }: { row: CaseRow }) {
   // Stats are the person in recovery's, across a rejoin (as on the family's screen and in the caseload signal).
   const ids = recoveryMemberIds(f);
   const theirs = tests.filter((x) => ids.includes(x.memberId));
-  const days = [0, 1, 2, 3, 4, 5, 6].map((n) => dayKey(addDays(new Date(), -n)));
+  // The last 7 days, plus the chosen day and the corrected test's own day when older (as on the family's screen), so
+  // it shows as chosen and can be picked again after trying another.
+  const lastWeek = [0, 1, 2, 3, 4, 5, 6].map((n) => dayKey(addDays(new Date(), -n)));
+  const days = [...new Set([...lastWeek, day, ...(editing ? [editing.day] : [])])].sort().reverse();
   const who = (x: DrugTest) => {
     const l = testLogger(x, staffName, (id) => f.members.find((m) => m.id === id)?.name || undefined, pro?.org.id);
     return l.by === 'lab' ? t('by.lab', { lab: t('by.partnerLab') })
@@ -62,6 +70,8 @@ export function ProTests({ row }: { row: CaseRow }) {
   const onCase = (fn: (tests: DrugTest[]) => DrugTest[]) =>
     update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === row.c.link.id ? { ...c, family: { ...c.family, drugTests: fn(c.family.drugTests ?? []) } } : c)) }));
   const startCorrect = (x: DrugTest) => {
+    sheet.current++;
+    setNotSaved(false);
     setEditing(x);
     setDay(x.day);
     setKind(x.kind);
@@ -72,6 +82,8 @@ export function ProTests({ row }: { row: CaseRow }) {
     setOpen(true);
   };
   const startNew = () => {
+    sheet.current++;
+    setNotSaved(false);
     setEditing(null);
     setDay(dayKey());
     setKind(lastNew.current.kind);
@@ -83,19 +95,27 @@ export function ProTests({ row }: { row: CaseRow }) {
   };
   const remove = (x: DrugTest) => onCase((tests) => tests.filter((y) => y.id !== x.id));
 
-  const save = () => {
-    if (!pro) return;
+  const save = async () => {
+    if (!pro || saving) return;
     const fields = { day, kind, result, substances: result === 'positive' ? subs : [], observed, note: note.trim() || undefined };
+    let saved: Promise<WriteOutcome>;
     if (editing) {
       // Who logged it and for whom stay as they are; only the result's own fields change.
       const id = editing.id;
-      onCase((tests) => tests.map((y) => (y.id === id ? { ...y, ...fields } : y)));
+      saved = onCase((tests) => tests.map((y) => (y.id === id ? { ...y, ...fields } : y)));
     } else {
       if (!logFor) return;
       const x: DrugTest = { id: uid(), memberId: logFor.id, source: 'program', ...fields, loggedByStaffId: pro.meId, createdAt: new Date().toISOString() };
-      onCase((tests) => [...tests, x]);
+      saved = onCase((tests) => [...tests, x]);
       lastNew.current = { kind, observed };
     }
+    const mine = sheet.current;
+    setNotSaved(false);
+    setSaving(true);
+    const outcome = await saved;
+    setSaving(false);
+    if (sheet.current !== mine) return;
+    if (outcome === 'refused') return setNotSaved(true);
     setOpen(false);
     setEditing(null);
     setSubs([]);
@@ -129,9 +149,9 @@ export function ProTests({ row }: { row: CaseRow }) {
                   {t(`sources.${x.source}`)} · {x.observed ? t('card.observed') : t('card.unobserved')} · {who(x)}
                 </Small>
               </View>
-              <Pill text={t(`results.${x.result}`)} color={RESULT_COLOR[x.result]} icon={x.labId ? 'shield-checkmark' : undefined} />
+              <Pill text={t(`results.${x.result}`)} color={RESULT_COLOR[x.result]} icon={x.labId || x.externalRef ? 'shield-checkmark' : undefined} />
             </Row>
-            {x.substances.length ? <Small style={{ color: colors.coral }}>{t('card.positiveFor', { list: x.substances.map((s) => t(`substances.${s}`)).join(', ') })}</Small> : null}
+            {x.substances.length ? <Small style={{ color: colors.coralDeep }}>{t('card.positiveFor', { list: x.substances.map((s) => t(`substances.${s}`)).join(', ') })}</Small> : null}
             {x.note ? <Small style={{ color: colors.ink }}>{x.note}</Small> : null}
             {canCorrect(x) ? (
               <Row style={{ gap: 8 }}>
@@ -143,7 +163,7 @@ export function ProTests({ row }: { row: CaseRow }) {
         ))}
       </Section>
 
-      <Sheet visible={open && (!!editing || !!logFor)} onClose={() => { setOpen(false); setEditing(null); }} title={editing ? tp('correctTestTitle') : tp('logProgramTest', { name: logFor?.name ?? '' })}>
+      <Sheet visible={open && (!!editing || !!logFor)} onClose={() => { sheet.current++; setOpen(false); setEditing(null); }} title={editing ? tp('correctTestTitle') : tp('logProgramTest', { name: logFor?.name ?? '' })}>
         <Label>{t('sheet.day')}</Label>
         <Chips options={days} value={day} onChange={setDay} labels={Object.fromEntries(days.map((d) => [d, fmtDay(d)]))} />
         <Label>{t('sheet.kind')}</Label>
@@ -155,11 +175,12 @@ export function ProTests({ row }: { row: CaseRow }) {
         ) : null}
         <Row>
           <Body style={{ flex: 1 }}>{t('sheet.observed')}</Body>
-          <Switch value={observed} onValueChange={setObserved} />
+          <Switch value={observed} onValueChange={setObserved} accessibilityLabel={t('sheet.observed')} />
         </Row>
         <Field label={t('sheet.note')} value={note} onChangeText={(v) => setNote(limitTyped(note, v, LIMITS.testNote))} />
         <Small>{tp('programTestNote')}</Small>
-        <Button title={tp('saveResult')} onPress={save} />
+        {notSaved ? <Small style={{ color: colors.coralDeep }}>{tp('notSavedKept')}</Small> : null}
+        <Button title={saving ? t('common:actions.oneMoment') : tp('saveResult')} disabled={saving} onPress={save} />
       </Sheet>
     </View>
   );

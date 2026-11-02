@@ -1,4 +1,14 @@
 {
+  "notFound": {
+    "title": "Page not found",
+    "body": "That link doesn't go anywhere in FamilyBridge. It may be mistyped or out of date.",
+    "home": "Go to FamilyBridge"
+  },
+  "crash": {
+    "title": "Something went wrong on this screen",
+    "body": "What you've saved is safe. Try again, and if this keeps happening, close the app and open it again.",
+    "danger": "If someone is in danger right now:"
+  },
   "appName": "FamilyBridge",
   "actions": {
     "save": "Save",
@@ -10,11 +20,13 @@
     "back": "Back",
     "done": "Done",
     "tryAgain": "Try again",
+    "continue": "Continue",
     "seeAll": "See all",
     "share": "Share",
     "send": "Send",
     "remove": "Remove",
     "oneMoment": "One moment…",
+    "saving": "Saving…",
     "dismiss": "Dismiss",
     "confirmDelete": "Delete?"
   },
@@ -44,9 +56,14 @@
   "tabs": {
     "today": "Today",
     "plan": "Together",
-    "chat": "Family Chat",
+    "chat": "Chat",
     "coach": "AI Coach",
     "tools": "Tools"
+  },
+  "unsaved": {
+    "question": "You have changes that aren't saved. Leave without saving?",
+    "leave": "Leave without saving",
+    "stay": "Keep editing"
   },
   "syncError": "Couldn't save a change: {{message}}",
   "noAccount": "No account",
@@ -61,6 +78,11 @@
     "respectFilter": "Not sent — the family respect filter flagged the wording. Try saying it another way.",
     "parentsOnly": "Only a parent or partner can do that.",
     "notYours": "Only the person it belongs to can change that.",
+    "changedElsewhere": "This was changed or removed on another device.",
+    "copyFailed": "Couldn't copy that. Select the text and copy it yourself.",
+    "savedByAnother": "Someone else in your family saved a change while you were editing, so nothing was saved. This is their version now: make your change again and save.",
+    "notInFamily": "You're no longer in this family.",
+    "memberLeft": "That person is no longer in this family, so the task wasn't given to them. The list will refresh.",
     "alreadyHandled": "Someone already took care of this.",
     "aiConsent": "Turn on AI features in Settings to use this.",
     "plusRequired": "AI features are part of Family Plus.",
@@ -70,6 +92,7 @@
     "aiNotReady": "AI isn’t available yet. Please try again later.",
     "aiUnavailable": "The AI couldn’t answer just now. Please try again.",
     "docUnreadable": "That file couldn’t be read. Try a clearer photo or a smaller PDF.",
+    "imageOnly": "That file isn't a photo. Choose a JPG, PNG or WebP image.",
     "docTooLong": "That document is too long. Try fewer pages.",
     "docEmpty": "Add a photo, a PDF, or paste the text.",
     "letterTooShort": "Write a little more first.",

@@ -8,11 +8,100 @@ const ANON = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
 export const coachConfigured = Boolean(URL_BASE && ANON);
 
-const CRISIS = /\b(overdos\w*|od'?d|not breathing|unresponsive|blue lips|suicid\w*|kill (myself|himself|herself|themselves)|end (my|his|her|their) life|want to die|self.?harm|cutting (myself|himself|herself)|seizure|dt'?s|delirium tremens|he hit me|she hit me|hitting me|threatened to kill|gun)\b/i;
-const CRISIS_ES = /\b(sobredosis|no respira|no reacciona|inconsciente|labios azules|suicid\w*|matarme|quitarme la vida|quiero morir(me)?|no quiero vivir|hacerme daño|cortarme|convulsi\w*|me peg(ó|a)|amenaz(ó|a) con matar|pistola|arma)\b/i;
+/**
+ * Words that mean danger now, in the wording people use: first person and about someone else (most of the app's people
+ * are writing about a loved one), contracted or not. Written with spaces for "any whitespace". Word edges are
+ * lookarounds on Unicode letters, as in moderation.ts: a plain \b ends a word at "ó" and could never match "me pegó".
+ * An accent is optional wherever people leave it out. A trailing (?!…) keeps out the everyday use of a phrase; a false
+ * alarm only shows the help card, so a phrase that could go either way stays in.
+ */
+const crisisPattern = (parts: string[]) =>
+  new RegExp(String.raw`(?<![\p{L}\p{N}_])(?:${parts.join('|').replace(/ /g, String.raw`\s+`)})(?![\p{L}\p{N}_])`, 'iu');
+/** After a phrase: the next word isn't one of these. */
+const notBefore = (words: string) => String.raw`(?! (?:${words})(?![\p{L}\p{N}_]))`;
+
+const SELF = '(?:myself|himself|herself|themselves|themself)';
+const NOT_ROUTINE = notBefore(String.raw`for|in the morning|early|on time|in time|before|until|till?|by|at \d`);
+/** "Hit me up", "he hit me back": not a blow. */
+const NOT_A_BLOW = notBefore('up|with|back|hard|like|that|when|how|what');
+/** Someone it could be. "Hit me" needs one: "the craving hit me" and "it really hit me" are how people talk. */
+const PERSON = '(?:he|she|they|son|daughter|husband|wife|partner|boyfriend|girlfriend|ex|brother|sister|dad|father|stepdad|stepfather|uncle|grandson|granddaughter|roommate)';
+/** "Going to kill me" from a parent is usually about being late: the family's own wording says when it's a threat. */
+const THREATENER = '(?:he|she|they|son|daughter|husband|wife|partner|boyfriend|girlfriend|ex|brother|sister|stepdad|stepfather)';
+const CRISIS = crisisPattern([
+  String.raw`overdos\p{L}*`, "od'd", "od'ed", 'oded',
+  `(?:not|isn'?t|is not|wasn'?t|aren'?t|stopped|barely) breathing${notBefore('a word|down')}`, "(?:he|she|they) (?:can'?t|cannot|can not) breathe",
+  'unresponsive', 'blue lips', 'lips (?:are|turned|turning|look|went) blue',
+  String.raw`suicid\p{L}*`, `(?:kill|kills|killed) ${SELF}`, `killing ${SELF}${notBefore('at|to|for|over|trying|working')}`,
+  '(?:end|ends|ending|take|takes|taking|took) (?:my|his|her|their) (?:own )?life', 'end it all', 'ending it all',
+  'wants? to die', 'wanted to die', 'wanna die', '(?:wish|wishes|wished) (?:i|he|she|they) (?:was|were) dead', 'better off dead',
+  'talk(?:s|ed|ing)? about (?:dying|ending it)',
+  `(?:don'?t|doesn'?t|didn'?t|do not|does not|did not) want to (?:live|be alive)${notBefore('with|here|there|at|in|near|by|on|alone|together|anywhere|where|close')}`,
+  String.raw`self.?harm\p{L}*`,
+  String.raw`(?:(?:going|trying|planning|threatening) to|gonna|wants? to|threaten(?:s|ed)? to|might|will|\p{L}+'(?:ll|d)|talk(?:s|ed|ing)? about) (?:hurt|hurting|harm|harming) ${SELF}`,
+  `(?:hurting|harming|cutting) ${SELF}`,
+  // Not "I won't wake up": a person writing about themselves and an alarm.
+  String.raw`(?<!(?<![\p{L}])i )(?:won'?t|will not|wouldn'?t|isn'?t|is not|not|doesn'?t|does not|didn'?t) (?:wake|waking) up` + NOT_ROUTINE,
+  `(?:can'?t|cannot|can not|couldn'?t) wake (?:him|her|them) up${NOT_ROUTINE}`, `(?:can'?t|cannot|can not|couldn'?t) wake (?:him|her|them)(?! up)${NOT_ROUTINE}`, `(?:can'?t|cannot|can not|couldn'?t) get (?:him|her|them) to wake up${NOT_ROUTINE}`,
+  `seizures?${notBefore('meds?|medications?|medicines?|disorders?|history|free')}`, "dt'?s", 'delirium tremens',
+  `${PERSON} (?:just |then |also |always |has |had |he |she |they )?(?:hit|hits) me${NOT_A_BLOW}`,
+  `(?:punched|punches|choked|chokes|choking|strangled|strangling|slapped|shoved) me${notBefore('up|with|aside')}`,
+  `${PERSON}(?:'s| is| are| keeps| kept| was| started)? hitting me${NOT_A_BLOW}`, `beating me${notBefore('at|in|to|by')}`, 'beat me up', `${PERSON} beat me${notBefore('at|in|to|by|up')}`,
+  '(?:threw|thrown|pushed|shoved) me (?:against|into|down|across|on the floor|to the)',
+  `${THREATENER}(?:'s|'re| is| are| was| were)? (?:going to|gonna|wants? to|wanted to|tried to|trying to|threatened to|threatens to) (?:kill|hurt) (?:me|us)`,
+  `said (?:he|she|they)(?:'d|'ll| would| will| was going to| is going to) (?:kill|hurt) (?:me|us)`,
+  `(?:he|she|they)(?:'ll| will) (?:kill|hurt) (?:me|us)`,
+  `(?:not|isn'?t|is not|wasn'?t|aren'?t|stopped|won'?t|wouldn'?t) (?:responding|respond)${notBefore('to|on|at|by|in|for|when|since|well|yet')}`, '(?:not|non).?responsive',
+  '(?:turned|turning|going|gone) blue', 'no pulse', '(?:he|she|they) (?:fainted|collapsed)', "(?:he|she|they)(?:'s|'re| is| are| was| were) unconscious", 'unconscious', 'foaming at the mouth',
+  `(?:isn'?t|is not|not|stopped|wasn'?t) moving${notBefore('out|in|on|forward|to|back|away|home|his|her|their|the|it|there|here|up|past|fast')}`,
+  `(?:took|taken|swallowed|downed) (?:all|a bunch|a bottle|a whole bottle|a handful|too many)(?: of)?(?: (?:his|her|their|my|the))? (?:pills|meds|medications?|medicines?|tylenol|xanax|fentanyl)${notBefore('this|today|tonight|yesterday|on|as|at|in|every|like|for|with')}`,
+  `(?:took|taken|swallowed|downed) too much${notBefore('time|money|on|from|of|out')}`,
+  '(?:gave|giving|give|used|using|need|needs)(?: (?:him|her|them))? (?:narcan|naloxone)',
+  `(?:hung|hanged|hanging) ${SELF}`, '(?:slit|cut|slitting|cutting) (?:his|her|their|my) wrists', '(?:cut|cuts) (?:himself|herself|themselves|myself)',
+  "(?:don'?t|doesn'?t|do not|does not) wanna (?:live|be alive|be here (?:any\\s*more|any longer))", "(?:he|she|they)(?:'s|'re| is| are) seizing", '(?:drank|swallowed) bleach',
+  `(?:he|she|they) (?:won'?t|wont|will not) wake${notBefore('up')}`, '(?:jump|jumping) (?:off|from) (?:a|the) (?:bridge|roof|building|overpass)', '(?:driving|drove) (?:drunk|high|wasted)',
+  `(?:been|is|was) cutting${notBefore('the|a|an|his|her|their|my|class|school|down|back|out|off|in|up|ties|hair|costs?|corners|it|me|us|them|him')}`, 'found (?:him|her|them) (?:on the floor|passed out|not breathing)', `going to end it${notBefore('with')}`,
+  '(?:stabbed|stabbing|raped|raping|shot) me', "(?:he|she|they)(?:'s|'re| is| are) dying", "(?:i'?m|i am|we'?re|we are) not safe",
+  'no reason to live', 'nothing to live for', `tired of living${notBefore('like|here|there|with|in|at|paycheck')}`, 'better off without me', 'wants? it (?:all )?to end',
+  String.raw`(?:can'?t|cannot|can not) go on(?: (?:like this|any\s*more|any longer|living)|(?=\s*(?:[.!?,;]|$)))`,
+  String.raw`(?:don'?t|doesn'?t|do not|does not) want to be here (?:any\s*more|any longer)`,
+  `(?:can'?t|cannot|can not) breathe${notBefore('when|through|from|with|thinking')}`, "(?:he|she|they)(?:'s|'re| is| are) choking", '(?:throwing|threw) up blood', '(?:coughing|vomiting) (?:up )?blood',
+  String.raw`(?:has|have|got|with|holding|grabbed|pulled|pulling) (?:a|an|the|his|her|their) (?:knife|rifle|shotgun|firearm|weapon|pistol|revolver)`,
+  String.raw`threat\p{L}* to kill`, `(?<!(?:glue|nail|water|staple|spray|top|nerf|toy|heat|caulk|squirt|bb) )guns?${notBefore('control|laws?|shows?|ranges?|violence')}`,
+]);
+/** "OD" in capitals, which in lower case is just the start of "odd" ("he's acting odd"). */
+const CRISIS_OD = /(?<![\p{L}\p{N}_])OD(?:'?d|'?ed|ing)?(?![\p{L}\p{N}_])/u;
+
+const NOT_A_TRIM = notBefore(String.raw`(?:el|la|las|los|mi|su) (?:pelo|cabello|barba|flequillo|puntas|u[nñ]as|luz|agua|llamada|se[nñ]al|comunicaci[oó]n|internet|leche|mayonesa)`);
+const NOT_WORK = notBefore('trabajando|a trabajar|estudiando|de risa');
+const NOT_A_BLOW_ES = notBefore(String.raw`(?:la|el|un|una) (?:gripe|resfriado|catarro|sol|susto|canci[oó]n|ansiedad|nostalgia|tristeza|depresi[oó]n|noticia|realidad|vida|culpa|baj[oó]n|antojo|verdad)`);
+
+const CRISIS_ES = crisisPattern([
+  'sobredosis', '(?:no|ya no) respira', 'no est[aá] respirando', 'dej[oó] de respirar', 'no puede respirar',
+  'no reacciona', `(?<!(?:es|tan|muy|un|una) )inconsciente${notBefore('con|de|del|al|que')}`, 'labios azules', String.raw`suicid\p{L}*`,
+  `matar(?:me|se)${NOT_WORK}`, `(?:me|se) (?:(?:quiero|quiere|quieren|quer[ií]a|voy a|va a|van a|iba a) matar|(?:est[aá]|estoy) matando|mat[oó]|mata)${NOT_WORK}`,
+  'quitar(?:me|se) la vida', '(?:me|se) (?:quiero|quiere|quieren|voy a|va a|iba a) quitar la vida', 'se quit[oó] la vida',
+  // "Me quiero morir de la vergüenza" is everyday speech.
+  `(?:quiero|quiere|quieren) morir(?:me|se)?${notBefore('de')}`,
+  `no (?:quiero|quiere|quieren) (?:seguir viviendo|vivir)${notBefore('con|aqu[ií]|ah[ií]|all[ií]|all[aá]|en|cerca|solo|sola|juntos|juntas')}`, 'no (?:hay|tengo|tiene) raz[oó]n para vivir', 'no puedo seguir (?:as[ií]|adelante|viviendo)', 'estar[ií]a(?:mos)? mejor muert[oa]s?', 'mejor sin m[ií]', 'no tiene ganas de vivir',
+  'hacer(?:me|se) da[nñ]o', '(?:me|se) (?:quiero|quiere|voy a|va a|iba a) hacer da[nñ]o', 'se est[aá] haciendo da[nñ]o', '(?:quiero|quiere|voy a|va a) lastimar(?:me|se)',
+  `cortar(?:me|se)${NOT_A_TRIM}`, `(?:se est[aá]|me estoy) cortando${NOT_A_TRIM}`, 'se (?:corta|cort[oó]) (?:las venas|los brazos|las mu[nñ]ecas)',
+  '(?:no|ya no) (?:se )?despierta' + notBefore('para|a tiempo|temprano|antes|hasta|por la|en la'), 'no (?:puedo|podemos) despertarl[oae]s?', 'no l[oae]s? (?:puedo|podemos) despertar',
+  'se desmay[oó]', '(?:no tiene|sin) pulso', '(?:se )?ahorc(?:[oó]|arse|arme)', '(?:me|se) (?:quiero|quiere|voy a|va a) ahorcar', '(?:me|se) (?:quiero|quiere|voy a|va a) tirar (?:del|de un|de una|de la|desde|por)', 'me est[aá] (?:ahorcando|estrangulando|asfixiando)', 'me (?:estrangul[oó]|ahorc[oó]|asfixi[oó])', '(?:se puso|se est[aá] poniendo) azul', `no responde${notBefore('a|al|los|las|mis|sus|el|la|por|cuando|desde|bien')}`,
+  '(?:se )?(?:tom[oó]|trag[oó]) (?:todas (?:las|sus)|muchas|demasiadas|un mont[oó]n de) pastillas', 'perdi[oó] el conocimiento', '(?:nos|me) va a matar', 'se pas[oó] de dosis', 'se est[aá] muriendo', 'creo que se muri[oó]', 'quisiera estar muert[oa]', 'se puso morad[oa]', 'no consigo despertarl[oae]s?', 'me empuj[oó]', 'me va a pegar', 'manej(?:a|[oó]|ando) (?:borrach[oa]|drogad[oa])', 'labios morados', `no se mueve${notBefore('de|del|para|por|sin|nada de')}`, '(?:apenas|casi no) respira', 'respira muy lento', '(?:le di|le dimos|necesito|necesita|necesitamos|us[eé]) naloxona', '(?:tiene|con|trae|sac[oó]|agarr[oó]) (?:un|el|su) cuchillo', 'un frasco (?:entero )?de pastillas',
+  String.raw`convulsi\p{L}*`,
+  // "Se me pegó la canción" and "me pegó la gripe" aren't a blow.
+  String.raw`(?<!(?<![\p{L}])se )me peg[oóa]` + NOT_A_BLOW_ES,
+  'me est[aá] (?:pegando|golpeando)', String.raw`(?<!(?:vida|noticia|realidad|ansiedad|verdad) )me golpe[oóa]` + NOT_A_BLOW_ES,
+  String.raw`amenaz\p{L}* con matar\p{L}*`, 'amenaz' + String.raw`\p{L}* de muerte`,
+  `pistola${notBefore('de agua|de juguete|de silicona|de clavos|de calor')}`, '(?:un|el|su|tiene|tienen|con|trae|sac[oó]) armas?', 'armas? de fuego',
+]);
 
 export function looksLikeCrisis(text: string): boolean {
-  return CRISIS.test(text) || CRISIS_ES.test(text.normalize('NFC'));
+  // Precomposed accents, and the curly apostrophes phone keyboards type ("won’t").
+  // Runs of whitespace are one space: a long one is slow under Hermes's lookbehinds and can overflow its regex stack.
+  const t = text.normalize('NFC').replace(/[‘’ʼ]/g, "'").replace(/\s+/g, ' ');
+  return CRISIS.test(t) || CRISIS_OD.test(t) || CRISIS_ES.test(t);
 }
 
 /** A coach failure, with the HTTP status (0 when there was no answer at all), the server's `error`, and its code and reason (plus_required + free_limit when the free questions ran out). */
@@ -24,12 +113,17 @@ export class CoachError extends Error {
 
 /** A failed coach question in the person's language — never the server's English sentence or a raw network error (except the free-limit sentence, which the server writes in their language). */
 export function coachFailureText(e: unknown): string {
+  // A screenshot over the AI's size limit (any device): the same "too long" words the screen shows for a big file.
+  if (e instanceof CoachError && e.status === 422 && e.code === 'too_large') return i18n.t('common:errors.docTooLong');
   if (e instanceof CoachError) return aiFailureText({ status: e.status, error: e.serverError, code: e.code ?? null, reason: e.reason ?? null });
   return aiFailureText({ status: 0, error: null, code: null, reason: null });
 }
 
+/** The largest screenshot file picked on the web (raw bytes): its base64 stays under the server's 5,000,000 characters. */
+export const MAX_SHOT_BYTES = 3_700_000;
+
 export interface CoachImage {
-  media_type: 'image/jpeg' | 'image/png';
+  media_type: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
   data: string;
 }
 

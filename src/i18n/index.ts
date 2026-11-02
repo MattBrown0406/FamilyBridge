@@ -105,6 +105,19 @@ i18n.use(initReactI18next).init({
   initAsync: false,
 });
 
+// The page's language, for screen readers and a browser's translate offer.
+const setPageLang = (lng: string) => {
+  if (typeof document !== 'undefined') document.documentElement.lang = lng;
+};
+setPageLang(i18n.language);
+i18n.on('languageChanged', setPageLang);
+
+// A name that starts a sentence. A family with nobody in recovery yet reads "your loved one" in its place.
+i18n.services.formatter?.add('cap', (value: unknown) => {
+  const text = String(value ?? '');
+  return text.charAt(0).toLocaleUpperCase() + text.slice(1);
+});
+
 AsyncStorage.getItem(KEY)
   .then((v) => {
     if ((v === 'en' || v === 'es') && v !== i18n.language) i18n.changeLanguage(v);

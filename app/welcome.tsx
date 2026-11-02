@@ -1,16 +1,26 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import * as Linking from 'expo-linking';
-import { Image, Linking as RNLinking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, Linking as RNLinking, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, Field, Row, Small } from '@/components/ui';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
-import { readPendingInvite } from '@/lib/pendingConnect';
+import { APP_STORE_URL } from '@/lib/links';
+import { readPendingConnect, readPendingInvite } from '@/lib/pendingConnect';
 import { CONFIRM_EMAIL, friendlyAuthError } from '@/lib/authErrors';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
+import { ChoicePressable } from '@/components/ChoicePressable';
+
+/**
+ * The Terms and Privacy links: a real link on the web (an <a> with its own tab stop, opened with Enter, in a new tab),
+ * a tap that opens the browser on a phone.
+ */
+const legalLink = (url: string) =>
+  Platform.OS === 'web' ? ({ href: url, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } } as object) : { onPress: () => void RNLinking.openURL(url) };
 
 export default function Welcome() {
   const { t } = useTranslation('auth');
@@ -23,8 +33,11 @@ export default function Welcome() {
   const [note, setNote] = useState<string | null>(null);
   // Opened from a family invite link: say so, and that the code is saved for after sign-up.
   const [invite, setInvite] = useState<string | null>(null);
+  // Or a practice's connect link. Either way, on the web, offer the phone app they were probably sent here to get.
+  const [connect, setConnect] = useState<string | null>(null);
   useEffect(() => {
     void readPendingInvite().then(setInvite);
+    void readPendingConnect().then(setConnect);
   }, []);
 
   // Password reset: Supabase emails a link that opens the app on /reset-password.
@@ -61,7 +74,8 @@ export default function Welcome() {
   return (
     <LinearGradient colors={[colors.bridgeDeep, colors.bridge, '#2E8B8B']} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
+        {/* Keeps the focused field and the button above the keyboard on small phones, as Screen does. */}
+        <KeyboardAwareScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled" bottomOffset={24}>
           <Image source={require('../assets/logo.png')} style={styles.logo} accessibilityLabel={t('common:appName')} />
           <Text style={styles.title}>{t('common:appName')}</Text>
           <Text style={styles.tag}>{t('welcome.tagline')}</Text>
@@ -72,26 +86,36 @@ export default function Welcome() {
               <Small style={{ color: colors.ink }}>{t('welcome.invitedSub', { code: invite })}</Small>
             </Card>
           ) : null}
+          {connect ? (
+            <Card style={{ gap: 4, backgroundColor: colors.bridgeSoft, borderColor: 'transparent' }}>
+              <Text style={{ fontWeight: '800', color: colors.ink, fontSize: 16 }}>{t('welcome.connecting')}</Text>
+              <Small style={{ color: colors.ink }}>{t('welcome.connectingSub', { code: connect })}</Small>
+            </Card>
+          ) : null}
+          {Platform.OS === 'web' ? <Button kind="secondary" icon="logo-apple" title={t('welcome.getApp')} onPress={() => void RNLinking.openURL(APP_STORE_URL)} /> : null}
           {supabase ? (
           <Card style={styles.card}>
-            <View style={styles.tabs}>
+            {/* Pressables, not Text with onPress: on the web only these get a tab stop and answer Enter (and Space, which
+                react-native-web gives buttons alone, through ChoicePressable). */}
+            <View style={styles.tabs} role="tablist">
               {(['signup', 'signin'] as const).map((k) => (
-                <Text key={k} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} onPress={() => { setTab(k); setMsg(null); setNote(null); }} style={[styles.tab, tab === k && styles.tabOn]}>
-                  {k === 'signup' ? t('welcome.createAccount') : t('welcome.signIn')}
-                </Text>
+                <ChoicePressable key={k} role="tab" aria-selected={tab === k} onPress={() => { setTab(k); setMsg(null); setNote(null); }} style={[styles.tab, tab === k && styles.tabOn]}>
+                  <Text style={[styles.tabText, tab === k && styles.tabTextOn]}>{k === 'signup' ? t('welcome.createAccount') : t('welcome.signIn')}</Text>
+                </ChoicePressable>
               ))}
             </View>
             <Field label={t('welcome.email')} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" textContentType="emailAddress" />
             <Field label={t('welcome.password')} value={password} onChangeText={setPassword} secureTextEntry autoComplete={tab === 'signup' ? 'new-password' : 'current-password'} textContentType={tab === 'signup' ? 'newPassword' : 'password'} placeholder={tab === 'signup' ? t('welcome.passwordHint') : undefined} onSubmitEditing={submit} />
-            {msg ? <Small style={{ color: colors.coral }}>{msg}</Small> : null}
-            {note ? <Small style={{ color: colors.sage }}>{note}</Small> : null}
+            {tab === 'signup' && password.length > 0 && password.length < 8 ? <Small>{t('welcome.passwordHint')}</Small> : null}
+            {msg ? <Small style={{ color: colors.coralDeep }}>{msg}</Small> : null}
+            {note ? <Small style={{ color: colors.sageDeep }}>{note}</Small> : null}
             <Button title={busy ? t('common:actions.oneMoment') : tab === 'signup' ? t('welcome.createAccount') : t('welcome.signIn')} onPress={submit} disabled={busy || !canSubmit} />
             {tab === 'signin' ? <Button small kind="ghost" title={t('welcome.forgot')} onPress={forgot} disabled={busy} /> : null}
             <Small style={{ textAlign: 'center' }}>
               {t('welcome.agree')}{' '}
-              <Text style={styles.link} onPress={() => RNLinking.openURL(TERMS_URL)}>{t('welcome.terms')}</Text>
+              <Text role="link" style={styles.link} {...legalLink(TERMS_URL)}>{t('welcome.terms')}</Text>
               {' · '}
-              <Text style={styles.link} onPress={() => RNLinking.openURL(PRIVACY_URL)}>{t('welcome.privacy')}</Text>
+              <Text role="link" style={styles.link} {...legalLink(PRIVACY_URL)}>{t('welcome.privacy')}</Text>
             </Small>
           </Card>
           ) : null}
@@ -103,7 +127,7 @@ export default function Welcome() {
             {process.env.EXPO_PUBLIC_DEMO_ONLY === '1' ? <Button title={t('pro:welcome.demoAdmin')} kind="secondary" icon="shield-half" onPress={() => startDemo('admin')} /> : null}
           </Row>
           <Text style={styles.foot}>{t('welcome.crisisFoot')}</Text>
-        </ScrollView>
+        </KeyboardAwareScrollView>
       </SafeAreaView>
     </LinearGradient>
   );
@@ -117,8 +141,10 @@ const styles = StyleSheet.create({
   tag: { color: 'rgba(255,255,255,0.88)', fontSize: 16, textAlign: 'center', lineHeight: 23, marginBottom: space(4) },
   card: { width: '100%', gap: space(3), borderRadius: radius.lg, padding: space(5) },
   tabs: { flexDirection: 'row', backgroundColor: colors.bg, borderRadius: 999, padding: 4 },
-  tab: { flex: 1, textAlign: 'center', paddingVertical: 9, borderRadius: 999, fontWeight: '700', color: colors.muted, overflow: 'hidden' },
-  tabOn: { backgroundColor: colors.card, color: colors.bridgeDeep },
+  tab: { flex: 1, paddingVertical: 9, borderRadius: 999, overflow: 'hidden' },
+  tabOn: { backgroundColor: colors.card },
+  tabText: { textAlign: 'center', fontWeight: '700', color: colors.muted },
+  tabTextOn: { color: colors.bridgeDeep },
   demoLabel: { color: 'rgba(255,255,255,0.85)', fontWeight: '700', fontSize: 13, marginTop: space(5), marginBottom: space(1) },
   foot: { color: 'rgba(255,255,255,0.75)', fontSize: 12, textAlign: 'center', marginTop: space(6) },
 });

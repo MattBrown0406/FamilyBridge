@@ -1,12 +1,33 @@
 {
+  "alone": {
+    "body": "You're the only one here so far, so a request from you has no one to decide it. Invite your family, or add your loved one if they won't be using the app, to log requests for them.",
+    "action": "Go to family"
+  },
   "title": "Money & Requests",
   "intro": "Money is one of the easiest places for addiction to hide. Requests go to the whole family, parents decide together, and every dollar has a purpose and a receipt.",
-  "categories": { "rent": "Rent", "transport": "Transport", "phone": "Phone", "food": "Food", "medical": "Medical", "legal": "Legal", "other": "Other" },
-  "pay": { "vendor": "Pay vendor directly", "reimburse": "Reimburse w/ receipt", "cash": "Cash" },
-  "flags": { "cash": "Cash request — your agreement says no cash", "overLimit": "Would go over the {{limit}} monthly limit" },
+  "categories": {
+    "rent": "Rent",
+    "transport": "Transport",
+    "phone": "Phone",
+    "food": "Food",
+    "medical": "Medical",
+    "legal": "Legal",
+    "other": "Other"
+  },
+  "pay": {
+    "vendor": "Pay vendor directly",
+    "reimburse": "Reimburse w/ receipt",
+    "cash": "Cash"
+  },
+  "flags": {
+    "cash": "Cash request — your agreement says no cash",
+    "cashSuggested": "Cash request — the suggested rule is no cash",
+    "overLimit": "Would go over the {{limit}} monthly limit"
+  },
   "stats": {
     "thisMonth": "This month",
     "ofLimit": "of {{limit}} limit",
+    "ofSuggested": "of {{limit}} suggested limit",
     "awaitingVote": "Awaiting vote",
     "approvalsNeeded_one": "{{count}} approval needed",
     "approvalsNeeded_other": "{{count}} approvals needed"
@@ -14,7 +35,10 @@
   "newRequest": "New request",
   "moneyRules": "Money rules",
   "needsDecision": "Needs a decision",
-  "empty": { "title": "Nothing pending", "body": "New requests will show up here for parents to vote on." },
+  "empty": {
+    "title": "Nothing pending",
+    "body": "New requests will show up here for parents to vote on."
+  },
   "vote": {
     "yes": "Yes",
     "no": "No",
@@ -23,10 +47,18 @@
     "decline": "Decline",
     "youDeclined": "You declined",
     "waiting": "Waiting on the family to decide.",
+    "noOneYet": "No one else can vote on this yet. Invite someone to the family, or take it back.",
     "onlyParents": "Only parents/partners vote on money."
   },
+  "withdraw": {
+    "button": "Withdraw",
+    "confirm": "Withdraw this request? It’s removed for the whole family."
+  },
   "history": "History",
-  "status": { "approved": "Approved", "declined": "Declined" },
+  "status": {
+    "approved": "Approved",
+    "declined": "Declined"
+  },
   "sheet": {
     "title": "New money request",
     "whoAsking": "Who is asking?",
@@ -35,6 +67,8 @@
     "purposePlaceholder": "Be specific — e.g. phone bill, June",
     "category": "Category",
     "howPaid": "How will it be paid?",
+    "noCashSuggested": "Heads up: the suggested rule is no cash. Paying the vendor directly keeps everyone safe.",
+    "pickCategory": "Choose a category.",
     "noCashWarning": "Heads up: your family agreed to no cash. Paying the vendor directly keeps everyone safe.",
     "send": "Send to family"
   },

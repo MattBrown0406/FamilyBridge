@@ -1,12 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Empty, Field, H1, Label, Pill, Row, Screen, Small } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { doneBy, lessonOpen, LESSONS, trackFor } from '@/lib/together';
@@ -18,7 +19,7 @@ export default function Lesson() {
   const { t } = useTranslation('together');
   const { t: tp } = useTranslation('program');
   const { key } = useLocalSearchParams<{ key: string }>();
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, update, save } = useFamily();
   const { lovedName, helper } = useTogether();
   const plus = usePlus();
   const track = trackFor(state.stage);
@@ -30,21 +31,36 @@ export default function Lesson() {
   const noteKey = `familybridge:reflect:${me.id}:${key}`;
   const [note, setNote] = useState('');
   const [added, setAdded] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [addFailed, setAddFailed] = useState<string | null>(null);
+  // Holds off a second tap made before the re-render that disables the button.
+  const inFlight = useRef(false);
   useEffect(() => {
     AsyncStorage.getItem(noteKey).then((v) => setNote(v ?? '')).catch(() => {});
   }, [noteKey]);
 
-  if (!helper || !valid) {
+  // The program is for the family's helpers; the person in recovery is told who it's for, not that it's the Alignment Check.
+  if (!helper) {
     return (
       <Screen>
         <Stack.Screen options={{ title: t('program.title') }} />
-        <Empty icon="school" title={t('program.title')} body={t('check.helpersOnly', { name: lovedName })} />
+        <Empty icon="school" title={t('program.title')} body={me.role === 'recovery' ? t('program.forRecovery') : t('program.helpersOnly', { name: lovedName })} />
+      </Screen>
+    );
+  }
+  // A lesson from another track (an old link, or the family's stage changed since).
+  if (!valid) {
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: t('program.title') }} />
+        <Empty icon="school" title={t('program.title')} body={t('program.notInTrack')} />
+        <Button kind="secondary" icon="school" title={t('program.seeProgram')} onPress={() => router.replace('/tools/program')} />
       </Screen>
     );
   }
 
   const body = tp(`tracks.${track}.lessons.${key}.body`, { returnObjects: true, name: lovedName }) as unknown;
-  const paragraphs = (Array.isArray(body) ? (body as string[]) : []).map((p) => p.replace(/\{\{name\}\}/g, lovedName));
+  const paragraphs = (Array.isArray(body) ? (body as string[]) : []).map((p) => p.replace(/\{\{name\}\}/g, () => lovedName)); // as typed, even with a $ in it
   const toggleDone = () =>
     update((s) => ({
       ...s,
@@ -52,9 +68,17 @@ export default function Lesson() {
       programStartedAt: s.programStartedAt ?? new Date().toISOString(),
     }));
   const toAgenda = () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setAdding(true);
+    setAddFailed(null);
     const text = f('together');
-    update((s) => (s.agenda.some((a) => !a.done && a.text === text) ? s : { ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'lesson' }] }));
-    setAdded(true);
+    void save((s) => (s.agenda.some((a) => !a.done && a.text === text) ? s : { ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'lesson' }] })).then((refused) => {
+      inFlight.current = false;
+      setAdding(false);
+      if (refused) return setAddFailed(friendlyError(refused));
+      setAdded(true);
+    });
   };
 
   if (!lessonOpen(track, key, plus)) {
@@ -79,7 +103,7 @@ export default function Lesson() {
 
       <Card tint={colors.plumSoft} style={{ gap: 4 }}>
         <Label>{t('program.keyIdea')}</Label>
-        <Body style={{ fontWeight: '800', color: colors.plum }}>{f('keyIdea')}</Body>
+        <Body style={{ fontWeight: '800', color: colors.plumDeep }}>{f('keyIdea')}</Body>
       </Card>
       <Card tint={colors.sageSoft} style={{ gap: 4 }}>
         <Label>{t('program.tryThis')}</Label>
@@ -107,14 +131,15 @@ export default function Lesson() {
       <Card tint={colors.bridgeSoft} style={{ gap: space(2) }}>
         <Label>{t('program.together')}</Label>
         <Body>{f('together')}</Body>
-        {added ? <Pill text={t('program.added')} color={colors.sage} icon="checkmark" /> : <Button small kind="secondary" icon="people-circle" title={t('program.addToMeeting')} onPress={toAgenda} />}
+        {addFailed ? <Small style={{ color: colors.coralDeep }}>{addFailed}</Small> : null}
+        {added ? <Pill text={t('program.added')} color={colors.sage} icon="checkmark" /> : <Button small kind="secondary" icon="people-circle" title={adding ? t('common:actions.oneMoment') : t('program.addToMeeting')} disabled={adding} onPress={toAgenda} />}
       </Card>
 
       <Row style={{ gap: 6 }}>
         {who.length ? (
           <>
             {who.map((id) => <Avatar key={id} member={member(id)} size={24} />)}
-            <Small>{t('program.doneBy', { names: who.map((id) => member(id)?.name ?? '').join(', ') })}</Small>
+            <Small style={{ flex: 1 }}>{t('program.doneBy', { names: who.map((id) => member(id)?.name ?? '').join(', ') })}</Small>
           </>
         ) : (
           <Small>{t('program.nobodyYet')}</Small>

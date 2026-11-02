@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Image, Linking, Platform, Pressable, View } from 'react-native';
 import { Button, Pill, Row, Small } from '@/components/ui';
 import { forFamily } from '@/lib/familyGuard';
-import { pickReceipt, receiptUrl, uploadReceipt } from '@/lib/receipts';
+import { pickReceipt, receiptShown, receiptUrl, uploadReceipt } from '@/lib/receipts';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius } from '@/theme';
 import type { FinanceRequest } from '@/types';
@@ -20,19 +20,32 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
   familyNow.current = state.familyId;
   const stillOpen = (fid: string | undefined) => () => familyNow.current === fid;
 
+  // Only a path in this family's receipts folder (or, in the demo, a photo picked on this device) is a receipt: an
+  // outside address saved in receipt_path is neither shown nor opened.
+  const where = { demo: mode === 'demo', familyId: state.familyId };
+  const photo = receiptShown(request.receiptPath, where) ? request.receiptPath : undefined;
+  // When the signed address was made: it lasts an hour, and the screen can stay open longer.
+  const urlAt = useRef(0);
   useEffect(() => {
     let live = true;
-    if (request.receiptPath) receiptUrl(request.receiptPath).then((u) => live && setUrl(u));
+    setUrl(null);
+    if (photo) receiptUrl(photo, where).then((u) => { if (live) { urlAt.current = Date.now(); setUrl(u); } }, () => {});
     return () => {
       live = false;
     };
-  }, [request.receiptPath]);
+  }, [photo, mode, state.familyId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const attach = async (source: 'camera' | 'library') => {
     // The family the request is in: a photo picked or uploaded after a move to another family is not stored there.
     const fid = state.familyId;
     setErr(null);
-    const uri = await pickReceipt(source).catch(() => null);
+    // A file that isn't a photo the receipts take (on the web), or the camera not allowed, says so instead of nothing happening.
+    const uri = await pickReceipt(source).catch((e) => {
+      const m = e instanceof Error ? e.message : '';
+      if (m === 'unsupported') setErr(t('common:errors.imageOnly'));
+      else if (m === 'camera-denied') setErr(t('cameraDenied'));
+      return null;
+    });
     if (!uri || !stillOpen(fid)()) return;
     setBusy(true);
     try {
@@ -50,18 +63,51 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
 
   const confirmWithoutPhoto = () => update((s) => ({ ...s, financeRequests: s.financeRequests.map((r) => (r.id === request.id ? { ...r, receiptConfirmed: true } : r)) }));
 
-  if (request.receiptPath) {
+  // An address older than 50 minutes (or none yet, when the first one failed) is made again before opening. On the
+  // web a window opened after that wait is outside the tap and a browser blocks it, so a blank one is opened in the
+  // tap itself and sent to the new address once it is made (closed again if that fails).
+  const openPhoto = async () => {
+    if (!photo) return;
+    setErr(null);
+    if (url && Date.now() - urlAt.current < 50 * 60e3) return void Linking.openURL(url).catch(() => {});
+    let win: Window | null = null;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        win = window.open('', '_blank');
+        if (win) win.opener = null;
+      } catch {
+        win = null;
+      }
+    }
+    const fresh = await receiptUrl(photo, where).catch(() => null);
+    if (!fresh) {
+      win?.close();
+      return setErr(t('openFailed'));
+    }
+    urlAt.current = Date.now();
+    setUrl(fresh);
+    if (win) win.location.href = fresh;
+    else Linking.openURL(fresh).catch(() => {});
+  };
+
+  if (photo) {
     return (
+      <View style={{ gap: 6 }}>
       <Row style={{ alignItems: 'flex-start' }}>
         {url ? (
-          <Pressable accessibilityLabel={t('openPhoto')} onPress={() => Linking.openURL(url)}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('openPhoto')} onPress={openPhoto}>
             <Image source={{ uri: url }} style={{ width: 64, height: 64, borderRadius: radius.sm, backgroundColor: colors.line }} />
           </Pressable>
         ) : (
-          <View style={{ width: 64, height: 64, borderRadius: radius.sm, backgroundColor: colors.line }} />
+          // Not signed yet, or the first signing failed: a tap signs it again (and says so if that fails too).
+          <Pressable accessibilityRole="button" accessibilityLabel={t('openPhoto')} onPress={openPhoto}>
+            <View style={{ width: 64, height: 64, borderRadius: radius.sm, backgroundColor: colors.line }} />
+          </Pressable>
         )}
         <Pill text={t('photoAttached')} color={colors.sage} icon="receipt" />
       </Row>
+      {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
+      </View>
     );
   }
   if (request.receiptConfirmed) return <Pill text={t('confirmedNoPhoto')} color={colors.sage} icon="checkmark-circle" />;
@@ -73,7 +119,7 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
         <Button small kind="secondary" icon="image" title={busy ? t('uploading') : t('choosePhoto')} disabled={busy} onPress={() => attach('library')} />
         <Button small kind="ghost" title={t('confirmNoPhoto')} onPress={confirmWithoutPhoto} />
       </Row>
-      {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+      {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
     </View>
   );
 }

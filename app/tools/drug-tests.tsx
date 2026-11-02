@@ -9,13 +9,15 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, MultiChips, Pill, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
 import { labDay } from '@/lib/aftercare';
 import { addDays, dayKey, fmtDay, relTime } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { readDocument, type DocFile, type LabReading } from '@/lib/docAi';
 import { uid } from '@/lib/id';
-import { recoveryDefault, recoveryMember, recoveryMemberIds } from '@/lib/scores';
+import { canManageFamily, recoveryDefault, recoveryMember, recoveryMemberIds } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { LIMITS, limitTyped } from '@/lib/limits';
-import { negativeStreak, newestFirst, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
+import { withNewRow } from '@/lib/newRow';
+import { familyLoggerGone, negativeStreak, newestFirst, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
 import { colors, space } from '@/theme';
 import type { DrugTest, LabKit, TestKind, TestResult, TestSource } from '@/types';
 
@@ -27,11 +29,12 @@ export default function DrugTests() {
   const ai = useAiConsent();
   const plus = usePlus();
   const { t } = useTranslation('tests');
-  const { state, me, member, update, mode, refresh } = useFamily();
+  const { state, me, member, update, save: saveEdit, mode, refresh } = useFamily();
   const live = mode === 'synced';
   const r = recoveryMember(state);
   const [open, setOpen] = useState(false);
-  const [scanOpen, setScanOpen] = useState(false);
+  // Reading a lab report is the first step of the same sheet: on iOS a second modal can't open while the first goes away.
+  const [scanStep, setScanStep] = useState(false);
   const [kitOpen, setKitOpen] = useState(false);
   // A kit registration on its way: a second tap waits for it (and its reload), so it can't call this person's own
   // kit "already registered" or wipe a code typed meanwhile. The ref also holds off a tap made before the re-render.
@@ -51,6 +54,12 @@ export default function DrugTests() {
   const [kitCode, setKitCode] = useState('');
   const [pickedLab, setKitLab] = useState(state.labs?.[0]?.id ?? '');
   const [kitErr, setKitErr] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // Holds off a second tap made before the re-render that disables the button.
+  const inFlight = useRef(false);
+  // One id across tries: a save can land and lose its answer, and trying again must not add a second row.
+  const newId = useRef<string | null>(null);
 
   const tests = [...(state.drugTests ?? [])].sort(newestFirst);
   // Their stats span their rows across a remove-and-rejoin (never another person's); new tests default to the current row.
@@ -78,23 +87,44 @@ export default function DrugTests() {
     setObserved(true);
     setNote('');
     setReading(null);
+    newId.current = null;
   };
 
   const save = () => {
-    const x: DrugTest = { id: uid(), memberId: who, day, kind, source, result, substances: result === 'positive' ? subs : [], observed, note: note.trim() || undefined, loggedByMemberId: me.id, createdAt: new Date().toISOString() };
-    update((s) => ({ ...s, drugTests: [...(s.drugTests ?? []), x] }));
-    setOpen(false);
-    reset();
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setSaving(true);
+    setFailed(null);
+    const x: DrugTest = { id: (newId.current ??= uid()), memberId: who, day, kind, source, result, substances: result === 'positive' ? subs : [], observed, note: note.trim() || undefined, loggedByMemberId: me.id, createdAt: new Date().toISOString() };
+    // The sheet stays until the answer: a refused save keeps what was entered and says why.
+    void saveEdit((s) => {
+      const drugTests = withNewRow(s.drugTests ?? [], x, { keep: ['createdAt'] });
+      return drugTests === s.drugTests ? s : { ...s, drugTests };
+    }).then((refused) => {
+      inFlight.current = false;
+      setSaving(false);
+      if (refused) return setFailed(friendlyError(refused));
+      setOpen(false);
+      reset();
+    });
   };
 
   const remove = (id: string) => update((s) => ({ ...s, drugTests: (s.drugTests ?? []).filter((x) => x.id !== id) }));
 
-  const scan = async (input: { files?: DocFile[]; text?: string }) => {
+  // Asked before the sheet opens: the upgrade screen would be behind it, and iOS won't show the consent sheet over it.
+  const startScan = async () => {
     if (live && !plus) {
-      router.push('/tools/subscription');
+      router.push({ pathname: '/tools/subscription', params: { why: 'docs' } });
       return;
     }
     if (live && !(await ai.request())) return;
+    reset();
+    setErr('');
+    setScanStep(true);
+    setOpen(true);
+  };
+
+  const scan = async (input: { files?: DocFile[]; text?: string }) => {
     setBusy(true);
     setErr('');
     try {
@@ -108,12 +138,14 @@ export default function DrugTests() {
       const read = labDay(out.day);
       if (read) setDay(read);
       if (out.kind !== 'unknown') setKind(out.kind);
-      if (out.result !== 'unknown') setResult(out.result);
+      // A result the AI couldn't read is left to the person, not the form's default "Negative" (which adds to the streak).
+      setResult(out.result === 'unknown' ? 'pending' : out.result);
+      // A scan says nothing about whether anyone watched the test.
+      setObserved(false);
       setSubs(out.substances.filter((x) => (SUBSTANCES as readonly string[]).includes(x)));
       setSource('lab');
       setNote(out.lab ?? '');
-      setScanOpen(false);
-      setOpen(true);
+      setScanStep(false);
     } catch (e) {
       setErr(e instanceof Error ? e.message : t('scan.failed'));
     } finally {
@@ -148,12 +180,16 @@ export default function DrugTests() {
     }
   };
 
+  const demo = mode === 'demo';
   const whoLogged = (x: DrugTest) =>
-    x.labId ? t('by.lab', { lab: labs.find((l) => l.id === x.labId)?.name ?? t('by.partnerLab') }) : x.loggedByStaffId || x.loggedByOrgId ? t('by.professional') : x.loggedByMemberId ? t('by.member', { name: member(x.loggedByMemberId)?.name ?? '' }) : t('by.program');
+    familyLoggerGone(x, state.members, demo) ? t('common:formerMember')
+    : x.labId || x.externalRef ? t('by.lab', { lab: labs.find((l) => l.id === x.labId)?.name ?? t('by.partnerLab') }) : x.loggedByStaffId || x.loggedByOrgId ? t('by.professional') : x.loggedByMemberId ? t('by.member', { name: member(x.loggedByMemberId)?.name ?? '' }) : t('by.program');
 
   const card = (x: DrugTest) => {
     const p = member(x.memberId);
-    const mine = !!x.loggedByMemberId && x.loggedByMemberId === me.id && !x.labId;
+    const mine = !!x.loggedByMemberId && x.loggedByMemberId === me.id && !x.labId && !x.externalRef;
+    // A family approver can remove a test whose logger is gone (left, or deleted), so it doesn't stay forever.
+    const canDelete = mine || (familyLoggerGone(x, state.members, demo) && canManageFamily(me, state.members, demo));
     return (
       <Card key={x.id} style={{ gap: space(2) }}>
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -166,15 +202,16 @@ export default function DrugTests() {
               </Small>
             </View>
           </Row>
-          <Pill text={t(`results.${x.result}`)} color={RESULT_COLOR[x.result]} icon={x.labId ? 'shield-checkmark' : undefined} />
+          <Pill text={t(`results.${x.result}`)} color={RESULT_COLOR[x.result]} icon={x.labId || x.externalRef ? 'shield-checkmark' : undefined} />
         </Row>
-        {x.substances.length ? <Small style={{ color: colors.coral }}>{t('card.positiveFor', { list: x.substances.map((s) => t(`substances.${s}`)).join(', ') })}</Small> : null}
+        {x.substances.length ? <Small style={{ color: colors.coralDeep }}>{t('card.positiveFor', { list: x.substances.map((s) => t(`substances.${s}`)).join(', ') })}</Small> : null}
         {x.note ? <Small style={{ color: colors.ink }}>{x.note}</Small> : null}
-        <Row style={{ justifyContent: 'space-between' }}>
-          <Small style={{ flex: 1 }}>{whoLogged(x)}</Small>
-          <Row style={{ gap: 4, flexShrink: 0 }}>
+        {/* Wraps: Delete's question is long, and on one line it runs off the card. */}
+        <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <Small style={{ flexGrow: 1, flexShrink: 1 }}>{whoLogged(x)}</Small>
+          <Row style={{ gap: 4, flexWrap: 'wrap', flexShrink: 1 }}>
             {x.reportUrl ? <Button small kind="ghost" icon="document-text" title={t('card.report')} onPress={() => Linking.openURL(x.reportUrl as string)} /> : null}
-            {mine ? <ConfirmButton icon="trash-outline" title={t('common:actions.delete')} message={t('deleteConfirm')} onConfirm={() => remove(x.id)} /> : null}
+            {canDelete ? <ConfirmButton icon="trash-outline" title={t('common:actions.delete')} message={t('deleteConfirm')} onConfirm={() => remove(x.id)} /> : null}
           </Row>
         </Row>
       </Card>
@@ -207,8 +244,8 @@ export default function DrugTests() {
         <Stat label={t('stats.month')} value={`${count30}`} sub={t('stats.monthSub')} color={colors.bridge} icon="calendar" />
       </Row>
       <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-        <Button title={t('add')} icon="add" onPress={() => { reset(); setOpen(true); }} style={{ flexGrow: 1 }} />
-        <Button kind="secondary" title={t('scan.button')} icon="scan" onPress={() => { setErr(''); setScanOpen(true); }} style={{ flexGrow: 1 }} />
+        <Button title={t('add')} icon="add" onPress={() => { reset(); setScanStep(false); setOpen(true); }} style={{ flexGrow: 1 }} />
+        <Button kind="secondary" title={t('scan.button')} icon="scan" onPress={startScan} style={{ flexGrow: 1 }} />
       </Row>
 
       {labs.length ? (
@@ -220,48 +257,54 @@ export default function DrugTests() {
       <Section title={t('history')}>{tests.length ? tests.map(card) : <Empty icon="flask-outline" title={t('empty.title')} body={t('empty.body')} />}</Section>
       <Small>{t('privacy')}</Small>
 
-      <Sheet visible={scanOpen} onClose={() => setScanOpen(false)} title={t('scan.title')}>
-        <Body>{t('scan.body')}</Body>
-        <DocSource busy={busy} onFiles={(files) => scan({ files })} onText={(text) => scan({ text })} />
-        {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
-        {!live ? <Small>{t('scan.demo')}</Small> : null}
-      </Sheet>
-
-      <Sheet visible={open} onClose={() => setOpen(false)} title={t('add')}>
-        {reading ? (
-          <Card tint={colors.bridgeSoft} style={{ gap: space(1.5) }}>
-            <Label>{t('scan.readingTitle')}</Label>
-            <Body>{reading.summary}</Body>
-            {reading.prescribedNote ? <Small style={{ color: colors.ink }}>{reading.prescribedNote}</Small> : null}
-            <Small>{t('scan.check')}</Small>
-          </Card>
-        ) : null}
-        <Label>{t('sheet.who')}</Label>
-        <MemberPicker value={who} onChange={setWho} />
-        <Label>{t('sheet.day')}</Label>
-        <Chips options={dayOptions} value={day} onChange={setDay} labels={dayLabels} />
-        <Label>{t('sheet.kind')}</Label>
-        <Chips options={KINDS} value={kind} onChange={setKind} labels={Object.fromEntries(KINDS.map((k) => [k, t(`kinds.${k}`)]))} />
-        <Label>{t('sheet.source')}</Label>
-        <Chips options={SOURCES} value={source} onChange={setSource} labels={Object.fromEntries(SOURCES.map((k) => [k, t(`sources.${k}`)]))} />
-        <Label>{t('sheet.result')}</Label>
-        <Chips options={RESULTS} value={result} onChange={setResult} labels={Object.fromEntries(RESULTS.map((k) => [k, t(`results.${k}`)]))} />
-        {result === 'positive' ? (
+      {/* Stays open while a report is being read, so the result has a sheet to show in. */}
+      <Sheet visible={open} onClose={() => { if (!busy && !saving) { setOpen(false); setFailed(null); } }} title={scanStep ? t('scan.title') : t('add')}>
+        {scanStep ? (
           <>
-            <Label>{t('sheet.substances')}</Label>
-            <MultiChips options={SUBSTANCES} values={subs} onToggle={(v) => setSubs((xs) => (xs.includes(v) ? xs.filter((x) => x !== v) : [...xs, v]))} labels={Object.fromEntries(SUBSTANCES.map((k) => [k, t(`substances.${k}`)]))} />
+            <Body>{t('scan.body')}</Body>
+            <DocSource busy={busy} pastePlaceholder={t('scan.pastePlaceholder')} onFiles={(files) => scan({ files })} onText={(text) => scan({ text })} />
+            {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
+            {!live ? <Small>{t('scan.demo')}</Small> : null}
           </>
-        ) : null}
-        {result === 'missed' || result === 'refused' ? <Small>{t('sheet.missedHint')}</Small> : null}
-        <Row style={{ justifyContent: 'space-between' }}>
-          <View style={{ flex: 1 }}>
-            <Body>{t('sheet.observed')}</Body>
-            <Small>{t('sheet.observedHint')}</Small>
-          </View>
-          <Switch value={observed} onValueChange={setObserved} accessibilityLabel={t('sheet.observed')} />
-        </Row>
-        <Field label={t('sheet.note')} value={note} onChangeText={(v) => setNote(limitTyped(note, v, LIMITS.testNote))} placeholder={t('sheet.notePlaceholder')} />
-        <Button title={t('common:actions.save')} onPress={save} />
+        ) : (
+          <>
+            {reading ? (
+              <Card tint={colors.bridgeSoft} style={{ gap: space(1.5) }}>
+                <Label>{t('scan.readingTitle')}</Label>
+                <Body>{reading.summary}</Body>
+                {reading.prescribedNote ? <Small style={{ color: colors.ink }}>{reading.prescribedNote}</Small> : null}
+                <Small>{t('scan.check')}</Small>
+              </Card>
+            ) : null}
+            <Label>{t('sheet.who')}</Label>
+            <MemberPicker value={who} onChange={setWho} />
+            <Label>{t('sheet.day')}</Label>
+            <Chips options={dayOptions} value={day} onChange={setDay} labels={dayLabels} />
+            <Label>{t('sheet.kind')}</Label>
+            <Chips options={KINDS} value={kind} onChange={setKind} labels={Object.fromEntries(KINDS.map((k) => [k, t(`kinds.${k}`)]))} />
+            <Label>{t('sheet.source')}</Label>
+            <Chips options={SOURCES} value={source} onChange={setSource} labels={Object.fromEntries(SOURCES.map((k) => [k, t(`sources.${k}`)]))} />
+            <Label>{t('sheet.result')}</Label>
+            <Chips options={RESULTS} value={result} onChange={setResult} labels={Object.fromEntries(RESULTS.map((k) => [k, t(`results.${k}`)]))} />
+            {result === 'positive' ? (
+              <>
+                <Label>{t('sheet.substances')}</Label>
+                <MultiChips options={SUBSTANCES} values={subs} onToggle={(v) => setSubs((xs) => (xs.includes(v) ? xs.filter((x) => x !== v) : [...xs, v]))} labels={Object.fromEntries(SUBSTANCES.map((k) => [k, t(`substances.${k}`)]))} />
+              </>
+            ) : null}
+            {result === 'missed' || result === 'refused' ? <Small>{t('sheet.missedHint')}</Small> : null}
+            <Row style={{ justifyContent: 'space-between' }}>
+              <View style={{ flex: 1 }}>
+                <Body>{t('sheet.observed')}</Body>
+                <Small>{t('sheet.observedHint')}</Small>
+              </View>
+              <Switch value={observed} onValueChange={setObserved} accessibilityLabel={t('sheet.observed')} />
+            </Row>
+            <Field label={t('sheet.note')} value={note} onChangeText={(v) => setNote(limitTyped(note, v, LIMITS.testNote))} placeholder={t('sheet.notePlaceholder')} />
+            {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
+            <Button title={saving ? t('common:actions.oneMoment') : t('common:actions.save')} disabled={saving} onPress={save} />
+          </>
+        )}
       </Sheet>
 
       {/* Stays open while a registration is on its way, so a failure is shown where it can be read. */}
@@ -271,7 +314,7 @@ export default function DrugTests() {
         <Label>{t('sheet.who')}</Label>
         <MemberPicker value={who} onChange={setWho} />
         <Field label={t('kits.code')} value={kitCode} onChangeText={setKitCode} editable={!kitBusy} autoCapitalize="characters" autoCorrect={false} placeholder="SK-000000" maxLength={LIMITS.kitCode} />
-        {kitErr ? <Small style={{ color: colors.coral }}>{kitErr}</Small> : null}
+        {kitErr ? <Small style={{ color: colors.coralDeep }}>{kitErr}</Small> : null}
         <Button title={kitBusy ? t('common:actions.oneMoment') : t('kits.save')} icon="checkmark" disabled={kitBusy} onPress={registerKit} />
       </Sheet>
     </Screen>

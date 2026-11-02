@@ -14,7 +14,7 @@ import { colors, space } from '@/theme';
 export default function Program() {
   const { t } = useTranslation('together');
   const { t: tp } = useTranslation('program');
-  const { state, member, update } = useFamily();
+  const { state, me, member, update } = useFamily();
   const { lovedName, helper } = useTogether();
   const plus = usePlus();
   const track = trackFor(state.stage);
@@ -25,7 +25,7 @@ export default function Program() {
     return (
       <Screen>
         <Stack.Screen options={{ title: t('program.title') }} />
-        <Empty icon="school" title={t('program.title')} body={t('check.helpersOnly', { name: lovedName })} />
+        <Empty icon="school" title={t('program.title')} body={me.role === 'recovery' ? t('program.forRecovery') : t('program.helpersOnly', { name: lovedName })} />
       </Screen>
     );
   }

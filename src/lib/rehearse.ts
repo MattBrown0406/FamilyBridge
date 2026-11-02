@@ -40,8 +40,8 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
   if (error) {
     // An HTTP error carries the Response; a network failure carries the fetch error instead.
     const ctx = (error as { context?: unknown }).context;
-    const b = ctx instanceof Response ? ((await ctx.json().catch(() => null)) as { error?: string } | null) : null;
-    throw new Error(b?.error ?? 'offline');
+    const b = ctx instanceof Response ? ((await ctx.json().catch(() => null)) as { code?: string; error?: string } | null) : null;
+    throw new Error(b?.code ?? b?.error ?? 'offline');
   }
   return data as T;
 }

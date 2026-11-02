@@ -6,14 +6,17 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, Switch, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
+import { confirmLeave, useUnsavedGuard } from '@/components/unsavedChanges';
 import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
 import { forFamily } from '@/lib/familyGuard';
 import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { readDocument } from '@/lib/docAi';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { withFeedback } from '@/lib/letters';
-import { recoveryMember } from '@/lib/scores';
+import { canManageFamily, recoveryMember } from '@/lib/scores';
+import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import type { InterventionLetter, LetterFeedback, LetterSection } from '@/types';
@@ -25,18 +28,30 @@ export default function Letters() {
   const ai = useAiConsent();
   const plus = usePlus();
   const { t } = useTranslation('letters');
-  const { state, me, member, mode, update } = useFamily();
+  const { state, me, member, mode, update, save: saveFamily, poll, save: saveEdit } = useFamily();
   const live = mode === 'synced';
   const loved = recoveryMember(state);
   const [editing, setEditing] = useState<InterventionLetter | null>(null);
+  // What's in the editor now, for a save that answers after more was typed.
+  const latestBody = useRef('');
+  latestBody.current = editing?.body ?? '';
   const [guide, setGuide] = useState(false);
   // The letter whose AI read is running, and the last error with the letter it is about (another letter shows neither).
   const [busyId, setBusyId] = useState<string | null>(null);
   const [err, setErr] = useState<{ id: string; text: string } | null>(null);
   const [saved, setSaved] = useState(false);
+  // Words typed since the last save: leaving the editor asks first, whichever way it's left.
+  const unsaved = !!editing && !saved && !!editing.body.trim();
+  useUnsavedGuard(unsaved);
+  // A removed author's letter an approver is deleting or unsharing, and those unshared here (gone from view at once;
+  // the next read no longer has them, since the approver can't read an unshared letter of theirs).
+  const [rowBusy, setRowBusy] = useState<string | null>(null);
+  const [unshared, setUnshared] = useState<string[]>([]);
   // The editor's latest letter, for feedback that arrives after more typing (or after Back).
   const editingNow = useRef<InterventionLetter | null>(null);
   editingNow.current = editing;
+  // Each save takes a number: only the latest one's answer shows Saved or its refusal.
+  const saveSeq = useRef(0);
   // Left (header Back) mid-read: the abandoned, unsaved edits must not be written into the stored letter.
   useEffect(
     () => () => {
@@ -56,7 +71,16 @@ export default function Letters() {
 
   const letters = state.letters ?? [];
   const mine = letters.filter((l) => l.authorId === me.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const shared = letters.filter((l) => l.authorId !== me.id);
+  // Only what the author shared with the family (in the demo every letter is on the phone; the server holds back the rest).
+  const shared = letters.filter((l) => l.authorId !== me.id && l.shareFamily && !unshared.includes(l.id));
+  const demo = mode === 'demo';
+  // Removed from the family (left, no account): nobody can change their letters any more, so a parent or partner (an
+  // approver) can delete one or stop sharing it, and nothing else (no edit). A current member's letter stays theirs.
+  const authorGone = (l: InterventionLetter) => {
+    const a = member(l.authorId);
+    return !!a?.left && !a.userId;
+  };
+  const approver = canManageFamily(me, state.members, demo);
 
   const startNew = () => {
     setEditing({ id: uid(), authorId: me.id, recipient: loved?.name ?? '', body: '', status: 'draft', shareFamily: false, sharePro: false, updatedAt: new Date().toISOString() });
@@ -68,7 +92,9 @@ export default function Letters() {
   // Over the letters.body check the sync would refuse it: the text stays as it is, with this message.
   const tooLong = (id: string) => setErr({ id, text: t('common:errors.tooLong', { max: LIMITS.letterBody }) });
 
-  const save = (l: InterventionLetter) => {
+  // Saved shows only once the store's save went through. Refused (the store undoes it): the draft stays open with the
+  // reason and Save, and a switch that was flipped goes back (`revert`, its old value). A newer save decides.
+  const save = async (l: InterventionLetter, revert?: Partial<InterventionLetter>) => {
     // Over the letters.body check the sync would fail later: keep the text and say so now.
     if (overLimit(l.body, LIMITS.letterBody)) {
       tooLong(l.id);
@@ -77,9 +103,20 @@ export default function Letters() {
     }
     if (err?.id === l.id) setErr(null);
     const next = { ...l, updatedAt: new Date().toISOString() };
-    update((s) => ({ ...s, letters: (s.letters ?? []).some((x) => x.id === l.id) ? (s.letters ?? []).map((x) => (x.id === l.id ? next : x)) : [...(s.letters ?? []), next] }));
+    const fid = state.familyId;
+    const mine = ++saveSeq.current;
     setEditing(next);
-    setSaved(true);
+    editingNow.current = next;
+    setSaved(false);
+    const refused = await saveFamily(forFamily(fid, (s) => ({ ...s, letters: (s.letters ?? []).some((x) => x.id === l.id) ? (s.letters ?? []).map((x) => (x.id === l.id ? next : x)) : [...(s.letters ?? []), next] })));
+    if (mine !== saveSeq.current) return;
+    if (refused) {
+      if (revert) setEditing((cur) => (cur && cur.id === l.id ? { ...cur, ...revert } : cur));
+      setErr({ id: l.id, text: friendlyError(refused) });
+      return;
+    }
+    // Not if it was changed (or closed) while the save was on its way.
+    if (editingNow.current === next) setSaved(true);
   };
 
   const feedback = async () => {
@@ -87,7 +124,7 @@ export default function Letters() {
     // Feedback stores the letter, and the sync would refuse one over the letters.body check: say so first.
     if (overLimit(editing.body, LIMITS.letterBody)) return tooLong(editing.id);
     if (live && !plus) {
-      router.push('/tools/subscription');
+      router.push({ pathname: '/tools/subscription', params: { why: 'letters' } });
       return;
     }
     if (live && !(await ai.request())) return;
@@ -130,7 +167,8 @@ export default function Letters() {
 
   const useSuggestion = (quote: string, suggestion: string) => {
     if (!editing || !editing.body.includes(quote)) return;
-    const body = editing.body.replace(quote, suggestion);
+    // A function, so a $$, $& or $' in the suggestion is written as typed (not read as a replace pattern).
+    const body = editing.body.replace(quote, () => suggestion);
     // A longer suggestion could take the letter past what it can hold: keep the text as it is and say so.
     if (overLimit(body, LIMITS.letterBody)) return tooLong(editing.id);
     setEditing({ ...editing, body });
@@ -142,12 +180,50 @@ export default function Letters() {
     setEditing(null);
   };
 
+  // A removed author's shared letter: the usual delete (the server lets an approver delete it), or its refusal.
+  const removeGone = async (id: string) => {
+    if (rowBusy) return;
+    const fid = state.familyId;
+    setErr(null);
+    setRowBusy(id);
+    const refused = await saveFamily(forFamily(fid, (s) => ({ ...s, letters: (s.letters ?? []).filter((x) => x.id !== id) })));
+    setRowBusy((cur) => (cur === id ? null : cur));
+    if (refused) setErr({ id, text: friendlyError(refused) });
+  };
+
+  // Stop sharing a removed author's letter: only the server can (unshare_letter), since the letter's own update is
+  // the author's. Then it leaves this list. In the demo it is turned off on the phone.
+  const stopSharing = async (id: string) => {
+    if (rowBusy) return;
+    const fid = state.familyId;
+    setErr(null);
+    if (demo) {
+      update(forFamily(fid, (s) => ({ ...s, letters: (s.letters ?? []).map((x) => (x.id === id ? { ...x, shareFamily: false, sharePro: false } : x)) })));
+      return;
+    }
+    if (!live || !supabase) return setErr({ id, text: t('auth:errors.network') });
+    setRowBusy(id);
+    try {
+      const { error } = await supabase.rpc('unshare_letter', { p_letter: id });
+      if (error) return setErr({ id, text: friendlyError(error.message) });
+      setUnshared((u) => (u.includes(id) ? u : [...u, id]));
+      void poll({ afterWrite: true });
+    } catch (e) {
+      setErr({ id, text: friendlyError(e instanceof Error ? e.message : null) });
+    } finally {
+      setRowBusy((cur) => (cur === id ? null : cur));
+    }
+  };
+
   const words = editing ? editing.body.trim().split(/\s+/).filter(Boolean).length : 0;
 
   if (editing) {
     const f: LetterFeedback | undefined = editing.feedback;
     const set = (patch: Partial<InterventionLetter>) => {
-      setEditing({ ...editing, ...patch });
+      const next = { ...editing, ...patch };
+      // At once, so a save answering before the next draw knows the text changed after it was sent.
+      editingNow.current = next;
+      setEditing(next);
       setSaved(false);
     };
     return (
@@ -186,7 +262,7 @@ export default function Letters() {
             <Button kind={saved ? 'success' : 'secondary'} icon={saved ? 'checkmark' : 'save'} title={saved ? t('saved') : t('save')} onPress={() => save(editing)} style={{ flexGrow: 1 }} />
           </Row>
         )}
-        {err && err.id === editing.id ? <Small style={{ color: colors.coral }}>{err.text}</Small> : null}
+        {err && err.id === editing.id ? <Small style={{ color: colors.coralDeep }}>{err.text}</Small> : null}
         {!live ? <Small>{t('demo')}</Small> : null}
 
         {f ? (
@@ -200,7 +276,7 @@ export default function Letters() {
             </Card>
             {f.strengths.length ? (
               <Card tint={colors.sageSoft} style={{ gap: space(1) }}>
-                <Label style={{ color: colors.sage }}>{t('fb.strengths')}</Label>
+                <Label style={{ color: colors.sageDeep }}>{t('fb.strengths')}</Label>
                 {f.strengths.map((s) => (
                   <Body key={s}>✓ {s}</Body>
                 ))}
@@ -208,7 +284,7 @@ export default function Letters() {
             ) : null}
             {f.concerns.map((c) => (
               <Card key={c.quote} style={{ gap: space(1.5) }}>
-                <Label style={{ color: colors.coral }}>{c.issue}</Label>
+                <Label style={{ color: colors.coralDeep }}>{c.issue}</Label>
                 <Body style={{ textDecorationLine: 'line-through', color: colors.muted }}>“{c.quote}”</Body>
                 <Body>→ “{c.suggestion}”</Body>
                 {editing.body.includes(c.quote) ? <Button small kind="secondary" icon="swap-horizontal" title={t('fb.use')} onPress={() => useSuggestion(c.quote, c.suggestion)} /> : <Small>{t('fb.used')}</Small>}
@@ -216,7 +292,7 @@ export default function Letters() {
             ))}
             {f.missing.length ? (
               <Card tint={colors.sunriseSoft} style={{ gap: space(1) }}>
-                <Label style={{ color: colors.sunrise }}>{t('fb.missing')}</Label>
+                <Label style={{ color: colors.sunriseDeep }}>{t('fb.missing')}</Label>
                 {f.missing.map((m) => (
                   <Body key={m}>
                     • {t(`guide.${m}.title`)} — <Small style={{ color: colors.ink }}>{t(`guide.${m}.body`)}</Small>
@@ -234,25 +310,25 @@ export default function Letters() {
                 <Body>{t('share.family')}</Body>
                 <Small>{t('share.familyHint', { name: loved?.name ?? t('share.lovedOne') })}</Small>
               </View>
-              <Switch value={editing.shareFamily} onValueChange={(v) => save({ ...editing, shareFamily: v })} accessibilityLabel={t('share.family')} />
+              <Switch value={editing.shareFamily} onValueChange={(v) => save({ ...editing, shareFamily: v }, { shareFamily: editing.shareFamily })} accessibilityLabel={t('share.family')} />
             </Row>
             <Row>
               <View style={{ flex: 1 }}>
                 <Body>{t('share.pro')}</Body>
                 <Small>{t('share.proHint')}</Small>
               </View>
-              <Switch value={editing.sharePro} onValueChange={(v) => save({ ...editing, sharePro: v })} accessibilityLabel={t('share.pro')} />
+              <Switch value={editing.sharePro} onValueChange={(v) => save({ ...editing, sharePro: v }, { sharePro: editing.sharePro })} accessibilityLabel={t('share.pro')} />
             </Row>
             <Row>
               <View style={{ flex: 1 }}>
                 <Body>{t('share.ready')}</Body>
                 <Small>{t('share.readyHint')}</Small>
               </View>
-              <Switch value={editing.status === 'ready'} onValueChange={(v) => save({ ...editing, status: v ? 'ready' : 'draft' })} accessibilityLabel={t('share.ready')} />
+              <Switch value={editing.status === 'ready'} onValueChange={(v) => save({ ...editing, status: v ? 'ready' : 'draft' }, { status: editing.status })} accessibilityLabel={t('share.ready')} />
             </Row>
           </Card>
         </Section>
-        <Button kind="ghost" title={t('back')} onPress={() => setEditing(null)} />
+        <Button kind="ghost" title={t('back')} onPress={async () => { if (!unsaved || (await confirmLeave())) setEditing(null); }} />
         {/* Not while its AI read runs. */}
         {letters.some((x) => x.id === editing.id) && busyId !== editing.id ? <ConfirmButton kind="danger" icon="trash-outline" title={t('delete')} message={t('deleteConfirm')} onConfirm={() => remove(editing.id)} /> : null}
       </Screen>
@@ -261,15 +337,16 @@ export default function Letters() {
 
   const row = (l: InterventionLetter, own: boolean) => {
     const a = member(l.authorId);
+    const gone = !own && authorGone(l);
     return (
-      <Pressable key={l.id} onPress={own ? () => { setEditing(l); setSaved(true); setGuide(false); } : undefined}>
+      <Pressable key={l.id} accessibilityRole={own ? 'button' : undefined} onPress={own ? () => { setEditing(l); setSaved(true); setGuide(false); } : undefined}>
         <Card style={{ gap: space(1.5) }}>
           <Row style={{ justifyContent: 'space-between' }}>
             <Row style={{ flex: 1 }}>
               <Avatar member={a} size={28} />
               <View style={{ flex: 1 }}>
                 <H2 style={{ fontSize: 15 }}>{t('toName', { name: l.recipient || t('share.lovedOne') })}</H2>
-                <Small>{own ? relTime(l.updatedAt) : t('from', { name: a?.name ?? '' })}</Small>
+                <Small>{own ? relTime(l.updatedAt) : t('from', { name: gone ? t('common:formerMember') : (a?.name ?? '') })}</Small>
               </View>
             </Row>
             <Pill text={t(`status.${l.status}`)} color={l.status === 'ready' ? colors.sage : colors.muted} />
@@ -278,6 +355,13 @@ export default function Letters() {
             {l.body}
           </Small>
           {l.feedback ? <Pill text={t(`fb.tone.${l.feedback.tone}`)} color={TONE_COLOR[l.feedback.tone]} icon="sparkles" /> : null}
+          {gone && approver ? (
+            <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+              <ConfirmButton icon="eye-off-outline" disabled={!!rowBusy} title={t('stopSharing')} message={t('stopSharingConfirm')} onConfirm={() => void stopSharing(l.id)} />
+              <ConfirmButton kind="danger" icon="trash-outline" disabled={!!rowBusy} title={t('delete')} message={t('deleteConfirm')} onConfirm={() => void removeGone(l.id)} />
+            </Row>
+          ) : null}
+          {gone && err?.id === l.id ? <Small style={{ color: colors.coralDeep }}>{err.text}</Small> : null}
         </Card>
       </Pressable>
     );

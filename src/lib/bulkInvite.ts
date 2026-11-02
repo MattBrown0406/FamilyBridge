@@ -5,24 +5,36 @@ export interface InviteRow {
 }
 
 const EMAIL = /[^\s<>,;]+@[^\s<>,;]+\.[^\s<>,;]+/;
+/** Sentence punctuation that came along with a pasted address: "sam@example.org." or "(sam@example.org)". */
+const cleanEmail = (found: string): string | null => {
+  const email = found.replace(/^[.,:;!?'"()[\]{}]+|[.,:;!?'"()[\]{}]+$/g, '').toLowerCase();
+  return EMAIL.test(email) ? email : null;
+};
 
-/** Parses a pasted list (one family per line), dropping blanks and repeats. At most 200 rows. */
-export function parseInviteList(text: string): InviteRow[] {
+/** The most rows one list makes. */
+export const MAX_INVITE_ROWS = 200;
+/** The rows of a pasted list. Still an array of rows; `dropped` says how many families past the limit were left out. */
+export type InviteList = InviteRow[] & { dropped: number };
+
+/** Parses a pasted list (one family per line), dropping blanks and repeats. At most MAX_INVITE_ROWS rows. */
+export function parseInviteList(text: string): InviteList {
   const seen = new Set<string>();
   const out: InviteRow[] = [];
+  let dropped = 0;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
     const found = line.match(EMAIL)?.[0] ?? null;
-    const email = found?.toLowerCase() ?? null;
-    const name = (found ? line.replace(found, '').replace(/[<>]/g, '') : line).replace(/[,;\t]+/g, ' ').replace(/\s+/g, ' ').trim() || (email ? email.split('@')[0] : '');
+    const email = found ? cleanEmail(found) : null;
+    const name = (found && email ? line.replace(found, '').replace(/[<>]/g, '') : line).replace(/[,;\t]+/g, ' ').replace(/\s+/g, ' ').trim() || (email ? email.split('@')[0] : '');
     const key = `${name.toLowerCase()}|${email ?? ''}`;
     if (!name || seen.has(key)) continue;
     seen.add(key);
-    out.push({ name, email });
-    if (out.length >= 200) break;
+    if (out.length >= MAX_INVITE_ROWS) dropped++;
+    else out.push({ name, email });
   }
-  return out;
+  // Not enumerable: the rows compare and copy as the plain list they are.
+  return Object.defineProperty(out, 'dropped', { value: dropped }) as InviteList;
 }
 
 /** A mailto: link the practice opens in its own mail app (FamilyBridge sends nothing itself). */

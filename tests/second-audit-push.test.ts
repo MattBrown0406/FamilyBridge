@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deferred, loadModule, tick } from './helpers/module';
 
-function harness() {
+function harness(globals: Record<string, any> = {}) {
   let permission = async (): Promise<any> => ({ granted: true });
   let save = async (): Promise<any> => ({ error: null });
   let expoToken = async (): Promise<any> => ({ data: 'test-token' });
@@ -23,7 +23,7 @@ function harness() {
         operations.push('save-start'); const result = await save(); operations.push('save-end'); return result;
       },
     } },
-  });
+  }, globals);
   return { ...mod, operations, released, storage, setPermission: (fn: typeof permission) => { permission = fn; }, setSave: (fn: typeof save) => { save = fn; }, setExpoToken: (fn: typeof expoToken) => { expoToken = fn; } };
 }
 test('second audit push: a returned RLS/network error is not successful registration', async () => {
@@ -150,4 +150,18 @@ test('round 27: a language change while the registration claim is in flight is s
   assert.equal(await reg, true);
   for (let i = 0; i < 10; i++) await tick();
   assert.deepEqual(claims, ['en', 'es']);
+});
+
+// Year-end audit: a token lookup that hung inside the sign-out's release held the token queue for good, and so every
+// later claim, and the sign-out itself waiting on it.
+test('push: a token lookup that never answers gives up, and the queue goes on', async () => {
+  const fast = { setTimeout: (cb: any, ms: number) => setTimeout(cb, ms / 1000), clearTimeout };
+  const h = harness(fast);
+  h.setExpoToken(() => new Promise(() => {}));
+  await h.unregisterPush();
+  assert.deepEqual(h.released, [], 'no token known, nothing to release');
+  assert.equal(await h.registerForPush('next-user'), false, 'a hung lookup is a registration that didn\'t go through');
+  h.setExpoToken(async () => ({ data: 'test-token' }));
+  assert.equal(await h.registerForPush('next-user'), true, 'and the next one claims');
+  assert.equal(h.storage.get('familybridge:push:token'), 'test-token');
 });

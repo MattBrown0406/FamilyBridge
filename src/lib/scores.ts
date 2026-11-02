@@ -60,6 +60,19 @@ export function doseSlots(med: Medication, logs: DoseLog[], now = new Date()): D
   return [...late.map((time) => ({ day: yesterday, time, lastNight: true })), ...slots];
 }
 
+/**
+ * A dose time on a day before the medication was added: not due. A medication added Monday at 21:00 with a morning
+ * dose doesn't miss Monday's 08:00. Older data has no startedAt and counts its whole start day, as before.
+ */
+export function beforeMedStart(med: Pick<Medication, 'startedAt'>, day: string, time: string): boolean {
+  if (!med.startedAt) return false;
+  const [y, mo, d] = day.split('-').map(Number);
+  const [h, mi] = time.split(':').map(Number);
+  const at = new Date(y, mo - 1, d, h || 0, mi || 0).getTime();
+  const started = Date.parse(med.startedAt);
+  return Number.isFinite(at) && Number.isFinite(started) && at < started;
+}
+
 export function medAdherence(s: FamilyState, memberId: string, days = 7, now = new Date(), includePrivate = false): number | null {
   const meds = s.medications.filter((m) => m.memberId === memberId && (includePrivate || m.shareWithFamily));
   if (!meds.length) return null;
@@ -70,8 +83,10 @@ export function medAdherence(s: FamilyState, memberId: string, days = 7, now = n
     for (const med of meds) {
       if (med.startDay && day < med.startDay) continue; // not taking it yet
       for (const time of med.times) {
+        const logged = s.doseLogs.some((l) => l.medId === med.id && l.day === day && l.time === time);
+        if (!logged && beforeMedStart(med, day, time)) continue; // added after this time that day
         expected++;
-        if (s.doseLogs.some((l) => l.medId === med.id && l.day === day && l.time === time)) taken++;
+        if (logged) taken++;
       }
     }
   }
@@ -111,21 +126,26 @@ export function meetingGoalProgress(s: FamilyState, now = new Date()): number | 
 }
 
 export interface UnityBreakdown {
-  score: number;
+  /** 0–100, or null while no part is known yet (a new family): nothing to score, not a score of 0. */
+  score: number | null;
   parts: { key: string; label: string; value: number | null }[];
 }
 
 /** One 0–100 number the family can rally around. Missing data is left out rather than counted as zero. */
 export function unityScore(s: FamilyState, now = new Date()): UnityBreakdown {
-  const r = recoveryMember(s);
+  // Only someone still in the family: a removed row's meds can't be logged any more, so that part is left out, not 0.
+  // Their account's row, unless all the medication is still on an entry from before they joined (two rows until merged).
+  const active = s.members.filter((m) => m.role === 'recovery' && !m.left).map((m) => m.id);
+  const main = activeRecoveryId(s.members);
+  const rId = s.medications.some((x) => x.memberId === main) ? main : active.find((id) => s.medications.some((x) => x.memberId === id)) ?? main;
   const parts = [
     { key: 'meetings', label: 'Meeting goals', value: meetingGoalProgress(s, now) },
     { key: 'appts', label: 'Appointments kept', value: apptAttendance(s, undefined, 30, now) },
-    { key: 'meds', label: 'Medication on track', value: r ? medAdherence(s, r.id, 7, now) : null },
+    { key: 'meds', label: 'Medication on track', value: rId ? medAdherence(s, rId, 7, now) : null },
     { key: 'align', label: 'On the same page', value: boundaryAlignment(s) },
   ];
   const known = parts.filter((p) => p.value !== null) as { value: number }[];
-  const score = known.length ? Math.round((known.reduce((a, p) => a + p.value, 0) / known.length) * 100) : 0;
+  const score = known.length ? Math.round((known.reduce((a, p) => a + p.value, 0) / known.length) * 100) : null;
   return { score, parts };
 }
 
@@ -137,14 +157,20 @@ export const APPROVER_ROLES = ['parent', 'spouse', 'grandparent'] as const;
 export const isApprover = (m: Member) => (APPROVER_ROLES as readonly string[]).includes(m.role);
 /**
  * Parents/partners manage the family. With no parent/partner account, others stand in — the person in recovery only
- * while nobody else has an account (e.g. they started the family). Matches is_family_approver; the demo counts everyone.
+ * while every account in the family is in recovery, and then the earliest to join (members load in the order they
+ * joined). Matches is_family_approver; the demo counts everyone.
  */
 export const canManageFamily = (me: Member, members: Member[], demo = false) => {
-  const hasAccount = (m: Member) => !m.left && (!!m.userId || demo);
+  const hasAccount = (m: Member) => !m.left && m.status !== 'pending' && (!!m.userId || demo);
   if (isApprover(me)) return true;
   if (members.some((m) => isApprover(m) && hasAccount(m))) return false;
-  return me.role !== 'recovery' || !members.some((m) => m.id !== me.id && hasAccount(m));
+  if (me.role !== 'recovery') return true;
+  const accounts = members.filter(hasAccount);
+  return accounts.every((m) => m.role === 'recovery') && (accounts[0]?.id ?? me.id) === me.id;
 };
+
+/** Who can vote on the family's money requests: its approvers with an account, stand-ins included (the demo counts everyone). */
+export const moneyApprovers = (members: Member[], demo = false) => members.filter((m) => !m.left && m.status !== 'pending' && (demo || !!m.userId) && canManageFamily(m, members, demo));
 
 export { milestone } from './milestone';
 

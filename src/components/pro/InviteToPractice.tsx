@@ -5,6 +5,7 @@ import { Body, Button, Card, Field, H2, Pill, Row, Sheet, Small } from '@/compon
 import { cancelSent, inviteFailure, noteOwnInvite, pendingToPractice, waitingAtPractice } from '@/lib/handoffs';
 import { uid } from '@/lib/id';
 import { LIMITS, limitTyped } from '@/lib/limits';
+import { serverNowMs } from '@/lib/serverClock';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
@@ -32,7 +33,7 @@ export function InviteToPractice({ row }: { row: CaseRow }) {
     const h = pendingToPractice(pro.handoffs, fid, pro.org.id);
     return h && h.kind === 'invite' && h.fromOrgId === pro.org.id ? h : undefined;
   })();
-  const hoursLeft = Math.max(0, Math.ceil((new Date(row.c.link.expiresAt ?? 0).getTime() - Date.now()) / 3600e3));
+  const hoursLeft = Math.max(0, Math.ceil((new Date(row.c.link.expiresAt ?? 0).getTime() - serverNowMs()) / 3600e3));
 
   const send = async () => {
     setBusy(true);
@@ -93,7 +94,7 @@ export function InviteToPractice({ row }: { row: CaseRow }) {
           <Button icon="person-add" title={t('invite.button')} onPress={() => { setErr(null); setCancelErr(null); setOpen(true); }} />
         </>
       )}
-      {cancelErr ? <Small style={{ color: colors.coral }}>{cancelErr}</Small> : null}
+      {cancelErr ? <Small style={{ color: colors.coralDeep }}>{cancelErr}</Small> : null}
       <Sheet visible={open} onClose={() => setOpen(false)} title={t('invite.button')}>
         <Body>{t('invite.sheetBody')}</Body>
         <Field label={t('invite.note')} value={note} onChangeText={(v) => setNote(limitTyped(note, v, LIMITS.handoffNote))} multiline style={{ minHeight: 100 }} />
@@ -101,7 +102,7 @@ export function InviteToPractice({ row }: { row: CaseRow }) {
           <Small>{t('invite.billing')}</Small>
           <Small>{t('invite.capacity')}</Small>
         </View>
-        {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+        {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
         <Button title={busy ? t('common:actions.oneMoment') : t('invite.send')} icon="paper-plane" disabled={busy} onPress={send} />
       </Sheet>
     </Card>

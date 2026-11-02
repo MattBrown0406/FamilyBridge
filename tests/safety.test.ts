@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadModule } from './helpers/module';
+import { todayReminders } from './helpers/todayReminders';
 
 const dayKeys = loadModule('src/lib/dayKeys.ts', {});
 const daysBetween = (a: Date, b: Date) => Math.round((dayKeys.parseDay(dayKeys.dayKey(b)).getTime() - dayKeys.parseDay(dayKeys.dayKey(a)).getTime()) / 864e5);
@@ -138,6 +139,15 @@ test('safety: naloxone is ok, expiring within 60 days, expired, or undated', () 
   assert.deepEqual(S.kitsToRemind(s, 'mom').map((k: any) => k.id), ['k2']);
 });
 
+test('safety: who is ready counts people who can log it, as signers does; the demo has no accounts and counts everyone', () => {
+  const m = (id: string, userId?: string) => ({ ...member(id, 'parent'), userId });
+  const real = family({ members: [m('a', 'u-a'), m('b', 'u-b'), m('placeholder'), { ...m('c', 'u-c'), left: true }], training: [{ memberId: 'a', kind: 'naloxone', doneAt: '' }, { memberId: 'b', kind: 'naloxone', doneAt: '' }] });
+  const ready = S.naloxoneReadiness(real, NOW);
+  assert.deepEqual(ready.people.map((x: any) => x.id), ['a', 'b']);
+  assert.equal(ready.trained.length, ready.people.length, 'everyone who can finish it finished');
+  assert.deepEqual(S.naloxoneReadiness(family({ members: [m('a'), m('b')] }), NOW).people.map((x: any) => x.id), ['a', 'b']);
+});
+
 test('safety: the rotation names a helper on duty; heavy contact in one day suggests giving space', () => {
   const s = family({ outreachRotation: { 4: 'dad', 5: 'son', 6: 'gone' }, members: [...family().members, member('gone', 'parent', { left: true })] });
   assert.equal(S.onDuty(s, NOW)?.id, 'dad'); // Thursday
@@ -154,6 +164,7 @@ test('safety: the rotation names a helper on duty; heavy contact in one day sugg
 test('safety: reminders schedule naloxone expiry alerts and the weekly outreach day', async () => {
   const scheduled: any[] = [];
   const R = loadModule('src/lib/reminders.ts', {
+    '@/lib/todayReminders': todayReminders(),
     'react-native': { Platform: { OS: 'ios' } },
     '@/lib/dates': dates,
     '@/lib/safety': S,

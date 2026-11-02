@@ -1,8 +1,11 @@
 {
+  "deleteConfirm": "¿Borrar este logro? Los ánimos de todos se van con él.",
   "title": "Muro de logros",
   "intro": "La adicción acostumbra a las familias a fijarse solo en lo que sale mal. Aquí se celebra lo que cada quien hace bien — cada persona, cada logro, grande o pequeño.",
   "placeholder": "Comparte un logro — tuyo o de alguien más",
   "post": "Publicar logro",
   "blocked": "Mantengamos el muro de logros amable — intenta decirlo de otra forma.",
-  "cheer": "Aplaudir"
+  "cheer": "Aplaudir",
+  "cheerA11y_one": "Aplaudir. {{count}} aplauso hasta ahora",
+  "cheerA11y_other": "Aplaudir. {{count}} aplausos hasta ahora"
 }

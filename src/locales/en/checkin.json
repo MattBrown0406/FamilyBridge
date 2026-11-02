@@ -18,6 +18,7 @@
     "outside": "time outside",
     "hobby": "hobby"
   },
+  "noteLabelHelper": "Anything on your mind? (the person in recovery doesn't see it; others in the family and any professionals your family shares check-ins with do)",
   "noteLabel": "Anything on your mind? (shared with your family and with any professionals your family shares check-ins with)",
   "saved": "Saved ✓",
   "update": "Update check-in",
