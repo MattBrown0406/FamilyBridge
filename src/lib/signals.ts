@@ -181,6 +181,14 @@ export function awaitingReplySince(thread: CareMessage[]): number | null {
   return firstUnanswered;
 }
 
+/** The median of `xs` (sorted here; the mean of the two middle values for an even count), or null when empty. */
+export function median(xs: number[]): number | null {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
 /** Median hours between a family message and the practice's next reply (accountability for professionals). */
 export function medianReplyHours(thread: CareMessage[]): number | null {
   const sorted = [...thread].sort((a, b) => a.at.localeCompare(b.at));

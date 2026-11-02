@@ -1,7 +1,7 @@
 import { parseDay } from '@/lib/dates';
 import { daysInRecovery } from '@/lib/recoveryDays';
 import { serverNowMs } from '@/lib/serverClock';
-import { medianReplyHours } from '@/lib/signals';
+import { median, medianReplyHours } from '@/lib/signals';
 import type { CareMessage, CareSession, CareTask, ProCase } from '@/types';
 
 /**
@@ -36,12 +36,6 @@ const localDay = (iso: string) => {
 const dayIn = (day: string | undefined, month: string) => !!day && day.slice(0, 7) === month;
 /** A timestamp in `month`, by the local calendar. */
 const inMonth = (iso: string | undefined, month: string) => !!iso && localDay(iso).slice(0, 7) === month;
-const median = (xs: number[]) => {
-  if (!xs.length) return null;
-  const s = [...xs].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-};
 
 /** The last day of `month` (YYYY-MM) as YYYY-MM-DD. */
 export function monthEnd(month: string): string {
