@@ -32,8 +32,19 @@ export default function RadarScreen() {
     pickedNow.current = v;
     setPickedState(v);
   };
-  const [other, setOther] = useState('');
-  const [note, setNote] = useState('');
+  const [other, setOtherState] = useState('');
+  const [note, setNoteState] = useState('');
+  // What the boxes hold right now (not as of the last render), so a save that answers clears only the text it sent.
+  const otherNow = useRef('');
+  const noteNow = useRef('');
+  const setOther = (v: string) => {
+    otherNow.current = v;
+    setOtherState(v);
+  };
+  const setNote = (v: string) => {
+    noteNow.current = v;
+    setNoteState(v);
+  };
   const [savedSign, setSavedSign] = useState<string | null>(null);
   // Noting a sign waits for the store: a refused one keeps the sheet open, with the reason, for Save again.
   const [saving, setSaving] = useState(false);
@@ -90,11 +101,12 @@ export default function RadarScreen() {
     savingNow.current = false;
     setSaving(false);
     if (!refused) obsId.current = null;
+    const unchanged = noteNow.current === sentNote && otherNow.current === sentOther;
     // Once saved, what was sent leaves the boxes even if the sheet changed meanwhile, so it isn't carried into the next
     // sign's sheet and noted twice; anything typed since stays.
     if (!refused) {
-      setNote((v) => (v === sentNote ? '' : v));
-      setOther((v) => (v === sentOther ? '' : v));
+      if (noteNow.current === sentNote) setNote('');
+      if (otherNow.current === sentOther) setOther('');
     }
     // The sheet was closed or another sign opened meanwhile: that sheet isn't this save's to close or mark.
     if (pickedNow.current !== sign) {
@@ -106,9 +118,9 @@ export default function RadarScreen() {
       return;
     }
     setSavedSign(clean);
-    setPicked(null);
-    setOther('');
-    setNote('');
+    // Text typed during the save keeps the sheet open with it: Save again notes it as a new observation (obsId was
+    // reset above). Otherwise the sheet closes, its boxes already cleared.
+    if (unchanged) setPicked(null);
   };
   const addToPlan = (sign: string) => update((s) => ({ ...s, relapsePlan: { ...s.relapsePlan, warningSigns: [...s.relapsePlan.warningSigns, sign], updatedAt: new Date().toISOString() } }));
   const toAgenda = async () => {

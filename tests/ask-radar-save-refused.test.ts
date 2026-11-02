@@ -196,3 +196,42 @@ test('radar: a save that went through after its sheet was closed clears its note
   await n.flush(); await p;
   assert.equal(n.render().find((x) => x.type === 'Field' && x.props.label === 'radar.noteLabel').props.value, 'Since Friday');
 });
+
+test('radar: text added to the open sheet during the save keeps the sheet open with it; Save again notes it as a new observation', async () => {
+  const m = mountRadar([]);
+  pickSign(m);
+  const pressed = radarSave(m.render()).props.onPress();
+  m.render().find((x) => x.type === 'Field' && x.props.label === 'radar.noteLabel').props.onChangeText('Third day, and not eating');
+  await m.flush(); await pressed;
+  let nodes = m.render();
+  assert.equal(nodes.find((x) => x.type === 'Sheet' && x.props.title === 'Skipping meals')?.props.visible, true, 'stays open');
+  assert.equal(nodes.find((x) => x.type === 'Field' && x.props.label === 'radar.noteLabel').props.value, 'Third day, and not eating');
+  assert.deepEqual(m.box.state.observations.map((o: any) => o.note), ['Third day']);
+  const again = radarSave(nodes).props.onPress();
+  await m.flush(); await again;
+  nodes = m.render();
+  assert.deepEqual(m.box.state.observations.map((o: any) => o.note), ['Third day', 'Third day, and not eating']);
+  assert.ok(!nodes.some((x) => x.type === 'Sheet' && x.props.visible && x.props.title === 'Skipping meals'), 'now it closes');
+  assert.equal(nodes.find((x) => x.type === 'Field' && x.props.label === 'radar.noteLabel').props.value, '');
+});
+
+test('radar: reopening the same sign and typing during the save keeps the new text; unchanged text closes and clears', async () => {
+  const m = mountRadar([]);
+  pickSign(m);
+  const pressed = radarSave(m.render()).props.onPress();
+  m.render().find((x) => x.type === 'Sheet' && x.props.title === 'Skipping meals').props.onClose();
+  m.render().find((x) => x.type === 'Pressable' && x.props.accessibilityRole === 'button').props.onPress();
+  m.render().find((x) => x.type === 'Field' && x.props.label === 'radar.noteLabel').props.onChangeText('Fourth day');
+  await m.flush(); await pressed;
+  let nodes = m.render();
+  assert.equal(nodes.find((x) => x.type === 'Sheet' && x.props.title === 'Skipping meals')?.props.visible, true);
+  assert.equal(nodes.find((x) => x.type === 'Field' && x.props.label === 'radar.noteLabel').props.value, 'Fourth day');
+  // Unchanged: closes and clears.
+  const n = mountRadar([]);
+  pickSign(n);
+  const p = radarSave(n.render()).props.onPress();
+  await n.flush(); await p;
+  nodes = n.render();
+  assert.ok(!nodes.some((x) => x.type === 'Sheet' && x.props.visible && x.props.title === 'Skipping meals'));
+  assert.equal(nodes.find((x) => x.type === 'Field' && x.props.label === 'radar.noteLabel').props.value, '');
+});
