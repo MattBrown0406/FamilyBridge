@@ -198,7 +198,9 @@ export function CrisisReach() {
     try {
       const st = await crisisStatus();
       setStatus(st);
-      if (!st.configured) {
+      if (st.error === 'not-in-family') {
+        // Removed from the family on another phone: the card says so (from status); nothing is started.
+      } else if (!st.configured) {
         setNote('notConfigured');
       } else {
         // No Plus check here: a session already running (started from another phone, or before a dropped connection)
@@ -245,7 +247,9 @@ export function CrisisReach() {
   // A session already running for this family (crisis_line_status's live; false or missing on older servers): Start
   // asks the server, which gives its link back, so it isn't a purchase or a Plus question. Older servers: the Plus
   // card's "Session already started? Open it" does the same.
-  const sessionLive = (status as (CrisisLineStatus & { live?: boolean }) | null)?.live === true;
+  const sessionLive = status?.live === true;
+  // No longer in this family (removed on another phone): nothing else in the status is known, so no Start or purchase.
+  const notInFamily = status?.error === 'not-in-family';
   const needsPurchase = !!status && status.configured && !sessionLive && status.includedRemaining < 1 && status.credits < 1;
   // The admin setting makes the session a Plus benefit: free families can't buy one either.
   const plusOnly = !!status && status.requiresPlus && !status.premium;
@@ -260,7 +264,9 @@ export function CrisisReach() {
         <Text style={styles.title}>{t('sos.founderTitle')}</Text>
       </Row>
       <Body>{t('sos.founderBody')}</Body>
-      {needsPurchase && awaitingCredit ? (
+      {notInFamily ? (
+        <Small style={{ color: colors.coralDeep }}>{t('common:errors.notInFamily')}</Small>
+      ) : needsPurchase && awaitingCredit ? (
         <View style={{ gap: space(2) }}>
           <Button icon="chatbubbles" title={busy ? t('common:actions.oneMoment') : t('sos.founderButton')} disabled={busy} onPress={begin} />
           <Small style={{ color: colors.ink }}>{t('sos.purchasePending')}</Small>

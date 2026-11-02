@@ -317,3 +317,20 @@ test('round 85: crisis_line_status says a session is live: Start, not the Plus c
   assert.ok(old.shows('sos.plusNeeded') && old.find(old.render(), 'sos.openStarted'));
   assert.equal(old.find(old.render(), 'sos.founderButton'), null);
 });
+
+test('round 85: SOS status for someone no longer in the family says so, with no Start and no purchase', async () => {
+  const care: any = { links: [], orgs: [], staff: [], handoffs: [] };
+  let started = 0;
+  const r = mountReach(care, {
+    crisisStatus: async () => ({ configured: false, requiresPlus: false, premium: false, includedRemaining: 0, credits: 0, live: false, error: 'not-in-family' }),
+    startCrisis: async () => { started++; return { orgId: 'x' }; },
+    buyExtraSession: async () => { started++; return 'ok'; },
+  });
+  for (let i = 0; i < 3; i++) await tick();
+  const tree = r.render();
+  assert.ok(r.shows('common:errors.notInFamily'));
+  assert.equal(r.shows('sos.notConfigured'), false, 'not "not set up yet"');
+  assert.equal(r.find(tree, 'sos.founderButton'), null, 'no Start');
+  assert.equal(r.findBy(tree, (p) => p.icon === 'card' || p.icon === 'star' || p.title === 'sos.openStarted'), null, 'no purchase or Plus');
+  assert.equal(started, 0);
+});
