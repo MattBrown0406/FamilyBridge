@@ -6,15 +6,16 @@ import { loadModule } from './helpers/module';
 
 type Row = Record<string, any>;
 
-function setup(o: { readError?: Row; countFails?: string; userError?: Row; noUser?: boolean } = {}) {
+function setup(o: { readError?: Row; countFails?: string; userError?: Row; noUser?: boolean; configFails?: boolean } = {}) {
   const tables: Record<string, Row[]> = {
-    families: [{ id: 'f1', name: 'Home' }], organizations: [{ id: 'o1', name: 'Practice', is_crisis_line: true }], admin_audit: [],
+    families: [{ id: 'f1', name: 'Home' }], app_config: [{ key: 'crisis_requires_plus', value: true }], organizations: [{ id: 'o1', name: 'Practice', is_crisis_line: true }], admin_audit: [],
   };
   const deleted: string[] = [];
   const from = (t: string) => {
     const f: ((r: Row) => boolean)[] = [];
     let op = 'select', one = false, head = false;
     const run = () => {
+      if (t === 'app_config' && o.configFails) return { data: null, error: { message: 'canceling statement due to statement timeout' } };
       if (t === 'app_admins') return { data: { user_id: 'a1', email: 'a@x.com' }, error: null };
       const rows = (tables[t] ??= []);
       const match = rows.filter((r) => f.every((fn) => fn(r)));
@@ -112,4 +113,14 @@ test('admin overview: a count that fails is null, not 0; the others are still co
   assert.equal(r.body.families, 1);
   const ok = setup();
   assert.equal((await ok.run({ action: 'overview' })).body.crisisLines, 1);
+});
+
+test('admin overview: settings that fail to read are null, not {}; the counts are unaffected', async () => {
+  const h = setup({ configFails: true });
+  const r = await h.run({ action: 'overview' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.config, null);
+  assert.deepEqual([r.body.families, r.body.practices, r.body.crisisLines], [1, 1, 1]);
+  const ok = setup();
+  assert.deepEqual((await ok.run({ action: 'overview' })).body.config, { crisis_requires_plus: true });
 });

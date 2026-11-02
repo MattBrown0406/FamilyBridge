@@ -106,7 +106,9 @@ Deno.serve(async (req) => {
           return n ?? 0;
         };
         const { data: users } = await db.auth.admin.listUsers({ page: 1, perPage: 1 });
-        const { data: cfg } = await db.from('app_config').select('key, value');
+        // Settings that couldn't be read are null (not {}), so a switch isn't shown off when it may be on.
+        const { data: cfg, error: cfgError } = await db.from('app_config').select('key, value');
+        if (cfgError) console.error('admin overview config read failed', cfgError.message);
         return json({
           accounts: (users as Row)?.total ?? null,
           families: await count('families'),
@@ -116,7 +118,7 @@ Deno.serve(async (req) => {
           activeCrisis: await count('family_links', (q) => q.eq('kind', 'crisis').eq('status', 'active').gt('expires_at', new Date().toISOString())),
           premiumFamilies: await count('family_subscriptions', (q) => q.gt('active_until', new Date().toISOString())),
           crisisLines: await count('organizations', (q) => q.eq('is_crisis_line', true)),
-          config: Object.fromEntries((cfg ?? []).map((r: Row) => [r.key, r.value])),
+          config: cfgError ? null : Object.fromEntries((cfg ?? []).map((r: Row) => [r.key, r.value])),
         });
       }
 
