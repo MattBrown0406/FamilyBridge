@@ -20,6 +20,77 @@ const withApproval = (p: ProState, staffId: string, approve: boolean): ProState 
   staff: approve ? p.staff.map((s) => (s.id === staffId ? { ...s, status: 'active' } : s)) : p.staff.filter((s) => s.id !== staffId),
 });
 
+/**
+ * Puts edits made while a read was running onto that read, row by row, so the read can be shown without hiding them.
+ *
+ * An edit is replayed as what it changed (its before and after copies), never by running its function again: edit
+ * functions make new ids and times, so a second run would show rows the server doesn't have.
+ *  - A list whose items all have an id (a case: its family id) changes row by row: a row the edit added is put in
+ *    (or replaces the read's row with that id), a row it removed is taken out, a row it changed is merged field by
+ *    field, so what the read has new in that row (a family's new message in a case) stays.
+ *  - An object is merged key by key; anything else the edit changed is taken from the edit.
+ * Only what the edit changed is touched: everything else stays as the read has it. Replaying the same edit twice gives
+ * the same result, so an edit the read already has is harmless.
+ */
+
+type Keyed = { id?: unknown; link?: { familyId?: unknown } };
+const keyOf = (x: unknown): string | null => {
+  if (!x || typeof x !== 'object') return null;
+  const k = x as Keyed;
+  if (typeof k.id === 'string') return k.id;
+  if (k.link && typeof k.link.familyId === 'string') return k.link.familyId;
+  return null;
+};
+const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+const keyedList = (a: unknown[]) => a.every((x) => keyOf(x) !== null);
+
+function replayList(base: unknown[], before: unknown[], after: unknown[]): unknown[] {
+  const was = new Map(before.map((x) => [keyOf(x)!, x]));
+  const now = new Map(after.map((x) => [keyOf(x)!, x]));
+  let out = base.filter((x) => !(was.has(keyOf(x)!) && !now.has(keyOf(x)!)));
+  out = out.map((x) => {
+    const k = keyOf(x)!;
+    const b = was.get(k);
+    const a = now.get(k);
+    if (a === undefined) return x;
+    if (b === undefined) return a; // added by the edit, and the read has it too: the edit's copy
+    return replayValue(x, b, a);
+  });
+  const inBase = new Set(out.map((x) => keyOf(x)!));
+  // Rows the edit added that the read doesn't have: ahead of the rest when the edit put them first, else after them.
+  const firstKept = after.findIndex((x) => was.has(keyOf(x)!));
+  const head: unknown[] = [];
+  const tail: unknown[] = [];
+  after.forEach((x, i) => {
+    const k = keyOf(x)!;
+    if (was.has(k) || inBase.has(k)) return;
+    (firstKept === -1 || i > firstKept ? tail : head).push(x);
+  });
+  return [...head, ...out, ...tail];
+}
+
+function replayValue(base: unknown, before: unknown, after: unknown): unknown {
+  if (before === after) return base;
+  if (Array.isArray(base) && Array.isArray(before) && Array.isArray(after) && keyedList(base) && keyedList(before) && keyedList(after)) {
+    return replayList(base, before, after);
+  }
+  if (isObject(base) && isObject(before) && isObject(after)) {
+    const out: Record<string, unknown> = { ...base };
+    for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      if (before[k] === after[k]) continue;
+      if (!(k in after)) delete out[k];
+      else out[k] = replayValue(base[k], before[k], after[k]);
+    }
+    return out;
+  }
+  return after;
+}
+
+/** `read` with each edit (its before and after copies, oldest first) put on top, as described above. */
+export function replayEdits<T>(read: T, edits: readonly { before: T; after: T }[]): T {
+  return edits.reduce<T>((s, e) => replayValue(s, e.before, e.after) as T, read);
+}
+
 interface ProStore {
   pro: ProState | null;
   loading: boolean;
@@ -87,6 +158,13 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
   // that saved edit) until a read is shown again.
   const confirmed = useRef<ProState | null>(null);
   const confirmedStale = useRef(false);
+  // Each edit's copies before and after it, by its number, kept until no read could still need it (see loadOnce).
+  const editLog = useRef<{ write: number; before: ProState; after: ProState }[]>([]);
+  // Saves the server refused (or that failed): a read that one overlapped is not shown with the edits put on top.
+  const refusals = useRef(0);
+  // A background read (live change, reconnect, foreground, minute poll) failed and none has worked since: the caseload
+  // on screen may be old, so the warning stays up (a save that works doesn't take it down).
+  const readFailing = useRef(false);
   // Each family's file as the server has it, moved on by each save that changed it on top of that copy.
   const confirmedCases = useRef(new Map<string, ProCase>());
   // The newest edit's state as on screen, moved along by approvals shown over it, so its undo still sees it unchanged.
@@ -115,8 +193,13 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
   }, []);
 
   /**
-   * background: a poll or live-change reload; one that overlaps a local edit is dropped and read again later.
-   * An explicit load (pull to refresh, after approving staff) waits for the edits to land and reads again, a few times.
+   * A read that overlaps local edits waits for them to land and, when every one saved, is shown with those edits put
+   * on top row by row (replayEdits): a read on a large caseload takes long enough that a professional may edit during
+   * every one, and dropping each would never show what families did meanwhile. Edits are replayed from their before
+   * and after copies, not by running their functions again (those make new ids and times).
+   * background: a poll or live-change reload; one that overlaps an edit that didn't save, or edits still saving after
+   * that wait, is dropped and read again later.
+   * An explicit load (pull to refresh, after approving staff) in that case reads again, a few times.
    * rollbackOf: the read back after save number N failed; shown only while N is still the newest edit.
    * A family whose read fails keeps the copy on screen; while a failed save hasn't been read back, a family that a
    * rejected save changed keeps its last confirmed copy instead, so it never keeps an edit the server rejected (that
@@ -130,6 +213,11 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     const current = () => active.current && request === loadSequence.current;
     const writesBefore = writeCount.current;
     const busyBefore = writesInFlight.current > 0;
+    // The saves still in flight are the newest ones: this read may or may not have them, so they are replayed too.
+    const replayFrom = writesBefore - writesInFlight.current + 1;
+    const refusalsBefore = refusals.current;
+    // This read replaced any older one: edits that landed before it started are no read's to replay any more.
+    editLog.current = editLog.current.filter((e) => e.write >= replayFrom);
     // The session before and after the membership read (see FamilyStore's confirmSession).
     const token = (r: { data: { session: { user: { id: string }; access_token?: string } | null }; error: unknown } | null) =>
       r && !r.error && r.data.session?.user.id === userId ? (r.data.session.access_token ?? '') : null;
@@ -177,9 +265,18 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     if (!current()) return;
     if (ref.current) {
       // The rollback read runs inside the write queue, so its own save counts as in flight.
-      const overlapped = opts.rollbackOf !== undefined
+      let overlapped = opts.rollbackOf !== undefined
         ? writeCount.current !== opts.rollbackOf
         : busyBefore || writesInFlight.current > 0 || writeCount.current !== writesBefore;
+      if (overlapped && opts.rollbackOf === undefined) {
+        // Let the edits land; if every one saved, show this read with them on top (they're on the server now).
+        await pending.current.catch(() => {});
+        if (!current()) return;
+        if (writesInFlight.current === 0 && refusals.current === refusalsBefore) {
+          next = replayEdits(next, editLog.current.filter((e) => e.write >= replayFrom));
+          overlapped = false;
+        }
+      }
       if (overlapped) {
         const attempt = opts.attempt ?? 0;
         if (opts.background || opts.rollbackOf !== undefined || attempt >= 2) {
@@ -201,6 +298,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     unresolvedFailure.current = false;
     // A family that couldn't be read keeps its last copy (or drops out): say so instead of looking current.
     familiesUnreadable.current = unreadable;
+    readFailing.current = false;
     setError(unreadable ? friendlyError(null, 'pro:loadFailed') : null);
     if (channel.current && channelOrg.current !== m.orgId) stopRealtime();
     if (!channel.current) {
@@ -244,6 +342,17 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     return { ...base, cases };
   }
 
+  /** A background read: one that fails says so (the caseload on screen may be old) unless a newer read replaced it. */
+  const backgroundLoad = useRef(async () => {});
+  backgroundLoad.current = async () => {
+    const reading = load({ background: true });
+    const request = loadSequence.current;
+    await reading.catch((e: unknown) => {
+      if (!active.current || request !== loadSequence.current || (e instanceof Error && e.name === 'PracticeReadAbandoned')) return;
+      readFailing.current = true;
+      setError(friendlyError(e instanceof Error ? e.message : null, 'pro:loadFailed'));
+    });
+  };
   // One debounced background reload for live changes, reconnects and coming back to the app.
   const reloadSoon = useRef(() => {});
   reloadSoon.current = () => {
@@ -259,7 +368,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
         return;
       }
       // Recheck membership too: a staff-removal event must clear cached access.
-      await load({ background: true }).catch(() => {});
+      await backgroundLoad.current();
     }, 400);
   };
 
@@ -290,7 +399,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
         polling = true;
         try {
           await pending.current.catch(() => {});
-          if (active.current && loadsRunning.current === 0) await load({ background: true }).catch(() => {});
+          if (active.current && loadsRunning.current === 0) await backgroundLoad.current();
         } finally {
           polling = false;
         }
@@ -331,6 +440,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       lastEdit.current = next;
       const write = ++writeCount.current;
       if (mode !== 'pro' || !supabase) return Promise.resolve('saved');
+      editLog.current.push({ write, before: prev, after: next });
       const sb = supabase;
       writesInFlight.current++;
       let outcome: WriteOutcome = 'saved';
@@ -342,6 +452,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
           events.forEach((e) => notifyFamily(e.event, e.id));
           if (errors.length) {
             outcome = 'refused';
+            refusals.current++;
             setError(friendlyError(errors[0]));
             unresolvedFailure.current = true;
             const before = new Map(prev.cases.map((c) => [c.link.familyId, c]));
@@ -382,10 +493,11 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
               if (confirmedCases.current.get(fid) === before.get(fid)) confirmedCases.current.set(fid, c);
               else mixedFamilies.current.add(fid);
             }
-            if (!unresolvedFailure.current) setError(familiesUnreadable.current ? friendlyError(null, 'pro:loadFailed') : null);
+            if (!unresolvedFailure.current) setError(familiesUnreadable.current || readFailing.current ? friendlyError(null, 'pro:loadFailed') : null);
           }
         } catch (e) {
           outcome = 'refused';
+          refusals.current++;
           setError(friendlyError(e instanceof Error ? e.message : null));
         }
       }).finally(() => {

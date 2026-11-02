@@ -73,9 +73,10 @@ test('round 2 M2: the minute poll that read before a note was saved does not hid
   await polling;
   await settle();
   assert.equal(h.render().pro.notes.length, 1, 'the saved note still shows');
-  // The dropped read is retried later and shows the server copy, note included.
+  // Round 73: the read is shown with the saved note put on top (it was dropped and read again before); a later read
+  // shows the server copy, note included, either way.
   h.io.load = async () => structuredClone(h.server);
-  await h.takeTimer()!();
+  await (h.takeTimer() ?? h.poll)();
   await settle();
   assert.deepEqual(h.render().pro.notes.map((n: any) => n.id), ['n1']);
 });
