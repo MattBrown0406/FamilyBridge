@@ -3945,3 +3945,23 @@ begin
 end $$;
 revoke all on function public.set_link_guidance(uuid, text, uuid, text[]) from public, anon;
 grant execute on function public.set_link_guidance(uuid, text, uuid, text[]) to authenticated;
+
+-- 60f) A practice session (care_sessions) could be credited to a pending join request: sessions_write (39) checks
+--     only that staff_id is staff of the session's practice, whatever their status. A new session with a staff_id, or
+--     a change of staff_id, now needs that staff member to be active ('staff not on this team', P0002, as for a
+--     lead in 60b/60e). Not in the policy: a session already credited to someone who is later set back to pending
+--     stays editable, as long as its staff_id isn't changed. Clearing staff_id (null) is allowed as before.
+create or replace function public.guard_care_session_staff()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.staff_id is not null and (tg_op = 'INSERT' or new.staff_id is distinct from old.staff_id)
+     and not exists (select 1 from org_staff s where s.id = new.staff_id and s.status = 'active') then
+    raise exception 'staff not on this team' using errcode = 'P0002',
+      hint = 'A session can be credited only to active staff of the practice.';
+  end if;
+  return new;
+end $$;
+revoke all on function public.guard_care_session_staff() from public, anon, authenticated;
+drop trigger if exists guard_care_session_staff on public.care_sessions;
+create trigger guard_care_session_staff before insert or update of staff_id on public.care_sessions
+  for each row execute function public.guard_care_session_staff();

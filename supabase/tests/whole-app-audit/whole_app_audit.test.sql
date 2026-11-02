@@ -4732,5 +4732,59 @@ do $$ declare L uuid := '00000000-0000-0000-0000-0000000602e1'; ok boolean := fa
 end $$;
 reset role;
 
+-- 60f) care_sessions: a session can't be credited to a pending join request, on insert or by changing staff_id; one
+--      credited to active staff is saved, and stays editable after that staff member is set back to pending.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000606a1'), ('00000000-0000-0000-0000-0000000606a2'), ('00000000-0000-0000-0000-0000000606a3');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000606f1', 'Sessions 60f');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000606b1', '00000000-0000-0000-0000-0000000606f1', '00000000-0000-0000-0000-0000000606a3', 'Parent', 'parent', 'active');
+insert into organizations(id, name, kind) values ('00000000-0000-0000-0000-0000000606c1', 'Org 606', 'interventionist');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000606d1', '00000000-0000-0000-0000-0000000606c1', '00000000-0000-0000-0000-0000000606a1', 'Active', 'owner', 'active'),
+  ('00000000-0000-0000-0000-0000000606d2', '00000000-0000-0000-0000-0000000606c1', '00000000-0000-0000-0000-0000000606a2', 'Pending applicant', 'staff', 'pending');
+insert into family_links(id, family_id, org_id, status, kind, scopes) values
+  ('00000000-0000-0000-0000-0000000606e1', '00000000-0000-0000-0000-0000000606f1', '00000000-0000-0000-0000-0000000606c1', 'active', 'ongoing', '{}');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000606a1';
+do $$ declare ok boolean := false; sid uuid; begin
+  begin
+    insert into care_sessions(family_id, org_id, staff_id, at)
+    values ('00000000-0000-0000-0000-0000000606f1', '00000000-0000-0000-0000-0000000606c1', '00000000-0000-0000-0000-0000000606d2', now() + interval '1 day');
+  exception when others then ok := sqlerrm = 'staff not on this team' and sqlstate = 'P0002';
+  end;
+  assert ok, 'a session credited to a pending join request is refused';
+  assert not exists (select 1 from care_sessions where family_id = '00000000-0000-0000-0000-0000000606f1'), 'nothing saved';
+  insert into care_sessions(family_id, org_id, staff_id, at)
+  values ('00000000-0000-0000-0000-0000000606f1', '00000000-0000-0000-0000-0000000606c1', '00000000-0000-0000-0000-0000000606d1', now() + interval '1 day')
+  returning id into sid;
+  assert sid is not null, 'a session credited to active staff is saved';
+end $$;
+reset role;
+update org_staff set status = 'pending' where id = '00000000-0000-0000-0000-0000000606d1';
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000606d3', '00000000-0000-0000-0000-0000000606c1', '00000000-0000-0000-0000-0000000606a3', 'Owner 2', 'owner', 'active');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000606a3';
+do $$ declare ok boolean := false; n int; begin
+  -- The credited staff member is now pending: another column can still be changed.
+  update care_sessions set at = now() + interval '2 days' where family_id = '00000000-0000-0000-0000-0000000606f1';
+  get diagnostics n = row_count;
+  assert n = 1, 'a session whose staff is now pending stays editable';
+  -- Saving the same staff_id again (a full-row save) is not a change.
+  update care_sessions set staff_id = '00000000-0000-0000-0000-0000000606d1' where family_id = '00000000-0000-0000-0000-0000000606f1';
+  -- Changing staff_id to a pending row is refused.
+  begin
+    update care_sessions set staff_id = '00000000-0000-0000-0000-0000000606d2' where family_id = '00000000-0000-0000-0000-0000000606f1';
+  exception when others then ok := sqlerrm = 'staff not on this team' and sqlstate = 'P0002';
+  end;
+  assert ok, 'changing staff_id to a pending join request is refused';
+  update care_sessions set staff_id = '00000000-0000-0000-0000-0000000606d3' where family_id = '00000000-0000-0000-0000-0000000606f1';
+  assert (select staff_id = '00000000-0000-0000-0000-0000000606d3' and at = now() + interval '2 days' from care_sessions
+          where family_id = '00000000-0000-0000-0000-0000000606f1'), 'changing it to active staff works';
+  update care_sessions set staff_id = null where family_id = '00000000-0000-0000-0000-0000000606f1';
+end $$;
+reset role;
+
 select 'whole_app_audit: ok';
 rollback;
