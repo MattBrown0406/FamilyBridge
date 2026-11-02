@@ -101,7 +101,7 @@ export default function ProfessionalDetail() {
   }
 
   return (
-    <Screen>
+    <Screen endKey={tab === 'messages' ? `${link.id}:${messages.length}` : undefined}>
       <Stack.Screen options={{ title: org.name }} />
       {familyPendingHandoffs(care.handoffs, care.links).filter((h) => h.kind === 'invite' && h.toOrgId === org.id).map((h) => (
         <HandoffReview key={h.id} h={h} />

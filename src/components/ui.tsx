@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { ComponentProps, ReactNode } from 'react';
+import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -23,12 +23,30 @@ import { ChoicePressable } from '@/components/ChoicePressable';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
-export function Screen({ children, scroll = true, pad = true }: { children: ReactNode; scroll?: boolean; pad?: boolean }) {
+/** endKey: a conversation at the bottom of the screen. It opens at the end, and goes back there when this changes. */
+export function Screen({ children, scroll = true, pad = true, endKey }: { children: ReactNode; scroll?: boolean; pad?: boolean; endKey?: string | number }) {
   const body = pad ? <View style={s.pad}>{children}</View> : children;
+  const scroller = useRef<any>(null);
+  const toEnd = useRef(false);
+  useEffect(() => {
+    if (endKey === undefined) return;
+    toEnd.current = true;
+    scroller.current?.scrollToEnd?.({ animated: false });
+  }, [endKey]);
   return (
     <SafeAreaView style={s.screen} edges={['left', 'right']}>
       {scroll ? (
-        <KeyboardAwareScrollView contentContainerStyle={s.scrollContent} keyboardShouldPersistTaps="handled" bottomOffset={24}>
+        <KeyboardAwareScrollView
+          ref={scroller}
+          contentContainerStyle={s.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          bottomOffset={24}
+          onContentSizeChange={() => {
+            if (!toEnd.current) return;
+            toEnd.current = false;
+            scroller.current?.scrollToEnd?.({ animated: false });
+          }}
+        >
           <View style={s.maxWidth}>{body}</View>
         </KeyboardAwareScrollView>
       ) : (

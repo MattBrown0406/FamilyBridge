@@ -99,3 +99,12 @@ test('the practice\'s composer offers who a reply reaches, with the server\'s ru
   r = replyAudience([], members, { ...session, connectedBy: 'sam' }, now);
   assert.equal(r.auto, 'sam');
 });
+
+test('a loved one added without a phone who later joined: the row with the account is who the family reads', () => {
+  const { currentRecovery, recoveryHistoryIds } = loadModule('src/lib/recoveryRows.ts', {});
+  const members = [{ id: 'old', name: 'Jordan', role: 'recovery' }, { id: 'real', name: 'jordan ', role: 'recovery', userId: 'u1' }, { id: 'mom', name: 'Ann', role: 'parent', userId: 'u2' }] as any[];
+  assert.equal(currentRecovery(members).id, 'real');
+  assert.deepEqual(recoveryHistoryIds(members), ['real', 'old']);
+  // Someone else in recovery with an account stays someone else.
+  assert.deepEqual(recoveryHistoryIds([...members, { id: 'other', name: 'Jordan', role: 'recovery', userId: 'u3' }]), ['real', 'old']);
+});

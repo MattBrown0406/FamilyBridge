@@ -206,9 +206,10 @@ export default function DrugTests() {
         </Row>
         {x.substances.length ? <Small style={{ color: colors.coralDeep }}>{t('card.positiveFor', { list: x.substances.map((s) => t(`substances.${s}`)).join(', ') })}</Small> : null}
         {x.note ? <Small style={{ color: colors.ink }}>{x.note}</Small> : null}
-        <Row style={{ justifyContent: 'space-between' }}>
-          <Small style={{ flex: 1 }}>{whoLogged(x)}</Small>
-          <Row style={{ gap: 4, flexShrink: 0 }}>
+        {/* Wraps: Delete's question is long, and on one line it runs off the card. */}
+        <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <Small style={{ flexGrow: 1, flexShrink: 1 }}>{whoLogged(x)}</Small>
+          <Row style={{ gap: 4, flexWrap: 'wrap', flexShrink: 1 }}>
             {x.reportUrl ? <Button small kind="ghost" icon="document-text" title={t('card.report')} onPress={() => Linking.openURL(x.reportUrl as string)} /> : null}
             {canDelete ? <ConfirmButton icon="trash-outline" title={t('common:actions.delete')} message={t('deleteConfirm')} onConfirm={() => remove(x.id)} /> : null}
           </Row>

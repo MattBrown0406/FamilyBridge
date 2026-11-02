@@ -18,7 +18,7 @@ test('rehearse: the turns line wraps beside Finish', () => {
 
 test('drug tests: who logged it wraps beside the report and delete buttons', () => {
   const s = src('app/tools/drug-tests.tsx');
-  assert.match(s, /<Small style=\{\{ flex: 1 \}\}>\{whoLogged\(x\)\}<\/Small>\s+<Row style=\{\{ gap: 4, flexShrink: 0 \}\}>/);
+  assert.match(s, /<Small style=\{\{ flexGrow: 1, flexShrink: 1 \}\}>\{whoLogged\(x\)\}<\/Small>\s+<Row style=\{\{ gap: 4, flexWrap: 'wrap', flexShrink: 1 \}\}>/);
 });
 
 test('meetings: a long name wraps beside the goal − and + buttons', () => {

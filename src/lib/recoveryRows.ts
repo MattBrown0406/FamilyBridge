@@ -10,7 +10,9 @@ import type { Member } from '../types';
  * the journey). For anything someone acts on (a dose, a check-in, a new item), use activeRecoveryId.
  */
 export const currentRecovery = (members: Member[]): Member | undefined =>
-  members.find((m) => m.role === 'recovery' && !m.left) ?? members.find((m) => m.role === 'recovery');
+  // Someone with an account first: a loved one added without a phone who later joined has both rows, and the one with
+  // the check-ins is the real one.
+  members.find((m) => m.role === 'recovery' && !m.left && m.userId) ?? members.find((m) => m.role === 'recovery' && !m.left) ?? members.find((m) => m.role === 'recovery');
 
 /** Whom a new item for the person in recovery goes to: only someone still in the family (never a removed row). */
 export const activeRecoveryId = (members: Member[]): string | undefined => {
@@ -22,13 +24,13 @@ const nameKey = (m: Member) => (m.name ?? '').trim().toLowerCase();
 
 /**
  * The rows whose history is the current person in recovery's: their own row, plus removed recovery rows that look like
- * the same person (same name, ignoring case and spaces). Role 'recovery' isn't unique, so another active recovery
- * member, or a removed one with another name, is someone else.
+ * the same person (same name, ignoring case and spaces), and a row added for them without a phone. Role 'recovery' isn't
+ * unique, so another active recovery member with an account, or a removed one with another name, is someone else.
  */
 export function recoveryHistoryIds(members: Member[]): string[] {
   const cur = currentRecovery(members);
   if (!cur) return [];
   const key = nameKey(cur);
-  const earlier = key ? members.filter((m) => m.id !== cur.id && m.role === 'recovery' && m.left && nameKey(m) === key) : [];
+  const earlier = key ? members.filter((m) => m.id !== cur.id && m.role === 'recovery' && (m.left || !m.userId) && nameKey(m) === key) : [];
   return [cur.id, ...earlier.map((m) => m.id)];
 }

@@ -108,7 +108,7 @@ export default function FamilyFile() {
   const replyFields = !replyPicked ? {} : replyChosen === 'everyone' ? { audience: 'everyone' as const, hiddenFromRecovery: false } : replyChosen === 'helpers' ? { audience: 'helpers' as const, hiddenFromRecovery: true } : { answersMemberId: replyChosen, hiddenFromRecovery: true };
 
   return (
-    <Screen>
+    <Screen endKey={tab === 'messages' ? `${link.id}:${row.messages.length}` : tab === 'chat' ? `${link.id}:chat` : undefined}>
       <ProErrorBanner />
       <Stack.Screen options={{ title: t('file') }} />
       <Card style={{ gap: space(3) }}>
@@ -342,7 +342,7 @@ function Plan({ row: r }: { row: CaseRow }) {
                   <Body>
                     <Text style={{ fontWeight: '800', color: colors.plumDeep }}>{t('if')} </Text>
                     {b.ifText}, <Text style={{ fontWeight: '800', color: colors.plumDeep }}>{t('then')} </Text>
-                    {b.thenText}.
+                    {b.thenText.replace(/[.!?\s]+$/, '')}.
                   </Body>
                   <Row style={{ flexWrap: 'wrap', gap: 6 }}>
                     <Pill text={t('agreeCount', { agree, total: people.length })} color={agree === people.length ? colors.sage : colors.sunrise} icon="people" />

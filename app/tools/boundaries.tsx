@@ -118,7 +118,7 @@ export default function Boundaries() {
                 <Body style={{ fontWeight: '800', color: colors.plumDeep }}>{t('ifWord')}</Body>
                 {b.ifText}
                 <Body style={{ fontWeight: '800', color: colors.plumDeep }}>{'\n'}{t('thenWord')}</Body>
-                {b.thenText}.
+                {b.thenText.replace(/[.!?\s]+$/, '')}.
               </Body>
               <Row style={{ flexWrap: 'wrap', gap: 6 }}>
                 {people.map((p) => {

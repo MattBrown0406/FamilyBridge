@@ -161,7 +161,8 @@ export const lessonOpen = (track: Track, key: string, plus: boolean) => plus || 
 export function lessonOfWeek(s: FamilyState, now = new Date()): string {
   const list = LESSONS[trackFor(s.stage)];
   if (!s.programStartedAt) return list[0];
-  const week = Math.floor(daysBetween(new Date(s.programStartedAt), now) / 7);
+  // Not before week 0: a phone clock behind the start can read a day earlier.
+  const week = Math.max(0, Math.floor(daysBetween(new Date(s.programStartedAt), now) / 7));
   const firstUndone = list.findIndex((k) => !s.progress.some((p) => p.lesson === k));
   const byWeek = Math.min(week, list.length - 1);
   return list[firstUndone === -1 ? byWeek : Math.min(byWeek, firstUndone)];

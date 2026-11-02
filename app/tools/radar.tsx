@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { DateTimeField } from '@/components/DateTimeField';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Chips, Field, H2, IconButton, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
 import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
@@ -22,7 +23,10 @@ const list = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]) : [])
 /** Early-warning radar: everyone's small observations in one place, before drift becomes a relapse. */
 export default function RadarScreen() {
   const { t } = useTranslation('safety');
-  const { state, me, member, update, mode } = useFamily();
+  const { state, me, member, update, save, mode } = useFamily();
+  const observing = useRef(false);
+  const observeId = useRef<{ sign: string; id: string } | null>(null);
+  const [observeFailed, setObserveFailed] = useState<string | null>(null);
   const { lovedName, helper } = useTogether();
   const [picked, setPicked] = useState<string | null>(null);
   const [other, setOther] = useState('');
@@ -50,10 +54,19 @@ export default function RadarScreen() {
   const signs = [...plan.warningSigns, ...common.filter((c) => !plan.warningSigns.includes(c))];
   const usingCommon = !plan.warningSigns.length;
 
-  const observe = (sign: string) => {
+  const observe = async (sign: string) => {
     const clean = clip(sign.trim(), 200);
-    if (!clean) return;
-    update((s) => ({ ...s, observations: [...s.observations, { id: uid(), memberId: me.id, sign: clean, note: clip(note.trim(), 500), selfReport: self, createdAt: new Date().toISOString() }] }));
+    if (!clean || observing.current) return;
+    observing.current = true;
+    setObserveFailed(null);
+    // One id across tries of the same sign: a save can land and lose its answer.
+    if (observeId.current?.sign !== clean) observeId.current = { sign: clean, id: uid() };
+    const { id } = observeId.current;
+    const refused = await save((s) => (s.observations.some((x) => x.id === id) ? s : { ...s, observations: [...s.observations, { id, memberId: me.id, sign: clean, note: clip(note.trim(), 500), selfReport: self, createdAt: new Date().toISOString() }] }));
+    observing.current = false;
+    // "Your family will see this" only once it's there; what was typed stays to try again.
+    if (refused) return setObserveFailed(friendlyError(refused));
+    observeId.current = null;
     setSavedSign(clean);
     setPicked(null);
     setOther('');
@@ -213,6 +226,7 @@ export default function RadarScreen() {
       <Sheet visible={picked !== null} onClose={() => setPicked(null)} title={picked ?? ''}>
         <Field label={t('radar.noteLabel')} placeholder={t('radar.notePlaceholder')} value={note} onChangeText={setNote} multiline maxLength={500} />
         <Button icon="eye" title={self ? t('radar.saveSelf') : t('radar.save')} onPress={() => picked && observe(picked)} />
+        {observeFailed ? <Small style={{ color: colors.coralDeep }}>{observeFailed}</Small> : null}
         {picked && helper && !plan.warningSigns.includes(picked) ? (
           <Button kind="ghost" icon="add-circle" title={t('radar.addToPlan')} onPress={() => addToPlan(picked)} />
         ) : null}

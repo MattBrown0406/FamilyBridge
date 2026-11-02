@@ -42,7 +42,7 @@ type Fam = {
 };
 function mount(path: string, family: Fam) {
   const slots: any[] = []; let at = 0;
-  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => { slots[k] = typeof v === 'function' ? v(slots[k]) : v; }]; } };
+  const react = { useRef: (current: any) => ({ current }), useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => { slots[k] = typeof v === 'function' ? v(slots[k]) : v; }]; } };
   const updates: any[] = [];
   const me = { id: 'a', role: 'parent', name: 'A' };
   // Like FamilyStore.save: shows the edit at once and resolves with the refusal, or null. A closure that returns the

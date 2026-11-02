@@ -315,6 +315,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   // The care part of the last read failed: its empty lists don't mean this family has no professional.
   const [careUnread, setCareUnread] = useState(false);
   const announced = useRef(new Set<string>());
+  const announcing = useRef(new Set<string>());
   const [isAdmin, setIsAdmin] = useState(false);
   const stateRef = useRef(state);
   const modeRef = useRef<Mode>('loading');
@@ -933,7 +934,16 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             notifyFamily(e.event, e.id);
           });
           // After a moment, so a row that landed is there to read, unless a retry has announced it by then.
-          unsure?.forEach((e) => setTimeout(() => { if (!announced.current.has(e.id)) notifyFamily(e.event, e.id); }, UNSURE_NOTIFY_MS));
+          unsure?.forEach((e) => {
+            if (announcing.current.has(e.id)) return;
+            announcing.current.add(e.id);
+            setTimeout(() => {
+              announcing.current.delete(e.id);
+              if (announced.current.has(e.id)) return;
+              announced.current.add(e.id);
+              notifyFamily(e.event, e.id);
+            }, UNSURE_NOTIFY_MS);
+          });
           if (errors.length) {
             refused = errors[0];
             setSyncError(friendlyError(errors[0]));

@@ -138,7 +138,7 @@ Deno.serve(async (req) => {
       if (error || !t) { out.push({ kit_code: r.kitCode, ok: false, error: saveFailure(error) }); continue; }
       testId = t.id;
       if (first) notifyId = t.id;
-      else if (before && before !== row.result) await changed(t.id);
+      else if (!left && before && before !== row.result) await changed(t.id);
     }
     // A rejected sample has no result: the test it had saved goes (the family is told below, once the kit says so).
     const rejecting = r.status === 'rejected' && kit.status !== 'rejected';

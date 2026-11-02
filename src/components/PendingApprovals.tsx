@@ -46,6 +46,8 @@ export function PendingApprovals() {
             <Small>{t('onlyParents')}</Small>
           )}
           <Small>{t('checkRole')}</Small>
+          {/* Added without a phone and now joining: both rows would show, as two people. */}
+          {m.role === 'recovery' && state.members.some((x) => x.role === 'recovery' && !x.left && !x.userId) ? <Small style={{ color: colors.ink }}>{t('samePerson')}</Small> : null}
         </Card>
       ))}
       {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}

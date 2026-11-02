@@ -122,7 +122,8 @@ export default function Naloxone() {
               const who = [h ? t('naloxone.heldBy', { name: h.name }) : t('naloxone.noHolder'), t(`naloxone.kinds.${k.kind}`)].join(' · ');
               const statusText = status === 'noDate' ? t('naloxone.status.noDate') : t(`naloxone.status.${status}`, { day: fmtDayYear(k.expiresOn!) });
               return (
-                <Row key={k.id} style={{ alignItems: 'flex-start' }}>
+                <View key={k.id} style={{ gap: space(1) }}>
+                <Row style={{ alignItems: 'flex-start' }}>
                   {h ? <Avatar member={h} size={28} /> : <Ionicons name="location" size={24} color={colors.sage} />}
                   {/* A screen reader reads the kit itself (where, who, type, status); "Edit kit" is what a tap does. */}
                   <Pressable style={{ flex: 1, gap: 3 }} onPress={() => openKit(k)} accessibilityRole="button" accessibilityLabel={[where, who, statusText].join(', ')} accessibilityHint={t('naloxone.edit')}>
@@ -132,8 +133,9 @@ export default function Naloxone() {
                       <Pill text={statusText} color={KIT_STATUS_COLOR[status]} />
                     </View>
                   </Pressable>
-                  <ConfirmButton icon="trash-outline" title={t('common:actions.remove')} message={t('naloxone.removeConfirm', { where: k.location || t('naloxone.noLocation') })} onConfirm={() => removeKit(k.id)} />
                 </Row>
+                  <ConfirmButton icon="trash-outline" title={t('common:actions.remove')} message={t('naloxone.removeConfirm', { where: k.location || t('naloxone.noLocation') })} onConfirm={() => removeKit(k.id)} />
+                </View>
               );
             })}
             {ready.attention.length ? <Small style={{ color: colors.coralDeep }}>{t('naloxone.replaceTip')}</Small> : null}

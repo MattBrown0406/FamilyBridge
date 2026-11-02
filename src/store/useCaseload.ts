@@ -3,6 +3,7 @@ import { dayKey } from '@/lib/dates';
 import { daysInRecovery } from '@/lib/recoveryDays';
 import { serverNowMs } from '@/lib/serverClock';
 import { awaitingReplySince, caseStatus, computeSignals, median, medianReplyHours, type CaseStatus, type Signal } from '@/lib/signals';
+import { currentRecovery } from '@/lib/recoveryRows';
 import { usePro } from '@/store/ProStore';
 import type { CareSession, CareTask, CareMessage, Member, ProCase } from '@/types';
 
@@ -39,7 +40,7 @@ export function useCaseload() {
       const messages = pro.messages.filter((m) => m.familyId === fid);
       const sessions = pro.sessions.filter((s) => s.familyId === fid).sort((a, b) => a.at.localeCompare(b.at));
       const signals = computeSignals({ family: c.family, scopes: c.link.scopes, tasks, messages, orgId: pro.org.id, now, crisis: c.link.kind === 'crisis' });
-      const lovedOne = c.family.members.find((m) => m.role === 'recovery' && !m.left) ?? c.family.members.find((m) => m.role === 'recovery');
+      const lovedOne = currentRecovery(c.family.members);
       const stamps = [
         ...messages.map((m) => m.at),
         ...c.family.meetings.map((m) => `${m.date}T12:00:00.000Z`),

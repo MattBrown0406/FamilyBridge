@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { useTogether } from '@/components/together/useTogether';
+import { confirmLeave } from '@/components/unsavedChanges';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { fmtWhen, money } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
@@ -28,6 +29,8 @@ export default function PactScreen() {
   const { lovedName, helper, demo } = useTogether();
   const pact = currentPact(state);
   const [editing, setEditing] = useState<PactBody | null>(null);
+  const openedAs = useRef<string | null>(null);
+  if (openedAs.current === null && editing) openedAs.current = JSON.stringify(editing);
   // The pact the sheet was opened from (null: none, from Start), and whether another helper's save got there first.
   const [base, setBase] = useState<PactBase>(null);
   const [stale, setStale] = useState(false);
@@ -50,7 +53,15 @@ export default function PactScreen() {
     setAttempt(undefined);
     setRefusedAt(null);
     setBase(p ? { version: p.version, body: p.body } : null);
+    openedAs.current = null;
     setEditing(p ? { ...p.body, will: [...p.body.will], wont: [...p.body.wont], answers: { ...p.body.answers } } : template());
+  };
+  // Asks first when there's work in it: a stray tap outside the sheet would lose the draft.
+  const closeEditor = () => {
+    if (JSON.stringify(editing) === openedAs.current) return setEditing(null);
+    void confirmLeave().then((leave) => {
+      if (leave) setEditing(null);
+    });
   };
   const [scriptOpen, setScriptOpen] = useState(false);
   const [sKind, setSKind] = useState<ScriptKind>('money');
@@ -286,7 +297,7 @@ export default function PactScreen() {
         </Section>
       ) : null}
 
-      <Sheet visible={!!editing} onClose={() => setEditing(null)} title={t('pact.title')}>
+      <Sheet visible={!!editing} onClose={closeEditor} title={t('pact.title')}>
         {editing ? (
           <>
             <Field label={t('pact.goal')} placeholder={t('pact.goalPlaceholder', { name: lovedName })} value={editing.goal} onChangeText={(v) => setEditing({ ...editing, goal: v })} multiline maxLength={300} />
