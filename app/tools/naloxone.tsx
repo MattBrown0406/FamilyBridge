@@ -42,6 +42,7 @@ export default function Naloxone() {
   const { t } = useTranslation('safety');
   const { state, me, member, update, save } = useFamily();
   const { lovedName } = useTogether();
+  const self = me.role === 'recovery';
   const [edit, setEdit] = useState<NaloxoneKit | null>(null);
   const [holder, setHolder] = useState('');
   const [where, setWhere] = useState('');
@@ -118,9 +119,10 @@ export default function Naloxone() {
         <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
           <Row>
             <Ionicons name="alert-circle" size={22} color={colors.coral} />
-            <H2 style={{ flex: 1, color: colors.coralDeep, fontSize: 17 }}>{t('naloxone.lowTitle', { name: lovedName })}</H2>
+            {/* The person in recovery reads it about themselves. */}
+            <H2 style={{ flex: 1, color: colors.coralDeep, fontSize: 17 }}>{t(self ? 'naloxone.lowTitleSelf' : 'naloxone.lowTitle', { name: lovedName })}</H2>
           </Row>
-          <Body>{t(low.reason === 'cameHome' ? 'naloxone.lowCameHome' : 'naloxone.lowRelapse', { name: lovedName })}</Body>
+          <Body>{t(`${low.reason === 'cameHome' ? 'naloxone.lowCameHome' : 'naloxone.lowRelapse'}${self ? 'Self' : ''}`, { name: lovedName })}</Body>
         </Card>
       ) : null}
 

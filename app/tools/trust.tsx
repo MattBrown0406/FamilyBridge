@@ -57,7 +57,7 @@ export default function TrustLadder() {
       <Stack.Screen options={{ title: t('trust.title') }} />
       <Intro icon="trending-up" color={colors.sage}>{helper ? t('trust.intro') : t('trust.forYou')}</Intro>
       {helper ? <Button icon="add" title={t('trust.add')} onPress={() => setOpen(true)} /> : null}
-      {steps.length === 0 ? <Small>{t('trust.empty', { name: lovedName })}</Small> : null}
+      {steps.length === 0 ? <Small>{me.role === 'recovery' ? t('trust.emptySelf') : t('trust.empty', { name: lovedName })}</Small> : null}
 
       <Section title={t('trust.title')}>
         {steps.map((x) => {

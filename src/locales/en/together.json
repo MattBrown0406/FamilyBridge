@@ -454,6 +454,7 @@
     "title": "Trust ladder",
     "intro": "Trust comes back through steady actions over time. Agree ahead of time on what each step takes — and what it earns back — so nobody has to argue about it later.",
     "empty": "No steps yet. Start with something small that {{name}} would like back.",
+    "emptySelf": "No steps yet. Your family adds the ones you agree on together. You can suggest one at the next family meeting.",
     "add": "Add a step",
     "stepTitle": "What it earns back",
     "stepTitlePlaceholder": "e.g. Car keys back",

@@ -454,6 +454,7 @@
     "title": "Escalera de confianza",
     "intro": "La confianza regresa con acciones constantes a lo largo del tiempo. Acuerden de antemano qué requiere cada paso — y qué se recupera con él — para que nadie tenga que discutirlo después.",
     "empty": "Todavía no hay pasos. Empiecen con algo pequeño que a {{name}} le gustaría recuperar.",
+    "emptySelf": "Todavía no hay pasos. Tu familia agrega los que acuerdan juntos. Puedes sugerir uno en la próxima reunión familiar.",
     "add": "Agregar un paso",
     "stepTitle": "Qué se recupera",
     "stepTitlePlaceholder": "p. ej., Las llaves del carro",
