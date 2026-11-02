@@ -24,7 +24,7 @@ const list = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]) : [])
 export default function RadarScreen() {
   const { t } = useTranslation('safety');
   const { state, me, member, update, save } = useFamily();
-  const { lovedName, helper } = useTogether();
+  const { loved, lovedName, helper } = useTogether();
   const [picked, setPickedState] = useState<string | null>(null);
   // The sheet's sign as of now, for a save that answers after the sheet closed or another sign opened.
   const pickedNow = useRef<string | null>(null);
@@ -78,6 +78,9 @@ export default function RadarScreen() {
   const pastPick = !yearly && dayKey(dateDay) < todayKey;
 
   const self = me.role === 'recovery';
+  // The facts below (obsessive thinking, appointments, coming home, days in) are the loved one's: only they read them
+  // as "you". Anyone else, a second person in recovery included, reads them with the loved one's name.
+  const isLoved = !!loved && me.id === loved.id;
   const fullView = helper || (self && state.radarShared);
   // The person in recovery sees only their own observations unless the family shares the radar. The database
   // enforces this for real accounts; the demo holds everyone's, so filter here too.
@@ -136,13 +139,13 @@ export default function RadarScreen() {
   };
   const reason = (x: RadarReason) => {
     // The person in recovery (when the radar is shared) reads these about themselves; the sign count is neutral.
-    const who = self && x.key !== 'signs' ? 'Self' : '';
+    const who = isLoved && x.key !== 'signs' ? 'Self' : '';
     if (x.key === 'craving') return x.prior === undefined ? t(`radar.reasons.cravingNew${who}`, { name: lovedName, recent: x.recent }) : t(`radar.reasons.craving${who}`, { name: lovedName, recent: x.recent, prior: x.prior });
     return t(`radar.reasons.${x.key}${who}`, { count: x.count, name: lovedName });
   };
   const windowText = (w: RiskWindow) => {
     // The person in recovery reads these about themselves ("You came home…"), and day 0 reads as today.
-    const who = self ? 'Self' : '';
+    const who = isLoved ? 'Self' : '';
     if (w.kind === 'cameHome') return { title: t(`radar.windows.cameHome${who}${w.daysIn === 0 ? 'Today' : ''}`, { name: lovedName, from: t(`radar.from.${w.from}`), count: w.daysIn }), tip: t('radar.windows.cameHomeTip') };
     if (w.kind === 'relapse') return { title: t(`radar.windows.relapse${who}`, { name: lovedName }), tip: t('radar.windows.relapseTip') };
     if (w.kind === 'early') return { title: t(`radar.windows.early${who}${w.daysIn === 0 ? 'Today' : ''}`, { name: lovedName, count: w.daysIn }), tip: t('radar.windows.earlyTip') };
@@ -233,7 +236,8 @@ export default function RadarScreen() {
                     <Row style={{ gap: 4, flexWrap: 'wrap' }}>
                       {g.observers.map((id) => <Avatar key={id} member={member(id)} size={20} />)}
                       <Small>· {relTime(g.last)}</Small>
-                      {g.selfReported ? <Pill text={t('radar.selfReported', { name: lovedName })} color={colors.sage} /> : null}
+                      {/* "{{name}} said so too": only when the loved one noted it themselves, and never shown to them about their own words. */}
+                      {g.selfReported && !isLoved && !!loved && g.observers.includes(loved.id) ? <Pill text={t('radar.selfReported', { name: lovedName })} color={colors.sage} /> : null}
                     </Row>
                   </View>
                 </Row>

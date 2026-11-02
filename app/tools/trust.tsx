@@ -20,7 +20,7 @@ import type { Agreement, TrustStep } from '@/types';
 export default function TrustLadder() {
   const { t } = useTranslation('together');
   const { state, me, update, save: saveFamily } = useFamily();
-  const { lovedName, helper, demo } = useTogether();
+  const { loved, lovedName, helper, demo } = useTogether();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [requirement, setRequirement] = useState('');
@@ -57,7 +57,7 @@ export default function TrustLadder() {
       <Stack.Screen options={{ title: t('trust.title') }} />
       <Intro icon="trending-up" color={colors.sage}>{helper ? t('trust.intro') : t('trust.forYou')}</Intro>
       {helper ? <Button icon="add" title={t('trust.add')} onPress={() => setOpen(true)} /> : null}
-      {steps.length === 0 ? <Small>{me.role === 'recovery' ? t('trust.emptySelf') : t('trust.empty', { name: lovedName })}</Small> : null}
+      {steps.length === 0 ? <Small>{loved && me.id === loved.id ? t('trust.emptySelf') : t('trust.empty', { name: lovedName })}</Small> : null}
 
       <Section title={t('trust.title')}>
         {steps.map((x) => {

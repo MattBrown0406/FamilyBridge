@@ -57,14 +57,17 @@ function mountAsk(refuse: (string | null)[]) {
 // The real hard-date helpers (the screen's "today" is the stubbed dayKey, 2026-11-02).
 const dayKeys = loadModule('src/lib/dayKeys.ts', {});
 const safety = { ...loadModule('src/lib/safety.ts', { '@/lib/dates': dayKeys, '@/lib/recoveryDays': { savedStartDay: () => null } }), __dayKey: dayKeys.dayKey };
-function mountRadar(refuse: (string | null)[], extra: any = {}, opts: { role?: string; windows?: any[]; reasons?: any[] } = {}) {
+// The person in recovery viewing is the loved one unless opts.loved names someone else (a second person in recovery).
+function mountRadar(refuse: (string | null)[], extra: any = {}, opts: { role?: string; windows?: any[]; reasons?: any[]; loved?: any } = {}) {
   const me = { id: 'm1', name: 'Dana', role: opts.role ?? 'parent' };
+  const loved = opts.loved ?? (me.role === 'recovery' ? me : { id: 'r1', name: 'Jordan', role: 'recovery' });
   const h = harness(refuse, { familyId: 'f', members: [me], observations: [], agenda: [], radarShared: false, riskDates: [], relapsePlan: { warningSigns: ['Skipping meals', 'Up all night'], steps: [], whatWeWillNotDo: [] }, ...extra }, me);
   const { default: Radar } = loadModule('app/tools/radar.tsx', {
     ...h.common,
     // A given day keeps its own date; "today" is 2026-11-02.
     '@/lib/dates': { ...h.common['@/lib/dates'], dayKey: (d?: Date) => (d ? safety.__dayKey(d) : '2026-11-02') },
-    '@/lib/safety': { ...safety, radar: (st: any) => ({ level: 'calm', reasons: opts.reasons ?? [], signs: st.observations.map((o: any) => ({ sign: o.sign, count: 1, observers: [o.memberId], last: o.createdAt })) }), riskWindows: () => opts.windows ?? [] },
+    '@/components/together/useTogether': { useTogether: () => ({ lovedName: 'Jordan', helper: true, loved }) },
+    '@/lib/safety': { ...safety, radar: (st: any) => ({ level: 'calm', reasons: opts.reasons ?? [], signs: st.observations.map((o: any) => ({ sign: o.sign, count: 1, observers: [o.memberId], last: o.createdAt, selfReported: !!o.selfReport })) }), riskWindows: () => opts.windows ?? [] },
     '@/lib/scores': { isApprover: () => true },
   });
   const render = () => { h.reset(); return all(Radar()); };
@@ -393,4 +396,27 @@ test('radar: the warning-sign lines speak to the person in recovery when the rad
     const r = JSON.parse(readFileSync(`src/locales/${l}/safety.json`, 'utf8')).radar.reasons;
     for (const k of ['cravingSelf', 'cravingNewSelf', 'missedAppointmentsSelf_one', 'missedAppointmentsSelf_other', 'selfReportSelf_one', 'selfReportSelf_other']) assert.ok(r[k] && !r[k].includes('{{name}}'), `${l} ${k}`);
   }
+});
+
+test('radar: a second person in recovery reads the loved one\'s facts by name, not as "you"', () => {
+  const sibling = { loved: { id: 'r1', name: 'Jordan', role: 'recovery' } };
+  const reasons = [{ key: 'signs', count: 2 }, { key: 'craving', recent: 6, prior: 3 }, { key: 'missedAppointments', count: 1 }, { key: 'selfReport', count: 2 }];
+  const lines = mountRadar([], { radarShared: true }, { role: 'recovery', reasons, ...sibling }).render()
+    .filter((x) => x.type === 'Small' && typeof x.props.children === 'string' && x.props.children.startsWith('radar.reasons.')).map((x) => x.props.children);
+  assert.deepEqual(lines, ['radar.reasons.signs', 'radar.reasons.craving', 'radar.reasons.missedAppointments', 'radar.reasons.selfReport']);
+  const windows = [{ kind: 'cameHome', from: 'treatment', daysIn: 0, active: true }, { kind: 'relapse', day: '2026-11-01', active: true }];
+  const nodes = mountRadar([], {}, { role: 'recovery', windows, ...sibling }).render();
+  const texts = nodes.map((x) => x.props?.children).filter((c) => typeof c === 'string');
+  assert.ok(texts.includes('radar.windows.cameHomeToday') && texts.includes('radar.windows.relapse'), 'named windows');
+  assert.ok(!texts.some((c) => /Self/.test(c) && c.startsWith('radar.windows.')), 'no "you" windows');
+});
+
+test('radar: "{{name}} said so too" shows only for the loved one\'s own report, and never to the loved one', () => {
+  const at = new Date().toISOString();
+  const obs = (memberId: string) => [{ id: 'o1', memberId, sign: 'Up all night', note: '', selfReport: true, createdAt: at }];
+  const pills = (role: string, memberId: string, loved?: any) => mountRadar([], { radarShared: true, observations: obs(memberId) }, { role, loved }).render()
+    .filter((x) => x.type === 'Pill' && x.props.text === 'radar.selfReported').length;
+  assert.equal(pills('parent', 'r1'), 1, 'a parent sees that the loved one said so too');
+  assert.equal(pills('recovery', 'm1'), 0, 'the loved one is not told about their own words');
+  assert.equal(pills('parent', 's2'), 0, 'a sibling\'s own report is not the loved one\'s');
 });

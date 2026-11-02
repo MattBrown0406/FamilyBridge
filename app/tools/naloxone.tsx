@@ -41,8 +41,9 @@ function LinkRow({ link, icon, sub }: { link: ResourceLink; icon: React.Componen
 export default function Naloxone() {
   const { t } = useTranslation('safety');
   const { state, me, member, update, save } = useFamily();
-  const { lovedName } = useTogether();
-  const self = me.role === 'recovery';
+  const { loved, lovedName } = useTogether();
+  // The kit is for the loved one: only they read its warnings as "you" (not a second person in recovery).
+  const self = !!loved && me.id === loved.id;
   const [edit, setEdit] = useState<NaloxoneKit | null>(null);
   const [holder, setHolder] = useState('');
   const [where, setWhere] = useState('');
