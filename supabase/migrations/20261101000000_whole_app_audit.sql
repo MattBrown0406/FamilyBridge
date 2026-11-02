@@ -3365,3 +3365,30 @@ begin
   delete from family_members where id = p_member;
   return 'member';
 end $$;
+
+-- 59n) The admin portal's member removal (admin_remove_member, section 56b) has the same gap 59m closed for account
+--     deletion: it removes the person's chat and care messages but kept the family's stored insights, which quote
+--     them. It now deletes that family's stored insights too. Everything else is as in 56b (the lock, 'gone',
+--     'last_account', service role only).
+create or replace function public.admin_remove_member(p_member uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare fid uuid; target family_members;
+begin
+  select family_id into fid from family_members where id = p_member;
+  if fid is null then return 'gone'; end if;
+  perform 1 from families where id = fid for update;
+  select * into target from family_members where id = p_member;
+  if target.id is null then return 'gone'; end if;
+  if target.status = 'active' and target.user_id is not null and not exists (
+       select 1 from family_members m where m.family_id = fid and m.id <> p_member and m.user_id is not null and m.status = 'active') then
+    raise exception 'last_account';
+  end if;
+  delete from chat_messages where member_id = p_member;
+  delete from care_messages where sender_member_id = p_member;
+  -- Stored Family Insights quote their words (signals, coaching): the family's are removed; the next run makes new ones.
+  delete from family_insights where family_id = fid;
+  delete from family_members where id = p_member;
+  return 'removed';
+end $$;
+revoke all on function public.admin_remove_member(uuid) from public, anon, authenticated;
+grant execute on function public.admin_remove_member(uuid) to service_role;
