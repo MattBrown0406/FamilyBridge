@@ -42,4 +42,10 @@ insert into finance_requests(id, family_id, requester_id, amount, purpose, categ
   ('00000000-0000-0000-0000-00000000aa04', '00000000-0000-0000-0000-0000000000f4', '00000000-0000-0000-0000-0000000001a5', 5, 'p', 'c', 'vendor', 'pending', '{}', null);
 -- A goal whose steps isn't a list: the constraint must not fail the migration.
 insert into goals(family_id, title, steps) values ('00000000-0000-0000-0000-0000000000f3', 'bad steps', '{"a":1}');
+-- Messages the audience backfill reads, a practice's among them: it runs against what's already there.
+insert into org_staff(id, org_id, name, role, status) values ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-00000000c004', 'Pat', 'owner', 'active');
+insert into care_messages(id, family_id, org_id, sender_member_id, sender_staff_id, text, urgent, at) values
+  ('00000000-0000-0000-0000-00000000bb01', '00000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-00000000c004', null, '00000000-0000-0000-0000-00000000d001', 'routine', false, now() - interval '30 days'),
+  ('00000000-0000-0000-0000-00000000bb02', '00000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-00000000c004', '00000000-0000-0000-0000-0000000001a3', null, 'he has a knife', true, now() - interval '2 hours'),
+  ('00000000-0000-0000-0000-00000000bb03', '00000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-00000000c004', null, '00000000-0000-0000-0000-00000000d001', 'are you safe?', false, now() - interval '1 hour');
 set session_replication_role = origin;

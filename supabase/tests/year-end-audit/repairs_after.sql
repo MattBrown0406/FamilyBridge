@@ -32,4 +32,8 @@ do $$ begin
   raise exception 'FAIL: a new goal with bad steps';
 exception when check_violation then null;
 end $$;
+-- Messages already there get their audience by the same rule.
+select pg_temp.ok((select not hidden_from_recovery from care_messages where id = '00000000-0000-0000-0000-00000000bb01'), 'an old routine message stays visible');
+select pg_temp.ok((select hidden_from_recovery from care_messages where id = '00000000-0000-0000-0000-00000000bb02'), 'an urgent message becomes private');
+select pg_temp.ok((select hidden_from_recovery and answers_member = '00000000-0000-0000-0000-0000000001a3' from care_messages where id = '00000000-0000-0000-0000-00000000bb03'), 'its answer too, and it answers the sender');
 select 'year-end audit repairs: all passed' as result;

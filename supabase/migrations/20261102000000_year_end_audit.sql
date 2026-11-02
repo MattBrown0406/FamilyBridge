@@ -733,6 +733,18 @@ alter table public.care_messages add column if not exists answers_member uuid re
 alter table public.care_messages add column if not exists audience_choice text check (audience_choice in ('everyone', 'helpers'));
 create index if not exists care_messages_answers_member_idx on public.care_messages (answers_member);
 
+-- Someone in recovery who asks for help while a helper's session is open joins it (start_crisis_session): the crisis
+-- line is paged, and from then on the link is theirs to see. Server-only.
+create table if not exists public.crisis_participants (
+  link_id uuid not null references public.family_links(id) on delete cascade,
+  member_id uuid not null references public.family_members(id) on delete cascade,
+  joined_at timestamptz not null default now(),
+  primary key (link_id, member_id)
+);
+create index if not exists crisis_participants_member_id_idx on public.crisis_participants (member_id);
+alter table public.crisis_participants enable row level security;
+revoke all on public.crisis_participants from anon, authenticated;
+
 create or replace function public.care_message_audience(fid uuid, oid uuid, p_sender uuid, p_urgent boolean, p_at timestamptz, p_choice text default null, p_answers uuid default null, out hidden boolean, out answers uuid)
 language plpgsql stable security definer set search_path = public as $$
 declare
@@ -839,18 +851,6 @@ create policy msgs_read on public.care_messages for select using (
    and (not hidden_from_recovery or not public.i_am_recovery(family_id)
         or sender_member_id = public.my_member_id(family_id) or answers_member = public.my_member_id(family_id)))
   or public.pro_linked(family_id, org_id));
-
--- Someone in recovery who asks for help while a helper's session is open joins it (start_crisis_session): the crisis
--- line is paged, and from then on the link is theirs to see. Server-only.
-create table if not exists public.crisis_participants (
-  link_id uuid not null references public.family_links(id) on delete cascade,
-  member_id uuid not null references public.family_members(id) on delete cascade,
-  joined_at timestamptz not null default now(),
-  primary key (link_id, member_id)
-);
-create index if not exists crisis_participants_member_id_idx on public.crisis_participants (member_id);
-alter table public.crisis_participants enable row level security;
-revoke all on public.crisis_participants from anon, authenticated;
 
 -- A crisis link is this person's if they started its latest session or joined since then. An old session of theirs on
 -- a link that a helper has reopened doesn't count.
