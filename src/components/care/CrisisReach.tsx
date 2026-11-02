@@ -200,7 +200,8 @@ export function CrisisReach() {
       setStatus(st);
       if (!st.configured) {
         setNote('notConfigured');
-      } else if (st.requiresPlus && !st.premium) {
+      } else if (st.requiresPlus && !st.premium && st.credits < 1) {
+        // A bought session is spent even without Plus (the server allows it); the server's plus-required stays below.
         setNote('plus');
       } else {
         const r = await startCrisis();

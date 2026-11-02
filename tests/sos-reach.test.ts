@@ -214,3 +214,31 @@ test('round 38: a retry to practice A after trying practice B keeps A\'s id (A i
   assert.equal(sent.at(-1)!.org, 'oB');
   assert.equal(sent.at(-1)!.id, b[0].id, 'B keeps its id');
 });
+
+test('round 84: a family without Plus that holds a bought session starts it when the setting needs Plus', async () => {
+  const care: any = { links: [], orgs: [], staff: [], handoffs: [] };
+  let started = 0;
+  const r = mountReach(care, {
+    crisisStatus: async () => ({ configured: true, requiresPlus: true, premium: false, includedRemaining: 0, credits: 1 }),
+    startCrisis: async () => { started++; return { orgId: 'crisis-org' }; },
+  });
+  for (let i = 0; i < 3; i++) await tick();
+  await r.find(r.render(), 'sos.founderButton').onPress();
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(started, 1, 'the press spends the credit (the server allows it)');
+  assert.deepEqual(care.opened, ['crisis-org']);
+  assert.equal(r.shows('sos.plusNeeded'), false);
+
+  // No credit: still told it needs Plus, and nothing is started.
+  const none: any = { links: [], orgs: [], staff: [], handoffs: [] };
+  let tried = 0;
+  const n = mountReach(none, {
+    crisisStatus: async () => ({ configured: true, requiresPlus: true, premium: false, includedRemaining: 1, credits: 0 }),
+    startCrisis: async () => { tried++; return { orgId: 'crisis-org' }; },
+  });
+  for (let i = 0; i < 3; i++) await tick();
+  await n.find(n.render(), 'sos.founderButton').onPress();
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(tried, 0);
+  assert.ok(n.shows('sos.plusNeeded'));
+});
