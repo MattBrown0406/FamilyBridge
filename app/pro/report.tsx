@@ -19,6 +19,7 @@ export default function OutcomesReportScreen() {
   const { pro } = usePro();
   const [month, setMonth] = useState(() => dayKey().slice(0, 7));
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   // "Copied" is about the month that was copied.
   useEffect(() => setCopied(false), [month]);
   const r = useMemo(() => (pro ? outcomesReport(pro, month) : null), [pro, month]);
@@ -54,8 +55,10 @@ export default function OutcomesReportScreen() {
       try {
         await navigator.clipboard.writeText(text);
         setCopied(true);
+        setCopyFailed(false);
       } catch {
         setCopied(false);
+        setCopyFailed(true);
       }
     } else Share.share({ message: text }).catch(() => {});
   };
@@ -96,6 +99,7 @@ export default function OutcomesReportScreen() {
         <Small>{t('report.footnote')}</Small>
       </Card>
       <Button small kind="secondary" icon={copied ? 'checkmark' : 'share-outline'} title={copied ? t('copied') : t('report.share')} onPress={share} />
+      {copyFailed ? <Small style={{ color: colors.coralDeep }}>{t('common:errors.copyFailed')}</Small> : null}
 
       <Section title={t('report.integrity.title')}>
         <Card style={{ gap: space(2) }}>

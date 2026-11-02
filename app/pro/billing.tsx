@@ -44,6 +44,9 @@ export default function PracticeBilling() {
   const [msg, setMsg] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  // A link can name a plan to buy. Otherwise the choices start on the plan they have: nobody fixing a card should land on
+  // the cheapest one.
+  const seeded = useRef(PAID.includes(params.plan as PaidPlan));
   // Left the screen: stop waiting for the App Store's change to reach the plan.
   const left = useRef(false);
   useEffect(() => {
@@ -86,6 +89,16 @@ export default function PracticeBilling() {
   }
 
   const active = !!status && status.plan !== 'none' && !!status.planUntil;
+  useEffect(() => {
+    if (seeded.current || !status) return;
+    seeded.current = true;
+    if (PAID.includes(status.plan as PaidPlan)) setPlan(status.plan as PaidPlan);
+    if (status.billingPeriod) setPeriod(status.billingPeriod);
+  }, [status]);
+  const limitNow = active ? PLAN_LIMITS[status!.plan as PaidPlan] : undefined;
+  const limitChosen = PLAN_LIMITS[plan];
+  // null is unlimited.
+  const fewerFamilies = limitNow !== undefined && limitChosen !== null && (limitNow === null || limitChosen! < limitNow);
   // Still on the App Store: the server says so (appleActive); from an older function, an App Store row not canceled.
   // A canceled App Store subscription can be followed by a card checkout on the web.
   const onApple = active && (status?.appleActive ?? (status?.source === 'apple' && status?.status !== 'canceled'));
@@ -284,6 +297,8 @@ export default function PracticeBilling() {
                 {PLAN_LIMITS[plan] === null ? t('plan.unlimited') : t('billing.families', { count: PLAN_LIMITS[plan]! })}
               </Small>
             </View>
+            {status?.status === 'past_due' ? <Small style={{ color: colors.ink }}>{t('billing.pastDueCard')}</Small> : null}
+            {fewerFamilies ? <Small style={{ color: colors.coralDeep }}>{t('billing.fewerFamilies', { limit: limitChosen })}</Small> : null}
             <Button icon="lock-closed" title={busy === 'checkout' ? t('common:actions.oneMoment') : t('billing.checkout')} disabled={!!busy} onPress={checkout} />
             <Small>{t('billing.squareNote')}</Small>
           </Card>

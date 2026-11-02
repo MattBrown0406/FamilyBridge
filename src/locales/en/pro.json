@@ -160,6 +160,7 @@
   "guidanceLength": "{{count}} of {{max}} characters",
   "guidanceNotSaved": "Your guidance wasn't saved. What you typed is still here — try Save again.",
   "guidanceChanged": "A teammate changed this while you were typing. Saving replaces theirs: “{{text}}”",
+  "guidanceClearedByOther": "A teammate cleared this while you were typing. Saving puts your words in its place.",
   "guidanceUseTheirs": "Use theirs instead",
   "saved": "Saved",
   "notSavedKept": "That wasn't saved. What you typed is still here, so you can try again.",
@@ -453,7 +454,7 @@
     "status": {
       "active": "Renews automatically · paid through {{date}}",
       "canceling": "Won't renew · ends {{date}}",
-      "past_due": "Renewal payment failed · update your card · paid through {{date}}",
+      "past_due": "Renewal payment failed · paid through {{date}}",
       "canceled": "Ended · paid through {{date}}",
       "manual": "Paid through {{date}}"
     },
@@ -485,6 +486,8 @@
     "appleLegal": "Subscriptions renew automatically until cancelled at least 24 hours before the period ends. Payment is charged to your Apple ID; manage or cancel in your Apple ID settings.",
     "onWebIos": "Your plan is billed outside the App Store, so it can’t be changed in the app.",
     "appleActive": "Your plan is billed through the App Store. To switch to online billing, cancel it on your iPhone first (Settings → your name → Subscriptions), then come back when it ends.",
+    "pastDueCard": "To use a new card, check out here on your current plan. That pays for your next period and adds it to what's already paid.",
+    "fewerFamilies": "This plan covers up to {{limit}} families, fewer than your current plan.",
     "alreadyOnPlan": "You're already on this plan.",
     "finishing": "Your last payment is still being set up, and your plan is already on. Try again in a few minutes.",
     "squareNotReady": "Online payment isn't set up yet. Email {{email}} and we'll get you started.",

@@ -3,5 +3,6 @@ export function webLink(typed?: string | null): string | null {
   const v = typed?.trim();
   if (!v) return null;
   if (/^https?:\/\/\S+$/i.test(v)) return v;
-  return /^[^\s/@:]+\.[^\s@:]{2,}$/.test(v) ? `https://${v}` : null;
+  // A name that ends in letters, in one case: not a phone number (555.123.4567), "e.g." or "Dr.Smith".
+  return /^[^\s/@:,]+\.(?:[a-z]{2,}|[A-Z]{2,})(?:[/?#]\S*)?$/.test(v) ? `https://${v}` : null;
 }

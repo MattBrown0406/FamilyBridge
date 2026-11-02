@@ -2,13 +2,14 @@ import { Stack } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
+import { ConfirmButton } from '@/components/ConfirmButton';
 import { FamilySquaresOffer } from '@/components/ServiceOffers';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { withNewRow } from '@/lib/newRow';
-import { familyMembers, meetingsThisWeek } from '@/lib/scores';
+import { canManageFamily, familyMembers, managesMedsFor, meetingsThisWeek } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import type { MeetingType, Verification } from '@/types';
@@ -19,7 +20,7 @@ const WHEN = ['today', 'yesterday', 'twoDaysAgo'] as const;
 
 export default function Meetings() {
   const { t } = useTranslation('meetings');
-  const { state, me, member, update, save: saveEdit } = useFamily();
+  const { state, me, member, mode, update, save: saveEdit } = useFamily();
   const TYPE_LABEL = Object.fromEntries(TYPES.map((k) => [k, t(`types.${k}`)])) as Record<MeetingType, string>;
   const VERIFY_LABEL = Object.fromEntries(VERIFY.map((v) => [v, t(`verify.${v}`)])) as Record<Verification, string>;
   const WHEN_LABEL = Object.fromEntries(WHEN.map((w) => [w, t(`when.${w}`)])) as Record<(typeof WHEN)[number], string>;
@@ -136,6 +137,10 @@ export default function Meetings() {
                 <Pill text={VERIFY_LABEL[m.verification]} icon="person" color={colors.muted} />
               </Row>
               {m.takeaway ? <Body style={{ fontStyle: 'italic', color: colors.muted }}>"{m.takeaway}"</Body> : null}
+              {/* As the server allows: that person, whoever acts for them, or a parent or partner. */}
+              {managesMedsFor(state, me.id, mode === 'synced', m.memberId) || canManageFamily(me, state.members, mode === 'demo') ? (
+                <ConfirmButton title={t('common:actions.delete')} message={t('deleteConfirm')} icon="trash-outline" onConfirm={() => void update((s) => ({ ...s, meetings: s.meetings.filter((x) => x.id !== m.id) }))} />
+              ) : null}
             </Card>
           );
         })}

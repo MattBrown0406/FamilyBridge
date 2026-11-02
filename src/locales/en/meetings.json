@@ -1,4 +1,5 @@
 {
+  "deleteConfirm": "Delete this meeting from the family's record?",
   "title": "Meeting Tracker",
   "intro": "Recovery is a family project. Your loved one goes to their meetings — and family members go to theirs (Al-Anon, Nar-Anon, CRAFT). Everyone sets a weekly goal.",
   "logMeeting": "Log a meeting",

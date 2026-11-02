@@ -69,6 +69,7 @@
     "parentsOnly": "Solo un padre, una madre o una pareja puede hacer eso.",
     "notYours": "Solo la persona a la que le corresponde puede cambiar eso.",
     "changedElsewhere": "Esto se cambió o se quitó en otro dispositivo.",
+    "copyFailed": "No se pudo copiar. Selecciona el texto y cópialo tú.",
     "savedByAnother": "Alguien más de tu familia guardó un cambio mientras editabas, así que no se guardó nada. Esta es su versión ahora: vuelve a hacer tu cambio y guarda.",
     "notInFamily": "Ya no formas parte de esta familia.",
     "memberLeft": "Esa persona ya no forma parte de esta familia, así que la tarea no se le asignó. La lista se actualizará.",

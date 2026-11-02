@@ -129,7 +129,7 @@ export default function Family() {
       const nav = globalThis.navigator as Navigator | undefined;
       if (nav?.share) nav.share({ text: message }).catch(() => {});
       // Alert does nothing on the web, so confirm the copy on the page itself.
-      else if (nav?.clipboard) nav.clipboard.writeText(message).then(() => setCopied(true)).catch(() => setCopyFailed(true));
+      else if (nav?.clipboard) nav.clipboard.writeText(message).then(() => { setCopied(true); setCopyFailed(false); }).catch(() => { setCopied(false); setCopyFailed(true); });
       else setCopyFailed(true);
     } else {
       Share.share({ message }).catch(() => {});

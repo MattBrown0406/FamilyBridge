@@ -4,6 +4,7 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useUnsavedGuard } from '@/components/unsavedChanges';
 import { useTabDrafts } from '@/lib/tabDrafts';
+import { orgName } from '@/lib/orgName';
 import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { Segmented } from '@/components/care/Segmented';
@@ -59,7 +60,8 @@ export default function ProfessionalDetail() {
   // An SOS session has no tasks tab: a link to them opens its messages.
   const tab = link?.kind === 'crisis' && !CRISIS_TABS.includes(chosenTab) ? 'messages' : chosenTab;
   const org = care.orgs.find((o) => o.id === orgId);
-  const staffName = (id?: string) => care.staff.find((s) => s.id === id)?.name ?? org?.name ?? '';
+  const shownName = orgName(org);
+  const staffName = (id?: string) => care.staff.find((s) => s.id === id)?.name ?? shownName;
   const messages = care.messages.filter((m) => m.orgId === orgId);
   const tasks = care.tasks.filter((x) => x.orgId === orgId);
   const sessions = care.sessions.filter((s) => s.orgId === orgId).sort((a, b) => b.at.localeCompare(a.at));
@@ -110,14 +112,14 @@ export default function ProfessionalDetail() {
 
   return (
     <Screen endKey={tab === 'messages' ? `${link.id}:messages` : undefined} followKey={tab === 'messages' ? messages.length : undefined}>
-      <Stack.Screen options={{ title: org.name }} />
+      <Stack.Screen options={{ title: shownName }} />
       {familyPendingHandoffs(care.handoffs, care.links).filter((h) => h.kind === 'invite' && h.toOrgId === org.id).map((h) => (
         <HandoffReview key={h.id} h={h} />
       ))}
       <Card style={{ gap: space(2) }}>
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ flex: 1 }}>
-            <H2>{org.name}</H2>
+            <H2>{shownName}</H2>
             <Small>
               {t(`kinds.${org.kind}`)}
               {link.leadStaffId ? ` · ${t('leadBy', { name: staffName(link.leadStaffId) })}` : ''}
@@ -163,7 +165,7 @@ export default function ProfessionalDetail() {
             }, () => 'refused' as const);
           }}
           composerNote={link.kind === 'crisis' ? null : t(me.role === 'recovery' ? 'crisisFamilySees' : 'threadAudience')}
-          placeholder={t('messagePlaceholder', { name: org.name })}
+          placeholder={t('messagePlaceholder', { name: shownName })}
           empty={link.kind === 'crisis' ? t('crisisEmpty') : t('noMessages')}
           disabled={expired}
           // A crisis line takes a family's quoted threat (the server skips the filter for it).
@@ -206,7 +208,7 @@ export default function ProfessionalDetail() {
       {tab === 'privacy' ? (
         <View style={{ gap: space(4) }}>
           <Card style={{ gap: space(3) }}>
-            <H2>{t('whatTheySee', { name: org.name })}</H2>
+            <H2>{t('whatTheySee', { name: shownName })}</H2>
             {!canDecide ? <Small>{t('onlyParentsChange')}</Small> : null}
             <ScopeToggles value={draftScopes ?? link.scopes} disabled={!canDecide || expired} onChange={changeScopes} />
             {/* Here, where the switch that snapped back is: at the bottom of the tab it's off screen. */}
@@ -219,7 +221,7 @@ export default function ProfessionalDetail() {
               <Ionicons name="sparkles" size={18} color={savingAi ?? link.aiAllowed ? colors.plum : colors.muted} style={{ marginTop: 2 }} />
               <View style={{ flex: 1 }}>
                 <Body style={{ fontWeight: '700' }}>{t('aiPermission.title')}</Body>
-                <Small>{t('aiPermission.body', { name: org.name })}</Small>
+                <Small>{t('aiPermission.body', { name: shownName })}</Small>
               </View>
               <Switch accessibilityLabel={t('aiPermission.title')} value={savingAi ?? !!link.aiAllowed} disabled={!canDecide || expired || savingAi !== null} onValueChange={changeAi} />
             </Row>
@@ -230,7 +232,7 @@ export default function ProfessionalDetail() {
               <Ionicons name="sparkles" size={18} color={colors.plum} />
               <H2 style={{ fontSize: 15, flex: 1 }}>{t('guidanceTitle')}</H2>
             </Row>
-            <Small style={{ color: colors.ink }}>{link.guidance ? t('guidanceIntro', { name: org.name }) : t('guidanceNone', { name: org.name })}</Small>
+            <Small style={{ color: colors.ink }}>{link.guidance ? t('guidanceIntro', { name: shownName }) : t('guidanceNone', { name: shownName })}</Small>
             {link.guidance ? <Body style={{ fontStyle: 'italic' }}>“{link.guidance}”</Body> : null}
           </Card>
 
@@ -249,7 +251,7 @@ export default function ProfessionalDetail() {
           {canDecide ? (
             confirmOff ? (
               <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
-                <Body>{t('disconnectConfirm', { name: org.name })}</Body>
+                <Body>{t('disconnectConfirm', { name: shownName })}</Body>
                 <Row style={{ gap: 8, flexWrap: 'wrap' }}>
                   <Button kind="danger" icon="unlink" title={disconnecting ? t('common:actions.oneMoment') : t('disconnect')} disabled={disconnecting} onPress={async () => {
                     if (leaving.current) return;

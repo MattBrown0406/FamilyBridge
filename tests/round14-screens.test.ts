@@ -11,7 +11,8 @@ test('a website as most people type it opens; anything else isn\'t a link', () =
   assert.equal(webLink(' www.hope-center.org/intake '), 'https://www.hope-center.org/intake');
   assert.equal(webLink('https://hopecenter.org'), 'https://hopecenter.org');
   assert.equal(webLink('HTTP://hopecenter.org'), 'HTTP://hopecenter.org');
-  for (const no of ['', '   ', 'call them', 'javascript:alert(1)', 'mailto:a@b.org', 'a@b.org', 'intake line', undefined, null]) assert.equal(webLink(no), null, String(no));
+  assert.equal(webLink('hope.org/intake?x=1'), 'https://hope.org/intake?x=1');
+  for (const no of ['', '   ', 'call them', 'javascript:alert(1)', 'mailto:a@b.org', 'a@b.org', 'intake line', '555.123.4567', 'e.g.', 'Dr.Smith', 'hope.org,', undefined, null]) assert.equal(webLink(no), null, String(no));
 });
 
 test('a name at the start of a sentence is capitalized in both languages', async () => {
@@ -38,5 +39,15 @@ test('the Plus page lists the program it charges for, and doesn\'t call it free'
     assert.ok(sub.benefits.program.title && sub.benefits.program.body, lang);
     assert.match(sub.benefits.support.body, lang === 'en' ? /first three lessons/ : /tres primeras lecciones/);
     assert.ok(sub.getApp && sub.upsell.docs && sub.upsell.letters, lang);
+  }
+});
+
+test('a practice shows under the name it chose for families, wherever one is shown', () => {
+  const { orgName } = loadModule('src/lib/orgName.ts', {});
+  assert.equal(orgName({ name: 'Sunrise LLC', brandName: 'Sunrise Recovery' }), 'Sunrise Recovery');
+  assert.equal(orgName({ name: 'Sunrise LLC', brandName: '  ' }), 'Sunrise LLC');
+  assert.equal(orgName(undefined), '');
+  for (const f of ['app/tools/professional/[orgId].tsx', 'src/components/care/CareTeamCard.tsx', 'src/components/care/CrisisReach.tsx']) {
+    assert.doesNotMatch(readFileSync(f, 'utf8'), /\borg\??\.name\b/, f);
   }
 });

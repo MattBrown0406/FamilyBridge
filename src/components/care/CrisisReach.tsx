@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Row, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
+import { orgName } from '@/lib/orgName';
 import { urgentSendFailure } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
@@ -89,10 +90,10 @@ export function CrisisReach() {
   useEffect(() => {
     if (crisisId && note === 'started') setNote(null);
   }, [crisisId, note]);
-  const orgName = (id: string) => care.orgs.find((o) => o.id === id)?.name ?? '';
+  const practiceName = (id: string) => orgName(care.orgs.find((o) => o.id === id));
   const leadName = (id: string) => {
     const l = live.find((x) => x.orgId === id);
-    return care.staff.find((s) => s.id === l?.leadStaffId)?.name ?? orgName(id);
+    return care.staff.find((s) => s.id === l?.leadStaffId)?.name ?? practiceName(id);
   };
 
   // 0) The account couldn't be loaded (offline): no message or session can go out, and the store's offline answers are
@@ -166,7 +167,7 @@ export function CrisisReach() {
             <View key={l.id} style={{ gap: space(2) }}>
               <Row>
                 <Ionicons name="checkmark-circle" size={20} color={colors.sage} />
-                <Body style={{ flex: 1 }}>{t('sos.sent', { name: orgName(l.orgId) })}</Body>
+                <Body style={{ flex: 1 }}>{t('sos.sent', { name: practiceName(l.orgId) })}</Body>
               </Row>
               <Button kind="secondary" icon="chatbubbles" title={t('sos.openConversation')} onPress={() => openThread(l.orgId)} />
             </View>
@@ -183,7 +184,7 @@ export function CrisisReach() {
             />
           ),
         )}
-        <Small style={{ color: colors.ink }}>{t('sos.careTeamNote', { name: orgName(ongoing[0].orgId) })}</Small>
+        <Small style={{ color: colors.ink }}>{t('sos.careTeamNote', { name: practiceName(ongoing[0].orgId) })}</Small>
       </Card>
     );
   }

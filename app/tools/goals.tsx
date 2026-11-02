@@ -92,7 +92,7 @@ export default function Goals() {
             {g.steps.map((st, i) => (
               <ChoicePressable key={i} accessibilityRole="checkbox" aria-checked={st.done} accessibilityLabel={st.text} onPress={() => toggle(g.id, i)} style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
                 <Ionicons name={st.done ? 'checkbox' : 'square-outline'} size={22} color={st.done ? colors.sage : colors.muted} />
-                <Body style={st.done ? { textDecorationLine: 'line-through', color: colors.muted } : undefined}>{st.text}</Body>
+                <Body style={st.done ? { flex: 1, textDecorationLine: 'line-through', color: colors.muted } : { flex: 1 }}>{st.text}</Body>
               </ChoicePressable>
             ))}
             <Row style={{ justifyContent: 'flex-end', borderTopWidth: 1, borderTopColor: colors.line, paddingTop: space(2.5) }}>

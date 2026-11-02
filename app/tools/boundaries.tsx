@@ -53,8 +53,16 @@ export default function Boundaries() {
       };
     });
 
-  const log = (b: Boundary, held: boolean) =>
+  // The one just logged here can be taken back: a slip reaches the family's practice for a week.
+  const [justLogged, setJustLogged] = useState<string | null>(null);
+  const log = (b: Boundary, held: boolean) => {
+    setJustLogged(b.id);
     update((s) => ({ ...s, boundaries: s.boundaries.map((x) => (x.id === b.id ? { ...x, log: [...x.log, { day: dayKey(), held }] } : x)) }));
+  };
+  const undoLog = (b: Boundary) => {
+    setJustLogged(null);
+    update((s) => ({ ...s, boundaries: s.boundaries.map((x) => (x.id === b.id ? { ...x, log: x.log.slice(0, -1) } : x)) }));
+  };
 
   const save = () => {
     if (!ifText.trim() || !thenText.trim() || inFlight.current) return;
@@ -146,6 +154,11 @@ export default function Boundaries() {
                   <Pressable accessibilityRole="button" accessibilityLabel={t('didntHold')} onPress={() => log(b, false)}>
                     <Pill text={t('didntHold')} icon="refresh" color={colors.coral} />
                   </Pressable>
+                  {justLogged === b.id && b.log.length ? (
+                    <Pressable accessibilityRole="button" accessibilityLabel={t('undoLog')} onPress={() => undoLog(b)}>
+                      <Pill text={t('undoLog')} icon="arrow-undo" color={colors.muted} />
+                    </Pressable>
+                  ) : null}
                 </Row>
                 {b.ownerId === me.id || canManageFamily(me, state.members) ? (
                   <ConfirmButton icon="trash" title={t('common:actions.remove')} message={t('removeConfirm')} onConfirm={() => update((s) => ({ ...s, boundaries: s.boundaries.filter((x) => x.id !== b.id) }))} />

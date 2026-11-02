@@ -23,13 +23,16 @@ import { removeStaffErrorKey } from '@/lib/removeErrors';
 function CodeCard({ label, code, body, share, children }: { label: string; code: string; body: string; share: string; children?: ReactNode }) {
   const { t } = useTranslation('pro');
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const doShare = async () => {
     if (Platform.OS === 'web') {
       try {
         await navigator.clipboard.writeText(share);
         setCopied(true);
+        setCopyFailed(false);
       } catch {
         setCopied(false);
+        setCopyFailed(true);
       }
     } else {
       Share.share({ message: share }).catch(() => {});
@@ -43,6 +46,7 @@ function CodeCard({ label, code, body, share, children }: { label: string; code:
       </Text>
       <Small>{body}</Small>
       <Button small kind="secondary" icon={copied ? 'checkmark' : 'share-outline'} title={copied ? t('copied') : t('shareCode')} onPress={doShare} />
+      {copyFailed ? <Small style={{ color: colors.coralDeep }}>{t('common:errors.copyFailed')}</Small> : null}
       {children}
     </Card>
   );
@@ -55,6 +59,7 @@ export default function Practice() {
   const { rows } = useCaseload();
   const brand = useBrand();
   const [err, setErr] = useState<string | null>(null);
+  const [staffErr, setStaffErr] = useState<{ id: string; text: string } | null>(null);
   const owner = me?.role === 'owner';
   const orgId = pro?.org.id;
   // The staff code lets anyone join the team, so only the owner can read it (not part of the practice's row).
@@ -145,7 +150,7 @@ export default function Practice() {
 
       {pro.org.connectCode ? (
         <>
-          <CodeCard key={pro.org.connectCode} label={t('connectCodeLabel')} code={pro.org.connectCode} body={t('connectCodeBody')} share={t('connectShare', { name: pro.org.name, code: pro.org.connectCode })} />
+          <CodeCard key={pro.org.connectCode} label={t('connectCodeLabel')} code={pro.org.connectCode} body={t('connectCodeBody')} share={t('connectShare', { name: pro.org.brandName?.trim() || pro.org.name, code: pro.org.connectCode })} />
           <ConnectFamilies code={pro.org.connectCode} practice={brand?.name ?? pro.org.brandName ?? pro.org.name} />
         </>
       ) : null}
@@ -221,13 +226,15 @@ export default function Practice() {
                   message={t('removeStaff.confirm', { name: s.name })}
                   onConfirm={async () => {
                     // A failed earlier remove's message doesn't outlive this try.
-                    setErr(null);
+                    setStaffErr(null);
                     const { error } = (await supabase?.rpc('remove_staff', { p_staff: s.id })) ?? { error: null };
-                    if (error) setErr(t(removeStaffErrorKey(error.message)));
+                    if (error) setStaffErr({ id: s.id, text: t(removeStaffErrorKey(error.message)) });
                     await refresh().catch(() => {});
                   }}
                 />
               ) : null}
+              {/* Here, next to the button: further down it's off screen and the person looks removed. */}
+              {staffErr?.id === s.id ? <Small style={{ color: colors.coralDeep }}>{staffErr.text}</Small> : null}
             </Card>
           );
         })}

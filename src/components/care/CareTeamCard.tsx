@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 import { Card, Pill, Row, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
+import { orgName } from '@/lib/orgName';
 import { isLinkLive } from '@/store/careMap';
 import { useFamily } from '@/store/FamilyStore';
 import { useCare } from '@/store/useCare';
@@ -34,14 +35,14 @@ export function CareTeamCard() {
   for (const m of messages) if (m.senderMemberId === me.id && m.at > (lastMine.get(m.orgId) ?? '')) lastMine.set(m.orgId, m.at);
   const fresh = messages.filter((m) => m.senderStaffId && m.at > (lastMine.get(m.orgId) ?? '')).sort((a, b) => b.at.localeCompare(a.at))[0];
   const org = care.orgs.find((o) => o.id === (fresh?.orgId ?? links[0].orgId));
-  const staff = (id?: string) => care.staff.find((s) => s.id === id)?.name ?? org?.name ?? '';
+  const staff = (id?: string) => care.staff.find((s) => s.id === id)?.name ?? orgName(org);
   return (
     <Section title={t('todayTitle')}>
       <Pressable accessibilityRole="button" onPress={() => router.push(links.length === 1 ? { pathname: '/tools/professional/[orgId]', params: { orgId: links[0].orgId, ...(!fresh && myTasks.length ? { tab: 'tasks' } : {}) } } : '/tools/professionals')}>
         <Card style={{ gap: space(2.5) }}>
           <Row>
             <Ionicons name="briefcase" size={18} color={colors.bridgeDeep} />
-            <Text style={{ flex: 1, fontWeight: '800', color: colors.ink }}>{links.length === 1 ? org?.name : t('practicesCount', { count: links.length })}</Text>
+            <Text style={{ flex: 1, fontWeight: '800', color: colors.ink }}>{links.length === 1 ? orgName(org) : t('practicesCount', { count: links.length })}</Text>
             <Ionicons name="chevron-forward" size={16} color={colors.muted} />
           </Row>
           {fresh ? (

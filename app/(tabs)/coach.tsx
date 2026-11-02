@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAiConsent } from '@/components/AiConsent';
 import { FreeLeft, PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { useFreeAi } from '@/lib/freeAi';
+import { orgName } from '@/lib/orgName';
 import { isLinkLive } from '@/store/careMap';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -236,7 +237,7 @@ export default function Coach() {
           <Pill
             icon="briefcase"
             color={colors.plum}
-            text={t('careTeam:coachFollows', { name: state.care?.orgs.find((o) => o.id === state.care?.links.find((l) => isLinkLive(l) && l.guidance)?.orgId)?.name ?? '' })}
+            text={t('careTeam:coachFollows', { name: orgName(state.care?.orgs.find((o) => o.id === state.care?.links.find((l) => isLinkLive(l) && l.guidance)?.orgId)) })}
           />
         ) : null}
         <View style={styles.modes}>

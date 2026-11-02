@@ -3,6 +3,8 @@ import { Stack } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
+import { ConfirmButton } from '@/components/ConfirmButton';
+import { canManageFamily, managesMedsFor } from '@/lib/scores';
 import { Avatar, Body, Button, Card, Field, Intro, Row, Screen, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
 import { friendlyError } from '@/lib/errors';
@@ -14,7 +16,7 @@ import { colors, space } from '@/theme';
 
 export default function Wins() {
   const { t } = useTranslation('wins');
-  const { state, me, member, update, save } = useFamily();
+  const { state, me, member, mode, update, save } = useFamily();
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
@@ -80,6 +82,10 @@ export default function Wins() {
                 {w.cheers.length} · {w.cheers.map((c) => member(c)?.name).filter(Boolean).join(', ') || t('cheer')}
               </Text>
             </Pressable>
+            {/* As the server allows: that person, whoever acts for them, or a parent or partner. */}
+            {managesMedsFor(state, me.id, mode === 'synced', w.memberId) || canManageFamily(me, state.members, mode === 'demo') ? (
+              <ConfirmButton title={t('common:actions.delete')} message={t('deleteConfirm')} icon="trash-outline" onConfirm={() => void update((s) => ({ ...s, wins: s.wins.filter((x) => x.id !== w.id) }))} />
+            ) : null}
           </Card>
         );
       })}

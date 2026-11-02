@@ -74,7 +74,7 @@ const together = { useTogether: () => ({ lovedName: 'Jordan', helper: true, demo
 const SHEETS: { path: string; open: string; sheet: string; fields: string[]; list: string; save: string; given?: Record<string, any>; mode?: string }[] = [
   { path: 'app/tools/goals.tsx', open: 'addGoal', sheet: 'newGoal', fields: ['goalLabel', 'whyLabel', 'stepsLabel'], list: 'goals', save: 'saveGoal' },
   { path: 'app/tools/meetings.tsx', open: 'logMeeting', sheet: 'logMeeting', fields: ['sheet.name', 'sheet.takeaway'], list: 'meetings', save: 'common:actions.save',
-    given: { '@/lib/dates': days, '@/lib/scores': { familyMembers: (s: any) => s.members, meetingsThisWeek: () => 0 } } },
+    given: { '@/lib/dates': days, '@/lib/scores': { canManageFamily: () => false, familyMembers: (s: any) => s.members, managesMedsFor: () => false, meetingsThisWeek: () => 0 } } },
   { path: 'app/tools/appointments.tsx', open: 'add', sheet: 'add', fields: ['sheet.title', 'sheet.provider'], list: 'appointments', save: 'common:actions.save',
     given: { '@/lib/dates': days, '@/lib/labels': { apptName: (a: any) => a.title }, '@/lib/scores': { apptAttendance: () => null, canManageFamily: () => true, pct: () => '', recoveryDefault: () => 'jordan', recoveryMember: () => undefined } } },
   { path: 'app/tools/medications.tsx', open: 'add', sheet: 'add', fields: ['sheet.name', 'sheet.dose'], list: 'medications', save: 'common:actions.save',
@@ -315,7 +315,7 @@ test('talk about it at the meeting: "added" only once saved (alignment map and l
 
 test('wins and the agenda: a refusal keeps the text; once saved it clears, but not what was typed on top', async () => {
   const store = familyStore(base());
-  const wins = mount('app/tools/wins.tsx', store, { '@/lib/dates': days, '@/lib/moderation': { moderate: () => ({ level: 'ok' }) } });
+  const wins = mount('app/tools/wins.tsx', store, { '@/lib/dates': days, '@/lib/scores': { canManageFamily: () => false, managesMedsFor: () => false }, '@/lib/moderation': { moderate: () => ({ level: 'ok' }) } });
   const field = () => wins.nodes().find((n) => n.type === 'Field').props;
   field().onChangeText('Slept well');
   const tap = wins.button('post').props.onPress;
@@ -416,7 +416,7 @@ test('appointments: the "I went" sheet keeps the note on a refusal', async () =>
 
 test('meetings: every way of backing a log up reads as what the person says, with no green check', () => {
   const rows = ['self', 'sponsor', 'photo', 'location'].map((verification, i) => ({ id: `m${i}`, memberId: 'dana', type: 'AA', name: 'Group', date: '2026-11-01', verification }));
-  const s = mount('app/tools/meetings.tsx', familyStore({ ...base(), meetings: rows }), { '@/lib/dates': days, '@/lib/scores': { familyMembers: () => [], meetingsThisWeek: () => 0 } });
+  const s = mount('app/tools/meetings.tsx', familyStore({ ...base(), meetings: rows }), { '@/lib/dates': days, '@/lib/scores': { familyMembers: () => [], canManageFamily: () => false, managesMedsFor: () => false, meetingsThisWeek: () => 0 } });
   const pill = (v: string) => s.nodes().find((n) => n.type === 'Pill' && n.props.text === `verify.${v}`).props;
   for (const v of ['photo', 'location', 'sponsor', 'self']) {
     assert.notEqual(pill(v).icon, 'checkmark-circle', v);
@@ -595,7 +595,7 @@ for (const c of SHEETS) {
 
 test('wins: it saved but the answer was lost: Post again leaves one win, and keeps its cheers', async () => {
   const store = serverStore(base(), 'wins');
-  const s = mount('app/tools/wins.tsx', store, { '@/lib/dates': days, '@/lib/moderation': { moderate: () => ({ level: 'ok' }) } });
+  const s = mount('app/tools/wins.tsx', store, { '@/lib/dates': days, '@/lib/scores': { canManageFamily: () => false, managesMedsFor: () => false }, '@/lib/moderation': { moderate: () => ({ level: 'ok' }) } });
   const field = () => s.nodes().find((n) => n.type === 'Field').props;
   const send = async () => { s.button('post').props.onPress(); await tick(); await tick(); };
   field().onChangeText('Slept well');
@@ -628,4 +628,25 @@ test('withNewRow: adds, replaces, keeps what it was told to, and hands back the 
   assert.equal(withNewRow(rows, { ...row, steps: [{ done: false, text: 't' }] }), rows, 'nor does the order of JSON keys');
   const edited = withNewRow(rows, { ...row, name: 'y', at: 'now' }, { keep: ['at'] });
   assert.deepEqual(edited, [{ ...row, name: 'y', at: 'then' }]);
+});
+
+test('a meeting or win logged by mistake can be deleted by whoever the server allows, after asking', () => {
+  const at = '2026-10-01T10:00:00.000Z';
+  const meeting = { id: 'm1', memberId: 'jordan', type: 'aa', name: 'Tuesday', date: '2026-10-01', verification: 'self', takeaway: '' };
+  const win = { id: 'w1', memberId: 'jordan', text: 'A good day', at, cheers: [] };
+  const open = (path: string, seed: any, allowed: boolean) => {
+    const store = familyStore({ ...base(), ...seed });
+    const scores = { canManageFamily: () => false, managesMedsFor: () => allowed, familyMembers: () => [], meetingsThisWeek: () => 0 };
+    return { store, s: mount(path, store, { '@/lib/dates': days, '@/lib/scores': scores, '@/lib/moderation': { moderate: () => ({ level: 'ok' }) } }) };
+  };
+  const del = (s: any) => s.nodes().find((n: any) => n.type === 'ConfirmButton' && n.props.title === 'common:actions.delete');
+  assert.equal(del(open('app/tools/meetings.tsx', { meetings: [meeting] }, false).s), undefined, 'not someone else\'s');
+  assert.equal(del(open('app/tools/wins.tsx', { wins: [win] }, false).s), undefined);
+  const m = open('app/tools/meetings.tsx', { meetings: [meeting] }, true);
+  assert.equal(del(m.s).props.message, 'deleteConfirm');
+  del(m.s).props.onConfirm();
+  assert.deepEqual(m.store.state.meetings, []);
+  const w = open('app/tools/wins.tsx', { wins: [win] }, true);
+  del(w.s).props.onConfirm();
+  assert.deepEqual(w.store.state.wins, []);
 });

@@ -93,7 +93,7 @@ export function GuidanceCard({ guidance, save, kept }: {
       {refused ? <Small style={{ color: colors.coralDeep }}>{t('guidanceNotSaved')}</Small> : null}
       {theirs !== null && theirs !== draft ? (
         <>
-          <Small style={{ color: colors.coralDeep }}>{t('guidanceChanged', { text: theirs })}</Small>
+          <Small style={{ color: colors.coralDeep }}>{theirs ? t('guidanceChanged', { text: theirs }) : t('guidanceClearedByOther')}</Small>
           <Button small kind="ghost" title={t('guidanceUseTheirs')} onPress={() => { setDraft(theirs); kept?.[1](''); setTheirs(null); setSaved(false); }} />
         </>
       ) : null}

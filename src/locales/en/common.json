@@ -69,6 +69,7 @@
     "parentsOnly": "Only a parent or partner can do that.",
     "notYours": "Only the person it belongs to can change that.",
     "changedElsewhere": "This was changed or removed on another device.",
+    "copyFailed": "Couldn't copy that. Select the text and copy it yourself.",
     "savedByAnother": "Someone else in your family saved a change while you were editing, so nothing was saved. This is their version now: make your change again and save.",
     "notInFamily": "You're no longer in this family.",
     "memberLeft": "That person is no longer in this family, so the task wasn't given to them. The list will refresh.",

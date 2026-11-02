@@ -1074,3 +1074,9 @@ grant execute on function public.merge_placeholder_member(uuid, uuid) to authent
 --     from them). What they can use is crisis_line_status's count.
 drop policy if exists credits_read on public.crisis_credits;
 create policy credits_read on public.crisis_credits for select using (is_family_member(family_id) and not i_am_recovery(family_id));
+
+-- 23) Before connecting, a family sees the practice under the name it set for families, as it does everywhere after.
+create or replace function public.preview_org(p_code text)
+returns table(id uuid, name text, kind text) language sql stable security definer set search_path = public as $$
+  select o.id, coalesce(nullif(trim(o.brand_name), ''), o.name), o.kind from organizations o where o.connect_code = upper(trim(p_code));
+$$;

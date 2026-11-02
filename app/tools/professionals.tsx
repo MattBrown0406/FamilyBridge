@@ -9,6 +9,7 @@ import { HandoffReview } from '@/components/care/HandoffReview';
 import { ScopeToggles } from '@/components/care/ScopeToggles';
 import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
+import { orgName } from '@/lib/orgName';
 import { familyPendingHandoffs } from '@/lib/handoffs';
 import { clearPendingConnect, readPendingConnect } from '@/lib/pendingConnect';
 import { useFamily } from '@/store/FamilyStore';
@@ -61,8 +62,10 @@ export default function Professionals() {
     else if (!o) setErr(t('connect.notFound'));
     // Connecting again would put what they can see back to the defaults.
     else if (active.some((l) => l.orgId === o.id && l.kind !== 'crisis')) {
-      setErr(t('connect.already', { name: o.name }));
+      setErr(t('connect.already', { name: orgName(o) }));
       setFound(null);
+      // A code saved from a link has done its job: it shouldn't fill in and say this again every visit.
+      if (synced) void clearPendingConnect();
       return;
     }
     setFound(o ? { org: o, code: c } : null);
@@ -70,6 +73,7 @@ export default function Professionals() {
 
   const doConnect = async () => {
     if (!found) return;
+    setErr(null);
     setBusy(true);
     const e = await connect(found.code, scopes, found.org);
     setBusy(false);
@@ -138,7 +142,7 @@ export default function Professionals() {
                   <Ionicons name="briefcase" size={22} color={colors.bridgeDeep} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <H2>{o?.name ?? t('unknownPractice')}</H2>
+                  <H2>{orgName(o) || t('unknownPractice')}</H2>
                   <Small>
                     {t(`kinds.${o?.kind ?? 'other'}`)}
                     {lead ? ` · ${t('leadBy', { name: lead.name })}` : ''}
