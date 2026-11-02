@@ -9,6 +9,7 @@ import { Avatar, Body, Button, Card, Field, H2, Intro, Pill, Progress, Row, Scre
 import { fmtWhen } from '@/lib/dates';
 import { clip } from '@/lib/limits';
 import { daysInRecovery } from '@/lib/recoveryDays';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { everyoneAgrees, signers, trustProgress } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
@@ -18,12 +19,15 @@ import type { Agreement, TrustStep } from '@/types';
 /** Trust Ladder: what rebuilds trust in early recovery, and what each step earns back — agreed ahead of time. */
 export default function TrustLadder() {
   const { t } = useTranslation('together');
-  const { state, me, update } = useFamily();
+  const { state, me, update, save: saveFamily } = useFamily();
   const { lovedName, helper, demo } = useTogether();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [requirement, setRequirement] = useState('');
   const [days, setDays] = useState('');
+  // Saving waits for the store: a refused save keeps the sheet and what was typed, with the reason.
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
   const people = signers(state, demo);
   // Days count only from a saved start day (none while the loved one is still using).
   const sober = Math.max(0, daysInRecovery(state) ?? 0);
@@ -33,11 +37,15 @@ export default function TrustLadder() {
 
   const patch = (id: string, fn: (x: TrustStep) => TrustStep) => update((s) => ({ ...s, trustSteps: s.trustSteps.map((x) => (x.id === id ? fn(x) : x)) }));
   const answer = (x: TrustStep, a: Agreement) => patch(x.id, (y) => ({ ...y, agreements: { ...y.agreements, [me.id]: a } }));
-  const add = () => {
-    if (!title.trim()) return;
+  const add = async () => {
+    if (!title.trim() || saving) return;
     const n = Number(days.replace(/\D/g, ''));
     const step: TrustStep = { id: uid(), title: clip(title.trim(), 120), requirement: clip(requirement.trim(), 300), days: n > 0 ? Math.min(n, 3650) : undefined, status: 'working', agreements: { [me.id]: 'agree' }, createdBy: me.id, createdAt: new Date().toISOString() };
-    update((s) => ({ ...s, trustSteps: [...s.trustSteps, step] }));
+    setSaving(true);
+    setSaveErr(null);
+    const refused = await saveFamily((s) => ({ ...s, trustSteps: [...s.trustSteps, step] }));
+    setSaving(false);
+    if (refused) return setSaveErr(friendlyError(refused));
     setTitle('');
     setRequirement('');
     setDays('');
@@ -105,11 +113,12 @@ export default function TrustLadder() {
         })}
       </Section>
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title={t('trust.add')}>
+      <Sheet visible={open} onClose={() => { setOpen(false); setSaveErr(null); }} title={t('trust.add')}>
         <Field label={t('trust.stepTitle')} placeholder={t('trust.stepTitlePlaceholder')} value={title} onChangeText={setTitle} maxLength={120} />
         <Field label={t('trust.requirement')} placeholder={t('trust.requirementPlaceholder')} value={requirement} onChangeText={setRequirement} multiline maxLength={300} />
         <Field label={t('trust.days')} value={days} onChangeText={setDays} keyboardType="number-pad" maxLength={4} />
-        <Button title={t('common:actions.save')} disabled={!title.trim()} onPress={add} />
+        {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
+        <Button title={saving ? t('common:actions.oneMoment') : t('common:actions.save')} disabled={!title.trim() || saving} onPress={add} />
       </Sheet>
     </Screen>
   );

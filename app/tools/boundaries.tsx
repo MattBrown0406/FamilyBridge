@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { dayKey } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { answeringMembers, boundaryAlignment, pct } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
@@ -20,11 +21,14 @@ const TEMPLATES: readonly BoundaryCategory[] = ['money', 'substances', 'communic
 
 export default function Boundaries() {
   const { t } = useTranslation('boundaries');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, update, save: saveFamily } = useFamily();
   const [open, setOpen] = useState(false);
   const [cat, setCat] = useState<BoundaryCategory>('communication');
   const [ifText, setIf] = useState('');
   const [thenText, setThen] = useState('');
+  // Saving waits for the store: a refused save keeps the sheet and what was typed, with the reason.
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
   // Whose answers count: people who can answer for themselves (not removed members or no-account placeholders).
   const people = answeringMembers(state);
   const align = boundaryAlignment(state);
@@ -46,10 +50,14 @@ export default function Boundaries() {
   const log = (b: Boundary, held: boolean) =>
     update((s) => ({ ...s, boundaries: s.boundaries.map((x) => (x.id === b.id ? { ...x, log: [...x.log, { day: dayKey(), held }] } : x)) }));
 
-  const save = () => {
-    if (!ifText.trim() || !thenText.trim()) return;
+  const save = async () => {
+    if (!ifText.trim() || !thenText.trim() || saving) return;
     const b: Boundary = { id: uid(), ownerId: me.id, category: cat, ifText: ifText.trim(), thenText: thenText.trim(), agreements: { [me.id]: 'agree' }, log: [] };
-    update((s) => ({ ...s, boundaries: [...s.boundaries, b] }));
+    setSaving(true);
+    setSaveErr(null);
+    const refused = await saveFamily((s) => ({ ...s, boundaries: [...s.boundaries, b] }));
+    setSaving(false);
+    if (refused) return setSaveErr(friendlyError(refused));
     setOpen(false);
     setIf('');
     setThen('');
@@ -122,7 +130,7 @@ export default function Boundaries() {
         })}
       </Section>
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title={t('propose')}>
+      <Sheet visible={open} onClose={() => { setOpen(false); setSaveErr(null); }} title={t('propose')}>
         <Label>{t('startFromTemplate')}</Label>
         <View style={{ gap: 8 }}>
           {TEMPLATES.map((c) => (
@@ -140,7 +148,8 @@ export default function Boundaries() {
         <Field label={t('ifLabel')} value={ifText} onChangeText={setIf} placeholder={t('ifPlaceholder')} />
         <Field label={t('thenLabel')} value={thenText} onChangeText={setThen} placeholder={t('thenPlaceholder')} />
         <Small>{t('tip')}</Small>
-        <Button title={t('sendForAgreement')} onPress={save} disabled={!ifText.trim() || !thenText.trim()} />
+        {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
+        <Button title={saving ? t('common:actions.oneMoment') : t('sendForAgreement')} onPress={save} disabled={!ifText.trim() || !thenText.trim() || saving} />
       </Sheet>
     </Screen>
   );

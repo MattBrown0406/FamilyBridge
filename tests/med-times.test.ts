@@ -5,7 +5,7 @@ import { loadModule } from './helpers/module';
 
 // Round 45: a discharge plan's dose times read as "8:00" (or none, for an as-needed med) left the medication with no
 // times, and the 7-day row then read every day as all taken (every() over no times is true).
-const aftercare = loadModule('src/lib/aftercare.ts', { '@/lib/id': { uid: () => 'id' }, '@/lib/dayKeys': dayKeys });
+const aftercare = loadModule('src/lib/aftercare.ts', { '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/id': { uid: () => 'id' }, '@/lib/dayKeys': dayKeys });
 const base: any = { members: [{ id: 'me', name: 'A', role: 'recovery' }], medications: [], doseLogs: [], appointments: [], goals: [], careTeam: [], meetingGoals: {}, relapsePlan: { warningSigns: [], steps: [], whatWeWillNotDo: [] } };
 const plan = (times: string[]): any => ({ medications: [{ name: 'Naltrexone', dose: '50 mg', purpose: 'x', times }], appointments: [], goals: [], warningSigns: [], contacts: [], meetingsPerWeek: 0 });
 
@@ -35,7 +35,7 @@ function mountMeds(state: any, now: Date, scores: any) {
     '@/components/ConfirmButton': { ConfirmButton: 'ConfirmButton' },
     '@/components/ui': new Proxy({ isPickable: () => true }, { get: (o: any, k) => (k in o ? o[k] : String(k)) }),
     '@/lib/dates': { ...dayKeys, daysBetween: () => 0, fmtClock: (x: string) => x, fmtDay: (d: string) => d },
-    '@/lib/id': { uid: () => 'new' },
+    '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/id': { uid: () => 'new' },
     '@/lib/limits': { MAX_REFILL_DAYS: 3650, parseRefillDays: () => 30 },
     '@/lib/useNow': { useNow: () => now.getTime() },
     '@/lib/scores': { beforeMedStart: () => false, managesMedsFor: () => true, medAdherence: () => null, pct: () => '-', recoveryDefault: () => 'me', visibleMeds: (s: any) => s.medications, ...scores },

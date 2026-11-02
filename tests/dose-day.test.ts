@@ -23,7 +23,7 @@ function mountMeds(state: any, now: Date) {
     '@/components/ConfirmButton': { ConfirmButton: 'ConfirmButton' },
     '@/components/ui': new Proxy({ isPickable: () => true }, { get: (o: any, k) => (k in o ? o[k] : String(k)) }),
     '@/lib/dates': { ...dayKeys, daysBetween: () => 0, fmtClock: (x: string) => x, fmtDay: (d: string) => d },
-    '@/lib/id': { uid: () => 'new' },
+    '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/id': { uid: () => 'new' },
     '@/lib/limits': { MAX_REFILL_DAYS: 3650, parseRefillDays: () => 30 },
     // useNow re-renders once a minute: the rendered `now` can be up to a minute behind the clock.
     '@/lib/useNow': { useNow: () => now.getTime() },

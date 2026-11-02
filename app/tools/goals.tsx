@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Progress, Row, Screen, Sheet, Small } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -12,7 +13,7 @@ import { ChoicePressable } from '@/components/ChoicePressable';
 
 export default function Goals() {
   const { t } = useTranslation('goals');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, update, save: saveFamily } = useFamily();
   const [open, setOpen] = useState(false);
   const [pickedOwner, setOwner] = useState<string>(me.id);
   // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
@@ -21,16 +22,23 @@ export default function Goals() {
   const [title, setTitle] = useState('');
   const [why, setWhy] = useState('');
   const [steps, setSteps] = useState('');
+  // Saving waits for the store: a refused save keeps the sheet and what was typed, with the reason.
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
 
   const toggle = (gid: string, i: number) =>
     update((s) => ({ ...s, goals: s.goals.map((g) => (g.id === gid ? { ...g, steps: g.steps.map((st, j) => (j === i ? { ...st, done: !st.done } : st)) } : g)) }));
 
   const remove = (gid: string) => update((s) => ({ ...s, goals: s.goals.filter((g) => g.id !== gid) }));
 
-  const save = () => {
-    if (!title.trim()) return;
+  const save = async () => {
+    if (!title.trim() || saving) return;
     const list = steps.split('\n').map((t) => t.trim()).filter(Boolean).map((text) => ({ text, done: false }));
-    update((s) => ({ ...s, goals: [...s.goals, { id: uid(), title: title.trim(), why: why.trim(), ownerId: family ? 'family' : owner, steps: list }] }));
+    setSaving(true);
+    setSaveErr(null);
+    const refused = await saveFamily((s) => ({ ...s, goals: [...s.goals, { id: uid(), title: title.trim(), why: why.trim(), ownerId: family ? 'family' : owner, steps: list }] }));
+    setSaving(false);
+    if (refused) return setSaveErr(friendlyError(refused));
     setOpen(false);
     setTitle('');
     setWhy('');
@@ -71,7 +79,7 @@ export default function Goals() {
           </Card>
         );
       })}
-      <Sheet visible={open} onClose={() => setOpen(false)} title={t('newGoal')}>
+      <Sheet visible={open} onClose={() => { setOpen(false); setSaveErr(null); }} title={t('newGoal')}>
         <Row style={{ gap: 8 }}>
           <Button small kind={!family ? 'primary' : 'secondary'} title={t('personal')} onPress={() => setFamily(false)} />
           <Button small kind={family ? 'primary' : 'secondary'} title={t('wholeFamily')} onPress={() => setFamily(true)} />
@@ -85,7 +93,8 @@ export default function Goals() {
         <Field label={t('goalLabel')} value={title} onChangeText={setTitle} placeholder={t('goalPlaceholder')} />
         <Field label={t('whyLabel')} value={why} onChangeText={setWhy} multiline />
         <Field label={t('stepsLabel')} value={steps} onChangeText={setSteps} multiline placeholder={t('stepsPlaceholder')} />
-        <Button title={t('saveGoal')} onPress={save} disabled={!title.trim()} />
+        {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
+        <Button title={saving ? t('common:actions.oneMoment') : t('saveGoal')} onPress={save} disabled={!title.trim() || saving} />
       </Sheet>
     </Screen>
   );

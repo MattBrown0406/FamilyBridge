@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { callNumber } from '@/components/callNumber';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Field, H2, IconButton, Intro, Row, Screen, Sheet, Small } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -12,11 +13,14 @@ import type { CareContact } from '@/types';
 
 export default function CareTeam() {
   const { t } = useTranslation('care');
-  const { state, member, update } = useFamily();
+  const { state, member, update, save: saveFamily } = useFamily();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [role, setRole] = useState('');
   const [phone, setPhone] = useState('');
+  // Saving waits for the store: a refused save keeps the sheet and what was typed, with the reason.
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
   // The contact being edited (null: adding a new one).
   const [editId, setEditId] = useState<string | null>(null);
 
@@ -35,13 +39,17 @@ export default function CareTeam() {
     setOpen(true);
   };
 
-  const save = () => {
-    if (!name.trim()) return;
+  const save = async () => {
+    if (!name.trim() || saving) return;
     const fields = { name: name.trim(), role: role.trim(), phone: phone.trim() || undefined };
-    update((s) => ({
+    setSaving(true);
+    setSaveErr(null);
+    const refused = await saveFamily((s) => ({
       ...s,
       careTeam: editId ? s.careTeam.map((c) => (c.id === editId ? { ...c, ...fields } : c)) : [...s.careTeam, { id: uid(), ...fields }],
     }));
+    setSaving(false);
+    if (refused) return setSaveErr(friendlyError(refused));
     setOpen(false);
     setEditId(null);
     setName('');
@@ -83,11 +91,12 @@ export default function CareTeam() {
           </Row>
         </Card>
       ))}
-      <Sheet visible={open} onClose={() => setOpen(false)} title={editId ? t('editContact') : t('addContact')}>
+      <Sheet visible={open} onClose={() => { setOpen(false); setSaveErr(null); }} title={editId ? t('editContact') : t('addContact')}>
         <Field label={t('fields.name')} value={name} onChangeText={setName} />
         <Field label={t('fields.role')} value={role} onChangeText={setRole} placeholder={t('fields.rolePlaceholder')} />
         <Field label={t('fields.phone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-        <Button title={t('common:actions.save')} onPress={save} disabled={!name.trim()} />
+        {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
+        <Button title={saving ? t('common:actions.oneMoment') : t('common:actions.save')} onPress={save} disabled={!name.trim() || saving} />
       </Sheet>
     </Screen>
   );

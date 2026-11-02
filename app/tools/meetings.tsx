@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { FamilySquaresOffer } from '@/components/ServiceOffers';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, fmtDay } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { familyMembers, meetingsThisWeek } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
@@ -17,7 +18,7 @@ const WHEN = ['today', 'yesterday', 'twoDaysAgo'] as const;
 
 export default function Meetings() {
   const { t } = useTranslation('meetings');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, update, save: saveFamily } = useFamily();
   const TYPE_LABEL = Object.fromEntries(TYPES.map((k) => [k, t(`types.${k}`)])) as Record<MeetingType, string>;
   const VERIFY_LABEL = Object.fromEntries(VERIFY.map((v) => [v, t(`verify.${v}`)])) as Record<Verification, string>;
   const WHEN_LABEL = Object.fromEntries(WHEN.map((w) => [w, t(`when.${w}`)])) as Record<(typeof WHEN)[number], string>;
@@ -33,12 +34,20 @@ export default function Meetings() {
   const [verification, setVerification] = useState<Verification>('self');
   const [when, setWhen] = useState<(typeof WHEN)[number]>('today');
   const [takeaway, setTakeaway] = useState('');
+  // Saving waits for the store: a refused save keeps the sheet and what was typed, with the reason.
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
   const people = familyMembers(state);
   const logs = [...state.meetings].sort((a, b) => b.date.localeCompare(a.date));
 
-  const save = () => {
+  const save = async () => {
+    if (saving) return;
     const date = dayKey(addDays(new Date(), -WHEN.indexOf(when)));
-    update((s) => ({ ...s, meetings: [{ id: uid(), memberId: who, type: kind, name: name.trim(), date, verification, takeaway: takeaway.trim() || undefined }, ...s.meetings] }));
+    setSaving(true);
+    setSaveErr(null);
+    const refused = await saveFamily((s) => ({ ...s, meetings: [{ id: uid(), memberId: who, type: kind, name: name.trim(), date, verification, takeaway: takeaway.trim() || undefined }, ...s.meetings] }));
+    setSaving(false);
+    if (refused) return setSaveErr(friendlyError(refused));
     setOpen(false);
     setName('');
     setTakeaway('');
@@ -107,7 +116,7 @@ export default function Meetings() {
         })}
       </Section>
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title={t('logMeeting')}>
+      <Sheet visible={open} onClose={() => { setOpen(false); setSaveErr(null); }} title={t('logMeeting')}>
         <Label>{t('sheet.whoWent')}</Label>
         <MemberPicker value={who} onChange={setWho} />
         <Label>{t('sheet.type')}</Label>
@@ -118,7 +127,8 @@ export default function Meetings() {
         <Label>{t('sheet.verification')}</Label>
         <Chips options={VERIFY} value={verification} onChange={setVerification} labels={VERIFY_LABEL} />
         <Field label={t('sheet.takeaway')} value={takeaway} onChangeText={setTakeaway} multiline />
-        <Button title={t('common:actions.save')} onPress={save} />
+        {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
+        <Button title={saving ? t('common:actions.oneMoment') : t('common:actions.save')} disabled={saving} onPress={save} />
       </Sheet>
     </Screen>
   );

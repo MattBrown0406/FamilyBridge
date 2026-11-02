@@ -928,7 +928,8 @@ test('round 25: a refill is due in 1 to 3650 days or not at all, and a wrong num
   const src = readFileSync('app/tools/medications.tsx', 'utf8');
   assert.match(src, /maxLength=\{String\(MAX_REFILL_DAYS\)\.length\}/);
   const save = src.slice(src.indexOf('const save = '), src.indexOf('const setShareFor'));
-  assert.ok(save.indexOf('if (days === null) return setRefillErr(true);') < save.indexOf('update('));
+  const write = save.search(/\b(update|saveFamily)\(/);
+  assert.ok(write > 0 && save.indexOf('if (days === null) return setRefillErr(true);') < write);
   assert.match(src, /t\('sheet\.refillInvalid'\)/);
   for (const l of ['en', 'es']) assert.match(JSON.parse(readFileSync(`src/locales/${l}/medications.json`, 'utf8')).sheet.refillInvalid, /3650/);
 });

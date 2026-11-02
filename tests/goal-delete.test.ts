@@ -23,7 +23,7 @@ test('each goal card has a Delete that asks first and removes only that goal', (
     '@/components/ChoicePressable': { ChoicePressable: 'P' }, 'react-native': { Pressable: 'P', View: 'V' },
     '@/components/ConfirmButton': { ConfirmButton: 'CB' },
     '@/components/ui': new Proxy({ isPickable: () => true }, { get: (o: any, k) => (k in o ? o[k] : String(k)) }),
-    '@/lib/id': { uid: () => 'id' },
+    '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/id': { uid: () => 'id' },
     '@/store/FamilyStore': { useFamily: () => ({ state, me: { id: 'm1' }, member: (id: string) => state.members.find((m: any) => m.id === id), update: (f: any) => { state = f(state); } }) },
     '@/theme': { colors: {}, space: () => 0 },
   });

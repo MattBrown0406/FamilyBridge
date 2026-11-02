@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
 import { addDays, fmtClock, fmtWhen } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { apptName } from '@/lib/labels';
 import { apptAttendance, pct, recoveryDefault, recoveryMember } from '@/lib/scores';
@@ -19,7 +20,7 @@ const STATUS_COLOR: Record<ApptStatus, string> = { upcoming: colors.bridge, atte
 
 export default function Appointments() {
   const { t } = useTranslation('appointments');
-  const { state, me, member, mode, update } = useFamily();
+  const { state, me, member, mode, update, save: saveFamily } = useFamily();
   const KIND_LABEL = Object.fromEntries(KINDS.map((k) => [k, t(`kinds.${k}`)])) as Record<ApptKind, string>;
   const DAY_LABEL = Object.fromEntries(DAYS.map((d) => [d, t(`days.${d}`)])) as Record<(typeof DAYS)[number], string>;
   const TIME_LABEL = Object.fromEntries(TIMES.map((tm) => [tm, fmtClock(tm)])) as Record<(typeof TIMES)[number], string>;
@@ -30,6 +31,9 @@ export default function Appointments() {
   const [kind, setKind] = useState<ApptKind>('therapy');
   const [title, setTitle] = useState('');
   const [provider, setProvider] = useState('');
+  // Saving waits for the store: a refused save keeps the sheet and what was typed, with the reason.
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
   const [day, setDay] = useState<(typeof DAYS)[number]>('tomorrow');
   const [time, setTime] = useState<(typeof TIMES)[number]>('11:00');
   const [noteFor, setNoteFor] = useState<Appointment | null>(null);
@@ -41,13 +45,18 @@ export default function Appointments() {
   const past = sorted.filter((a) => a.status !== 'upcoming').reverse();
   const r = recoveryMember(state);
 
-  const save = () => {
+  const save = async () => {
+    if (saving) return;
     const d = addDays(new Date(), DAY_OFFSET[DAYS.indexOf(day)]);
     const [h, m] = time.split(':').map(Number);
     d.setHours(h, m, 0, 0);
     // Nothing typed still saves the type label, so builds from before reader-language labels show a name; newer builds
     // read a saved label as nothing typed and show it in the reader's language (src/lib/labels.ts).
-    update((s) => ({ ...s, appointments: [...s.appointments, { id: uid(), memberId: who, kind, title: title.trim() || KIND_LABEL[kind], provider: provider.trim(), at: d.toISOString(), status: 'upcoming' }] }));
+    setSaving(true);
+    setSaveErr(null);
+    const refused = await saveFamily((s) => ({ ...s, appointments: [...s.appointments, { id: uid(), memberId: who, kind, title: title.trim() || KIND_LABEL[kind], provider: provider.trim(), at: d.toISOString(), status: 'upcoming' }] }));
+    setSaving(false);
+    if (refused) return setSaveErr(friendlyError(refused));
     setOpen(false);
     setTitle('');
     setProvider('');
@@ -105,7 +114,7 @@ export default function Appointments() {
       <Section title={t('upcoming')}>{upcoming.length ? upcoming.map((a) => card(a, false)) : <Empty icon="calendar-outline" title={t('empty.title')} body={t('empty.body')} />}</Section>
       <Section title={t('history')}>{past.map((a) => card(a, false))}</Section>
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title={t('add')}>
+      <Sheet visible={open} onClose={() => { setOpen(false); setSaveErr(null); }} title={t('add')}>
         <Label>{t('sheet.for')}</Label>
         <MemberPicker value={who} onChange={setWho} />
         <Label>{t('sheet.type')}</Label>
@@ -116,7 +125,8 @@ export default function Appointments() {
         <Chips options={DAYS} value={day} onChange={setDay} labels={DAY_LABEL} />
         <Label>{t('sheet.time')}</Label>
         <Chips options={TIMES} value={time} onChange={setTime} labels={TIME_LABEL} />
-        <Button title={t('common:actions.save')} onPress={save} />
+        {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
+        <Button title={saving ? t('common:actions.oneMoment') : t('common:actions.save')} disabled={saving} onPress={save} />
       </Sheet>
 
       <Sheet visible={!!noteFor} onClose={() => setNoteFor(null)} title={t('attended.title')}>

@@ -6,6 +6,7 @@ import { Switch, Text, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { addDays, dayKey, daysBetween, fmtClock, fmtDay, parseDay } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { MAX_REFILL_DAYS, parseRefillDays } from '@/lib/limits';
 import { useNow } from '@/lib/useNow';
@@ -20,7 +21,7 @@ const SCHEDULE_TIMES: Record<(typeof SCHEDULES)[number], string[]> = { morning: 
 
 export default function Medications() {
   const { t } = useTranslation('medications');
-  const { state, me, mode, member, update } = useFamily();
+  const { state, me, mode, member, update, save: saveFamily } = useFamily();
   const SCHEDULE_LABEL = Object.fromEntries(SCHEDULES.map((k) => [k, t(`schedules.${k}`)])) as Record<(typeof SCHEDULES)[number], string>;
   const synced = mode === 'synced';
   // Only whose meds you look after can be picked: in the demo that's your own, so a med you add stays on the list
@@ -34,6 +35,9 @@ export default function Medications() {
   const [name, setName] = useState('');
   const [dose, setDose] = useState('');
   const [purpose, setPurpose] = useState('');
+  // Saving waits for the store: a refused save keeps the sheet and what was typed, with the reason.
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
   const [sched, setSched] = useState<(typeof SCHEDULES)[number]>('morning');
   const [refillIn, setRefillIn] = useState('30');
   const [refillErr, setRefillErr] = useState(false);
@@ -58,13 +62,17 @@ export default function Medications() {
       };
     });
 
-  const save = () => {
-    if (!name.trim()) return;
+  const save = async () => {
+    if (!name.trim() || saving) return;
     // Up to ten years out; anything else keeps what was typed and says so.
     const days = parseRefillDays(refillIn);
     if (days === null) return setRefillErr(true);
     const refill = days ? dayKey(addDays(new Date(), days)) : undefined;
-    update((s) => ({ ...s, medications: [...s.medications, { id: uid(), memberId: who, name: name.trim(), dose: dose.trim(), purpose: purpose.trim(), times: SCHEDULE_TIMES[sched], refillDate: refill, shareWithFamily: share, startDay: dayKey(), startedAt: new Date().toISOString() }] }));
+    setSaving(true);
+    setSaveErr(null);
+    const refused = await saveFamily((s) => ({ ...s, medications: [...s.medications, { id: uid(), memberId: who, name: name.trim(), dose: dose.trim(), purpose: purpose.trim(), times: SCHEDULE_TIMES[sched], refillDate: refill, shareWithFamily: share, startDay: dayKey(), startedAt: new Date().toISOString() }] }));
+    setSaving(false);
+    if (refused) return setSaveErr(friendlyError(refused));
     setOpen(false);
     setName('');
     setDose('');
@@ -189,7 +197,7 @@ export default function Medications() {
         <Small style={{ flex: 1, color: colors.ink }}>{t('disclaimer')}</Small>
       </Card>
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title={t('add')}>
+      <Sheet visible={open} onClose={() => { setOpen(false); setSaveErr(null); }} title={t('add')}>
         <Label>{t('sheet.whose')}</Label>
         <MemberPicker value={who} onChange={setWho} only={managed} />
         <Field label={t('sheet.name')} value={name} onChangeText={setName} placeholder={t('sheet.namePlaceholder')} />
@@ -212,7 +220,8 @@ export default function Medications() {
           <Body style={{ flex: 1 }}>{t('sheet.shareProgress')}</Body>
           <Switch accessibilityLabel={t('sheet.shareProgress')} value={share} onValueChange={setShare} />
         </Row>
-        <Button title={t('common:actions.save')} onPress={save} disabled={!name.trim()} />
+        {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
+        <Button title={saving ? t('common:actions.oneMoment') : t('common:actions.save')} onPress={save} disabled={!name.trim() || saving} />
       </Sheet>
     </Screen>
   );

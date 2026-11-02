@@ -11,6 +11,7 @@ import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { NALOXONE_NATIONAL, NALOXONE_STATES, nextDistroFor, RESOURCES_VERIFIED_ON, STATE_CODES, type ResourceLink } from '@/data/naloxone';
 import { addDays, dayKey, fmtDay, parseDay } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { kitStatus, lowerTolerance, naloxoneReadiness } from '@/lib/safety';
@@ -39,7 +40,7 @@ function LinkRow({ link, icon, sub }: { link: ResourceLink; icon: React.Componen
 /** Overdose ready: where the naloxone is, who has practiced, and how to get it in your state. */
 export default function Naloxone() {
   const { t } = useTranslation('safety');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, update, save } = useFamily();
   const { lovedName } = useTogether();
   const [edit, setEdit] = useState<NaloxoneKit | null>(null);
   const [holder, setHolder] = useState('');
@@ -69,8 +70,11 @@ export default function Naloxone() {
     setNoDate(!!k && !k.expiresOn);
     setKind(k?.kind ?? 'nasal');
   };
-  const saveKit = () => {
-    if (!edit) return;
+  // Saving a kit waits for the store: a refused one keeps the sheet and what was entered, with the reason.
+  const [kitSaving, setKitSaving] = useState(false);
+  const [kitErr, setKitErr] = useState<string | null>(null);
+  const saveKit = async () => {
+    if (!edit || kitSaving) return;
     const kit: NaloxoneKit = {
       id: edit.id || uid(),
       holderId: holder || undefined,
@@ -80,7 +84,11 @@ export default function Naloxone() {
       createdBy: edit.createdBy ?? me.id,
       createdAt: edit.createdAt || new Date().toISOString(),
     };
-    update((s) => ({ ...s, naloxoneKits: edit.id ? s.naloxoneKits.map((k) => (k.id === edit.id ? kit : k)) : [...s.naloxoneKits, kit] }));
+    setKitSaving(true);
+    setKitErr(null);
+    const refused = await save((s) => ({ ...s, naloxoneKits: edit.id ? s.naloxoneKits.map((k) => (k.id === edit.id ? kit : k)) : [...s.naloxoneKits, kit] }));
+    setKitSaving(false);
+    if (refused) return setKitErr(friendlyError(refused));
     setEdit(null);
   };
   const removeKit = (id: string) => update((s) => ({ ...s, naloxoneKits: s.naloxoneKits.filter((k) => k.id !== id) }));
@@ -265,7 +273,7 @@ export default function Naloxone() {
 
       <Small>{RESOURCES_VERIFIED_ON ? t('naloxone.verified', { day: fmtDay(RESOURCES_VERIFIED_ON) }) : t('naloxone.verifiedNoDate')}</Small>
 
-      <Sheet visible={edit !== null} onClose={() => setEdit(null)} title={edit?.id ? t('naloxone.edit') : t('naloxone.add')}>
+      <Sheet visible={edit !== null} onClose={() => { setEdit(null); setKitErr(null); }} title={edit?.id ? t('naloxone.edit') : t('naloxone.add')}>
         <Label>{t('naloxone.holder')}</Label>
         <MemberPicker value={holder} onChange={setHolder} />
         <Button small kind="ghost" title={t('naloxone.sharedSpot')} onPress={() => setHolder('')} />
@@ -279,7 +287,8 @@ export default function Naloxone() {
           <Switch value={noDate} onValueChange={setNoDate} accessibilityLabel={t('naloxone.noDateToggle')} />
         </Row>
         <Small>{t('naloxone.expiresTip')}</Small>
-        <Button icon="checkmark" title={t('common:actions.save')} disabled={!where.trim()} onPress={saveKit} />
+        {kitErr ? <Small style={{ color: colors.coralDeep }}>{kitErr}</Small> : null}
+        <Button icon="checkmark" title={kitSaving ? t('common:actions.oneMoment') : t('common:actions.save')} disabled={!where.trim() || kitSaving} onPress={saveKit} />
       </Sheet>
 
       <Sheet visible={picker} onClose={() => setPicker(false)} title={t('naloxone.chooseState')}>

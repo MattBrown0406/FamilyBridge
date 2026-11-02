@@ -12,23 +12,23 @@ function mount(mode: string) {
   const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; } };
   const el = (type: any, props: any) => ({ type, props });
   const state = { members: [{ id: 'dana', name: 'Dana', role: 'helper' }, { id: 'jordan', name: 'Jordan', role: 'recovery' }], recoveries: [], medications: [] as any[], doseLogs: [] };
-  const store: any = { state, me: state.members[0], mode, member: (id: string) => store.state.members.find((m: any) => m.id === id), update: (fn: any) => { store.state = fn(store.state); } };
+  const store: any = { state, me: state.members[0], mode, member: (id: string) => store.state.members.find((m: any) => m.id === id), update: (fn: any) => { store.state = fn(store.state); }, save: async (fn: any) => { store.state = fn(store.state); return null; } };
   const Meds = loadModule('app/tools/medications.tsx', {
     '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { Stack: { Screen: 'SS' } }, react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, '@/components/ChoicePressable': { ChoicePressable: 'CP' },
     'react-native': { Switch: 'Switch', Text: 'Text', View: 'View' }, '@/components/ConfirmButton': { ConfirmButton: 'ConfirmButton' },
     '@/components/ui': new Proxy({ isPickable: (ms: any[], id: string) => ms.some((m) => m.id === id) }, { get: (o: any, k) => (k in o ? o[k] : String(k)) }),
-    '@/lib/dates': { ...dayKeys, daysBetween: () => 0, fmtClock: (x: string) => x, fmtDay: (d: string) => d }, '@/lib/id': { uid: () => 'new' },
+    '@/lib/dates': { ...dayKeys, daysBetween: () => 0, fmtClock: (x: string) => x, fmtDay: (d: string) => d }, '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/id': { uid: () => 'new' },
     '@/lib/limits': { MAX_REFILL_DAYS: 3650, parseRefillDays: () => 30 }, '@/lib/useNow': { useNow: () => Date.now() },
     '@/lib/scores': scores, '@/store/FamilyStore': { useFamily: () => ({ ...store, state: store.state }) }, '@/theme': { colors: new Proxy({}, { get: (_o, k) => String(k) }), radius: {}, space: () => 0 },
   }).default;
   const all = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(all) : [n, ...all(n.props?.children)]);
   const render = () => { at = 0; return all(Meds()); };
-  const add = (share: boolean) => {
+  const add = async (share: boolean) => {
     render().find((n) => n.props?.title === 'add').props.onPress();
     render().find((n) => n.props?.label === 'sheet.name').props.onChangeText(share ? 'Shared med' : 'Private med');
     render().find((n) => n.props?.accessibilityLabel === 'sheet.shareProgress').props.onValueChange(share);
-    render().find((n) => n.props?.title === 'common:actions.save').props.onPress();
+    await render().find((n) => n.props?.title === 'common:actions.save').props.onPress();
   };
   return { store, render, add };
 }
@@ -42,10 +42,10 @@ for (const mode of ['demo', 'offline']) {
     assert.deepEqual(picker.only, ['dana']);
   });
 
-  test(`${mode}: a med the viewer adds stays listed with its controls, shared or not`, () => {
+  test(`${mode}: a med the viewer adds stays listed with its controls, shared or not`, async () => {
     const m = mount(mode);
-    m.add(false);
-    m.add(true);
+    await m.add(false);
+    await m.add(true);
     assert.deepEqual(m.store.state.medications.map((x: any) => x.memberId), ['dana', 'dana']);
     const nodes = m.render();
     assert.equal(nodes.filter((n) => n.type === 'ConfirmButton').length, 2, 'Remove on both');

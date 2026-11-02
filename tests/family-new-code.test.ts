@@ -18,7 +18,7 @@ function mount(me: any, rpc: (name: string, args: any) => Promise<any>) {
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, 'react-native': { Alert: {}, Platform: { OS: 'ios' }, Pressable: 'P', Share: {}, Text: 'Text', View: 'View' },
     '@/components/admin/AdminEntry': { AdminEntry: 'AE' }, '@/components/LanguagePicker': { LanguagePicker: 'LP' }, '@/components/PendingApprovals': { PendingApprovals: 'PA' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/dates': { dayKey: () => '2026-11-02', parseDay: () => new Date(), fmtDay: () => '' },
-    '@/lib/id': { uid: () => 'x' }, '@/lib/labels': { memberRelation: () => '' },
+    '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/id': { uid: () => 'x' }, '@/lib/labels': { memberRelation: () => '' },
     '@/store/FamilyStore': { useFamily: () => ({ state, me: members.find((m) => m.id === me)!, mode: 'synced', update: () => {}, reset: () => {}, signOut: async () => {}, leaveDemo: () => {}, isAdmin: false, refresh: async () => { refreshed++; } }) },
     '@/theme': { colors: {}, memberPalette: ['#000'], space: () => 0 }, '@/lib/supabase': { supabase: { rpc: async (n: string, a: any) => (calls.push([n, a]), rpc(n, a)) } },
     '@/lib/scores': loadModule('src/lib/scores.ts', { '@/lib/dates': { addDays: () => new Date(), dayKey: () => '', isThisMonth: () => true, isThisWeek: () => true }, './recoveryRows': loadModule('src/lib/recoveryRows.ts', { './milestone': {} }), './milestone': {} }),
