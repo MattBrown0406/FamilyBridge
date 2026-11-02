@@ -101,12 +101,15 @@ export default function RadarScreen() {
     savingNow.current = false;
     setSaving(false);
     if (!refused) obsId.current = null;
-    const unchanged = noteNow.current === sentNote && otherNow.current === sentOther;
+    // The Other box was sent only when this sign came from it; a chip's save leaves a draft there alone.
+    const fromOther = !!sentOther.trim() && sign === sentOther.trim();
+    const otherKept = fromOther && otherNow.current === sentOther;
+    const unchanged = noteNow.current === sentNote && (!fromOther || otherKept);
     // Once saved, what was sent leaves the boxes even if the sheet changed meanwhile, so it isn't carried into the next
     // sign's sheet and noted twice; anything typed since stays.
     if (!refused) {
       if (noteNow.current === sentNote) setNote('');
-      if (otherNow.current === sentOther) setOther('');
+      if (otherKept) setOther('');
     }
     // The sheet was closed or another sign opened meanwhile: that sheet isn't this save's to close or mark.
     if (pickedNow.current !== sign) {

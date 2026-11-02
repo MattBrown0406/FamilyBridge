@@ -235,3 +235,53 @@ test('radar: reopening the same sign and typing during the save keeps the new te
   assert.ok(!nodes.some((x) => x.type === 'Sheet' && x.props.visible && x.props.title === 'Skipping meals'));
   assert.equal(nodes.find((x) => x.type === 'Field' && x.props.label === 'radar.noteLabel').props.value, '');
 });
+
+const otherBox = (nodes: any[]) => nodes.find((x) => x.type === 'Field' && x.props.placeholder === 'radar.otherPlaceholder');
+
+test('radar: a chip sign\'s save leaves a draft in the Other box alone (it was not sent)', async () => {
+  const m = mountRadar([]);
+  otherBox(m.render()).props.onChangeText('Pacing');
+  pickSign(m);
+  const pressed = radarSave(m.render()).props.onPress();
+  await m.flush(); await pressed;
+  const nodes = m.render();
+  assert.equal(otherBox(nodes).props.value, 'Pacing');
+  assert.ok(!nodes.some((x) => x.type === 'Sheet' && x.props.visible && x.props.title === 'Skipping meals'), 'the chip sheet closes');
+  assert.equal(nodes.find((x) => x.type === 'Field' && x.props.label === 'radar.noteLabel').props.value, '');
+});
+
+test('radar: typing in the Other box during a chip sign\'s save does not hold its sheet open; the Other text stays', async () => {
+  const m = mountRadar([]);
+  pickSign(m);
+  const pressed = radarSave(m.render()).props.onPress();
+  m.render().find((x) => x.type === 'Sheet' && x.props.title === 'Skipping meals').props.onClose();
+  otherBox(m.render()).props.onChangeText('Pacing');
+  m.render().find((x) => x.type === 'Pressable' && x.props.accessibilityRole === 'button').props.onPress();
+  await m.flush(); await pressed;
+  const nodes = m.render();
+  assert.ok(!nodes.some((x) => x.type === 'Sheet' && x.props.visible && x.props.title === 'Skipping meals'), 'its note was saved unchanged: closed');
+  assert.equal(nodes.find((x) => x.type === 'Field' && x.props.label === 'radar.noteLabel').props.value, '');
+  assert.equal(otherBox(nodes).props.value, 'Pacing');
+  assert.deepEqual(m.box.state.observations.map((o: any) => [o.sign, o.note]), [['Skipping meals', 'Third day']]);
+});
+
+test('radar: a sign typed in the Other box clears that box once saved, unless it was changed meanwhile', async () => {
+  const m = mountRadar([]);
+  otherBox(m.render()).props.onChangeText('Pacing');
+  m.render().find((x) => x.type === 'Button' && x.props.title === 'radar.noticed').props.onPress();
+  const pressed = radarSave(m.render()).props.onPress();
+  await m.flush(); await pressed;
+  let nodes = m.render();
+  assert.equal(otherBox(nodes).props.value, '');
+  assert.ok(!nodes.some((x) => x.type === 'Sheet' && x.props.visible && x.props.title === 'Pacing'));
+  const n = mountRadar([]);
+  otherBox(n.render()).props.onChangeText('Pacing');
+  n.render().find((x) => x.type === 'Button' && x.props.title === 'radar.noticed').props.onPress();
+  const p = radarSave(n.render()).props.onPress();
+  n.render().find((x) => x.type === 'Sheet' && x.props.title === 'Pacing').props.onClose();
+  otherBox(n.render()).props.onChangeText('Pacing at night');
+  await n.flush(); await p;
+  nodes = n.render();
+  assert.equal(otherBox(nodes).props.value, 'Pacing at night');
+  assert.deepEqual(n.box.state.observations.map((o: any) => o.sign), ['Pacing']);
+});
