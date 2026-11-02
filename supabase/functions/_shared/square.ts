@@ -7,7 +7,8 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 // Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
 // UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
-const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
+// The raw string is sliced first (n code points are at most 2n code units), so a huge field isn't spread whole.
+const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s.slice(0, 2 * n)).slice(0, n).join(''));
 
 export type Plan = 'solo' | 'practice' | 'organization';
 export type Period = 'monthly' | 'quarterly' | 'annual';
