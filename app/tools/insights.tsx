@@ -140,7 +140,13 @@ export default function Insights() {
       if (familyNow.current !== fid) return;
       if (e instanceof InsightsFreeLimit) free.markUsedUp(e.reason);
       const m = e instanceof Error ? e.message : '';
-      setErr(m === 'not_enough' ? t('notEnough') : m === 'insights_off' ? t('off.body', { name: lovedName }) : m || t('failed'));
+      if (m === 'insights_off') {
+        // Turned off in the family since this screen read it: say so, and read the family again so the off card shows.
+        setErr(t('offNow'));
+        void reload().catch(() => {});
+        return;
+      }
+      setErr(m === 'not_enough' ? t('notEnough') : m || t('failed'));
     } finally {
       if (!plus && familyNow.current === fid) void free.refresh();
       setBusy(false);

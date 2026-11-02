@@ -102,5 +102,6 @@
     "note": "Usa IA (Claude de Anthropic). Todos en la familia pueden ver que el chat se lee para dar orientación, y puedes desactivarlo cuando quieras.",
     "turnOn": "Activar Family Insights",
     "turnOff": "Desactivar Family Insights"
-  }
+  },
+  "offNow": "Family Insights se desactivó en tu familia."
 }

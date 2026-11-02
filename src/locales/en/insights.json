@@ -102,5 +102,6 @@
     "note": "It uses AI (Claude by Anthropic). Anyone in the family can see that the chat is read for coaching, and you can turn it off anytime.",
     "turnOn": "Turn on Family Insights",
     "turnOff": "Turn off Family Insights"
-  }
+  },
+  "offNow": "Family Insights was turned off in your family."
 }
