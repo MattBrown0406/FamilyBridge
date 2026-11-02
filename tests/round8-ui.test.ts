@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadModule } from './helpers/module';
+import { todayReminders } from './helpers/todayReminders';
 import * as serverClock from '../src/lib/serverClock';
 
 const i18n = { t: (k: string) => k, language: 'es' };
@@ -518,6 +519,7 @@ test('round 18: a private medication of a member you look after stays visible, a
 
   const scheduled: any[] = [];
   const R = loadModule('src/lib/reminders.ts', {
+    '@/lib/todayReminders': todayReminders(),
     'react-native': { Platform: { OS: 'ios' } }, '@/lib/dates': dk, '@/lib/safety': { kitsToRemind: () => [], myDays: () => [] },
     'expo-notifications': {
       getPermissionsAsync: async () => ({ granted: true }), cancelAllScheduledNotificationsAsync: async () => { scheduled.length = 0; },

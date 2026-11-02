@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadModule } from './helpers/module';
+import { todayReminders } from './helpers/todayReminders';
 
 const dayKeys = loadModule('src/lib/dayKeys.ts', {});
 const daysBetween = (a: Date, b: Date) => Math.round((dayKeys.parseDay(dayKeys.dayKey(b)).getTime() - dayKeys.parseDay(dayKeys.dayKey(a)).getTime()) / 864e5);
@@ -154,6 +155,7 @@ test('safety: the rotation names a helper on duty; heavy contact in one day sugg
 test('safety: reminders schedule naloxone expiry alerts and the weekly outreach day', async () => {
   const scheduled: any[] = [];
   const R = loadModule('src/lib/reminders.ts', {
+    '@/lib/todayReminders': todayReminders(),
     'react-native': { Platform: { OS: 'ios' } },
     '@/lib/dates': dates,
     '@/lib/safety': S,

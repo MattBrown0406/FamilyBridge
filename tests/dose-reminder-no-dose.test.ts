@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadModule } from './helpers/module';
+import { todayReminders } from './helpers/todayReminders';
 
 const { doseBodyText } = loadModule('src/lib/reminders.ts', {
+    '@/lib/todayReminders': todayReminders(),
   'expo-notifications': {}, 'react-native': { Platform: { OS: 'ios' } }, '@/lib/dates': { dayKey: () => '', parseDay: () => new Date() }, '@/lib/safety': { kitsToRemind: () => [], myDays: () => [] },
 });
 

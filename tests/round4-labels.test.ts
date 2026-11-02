@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { loadModule } from './helpers/module';
+import { todayReminders } from './helpers/todayReminders';
 
 const json = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 const locales: Record<string, Record<string, any>> = {};
@@ -57,6 +58,7 @@ test('the Coach context leaves out a saved role label', () => {
 test('round 4: an appointment reminder is told the type, so an unnamed one is titled in the reader\'s language', async () => {
   const scheduled: any[] = [];
   const reminders = loadModule('src/lib/reminders.ts', {
+    '@/lib/todayReminders': todayReminders(),
     'react-native': { Platform: { OS: 'ios' } },
     '@/lib/dates': { dayKey: () => '2099-01-01', parseDay: (d: string) => new Date(d) },
     '@/lib/safety': { kitsToRemind: () => [], myDays: () => [] },
