@@ -4427,5 +4427,53 @@ do $$ begin
   assert not exists (select 1 from family_insights where family_id = '00000000-0000-0000-0000-00000005f0f1'), 'leaving with only a pause notice clears';
 end $$;
 
+-- 59y) Disconnecting during an SOS ends the session there and then; a new SOS is a new session (a credit, since the
+--      included one was used this cycle), and crisis-close's window for the first holds only its own messages.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000600a1');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000600f1', 'SOS 59y');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000600b1', '00000000-0000-0000-0000-0000000600f1', '00000000-0000-0000-0000-0000000600a1', 'Mom', 'parent', 'active');
+insert into family_subscriptions(family_id, active_until, period_start) values ('00000000-0000-0000-0000-0000000600f1', now() + interval '20 days', now() - interval '10 days');
+insert into crisis_credits(family_id, source) values ('00000000-0000-0000-0000-0000000600f1', 'admin');
+create temp table sos59y as select (select id from organizations where is_crisis_line order by created_at limit 1) as org, null::uuid as link1, null::uuid as link2;
+grant all on sos59y to authenticated;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000600a1';
+update sos59y set link1 = start_crisis_session('00000000-0000-0000-0000-0000000600f1');
+insert into care_messages(family_id, org_id, sender_member_id, text)
+  select '00000000-0000-0000-0000-0000000600f1', org, '00000000-0000-0000-0000-0000000600b1', 'first session' from sos59y;
+select revoke_link(link1) from sos59y;
+reset role;
+do $$ begin
+  assert (select status = 'revoked' and ended_by = 'family' from family_links where id = (select link1 from sos59y)), 'the crisis link is disconnected';
+  assert (select ends_at = now() and source = 'included' from crisis_sessions where family_id = '00000000-0000-0000-0000-0000000600f1'),
+    'and its session ends there and then';
+end $$;
+-- The first session (and its message) really started two hours ago; its end stays the disconnect.
+update crisis_sessions set started_at = started_at - interval '2 hours' where family_id = '00000000-0000-0000-0000-0000000600f1';
+update care_messages set at = at - interval '2 hours' where family_id = '00000000-0000-0000-0000-0000000600f1';
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000600a1';
+update sos59y set link2 = start_crisis_session('00000000-0000-0000-0000-0000000600f1');
+insert into care_messages(family_id, org_id, sender_member_id, text)
+  select '00000000-0000-0000-0000-0000000600f1', org, '00000000-0000-0000-0000-0000000600b1', 'second session' from sos59y;
+reset role;
+do $$ begin
+  assert (select link2 = link1 from sos59y), 'the new SOS takes over the same link row';
+  assert (select count(*) = 2 from crisis_sessions where family_id = '00000000-0000-0000-0000-0000000600f1'), 'a new session';
+  assert (select source = 'purchased' and credit_id is not null and ends_at = now() + interval '24 hours' from crisis_sessions
+          where family_id = '00000000-0000-0000-0000-0000000600f1' and started_at = now()),
+    'it spends the credit (the included SOS was used this cycle) and runs 24 hours';
+  assert (select count(*) = 1 from crisis_credits where family_id = '00000000-0000-0000-0000-0000000600f1' and used_at is not null), 'one credit used';
+  -- crisis-close: ended sessions not yet reported (ends_at before its clock), each with the messages in its window.
+  assert (select array_agg(s.source) from crisis_sessions s where s.family_id = '00000000-0000-0000-0000-0000000600f1'
+          and s.ends_at < clock_timestamp() and s.reported_at is null) = array['included'], 'crisis-close picks up the ended session only';
+  assert (select string_agg(m.text, ' | ' order by m.at) from crisis_sessions s join care_messages m on m.family_id = s.family_id
+          and m.org_id = (select org from sos59y) and m.at >= s.started_at and m.at < s.ends_at
+          where s.family_id = '00000000-0000-0000-0000-0000000600f1' and s.source = 'included') = 'first session',
+    'its report holds its own messages, not the next session''s';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

@@ -3668,3 +3668,23 @@ begin
 end $$;
 revoke all on function public.admin_remove_member(uuid) from public, anon, authenticated;
 grant execute on function public.admin_remove_member(uuid) to service_role;
+
+-- 59y) Disconnecting during an SOS (revoke_link on a 'crisis' link) left the session's 24-hour ends_at, and a new SOS
+--     takes over the same link row, so crisis-close's report for the first session (its messages from started_at to
+--     ends_at) also took in the second session's messages, showed the original end, and went out only a day later.
+--     Revoking a crisis link now ends that link's open sessions there and then (ends_at = now()). A new SOS then
+--     starts a new session as it does after a session's natural end (the link is no longer active, so the cycle and
+--     credit checks run as usual), and crisis-close reports the ended one on its next run.
+create or replace function public.revoke_link(p_link uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare fid uuid; k text;
+begin
+  select family_id into fid from family_links where id = p_link;
+  if fid is null or not is_family_approver(fid) then raise exception 'only a parent or partner can disconnect a professional'; end if;
+  update family_links set status = 'revoked', revoked_at = now(), ended_by = 'family' where id = p_link and status = 'active'
+  returning kind into k;
+  if k = 'crisis' then
+    update crisis_sessions set ends_at = now() where link_id = p_link and ends_at > now();
+  end if;
+end $$;
+
