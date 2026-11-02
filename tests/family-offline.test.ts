@@ -1017,6 +1017,75 @@ test('round 74: a push owed when the app closed is sent after a restart, once; o
   assert.equal(h4.io.store.has(KEY), false);
 });
 
+test('round 75: a save refused offline keeps its save warning when the scheduled read fails too', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.takeTimer();
+  h.io.plan.push('R');
+  h.io.failLoad = true;
+  assert.notEqual(await h.render().save(stepDone(0)), null);
+  await h.idle();
+  assert.deepEqual([h.render().syncErrorKind, h.render().syncError], ['save', 'Network request failed']);
+  assert.deepEqual(steps(h.render().state), [false, false, false], 'undone');
+  // The read scheduled after it runs while still offline: still the save that didn't go through.
+  await h.takeTimer()!();
+  await h.idle();
+  assert.deepEqual([h.render().syncErrorKind, h.render().syncError], ['save', 'Network request failed']);
+  // Back online: a read that works takes it down.
+  h.io.failLoad = false;
+  await h.render().refresh(); await h.idle();
+  assert.deepEqual([h.render().syncErrorKind, h.render().syncError], [null, null]);
+});
+
+test('round 75: two web tabs of one account send an owed push once between them', async () => {
+  const askRow = { id: 'a1', memberId: 'm1', kind: 'money', note: 'n', amount: 20, response: 'holding', createdAt: '2026-10-31T10:00:00Z' };
+  const shared = new Map<string, string>();
+  const start = async (server?: any) => {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    h.io.store = shared;
+    if (server) Object.assign(h.server, structuredClone(server));
+    h.render();
+    await h.render().signIn('x', 'y');
+    await h.idle();
+    h.io.notified ??= [];
+    return h;
+  };
+  const a = await start();
+  a.io.notified = [];
+  a.io.failLoad = true;
+  a.io.plan.push('G');
+  await a.render().save((s: any) => ({ ...s, asks: [...s.asks, { ...askRow }] }));
+  await a.idle();
+  a.io.failLoad = false;
+  assert.ok(shared.has('familybridge:owed:u1'));
+  // Tab B opens and reads; then tab A reads (a live change): between them, one push.
+  const b = await start(a.server);
+  a.takeTimer();
+  a.remoteChange();
+  await a.takeTimer()!();
+  await a.idle();
+  assert.deepEqual([...a.io.notified, ...b.io.notified].filter((n: string) => n === 'ask:a1'), ['ask:a1']);
+  assert.equal(shared.has('familybridge:owed:u1'), false);
+});
+
+test('round 75: Sign out with no account loaded (offline screen at a cold start) clears the owed pushes kept here', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.idle();
+  h.io.store.set('familybridge:owed:u1', '[]');
+  h.io.store.set('familybridge:owed:u2', '[]');
+  h.io.store.set('familybridge:language', 'es');
+  await h.render().signOut();
+  await h.idle();
+  assert.deepEqual([...h.io.store.keys()].filter((k) => k.startsWith('familybridge:owed:')), []);
+  assert.equal(h.io.store.get('familybridge:language'), 'es', 'device settings stay');
+});
+
 // Round 17: a new family's start that couldn't be saved when it was made is saved after a later read, while the family
 // is still plainly as just made, with a warning until then.
 const freshFamily = (h: any) => Object.assign(h.server, { familyName: 'Brown', stage: 'active', focus: undefined, recoveryStartDay: undefined, recoveryStartSaved: null, members: [{ id: 'm1', name: 'A', role: 'parent', userId: 'u1' }] });

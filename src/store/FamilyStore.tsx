@@ -160,6 +160,7 @@ export const owedKey = (uid: string) => `familybridge:owed:${uid}`;
 export const OWED_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 type StoredOwed = OwedEvent & { familyId: string; at: number };
 const sameOwed = (a: { event: string; id: string }, b: { event: string; id: string }) => a.event === b.event && a.id === b.id;
+const owedFresh = (e: StoredOwed) => Date.now() - e.at <= OWED_MAX_AGE_MS;
 const isStoredOwed = (e: unknown): e is StoredOwed => {
   const x = e as Partial<StoredOwed> | null;
   return !!x && typeof x.event === 'string' && typeof x.id === 'string' && typeof x.coll === 'string' && typeof x.familyId === 'string' && typeof x.at === 'number';
@@ -315,7 +316,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   // The warning on screen, and whether a read or a save gave it (the banner words them differently).
   const [syncFault, setSyncFault] = useState<{ message: string; kind: SyncErrorKind } | null>(null);
   const syncError = syncFault?.message ?? null;
-  const setSyncError = (message: string | null, kind: SyncErrorKind = 'save') => setSyncFault(message ? { message, kind } : null);
+  // A failed read never relabels a save that failed and hasn't been read back since: the edit was undone, and that is
+  // what the person needs to know (the read failing too only means the warning can't come down yet).
+  const setSyncError = (message: string | null, kind: SyncErrorKind = 'save') =>
+    setSyncFault((cur) => (message && kind === 'read' && cur?.kind === 'save' && unresolvedFailure.current ? cur : message ? { message, kind } : null));
   const [pendingFamilyName, setPendingFamilyName] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const stateRef = useRef(state);
@@ -379,57 +383,82 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const restoreRead = useRef<Promise<void>>(Promise.resolve());
   /**
    * Pushes for asks and Radar signs whose save failed: sent once a read of that family shows the row landed (see
-   * OwedEvent). Kept on the device too (owedKey), so a push owed when the app was closed still goes after a restart.
-   * Only this account's, read in before the first change to them; dropped after OWED_MAX_AGE_MS. Every change goes
-   * through withOwed, after that read, so a list stored before it never replaces the stored one.
+   * OwedEvent). Kept on the device too (owedKey), so a push owed when the app was closed still goes after a restart:
+   * this account's, read in once before the first one is sent, and dropped after OWED_MAX_AGE_MS. The stored list is
+   * changed only by read-modify-write (editStoredOwed), never replaced by this tab's copy, and an entry is claimed from
+   * it (still there, then removed) before its push goes: two web tabs of one account never both send it. One that
+   * couldn't be stored (storage failing) is sent from memory.
    */
   const owedEvents = useRef<StoredOwed[]>([]);
+  const owedUnstored = useRef(new WeakSet<StoredOwed>());
   const owedRead = useRef<{ uid: string; done: Promise<void> } | null>(null);
-  const withOwed = (uid: string, change: () => boolean) => {
+  const owedQueue = useRef<Promise<unknown>>(Promise.resolve());
+  /** One change to the stored list at a time: answers the list as it was stored (old entries dropped), null if storage failed. */
+  const editStoredOwed = (uid: string, edit: (list: StoredOwed[]) => StoredOwed[]): Promise<StoredOwed[] | null> => {
+    const run = owedQueue.current.catch(() => {}).then(async () => {
+      try {
+        const raw = await AsyncStorage.getItem(owedKey(uid));
+        const parsed: unknown = raw ? JSON.parse(raw) : [];
+        const list = (Array.isArray(parsed) ? parsed : []).filter(isStoredOwed).filter(owedFresh);
+        const next = edit(list);
+        const before = Array.isArray(parsed) ? parsed.length : -1;
+        if (before !== next.length || next.some((e, i) => e !== list[i])) {
+          await (next.length ? AsyncStorage.setItem(owedKey(uid), JSON.stringify(next)) : AsyncStorage.removeItem(owedKey(uid)));
+        }
+        return list;
+      } catch {
+        return null;
+      }
+    });
+    owedQueue.current = run;
+    return run;
+  };
+  const owedReady = (uid: string) => {
     if (owedRead.current?.uid !== uid) {
-      const done = Promise.resolve()
-        .then(() => AsyncStorage.getItem(owedKey(uid)))
-        .then((raw) => {
-          if (identity.current !== uid || !raw) return;
-          const stored: unknown = JSON.parse(raw);
-          if (!Array.isArray(stored)) return;
-          for (const e of stored) if (isStoredOwed(e) && !owedEvents.current.some((x) => sameOwed(x, e))) owedEvents.current.push(e);
-        })
-        .catch(() => {});
+      const done = editStoredOwed(uid, (list) => list).then((list) => {
+        if (identity.current !== uid || !list) return;
+        for (const e of list) if (!owedEvents.current.some((x) => sameOwed(x, e))) owedEvents.current.push(e);
+      });
       owedRead.current = { uid, done };
     }
-    return owedRead.current.done.then(() => {
+    return owedRead.current.done;
+  };
+  const addOwed = (uid: string, familyId: string, sent: readonly { event: string; id: string }[], owed: readonly OwedEvent[]) => {
+    void owedReady(uid).then(async () => {
       if (identity.current !== uid) return;
-      const now = Date.now();
-      const fresh = owedEvents.current.filter((e) => now - e.at <= OWED_MAX_AGE_MS);
-      const aged = fresh.length !== owedEvents.current.length;
-      owedEvents.current = fresh;
-      let changed = false;
-      try {
-        changed = change();
-      } catch {
-        /* a stored entry this version can't read: leave the list as it was */
+      owedEvents.current = owedEvents.current.filter((o) => !sent.some((e) => sameOwed(e, o)));
+      const added: StoredOwed[] = [];
+      for (const o of owed) {
+        if (owedEvents.current.some((x) => sameOwed(x, o))) continue;
+        const e = { ...o, familyId, at: Date.now() };
+        owedEvents.current.push(e);
+        added.push(e);
       }
-      if (!changed && !aged) return;
-      const list = owedEvents.current;
-      void Promise.resolve()
-        .then(() => (list.length ? AsyncStorage.setItem(owedKey(uid), JSON.stringify(list)) : AsyncStorage.removeItem(owedKey(uid))))
-        .catch(() => {});
+      if (!added.length && !sent.length) return;
+      const stored = await editStoredOwed(uid, (list) => [...list.filter((x) => !sent.some((e) => sameOwed(e, x)) && !added.some((e) => sameOwed(e, x))), ...added]);
+      if (!stored) for (const e of added) owedUnstored.current.add(e);
     });
   };
   const announceOwed = (shown: FamilyState) => {
     const uid = identity.current;
     const familyId = shown.familyId;
     if (!uid || !familyId) return;
-    void withOwed(uid, () => {
-      const still: StoredOwed[] = [];
-      for (const e of owedEvents.current) {
-        if (e.familyId === familyId && owedEventShown(e, shown)) notifyFamily(e.event, e.id);
-        else still.push(e);
+    void owedReady(uid).then(async () => {
+      if (identity.current !== uid) return;
+      owedEvents.current = owedEvents.current.filter(owedFresh);
+      let due: StoredOwed[];
+      try {
+        due = owedEvents.current.filter((e) => e.familyId === familyId && owedEventShown(e, shown));
+      } catch {
+        return; // a stored entry this version can't read
       }
-      const sent = still.length !== owedEvents.current.length;
-      owedEvents.current = still;
-      return sent;
+      if (!due.length) return;
+      owedEvents.current = owedEvents.current.filter((e) => !due.includes(e));
+      const stored = await editStoredOwed(uid, (list) => list.filter((x) => !due.some((e) => sameOwed(e, x))));
+      for (const e of due) {
+        // Claimed: still stored until now (another tab didn't send it), or never stored, or storage failing.
+        if (!stored || owedUnstored.current.has(e) || stored.some((x) => sameOwed(x, e))) notifyFamily(e.event, e.id);
+      }
     });
   };
   /** From launch until a real teardown or an explicit sign-in: a session read back now is this device's stored one. */
@@ -991,20 +1020,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           events.forEach((e) => notifyFamily(e.event, e.id));
           // Sent now (a retry that really inserted): no longer owed. Failed now: owed until a read shows the row.
           const owner = identity.current;
-          if (owner && next.familyId && (events.length || owed?.length)) {
-            const familyId = next.familyId;
-            void withOwed(owner, () => {
-              const before = owedEvents.current.length;
-              owedEvents.current = owedEvents.current.filter((o) => !events.some((e) => sameOwed(e, o)));
-              let changed = owedEvents.current.length !== before;
-              for (const o of owed ?? []) {
-                if (owedEvents.current.some((x) => sameOwed(x, o))) continue;
-                owedEvents.current.push({ ...o, familyId, at: Date.now() });
-                changed = true;
-              }
-              return changed;
-            });
-          }
+          if (owner && next.familyId && (events.length || owed?.length)) addOwed(owner, next.familyId, events, owed ?? []);
           if (errors.length) {
             refused = errors[0];
             setSyncError(friendlyError(errors[0]));
@@ -1159,12 +1175,23 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (signingOut.current) return;
       signingOut.current = true;
       const uid = identity.current;
+      // No account loaded (Sign out behind the offline screen at a cold start): the pushes owed are those of the account
+      // this device has stored, or, if none can be read, any here (nobody is signed in to send them).
+      const owedOwner = uid ? null : restoreUid.current ?? (await storedSessionUid());
       const token = sessionRef.current?.access_token;
       // Taken before the teardown resets the state: whose private notes on this device go with the account.
       const { memberId, familyId } = ownRows(stateRef.current, uid);
       // Before the welcome screen shows: it reads any saved invite code when it opens.
       await clearPendingCodes().catch(() => {});
       const cleanup = teardownIdentity();
+      if (!uid) {
+        void Promise.resolve()
+          .then(async () => {
+            const keys = owedOwner ? [owedKey(owedOwner)] : ((await AsyncStorage.getAllKeys?.()) ?? []).filter((k) => k.startsWith(owedKey('')));
+            if (keys.length) await AsyncStorage.multiRemove(keys);
+          })
+          .catch(() => {});
+      }
       try {
         await cleanup;
         // Native cleanup failure is visible but must not trap the user in the old account.
