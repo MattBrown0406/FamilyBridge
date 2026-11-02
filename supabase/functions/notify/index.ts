@@ -43,6 +43,9 @@ const HUDDLE_SIGNS = 3;
 // and money-request ones say who and that something needs them; what happened (a situation, a place, an appointment, an
 // amount) stays in the app.
 
+/** A practice is emailed about one family's urgent messages at most this often (each one is still pushed). */
+const URGENT_EMAIL_GAP_MS = 10 * 60e3;
+
 type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string; left_at?: string | null }
 
@@ -253,7 +256,7 @@ async function handle(req: Request): Promise<Response> {
       recipients = asRecipients(staff);
       if (row.urgent) {
         set([`🚨 URGENT — ${fam?.name ?? who}`, `${who}: ${row.text}`], [`🚨 URGENTE — ${fam?.name ?? who}`, `${who}: ${row.text}`]);
-        emailTo = await emailsOf(staff.map((st) => st.user_id));
+        if (await urgentEmailDue(admin, row)) emailTo = await emailsOf(staff.map((st) => st.user_id));
       } else {
         set([`${who} (${practice})`, row.text], [`${who} (${practice})`, row.text]);
       }
@@ -277,7 +280,11 @@ async function handle(req: Request): Promise<Response> {
       }
     }
     if (emailTo.length) {
-      queueEmail(emailTo, { en: 'Open FamilyBridge to reply.', es: 'Abre FamilyBridge para responder.' });
+      // Only an urgent family message is emailed, at most once every 10 minutes per family and practice.
+      queueEmail(emailTo, {
+        en: 'Open FamilyBridge to reply. More urgent messages may follow in the app (this email is sent at most once every 10 minutes).',
+        es: 'Abre FamilyBridge para responder. Puede que lleguen más mensajes urgentes en la app (este correo se envía como máximo una vez cada 10 minutos).',
+      });
       emailTo = [];
     }
   } else if (event === 'member_pending') {
@@ -467,6 +474,34 @@ async function handle(req: Request): Promise<Response> {
   // Only what Expo accepted counts as sent; nothing accepted when some had to go is a failure.
   if (failed && !sent) return json({ error: 'push failed', sent, failed }, 502);
   return json({ sent, failed });
+}
+
+/**
+ * Whether this urgent family message is emailed to the practice: the first of a run is, then the next one at least
+ * URGENT_EMAIL_GAP_MS after the last one emailed. Worked out from the urgent family messages of the day before it (their
+ * own times), so nothing extra is stored and every call agrees. A failed read, or not finding the message, emails it:
+ * an urgent email is never held back by this check.
+ */
+async function urgentEmailDue(admin: ReturnType<typeof createClient>, row: Record<string, any>): Promise<boolean> {
+  try {
+    const at = row.at ? new Date(row.at).getTime() : Date.now();
+    if (!Number.isFinite(at)) return true;
+    const { data, error } = await admin.from('care_messages').select('id, at, sender_member_id').eq('family_id', row.family_id).eq('org_id', row.org_id).eq('urgent', true)
+      .gte('at', new Date(at - 864e5).toISOString()).lte('at', new Date(at).toISOString()).order('at', { ascending: true }).order('id', { ascending: true }).limit(1000);
+    if (error || !data) return true;
+    let last = -Infinity;
+    for (const m of data as { id: string; at: string; sender_member_id: string | null }[]) {
+      if (!m.sender_member_id) continue;
+      const t = new Date(m.at).getTime();
+      const due = t - last >= URGENT_EMAIL_GAP_MS;
+      if (due) last = t;
+      if (m.id === row.id) return due;
+    }
+    return true;
+  } catch (e) {
+    console.error('notify: urgent email check', e);
+    return true;
+  }
 }
 
 function json(data: unknown, status = 200) {
