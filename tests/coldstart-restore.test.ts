@@ -6,7 +6,7 @@ import { loadModule, tick } from './helpers/module';
 // Round 68: restoring this device's stored session at a cold start is no change of account. Reminders, the push token
 // and the purchases account stay, also when the first read fails (offline); a real sign-in still tears them down.
 // (Harness from the auditor's repro.)
-function harness(opts: { loadFails: boolean; offline?: boolean; stored?: boolean }) {
+function harness(opts: { loadFails: boolean; offline?: boolean; stored?: boolean; initEvent?: string; sessionFailsOnce?: boolean }) {
   const slots: any[] = [];
   let cursor = 0;
   const effects: (() => any)[] = [];
@@ -24,13 +24,22 @@ function harness(opts: { loadFails: boolean; offline?: boolean; stored?: boolean
   const stored = { user: { id: 'u1' }, access_token: 'tok' };
   const seed = (): any => ({ familyId: undefined, currentMemberId: 'm1', members: [], coach: [], chatBlockedCount: 0, medications: [], appointments: [], meetings: [], chat: [] });
   const fam = (): any => ({ ...seed(), familyId: 'fam', members: [{ id: 'm1', name: 'A', role: 'parent', userId: 'u1' }] });
+  // The device's storage, as auth-js keeps the session under its storage key.
+  const disk = new Map<string, string>(opts.stored === false ? [] : [['sb-auth', JSON.stringify(stored)]]);
   const sb = { rpc: async () => ({ data: false, error: null }), removeChannel: () => {}, auth: {
-    getSession: async () => ({ data: { session: opts.stored === false ? null : stored }, error: null }),
+    storageKey: 'sb-auth',
+    // auth-js's initialize() can send its own event for the stored session before getSession answers (round 69).
+    getSession: async () => {
+      if (opts.initEvent) { const e = opts.initEvent; opts.initEvent = undefined; await authCb(e, stored); }
+      if (opts.sessionFailsOnce) { opts.sessionFailsOnce = false; return { data: { session: null }, error: new Error('Network request failed') }; }
+      return { data: { session: opts.stored === false ? null : stored }, error: null };
+    },
+    signInWithPassword: async () => { const s2 = { user: { id: 'u2' }, access_token: 't2' }; disk.set('sb-auth', JSON.stringify(s2)); authCb('SIGNED_IN', s2); return { data: { session: s2 }, error: null }; },
     onAuthStateChange: (cb: any) => { authCb = cb; return { data: { subscription: { unsubscribe() {} } } }; },
   } };
   const mod = loadModule('src/store/FamilyStore.tsx', {
     '@/i18n': { t: (s: string) => s },
-    '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} },
+    '@react-native-async-storage/async-storage': { getItem: async (k: string) => disk.get(k) ?? null, setItem: async (k: string, v: string) => { disk.set(k, v); }, removeItem: async (k: string) => { disk.delete(k); } },
     'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
     react, 'react/jsx-runtime': { jsx: (_: any, props: any) => ({ props }) },
     '@/data/seed': { seedFamily: seed },
@@ -89,4 +98,55 @@ test('a real sign-in (no stored session at start) still tears down first', async
   h.emit('SIGNED_IN', { user: { id: 'u2' }, access_token: 't2' });
   await settle(h);
   assert.ok(TEARDOWN.every((x) => h.log.includes(x)), 'signing in tears down: ' + h.log);
+});
+
+for (const ev of ['TOKEN_REFRESHED', 'SIGNED_IN']) {
+  test(`round 69: auth-js sends ${ev} for the stored session before getSession answers, and the read fails: still a restore`, async () => {
+    const h = harness({ loadFails: true, initEvent: ev });
+    await settle(h);
+    assert.equal(h.render().mode, 'offline');
+    assert.deepEqual(h.log.filter((x) => TEARDOWN.includes(x)), [], ev);
+  });
+}
+
+test('round 69: an explicit sign-in (after a start with no session) still tears down, though its SIGNED_IN comes first', async () => {
+  const h = harness({ loadFails: false, stored: false });
+  await settle(h);
+  h.log.length = 0;
+  assert.equal(await h.render().signIn('b@example.invalid', 'x'), null);
+  await settle(h);
+  assert.ok(TEARDOWN.every((x) => h.log.includes(x)), h.log.join(','));
+});
+
+test('round 69: a sign-in by another account while one is restored is never a restore', async () => {
+  const h = harness({ loadFails: false });
+  await settle(h);
+  assert.equal(h.render().mode, 'synced');
+  h.log.length = 0;
+  h.emit('SIGNED_OUT', null);
+  await settle(h);
+  h.log.length = 0;
+  h.emit('SIGNED_IN', { user: { id: 'u1' }, access_token: 'tok3' });
+  await settle(h);
+  assert.ok(TEARDOWN.every((x) => h.log.includes(x)), 'the stored account signing in again after a sign-out: ' + h.log.join(','));
+});
+
+test('round 69: the offline start\'s Retry reads the stored session back as a restore', async () => {
+  const h = harness({ loadFails: true, sessionFailsOnce: true });
+  await settle(h);
+  assert.equal(h.render().mode, 'offline');
+  await h.render().refresh();
+  await settle(h);
+  assert.equal(h.render().mode, 'offline', 'the read still fails');
+  assert.deepEqual(h.log.filter((x) => TEARDOWN.includes(x)), []);
+});
+
+test('round 69: the offline start\'s TOKEN_REFRESHED once the signal is back is a restore too', async () => {
+  const h = harness({ loadFails: true, sessionFailsOnce: true });
+  await settle(h);
+  assert.equal(h.render().mode, 'offline');
+  h.emit('TOKEN_REFRESHED', h.stored);
+  await settle(h);
+  assert.equal(h.render().mode, 'offline', 'the read still fails');
+  assert.deepEqual(h.log.filter((x) => TEARDOWN.includes(x)), []);
 });

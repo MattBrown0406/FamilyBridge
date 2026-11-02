@@ -249,6 +249,19 @@ const sessionToken = (r: SessionRead, uid: string): string | null =>
  * Remove the auth session supabase-js stored on this device (its key, and the -user and -code-verifier keys beside it),
  * for a sign-out auth-js gave up on before removing it. Answers whose session it was, when the stored copy says.
  */
+/** The user id of the session auth-js keeps on this device (null: none, or unreadable). Read only, nothing removed. */
+async function storedSessionUid(): Promise<string | null> {
+  const key = (supabase?.auth as unknown as { storageKey?: unknown } | undefined)?.storageKey;
+  if (typeof key !== 'string' || !key) return null;
+  try {
+    const raw = await AsyncStorage.getItem(key);
+    const stored = raw ? (JSON.parse(raw) as { user?: { id?: unknown } } | null) : null;
+    return typeof stored?.user?.id === 'string' ? stored.user.id : null;
+  } catch {
+    return null;
+  }
+}
+
 async function forgetStoredSession(): Promise<{ id?: string; token?: string }> {
   const key = (supabase?.auth as unknown as { storageKey?: unknown } | undefined)?.storageKey;
   if (typeof key !== 'string' || !key) return {};
@@ -326,6 +339,23 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   // so does signIn / signUp. A sign-out that worked sets nothing: another tab's session for the same account, which
   // auth-js broadcasts here, is that tab's own and is never removed.
   const signedOut = useRef<{ uid: string; tokens: Set<string> } | null>(null);
+  /**
+   * The account whose session this device had stored at launch (undefined until read). While no account is loaded,
+   * auth-js's own start-up events for it (SIGNED_IN, TOKEN_REFRESHED, INITIAL_SESSION) restore it rather than switch
+   * to it. Cleared by any real teardown (a sign-out, another account) and by an explicit sign-in or sign-up.
+   */
+  const restoreUid = useRef<string | null | undefined>(undefined);
+  const restoreRead = useRef<Promise<void>>(Promise.resolve());
+  /** From launch until a real teardown or an explicit sign-in: a session read back now is this device's stored one. */
+  const restoreOpen = useRef(false);
+  /**
+   * Whether `uid`'s session arriving now restores the stored one. The stored account's id must match where it could be
+   * read; where it couldn't (no storage key, unreadable), TOKEN_REFRESHED, INITIAL_SESSION and getSession can only be
+   * the stored session (a sign-in sends SIGNED_IN), so they still count.
+   */
+  const isRestore = (uid: string, via: 'stored' | 'signedIn') =>
+    identity.current === null && restoreOpen.current
+    && (restoreUid.current ? restoreUid.current === uid : via === 'stored');
   // Bumped by every local edit; a server read that overlaps one is older than the screen and is dropped.
   const writeCount = useRef(0);
   const writesInFlight = useRef(0);
@@ -369,6 +399,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
    */
   const teardownIdentity = useCallback((opts: { restoring?: boolean } = {}) => {
     epoch.current++;
+    if (!opts.restoring) {
+      restoreUid.current = null;
+      restoreOpen.current = false;
+    }
     // Leaving an account (sign-out, an expired or revoked session, another account signing in): codes saved on this
     // device aren't carried to the next person. Started before the welcome screen opens and reads them. A cold start
     // with no session keeps the code a join or connect link just saved.
@@ -697,6 +731,12 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     const started = epoch.current;
     // The epoch a failed restore may still settle: the clean-up before a saved demo moves it on.
     let restoring = started;
+    // Before auth-js's own start-up events can be handled (they wait for it): whose session is stored here.
+    restoreUid.current = undefined;
+    restoreOpen.current = true;
+    restoreRead.current = storedSessionUid().then((uid) => {
+      if (restoreUid.current === undefined) restoreUid.current = uid;
+    });
     (async () => {
       try {
       const savedMode = await AsyncStorage.getItem(MODE_KEY).catch(() => null);
@@ -768,7 +808,14 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         }
         if (event === 'SIGNED_IN') signedOut.current = null;
         const sameIdentity = identity.current === s.user.id;
-        void acceptSession(s, { restoring: event === 'INITIAL_SESSION' }).catch(() => {});
+        // With no account loaded yet, auth-js's start-up events for the stored session restore it (before getSession
+        // returns, a TOKEN_REFRESHED for an expired token or a SIGNED_IN for a valid one comes first).
+        const accept = () => acceptSession(s, {
+          restoring: (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') ? isRestore(s.user.id, 'stored') : event === 'SIGNED_IN' && isRestore(s.user.id, 'signedIn'),
+        });
+        if (identity.current === null && restoreUid.current === undefined) {
+          void restoreRead.current.then(() => (cancelled ? undefined : accept())).catch(() => {});
+        } else void accept().catch(() => {});
         if (sameIdentity && event === 'TOKEN_REFRESHED' && (modeRef.current === 'offline' || sessionUnconfirmed.current)) {
           // Offline: an explicit read (it can leave the offline screen). Otherwise a quiet one that keeps the screen.
           const quiet = modeRef.current !== 'offline';
@@ -937,6 +984,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (!supabase) return i18n.t('auth:errors.noAccounts');
       if (signingOut.current) return i18n.t('auth:errors.generic');
       signedOut.current = null;
+      // An explicit sign-in: its SIGNED_IN is a change of account, never a restore of the stored session.
+      restoreUid.current = null;
+      restoreOpen.current = false;
       const started = epoch.current;
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) return friendlyAuthError(error.message);
@@ -955,6 +1005,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (!supabase) return i18n.t('auth:errors.noAccounts');
       if (signingOut.current) return i18n.t('auth:errors.generic');
       signedOut.current = null;
+      // An explicit sign-in: its SIGNED_IN is a change of account, never a restore of the stored session.
+      restoreUid.current = null;
+      restoreOpen.current = false;
       const started = epoch.current;
       const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
       if (error) return friendlyAuthError(error.message);
@@ -1199,7 +1252,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     const started = epoch.current;
     const got = await supabase.auth.getSession().catch((error: unknown) => ({ data: { session: null }, error }));
     if (epoch.current !== started || identity.current || modeRef.current !== 'offline') return;
-    if (got.data.session) await acceptSession(got.data.session);
+    // The stored session read back once it can be (the launch's restore, not another account).
+    if (got.data.session) await acceptSession(got.data.session, { restoring: isRestore(got.data.session.user.id, 'stored') });
     else if (!got.error) teardownIdentity();
   }, [acceptSession, loadSynced, session, teardownIdentity]);
 
