@@ -144,6 +144,8 @@
   "guidanceBody": "Your approach, in plain words. FamilyBridge's AI Coach follows it whenever anyone in this family asks a question.",
   "guidancePlaceholder": "e.g. We're using CRAFT. Reinforce sober behavior, no ultimatums. Mom is working on stepping back from monitoring.",
   "guidanceVisible": "The family can see this guidance.",
+  "guidanceLength": "{{count}} of {{max}} characters",
+  "guidanceNotSaved": "Your guidance wasn't saved. What you typed is still here — try Save again.",
   "saved": "Saved",
   "leadTitle": "Lead professional",
   "planNotShared": "This family hasn't shared their plan (boundaries, goals, relapse plan) with you.",

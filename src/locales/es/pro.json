@@ -144,6 +144,8 @@
   "guidanceBody": "Tu enfoque, en palabras sencillas. El Coach IA de FamilyBridge lo sigue cada vez que alguien de esta familia hace una pregunta.",
   "guidancePlaceholder": "p. ej., Usamos CRAFT. Reforzar la conducta sobria, sin ultimátums. Mamá está trabajando en dejar de vigilar tanto.",
   "guidanceVisible": "La familia puede ver esta orientación.",
+  "guidanceLength": "{{count}} de {{max}} caracteres",
+  "guidanceNotSaved": "Tu orientación no se guardó. Lo que escribiste sigue aquí; intenta Guardar de nuevo.",
   "saved": "Guardado",
   "leadTitle": "Profesional responsable",
   "planNotShared": "Esta familia no ha compartido su plan (límites, metas, plan ante recaídas) contigo.",
