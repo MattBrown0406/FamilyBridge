@@ -71,6 +71,8 @@ function familyHarness() {
     /** One entry per save, true = rejected (overrides fail / failNext while it has entries). */
     plan: [] as boolean[],
     familyWrites: [] as any[],
+    /** When set, saves go through the real pushDiff against this client (its errors are the save's). */
+    sb: null as any,
   };
   const sb = {
     rpc: async (name: string) => ({ data: name === 'create_family' ? 'fam' : false, error: null }),
@@ -100,6 +102,7 @@ function familyHarness() {
       subscribeFamily: (_: any, __: any, cb: any) => { onChange = cb; return {}; },
       pushDiff: async (_sb: any, prev: any, next: any) => {
         if (io.pushHold) await io.pushHold.promise;
+        if (io.sb) return syncModule.pushDiff(io.sb, prev, next);
         // plan: one entry per save, true = rejected; otherwise fail / failNext.
         if (io.plan?.length ? io.plan.shift() : (io.fail || (io.failNext > 0 && io.failNext--))) return { errors: ['Network request failed'], events: [], sent: 1 };
         const log: any[] = [];
@@ -685,4 +688,120 @@ test('round 55: withdrawing a request someone decided meanwhile deletes nothing,
   const gone = await syncModule.pushDiff(rowsSb(() => [], dlog), { ...base(), financeRequests: [decided] }, { ...base(), financeRequests: [] });
   assert.deepEqual(dlog.find((e) => e.op === 'delete').where, { id: 'fr1' });
   assert.deepEqual(gone.errors, []);
+});
+
+// Round 82: a parent rewords a trust step; within the realtime delay the person in recovery taps Agree on the old copy.
+// Only the agreement was sent, matched on nothing but the id, so it counted for wording they never saw.
+/** trust_steps as merge_trust_step keeps them (state-shaped): a helper's rewording moves wording_version on and resets
+ *  everyone else's answer; a value the app sends is ignored. `noColumn`: a server without the migration. */
+function trustServer(rows: any[], who: { id: string; helper: boolean }, opts: { noColumn?: boolean; log?: any[] } = {}) {
+  const missing = { code: '42703', message: 'column trust_steps.wording_version does not exist' };
+  return {
+    from: (t: string) => ({
+      update: (patch: any) => {
+        const where: any = {};
+        const entry = { table: t, patch, where };
+        opts.log?.push(entry);
+        const chain: any = {
+          eq: (c: string, v: any) => { where[c] = v; return chain; },
+          select: async () => {
+            if (opts.noColumn && 'wording_version' in where) return { data: null, error: missing };
+            if (opts.noColumn && 'wording_version' in patch) return { data: null, error: { code: 'PGRST204', message: "Could not find the 'wording_version' column" } };
+            const row = rows.find((r) => r.id === where.id && (!('wording_version' in where) || (r.wordingVersion ?? 0) === where.wording_version));
+            if (!row) return { data: [], error: null };
+            const reworded = who.helper && (('title' in patch && patch.title !== row.title) || ('requirement' in patch && patch.requirement !== row.requirement) || ('days' in patch && (patch.days ?? undefined) !== row.days));
+            const mine = 'agreements' in patch ? patch.agreements[who.id] : row.agreements[who.id];
+            if (who.helper) Object.assign(row, { ...('title' in patch ? { title: patch.title } : {}), ...('requirement' in patch ? { requirement: patch.requirement } : {}), ...('days' in patch ? { days: patch.days ?? undefined } : {}), ...('status' in patch ? { status: patch.status } : {}) });
+            const merged = { ...row.agreements };
+            if (mine) merged[who.id] = mine; else delete merged[who.id];
+            row.agreements = reworded ? (mine ? { [who.id]: mine } : {}) : merged;
+            if (reworded && !opts.noColumn) row.wordingVersion = (row.wordingVersion ?? 0) + 1;
+            return { data: [{ id: row.id }], error: null };
+          },
+        };
+        return chain;
+      },
+    }),
+  };
+}
+const step = (x: any = {}) => ({ id: 'ts1', title: 'Car keys on weekends', requirement: '30 clean days', days: 30, status: 'working', agreements: { p1: 'agree' }, createdAt: '', wordingVersion: 0, ...x });
+
+test('round 82: an Agree on a trust step another phone reworded is refused, and the new wording shows', async () => {
+  const h = familyHarness();
+  h.render();
+  h.server.members = [{ id: 'p1', name: 'P', role: 'parent' }, { id: 'm1', name: 'Sam', role: 'recovery' }];
+  h.server.trustSteps = [step()];
+  await h.render().signIn('x', 'y');
+  assert.equal(h.render().state.trustSteps[0].title, 'Car keys on weekends');
+  // The parent rewords it on their phone (their save moves the wording on and resets other answers).
+  const parent = await syncModule.pushDiff(trustServer(h.server.trustSteps, { id: 'p1', helper: true }), { ...base(), trustSteps: [step()] }, { ...base(), trustSteps: [step({ title: 'Car keys on weekdays too' })] });
+  assert.deepEqual(parent.errors, []);
+  assert.equal(h.server.trustSteps[0].wordingVersion, 1);
+  // Before that reaches this phone, the person in recovery taps Agree on the old copy.
+  const log: any[] = [];
+  h.io.sb = trustServer(h.server.trustSteps, { id: 'm1', helper: false }, { log });
+  h.render().update((s: any) => ({ ...s, trustSteps: s.trustSteps.map((x: any) => ({ ...x, agreements: { ...x.agreements, m1: 'agree' } })) }));
+  await settle();
+  assert.deepEqual(log[0].where, { id: 'ts1', wording_version: 0 }, 'sent on the wording it was given to');
+  assert.ok(!('wording_version' in log[0].patch), 'the count is never sent');
+  assert.equal(h.server.trustSteps[0].agreements.m1, undefined, 'the stale Agree counted for nothing');
+  const v = h.render();
+  assert.ok(v.syncError, 'refused');
+  assert.equal(v.state.trustSteps[0].title, 'Car keys on weekdays too', 'read back: the new wording shows');
+  assert.equal(v.state.trustSteps[0].agreements.m1, undefined, 'and the Agree is undone');
+  // Agree on the wording now shown: it saves.
+  h.render().update((s: any) => ({ ...s, trustSteps: s.trustSteps.map((x: any) => ({ ...x, agreements: { ...x.agreements, m1: 'agree' } })) }));
+  await settle();
+  assert.deepEqual(log[1].where, { id: 'ts1', wording_version: 1 });
+  assert.equal(h.server.trustSteps[0].agreements.m1, 'agree');
+});
+
+test('round 82: a current trust step answer saves, a rewording here keeps its next edit current, and a server without the column still saves', async () => {
+  for (const noColumn of [false, true]) {
+    const rows = [step()];
+    const log: any[] = [];
+    const sbP = trustServer(rows, { id: 'p1', helper: true }, { noColumn, log });
+    // A parent's answer on the current wording saves.
+    const s0 = { ...base(), trustSteps: [step()] };
+    const s1 = { ...base(), trustSteps: [step({ agreements: { p1: 'discuss' } })] };
+    assert.deepEqual((await syncModule.pushDiff(sbP, s0, s1)).errors, [], `answer saves (${noColumn ? 'no column' : 'column'})`);
+    assert.equal(rows[0].agreements.p1, 'discuss');
+    assert.ok(log.every((e) => !('wording_version' in e.patch)));
+    if (noColumn) {
+      // Refused for the missing column, then sent again by id alone (as before the migration).
+      assert.deepEqual(log.map((e) => e.where), [{ id: 'ts1', wording_version: 0 }, { id: 'ts1' }]);
+    } else assert.deepEqual(log.map((e) => e.where), [{ id: 'ts1', wording_version: 0 }]);
+  }
+  // Through the store: the parent rewords and then pauses the step before any read; the pause matches the new count.
+  const h = familyHarness();
+  h.render();
+  h.server.trustSteps = [step()];
+  await h.render().signIn('x', 'y');
+  const log: any[] = [];
+  h.io.sb = trustServer(h.server.trustSteps, { id: 'p1', helper: true }, { log });
+  h.render().update((s: any) => ({ ...s, trustSteps: s.trustSteps.map((x: any) => ({ ...x, title: 'Car keys on weekdays too' })) }));
+  h.render().update((s: any) => ({ ...s, trustSteps: s.trustSteps.map((x: any) => ({ ...x, status: 'paused' })) }));
+  await settle();
+  assert.deepEqual(log.map((e) => e.where), [{ id: 'ts1', wording_version: 0 }, { id: 'ts1', wording_version: 1 }]);
+  assert.equal(h.render().syncError, null);
+  assert.deepEqual([h.server.trustSteps[0].title, h.server.trustSteps[0].status], ['Car keys on weekdays too', 'paused']);
+});
+
+test('round 82: a trust step read carries its wording_version (missing reads as 0)', async () => {
+  const rowsFor: Record<string, any[]> = {
+    trust_steps: [
+      { id: 'a', title: 'A', requirement: '', days: null, status: 'working', agreements: {}, wording_version: 2, created_at: '2026-11-01T00:00:00Z' },
+      { id: 'b', title: 'B', requirement: '', days: null, status: 'working', agreements: {}, created_at: '2026-11-01T00:00:00Z' },
+    ],
+  };
+  const chain = (t: string): any => {
+    const c: any = {};
+    for (const m of ['select', 'eq', 'in', 'order', 'or', 'limit', 'is', 'gte', 'lte', 'neq']) c[m] = () => c;
+    c.single = async () => ({ data: { id: 'fam', name: 'F' }, error: null });
+    c.then = (res: any, rej: any) => Promise.resolve({ data: rowsFor[t] ?? [], error: null }).then(res, rej);
+    return c;
+  };
+  const sb = { from: chain, rpc: async () => ({ data: null, error: null }) };
+  const loaded = await syncModule.loadFamily(sb, 'fam', 'u1', { coach: [], chatBlockedCount: 0 });
+  assert.deepEqual(loaded.trustSteps.map((x: any) => [x.id, x.wordingVersion]), [['a', 2], ['b', 0]]);
 });

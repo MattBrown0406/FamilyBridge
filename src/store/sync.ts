@@ -42,6 +42,11 @@ interface Spec<T> {
    * save, is undone and read again, and the row comes back instead of vanishing on this phone only.
    */
   deleteReadBack?: (x: T) => boolean;
+  /**
+   * updateMatch's columns are new and a server without the migration lacks them: an update that fails for a missing
+   * column is sent again without the match, as before the column.
+   */
+  matchMayBeMissing?: boolean;
 }
 
 const finance: Spec<FinanceRequest> = {
@@ -200,8 +205,13 @@ const treatmentPlans: Spec<TreatmentPlan> = {
 const trustSteps: Spec<TrustStep> = {
   table: 'trust_steps',
   key: (x) => x.id,
+  // wording_version is the server's (merge_trust_step counts rewordings) and never sent.
   toRow: (x, f) => ({ id: x.id, family_id: f, title: x.title, requirement: x.requirement, days: x.days ?? null, status: x.status, agreements: x.agreements, created_by: x.createdBy ?? null }),
-  fromRow: (r) => ({ id: r.id, title: r.title, requirement: r.requirement ?? '', days: opt(r.days), status: r.status, agreements: r.agreements ?? {}, earnedAt: ts(r.earned_at), createdBy: opt(r.created_by), createdAt: ts(r.created_at)! }),
+  // An answer (or any edit) saves only on the wording this phone showed: after another phone reworded the step, an Agree
+  // on the old copy changes no row, so it is read back as changed elsewhere and undone instead of counting for new words.
+  updateMatch: (old) => ({ wording_version: old.wordingVersion ?? 0 }),
+  matchMayBeMissing: true,
+  fromRow: (r) => ({ id: r.id, title: r.title, requirement: r.requirement ?? '', days: opt(r.days), status: r.status, agreements: r.agreements ?? {}, wordingVersion: typeof r.wording_version === 'number' ? r.wording_version : 0, earnedAt: ts(r.earned_at), createdBy: opt(r.created_by), createdAt: ts(r.created_at)! }),
 };
 const progress: Spec<ProgramProgress> = {
   table: 'program_progress',
@@ -575,6 +585,9 @@ const READ_BACK = new Set([
   'check_ins', 'care_contacts', 'drug_tests', 'intervention_letters', 'alignment_responses', 'family_pacts', 'pact_signatures', 'family_scripts',
   'treatment_plans', 'trust_steps', 'family_meetings', 'warning_observations', 'naloxone_kits',
 ]);
+/** A column the server doesn't have yet (migration not applied): PostgREST's schema cache, or Postgres itself. */
+const isMissingColumn = (e: { code?: string; message?: string }) =>
+  e.code === 'PGRST204' || e.code === '42703' || /could not find the '.*' column|column .* does not exist/i.test(e.message ?? '');
 type UpdateQuery = PromiseLike<{ error: { message: string } | null }> & { select: (columns: string) => PromiseLike<{ error: { message: string } | null; data?: unknown }> };
 function changedRow(table: string, q: UpdateQuery, always = false): PromiseLike<{ error: { message: string } | null }> {
   if (!always && !READ_BACK.has(table)) return q;
@@ -650,9 +663,15 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
         const { id, family_id, ...patch } = changedColumns(spec.toRow(old, fid), row);
         void id;
         void family_id;
-        let q = sb.from(spec.table).update(patch).eq('id', row.id);
-        for (const [col, val] of Object.entries(spec.updateMatch ? spec.updateMatch(old) : {})) q = q.eq(col, val);
-        ops.push(changedRow(spec.table, q));
+        const send = (match: Row) => {
+          let q = sb.from(spec.table).update(patch).eq('id', row.id);
+          for (const [col, val] of Object.entries(match)) q = q.eq(col, val);
+          return changedRow(spec.table, q);
+        };
+        const match = spec.updateMatch ? spec.updateMatch(old) : {};
+        ops.push(spec.matchMayBeMissing && Object.keys(match).length
+          ? Promise.resolve(send(match)).then((r) => (r.error && isMissingColumn(r.error) ? send({}) : r))
+          : send(match));
       }
       if (ev) events.push({ event: ev, id: key, op: ops.length > at ? at : undefined, coll: k, old });
     }

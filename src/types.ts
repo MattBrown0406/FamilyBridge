@@ -391,6 +391,8 @@ export interface TrustStep {
   days?: number;
   status: 'working' | 'earned' | 'paused';
   agreements: Record<string, Agreement>;
+  /** The server's count of rewordings (title, requirement or days); missing is 0. An answer saves only on the wording it was given to. */
+  wordingVersion?: number;
   earnedAt?: string;
   createdBy?: string;
   createdAt: string;

@@ -141,6 +141,24 @@ async function saveStartIfFresh(sb: SupabaseClient, familyId: string, attempts: 
 /** Between tries of the lookup after joining a family (1 s, then 2 s). */
 const JOIN_LOOKUP_RETRY_MS = 1000;
 
+/**
+ * A trust step reworded here (title, requirement or days) is on the next wording, as merge_trust_step counts it, so
+ * this phone's next edit of it matches the server's count instead of reading as another phone's change.
+ */
+function withReworded(prev: FamilyState, next: FamilyState): FamilyState {
+  if (prev.trustSteps === next.trustSteps || !next.trustSteps) return next;
+  const before = new Map((prev.trustSteps ?? []).map((x) => [x.id, x]));
+  let changed = false;
+  const trustSteps = next.trustSteps.map((x) => {
+    const old = before.get(x.id);
+    if (!old || x === old || (x.wordingVersion ?? 0) !== (old.wordingVersion ?? 0)) return x;
+    if (x.title === old.title && x.requirement === old.requirement && (x.days ?? null) === (old.days ?? null)) return x;
+    changed = true;
+    return { ...x, wordingVersion: (old.wordingVersion ?? 0) + 1 };
+  });
+  return changed ? { ...next, trustSteps } : next;
+}
+
 /** A column the server doesn't have yet (migration not applied): PostgREST's schema cache, or Postgres itself. */
 const isMissingColumn = (e: { code?: string; message?: string }) =>
   e.code === 'PGRST204' || e.code === '42703' || /could not find the '.*' column|column .* does not exist/i.test(e.message ?? '');
@@ -1045,7 +1063,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       const prev = stateRef.current;
       const edited = fn(prev);
       if (edited === prev) return Promise.resolve(null);
-      const next = withEditedStart(prev, edited);
+      const next = withReworded(prev, withEditedStart(prev, edited));
       setBoth(next);
       const write = ++writeCount.current;
       // The family's edits save while it is synced or behind the offline screen (they save, or fail and are undone,
