@@ -14,6 +14,13 @@ import type { ProCase, ProState, Staff } from '@/types';
 
 const DEMO_KEY = 'familybridge:proDemo:v1';
 const localKey = (u: string) => `familybridge:proLocal:${u}`;
+/**
+ * A saved Professional demo the screens can show. One saved by a build from before Together and family safety says
+ * version 1 too, but its families have none of those lists and the file screens throw on them: it starts fresh.
+ */
+export const usableProDemo = (saved: ProState | null): saved is ProState =>
+  saved?.version === 1 && Array.isArray(saved.cases) && Array.isArray(saved.staff) && Array.isArray(saved.tasks) && Array.isArray(saved.messages)
+  && saved.cases.every((c) => Array.isArray(c?.family?.drugTests) && Array.isArray(c.family.pacts) && Array.isArray(c.family.signatures) && Array.isArray(c.family.trustSteps) && Array.isArray(c.family.asks) && Array.isArray(c.family.naloxoneKits));
 /** A staff request as the server has it after approve_staff: active when approved, gone when declined. */
 const withApproval = (p: ProState, staffId: string, approve: boolean): ProState => ({
   ...p,
@@ -273,7 +280,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       AsyncStorage.getItem(DEMO_KEY)
         .then((raw) => {
           const saved = raw ? (JSON.parse(raw) as ProState) : null;
-          if (live) set(saved?.version === 1 ? saved : seedPractice());
+          if (live) set(usableProDemo(saved) ? saved : seedPractice());
         })
         .catch(() => live && set(seedPractice()));
     } else if (mode === 'pro') {
