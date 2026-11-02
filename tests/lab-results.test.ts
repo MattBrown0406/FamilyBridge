@@ -369,3 +369,15 @@ test('lab-results: prescribed "false" on a positive Fentanyl saves a positive, o
   assert.equal(bad2.body.results[0].error, 'invalid entry: prescribed must be true or false');
   assert.deepEqual([h.tables.drug_tests.length, h.tables.drug_tests[0].result, h.tables.drug_tests[0].observed], [1, 'positive', false]);
 });
+
+test('lab-results: a correction with observed null keeps the saved observed; a first result with null saves not observed', async () => {
+  const h = harness();
+  await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative', observed: true });
+  assert.equal(h.tables.drug_tests[0].observed, true);
+  const r = await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'positive', observed: null, analytes: [{ name: 'Fentanyl', result: 'positive', prescribed: null }] });
+  assert.equal(r.status, 200);
+  assert.deepEqual([h.tables.drug_tests[0].observed, h.tables.drug_tests[0].result, h.tables.drug_tests[0].substances], [true, 'positive', ['fentanyl']]);
+  const first = harness();
+  await first.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative', observed: null });
+  assert.equal(first.tables.drug_tests[0].observed, false);
+});

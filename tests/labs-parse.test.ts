@@ -61,9 +61,9 @@ test('labs: observed is read as yes/no; "false" is not observed, and an unreadab
   const obs = (observed: unknown) => one({ kit_code: 'k1', status: 'resulted', result: 'negative', ...(observed === 'omit' ? {} : { observed }) });
   for (const no of [false, 'false', 'No', ' 0 ', 0]) assert.equal(obs(no).observed, false, JSON.stringify(no));
   for (const yes of [true, 'TRUE', 'yes', '1', 1]) assert.equal(obs(yes).observed, true, JSON.stringify(yes));
-  // Not sent keeps today's default: undefined (a correction leaves it as it was); null reads as not observed.
+  // Not sent (missing or null) is undefined: a correction leaves the saved value as it was.
   assert.equal(obs('omit').observed, undefined);
-  assert.equal(obs(null).observed, false);
+  assert.equal(obs(null).observed, undefined);
   for (const bad of ['maybe', '', 2, {}, ['true']]) {
     const r = obs(bad);
     assert.equal(r.invalid, 'invalid entry: observed must be true or false', JSON.stringify(bad));

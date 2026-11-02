@@ -91,7 +91,9 @@ function generic(p: Json): LabResult[] {
       result: (['negative', 'positive', 'dilute', 'pending'].includes(overall) ? overall : 'pending') as LabResult['result'],
       // Only when the lab sent analytes: without them a later update says nothing about substances.
       substances: Array.isArray(r.analytes) ? ([...new Set(positives)] as string[]) : undefined,
-      observed: r.observed === undefined ? undefined : observedFlag === true,
+      // Not sent (missing or null) is undefined: a first result saves the default (not observed), a correction keeps
+      // the saved value.
+      observed: observedFlag === null ? undefined : observedFlag,
       reportUrl: typeof r.report_url === 'string' && r.report_url.startsWith('https://') ? r.report_url : undefined,
       note: typeof r.note === 'string' ? cut(r.note, 500) : undefined,
     };
