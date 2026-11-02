@@ -99,3 +99,20 @@ test('doc-ai: when the Plus check fails, it says busy (503), not the upgrade ans
   assert.ok(!h.rpcs.includes('bump_coach_usage'));
   assert.equal(h.asked.length, 0, 'still fails closed: nothing read');
 });
+
+// Round 72: a photo over the AI's 5 MB per image (5,000,000 base64 characters) is refused before the use is counted,
+// as coach refuses a screenshot; a PDF keeps the 7,000,000 cap.
+test('doc-ai: a photo over 5,000,000 base64 characters is refused (422 too_large) before the use is counted; a PDF that size is read', async () => {
+  for (const media_type of ['image/jpeg', 'image/png', 'image/webp', 'image/gif']) {
+    const h = setup();
+    const r = await h.call([{ media_type, data: 'A'.repeat(5_000_004) }]);
+    assert.deepEqual([r.status, r.body], [422, { error: 'That photo is too large. Try a smaller one.', code: 'too_large' }], media_type);
+    assert.ok(!h.rpcs.includes('bump_coach_usage'), media_type);
+    assert.equal(h.asked.length, 0, media_type);
+  }
+  const ok = setup();
+  assert.equal((await ok.call([{ media_type: 'image/jpeg', data: 'A'.repeat(5_000_000) }])).status, 200, 'at the limit is read');
+  const big = setup();
+  assert.equal((await big.call([{ media_type: 'application/pdf', data: 'A'.repeat(6_000_000) }])).status, 200, 'a PDF keeps the 7M cap');
+  assert.equal(big.asked.length, 1);
+});

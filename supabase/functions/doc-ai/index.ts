@@ -27,6 +27,8 @@ type Mode = 'lab' | 'aftercare' | 'letter';
 type Upload = { media_type: string; data: string };
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+/** The largest photo sent, in base64 characters (the AI takes at most 5 MB per image), as in coach. */
+const MAX_IMAGE_B64 = 5_000_000;
 const str = { type: 'string' } as const;
 const nstr = { type: ['string', 'null'] } as const;
 const strs = { type: 'array', items: str } as const;
@@ -135,6 +137,10 @@ Deno.serve(async (req) => {
   }
   if (sentFiles.some((f) => f.data.length >= 7_000_000)) {
     return json({ error: 'That file is too long to read. Try fewer pages.', code: 'too_large' }, 422);
+  }
+  // A photo over the AI's 5 MB per image would fail at the AI after today's use was counted: refused here, first.
+  if (sentFiles.some((f) => IMAGE_TYPES.includes(f.media_type) && f.data.length > MAX_IMAGE_B64)) {
+    return json({ error: 'That photo is too large. Try a smaller one.', code: 'too_large' }, 422);
   }
   const files = sentFiles;
   const text = cut(String(body.text ?? '').trim(), mode === 'letter' ? 20000 : 30000);
