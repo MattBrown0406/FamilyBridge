@@ -86,9 +86,16 @@ export default function Naloxone() {
     };
     setKitSaving(true);
     setKitErr(null);
-    const refused = await save((s) => ({ ...s, naloxoneKits: edit.id ? s.naloxoneKits.map((k) => (k.id === edit.id ? kit : k)) : [...s.naloxoneKits, kit] }));
+    // An edit of a kit removed on another device saves nothing: the sheet stays open with the edit and says so.
+    let gone = false;
+    const refused = await save((s) => {
+      gone = !!edit.id && !s.naloxoneKits.some((k) => k.id === edit.id);
+      if (gone) return s;
+      return { ...s, naloxoneKits: edit.id ? s.naloxoneKits.map((k) => (k.id === edit.id ? kit : k)) : [...s.naloxoneKits, kit] };
+    });
     setKitSaving(false);
     if (refused) return setKitErr(friendlyError(refused));
+    if (gone) return setKitErr(t('common:errors.changedElsewhere'));
     setEdit(null);
   };
   const removeKit = (id: string) => update((s) => ({ ...s, naloxoneKits: s.naloxoneKits.filter((k) => k.id !== id) }));

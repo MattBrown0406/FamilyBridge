@@ -44,12 +44,16 @@ export default function CareTeam() {
     const fields = { name: name.trim(), role: role.trim(), phone: phone.trim() || undefined };
     setSaving(true);
     setSaveErr(null);
-    const refused = await saveFamily((s) => ({
-      ...s,
-      careTeam: editId ? s.careTeam.map((c) => (c.id === editId ? { ...c, ...fields } : c)) : [...s.careTeam, { id: uid(), ...fields }],
-    }));
+    // An edit of a contact removed on another device saves nothing: the sheet stays open with the typed edit and says so.
+    let gone = false;
+    const refused = await saveFamily((s) => {
+      gone = !!editId && !s.careTeam.some((c) => c.id === editId);
+      if (gone) return s;
+      return { ...s, careTeam: editId ? s.careTeam.map((c) => (c.id === editId ? { ...c, ...fields } : c)) : [...s.careTeam, { id: uid(), ...fields }] };
+    });
     setSaving(false);
     if (refused) return setSaveErr(friendlyError(refused));
+    if (gone) return setSaveErr(t('common:errors.changedElsewhere'));
     setOpen(false);
     setEditId(null);
     setName('');

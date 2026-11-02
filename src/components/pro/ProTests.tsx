@@ -64,7 +64,8 @@ export function ProTests({ row }: { row: CaseRow }) {
   const canCorrect = (x: DrugTest) => practiceCanCorrect(x, pro?.org.id, pro?.meId);
   // A result saved here waits for the practice's store: refused (and rolled back), the sheet stays with a note.
   const [saving, setSaving] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
+  // 'gone': the result being corrected was removed on another device, so nothing was saved.
+  const [saveFailed, setSaveFailed] = useState<false | 'refused' | 'gone'>(false);
   const onCase = (fn: (tests: DrugTest[]) => DrugTest[]) =>
     update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === row.c.link.id ? { ...c, family: { ...c.family, drugTests: fn(c.family.drugTests ?? []) } } : c)) }));
   const startCorrect = (x: DrugTest) => {
@@ -93,10 +94,15 @@ export function ProTests({ row }: { row: CaseRow }) {
     if (!pro || saving) return;
     const fields = { day, kind, result, substances: result === 'positive' ? subs : [], observed, note: note.trim() || undefined };
     let write: ReturnType<typeof onCase>;
+    let gone = false;
     if (editing) {
       // Who logged it and for whom stay as they are; only the result's own fields change.
       const id = editing.id;
-      write = onCase((tests) => tests.map((y) => (y.id === id ? { ...y, ...fields } : y)));
+      gone = true; // stays true if this family's file is gone too
+      write = onCase((tests) => {
+        gone = !tests.some((y) => y.id === id);
+        return gone ? tests : tests.map((y) => (y.id === id ? { ...y, ...fields } : y));
+      });
     } else {
       if (!logFor) return;
       const x: DrugTest = { id: uid(), memberId: logFor.id, source: 'program', ...fields, loggedByStaffId: pro.meId, createdAt: new Date().toISOString() };
@@ -107,7 +113,9 @@ export function ProTests({ row }: { row: CaseRow }) {
     setSaveFailed(false);
     const out = await write;
     setSaving(false);
-    if (out === 'refused') return setSaveFailed(true);
+    if (out === 'refused') return setSaveFailed('refused');
+    // The sheet stays open with the correction and says it was removed elsewhere.
+    if (gone) return setSaveFailed('gone');
     setOpen(false);
     setEditing(null);
     setSubs([]);
@@ -171,7 +179,7 @@ export function ProTests({ row }: { row: CaseRow }) {
         </Row>
         <Field label={t('sheet.note')} value={note} onChangeText={(v) => setNote(limitTyped(note, v, LIMITS.testNote))} />
         <Small>{tp('programTestNote')}</Small>
-        {saveFailed ? <Small style={{ color: colors.coralDeep }}>{tp('notSaved')}</Small> : null}
+        {saveFailed ? <Small style={{ color: colors.coralDeep }}>{saveFailed === 'gone' ? t('common:errors.changedElsewhere') : tp('notSaved')}</Small> : null}
         <Button title={saving ? t('common:actions.oneMoment') : tp('saveResult')} disabled={saving} onPress={save} />
       </Sheet>
     </View>
