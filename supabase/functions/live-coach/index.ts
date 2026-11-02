@@ -69,7 +69,7 @@ Deno.serve(async (req) => {
 
   const got = await readJson(req, MAX_BODY);
   if (!got.ok && got.tooLarge) return tooLarge(CORS);
-  const body = ((got.ok ? got.value : null) ?? {}) as { kind?: string; transcript?: string; setting?: string; talkingTo?: string; language?: string };
+  const body = ((got.ok ? got.value : null) ?? {}) as { kind?: string; transcript?: string; setting?: string; talkingTo?: string; language?: string; familyId?: string };
   const { data: plus, error: plusErr } = await sb.rpc('user_has_plus');
   // A failed check isn't "no Plus": busy (still nothing sent), never the upgrade screen for someone who has it.
   if (plusErr) {
@@ -82,11 +82,16 @@ Deno.serve(async (req) => {
   if (!transcript) return json({ error: 'Nothing heard yet.' }, 400);
 
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'Live Coaching is not configured yet.' }, 503);
-  // Stay consistent with any professional working with this person's own family (not every family of a practice
-  // they may also work at). Read before the use is counted: a failed read isn't "no guidance" (the cue would go out
-  // without the practice's steering), so it answers busy and uses nothing.
-  const { data: mine, error: mineErr } = await sb.from('family_members').select('family_id').eq('user_id', u.user.id).eq('status', 'active');
-  const familyIds = (mine ?? []).map((m: { family_id: string }) => m.family_id);
+  // Stay consistent with any professional working with the family this conversation is about (not every family of a
+  // practice they may also work at, nor the person's other families). A build that names no family gets guidance only
+  // when the person is in exactly one family; a family the person isn't an active member of is refused. Read before
+  // the use is counted: a failed read isn't "no guidance" (the cue would go out without the practice's steering), so it
+  // answers busy and uses nothing.
+  const { data: mine, error: mineErr } = await sb.from('family_members').select('family_id, left_at').eq('user_id', u.user.id).eq('status', 'active');
+  const myFamilies = (mine ?? []).filter((m: { left_at?: string | null }) => !m.left_at).map((m: { family_id: string }) => m.family_id);
+  const asked = typeof body.familyId === 'string' && body.familyId ? body.familyId : null;
+  if (!mineErr && asked && !myFamilies.includes(asked)) return json({ error: 'not_in_family' }, 403);
+  const familyIds = asked ? [asked] : myFamilies.length === 1 ? myFamilies : [];
   const { data: links, error: linksErr } = familyIds.length && !mineErr
     ? await sb.from('family_links').select('guidance, expires_at').in('family_id', familyIds).eq('status', 'active').neq('guidance', '')
     : { data: [], error: null };

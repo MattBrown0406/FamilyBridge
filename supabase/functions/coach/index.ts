@@ -54,6 +54,8 @@ interface Incoming {
   language?: 'en' | 'es';
   /** Screenshots of texts/emails attached to the latest question (base64 JPEG/PNG). */
   images?: { media_type: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif'; data: string }[];
+  /** The family this conversation is about. Older builds send none. */
+  familyId?: string;
 }
 
 Deno.serve(async (req) => {
@@ -104,10 +106,15 @@ Deno.serve(async (req) => {
   }
 
   // Guidance from professionals this family has connected (the family can see this text in the app).
-  // Only this person's own families, and only links that are still live (a 24-hour SOS link's guidance ends with it;
-  // RLS alone would also return every family of a practice this person works at).
-  const { data: mine, error: mineErr } = await supabase.from('family_members').select('family_id').eq('user_id', userData.user.id).eq('status', 'active');
-  const familyIds = (mine ?? []).map((m: { family_id: string }) => m.family_id);
+  // Only the family this conversation is about, and only links that are still live (a 24-hour SOS link's guidance ends
+  // with it; RLS alone would also return every family of a practice this person works at). One family's guidance never
+  // reaches another family's conversation: a build that names no family gets guidance only when the person is in
+  // exactly one family, and a family the person isn't an active member of is refused.
+  const { data: mine, error: mineErr } = await supabase.from('family_members').select('family_id, left_at').eq('user_id', userData.user.id).eq('status', 'active');
+  const myFamilies = (mine ?? []).filter((m: { left_at?: string | null }) => !m.left_at).map((m: { family_id: string }) => m.family_id);
+  const asked = typeof body.familyId === 'string' && body.familyId ? body.familyId : null;
+  if (!mineErr && asked && !myFamilies.includes(asked)) return json({ error: 'not_in_family' }, 403);
+  const familyIds = asked ? [asked] : myFamilies.length === 1 ? myFamilies : [];
   const { data: links, error: linksErr } = familyIds.length && !mineErr
     ? await supabase
         .from('family_links')
