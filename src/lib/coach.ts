@@ -38,7 +38,8 @@ export interface CoachImage {
   data: string;
 }
 
-export async function askCoach(history: CoachMessage[], context: string, images: CoachImage[] = []): Promise<string> {
+/** familyId: the family this conversation is about, so the server adds only that family's practice guidance. */
+export async function askCoach(familyId: string, history: CoachMessage[], context: string, images: CoachImage[] = []): Promise<string> {
   if (!coachConfigured || !supabase) throw new CoachError('not-configured', undefined, undefined, 503);
   const token = (await supabase.auth.getSession()).data.session?.access_token;
   if (!token) throw new CoachError('sign-in-required', undefined, undefined, 401);
@@ -48,6 +49,7 @@ export async function askCoach(history: CoachMessage[], context: string, images:
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, apikey: ANON! },
       body: JSON.stringify({
+        familyId,
         context,
         language: i18n.language === 'es' ? 'es' : 'en',
         messages: history.map((m) => ({ role: m.from === 'me' ? 'user' : 'assistant', content: m.text })),

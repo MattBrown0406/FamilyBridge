@@ -105,7 +105,10 @@ export default function LiveCoach() {
       setBusy(kind);
       setError(null);
       try {
-        const r = await askLive(kind, text, setting, talkingToName);
+        // Only this family's practice guidance goes into the prompt; with no family there is nothing to ask for.
+        const fid = sessionFamily.current;
+        if (!fid) throw new LiveError('offline');
+        const r = await askLive(fid, kind, text, setting, talkingToName);
         if (kind === 'debrief') setDebrief(r);
         else setCue(r);
         lastCueWords.current = wordCount(text);

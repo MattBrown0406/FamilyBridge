@@ -13,10 +13,11 @@ export class LiveError extends Error {
   }
 }
 
-export async function askLive(kind: 'cue' | 'help' | 'debrief', transcript: string, setting: 'phone' | 'in_person', talkingTo?: string): Promise<LiveCue> {
+/** familyId: the family the session is for, so the server adds only that family's practice guidance. */
+export async function askLive(familyId: string, kind: 'cue' | 'help' | 'debrief', transcript: string, setting: 'phone' | 'in_person', talkingTo?: string): Promise<LiveCue> {
   if (!supabase) throw new Error('offline');
   const { data, error } = await supabase.functions.invoke('live-coach', {
-    body: { kind, transcript, setting, talkingTo, language: i18n.language === 'es' ? 'es' : 'en' },
+    body: { familyId, kind, transcript, setting, talkingTo, language: i18n.language === 'es' ? 'es' : 'en' },
   });
   if (error) {
     // An HTTP error carries the Response; a network failure carries the fetch error instead.

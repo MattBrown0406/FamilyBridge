@@ -177,7 +177,8 @@ export default function Coach() {
     // Only a note about the screenshots is kept in history; the images themselves aren't stored.
     const mine = push({ from: 'me', text: attached.length ? `📎 ${t('live:shots.attached', { count: attached.length })}\n${body}` : body });
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
-    if (!coachConfigured || mode !== 'synced') {
+    // A synced family always has an id; the coach is asked about this family only (its practice guidance, not others').
+    if (!coachConfigured || mode !== 'synced' || !fid) {
       push({ from: 'coach', text: mode === 'demo' ? t('demoUnavailable') : t('notConnected') }, fid);
       return;
     }
@@ -189,7 +190,7 @@ export default function Coach() {
       reveal.current = follow ? msg.id : null;
     };
     try {
-      const reply = await askCoach([...state.coach, mine], context, attached.map(({ media_type, data }) => ({ media_type, data })));
+      const reply = await askCoach(fid, [...state.coach, mine], context, attached.map(({ media_type, data }) => ({ media_type, data })));
       answer({ from: 'coach', text: reply });
     } catch (e) {
       if (e instanceof CoachError && e.code === 'plus_required') {

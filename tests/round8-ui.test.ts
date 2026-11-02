@@ -21,7 +21,7 @@ const coachWith = (answer: () => Promise<Response>) =>
 const reply = (status: number, body: unknown) => async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const failureOf = async (coach: any) => {
   const history = [{ id: '1', from: 'me', text: 'hola', at: '' }];
-  const e = await coach.askCoach(history, '').then(() => null, (err: unknown) => err);
+  const e = await coach.askCoach('fam-1', history, '').then(() => null, (err: unknown) => err);
   assert.ok(e instanceof coach.CoachError, 'a coach failure is a CoachError');
   return { e, text: coach.coachFailureText(e) };
 };
