@@ -17,7 +17,7 @@ function db(tables: Record<string, Row[]>) {
       return { data: one ? m[0] ?? null : m, error: null };
     };
     const q: any = {
-      select: () => q, limit: () => q, delete: () => q,
+      select: () => q, limit: () => q, delete: () => q, update: () => q, is: () => q,
       order: (c: string, o?: { ascending?: boolean }) => (sorts.push([c, o?.ascending !== false]), q),
       eq: (c: string, v: unknown) => (f.push((r) => r[c] === v), q),
       in: (c: string, vs: unknown[]) => (f.push((r) => vs.includes(r[c])), q),

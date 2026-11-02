@@ -1,4 +1,5 @@
-// Runs every 10 minutes (pg_cron → call_edge). For each ended 24-hour crisis session:
+// Runs every 10 minutes (pg_cron → call_edge). First, pages again for any live crisis session nobody has been reached
+// about (crisis_sessions.paged_at, set by notify). Then, for each ended 24-hour crisis session:
 // build the full transcript, summarize it (Claude Sonnet 5) if everyone in the family who wrote in it agreed to AI
 // features, store a crisis_session_reports row, and email it to the crisis report address. Unsent emails are retried
 // on later runs.
@@ -40,6 +41,8 @@ const PAGE = 1000;
 // reported), so it can never hold one of each run's 20 places for good.
 const GIVE_UP_MS = 24 * 3600e3;
 const UNREADABLE = "Report not built: this session's records could not be read for over a day, so it is saved without its messages. Look at the session in FamilyBridge.";
+// A session's first page is notify's, called by the database as the session starts: not paged again this soon after it.
+const FIRST_PAGE_MS = 2 * 60e3;
 // A session whose link is gone (link_id null) lost its practice, and the practice's messages went with it.
 const PRACTICE_GONE = 'Report not built: the practice for this session was deleted, and its messages with it.';
 /** Reports saved without their messages: the email's transcript says why, not "No messages." */
@@ -56,6 +59,29 @@ Deno.serve(async (req) => {
   if (cfgErr) console.error('crisis report email: could not read crisis_report_email', cfgErr.message);
   const reportTo = cfgErr ? null : typeof cfg?.value === 'string' ? cfg.value : 'matt@freedominterventions.com';
   const results: string[] = [];
+
+  // Before the reports, which can take minutes: someone may be waiting right now. Calls notify as the database does;
+  // notify records paged_at once a push or an email is accepted. A failure here never stops the reports.
+  try {
+    const now = Date.now();
+    const { data: unpaged, error } = await db.from('crisis_sessions').select('id, link_id')
+      .is('paged_at', null).not('link_id', 'is', null).gt('ends_at', new Date(now).toISOString()).lt('started_at', new Date(now - FIRST_PAGE_MS).toISOString())
+      .order('started_at').limit(20);
+    if (error) throw error;
+    await Promise.all((unpaged ?? []).map(async (s: Row) => {
+      const res = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/notify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-internal-secret': secret },
+        body: JSON.stringify({ event: 'crisis_started', id: s.link_id, internal: true }),
+        signal: AbortSignal.timeout(30_000),
+      }).catch((e) => (console.error('crisis re-page failed', s.id, e), null));
+      if (res && !res.ok) console.error('crisis re-page refused', s.id, res.status);
+      await res?.body?.cancel();
+      results.push(`page ${s.id}: ${res ? res.status : 'failed'}`);
+    }));
+  } catch (e) {
+    console.error('crisis re-page: could not read sessions', e);
+  }
 
   // Email any report that hasn't been sent yet. Run first, so reports waiting from earlier runs go out even if this
   // run's summaries take long; then again for this run's new reports.
@@ -154,7 +180,8 @@ Deno.serve(async (req) => {
         : m.sender_staff_id
         ? `${(staff ?? []).find((x: Row) => x.id === m.sender_staff_id)?.name ?? 'Interventionist'} (interventionist)`
         : (() => { const f = (members ?? []).find((x: Row) => x.id === m.sender_member_id); return f ? `${f.name} (${f.relation || 'family'})` : 'Family member'; })();
-    const transcript = (msgs ?? []).map((m: Row) => ({ at: m.at, from: nameOf(m), text: m.text, urgent: !!m.urgent }));
+    // sender_member_id: what lets a person's lines be redacted if they delete their account (delete_account_membership).
+    const transcript = (msgs ?? []).map((m: Row) => ({ at: m.at, from: nameOf(m), text: m.text, urgent: !!m.urgent, sender_member_id: m.sender_member_id ?? null }));
     // A failed summary is retried on the next runs for a couple of hours before the report goes out without one.
     const retryable = Date.now() - new Date(s.ends_at).getTime() < 2 * 3600e3;
 

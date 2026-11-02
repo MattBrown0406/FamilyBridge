@@ -60,18 +60,20 @@ const SITUATIONS: Record<string, [string, string]> = {
 };
 
 type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home';
-interface Member { id: string; user_id: string | null; name: string; role: string; status: string; left_at?: string | null }
+interface Member { id: string; user_id: string | null; name: string; role: string; status: string; left_at?: string | null; created_at?: string }
 
 /**
- * Who can approve new members and handoffs (mirrors is_family_approver): parents/partners with an account; with none,
- * the other account holders — the person in recovery only while they're the family's only account.
+ * Who approves for a family: members, handoffs, money (mirrors family_approver_ids): parents/partners with an account;
+ * with none, the other account holders; when all of them are the person in recovery, the earliest-joined of them.
  */
 function approversOf(active: Member[]): Member[] {
   const holders = active.filter((m) => m.user_id);
   const approvers = holders.filter((m) => APPROVER_ROLES.includes(m.role));
   if (approvers.length) return approvers;
   const others = holders.filter((m) => m.role !== 'recovery');
-  return others.length ? others : holders;
+  if (others.length) return others;
+  const first = [...holders].sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? '') || a.id.localeCompare(b.id))[0];
+  return first ? [first] : [];
 }
 
 // A read that fails throws (rather than reading as "nobody to tell"), and is answered as a 503.
@@ -118,7 +120,7 @@ async function handle(req: Request): Promise<Response> {
     return data as Record<string, any> | null;
   };
   const membersOf = async (fid: string) => {
-    const { data, error } = await admin.from('family_members').select('id, user_id, name, role, status, left_at').eq('family_id', fid);
+    const { data, error } = await admin.from('family_members').select('id, user_id, name, role, status, left_at, created_at').eq('family_id', fid);
     if (error) throw error;
     return (data ?? []) as Member[];
   };
@@ -150,7 +152,8 @@ async function handle(req: Request): Promise<Response> {
     }
   };
   const staffOf = async (orgId: string) => {
-    const { data } = await admin.from('org_staff').select('id, user_id, name').eq('org_id', orgId).eq('status', 'active');
+    const { data, error } = await admin.from('org_staff').select('id, user_id, name').eq('org_id', orgId).eq('status', 'active');
+    if (error) throw error; // not "nobody staffs this practice"
     return (data ?? []) as { id: string; user_id: string | null; name: string }[];
   };
   // Each person's email address and language: the locale of their newest push token, else English.
@@ -173,7 +176,8 @@ async function handle(req: Request): Promise<Response> {
 
   if (event === 'crisis_started') {
     // A family started a 24-hour crisis session: push + email everyone staffing the crisis line.
-    const { data: link } = await admin.from('family_links').select('family_id, org_id, kind, connected_by').eq('id', id).maybeSingle();
+    const { data: link, error: linkError } = await admin.from('family_links').select('family_id, org_id, kind, connected_by').eq('id', id).maybeSingle();
+    if (linkError) throw linkError; // not "no such link": answered as a 503, and crisis-close pages again
     if (!link || link.kind !== 'crisis') return json({ error: 'not found' }, 404);
     familyId = link.family_id;
     const { data: fam } = await admin.from('families').select('name').eq('id', familyId).single();
@@ -383,11 +387,12 @@ async function handle(req: Request): Promise<Response> {
     familyId = row.family_id;
     const me = activeIn(familyId!);
     if (!me) return json({ error: 'forbidden' }, 403);
-    const all = (await membersOf(familyId!)).filter((m) => m.status === 'active' && m.id !== me.id);
+    const active = (await membersOf(familyId!)).filter((m) => m.status === 'active');
+    const all = active.filter((m) => m.id !== me.id);
     const name = (mid: string) => all.find((m) => m.id === mid)?.name ?? me.name;
 
     if (event === 'finance_request') {
-      recipients = all.filter((m) => APPROVER_ROLES.includes(m.role) && m.id !== row.requester_id);
+      recipients = approversOf(active).filter((m) => m.id !== me.id && m.id !== row.requester_id);
       const amt = money(Number(row.amount));
       set(['Money request', `${name(row.requester_id)} requested ${amt} — ${row.purpose}. Your vote is needed.`], ['Solicitud de dinero', `${name(row.requester_id)} pidió ${amt} — ${row.purpose}. Se necesita tu voto.`]);
     } else if (event === 'finance_vote') {
@@ -408,8 +413,8 @@ async function handle(req: Request): Promise<Response> {
     } else if (event === 'appointment_missed') {
       if (row.status !== 'missed') return json({ sent: 0 });
       // A coaching line for the helpers: not sent to the person who missed it, as the other helper pushes leave out
-      // the person they're about.
-      recipients = all.filter((m) => m.id !== row.member_id);
+      // the person they're about, and not to the person in recovery when it's someone else's.
+      recipients = all.filter((m) => m.id !== row.member_id && m.role !== 'recovery');
       // An unnamed appointment is saved with no title: name it by its type in each reader's language.
       const kind = String(row.kind ?? '');
       const title = String(row.title ?? '').trim();
@@ -450,7 +455,12 @@ async function handle(req: Request): Promise<Response> {
 
   // The push goes out first and on its own; emails go alongside it and can't stop it (or each other).
   // One email per address (Resend takes at most 50 recipients, and staff don't see each other's addresses).
-  const [push] = await Promise.allSettled([sendPush(), ...emails.map((e) => sendEach(e.to, e.subject, e.html, e.text))]);
+  const [push, ...mailed] = await Promise.allSettled([sendPush(), ...emails.map((e) => sendEach(e.to, e.subject, e.html, e.text))]);
+  // A crisis page counts once someone's push or email was accepted; until then crisis-close pages again.
+  if (event === 'crisis_started' && ((push.status === 'fulfilled' && push.value.sent > 0) || mailed.some((m) => m.status === 'fulfilled' && m.value.sent > 0))) {
+    const { error } = await admin.from('crisis_sessions').update({ paged_at: new Date().toISOString() }).eq('link_id', id).is('paged_at', null);
+    if (error) console.error('notify: could not record the crisis page', error.message);
+  }
   if (unclaim && (push.status === 'rejected' || !push.value.sent)) await unclaim();
   if (push.status === 'rejected') {
     console.error('notify push failed', push.reason);
