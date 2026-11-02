@@ -135,8 +135,10 @@ export default function RadarScreen() {
     if (await write('agenda', (s) => ({ ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'manual' }] }))) router.push('/tools/family-meeting');
   };
   const reason = (x: RadarReason) => {
-    if (x.key === 'craving') return x.prior === undefined ? t('radar.reasons.cravingNew', { name: lovedName, recent: x.recent }) : t('radar.reasons.craving', { name: lovedName, recent: x.recent, prior: x.prior });
-    return t(`radar.reasons.${x.key}`, { count: x.count, name: lovedName });
+    // The person in recovery (when the radar is shared) reads these about themselves; the sign count is neutral.
+    const who = self && x.key !== 'signs' ? 'Self' : '';
+    if (x.key === 'craving') return x.prior === undefined ? t(`radar.reasons.cravingNew${who}`, { name: lovedName, recent: x.recent }) : t(`radar.reasons.craving${who}`, { name: lovedName, recent: x.recent, prior: x.prior });
+    return t(`radar.reasons.${x.key}${who}`, { count: x.count, name: lovedName });
   };
   const windowText = (w: RiskWindow) => {
     // The person in recovery reads these about themselves ("You came home…"), and day 0 reads as today.

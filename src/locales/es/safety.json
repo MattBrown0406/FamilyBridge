@@ -431,11 +431,17 @@
       "signs_one": "Se notó {{count}} señal de alerta esta semana",
       "signs_other": "Se notaron {{count}} señales de alerta distintas esta semana",
       "craving": "El pensamiento obsesivo de {{name}} promedió {{recent}} esta semana (antes {{prior}})",
+      "cravingSelf": "Tu pensamiento obsesivo promedió {{recent}} esta semana (antes {{prior}})",
       "cravingNew": "El pensamiento obsesivo de {{name}} promedió {{recent}} esta semana",
+      "cravingNewSelf": "Tu pensamiento obsesivo promedió {{recent}} esta semana",
       "missedAppointments_one": "{{name}} faltó a {{count}} cita",
       "missedAppointments_other": "{{name}} faltó a {{count}} citas",
+      "missedAppointmentsSelf_one": "Faltaste a {{count}} cita",
+      "missedAppointmentsSelf_other": "Faltaste a {{count}} citas",
       "selfReport_one": "{{name}} reportó {{count}} señal por su cuenta: es una buena señal de honestidad",
-      "selfReport_other": "{{name}} reportó {{count}} señales por su cuenta: es una buena señal de honestidad"
+      "selfReport_other": "{{name}} reportó {{count}} señales por su cuenta: es una buena señal de honestidad",
+      "selfReportSelf_one": "Reportaste {{count}} señal por tu cuenta: es una buena señal de honestidad",
+      "selfReportSelf_other": "Reportaste {{count}} señales por tu cuenta: es una buena señal de honestidad"
     },
     "huddleTitle": "Su conversación en familia",
     "huddleBody": "Habla primero con los demás familiares que apoyan, sin {{name}}. Acuerda con ellos un mensaje tranquilo y un siguiente paso.",

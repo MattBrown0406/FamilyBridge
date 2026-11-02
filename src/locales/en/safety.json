@@ -431,11 +431,17 @@
       "signs_one": "{{count}} warning sign noticed this week",
       "signs_other": "{{count}} different warning signs noticed this week",
       "craving": "{{name}}'s obsessive thinking averaged {{recent}} this week (was {{prior}})",
+      "cravingSelf": "Your obsessive thinking averaged {{recent}} this week (was {{prior}})",
       "cravingNew": "{{name}}'s obsessive thinking averaged {{recent}} this week",
+      "cravingNewSelf": "Your obsessive thinking averaged {{recent}} this week",
       "missedAppointments_one": "{{name}} missed {{count}} appointment",
       "missedAppointments_other": "{{name}} missed {{count}} appointments",
+      "missedAppointmentsSelf_one": "You missed {{count}} appointment",
+      "missedAppointmentsSelf_other": "You missed {{count}} appointments",
       "selfReport_one": "{{name}} reported {{count}} sign themselves — that's a good sign of honesty",
-      "selfReport_other": "{{name}} reported {{count}} signs themselves — that's a good sign of honesty"
+      "selfReport_other": "{{name}} reported {{count}} signs themselves — that's a good sign of honesty",
+      "selfReportSelf_one": "You reported {{count}} sign yourself. That's a good sign of honesty",
+      "selfReportSelf_other": "You reported {{count}} signs yourself. That's a good sign of honesty"
     },
     "huddleTitle": "Your huddle",
     "huddleBody": "Talk with the other helpers first, without {{name}}. Agree on one calm message and one next step.",

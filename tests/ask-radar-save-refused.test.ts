@@ -57,14 +57,14 @@ function mountAsk(refuse: (string | null)[]) {
 // The real hard-date helpers (the screen's "today" is the stubbed dayKey, 2026-11-02).
 const dayKeys = loadModule('src/lib/dayKeys.ts', {});
 const safety = { ...loadModule('src/lib/safety.ts', { '@/lib/dates': dayKeys, '@/lib/recoveryDays': { savedStartDay: () => null } }), __dayKey: dayKeys.dayKey };
-function mountRadar(refuse: (string | null)[], extra: any = {}, opts: { role?: string; windows?: any[] } = {}) {
+function mountRadar(refuse: (string | null)[], extra: any = {}, opts: { role?: string; windows?: any[]; reasons?: any[] } = {}) {
   const me = { id: 'm1', name: 'Dana', role: opts.role ?? 'parent' };
   const h = harness(refuse, { familyId: 'f', members: [me], observations: [], agenda: [], radarShared: false, riskDates: [], relapsePlan: { warningSigns: ['Skipping meals', 'Up all night'], steps: [], whatWeWillNotDo: [] }, ...extra }, me);
   const { default: Radar } = loadModule('app/tools/radar.tsx', {
     ...h.common,
     // A given day keeps its own date; "today" is 2026-11-02.
     '@/lib/dates': { ...h.common['@/lib/dates'], dayKey: (d?: Date) => (d ? safety.__dayKey(d) : '2026-11-02') },
-    '@/lib/safety': { ...safety, radar: (st: any) => ({ level: 'calm', reasons: [], signs: st.observations.map((o: any) => ({ sign: o.sign, count: 1, observers: [o.memberId], last: o.createdAt })) }), riskWindows: () => opts.windows ?? [] },
+    '@/lib/safety': { ...safety, radar: (st: any) => ({ level: 'calm', reasons: opts.reasons ?? [], signs: st.observations.map((o: any) => ({ sign: o.sign, count: 1, observers: [o.memberId], last: o.createdAt })) }), riskWindows: () => opts.windows ?? [] },
     '@/lib/scores': { isApprover: () => true },
   });
   const render = () => { h.reset(); return all(Radar()); };
@@ -379,4 +379,18 @@ test('radar: the person in recovery gets their own intro and level text when the
   const helper = mountRadar([]).render();
   assert.ok(helper.some((x) => x.type === 'Intro' && x.props.children === 'radar.intro'));
   assert.ok(helper.some((x) => x.type === 'Body' && x.props.children === 'radar.level.calm.body'));
+});
+
+test('radar: the warning-sign lines speak to the person in recovery when the radar is shared', () => {
+  const reasons = [{ key: 'signs', count: 2 }, { key: 'craving', recent: 6, prior: 3 }, { key: 'missedAppointments', count: 1 }, { key: 'selfReport', count: 2 }];
+  const lines = (role: string) => mountRadar([], { radarShared: true }, { role, reasons }).render()
+    .filter((x) => x.type === 'Small' && typeof x.props.children === 'string' && x.props.children.startsWith('radar.reasons.')).map((x) => x.props.children);
+  assert.deepEqual(lines('recovery'), ['radar.reasons.signs', 'radar.reasons.cravingSelf', 'radar.reasons.missedAppointmentsSelf', 'radar.reasons.selfReportSelf']);
+  assert.deepEqual(lines('parent'), ['radar.reasons.signs', 'radar.reasons.craving', 'radar.reasons.missedAppointments', 'radar.reasons.selfReport']);
+  const fresh = mountRadar([], { radarShared: true }, { role: 'recovery', reasons: [{ key: 'craving', recent: 4 }] }).render();
+  assert.ok(fresh.some((x) => x.type === 'Small' && x.props.children === 'radar.reasons.cravingNewSelf'));
+  for (const l of ['en', 'es']) {
+    const r = JSON.parse(readFileSync(`src/locales/${l}/safety.json`, 'utf8')).radar.reasons;
+    for (const k of ['cravingSelf', 'cravingNewSelf', 'missedAppointmentsSelf_one', 'missedAppointmentsSelf_other', 'selfReportSelf_one', 'selfReportSelf_other']) assert.ok(r[k] && !r[k].includes('{{name}}'), `${l} ${k}`);
+  }
 });
