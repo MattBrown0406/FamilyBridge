@@ -95,7 +95,7 @@ test("a SANDBOX EXPIRATION, refund or earlier expiry never shortens the same use
   const until = iso(Date.now() + 60 * DAY);
   for (const ev of [
     { type: 'EXPIRATION' },
-    { type: 'CANCELLATION', expiration_at_ms: Date.now() - 1000 }, // a refund
+    { type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: Date.now() - 1000 }, // a refund
     { type: 'RENEWAL', expiration_at_ms: Date.now() + DAY, purchased_at_ms: Date.now() },
   ]) {
     const h = load({ family_members: member(), plus_subscribers: [{ user_id: U, product_id: PLUS, active_until: until, period_start: '2026-10-15T00:00:00Z' }], family_subscriptions: [{ family_id: F, subscriber_user_id: U, active_until: until }] });
@@ -138,7 +138,7 @@ test("a SANDBOX expiration, refund, failed renewal or shorter renewal never ends
   const until = iso(Date.now() + 20 * DAY);
   for (const ev of [
     { type: 'EXPIRATION', expiration_at_ms: Date.now() },
-    { type: 'CANCELLATION', expiration_at_ms: Date.now() - 1000 }, // a refund
+    { type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: Date.now() - 1000 }, // a refund
     { type: 'BILLING_ISSUE' },
     { type: 'RENEWAL', expiration_at_ms: Date.now() + DAY },
   ]) {
