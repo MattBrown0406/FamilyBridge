@@ -423,6 +423,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       () => { if (epoch.current === started) setCleanupError(reminderCleanupError()); },
     );
     cleanupTail.current = cleanupTail.current.then(async () => {
+      // logOutPurchases never rejects (an anonymous user already is the logged-out state), so only reminders and the
+      // token release decide whether anything is still owed.
       const [push] = await Promise.allSettled([unregisterPush(), logOutPurchases(), reminders]);
       if (remindersCleared && push.status === 'fulfilled' && push.value !== false) {
         await Promise.all([CLEANUP_OWED_KEY, DEVICE_OWNER_KEY].map((k) => Promise.resolve(AsyncStorage.removeItem(k)).catch(() => {})));
