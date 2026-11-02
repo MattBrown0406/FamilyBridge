@@ -90,3 +90,22 @@ test('synced: member cards are not announced as buttons (switching is for the de
     assert.equal(c.props.onPress, undefined);
   }
 });
+
+test('an approver can remove a member who has no account (remove_member), with its own confirmation', async () => {
+  const m = mount('p', async () => ({ data: null, error: null }));
+  m.state.members.push({ id: 'g', name: 'Gran', role: 'grandparent', color: '#222' });
+  const removes = () => m.render().filter((n) => n.type === 'ConfirmButton' && String(n.props.title).startsWith('remove.button'));
+  const gran = removes().find((n) => n.props.message === 'remove.confirmNoAccount');
+  assert.ok(gran, 'Remove offered for the member with no account');
+  assert.equal(removes().filter((n) => n.props.message === 'remove.confirm').length, 1, 'Sam (with an account) as before; not yourself');
+  await gran.props.onConfirm();
+  assert.deepEqual(m.calls.at(-1), ['remove_member', { p_member: 'g' }]);
+  assert.equal(m.refreshed(), 1);
+  for (const l of ['en', 'es']) assert.match(JSON.parse(readFileSync(`src/locales/${l}/family.json`, 'utf8')).remove.confirmNoAccount, /\{\{name\}\}/, l);
+});
+
+test('a member who can\'t manage the family gets no Remove for anyone', () => {
+  const m = mount('s', async () => ({ data: null, error: null }));
+  m.state.members.push({ id: 'g', name: 'Gran', role: 'grandparent', color: '#222' });
+  assert.equal(m.render().filter((n) => n.type === 'ConfirmButton' && String(n.props.title).startsWith('remove.button')).length, 0);
+});

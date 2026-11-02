@@ -144,11 +144,12 @@ export default function Family() {
               {m.id === me.id ? <Pill text={synced ? t('common:you') : t('viewingAs')} color={m.color} /> : synced && !m.userId ? <Pill text={t('common:noAccount')} color={colors.muted} /> : <Pill text={roleLabel(m.role)} color={colors.muted} />}
             </Card>
           </Pressable>
-          {synced && canManage && m.userId && m.id !== me.id ? (
+          {/* Someone without an account (added here, no phone) can be removed too: remove_member marks them left. */}
+          {synced && canManage && m.id !== me.id && (m.userId || !m.left) ? (
             <ConfirmButton
               icon="person-remove"
               title={t('remove.button', { name: m.name })}
-              message={t('remove.confirm', { name: m.name })}
+              message={m.userId ? t('remove.confirm', { name: m.name }) : t('remove.confirmNoAccount', { name: m.name })}
               onConfirm={async () => {
                 setRemoveErr(null);
                 const { error } = (await supabase?.rpc('remove_member', { p_member: m.id })) ?? { error: null };

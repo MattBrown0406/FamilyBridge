@@ -44,6 +44,7 @@
   "remove": {
     "button": "Quitar a {{name}}",
     "confirm": "¿Quitar a {{name}} de la familia? Su cuenta pierde el acceso de inmediato. Lo que agregó se queda en el historial de la familia.",
+    "confirmNoAccount": "¿Quitar a {{name}} de la familia? No tenía cuenta aquí. Lo que se agregó para esta persona se queda en el historial de la familia.",
     "failed": "No se pudo quitar. Inténtalo de nuevo.",
     "lastAccount": "Eres la última cuenta de esta familia. Para salir, usa Eliminar mi cuenta en Privacidad y cuenta, que elimina los datos de la familia.",
     "changed": "No se completó porque la familia cambió. Revisa la lista de miembros."
