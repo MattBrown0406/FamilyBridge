@@ -14,7 +14,7 @@ function shown(family: any, scopes: any = ALL_ON) {
     '@expo/vector-icons': { Ionicons: 'I' }, react: m.react, 'react/jsx-runtime': { jsx: m.jsx, jsxs: m.jsx, Fragment: 'F' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, 'react-native': { View: 'V' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/accessLog': accessLog, '@/lib/dates': { dayKey: () => '', fmtDay: () => '', relTime: () => '' },
-    '@/lib/serverClock': { serverNowMs: () => 0 }, '@/theme': { colors: {}, space: () => 0 },
+    '@/lib/serverClock': { serverNowMs: () => 0 }, '@/theme': { colors: {}, space: () => 0, textColor: (c: string) => c },
   });
   const row: any = { lovedOne: { name: 'Sam' }, c: { link: { scopes }, family: { members: [], letters: [], ...family } } };
   return texts(nodes(m.render(() => ProInsights({ row })))[0]);

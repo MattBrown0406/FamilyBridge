@@ -16,7 +16,7 @@ import { moderate, type ModerationResult } from '@/lib/moderation';
 import { pauseNoticeText } from '@/lib/pauseNotice';
 import { restoreDraft } from '@/lib/refusedDraft';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, textColor } from '@/theme';
 import type { ChatMessage } from '@/types';
 import { isFormerMember, isFormerStaff, isLinkLive } from '@/store/careMap';
 
@@ -181,7 +181,7 @@ export default function Chat() {
                 {dayLabel}
                 <View style={styles.system}>
                   <Ionicons name={item.kind === 'pause' ? 'hand-left' : 'information-circle'} size={16} color={colors.plum} />
-                  <Small style={{ flex: 1, color: colors.plum }}>{item.kind === 'pause' ? pauseNoticeText(item, state.members, t) : item.text}</Small>
+                  <Small style={{ flex: 1, color: colors.plumDeep }}>{item.kind === 'pause' ? pauseNoticeText(item, state.members, t) : item.text}</Small>
                 </View>
               </View>
             );
@@ -194,7 +194,7 @@ export default function Chat() {
               <View style={[styles.msgRow, mine && { flexDirection: 'row-reverse' }]}>
                 {!mine ? <Avatar member={who} size={28} /> : null}
                 <View style={{ maxWidth: '78%', gap: 2, alignItems: mine ? 'flex-end' : 'flex-start' }}>
-                  {!mine ? <Small style={{ fontWeight: '700', color: who?.color }}>{memberName(item.memberId)}</Small> : null}
+                  {!mine ? <Small style={{ fontWeight: '700', color: who ? textColor(who.color) : colors.ink }}>{memberName(item.memberId)}</Small> : null}
                   <View style={[styles.bubble, mine ? [styles.mine, { backgroundColor: colors.bridge }] : styles.theirs]}>
                     <Text style={{ color: mine ? '#fff' : colors.ink, fontSize: 15, lineHeight: 20 }}>{item.text}</Text>
                   </View>

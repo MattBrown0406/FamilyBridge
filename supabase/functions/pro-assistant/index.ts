@@ -196,6 +196,11 @@ Deno.serve(async (req) => {
       messages: [{ role: 'user', content: `Family snapshot (JSON, last 21 days):\n${fence(fitSnapshot(snapshot, 60000, doseLeftOut ? { doses_logged: doseLeftOut } : {}))}\n\nRequest: ${ask}${lang}` }],
     }, AI_REQUEST);
     if (response.stop_reason === 'refusal') return json({ reply: language === 'es' ? 'No puedo ayudarte con esa solicitud.' : 'I can’t help with that request.' });
+    // An answer cut off at the length limit isn't a complete one: unavailable, as on the other AI failures.
+    if (response.stop_reason === 'max_tokens') {
+      console.error('pro-assistant: reply cut off at max_tokens');
+      return json({ error: 'The assistant is unavailable right now.' }, 502);
+    }
     const reply = response.content
       .filter((b): b is Anthropic.TextBlock => b.type === 'text')
       .map((b) => b.text)

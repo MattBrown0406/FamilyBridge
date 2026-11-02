@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { ConfirmSwitch } from '@/components/admin/ConfirmSwitch';
 import { DangerConfirm } from '@/components/admin/DangerConfirm';
 import { useAdminApi, useAdminQuery } from '@/components/admin/useAdmin';
+import { AdminLoading as Loading } from '@/components/admin/AdminLoading';
 import { Segmented } from '@/components/care/Segmented';
 import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Small } from '@/components/ui';
 import { fmtDay, dayKey, relTime } from '@/lib/dates';
@@ -13,7 +14,7 @@ import type { AdminAccount } from '@/lib/adminApi';
 import { ADMIN_LIST_MAX, adminListCapped } from '@/lib/adminLinks';
 import { flagOn } from '@/lib/configFlag';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, textColor } from '@/theme';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { useBusy } from '@/components/useBusy';
 
@@ -54,18 +55,6 @@ export default function AdminHome() {
   );
 }
 
-function Loading({ error, reload }: { error: string | null; reload: () => void }) {
-  const { t } = useTranslation('admin');
-  return error ? (
-    <Card tint={colors.coralSoft} style={{ gap: 8 }}>
-      <Small style={{ color: colors.ink }}>{error}</Small>
-      <Button small kind="secondary" title={t('common:actions.tryAgain')} onPress={reload} />
-    </Card>
-  ) : (
-    <ActivityIndicator color={colors.ink} style={{ marginTop: space(6) }} />
-  );
-}
-
 function Overview({ go }: { go: (s: Section) => void }) {
   const { t } = useTranslation('admin');
   const { data, error, reload } = useAdminQuery((api) => api.overview(), []);
@@ -94,7 +83,7 @@ function Overview({ go }: { go: (s: Section) => void }) {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2.5) }}>
         {tiles.map(([k, n, target, color]) => (
           <Pressable accessibilityRole="button" key={k} onPress={() => go(target)} style={{ flexGrow: 1, flexBasis: '30%', minWidth: 100, backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: color ?? colors.line, padding: space(3), gap: 2 }}>
-            <Text style={{ fontSize: 24, fontWeight: '900', color: color ?? colors.ink, fontVariant: ['tabular-nums'] }}>{n ?? '—'}</Text>
+            <Text style={{ fontSize: 24, fontWeight: '900', color: color ? textColor(color) : colors.ink, fontVariant: ['tabular-nums'] }}>{n ?? '—'}</Text>
             <Small style={{ fontSize: 12, fontWeight: '700' }}>{t(`overview.${k}`)}</Small>
           </Pressable>
         ))}

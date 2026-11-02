@@ -14,7 +14,7 @@ export const newestFirst = (a: DrugTest, b: DrugTest) =>
  */
 export type TestLogger = { by: 'lab' } | { by: 'staff'; name: string } | { by: 'formerStaff' } | { by: 'otherPro' } | { by: 'member'; name: string } | { by: 'program' };
 export function testLogger(x: DrugTest, staffName: (id: string) => string | undefined, memberName: (id: string) => string | undefined, myOrgId?: string): TestLogger {
-  if (x.labId) return { by: 'lab' };
+  if (x.labId || x.externalRef) return { by: 'lab' };
   if (x.loggedByStaffId) {
     const name = staffName(x.loggedByStaffId);
     return name ? { by: 'staff', name } : { by: 'otherPro' };
@@ -41,7 +41,8 @@ export function practiceCanCorrect(x: DrugTest, orgId: string | undefined, meId:
  * it (as tests_delete allows). In the demo a test with no logger is a program screen, not a gone logger.
  */
 export function familyLoggerGone(x: DrugTest, members: Member[], demo = false): boolean {
-  if (x.labId || x.loggedByStaffId || x.loggedByOrgId) return false;
+  // A lab result stays one after its lab partner row is deleted (labId empty, externalRef kept).
+  if (x.labId || x.externalRef || x.loggedByStaffId || x.loggedByOrgId) return false;
   if (!x.loggedByMemberId) return !demo;
   const m = members.find((y) => y.id === x.loggedByMemberId);
   return !!m && !!m.left && !m.userId;

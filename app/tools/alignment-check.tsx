@@ -78,7 +78,7 @@ export default function AlignmentCheck() {
                   style={[styles.option, on && { borderColor: colors.plum, backgroundColor: `${colors.plum}14` }]}
                 >
                   <View style={[styles.dot, on && { backgroundColor: colors.plum, borderColor: colors.plum }]} />
-                  <Text style={[styles.optionText, on && { color: colors.plum, fontWeight: '800' }]}>{t(`check.q.${q.key}.${v}`)}</Text>
+                  <Text style={[styles.optionText, on && { color: colors.plumDeep, fontWeight: '800' }]}>{t(`check.q.${q.key}.${v}`)}</Text>
                 </ChoicePressable>
               );
             })}

@@ -8,6 +8,8 @@ export interface PracticeBillingStatus {
   /** How the plan is paid: an App Store subscription or Square on the web. */
   source: 'apple' | 'square' | null;
   status: 'active' | 'canceling' | 'past_due' | 'canceled' | 'manual' | null;
+  /** Whether an App Store subscription is still in force (the server's answer; absent from an older function). */
+  appleActive?: boolean;
   squareReady: boolean;
 }
 export type FinalizeResult = { ok: true; plan: Exclude<PracticePlan, 'none'>; period: BillingPeriod; until: string; renews: boolean } | { ok: false; pending?: boolean; error: string };

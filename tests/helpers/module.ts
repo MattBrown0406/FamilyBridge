@@ -23,6 +23,10 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     const checksCrisis = ['src/components/care/Thread.tsx', 'app/tools/professional/[orgId].tsx', 'app/tools/outreach.tsx'].includes(path);
     if (!(name in deps) && checksCrisis && name === '@/components/safety/CrisisNotice') return { CrisisNotice: 'CrisisNotice' };
     if (!(name in deps) && checksCrisis && name === '@/lib/coach') return { looksLikeCrisis: () => false };
+    // Small screens' pieces a test of something else needn't name.
+    if (!(name in deps) && name === '@/components/admin/AdminLoading') return { AdminLoading: 'AdminLoading' };
+    if (!(name in deps) && name === '@/components/pro/ProNotLoaded') return { ProNotLoaded: 'ProNotLoaded' };
+    if (!(name in deps) && name === '@/components/unsavedChanges') return { confirmLeave: async () => true, useUnsavedGuard() {} };
     assert.ok(name in deps, `Missing dependency: ${name}`);
     return deps[name];
   }, exports, ...Object.values(globals));

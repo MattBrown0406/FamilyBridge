@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { seedFamily } from '@/data/seed';
 import { dayKey } from '@/lib/dates';
 import { notifyFamily } from '@/lib/notify';
-import { clearPendingCodes } from '@/lib/pendingConnect';
+import { clearPendingCodes, clearPendingInvite, markFreshFamily } from '@/lib/pendingConnect';
 import { friendlyAuthError, CONFIRM_EMAIL } from '@/lib/authErrors';
 import { alreadySetUp, friendlyError } from '@/lib/errors';
 import { configurePurchases, logOutPurchases } from '@/lib/purchases';
@@ -73,7 +73,15 @@ async function forgetAllDeleting(): Promise<void> {
   await Promise.all((keys ?? []).filter((k) => k.startsWith(DELETING)).map((k) => forgetIfDeleting(k.slice(DELETING.length)).catch(() => false)));
 }
 type StartPatch = { recovery_start_day?: string; stage?: FamilyStage; focus?: FamilyFocus | null };
-type UnsavedStart = { uid: string; familyName: string; familyId?: string; attempts: StartPatch[]; error: string };
+type UnsavedStart = {
+  uid: string; familyName: string; familyId?: string; attempts: StartPatch[]; error: string;
+  /**
+   * A create retried after a lost answer whose read failed (offline): whether the family it opens is the one this person
+   * just made can only be told after a read. The next read that shows it as just made uses up the invite and, for a
+   * family helper, marks it fresh (as onboarding does when createFamily answers created).
+   */
+  fresh?: { mark: boolean; focus: FamilyFocus | null };
+};
 
 /** The family as create_family just made it: the name asked for, this person its only member, nothing set yet. */
 const startFresh = (f: FamilyState, uid: string, familyName: string, familyId?: string) =>
@@ -1098,6 +1106,16 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       unsavedStart.current = null;
       return;
     }
+    if (u.fresh) {
+      const f = u.fresh;
+      u.fresh = undefined;
+      void clearPendingInvite();
+      if (f.mark) void markFreshFamily(f.focus);
+    }
+    if (!u.attempts.length) {
+      unsavedStart.current = null;
+      return;
+    }
     setSyncError(u.error);
     if (savingStart.current) return;
     savingStart.current = true;
@@ -1168,8 +1186,14 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         }
         // Made by this attempt only when what opened is plainly the family it just made (startFresh). A pending join,
         // or a family with other members or another name, isn't theirs to mark fresh.
-        const opened = (modeRef.current === 'synced' || modeRef.current === 'offline') && startFresh(stateRef.current, uid, familyName.trim());
-        return { error: null, created: opened };
+        // Offline, the copy on screen isn't this family's, so that can't be told yet: the next read that reaches the
+        // server tells it (retryStart), and the store marks it then, as the screen has moved on to /offline.
+        if (modeRef.current === 'offline') {
+          const u = unsavedStart.current?.uid === uid ? unsavedStart.current : (unsavedStart.current = { uid, familyName: familyName.trim(), attempts: [], error: '' });
+          u.fresh = { mark: helper, focus: start?.focus ?? null };
+          return { error: null, created: false };
+        }
+        return { error: null, created: modeRef.current === 'synced' && startFresh(stateRef.current, uid, familyName.trim()) };
       }
       if (error) return notMade(friendlyError(error.message));
       if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));

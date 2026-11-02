@@ -89,7 +89,7 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
             <Small style={{ fontSize: 11 }}>
               {relTime(m.at, serverNow)} · {fmtTime(m.at)}
             </Small>
-            {badge?.(m) ? <Small style={{ fontSize: 11, color: colors.plum }}>{badge(m)}</Small> : null}
+            {badge?.(m) ? <Small style={{ fontSize: 11, color: colors.plumDeep }}>{badge(m)}</Small> : null}
           </View>
         );
       })}

@@ -81,3 +81,19 @@ test('an approver sees Delete on a gone logger\'s test, labelled Former family m
   assert.equal(demo.shows('prog', 'by.program'), true);
   assert.equal(demo.canDelete('prog'), false);
 });
+
+// Round 65: a lab result whose lab partner was deleted (lab_id cleared, external_ref kept) is still a lab result.
+test('a lab result whose lab partner was deleted is not a gone logger: no Delete, labelled as lab-verified', () => {
+  const orphan = { id: 'orphan', ...base, externalRef: 'LAB-123' };
+  assert.equal(lib.familyLoggerGone(orphan, members), false);
+  assert.deepEqual(lib.testLogger(orphan, () => undefined, () => undefined), { by: 'lab' });
+  const ann = screen(members[0], [orphan]);
+  assert.equal(ann.canDelete('orphan'), false);
+  assert.equal(ann.shows('orphan', 'by.lab'), true);
+  // The family's read carries external_ref into the test (and never writes it).
+  const { execFileSync } = require('node:child_process');
+  const sync = process.env.AUDIT_BASELINE ? execFileSync('git', ['show', `${process.env.AUDIT_BASELINE}:src/store/sync.ts`], { encoding: 'utf8' }) : readFileSync('src/store/sync.ts', 'utf8');
+  const spec = sync.slice(sync.indexOf("table: 'drug_tests'"), sync.indexOf('const letters'));
+  assert.match(spec, /externalRef: opt\(r\.external_ref\)/);
+  assert.doesNotMatch(spec.slice(0, spec.indexOf('fromRow')), /external_ref/);
+});

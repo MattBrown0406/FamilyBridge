@@ -25,7 +25,7 @@ function mountThread(onSend: (text: string) => any) {
     '@expo/vector-icons': { Ionicons: 'I' }, react: m.react, 'react/jsx-runtime': { jsx: m.jsx, jsxs: m.jsx, Fragment: 'F' },
     'react-i18next': i18n, 'react-native': native, '@/components/ui': ui, '@/lib/dates': { fmtTime: () => '', relTime: () => '' },
     '@/lib/limits': limits, '@/lib/moderation': { moderate: () => null }, '@/lib/refusedDraft': refusedDraft,
-    '@/store/careMap': { isFormerStaff: () => false, serverNowMs: () => 0 }, '@/theme': { colors: {}, radius: {}, space: () => 0 },
+    '@/store/careMap': { isFormerStaff: () => false, serverNowMs: () => 0 }, '@/theme': { textColor: (c: string) => c, colors: {}, radius: {}, space: () => 0 },
   });
   const view = () => nodes(m.render(() => Thread({ messages: [], mineIs: 'pro', nameOf: () => '', onSend, placeholder: 'p', empty: 'e' })));
   return {
@@ -98,7 +98,7 @@ test('ProChat: a refused post puts back the text and the reply it was answering'
     'react-i18next': i18n, 'react-native': native, '@/components/ui': ui, '@/lib/dates': { dayKey: () => 'd', fmtDay: () => '', fmtTime: () => '' }, '@/lib/id': { uid: () => 'id' },
     '@/lib/limits': limits, '@/lib/moderation': { moderate: () => ({ level: 'ok' }) }, '@/lib/refusedDraft': refusedDraft, '@/lib/pauseNotice': { pauseNoticeText: () => '' },
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'demo' }) }, '@/store/ProStore': { usePro: () => ({ pro: { meId: 's1', org: { id: 'o1' } }, update: () => save.promise, poll: () => {}, staffName: () => '' }) },
-    '@/store/careMap': { isFormerMember: () => false, isFormerStaff: () => false }, '@/theme': { colors: {}, radius: {}, space: () => 0 },
+    '@/store/careMap': { isFormerMember: () => false, isFormerStaff: () => false }, '@/theme': { textColor: (c: string) => c, colors: {}, radius: {}, space: () => 0 },
   });
   const view = () => m.render(() => ProChat({ row }));
   nodes(view()).find((n) => n.props?.accessibilityHint === 'chat.tapToReply').props.onPress();
@@ -121,7 +121,7 @@ function mountTests(update: (fn: any) => any) {
     '@/lib/dates': { addDays: (d: Date) => d, dayKey: () => '2026-11-01', fmtDay: () => '' }, '@/lib/limits': limits,
     '@/lib/drugTests': { negativeStreak: () => 0, newestFirst: () => 0, practiceCanCorrect: () => true, RESULT_COLOR: {}, SUBSTANCES: ['opioids'], testLogger: () => ({ by: 'staff', name: 'Kim' }) },
     '@/lib/scores': { recoveryMemberIds: () => ['r1'] }, '@/lib/id': { uid: () => 'new' }, '@/store/ProStore': { usePro: () => ({ pro: { org: { id: 'o1' }, meId: 's1' }, update, staffName: () => 'Kim' }) },
-    '@/theme': { colors: {}, space: () => 0 },
+    '@/theme': { colors: {}, space: () => 0, textColor: (c: string) => c },
   });
   const view = () => nodes(m.render(() => ProTests({ row })));
   const sheet = () => view().find((n) => n.type === 'Sheet').props;

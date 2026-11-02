@@ -300,7 +300,8 @@ const familyNamed = (payload: unknown): string | undefined => {
  */
 export function subscribePractice(sb: SupabaseClient, orgId: string, onChange: (familyId?: string) => void, onStatus?: (status: string) => void): RealtimeChannel {
   let ch = sb.channel(`org:${orgId}`);
-  for (const table of ['family_links', 'care_tasks', 'care_messages', 'care_sessions', 'org_staff', 'care_history_access']) {
+  // pro_notes too: a teammate's note on a family shows without waiting for the minute poll.
+  for (const table of ['family_links', 'care_tasks', 'care_messages', 'care_sessions', 'org_staff', 'care_history_access', 'pro_notes']) {
     ch = ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `org_id=eq.${orgId}` }, (payload) => onChange(familyNamed(payload)));
   }
   return ch.subscribe((status) => onStatus?.(status));

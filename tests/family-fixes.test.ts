@@ -390,7 +390,7 @@ function lettersScreen(confirm: () => Promise<boolean>) {
     '@/components/unsavedChanges': { confirmLeave: confirm, useUnsavedGuard: (d: boolean) => guards.push(d) },
     '@/lib/dates': { relTime: () => '' }, '@/lib/familyGuard': { forFamily: (_f: any, x: any) => x },
     '@/lib/limits': { LIMITS: {}, limitTyped: (_a: string, b: string) => b, overLimit: () => false },
-    '@/lib/scores': { recoveryMember: () => state.members[1] }, '@/lib/id': { uid: () => 'l' },
+    '@/lib/scores': { canManageFamily: () => false, recoveryMember: () => state.members[1] }, '@/lib/id': { uid: () => 'l' },
     '@/store/FamilyStore': { useFamily: () => ({ state, me: state.members[0], member: () => undefined, mode: 'demo', update() {} }) },
   });
   return { h, guards };
@@ -431,6 +431,8 @@ test('package.json declares the navigation package the guard imports (the lock f
 function outreach(navigator: any, os = 'web', rotation: any = {}, share: any = async () => ({ action: 'sharedAction' })) {
   let state: any = family({ outreachRotation: rotation, members: [{ id: 'dana', name: 'Dana', role: 'parent', userId: 'u1' }, { id: 'gone', name: 'Gone', role: 'sibling', left: true }, { id: 'jordan', name: 'Jordan', role: 'recovery', userId: 'u2' }] });
   const h = mount('app/tools/outreach.tsx', {
+    '@/components/safety/CrisisNotice': { CrisisNotice: 'CrisisNotice' },
+    '@/lib/coach': { looksLikeCrisis: () => false },
     'expo-router': { Stack: { Screen: 'S' }, router: {}, useLocalSearchParams: () => ({}) },
     'react-native': new Proxy({ Platform: { OS: os }, StyleSheet: { create: (x: any) => x }, Share: { share, dismissedAction: 'dismissedAction' } } as any, { get: (o, k) => (k in o ? o[k] : String(k)) }),
     '@/components/AiConsent': { useAiConsent: () => ({ request: async () => true }) }, '@/components/PlusUpsell': { FreeLeft: 'FL', PlusUpsell: 'PU', usePlus: () => true },

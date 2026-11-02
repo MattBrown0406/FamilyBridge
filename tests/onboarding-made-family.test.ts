@@ -73,3 +73,20 @@ test('round 63: made, its start not saved and its first read failed (offline): u
   m.render();
   assert.equal(m.did.length, 2, 'the effect does not run them again');
 });
+
+test('round 65: a retry that opened a family that already existed: the screen marks nothing, even once it shows', async () => {
+  // The store answers created: false (not the family this attempt made) and the family opens (synced).
+  const store = { mode: 'noFamily', createFamily: async () => { store.mode = 'loading'; store.mode = 'synced'; return { error: null, created: false }; } };
+  const m = mount(store);
+  await m.fill(0, 'onboarding.createSubmit');
+  m.render();
+  assert.deepEqual(m.did, []);
+});
+
+test('round 65: a join never marks the family fresh', async () => {
+  const store = { mode: 'noFamily', createFamily: async () => ({ error: null, created: true }), joinFamily: async () => { store.mode = 'synced'; return null; } };
+  const m = mount(store);
+  await m.fill(1, 'onboarding.joinSubmit');
+  m.render();
+  assert.deepEqual(m.did, ['clearInvite']);
+});

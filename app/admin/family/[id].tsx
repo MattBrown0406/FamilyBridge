@@ -1,9 +1,10 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 import { DangerConfirm } from '@/components/admin/DangerConfirm';
 import { useAdminQuery } from '@/components/admin/useAdmin';
+import { AdminLoading } from '@/components/admin/AdminLoading';
 import { Avatar, Body, Button, Card, Chips, H2, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { adminLinkExpired, adminLinkLive } from '@/lib/adminLinks';
 import { dayKey, fmtDay, fmtWhen } from '@/lib/dates';
@@ -37,7 +38,8 @@ export default function AdminFamily() {
       }
     });
 
-  if (!f) return <Screen>{error ? <Small style={{ color: colors.coralDeep }}>{error}</Small> : <ActivityIndicator color={colors.ink} />}</Screen>;
+  // A failed read or a deleted record: Try again, and Back so the screen isn't a dead end.
+  if (!f) return <Screen><AdminLoading error={error} reload={reload} back /></Screen>;
 
   const { current, former } = splitMembers(f.members);
 

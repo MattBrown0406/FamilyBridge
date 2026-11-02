@@ -14,6 +14,7 @@ import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
 import { useCaseload } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
+import { ProNotLoaded } from '@/components/pro/ProNotLoaded';
 
 const TASKS: AssistantTask[] = ['summary', 'draft_message', 'next_steps', 'session_prep', 'handoff'];
 
@@ -33,12 +34,14 @@ export default function Assistant() {
   const live = mode === 'pro';
   // The AI Assistant is included with paid practice plans (the demo shows it).
   const paid = !live || (!!pro?.org.plan && pro.org.plan !== 'none' && !!pro.org.planUntil && new Date(pro.org.planUntil).getTime() > serverNowMs());
-  // The caseload can load after this tab mounts: pick the first family once there is one.
+  // The caseload can load after this tab mounts: pick the first family once there is one. A family no longer in the
+  // caseload (disconnected, or an old link) isn't kept chosen either: the first one is.
   useEffect(() => {
-    if (!familyId && rows[0]) setFamilyId(rows[0].c.link.familyId);
+    if (rows[0] && !rows.some((r) => r.c.link.familyId === familyId)) setFamilyId(rows[0].c.link.familyId);
   }, [familyId, rows]);
   const row = rows.find((r) => r.c.link.familyId === familyId);
-  const thread = (pro?.assistant ?? []).filter((m) => m.familyId === familyId);
+  // Only a family in the caseload: the saved conversation about one no longer linked isn't shown.
+  const thread = row ? (pro?.assistant ?? []).filter((m) => m.familyId === familyId) : [];
   // The family decides, per practice, whether AI may be used on what they share (off by default; the demo has no AI).
   const familyAiOff = live && !!row && !row.c.link.aiAllowed;
 
@@ -96,6 +99,8 @@ export default function Assistant() {
     handled.current = null;
   }, [params.family, params.task, row]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The practice not read yet (or the first read failed): not "the plan isn't paid".
+  if (!pro) return <ProNotLoaded />;
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={headerHeight}>
       <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">

@@ -31,6 +31,7 @@ function mount(opts: { failPeriod?: boolean } = {}) {
     '@/components/admin/DangerConfirm': { DangerConfirm: 'DC' },
     '@/components/admin/ConfirmSwitch': { ConfirmSwitch: 'CS' },
     '@/lib/adminLinks': { adminLinkLive: () => true, adminLinkExpired: () => false, ADMIN_LIST_MAX: 200, adminListCapped: () => false },
+    '@/components/admin/AdminLoading': { AdminLoading: 'AdminLoading' },
     '@/components/admin/useAdmin': { useAdminQuery: () => ({ data: p, error: null, reload: async () => {}, api }) },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': { dayKey: () => '', fmtDay: () => '', fmtWhen: () => '' },

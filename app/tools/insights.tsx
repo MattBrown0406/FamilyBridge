@@ -44,7 +44,7 @@ function WindowMeter({ state }: { state: WindowState }) {
       </View>
       <Row style={{ justifyContent: 'space-between' }}>
         {(['closed', 'opening', 'open'] as const).map((s) => (
-          <Small key={s} style={{ color: s === state ? w.color : colors.muted, fontWeight: s === state ? '800' : '400' }}>
+          <Small key={s} style={{ color: s === state ? textColor(w.color) : colors.muted, fontWeight: s === state ? '800' : '400' }}>
             {t(`window.${s}`)}
           </Small>
         ))}

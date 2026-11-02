@@ -134,12 +134,11 @@ const practice = (bill: Row, planUntil: string | null) => ({
   organizations: [{ id: 'o1', plan: 'solo', plan_until: planUntil }],
 });
 
-test("a SANDBOX expiration, cancellation, refund or failed renewal never ends or marks the owner's real App Store plan", async () => {
+test("a SANDBOX expiration, refund, failed renewal or shorter renewal never ends or marks the owner's real App Store plan", async () => {
   const until = iso(Date.now() + 20 * DAY);
   for (const ev of [
     { type: 'EXPIRATION', expiration_at_ms: Date.now() },
-    { type: 'CANCELLATION', expiration_at_ms: Date.now() + DAY },
-    { type: 'CANCELLATION', expiration_at_ms: Date.now() - 1000 },
+    { type: 'CANCELLATION', expiration_at_ms: Date.now() - 1000 }, // a refund
     { type: 'BILLING_ISSUE' },
     { type: 'RENEWAL', expiration_at_ms: Date.now() + DAY },
   ]) {
@@ -237,4 +236,40 @@ test('an event with no Supabase user id is logged with its transaction, product 
   assert.equal(r.status, 200);
   const line = JSON.stringify(h.logged);
   assert.ok(line.includes('T9') && line.includes(PLUS) && line.includes('$RCAnonymousID:abc'), line);
+});
+
+// Round 65: the buyer's own App Store row on the same plan and period may be moved to a later date (their sandbox
+// plan renewing before it ends) or set to cancel at its date; a tier change, a shortening, or anything on another
+// payer's or a Square row stays blocked.
+test("a SANDBOX renewal of the buyer's own running sandbox plan moves it to the later date", async () => {
+  const h = load({ org_staff: owner, practice_billing: [], organizations: [{ id: 'o1', plan: 'none', plan_until: null }] });
+  const exp1 = Date.now() + 60e3;
+  await h.send({ type: 'INITIAL_PURCHASE', environment: 'SANDBOX', app_user_id: U, product_id: SOLO, expiration_at_ms: exp1, purchased_at_ms: Date.now() - 4 * 60e3 });
+  assert.equal(h.tables.organizations[0].plan_until, iso(exp1));
+  const exp2 = exp1 + 5 * 60e3;
+  assert.deepEqual(await h.send({ type: 'RENEWAL', environment: 'SANDBOX', app_user_id: U, product_id: SOLO, expiration_at_ms: exp2, purchased_at_ms: exp1 }), { status: 200, text: 'ok' });
+  assert.equal(h.tables.organizations[0].plan_until, iso(exp2));
+  // A tier change on it, or an earlier date, is still not applied.
+  const before = JSON.stringify(h.tables);
+  await h.send({ type: 'RENEWAL', environment: 'SANDBOX', app_user_id: U, product_id: PRAC, expiration_at_ms: exp2 + 60 * 60e3, purchased_at_ms: exp2 });
+  await h.send({ type: 'RENEWAL', environment: 'SANDBOX', app_user_id: U, product_id: SOLO, expiration_at_ms: exp2 - 30e3, purchased_at_ms: exp1 });
+  assert.equal(JSON.stringify(h.tables), before);
+});
+
+test("a SANDBOX cancellation of the buyer's own running plan sets it to cancel at its date; another payer's is left alone", async () => {
+  const until = iso(Date.now() + 3 * 60e3);
+  const row = (payer: string) => ({ org_id: 'o1', source: 'apple', apple_user_id: payer, status: 'active', plan: 'solo', period: 'monthly', updated_at: iso(Date.now() - 60e3) });
+  const h = load({ org_staff: owner, practice_billing: [row(U)], organizations: [{ id: 'o1', plan: 'solo', plan_until: until }] });
+  assert.equal((await h.send({ type: 'CANCELLATION', environment: 'SANDBOX', app_user_id: U, product_id: SOLO, expiration_at_ms: Date.now() + 3 * 60e3, purchased_at_ms: Date.now() - 2 * 60e3 })).status, 200);
+  assert.equal(h.tables.practice_billing[0].status, 'canceling');
+  assert.equal(h.tables.organizations[0].plan_until, until, 'it runs to its date');
+  const X = '00000000-0000-0000-0000-0000000000dd';
+  const other = load({ org_staff: [...owner, { org_id: 'o1', user_id: X, role: 'staff', status: 'active', created_at: '0' }], practice_billing: [row(X)], organizations: [{ id: 'o1', plan: 'solo', plan_until: until }] });
+  await other.send({ type: 'CANCELLATION', environment: 'SANDBOX', app_user_id: U, product_id: SOLO, expiration_at_ms: Date.now() + DAY, purchased_at_ms: Date.now() - 60e3 });
+  assert.equal(other.tables.practice_billing[0].status, 'active');
+  assert.deepEqual(other.writes, []);
+  // Nor on a Square row.
+  const sq = load(practice({ source: 'square', status: 'active', square_subscription_id: 'SQ1', plan: 'solo', period: 'monthly' }, until));
+  await sq.send({ type: 'CANCELLATION', environment: 'SANDBOX', app_user_id: U, product_id: SOLO, expiration_at_ms: Date.now() + DAY });
+  assert.deepEqual(sq.writes, []);
 });

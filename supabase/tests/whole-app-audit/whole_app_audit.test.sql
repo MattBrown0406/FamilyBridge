@@ -3754,5 +3754,126 @@ do $$ begin
   assert exists (select 1 from family_change_events where family_id = '00000000-0000-0000-0000-0000000597f1'), 'the delete sent the family''s cue';
 end $$;
 
+-- 59h) A parent or partner can delete a removed author's letter and turn its sharing off (unshare_letter), and
+--      nothing else (not its text, not sharing on); the person in recovery and a current sibling can't; a current
+--      member's letter and another family's stay out of reach; the author's own rights are unchanged; unsharing and
+--      deleting send the family's cue. A removed author's draft stays unreadable to the approver.
+reset role;
+do $$ begin
+  assert has_function_privilege('authenticated', 'public.unshare_letter(uuid)', 'execute'), 'signed-in users';
+  assert not has_function_privilege('anon', 'public.unshare_letter(uuid)', 'execute'), 'not anon';
+end $$;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000598a1'), ('00000000-0000-0000-0000-0000000598a2'),
+  ('00000000-0000-0000-0000-0000000598a3'), ('00000000-0000-0000-0000-0000000598a4'), ('00000000-0000-0000-0000-0000000598a5'),
+  ('00000000-0000-0000-0000-0000000598a6'), ('00000000-0000-0000-0000-0000000598a7');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000598f1', 'Letters 59'), ('00000000-0000-0000-0000-0000000598f2', 'Other 598');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000598b1', '00000000-0000-0000-0000-0000000598f1', '00000000-0000-0000-0000-0000000598a1', 'Mom', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000598b2', '00000000-0000-0000-0000-0000000598f1', '00000000-0000-0000-0000-0000000598a2', 'Dad', 'spouse', 'active'),
+  ('00000000-0000-0000-0000-0000000598b3', '00000000-0000-0000-0000-0000000598f1', '00000000-0000-0000-0000-0000000598a3', 'R', 'recovery', 'active'),
+  ('00000000-0000-0000-0000-0000000598b4', '00000000-0000-0000-0000-0000000598f1', '00000000-0000-0000-0000-0000000598a4', 'Sib left', 'sibling', 'active'),
+  ('00000000-0000-0000-0000-0000000598b5', '00000000-0000-0000-0000-0000000598f1', '00000000-0000-0000-0000-0000000598a5', 'Sib here', 'sibling', 'active'),
+  ('00000000-0000-0000-0000-0000000598b6', '00000000-0000-0000-0000-0000000598f2', '00000000-0000-0000-0000-0000000598a6', 'Q', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000598b7', '00000000-0000-0000-0000-0000000598f2', '00000000-0000-0000-0000-0000000598a7', 'Q sib', 'sibling', 'active'),
+  -- Mom is in the other family too (an approver there? no: a sibling), so she can see its shared letters.
+  ('00000000-0000-0000-0000-0000000598b8', '00000000-0000-0000-0000-0000000598f2', '00000000-0000-0000-0000-0000000598a1', 'Mom', 'sibling', 'active');
+insert into intervention_letters(id, family_id, author_id, recipient, body, share_family, share_pro) values
+  ('00000000-0000-0000-0000-0000000598e1', '00000000-0000-0000-0000-0000000598f1', '00000000-0000-0000-0000-0000000598b4', 'R', 'to unshare', true, true),
+  ('00000000-0000-0000-0000-0000000598e2', '00000000-0000-0000-0000-0000000598f1', '00000000-0000-0000-0000-0000000598b4', 'R', 'to delete', true, false),
+  ('00000000-0000-0000-0000-0000000598e3', '00000000-0000-0000-0000-0000000598f1', '00000000-0000-0000-0000-0000000598b4', 'R', 'draft', false, false),
+  ('00000000-0000-0000-0000-0000000598e4', '00000000-0000-0000-0000-0000000598f1', '00000000-0000-0000-0000-0000000598b5', 'R', 'current', true, false),
+  ('00000000-0000-0000-0000-0000000598e5', '00000000-0000-0000-0000-0000000598f2', '00000000-0000-0000-0000-0000000598b7', 'R', 'other family', true, false);
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000598a1';
+select remove_member('00000000-0000-0000-0000-0000000598b4');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000598a6';
+select remove_member('00000000-0000-0000-0000-0000000598b7');
+select set_config('familybridge.removing', '', true);
+reset role;
+delete from family_change_events where family_id in ('00000000-0000-0000-0000-0000000598f1', '00000000-0000-0000-0000-0000000598f2');
+set local role authenticated;
+do $$ declare who text; n int; ok boolean; l uuid; begin
+  -- Not an approver: the person in recovery, a current sibling (while a parent has an account).
+  foreach who in array array['00000000-0000-0000-0000-0000000598a3', '00000000-0000-0000-0000-0000000598a5'] loop
+    perform set_config('request.jwt.claim.sub', who, true);
+    ok := false;
+    begin
+      perform unshare_letter('00000000-0000-0000-0000-0000000598e1');
+    exception when others then ok := sqlerrm = 'only a parent or partner can do this';
+    end;
+    assert ok, 'a non-approver can''t unshare: ' || who;
+    update intervention_letters set share_family = false where id in ('00000000-0000-0000-0000-0000000598e1', '00000000-0000-0000-0000-0000000598e2');
+    get diagnostics n = row_count;
+    assert n = 0, 'nor by a direct update: ' || who;
+    delete from intervention_letters where id in ('00000000-0000-0000-0000-0000000598e1', '00000000-0000-0000-0000-0000000598e2');
+    get diagnostics n = row_count;
+    assert n = 0, 'a non-approver deletes nothing: ' || who;
+  end loop;
+  -- The current sibling still edits their own letter.
+  update intervention_letters set body = 'current (edited)' where id = '00000000-0000-0000-0000-0000000598e4';
+  get diagnostics n = row_count;
+  assert n = 1, 'an author edits their own letter';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000598a1', true);
+  -- The approver can't edit the removed author's text or turn sharing on (updates stay the author's).
+  update intervention_letters set body = 'rewritten' where id = '00000000-0000-0000-0000-0000000598e1';
+  get diagnostics n = row_count;
+  assert n = 0, 'no edit of the text';
+  update intervention_letters set share_pro = true where id = '00000000-0000-0000-0000-0000000598e2';
+  get diagnostics n = row_count;
+  assert n = 0, 'no sharing on';
+  -- A current member's letter: refused; another family's removed author's letter (Mom isn't an approver there): refused.
+  ok := false;
+  begin
+    perform unshare_letter('00000000-0000-0000-0000-0000000598e4');
+  exception when others then ok := sqlerrm = 'only the author can change a letter';
+  end;
+  assert ok, 'no unshare of a current member''s letter';
+  ok := false;
+  begin
+    perform unshare_letter('00000000-0000-0000-0000-0000000598e5');
+  exception when others then ok := sqlerrm = 'only a parent or partner can do this';
+  end;
+  assert ok, 'no unshare of another family''s letter';
+  ok := false;
+  begin
+    perform unshare_letter('00000000-0000-0000-0000-0000000598ff');
+  exception when others then ok := sqlerrm = 'no such letter';
+  end;
+  assert ok, 'no such letter';
+  delete from intervention_letters where id in ('00000000-0000-0000-0000-0000000598e4', '00000000-0000-0000-0000-0000000598e5');
+  get diagnostics n = row_count;
+  assert n = 0, 'no delete of a current member''s or another family''s letter';
+  -- The removed author's draft stays unreadable.
+  assert not exists (select 1 from intervention_letters where id = '00000000-0000-0000-0000-0000000598e3'), 'the draft stays private';
+  assert not exists (select 1 from family_change_events where family_id = '00000000-0000-0000-0000-0000000598f1'), 'no cue yet';
+  -- Mom turns sharing off (both kinds); that sends the cue. Again: nothing to do, no error.
+  perform unshare_letter('00000000-0000-0000-0000-0000000598e1');
+  perform unshare_letter('00000000-0000-0000-0000-0000000598e1');
+  assert not exists (select 1 from intervention_letters where id = '00000000-0000-0000-0000-0000000598e1'), 'no longer readable';
+end $$;
+reset role;
+do $$ begin
+  assert (select not share_family and not share_pro and body = 'to unshare' and recipient = 'R' and status = 'draft'
+          from intervention_letters where id = '00000000-0000-0000-0000-0000000598e1'), 'unshared, the rest as it was';
+  assert exists (select 1 from family_change_events where family_id = '00000000-0000-0000-0000-0000000598f1'), 'unsharing sent the cue';
+end $$;
+delete from family_change_events where family_id = '00000000-0000-0000-0000-0000000598f1';
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000598a2';
+do $$ declare n int; begin
+  -- Dad (a partner) deletes the other one.
+  delete from intervention_letters where id = '00000000-0000-0000-0000-0000000598e2';
+  get diagnostics n = row_count;
+  assert n = 1, 'the approver deletes the removed author''s letter';
+end $$;
+reset role;
+do $$ begin
+  assert not exists (select 1 from intervention_letters where id = '00000000-0000-0000-0000-0000000598e2'), 'deleted';
+  assert exists (select 1 from family_change_events where family_id = '00000000-0000-0000-0000-0000000598f1'), 'the delete sent the cue';
+  assert (select share_family and body = 'current (edited)' from intervention_letters where id = '00000000-0000-0000-0000-0000000598e4'), 'current member''s letter kept';
+  assert (select share_family from intervention_letters where id = '00000000-0000-0000-0000-0000000598e5'), 'other family''s letter kept';
+  assert exists (select 1 from intervention_letters where id = '00000000-0000-0000-0000-0000000598e3'), 'the draft is still there';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

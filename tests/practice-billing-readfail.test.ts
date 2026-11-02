@@ -80,3 +80,25 @@ test('practice billing: a practice that really isn\'t there still answers 404', 
   h.tables.organizations = null;
   assert.equal((await h.call({ action: 'status', orgId: 'o1' })).status, 404);
 });
+
+// Round 65: only a live App Store plan holds a Square checkout; a canceled one doesn't, unless it still holds a
+// Square subscription.
+test('practice checkout: a canceled App Store plan no longer answers apple_active; one still holding a Square subscription does', async () => {
+  for (const status of ['active', 'canceling', 'past_due']) {
+    const h = setup(false);
+    h.tables.practice_billing = { source: 'apple', status, plan: 'practice', period: 'month', note: null, square_subscription_id: null };
+    assert.deepEqual([(await h.call()).body.error, h.checkouts.length], ['apple_active', 0], status);
+  }
+  const canceled = setup(false);
+  canceled.tables.practice_billing = { source: 'apple', status: 'canceled', plan: 'practice', period: 'month', note: null, square_subscription_id: null };
+  const r = await canceled.call();
+  assert.deepEqual([r.status, r.body], [200, { url: 'https://square.example/pay' }]);
+  assert.equal(canceled.checkouts.length, 1);
+  const leftover = setup(false);
+  leftover.tables.practice_billing = { source: 'apple', status: 'canceled', plan: 'practice', period: 'month', note: null, square_subscription_id: 'SQ1' };
+  assert.deepEqual([(await leftover.call()).body.error, leftover.checkouts.length], ['apple_active', 0]);
+  // The status the app shows says the same, so its Apple notice matches the checkout's answer.
+  assert.equal((await canceled.call({ action: 'status', orgId: 'o1' })).body.appleActive, false);
+  assert.equal((await leftover.call({ action: 'status', orgId: 'o1' })).body.appleActive, true);
+  assert.equal((await setup(false).call({ action: 'status', orgId: 'o1' })).body.appleActive, true);
+});
