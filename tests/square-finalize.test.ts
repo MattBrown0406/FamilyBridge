@@ -989,6 +989,7 @@ test('finalizeCheckout: Square refusing the subscription still saves the plan as
 for (const [what, answer] of [
   ['a 504 HTML page', () => new Response('<html>504 Gateway Time-out</html>', { status: 504, statusText: 'Gateway Timeout' })],
   ['a 500 INTERNAL_SERVER_ERROR', () => Response.json({ errors: [{ category: 'API_ERROR', code: 'INTERNAL_SERVER_ERROR', detail: 'internal' }] }, { status: 500 })],
+  ['a 429 RATE_LIMITED', () => Response.json({ errors: [{ category: 'RATE_LIMIT_ERROR', code: 'RATE_LIMITED', detail: 'slow down' }] }, { status: 429 })],
 ] as const) {
   test(`finalizeCheckout: ${what} on the subscription POST is an unknown outcome: retried, and the retry finds what Square made`, async () => {
     const h = harness();
@@ -1007,7 +1008,7 @@ for (const [what, answer] of [
   });
 }
 
-test('sq: a 5xx is SquareUnavailableError (outcome unknown), a 4xx or 429 stays SquareError', async () => {
+test('sq: a 5xx or 429 is SquareUnavailableError (retry later), another 4xx stays SquareError', async () => {
   const answers: Record<string, () => Response> = {
     '/a': () => new Response('<html>bad gateway</html>', { status: 502, statusText: 'Bad Gateway' }),
     '/b': () => Response.json({ errors: [{ detail: 'nope' }] }, { status: 400 }),
@@ -1016,5 +1017,5 @@ test('sq: a 5xx is SquareUnavailableError (outcome unknown), a 4xx or 429 stays 
   const shared = loadModule('supabase/functions/_shared/square.ts', {}, { Deno: { env: { get: (k: string) => (k === 'SQUARE_ACCESS_TOKEN' ? 't' : undefined) } }, fetch: async (u: string) => answers[new URL(u).pathname]() });
   await assert.rejects(shared.sq('/a'), (e: any) => e instanceof shared.SquareUnavailableError && !(e instanceof shared.SquareError) && e.status === 502);
   await assert.rejects(shared.sq('/b'), (e) => e instanceof shared.SquareError);
-  await assert.rejects(shared.sq('/c'), (e) => e instanceof shared.SquareError);
+  await assert.rejects(shared.sq('/c'), (e: any) => e instanceof shared.SquareUnavailableError && !(e instanceof shared.SquareError) && e.status === 429);
 });
