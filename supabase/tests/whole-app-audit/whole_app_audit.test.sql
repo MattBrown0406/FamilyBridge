@@ -4668,5 +4668,48 @@ do $$ begin
           and ends_at < clock_timestamp() and reported_at is null), 'crisis-close picks it up';
 end $$;
 
+-- 60d) A handoff with end_my_care from a link that became ongoing during an SOS: accepting it ends the SOS session
+--      there and then, and crisis-close picks it up.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000604a1'), ('00000000-0000-0000-0000-0000000604a2');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000604f1', 'SOS 60d');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000604b1', '00000000-0000-0000-0000-0000000604f1', '00000000-0000-0000-0000-0000000604a1', 'Mom', 'parent', 'active');
+insert into crisis_credits(family_id, source) values ('00000000-0000-0000-0000-0000000604f1', 'admin');
+insert into organizations(id, name, kind, connect_code, staff_code) values
+  ('00000000-0000-0000-0000-0000000604c2', 'Next 604', 'interventionist', 'N604C0DE', 'S604C0DE');
+create temp table sos60d as select (select id from organizations where is_crisis_line order by created_at limit 1) as org,
+  null::uuid as link, null::uuid as h, null::uuid as h2, null::uuid as link2;
+grant all on sos60d to authenticated;
+insert into org_staff(id, org_id, user_id, name, role, status)
+  select '00000000-0000-0000-0000-0000000604d1', org, '00000000-0000-0000-0000-0000000604a2', 'Lead', 'owner', 'active' from sos60d;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000604a1';
+update sos60d set link = start_crisis_session('00000000-0000-0000-0000-0000000604f1');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000604a2';
+update sos60d set h = invite_to_practice('00000000-0000-0000-0000-0000000604f1', org, 'join us');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000604a1';
+select decide_handoff(h, true, null) from sos60d;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000604a2';
+update sos60d set h2 = create_handoff('00000000-0000-0000-0000-0000000604f1', org, 'N604C0DE', 'over to you', false, false, true);
+reset role;
+do $$ begin
+  assert (select kind = 'ongoing' and status = 'active' from family_links where id = (select link from sos60d)), 'the SOS link is now ongoing care';
+  assert (select ends_at > now() from crisis_sessions where family_id = '00000000-0000-0000-0000-0000000604f1'), 'its session is open';
+end $$;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000604a1';
+update sos60d set link2 = decide_handoff(h2, true, null);
+reset role;
+do $$ begin
+  assert (select status = 'revoked' and ended_by = 'handoff' from family_links where id = (select link from sos60d)), 'the handoff ends the sending link';
+  assert (select org_id = '00000000-0000-0000-0000-0000000604c2' and status = 'active' and kind = 'ongoing' from family_links
+          where id = (select link2 from sos60d)), 'and connects the next practice';
+  assert (select ends_at = now() from crisis_sessions where family_id = '00000000-0000-0000-0000-0000000604f1'),
+    'the handoff ends the SOS session there and then';
+  assert (select count(*) = 1 from crisis_sessions where family_id = '00000000-0000-0000-0000-0000000604f1'
+          and ends_at < clock_timestamp() and reported_at is null), 'crisis-close picks it up';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
