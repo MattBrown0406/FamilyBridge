@@ -103,22 +103,29 @@ Deno.serve(async (req) => {
   const q = (t: string, cols = '*') => sb.from(t).select(cols).eq('family_id', family_id);
   const now = new Date().toISOString();
   const DOSE_ROWS = 1000;
+  // Row-level security lets these reads through when ANY of the caller's links shares the area (pro_can_view): an
+  // area only another practice's link shares must not reach this answer, given under `link`. So each area is read
+  // (and put in the snapshot) only when this link shares it, as the database's scope_on reads its scopes.
+  const scopes = (link.scopes ?? {}) as Record<string, unknown>;
+  const on = (area: string) => scopeOn(scopes[area]);
+  const notShared = Promise.resolve({ data: null, error: null, count: 0 });
+  const ifShared = (area: string, read: () => PromiseLike<any>) => (on(area) ? read() : notShared);
   const [fam, members, money, meetings, appts, meds, doses, boundaries, goals, wins, checkins, tasks, msgs, sessions, upcoming, notes] = await Promise.all([
     // Only what the family shares: the relapse plan with "plan", the money rules with "money" (pro_family checks too).
     sb.rpc('pro_family', { fid: family_id }),
     q('family_members', 'id, name, role, relation').eq('status', 'active').is('left_at', null), // not pending; removed keep a row with left_at
-    q('finance_requests', 'amount, purpose, pay_to, status, created_at').gte('created_at', since),
-    q('meeting_logs', 'member_id, type, date, verification').gte('date', sinceDay),
-    q('appointments', 'member_id, kind, title, at, status').gte('at', since),
+    ifShared('money', () => q('finance_requests', 'amount, purpose, pay_to, status, created_at').gte('created_at', since)),
+    ifShared('meetings', () => q('meeting_logs', 'member_id, type, date, verification').gte('date', sinceDay)),
+    ifShared('appointments', () => q('appointments', 'member_id, kind, title, at, status').gte('at', since)),
     // Newest first (and dated), so a trim below drops the oldest; goals have no created_at, so ongoing ones, then the latest due.
-    q('medications', 'id, member_id, name, dose, times, refill_date, created_at').order('created_at', { ascending: false }),
+    ifShared('meds', () => q('medications', 'id, member_id, name, dose, times, refill_date, created_at').order('created_at', { ascending: false })),
     // At most DOSE_ROWS (newest days first); the count says how many were left out.
-    sb.from('dose_logs').select('med_id, day, time', { count: 'exact' }).eq('family_id', family_id).gte('day', sinceDay)
-      .order('day', { ascending: false }).limit(DOSE_ROWS),
-    q('boundaries', 'category, if_text, then_text, agreements, log, created_at').order('created_at', { ascending: false }),
-    q('goals', 'title, owner_id, steps, due_day').order('due_day', { ascending: false, nullsFirst: true }),
-    q('wins', 'member_id, text, at').gte('at', since),
-    q('check_ins', 'member_id, day, mood, stress, craving, self_care').gte('day', sinceDay),
+    ifShared('meds', () => sb.from('dose_logs').select('med_id, day, time', { count: 'exact' }).eq('family_id', family_id).gte('day', sinceDay)
+      .order('day', { ascending: false }).limit(DOSE_ROWS)),
+    ifShared('plan', () => q('boundaries', 'category, if_text, then_text, agreements, log, created_at').order('created_at', { ascending: false })),
+    ifShared('plan', () => q('goals', 'title, owner_id, steps, due_day').order('due_day', { ascending: false, nullsFirst: true })),
+    ifShared('plan', () => q('wins', 'member_id, text, at').gte('at', since)),
+    ifShared('checkins', () => q('check_ins', 'member_id, day, mood, stress, craving, self_care').gte('day', sinceDay)),
     q('care_tasks', 'title, assigned_member_id, due_day, done_at, created_at').eq('org_id', link.org_id).order('created_at', { ascending: false }),
     q('care_messages', 'sender_member_id, sender_staff_id, text, at').eq('org_id', link.org_id).gte('at', since),
     // The latest past sessions matter most, and the next few upcoming (e.g. for "prepare me for the next session"),
@@ -138,13 +145,15 @@ Deno.serve(async (req) => {
   }
 
   const f = (fam.data ?? {}) as Record<string, unknown>;
-  const scopes = (link.scopes ?? {}) as Record<string, boolean>;
+  // An area this link doesn't share is left out (shared_areas says which are), not sent as an empty list the AI would
+  // read as "none recorded".
+  const area = (name: string, key: string, rows: unknown) => (on(name) ? { [key]: rows } : {});
   const snapshot = {
     today: new Date().toISOString().slice(0, 10),
     family: {
       name: f.name, recovery_start_day: f.recovery_start_day,
-      ...(scopes.plan ? { relapse_plan: f.relapse_plan } : {}),
-      ...(scopes.money ? { finance_rules: f.finance_rules } : {}),
+      ...(on('plan') ? { relapse_plan: f.relapse_plan } : {}),
+      ...(on('money') ? { finance_rules: f.finance_rules } : {}),
     },
     shared_areas: link.scopes,
     our_guidance_to_their_ai_coach: link.guidance,
@@ -153,15 +162,15 @@ Deno.serve(async (req) => {
     sessions_newest_first: sessions.data,
     upcoming_sessions: upcoming.data,
     members: members.data,
-    money_requests: money.data,
-    meetings: meetings.data,
-    appointments: appts.data,
-    medications: meds.data,
-    doses_logged: doses.data,
-    boundaries: boundaries.data,
-    goals: goals.data,
-    wins: wins.data,
-    check_ins: checkins.data,
+    ...area('money', 'money_requests', money.data),
+    ...area('meetings', 'meetings', meetings.data),
+    ...area('appointments', 'appointments', appts.data),
+    ...area('meds', 'medications', meds.data),
+    ...area('meds', 'doses_logged', doses.data),
+    ...area('plan', 'boundaries', boundaries.data),
+    ...area('plan', 'goals', goals.data),
+    ...area('plan', 'wins', wins.data),
+    ...area('checkins', 'check_ins', checkins.data),
     our_tasks: tasks.data,
     // Who wrote each message, spelled out: a message with neither sender is from a staff member since removed from the
     // practice (a family member's messages are deleted with them), so it's ours, not the family's.
@@ -199,6 +208,16 @@ Deno.serve(async (req) => {
     return json({ error: 'Something went wrong.' }, 500);
   }
 });
+
+/**
+ * A link scope as the database's scope_on reads it: JSON true, or a string that, trimmed of ASCII whitespace and
+ * lowercased, is t, tr, tru, true, y, ye, yes, on or 1 (as src/lib/configFlag.ts flagOn). Anything else is off.
+ */
+const SCOPE_ON = new Set(['t', 'tr', 'tru', 'true', 'y', 'ye', 'yes', 'on', '1']);
+function scopeOn(v: unknown): boolean {
+  if (v === true) return true;
+  return typeof v === 'string' && SCOPE_ON.has(v.replace(/^[ \t\n\r\v\f]+|[ \t\n\r\v\f]+$/g, '').toLowerCase());
+}
 
 type Json = Record<string, unknown>;
 const dated = (x: unknown) => {
