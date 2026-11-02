@@ -1,0 +1,479 @@
+-- Year-end audit (20261102000000_year_end_audit.sql). Runs in one transaction and rolls back.
+-- Run against a local database only: psql "$LOCAL_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/year-end-audit/year_end_audit.test.sql
+-- Its repairs on existing rows are checked by repairs_before.sql / repairs_after.sql in this folder.
+begin;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+
+create function pg_temp.ok(cond boolean, what text) returns void language plpgsql as $$
+begin
+  if cond is distinct from true then raise exception 'FAIL: %', what; end if;
+end $$;
+-- Act as a signed-in user (null: back to the migration's role).
+create function pg_temp.be(u text) returns void language plpgsql as $$
+begin
+  if u is null then
+    reset role;
+    perform set_config('request.jwt.claim.sub', '', true);
+  else
+    perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000' || u, true);
+    set local role authenticated;
+  end if;
+end $$;
+grant execute on all functions in schema pg_temp to authenticated;
+
+-- u01 parent, u02 spouse, u03 recovery, u04 sibling, u05 pending, u06 outsider (family B sibling), u07 family B sibling,
+-- u08 family B recovery, u09/u10 family C recovery couple, u11 solo sibling; u21 practice with every scope, u22 no scopes,
+-- u23 revoked link, u24 expired SOS, u25 money only, u26 another practice's owner.
+insert into auth.users(id) select ('00000000-0000-0000-0000-0000000000' || x)::uuid from unnest(array['01','02','03','04','05','06','07','08','09','10','11','21','22','23','24','25','26']) x;
+\set fa '''00000000-0000-0000-0000-0000000000f1'''
+\set fb '''00000000-0000-0000-0000-0000000000f2'''
+\set fc '''00000000-0000-0000-0000-0000000000f3'''
+insert into families(id, name, insights_enabled, finance_rules) values
+  (:fa, 'Family A', true, '{"approvalsNeeded": 2}'), (:fb, 'Family B', true, '{"approvalsNeeded": 2}'), (:fc, 'Family C', true, '{"approvalsNeeded": 1}');
+insert into family_members(id, family_id, user_id, name, role, relation, status, created_at) values
+  ('00000000-0000-0000-0000-0000000001a1', :fa, '00000000-0000-0000-0000-000000000001', 'Mom', 'parent', 'mom', 'active', now() - interval '9 days'),
+  ('00000000-0000-0000-0000-0000000001a2', :fa, '00000000-0000-0000-0000-000000000002', 'Dad', 'spouse', 'dad', 'active', now() - interval '8 days'),
+  ('00000000-0000-0000-0000-0000000001a3', :fa, '00000000-0000-0000-0000-000000000003', 'Sam', 'recovery', '', 'active', now() - interval '7 days'),
+  ('00000000-0000-0000-0000-0000000001a4', :fa, '00000000-0000-0000-0000-000000000004', 'Sis', 'sibling', 'sister', 'active', now() - interval '6 days'),
+  ('00000000-0000-0000-0000-0000000001a5', :fa, '00000000-0000-0000-0000-000000000005', 'Newbie', 'sibling', '', 'pending', now() - interval '5 days'),
+  ('00000000-0000-0000-0000-0000000001a6', :fa, null, 'Kid', 'child', '', 'active', now() - interval '4 days'),
+  ('00000000-0000-0000-0000-0000000001b1', :fb, '00000000-0000-0000-0000-000000000006', 'Ann', 'sibling', 'sister', 'active', now() - interval '9 days'),
+  ('00000000-0000-0000-0000-0000000001b2', :fb, '00000000-0000-0000-0000-000000000007', 'Bea', 'sibling', 'sister', 'active', now() - interval '8 days'),
+  ('00000000-0000-0000-0000-0000000001b3', :fb, '00000000-0000-0000-0000-000000000008', 'Cal', 'recovery', '', 'active', now() - interval '7 days'),
+  ('00000000-0000-0000-0000-0000000001c1', :fc, '00000000-0000-0000-0000-000000000009', 'Rae', 'recovery', '', 'active', now() - interval '9 days'),
+  ('00000000-0000-0000-0000-0000000001c2', :fc, '00000000-0000-0000-0000-000000000010', 'Roy', 'recovery', '', 'active', now() - interval '8 days');
+insert into organizations(id, name, kind, connect_code) values
+  ('00000000-0000-0000-0000-00000000c001', 'O1', 'therapist', 'YEARO1'), ('00000000-0000-0000-0000-00000000c002', 'O2', 'therapist', 'YEARO2'),
+  ('00000000-0000-0000-0000-00000000c003', 'O3', 'therapist', 'YEARO3'), ('00000000-0000-0000-0000-00000000c004', 'O4', 'therapist', 'YEARO4'),
+  ('00000000-0000-0000-0000-00000000c005', 'O5', 'therapist', 'YEARO5'), ('00000000-0000-0000-0000-00000000c006', 'O6', 'therapist', 'YEARO6');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-00000000c001', '00000000-0000-0000-0000-000000000021', 'Pro All', 'owner', 'active'),
+  ('00000000-0000-0000-0000-00000000d002', '00000000-0000-0000-0000-00000000c002', '00000000-0000-0000-0000-000000000022', 'Pro None', 'owner', 'active'),
+  ('00000000-0000-0000-0000-00000000d003', '00000000-0000-0000-0000-00000000c003', '00000000-0000-0000-0000-000000000023', 'Pro Revoked', 'owner', 'active'),
+  ('00000000-0000-0000-0000-00000000d004', '00000000-0000-0000-0000-00000000c004', '00000000-0000-0000-0000-000000000024', 'Pro Expired', 'owner', 'active'),
+  ('00000000-0000-0000-0000-00000000d005', '00000000-0000-0000-0000-00000000c005', '00000000-0000-0000-0000-000000000025', 'Pro Money', 'owner', 'active'),
+  ('00000000-0000-0000-0000-00000000d006', '00000000-0000-0000-0000-00000000c006', '00000000-0000-0000-0000-000000000026', 'Pro Other', 'owner', 'active');
+insert into family_links(id, family_id, org_id, status, kind, scopes, expires_at, revoked_at, created_at) values
+  ('00000000-0000-0000-0000-00000000e001', :fa, '00000000-0000-0000-0000-00000000c001', 'active', 'ongoing', '{"money":true,"meetings":true,"appointments":true,"meds":true,"tests":true,"plan":true,"checkins":true,"chat":true}', null, null, now() - interval '30 days'),
+  ('00000000-0000-0000-0000-00000000e002', :fa, '00000000-0000-0000-0000-00000000c002', 'active', 'ongoing', '{"money":false,"meetings":false,"appointments":false,"meds":false,"tests":false,"plan":false,"checkins":false,"chat":false}', null, null, now() - interval '30 days'),
+  ('00000000-0000-0000-0000-00000000e003', :fa, '00000000-0000-0000-0000-00000000c003', 'revoked', 'ongoing', '{"money":true,"plan":true}', null, now() - interval '1 day', now() - interval '30 days'),
+  ('00000000-0000-0000-0000-00000000e004', :fa, '00000000-0000-0000-0000-00000000c004', 'active', 'crisis', '{"money":true}', now() - interval '1 hour', null, now() - interval '30 days'),
+  ('00000000-0000-0000-0000-00000000e005', :fa, '00000000-0000-0000-0000-00000000c005', 'active', 'ongoing', '{"money":true}', null, null, now() - interval '30 days');
+insert into lab_partners(id, name, slug, key_hash) values ('00000000-0000-0000-0000-00000000b001', 'Lab', 'year-audit', 'x');
+
+-- One or more rows in every table the bundle reads. Guards are off for the seed only.
+set session_replication_role = replica;
+insert into finance_requests(family_id, requester_id, amount, purpose, category, pay_to) values (:fa, '00000000-0000-0000-0000-0000000001a3', 5, 'p', 'c', 'vendor');
+insert into meeting_logs(family_id, member_id, type, name, date) values (:fa, '00000000-0000-0000-0000-0000000001a3', 'AA', 'n', current_date);
+insert into appointments(family_id, member_id, kind, title, at) values (:fa, '00000000-0000-0000-0000-0000000001a3', 'therapy', 't', now());
+insert into medications(id, family_id, member_id, name, share_with_family) values
+  ('00000000-0000-0000-0000-00000000a0a1', :fa, '00000000-0000-0000-0000-0000000001a3', 'shared', true),
+  ('00000000-0000-0000-0000-00000000a0a2', :fa, '00000000-0000-0000-0000-0000000001a3', 'private', false),
+  ('00000000-0000-0000-0000-00000000a0a3', :fa, '00000000-0000-0000-0000-0000000001a6', 'kid private', false);
+insert into dose_logs(family_id, med_id, day, time) values (:fa, '00000000-0000-0000-0000-00000000a0a1', current_date, '08:00'), (:fa, '00000000-0000-0000-0000-00000000a0a2', current_date, '08:00');
+insert into chat_messages(family_id, member_id, text) values (:fa, '00000000-0000-0000-0000-0000000001a1', 'hi'), (:fa, '00000000-0000-0000-0000-0000000001a3', 'hello');
+insert into boundaries(family_id, owner_id, category, if_text, then_text) values (:fa, '00000000-0000-0000-0000-0000000001a1', 'c', 'i', 't');
+insert into goals(family_id, title) values (:fa, 'g');
+insert into agenda_items(id, family_id, text, helpers_only) values
+  ('00000000-0000-0000-0000-00000000a1a1', :fa, 'everyone', false), ('00000000-0000-0000-0000-00000000a1a2', :fa, 'helpers', true);
+insert into wins(family_id, member_id, text) values (:fa, '00000000-0000-0000-0000-0000000001a3', 'w');
+insert into check_ins(family_id, member_id, day, mood, stress) values (:fa, '00000000-0000-0000-0000-0000000001a3', current_date, 3, 3);
+insert into care_contacts(family_id, name) values (:fa, 'c');
+insert into drug_tests(family_id, member_id, day, kind, result) values (:fa, '00000000-0000-0000-0000-0000000001a3', current_date, 'urine', 'negative');
+insert into intervention_letters(family_id, author_id, recipient, body, share_family, share_pro) values
+  (:fa, '00000000-0000-0000-0000-0000000001a1', 'R', 'private letter', false, false),
+  (:fa, '00000000-0000-0000-0000-0000000001a1', 'R', 'family letter', true, false),
+  (:fa, '00000000-0000-0000-0000-0000000001a2', 'R', 'pro letter', false, true);
+insert into conversation_logs(family_id, member_id, summary) values (:fa, '00000000-0000-0000-0000-0000000001a1', 'mine'), (:fa, '00000000-0000-0000-0000-0000000001a2', 'theirs');
+insert into alignment_responses(family_id, member_id, round) values (:fa, '00000000-0000-0000-0000-0000000001a1', '2026-10'), (:fa, '00000000-0000-0000-0000-0000000001a2', '2026-10');
+insert into asks(family_id, member_id, kind) values (:fa, '00000000-0000-0000-0000-0000000001a1', 'money');
+insert into family_pacts(family_id) values (:fa);
+insert into pact_signatures(family_id, member_id, version) values (:fa, '00000000-0000-0000-0000-0000000001a1', 1);
+insert into family_scripts(family_id, situation, words) values (:fa, 's', 'w');
+insert into treatment_plans(family_id) values (:fa);
+insert into trust_steps(family_id, title) values (:fa, 't');
+insert into program_progress(family_id, member_id, lesson) values (:fa, '00000000-0000-0000-0000-0000000001a1', 'a1');
+insert into family_meetings(family_id) values (:fa);
+insert into family_moments(family_id, member_id, situation) values (:fa, '00000000-0000-0000-0000-0000000001a1', 'money');
+insert into outreach_messages(family_id, member_id) values (:fa, '00000000-0000-0000-0000-0000000001a1');
+insert into warning_observations(family_id, member_id, sign) values (:fa, '00000000-0000-0000-0000-0000000001a1', 's');
+insert into naloxone_kits(family_id) values (:fa);
+insert into safety_training(family_id, member_id) values (:fa, '00000000-0000-0000-0000-0000000001a1');
+insert into family_insights(family_id, data, created_at) select :fa, '{"n":1}', now() - (x || ' days')::interval from generate_series(1, 7) x;
+insert into lab_kits(family_id, member_id, lab_id, kit_code) values (:fa, '00000000-0000-0000-0000-0000000001a3', '00000000-0000-0000-0000-00000000b001', 'KIT-12345');
+-- A row of another family: never returned.
+insert into goals(family_id, title) values (:fb, 'other family');
+set session_replication_role = origin;
+
+-- ------------------------------------------------------------------ load_family_bundle
+-- As each kind of person, every table's array is exactly what that person's own read of the table gives.
+do $$
+declare
+  u text;
+  t text;
+  fid uuid := '00000000-0000-0000-0000-0000000000f1';
+  bundle jsonb;
+  direct jsonb;
+  tables text[] := array['finance_requests','meeting_logs','appointments','medications','dose_logs','chat_messages','boundaries','goals','agenda_items','wins','check_ins','care_contacts','drug_tests','intervention_letters','conversation_logs','alignment_responses','asks','family_pacts','pact_signatures','family_scripts','treatment_plans','trust_steps','program_progress','family_meetings','family_moments','outreach_messages','warning_observations','naloxone_kits','safety_training','lab_kits','family_members'];
+  counts text;
+begin
+  foreach u in array array['01','02','03','04','05','06','21','22','23','24','25','26'] loop
+    perform pg_temp.be(u);
+    bundle := public.load_family_bundle(fid);
+    counts := '';
+    foreach t in array tables loop
+      if t = 'family_members' then
+        select coalesce(jsonb_agg(to_jsonb(x) order by x.created_at, x.id), '[]') into direct from family_members x where x.family_id = fid;
+      elsif t = 'lab_kits' then
+        select coalesce(jsonb_agg(to_jsonb(x) order by x.created_at desc, x.id), '[]') into direct from lab_kits x where x.family_id = fid;
+      else
+        execute format('select coalesce(jsonb_agg(to_jsonb(x)), ''[]'') from public.%I x where x.family_id = $1', t) into direct using fid;
+      end if;
+      perform pg_temp.ok(bundle -> t = direct, format('bundle %s as user %s: %s vs %s', t, u, bundle -> t, direct));
+      counts := counts || ' ' || t || '=' || jsonb_array_length(direct);
+    end loop;
+    select coalesce(jsonb_agg(to_jsonb(x) order by x.created_at desc, x.id), '[]') into direct
+      from (select i.id, i.created_at, i.trigger, i.data from family_insights i where i.family_id = fid order by i.created_at desc, i.id limit 5) x;
+    perform pg_temp.ok(bundle -> 'family_insights' = direct, 'bundle family_insights as user ' || u);
+    perform pg_temp.be(null);
+    raise notice 'user %:%  insights=%', u, counts, jsonb_array_length(direct);
+  end loop;
+end $$;
+
+select pg_temp.be('21');
+select pg_temp.ok(jsonb_array_length(public.load_family_bundle(:fa) -> 'family_insights') = 5, 'a practice with every scope reads the 5 newest insights');
+select pg_temp.ok(jsonb_array_length(public.load_family_bundle(:fa) -> 'goals') = 1, 'a practice with the plan reads this family''s goals only');
+select pg_temp.ok(jsonb_array_length(public.load_family_bundle(:fa) -> 'agenda_items') = 2, 'a practice with the plan keeps today''s access to the agenda');
+select pg_temp.be('22');
+select pg_temp.ok(jsonb_array_length(public.load_family_bundle(:fa) -> 'goals') = 0, 'a practice with no scopes reads no goals');
+select pg_temp.ok(jsonb_array_length(public.load_family_bundle(:fa) -> 'family_insights') = 0, 'a practice with no scopes reads no insights');
+select pg_temp.be('23');
+select pg_temp.ok(jsonb_array_length(public.load_family_bundle(:fa) -> 'finance_requests') = 0, 'a revoked practice reads nothing');
+select pg_temp.be('24');
+select pg_temp.ok(jsonb_array_length(public.load_family_bundle(:fa) -> 'finance_requests') = 0, 'an expired SOS link reads nothing');
+select pg_temp.be('25');
+select pg_temp.ok(jsonb_array_length(public.load_family_bundle(:fa) -> 'finance_requests') = 1, 'a money-only practice reads money');
+select pg_temp.ok(jsonb_array_length(public.load_family_bundle(:fa) -> 'goals') = 0, 'a money-only practice reads no goals');
+select pg_temp.be('03');
+select pg_temp.ok(jsonb_array_length(public.load_family_bundle(:fa) -> 'agenda_items') = 1, 'the person in recovery does not get helper-only items in the bundle');
+select pg_temp.ok(jsonb_array_length(public.load_family_bundle(:fa) -> 'family_insights') = 0, 'the person in recovery does not get insights in the bundle');
+select pg_temp.be('05');
+select pg_temp.ok(jsonb_array_length(public.load_family_bundle(:fa) -> 'goals') = 0, 'someone still pending reads no family rows');
+select pg_temp.be(null);
+select pg_temp.ok(not has_function_privilege('anon', 'public.load_family_bundle(uuid)', 'execute'), 'the bundle is not for anon');
+select pg_temp.ok(has_function_privilege('authenticated', 'public.load_family_bundle(uuid)', 'execute'), 'the bundle is for signed-in users');
+select pg_temp.ok((select not prosecdef from pg_proc where oid = 'public.load_family_bundle(uuid)'::regprocedure), 'the bundle runs as the caller');
+
+-- ------------------------------------------------------------------ helper-only agenda items
+select pg_temp.be('03');
+select pg_temp.ok((select count(*) = 1 from agenda_items where family_id = :fa), 'recovery reads only the shared agenda item');
+with u as (update agenda_items set text = 'x' where id = '00000000-0000-0000-0000-00000000a1a2' returning 1) select pg_temp.ok((select count(*) = 0 from u), 'recovery cannot update a helper-only item');
+with d as (delete from agenda_items where id = '00000000-0000-0000-0000-00000000a1a2' returning 1) select pg_temp.ok((select count(*) = 0 from d), 'recovery cannot delete a helper-only item');
+with u as (update agenda_items set text = 'shared edit' where id = '00000000-0000-0000-0000-00000000a1a1' returning 1) select pg_temp.ok((select count(*) = 1 from u), 'recovery still edits a shared item');
+insert into agenda_items(family_id, text) values (:fa, 'old build, no column');
+select pg_temp.be('04');
+select pg_temp.ok((select count(*) = 3 from agenda_items where family_id = :fa), 'a helper reads all of them');
+with u as (update agenda_items set text = 'y' where id = '00000000-0000-0000-0000-00000000a1a2' returning 1) select pg_temp.ok((select count(*) = 1 from u), 'a helper edits a helper-only item');
+select pg_temp.be(null);
+
+-- ------------------------------------------------------------------ who approves
+select pg_temp.be('01'); select pg_temp.ok(is_family_approver(:fa), 'a parent approves');
+select pg_temp.be('04'); select pg_temp.ok(not is_family_approver(:fa), 'a sibling does not when there is a parent');
+select pg_temp.be('03'); select pg_temp.ok(not is_family_approver(:fa), 'recovery does not when there is a parent');
+select pg_temp.be('05'); select pg_temp.ok(not is_family_approver(:fa), 'someone pending does not');
+select pg_temp.be('06'); select pg_temp.ok(is_family_approver(:fb), 'a sibling does when there is no parent');
+select pg_temp.be('08'); select pg_temp.ok(not is_family_approver(:fb), 'recovery does not when other account holders exist');
+select pg_temp.be('09'); select pg_temp.ok(is_family_approver(:fc), 'the earliest-joined of a recovery-only family does');
+select pg_temp.be('10'); select pg_temp.ok(not is_family_approver(:fc), 'the later one does not');
+select pg_temp.be(null);
+
+-- ------------------------------------------------------------------ money
+-- Family B (no parent): Cal asks; both sisters vote; two are needed.
+select pg_temp.be('08');
+insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
+  ('00000000-0000-0000-0000-00000000fa01', :fb, '00000000-0000-0000-0000-0000000001b3', 5, 'p', 'c', 'vendor');
+select pg_temp.be('06');
+update finance_requests set votes = votes || '{"00000000-0000-0000-0000-0000000001b1":"yes"}' where id = '00000000-0000-0000-0000-00000000fa01';
+select pg_temp.ok((select status = 'pending' from finance_requests where id = '00000000-0000-0000-0000-00000000fa01'), 'one yes of two is pending');
+select pg_temp.be('07');
+update finance_requests set votes = votes || '{"00000000-0000-0000-0000-0000000001b2":"yes"}' where id = '00000000-0000-0000-0000-00000000fa01';
+select pg_temp.ok((select status = 'approved' from finance_requests where id = '00000000-0000-0000-0000-00000000fa01'), 'two yeses approve in a family with no parent');
+-- Ann asks: Bea is the only other approver, one yes is enough, and Ann can't vote.
+select pg_temp.be('06');
+insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
+  ('00000000-0000-0000-0000-00000000fa02', :fb, '00000000-0000-0000-0000-0000000001b1', 5, 'p', 'c', 'vendor');
+do $$ begin
+  update finance_requests set votes = votes || '{"00000000-0000-0000-0000-0000000001b1":"yes"}' where id = '00000000-0000-0000-0000-00000000fa02';
+  raise exception 'FAIL: the requester voted on their own request';
+exception when others then
+  if sqlerrm not like '%cannot vote on your own%' then raise; end if;
+end $$;
+-- Cal (not an approver here) can't vote, and Ann can't log a request "for" Bea, who approves.
+select pg_temp.be('08');
+do $$ begin
+  update finance_requests set votes = votes || '{"00000000-0000-0000-0000-0000000001b3":"yes"}' where id = '00000000-0000-0000-0000-00000000fa02';
+  raise exception 'FAIL: recovery voted though others approve';
+exception when others then
+  if sqlerrm not like '%only parents or partners vote%' then raise; end if;
+end $$;
+select pg_temp.be('06');
+do $$ begin
+  insert into finance_requests(family_id, requester_id, amount, purpose, category, pay_to) values
+    ('00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000001b2', 5, 'p', 'c', 'vendor');
+  raise exception 'FAIL: logged a request for another approver';
+exception when others then
+  if sqlerrm not like '%logs their own money requests%' then raise; end if;
+end $$;
+select pg_temp.be('07');
+update finance_requests set votes = votes || '{"00000000-0000-0000-0000-0000000001b2":"no"}' where id = '00000000-0000-0000-0000-00000000fa02';
+select pg_temp.ok((select status = 'declined' from finance_requests where id = '00000000-0000-0000-0000-00000000fa02'), 'the only other approver declines');
+-- A recovery-only couple: Roy asks, Rae (the approver) decides.
+select pg_temp.be('10');
+insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
+  ('00000000-0000-0000-0000-00000000fa03', :fc, '00000000-0000-0000-0000-0000000001c2', 5, 'p', 'c', 'vendor');
+select pg_temp.be('09');
+update finance_requests set votes = votes || '{"00000000-0000-0000-0000-0000000001c1":"yes"}' where id = '00000000-0000-0000-0000-00000000fa03';
+select pg_temp.ok((select status = 'approved' from finance_requests where id = '00000000-0000-0000-0000-00000000fa03'), 'the recovery-only family''s approver decides');
+-- Family A is as before: a sibling can't vote; two parents decide; a parent's no with two needed declines.
+select pg_temp.be('03');
+insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
+  ('00000000-0000-0000-0000-00000000fa04', :fa, '00000000-0000-0000-0000-0000000001a3', 5, 'p', 'c', 'vendor');
+select pg_temp.be('04');
+do $$ begin
+  update finance_requests set votes = votes || '{"00000000-0000-0000-0000-0000000001a4":"yes"}' where id = '00000000-0000-0000-0000-00000000fa04';
+  raise exception 'FAIL: a sibling voted though parents approve';
+exception when others then
+  if sqlerrm not like '%only parents or partners vote%' then raise; end if;
+end $$;
+select pg_temp.be('01');
+update finance_requests set votes = votes || '{"00000000-0000-0000-0000-0000000001a1":"no"}' where id = '00000000-0000-0000-0000-00000000fa04';
+select pg_temp.ok((select status = 'declined' from finance_requests where id = '00000000-0000-0000-0000-00000000fa04'), 'a no with two needed of two declines');
+select pg_temp.be(null);
+
+-- ------------------------------------------------------------------ ai_allowed / connected_at
+select pg_temp.ok((select not ai_allowed from family_links where id = '00000000-0000-0000-0000-00000000e001'), 'AI is off by default');
+select pg_temp.ok(has_function_privilege('authenticated', 'public.set_link_ai(uuid, boolean)', 'execute'), 'set_link_ai is for signed-in users');
+select pg_temp.ok(not has_function_privilege('anon', 'public.set_link_ai(uuid, boolean)', 'execute'), 'set_link_ai is not for anon');
+do $$
+declare u text;
+begin
+  foreach u in array array['03', '04', '05', '21', '06'] loop
+    perform pg_temp.be(u);
+    begin
+      perform public.set_link_ai('00000000-0000-0000-0000-00000000e001', true);
+      raise exception 'FAIL: user % changed AI for the family', u;
+    exception when others then
+      if sqlerrm not like 'only a parent%' then raise; end if;
+    end;
+    perform pg_temp.be(null);
+  end loop;
+end $$;
+select pg_temp.be('01');
+select set_link_ai('00000000-0000-0000-0000-00000000e001', true);
+select pg_temp.ok((select ai_allowed from family_links where id = '00000000-0000-0000-0000-00000000e001'), 'a parent turns AI on');
+-- Connecting again to a live link keeps the choice and moves connected_at, not created_at.
+select connect_org(:fa, 'YEARO1', '{"money":true}');
+select pg_temp.be(null);
+select pg_temp.ok((select ai_allowed and connected_at > created_at and created_at < now() - interval '29 days' from family_links where id = '00000000-0000-0000-0000-00000000e001'), 'connecting again keeps the choice, moves connected_at, keeps created_at');
+-- Reconnecting a revoked link starts with AI off.
+update family_links set ai_allowed = true where id = '00000000-0000-0000-0000-00000000e003';
+select pg_temp.be('01');
+select connect_org(:fa, 'YEARO3', '{"money":true}');
+select pg_temp.be(null);
+select pg_temp.ok((select status = 'active' and not ai_allowed and connected_at > created_at from family_links where id = '00000000-0000-0000-0000-00000000e003'), 'a reconnected link starts with AI off');
+-- A new link's connected_at is set; an accepted handoff moves it on the on-conflict branch too.
+select pg_temp.be('21');
+select create_handoff(:fa, '00000000-0000-0000-0000-00000000c001', 'YEARO2', 'n', false, false, false) as handoff_id \gset
+select pg_temp.be('01');
+update family_links set connected_at = now() - interval '5 days', ai_allowed = false where id = '00000000-0000-0000-0000-00000000e002';
+select decide_handoff(:'handoff_id', true, '{"money":false}');
+select pg_temp.be(null);
+select pg_temp.ok((select connected_at > now() - interval '1 minute' from family_links where id = '00000000-0000-0000-0000-00000000e002'), 'an accepted handoff moves connected_at');
+-- An SOS that takes over a practice's ended link starts with AI off too.
+insert into organizations(id, name, kind, connect_code, is_crisis_line) values ('00000000-0000-0000-0000-00000000c0c1', 'Crisis', 'interventionist', 'YEARCC', true);
+insert into family_links(id, family_id, org_id, status, kind, scopes, revoked_at, ai_allowed, created_at, connected_at) values
+  ('00000000-0000-0000-0000-00000000e0c1', :fa, '00000000-0000-0000-0000-00000000c0c1', 'revoked', 'ongoing', '{}', now() - interval '1 day', true, now() - interval '9 days', now() - interval '9 days');
+insert into crisis_credits(family_id, source) values (:fa, 'admin');
+select pg_temp.be('01');
+select start_crisis_session(:fa);
+select pg_temp.be(null);
+select pg_temp.ok((select not ai_allowed and connected_at > now() - interval '1 minute' and created_at < now() - interval '8 days' from family_links where id = '00000000-0000-0000-0000-00000000e0c1'), 'an SOS starts with AI off and a new connected_at');
+select pg_temp.ok((select paged_at is null from crisis_sessions where link_id = '00000000-0000-0000-0000-00000000e0c1'), 'a new session has not been paged');
+
+-- ------------------------------------------------------------------ only one crisis line
+do $$ begin
+  update organizations set is_crisis_line = true where id = '00000000-0000-0000-0000-00000000c001';
+  raise exception 'FAIL: a second crisis line was allowed';
+exception when unique_violation then null;
+end $$;
+update organizations set is_crisis_line = false where id = '00000000-0000-0000-0000-00000000c0c1';
+update organizations set is_crisis_line = true where id = '00000000-0000-0000-0000-00000000c001';
+update organizations set is_crisis_line = false where id = '00000000-0000-0000-0000-00000000c001';
+
+-- ------------------------------------------------------------------ pending handoffs and invites
+do $$ begin
+  insert into care_handoffs(family_id, to_org, from_org_name, to_org_name, to_org_kind) values
+    ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-00000000c006', 'a', 'b', 'therapist'),
+    ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-00000000c006', 'a', 'b', 'therapist');
+  raise exception 'FAIL: two pending handoffs to one practice';
+exception when unique_violation then null;
+end $$;
+select pg_temp.be('21');
+select create_handoff(:fa, '00000000-0000-0000-0000-00000000c001', 'YEARO6', 'n', false, false, false);
+do $$ begin
+  perform public.create_handoff('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-00000000c001', 'YEARO6', 'n', false, false, false);
+  raise exception 'FAIL: a second pending handoff';
+exception when others then
+  if sqlerrm <> 'already pending' then raise; end if;
+end $$;
+select pg_temp.be(null);
+
+-- ------------------------------------------------------------------ cancel_pending_request
+select pg_temp.be('05');
+select pg_temp.ok(cancel_pending_request() = 1, 'the pending request is removed');
+select pg_temp.ok(cancel_pending_request() = 0, 'nothing more to remove');
+select pg_temp.be('01');
+select pg_temp.ok(cancel_pending_request() = 0, 'an active member is not removed');
+select pg_temp.be(null);
+select pg_temp.ok((select count(*) = 0 from family_members where id = '00000000-0000-0000-0000-0000000001a5'), 'the request is gone');
+select pg_temp.ok((select count(*) = 1 from family_members where id = '00000000-0000-0000-0000-0000000001a1'), 'the parent stays');
+select pg_temp.ok(not has_function_privilege('anon', 'public.cancel_pending_request()', 'execute'), 'not for anon');
+-- They can start another family now.
+select pg_temp.be('05');
+select create_family('Mine', 'Newbie', 'recovery', '') as new_family \gset
+select pg_temp.be(null);
+select pg_temp.ok((select stage = 'recovery' from families where id = :'new_family'), 'a family started by the person in recovery is in recovery');
+select pg_temp.be('11');
+select create_family('Other', 'Sib', 'sibling', '') as other_family \gset
+select pg_temp.be(null);
+select pg_temp.ok((select stage = 'active' from families where id = :'other_family'), 'anyone else''s family starts as it did');
+
+-- ------------------------------------------------------------------ insights
+update family_links set scopes = '{"money":true,"meetings":true,"appointments":true,"meds":true,"tests":true,"plan":true,"checkins":true,"chat":true}' where id = '00000000-0000-0000-0000-00000000e001';
+select pg_temp.be('21'); select pg_temp.ok((select count(*) = 7 from family_insights where family_id = :fa), 'insights on: the practice reads them');
+select pg_temp.be('01'); select pg_temp.ok((select count(*) = 7 from family_insights where family_id = :fa), 'insights on: a helper reads them');
+select pg_temp.be(null);
+update families set insights_enabled = false where id = :fa;
+select pg_temp.be('21'); select pg_temp.ok((select count(*) = 0 from family_insights where family_id = :fa), 'insights off: the practice reads none');
+select pg_temp.be('01'); select pg_temp.ok((select count(*) = 0 from family_insights where family_id = :fa), 'insights off: a helper reads none');
+select pg_temp.be(null);
+update families set insights_enabled = true where id = :fa;
+
+-- ------------------------------------------------------------------ goals.steps
+do $$ begin
+  insert into goals(family_id, title, steps) values ('00000000-0000-0000-0000-0000000000f1', 'bad', '{"a":1}');
+  raise exception 'FAIL: goal steps that are not a list';
+exception when check_violation then null;
+end $$;
+insert into goals(family_id, title, steps) values (:fa, 'good', '[{"text":"a","done":false}]');
+select pg_temp.ok((select convalidated from pg_constraint where conname = 'goals_steps_is_array'), 'the constraint is validated when old rows pass');
+
+-- ------------------------------------------------------------------ Live Coaching usage
+select pg_temp.be('01');
+select pg_temp.ok(bump_live_usage(), 'no argument (a function not yet redeployed) counts a cue');
+select pg_temp.ok(bump_live_usage('cue'), 'a cue');
+select pg_temp.ok(bump_live_usage('help'), 'help');
+select pg_temp.ok(bump_live_usage('debrief'), 'a debrief');
+select pg_temp.be(null);
+select pg_temp.ok((select count = 2 and other_count = 2 from live_coach_usage where user_id = '00000000-0000-0000-0000-000000000001'), 'only cues on the cue count');
+select pg_temp.be('01');
+do $$ begin
+  perform public.refund_live_usage('00000000-0000-0000-0000-000000000001', 'cue');
+  raise exception 'FAIL: the app gave itself back a use';
+exception when insufficient_privilege then null;
+end $$;
+select pg_temp.be(null);
+select refund_live_usage('00000000-0000-0000-0000-000000000001', 'cue');
+select refund_live_usage('00000000-0000-0000-0000-000000000001', 'help');
+select pg_temp.ok((select count = 1 and other_count = 1 from live_coach_usage where user_id = '00000000-0000-0000-0000-000000000001'), 'a failed call is given back');
+update live_coach_usage set count = 150 where user_id = '00000000-0000-0000-0000-000000000001';
+select pg_temp.be('01');
+select pg_temp.ok(not bump_live_usage('cue'), 'the 151st cue is refused');
+select pg_temp.ok(bump_live_usage('help'), 'help still works after the cue limit');
+select pg_temp.be(null);
+update live_coach_usage set other_count = 100 where user_id = '00000000-0000-0000-0000-000000000001';
+select pg_temp.be('01');
+select pg_temp.ok(not bump_live_usage('debrief'), 'help and debrief have a limit of their own');
+select pg_temp.be(null);
+
+-- ------------------------------------------------------------------ renaming and appointments
+select pg_temp.be('04');
+update family_members set name = 'Sis Renamed', color = '#000000' where id = '00000000-0000-0000-0000-0000000001a4';
+select pg_temp.ok((select name = 'Sis Renamed' and color = '#000000' from family_members where id = '00000000-0000-0000-0000-0000000001a4'), 'your own row stays yours to change');
+update family_members set name = 'Hacked', relation = 'x', color = '#111111', meeting_goal = 3 where id = '00000000-0000-0000-0000-0000000001a1';
+select pg_temp.ok((select name = 'Mom' and relation = 'mom' and color <> '#111111' and meeting_goal = 3 from family_members where id = '00000000-0000-0000-0000-0000000001a1'), 'someone else''s name stays; meeting_goal is still editable');
+update family_members set name = 'Kiddo' where id = '00000000-0000-0000-0000-0000000001a6';
+select pg_temp.ok((select name = 'Kiddo' from family_members where id = '00000000-0000-0000-0000-0000000001a6'), 'a member with no account can still be renamed');
+select pg_temp.be(null);
+update family_members set name = 'Admin Edit' where id = '00000000-0000-0000-0000-0000000001a1';
+select pg_temp.ok((select name = 'Admin Edit' from family_members where id = '00000000-0000-0000-0000-0000000001a1'), 'the server and admins still can');
+update family_members set name = 'Mom' where id = '00000000-0000-0000-0000-0000000001a1';
+
+insert into appointments(id, family_id, member_id, kind, title, at) values
+  ('00000000-0000-0000-0000-00000000ab01', :fa, '00000000-0000-0000-0000-0000000001a3', 'therapy', 'Sam''s', now()),
+  ('00000000-0000-0000-0000-00000000ab02', :fa, '00000000-0000-0000-0000-0000000001a6', 'therapy', 'Kid''s', now());
+select pg_temp.be('04');
+with u as (update appointments set status = 'missed' where id = '00000000-0000-0000-0000-00000000ab01' returning 1) select pg_temp.ok((select count(*) = 0 from u), 'a helper can''t mark someone else''s appointment');
+with u as (update appointments set status = 'attended' where id = '00000000-0000-0000-0000-00000000ab02' returning 1) select pg_temp.ok((select count(*) = 1 from u), 'anyone checks in for a member with no account');
+with d as (delete from appointments where id = '00000000-0000-0000-0000-00000000ab01' returning 1) select pg_temp.ok((select count(*) = 0 from d), 'a non-approver can''t delete someone else''s appointment');
+insert into appointments(family_id, member_id, kind, title, at) values (:fa, '00000000-0000-0000-0000-0000000001a3', 'therapy', 'booked for Sam', now());
+do $$ begin
+  insert into appointments(family_id, member_id, kind, title, at, status) values ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000001a3', 'therapy', 'fake', now(), 'missed');
+  raise exception 'FAIL: logged a missed appointment for someone else';
+exception when insufficient_privilege then null;
+end $$;
+select pg_temp.be('03');
+with u as (update appointments set status = 'attended' where id = '00000000-0000-0000-0000-00000000ab01' returning 1) select pg_temp.ok((select count(*) = 1 from u), 'the person marks their own');
+select pg_temp.be('01');
+with d as (delete from appointments where id = '00000000-0000-0000-0000-00000000ab01' returning 1) select pg_temp.ok((select count(*) = 1 from d), 'an approver can delete');
+select pg_temp.be('21');
+select pg_temp.ok((select count(*) >= 1 from appointments where family_id = :fa), 'a practice with the scope still reads');
+select pg_temp.be(null);
+
+-- ------------------------------------------------------------------ account deletion
+insert into crisis_sessions(id, family_id, ends_at, source) values ('00000000-0000-0000-0000-00000000cc01', :fa, now() - interval '1 day', 'purchased'),
+  ('00000000-0000-0000-0000-00000000cc02', :fa, now() - interval '1 day', 'purchased'), ('00000000-0000-0000-0000-00000000cc03', :fa, now() - interval '1 day', 'purchased');
+insert into crisis_session_reports(session_id, family_id, started_at, ended_at, message_count, summary, transcript) values
+  ('00000000-0000-0000-0000-00000000cc01', :fa, now() - interval '2 days', now() - interval '1 day', 3, 'Sis said: I am scared.',
+   '[{"at":"2026-10-01T00:00:00Z","from":"Sis Renamed (sister)","text":"I am scared","urgent":true,"sender_member_id":"00000000-0000-0000-0000-0000000001a4"},
+     {"at":"2026-10-01T00:01:00Z","from":"Dad (dad)","text":"keep","urgent":false,"sender_member_id":"00000000-0000-0000-0000-0000000001a2"},
+     {"at":"2026-10-01T00:02:00Z","from":"Pat (interventionist)","text":"staff","urgent":false,"sender_member_id":null}]'),
+  -- An older transcript: no ids. The relation has changed since it was stored.
+  ('00000000-0000-0000-0000-00000000cc02', :fa, now() - interval '2 days', now() - interval '1 day', 3, 'Old summary',
+   '[{"at":"2026-09-01T00:00:00Z","from":"Sis Renamed (family)","text":"old words","urgent":false},
+     {"at":"2026-09-01T00:01:00Z","from":"Mom (mom)","text":"keep","urgent":false},
+     {"at":"2026-09-01T00:02:00Z","from":"Sis Renamed (interventionist)","text":"staff of the same name","urgent":false}]'),
+  ('00000000-0000-0000-0000-00000000cc03', :fa, now() - interval '2 days', now() - interval '1 day', 1, 'Nothing from them',
+   '[{"at":"2026-09-01T00:00:00Z","from":"Mom (mom)","text":"untouched","urgent":false}]');
+select pg_temp.ok(delete_account_membership('00000000-0000-0000-0000-0000000001a4') = 'member', 'the member leaves, the family stays');
+select pg_temp.ok((select transcript -> 0 ->> 'text' = '[Removed: this person deleted their account.]' and transcript -> 0 ->> 'from' = 'Former family member' and (transcript -> 0 -> 'urgent')::boolean
+                     and transcript -> 1 ->> 'text' = 'keep' and transcript -> 2 ->> 'text' = 'staff'
+                     and summary like 'Summary removed%' and jsonb_array_length(transcript) = 3
+                     from crisis_session_reports where session_id = '00000000-0000-0000-0000-00000000cc01'), 'their lines go, by id; the others keep theirs, in order; the summary goes');
+select pg_temp.ok((select transcript -> 0 ->> 'text' like '[Removed%' and transcript -> 1 ->> 'text' = 'keep' and transcript -> 2 ->> 'text' = 'staff of the same name' and summary like 'Summary removed%'
+                     from crisis_session_reports where session_id = '00000000-0000-0000-0000-00000000cc02'), 'older lines go by name; staff lines of the same name stay');
+select pg_temp.ok((select summary = 'Nothing from them' and transcript -> 0 ->> 'text' = 'untouched' from crisis_session_reports where session_id = '00000000-0000-0000-0000-00000000cc03'), 'a report without them is untouched');
+select pg_temp.ok((select count(*) = 0 from family_insights where family_id = :fa), 'that family''s stored insights go');
+-- Someone only pending changes nothing of the family's.
+insert into family_insights(family_id, data) values (:fa, '{}');
+insert into family_members(id, family_id, user_id, name, role, status) values ('00000000-0000-0000-0000-0000000001a9', :fa, '00000000-0000-0000-0000-000000000011', 'Mom', 'sibling', 'pending');
+select pg_temp.ok(delete_account_membership('00000000-0000-0000-0000-0000000001a9') = 'member', 'a pending request is withdrawn');
+select pg_temp.ok((select count(*) = 1 from family_insights where family_id = :fa), 'insights stay when only a pending request went');
+select pg_temp.ok((select summary = 'Nothing from them' from crisis_session_reports where session_id = '00000000-0000-0000-0000-00000000cc03'), 'someone pending of the same name redacts nothing');
+
+-- ------------------------------------------------------------------ deleting a user directly
+delete from auth.users where id = '00000000-0000-0000-0000-000000000002';
+select pg_temp.ok((select user_id is null and name = 'Dad' from family_members where id = '00000000-0000-0000-0000-0000000001a2'), 'deleting a user directly clears the member''s account');
+delete from auth.users where id = '00000000-0000-0000-0000-000000000022';
+select pg_temp.ok((select user_id is null from org_staff where id = '00000000-0000-0000-0000-00000000d002'), 'deleting a user directly clears the staff member''s account');
+select pg_temp.be('01');
+do $$ begin
+  update family_members set user_id = null where id = '00000000-0000-0000-0000-0000000001a1';
+  raise exception 'FAIL: a direct update cleared an account';
+exception when others then
+  if sqlerrm not like 'cannot reassign%' then raise; end if;
+end $$;
+select pg_temp.be(null);
+
+select 'year-end audit: all passed' as result;
+rollback;

@@ -1,6 +1,9 @@
 -- Whole-app audit (20261101000000_whole_app_audit.sql). Runs in one transaction and rolls back.
 -- Run against a local database only: psql "$LOCAL_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/whole-app-audit/whole_app_audit.test.sql
 begin;
+-- These sections predate 20261102000000 and set up rows its two indexes now forbid (the year-end audit's tests cover those).
+drop index if exists public.care_handoffs_one_pending;
+drop index if exists public.organizations_one_crisis_line;
 -- Supabase's default table grants (a plain local replay has none); rolled back with everything else.
 grant select, insert, update, delete on all tables in schema public to authenticated;
 
@@ -650,7 +653,8 @@ insert into family_links(id, family_id, org_id, status, kind, scopes, expires_at
   ('00000000-0000-0000-0000-0000000b02e2', '00000000-0000-0000-0000-0000000b00f2', '00000000-0000-0000-0000-0000000b00c0', 'active', 'ongoing',
    '{"money":false,"meetings":true,"appointments":true,"meds":false,"tests":false,"plan":true,"checkins":true,"chat":true}', null),
   ('00000000-0000-0000-0000-0000000b02e3', '00000000-0000-0000-0000-0000000b00f3', '00000000-0000-0000-0000-0000000b00d0', 'active', 'ongoing', '{}', null);
--- Invites already pending next to a client link (or next to a referral to the same practice), as a race could leave.
+-- Invites already pending next to a client link (or next to a referral to the same practice), as a race could leave
+-- before 20261102000000 (its one-pending index is what stops that now; dropped at the top of this file).
 insert into care_handoffs(id, family_id, from_org, to_org, from_org_name, to_org_name, to_org_kind, include_history, include_notes, kind) values
   ('00000000-0000-0000-0000-0000000b0302', '00000000-0000-0000-0000-0000000b00f2', '00000000-0000-0000-0000-0000000b00c0',
    '00000000-0000-0000-0000-0000000b00c0', 'Invite Org', 'Invite Org', 'interventionist', false, false, 'invite'),
