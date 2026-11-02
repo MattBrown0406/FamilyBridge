@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { Avatar, Button, Intro, Row, Small } from '@/components/ui';
@@ -18,13 +18,14 @@ import { isFormerMember, isFormerStaff } from '@/store/careMap';
 import { pauseNoticeText } from '@/lib/pauseNotice';
 
 /** A practice observing a family's own chat (when shared) — and replying in it, clearly labeled. */
-export function ProChat({ row, draft, onReplying }: { row: CaseRow; draft?: Draft; onReplying?: () => void }) {
+export function ProChat({ row, draft, replying, onReplying }: { row: CaseRow; draft?: Draft; replying?: [ChatMessage | null, Dispatch<SetStateAction<ChatMessage | null>>]; onReplying?: () => void }) {
   const { t } = useTranslation('pro');
   const { mode } = useFamily();
   const { pro, update, poll, staffName } = usePro();
   const ownDraft = useState('');
   const [text, setText] = draft ?? ownDraft;
-  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const ownReply = useState<ChatMessage | null>(null);
+  const [replyTo, setReplyTo] = replying ?? ownReply;
   const [warn, setWarn] = useState<string | null>(null);
   const f = row.c.family;
   const shared = row.c.link.scopes.chat;

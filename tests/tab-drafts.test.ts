@@ -58,3 +58,38 @@ test('the money rules step is only for someone who can set them', () => {
   assert.equal(firstStepCard('money', false), null, 'a sibling sees nothing, and so can\'t clear it for the parent');
   assert.notEqual(firstStepCard('boundaries', false), null, 'other steps are anyone\'s');
 });
+
+test('guidance typed on the Plan tab comes back after another tab, and a saved one leaves nothing kept', async () => {
+  let keptText = '';
+  const kept: any = () => [keptText, (v: string) => { keptText = v; }];
+  const open = () => {
+    // A fresh mount each time, as the Plan tab is when it's picked again.
+    const h = hookHarness();
+    const el = (type: any, props: any) => ({ type, props });
+    const { GuidanceCard } = loadModule('src/components/pro/GuidanceCard.tsx', {
+      '@expo/vector-icons': { Ionicons: 'I' }, react: { ...h.react, useEffect: () => {}, useRef: (current: any) => ({ current }) }, 'react/jsx-runtime': { jsx: el, jsxs: el },
+      'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, 'react-native': { TextInput: 'TextInput' },
+      '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/guidanceDraft': { GUIDANCE_MAX: 2000 }, '@/theme': { colors: {}, radius: {}, space: () => 0 },
+    });
+    let outcome = 'saved';
+    const render = () => h.render<any>(() => GuidanceCard({ guidance: 'saved words', kept: kept(), save: async () => outcome }));
+    const all = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(all) : [n, ...all(n.props?.children)]);
+    const box = () => all(render()).find((n) => n.type === 'TextInput').props;
+    const save = () => all(render()).find((n) => n.props?.title === 'common:actions.save' || n.props?.title === 'saved').props.onPress();
+    return { box, save, refuse: () => { outcome = 'refused'; } };
+  };
+  const first = open();
+  assert.equal(first.box().value, 'saved words');
+  first.box().onChangeText('new words');
+  assert.equal(keptText, 'new words', 'counts as unsaved');
+  const back = open();
+  assert.equal(back.box().value, 'new words', 'back from another tab');
+  back.refuse();
+  await back.save();
+  assert.equal(keptText, 'new words', 'a refused save stays unsaved');
+  const again = open();
+  await again.save();
+  assert.equal(keptText, '', 'saved: nothing left to lose');
+  again.box().onChangeText('saved words');
+  assert.equal(keptText, '', 'typing back the saved words is no change');
+});

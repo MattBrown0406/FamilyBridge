@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { TextInput } from 'react-native';
 import { Button, Card, H2, Row, Small } from '@/components/ui';
 import { GUIDANCE_MAX } from '@/lib/guidanceDraft';
+import type { Draft } from '@/lib/tabDrafts';
 import type { WriteOutcome } from '@/store/ProStore';
 import { colors, radius, space } from '@/theme';
 
@@ -13,9 +14,14 @@ import { colors, radius, space } from '@/theme';
  * the server refuses it): the save's own outcome decides, so a refused save keeps what they typed and says so, and a
  * teammate's edit after a save that went through is followed.
  */
-export function GuidanceCard({ guidance, save }: { guidance: string; save: (text: string) => Promise<WriteOutcome> }) {
+export function GuidanceCard({ guidance, save, kept }: {
+  guidance: string;
+  save: (text: string) => Promise<WriteOutcome>;
+  /** What's typed and not saved, kept above the tabs (empty when it's the saved guidance). */
+  kept?: Draft;
+}) {
   const { t } = useTranslation('pro');
-  const [draft, setDraft] = useState(guidance);
+  const [draft, setDraft] = useState(kept?.[0] || guidance);
   const [saved, setSaved] = useState(false);
   const [refused, setRefused] = useState(false);
   const base = useRef(guidance);
@@ -36,6 +42,7 @@ export function GuidanceCard({ guidance, save }: { guidance: string; save: (text
     const mine = { text: draft.trim().slice(0, GUIDANCE_MAX) };
     saving.current = mine;
     keepDraft.current = false;
+    kept?.[1]('');
     setRefused(false);
     setSaved(true);
     const outcome = await save(mine.text);
@@ -44,6 +51,7 @@ export function GuidanceCard({ guidance, save }: { guidance: string; save: (text
     saving.current = null;
     if (outcome === 'refused') {
       keepDraft.current = true;
+      kept?.[1](mine.text);
       setSaved(false);
       setRefused(true);
       return;
@@ -66,6 +74,7 @@ export function GuidanceCard({ guidance, save }: { guidance: string; save: (text
         onChangeText={(v) => {
           keepDraft.current = false;
           setDraft(v);
+          kept?.[1](v === guidance ? '' : v);
           setSaved(false);
           setRefused(false);
         }}

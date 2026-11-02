@@ -12,7 +12,7 @@ test('guidance is limited to what the server keeps, with a counter near the limi
   assert.match(card, /t\('guidanceLength', \{ count: draft\.length, max: GUIDANCE_MAX \}\)/);
   assert.match(card, /draft\.trim\(\)\.slice\(0, GUIDANCE_MAX\)/);
   const src = readFileSync('app/pro/family/[id].tsx', 'utf8');
-  assert.match(src, /<GuidanceCard key=\{r\.c\.link\.id\} guidance=\{r\.c\.link\.guidance\} save=\{\(guidance\) => setLink\(\{ guidance \}\)\} \/>/);
+  assert.match(src, /<GuidanceCard key=\{r\.c\.link\.id\} guidance=\{r\.c\.link\.guidance\} save=\{\(guidance\) => setLink\(\{ guidance \}\)\} kept=\{guidanceDraft\} \/>/);
   for (const l of ['en', 'es']) {
     const pro = JSON.parse(readFileSync(`src/locales/${l}/pro.json`, 'utf8'));
     assert.match(pro.guidanceLength, /\{\{count\}\}.*\{\{max\}\}/, l);

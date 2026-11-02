@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fmtDay } from '@/lib/dates';
 import { ActivityIndicator, AppState, Image, Platform, StyleSheet, Text, View, Pressable } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { WebHomeButton } from '@/components/WebHomeButton';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { apptName } from '@/lib/labels';
@@ -151,7 +151,7 @@ export default function RootLayout() {
             headerBackTitle: t('actions.back'),
             contentStyle: { backgroundColor: colors.bg },
             // Reloaded on a tool's page on the web: nothing is behind it to go back to, so home instead.
-            ...(Platform.OS === 'web' && !navigation.canGoBack() ? { headerLeft: () => <WebHomeButton label={t('actions.back')} /> } : {}),
+            ...(Platform.OS === 'web' && !navigation.canGoBack() ? { headerLeft: () => <WebHomeButton label={t('actions.back')} href="/" /> } : {}),
           })}
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -173,14 +173,6 @@ export default function RootLayout() {
       </FamilyProvider>
       </KeyboardProvider>
     </SafeAreaProvider>
-  );
-}
-
-function WebHomeButton({ label }: { label: string }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => router.replace('/')} hitSlop={10} style={{ paddingHorizontal: 8 }}>
-      <Ionicons name="chevron-back" size={24} color={colors.bridgeDeep} />
-    </Pressable>
   );
 }
 

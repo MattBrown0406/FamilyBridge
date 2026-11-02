@@ -36,7 +36,7 @@ import { usePro } from '@/store/ProStore';
 import { TogetherSummary } from '@/components/pro/TogetherSummary';
 import { useCaseload, type CaseRow } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
-import { SCOPES, type CareSession, type Scope } from '@/types';
+import { SCOPES, type CareSession, type ChatMessage, type Scope } from '@/types';
 import { signalText } from '@/components/care/signalText';
 
 const TABS = ['overview', 'chat', 'insights', 'journey', 'tests', 'plan', 'tasks', 'messages', 'notes', 'sessions'] as const;
@@ -66,8 +66,12 @@ export default function FamilyFile() {
   const [chosenTab, setTab] = useState<Tab>(isTab(initialTab) ? initialTab : 'overview');
   // What's typed stays through a look at another tab, and leaving asks first.
   const { draft, dirty } = useTabDrafts();
-  useUnsavedGuard(dirty);
+  // With the link gone there is nothing to go back to the text for.
+  useUnsavedGuard(dirty && !!row);
   const recapOpen = useState<string | null>(null);
+  const taskWho = useState<string>('family');
+  const taskDue = useState<(typeof DUE)[number]>('in3');
+  const chatReply = useState<ChatMessage | null>(null);
   // Replying to an older message: the reply is written at the end of the chat.
   const [chatJump, setChatJump] = useState(0);
   // A tab this link doesn't have (a link from before, or the link became an SOS session) opens the overview.
@@ -149,12 +153,12 @@ export default function FamilyFile() {
       />
 
       {tab === 'overview' ? <Overview row={row} /> : null}
-      {tab === 'chat' ? <ProChat row={row} draft={draft(`chat:${id}`)} onReplying={() => setChatJump((n) => n + 1)} /> : null}
+      {tab === 'chat' ? <ProChat row={row} draft={draft(`chat:${id}`)} replying={chatReply} onReplying={() => setChatJump((n) => n + 1)} /> : null}
       {tab === 'insights' ? <ProInsights row={row} /> : null}
       {tab === 'journey' ? <ProJourney row={row} /> : null}
       {tab === 'tests' ? <ProTests row={row} /> : null}
-      {tab === 'plan' ? <Plan row={row} /> : null}
-      {tab === 'tasks' ? <Tasks row={row} draft={draft(`task:${id}`)} /> : null}
+      {tab === 'plan' ? <Plan row={row} guidanceDraft={draft(`guidance:${id}`)} /> : null}
+      {tab === 'tasks' ? <Tasks row={row} draft={draft(`task:${id}`)} who={taskWho} due={taskDue} /> : null}
       {tab === 'messages' ? (
         <View style={{ gap: space(3) }}>
           <Small>{(() => { const h = medianReplyHours(row.messages); return h === null ? t('replyNone') : t('replyStat', { hours: Math.max(1, Math.round(h)) }); })()}</Small>
@@ -182,7 +186,7 @@ export default function FamilyFile() {
         </View>
       ) : null}
       {tab === 'notes' ? <Notes familyId={link.familyId} draft={draft(`note:${id}`)} /> : null}
-      {tab === 'sessions' ? <Sessions familyId={link.familyId} sessions={row.sessions} draft={draft(`recap:${id}`)} open={recapOpen} /> : null}
+      {tab === 'sessions' ? <Sessions familyId={link.familyId} sessions={row.sessions} draftFor={(sid) => draft(`recap:${id}:${sid}`)} open={recapOpen} /> : null}
     </Screen>
   );
 }
@@ -318,7 +322,7 @@ function Overview({ row: r }: { row: CaseRow }) {
   );
 }
 
-function Plan({ row: r }: { row: CaseRow }) {
+function Plan({ row: r, guidanceDraft }: { row: CaseRow; guidanceDraft: Draft }) {
   const { t } = useTranslation('pro');
   const { pro, update, staffName } = usePro();
   const f = r.c.family;
@@ -330,7 +334,7 @@ function Plan({ row: r }: { row: CaseRow }) {
     update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === r.c.link.id ? { ...c, link: { ...c.link, ...patch } } : c)) }));
   return (
     <View style={{ gap: space(4) }}>
-      <GuidanceCard key={r.c.link.id} guidance={r.c.link.guidance} save={(guidance) => setLink({ guidance })} />
+      <GuidanceCard key={r.c.link.id} guidance={r.c.link.guidance} save={(guidance) => setLink({ guidance })} kept={guidanceDraft} />
 
       <Card style={{ gap: space(2) }}>
         <Label>{t('leadTitle')}</Label>
@@ -391,7 +395,7 @@ function Plan({ row: r }: { row: CaseRow }) {
   );
 }
 
-function Tasks({ row: r, draft }: { row: CaseRow; draft: Draft }) {
+function Tasks({ row: r, draft, who: whoState, due: dueState }: { row: CaseRow; draft: Draft; who: [string, Dispatch<SetStateAction<string>>]; due: [(typeof DUE)[number], Dispatch<SetStateAction<(typeof DUE)[number]>>] }) {
   const { t } = useTranslation('pro');
   const { pro, update, staffName } = usePro();
   const f = r.c.family;
@@ -400,8 +404,8 @@ function Tasks({ row: r, draft }: { row: CaseRow; draft: Draft }) {
   const ppl = people;
   const nameOf = memberName;
   const [title, setTitle] = draft;
-  const [who, setWho] = useState<string>('family');
-  const [due, setDue] = useState<(typeof DUE)[number]>('in3');
+  const [who, setWho] = whoState;
+  const [due, setDue] = dueState;
   const [notSaved, setNotSaved] = useState(false);
   const add = async () => {
     const typed = title.trim();
@@ -496,12 +500,12 @@ function Notes({ familyId, draft }: { familyId: string; draft: Draft }) {
   );
 }
 
-function Sessions({ familyId, sessions, draft, open }: { familyId: string; sessions: CareSession[]; draft: Draft; open: [string | null, Dispatch<SetStateAction<string | null>>] }) {
+function Sessions({ familyId, sessions, draftFor, open }: { familyId: string; sessions: CareSession[]; draftFor: (sessionId: string) => Draft; open: [string | null, Dispatch<SetStateAction<string | null>>] }) {
   const { t } = useTranslation('pro');
   const { update, staffName } = usePro();
   const [when, setWhen] = useState<Date>(defaultSessionTime);
   const [recapFor, setRecapFor] = open;
-  const [recap, setRecap] = draft;
+  const [recap, setRecap] = draftFor(recapFor ?? '');
   const [recapNotSaved, setRecapNotSaved] = useState(false);
   const now = Date.now();
   const inPast = when.getTime() <= now;
@@ -531,12 +535,12 @@ function Sessions({ familyId, sessions, draft, open }: { familyId: string; sessi
             {s.summary ? <Body style={{ color: colors.muted }}>{s.summary}</Body> : null}
             {s.status === 'upcoming' && past ? (
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-                <Button small kind="success" title={t('markAttended')} onPress={() => { setSession(s.id, { status: 'attended' }); setRecapFor(s.id); setRecap(''); setRecapNotSaved(false); }} />
+                <Button small kind="success" title={t('markAttended')} onPress={() => { setSession(s.id, { status: 'attended' }); setRecapFor(s.id); setRecapNotSaved(false); }} />
                 <Button small kind="danger" title={t('markMissed')} onPress={() => setSession(s.id, { status: 'missed' })} />
               </Row>
             ) : null}
             {s.status === 'upcoming' && !past ? <ConfirmButton title={t('cancelSession')} message={t('cancelSessionConfirm', { when: fmtWhen(s.at) })} dismissTitle={t('keepSession')} onConfirm={() => setSession(s.id, { status: 'cancelled' })} /> : null}
-            {s.status === 'attended' && !s.summary && recapFor !== s.id ? <Button small kind="secondary" icon="create" title={t('addRecap')} onPress={() => { setRecapFor(s.id); setRecap(''); setRecapNotSaved(false); }} /> : null}
+            {s.status === 'attended' && !s.summary && recapFor !== s.id ? <Button small kind="secondary" icon="create" title={t('addRecap')} onPress={() => { setRecapFor(s.id); setRecapNotSaved(false); }} /> : null}
             {recapFor === s.id ? (
               <View style={{ gap: 6 }}>
                 <Field value={recap} onChangeText={(v) => { setRecap(v); setRecapNotSaved(false); }} multiline placeholder={t('recapPlaceholder')} />
@@ -546,6 +550,7 @@ function Sessions({ familyId, sessions, draft, open }: { familyId: string; sessi
                 <Button small title={t('common:actions.save')} disabled={!recap.trim()} onPress={async () => {
                   setRecapNotSaved(false);
                   if ((await setSession(s.id, { summary: recap.trim() })) === 'refused') return setRecapNotSaved(true);
+                  setRecap('');
                   setRecapFor((open) => (open === s.id ? null : open));
                 }} />
               </View>

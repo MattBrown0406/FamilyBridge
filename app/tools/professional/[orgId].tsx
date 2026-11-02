@@ -49,12 +49,13 @@ export default function ProfessionalDetail() {
   const [disconnecting, setDisconnecting] = useState(false);
   // What's typed stays through a look at another tab, and leaving asks first.
   const { draft, dirty } = useTabDrafts();
-  useUnsavedGuard(dirty && !disconnecting);
   const leaving = useRef(false);
   const now = useNow();
   // An SOS session that just ran out stays on screen (read-only), so nothing typed is lost.
   const link = care.links.find((l) => l.orgId === orgId && (isLinkLive(l, now) || (l.kind === 'crisis' && l.status === 'active')));
   const expired = !!link && !isLinkLive(link, now);
+  // With the link gone there is nothing to go back to the text for.
+  useUnsavedGuard(dirty && !disconnecting && !!link);
   // An SOS session has no tasks tab: a link to them opens its messages.
   const tab = link?.kind === 'crisis' && !CRISIS_TABS.includes(chosenTab) ? 'messages' : chosenTab;
   const org = care.orgs.find((o) => o.id === orgId);

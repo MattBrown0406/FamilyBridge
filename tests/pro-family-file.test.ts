@@ -45,6 +45,25 @@ test('Session recap: the box stays open with the text on a refusal and closes on
   assert.ok(refused.says('notSavedKept'));
   const saved = await recap('saved');
   assert.equal(saved.all().find((n) => n.props?.placeholder === 'recapPlaceholder'), undefined);
+  // Saved means nothing is left to lose: opening it again starts empty, and leaving wouldn't ask.
+  saved.press('addRecap');
+  assert.equal(saved.all().find((n) => n.props?.placeholder === 'recapPlaceholder').props.value, '');
+});
+
+test('Session recap: what\'s typed for one session stays when another is opened, and doesn\'t cross over', () => {
+  const f = mountFile({ update: async () => 'saved', params: { tab: 'sessions' } });
+  f.row.sessions = [
+    { id: 's1', at: '2026-10-01T00:00:00Z', status: 'attended', staffId: 's1' },
+    { id: 's2', at: '2026-10-02T00:00:00Z', status: 'attended', staffId: 's1' },
+  ];
+  const box = () => f.all().find((n) => n.props?.placeholder === 'recapPlaceholder').props;
+  const addButtons = () => f.all().filter((n) => n.props?.title === 'addRecap');
+  addButtons()[0].props.onPress();
+  box().onChangeText('first one');
+  addButtons()[0].props.onPress();
+  assert.equal(box().value, '', 'the other session starts empty');
+  addButtons()[0].props.onPress();
+  assert.equal(box().value, 'first one', 'and the first is still there');
 });
 
 test('access log: a tab behind a lock card logs nothing; an open one says what was opened', () => {
