@@ -249,6 +249,18 @@ const sessionToken = (r: SessionRead, uid: string): string | null =>
  * Remove the auth session supabase-js stored on this device (its key, and the -user and -code-verifier keys beside it),
  * for a sign-out auth-js gave up on before removing it. Answers whose session it was, when the stored copy says.
  */
+/**
+ * Whose this device's push token, reminders and purchases account are (written when a family or practice landing claims
+ * them), and whether a leave-the-account clean-up was started and hasn't finished (its token release failed, or the app
+ * was closed meanwhile). A restored session for anyone else, or with a clean-up still owed, cleans up first.
+ */
+const DEVICE_OWNER_KEY = 'familybridge:device:owner';
+const CLEANUP_OWED_KEY = 'familybridge:device:cleanupOwed';
+async function cleanupOwedBefore(uid: string): Promise<boolean> {
+  const [owner, owed] = await Promise.all([DEVICE_OWNER_KEY, CLEANUP_OWED_KEY].map((k) => Promise.resolve(AsyncStorage.getItem(k)).catch(() => null)));
+  return owed === '1' || (!!owner && owner !== uid);
+}
+
 /** The user id of the session auth-js keeps on this device (null: none, or unreadable). Read only, nothing removed. */
 async function storedSessionUid(): Promise<string | null> {
   const key = (supabase?.auth as unknown as { storageKey?: unknown } | undefined)?.storageKey;
@@ -397,6 +409,28 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
    * being left either). Its reminders, push token and purchases account stay: releasing them would leave a start whose
    * first read fails with no reminders and no token, and lose pushes until the next landing claims one again.
    */
+  /**
+   * The device side of leaving an account: reminders, the push token, purchases. Owed until all of it went through, so
+   * a later restore finishes it (a release that failed offline, or the app closed meanwhile).
+   */
+  const leaveDevice = useCallback(() => {
+    const started = epoch.current;
+    void Promise.resolve(AsyncStorage.setItem(CLEANUP_OWED_KEY, '1')).catch(() => {});
+    let remindersCleared = false;
+    // Invalidate reminder work immediately, before yielding to any native/SDK operation.
+    const reminders = clearReminders().then(
+      () => { remindersCleared = true; if (epoch.current === started) setCleanupError(null); },
+      () => { if (epoch.current === started) setCleanupError(reminderCleanupError()); },
+    );
+    cleanupTail.current = cleanupTail.current.then(async () => {
+      const [push] = await Promise.allSettled([unregisterPush(), logOutPurchases(), reminders]);
+      if (remindersCleared && push.status === 'fulfilled' && push.value !== false) {
+        await Promise.all([CLEANUP_OWED_KEY, DEVICE_OWNER_KEY].map((k) => Promise.resolve(AsyncStorage.removeItem(k)).catch(() => {})));
+      }
+    });
+    return cleanupTail.current;
+  }, []);
+
   const teardownIdentity = useCallback((opts: { restoring?: boolean } = {}) => {
     epoch.current++;
     if (!opts.restoring) {
@@ -428,17 +462,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     setBoth(seedFamily());
     go('signedOut');
     if (opts.restoring) return cleanupTail.current;
-    const started = epoch.current;
-    // Invalidate reminder work immediately, before yielding to any native/SDK operation.
-    const reminders = clearReminders().then(
-      () => { if (epoch.current === started) setCleanupError(null); },
-      () => { if (epoch.current === started) setCleanupError(reminderCleanupError()); },
-    );
-    cleanupTail.current = cleanupTail.current.then(async () => {
-      await Promise.allSettled([unregisterPush(), logOutPurchases(), reminders]);
-    });
-    return cleanupTail.current;
-  }, [go, setBoth, stopRealtime]);
+    return leaveDevice();
+  }, [go, leaveDevice, setBoth, stopRealtime]);
 
   /** retry: coming back to the app after a registration that didn't go through (loads only make the first attempt). */
   const registerPush = useCallback((uid: string, retry = false) => {
@@ -446,8 +471,14 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     pushFor.current = uid;
     const ask = pushAsked.current !== uid;
     pushAsked.current = uid;
+    // This account's landing: the device's reminders and purchases are its now, and its token once claimed.
+    void Promise.resolve(AsyncStorage.setItem(DEVICE_OWNER_KEY, uid)).catch(() => {});
     const retryLater = () => { if (pushFor.current === uid) pushFor.current = null; };
-    registerForPush(uid, { ask }).then((ok) => { if (!ok) retryLater(); }, retryLater);
+    registerForPush(uid, { ask }).then((ok) => {
+      if (!ok) return retryLater();
+      // Claimed (taken over from anyone before): nothing is owed to an earlier account any more.
+      if (identity.current === uid) void Promise.resolve(AsyncStorage.removeItem(CLEANUP_OWED_KEY)).catch(() => {});
+    }, retryLater);
   }, []);
 
   useEffect(() => {
@@ -713,8 +744,12 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       setSession(s); // Same-user refresh must not erase local state or restart cleanup.
       return identityWork.current;
     }
-    // Only while no account is loaded yet: a restore never stands in for leaving one.
-    const cleanup = teardownIdentity({ restoring: !!opts.restoring && identity.current === null });
+    // Only while no account is loaded yet: a restore never stands in for leaving one. And only for the device's own
+    // account with nothing owed: a token or reminders of another account, or a clean-up that didn't finish, go first.
+    const restoring = !!opts.restoring && identity.current === null;
+    const cleanup = restoring
+      ? teardownIdentity({ restoring: true }).then(async () => { if (await cleanupOwedBefore(s.user.id)) await leaveDevice(); })
+      : teardownIdentity();
     identity.current = s.user.id;
     setSession(s);
     go('loading');
@@ -723,7 +758,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (epoch.current === started && identity.current === s.user.id) await loadSynced(s);
     });
     return identityWork.current;
-  }, [go, loadSynced, teardownIdentity]);
+  }, [go, leaveDevice, loadSynced, teardownIdentity]);
 
   // Boot: restore auth session, else demo, else welcome.
   useEffect(() => {

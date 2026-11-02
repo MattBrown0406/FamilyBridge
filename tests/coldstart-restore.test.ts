@@ -6,7 +6,7 @@ import { loadModule, tick } from './helpers/module';
 // Round 68: restoring this device's stored session at a cold start is no change of account. Reminders, the push token
 // and the purchases account stay, also when the first read fails (offline); a real sign-in still tears them down.
 // (Harness from the auditor's repro.)
-function harness(opts: { loadFails: boolean; offline?: boolean; stored?: boolean; initEvent?: string; sessionFailsOnce?: boolean }) {
+function harness(opts: { loadFails: boolean; offline?: boolean; stored?: boolean; initEvent?: string; sessionFailsOnce?: boolean; disk?: Record<string, string>; releaseFails?: boolean }) {
   const slots: any[] = [];
   let cursor = 0;
   const effects: (() => any)[] = [];
@@ -25,7 +25,7 @@ function harness(opts: { loadFails: boolean; offline?: boolean; stored?: boolean
   const seed = (): any => ({ familyId: undefined, currentMemberId: 'm1', members: [], coach: [], chatBlockedCount: 0, medications: [], appointments: [], meetings: [], chat: [] });
   const fam = (): any => ({ ...seed(), familyId: 'fam', members: [{ id: 'm1', name: 'A', role: 'parent', userId: 'u1' }] });
   // The device's storage, as auth-js keeps the session under its storage key.
-  const disk = new Map<string, string>(opts.stored === false ? [] : [['sb-auth', JSON.stringify(stored)]]);
+  const disk = new Map<string, string>([...(opts.stored === false ? [] : [['sb-auth', JSON.stringify(stored)]] as [string, string][]), ...Object.entries(opts.disk ?? {})]);
   const sb = { rpc: async () => ({ data: false, error: null }), removeChannel: () => {}, auth: {
     storageKey: 'sb-auth',
     // auth-js's initialize() can send its own event for the stored session before getSession answers (round 69).
@@ -49,7 +49,7 @@ function harness(opts: { loadFails: boolean; offline?: boolean; stored?: boolean
     '@/lib/errors': { friendlyError: (s: string | null, f?: string) => s ?? f, alreadySetUp: () => false },
     '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => { log.push('logOutPurchases'); } },
     '@/lib/reminders': { clearReminders: async () => { log.push('clearReminders'); }, retryReminderCleanup: async () => {} },
-    '@/lib/push': { registerForPush: async (uid: string) => { log.push(`claim:${uid}`); return true; }, unregisterPush: async () => { log.push('release'); } },
+    '@/lib/push': { registerForPush: async (uid: string) => { log.push(`claim:${uid}`); return true; }, unregisterPush: async () => { log.push('release'); return !opts.releaseFails; } },
     '@/lib/recoveryDays': { withEditedStart: (_p: any, n: any) => n },
     '@/lib/supabase': { supabase: sb }, '@/store/proSync': { findMyStaff: async () => { if (opts.offline) throw new Error('Network request failed'); return null; } },
     '@/store/sync': {
@@ -60,7 +60,7 @@ function harness(opts: { loadFails: boolean; offline?: boolean; stored?: boolean
   });
   const render = () => { cursor = 0; const v = mod.FamilyProvider({ children: null }).props.value; effects.splice(0).forEach((fn) => fn()); return v; };
   render();
-  return { render, log, emit: (event: string, s: any) => authCb(event, s), stored };
+  return { render, log, emit: (event: string, s: any) => authCb(event, s), stored, disk };
 }
 const settle = async (h: any) => { for (let i = 0; i < 20; i++) { await tick(); h.render(); } };
 const TEARDOWN = ['clearReminders', 'release', 'logOutPurchases'];
@@ -149,4 +149,49 @@ test('round 69: the offline start\'s TOKEN_REFRESHED once the signal is back is 
   await settle(h);
   assert.equal(h.render().mode, 'offline', 'the read still fails');
   assert.deepEqual(h.log.filter((x) => TEARDOWN.includes(x)), []);
+});
+
+const OWNER = 'familybridge:device:owner';
+const OWED = 'familybridge:device:cleanupOwed';
+
+test('round 69 (2): a restore cleans up first when the device\'s token and reminders are another account\'s', async () => {
+  const h = harness({ loadFails: true, disk: { [OWNER]: 'uA' } });
+  await settle(h);
+  assert.equal(h.render().mode, 'offline');
+  assert.ok(TEARDOWN.every((x) => h.log.includes(x)), h.log.join(','));
+  assert.equal(h.disk.get(OWED), undefined, 'done: nothing owed');
+  assert.equal(h.disk.get(OWNER), undefined, 'and no owner until a landing claims it');
+});
+
+test('round 69 (2): a restore finishes a clean-up that was owed (a failed release, or the app closed meanwhile)', async () => {
+  const h = harness({ loadFails: true, disk: { [OWNER]: 'u1', [OWED]: '1' } });
+  await settle(h);
+  assert.ok(TEARDOWN.every((x) => h.log.includes(x)), h.log.join(','));
+  assert.equal(h.disk.get(OWED), undefined);
+});
+
+test('round 69 (2): the device\'s own account with nothing owed: nothing torn down, and the landing records the owner', async () => {
+  const h = harness({ loadFails: false, disk: { [OWNER]: 'u1' } });
+  await settle(h);
+  assert.equal(h.render().mode, 'synced');
+  assert.deepEqual(h.log.filter((x) => TEARDOWN.includes(x)), []);
+  assert.equal(h.disk.get(OWNER), 'u1');
+});
+
+test('round 69 (2): a teardown whose release fails stays owed; one that goes through clears it', async () => {
+  const o = { loadFails: false, releaseFails: true };
+  const h = harness(o);
+  await settle(h);
+  assert.equal(h.disk.get(OWNER), 'u1');
+  // Another account on this phone, whose first read fails (so nothing claims the token for it).
+  o.loadFails = true;
+  h.emit('SIGNED_IN', { user: { id: 'u2' }, access_token: 't2' });
+  await settle(h);
+  assert.equal(h.render().mode, 'offline');
+  assert.ok(h.log.includes('release'));
+  assert.equal(h.disk.get(OWED), '1', 'the release failed: still owed');
+  const ok = harness({ loadFails: true, stored: false, disk: { [OWED]: '1', [OWNER]: 'u1' } });
+  await settle(ok);
+  assert.equal(ok.render().mode, 'signedOut');
+  assert.equal(ok.disk.get(OWED), undefined, 'the start with no session finished it');
 });

@@ -27,11 +27,14 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   return result;
 }
 
-async function release(token: string): Promise<void> {
+/** false: not released (offline, a server error); retried by the next clean-up. */
+async function release(token: string): Promise<boolean> {
   try {
-    await supabase?.rpc('release_push_token', { p_token: token });
+    const r = await supabase?.rpc('release_push_token', { p_token: token });
+    return !r?.error;
   } catch {
     /* offline: retried on the next signed-out launch */
+    return false;
   }
 }
 
@@ -89,13 +92,14 @@ export async function refreshPushLocale(): Promise<void> {
 // Every language change (the settings switch, or the saved language restored at launch after registering).
 i18n.on?.('languageChanged', () => void refreshPushLocale());
 
-export async function unregisterPush(): Promise<void> {
+/** Resolves false when this device's token couldn't be released (the caller keeps the clean-up owed). */
+export async function unregisterPush(): Promise<boolean> {
   // Invalidate permission/token lookups immediately, but drain an accepted write
   // before deleting it. Permission dialogs never block logout.
   generation++;
   claimed = null;
-  if (Platform.OS === 'web' || !Device.isDevice || !supabase) return;
-  await enqueue(async () => {
+  if (Platform.OS === 'web' || !Device.isDevice || !supabase) return true;
+  return enqueue(async () => {
     // The saved token works offline; asking Expo for it needs the network.
     let token = await AsyncStorage.getItem(TOKEN_KEY).catch(() => null);
     if (!token) {
@@ -103,9 +107,10 @@ export async function unregisterPush(): Promise<void> {
         const projectId = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;
         token = (await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined)).data;
       } catch {
-        return;
+        // No token saved and none to look up (never registered here): nothing to release.
+        return true;
       }
     }
-    await release(token);
+    return release(token);
   });
 }

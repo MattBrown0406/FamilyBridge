@@ -424,7 +424,8 @@ test('round 54: a signed-out tab leaves another tab\'s session for the same acco
   h.emit('SIGNED_IN', { user: { id: 'user-a' }, access_token: 'tab2' });
   h.emit('TOKEN_REFRESHED', { user: { id: 'user-a' }, access_token: 'tab2-refreshed' });
   for (let i = 0; i < 5; i++) { await tick(); h.render(); }
-  assert.deepEqual(h.removedKeys, []);
+  // The session's keys (the device clean-up's own bookkeeping keys may go once that clean-up went through).
+  assert.deepEqual(h.removedKeys.filter((k) => !k.startsWith('familybridge:device:')), []);
   // A sign-out auth-js gave up on, then a real sign-in in another tab (a new token): that session is left alone.
   const f = storeHarness();
   await f.render().signIn('a@example.invalid', 'test-only');
@@ -434,7 +435,8 @@ test('round 54: a signed-out tab leaves another tab\'s session for the same acco
   f.emit('SIGNED_IN', { user: { id: 'user-a' }, access_token: 'tab2' });
   f.emit('TOKEN_REFRESHED', { user: { id: 'user-a' }, access_token: 'tab2-refreshed' });
   for (let i = 0; i < 5; i++) { await tick(); f.render(); }
-  assert.deepEqual(f.removedKeys, []);
+  // The session's keys (the device clean-up's own bookkeeping keys may go once that clean-up went through).
+  assert.deepEqual(f.removedKeys.filter((k) => !k.startsWith('familybridge:device:')), []);
   // But a SIGNED_IN that only recovers the session the failed sign-out left behind (its own token, or one a refresh
   // of it brought back) stays blocked.
   const g = storeHarness();
