@@ -11,9 +11,11 @@ import { relTime } from '@/lib/dates';
 import { forFamily } from '@/lib/familyGuard';
 import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { readDocument } from '@/lib/docAi';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { withFeedback } from '@/lib/letters';
-import { recoveryMember } from '@/lib/scores';
+import { canManageFamily, recoveryMember } from '@/lib/scores';
+import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import type { InterventionLetter, LetterFeedback, LetterSection } from '@/types';
@@ -25,7 +27,7 @@ export default function Letters() {
   const ai = useAiConsent();
   const plus = usePlus();
   const { t } = useTranslation('letters');
-  const { state, me, member, mode, update } = useFamily();
+  const { state, me, member, mode, update, save: saveFamily, poll } = useFamily();
   const live = mode === 'synced';
   const loved = recoveryMember(state);
   const [editing, setEditing] = useState<InterventionLetter | null>(null);
@@ -34,6 +36,10 @@ export default function Letters() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [err, setErr] = useState<{ id: string; text: string } | null>(null);
   const [saved, setSaved] = useState(false);
+  // A removed author's letter an approver is deleting or unsharing, and those unshared here (gone from view at once;
+  // the next read no longer has them, since the approver can't read an unshared letter of theirs).
+  const [rowBusy, setRowBusy] = useState<string | null>(null);
+  const [unshared, setUnshared] = useState<string[]>([]);
   // The editor's latest letter, for feedback that arrives after more typing (or after Back).
   const editingNow = useRef<InterventionLetter | null>(null);
   editingNow.current = editing;
@@ -57,7 +63,15 @@ export default function Letters() {
   const letters = state.letters ?? [];
   const mine = letters.filter((l) => l.authorId === me.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   // Only what the author shared with the family (in the demo every letter is on the phone; the server holds back the rest).
-  const shared = letters.filter((l) => l.authorId !== me.id && l.shareFamily);
+  const shared = letters.filter((l) => l.authorId !== me.id && l.shareFamily && !unshared.includes(l.id));
+  const demo = mode === 'demo';
+  // Removed from the family (left, no account): nobody can change their letters any more, so a parent or partner (an
+  // approver) can delete one or stop sharing it, and nothing else (no edit). A current member's letter stays theirs.
+  const authorGone = (l: InterventionLetter) => {
+    const a = member(l.authorId);
+    return !!a?.left && !a.userId;
+  };
+  const approver = canManageFamily(me, state.members, demo);
 
   const startNew = () => {
     setEditing({ id: uid(), authorId: me.id, recipient: loved?.name ?? '', body: '', status: 'draft', shareFamily: false, sharePro: false, updatedAt: new Date().toISOString() });
@@ -142,6 +156,41 @@ export default function Letters() {
   const remove = (id: string) => {
     update((s) => ({ ...s, letters: (s.letters ?? []).filter((x) => x.id !== id) }));
     setEditing(null);
+  };
+
+  // A removed author's shared letter: the usual delete (the server lets an approver delete it), or its refusal.
+  const removeGone = async (id: string) => {
+    if (rowBusy) return;
+    const fid = state.familyId;
+    setErr(null);
+    setRowBusy(id);
+    const refused = await saveFamily(forFamily(fid, (s) => ({ ...s, letters: (s.letters ?? []).filter((x) => x.id !== id) })));
+    setRowBusy((cur) => (cur === id ? null : cur));
+    if (refused) setErr({ id, text: friendlyError(refused) });
+  };
+
+  // Stop sharing a removed author's letter: only the server can (unshare_letter), since the letter's own update is
+  // the author's. Then it leaves this list. In the demo it is turned off on the phone.
+  const stopSharing = async (id: string) => {
+    if (rowBusy) return;
+    const fid = state.familyId;
+    setErr(null);
+    if (demo) {
+      update(forFamily(fid, (s) => ({ ...s, letters: (s.letters ?? []).map((x) => (x.id === id ? { ...x, shareFamily: false, sharePro: false } : x)) })));
+      return;
+    }
+    if (!live || !supabase) return setErr({ id, text: t('auth:errors.network') });
+    setRowBusy(id);
+    try {
+      const { error } = await supabase.rpc('unshare_letter', { p_letter: id });
+      if (error) return setErr({ id, text: friendlyError(error.message) });
+      setUnshared((u) => (u.includes(id) ? u : [...u, id]));
+      void poll({ afterWrite: true });
+    } catch (e) {
+      setErr({ id, text: friendlyError(e instanceof Error ? e.message : null) });
+    } finally {
+      setRowBusy((cur) => (cur === id ? null : cur));
+    }
   };
 
   const words = editing ? editing.body.trim().split(/\s+/).filter(Boolean).length : 0;
@@ -263,6 +312,7 @@ export default function Letters() {
 
   const row = (l: InterventionLetter, own: boolean) => {
     const a = member(l.authorId);
+    const gone = !own && authorGone(l);
     return (
       <Pressable key={l.id} accessibilityRole={own ? 'button' : undefined} onPress={own ? () => { setEditing(l); setSaved(true); setGuide(false); } : undefined}>
         <Card style={{ gap: space(1.5) }}>
@@ -271,7 +321,7 @@ export default function Letters() {
               <Avatar member={a} size={28} />
               <View style={{ flex: 1 }}>
                 <H2 style={{ fontSize: 15 }}>{t('toName', { name: l.recipient || t('share.lovedOne') })}</H2>
-                <Small>{own ? relTime(l.updatedAt) : t('from', { name: a?.name ?? '' })}</Small>
+                <Small>{own ? relTime(l.updatedAt) : t('from', { name: gone ? t('common:formerMember') : (a?.name ?? '') })}</Small>
               </View>
             </Row>
             <Pill text={t(`status.${l.status}`)} color={l.status === 'ready' ? colors.sage : colors.muted} />
@@ -280,6 +330,13 @@ export default function Letters() {
             {l.body}
           </Small>
           {l.feedback ? <Pill text={t(`fb.tone.${l.feedback.tone}`)} color={TONE_COLOR[l.feedback.tone]} icon="sparkles" /> : null}
+          {gone && approver ? (
+            <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+              <ConfirmButton icon="eye-off-outline" disabled={!!rowBusy} title={t('stopSharing')} message={t('stopSharingConfirm')} onConfirm={() => void stopSharing(l.id)} />
+              <ConfirmButton kind="danger" icon="trash-outline" disabled={!!rowBusy} title={t('delete')} message={t('deleteConfirm')} onConfirm={() => void removeGone(l.id)} />
+            </Row>
+          ) : null}
+          {gone && err?.id === l.id ? <Small style={{ color: colors.coralDeep }}>{err.text}</Small> : null}
         </Card>
       </Pressable>
     );

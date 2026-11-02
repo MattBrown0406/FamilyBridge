@@ -83,5 +83,7 @@
     "ready": "Lista para leer",
     "readyHint": "Márcala como final para que tu equipo lo sepa."
   },
-  "deleteConfirm": "¿Eliminar esta carta? No se puede deshacer."
+  "deleteConfirm": "¿Eliminar esta carta? No se puede deshacer.",
+  "stopSharing": "Dejar de compartir",
+  "stopSharingConfirm": "¿Dejar de compartir esta carta? La familia y el profesional ya no la verán, y solo su autor podría volver a compartirla."
 }

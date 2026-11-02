@@ -21,7 +21,7 @@ test('a private letter by someone else is not listed as shared', () => {
     'react-native': { ActivityIndicator: 'AI', Pressable: 'Pressable', Switch: 'Switch', View: 'View' }, '@/components/ConfirmButton': { ConfirmButton: 'CB' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/dates': { relTime: () => '' }, '@/lib/familyGuard': { forFamily: (x: any) => x },
     '@/lib/limits': { LIMITS: { letterBody: 10000 }, limitTyped: (x: string) => x, overLimit: () => false }, '@/lib/docAi': { readDocument: async () => null }, '@/lib/id': { uid: () => 'x' },
-    '@/lib/letters': { withFeedback: (x: any) => x }, '@/lib/scores': { recoveryMember: () => members[2] },
+    '@/lib/letters': { withFeedback: (x: any) => x }, '@/lib/scores': { canManageFamily: () => true, recoveryMember: () => members[2] }, '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/supabase': { supabase: null },
     '@/store/FamilyStore': { useFamily: () => ({ state, me: members[0], member: (id: string) => members.find((m) => m.id === id), mode: 'demo', update: () => {} }) },
     '@/theme': { colors: {}, space: () => 0 },
   });
