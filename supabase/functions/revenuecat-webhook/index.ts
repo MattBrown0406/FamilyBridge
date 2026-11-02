@@ -132,6 +132,10 @@ Deno.serve(async (req) => {
   }
 
   // ---- Subscription ----
+  // As for a practice plan: an ACTIVE event whose period has already ended (a late or retried RENEWAL, UNCANCELLATION…)
+  // pays for no time, and would overwrite a newer active_until (a later purchase's) with a past one. A reversed refund
+  // is handled at the top; one with no expiration goes on as before.
+  if (ACTIVE.has(ev.type) && ev.type !== 'REFUND_REVERSED' && !!ev.expiration_at_ms && ev.expiration_at_ms <= Date.now()) return new Response('ignored: already ended');
   let activeUntil: string | null = null;
   const ended = ENDED.has(ev.type) || refunded;
   if (ACTIVE.has(ev.type)) activeUntil = ev.expiration_at_ms ? new Date(ev.expiration_at_ms).toISOString() : new Date(Date.now() + 100 * 365 * 864e5).toISOString();

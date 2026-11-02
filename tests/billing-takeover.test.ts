@@ -1286,3 +1286,22 @@ test('App Store: a late ACTIVE event with a past expiration never lands on the p
   assert.equal((await h.rc({ type: 'RENEWAL', purchased_at_ms: later, expiration_at_ms: later + 30 * DAY })).text, 'ok');
   assert.deepEqual([h.bill().status, h.planUntil()], ['active', later + 30 * DAY]);
 });
+
+// Round 72 (Plus): a late or retried ACTIVE event whose period has already ended doesn't overwrite a subscriber's
+// newer active_until (a later purchase's); a real renewal still applies.
+test('Plus: a late RENEWAL with a past expiration keeps a subscriber\'s current date; a real renewal still applies', async () => {
+  const PLUS = 'com.familybridgeapp.app.plus_monthly';
+  const h = harness({ billing: { source: 'apple' }, planUntil: Date.now() });
+  h.tables.family_members = [{ family_id: 'f1', user_id: U, status: 'active' }];
+  const current = Date.now() + 20 * DAY;
+  await h.rc({ type: 'RENEWAL', product_id: PLUS, purchased_at_ms: Date.now() - 10 * DAY, expiration_at_ms: current });
+  assert.equal(new Date(h.tables.plus_subscribers[0].active_until).getTime(), current);
+  for (const type of ['RENEWAL', 'UNCANCELLATION', 'SUBSCRIPTION_EXTENDED']) {
+    const r = await h.rc({ type, product_id: PLUS, purchased_at_ms: Date.now() - 40 * DAY, expiration_at_ms: Date.now() - 10 * DAY });
+    assert.deepEqual([r.status, r.text], [200, 'ignored: already ended'], type);
+    assert.equal(new Date(h.tables.plus_subscribers[0].active_until).getTime(), current, type);
+  }
+  const next = Date.now() + 50 * DAY;
+  await h.rc({ type: 'RENEWAL', product_id: PLUS, purchased_at_ms: Date.now(), expiration_at_ms: next });
+  assert.equal(new Date(h.tables.plus_subscribers[0].active_until).getTime(), next);
+});
