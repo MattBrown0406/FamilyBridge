@@ -6,5 +6,7 @@
   "uploadFailed": "Couldn't upload the photo. Check your connection and try again.",
   "photoAttached": "Receipt attached",
   "confirmedNoPhoto": "Payment confirmed",
-  "openPhoto": "Open receipt photo"
+  "openPhoto": "Open receipt photo",
+  "cameraDenied": "FamilyBridge can't use the camera. Allow camera access for FamilyBridge in Settings, then try again.",
+  "openFailed": "Couldn't open the photo. Check your connection and try again."
 }

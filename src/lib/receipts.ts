@@ -6,12 +6,15 @@ import { pickWebImages } from '@/lib/webImagePick';
 /** The receipt photo types the receipts bucket takes (and a browser can show). */
 const RECEIPT_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
-/** Let the user take or choose a photo. Returns a local URI, or null if cancelled. */
+/**
+ * Let the user take or choose a photo. Returns a local URI, or null if cancelled. Camera access refused (now or
+ * earlier, in Settings) throws Error('camera-denied'), so the screen can say so instead of looking like a cancel.
+ */
 export async function pickReceipt(source: 'camera' | 'library'): Promise<string | null> {
   const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6, allowsEditing: false };
   if (source === 'camera') {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) return null;
+    if (!perm.granted) throw new Error('camera-denied');
     const r = await ImagePicker.launchCameraAsync(opts);
     return r.canceled ? null : r.assets[0]?.uri ?? null;
   }

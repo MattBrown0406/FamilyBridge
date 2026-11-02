@@ -19,9 +19,10 @@ const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 export const MAX_DOC_FILES = 5;
 /**
  * Thrown by the pickers instead of keeping only some of the chosen files: 'too-many' (more than MAX_DOC_FILES; the
- * web picker ignores selectionLimit), 'unsupported' (a file that isn't a photo or a PDF), 'too-big' (over 5 MB).
+ * web picker ignores selectionLimit), 'unsupported' (a file that isn't a photo or a PDF), 'too-big' (over 5 MB),
+ * 'camera-denied' (camera access refused, so it doesn't look like a cancel).
  */
-export type DocPickError = 'too-many' | 'unsupported' | 'too-big';
+export type DocPickError = 'too-many' | 'unsupported' | 'too-big' | 'camera-denied';
 const pickError = (code: DocPickError) => new Error(code);
 
 async function readBase64(uri: string): Promise<string> {
@@ -44,7 +45,7 @@ export async function pickPhotos(camera: boolean): Promise<DocFile[]> {
   const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.7, base64: true, allowsMultipleSelection: !camera, selectionLimit: 5 };
   if (camera) {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) return [];
+    if (!perm.granted) throw pickError('camera-denied');
   }
   const r = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
   if (r.canceled) return [];

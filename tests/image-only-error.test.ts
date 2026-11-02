@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 
 test('receipt and logo pickers show common:errors.imageOnly for a file that is not a photo', () => {
   const receipt = readFileSync('src/components/ReceiptAttach.tsx', 'utf8');
-  assert.match(receipt, /e\.message === 'unsupported' && setErr\(t\('common:errors\.imageOnly'\)\)/);
+  assert.match(receipt, /if \(m === 'unsupported'\) setErr\(t\('common:errors\.imageOnly'\)\);/);
   const brand = readFileSync('src/components/pro/BrandingCard.tsx', 'utf8');
   assert.match(brand, /pickWebImages\(LOGO_TYPES, false\)[\s\S]{0,80}catch \{\s*return setMsg\(\{ ok: false, text: t\('common:errors\.imageOnly'\) \}\);/);
   for (const f of [receipt, brand]) assert.ok(!f.includes('common:errors.docUnreadable'), 'no PDF wording on a photo picker');

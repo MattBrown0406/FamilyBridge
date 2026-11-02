@@ -24,10 +24,12 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
   // outside address saved in receipt_path is neither shown nor opened.
   const where = { demo: mode === 'demo', familyId: state.familyId };
   const photo = receiptShown(request.receiptPath, where) ? request.receiptPath : undefined;
+  // When the signed address was made: it lasts an hour, and the screen can stay open longer.
+  const urlAt = useRef(0);
   useEffect(() => {
     let live = true;
     setUrl(null);
-    if (photo) receiptUrl(photo, where).then((u) => live && setUrl(u), () => {});
+    if (photo) receiptUrl(photo, where).then((u) => { if (live) { urlAt.current = Date.now(); setUrl(u); } }, () => {});
     return () => {
       live = false;
     };
@@ -37,8 +39,13 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
     // The family the request is in: a photo picked or uploaded after a move to another family is not stored there.
     const fid = state.familyId;
     setErr(null);
-    // A file that isn't a photo the receipts take (on the web) says so, instead of nothing happening.
-    const uri = await pickReceipt(source).catch((e) => (e instanceof Error && e.message === 'unsupported' && setErr(t('common:errors.imageOnly')), null));
+    // A file that isn't a photo the receipts take (on the web), or the camera not allowed, says so instead of nothing happening.
+    const uri = await pickReceipt(source).catch((e) => {
+      const m = e instanceof Error ? e.message : '';
+      if (m === 'unsupported') setErr(t('common:errors.imageOnly'));
+      else if (m === 'camera-denied') setErr(t('cameraDenied'));
+      return null;
+    });
     if (!uri || !stillOpen(fid)()) return;
     setBusy(true);
     try {
@@ -56,11 +63,24 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
 
   const confirmWithoutPhoto = () => update((s) => ({ ...s, financeRequests: s.financeRequests.map((r) => (r.id === request.id ? { ...r, receiptConfirmed: true } : r)) }));
 
+  // An address older than 50 minutes is made again before opening (one opened at once keeps a browser's tap-to-open).
+  const openPhoto = async () => {
+    if (!photo) return;
+    setErr(null);
+    if (url && Date.now() - urlAt.current < 50 * 60e3) return void Linking.openURL(url).catch(() => {});
+    const fresh = await receiptUrl(photo, where).catch(() => null);
+    if (!fresh) return setErr(t('openFailed'));
+    urlAt.current = Date.now();
+    setUrl(fresh);
+    Linking.openURL(fresh).catch(() => {});
+  };
+
   if (photo) {
     return (
+      <View style={{ gap: 6 }}>
       <Row style={{ alignItems: 'flex-start' }}>
         {url ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={t('openPhoto')} onPress={() => Linking.openURL(url)}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('openPhoto')} onPress={openPhoto}>
             <Image source={{ uri: url }} style={{ width: 64, height: 64, borderRadius: radius.sm, backgroundColor: colors.line }} />
           </Pressable>
         ) : (
@@ -68,6 +88,8 @@ export function ReceiptAttach({ request }: { request: FinanceRequest }) {
         )}
         <Pill text={t('photoAttached')} color={colors.sage} icon="receipt" />
       </Row>
+      {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+      </View>
     );
   }
   if (request.receiptConfirmed) return <Pill text={t('confirmedNoPhoto')} color={colors.sage} icon="checkmark-circle" />;
