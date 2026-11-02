@@ -229,6 +229,14 @@
   "connectShare": "Connect with {{name}} on FamilyBridge: open Tools → Our Professionals and enter code {{code}}.",
   "staffCodeLabel": "Staff code",
   "staffCodeBody": "For your team only. New staff join with this code and wait for your approval before they see any family.",
+  "staffNewCode": {
+    "button": "New code",
+    "confirmTitle": "Make a new code",
+    "confirm": "Make a new staff code? The old code stops working for anyone who hasn't joined yet. Your current staff stay on the team.",
+    "done": "New staff code ready. Share it with anyone who still needs to join.",
+    "failed": "Couldn't make a new staff code. Check your connection and try again.",
+    "notOwner": "Only the practice owner can change the staff code."
+  },
   "staffShare": "Join {{name}} on FamilyBridge: create an account, choose \"Join my practice's team\" and enter code {{code}}.",
   "shareCode": "Share code",
   "copied": "Copied",

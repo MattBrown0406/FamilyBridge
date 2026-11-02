@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, Platform, Share, Text, View } from 'react-native';
 import { AccountSection } from '@/components/AccountSection';
@@ -20,7 +20,7 @@ import { supabase } from '@/lib/supabase';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { removeStaffErrorKey } from '@/lib/removeErrors';
 
-function CodeCard({ label, code, body, share }: { label: string; code: string; body: string; share: string }) {
+function CodeCard({ label, code, body, share, children }: { label: string; code: string; body: string; share: string; children?: ReactNode }) {
   const { t } = useTranslation('pro');
   const [copied, setCopied] = useState(false);
   const doShare = async () => {
@@ -43,6 +43,7 @@ function CodeCard({ label, code, body, share }: { label: string; code: string; b
       </Text>
       <Small>{body}</Small>
       <Button small kind="secondary" icon={copied ? 'checkmark' : 'share-outline'} title={copied ? t('copied') : t('shareCode')} onPress={doShare} />
+      {children}
     </Card>
   );
 }
@@ -58,16 +59,42 @@ export default function Practice() {
   const orgId = pro?.org.id;
   // The staff code lets anyone join the team, so only the owner can read it (not part of the practice's row).
   const [staffCode, setStaffCode] = useState<string | null>(null);
+  // Each read of the code and each new code made here takes a number: a read started before a newer one (or before a
+  // new code was made) never puts its older code back on screen.
+  const codeSeq = useRef(0);
+  const readFor = useRef('');
+  const [staffRead, setStaffRead] = useState(0);
+  // A new code made on this screen ('done' shows while it is the code on screen; a newer one read later replaces it).
+  const [madeCode, setMadeCode] = useState<{ org?: string; code: string } | null>(null);
+  const [codeErr, setCodeErr] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    setStaffCode(null);
+    const key = `${mode}:${owner}:${orgId}`;
+    // Another practice or account: its code isn't known yet (a re-read of the same one keeps it showing).
+    if (readFor.current !== key) {
+      readFor.current = key;
+      setStaffCode(null);
+      setMadeCode(null);
+      setCodeErr(null);
+    }
     if (mode === 'pro' && owner && orgId && supabase) {
-      supabase.rpc('org_staff_code', { oid: orgId }).then(({ data }) => live && setStaffCode(typeof data === 'string' ? data : null), () => {});
+      const seq = ++codeSeq.current;
+      supabase.rpc('org_staff_code', { oid: orgId }).then(({ data }) => live && seq === codeSeq.current && typeof data === 'string' && setStaffCode(data), () => {});
     }
     return () => {
       live = false;
     };
-  }, [mode, owner, orgId]);
+  }, [mode, owner, orgId, staffRead]);
+  // The owner can replace the staff code, so someone who shouldn't join can't keep asking with the old one.
+  const newStaffCode = async () => {
+    setCodeErr(null);
+    const seq = ++codeSeq.current;
+    const { data, error } = (await supabase?.rpc('regenerate_staff_code', { p_org: orgId })) ?? { data: null, error: { message: 'offline' } };
+    if (error || typeof data !== 'string' || !data) return setCodeErr(/only the practice owner can change the staff code/i.test(error?.message ?? '') ? t('staffNewCode.notOwner') : t('staffNewCode.failed'));
+    if (seq === codeSeq.current) setStaffCode(data);
+    setMadeCode({ org: orgId, code: data });
+    setStaffRead((n) => n + 1);
+  };
   // Still loading, or this account is no longer on the team: always leave a way out.
   if (!pro) {
     return (
@@ -106,7 +133,13 @@ export default function Practice() {
           <ConnectFamilies code={pro.org.connectCode} practice={brand?.name ?? pro.org.brandName ?? pro.org.name} />
         </>
       ) : null}
-      {owner && code ? <CodeCard label={t('staffCodeLabel')} code={code} body={t('staffCodeBody')} share={t('staffShare', { name: pro.org.name, code })} /> : null}
+      {owner && code ? (
+        <CodeCard label={t('staffCodeLabel')} code={code} body={t('staffCodeBody')} share={t('staffShare', { name: pro.org.name, code })}>
+          {mode === 'pro' ? <ConfirmButton icon="refresh" title={t('staffNewCode.button')} confirmTitle={t('staffNewCode.confirmTitle')} message={t('staffNewCode.confirm')} onConfirm={newStaffCode} /> : null}
+          {madeCode && madeCode.org === orgId && madeCode.code === code && !codeErr ? <Small style={{ color: colors.ink }}>{t('staffNewCode.done')}</Small> : null}
+          {codeErr ? <Small style={{ color: colors.coral }}>{codeErr}</Small> : null}
+        </CodeCard>
+      ) : null}
 
       <Button kind="secondary" icon="bar-chart" title={t('report.open')} onPress={() => router.push('/pro/report')} />
 

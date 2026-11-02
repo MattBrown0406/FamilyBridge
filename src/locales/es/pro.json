@@ -229,6 +229,14 @@
   "connectShare": "Conéctate con {{name}} en FamilyBridge: abre Recursos → Nuestros profesionales e ingresa el código {{code}}.",
   "staffCodeLabel": "Código de equipo",
   "staffCodeBody": "Solo para tu equipo. El nuevo personal se une con este código y espera tu aprobación antes de ver a cualquier familia.",
+  "staffNewCode": {
+    "button": "Nuevo código",
+    "confirmTitle": "Crear nuevo código",
+    "confirm": "¿Crear un nuevo código de equipo? El código anterior dejará de funcionar para quien aún no se haya unido. Tu personal actual sigue en el equipo.",
+    "done": "Nuevo código de equipo listo. Compártelo con quien todavía tenga que unirse.",
+    "failed": "No se pudo crear un nuevo código de equipo. Revisa tu conexión e inténtalo de nuevo.",
+    "notOwner": "Solo el propietario de la práctica puede cambiar el código de equipo."
+  },
   "staffShare": "Únete a {{name}} en FamilyBridge: crea una cuenta, elige \"Unirme al equipo de mi consulta\" e ingresa el código {{code}}.",
   "shareCode": "Compartir código",
   "copied": "Copiado",
