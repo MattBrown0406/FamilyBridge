@@ -370,5 +370,14 @@ test('pro assistant: the snapshot names the time zone its today is in (the app\'
     assert.equal(await h.call(), 200);
     assert.deepEqual([h.snapshot().today, h.snapshot().time_zone], ['2026-11-02', 'America/Los_Angeles'], JSON.stringify(body));
   }
-  assert.match(ny.systems[0], /timestamps \(ISO times ending in Z\) are UTC: read them in time_zone/);
+  assert.match(ny.systems[0], /Every ISO timestamp in the snapshot \(ending in Z or \+00:00\) is UTC: read it in time_zone/);
+});
+
+test('pro assistant: a +00:00 timestamp (as PostgREST sends it) is covered by the prompt\'s UTC rule', async () => {
+  const at = '2026-11-03T02:30:00.123456+00:00';
+  const h = setup({ ...PRACTICE(), care_sessions: [{ at, status: 'scheduled', summary: 'evening call', org_id: 'o1' }] }, [], { body: { timeZone: 'America/New_York' }, now: EVENING });
+  assert.equal(await h.call(), 200);
+  assert.ok(JSON.stringify(h.snapshot()).includes(at), 'the timestamp reaches the snapshot as sent');
+  assert.match(h.systems[0], /\(ending in Z or \+00:00\) is UTC/);
+  assert.equal(h.snapshot().time_zone, 'America/New_York');
 });
