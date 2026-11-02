@@ -88,10 +88,7 @@ export default function Assistant() {
   }, [params.family, params.task]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // A task this screen doesn't know (an old or mistyped link) runs nothing.
-    if (params.task && !shortcutTask) {
-      router.setParams({ task: undefined });
-      return;
-    }
+    if (params.task && !shortcutTask) return;
     const key = params.family && shortcutTask ? `${params.family}:${shortcutTask}` : null;
     if (!key || handled.current === key || !row || row.c.link.familyId !== params.family) return;
     handled.current = key;

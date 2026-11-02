@@ -14,7 +14,7 @@
   "someoneElse": "Someone else",
   "consent": {
     "title": "Before you start",
-    "body": "Some states require everyone in a conversation to agree before it's listened to or transcribed. Only use Live Coaching when the other person knows. Nothing is recorded: speech becomes text on this phone, only the latest words are sent for coaching, and no audio or transcript is saved.",
+    "body": "Some states require everyone in a conversation to agree before it's listened to or transcribed. Only use Live Coaching when the other person knows. FamilyBridge records nothing: your device's speech service turns speech into text (in a web browser, that can be the browser's online service), only the latest words are sent for coaching, and FamilyBridge saves no audio or transcript.",
     "agree": "I understand — the other person will know"
   },
   "start": "Start listening",
@@ -39,7 +39,7 @@
   "debriefLoading": "Writing your coaching summary…",
   "noDebrief": "No summary — nothing was heard.",
   "again": "Start another",
-  "privacy": "Nothing is recorded or saved. Speech is turned into text on this phone and only the latest words are sent for coaching.",
+  "privacy": "FamilyBridge records and saves nothing. Your device's speech service turns speech into text (in a web browser, that can be the browser's online service), and only the latest words are sent for coaching.",
   "errors": {
     "permission": "FamilyBridge needs microphone and speech-recognition access. Turn them on in Settings → FamilyBridge.",
     "micBusy": "The microphone is busy — usually because a phone call is active on this iPhone. Take the call on another phone on speaker and try again.",

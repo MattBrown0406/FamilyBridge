@@ -92,7 +92,7 @@ export default function Welcome() {
               <Small style={{ color: colors.ink }}>{t('welcome.connectingSub', { code: connect })}</Small>
             </Card>
           ) : null}
-          {Platform.OS === 'web' && (invite || connect) ? <Button kind="secondary" icon="logo-apple" title={t('welcome.getApp')} onPress={() => void RNLinking.openURL(APP_STORE_URL)} /> : null}
+          {Platform.OS === 'web' ? <Button kind="secondary" icon="logo-apple" title={t('welcome.getApp')} onPress={() => void RNLinking.openURL(APP_STORE_URL)} /> : null}
           {supabase ? (
           <Card style={styles.card}>
             {/* Pressables, not Text with onPress: on the web only these get a tab stop and answer Enter (and Space, which

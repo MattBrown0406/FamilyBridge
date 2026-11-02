@@ -740,7 +740,7 @@ test('join link: the demo says the code is saved (and saves it); a person with n
 
 /* ---------- 25. App Store link ---------- */
 
-test('the App Store link is the real listing, and the web welcome offers it when an invite is waiting', async () => {
+test('the App Store link is the real listing, and the web welcome always offers it', async () => {
   const { APP_STORE_URL } = loadModule('src/lib/links.ts', {});
   assert.equal(APP_STORE_URL, 'https://apps.apple.com/app/id6757375159');
   const welcome = (os: string, invite: string | null) => mount('app/welcome.tsx', {
@@ -757,7 +757,7 @@ test('the App Store link is the real listing, and the web welcome offers it when
     return all(h.render()).some((n) => n.props?.title === 'welcome.getApp');
   };
   assert.equal(await shows('web', 'ABC12345'), true);
-  assert.equal(await shows('web', null), false);
+  assert.equal(await shows('web', null), true);
   assert.equal(await shows('ios', 'ABC12345'), false);
 });
 

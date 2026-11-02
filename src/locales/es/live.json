@@ -14,7 +14,7 @@
   "someoneElse": "Otra persona",
   "consent": {
     "title": "Antes de empezar",
-    "body": "En algunos estados, todas las personas de una conversación deben estar de acuerdo antes de que se escuche o transcriba. Usa el Coach en vivo solo cuando la otra persona lo sepa. No se graba nada: la voz se convierte en texto en este teléfono, solo se envían las últimas palabras para el coaching y no se guarda audio ni transcripción.",
+    "body": "En algunos estados, todas las personas de una conversación deben estar de acuerdo antes de que se escuche o transcriba. Usa el Coach en vivo solo cuando la otra persona lo sepa. FamilyBridge no graba nada: el servicio de voz de tu dispositivo convierte la voz en texto (en un navegador web, puede ser el servicio en línea del navegador), solo se envían las últimas palabras para el coaching y FamilyBridge no guarda audio ni transcripción.",
     "agree": "Entiendo — la otra persona lo sabrá"
   },
   "start": "Empezar a escuchar",
@@ -39,7 +39,7 @@
   "debriefLoading": "Escribiendo tu resumen de coaching…",
   "noDebrief": "Sin resumen — no se escuchó nada.",
   "again": "Empezar otra",
-  "privacy": "No se graba ni se guarda nada. La voz se convierte en texto en este teléfono y solo se envían las últimas palabras para el coaching.",
+  "privacy": "FamilyBridge no graba ni guarda nada. El servicio de voz de tu dispositivo convierte la voz en texto (en un navegador web, puede ser el servicio en línea del navegador), y solo se envían las últimas palabras para el coaching.",
   "errors": {
     "permission": "FamilyBridge necesita acceso al micrófono y al reconocimiento de voz. Actívalos en Ajustes → FamilyBridge.",
     "micBusy": "El micrófono está ocupado — normalmente porque hay una llamada activa en este iPhone. Contesta la llamada en otro teléfono en altavoz e inténtalo de nuevo.",

@@ -487,6 +487,8 @@
     "onWebIos": "Tu plan se cobra fuera de la App Store, así que no se puede cambiar desde la app.",
     "appleActive": "Tu plan se cobra a través de la App Store. Para cambiar al cobro en línea, primero cancélalo en tu iPhone (Configuración → tu nombre → Suscripciones) y vuelve cuando termine.",
     "pastDueCard": "Para usar otra tarjeta, paga aquí con tu plan actual. Eso cubre tu próximo periodo y se suma a lo ya pagado.",
+    "fewerFamiliesLast": "Este plan cubre hasta {{limit}} familias, menos que tu último plan.",
+    "lapsed": "Tu plan {{plan}} terminó, así que aplica el límite de la prueba gratis: hasta 3 familias.",
     "fewerFamilies": "Este plan cubre hasta {{limit}} familias, menos que tu plan actual.",
     "alreadyOnPlan": "Ya tienes este plan.",
     "finishing": "Tu último pago todavía se está procesando y tu plan ya está activo. Inténtalo de nuevo en unos minutos.",

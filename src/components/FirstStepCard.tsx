@@ -41,7 +41,8 @@ export function FirstStepCard({ helper }: { helper: boolean }) {
   const savedFocus = FAMILY_FOCUSES.includes(fresh as FamilyFocus) ? (fresh as FamilyFocus) : undefined;
   const focus = state.focus ?? savedFocus;
   // Not in the demo: a code saved from a real link stays for when they sign up.
-  if (mode !== 'synced' || !helper || state.firstStepDoneAt || (!focus && !usableCode && fresh === null)) return null;
+  // A provider's code is still waiting to be used, whenever it came: it shows past the first step, and to whoever can use it.
+  if (mode !== 'synced' || (!usableCode && (!helper || state.firstStepDoneAt || (!focus && fresh === null)))) return null;
   // An AI step only once a free Coach question is known to be left (unknown counts as none, so nothing leads to a paywall).
   const step = firstStep(state.stage, focus, usableCode, plus || (coach.left ?? 0) > 0, plus);
   // Only a parent or partner sets the money rules: it stays on their card, and starting it here would clear it for them.
@@ -55,7 +56,7 @@ export function FirstStepCard({ helper }: { helper: boolean }) {
     }
     void clearFreshFamily();
     // Only a code (no focus): the server may predate first_step_done_at, so the code was all there was to clear.
-    if (state.focus) update((s) => ({ ...s, firstStepDoneAt: new Date().toISOString() }));
+    if (state.focus && !state.firstStepDoneAt) update((s) => ({ ...s, firstStepDoneAt: new Date().toISOString() }));
   };
   const start = () => {
     done();

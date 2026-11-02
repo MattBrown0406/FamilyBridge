@@ -27,7 +27,7 @@ FamilyBridge ("we," "our," or "us"), operated by Freedom Interventions, LLC, hel
 
 **Device information.** A push-notification token (so we can send you notifications you've allowed), your language, and basic technical information needed to run the app.
 
-**Live Coaching audio.** When you use Live Coaching, speech is turned into text on your phone. **Audio is never recorded, stored or uploaded.** Only the resulting text of the recent conversation is sent to our AI provider to generate a coaching suggestion, and it isn't stored.
+**Live Coaching audio.** When you use Live Coaching, your device's speech service turns speech into text: on the phone where it's supported, and otherwise through Apple's or (in a web browser) the browser's online speech service, under its own terms. **FamilyBridge never records, stores or receives audio.** Only the resulting text of the recent conversation is sent to our AI provider to generate a coaching suggestion, and it isn't stored.
 
 ## How we use your information
 

@@ -229,7 +229,7 @@ export default function PracticeBilling() {
             {status.source ? <Small>{t(`billing.source.${status.source}`)}</Small> : null}
           </>
         ) : (
-          <Body>{t('billing.trial')}</Body>
+          <Body>{status?.lastPlan ? t('billing.lapsed', { plan: t(`plan.names.${status.lastPlan}`) }) : t('billing.trial')}</Body>
         )}
       </Card>
 
@@ -303,7 +303,7 @@ export default function PracticeBilling() {
               </Small>
             </View>
             {active && status?.status === 'past_due' ? <Small style={{ color: colors.ink }}>{t('billing.pastDueCard')}</Small> : null}
-            {fewerFamilies ? <Small style={{ color: colors.coralDeep }}>{t('billing.fewerFamilies', { limit: limitChosen })}</Small> : null}
+            {fewerFamilies ? <Small style={{ color: colors.coralDeep }}>{t(active ? 'billing.fewerFamilies' : 'billing.fewerFamiliesLast', { limit: limitChosen })}</Small> : null}
             <Button icon="lock-closed" title={busy === 'checkout' ? t('common:actions.oneMoment') : t('billing.checkout')} disabled={!!busy} onPress={checkout} />
             <Small>{t('billing.squareNote')}</Small>
           </Card>

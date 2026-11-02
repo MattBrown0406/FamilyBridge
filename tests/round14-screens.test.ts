@@ -51,3 +51,17 @@ test('a practice shows under the name it chose for families, wherever one is sho
     assert.doesNotMatch(readFileSync(f, 'utf8'), /\borg\??\.name\b/, f);
   }
 });
+
+test('a connect link keeps its code for Today, which offers it past the first step', () => {
+  const link = readFileSync('app/connect/[code].tsx', 'utf8');
+  assert.match(link, /if \(c\) await savePendingConnect\(c\);/);
+  assert.doesNotMatch(link, /router\.push/, 'a push from here was lost on a fresh load');
+  assert.match(readFileSync('src/components/FirstStepCard.tsx', 'utf8'), /\(!usableCode && \(!helper \|\| state\.firstStepDoneAt/);
+});
+
+test('live coaching doesn\'t promise speech stays on the phone', () => {
+  for (const lang of ['en', 'es']) {
+    const live = JSON.parse(readFileSync(`src/locales/${lang}/live.json`, 'utf8'));
+    for (const text of [live.consent.body, live.privacy]) assert.doesNotMatch(text, /on this phone|en este teléfono/, lang);
+  }
+});

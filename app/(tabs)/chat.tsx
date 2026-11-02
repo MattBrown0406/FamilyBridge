@@ -311,9 +311,15 @@ export default function Chat() {
             </Row>
           </View>
         ) : null}
-        {pauseAudience ? <Small style={{ color: colors.ink }}>{t('crisisAudience')}</Small> : null}
+        {pauseAudience ? (
+          <>
+            <Small style={{ color: colors.ink }}>{t('crisisAudience')}</Small>
+            {/* The crisis card is behind this sheet. */}
+            <Button small kind="secondary" icon="medkit" title={t('subscription:safety.open')} onPress={() => { setPauseOpen(false); router.push('/tools/crisis'); }} />
+          </>
+        ) : null}
         {pauseFailed ? <Small style={{ color: colors.coralDeep }}>{pauseFailed}</Small> : null}
-        <Button title={pauseBusy ? t('common:actions.oneMoment') : t('pause.post')} icon="hand-left" disabled={pauseBusy} onPress={askPause} />
+        <Button title={pauseBusy ? t('common:actions.oneMoment') : pauseAudience || pauseCheck?.level === 'nudge' ? t('check.sendAnyway') : t('pause.post')} icon="hand-left" disabled={pauseBusy} onPress={askPause} />
       </Sheet>
     </KeyboardAvoidingView>
   );

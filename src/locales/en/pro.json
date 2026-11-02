@@ -487,6 +487,8 @@
     "onWebIos": "Your plan is billed outside the App Store, so it can’t be changed in the app.",
     "appleActive": "Your plan is billed through the App Store. To switch to online billing, cancel it on your iPhone first (Settings → your name → Subscriptions), then come back when it ends.",
     "pastDueCard": "To use a new card, check out here on your current plan. That pays for your next period and adds it to what's already paid.",
+    "fewerFamiliesLast": "This plan covers up to {{limit}} families, fewer than your last plan.",
+    "lapsed": "Your {{plan}} plan has ended, so the free trial's limit applies: up to 3 families.",
     "fewerFamilies": "This plan covers up to {{limit}} families, fewer than your current plan.",
     "alreadyOnPlan": "You're already on this plan.",
     "finishing": "Your last payment is still being set up, and your plan is already on. Try again in a few minutes.",
