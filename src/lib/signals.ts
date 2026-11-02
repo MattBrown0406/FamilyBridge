@@ -156,7 +156,8 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
   const wait = awaitingReplySince(thread);
   const urgentWaiting = wait !== null && thread.some((m) => m.urgent && !m.senderStaffId && new Date(m.at).getTime() >= wait);
   // Message times are the server's, so the wait is measured on its clock (serverClock.ts); day keys stay on this device's.
-  const waited = wait === null ? 0 : serverNowMs(t) - wait;
+  // Never below 0: a message stamped a few ms ahead of the estimated server clock has waited 0 hours, not -1.
+  const waited = wait === null ? 0 : Math.max(0, serverNowMs(t) - wait);
   if (urgentWaiting) out.push({ key: 'urgentMessage', level: 'high', params: { hours: Math.floor(waited / 3600e3) } });
   else if (wait !== null && waited > 12 * 3600e3) out.push({ key: 'awaitingReply', level: 'medium', params: { hours: Math.floor(waited / 3600e3) } });
 
