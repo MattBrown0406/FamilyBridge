@@ -56,6 +56,9 @@ export function shiftMonth(month: string, by: number): string {
   return d.toISOString().slice(0, 7);
 }
 
+/** When this connection began: a family that reconnected after months counts from then, not their first connection. */
+export const linkStartedAt = (link: { connectedAt?: string; createdAt: string }) => link.connectedAt ?? link.createdAt;
+
 /** `today` (YYYY-MM-DD, local) caps the current month, so days sober aren't counted past today. */
 export function outcomesReport(
   input: { cases: ProCase[]; sessions: CareSession[]; tasks: CareTask[]; messages: CareMessage[] },
@@ -64,7 +67,7 @@ export function outcomesReport(
 ): OutcomesReport {
   const end = monthEnd(month);
   const asOf = today < end ? today : end;
-  const connected = input.cases.filter((c) => localDay(c.link.createdAt) <= end);
+  const connected = input.cases.filter((c) => localDay(linkStartedAt(c.link)) <= end);
   const ongoing = connected.filter((c) => c.link.kind !== 'crisis');
   const ids = new Set(connected.map((c) => c.link.familyId));
   const msgs = input.messages.filter((m) => ids.has(m.familyId) && inMonth(m.at, month));
@@ -102,8 +105,8 @@ export function outcomesReport(
   return {
     month,
     families: ongoing.length,
-    newFamilies: ongoing.filter((c) => inMonth(c.link.createdAt, month)).length,
-    sosSessions: connected.filter((c) => c.link.kind === 'crisis' && inMonth(c.link.createdAt, month)).length,
+    newFamilies: ongoing.filter((c) => inMonth(linkStartedAt(c.link), month)).length,
+    sosSessions: connected.filter((c) => c.link.kind === 'crisis' && inMonth(linkStartedAt(c.link), month)).length,
     engaged,
     checkIns,
     meetings,
