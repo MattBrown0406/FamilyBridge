@@ -39,6 +39,8 @@ export default function Outreach() {
   const [upsell, setUpsell] = useState(false);
   const [ideas, setIdeas] = useState<{ action: 'rewrite' | 'reply'; s: OutreachSuggestion } | null>(null);
   const [sent, setSent] = useState(false);
+  // On the web with no share sheet the message is only copied: say so (it isn't logged as sent), or that it couldn't be.
+  const [copied, setCopied] = useState<'ok' | 'failed' | null>(null);
   const [mood, setMood] = useState<LovedOneMood | null>(null);
   const [help, setHelp] = useState(false);
   const [logged, setLogged] = useState(false);
@@ -112,13 +114,19 @@ export default function Outreach() {
     if (!message) return;
     if (Platform.OS === 'web') {
       const nav = globalThis.navigator as Navigator | undefined;
+      setCopied(null);
       if (nav?.share) {
-        // The person closed the share sheet: nothing was sent, so don't log it.
-        const cancelled = await nav.share({ text: message }).then(() => false, (e: unknown) => (e as { name?: string } | null)?.name === 'AbortError');
-        if (cancelled) return;
-      } else await nav?.clipboard?.writeText(message).catch(() => {});
-      log('text', message);
-      setSent(true);
+        // Closed, refused or failed: nothing was sent, so it isn't logged.
+        const shared = await nav.share({ text: message }).then(() => true, () => false);
+        if (!shared) return;
+        log('text', message);
+        setSent(true);
+        return;
+      }
+      // No share sheet (Firefox, Chrome on Linux): copy it to paste into their messages. A copy alone isn't a message
+      // sent, so it isn't logged as reaching out.
+      const ok = nav?.clipboard?.writeText ? await nav.clipboard.writeText(message).then(() => true, () => false) : false;
+      setCopied(ok ? 'ok' : 'failed');
       return;
     }
     const r = await Share.share({ message }).catch(() => null);
@@ -178,7 +186,7 @@ export default function Outreach() {
 
       <Section title={t('outreach.composeTitle', { name: lovedName })}>
         <Card style={{ gap: space(3) }}>
-          <Field placeholder={t('outreach.placeholder', { name: lovedName })} value={draft} onChangeText={(v) => { setDraft(v); setSent(false); }} multiline maxLength={1500} />
+          <Field placeholder={t('outreach.placeholder', { name: lovedName })} value={draft} onChangeText={(v) => { setDraft(v); setSent(false); setCopied(null); }} multiline maxLength={1500} />
           {tips.length ? (
             <View style={{ gap: 6 }}>
               {tips.map((tip) => (
@@ -198,6 +206,7 @@ export default function Outreach() {
           {!plus && mode === 'synced' ? <FreeLeft kind="outreach" left={free.left} /> : null}
           <Button icon="send" title={t('outreach.send')} disabled={!draft.trim()} onPress={send} />
           {sent ? <Small style={{ color: colors.sageDeep }}>{t('outreach.sent')}</Small> : null}
+          {copied === 'ok' ? <Small style={{ color: colors.ink }}>{t('outreach.copied')}</Small> : copied === 'failed' ? <Small style={{ color: colors.coralDeep }}>{t('outreach.copyFailed')}</Small> : null}
           <Small>{t('outreach.sendNote', { name: lovedName })}</Small>
         </Card>
       </Section>
@@ -219,7 +228,7 @@ export default function Outreach() {
               <Card key={i} style={{ gap: space(2) }}>
                 <Body style={{ fontStyle: 'italic' }}>“{v.text}”</Body>
                 {v.why ? <Small>{v.why}</Small> : null}
-                <Button small kind="ghost" icon="checkmark" title={t('outreach.useThis')} onPress={() => { setDraft(v.text); setSent(false); setIdeas(null); }} />
+                <Button small kind="ghost" icon="checkmark" title={t('outreach.useThis')} onPress={() => { setDraft(v.text); setSent(false); setCopied(null); setIdeas(null); }} />
               </Card>
             ))}
             {ideas.s.avoid ? (
