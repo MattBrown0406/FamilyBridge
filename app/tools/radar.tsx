@@ -41,6 +41,19 @@ export default function RadarScreen() {
   const [saveErr, setSaveErr] = useState<string | null>(null);
   // One id per sign being noted: a refused save can still have inserted it, so Save again updates that row.
   const obsId = useRef<{ sign: string; id: string } | null>(null);
+  // The other writes here wait for the store too: a refused one keeps its sheet (or this screen) with the reason.
+  const [writing, setWriting] = useState<'agenda' | 'home' | 'date' | null>(null);
+  const [writeErr, setWriteErr] = useState<{ on: 'agenda' | 'home' | 'date'; text: string } | null>(null);
+  const write = async (on: 'agenda' | 'home' | 'date', fn: Parameters<typeof save>[0]) => {
+    if (writing) return false;
+    setWriting(on);
+    setWriteErr(null);
+    const refused = await save(fn);
+    setWriting(null);
+    if (refused) setWriteErr({ on, text: friendlyError(refused) });
+    return !refused;
+  };
+  const errOn = (on: 'agenda' | 'home' | 'date') => (writeErr?.on === on ? <Small style={{ color: colors.coralDeep }}>{writeErr.text}</Small> : null);
   const [homeOpen, setHomeOpen] = useState(false);
   const [homeFrom, setHomeFrom] = useState<CameHomeFrom | null>(null);
   const [homeDay, setHomeDay] = useState(new Date());
@@ -90,10 +103,9 @@ export default function RadarScreen() {
     setNote('');
   };
   const addToPlan = (sign: string) => update((s) => ({ ...s, relapsePlan: { ...s.relapsePlan, warningSigns: [...s.relapsePlan.warningSigns, sign], updatedAt: new Date().toISOString() } }));
-  const toAgenda = () => {
+  const toAgenda = async () => {
     const text = clip(t('radar.agendaItem', { signs: r.signs.map((x) => x.sign).join(', ') }), 300);
-    update((s) => ({ ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'manual' }] }));
-    router.push('/tools/family-meeting');
+    if (await write('agenda', (s) => ({ ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'manual' }] }))) router.push('/tools/family-meeting');
   };
   const reason = (x: RadarReason) => {
     if (x.key === 'craving') return x.prior === undefined ? t('radar.reasons.cravingNew', { name: lovedName, recent: x.recent }) : t('radar.reasons.craving', { name: lovedName, recent: x.recent, prior: x.prior });
@@ -142,7 +154,8 @@ export default function RadarScreen() {
               <Body key={`w${i}`}>• {x}</Body>
             ))}
             {!plan.steps.length ? <Small>{t('radar.noPlan')}</Small> : null}
-            <Button small icon="people-circle" title={t('radar.toAgenda')} onPress={toAgenda} />
+            {errOn('agenda')}
+            <Button small icon="people-circle" title={writing === 'agenda' ? t('common:actions.oneMoment') : t('radar.toAgenda')} disabled={!!writing} onPress={toAgenda} />
             <Button small kind="secondary" icon="chatbubbles" title={t('radar.practice', { name: lovedName })} onPress={() => router.push({ pathname: '/tools/rehearse', params: { topic: t('radar.practiceTopic', { name: lovedName }) } })} />
             <Button small kind="ghost" icon="git-branch" title={t('radar.openPlan')} onPress={() => router.push('/tools/relapse-plan')} />
           </Card>
@@ -247,30 +260,30 @@ export default function RadarScreen() {
         ) : null}
       </Sheet>
 
-      <Sheet visible={homeOpen} onClose={() => setHomeOpen(false)} title={t('radar.cameHome', { name: lovedName })}>
+      <Sheet visible={homeOpen} onClose={() => { setHomeOpen(false); setWriteErr(null); }} title={t('radar.cameHome', { name: lovedName })}>
         <Label>{t('radar.cameHomeFrom')}</Label>
         <Chips options={CAME_HOME_FROM} value={homeFrom} onChange={setHomeFrom} labels={Object.fromEntries(CAME_HOME_FROM.map((f) => [f, t(`radar.fromLabel.${f}`)]))} />
         <Label>{t('radar.cameHomeDay')}</Label>
         <DateTimeField value={homeDay} onChange={setHomeDay} label={t('radar.cameHomeDay')} />
         <Small>{t('radar.cameHomeWhy', { name: lovedName })}</Small>
-        <Button icon="home" title={t('radar.cameHomeSave')} disabled={!homeFrom} onPress={() => {
+        {errOn('home')}
+        <Button icon="home" title={writing === 'home' ? t('common:actions.oneMoment') : t('radar.cameHomeSave')} disabled={!homeFrom || !!writing} onPress={async () => {
           if (!homeFrom) return;
-          update((s) => ({ ...s, cameHome: { from: homeFrom, day: dayKey(homeDay), by: me.id } }));
-          setHomeOpen(false);
+          if (await write('home', (s) => ({ ...s, cameHome: { from: homeFrom, day: dayKey(homeDay), by: me.id } }))) setHomeOpen(false);
         }} />
         {state.cameHome ? <Small>{t('radar.cameHomeLast', { from: t(`radar.fromLabel.${state.cameHome.from}`), day: fmtDay(state.cameHome.day) })}</Small> : null}
       </Sheet>
 
-      <Sheet visible={dateOpen} onClose={() => setDateOpen(false)} title={t('radar.addDate')}>
+      <Sheet visible={dateOpen} onClose={() => { setDateOpen(false); setWriteErr(null); }} title={t('radar.addDate')}>
         <Field label={t('radar.dateLabel')} placeholder={t('radar.datePlaceholder', { name: lovedName })} value={dateLabel} onChangeText={setDateLabel} maxLength={80} />
         <DateTimeField value={dateDay} onChange={setDateDay} label={t('radar.addDate')} />
         <Row>
           <Body style={{ flex: 1 }}>{t('radar.yearly')}</Body>
           <Switch value={yearly} onValueChange={setYearly} accessibilityLabel={t('radar.yearly')} />
         </Row>
-        <Button icon="calendar" title={t('radar.dateSave')} disabled={!dateLabel.trim() || state.riskDates.length >= 30} onPress={() => {
-          update((s) => ({ ...s, riskDates: [...s.riskDates, { id: uid(), day: dayKey(dateDay), label: clip(dateLabel.trim(), 80), yearly }] }));
-          setDateOpen(false);
+        {errOn('date')}
+        <Button icon="calendar" title={writing === 'date' ? t('common:actions.oneMoment') : t('radar.dateSave')} disabled={!dateLabel.trim() || state.riskDates.length >= 30 || !!writing} onPress={async () => {
+          if (await write('date', (s) => ({ ...s, riskDates: [...s.riskDates, { id: uid(), day: dayKey(dateDay), label: clip(dateLabel.trim(), 80), yearly }] }))) setDateOpen(false);
         }} />
       </Sheet>
     </Screen>

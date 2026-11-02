@@ -10,6 +10,7 @@ import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable,
 import { labDay } from '@/lib/aftercare';
 import { addDays, dayKey, fmtDay, relTime } from '@/lib/dates';
 import { readDocument, type DocFile, type LabReading } from '@/lib/docAi';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { canManageFamily, recoveryDefault, recoveryMember, recoveryMemberIds } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
@@ -27,7 +28,7 @@ export default function DrugTests() {
   const ai = useAiConsent();
   const plus = usePlus();
   const { t } = useTranslation('tests');
-  const { state, me, member, update, mode, refresh } = useFamily();
+  const { state, me, member, update, save: saveFamily, mode, refresh } = useFamily();
   const live = mode === 'synced';
   const r = recoveryMember(state);
   const [open, setOpen] = useState(false);
@@ -45,6 +46,9 @@ export default function DrugTests() {
   const [subs, setSubs] = useState<string[]>([]);
   const [observed, setObserved] = useState(true);
   const [note, setNote] = useState('');
+  // Saving waits for the store: a refused result keeps the sheet and what was entered, with the reason.
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
   const [reading, setReading] = useState<LabReading | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -80,9 +84,14 @@ export default function DrugTests() {
     setReading(null);
   };
 
-  const save = () => {
+  const save = async () => {
+    if (saving) return;
     const x: DrugTest = { id: uid(), memberId: who, day, kind, source, result, substances: result === 'positive' ? subs : [], observed, note: note.trim() || undefined, loggedByMemberId: me.id, createdAt: new Date().toISOString() };
-    update((s) => ({ ...s, drugTests: [...(s.drugTests ?? []), x] }));
+    setSaving(true);
+    setSaveErr(null);
+    const refused = await saveFamily((s) => ({ ...s, drugTests: [...(s.drugTests ?? []), x] }));
+    setSaving(false);
+    if (refused) return setSaveErr(friendlyError(refused));
     setOpen(false);
     reset();
   };
@@ -231,7 +240,7 @@ export default function DrugTests() {
         {!live ? <Small>{t('scan.demo')}</Small> : null}
       </Sheet>
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title={t('add')}>
+      <Sheet visible={open} onClose={() => { setOpen(false); setSaveErr(null); }} title={t('add')}>
         {reading ? (
           <Card tint={colors.bridgeSoft} style={{ gap: space(1.5) }}>
             <Label>{t('scan.readingTitle')}</Label>
@@ -265,7 +274,8 @@ export default function DrugTests() {
           <Switch value={observed} onValueChange={setObserved} accessibilityLabel={t('sheet.observed')} />
         </Row>
         <Field label={t('sheet.note')} value={note} onChangeText={(v) => setNote(limitTyped(note, v, LIMITS.testNote))} placeholder={t('sheet.notePlaceholder')} />
-        <Button title={t('common:actions.save')} onPress={save} />
+        {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
+        <Button title={saving ? t('common:actions.oneMoment') : t('common:actions.save')} disabled={saving} onPress={save} />
       </Sheet>
 
       {/* Stays open while a registration is on its way, so a failure is shown where it can be read. */}

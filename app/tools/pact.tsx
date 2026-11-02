@@ -56,6 +56,9 @@ export default function PactScreen() {
   const [sKind, setSKind] = useState<ScriptKind>('money');
   const [situation, setSituation] = useState('');
   const [words, setWords] = useState('');
+  // Saving the words waits for the store: a refused one keeps the sheet and what was typed, with the reason.
+  const [scriptSaving, setScriptSaving] = useState(false);
+  const [scriptErr, setScriptErr] = useState<string | null>(null);
   // A function, so a $ in the name ($&, $$) is written as typed.
   const name = (s: string) => s.replace(/\{\{name\}\}/g, () => lovedName);
   // Only members who can answer (with an account) count, as on the Boundaries screen.
@@ -181,9 +184,13 @@ export default function PactScreen() {
       const next = { id: mine?.id ?? uid(), memberId: me.id, version: cur.version, signedAt: new Date().toISOString() };
       return { ...s, signatures: mine ? s.signatures.map((x) => (x.id === mine.id ? next : x)) : [...s.signatures, next] };
     });
-  const addScript = () => {
-    if (!situation.trim() || !words.trim()) return;
-    update((s) => ({ ...s, scripts: [...s.scripts, { id: uid(), kind: sKind, situation: clip(situation.trim(), 300), words: clip(words.trim(), 600), createdBy: me.id, createdAt: new Date().toISOString() }] }));
+  const addScript = async () => {
+    if (!situation.trim() || !words.trim() || scriptSaving) return;
+    setScriptSaving(true);
+    setScriptErr(null);
+    const refused = await saveEdit((s) => ({ ...s, scripts: [...s.scripts, { id: uid(), kind: sKind, situation: clip(situation.trim(), 300), words: clip(words.trim(), 600), createdBy: me.id, createdAt: new Date().toISOString() }] }));
+    setScriptSaving(false);
+    if (refused) return setScriptErr(friendlyError(refused));
     setSituation('');
     setWords('');
     setScriptOpen(false);
@@ -315,12 +322,13 @@ export default function PactScreen() {
         ) : null}
       </Sheet>
 
-      <Sheet visible={scriptOpen} onClose={() => setScriptOpen(false)} title={t('words.add')}>
+      <Sheet visible={scriptOpen} onClose={() => { setScriptOpen(false); setScriptErr(null); }} title={t('words.add')}>
         <Label>{t('words.kind')}</Label>
         <Chips options={SCRIPT_KINDS} value={sKind} onChange={setSKind} labels={Object.fromEntries(SCRIPT_KINDS.map((k) => [k, t(`words.kinds.${k}`)]))} />
         <Field label={t('words.situation')} placeholder={t('words.situationPlaceholder', { name: lovedName })} value={situation} onChangeText={setSituation} maxLength={300} />
         <Field label={t('words.wordsLabel')} placeholder={t('words.wordsPlaceholder')} value={words} onChangeText={setWords} multiline maxLength={600} />
-        <Button title={t('common:actions.save')} disabled={!situation.trim() || !words.trim()} onPress={addScript} />
+        {scriptErr ? <Small style={{ color: colors.coralDeep }}>{scriptErr}</Small> : null}
+        <Button title={scriptSaving ? t('common:actions.oneMoment') : t('common:actions.save')} disabled={!situation.trim() || !words.trim() || scriptSaving} onPress={addScript} />
       </Sheet>
     </Screen>
   );

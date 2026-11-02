@@ -18,7 +18,7 @@ function screen(state: any, meId: string) {
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, 'react-native': { Switch: 'Sw', View: 'View' },
     '@/components/amount': { parseAmount: () => 0 }, '@/components/ConfirmButton': { ConfirmButton: 'ConfirmButton' }, '@/components/ReceiptAttach': { ReceiptAttach: 'RA' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/dates': { money: (n: number) => `$${n}`, relTime: () => '' },
-    '@/lib/financeRules': { approvalsNeeded: () => 1, MAX_APPROVALS: 10, neededWith: () => 1, parseApprovals: () => 1 }, '@/lib/id': { uid: () => 'id' },
+    '@/lib/financeRules': { approvalsNeeded: () => 1, MAX_APPROVALS: 10, neededWith: () => 1, parseApprovals: () => 1 }, '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/id': { uid: () => 'id' },
     '@/lib/limits': { centsAmount: () => 0 }, '@/lib/scores': { canManageFamily: () => true, isApprover: (m: any) => m.role === 'parent', moneyThisMonth: () => 0, recoveryMember: () => undefined },
     '@/store/FamilyStore': { useFamily: () => ({ state, me: state.members.find((m: any) => m.id === meId), member: (id: string) => state.members.find((m: any) => m.id === id), mode: 'synced', update: (fn: any) => updates.push(fn) }) },
     '@/theme': { colors: {}, space: () => 0 },

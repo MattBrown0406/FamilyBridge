@@ -7,6 +7,7 @@ import { PastMeetings } from '@/components/together/PastMeetings';
 import { WeekSummaryCard } from '@/components/together/WeekSummaryCard';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { addDays, fmtWhen, meetingIsPast } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -17,8 +18,10 @@ const WHEN = ['in2', 'in3', 'nextWeek'] as const;
 
 export default function FamilyMeeting() {
   const { t } = useTranslation('familyMeeting');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, update, save } = useFamily();
   const [text, setText] = useState('');
+  // Adding waits for the store: a refused item stays in the box, with the reason.
+  const [addErr, setAddErr] = useState<string | null>(null);
   const [when, setWhen] = useState<(typeof WHEN)[number]>('nextWeek');
   const open = state.agenda.filter((a) => !a.done);
   const done = state.agenda.filter((a) => a.done);
@@ -27,12 +30,20 @@ export default function FamilyMeeting() {
   // Enter and the Add button can both fire before the field clears: the text just added isn't added again
   // until it's typed anew.
   const added = useRef<string | null>(null);
-  const type = (v: string) => { added.current = null; setText(v); };
-  const add = () => {
+  const type = (v: string) => { added.current = null; setText(v); setAddErr(null); };
+  const add = async () => {
     if (!text.trim() || added.current === text) return;
-    added.current = text;
-    update((s) => ({ ...s, agenda: [...s.agenda, { id: uid(), text: text.trim(), addedBy: me.id, done: false, source: 'manual' }] }));
-    setText('');
+    const typed = text;
+    added.current = typed;
+    setAddErr(null);
+    const refused = await save((s) => ({ ...s, agenda: [...s.agenda, { id: uid(), text: typed.trim(), addedBy: me.id, done: false, source: 'manual' }] }));
+    if (refused) {
+      // Not added: the same text can be added again.
+      if (added.current === typed) added.current = null;
+      setAddErr(friendlyError(refused));
+      return;
+    }
+    setText((v) => (v === typed ? '' : v));
   };
   const toggle = (id: string) => update((s) => ({ ...s, agenda: s.agenda.map((a) => (a.id === id ? { ...a, done: !a.done } : a)) }));
   const schedule = () => {
@@ -80,6 +91,7 @@ export default function FamilyMeeting() {
           </View>
           <Button small title={t('common:actions.add')} onPress={add} />
         </Row>
+        {addErr ? <Small style={{ color: colors.coralDeep }}>{addErr}</Small> : null}
         {done.length ? <Small>{t('doneCount', { count: done.length })}</Small> : null}
       </Section>
 

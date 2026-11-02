@@ -8,6 +8,7 @@ import { ReceiptAttach } from '@/components/ReceiptAttach';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
 import { money, relTime } from '@/lib/dates';
 import { approvalsNeeded, MAX_APPROVALS, neededWith, parseApprovals } from '@/lib/financeRules';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { centsAmount } from '@/lib/limits';
 import { canManageFamily, isApprover, moneyThisMonth, recoveryMember } from '@/lib/scores';
@@ -20,7 +21,7 @@ const PAY: readonly PayMethod[] = ['vendor', 'reimburse', 'cash'];
 
 export default function Finances() {
   const { t } = useTranslation('finances');
-  const { state, me, member, mode, update } = useFamily();
+  const { state, me, member, mode, update, save } = useFamily();
   const PAY_LABEL = Object.fromEntries(PAY.map((p) => [p, t(`pay.${p}`)])) as Record<PayMethod, string>;
   const CAT_LABEL = Object.fromEntries(CATS.map((c) => [c, t(`categories.${c}`)])) as Record<(typeof CATS)[number], string>;
   const rules = state.financeRules;
@@ -29,6 +30,11 @@ export default function Finances() {
   const [amount, setAmount] = useState('');
   const [amountErr, setAmountErr] = useState(false);
   const [purpose, setPurpose] = useState('');
+  // Sending a request and saving the rules wait for the store: a refusal keeps the sheet and what was typed.
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
+  const [rulesSaving, setRulesSaving] = useState(false);
+  const [rulesErr, setRulesErr] = useState<string | null>(null);
   const [cat, setCat] = useState<(typeof CATS)[number]>('transport');
   const [pay, setPay] = useState<PayMethod>('vendor');
   // null until picked: the default is worked out at render, so it follows the real family once it loads.
@@ -52,7 +58,8 @@ export default function Finances() {
     setRulesOpen(true);
   };
   // Only what was changed here is saved, so another parent's change made meanwhile isn't undone.
-  const saveRules = () => {
+  const saveRules = async () => {
+    if (rulesSaving) return;
     if (draft && base) {
       const patch: Partial<typeof rules> = {};
       if (draft.cap !== base.cap) patch.monthlyCap = Number(draft.cap.replace(/\D/g, '')) || 0;
@@ -60,7 +67,13 @@ export default function Finances() {
       if (draft.approvals !== base.approvals) patch.approvalsNeeded = parseApprovals(draft.approvals);
       if (draft.noCash !== base.noCash) patch.noCash = draft.noCash;
       if (draft.receipt !== base.receipt) patch.requireReceipt = draft.receipt;
-      if (Object.keys(patch).length) update((s) => ({ ...s, financeRules: { ...s.financeRules, ...patch } }));
+      if (Object.keys(patch).length) {
+        setRulesSaving(true);
+        setRulesErr(null);
+        const refused = await save((s) => ({ ...s, financeRules: { ...s.financeRules, ...patch } }));
+        setRulesSaving(false);
+        if (refused) return setRulesErr(friendlyError(refused));
+      }
     }
     setRulesOpen(false);
   };
@@ -68,13 +81,17 @@ export default function Finances() {
   const pending = state.financeRequests.filter((r) => r.status === 'pending');
   const history = state.financeRequests.filter((r) => r.status !== 'pending').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-  const submit = () => {
-    if (!purpose.trim()) return;
+  const submit = async () => {
+    if (!purpose.trim() || saving) return;
     // The column takes 0.01 to 99,999,999.99: anything else keeps what was typed and says so.
     const n = centsAmount(parseAmount(amount));
     if (n === null) return setAmountErr(true);
     const req: FinanceRequest = { id: uid(), requesterId: requester, amount: n, purpose: purpose.trim(), category: cat, payTo: pay, status: 'pending', votes: {}, receiptConfirmed: false, createdAt: new Date().toISOString() };
-    update((s) => ({ ...s, financeRequests: [req, ...s.financeRequests] }));
+    setSaving(true);
+    setSaveErr(null);
+    const refused = await save((s) => ({ ...s, financeRequests: [req, ...s.financeRequests] }));
+    setSaving(false);
+    if (refused) return setSaveErr(friendlyError(refused));
     setOpen(false);
     setAmount('');
     setPurpose('');
@@ -194,7 +211,7 @@ export default function Finances() {
         ))}
       </Section>
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title={t('sheet.title')}>
+      <Sheet visible={open} onClose={() => { setOpen(false); setSaveErr(null); }} title={t('sheet.title')}>
         <Label>{t('sheet.whoAsking')}</Label>
         <MemberPicker value={requester} onChange={setRequester} only={askers} />
         <Field
@@ -214,10 +231,11 @@ export default function Finances() {
         <Label>{t('sheet.howPaid')}</Label>
         <Chips options={PAY} value={pay} onChange={setPay} labels={PAY_LABEL} />
         {pay === 'cash' && rules.noCash ? <Small style={{ color: colors.coralDeep }}>{t('sheet.noCashWarning')}</Small> : null}
-        <Button title={t('sheet.send')} onPress={submit} disabled={!amount || !purpose.trim()} />
+        {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
+        <Button title={saving ? t('common:actions.oneMoment') : t('sheet.send')} onPress={submit} disabled={!amount || !purpose.trim() || saving} />
       </Sheet>
 
-      <Sheet visible={rulesOpen} onClose={() => setRulesOpen(false)} title={t('moneyRules')}>
+      <Sheet visible={rulesOpen} onClose={() => { setRulesOpen(false); setRulesErr(null); }} title={t('moneyRules')}>
         {draft ? (
           <>
             <Field label={t('rules.monthlyLimit')} value={draft.cap} keyboardType="number-pad" onChangeText={(v) => setDraft({ ...draft, cap: v.replace(/\D/g, '') })} />
@@ -230,7 +248,8 @@ export default function Finances() {
               <Body style={{ flex: 1 }}>{t('rules.requireReceipt')}</Body>
               <Switch accessibilityLabel={t('rules.requireReceipt')} value={draft.receipt} onValueChange={(v) => setDraft({ ...draft, receipt: v })} />
             </Row>
-            <Button title={t('common:actions.save')} onPress={saveRules} />
+            {rulesErr ? <Small style={{ color: colors.coralDeep }}>{rulesErr}</Small> : null}
+            <Button title={rulesSaving ? t('common:actions.oneMoment') : t('common:actions.save')} disabled={rulesSaving} onPress={saveRules} />
           </>
         ) : null}
       </Sheet>

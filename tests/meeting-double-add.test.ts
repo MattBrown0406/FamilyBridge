@@ -29,7 +29,7 @@ test('agenda: Enter and the Add button on the same text add it once; typing it a
   const h = hooks(); const s = store();
   const { default: FamilyMeeting } = loadModule('app/tools/family-meeting.tsx', {
     ...common, react: h.react, 'react-native': { View: 'View' }, '@/components/together/PastMeetings': { PastMeetings: 'PM' }, '@/components/together/WeekSummaryCard': { WeekSummaryCard: 'WS' },
-    '@/lib/dates': { addDays: (d: Date) => d, fmtWhen: () => '', meetingIsPast: () => false }, '@/lib/id': { uid: () => `id${n++}` }, '@/store/FamilyStore': s.family,
+    '@/lib/dates': { addDays: (d: Date) => d, fmtWhen: () => '', meetingIsPast: () => false }, '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/id': { uid: () => `id${n++}` }, '@/store/FamilyStore': s.family,
   });
   const render = () => { h.reset(); return all(FamilyMeeting()); };
   render().find((x) => x.type === 'Field').props.onChangeText('Curfew');

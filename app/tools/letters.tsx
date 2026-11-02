@@ -178,9 +178,12 @@ export default function Letters() {
     setSaved(false);
   };
 
-  const remove = (id: string) => {
-    update((s) => ({ ...s, letters: (s.letters ?? []).filter((x) => x.id !== id) }));
-    setEditing(null);
+  const remove = async (id: string) => {
+    setErr(null);
+    const refused = await saveFamily(forFamily(state.familyId, (s) => ({ ...s, letters: (s.letters ?? []).filter((x) => x.id !== id) })));
+    // Refused: the letter is still there, and so is the editor with what was typed.
+    if (refused) return setErr({ id, text: friendlyError(refused) });
+    if (editingNow.current?.id === id) setEditing(null);
   };
 
   // A removed author's shared letter: the usual delete (the server lets an approver delete it), or its refusal.

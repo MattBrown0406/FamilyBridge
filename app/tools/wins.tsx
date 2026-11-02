@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 import { Avatar, Body, Button, Card, Field, Intro, Row, Screen, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { moderate } from '@/lib/moderation';
 import { useFamily } from '@/store/FamilyStore';
@@ -12,18 +13,25 @@ import { colors, space } from '@/theme';
 
 export default function Wins() {
   const { t } = useTranslation('wins');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, update, save } = useFamily();
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
+  // Sharing waits for the store: a refused win stays in the box, with the reason.
+  const [saving, setSaving] = useState(false);
   const wins = [...state.wins].sort((a, b) => b.at.localeCompare(a.at));
 
-  const share = () => {
+  const share = async () => {
     const body = text.trim();
-    if (!body) return;
+    if (!body || saving) return;
     if (moderate(body).level === 'block') return setErr(t('blocked'));
-    update((s) => ({ ...s, wins: [{ id: uid(), memberId: me.id, text: body, at: new Date().toISOString(), cheers: [] }, ...s.wins] }));
-    setText('');
+    setSaving(true);
     setErr('');
+    const typed = text;
+    const refused = await save((s) => ({ ...s, wins: [{ id: uid(), memberId: me.id, text: body, at: new Date().toISOString(), cheers: [] }, ...s.wins] }));
+    setSaving(false);
+    if (refused) return setErr(friendlyError(refused));
+    // Cleared only if nothing more was typed while it saved.
+    setText((v) => (v === typed ? '' : v));
   };
   const cheer = (id: string) =>
     update((s) => ({ ...s, wins: s.wins.map((w) => (w.id === id ? { ...w, cheers: w.cheers.includes(me.id) ? w.cheers.filter((c) => c !== me.id) : [...w.cheers, me.id] } : w)) }));
@@ -37,7 +45,7 @@ export default function Wins() {
       <Card style={{ gap: space(2) }}>
         <Field value={text} onChangeText={(v) => { setText(v); setErr(''); }} placeholder={t('placeholder')} multiline />
         {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
-        <Button title={t('post')} icon="sparkles" onPress={share} disabled={!text.trim()} />
+        <Button title={saving ? t('common:actions.oneMoment') : t('post')} icon="sparkles" onPress={share} disabled={!text.trim() || saving} />
       </Card>
       {wins.map((w) => {
         const p = member(w.memberId);

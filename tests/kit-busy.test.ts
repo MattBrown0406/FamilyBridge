@@ -25,7 +25,7 @@ test('Register kit: a second tap while the first saves makes no second call and 
     '@/components/ui': new Proxy({ isPickable: () => true }, { get: (o: any, k) => (k in o ? o[k] : String(k)) }),
     '@/lib/aftercare': { labDay: () => null },
     '@/lib/dates': { addDays: (d: Date) => d, dayKey: () => '2026-11-01', fmtDay: () => '', relTime: () => '' },
-    '@/lib/docAi': { readDocument: async () => ({}) }, '@/lib/id': { uid: () => 'id' },
+    '@/lib/docAi': { readDocument: async () => ({}) }, '@/lib/errors': { friendlyError: (m: string) => m }, '@/lib/id': { uid: () => 'id' },
     '@/lib/scores': { recoveryDefault: () => 'm1', recoveryMember: () => state.members[0], recoveryMemberIds: () => ['m1'] },
     '@/lib/supabase': { supabase },
     '@/store/FamilyStore': { useFamily: () => ({ state, me: { id: 'm2' }, member: () => undefined, update: () => {}, mode: 'synced', refresh: () => readDone.promise }) },

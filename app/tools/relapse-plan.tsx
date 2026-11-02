@@ -5,13 +5,14 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Body, Button, Card, Field, H2, IconButton, Intro, Row, Screen, Section, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import type { RelapsePlan } from '@/types';
 
 export default function RelapsePlanScreen() {
   const { t } = useTranslation('relapse');
-  const { state, update } = useFamily();
+  const { state, update, save } = useFamily();
   const plan = state.relapsePlan;
   const [sign, setSign] = useState('');
   const [who, setWho] = useState('');
@@ -19,6 +20,18 @@ export default function RelapsePlanScreen() {
   const [wont, setWont] = useState('');
 
   const set = (fn: (p: RelapsePlan) => RelapsePlan) => update((s) => ({ ...s, relapsePlan: { ...fn(s.relapsePlan), updatedAt: new Date().toISOString() } }));
+  // Adding a line waits for the store: a refused one stays in its box, with the reason.
+  const [adding, setAdding] = useState(false);
+  const [addErr, setAddErr] = useState<{ on: 'sign' | 'step' | 'wont'; text: string } | null>(null);
+  const add = async (on: 'sign' | 'step' | 'wont', fn: (p: RelapsePlan) => RelapsePlan, clear: () => void) => {
+    if (adding) return;
+    setAdding(true);
+    setAddErr(null);
+    const refused = await save((s) => ({ ...s, relapsePlan: { ...fn(s.relapsePlan), updatedAt: new Date().toISOString() } }));
+    setAdding(false);
+    if (refused) return setAddErr({ on, text: friendlyError(refused) });
+    clear();
+  };
 
   return (
     <Screen>
@@ -43,8 +56,9 @@ export default function RelapsePlanScreen() {
             <View style={{ flex: 1 }}>
               <Field value={sign} onChangeText={setSign} placeholder={t('addSignPlaceholder')} />
             </View>
-            <Button small title={t('common:actions.add')} onPress={() => { if (sign.trim()) set((p) => ({ ...p, warningSigns: [...p.warningSigns, sign.trim()] })); setSign(''); }} />
+            <Button small title={t('common:actions.add')} disabled={adding} onPress={() => { const v = sign; if (v.trim()) void add('sign', (p) => ({ ...p, warningSigns: [...p.warningSigns, v.trim()] }), () => setSign((x) => (x === v ? '' : x))); }} />
           </Row>
+          {addErr?.on === 'sign' ? <Small style={{ color: colors.coralDeep }}>{addErr.text}</Small> : null}
         </Card>
       </Section>
 
@@ -64,7 +78,8 @@ export default function RelapsePlanScreen() {
         <Card style={{ gap: 8 }}>
           <Field value={who} onChangeText={setWho} placeholder={t('whoPlaceholder')} />
           <Field value={action} onChangeText={setAction} placeholder={t('actionPlaceholder')} />
-          <Button small title={t('addStep')} onPress={() => { if (who.trim() && action.trim()) set((p) => ({ ...p, steps: [...p.steps, { who: who.trim(), action: action.trim() }] })); setWho(''); setAction(''); }} />
+          {addErr?.on === 'step' ? <Small style={{ color: colors.coralDeep }}>{addErr.text}</Small> : null}
+          <Button small title={t('addStep')} disabled={adding} onPress={() => { const w = who, a = action; if (w.trim() && a.trim()) void add('step', (p) => ({ ...p, steps: [...p.steps, { who: w.trim(), action: a.trim() }] }), () => { setWho((x) => (x === w ? '' : x)); setAction((x) => (x === a ? '' : x)); }); }} />
         </Card>
       </Section>
 
@@ -83,8 +98,9 @@ export default function RelapsePlanScreen() {
             <View style={{ flex: 1 }}>
               <Field value={wont} onChangeText={setWont} placeholder={t('notDoPlaceholder')} />
             </View>
-            <Button small title={t('common:actions.add')} onPress={() => { if (wont.trim()) set((p) => ({ ...p, whatWeWillNotDo: [...p.whatWeWillNotDo, wont.trim()] })); setWont(''); }} />
+            <Button small title={t('common:actions.add')} disabled={adding} onPress={() => { const v = wont; if (v.trim()) void add('wont', (p) => ({ ...p, whatWeWillNotDo: [...p.whatWeWillNotDo, v.trim()] }), () => setWont((x) => (x === v ? '' : x))); }} />
           </Row>
+          {addErr?.on === 'wont' ? <Small style={{ color: colors.coralDeep }}>{addErr.text}</Small> : null}
         </Card>
       </Section>
     </Screen>
