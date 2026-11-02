@@ -37,7 +37,7 @@ const cutoff = async () => ({ stop_reason: 'max_tokens', content: [{ type: 'text
 const whole = async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'A whole answer.' }] });
 const PRO = {
   org_staff: [{ org_id: 'o1' }],
-  family_links: [{ org_id: 'o1', scopes: {}, guidance: '', organizations: { name: 'P' } }],
+  family_links: [{ org_id: 'o1', ai_allowed: true, scopes: {}, guidance: '', organizations: { name: 'P' } }],
   organizations: [{ id: 'o1', plan: 'practice', plan_until: new Date(Date.now() + 864e5).toISOString() }],
 };
 
