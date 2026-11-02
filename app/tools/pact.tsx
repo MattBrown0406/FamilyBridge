@@ -22,7 +22,7 @@ const SCRIPT_KINDS: ScriptKind[] = ['money', 'housing', 'ride', 'bills', 'legal'
 /** The Family Pact: one living agreement, re-signed by everyone after every change. */
 export default function PactScreen() {
   const { t } = useTranslation('together');
-  const { state, me, member, mode, update, save: saveEdit, poll } = useFamily();
+  const { state, me, member, mode, update, save: saveEdit, poll, readGen } = useFamily();
   // Who can vote on money (as on the Finances screen): approvers still in the family, with an account when synced.
   const approverCount = state.members.filter((m) => !m.left && isApprover(m) && (mode !== 'synced' || !!m.userId)).length;
   const { lovedName, helper, demo } = useTogether();
@@ -33,9 +33,12 @@ export default function PactScreen() {
   const [stale, setStale] = useState(false);
   // Why the last save didn't go through (the server refused it; the store undid it and the sheet opened again).
   const [failed, setFailed] = useState<string | null>(null);
-  // After a refused save, the version it put on screen: the store went back to `base` unless another edit was on top
-  // of the refused one, when that version stays. The next Save builds on whichever is there.
-  const [retryBase, setRetryBase] = useState<PactBase | undefined>(undefined);
+  // After a refused save: the version that save put on screen (the server may have it after all: an answer lost on the
+  // way back), and, while no read has been put on screen since, the store's read count then. Until a read shows, the
+  // pact on screen may be that refused edit, kept by the store with another edit on top, which the server never had:
+  // a save built on it changes no row (or, with the same text, sends nothing), so none is sent until a read shows.
+  const [attempt, setAttempt] = useState<PactBase | undefined>(undefined);
+  const [refusedAt, setRefusedAt] = useState<number | null>(null);
   // A save on its way: Save, Edit and Start wait for it, so only one result at a time touches the sheet. `flight` is
   // read at once (a second tap before the screen draws again); `busy` draws the buttons.
   const [flight] = useState(() => ({ on: false }));
@@ -44,7 +47,8 @@ export default function PactScreen() {
     if (flight.on) return;
     setStale(false);
     setFailed(null);
-    setRetryBase(undefined);
+    setAttempt(undefined);
+    setRefusedAt(null);
     setBase(p ? { version: p.version, body: p.body } : null);
     setEditing(p ? { ...p.body, will: [...p.body.will], wont: [...p.body.wont], answers: { ...p.body.answers } } : template());
   };
@@ -75,73 +79,99 @@ export default function PactScreen() {
       answers: Object.fromEntries(PACT_ANSWER_KINDS.map((k) => [k, clip((editing.answers[k] ?? '').trim(), 300)]).filter(([, v]) => v)),
       invitation: clip(editing.invitation.trim(), 600),
     };
-    const shownNow = currentPact(state);
-    // The store still shows a refused save (another edit was on top of it). The server never had that version, so a
-    // save built on it changes no row, and the draft can't be called unchanged against it: read the family first,
-    // then build on the pact the sheet was opened on, once that is back. If the read can't bring it back yet, nothing
-    // is sent: the sheet stays open with the draft and the first failure's note, and the next Save tries again.
-    const kept = retryBase !== undefined && shownNow && retryBase && shownNow.version === retryBase.version && samePactBody(shownNow.body, retryBase.body) ? retryBase : undefined;
-    const from = base;
-    const outcome = kept ? 'save' : pactSaveOutcome(shownNow, from, body);
-    if (outcome === 'stale') {
-      // Another helper saved (or started a pact) since this sheet opened: saving would erase that. Show theirs, so
-      // this edit can be made again on top of it.
-      open(currentPact(state));
-      setStale(true);
-      return;
+    type Cur = ReturnType<typeof currentPact>;
+    const same = (p: Cur, b: PactBase) => (b === null ? !p : !!p && p.version === b.version && samePactBody(p.body, b.body));
+    // The pact on screen is this sheet's own: the one it was opened on, or this sheet's refused save that reached the
+    // server after all. Anything else is another helper's (or one they started).
+    const ownOf = (p: Cur): { b: PactBase } | undefined => (same(p, base) ? { b: base } : attempt !== undefined && same(p, attempt) ? { b: attempt } : undefined);
+    const unread = refusedAt !== null && readGen() === refusedAt;
+    const cur = currentPact(state);
+    if (!unread) {
+      const own = ownOf(cur);
+      if (!own) {
+        // Another helper saved (or started a pact) since this sheet opened: saving would erase that. Show theirs, so
+        // this edit can be made again on top of it.
+        open(cur);
+        setStale(true);
+        return;
+      }
+      // Nothing changed from the pact on screen: no new version for everyone to sign again. Right after a stale save
+      // that is the other helper's version, so the sheet stays open with its note: nothing of this edit was saved.
+      if (pactSaveOutcome(cur, own.b, body) === 'unchanged') return stale ? undefined : close();
     }
-    // Nothing changed from what the sheet started with: no new version for everyone to sign again. Right after a
-    // stale save that is the other helper's version, so the sheet stays open with its note: nothing of this edit
-    // was saved, and closing it as if it were would hide that.
-    if (outcome === 'unchanged') return stale ? undefined : setEditing(null);
     const now = new Date().toISOString();
     const draft = editing;
-    let wrote = false;
-    let theirs: ReturnType<typeof currentPact> | null = null;
-    let onKept = false;
-    let shown: PactBase = null;
     const lastFailure = failed;
+    let from: PactBase = null;
+    let shown: PactBase = null;
+    let wrote = false;
+    let held = false;
+    let unchanged = false;
+    let theirs: Cur;
     setEditing(null);
     flight.on = true;
     setBusy(true);
     let refused: string | null = null;
+    let readsBefore = 0;
     try {
-      if (kept) await Promise.resolve(poll?.()).catch(() => {});
+      // A read first, so the pact on screen is the server's again.
+      if (unread) await Promise.resolve(poll()).catch(() => {});
+      const stillUnread = unread && readGen() === refusedAt;
+      readsBefore = readGen();
       refused = await saveEdit((s) => {
-        const cur = currentPact(s);
-        onKept = !!kept && !!cur && cur.version === kept.version && samePactBody(cur.body, kept.body);
-        if (onKept) return s;
-        const now2 = pactSaveOutcome(cur, from, body);
-        if (now2 === 'stale') theirs = cur ?? null;
-        if (now2 !== 'save') return s;
+        const live = currentPact(s);
+        if (stillUnread) {
+          held = true;
+          return s;
+        }
+        const own = ownOf(live);
+        if (!own) {
+          theirs = live;
+          return s;
+        }
+        if (pactSaveOutcome(live, own.b, body) === 'unchanged') {
+          unchanged = true;
+          return s;
+        }
+        from = own.b;
         wrote = true;
-        shown = { version: cur ? cur.version + 1 : 1, body };
+        shown = { version: live ? live.version + 1 : 1, body };
         // The server sets the real version; showing the next one right away makes it clear everyone signs again.
-        return { ...s, pacts: cur ? [{ ...cur, body, version: cur.version + 1, updatedBy: me.id, updatedAt: now }] : [{ id: uid(), body, version: 1, updatedBy: me.id, updatedAt: now }] };
+        return { ...s, pacts: live ? [{ ...live, body, version: live.version + 1, updatedBy: me.id, updatedAt: now }] : [{ id: uid(), body, version: 1, updatedBy: me.id, updatedAt: now }] };
       });
     } finally {
       flight.on = false;
       setBusy(false);
     }
-    if (wrote && refused) {
-      // The server refused it: open the sheet again with this draft so it can be saved again, built on the pact the
-      // store shows by then. `base` stays the one from before the first refused save (the store goes back to it);
-      // `retryBase` is this one, if another edit kept it on screen.
-      setRetryBase(shown);
+    if (held) {
+      // No read could show the server's pact yet: nothing sent. The sheet stays open with the draft and the note.
+      setEditing(draft);
+      setFailed(lastFailure ?? friendlyError(null));
+    } else if (unchanged) {
+      // The read showed the server already has this text (a save whose answer was lost): nothing to send.
+      close();
+    } else if (!wrote) {
+      // Another helper's save came in just before this one went out: nothing was saved; show theirs to redo it on.
+      open(theirs!);
+      setStale(true);
+    } else if (refused) {
+      // The server refused it: open the sheet again with this draft, on the pact it was built on. A read-back put on
+      // screen with the refusal already shows the server's copy; otherwise the next Save reads first.
+      setBase(from);
+      setAttempt(shown);
+      setRefusedAt(readGen() !== readsBefore ? null : readsBefore);
       setEditing(draft);
       setStale(false);
       setFailed(friendlyError(refused));
-    } else if (onKept) {
-      // Still the refused copy on screen: nothing sent. The sheet stays open on it (retryBase), with the draft.
-      setEditing(draft);
-      setFailed(lastFailure ?? friendlyError(null));
-    } else if (wrote || theirs === null) setRetryBase(undefined);
-    else {
-      // Another helper's save came in just before this one went out: nothing was saved; show theirs to redo it on.
-      open(theirs);
-      setStale(true);
-    }
+    } else close();
   };
+  const close = () => {
+    setEditing(null);
+    setAttempt(undefined);
+    setRefusedAt(null);
+    setFailed(null);
+  };
+
   const sign = () =>
     update((s) => {
       const cur = currentPact(s);

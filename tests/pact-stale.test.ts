@@ -36,44 +36,60 @@ const el = (type: any, props: any) => ({ type, props });
 const all = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(all) : [n, ...all(n.props?.children)]);
 const text = (n: any): string[] => (n == null || n === false ? [] : typeof n === 'string' ? [n] : Array.isArray(n) ? n.flatMap(text) : typeof n === 'object' ? text(n.props?.children) : []);
 
-function mount(path: string, family: { state: any; refuse?: string | null; queue?: { prev: any; next: any; resolve: (r: string | null) => void }[]; refuseNext?: { reason: string; keep: boolean } | null; server?: any; reconcile?: boolean; polls?: number; sent?: number }) {
+type Fam = {
+  state: any; refuse?: string | null; queue?: { prev: any; next: any; resolve: (r: string | null) => void }[];
+  server?: any; script?: string[]; offline?: boolean; gate?: Promise<void>; polls?: number; sent?: number; gen?: number; read?: () => void;
+};
+function mount(path: string, family: Fam) {
   const slots: any[] = []; let at = 0;
   const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => { slots[k] = typeof v === 'function' ? v(slots[k]) : v; }]; } };
   const updates: any[] = [];
   const me = { id: 'a', role: 'parent', name: 'A' };
-  // Like FamilyStore.save: shows the edit at once; when the server refuses it, the store goes back to what it had
-  // and the promise resolves with the reason. A closure that returns the same state sends nothing.
+  // Like FamilyStore.save: shows the edit at once and resolves with the refusal, or null. A closure that returns the
+  // same state sends nothing. Three ways to drive it:
+  // - server: the real pushDiff against a small server (it sends only what changed and matches on the store's copy).
+  //   Each sent save takes the next outcome from `script` (default ok): ok (refused if it matches nothing), lost
+  //   (written, but the answer is lost), kept (never arrived; another edit is on top, so the store keeps it on
+  //   screen), offline (never arrived; undone). A refusal is then read back, and the read put on screen (readGen moves
+  //   on), unless the family is offline: then it is undone to what was on screen before. `gate` holds a save.
+  // - queue: the test resolves each save; refuse: every save is refused and undone.
   const saveDouble = (fn: any) => {
     updates.push(fn);
     const prev = family.state;
     const next = fn(prev);
+    if (next === prev) return Promise.resolve(null);
     family.state = next;
-    if (family.queue && next !== prev) return new Promise((resolve) => family.queue!.push({ prev, next, resolve }));
-    if (next !== prev && family.refuseNext) {
-      // keep: the refused save wasn't the newest edit, so the store leaves it on screen.
-      const { reason, keep } = family.refuseNext;
-      family.refuseNext = null;
-      if (!keep) family.state = prev;
-      return Promise.resolve(reason);
-    }
-    if (next !== prev && family.server) {
-      // The real pushDiff against a small server: it sends only rows whose columns changed, and its update matches on
-      // the store's copy (plan updated_at, pact version). One that matches nothing is refused; the store then reads
-      // the family and shows the server's copy.
-      return sync.pushDiff(serverClient(family), full(prev), full(next)).then((r: any) => {
-        family.sent = (family.sent ?? 0) + r.sent;
-        if (!r.errors.length) return null;
-        family.state = fromServer(family);
-        return r.errors[0];
-      });
-    }
-    if (next !== prev && family.refuse) { family.state = prev; return Promise.resolve(family.refuse); }
+    if (family.queue) return new Promise((resolve) => family.queue!.push({ prev, next, resolve }));
+    if (family.server) return serverSave(prev, next);
+    if (family.refuse) { family.state = prev; return Promise.resolve(family.refuse); }
     return Promise.resolve(null);
   };
-  // A quiet read: with reconcile, it brings the server's copy back on screen (the queued edit on top has landed).
+  const serverSave = async (prev: any, next: any) => {
+    const how = family.script?.shift() ?? 'ok';
+    if (family.gate) await family.gate;
+    const arrives = how === 'ok' || how === 'lost';
+    // What pushDiff sends (to the real server only if it arrives).
+    const target = arrives ? family : { server: structuredClone(family.server) };
+    const r = await sync.pushDiff(serverClient(target), full(prev), full(next));
+    family.sent = (family.sent ?? 0) + r.sent;
+    const refusal = how === 'ok' ? r.errors[0] ?? null : how === 'lost' ? 'timeout' : 'network request failed';
+    if (!refusal) return null;
+    if (how === 'kept') return refusal;
+    if (how === 'offline' || family.offline) family.state = prev;
+    else readBack();
+    return refusal;
+  };
+  // A read of the family put on screen: the server's copy.
+  const readBack = () => {
+    family.state = fromServer(family);
+    family.gen = (family.gen ?? 0) + 1;
+  };
+  family.read = readBack;
   const pollDouble = async () => {
     family.polls = (family.polls ?? 0) + 1;
-    if (family.reconcile && family.server) family.state = fromServer(family);
+    if (family.offline) return;
+    if (family.server) readBack();
+    else family.gen = (family.gen ?? 0) + 1;
   };
   const { default: Screen } = loadModule(path, {
     '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { Stack: { Screen: 'S' }, router: { push() {} } }, react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
@@ -84,7 +100,7 @@ function mount(path: string, family: { state: any; refuse?: string | null; queue
     '@/lib/financeRules': { neededWith: () => 1 }, '@/lib/id': { uid: () => 'new-id' }, '@/lib/limits': { clip: (s: string) => s },
     '@/lib/scores': { agreedBoundaryCount: () => 0, isApprover: () => true }, '@/lib/together': together,
     '@/lib/errors': { friendlyError: (m: string) => `friendly:${m}` },
-    '@/store/FamilyStore': { useFamily: () => ({ state: family.state, me, member: () => me, mode: 'synced', update: (fn: any) => { updates.push(fn); family.state = fn(family.state); }, save: saveDouble, poll: pollDouble }) },
+    '@/store/FamilyStore': { useFamily: () => ({ state: family.state, me, member: () => me, mode: 'synced', update: (fn: any) => { updates.push(fn); family.state = fn(family.state); }, save: saveDouble, poll: pollDouble, readGen: () => family.gen ?? 0 }) },
     '@/theme': { colors: {}, space: () => 0 }, '@/types': types,
   });
   const render = () => { at = 0; return Screen(); };
@@ -304,84 +320,170 @@ test('round 57: the plan Save waits for the save on its way; a second tap sends 
 });
 
 
-// Round 58/59: a retry built on a refused save the store kept on screen (another edit was on top) could never save: the
-// update matches on the store's copy, which the server never had, so it changed no row; and a pact retry without
-// retyping sent nothing at all (pushDiff sends only the body, which was the same) and closed the sheet. Now the
-// sheet reads the family first and builds on the server's copy once it is back; until then nothing is sent and the
-// draft stays. The store double runs the real pushDiff, so a save that sends nothing can't pass as sent.
+// Rounds 57 to 60: saving again after a refused save. The store may keep a refused edit on screen (another edit was on
+// top), which the server never had: a save built on it changes no row, or, for a pact with the same text, sends nothing.
+// A refusal can also come for a save that did reach the server (its answer lost), and the read-back then shows the
+// same copy the refused save put on screen. So a sheet doesn't trust the copy on screen after its refusal until a read
+// has been put on screen since (readGen): Save then reads first and sends nothing while no read can show. Once a read
+// shows, the copy is the server's: the sheet's own (the one it was taken from, or its refused save that landed after
+// all) is built on, anything else is another helper's. Every case below, for both sheets, runs the real pushDiff.
 const t0 = '2026-11-01T10:00:00.000Z';
-const planFamily = () => {
-  const original = plan('Ann', t0);
-  return { state: { members: [], asks: [], treatmentPlans: [original] }, server: { treatment_plans: { tp: { data: structuredClone(original.data), updated_at: t0 } } }, refuseNext: { reason: 'network request failed', keep: true } } as any;
+type Sheet = {
+  name: string; path: string; save: string; family: () => Fam; start: (h: any) => void; edit: (h: any, v: string) => void;
+  draft: (h: any) => string | null; server: (f: any) => string; done: (h: any) => boolean; teammate: (f: any) => void; orig: string;
 };
-const pactFamily = () => {
-  const p = { id: 'p1', body: v3, version: 3, updatedAt: '' };
-  return { ...fam([p]), server: { family_pacts: { p1: { body: structuredClone(v3), version: 3 } } }, refuseNext: { reason: 'network request failed', keep: true } } as any;
+const driverField = (h: any) => h.find((n: any) => n.props?.placeholder === 'treatment.driverPlaceholder');
+const goalField = (h: any) => h.find((n: any) => n.props?.label === 'pact.goal');
+const SHEETS: Sheet[] = [
+  {
+    name: 'plan', path: 'app/tools/treatment-plan.tsx', save: 'treatment.save', orig: 'Ann',
+    family: () => { const p = plan('Ann', t0); return { state: { members: [], asks: [], treatmentPlans: [p] }, server: { treatment_plans: { tp: { data: structuredClone(p.data), updated_at: t0 } } } }; },
+    start: (h) => h.render(),
+    edit: (h, v) => driverField(h).props.onChangeText(v),
+    draft: (h) => driverField(h).props.value,
+    server: (f) => f.server.treatment_plans.tp.data.driver,
+    // Done: the Saved pill.
+    done: (h) => h.nodes().some((n: any) => n.props?.text === 'treatment.saved'),
+    teammate: (f) => { const r = f.server.treatment_plans.tp; f.server.treatment_plans.tp = { data: { ...r.data, driver: 'Teammate' }, updated_at: '2026-11-01T11:00:00.000Z' }; },
+  },
+  {
+    name: 'pact', path: 'app/tools/pact.tsx', save: 'pact.save', orig: 'original',
+    family: () => ({ ...fam([{ id: 'p1', body: v3, version: 3, updatedAt: '' }]), server: { family_pacts: { p1: { body: structuredClone(v3), version: 3 } } } }),
+    start: (h) => press(h, 'pact.edit'),
+    edit: (h, v) => goalField(h).props.onChangeText(v),
+    // null: the sheet is closed.
+    draft: (h) => goalField(h)?.props.value ?? null,
+    server: (f) => f.server.family_pacts.p1.body.goal,
+    // Done: the sheet closed.
+    done: (h) => !goalField(h),
+    teammate: (f) => { const r = f.server.family_pacts.p1; r.body = { ...r.body, goal: 'Teammate' }; r.version++; },
+  },
+];
+// A step: edit text, save with the outcome of the save it sends, go offline or online, a teammate's save on the server,
+// or a read put on screen (the store's own reload).
+type Step = ['edit', string] | ['save', string?] | ['offline'] | ['online'] | ['teammate'] | ['read'];
+// What a step leaves: requests sent, the server's text, the draft (pact: null when the sheet is closed), the note
+// (first: the refusal's reason; another: savedByAnother; none) and whether it shows as saved.
+type Want = { sent: number; server: string; draft?: string | null; note: 'net' | 'timeout' | 'another' | 'none'; done: boolean };
+const noteOf = (h: any) => {
+  const w = h.words();
+  return w.includes('common:errors.savedByAnother') ? 'another' : w.includes('friendly:timeout') ? 'timeout' : w.includes('friendly:network request failed') ? 'net' : 'none';
 };
-
-test('round 58: a plan retry on a kept refused copy reads first, then saves on the server\'s copy', async () => {
-  const f = planFamily();
-  f.reconcile = true;
-  const h = mount('app/tools/treatment-plan.tsx', f);
-  h.render();
-  h.find((n) => n.props?.value === 'Ann').props.onChangeText('Me 1');
-  await press(h, 'treatment.save');
-  assert.equal(f.state.treatmentPlans[0].data.driver, 'Me 1', 'kept on screen');
-  h.find((n) => n.props?.value === 'Me 1').props.onChangeText('Me 2');
-  await press(h, 'treatment.save');
-  assert.equal(f.polls, 1);
-  assert.equal(f.sent, 1);
-  assert.equal(f.server.treatment_plans.tp.data.driver, 'Me 2', 'landed');
-  assert.ok(h.nodes().some((n) => n.props?.text === 'treatment.saved'));
-  assert.ok(!h.words().includes('common:errors.savedByAnother'));
-});
-
-test('round 59: while the read can\'t bring the server\'s plan back, a retry sends nothing and keeps the draft', async () => {
-  const f = planFamily();
-  const h = mount('app/tools/treatment-plan.tsx', f);
-  h.render();
-  h.find((n) => n.props?.value === 'Ann').props.onChangeText('Me 1');
-  await press(h, 'treatment.save');
-  h.find((n) => n.props?.value === 'Me 1').props.onChangeText('Me 2');
-  for (let i = 0; i < 2; i++) {
-    await press(h, 'treatment.save');
-    assert.equal(f.sent ?? 0, 0, 'nothing sent');
-    assert.ok(fields(h).includes('Me 2'), 'draft kept');
-    assert.ok(h.words().includes('friendly:network request failed'), 'the first failure\'s note');
-    assert.ok(!h.words().includes('common:errors.savedByAnother'));
-    assert.ok(!h.nodes().some((n) => n.props?.text === 'treatment.saved'));
+async function run(sheet: Sheet, steps: [Step, Want?][], label: string) {
+  const f = sheet.family();
+  const h = mount(sheet.path, f);
+  sheet.start(h);
+  for (const [i, [step, want]] of steps.entries()) {
+    if (step[0] === 'edit') sheet.edit(h, step[1]);
+    else if (step[0] === 'save') { f.script = step[1] ? [step[1]] : []; await press(h, sheet.save); f.script = []; }
+    else if (step[0] === 'offline') f.offline = true;
+    else if (step[0] === 'online') f.offline = false;
+    else if (step[0] === 'teammate') sheet.teammate(f);
+    else if (step[0] === 'read') f.read!();
+    if (!want) continue;
+    const at = `${sheet.name} ${label} step ${i + 1}`;
+    assert.equal(f.sent ?? 0, want.sent, `${at}: sent`);
+    assert.equal(sheet.server(f), want.server, `${at}: server`);
+    if ('draft' in want) assert.equal(sheet.draft(h), want.draft, `${at}: draft`);
+    assert.equal(noteOf(h), want.note, `${at}: note`);
+    assert.equal(sheet.done(h), want.done, `${at}: saved/closed`);
   }
-  f.reconcile = true;
-  await press(h, 'treatment.save');
-  assert.equal(f.server.treatment_plans.tp.data.driver, 'Me 2', 'landed once the server\'s copy is back');
-  assert.ok(h.nodes().some((n) => n.props?.text === 'treatment.saved'));
-});
+}
 
-test('round 59: a pact retry without retyping on a kept refused copy: nothing sent and the sheet stays until it can save', async () => {
-  for (const reconcile of [true, false]) {
-    const f = pactFamily();
-    f.reconcile = reconcile;
-    const h = mount('app/tools/pact.tsx', f);
-    press(h, 'pact.edit');
-    h.find((n) => n.props?.label === 'pact.goal').props.onChangeText('mine 1');
-    await press(h, 'pact.save');
-    assert.equal(f.state.pacts[0].version, 4, 'kept on screen');
-    await press(h, 'pact.save');
-    if (!reconcile) {
-      assert.equal(f.sent ?? 0, 0, 'nothing sent');
-      assert.equal(h.find((n) => n.props?.label === 'pact.goal')?.props.value, 'mine 1', 'sheet open with the draft');
-      assert.ok(h.words().includes('friendly:network request failed'));
-      assert.ok(!h.words().includes('common:errors.savedByAnother'));
-      assert.equal(f.state.pacts[0].version, 4, 'no unsaved version 5 on screen');
-      f.reconcile = true;
-      await press(h, 'pact.save');
+for (const sheet of SHEETS) {
+  const O = sheet.orig;
+  const closedOr = (v: string) => (sheet.name === 'pact' ? null : v);
+  test(`saving again (${sheet.name}): 1. refused, kept on screen; no read can show; Save sends nothing and keeps the draft`, async () => {
+    await run(sheet, [
+      [['edit', 'X']], [['save', 'kept'], { sent: 1, server: O, draft: 'X', note: 'net', done: false }],
+      [['offline']], [['save'], { sent: 1, server: O, draft: 'X', note: 'net', done: false }],
+      [['save'], { sent: 1, server: O, draft: 'X', note: 'net', done: false }],
+    ], '1');
+  });
+  test(`saving again (${sheet.name}): 2. refused, kept; the read before the retry shows the server's copy; it saves`, async () => {
+    await run(sheet, [
+      [['edit', 'X']], [['save', 'kept']],
+      [['save'], { sent: 2, server: 'X', draft: closedOr('X'), note: 'none', done: true }],
+    ], '2');
+    // The same with the store's own reload landing first.
+    await run(sheet, [
+      [['edit', 'X']], [['save', 'kept']], [['read']],
+      [['save'], { sent: 2, server: 'X', draft: closedOr('X'), note: 'none', done: true }],
+    ], '2b');
+  });
+  test(`saving again (${sheet.name}): 3. the answer was lost but the save landed; the read-back shows it; Save goes on`, async () => {
+    // Unchanged: the plan saves the same text again on its own copy; the pact has nothing new and closes as saved.
+    await run(sheet, [
+      [['edit', 'X']], [['save', 'lost'], { sent: 1, server: 'X', draft: 'X', note: 'timeout', done: false }],
+      [['save'], { sent: sheet.name === 'pact' ? 1 : 2, server: 'X', draft: closedOr('X'), note: 'none', done: true }],
+    ], '3');
+    // Retyped: saves the new text on top of it.
+    await run(sheet, [
+      [['edit', 'X']], [['save', 'lost']], [['edit', 'Y']],
+      [['save'], { sent: 2, server: 'Y', draft: closedOr('Y'), note: 'none', done: true }],
+    ], '3b');
+  });
+  test(`saving again (${sheet.name}): 4. undone offline, then a retry whose answer is lost and read back, then Save`, async () => {
+    await run(sheet, [
+      [['edit', 'X']], [['save', 'offline'], { sent: 1, server: O, draft: 'X', note: 'net', done: false }],
+      [['save', 'lost'], { sent: 2, server: 'X', draft: 'X', note: 'timeout', done: false }],
+      [['save'], { sent: sheet.name === 'pact' ? 2 : 3, server: 'X', draft: closedOr('X'), note: 'none', done: true }],
+    ], '4');
+  });
+  test(`saving again (${sheet.name}): 5. another helper's save lands before the retry: theirs is shown, nothing sent`, async () => {
+    await run(sheet, [
+      [['edit', 'X']], [['save', 'kept']], [['teammate']],
+      [['save'], { sent: 1, server: 'Teammate', draft: 'Teammate', note: 'another', done: false }],
+      // Saving theirs unchanged saves nothing; an edit of one's own on top of it saves.
+      [['save'], { sent: 1, server: 'Teammate', draft: 'Teammate', note: 'another', done: false }],
+      [['edit', 'Teammate, X']], [['save'], { sent: 2, server: 'Teammate, X', draft: closedOr('Teammate, X'), note: 'none', done: true }],
+    ], '5');
+  });
+  test(`saving again (${sheet.name}): 6. a third press after two refusals, with and without retyping`, async () => {
+    for (const retype of [false, true]) {
+      const last = retype ? 'Y' : 'X';
+      // Kept, then a retry that is refused offline (undone, no read shows), then a third press.
+      await run(sheet, [
+        [['edit', 'X']], [['save', 'kept']],
+        [['save', 'offline'], { sent: 2, server: O, draft: 'X', note: 'net', done: false }],
+        ...(retype ? [[['edit', 'Y']] as [Step]] : []),
+        [['offline']], [['save'], { sent: 2, server: O, draft: last, note: 'net', done: false }],
+        [['online']], [['save'], { sent: 3, server: last, draft: closedOr(last), note: 'none', done: true }],
+      ], `6 ${retype ? 'retyped' : 'same'}`);
     }
-    assert.equal(f.sent, 1, `sent once (${reconcile})`);
-    assert.equal(f.server.family_pacts.p1.version, 4, `landed (${reconcile})`);
-    assert.equal(f.server.family_pacts.p1.body.goal, 'mine 1');
-    assert.ok(!h.nodes().some((n) => n.props?.label === 'pact.goal'), 'sheet closed');
-  }
-});
+  });
+  test(`saving again (${sheet.name}): 7. an unchanged Save`, async () => {
+    // With nothing typed: the pact has nothing new to sign and closes; the plan saves the same plan again.
+    await run(sheet, [[['save'], { sent: sheet.name === 'pact' ? 0 : 1, server: O, draft: closedOr(O), note: 'none', done: true }]], '7');
+  });
+  test(`saving again (${sheet.name}): 8. Save while one is on its way sends nothing more`, async () => {
+    const f = sheet.family();
+    let release!: () => void;
+    f.gate = new Promise<void>((r) => { release = r; });
+    const h = mount(sheet.path, f);
+    sheet.start(h);
+    sheet.edit(h, 'X');
+    const first = press(h, sheet.save);
+    // The pact sheet is closed while its save is on its way; the plan's Save shows Saving… and is disabled.
+    if (sheet.name === 'plan') {
+      const b = button(h, (n) => n.props.icon === 'save');
+      assert.equal(b.props.disabled, true);
+      assert.equal(b.props.title, 'common:actions.saving');
+      b.props.onPress();
+    } else {
+      const edit = button(h, (n) => n.props.icon === 'create-outline');
+      assert.equal(edit.props.disabled, true);
+      edit.props.onPress();
+      assert.ok(!goalField(h), 'no sheet while the save is on its way');
+    }
+    release();
+    await first;
+    await new Promise((r) => setImmediate(r));
+    assert.equal(h.updates.length, 1);
+    assert.equal(f.sent, 1);
+    assert.equal(sheet.server(f), 'X');
+  });
+}
 
 test('round 58: Edit and Start wait for a pact save on its way', async () => {
   const f: any = { ...fam([{ id: 'p1', body: v3, version: 3, updatedAt: '' }]), queue: [] };

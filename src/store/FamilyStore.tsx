@@ -158,6 +158,12 @@ interface Store {
    *  afterWrite (after the app's own write went through): a read already running may have read before the write, so
    *  this waits for it and resolves with a quiet read that starts after it. Never fails or opens the offline screen. */
   poll: (opts?: { afterWrite?: boolean }) => Promise<void>;
+  /**
+   * How many reads of the family have been put on screen (a read-back after a refused save included). A screen whose
+   * save was refused compares it: once it has moved on, what the store shows is the server's copy, not an edit the
+   * server never had that the store kept on screen.
+   */
+  readGen: () => number;
   approveMember: (memberId: string, approve: boolean) => Promise<string | null>;
   update: (fn: (s: FamilyState) => FamilyState) => void;
   /** update() for a screen that waits on the save: resolves with the server's refusal of this edit's save (its first
@@ -264,6 +270,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   // newest failed save's offline undo goes back here, not only to its own copy (which still holds those failed edits).
   // Cleared by a read shown or a save that reached the server (it would undo that save too).
   const failedBase = useRef<FamilyState | null>(null);
+  // Reads of the family put on screen (see readGen).
+  const readsShown = useRef(0);
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The live channel's debounced background reload (also used when the app comes back to the foreground).
@@ -545,6 +553,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             return;
           }
           setBoth(loaded);
+          readsShown.current++;
           loadedFamily.current = loaded.familyId ?? null;
           failedBase.current = null;
           // The care part (professional messages, tasks) couldn't be read. With a save failed, it may still show what the
@@ -797,6 +806,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
                 const loaded = await loadFamily(sb, next.familyId, s.user.id, localPart(stateRef.current), { prevCare: prev.care, onCareUnreadable: () => { careUnreadable = true; } });
                 if (!stale() && writeCount.current === write) {
                   setBoth(loaded);
+                  readsShown.current++;
                   loadedFamily.current = loaded.familyId ?? null;
                   failedBase.current = null;
                   shown = true;
@@ -1152,6 +1162,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     if (!s || s.user.id !== uid || identity.current !== uid) return Promise.resolve();
     return quietRead(s, `${epoch.current}:${uid}`);
   };
+  const readGen = useCallback(() => readsShown.current, []);
   const poll = useCallback((opts?: { afterWrite?: boolean }): Promise<void> => {
     const s = sessionRef.current;
     if (!s || identity.current !== s.user.id) return Promise.resolve();
@@ -1202,9 +1213,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     return {
       state, mode, ready: mode !== 'loading', me, session, syncError: cleanupError ?? syncError, isAdmin, pendingFamilyName,
       update, save, reset, member: (id) => byId.get(id), refresh, poll, approveMember,
-      startDemo, leaveDemo, signIn, signUp, signOut, markDeletion, unmarkDeletion, forgetDeleted, createFamily, joinFamily, createOrg, joinOrg,
+      startDemo, leaveDemo, signIn, signUp, signOut, readGen, markDeletion, unmarkDeletion, forgetDeleted, createFamily, joinFamily, createOrg, joinOrg,
     };
-  }, [state, mode, session, syncError, cleanupError, isAdmin, pendingFamilyName, update, save, reset, refresh, poll, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, markDeletion, unmarkDeletion, forgetDeleted, createFamily, joinFamily, createOrg, joinOrg]);
+  }, [state, mode, session, syncError, cleanupError, isAdmin, pendingFamilyName, update, save, reset, refresh, poll, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, readGen, markDeletion, unmarkDeletion, forgetDeleted, createFamily, joinFamily, createOrg, joinOrg]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
