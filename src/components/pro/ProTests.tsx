@@ -158,7 +158,7 @@ export function ProTests({ row }: { row: CaseRow }) {
         ) : null}
         <Row>
           <Body style={{ flex: 1 }}>{t('sheet.observed')}</Body>
-          <Switch value={observed} onValueChange={setObserved} />
+          <Switch value={observed} onValueChange={setObserved} accessibilityLabel={t('sheet.observed')} />
         </Row>
         <Field label={t('sheet.note')} value={note} onChangeText={(v) => setNote(limitTyped(note, v, LIMITS.testNote))} />
         <Small>{tp('programTestNote')}</Small>
