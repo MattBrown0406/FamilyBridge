@@ -231,6 +231,8 @@ function Settings() {
   const [settingErr, setSettingErr] = useState<string | null>(null);
   const { busy, guard } = useBusy();
   if (!data) return <Loading error={error} reload={reload} />;
+  // Settings that couldn't be read show no switches (an unread flag would show as off), only a way to read again.
+  if (!data.config) return <Loading error={t('settings.unread')} reload={reload} />;
   // As the database reads it (a hand-written "true" or 1 also turns it on).
   const requiresPlus = flagOn(data.config.crisis_requires_plus);
   return (

@@ -78,7 +78,8 @@
   "typeToConfirm": "Type {{value}} to confirm",
   "settings": {
     "crisisPlus": "24-hour crisis session requires Plus",
-    "crisisPlusBody": "Off: every family can start a session from SOS. On: it's a FamilyBridge Plus benefit (turn on once subscriptions are live)."
+    "crisisPlusBody": "Off: every family can start a session from SOS. On: it's a FamilyBridge Plus benefit (turn on once subscriptions are live).",
+    "unread": "We couldn't read the settings."
   },
   "activityIntro": "Everything done in the admin portal, newest first.",
   "actions": {

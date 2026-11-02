@@ -15,7 +15,8 @@ export interface AdminOverview {
   activeCrisis: number | null;
   premiumFamilies: number | null;
   crisisLines: number | null;
-  config: Record<string, unknown>;
+  /** null when the admin function couldn't read app_config (not an empty config: every flag would read as off). */
+  config: Record<string, unknown> | null;
 }
 export interface AdminFamilyRow { id: string; name: string; createdAt: string; members: number; pending: number; practices: string[]; premium: boolean }
 export interface AdminMember { id: string; name: string; role: Role; relation: string; status: 'active' | 'pending'; userId: string | null; email: string | null; banned: boolean;

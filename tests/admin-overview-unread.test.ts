@@ -12,11 +12,14 @@ const el = (type: any, props: any) => ({ type, props });
 const find = (n: any, pred: (x: any) => boolean): any => { if (!n || typeof n !== 'object') return null; if (Array.isArray(n)) { for (const x of n) { const r = find(x, pred); if (r) return r; } return null; } if (pred(n)) return n; return find(n.props?.children, pred); };
 const texts = (n: any): string[] => (typeof n === 'string' ? [n] : !n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(texts) : texts(n.props?.children));
 
-function overview(data: Record<string, unknown>) {
+function section(name: string, data: Record<string, unknown>) {
   const deps: Record<string, any> = {};
   for (const [, s] of source(PATH).matchAll(/from '([^']+)'/g)) deps[s] = new Proxy({}, { get: (_o, k) => String(k) });
   Object.assign(deps, {
-    react: { useState: (i: any) => [i, () => {}] },
+    // AdminHome's first state is the section shown; the rest keep their initial values.
+    react: { useState: (() => { let first = true; return (i: any) => [first ? ((first = false), name) : i, () => {}]; })() },
+    '@/components/useBusy': { useBusy: () => ({ busy: false, guard: (f: any) => f }) },
+    '@/lib/configFlag': { flagOn: (v: unknown) => v === true },
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'react-i18next': { useTranslation: (ns: string) => ({ t: (k: string) => `${ns}:${k}` }) },
     'expo-router': { Stack: { Screen: 'StackScreen' }, router: {} },
@@ -25,20 +28,21 @@ function overview(data: Record<string, unknown>) {
     '@/theme': { colors: {}, radius: {}, space: () => 0, textColor: (c: string) => c },
   });
   const { default: AdminHome } = loadModule(PATH, deps);
-  const gate = find(AdminHome(), (n) => typeof n.type === 'function' && n.type.name === 'Overview');
-  assert.ok(gate, 'the Overview section');
+  const fn = name[0].toUpperCase() + name.slice(1);
+  const gate = find(AdminHome(), (n) => typeof n.type === 'function' && n.type.name === fn);
+  assert.ok(gate, `the ${fn} section`);
   return gate.type(gate.props);
 }
 
 const counts = { accounts: 3, families: 2, practices: 1, pendingMembers: 0, pendingStaff: 0, activeCrisis: 0, premiumFamilies: 0, config: {} };
 
 test('admin Overview: an unread crisis-line count says it could not check (en and es)', () => {
-  const unread = texts(overview({ ...counts, crisisLines: null }));
+  const unread = texts(section('overview', { ...counts, crisisLines: null }));
   assert.ok(unread.includes('admin:crisisLineUnknown'), `${unread}`);
   assert.ok(!unread.includes('admin:noCrisisLine'), 'not claimed as none');
-  const none = texts(overview({ ...counts, crisisLines: 0 }));
+  const none = texts(section('overview', { ...counts, crisisLines: 0 }));
   assert.ok(none.includes('admin:noCrisisLine') && !none.includes('admin:crisisLineUnknown'), 'none read: the warning as before');
-  const one = texts(overview({ ...counts, crisisLines: 1 }));
+  const one = texts(section('overview', { ...counts, crisisLines: 1 }));
   assert.ok(!one.includes('admin:noCrisisLine') && !one.includes('admin:crisisLineUnknown'), 'one set up: neither');
   const want: Record<string, string> = {
     en: "We couldn't check whether a crisis line is set up. Open Practices to check.",
@@ -53,4 +57,20 @@ test('AdminOverview types every count as number | null', () => {
   for (const k of ['accounts', 'families', 'practices', 'pendingMembers', 'pendingStaff', 'activeCrisis', 'premiumFamilies', 'crisisLines']) {
     assert.match(body, new RegExp(`\\b${k}: number \\| null;`), k);
   }
+});
+
+// Round 84: config is null when app_config couldn't be read; flagOn(undefined) would show every switch as off.
+test('admin Settings: unread settings show no switches, only a line and a way to read again (en and es)', () => {
+  const unread = section('settings', { ...counts, crisisLines: 1, config: null });
+  assert.equal(find(unread, (n) => n.type === 'Switch'), null, 'no switch shown as off');
+  const gate = find(unread, (n) => n.type === 'AdminLoading');
+  assert.ok(gate, 'the read-again state');
+  assert.equal(gate.props.error, 'admin:settings.unread');
+  assert.equal(typeof gate.props.reload, 'function');
+  const read = section('settings', { ...counts, crisisLines: 1, config: { crisis_requires_plus: true } });
+  const sw = find(read, (n) => n.type === 'Switch');
+  assert.ok(sw && sw.props.value === true, 'read settings: the switch as stored');
+  const want: Record<string, string> = { en: "We couldn't read the settings.", es: 'No pudimos leer la configuración.' };
+  for (const l of ['en', 'es']) assert.equal(JSON.parse(readFileSync(`src/locales/${l}/admin.json`, 'utf8')).settings.unread, want[l]);
+  assert.match(source('src/lib/adminApi.ts'), /config: Record<string, unknown> \| null;/);
 });
