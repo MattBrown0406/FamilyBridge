@@ -1,4 +1,9 @@
 {
+  "notFound": {
+    "title": "Página no encontrada",
+    "body": "Ese enlace no lleva a ninguna parte de FamilyBridge. Puede estar mal escrito o desactualizado.",
+    "home": "Ir a FamilyBridge"
+  },
   "crash": {
     "title": "Algo salió mal en esta pantalla",
     "body": "Lo que guardaste está a salvo. Inténtalo de nuevo y, si sigue pasando, cierra la app y vuelve a abrirla.",

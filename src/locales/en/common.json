@@ -1,4 +1,9 @@
 {
+  "notFound": {
+    "title": "Page not found",
+    "body": "That link doesn't go anywhere in FamilyBridge. It may be mistyped or out of date.",
+    "home": "Go to FamilyBridge"
+  },
   "crash": {
     "title": "Something went wrong on this screen",
     "body": "What you've saved is safe. Try again, and if this keeps happening, close the app and open it again.",
