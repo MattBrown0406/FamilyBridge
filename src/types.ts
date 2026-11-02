@@ -196,6 +196,9 @@ export interface DrugTest {
   loggedByOrgId?: string;
   /** Set when a partner lab sent this result (lab-verified; nobody in the family can edit it). */
   labId?: string;
+  /** The lab's own id for this result (external_ref). It stays when the lab partner is deleted (labId then empty), so
+   *  such a row is still a lab result, not one the family logged. Read only; never written by the app. */
+  externalRef?: string;
   reportUrl?: string;
   createdAt: string;
 }

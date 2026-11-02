@@ -151,11 +151,11 @@ export default function DrugTests() {
   const demo = mode === 'demo';
   const whoLogged = (x: DrugTest) =>
     familyLoggerGone(x, state.members, demo) ? t('common:formerMember')
-    : x.labId ? t('by.lab', { lab: labs.find((l) => l.id === x.labId)?.name ?? t('by.partnerLab') }) : x.loggedByStaffId || x.loggedByOrgId ? t('by.professional') : x.loggedByMemberId ? t('by.member', { name: member(x.loggedByMemberId)?.name ?? '' }) : t('by.program');
+    : x.labId || x.externalRef ? t('by.lab', { lab: labs.find((l) => l.id === x.labId)?.name ?? t('by.partnerLab') }) : x.loggedByStaffId || x.loggedByOrgId ? t('by.professional') : x.loggedByMemberId ? t('by.member', { name: member(x.loggedByMemberId)?.name ?? '' }) : t('by.program');
 
   const card = (x: DrugTest) => {
     const p = member(x.memberId);
-    const mine = !!x.loggedByMemberId && x.loggedByMemberId === me.id && !x.labId;
+    const mine = !!x.loggedByMemberId && x.loggedByMemberId === me.id && !x.labId && !x.externalRef;
     // A family approver can remove a test whose logger is gone (left, or deleted), so it doesn't stay forever.
     const canDelete = mine || (familyLoggerGone(x, state.members, demo) && canManageFamily(me, state.members, demo));
     return (

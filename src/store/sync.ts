@@ -139,7 +139,7 @@ const drugTests: Spec<DrugTest> = {
   table: 'drug_tests',
   key: (x) => x.id,
   toRow: (x, f) => ({ id: x.id, family_id: f, member_id: x.memberId, day: x.day, kind: x.kind, source: x.source, result: x.result, substances: x.substances, observed: x.observed, note: x.note ?? null, logged_by_member: x.loggedByMemberId ?? null, logged_by_staff: x.loggedByStaffId ?? null }),
-  fromRow: (r) => ({ id: r.id, memberId: r.member_id, day: r.day, kind: r.kind, source: r.source, result: r.result, substances: r.substances ?? [], observed: r.observed, note: opt(r.note), loggedByMemberId: opt(r.logged_by_member), loggedByStaffId: opt(r.logged_by_staff), loggedByOrgId: opt(r.logged_by_org), labId: opt(r.lab_id), reportUrl: opt(r.report_url), createdAt: ts(r.created_at)! }),
+  fromRow: (r) => ({ id: r.id, memberId: r.member_id, day: r.day, kind: r.kind, source: r.source, result: r.result, substances: r.substances ?? [], observed: r.observed, note: opt(r.note), loggedByMemberId: opt(r.logged_by_member), loggedByStaffId: opt(r.logged_by_staff), loggedByOrgId: opt(r.logged_by_org), labId: opt(r.lab_id), externalRef: opt(r.external_ref), reportUrl: opt(r.report_url), createdAt: ts(r.created_at)! }),
 };
 const letters: Spec<InterventionLetter> = {
   table: 'intervention_letters',
