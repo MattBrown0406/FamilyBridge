@@ -4183,5 +4183,34 @@ do $$ begin
   assert has_function_privilege('service_role', 'public.clear_family_insights(uuid)', 'execute'), 'service role';
 end $$;
 
+-- 59p) After a member's account goes, an insight from a read that started before (created_at earlier than the clear)
+--      is refused ('insights_cleared'); one read since is stored; other families are untouched; the stamp isn't
+--      the app's to read or write.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-000000059fa1'), ('00000000-0000-0000-0000-000000059fa2');
+insert into families(id, name) values ('00000000-0000-0000-0000-000000059ff1', 'In flight 59p'), ('00000000-0000-0000-0000-000000059ff2', 'Other 59p');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-000000059fb1', '00000000-0000-0000-0000-000000059ff1', '00000000-0000-0000-0000-000000059fa1', 'Pa', 'parent', 'active'),
+  ('00000000-0000-0000-0000-000000059fb2', '00000000-0000-0000-0000-000000059ff1', '00000000-0000-0000-0000-000000059fa2', 'Sib', 'sibling', 'active');
+do $$ declare ok boolean := false; begin
+  assert delete_account_membership('00000000-0000-0000-0000-000000059fb2') = 'member', 'Sib''s account goes';
+  assert (select cleared_at = now() from family_insights_cleared where family_id = '00000000-0000-0000-0000-000000059ff1'), 'stamped';
+  -- The run that started a minute ago, before the clear, finishes now: refused.
+  begin
+    insert into family_insights(family_id, trigger, data, created_at)
+      values ('00000000-0000-0000-0000-000000059ff1', 'daily', '{"window": {"signals": [{"quote": "Sib''s words"}]}}', now() - interval '1 minute');
+  exception when others then ok := sqlerrm = 'insights_cleared' and sqlstate = '23514';
+  end;
+  assert ok, 'an insight read before the clear is refused';
+  -- A run that starts after it (here: the same moment) is stored; another family's older read is too.
+  insert into family_insights(family_id, trigger, data) values ('00000000-0000-0000-0000-000000059ff1', 'daily', '{}');
+  insert into family_insights(family_id, trigger, data, created_at) values ('00000000-0000-0000-0000-000000059ff2', 'daily', '{}', now() - interval '1 minute');
+  assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-000000059ff1'), 'the new read is stored';
+  assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-000000059ff2'), 'another family is untouched';
+  assert not has_table_privilege('authenticated', 'public.family_insights_cleared', 'select')
+     and not has_table_privilege('authenticated', 'public.family_insights_cleared', 'insert')
+     and not has_table_privilege('anon', 'public.family_insights_cleared', 'select'), 'not the app''s';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

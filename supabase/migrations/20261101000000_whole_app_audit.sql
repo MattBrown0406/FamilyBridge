@@ -3450,3 +3450,41 @@ begin
 end $$;
 revoke all on function public.admin_remove_member(uuid) from public, anon, authenticated;
 grant execute on function public.admin_remove_member(uuid) to service_role;
+
+-- 59p) An insights run already under way when a member's account went (it read the family first, then asked the AI)
+--     stored its result afterwards, with the quotes of the person just removed. Clearing now stamps the family
+--     (family_insights_cleared.cleared_at), and family_insights refuses a row made from a read that started before
+--     that stamp (created_at is when the run started gathering) with 'insights_cleared'. The insights function
+--     treats a failed insert like any other failure: the daily run logs it, a requested run answers that insights
+--     are unavailable right now and doesn't count the free use (it's counted only after the insert); the next run
+--     reads the family again. The stamp table is the server's only (no app access).
+create table if not exists public.family_insights_cleared (
+  family_id uuid primary key references public.families(id) on delete cascade,
+  cleared_at timestamptz not null
+);
+alter table public.family_insights_cleared enable row level security;
+revoke all on public.family_insights_cleared from public, anon, authenticated;
+
+create or replace function public.clear_family_insights(p_family uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  delete from family_insights where family_id = p_family;
+  insert into family_insights_cleared(family_id, cleared_at) values (p_family, now())
+  on conflict (family_id) do update set cleared_at = excluded.cleared_at;
+end $$;
+revoke all on function public.clear_family_insights(uuid) from public, anon, authenticated;
+grant execute on function public.clear_family_insights(uuid) to service_role;
+
+create or replace function public.guard_insight_after_clear()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from family_insights_cleared c where c.family_id = new.family_id and new.created_at < c.cleared_at) then
+    raise exception 'insights_cleared' using errcode = '23514',
+      detail = 'This insight was read before the family''s insights were cleared.';
+  end if;
+  return new;
+end $$;
+revoke all on function public.guard_insight_after_clear() from public, anon, authenticated;
+drop trigger if exists guard_insight_after_clear on public.family_insights;
+create trigger guard_insight_after_clear before insert on public.family_insights
+  for each row execute function public.guard_insight_after_clear();
