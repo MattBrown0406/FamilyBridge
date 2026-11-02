@@ -41,10 +41,11 @@ Deno.serve(async (req) => {
 
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   // Sandbox purchases (TestFlight, App Review) are test money on real accounts. App Review must still be able to
-  // unlock Plus and a practice plan with one, so a sandbox event may start an entitlement or move it to a later date,
-  // and nothing else: it never shortens, cancels or ends one (a stored row doesn't say whether it came from the
-  // sandbox, so it may be a real purchase), never takes over or stops a Square subscription, and grants an SOS credit
-  // only where REVENUECAT_SANDBOX_CREDITS is 'true'.
+  // unlock Plus and a practice plan with one, so a sandbox event may start Plus or move it to a later date, and give a
+  // practice plan to a practice that has none running, and nothing else: it never shortens, cancels or ends one (a
+  // stored row doesn't say whether it came from the sandbox, so it may be a real purchase), never replaces another
+  // payer's or a Square plan, moves nothing on a transfer, and grants an SOS credit only where
+  // REVENUECAT_SANDBOX_CREDITS is 'true'.
   const sandbox = String(ev.environment ?? '').toUpperCase() === 'SANDBOX';
   // A restore on another account moves the purchase there (no app_user_id; transferred_from / transferred_to instead).
   if (ev.type === 'TRANSFER') return transfer(admin, ev, sandbox);
@@ -225,6 +226,12 @@ async function transfer(admin: any, ev: any, sandbox: boolean): Promise<Response
   const from = ids(ev.transferred_from);
   const to = ids(ev.transferred_to)[0];
   if (!from.length || !to) return new Response('ignored');
+  // A sandbox restore moves nothing: what the old accounts hold may be a real purchase (copying it would give two
+  // accounts Plus on one payment), and App Review doesn't need transfers.
+  if (sandbox) {
+    console.log('revenuecat: sandbox transfer ignored', { from, to });
+    return new Response('sandbox: transfer ignored');
+  }
   // Reads are checked like writes: a failed one answers 500 so RevenueCat retries (every step is safe to repeat).
   const { data: moved, error: movedErr } = await admin.from('plus_subscribers').select('*').in('user_id', from).order('active_until', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
   if (movedErr) return new Response(movedErr.message, { status: 500 });
@@ -241,15 +248,9 @@ async function transfer(admin: any, ev: any, sandbox: boolean): Promise<Response
       // subscription still goes and families are recomputed; anything else is retried (RevenueCat retries on 5xx).
       if (error && error.code !== '23503') return new Response(error.message, { status: 500 });
     }
-    // A sandbox restore only adds: the old accounts keep what they have (it may be a real purchase).
-    if (sandbox) {
-      const failed = await recomputeFamilies(admin, [to]);
-      return failed ? new Response(failed, { status: 500 }) : new Response('sandbox: copied, nothing removed');
-    }
     const { error } = await admin.from('plus_subscribers').delete().in('user_id', from);
     if (error) return new Response(error.message, { status: 500 });
   }
-  if (sandbox) return new Response('sandbox: nothing removed');
   // A practice plan bought in the App Store moves too: its renewals now come for the new account, and would otherwise
   // find no practice.
   const { error: billErr } = await admin.from('practice_billing').update({ apple_user_id: to, updated_at: new Date().toISOString() }).eq('source', 'apple').in('apple_user_id', from);
@@ -309,15 +310,22 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   }
   if (!orgId) return new Response('no practice', { status: 200 });
   const now = new Date().toISOString();
-  const { data: bill, error: billErr } = await admin.from('practice_billing').select('source, status, square_subscription_id').eq('org_id', orgId).maybeSingle();
+  const { data: bill, error: billErr } = await admin.from('practice_billing').select('source, status, square_subscription_id, apple_user_id').eq('org_id', orgId).maybeSingle();
   if (billErr) return fail(billErr);
   // A practice already renewing on Square keeps that; the App Store purchase is logged for follow-up.
   const { data: orgNow, error: orgErr } = await admin.from('organizations').select('plan_until').eq('id', orgId).maybeSingle();
   if (orgErr) return fail(orgErr);
   if (sandbox) {
-    // Never a takeover from Square (nor its cancel, nor a double-billing note), and never time cut short.
-    if (bill?.source === 'square') return new Response('sandbox: square owns this plan');
-    if (orgNow?.plan_until && new Date(orgNow.plan_until).getTime() >= ev.expiration_at_ms) return new Response('already paid through');
+    // A sandbox purchase only ever gives a plan to a practice without one: the write below replaces the whole plan
+    // (tier, payer, status), so a practice with a running plan (paid, or set by an admin), a Square row, or another
+    // payer's App Store row is left as it is. A lapsed App Store row of this same buyer (e.g. their own sandbox plan
+    // renewing) may be renewed. Logged, and 200 so RevenueCat doesn't retry.
+    const running = !!orgNow?.plan_until && new Date(orgNow.plan_until).getTime() > Date.now();
+    const otherRow = !!bill && bill.status !== 'canceled' && !(bill.source === 'apple' && bill.apple_user_id === userId);
+    if (bill?.source === 'square' || running || otherRow) {
+      console.log('revenuecat: sandbox practice purchase not applied, the practice has a plan', { org_id: orgId, user_id: userId, product_id: ev.product_id, transaction_id: ev.transaction_id ?? null });
+      return new Response('sandbox: practice already has a plan');
+    }
   }
   if (ev.type === 'REFUND_REVERSED') {
     // A reversed refund is no new purchase: it never moves a practice off Square (or flags double billing), and never

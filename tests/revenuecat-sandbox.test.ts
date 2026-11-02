@@ -170,14 +170,65 @@ test('a SANDBOX purchase unlocks a practice plan for an owner with none', async 
   assert.equal(h.tables.practice_billing[0].source, 'apple');
 });
 
-test('a SANDBOX transfer copies a longer subscription over but removes nothing from the old account', async () => {
-  const until = iso(Date.now() + 30 * DAY);
-  const h = load({ family_members: [], plus_subscribers: [{ user_id: U, product_id: PLUS, active_until: until }], practice_billing: [{ org_id: 'o1', source: 'apple', apple_user_id: U }], family_subscriptions: [] });
+test('a SANDBOX transfer moves and copies nothing (logged, 200)', async () => {
+  const until = iso(Date.now() + 300 * DAY);
+  const h = load({ family_members: [{ id: 'm2', family_id: 'F2', user_id: U2, status: 'active', created_at: '1' }], plus_subscribers: [{ user_id: U, product_id: PLUS, active_until: until }], practice_billing: [{ org_id: 'o1', source: 'apple', apple_user_id: U }], family_subscriptions: [] });
   assert.equal((await h.send({ type: 'TRANSFER', environment: 'SANDBOX', transferred_from: [U], transferred_to: [U2] })).status, 200);
-  assert.ok(h.tables.plus_subscribers.some((r) => r.user_id === U && r.active_until === until), 'the old account keeps it');
-  assert.ok(h.tables.plus_subscribers.some((r) => r.user_id === U2));
+  assert.deepEqual(h.tables.plus_subscribers, [{ user_id: U, product_id: PLUS, active_until: until }], 'nothing copied to the new account, nothing removed');
+  assert.deepEqual(h.tables.family_subscriptions, []);
   assert.equal(h.tables.practice_billing[0].apple_user_id, U);
-  assert.ok(!h.writes.some((w) => w.startsWith('delete')));
+  assert.deepEqual(h.writes, []);
+  assert.ok(h.logged.some((a) => JSON.stringify(a).includes('transfer')));
+});
+
+// Round 64: the practice write replaces the whole plan (tier, payer, status), so a sandbox purchase is applied only to
+// a practice with no running plan and no live row of another payer.
+const PRAC = 'com.familybridgeapp.app.practice_monthly';
+const owner = [{ org_id: 'o1', user_id: U, role: 'owner', status: 'active', created_at: '1' }];
+
+test("a SANDBOX Solo purchase on the last day of a real Practice plan doesn't downgrade it", async () => {
+  const until = iso(Date.now() + 12 * 3600e3);
+  const bill = { org_id: 'o1', source: 'apple', apple_user_id: U, status: 'canceling', plan: 'practice', period: 'monthly', updated_at: iso(Date.now() - 20 * DAY) };
+  const h = load({ org_staff: owner, practice_billing: [{ ...bill }], organizations: [{ id: 'o1', plan: 'practice', plan_until: until, billing_period: 'monthly' }] });
+  assert.equal((await h.send({ type: 'INITIAL_PURCHASE', environment: 'SANDBOX', app_user_id: U, product_id: SOLO, expiration_at_ms: Date.now() + DAY, purchased_at_ms: Date.now() })).status, 200);
+  assert.deepEqual(h.tables.organizations[0], { id: 'o1', plan: 'practice', plan_until: until, billing_period: 'monthly' });
+  assert.deepEqual(h.tables.practice_billing[0], bill);
+  assert.deepEqual(h.writes, []);
+});
+
+test("a SANDBOX purchase doesn't replace an admin-set organization plan", async () => {
+  const until = iso(Date.now() + 6 * 3600e3);
+  const h = load({ org_staff: owner, practice_billing: [], organizations: [{ id: 'o1', plan: 'organization', plan_until: until, billing_period: 'monthly' }] });
+  assert.equal((await h.send({ type: 'INITIAL_PURCHASE', environment: 'SANDBOX', app_user_id: U, product_id: SOLO, expiration_at_ms: Date.now() + DAY, purchased_at_ms: Date.now() })).status, 200);
+  assert.equal(h.tables.organizations[0].plan, 'organization');
+  assert.equal(h.tables.organizations[0].plan_until, until);
+  assert.deepEqual(h.tables.practice_billing, []);
+});
+
+test("a SANDBOX purchase by a new owner never takes the plan off its real App Store payer, whose renewal still lands", async () => {
+  const X = '00000000-0000-0000-0000-0000000000dd';
+  for (const until of [iso(Date.now() + 10 * 3600e3), iso(Date.now() - 3600e3)]) { // running, or just lapsed
+    const h = load({
+      org_staff: [...owner, { org_id: 'o1', user_id: X, role: 'staff', status: 'active', created_at: '0' }],
+      practice_billing: [{ org_id: 'o1', source: 'apple', apple_user_id: X, status: 'active', plan: 'practice', period: 'monthly', updated_at: iso(Date.now() - 20 * DAY) }],
+      organizations: [{ id: 'o1', plan: 'practice', plan_until: until, billing_period: 'monthly' }],
+    });
+    assert.equal((await h.send({ type: 'INITIAL_PURCHASE', environment: 'SANDBOX', app_user_id: U, product_id: SOLO, expiration_at_ms: Date.now() + DAY, purchased_at_ms: Date.now() })).status, 200);
+    assert.equal(h.tables.practice_billing[0].apple_user_id, X);
+    assert.equal(h.tables.organizations[0].plan, 'practice');
+    const exp = Date.now() + 31 * DAY;
+    const r = await h.send({ type: 'RENEWAL', environment: 'PRODUCTION', app_user_id: X, product_id: PRAC, expiration_at_ms: exp, purchased_at_ms: Date.now() });
+    assert.deepEqual([r.status, r.text], [200, 'ok']);
+    assert.equal(h.tables.organizations[0].plan_until, iso(exp));
+  }
+});
+
+test("a SANDBOX renewal of the same buyer's own lapsed sandbox plan still renews it", async () => {
+  const h = load({ org_staff: owner, practice_billing: [], organizations: [{ id: 'o1', plan: 'none', plan_until: null }] });
+  await h.send({ type: 'INITIAL_PURCHASE', environment: 'SANDBOX', app_user_id: U, product_id: SOLO, expiration_at_ms: Date.now() - 1000, purchased_at_ms: Date.now() - 5 * 60e3 });
+  const exp = Date.now() + 5 * 60e3;
+  assert.equal((await h.send({ type: 'RENEWAL', environment: 'SANDBOX', app_user_id: U, product_id: SOLO, expiration_at_ms: exp, purchased_at_ms: Date.now() })).status, 200);
+  assert.equal(h.tables.organizations[0].plan_until, iso(exp));
 });
 
 test('an event with no Supabase user id is logged with its transaction, product and app user id', async () => {
