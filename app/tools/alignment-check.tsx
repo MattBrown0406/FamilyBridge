@@ -1,5 +1,5 @@
 import { Stack, router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 import { useTogether } from '@/components/together/useTogether';
@@ -29,6 +29,14 @@ export default function AlignmentCheck() {
   const [saving, setSaving] = useState(false);
   const savingNow = useRef(false);
   const [saveErr, setSaveErr] = useState<string | null>(null);
+  // A save that answers after they left the check doesn't pull them back to the results.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const takers = checkTakers(state, demo).length;
 
   if (!helper) {
@@ -60,6 +68,7 @@ export default function AlignmentCheck() {
       return { ...s, alignment: existing ? s.alignment.map((r) => (r.id === existing.id ? next : r)) : [...s.alignment, next] };
     });
     savingNow.current = false;
+    if (!mounted.current) return;
     setSaving(false);
     if (refused) {
       setSaveErr(friendlyError(refused));

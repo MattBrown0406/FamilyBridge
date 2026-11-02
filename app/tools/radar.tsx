@@ -25,7 +25,13 @@ export default function RadarScreen() {
   const { t } = useTranslation('safety');
   const { state, me, member, update, save } = useFamily();
   const { lovedName, helper } = useTogether();
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPickedState] = useState<string | null>(null);
+  // The sheet's sign as of now, for a save that answers after the sheet closed or another sign opened.
+  const pickedNow = useRef<string | null>(null);
+  const setPicked = (v: string | null) => {
+    pickedNow.current = v;
+    setPickedState(v);
+  };
   const [other, setOther] = useState('');
   const [note, setNote] = useState('');
   const [savedSign, setSavedSign] = useState<string | null>(null);
@@ -33,6 +39,8 @@ export default function RadarScreen() {
   const [saving, setSaving] = useState(false);
   const savingNow = useRef(false);
   const [saveErr, setSaveErr] = useState<string | null>(null);
+  // One id per sign being noted: a refused save can still have inserted it, so Save again updates that row.
+  const obsId = useRef<{ sign: string; id: string } | null>(null);
   const [homeOpen, setHomeOpen] = useState(false);
   const [homeFrom, setHomeFrom] = useState<CameHomeFrom | null>(null);
   const [homeDay, setHomeDay] = useState(new Date());
@@ -57,9 +65,21 @@ export default function RadarScreen() {
     savingNow.current = true;
     setSaving(true);
     setSaveErr(null);
-    const refused = await save((s) => ({ ...s, observations: [...s.observations, { id: uid(), memberId: me.id, sign: clean, note: clip(note.trim(), 500), selfReport: self, createdAt: new Date().toISOString() }] }));
+    if (obsId.current?.sign !== clean) obsId.current = { sign: clean, id: uid() };
+    const id = obsId.current.id;
+    const refused = await save((s) => {
+      const kept = s.observations.find((o) => o.id === id);
+      const obs = { id, memberId: me.id, sign: clean, note: clip(note.trim(), 500), selfReport: self, createdAt: kept?.createdAt ?? new Date().toISOString() };
+      return { ...s, observations: kept ? s.observations.map((o) => (o.id === id ? obs : o)) : [...s.observations, obs] };
+    });
     savingNow.current = false;
     setSaving(false);
+    if (!refused) obsId.current = null;
+    // The sheet was closed or another sign opened meanwhile: that sheet isn't this save's to close, clear or mark.
+    if (pickedNow.current !== sign) {
+      if (!refused) setSavedSign(clean);
+      return;
+    }
     if (refused) {
       setSaveErr(friendlyError(refused));
       return;
@@ -134,7 +154,7 @@ export default function RadarScreen() {
           {usingCommon ? <Small>{t('radar.commonNote')}</Small> : null}
           <View style={styles.chips}>
             {signs.map((sign) => (
-              <Pressable key={sign} accessibilityRole="button" onPress={() => { setPicked(sign); setSavedSign(null); }} style={styles.chip}>
+              <Pressable key={sign} accessibilityRole="button" onPress={() => { setPicked(sign); setSavedSign(null); setSaveErr(null); }} style={styles.chip}>
                 <Text style={styles.chipText}>{sign}</Text>
               </Pressable>
             ))}
@@ -143,7 +163,7 @@ export default function RadarScreen() {
             <View style={{ flex: 1 }}>
               <Field placeholder={t('radar.otherPlaceholder')} value={other} onChangeText={setOther} maxLength={200} />
             </View>
-            <Button small title={t('radar.noticed')} disabled={!other.trim()} onPress={() => { setPicked(other.trim()); setSavedSign(null); }} />
+            <Button small title={t('radar.noticed')} disabled={!other.trim()} onPress={() => { setPicked(other.trim()); setSavedSign(null); setSaveErr(null); }} />
           </Row>
           {savedSign ? (
             <Row>

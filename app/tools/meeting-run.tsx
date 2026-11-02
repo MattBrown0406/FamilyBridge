@@ -64,6 +64,9 @@ export default function MeetingRun() {
   };
   // A second tap on Finish before the saved screen shows must not save the meeting twice.
   const finished = useRef(false);
+  // One id for this run's meeting: a refused save can still have inserted the meeting row (its parts go in parallel),
+  // so Finish again updates that row instead of adding a second meeting.
+  const meetingId = useRef<string>(uid());
   const [saving, setSaving] = useState(false);
   // Why the meeting didn't save (the run stays, with everything typed, for Finish again), and why the decisions
   // ticked for the pact didn't go in (the meeting itself saved).
@@ -78,13 +81,18 @@ export default function MeetingRun() {
     const now = new Date();
     // The meeting first; the pact on its own, since its save can be refused (another helper changed it) while the
     // meeting's goes through, and the screen must say which.
-    const refused = await save((st) => ({
-      ...st,
-      familyMeetings: [...st.familyMeetings, { id: uid(), heldAt: now.toISOString(), topic: clip(topic.trim(), 300), decisions: agreed.map((d) => clip(d.text, 300)), attendees: here, createdBy: me.id }],
-      agenda: agendaId ? st.agenda.map((a) => (a.id === agendaId ? { ...a, done: true } : a)) : st.agenda,
-      // Finished on (or after) the scheduled day, even a little early: the next one is a week on, same time.
-      nextFamilyMeeting: nextMeetingAfter(st.nextFamilyMeeting, now),
-    }));
+    const refused = await save((st) => {
+      const id = meetingId.current;
+      const kept = st.familyMeetings.find((m) => m.id === id);
+      const meeting = { id, heldAt: kept?.heldAt ?? now.toISOString(), topic: clip(topic.trim(), 300), decisions: agreed.map((d) => clip(d.text, 300)), attendees: here, createdBy: me.id };
+      return {
+        ...st,
+        familyMeetings: kept ? st.familyMeetings.map((m) => (m.id === id ? meeting : m)) : [...st.familyMeetings, meeting],
+        agenda: agendaId ? st.agenda.map((a) => (a.id === agendaId ? { ...a, done: true } : a)) : st.agenda,
+        // Finished on (or after) the scheduled day, even a little early: the next one is a week on, same time.
+        nextFamilyMeeting: nextMeetingAfter(st.nextFamilyMeeting, now),
+      };
+    });
     if (refused) {
       finished.current = false;
       setSaving(false);

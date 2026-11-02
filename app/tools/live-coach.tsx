@@ -49,6 +49,8 @@ export default function LiveCoach() {
   // Saving the summary to Coach or Insights waits for the store; a refusal says why and the button stays.
   const [writing, setWriting] = useState<'coach' | 'log' | null>(null);
   const writingNow = useRef(false);
+  // One id for this summary's Insights note: a refused save can still have inserted it, so a retry adds no second one.
+  const logId = useRef<string>(uid());
   const [writeErr, setWriteErr] = useState<string | null>(null);
   const [setting, setSetting] = useState<Setting>('in_person');
   const people = familyMembers(state).filter((m) => m.id !== me.id);
@@ -241,6 +243,7 @@ export default function LiveCoach() {
     setSaved(false);
     setLogged(false);
     setWriteErr(null);
+    logId.current = uid();
     setPhase('ask');
   };
 
@@ -281,9 +284,10 @@ export default function LiveCoach() {
   const logToInsights = async () => {
     if (!debrief) return;
     const mood = debrief.state === 'calm' ? 'calm' : debrief.state === 'tense' ? 'defensive' : 'angry';
-    const ok = await write('log', forFamily(sessionFamily.current, (s) => ({
+    const id = logId.current;
+    const ok = await write('log', forFamily(sessionFamily.current, (s) => (s.conversations ?? []).some((c) => c.id === id) ? s : ({
       ...s,
-      conversations: [{ id: uid(), memberId: me.id, day: dayKey(), channel: setting === 'phone' ? 'phone' : 'in_person', theirMood: mood, helpMentioned: false, summary: clip(debrief.cue, LIMITS.conversationSummary), source: 'live_coach' }, ...(s.conversations ?? [])],
+      conversations: [{ id, memberId: me.id, day: dayKey(), channel: setting === 'phone' ? 'phone' : 'in_person', theirMood: mood, helpMentioned: false, summary: clip(debrief.cue, LIMITS.conversationSummary), source: 'live_coach' }, ...(s.conversations ?? [])],
     })));
     if (ok) setLogged(true);
   };

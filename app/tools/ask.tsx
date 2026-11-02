@@ -36,6 +36,8 @@ export default function BeforeYouSayYes() {
   const [saving, setSaving] = useState(false);
   const savingNow = useRef(false);
   const [saveErr, setSaveErr] = useState<string | null>(null);
+  // One id for the ask being saved: a refused save can still have inserted it, so Save again updates that row.
+  const askId = useRef<string | null>(null);
   const pact = currentPact(state);
 
   if (!helper) {
@@ -60,13 +62,19 @@ export default function BeforeYouSayYes() {
     savingNow.current = true;
     setSaving(true);
     setSaveErr(null);
-    const refused = await saveFamily((s) => ({ ...s, asks: [...s.asks, { id: uid(), memberId: me.id, kind, note: clip(note.trim(), 500), amount: n, response, createdAt: new Date().toISOString() }] }));
+    const id = (askId.current ??= uid());
+    const refused = await saveFamily((s) => {
+      const kept = s.asks.find((a) => a.id === id);
+      const ask = { id, memberId: me.id, kind, note: clip(note.trim(), 500), amount: n, response, createdAt: kept?.createdAt ?? new Date().toISOString() };
+      return { ...s, asks: kept ? s.asks.map((a) => (a.id === id ? ask : a)) : [...s.asks, ask] };
+    });
     savingNow.current = false;
     setSaving(false);
     if (refused) {
       setSaveErr(friendlyError(refused));
       return;
     }
+    askId.current = null;
     setSaved({ kind, response });
     setKind(null);
     setNote('');

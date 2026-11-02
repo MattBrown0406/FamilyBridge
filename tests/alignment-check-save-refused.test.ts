@@ -13,8 +13,10 @@ function mount(refuse: (string | null)[]) {
   const react = {
     useState: (init: any) => { const i = k++; if (!(i in slots)) slots[i] = typeof init === 'function' ? init() : init; return [slots[i], (v: any) => (slots[i] = typeof v === 'function' ? v(slots[i]) : v)]; },
     useRef: (init: any) => { const i = k++; if (!(i in slots)) slots[i] = { current: init }; return slots[i]; },
-    useEffect: () => { k++; },
+    // Each effect runs once (these screens' effects have [] deps); `leave` runs their clean-ups, as on unmount.
+    useEffect: (fn: any) => { const i = k++; if (!(i in slots)) { slots[i] = true; const undo = fn(); if (typeof undo === 'function') cleanups.push(undo); } },
   };
+  const cleanups: (() => void)[] = [];
   const me = { id: 'm1', name: 'Dana' };
   const box: any = { state: { familyId: 'f', stage: 'active', members: [me], alignment: [] }, saves: 0, routes: [] as string[], pending: [] as (() => void)[] };
   const save = (fn: any) => new Promise<string | null>((resolve) => {
@@ -43,7 +45,7 @@ function mount(refuse: (string | null)[]) {
     '@/theme': { colors: {}, radius: {}, space: () => 0 }, '@/components/ChoicePressable': { ChoicePressable: 'CP' },
   });
   const render = () => { k = 0; return all(AlignmentCheck()); };
-  return { render, box, flush };
+  return { render, box, flush, leave: () => cleanups.forEach((c) => c()) };
 }
 
 // Answer both questions (4 and 2), then the last step.
@@ -85,4 +87,14 @@ test('Save is disabled while it saves; a second tap saves nothing more and it le
   await m.flush(); await pressed;
   assert.equal(m.box.saves, 1);
   assert.deepEqual(m.box.routes, ['/tools/alignment']);
+});
+
+test('a save that answers after they left the check does not send them to the results', async () => {
+  const m = mount([]);
+  toSave(m);
+  const pressed = saveBtn(m.render()).props.onPress();
+  m.leave();
+  await m.flush(); await pressed;
+  assert.equal(m.box.state.alignment.length, 1, 'saved');
+  assert.deepEqual(m.box.routes, []);
 });

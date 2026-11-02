@@ -14,6 +14,7 @@ const all = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray
 const text = (nodes: any[]) => nodes.flatMap((x) => [x.props?.children, x.props?.title]).filter((c) => typeof c === 'string');
 
 // `refuse` answers each save in turn: a string is a refusal (the store reloads, so the edit is not kept), null saves.
+// 'keep:...' is a refusal whose read-back still has the edit (one part of the save went through, another didn't).
 function mount(refuse: (string | null)[]) {
   const slots: any[] = []; let k = 0;
   const react = {
@@ -23,13 +24,13 @@ function mount(refuse: (string | null)[]) {
   };
   const me = { id: 'm1', name: 'Dana', color: '#000', role: 'parent' };
   const pact = { id: 'p', version: 1, body: { will: ['a'], wont: [] } };
-  const box: any = { state: { familyId: 'f', members: [me], agenda: [], familyMeetings: [], pacts: [pact], wins: [], nextFamilyMeeting: null }, saves: 0, pending: [] as (() => void)[] };
+  const box: any = { state: { familyId: 'f', members: [me], agenda: [], familyMeetings: [], pacts: [pact], wins: [], nextFamilyMeeting: null }, saves: 0, ids: 0, pending: [] as (() => void)[] };
   const save = (fn: any) => new Promise<string | null>((resolve) => {
     box.saves++;
     const answer = refuse.length ? refuse.shift()! : null;
     const before = box.state;
     box.state = fn(box.state);
-    box.pending.push(() => { if (answer) box.state = before; resolve(answer); });
+    box.pending.push(() => { if (answer && !answer.startsWith('keep:')) box.state = before; resolve(answer); });
   });
   const flush = async () => { while (box.pending.length) { box.pending.shift()!(); await new Promise((r) => setImmediate(r)); } };
   const { default: MeetingRun } = loadModule('app/tools/meeting-run.tsx', {
@@ -38,7 +39,7 @@ function mount(refuse: (string | null)[]) {
     '@/components/ui': new Proxy({}, { get: (_o, key) => String(key) }), '@/theme': { colors: {}, radius: {}, space: () => 0, textColor: (c: string) => c }, '@/components/ChoicePressable': { ChoicePressable: 'CP' },
     'react-native': { Text: 'Text', View: 'View' }, '@/components/together/WeekSummaryCard': { WeekSummaryCard: 'WS' },
     '@/components/together/useTogether': { useTogether: () => ({ lovedName: 'Jordan', helper: true, current: null }) },
-    '@/lib/dates': { addDays: (d: Date, n: number) => new Date(d.getTime() + n * 864e5), relTime: () => '' }, '@/lib/id': { uid: () => 'id' }, '@/lib/limits': loadModule('src/lib/limits.ts', {}),
+    '@/lib/dates': { addDays: (d: Date, n: number) => new Date(d.getTime() + n * 864e5), relTime: () => '' }, '@/lib/id': { uid: () => `id${++box.ids}` }, '@/lib/limits': loadModule('src/lib/limits.ts', {}),
     ...(exists('src/lib/meetingNext.ts') ? { '@/lib/meetingNext': loadModule('src/lib/meetingNext.ts', {}) } : {}),
     '@/lib/scores': { familyMembers: (st: any) => st.members },
     '@/lib/together': { currentPact: (st: any) => st.pacts[0], PACT_LINES: 20, splitTopic: () => null },
@@ -105,4 +106,18 @@ test('the meeting saved but the pact lines were refused: the saved screen says t
   assert.equal(m.box.state.familyMeetings.length, 1, 'the meeting is kept');
   assert.deepEqual(m.box.state.pacts[0].body.will, ['a'], 'the pact is as the server has it');
   for (const l of ['en', 'es']) assert.match(JSON.parse(source(`src/locales/${l}/together.json`)).meeting.pactNotSaved, /\{\{reason\}\}/);
+});
+
+test('a refusal after the meeting row went in (another part of the save failed): Finish again keeps one meeting', async () => {
+  const m = mount(['keep:not saved']);
+  toFinish(m);
+  const pressed = finishBtn(m.render()).props.onPress();
+  await m.flush(); await pressed;
+  assert.equal(m.box.state.familyMeetings.length, 1, 'the server has the meeting row');
+  assert.ok(text(m.render()).includes('friendly:keep:not saved'));
+  const again = finishBtn(m.render()).props.onPress();
+  await m.flush(); await again;
+  assert.equal(m.box.state.familyMeetings.length, 1, 'not saved twice');
+  assert.ok(text(m.render()).includes('meeting.saved'));
+  assert.deepEqual(m.box.state.pacts[0].body.will, ['a', 'Weekly dinner']);
 });

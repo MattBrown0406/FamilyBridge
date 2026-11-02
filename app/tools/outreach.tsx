@@ -51,6 +51,8 @@ export default function Outreach() {
   const [replySaving, setReplySaving] = useState(false);
   const replySavingNow = useRef(false);
   const [replyErr, setReplyErr] = useState<string | null>(null);
+  // One id for the reply being logged: a refused save can still have inserted it, so Log again updates that row.
+  const replyId = useRef<string | null>(null);
   const [quick, setQuick] = useState<'call' | 'visit' | null>(null);
   const [quickNote, setQuickNote] = useState('');
   const [editDay, setEditDay] = useState<number | null>(null);
@@ -151,14 +153,19 @@ export default function Outreach() {
     replySavingNow.current = true;
     setReplySaving(true);
     setReplyErr(null);
-    const refused = await save((s) => ({
-      ...s,
-      conversations: [...s.conversations, { id: uid(), memberId: me.id, day: dayKey(), channel: 'text', theirMood: mood, helpMentioned: help, summary: t('outreach.replySummary', { name: lovedName, text: clip(theirs.trim(), 3500) }), source: 'outreach' }],
-    }));
+    const id = (replyId.current ??= uid());
+    const refused = await save((s) => {
+      const entry = { id, memberId: me.id, day: dayKey(), channel: 'text' as const, theirMood: mood, helpMentioned: help, summary: t('outreach.replySummary', { name: lovedName, text: clip(theirs.trim(), 3500) }), source: 'outreach' as const };
+      const kept = s.conversations.some((c) => c.id === id);
+      return { ...s, conversations: kept ? s.conversations.map((c) => (c.id === id ? entry : c)) : [...s.conversations, entry] };
+    });
     replySavingNow.current = false;
     setReplySaving(false);
     if (refused) setReplyErr(friendlyError(refused));
-    else setLogged(true);
+    else {
+      replyId.current = null;
+      setLogged(true);
+    }
   };
 
   const setRotation = (day: number, memberId: string | null) => {

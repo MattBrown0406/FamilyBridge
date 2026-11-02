@@ -15,14 +15,15 @@ function harness(refuse: (string | null)[], state: any, me: any) {
     useRef: (init: any) => { const i = k++; if (!(i in slots)) slots[i] = { current: init }; return slots[i]; },
     useEffect: () => { k++; },
   };
-  const box: any = { state, saves: 0, pending: [] as (() => void)[] };
+  const box: any = { state, saves: 0, ids: 0, pending: [] as (() => void)[] };
   const save = (fn: any) => new Promise<string | null>((resolve) => {
     box.saves++;
     const answer = refuse.length ? refuse.shift()! : null;
     const before = box.state;
     box.state = fn(box.state);
     // A refusal reloads from the server: the edit is not kept.
-    box.pending.push(() => { if (answer) box.state = before; resolve(answer); });
+    // 'keep:...' is a refusal whose read-back still has the row (one part of the save went through).
+    box.pending.push(() => { if (answer && !answer.startsWith('keep:')) box.state = before; resolve(answer); });
   });
   const flush = async () => { while (box.pending.length) { box.pending.shift()!(); await new Promise((r) => setImmediate(r)); } };
   const common = {
@@ -31,7 +32,7 @@ function harness(refuse: (string | null)[], state: any, me: any) {
     'react-native': { StyleSheet: { create: (o: any) => o }, Pressable: 'Pressable', Switch: 'Switch', Text: 'Text', View: 'View' },
     '@/components/together/useTogether': { useTogether: () => ({ lovedName: 'Jordan', helper: true }) },
     '@/components/ui': new Proxy({}, { get: (_o, key) => String(key) }), '@/components/ChoicePressable': { ChoicePressable: 'CP' }, '@/components/DateTimeField': { DateTimeField: 'DTF' },
-    '@/lib/errors': { friendlyError: (m: string) => `friendly:${m}` }, '@/lib/id': { uid: () => 'x1' }, '@/lib/limits': loadModule('src/lib/limits.ts', {}),
+    '@/lib/errors': { friendlyError: (m: string) => `friendly:${m}` }, '@/lib/id': { uid: () => `x${++box.ids}` }, '@/lib/limits': loadModule('src/lib/limits.ts', {}),
     '@/lib/dates': { money: (n: number) => `$${n}`, relTime: () => '', dayKey: () => '2026-11-02', fmtDay: () => '' },
     // The old screens used the fire-and-forget update: it goes through the same answers, so a refusal is just as lost.
     '@/store/FamilyStore': { useFamily: () => ({ state: box.state, me, member: () => me, update: (fn: any) => { save(fn); }, save }) },
@@ -54,7 +55,7 @@ function mountAsk(refuse: (string | null)[]) {
 
 function mountRadar(refuse: (string | null)[]) {
   const me = { id: 'm1', name: 'Dana', role: 'parent' };
-  const h = harness(refuse, { familyId: 'f', members: [me], observations: [], agenda: [], radarShared: false, relapsePlan: { warningSigns: ['Skipping meals'], steps: [], whatWeWillNotDo: [] } }, me);
+  const h = harness(refuse, { familyId: 'f', members: [me], observations: [], agenda: [], radarShared: false, relapsePlan: { warningSigns: ['Skipping meals', 'Up all night'], steps: [], whatWeWillNotDo: [] } }, me);
   const { default: Radar } = loadModule('app/tools/radar.tsx', {
     ...h.common,
     '@/lib/safety': { radar: (st: any) => ({ level: 'calm', reasons: [], signs: st.observations.map((o: any) => ({ sign: o.sign, count: 1, observers: [o.memberId], last: o.createdAt })) }), riskWindows: () => [] },
@@ -139,4 +140,39 @@ test('radar: Save is disabled while the observation saves; a second tap notes no
   await m.flush(); await pressed;
   assert.equal(m.box.saves, 1);
   assert.equal(m.box.state.observations.length, 1);
+});
+
+test('ask and radar: a refusal after the row went in, then Save again, keeps one row', async () => {
+  const a = mountAsk(['keep:x']);
+  fillAsk(a);
+  let p = askBtn(a.render()).props.onPress();
+  await a.flush(); await p;
+  assert.equal(a.box.state.asks.length, 1);
+  p = askBtn(a.render()).props.onPress();
+  await a.flush(); await p;
+  assert.equal(a.box.state.asks.length, 1, 'one ask');
+  assert.ok(text(a.render()).includes('ask.saved'));
+
+  const r = mountRadar(['keep:x']);
+  pickSign(r);
+  p = radarSave(r.render()).props.onPress();
+  await r.flush(); await p;
+  p = radarSave(r.render()).props.onPress();
+  await r.flush(); await p;
+  assert.equal(r.box.state.observations.length, 1, 'one observation');
+});
+
+test('radar: a save that answers after another sign was opened leaves that sheet alone', async () => {
+  const m = mountRadar(['offline']);
+  pickSign(m);
+  const pressed = radarSave(m.render()).props.onPress();
+  // Closed and the next sign opened while the first save is still out.
+  m.render().find((x) => x.type === 'Sheet' && x.props.title === 'Skipping meals').props.onClose();
+  m.render().filter((x) => x.type === 'Pressable' && x.props.accessibilityRole === 'button')[1].props.onPress();
+  m.render().find((x) => x.type === 'Field' && x.props.label === 'radar.noteLabel').props.onChangeText('Since Friday');
+  await m.flush(); await pressed;
+  const nodes = m.render();
+  assert.equal(nodes.find((x) => x.type === 'Sheet' && x.props.title === 'Up all night')?.props.visible, true);
+  assert.ok(!text(nodes).includes('friendly:offline'), 'the first sign\'s refusal is not shown on this sheet');
+  assert.equal(nodes.find((x) => x.type === 'Field' && x.props.label === 'radar.noteLabel').props.value, 'Since Friday');
 });
