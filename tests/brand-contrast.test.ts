@@ -2,7 +2,8 @@
 // and danger button labels, the crisis lines' white title and 0.9 subtitle, a cheered win and the sync-error banner.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync as readDisk } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { loadModule } from './helpers/module';
 
 const brand = loadModule('src/lib/brand.ts', { './serverClock': { serverNowMs: () => Date.now() } }, { process: { env: {} } });
@@ -10,6 +11,8 @@ const theme = loadModule('src/theme.ts', {});
 const { colors, textColor } = theme;
 const { contrast, mix } = brand;
 const AA = 4.5;
+// Source checks read the baseline too (AUDIT_BASELINE), so they can be seen failing on the old code.
+const readFileSync = (p: string, _enc?: string) => (process.env.AUDIT_BASELINE ? execFileSync('git', ['show', `${process.env.AUDIT_BASELINE}:${p}`], { encoding: 'utf8' }) : readDisk(p, 'utf8'));
 const over = (fg: string, alpha: number, bg: string) => mix(bg, fg, alpha);
 const WHITE = '#FFFFFF';
 
@@ -124,4 +127,17 @@ test('no text element uses sunrise, sage or coral as its text color', () => {
     }
   }
   assert.deepEqual(bad, []);
+});
+
+// Round 65.
+test('live coach: the cue card is the deep variant of its state color, so its white words (and 0.9 sample tag) read', () => {
+  const src = readFileSync('app/tools/live-coach.tsx', 'utf8');
+  assert.match(src, /backgroundColor: shown \? textColor\(STATE_COLOR\[shown\.state\]\) : colors\.bridgeDeep/);
+  assert.match(src, /sampleTag: \{ color: 'rgba\(255,255,255,0\.9\)'/);
+  const map = src.match(/const STATE_COLOR[^=]*= \{([^}]*)\}/)![1];
+  for (const [, name, hex] of map.matchAll(/(\w+): (?:colors\.(\w+)|'(#[0-9A-Fa-f]{6})')/g).map((m) => [m[0], m[2], m[3]])) {
+    const fill = textColor(name ? colors[name] : hex);
+    assert.ok(contrast(WHITE, fill) >= AA, `${name ?? hex}: white`);
+    assert.ok(contrast(over(WHITE, 0.9, fill), fill) >= AA, `${name ?? hex}: sample tag`);
+  }
 });

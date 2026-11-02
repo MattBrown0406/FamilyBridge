@@ -20,7 +20,7 @@ import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
 import { memberRelation } from '@/lib/labels';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, textColor } from '@/theme';
 
 const CONSENT_KEY = 'familybridge:liveConsent';
 const SETTINGS = ['phone', 'in_person'] as const;
@@ -381,7 +381,8 @@ export default function LiveCoach() {
             <Text style={styles.timer}>{mmss}</Text>
           </Row>
 
-          <View style={[styles.cueCard, { backgroundColor: shown ? STATE_COLOR[shown.state] : colors.bridgeDeep }]}>
+          {/* The deep variant of the state's color, so the white words on it are AA readable. */}
+          <View style={[styles.cueCard, { backgroundColor: shown ? textColor(STATE_COLOR[shown.state]) : colors.bridgeDeep }]}>
             <Row style={{ gap: 8 }}>
               <Ionicons name={shown ? STATE_ICON[shown.state] : 'ear'} size={20} color="#fff" />
               <Text style={styles.stateLabel}>{shown ? t(`state.${shown.state}`) : t('state.waiting')}</Text>
@@ -468,7 +469,7 @@ const styles = StyleSheet.create({
   cueCard: { borderRadius: radius.lg, padding: space(5), gap: space(3), minHeight: 180, justifyContent: 'center' },
   stateLabel: { color: '#fff', fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase', fontSize: 13, flex: 1 },
   cueText: { color: '#fff', fontSize: 22, fontWeight: '800', lineHeight: 30 },
-  sampleTag: { color: 'rgba(255,255,255,0.8)', fontSize: 12, fontWeight: '700' },
+  sampleTag: { color: 'rgba(255,255,255,0.9)', fontSize: 12, fontWeight: '700' },
   helpBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: colors.plumSoft, borderRadius: radius.lg, paddingVertical: space(5) },
   helpText: { fontSize: 18, fontWeight: '800', color: colors.plum },
 });
