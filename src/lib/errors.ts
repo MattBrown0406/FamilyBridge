@@ -15,6 +15,9 @@ const KNOWN: [RegExp, string][] = [
   [/practice at capacity/i, 'careTeam:connect.capacity'],
   [/respect filter/i, 'common:errors.respectFilter'],
   [/only a parent or partner|only parents or partners/i, 'common:errors.parentsOnly'],
+  // A practice task given to a member who has left (verify_member_family on care_tasks.assigned_member_id). The store
+  // reads the family again after the refusal, so the chip for them goes away.
+  [/that person has left this family/i, 'common:errors.memberLeft'],
   // A family member's post after they left or were removed from the family (guard_chat_message): before notYours.
   [/you can only post in your own family/i, 'common:errors.notInFamily'],
   // "you can only post as yourself" stays here: the server sends it both when a member posts as someone else and when a

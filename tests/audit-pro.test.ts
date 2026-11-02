@@ -329,3 +329,21 @@ test('round 54: a token refresh between the session reads reads the team once mo
   assert.equal(g.value.pro?.org.id, 'A');
   assert.equal(g.family.reroutes, 0); g.unmount();
 });
+
+test('round 61: a task refused because its member has left reads the family again, so the stale member goes away', async () => {
+  const caseWith = (left: boolean) => ({ link: { id: 'l1', familyId: 'f1', orgId: 'A' }, family: { members: [{ id: 'sam', name: 'Sam', role: 'recovery', ...(left ? { left: true } : {}) }] } });
+  let reads = 0;
+  const h = storeHarness();
+  h.io.load = async (_sb: unknown, m: any) => { reads++; return { ...practice(m.orgId), cases: [caseWith(reads > 1)] }; };
+  h.render(); await h.flush();
+  assert.equal(h.value.pro.cases[0].family.members[0].left, undefined);
+  h.io.push = async () => ({ errors: ['that person has left this family'], events: [] });
+  const outcome = await h.value.update((s: any) => ({ ...s, tasks: [{ id: 't1', familyId: 'f1', orgId: 'A', title: 'Call', assignedMemberId: 'sam' }] }));
+  await h.flush();
+  assert.equal(outcome, 'refused');
+  assert.equal(reads, 2, 'the refusal reads the practice again');
+  assert.equal(h.value.pro.cases[0].family.members[0].left, true, 'the read shows that they have left');
+  assert.deepEqual(h.value.pro.tasks, [], 'the refused task is gone');
+  assert.equal(h.value.error, 'that person has left this family');
+  h.unmount();
+});
