@@ -45,7 +45,9 @@ insert into care_sessions(family_id, org_id, at, created_at, summary) values
 insert into pro_notes(family_id, org_id, author_staff_id, body, created_at) values
   ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aac00', '00000000-0000-0000-0000-0000000aac01', 'before', now() - interval '2 hours'),
   ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aac00', '00000000-0000-0000-0000-0000000aac01', 'after', now());
+update families set insights_enabled = true where id = '00000000-0000-0000-0000-0000000aaaf1';  -- a reading is stored only while insights are on (60n)
 insert into family_insights(family_id, data) values ('00000000-0000-0000-0000-0000000aaaf1', '{}');
+update families set insights_enabled = false where id = '00000000-0000-0000-0000-0000000aaaf1';
 insert into intervention_letters(family_id, author_id, recipient, body, share_pro) values
   ('00000000-0000-0000-0000-0000000aaaf1', '00000000-0000-0000-0000-0000000aaa01', 'R', 'letter', true);
 insert into drug_tests(id, family_id, member_id, day, kind, result, logged_by_staff) values
@@ -4120,6 +4122,7 @@ reset role;
 insert into auth.users(id) values ('00000000-0000-0000-0000-000000059ca1'), ('00000000-0000-0000-0000-000000059ca2'),
   ('00000000-0000-0000-0000-000000059ca3');
 insert into families(id, name) values ('00000000-0000-0000-0000-000000059cf1', 'Quotes 59'), ('00000000-0000-0000-0000-000000059cf2', 'Other 59m');
+update families set insights_enabled = true where id in ('00000000-0000-0000-0000-000000059cf1', '00000000-0000-0000-0000-000000059cf2');  -- readings are stored only while insights are on (60n)
 insert into family_members(id, family_id, user_id, name, role, status) values
   ('00000000-0000-0000-0000-000000059cb1', '00000000-0000-0000-0000-000000059cf1', '00000000-0000-0000-0000-000000059ca1', 'Mom', 'parent', 'active'),
   ('00000000-0000-0000-0000-000000059cb2', '00000000-0000-0000-0000-000000059cf1', '00000000-0000-0000-0000-000000059ca2', 'Sib', 'sibling', 'active'),
@@ -4148,6 +4151,7 @@ reset role;
 insert into auth.users(id) values ('00000000-0000-0000-0000-000000059da1'), ('00000000-0000-0000-0000-000000059da2'),
   ('00000000-0000-0000-0000-000000059da3');
 insert into families(id, name) values ('00000000-0000-0000-0000-000000059df1', 'Quotes 59n'), ('00000000-0000-0000-0000-000000059df2', 'Other 59n');
+update families set insights_enabled = true where id in ('00000000-0000-0000-0000-000000059df1', '00000000-0000-0000-0000-000000059df2');  -- readings are stored only while insights are on (60n)
 insert into family_members(id, family_id, user_id, name, role, status) values
   ('00000000-0000-0000-0000-000000059db1', '00000000-0000-0000-0000-000000059df1', '00000000-0000-0000-0000-000000059da1', 'Mom', 'parent', 'active'),
   ('00000000-0000-0000-0000-000000059db2', '00000000-0000-0000-0000-000000059df1', '00000000-0000-0000-0000-000000059da2', 'Sib', 'sibling', 'active'),
@@ -4176,6 +4180,7 @@ reset role;
 insert into auth.users(id) values ('00000000-0000-0000-0000-000000059ea1'), ('00000000-0000-0000-0000-000000059ea2'),
   ('00000000-0000-0000-0000-000000059ea3');
 insert into families(id, name) values ('00000000-0000-0000-0000-000000059ef1', 'Pending 59o');
+update families set insights_enabled = true where id in ('00000000-0000-0000-0000-000000059ef1');  -- readings are stored only while insights are on (60n)
 insert into family_members(id, family_id, user_id, name, role, status) values
   ('00000000-0000-0000-0000-000000059eb1', '00000000-0000-0000-0000-000000059ef1', '00000000-0000-0000-0000-000000059ea1', 'Pa', 'parent', 'active'),
   ('00000000-0000-0000-0000-000000059eb2', '00000000-0000-0000-0000-000000059ef1', '00000000-0000-0000-0000-000000059ea2', 'Stranger', 'sibling', 'pending'),
@@ -4196,6 +4201,7 @@ end $$;
 reset role;
 insert into auth.users(id) values ('00000000-0000-0000-0000-000000059fa1'), ('00000000-0000-0000-0000-000000059fa2');
 insert into families(id, name) values ('00000000-0000-0000-0000-000000059ff1', 'In flight 59p'), ('00000000-0000-0000-0000-000000059ff2', 'Other 59p');
+update families set insights_enabled = true where id in ('00000000-0000-0000-0000-000000059ff1', '00000000-0000-0000-0000-000000059ff2');  -- readings are stored only while insights are on (60n)
 insert into family_members(id, family_id, user_id, name, role, status) values
   ('00000000-0000-0000-0000-000000059fb1', '00000000-0000-0000-0000-000000059ff1', '00000000-0000-0000-0000-000000059fa1', 'Pa', 'parent', 'active'),
   ('00000000-0000-0000-0000-000000059fb2', '00000000-0000-0000-0000-000000059ff1', '00000000-0000-0000-0000-000000059fa2', 'Sib', 'sibling', 'active');
@@ -4289,6 +4295,7 @@ end $$;
 reset role;
 insert into auth.users(id) values ('00000000-0000-0000-0000-00000005c0a1'), ('00000000-0000-0000-0000-00000005c0a2');
 insert into families(id, name) values ('00000000-0000-0000-0000-00000005c0f1', 'Left 59s');
+update families set insights_enabled = true where id in ('00000000-0000-0000-0000-00000005c0f1');  -- readings are stored only while insights are on (60n)
 insert into family_members(id, family_id, user_id, name, role, status) values
   ('00000000-0000-0000-0000-00000005c0b1', '00000000-0000-0000-0000-00000005c0f1', '00000000-0000-0000-0000-00000005c0a1', 'Pa', 'parent', 'active'),
   ('00000000-0000-0000-0000-00000005c0b2', '00000000-0000-0000-0000-00000005c0f1', '00000000-0000-0000-0000-00000005c0a2', 'Sib', 'sibling', 'active'),
@@ -4365,6 +4372,7 @@ insert into auth.users(id) values ('00000000-0000-0000-0000-00000005f0a1'), ('00
   ('00000000-0000-0000-0000-00000005f0a3'), ('00000000-0000-0000-0000-00000005f0a4'), ('00000000-0000-0000-0000-00000005f0a5'),
   ('00000000-0000-0000-0000-00000005f0a6');
 insert into families(id, name) values ('00000000-0000-0000-0000-00000005f0f1', 'Quotes 59x');
+update families set insights_enabled = true where id in ('00000000-0000-0000-0000-00000005f0f1');  -- readings are stored only while insights are on (60n)
 insert into family_members(id, family_id, user_id, name, role, status) values
   ('00000000-0000-0000-0000-00000005f0b1', '00000000-0000-0000-0000-00000005f0f1', '00000000-0000-0000-0000-00000005f0a1', 'Pa', 'parent', 'active'),
   ('00000000-0000-0000-0000-00000005f0b2', '00000000-0000-0000-0000-00000005f0f1', '00000000-0000-0000-0000-00000005f0a2', 'Sib', 'sibling', 'active'),
@@ -4963,6 +4971,34 @@ do $$ begin
   assert (select column_default = '0' and is_nullable = 'NO' and data_type = 'integer' from information_schema.columns
           where table_schema = 'public' and table_name = 'trust_steps' and column_name = 'wording_version'), 'integer, not null, default 0';
 end $$;
+
+-- 60n) A reading is stored only while the family's Family Insights are on: off, the insert is refused with
+--      'insights_off' (23514), whoever inserts it; on again, it is stored.
+reset role;
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000611f1', 'Insights 60n');
+do $$ declare ok boolean := false; begin
+  begin
+    insert into family_insights(family_id, trigger, data, created_at) values ('00000000-0000-0000-0000-0000000611f1', 'daily', '{}', clock_timestamp());
+  exception when others then ok := sqlerrm = 'insights_off' and sqlstate = '23514';
+  end;
+  assert ok, 'a reading for a family with insights off is refused';
+  assert not exists (select 1 from family_insights where family_id = '00000000-0000-0000-0000-0000000611f1'), 'nothing stored';
+  update families set insights_enabled = true where id = '00000000-0000-0000-0000-0000000611f1';
+  insert into family_insights(family_id, trigger, data, created_at) values ('00000000-0000-0000-0000-0000000611f1', 'daily', '{}', clock_timestamp());
+  assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-0000000611f1'), 'with insights on it is stored';
+end $$;
+update families set insights_enabled = false where id = '00000000-0000-0000-0000-0000000611f1';
+-- As the service role (the insights function), where it can write the table (the Supabase-style replay).
+set local role service_role;
+do $$ declare ok boolean := false; begin
+  if not has_table_privilege('service_role', 'public.family_insights', 'insert') then return; end if;
+  begin
+    insert into family_insights(family_id, trigger, data, created_at) values ('00000000-0000-0000-0000-0000000611f1', 'manual', '{}', clock_timestamp());
+  exception when others then ok := sqlerrm = 'insights_off' and sqlstate = '23514';
+  end;
+  assert ok, 'the service role (the insights function) is refused too once insights are off';
+end $$;
+reset role;
 
 select 'whole_app_audit: ok';
 rollback;

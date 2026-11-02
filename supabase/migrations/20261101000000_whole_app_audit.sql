@@ -4473,3 +4473,26 @@ begin
   end if;
   return new;
 end $$;
+
+-- 60n) An insights run already under way when a helper turned Family Insights off still stored its reading: the
+--     check before the insert (59p, 59t) only looked at the clear stamp, and set_insights_enabled only flips the
+--     flag. The check now also refuses a reading for a family whose insights are off: 'insights_off' (23514, as
+--     'insights_cleared'). It already waits on the family row (for share), so a switch-off still in progress (an
+--     update of that row) is waited for and then read. Both of the insights function's paths require insights to be
+--     on before they run, so nothing else stores a reading for a family with insights off.
+create or replace function public.guard_insight_after_clear()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  -- Wait for a clear or a switch-off of this family still in progress, then read (a new snapshot for each statement).
+  perform 1 from families where id = new.family_id for share;
+  if not exists (select 1 from families f where f.id = new.family_id and f.insights_enabled) then
+    raise exception 'insights_off' using errcode = '23514',
+      detail = 'Family Insights were turned off for this family.';
+  end if;
+  if exists (select 1 from family_insights_cleared c where c.family_id = new.family_id and new.created_at < c.cleared_at) then
+    raise exception 'insights_cleared' using errcode = '23514',
+      detail = 'This insight was read before the family''s insights were cleared.';
+  end if;
+  return new;
+end $$;
+revoke all on function public.guard_insight_after_clear() from public, anon, authenticated;
