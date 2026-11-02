@@ -2,12 +2,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAiConsent } from '@/components/AiConsent';
 import { PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { router, Stack } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { DocSource } from '@/components/docs/DocSource';
 import { Body, Button, Card, H2, Intro, isPickable, Label, MemberPicker, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { apptName } from '@/lib/labels';
 import { readDocument, type AftercareReading, type DocFile } from '@/lib/docAi';
 import { addedCount, applyAftercare, aftercareDate, medTimes, type Pick } from '@/lib/aftercare';
@@ -28,11 +29,14 @@ function CheckRow({ on, onPress, title, sub }: { on: boolean; onPress: () => voi
   );
 }
 
+const LISTS = ['appointments', 'medications', 'goals', 'careTeam'] as const;
+type ListKey = (typeof LISTS)[number];
+
 export default function Aftercare() {
   const ai = useAiConsent();
   const plus = usePlus();
   const { t } = useTranslation('aftercare');
-  const { state, me, mode, update } = useFamily();
+  const { state, me, mode, save } = useFamily();
   const live = mode === 'synced';
   const [pickedFor, setForId] = useState(recoveryDefault(state, me.id));
   // The first render can run on demo data; once the real family loads, an id from it is no longer a choice.
@@ -45,6 +49,11 @@ export default function Aftercare() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [added, setAdded] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
+  // The items one Add makes, with their ids, kept while the plan, the ticks and the person stay the same: a refused
+  // save can still have inserted some of them (each kind is its own table), so Add again adds only the missing ones.
+  const batch = useRef<{ plan: AftercareReading; pick: Pick; forId: string; items: Record<ListKey, { id: string }[]>; count: number } | null>(null);
 
   const read = async (input: { files?: DocFile[]; text?: string }) => {
     if (live && !plus) {
@@ -75,14 +84,35 @@ export default function Aftercare() {
   const toggle = (k: string) => setPick((p) => ({ ...p, [k]: !p[k] }));
   const count = Object.entries(pick).filter(([k, on]) => on && (canAddMeds || !/^m\d/.test(k))).length;
 
-  const apply = () => {
-    if (!plan) return;
-    let n = 0;
-    update((s) => {
-      const next = applyAftercare(s, plan, pick, forId, { setup: t('setupGoal'), setupWhy: t('setupWhy'), kind: (k) => t(`appointments:kinds.${k}`) }, canAddMeds);
-      n = addedCount(s, next);
-      return next;
+  const apply = async () => {
+    if (!plan || saving) return;
+    const labels: Parameters<typeof applyAftercare>[4] = { setup: t('setupGoal'), setupWhy: t('setupWhy'), kind: (k) => t(`appointments:kinds.${k}`) };
+    const b = batch.current;
+    if (!b || b.plan !== plan || b.pick !== pick || b.forId !== forId) {
+      const fresh = applyAftercare(state, plan, pick, forId, labels, canAddMeds);
+      const items = Object.fromEntries(LISTS.map((k) => [k, (fresh[k] as { id: string }[]).slice((state[k] as unknown[]).length)])) as Record<ListKey, { id: string }[]>;
+      batch.current = { plan, pick, forId, items, count: addedCount(state, fresh) };
+    }
+    const { items, count: n } = batch.current!;
+    setSaving(true);
+    setSaveErr(null);
+    const refused = await save((s) => {
+      // The meeting goal and warning signs come from the plan as before (setting them again changes nothing); the new
+      // rows are this Add's own, each added once.
+      const next = applyAftercare(s, plan, pick, forId, labels, canAddMeds);
+      const out = { ...next };
+      for (const k of LISTS) {
+        const have = new Set((s[k] as { id: string }[]).map((x) => x.id));
+        (out as Record<ListKey, unknown[]>)[k] = [...(s[k] as unknown[]), ...items[k].filter((x) => !have.has(x.id))];
+      }
+      return out;
     });
+    setSaving(false);
+    if (refused) {
+      setSaveErr(friendlyError(refused));
+      return;
+    }
+    batch.current = null;
     setAdded(n);
     setPlan(null);
   };
@@ -177,7 +207,8 @@ export default function Aftercare() {
             </Section>
           ) : null}
 
-          <Button title={t('apply', { count })} icon="add-circle" disabled={!count} onPress={apply} />
+          {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
+          <Button title={saving ? t('common:actions.oneMoment') : t('apply', { count })} icon="add-circle" disabled={!count || saving} onPress={apply} />
           <Button kind="ghost" title={t('startOver')} onPress={() => setPlan(null)} />
         </>
       )}
