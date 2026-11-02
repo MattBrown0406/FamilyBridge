@@ -279,7 +279,10 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
   if (chatRows.length + convoRows.length < 2 && !(checks.data ?? []).length) throw new Error('not enough');
 
   const lines: string[] = [];
-  lines.push(`Family: ${quote(fam.data?.name)}. Today: ${new Date().toISOString().slice(0, 10)}.`);
+  // Today in US Pacific time (as lab-results' usToday), not UTC: the day fields beside it are local days, and a US
+  // evening in UTC is already tomorrow.
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  lines.push(`Family: ${quote(fam.data?.name)}. Today: ${today}.`);
   lines.push(`Members:\n${members.map((m) => `${code.get(m.id)} ${quote(m.name)} — ${m.role === 'recovery' ? 'THE LOVED ONE (person struggling with substance use)' : m.relation ? quote(m.relation) : m.role}${m.user_id ? '' : ' (no app account)'}`).join('\n')}`);
   if (!loved) lines.push('The loved one is not in the app; their words appear only through family conversation logs.');
   const guidance = ((links.data ?? []) as Row[]).filter((l) => !l.expires_at || new Date(l.expires_at) > new Date()).map((l) => l.guidance).join('\n');

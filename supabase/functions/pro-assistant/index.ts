@@ -47,6 +47,19 @@ const TASKS: Record<string, string> = {
   handoff: 'Write a handoff note for the next provider taking over this family\'s care (e.g. treatment → sober living/IOP). Cover: where they are in recovery, what has worked, current risks and warning signs, family dynamics and who the loved one listens to, medications and tests, boundaries in place, and 3 recommendations for the next provider. Plain, professional, under 250 words. Don\'t include anything from my private notes unless it is clinically necessary.',
 };
 
+/** Today (YYYY-MM-DD) in this IANA time zone, or in US Pacific time when it's missing or not one. */
+function dayIn(zone: unknown): string {
+  const fmt = (timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  if (typeof zone === 'string' && zone.length > 0 && zone.length <= 64) {
+    try {
+      return fmt(zone);
+    } catch {
+      // Not a time zone this runtime knows: the default below.
+    }
+  }
+  return fmt('America/Los_Angeles');
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const auth = req.headers.get('Authorization') ?? '';
@@ -59,7 +72,10 @@ Deno.serve(async (req) => {
   const got = await readJson(req, MAX_BODY);
   if (!got.ok && got.tooLarge) return tooLarge(CORS);
   const body = (got.ok ? got.value : null) ?? {};
-  const { family_id, task, question, language } = body as { family_id?: string; task?: string; question?: string; language?: string };
+  const { family_id, task, question, language, timeZone } = body as { family_id?: string; task?: string; question?: string; language?: string; timeZone?: unknown };
+  // "Today" is the professional's own day, as the family's day fields are local days (a US evening isn't tomorrow).
+  // The app sends its time zone; an older app (none) or one that isn't a real zone gets US Pacific time.
+  const today = dayIn(timeZone);
   if (!family_id) return json({ error: 'family_id required' }, 400);
   // Only links to practices where the caller is active staff count: being staff somewhere never borrows another
   // practice's link (or its paid plan). A 24-hour SOS link that has run out no longer counts. A family can have more
@@ -150,7 +166,7 @@ Deno.serve(async (req) => {
   // read as "none recorded".
   const area = (name: string, key: string, rows: unknown) => (on(name) ? { [key]: rows } : {});
   const snapshot = {
-    today: new Date().toISOString().slice(0, 10),
+    today,
     family: {
       name: f.name, recovery_start_day: f.recovery_start_day,
       ...(on('plan') ? { relapse_plan: f.relapse_plan } : {}),

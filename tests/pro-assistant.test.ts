@@ -8,7 +8,11 @@ type Row = Record<string, any>;
 const DAY = 864e5;
 
 type Read = { cols?: string; count?: boolean; order?: [string, boolean]; limit?: number; filters: [string, string, string][] };
-function setup(tables: Record<string, Row[]>, failing: string[] = []) {
+function setup(tables: Record<string, Row[]>, failing: string[] = [], o: { body?: Row; now?: string } = {}) {
+  // A fixed clock when the test sets one.
+  const NOW = o.now;
+  const RealDate = Date;
+  const FixedDate = NOW ? class extends RealDate { constructor(...a: any[]) { super(...((a.length ? a : [NOW]) as [])); } static now() { return new RealDate(NOW!).getTime(); } } : RealDate;
   const sent: string[] = [];
   const systems: string[] = [];
   const reads: Record<string, Read[]> = {};
@@ -50,9 +54,9 @@ function setup(tables: Record<string, Row[]>, failing: string[] = []) {
     'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
     'npm:@supabase/supabase-js@2': { createClient: () => sb },
     '../_shared/plus.ts': { paidPlanRequired: () => new Response('x', { status: 402 }) },
-  }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, console: { ...console, error: () => {} } });
+  }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, console: { ...console, error: () => {} }, Date: FixedDate });
   const call = async () => {
-    const r = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ family_id: 'f1', task: 'session_prep' }) }));
+    const r = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ family_id: 'f1', task: 'session_prep', ...o.body }) }));
     return r.status;
   };
   const snapshot = () => {
@@ -338,4 +342,21 @@ test("pro assistant: an area only another practice's link shares is neither read
   assert.equal(await shared.call(), 200);
   assert.equal(shared.snapshot().money_requests.length, 1);
   assert.equal(shared.snapshot().check_ins.length, 1);
+});
+
+// Round 78: 7:30 PM on Nov 2 in US Pacific time is already Nov 3 in UTC (and in Tokyo).
+const EVENING = '2026-11-03T03:30:00Z';
+
+test('pro assistant: today is the professional\'s own day (the app\'s time zone), else US Pacific time, never UTC', async () => {
+  for (const [timeZone, day] of [['America/New_York', '2026-11-02'], ['America/Los_Angeles', '2026-11-02'], ['Asia/Tokyo', '2026-11-03']] as const) {
+    const h = setup(PRACTICE(), [], { body: { timeZone }, now: EVENING });
+    assert.equal(await h.call(), 200);
+    assert.equal(h.snapshot().today, day, timeZone);
+  }
+  // An older app sends no zone; one that isn't a real zone (or isn't text, or is far too long) is ignored too.
+  for (const body of [{}, { timeZone: 'Mars/Olympus_Mons' }, { timeZone: 123 }, { timeZone: '' }, { timeZone: 'America/'.padEnd(200, 'x') }]) {
+    const h = setup(PRACTICE(), [], { body, now: EVENING });
+    assert.equal(await h.call(), 200, JSON.stringify(body));
+    assert.equal(h.snapshot().today, '2026-11-02', JSON.stringify(body));
+  }
 });

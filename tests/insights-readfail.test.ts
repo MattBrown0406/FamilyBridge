@@ -26,9 +26,13 @@ type Opts = {
   empty?: boolean;
   usageFails?: boolean;
   premiumFails?: boolean;
+  now?: string;
 };
 
 function setup(opts: Opts) {
+  const NOW = opts.now;
+  const RealDate = Date;
+  const FixedDate = NOW ? class extends RealDate { constructor(...a: any[]) { super(...((a.length ? a : [NOW]) as [])); } static now() { return new RealDate(NOW!).getTime(); } } : RealDate;
   const writes: { t: string; op: string; val: Row }[] = [];
   const rpcs: string[] = [];
   let aiCalls = 0;
@@ -125,7 +129,7 @@ function setup(opts: Opts) {
     '../_shared/plus.ts': { freeLimitReached: () => new Response('free', { status: 403 }), plusRequired: () => new Response('plus', { status: 403 }) },
     '../_shared/pause.ts': sharedPause(),
     '../_shared/push.ts': { sendPush: async (_a: unknown, msgs: Row[]) => (pushed.push(...msgs), { sent: msgs.length, failed: 0, dead: [] }) },
-  }, { Deno: { env: { get: (k: string) => env[k] }, serve: (h: any) => { handler = h; } }, EdgeRuntime: { waitUntil: (p: Promise<unknown>) => bg.push(p) }, console: { ...console, error: () => {} } });
+  }, { Deno: { env: { get: (k: string) => env[k] }, serve: (h: any) => { handler = h; } }, EdgeRuntime: { waitUntil: (p: Promise<unknown>) => bg.push(p) }, console: { ...console, error: () => {} }, Date: FixedDate });
   const call = async () => {
     const headers: Record<string, string> = opts.manual ? { Authorization: 'Bearer t' } : { 'x-internal-secret': 'sec' };
     const r = await handler(new Request('https://x', { method: 'POST', headers, body: JSON.stringify({ familyId: FID }) }));
@@ -357,4 +361,11 @@ test('daily run: a failed Plus check is a failed run (5xx), not skipped as not_p
   assert.notEqual(r.body?.skipped, 'not_plus');
   assert.equal(h.aiCalls(), 0);
   assert.ok(!h.switchedOff());
+});
+
+test('insights: today in the prompt is the US Pacific day, not UTC (a US evening is not tomorrow)', async () => {
+  const h = setup({ now: '2026-11-03T03:30:00Z' });
+  await h.call();
+  assert.ok(h.prompts.length > 0);
+  assert.match(h.prompts[0], /Today: 2026-11-02\./);
 });
