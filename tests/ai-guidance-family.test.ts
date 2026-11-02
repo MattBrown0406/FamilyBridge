@@ -7,7 +7,7 @@ import { loadModule } from './helpers/module';
 
 type Row = Record<string, any>;
 
-function harness(path: string, families: string[], extra: Row = {}) {
+function harness(path: string, families: string[], extra: Row = {}, hasPlus = true) {
   const asked: Row[] = [];
   const rpcs: string[] = [];
   const tables: Record<string, Row[]> = {
@@ -32,7 +32,7 @@ function harness(path: string, families: string[], extra: Row = {}) {
   };
   const sb = {
     auth: { getUser: async () => ({ data: { user: { id: 'u1', user_metadata: { ai_consent_at: 'x' } } } }) },
-    rpc: async (name: string) => (rpcs.push(name), { data: true, error: null }),
+    rpc: async (name: string) => (rpcs.push(name), { data: name === 'user_has_plus' ? hasPlus : true, error: null }),
     from,
   };
   class Anthropic {
@@ -92,3 +92,13 @@ for (const [path, name] of [['supabase/functions/coach/index.ts', 'coach'], ['su
     assert.doesNotMatch(sent, /GUIDANCE-A|GUIDANCE-GONE/);
   });
 }
+
+test('live-coach: someone removed from their only family, with no Plus elsewhere, is told not_in_family (not the upsell)', async () => {
+  // fGone is the family they left; they're in no other family, so they have no Plus.
+  const h = harness('supabase/functions/live-coach/index.ts', [], { familyId: 'fGone' }, false);
+  const res = await h.call();
+  assert.equal(res.status, 403);
+  assert.equal(res.body?.error, 'not_in_family');
+  assert.deepEqual(counted(h.rpcs), []);
+  assert.equal(h.asked.length, 0);
+});

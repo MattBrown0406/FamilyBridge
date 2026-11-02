@@ -70,6 +70,16 @@ Deno.serve(async (req) => {
   const got = await readJson(req, MAX_BODY);
   if (!got.ok && got.tooLarge) return tooLarge(CORS);
   const body = ((got.ok ? got.value : null) ?? {}) as { kind?: string; transcript?: string; setting?: string; talkingTo?: string; language?: string; familyId?: string };
+  // Membership first, before the Plus check and before anything is counted: someone no longer in the family they
+  // name is told so (not_in_family), never shown the Family Plus upsell. A failed read answers busy and uses nothing.
+  const { data: mine, error: mineErr } = await sb.from('family_members').select('family_id, left_at').eq('user_id', u.user.id).eq('status', 'active');
+  if (mineErr) {
+    console.error('live-coach guidance read failed', mineErr.message);
+    return json({ error: 'Live Coaching is busy. Try again in a minute.' }, 503);
+  }
+  const myFamilies = (mine ?? []).filter((m: { left_at?: string | null }) => !m.left_at).map((m: { family_id: string }) => m.family_id);
+  const asked = typeof body.familyId === 'string' && body.familyId ? body.familyId : null;
+  if (asked && !myFamilies.includes(asked)) return json({ error: 'not_in_family' }, 403);
   const { data: plus, error: plusErr } = await sb.rpc('user_has_plus');
   // A failed check isn't "no Plus": busy (still nothing sent), never the upgrade screen for someone who has it.
   if (plusErr) {
@@ -86,17 +96,13 @@ Deno.serve(async (req) => {
   // practice they may also work at, nor the person's other families). A build that names no family gets guidance only
   // when the person is in exactly one family; a family the person isn't an active member of is refused. Read before
   // the use is counted: a failed read isn't "no guidance" (the cue would go out without the practice's steering), so it
-  // answers busy and uses nothing.
-  const { data: mine, error: mineErr } = await sb.from('family_members').select('family_id, left_at').eq('user_id', u.user.id).eq('status', 'active');
-  const myFamilies = (mine ?? []).filter((m: { left_at?: string | null }) => !m.left_at).map((m: { family_id: string }) => m.family_id);
-  const asked = typeof body.familyId === 'string' && body.familyId ? body.familyId : null;
-  if (!mineErr && asked && !myFamilies.includes(asked)) return json({ error: 'not_in_family' }, 403);
+  // answers busy and uses nothing. (Membership was checked above.)
   const familyIds = asked ? [asked] : myFamilies.length === 1 ? myFamilies : [];
-  const { data: links, error: linksErr } = familyIds.length && !mineErr
+  const { data: links, error: linksErr } = familyIds.length
     ? await sb.from('family_links').select('guidance, expires_at').in('family_id', familyIds).eq('status', 'active').neq('guidance', '')
     : { data: [], error: null };
-  if (mineErr || linksErr) {
-    console.error('live-coach guidance read failed', (mineErr ?? linksErr)?.message);
+  if (linksErr) {
+    console.error('live-coach guidance read failed', linksErr.message);
     return json({ error: 'Live Coaching is busy. Try again in a minute.' }, 503);
   }
   const guidance = cut((links ?? []).filter((l: { expires_at: string | null }) => !l.expires_at || new Date(l.expires_at) > new Date()).map((l: { guidance: string }) => l.guidance).join('\n'), 1500);
