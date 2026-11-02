@@ -12,7 +12,7 @@ import { configurePurchases, logOutPurchases } from '@/lib/purchases';
 import { AppState } from 'react-native';
 import { clearReminders, retryReminderCleanup } from '@/lib/reminders';
 import { setClockOffset } from '@/lib/serverClock';
-import { registerForPush, unregisterPush } from '@/lib/push';
+import { registerForPush, retryPushLocale, unregisterPush } from '@/lib/push';
 import { withEditedStart } from '@/lib/recoveryDays';
 import { supabase } from '@/lib/supabase';
 import { findMyStaff } from '@/store/proSync';
@@ -610,6 +610,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       // Notifications may have been turned on in Settings meanwhile, or the network is back: try a failed registration again.
       const uid = identity.current;
       if (uid && (modeRef.current === 'synced' || modeRef.current === 'pro') && pushFor.current !== uid) registerPush(uid, true);
+      // A language change that couldn't be saved with this device's push token (offline): save it now.
+      void Promise.resolve().then(() => retryPushLocale()).catch(() => {});
       const started = epoch.current;
       void retryReminderCleanup().then(
         () => { if (epoch.current === started) setCleanupError(null); },
@@ -822,6 +824,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             channelFamily.current = familyId;
             channel.current = subscribeFamily(supabase, familyId, reload, (status) => {
               if (status !== 'SUBSCRIBED') return;
+              // Connected again: a language change that couldn't be saved with the push token goes now.
+              void Promise.resolve().then(() => retryPushLocale()).catch(() => {});
               // Read once more on every SUBSCRIBED. The first: the read this channel was set up after ran before it joined,
               // so a change made in between (a spouse's message) sent no event, and the family side has no poll. A later
               // one is a reconnect that may have missed changes. One read each; one already running folds into it.

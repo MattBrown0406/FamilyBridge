@@ -20,6 +20,8 @@ let generation = 0;
 // The token this device claimed for the person signed in now, and the locale it was claimed with (none after sign-out).
 let claimed: { token: string; locale: 'en' | 'es' } | null = null;
 const localeOf = (lng: string | undefined): 'en' | 'es' => (lng === 'es' ? 'es' : 'en');
+// A language change that couldn't be saved with the token (offline, a server error): retryPushLocale tries again.
+let localeOwed = false;
 let pending: Promise<unknown> = Promise.resolve();
 function enqueue<T>(task: () => Promise<T>): Promise<T> {
   const result = pending.then(task);
@@ -58,6 +60,7 @@ export async function registerForPush(userId: string, opts: { ask?: boolean } = 
       const { error } = await supabase.rpc('claim_push_token', { p_token: token, p_platform: Platform.OS, p_locale: locale });
       if (error || started !== generation) return false;
       claimed = { token, locale };
+      if (locale === localeOf(i18n.language)) localeOwed = false;
       await AsyncStorage.setItem(TOKEN_KEY, token).catch(() => {});
       return true;
     });
@@ -69,7 +72,8 @@ export async function registerForPush(userId: string, opts: { ask?: boolean } = 
 /**
  * The app language changed: pushes (and staff emails) go out in the locale saved with this device's token, which was
  * only set when the device registered. Claim the same token again with the new locale, in turn with the other token
- * writes. Best effort: a failure shows nothing, and the next registration sends the locale again.
+ * writes. A failure shows nothing: it is remembered, and retryPushLocale (on the next foreground or reconnect) tries
+ * again until it is saved.
  */
 export async function refreshPushLocale(): Promise<void> {
   // Always queued, even before anything is claimed: a registration claim may be in flight, and this then runs after it
@@ -79,14 +83,25 @@ export async function refreshPushLocale(): Promise<void> {
     const c = claimed;
     // Read when it runs, so quick switches end on the language picked last.
     const locale = localeOf(i18n.language);
-    if (!c || !supabase || started !== generation || c.locale === locale) return;
+    if (!c || !supabase || started !== generation || c.locale === locale) {
+      if (c && c.locale === locale) localeOwed = false;
+      return;
+    }
     try {
       const { error } = await supabase.rpc('claim_push_token', { p_token: c.token, p_platform: Platform.OS, p_locale: locale });
-      if (!error && started === generation && claimed?.token === c.token) claimed = { token: c.token, locale };
+      if (started !== generation || claimed?.token !== c.token) return;
+      if (!error) claimed = { token: c.token, locale };
+      localeOwed = !!error;
     } catch {
-      /* offline: the token keeps its old locale until the next registration */
+      // Offline: the token keeps its old locale until a retry saves it.
+      if (started === generation && claimed?.token === c.token) localeOwed = true;
     }
   });
+}
+
+/** The app is back (foreground, a reconnect): save a language change that couldn't be saved before. */
+export function retryPushLocale(): Promise<void> {
+  return localeOwed ? refreshPushLocale() : Promise.resolve();
 }
 
 // Every language change (the settings switch, or the saved language restored at launch after registering).
@@ -98,6 +113,7 @@ export async function unregisterPush(): Promise<boolean> {
   // before deleting it. Permission dialogs never block logout.
   generation++;
   claimed = null;
+  localeOwed = false;
   if (Platform.OS === 'web' || !Device.isDevice || !supabase) return true;
   return enqueue(async () => {
     // The saved token works offline; asking Expo for it needs the network.

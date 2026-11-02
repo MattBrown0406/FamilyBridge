@@ -181,7 +181,7 @@ function familyHarness(r: () => number) {
     '@/lib/errors': { friendlyError: (s: string | null, f?: string) => s ?? f, alreadySetUp: (m: string) => /already a member/.test(m) },
     '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => {} },
     '@/lib/reminders': { clearReminders: async () => {}, retryReminderCleanup: async () => {} },
-    '@/lib/push': { registerForPush: async (uid: string, o: any) => { (io.pushes ??= []).push(`${uid}:${o?.ask ? 'ask' : 'quiet'}`); return true; }, unregisterPush: async () => {} },
+    '@/lib/push': { registerForPush: async (uid: string, o: any) => { (io.pushes ??= []).push(`${uid}:${o?.ask ? 'ask' : 'quiet'}`); return true; }, unregisterPush: async () => {}, retryPushLocale: async () => { io.localeRetries = (io.localeRetries ?? 0) + 1; } },
     '@/lib/recoveryDays': recoveryDays,
     '@/lib/supabase': { supabase: sb }, '@/store/proSync': { findMyStaff: async () => { await lag(); if (!io.online) throw new Error('Network request failed'); return io.staff ?? null; } },
     '@/store/sync': {
@@ -1160,6 +1160,21 @@ test('round 77: a claim that runs after its own tab signed out still takes the e
   // Tab B reads: it finds the entry gone and sends nothing.
   await b.render().refresh(); await b.idle();
   assert.deepEqual([...a.io.notified, ...b.io.notified].filter((n: string) => n === 'ask:a1'), ['ask:a1']);
+});
+
+test('round 77 B6: coming back to the app, or reconnecting, retries a push language that could not be saved', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  const before = h.io.localeRetries ?? 0;
+  h.foreground();
+  await h.idle();
+  assert.equal(h.io.localeRetries, before + 1);
+  h.channelStatus('SUBSCRIBED');
+  await h.idle();
+  assert.equal(h.io.localeRetries, before + 2);
 });
 
 // Round 17: a new family's start that couldn't be saved when it was made is saved after a later read, while the family
