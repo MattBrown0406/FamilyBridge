@@ -16,6 +16,22 @@ if (Platform.OS !== 'web') {
 // A release that fails is retried by the sign-out cleanup that runs on every signed-out launch.
 const TOKEN_KEY = 'familybridge:push:token';
 
+/** Asking Expo for the token can hang. A lookup that never answers must not hold the token queue (and so a later claim). */
+export const TOKEN_LOOKUP_MS = 8_000;
+async function expoToken(): Promise<string> {
+  const projectId = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const { data } = await Promise.race([
+      Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('push token lookup timed out')), TOKEN_LOOKUP_MS); }),
+    ]);
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 let generation = 0;
 // The token this device claimed for the person signed in now, and the locale it was claimed with (none after sign-out).
 let claimed: { token: string; locale: 'en' | 'es' } | null = null;
@@ -47,8 +63,7 @@ export async function registerForPush(userId: string, opts: { ask?: boolean } = 
     if (!current.granted && opts.ask === false) return false;
     const status = current.granted ? 'granted' : (await Notifications.requestPermissionsAsync()).status;
     if (status !== 'granted' || started !== generation) return false;
-    const projectId = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;
-    const { data: token } = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
+    const token = await expoToken();
     return await enqueue(async () => {
       if (started !== generation || !supabase || !userId) return false;
       const locale = localeOf(i18n.language);
@@ -100,8 +115,7 @@ export async function unregisterPush(): Promise<void> {
     let token = await AsyncStorage.getItem(TOKEN_KEY).catch(() => null);
     if (!token) {
       try {
-        const projectId = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;
-        token = (await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined)).data;
+        token = await expoToken();
       } catch {
         return;
       }
