@@ -854,7 +854,8 @@ test('round 25: late Insights reads, the re-read after a note, letter feedback a
   const letters = readFileSync('app/tools/letters.tsx', 'utf8');
   const feedback = fnBody(letters, 'const feedback = async', 'const useSuggestion');
   assert.ok(feedback.indexOf('const fid = state.familyId') < feedback.indexOf('await readDocument'));
-  assert.match(feedback, /update\(\s*forFamily\(fid, \(s\) => \{/);
+  // (Round 70: through the store's awaited save.)
+  assert.match(feedback, /saveFamily\(\s*forFamily\(fid, \(s\) => \{/);
   // Dropped for another family: the editor isn't reopened with it either.
   assert.match(feedback, /let kept = false;/);
   const receipt = readFileSync('src/components/ReceiptAttach.tsx', 'utf8');

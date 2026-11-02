@@ -138,7 +138,12 @@ export default function Letters() {
       if (stillOpen && editingNow.current && overLimit(editingNow.current.body, LIMITS.letterBody)) return tooLong(asked.id);
       let opened: InterventionLetter | null = null;
       let kept = false;
-      update(
+      // The draft the feedback is stored on, and this save's number: Saved shows only if it went through, is still the
+      // latest save, and nothing was typed since. Refused (the store undoes it): the feedback stays on the open draft,
+      // with the reason and Save, so Back doesn't lose a new letter.
+      const sent = editingNow.current;
+      const mine = ++saveSeq.current;
+      const refused = await saveFamily(
         forFamily(fid, (s) => {
           const r = withFeedback(s.letters ?? [], editingNow.current, asked, fb, at, wasStored);
           kept = r.letters.some((x) => x.id === asked.id);
@@ -146,10 +151,15 @@ export default function Letters() {
           return { ...s, letters: r.letters };
         }),
       );
+      const latest = mine === saveSeq.current;
+      if (refused && latest) setErr({ id: asked.id, text: friendlyError(refused) });
       // Deleted meanwhile (another device), or another family is open now: nothing to show it on.
       if (stillOpen && kept) {
-        setEditing((cur) => (cur && cur.id === asked.id ? (opened ?? { ...cur, feedback: fb, updatedAt: at }) : cur));
-        setSaved(true);
+        const unchanged = editingNow.current === sent;
+        const shown: InterventionLetter | null = opened;
+        setEditing((cur) => (cur && cur.id === asked.id ? (unchanged && shown ? shown : { ...cur, feedback: fb, updatedAt: at }) : cur));
+        if (refused) setSaved(false);
+        else if (latest && unchanged) setSaved(true);
       }
     } catch (e) {
       setErr({ id: asked.id, text: e instanceof Error ? e.message : t('failed') });

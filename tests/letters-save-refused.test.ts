@@ -16,12 +16,12 @@ function mount() {
   let state: any = { familyId: 'f1', members, letters: [] };
   const answers: { resolve: (v: string | null) => void; prev: any }[] = [];
   const { default: Letters } = loadModule('app/tools/letters.tsx', {
-    '@expo/vector-icons': { Ionicons: 'I' }, '@/components/AiConsent': { useAiConsent: () => ({}) }, '@/components/PlusUpsell': { PlusUpsell: 'PU', usePlus: () => ({}) },
+    '@expo/vector-icons': { Ionicons: 'I' }, '@/components/AiConsent': { useAiConsent: () => ({ request: async () => true }) }, '@/components/PlusUpsell': { PlusUpsell: 'PU', usePlus: () => ({}) },
     'expo-router': { Stack: { Screen: 'S' }, router: {} }, react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react-native': { ActivityIndicator: 'AI', Pressable: 'Pressable', Switch: 'Switch', View: 'View' }, '@/components/ConfirmButton': { ConfirmButton: 'CB' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/dates': { relTime: () => '' }, '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
-    '@/lib/limits': { LIMITS: { letterBody: 10000, letterRecipient: 100 }, limitTyped: (_a: string, b: string) => b, overLimit: () => false }, '@/lib/docAi': { readDocument: async () => null }, '@/lib/id': { uid: () => 'L1' },
-    '@/lib/letters': { withFeedback: (x: any) => x }, '@/lib/errors': { friendlyError: (m: string) => `friendly(${m})` },
+    '@/lib/limits': { LIMITS: { letterBody: 10000, letterRecipient: 100 }, limitTyped: (_a: string, b: string) => b, overLimit: () => false }, '@/lib/docAi': { readDocument: async () => ({ tone: 'loving', readMinutes: 1, overall: 'Warm.', strengths: [], concerns: [], missing: [] }) }, '@/lib/id': { uid: () => 'L1' },
+    '@/lib/letters': loadModule('src/lib/letters.ts', {}), '@/lib/errors': { friendlyError: (m: string) => `friendly(${m})` },
     '@/lib/scores': { recoveryMember: () => members[1], canManageFamily: () => true }, '@/lib/supabase': { supabase: null },
     '@/store/FamilyStore': { useFamily: () => ({
       state, me: members[0], member: (id: string) => members.find((m) => m.id === id), mode: 'synced', update: (fn: any) => { state = fn(state); },
@@ -85,4 +85,29 @@ test('typing while a save is on its way: no Saved for text that was not in it', 
   m.find((n) => n.type === 'Field' && n.props.placeholder === 'bodyPlaceholder').props.onChangeText('First, more');
   await m.answer(null);
   assert.equal(m.saveButton().props.title, 'save');
+});
+
+// Round 70: the AI feedback is stored through the same awaited save.
+test('feedback whose save is refused stays on the open draft with the reason and Save; a stored one shows Saved', async () => {
+  const m = mount();
+  write(m, 'Dear Jordan, I love you and I am here for you.');
+  void m.find((n) => n.type === 'Button' && n.props.title === 'getFeedback').props.onPress();
+  await new Promise((r) => setImmediate(r));
+  await m.answer('network request failed');
+  let nodes = m.render();
+  assert.equal(m.saveButton().props.title, 'save');
+  assert.ok(nodes.some((n) => n.type === 'Small' && n.props.children === 'friendly(network request failed)'));
+  assert.ok(nodes.some((n) => n.type === 'Body' && n.props.children === 'Warm.'), 'the feedback is still shown on the draft');
+  assert.deepEqual(m.state().letters, [], 'the store undid it');
+  // Save now stores the letter with its feedback.
+  void m.saveButton().props.onPress();
+  await m.answer(null);
+  assert.equal(m.saveButton().props.title, 'saved');
+  assert.equal(m.state().letters[0].feedback.overall, 'Warm.');
+  // Feedback again, stored: Saved.
+  void m.find((n) => n.type === 'Button' && n.props.title === 'getFeedback').props.onPress();
+  await new Promise((r) => setImmediate(r));
+  await m.answer(null);
+  nodes = m.render();
+  assert.equal(m.saveButton().props.title, 'saved');
 });
