@@ -6,11 +6,32 @@ import { cleanCode } from '@/lib/links';
  * Connecting always goes through Tools → Our Professionals, so a parent/partner still chooses what to share.
  */
 const KEY = 'fb.pendingConnectCode';
+/**
+ * The family a saved code is for, once a family is made with it: { code, familyId }, under its own key so the code key
+ * keeps a plain code that any build can read. It counts only while it names the code saved now, so a code saved later
+ * (by any build) isn't taken as that family's.
+ */
+const FAMILY_KEY = 'fb.pendingConnectFamily';
 
 export async function savePendingConnect(code: string): Promise<void> {
   // The same cleaning as the code fields: a pasted connect link keeps only its code.
   const c = cleanCode(code);
-  if (c.length >= 6) await AsyncStorage.setItem(KEY, c).catch(() => {});
+  if (c.length >= 6) {
+    await AsyncStorage.setItem(KEY, c).catch(() => {});
+    await AsyncStorage.removeItem(FAMILY_KEY).catch(() => {});
+  }
+}
+
+async function readFamilyTag(code: string): Promise<string | undefined> {
+  const v = await AsyncStorage.getItem(FAMILY_KEY).catch(() => null);
+  if (!v) return undefined;
+  try {
+    const o = JSON.parse(v) as { code?: unknown; familyId?: unknown };
+    if (o.code === code && typeof o.familyId === 'string') return o.familyId;
+  } catch {
+    /* not a tag */
+  }
+  return undefined;
 }
 
 /**
@@ -21,22 +42,29 @@ async function readStored(): Promise<{ code: string; familyId?: string } | null>
   const v = await AsyncStorage.getItem(KEY).catch(() => null);
   if (v === null) return null;
   if (v.startsWith('{')) {
+    // Kept as { code, familyId } under the code key by 031bbf7: moved to the two keys, so older builds read a code.
     try {
       const o = JSON.parse(v) as { code?: unknown; familyId?: unknown };
-      if (typeof o.code === 'string' && typeof o.familyId === 'string') return { code: o.code, familyId: o.familyId };
+      if (typeof o.code === 'string' && typeof o.familyId === 'string') {
+        await AsyncStorage.setItem(KEY, o.code).catch(() => {});
+        await writeFamilyTag(o.code, o.familyId);
+        return { code: o.code, familyId: o.familyId };
+      }
     } catch {
       /* not a saved code: dropped below */
     }
-  } else if (v.length <= 12) return { code: v };
+  } else if (v.length <= 12) return { code: v, familyId: await readFamilyTag(v) };
   else {
     // Saved by a build that ran a pasted link together (HTTPS…CONNECTAB12CD34): the code is what follows the last
     // CONNECT or JOIN. Anything else that long isn't a code, so it's dropped.
     const legacy = /(?:CONNECT|JOIN)([A-Z0-9]{6,12})$/.exec(v)?.[1];
     if (legacy) return { code: legacy };
   }
-  await AsyncStorage.removeItem(KEY).catch(() => {});
+  await AsyncStorage.multiRemove([KEY, FAMILY_KEY]).catch(() => {});
   return null;
 }
+
+const writeFamilyTag = (code: string, familyId: string) => AsyncStorage.setItem(FAMILY_KEY, JSON.stringify({ code, familyId })).catch(() => {});
 
 /**
  * The saved code for `familyId` (the family this person is in now; none before they have one). A code saved while
@@ -50,11 +78,11 @@ export async function readPendingConnect(familyId?: string | null): Promise<stri
 /** A family was just made with the saved code: from now on it is offered in that family only. */
 export async function tagPendingConnect(familyId: string): Promise<void> {
   const s = await readStored();
-  if (s && !s.familyId) await AsyncStorage.setItem(KEY, JSON.stringify({ code: s.code, familyId })).catch(() => {});
+  if (s && !s.familyId) await writeFamilyTag(s.code, familyId);
 }
 
 export async function clearPendingConnect(): Promise<void> {
-  await AsyncStorage.removeItem(KEY).catch(() => {});
+  await AsyncStorage.multiRemove([KEY, FAMILY_KEY]).catch(() => {});
 }
 
 /** A family invite code from a /join link, kept until this person creates an account and joins. */
@@ -109,5 +137,5 @@ export async function clearFreshFamily(): Promise<void> {
 
 /** On sign-out: a code saved on a shared device isn't carried into the next person's account. */
 export async function clearPendingCodes(): Promise<void> {
-  await AsyncStorage.multiRemove([KEY, INVITE_KEY, FRESH_KEY]).catch(() => {});
+  await AsyncStorage.multiRemove([KEY, FAMILY_KEY, INVITE_KEY, FRESH_KEY]).catch(() => {});
 }

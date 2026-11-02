@@ -48,3 +48,40 @@ test('a code saved before any family is offered in any family; once a family is 
   await pc.clearPendingConnect();
   assert.equal(await pc.readPendingConnect('fam-a'), null);
 });
+
+const FAMILY_KEY = 'fb.pendingConnectFamily';
+
+test('round 80: the code key keeps a plain code (older builds read it); the family is kept under its own key', async () => {
+  const { pc, store } = load();
+  await pc.savePendingConnect('AB12CD34');
+  await pc.tagPendingConnect('fam-a');
+  assert.equal(store.get(KEY), 'AB12CD34', 'a plain code, not JSON');
+  assert.deepEqual(JSON.parse(store.get(FAMILY_KEY)!), { code: 'AB12CD34', familyId: 'fam-a' });
+  assert.equal(await pc.readPendingConnect('fam-b'), null);
+  // An older build saves another code over it (it doesn't know the family key): that code isn't taken as fam-a's.
+  store.set(KEY, 'XYZ78900');
+  assert.equal(await pc.readPendingConnect('fam-b'), 'XYZ78900');
+  // Saving a new code here forgets the old tag; clearing removes both.
+  await pc.tagPendingConnect('fam-b');
+  await pc.savePendingConnect('NEW12345');
+  assert.equal(store.has(FAMILY_KEY), false);
+  await pc.tagPendingConnect('fam-c');
+  await pc.clearPendingConnect();
+  assert.equal(store.has(KEY) || store.has(FAMILY_KEY), false);
+});
+
+test('round 80: a code kept as JSON by 031bbf7 is moved to the two keys', async () => {
+  const { pc, store } = load();
+  store.set(KEY, JSON.stringify({ code: 'AB12CD34', familyId: 'fam-a' }));
+  assert.equal(await pc.readPendingConnect('fam-b'), null);
+  assert.equal(store.get(KEY), 'AB12CD34');
+  assert.equal(await pc.readPendingConnect('fam-a'), 'AB12CD34');
+});
+
+test('round 80: signing out clears the family key too', async () => {
+  const { pc, store } = load();
+  await pc.savePendingConnect('AB12CD34');
+  await pc.tagPendingConnect('fam-a');
+  await pc.clearPendingCodes();
+  assert.equal(store.has(KEY) || store.has(FAMILY_KEY), false);
+});
