@@ -369,3 +369,12 @@ test('insights: today in the prompt is the US Pacific day, not UTC (a US evening
   assert.ok(h.prompts.length > 0);
   assert.match(h.prompts[0], /Today: 2026-11-02\./);
 });
+
+test('insights: a message\'s date in the prompt is its US Pacific day, like Today (not its UTC date)', async () => {
+  const h = setup({ now: '2026-11-03T03:30:00Z', chat: [{ id: 'c9', member_id: 'm2', text: 'I want help tonight', at: '2026-11-03T03:10:00Z' }] });
+  await h.call();
+  const line = h.prompts[0].split('\n').find((l) => l.includes('I want help tonight'));
+  assert.ok(line, 'the message is in the prompt');
+  assert.match(line!, /^\[2026-11-02\] /);
+  assert.match(h.prompts[0], /Today: 2026-11-02\./);
+});

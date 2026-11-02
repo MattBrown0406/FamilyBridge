@@ -272,16 +272,24 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
   const byCode = new Map(members.map((m, i) => [`M${i + 1}`, m]));
   const who = (id: string | null) => (id && code.get(id) ? `${code.get(id)} ${quote(members.find((m) => m.id === id)?.name)}` : id && former.has(id) ? 'A former member' : 'System');
   const loved = members.find((m) => m.role === 'recovery');
-  const d = (iso: string) => String(iso).slice(0, 10);
+  // Every date in the prompt is a US Pacific day (as lab-results' usToday), as "Today" is: an instant's UTC date would
+  // put a US evening's message on tomorrow. A date with no time (YYYY-MM-DD) is already a day and is kept as it is.
+  const pacificDay = (t: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
+  const d = (iso: string) => {
+    const v = String(iso);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+    const t = new Date(v);
+    return Number.isNaN(t.getTime()) ? v.slice(0, 10) : pacificDay(t);
+  };
 
   const chatRows = ((chat.data ?? []) as Row[]).reverse();
   const convoRows = (convos.data ?? []) as Row[];
   if (chatRows.length + convoRows.length < 2 && !(checks.data ?? []).length) throw new Error('not enough');
 
   const lines: string[] = [];
-  // Today in US Pacific time (as lab-results' usToday), not UTC: the day fields beside it are local days, and a US
-  // evening in UTC is already tomorrow.
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  // Today in US Pacific time, not UTC: the day fields beside it are local days, and a US evening in UTC is already
+  // tomorrow.
+  const today = pacificDay(new Date());
   lines.push(`Family: ${quote(fam.data?.name)}. Today: ${today}.`);
   lines.push(`Members:\n${members.map((m) => `${code.get(m.id)} ${quote(m.name)} — ${m.role === 'recovery' ? 'THE LOVED ONE (person struggling with substance use)' : m.relation ? quote(m.relation) : m.role}${m.user_id ? '' : ' (no app account)'}`).join('\n')}`);
   if (!loved) lines.push('The loved one is not in the app; their words appear only through family conversation logs.');

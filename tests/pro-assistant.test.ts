@@ -360,3 +360,15 @@ test('pro assistant: today is the professional\'s own day (the app\'s time zone)
     assert.equal(h.snapshot().today, '2026-11-02', JSON.stringify(body));
   }
 });
+
+test('pro assistant: the snapshot names the time zone its today is in (the app\'s, else US Pacific time)', async () => {
+  const ny = setup(PRACTICE(), [], { body: { timeZone: 'America/New_York' }, now: EVENING });
+  assert.equal(await ny.call(), 200);
+  assert.deepEqual([ny.snapshot().today, ny.snapshot().time_zone], ['2026-11-02', 'America/New_York']);
+  for (const body of [{}, { timeZone: 'Mars/Olympus_Mons' }]) {
+    const h = setup(PRACTICE(), [], { body, now: EVENING });
+    assert.equal(await h.call(), 200);
+    assert.deepEqual([h.snapshot().today, h.snapshot().time_zone], ['2026-11-02', 'America/Los_Angeles'], JSON.stringify(body));
+  }
+  assert.match(ny.systems[0], /timestamps \(ISO times ending in Z\) are UTC: read them in time_zone/);
+});
