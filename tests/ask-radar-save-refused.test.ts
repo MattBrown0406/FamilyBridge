@@ -58,8 +58,8 @@ function mountAsk(refuse: (string | null)[]) {
 const dayKeys = loadModule('src/lib/dayKeys.ts', {});
 const safety = { ...loadModule('src/lib/safety.ts', { '@/lib/dates': dayKeys, '@/lib/recoveryDays': { savedStartDay: () => null } }), __dayKey: dayKeys.dayKey };
 // The person in recovery viewing is the loved one unless opts.loved names someone else (a second person in recovery).
-function mountRadar(refuse: (string | null)[], extra: any = {}, opts: { role?: string; windows?: any[]; reasons?: any[]; loved?: any; i18n?: any } = {}) {
-  const me = { id: 'm1', name: 'Dana', role: opts.role ?? 'parent' };
+function mountRadar(refuse: (string | null)[], extra: any = {}, opts: { role?: string; windows?: any[]; reasons?: any[]; loved?: any; i18n?: any; scores?: any; me?: any } = {}) {
+  const me = opts.me ?? { id: 'm1', name: 'Dana', role: opts.role ?? 'parent' };
   const loved = opts.loved ?? (me.role === 'recovery' ? me : { id: 'r1', name: 'Jordan', role: 'recovery' });
   const h = harness(refuse, { familyId: 'f', members: [me], observations: [], agenda: [], radarShared: false, riskDates: [], relapsePlan: { warningSigns: ['Skipping meals', 'Up all night'], steps: [], whatWeWillNotDo: [] }, ...extra }, me);
   const { default: Radar } = loadModule('app/tools/radar.tsx', {
@@ -69,7 +69,7 @@ function mountRadar(refuse: (string | null)[], extra: any = {}, opts: { role?: s
     '@/components/together/useTogether': { useTogether: () => ({ lovedName: 'Jordan', helper: true, loved }) },
     ...(opts.i18n ? { 'react-i18next': opts.i18n } : {}),
     '@/lib/safety': { ...safety, radar: (st: any) => ({ level: 'calm', reasons: opts.reasons ?? [], signs: st.observations.map((o: any) => ({ sign: o.sign, count: 1, observers: [o.memberId], last: o.createdAt, selfReported: !!o.selfReport })) }), riskWindows: () => opts.windows ?? [] },
-    '@/lib/scores': { isApprover: () => true },
+    '@/lib/scores': opts.scores ?? { isApprover: () => true, canManageFamily: () => true },
   });
   const render = () => { h.reset(); return all(Radar()); };
   return { render, ...h };
@@ -427,4 +427,20 @@ test('radar: obsessive-thinking averages read with the app language\'s decimal m
   const lines = mountRadar([], {}, { reasons: [{ key: 'craving', recent: 6.5, prior: 3.2 }, { key: 'craving', recent: 7.1 }], i18n }).render()
     .map((x) => x.props?.children).filter((c) => typeof c === 'string' && c.startsWith('radar.reasons.craving'));
   assert.deepEqual(lines, ['radar.reasons.craving|6,5|3,2', 'radar.reasons.cravingNew|7,1|']);
+});
+
+// Round 84: the server lets a stand-in change radar sharing (is_family_approver), so the screen offers it to them too.
+test('radar sharing: offered to who the server lets change it (approver, or a stand-in with no approver signed in)', () => {
+  const scores = loadModule('src/lib/scores.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}), '@/lib/dates': loadModule('src/lib/dayKeys.ts', {}), './milestone': loadModule('src/lib/milestone.ts', {}) });
+  const loved = { id: 'r1', name: 'Jordan', role: 'recovery', userId: 'u-r' };
+  const shown = (me: any, members: any[]) => mountRadar([], { members }, { scores, me, loved }).render().some((x) => x.type === 'Switch' && x.props.accessibilityLabel === 'radar.share');
+  // A stand-in: no approver in the family has an account.
+  const standIn = { id: 'm1', name: 'Dana', role: 'sibling', userId: 'u-d' };
+  const unclaimedApprover = { id: 'm0', name: 'Pat', role: 'parent', userId: null };
+  assert.equal(scores.isApprover(standIn), false);
+  assert.equal(shown(standIn, [standIn, loved, unclaimedApprover]), true, 'a stand-in can change it');
+  // An approver with an account is the one who decides.
+  const approver = { ...unclaimedApprover, userId: 'u-p' };
+  assert.equal(shown(standIn, [standIn, loved, approver]), false, 'not to a sibling once a parent has an account');
+  assert.equal(shown(approver, [approver, loved, standIn]), true);
 });

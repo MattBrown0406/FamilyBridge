@@ -11,7 +11,7 @@ import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { MAX_RISK_DATES, nextRiskDay, radar, type RadarLevel, type RadarReason, riskDateList, riskDatePassed, riskWindows, type RiskWindow } from '@/lib/safety';
-import { isApprover } from '@/lib/scores';
+import { canManageFamily } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space, textColor } from '@/theme';
 import { CAME_HOME_FROM, type CameHomeFrom } from '@/types';
@@ -25,7 +25,7 @@ export default function RadarScreen() {
   const { t, i18n } = useTranslation('safety');
   // Averages read in the app's language ("6,5" in Spanish); the numbers themselves stay numbers.
   const dec = (n: number) => new Intl.NumberFormat(i18n?.language, { maximumFractionDigits: 1 }).format(n);
-  const { state, me, member, update, save } = useFamily();
+  const { state, me, member, mode, update, save } = useFamily();
   const { loved, lovedName, helper } = useTogether();
   const [picked, setPickedState] = useState<string | null>(null);
   // The sheet's sign as of now, for a save that answers after the sheet closed or another sign opened.
@@ -276,7 +276,8 @@ export default function RadarScreen() {
         </View>
       </Section>
 
-      {helper && isApprover(me) && state.members.some((m) => m.role === 'recovery') ? (
+      {/* Who may change it is who the server lets (is_family_approver): approvers, and a stand-in when none has an account. */}
+      {helper && canManageFamily(me, state.members, mode === 'demo') && state.members.some((m) => m.role === 'recovery') ? (
         <Section title={t('radar.shareTitle')}>
           <Card style={{ gap: space(2) }}>
             <Row>
