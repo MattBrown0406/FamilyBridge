@@ -45,7 +45,24 @@ function makeDb(tables: Record<string, Row[]>, fail?: (table: string, op: string
     };
     return q;
   };
-  return { from, rpc: async () => ({ data: null, error: null }) };
+  // move_apple_plan as the migration writes it, as one step (supabase/tests/year-end-audit checks the real one).
+  const rpc = async (name: string, a: Row) => {
+    if (name !== 'move_apple_plan') return { data: null, error: null };
+    if (fail?.('rpc', name)) return { data: null, error: { message: 'move failed' } };
+    const b = tables.practice_billing.find((r) => r.org_id === a.p_from_org && r.source === 'apple');
+    if (!b) return { data: false, error: null };
+    const o = tables.organizations.find((r) => r.id === a.p_from_org)!;
+    let t = tables.practice_billing.find((r) => r.org_id === a.p_to_org);
+    if (!t) tables.practice_billing.push((t = { org_id: a.p_to_org, note: null }));
+    Object.assign(t, { source: 'apple', apple_user_id: a.p_user, status: b.status, plan: b.plan, period: b.period, last_payment_at: b.last_payment_at });
+    if (a.p_square_stopped) t.square_subscription_id = null;
+    t.note = (t.note ?? '').split('\n').filter((l: string) => l && !a.p_stale_notes.includes(l)).join('\n') || null;
+    Object.assign(tables.organizations.find((r) => r.id === a.p_to_org)!, { plan: o.plan, plan_until: o.plan_until, billing_period: o.billing_period });
+    o.plan_until = a.p_old_ends;
+    Object.assign(b, { apple_user_id: null, status: 'canceled', note: 'The App Store plan moved to another account\'s practice (Restore Purchases).' });
+    return { data: true, error: null };
+  };
+  return { from, rpc };
 }
 
 function harness(o: { billing: Row; planUntil: number; chargedThrough?: number; cancelFails?: boolean; sub?: Row; linkStatus?: number; orderPayment?: string; fail?: (t: string, op: string) => boolean; hook?: (path: string, method?: string) => Promise<void>; subs?: Record<string, Row>; invoices?: Record<string, Row | number> }) {
@@ -1146,4 +1163,91 @@ test('a later subscription\'s failed renewal and expiration never touch a practi
   // Without the period's start nothing ties the event to that plan either.
   assert.equal((await h.rc({ type: 'EXPIRATION', expiration_at_ms: Date.now() - 1000 })).text, 'no practice');
   assert.equal(h.planUntil(), comp);
+});
+
+const V = '00000000-0000-0000-0000-0000000000cc';
+const transferTo = (h: { rc: (e: Row) => Promise<{ status: number; text: string }> }) => h.rc({ type: 'TRANSFER', app_user_id: undefined, product_id: undefined, transferred_from: [U], transferred_to: [V] });
+function restored(o: { target?: Row; billing?: Row; staff?: Row[] } = {}) {
+  const h = harness({ billing: { source: 'apple', status: 'active', apple_user_id: U, plan: 'practice', period: 'monthly', last_payment_at: 'paid', note: null, ...o.billing }, planUntil: Date.now() + 20 * DAY });
+  h.tables.plus_subscribers = []; h.tables.family_members = [];
+  h.tables.organizations[0].plan = 'practice';
+  h.tables.org_staff.push(...(o.staff ?? [{ org_id: 'org-V', user_id: V, role: 'owner', status: 'active' }]));
+  h.tables.organizations.push({ id: 'org-V', plan: 'none', plan_until: null, billing_period: null, ...o.target });
+  return h;
+}
+const org = (h: { tables: Record<string, Row[]> }, id: string) => h.tables.organizations.find((r) => r.id === id)!;
+const billOf = (h: { tables: Record<string, Row[]> }, id: string) => h.tables.practice_billing.find((r) => r.org_id === id);
+
+test('TRANSFER: a practice owner restoring on their new account gets the plan on the practice they own; renewals reach it', async () => {
+  const h = restored();
+  const until = org(h, O).plan_until;
+  const t = await transferTo(h);
+  assert.deepEqual([t.status, t.text], [200, 'transferred']);
+  assert.deepEqual([org(h, 'org-V').plan, org(h, 'org-V').plan_until, org(h, 'org-V').billing_period], ['practice', until, 'monthly'], 'the plan is on the new practice');
+  assert.deepEqual([billOf(h, 'org-V')?.source, billOf(h, 'org-V')?.apple_user_id, billOf(h, 'org-V')?.status], ['apple', V, 'active']);
+  assert.ok(new Date(org(h, O).plan_until).getTime() <= Date.now(), 'the old practice no longer has it');
+  assert.deepEqual([billOf(h, O)?.status, billOf(h, O)?.apple_user_id], ['canceled', null]);
+  assert.match(billOf(h, O)?.note, /moved to another account/);
+  const later = Date.now() + 40 * DAY;
+  const r = await h.rc({ type: 'RENEWAL', app_user_id: V, expiration_at_ms: later });
+  assert.deepEqual([r.status, new Date(org(h, 'org-V').plan_until).getTime()], [200, later], 'renewals follow');
+  assert.ok(new Date(org(h, O).plan_until).getTime() <= Date.now(), 'and not to the old practice');
+  // The same event again changes nothing.
+  const again = await transferTo(h);
+  assert.equal(again.status, 200);
+  assert.equal(new Date(org(h, 'org-V').plan_until).getTime(), later);
+});
+
+test('TRANSFER: a failed move answers 500 and changes nothing, and the retry finishes it', async () => {
+  const h = restored();
+  const until = org(h, O).plan_until;
+  h.setFail((t) => t === 'rpc');
+  assert.equal((await quiet(() => transferTo(h))).status, 500);
+  assert.deepEqual([org(h, O).plan_until, billOf(h, O)?.apple_user_id, org(h, 'org-V').plan], [until, U, 'none']);
+  h.setFail();
+  assert.equal((await transferTo(h)).status, 200);
+  assert.equal(org(h, 'org-V').plan_until, until);
+});
+
+for (const t of ['org_staff', 'organizations'] as const) {
+  test(`TRANSFER: a failed ${t} read answers 500 and moves nothing`, async () => {
+    const h = restored();
+    h.setFail((x, op) => x === t && op === 'select');
+    assert.equal((await quiet(() => transferTo(h))).status, 500);
+    assert.equal(billOf(h, O)?.apple_user_id, U);
+  });
+}
+
+test('TRANSFER: the plan stays put for a colleague with no practice, or an owner of the practice already paying', async () => {
+  const colleague = restored({ staff: [{ org_id: O, user_id: V, role: 'staff', status: 'active' }] });
+  await transferTo(colleague);
+  assert.deepEqual([billOf(colleague, O)?.apple_user_id, billOf(colleague, O)?.status, billOf(colleague, 'org-V')], [V, 'active', undefined]);
+  const sameOwner = restored({ staff: [{ org_id: O, user_id: V, role: 'owner', status: 'active' }] });
+  await transferTo(sameOwner);
+  assert.deepEqual([billOf(sameOwner, O)?.apple_user_id, billOf(sameOwner, O)?.status], [V, 'active']);
+});
+
+test('TRANSFER: a practice paid for longer keeps its plan; an ended plan has nothing to carry', async () => {
+  const comp = new Date(Date.now() + 60 * DAY).toISOString();
+  const longer = restored({ target: { plan: 'solo', plan_until: comp } });
+  await transferTo(longer);
+  assert.deepEqual([org(longer, 'org-V').plan, org(longer, 'org-V').plan_until], ['solo', comp]);
+  assert.equal(billOf(longer, O)?.apple_user_id, V, 'the purchase still follows the account');
+  const ended = restored({ billing: { status: 'canceled' } });
+  await transferTo(ended);
+  assert.equal(org(ended, 'org-V').plan, 'none');
+});
+
+test('TRANSFER: a practice Square is paying for keeps Square, with a note; a lapsed one is taken over and its renewal stopped', async () => {
+  const paid = restored({ target: { plan: 'solo', plan_until: new Date(Date.now() + 5 * DAY).toISOString() } });
+  paid.tables.practice_billing.push({ org_id: 'org-V', source: 'square', status: 'active', square_subscription_id: 'SUB1', note: null });
+  await transferTo(paid);
+  assert.equal(billOf(paid, 'org-V')?.source, 'square');
+  assert.match(billOf(paid, 'org-V')?.note, /check for double billing/);
+  const lapsed = restored({ target: { plan: 'solo', plan_until: new Date(Date.now() - 5 * DAY).toISOString() } });
+  lapsed.tables.practice_billing.push({ org_id: 'org-V', source: 'square', status: 'past_due', square_subscription_id: 'SUB1', note: 'A renewal payment failed.' });
+  await transferTo(lapsed);
+  assert.deepEqual([billOf(lapsed, 'org-V')?.source, billOf(lapsed, 'org-V')?.square_subscription_id, billOf(lapsed, 'org-V')?.note], ['apple', null, null]);
+  assert.ok(lapsed.square.some((c) => c.endsWith('/v2/subscriptions/SUB1/cancel')), 'its renewal is stopped');
+  assert.equal(org(lapsed, 'org-V').plan, 'practice');
 });

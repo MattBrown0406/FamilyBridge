@@ -475,5 +475,28 @@ exception when others then
 end $$;
 select pg_temp.be(null);
 
+-- ------------------------------------------------------------------ a practice plan moved by a restore
+insert into organizations(id, name, kind, connect_code, plan, plan_until, billing_period) values
+  ('00000000-0000-0000-0000-00000000c0a1', 'From', 'therapist', 'YEARM1', 'practice', now() + interval '20 days', 'monthly'),
+  ('00000000-0000-0000-0000-00000000c0a2', 'To', 'therapist', 'YEARM2', 'solo', now() - interval '2 days', 'quarterly'),
+  ('00000000-0000-0000-0000-00000000c0a3', 'New', 'therapist', 'YEARM3', 'none', null, null);
+insert into practice_billing(org_id, source, apple_user_id, status, plan, period, last_payment_at, note) values
+  ('00000000-0000-0000-0000-00000000c0a1', 'apple', '00000000-0000-0000-0000-000000000006', 'active', 'practice', 'monthly', now() - interval '1 day', 'admin line'),
+  ('00000000-0000-0000-0000-00000000c0a2', 'square', null, 'past_due', 'solo', 'quarterly', null, E'A renewal payment failed.\nadmin keeps this');
+update practice_billing set square_subscription_id = 'SUB' where org_id = '00000000-0000-0000-0000-00000000c0a2';
+select pg_temp.ok(not has_function_privilege('authenticated', 'public.move_apple_plan(uuid, uuid, uuid, timestamptz, boolean, text[])', 'execute'), 'only the service role moves a plan');
+select pg_temp.ok(has_function_privilege('service_role', 'public.move_apple_plan(uuid, uuid, uuid, timestamptz, boolean, text[])', 'execute'), 'the webhook can');
+select pg_temp.ok(move_apple_plan('00000000-0000-0000-0000-00000000c0a1', '00000000-0000-0000-0000-00000000c0a2', '00000000-0000-0000-0000-000000000007', now(), true, array['A renewal payment failed.']), 'moved');
+select pg_temp.ok((select plan = 'practice' and plan_until > now() + interval '19 days' and billing_period = 'monthly' from organizations where id = '00000000-0000-0000-0000-00000000c0a2'), 'the new practice has the plan');
+select pg_temp.ok((select plan_until <= now() and plan = 'practice' from organizations where id = '00000000-0000-0000-0000-00000000c0a1'), 'the old one''s time ends');
+select pg_temp.ok((select source = 'apple' and apple_user_id = '00000000-0000-0000-0000-000000000007' and status = 'active' and plan = 'practice' and period = 'monthly' and square_subscription_id is null and note = 'admin keeps this'
+                     and last_payment_at is not null from practice_billing where org_id = '00000000-0000-0000-0000-00000000c0a2'), 'the new row: the buyer, the plan, Square gone, stale notes gone, others kept');
+select pg_temp.ok((select apple_user_id is null and status = 'canceled' and note like E'admin line\nThe App Store plan moved%' from practice_billing where org_id = '00000000-0000-0000-0000-00000000c0a1'), 'the old row says why');
+select pg_temp.ok(not move_apple_plan('00000000-0000-0000-0000-00000000c0a3', '00000000-0000-0000-0000-00000000c0a2', '00000000-0000-0000-0000-000000000007', now(), false, null), 'a practice with no App Store row moves nothing');
+-- A new row, where the receiving practice had none.
+update practice_billing set status = 'canceling', apple_user_id = '00000000-0000-0000-0000-000000000007' where org_id = '00000000-0000-0000-0000-00000000c0a2';
+select pg_temp.ok(move_apple_plan('00000000-0000-0000-0000-00000000c0a2', '00000000-0000-0000-0000-00000000c0a3', '00000000-0000-0000-0000-000000000006', now(), false, null), 'moved to a practice with no row');
+select pg_temp.ok((select status = 'canceling' and note is null from practice_billing where org_id = '00000000-0000-0000-0000-00000000c0a3'), 'a canceling plan stays canceling');
+
 select 'year-end audit: all passed' as result;
 rollback;

@@ -612,7 +612,39 @@ begin
   return hid;
 end $$;
 
--- 16) A practice's caseload reads a family in one request instead of about 36. Runs as the caller, so row-level security
+-- 16) A restore under another account (RevenueCat's TRANSFER) moved apple_user_id but left the plan on the old practice,
+--     so a practice owner restoring on their new account never got it on their own practice. revenuecat-webhook decides
+--     when the plan moves (the new account owns another practice, which isn't paid for longer) and this makes the move,
+--     all or nothing: the old row is what a retry looks for, so a half-done move could never be finished. The old
+--     practice's paid time ends (p_old_ends: now, or what Square was paid for), as the old account's family Plus does
+--     on a transfer. The row left there says why.
+create or replace function public.move_apple_plan(p_from_org uuid, p_to_org uuid, p_user uuid, p_old_ends timestamptz, p_square_stopped boolean, p_stale_notes text[])
+returns boolean language plpgsql security definer set search_path = public as $$
+declare
+  b practice_billing;
+  o organizations;
+begin
+  select * into b from practice_billing where org_id = p_from_org and source = 'apple' for update;
+  if b.org_id is null then return false; end if;
+  select * into o from organizations where id = p_from_org for update;
+  insert into practice_billing(org_id, source, apple_user_id, status, plan, period, last_payment_at, updated_at)
+  values (p_to_org, 'apple', p_user, b.status, b.plan, b.period, b.last_payment_at, now())
+  on conflict (org_id) do update set source = 'apple', apple_user_id = excluded.apple_user_id, status = excluded.status,
+    plan = excluded.plan, period = excluded.period, last_payment_at = excluded.last_payment_at, updated_at = now(),
+    square_subscription_id = case when p_square_stopped then null else practice_billing.square_subscription_id end,
+    note = nullif(array_to_string(array(select l from unnest(string_to_array(practice_billing.note, E'\n')) l
+                                        where not l = any (coalesce(p_stale_notes, '{}'))), E'\n'), '');
+  update organizations set plan = o.plan, plan_until = o.plan_until, billing_period = o.billing_period where id = p_to_org;
+  update organizations set plan_until = p_old_ends where id = p_from_org;
+  update practice_billing set apple_user_id = null, status = 'canceled', updated_at = now(),
+         note = concat_ws(E'\n', nullif(note, ''), 'The App Store plan moved to another account''s practice (Restore Purchases).')
+   where org_id = p_from_org;
+  return true;
+end $$;
+revoke all on function public.move_apple_plan(uuid, uuid, uuid, timestamptz, boolean, text[]) from public, anon, authenticated;
+grant execute on function public.move_apple_plan(uuid, uuid, uuid, timestamptz, boolean, text[]) to service_role;
+
+-- 17) A practice's caseload reads a family in one request instead of about 36. Runs as the caller, so row-level security
 --     applies to each table as if the app read it: the rows are exactly what its reads return (none for someone with no
 --     access). The tables of COLLECTIONS in src/store/sync.ts, which reads them with no order (so none here), plus
 --     family_members, family_insights and lab_kits in the order and shape loadFamily reads them. pro_family,

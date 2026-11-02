@@ -1,6 +1,7 @@
 // RevenueCat → FamilyBridge.
 //  - Subscriptions: family_subscriptions (one subscriber unlocks the whole family; period start = billing cycle start).
-//  - Restores/transfers: a purchase moved to another account takes Plus with it (TRANSFER).
+//  - Restores/transfers: a purchase moved to another account takes Plus with it, and a practice plan to the practice
+//    that account owns (TRANSFER).
 //  - Extra 24-hour SOS sessions (consumable): one crisis_credits row per store transaction (idempotent).
 //  - Practice plans (Solo monthly/quarterly, Practice monthly): the buyer's practice, where they're the owner.
 //    Bigger plans are paid on the web through Square (see square-webhook).
@@ -224,12 +225,91 @@ async function transfer(admin: any, ev: any): Promise<Response> {
     const { error } = await admin.from('plus_subscribers').delete().in('user_id', from);
     if (error) return new Response(error.message, { status: 500 });
   }
-  // A practice plan bought in the App Store moves too: its renewals now come for the new account, and would otherwise
-  // find no practice.
+  // A practice plan bought in the App Store moves too: to the practice the new account owns, if it has another.
+  const carried = await carryPracticePlan(admin, from, to);
+  if (carried) return new Response(carried, { status: 500 });
+  // Whatever is still on the old account follows the purchase: its renewals now come for the new account, and would
+  // otherwise find no practice.
   const { error: billErr } = await admin.from('practice_billing').update({ apple_user_id: to, updated_at: new Date().toISOString() }).eq('source', 'apple').in('apple_user_id', from);
   if (billErr) return new Response(billErr.message, { status: 500 });
   const failed = await recomputeFamilies(admin, [...from, to], from);
   return failed ? new Response(failed, { status: 500 }) : new Response('transferred');
+}
+
+/**
+ * What's left of the paid time on an App Store plan when it ends now: none, unless a Square subscription left behind by
+ * a takeover whose cancel failed has charged for a period that is still running. Throws when Square can't say.
+ */
+async function endOfPaidTime(squareSubscriptionId: string | null | undefined, now: string): Promise<string> {
+  if (!squareSubscriptionId) return now;
+  const { subscription } = await sq(`/v2/subscriptions/${squareSubscriptionId}`);
+  const paid = subscription?.charged_through_date ? paidThrough(subscription.charged_through_date) : null;
+  return paid && new Date(paid).getTime() > Date.now() ? paid : now;
+}
+
+/**
+ * A restore on another account: the practice plan goes to the practice that account owns. It stays where it is when
+ * there's nowhere to take it, or the plan shouldn't move: the new account has no practice of its own (say a colleague
+ * who keeps paying), it owns the practice already paying, or its practice is paid for by Square or for longer (as a new
+ * account keeps its own subscription if that runs longer). Returns an error to answer 500 with (RevenueCat retries),
+ * or null. Each step can run again: the move itself is one transaction, and its old row is what a retry looks for.
+ */
+// deno-lint-ignore no-explicit-any
+async function carryPracticePlan(admin: any, from: string[], to: string): Promise<string | null> {
+  const { data: paid, error: paidErr } = await admin.from('practice_billing').select('org_id, status, square_subscription_id').eq('source', 'apple').in('apple_user_id', from);
+  if (paidErr) return paidErr.message;
+  // deno-lint-ignore no-explicit-any
+  const live = ((paid ?? []) as any[]).filter((r) => r.status !== 'canceled');
+  if (!live.length) return null;
+  const { data: seats, error: seatsErr } = await admin.from('org_staff').select('org_id').eq('user_id', to).eq('role', 'owner').eq('status', 'active').order('created_at');
+  if (seatsErr) return seatsErr.message;
+  const owned = ((seats ?? []) as { org_id: string }[]).map((s) => s.org_id);
+  if (!owned.length || live.some((r) => owned.includes(r.org_id))) return null;
+  const target = owned[0];
+  const { data: orgs, error: orgsErr } = await admin.from('organizations').select('id, plan, plan_until').in('id', [...live.map((r) => r.org_id), target]);
+  if (orgsErr) return orgsErr.message;
+  const time = (v: string | null | undefined) => (v ? new Date(v).getTime() : 0);
+  // deno-lint-ignore no-explicit-any
+  const until = (id: string) => time(((orgs ?? []) as any[]).find((o) => o.id === id)?.plan_until);
+  const now = Date.now();
+  // Should one purchase be on more than one practice, the one with the most paid time moves; the rest stay on the buyer.
+  const source = live.filter((r) => until(r.org_id) > now).sort((a, b) => until(b.org_id) - until(a.org_id) || String(a.org_id).localeCompare(String(b.org_id)))[0];
+  if (!source) return null;
+  // deno-lint-ignore no-explicit-any
+  const mine = ((orgs ?? []) as any[]).find((o) => o.id === target);
+  const { data: bill, error: billErr } = await admin.from('practice_billing').select('source').eq('org_id', target).maybeSingle();
+  if (billErr) return billErr.message;
+  const nowIso = new Date(now).toISOString();
+  try {
+    // Square owns a plan while its paid time runs, as with a new App Store purchase (practicePlan): noted for follow-up.
+    if (bill?.source === 'square' && until(target) > now) {
+      await editNote(admin, target, addNote('An App Store plan was moved to this practice\'s owner — check for double billing.', SQUARE_CANCEL_FAILED_NOTE), { updated_at: nowIso });
+      return null;
+    }
+    if (mine?.plan && mine.plan !== 'none' && until(target) > until(source.org_id)) return null;
+    // Taking over from a lapsed Square plan stops its renewal, as practicePlan does. If the cancel fails, its id stays and
+    // a note asks for it to be cancelled in Square.
+    let squareStopped = false;
+    if (bill?.source === 'square') {
+      try {
+        await cancelSquareSubscription(admin, target);
+        squareStopped = true;
+      } catch (e) {
+        console.error('cancel square on transfer', e);
+        await editNote(admin, target, addNote(SQUARE_CANCEL_FAILED_NOTE));
+      }
+    }
+    const oldEnds = await endOfPaidTime(source.square_subscription_id, nowIso);
+    const { error } = await admin.rpc('move_apple_plan', {
+      p_from_org: source.org_id, p_to_org: target, p_user: to, p_old_ends: oldEnds, p_square_stopped: squareStopped,
+      p_stale_notes: [APPLE_PAST_DUE_NOTE, SQUARE_PAST_DUE_NOTE, REFUND_NOTE, ...(squareStopped ? [SQUARE_CANCEL_FAILED_NOTE] : [])],
+    });
+    if (error) return error.message;
+  } catch (e) {
+    console.error('revenuecat transfer: practice plan not moved', e);
+    return e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e);
+  }
+  return null;
 }
 
 // deno-lint-ignore no-explicit-any
@@ -350,15 +430,11 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
     // The App Store time ends now, but never time Square has been paid for: a Square subscription left behind by a
     // takeover whose cancel failed may have charged for a period that is still running.
     let endAt = now;
-    if (bill?.square_subscription_id) {
-      try {
-        const { subscription } = await sq(`/v2/subscriptions/${bill.square_subscription_id}`);
-        const paid = subscription?.charged_through_date ? paidThrough(subscription.charged_through_date) : null;
-        if (paid && new Date(paid).getTime() > Date.now()) endAt = paid;
-      } catch (e) {
-        console.error('square paid-through on apple end', e);
-        return new Response('square lookup failed', { status: 500 });
-      }
+    try {
+      endAt = await endOfPaidTime(bill?.square_subscription_id, now);
+    } catch (e) {
+      console.error('square paid-through on apple end', e);
+      return new Response('square lookup failed', { status: 500 });
     }
     const { error: upErr } = await admin.from('practice_billing').upsert({ ...base, status: 'canceled' });
     if (upErr) return fail(upErr);
