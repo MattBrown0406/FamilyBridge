@@ -38,7 +38,8 @@ function InsightsCard() {
   if (me.role === 'recovery') return null;
   const loved = recoveryMember(state);
   const name = loved?.name ?? t('lovedOne');
-  const d = state.insights?.[0]?.data;
+  // Family Insights turned off: the last readings are not shown as if they were current.
+  const d = state.insightsEnabled ? state.insights?.[0]?.data : undefined;
   const tone = !d ? colors.plum : d.window.state === 'open' ? colors.sage : d.window.state === 'opening' ? colors.sunrise : colors.plum;
   const mine = d?.coaching.find((c) => c.memberId === me.id);
   const top = d?.messengers[0]?.memberId === me.id;
@@ -235,7 +236,7 @@ export default function Today() {
       ) : null}
 
       <InsightsCard />
-      <ConsultOffer window={state.insights?.[0]?.data?.window.state} readAt={state.insights?.[0]?.createdAt} />
+      <ConsultOffer window={state.insightsEnabled ? state.insights?.[0]?.data?.window.state : undefined} readAt={state.insightsEnabled ? state.insights?.[0]?.createdAt : undefined} />
 
       <Card>
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>

@@ -51,3 +51,16 @@ test("Today: this week's lesson only when the family can open it", () => {
   assert.ok(!mountToday({ lesson: fourth }).todos.includes('lesson'), 'a Plus lesson does not show for a free family');
   assert.ok(mountToday({ lesson: fourth, plus: true }).todos.includes('lesson'), 'a Plus family gets every lesson');
 });
+
+const reading = { id: 'i1', createdAt: '2026-11-01T00:00:00Z', data: { headline: 'Window opening', safety: '', window: { state: 'opening' }, coaching: [{ memberId: 'mom', nextLine: 'Say it kindly' }], messengers: [{ memberId: 'mom' }] } };
+
+test('Today: Family Insights turned off shows no old reading', () => {
+  const on = mountToday({ state: { insightsEnabled: true, insights: [reading] } });
+  assert.ok(on.texts(on.inner('InsightsCard')).includes('Window opening'), 'the latest reading while on');
+  assert.equal(on.nodes.find((n) => n.type === 'ConsultOffer').props.window, 'opening');
+  const off = mountToday({ state: { insightsEnabled: false, insights: [reading] } });
+  const card = off.texts(off.inner('InsightsCard'));
+  assert.ok(!card.includes('Window opening') && !card.includes('Say it kindly'), `no old headline or line: ${card}`);
+  assert.ok(card.includes('insights:today.empty'));
+  assert.equal(off.nodes.find((n) => n.type === 'ConsultOffer').props.window, undefined, 'no insights-window offer from an old reading');
+});
