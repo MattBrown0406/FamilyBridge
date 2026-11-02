@@ -46,8 +46,9 @@ async function readStored(): Promise<{ code: string; familyId?: string } | null>
     try {
       const o = JSON.parse(v) as { code?: unknown; familyId?: unknown };
       if (typeof o.code === 'string' && typeof o.familyId === 'string') {
-        await AsyncStorage.setItem(KEY, o.code).catch(() => {});
-        await writeFamilyTag(o.code, o.familyId);
+        // The family first: stopped between the two writes, the code is still this family's (the JSON stays, or the
+        // tag already names it), never a plain code offered in any family.
+        if (await writeFamilyTag(o.code, o.familyId)) await AsyncStorage.setItem(KEY, o.code).catch(() => {});
         return { code: o.code, familyId: o.familyId };
       }
     } catch {
@@ -57,14 +58,20 @@ async function readStored(): Promise<{ code: string; familyId?: string } | null>
   else {
     // Saved by a build that ran a pasted link together (HTTPS…CONNECTAB12CD34): the code is what follows the last
     // CONNECT or JOIN. Anything else that long isn't a code, so it's dropped.
+    // The recovered code is written back, so a family tag made for it later names what is stored.
     const legacy = /(?:CONNECT|JOIN)([A-Z0-9]{6,12})$/.exec(v)?.[1];
-    if (legacy) return { code: legacy };
+    if (legacy) {
+      await AsyncStorage.setItem(KEY, legacy).catch(() => {});
+      return { code: legacy, familyId: await readFamilyTag(legacy) };
+    }
   }
   await AsyncStorage.multiRemove([KEY, FAMILY_KEY]).catch(() => {});
   return null;
 }
 
-const writeFamilyTag = (code: string, familyId: string) => AsyncStorage.setItem(FAMILY_KEY, JSON.stringify({ code, familyId })).catch(() => {});
+/** Whether the tag was written. */
+const writeFamilyTag = (code: string, familyId: string): Promise<boolean> =>
+  AsyncStorage.setItem(FAMILY_KEY, JSON.stringify({ code, familyId })).then(() => true, () => false);
 
 /**
  * The saved code for `familyId` (the family this person is in now; none before they have one). A code saved while
