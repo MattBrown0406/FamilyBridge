@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Switch, Text, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, isPickable, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
-import { addDays, dayKey, daysBetween, fmtClock, parseDay } from '@/lib/dates';
+import { addDays, dayKey, daysBetween, fmtClock, fmtDay, parseDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { MAX_REFILL_DAYS, parseRefillDays } from '@/lib/limits';
 import { useNow } from '@/lib/useNow';
@@ -155,8 +155,10 @@ export default function Medications() {
                           const some = med.times.some((tm) => taken(med, day, tm));
                           const isToday = day === today;
                           const before = (!!med.startDay && day < med.startDay) || (scheduled && !due.length);
+                          // Said in words as well as colour, for screen readers.
+                          const cell = before ? 'notStarted' : !scheduled ? 'noTimes' : all ? 'allTaken' : some ? 'someTaken' : isToday ? 'notYet' : 'missed';
                           return (
-                            <View key={day} style={{ alignItems: 'center', gap: 4, flex: 1 }}>
+                            <View key={day} accessible accessibilityLabel={t(`last7Day.${cell}`, { day: fmtDay(day) })} style={{ alignItems: 'center', gap: 4, flex: 1 }}>
                               <View style={{ width: '100%', maxWidth: 36, aspectRatio: 1, borderRadius: 8, backgroundColor: before || !scheduled ? colors.bg : all ? colors.sage : some ? colors.sunrise : isToday ? colors.bg : colors.coralSoft, borderWidth: isToday ? 1.5 : 0, borderColor: colors.line }} />
                               <Small style={{ fontSize: 11 }}>{t(`dow.${d.getDay()}`)}</Small>
                             </View>

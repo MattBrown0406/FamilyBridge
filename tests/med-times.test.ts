@@ -34,7 +34,7 @@ function mountMeds(state: any, now: Date, scores: any) {
     '@/components/ChoicePressable': { ChoicePressable: 'Pressable' }, 'react-native': { Pressable: 'Pressable', Switch: 'Switch', Text: 'Text', View: 'View' },
     '@/components/ConfirmButton': { ConfirmButton: 'ConfirmButton' },
     '@/components/ui': new Proxy({ isPickable: () => true }, { get: (o: any, k) => (k in o ? o[k] : String(k)) }),
-    '@/lib/dates': { ...dayKeys, daysBetween: () => 0, fmtClock: (x: string) => x },
+    '@/lib/dates': { ...dayKeys, daysBetween: () => 0, fmtClock: (x: string) => x, fmtDay: (d: string) => d },
     '@/lib/id': { uid: () => 'new' },
     '@/lib/limits': { MAX_REFILL_DAYS: 3650, parseRefillDays: () => 30 },
     '@/lib/useNow': { useNow: () => now.getTime() },
