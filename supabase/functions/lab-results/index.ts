@@ -163,7 +163,8 @@ const cut = (s: string, n: number) => {
 
 // "A lab result is ready" — the result itself is only shown in the app. The messages for one result, to send later.
 async function familyNotices(admin: SupabaseClient, familyId: string, memberId: string, testId: string): Promise<PushMessage[]> {
-  const { data: members } = await admin.from('family_members').select('id, user_id, name, role').eq('family_id', familyId).eq('status', 'active');
+  // Those still in the family (a member who left keeps a row with left_at).
+  const { data: members } = await admin.from('family_members').select('id, user_id, name, role').eq('family_id', familyId).eq('status', 'active').is('left_at', null);
   // Cut, so a long name can't push the message past Expo's 4096-byte limit.
   const who = cut((members ?? []).find((m: { id: string }) => m.id === memberId)?.name ?? '', 60);
   const userIds = (members ?? []).map((m: { user_id: string | null }) => m.user_id).filter(Boolean);

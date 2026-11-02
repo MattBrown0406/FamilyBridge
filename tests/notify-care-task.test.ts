@@ -69,3 +69,11 @@ test('care_task: a task for a no-account member who has left reaches nobody', as
   await h.call();
   assert.deepEqual(h.pushes, []);
 });
+
+// Round 62: a member who has left (still with an account on the row) is not pushed a whole-family task.
+test('care_task: a member who has left is not pushed a whole-family task', async () => {
+  const task = setup({ ...TASK, assigned_member_id: null }, others);
+  await task.call();
+  assert.ok(!task.pushes.some((p) => p.to === 'T-sam'));
+  assert.deepEqual(task.pushes.map((p) => p.to).sort(), ['T-dad', 'T-mom']);
+});

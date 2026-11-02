@@ -26,6 +26,7 @@ function harness(o: { drugTests?: Row[]; memberName?: string; now?: string } = {
       select: () => q, single: () => ((one = true), q), maybeSingle: () => ((one = true), q),
       eq: (c: string, v: unknown) => (f.push((r) => r[c] === v), q),
       in: (c: string, vs: unknown[]) => (f.push((r) => vs.includes(r[c])), q), limit: () => q,
+      is: (c: string, v: unknown) => (f.push((r) => (r[c] ?? null) === v), q),
       insert: (v: Row) => ((op = 'insert'), (val = v), q), update: (v: Row) => ((op = 'update'), (val = v), q),
       then: (res: any) => {
         const rows = tables[t];
@@ -314,4 +315,14 @@ test('lab-results: a result for a tested person who has left the family is refus
   assert.equal((await ok.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' })).status, 200);
   assert.equal(ok.tables.drug_tests.length, 1);
   assert.equal(ok.pushes.length, 1);
+});
+
+// Round 62: "a result is ready" goes to those still in the family, not to a member (with an account) who has left.
+test('lab-results: a member who has left the family is not told of a result', async () => {
+  const h = harness();
+  h.tables.family_members.push({ id: 'm3', family_id: 'f1', user_id: 'u3', name: 'Ex', role: 'parent', status: 'active', left_at: '2026-10-01T00:00:00Z' });
+  h.tables.push_tokens.push({ user_id: 'u3', token: 'tok-ex', locale: 'en' });
+  assert.equal((await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' })).status, 200);
+  const to = (h.pushes as { to: string }[][]).flat().map((p) => p.to);
+  assert.deepEqual(to, ['tok']);
 });
