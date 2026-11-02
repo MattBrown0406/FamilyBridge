@@ -78,9 +78,8 @@ export default function PactScreen() {
     const shownNow = currentPact(state);
     // The store still shows a refused save (another edit was on top of it). The server never had that version, so a
     // save built on it changes no row, and the draft can't be called unchanged against it: read the family first,
-    // then build on the pact the sheet was opened on, once that is back. If the read can't bring it back yet, the
-    // retry still goes (it is refused, and that read-back puts the server's copy on screen), and its note stays the
-    // first failure's.
+    // then build on the pact the sheet was opened on, once that is back. If the read can't bring it back yet, nothing
+    // is sent: the sheet stays open with the draft and the first failure's note, and the next Save tries again.
     const kept = retryBase !== undefined && shownNow && retryBase && shownNow.version === retryBase.version && samePactBody(shownNow.body, retryBase.body) ? retryBase : undefined;
     const from = base;
     const outcome = kept ? 'save' : pactSaveOutcome(shownNow, from, body);
@@ -111,7 +110,8 @@ export default function PactScreen() {
       refused = await saveEdit((s) => {
         const cur = currentPact(s);
         onKept = !!kept && !!cur && cur.version === kept.version && samePactBody(cur.body, kept.body);
-        const now2 = onKept ? 'save' : pactSaveOutcome(cur, from, body);
+        if (onKept) return s;
+        const now2 = pactSaveOutcome(cur, from, body);
         if (now2 === 'stale') theirs = cur ?? null;
         if (now2 !== 'save') return s;
         wrote = true;
@@ -130,7 +130,11 @@ export default function PactScreen() {
       setRetryBase(shown);
       setEditing(draft);
       setStale(false);
-      setFailed(onKept && lastFailure ? lastFailure : friendlyError(refused));
+      setFailed(friendlyError(refused));
+    } else if (onKept) {
+      // Still the refused copy on screen: nothing sent. The sheet stays open on it (retryBase), with the draft.
+      setEditing(draft);
+      setFailed(lastFailure ?? friendlyError(null));
     } else if (wrote || theirs === null) setRetryBase(undefined);
     else {
       // Another helper's save came in just before this one went out: nothing was saved; show theirs to redo it on.

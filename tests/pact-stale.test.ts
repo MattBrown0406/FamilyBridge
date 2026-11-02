@@ -8,11 +8,35 @@ import { loadModule } from './helpers/module';
 import * as types from '../src/types';
 
 const together = loadModule('src/lib/together.ts', { '@/lib/dates': { addDays: () => new Date(), dayKey: () => '', daysBetween: () => 0 }, '@/lib/recoveryDays': { daysInRecovery: () => 0 } });
+const sync = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-11-02' }, '@/store/careMap': {} });
+const LISTS = ['financeRequests', 'meetings', 'appointments', 'medications', 'doseLogs', 'checkIns', 'careContacts', 'drugTests', 'letters', 'alignment', 'asks', 'pacts', 'signatures', 'scripts', 'treatmentPlans', 'trustSteps', 'progress', 'familyMeetings', 'chat', 'wins', 'boundaries', 'goals', 'agenda', 'conversationLogs', 'moments', 'observations', 'naloxoneKits', 'safetyTraining', 'outreach', 'insights', 'coach'];
+/** A screen's small state as the whole family pushDiff diffs. */
+const full = (x: any) => ({ familyName: 'F', meetingGoals: {}, relapsePlan: {}, outreachRotation: [], riskDates: [], care: null, ...Object.fromEntries(LISTS.map((k) => [k, []])), ...x, members: [], financeRules: {}, familyId: 'fam' });
+/** Server rows: treatment_plans { id: { data, updated_at } }, family_pacts { id: { body, version } }. */
+const serverClient = (family: any) => ({
+  from: (t: string) => ({
+    update: (patch: any) => ({ eq: (_c: string, id: string) => ({ eq: (col: string, v: any) => ({ select: async () => {
+      const row = family.server[t]?.[id];
+      if (!row || row[col] !== v) return { data: [], error: null };
+      Object.assign(row, patch);
+      if (t === 'family_pacts') row.version++;
+      return { data: [{ id }], error: null };
+    } }) }) }),
+  }),
+});
+const fromServer = (family: any) => {
+  const sv = family.server;
+  return {
+    ...family.state,
+    ...(sv.treatment_plans ? { treatmentPlans: Object.entries(sv.treatment_plans).map(([id, r]: any) => ({ id, data: structuredClone(r.data), updatedAt: r.updated_at })) } : {}),
+    ...(sv.family_pacts ? { pacts: Object.entries(sv.family_pacts).map(([id, r]: any) => ({ id, body: structuredClone(r.body), version: r.version, updatedAt: '' })) } : {}),
+  };
+};
 const el = (type: any, props: any) => ({ type, props });
 const all = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(all) : [n, ...all(n.props?.children)]);
 const text = (n: any): string[] => (n == null || n === false ? [] : typeof n === 'string' ? [n] : Array.isArray(n) ? n.flatMap(text) : typeof n === 'object' ? text(n.props?.children) : []);
 
-function mount(path: string, family: { state: any; refuse?: string | null; queue?: { prev: any; next: any; resolve: (r: string | null) => void }[]; refuseNext?: { reason: string; keep: boolean } | null; server?: any; reconcile?: boolean; polls?: number }) {
+function mount(path: string, family: { state: any; refuse?: string | null; queue?: { prev: any; next: any; resolve: (r: string | null) => void }[]; refuseNext?: { reason: string; keep: boolean } | null; server?: any; reconcile?: boolean; polls?: number; sent?: number }) {
   const slots: any[] = []; let at = 0;
   const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => { slots[k] = typeof v === 'function' ? v(slots[k]) : v; }]; } };
   const updates: any[] = [];
@@ -33,16 +57,15 @@ function mount(path: string, family: { state: any; refuse?: string | null; queue
       return Promise.resolve(reason);
     }
     if (next !== prev && family.server) {
-      // Like pushDiff: the update matches on the store's copy (plan updatedAt, pact version). One the server never had
-      // changes no row; the store then reads the family and shows the server's copy.
-      const sv = family.server;
-      const at = (x: any) => [x.treatmentPlans?.[0]?.updatedAt ?? null, x.pacts?.[0]?.version ?? null].join('|');
-      if (at(prev) !== at(sv)) {
-        family.state = { ...family.state, treatmentPlans: sv.treatmentPlans, pacts: sv.pacts };
-        return Promise.resolve('not saved: no row was changed');
-      }
-      family.server = { treatmentPlans: next.treatmentPlans, pacts: next.pacts };
-      return Promise.resolve(null);
+      // The real pushDiff against a small server: it sends only rows whose columns changed, and its update matches on
+      // the store's copy (plan updated_at, pact version). One that matches nothing is refused; the store then reads
+      // the family and shows the server's copy.
+      return sync.pushDiff(serverClient(family), full(prev), full(next)).then((r: any) => {
+        family.sent = (family.sent ?? 0) + r.sent;
+        if (!r.errors.length) return null;
+        family.state = fromServer(family);
+        return r.errors[0];
+      });
     }
     if (next !== prev && family.refuse) { family.state = prev; return Promise.resolve(family.refuse); }
     return Promise.resolve(null);
@@ -50,7 +73,7 @@ function mount(path: string, family: { state: any; refuse?: string | null; queue
   // A quiet read: with reconcile, it brings the server's copy back on screen (the queued edit on top has landed).
   const pollDouble = async () => {
     family.polls = (family.polls ?? 0) + 1;
-    if (family.reconcile && family.server) family.state = { ...family.state, treatmentPlans: family.server.treatmentPlans, pacts: family.server.pacts };
+    if (family.reconcile && family.server) family.state = fromServer(family);
   };
   const { default: Screen } = loadModule(path, {
     '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { Stack: { Screen: 'S' }, router: { push() {} } }, react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
@@ -281,18 +304,19 @@ test('round 57: the plan Save waits for the save on its way; a second tap sends 
 });
 
 
-// Round 58: a retry built on a refused save the store kept on screen (another edit was on top) could never save: the
-// update matches on the store's copy, which the server never had, so it changed no row. And on the pact sheet a retry
-// without retyping counted as unchanged against that copy, closed the sheet and dropped the edit. The store double
-// here refuses a write that matches nothing on its server, as pushDiff does, and then shows the server's copy.
+// Round 58/59: a retry built on a refused save the store kept on screen (another edit was on top) could never save: the
+// update matches on the store's copy, which the server never had, so it changed no row; and a pact retry without
+// retyping sent nothing at all (pushDiff sends only the body, which was the same) and closed the sheet. Now the
+// sheet reads the family first and builds on the server's copy once it is back; until then nothing is sent and the
+// draft stays. The store double runs the real pushDiff, so a save that sends nothing can't pass as sent.
 const t0 = '2026-11-01T10:00:00.000Z';
 const planFamily = () => {
   const original = plan('Ann', t0);
-  return { state: { members: [], asks: [], treatmentPlans: [original] }, server: { treatmentPlans: [original], pacts: undefined }, refuseNext: { reason: 'network request failed', keep: true } } as any;
+  return { state: { members: [], asks: [], treatmentPlans: [original] }, server: { treatment_plans: { tp: { data: structuredClone(original.data), updated_at: t0 } } }, refuseNext: { reason: 'network request failed', keep: true } } as any;
 };
 const pactFamily = () => {
   const p = { id: 'p1', body: v3, version: 3, updatedAt: '' };
-  return { ...fam([p]), server: { treatmentPlans: undefined, pacts: [p] }, refuseNext: { reason: 'network request failed', keep: true } } as any;
+  return { ...fam([p]), server: { family_pacts: { p1: { body: structuredClone(v3), version: 3 } } }, refuseNext: { reason: 'network request failed', keep: true } } as any;
 };
 
 test('round 58: a plan retry on a kept refused copy reads first, then saves on the server\'s copy', async () => {
@@ -306,30 +330,34 @@ test('round 58: a plan retry on a kept refused copy reads first, then saves on t
   h.find((n) => n.props?.value === 'Me 1').props.onChangeText('Me 2');
   await press(h, 'treatment.save');
   assert.equal(f.polls, 1);
-  assert.equal(f.server.treatmentPlans[0].data.driver, 'Me 2', 'landed');
+  assert.equal(f.sent, 1);
+  assert.equal(f.server.treatment_plans.tp.data.driver, 'Me 2', 'landed');
   assert.ok(h.nodes().some((n) => n.props?.text === 'treatment.saved'));
   assert.ok(!h.words().includes('common:errors.savedByAnother'));
 });
 
-test('round 58: if the read can\'t bring the server\'s copy back, the refused retry keeps the draft and the next one saves', async () => {
+test('round 59: while the read can\'t bring the server\'s plan back, a retry sends nothing and keeps the draft', async () => {
   const f = planFamily();
   const h = mount('app/tools/treatment-plan.tsx', f);
   h.render();
   h.find((n) => n.props?.value === 'Ann').props.onChangeText('Me 1');
   await press(h, 'treatment.save');
+  h.find((n) => n.props?.value === 'Me 1').props.onChangeText('Me 2');
+  for (let i = 0; i < 2; i++) {
+    await press(h, 'treatment.save');
+    assert.equal(f.sent ?? 0, 0, 'nothing sent');
+    assert.ok(fields(h).includes('Me 2'), 'draft kept');
+    assert.ok(h.words().includes('friendly:network request failed'), 'the first failure\'s note');
+    assert.ok(!h.words().includes('common:errors.savedByAnother'));
+    assert.ok(!h.nodes().some((n) => n.props?.text === 'treatment.saved'));
+  }
+  f.reconcile = true;
   await press(h, 'treatment.save');
-  assert.equal(h.updates.length, 2, 'the retry was sent');
-  assert.equal(f.server.treatmentPlans[0].data.driver, 'Ann', 'it matched nothing');
-  assert.ok(fields(h).includes('Me 1'), 'draft kept');
-  assert.ok(h.words().includes('friendly:network request failed'), 'the first failure, not "changed elsewhere"');
-  assert.ok(!h.words().includes('common:errors.savedByAnother'));
-  assert.ok(!h.nodes().some((n) => n.props?.text === 'treatment.saved'));
-  await press(h, 'treatment.save');
-  assert.equal(f.server.treatmentPlans[0].data.driver, 'Me 1', 'landed on the copy the store now shows');
+  assert.equal(f.server.treatment_plans.tp.data.driver, 'Me 2', 'landed once the server\'s copy is back');
   assert.ok(h.nodes().some((n) => n.props?.text === 'treatment.saved'));
 });
 
-test('round 58: a pact retry without retyping on a kept refused copy is not "unchanged": it reads first and saves', async () => {
+test('round 59: a pact retry without retyping on a kept refused copy: nothing sent and the sheet stays until it can save', async () => {
   for (const reconcile of [true, false]) {
     const f = pactFamily();
     f.reconcile = reconcile;
@@ -338,19 +366,19 @@ test('round 58: a pact retry without retyping on a kept refused copy is not "unc
     h.find((n) => n.props?.label === 'pact.goal').props.onChangeText('mine 1');
     await press(h, 'pact.save');
     assert.equal(f.state.pacts[0].version, 4, 'kept on screen');
-    assert.equal(h.find((n) => n.props?.label === 'pact.goal').props.value, 'mine 1');
     await press(h, 'pact.save');
-    assert.equal(h.updates.length, 2, `the retry was sent (${reconcile})`);
     if (!reconcile) {
-      // Refused (it matched nothing); the store now shows version 3: the sheet stays open with the draft.
-      assert.equal(f.server.pacts[0].version, 3);
-      assert.equal(h.find((n) => n.props?.label === 'pact.goal').props.value, 'mine 1');
+      assert.equal(f.sent ?? 0, 0, 'nothing sent');
+      assert.equal(h.find((n) => n.props?.label === 'pact.goal')?.props.value, 'mine 1', 'sheet open with the draft');
       assert.ok(h.words().includes('friendly:network request failed'));
       assert.ok(!h.words().includes('common:errors.savedByAnother'));
+      assert.equal(f.state.pacts[0].version, 4, 'no unsaved version 5 on screen');
+      f.reconcile = true;
       await press(h, 'pact.save');
     }
-    assert.equal(f.server.pacts[0].version, 4, `landed (${reconcile})`);
-    assert.equal(f.server.pacts[0].body.goal, 'mine 1');
+    assert.equal(f.sent, 1, `sent once (${reconcile})`);
+    assert.equal(f.server.family_pacts.p1.version, 4, `landed (${reconcile})`);
+    assert.equal(f.server.family_pacts.p1.body.goal, 'mine 1');
     assert.ok(!h.nodes().some((n) => n.props?.label === 'pact.goal'), 'sheet closed');
   }
 });

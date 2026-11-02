@@ -65,8 +65,8 @@ export default function TreatmentPlanScreen() {
     const cur = state.treatmentPlans[0];
     // The store still shows a refused save (another edit was on top of it). The server never had that copy, so a save
     // built on it changes no row: read the family first, and build on the plan from before it once that is back. If
-    // the read can't bring it back yet, the retry still goes (it is refused, and that read-back puts the server's copy
-    // on screen), and its note stays the first failure's.
+    // the read can't bring it back yet, nothing is sent: the draft and the first failure's note stay, and the next
+    // Save tries again.
     const kept = retryFrom !== undefined && !planChangedSince(cur, base) ? base : undefined;
     const own = kept !== undefined ? retryFrom : !planChangedSince(cur, base) ? base : retryFrom !== undefined && !planChangedSince(cur, retryFrom) ? retryFrom : undefined;
     // Right after a stale save the draft is the other helper's plan: saving it unchanged would show Saved though
@@ -104,8 +104,11 @@ export default function TreatmentPlanScreen() {
     try {
       if (kept !== undefined) await Promise.resolve(poll?.()).catch(() => {});
       refused = await saveEdit((s) => {
-        if (kept !== undefined && !planChangedSince(s.treatmentPlans[0], kept)) onKept = true;
-        else if (planChangedSince(s.treatmentPlans[0], from)) {
+        if (kept !== undefined && !planChangedSince(s.treatmentPlans[0], kept)) {
+          onKept = true;
+          return s;
+        }
+        if (planChangedSince(s.treatmentPlans[0], from)) {
           theirs = s.treatmentPlans[0];
           return s;
         }
@@ -115,6 +118,13 @@ export default function TreatmentPlanScreen() {
     } finally {
       flight.on = false;
       setBusy(false);
+    }
+    if (onKept) {
+      // Still the refused copy on screen: nothing sent. Point back at it, as before this press.
+      setBase(kept!);
+      setRetryFrom(from);
+      setFailed(lastFailure ?? friendlyError(null));
+      return;
     }
     if (!wrote) {
       const cur: (typeof state.treatmentPlans)[number] | undefined = theirs;
@@ -129,7 +139,7 @@ export default function TreatmentPlanScreen() {
       // The server refused it. The draft stays, and the next Save builds on what the store shows by then: the plan
       // from before (it went back) or this one (another edit came on top, so it stayed).
       setRetryFrom(earlier);
-      setFailed(onKept && lastFailure ? lastFailure : friendlyError(refused));
+      setFailed(friendlyError(refused));
       return;
     }
     // Saved means what is on screen is saved: not if it was changed while this save was on its way.
