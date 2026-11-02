@@ -96,3 +96,22 @@ test('admin member.remove: a member already gone answers ok and deletes nothing'
   assert.deepEqual(h.writes.filter((w) => w.startsWith('delete')), []);
   assert.equal(h.tables.family_members.length, 1);
 });
+
+// Round 61: a failed read of app_admins is busy (503), not "Admins only" (403), and nothing runs.
+test('admin: a failed app_admins read answers 503 busy, not 403, and does nothing', async () => {
+  const h = setup((t, op) => t === 'app_admins' && op === 'select');
+  const r = await h.call({ action: 'member.remove', id: 'm1' });
+  assert.equal(r.status, 503);
+  assert.match(r.body.error, /busy/);
+  assert.deepEqual(h.writes, []);
+  assert.equal(h.tables.family_members.length, 1);
+  const ok = setup(() => false);
+  assert.equal((await ok.call({ action: 'overview' })).status === 403, false, 'an admin still gets in');
+});
+
+test('admin: a signed-in account that is not an admin still gets 403', async () => {
+  const h = setup(() => false);
+  h.tables.app_admins = [];
+  const r = await h.call({ action: 'overview' });
+  assert.equal(r.status, 403);
+});
