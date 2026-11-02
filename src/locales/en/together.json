@@ -250,6 +250,7 @@
   },
   "ask": {
     "title": "Before you say yes",
+    "helpersOnly": "This tool is for family helpers. {{name}}'s voice comes in at the family meeting.",
     "intro": "When {{name}} asks you for something, take ten seconds here first. Your family's plan is your answer — so nobody gets played against anyone else.",
     "what": "What did {{name}} ask for?",
     "kinds": {
@@ -475,6 +476,9 @@
     "notice": "{{name}} earned something back"
   },
   "meeting": {
+    "helpersOnly": "Helpers only",
+    "helpersTopic": "A topic for helpers",
+    "topicPrivate": "This topic is for helpers. In the meeting history, {{name}} sees only “A topic for helpers”.",
     "thisWeek": "This week, for the meeting",
     "asks_one": "{{count}} ask — {{together}} answered the way you agreed",
     "asks_other": "{{count}} asks — {{together}} answered the way you agreed",

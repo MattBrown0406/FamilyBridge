@@ -35,7 +35,7 @@ export default function AlignmentMap() {
   const label = (key: string, v: number) => t(`check.q.${key}.${Math.min(5, Math.max(1, Math.round(v)))}`);
   const toMeeting = (topic: TopicResult) => {
     const text = t('map.agendaItem', { topic: t(`check.q.${topic.key}.text`, { name: lovedName }) });
-    update((s) => (s.agenda.some((a) => !a.done && a.text === text) ? s : { ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'alignment' }] }));
+    update((s) => (s.agenda.some((a) => !a.done && a.text === text) ? s : { ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'alignment', helpersOnly: true }] }));
     setAdded((a) => [...a, topic.key]);
   };
   const approach = current?.topics.filter((x) => x.kind === 'approach') ?? [];

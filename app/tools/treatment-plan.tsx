@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, View } from 'react-native';
 import { callNumber } from '@/components/callNumber';
+import { useUnsavedGuard } from '@/components/unsavedChanges';
 import { useTogether } from '@/components/together/useTogether';
 import { Body, Button, Card, Empty, Field, H2, IconButton, Intro, Label, MemberPicker, Pill, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
@@ -37,7 +38,8 @@ export default function TreatmentPlanScreen() {
   // A save on its way: Save waits for it, so only one result at a time moves the base or the draft. `flight` is read
   // at once (a second tap before the screen draws again); `busy` draws the button.
   // `edits` counts changes to the draft: one made while a save is on its way wasn't in it, so that save shows no Saved.
-  const [flight] = useState(() => ({ on: false, edits: 0, last: 0 }));
+  // `clean`: the count at the last point the draft and the saved plan were the same.
+  const [flight] = useState(() => ({ on: false, edits: 0, last: 0, clean: 0 }));
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [optOpen, setOptOpen] = useState(false);
@@ -45,6 +47,9 @@ export default function TreatmentPlanScreen() {
   const [item, setItem] = useState('');
   const help = helpRequest(state);
   const helpers = state.members.filter((m) => m.role !== 'recovery' && m.role !== 'professional' && !m.left && m.status !== 'pending').map((m) => m.id);
+  const tidy = (d: TreatmentPlanData): TreatmentPlanData => ({ ...d, bag: d.bag.map((b) => b.trim()).filter(Boolean).slice(0, 30), insurance: clip(d.insurance.trim(), 500), driver: clip(d.driver.trim(), 200), invitation: clip(d.invitation.trim(), 600) });
+  // Options and bag items change the draft only, until Save: leaving asks first. Another helper's save alone doesn't.
+  useUnsavedGuard(flight.edits !== flight.clean && !samePactBody(tidy(draft), tidy(plan?.data ?? blank)));
 
   if (!helper) {
     return (
@@ -60,7 +65,6 @@ export default function TreatmentPlanScreen() {
     setDraft((d) => ({ ...d, ...patch }));
     setSaved(false);
   };
-  const tidy = (d: TreatmentPlanData): TreatmentPlanData => ({ ...d, bag: d.bag.map((b) => b.trim()).filter(Boolean).slice(0, 30), insurance: clip(d.insurance.trim(), 500), driver: clip(d.driver.trim(), 200), invitation: clip(d.invitation.trim(), 600) });
   const save = async () => {
     if (flight.on) return;
     const data = tidy(draft);
@@ -135,11 +139,13 @@ export default function TreatmentPlanScreen() {
     setBase(now);
     setAttempt(undefined);
     setRefusedAt(null);
+    flight.clean = sentAt;
     // Saved means what is on screen is saved: not if it was changed while this save was on its way.
     if (flight.edits === sentAt) setSaved(true);
   };
   // Another helper saved the plan since this draft was taken: saving would erase it. Show theirs to redo the edit on.
   const showTheirs = (p: (typeof state.treatmentPlans)[number] | undefined) => {
+    flight.clean = flight.edits;
     setDraft(p?.data ?? blank);
     setBase(p?.updatedAt ?? null);
     setAttempt(undefined);

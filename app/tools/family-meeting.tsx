@@ -10,6 +10,7 @@ import { addDays, fmtWhen, meetingIsPast } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
+import type { AgendaItem } from '@/types';
 import { ChoicePressable } from '@/components/ChoicePressable';
 
 const FORMAT = ['checkin', 'review', 'agenda', 'appreciations'] as const;
@@ -20,8 +21,14 @@ export default function FamilyMeeting() {
   const { state, me, member, update } = useFamily();
   const [text, setText] = useState('');
   const [when, setWhen] = useState<(typeof WHEN)[number]>('nextWeek');
-  const open = state.agenda.filter((a) => !a.done);
-  const done = state.agenda.filter((a) => a.done);
+  // The database keeps helpers-only items from the person in recovery; the demo holds everyone's, so filter here too.
+  const agenda = state.agenda.filter((a) => me.role !== 'recovery' || !a.helpersOnly);
+  const open = agenda.filter((a) => !a.done);
+  const done = agenda.filter((a) => a.done);
+  // An item ticked off here stays in view, so a wrong tap can be undone; the rest are one tap away.
+  const [ticked, setTicked] = useState<string[]>([]);
+  const [showDone, setShowDone] = useState(false);
+  const shownDone = showDone ? done : done.filter((a) => ticked.includes(a.id));
   const past = !!state.nextFamilyMeeting && meetingIsPast(state.nextFamilyMeeting);
 
   // Enter and the Add button can both fire before the field clears: the text just added isn't added again
@@ -34,7 +41,26 @@ export default function FamilyMeeting() {
     update((s) => ({ ...s, agenda: [...s.agenda, { id: uid(), text: text.trim(), addedBy: me.id, done: false, source: 'manual' }] }));
     setText('');
   };
-  const toggle = (id: string) => update((s) => ({ ...s, agenda: s.agenda.map((a) => (a.id === id ? { ...a, done: !a.done } : a)) }));
+  const toggle = (id: string) => {
+    setTicked((ids) => (ids.includes(id) ? ids : [...ids, id]));
+    update((s) => ({ ...s, agenda: s.agenda.map((a) => (a.id === id ? { ...a, done: !a.done } : a)) }));
+  };
+  const row = (a: AgendaItem) => (
+    <ChoicePressable key={a.id} accessibilityRole="checkbox" aria-checked={a.done} accessibilityLabel={a.text} onPress={() => toggle(a.id)}>
+      <Card style={{ flexDirection: 'row', gap: space(3), alignItems: 'center' }}>
+        <Ionicons name={a.done ? 'checkbox' : 'square-outline'} size={22} color={a.done ? colors.sage : colors.muted} />
+        <View style={{ flex: 1, gap: 4 }}>
+          <Body style={a.done ? { color: colors.muted, textDecorationLine: 'line-through' } : undefined}>{a.text}</Body>
+          <Row style={{ gap: 6, flexWrap: 'wrap' }}>
+            <Avatar member={member(a.addedBy)} size={18} />
+            <Small>{member(a.addedBy)?.name}</Small>
+            {a.source === 'boundary' ? <Pill text={t('fromAgreement')} color={colors.plum} /> : null}
+            {a.helpersOnly ? <Pill text={t('helpersOnly')} color={colors.sunrise} icon="eye-off" /> : null}
+          </Row>
+        </View>
+      </Card>
+    </ChoicePressable>
+  );
   const schedule = () => {
     const d = addDays(new Date(), [2, 3, 7][WHEN.indexOf(when)]);
     d.setHours(19, 0, 0, 0);
@@ -59,28 +85,15 @@ export default function FamilyMeeting() {
       <Button icon="play-circle" title={t('together:meeting.run')} onPress={() => router.push('/tools/meeting-run')} />
 
       <Section title={t('agendaTitle', { n: open.length })}>
-        {open.map((a) => (
-          <ChoicePressable key={a.id} accessibilityRole="checkbox" aria-checked={a.done} accessibilityLabel={a.text} onPress={() => toggle(a.id)}>
-            <Card style={{ flexDirection: 'row', gap: space(3), alignItems: 'center' }}>
-              <Ionicons name="square-outline" size={22} color={colors.muted} />
-              <View style={{ flex: 1, gap: 4 }}>
-                <Body>{a.text}</Body>
-                <Row style={{ gap: 6 }}>
-                  <Avatar member={member(a.addedBy)} size={18} />
-                  <Small>{member(a.addedBy)?.name}</Small>
-                  {a.source === 'boundary' ? <Pill text={t('fromAgreement')} color={colors.plum} /> : null}
-                </Row>
-              </View>
-            </Card>
-          </ChoicePressable>
-        ))}
+        {open.map(row)}
         <Row>
           <View style={{ flex: 1 }}>
             <Field value={text} onChangeText={type} placeholder={t('addPlaceholder')} onSubmitEditing={add} />
           </View>
           <Button small title={t('common:actions.add')} onPress={add} />
         </Row>
-        {done.length ? <Small>{t('doneCount', { count: done.length })}</Small> : null}
+        {shownDone.map(row)}
+        {done.length ? <Button small kind="ghost" icon={showDone ? 'chevron-down' : 'chevron-forward'} title={t('doneCount', { count: done.length })} onPress={() => setShowDone((v) => !v)} /> : null}
       </Section>
 
       <PastMeetings />

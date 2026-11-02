@@ -10,6 +10,7 @@
     "back": "Back",
     "done": "Done",
     "tryAgain": "Try again",
+    "continue": "Continue",
     "seeAll": "See all",
     "share": "Share",
     "send": "Send",
@@ -45,9 +46,14 @@
   "tabs": {
     "today": "Today",
     "plan": "Together",
-    "chat": "Family Chat",
+    "chat": "Chat",
     "coach": "AI Coach",
     "tools": "Tools"
+  },
+  "unsaved": {
+    "question": "You have changes that aren't saved. Leave without saving?",
+    "leave": "Leave without saving",
+    "stay": "Keep editing"
   },
   "syncError": "Couldn't save a change: {{message}}",
   "noAccount": "No account",

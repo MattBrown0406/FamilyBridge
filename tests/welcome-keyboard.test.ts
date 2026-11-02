@@ -22,7 +22,7 @@ function welcome(os: string) {
     '@/components/ChoicePressable': { ChoicePressable: 'P' }, 'react-native': { Image: 'Img', Linking: { openURL: async (u: string) => { opened.push(u); } }, Platform: { OS: os }, Pressable: 'P', ScrollView: 'SV', StyleSheet: { create: (x: any) => x }, Text: 'T', View: 'V' },
     'react-native-safe-area-context': { SafeAreaView: 'SA' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/legal': { PRIVACY_URL: 'https://x/privacy', TERMS_URL: 'https://x/terms' },
-    '@/lib/pendingConnect': { readPendingInvite: async () => null }, '@/lib/authErrors': { CONFIRM_EMAIL: 'c', friendlyAuthError: (m: string) => m },
+    '@/lib/links': { APP_STORE_URL: 'https://x/app' }, '@/lib/pendingConnect': { readPendingInvite: async () => null, readPendingConnect: async () => null }, '@/lib/authErrors': { CONFIRM_EMAIL: 'c', friendlyAuthError: (m: string) => m },
     '@/lib/supabase': { supabase: { auth: {} } },
     '@/store/FamilyStore': { useFamily: () => ({ signIn: async () => null, signUp: async () => null, startDemo: () => {} }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 }, '../assets/logo.png': 1,

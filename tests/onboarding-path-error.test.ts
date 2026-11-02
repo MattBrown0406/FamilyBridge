@@ -16,7 +16,7 @@ test('onboarding: switching path clears the last path\'s error', async () => {
     'react-native-safe-area-context': { SafeAreaView: 'SA' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': { addDays: (d: Date) => d, dayKey: () => '2026-11-01' },
-    '@/lib/pendingConnect': { clearPendingConnect: async () => {}, clearPendingInvite: async () => {}, markFreshFamily: async () => {}, readPendingConnect: async () => null, readPendingInvite: async () => null, savePendingConnect: async () => {} },
+    '@/lib/pendingRequest': { takeEndedRequest: async () => null }, '@/lib/pendingConnect': { clearPendingConnect: async () => {}, clearPendingInvite: async () => {}, markFreshFamily: async () => {}, readPendingConnect: async () => null, readPendingInvite: async () => null, savePendingConnect: async () => {} },
     '@/lib/onboardingForm': { asksStage: () => false, createReady: () => true, MAX_DAYS: 36500, parseDays: () => undefined, stageFor: () => null },
     '@/store/FamilyStore': { useFamily: () => ({ syncError: null, joinFamily: async () => 'That invite code didn’t work', createFamily: async () => null, createOrg: async () => null, joinOrg: async () => null }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 }, '@/types': { FAMILY_FOCUSES: [], FAMILY_STAGES: [] },

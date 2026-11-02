@@ -27,7 +27,7 @@ test('welcome: a double Enter signs up once, and Enter with a short password doe
     '@/components/ChoicePressable': { ChoicePressable: 'P' }, 'react-native': { Image: 'Img', Linking: {}, Platform: { OS: 'ios' }, Pressable: 'P', ScrollView: 'SV', StyleSheet: { create: (x: any) => x }, Text: 'T', View: 'V' },
     'react-native-safe-area-context': { SafeAreaView: 'SA' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/legal': { PRIVACY_URL: 'p', TERMS_URL: 't' },
-    '@/lib/pendingConnect': { readPendingInvite: async () => null }, '@/lib/authErrors': { CONFIRM_EMAIL: 'confirm', friendlyAuthError: (m: string) => m },
+    '@/lib/links': { APP_STORE_URL: 'https://x/app' }, '@/lib/pendingConnect': { readPendingInvite: async () => null, readPendingConnect: async () => null }, '@/lib/authErrors': { CONFIRM_EMAIL: 'confirm', friendlyAuthError: (m: string) => m },
     '@/lib/supabase': { supabase: { auth: {} } },
     '@/store/FamilyStore': { useFamily: () => ({ signIn: async () => null, signUp: async (e: string) => { signUps.push(e); return answer.promise; }, startDemo: () => {} }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 }, '../assets/logo.png': 1,

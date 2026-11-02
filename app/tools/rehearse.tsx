@@ -50,6 +50,7 @@ export default function Rehearse() {
   const [turnsLeft, setTurnsLeft] = useState(MAX_TURNS);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [upsell, setUpsell] = useState(false);
   // `crisis`: something they typed sounded like an emergency (show help, but practice can go on).
   // `ended`: the practice paused itself for safety.
   const [crisis, setCrisis] = useState(false);
@@ -151,9 +152,16 @@ export default function Rehearse() {
   };
   // Server messages are codes; anything unexpected gets the friendly generic line (never raw text).
   const errorText = (code: string) => ERRORS[code] ?? t('errors.generic');
+  // Plus ended since the screen opened, or the server knows better than this phone: the upgrade card, not an error.
+  const showError = (e: unknown) => {
+    const code = e instanceof Error ? e.message : '';
+    if (code === 'plus_required') setUpsell(true);
+    else setErr(errorText(code));
+  };
 
   const begin = async () => {
     setErr(null);
+    setUpsell(false);
     setLines([]);
     setDebrief(null);
     setCrisis(false);
@@ -173,7 +181,7 @@ export default function Rehearse() {
       setSessionId(s.sessionId);
       setPhase('chat');
     } catch (e) {
-      setErr(errorText(e instanceof Error ? e.message : ''));
+      showError(e);
     } finally {
       setBusy(null);
     }
@@ -209,7 +217,7 @@ export default function Rehearse() {
         } else say(r.reply, sessionId);
       }
     } catch (e) {
-      setErr(errorText(e instanceof Error ? e.message : ''));
+      showError(e);
       // Put the screen back in step with what was actually saved, and give them their words back to resend.
       const saved = await loadPractice(sessionId).catch(() => null);
       if (saved) {
@@ -236,7 +244,7 @@ export default function Rehearse() {
       setDebrief(demo ? demoDebrief() : await getDebrief(sessionId));
       setPhase('debrief');
     } catch (e) {
-      setErr(errorText(e instanceof Error ? e.message : ''));
+      showError(e);
     } finally {
       setBusy(null);
     }
@@ -298,7 +306,7 @@ export default function Rehearse() {
           <Switch accessibilityLabel={t('speak.title', { name: lovedName })} value={speak} onValueChange={setSpeak} />
         </Row>
         {err ? <Body style={{ color: colors.coral }}>{err}</Body> : null}
-        {plus ? <Button icon="play" title={busy === 'start' ? t('common:actions.oneMoment') : t('start')} disabled={!!busy} onPress={begin} /> : <PlusUpsell feature="practice" />}
+        {plus && !upsell ? <Button icon="play" title={busy === 'start' ? t('common:actions.oneMoment') : t('start')} disabled={!!busy} onPress={begin} /> : <PlusUpsell feature="practice" />}
         <Small style={{ textAlign: 'center' }}>{t('privacy', { name: lovedName })}</Small>
       </Screen>
     );

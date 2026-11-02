@@ -18,7 +18,7 @@ test('a private letter by someone else is not listed as shared', () => {
   const { default: Letters } = loadModule('app/tools/letters.tsx', {
     '@expo/vector-icons': { Ionicons: 'I' }, '@/components/AiConsent': { useAiConsent: () => ({}) }, '@/components/PlusUpsell': { PlusUpsell: 'PU', usePlus: () => ({}) },
     'expo-router': { Stack: { Screen: 'S' }, router: {} }, react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
-    'react-native': { ActivityIndicator: 'AI', Pressable: 'Pressable', Switch: 'Switch', View: 'View' }, '@/components/ConfirmButton': { ConfirmButton: 'CB' },
+    'react-native': { ActivityIndicator: 'AI', Pressable: 'Pressable', Switch: 'Switch', View: 'View' }, '@/components/ConfirmButton': { ConfirmButton: 'CB' }, '@/components/unsavedChanges': { confirmLeave: async () => true, useUnsavedGuard() {} },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/dates': { relTime: () => '' }, '@/lib/familyGuard': { forFamily: (x: any) => x },
     '@/lib/limits': { LIMITS: { letterBody: 10000 }, limitTyped: (x: string) => x, overLimit: () => false }, '@/lib/docAi': { readDocument: async () => null }, '@/lib/id': { uid: () => 'x' },
     '@/lib/letters': { withFeedback: (x: any) => x }, '@/lib/scores': { recoveryMember: () => members[2] },

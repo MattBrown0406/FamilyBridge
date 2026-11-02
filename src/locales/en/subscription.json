@@ -26,6 +26,8 @@
   "thanks": "Welcome to Plus! Everyone in your family has it now.",
   "pending": "Your purchase is processing. It will unlock shortly.",
   "failed": "The purchase didn't go through. You haven't been charged.",
+  "paymentPending": "Your purchase is waiting for approval (for example, Ask to Buy). Plus unlocks once it's approved.",
+  "restoreFailed": "We couldn't restore your purchases. Check your connection and try again.",
   "restored": "Purchases restored.",
   "nothingToRestore": "No previous purchases found for this account.",
   "demo": "Create an account to subscribe. Demo mode is free and local to this device.",

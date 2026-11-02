@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { Body, Button, Card, Chips, Field, H1, Label, Small } from '@/components/ui';
 import { addDays, dayKey } from '@/lib/dates';
 import { clearPendingConnect, clearPendingInvite, markFreshFamily, readPendingConnect, readPendingInvite, savePendingConnect } from '@/lib/pendingConnect';
+import { takeEndedRequest } from '@/lib/pendingRequest';
 import { asksStage, createReady, MAX_DAYS, parseDays, stageFor } from '@/lib/onboardingForm';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -20,7 +21,7 @@ const ORG_KINDS = ['interventionist', 'treatment_center', 'outpatient', 'sober_l
 
 export default function Onboarding() {
   const { t } = useTranslation('auth');
-  const { createFamily, joinFamily, createOrg, joinOrg, signOut, syncError } = useFamily();
+  const { createFamily, joinFamily, createOrg, joinOrg, signOut, syncError, session } = useFamily();
   const ROLE_LABEL: Record<Role, string> = {
     recovery: t('onboarding.roleRecovery'),
     parent: t('common:roles.parent'),
@@ -48,6 +49,12 @@ export default function Onboarding() {
   const [providerCode, setProviderCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // They were waiting to join a family and it ended without them: a declined request just disappears.
+  const [ended, setEnded] = useState<{ family: string | null } | null>(null);
+  const userId = session?.user.id;
+  useEffect(() => {
+    if (userId) void takeEndedRequest(userId).then(setEnded);
+  }, [userId]);
 
   // Opened from a family invite link: "Join my family" with the code filled in.
   useEffect(() => {
@@ -106,6 +113,7 @@ export default function Onboarding() {
         <H1>{t('onboarding.title')}</H1>
         <Body style={{ color: colors.muted }}>{t('onboarding.intro')}</Body>
         {syncError ? <Small style={{ color: colors.coral }}>{syncError}</Small> : null}
+        {ended ? <Small style={{ color: colors.ink }}>{t('onboarding.requestEnded', { family: ended.family ?? t('approval:yourFamily') })}</Small> : null}
 
         <View style={{ gap: space(3), marginTop: space(2) }}>
           {([

@@ -27,6 +27,11 @@ export function fmtDay(day: string): string {
   return parseDay(day).toLocaleDateString(locale(), { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
+/** With the year, for a day that can be a year or more away (a kit's expiry date). */
+export function fmtDayYear(day: string): string {
+  return parseDay(day).toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
 export function fmtTime(iso: string): string {
   return new Date(iso).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
 }

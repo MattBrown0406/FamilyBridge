@@ -49,7 +49,9 @@
   "money": {
     "title": "El dinero de este mes",
     "ofLimit": "de {{cap}} de límite acordado",
-    "noCash": "Sin efectivo"
+    "ofSuggested": "de {{cap}} de límite sugerido",
+    "noCash": "Sin efectivo",
+    "noCashSuggested": "Sugerido: sin efectivo"
   },
   "latestWin": {
     "title": "Último logro",

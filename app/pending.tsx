@@ -4,14 +4,38 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ConfirmButton } from '@/components/ConfirmButton';
 import { Body, Button, Card, H1, Small } from '@/components/ui';
+import { forgetPendingRequest, rememberPendingRequest } from '@/lib/pendingRequest';
+import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 
 export default function Pending() {
   const { t } = useTranslation('approval');
-  const { pendingFamilyName, refresh, poll, signOut } = useFamily();
+  const { pendingFamilyName, refresh, poll, signOut, session } = useFamily();
   const [checking, setChecking] = useState(false);
+  const [cancelErr, setCancelErr] = useState<string | null>(null);
+  const userId = session?.user.id;
+
+  useEffect(() => {
+    if (userId) void rememberPendingRequest(userId, pendingFamilyName ?? null);
+  }, [userId, pendingFamilyName]);
+
+  // Takes back this account's request; the reload then finds no family and the app goes on to onboarding.
+  const cancel = async () => {
+    setCancelErr(null);
+    try {
+      const out = await supabase?.rpc('cancel_pending_request');
+      if (out?.error) return setCancelErr(t('cancelFailed'));
+    } catch {
+      return setCancelErr(t('cancelFailed'));
+    }
+    await forgetPendingRequest();
+    await refresh().catch(() => {
+      /* the store shows the offline screen */
+    });
+  };
 
   // Check quietly every 15 seconds so the app opens as soon as someone approves. poll(), not refresh(): on a slow
   // connection a check can take longer than that, and each new explicit read would drop the one still running.
@@ -50,6 +74,8 @@ export default function Pending() {
             }
           }}
         />
+        <ConfirmButton icon="close-circle-outline" title={t('cancelRequest')} message={t('cancelConfirm', { family: pendingFamilyName ?? t('yourFamily') })} confirmTitle={t('cancelRequest')} dismissTitle={t('keepWaiting')} onConfirm={cancel} />
+        {cancelErr ? <Small style={{ color: colors.coral }}>{cancelErr}</Small> : null}
         <AccountSection />
         <Button title={t('signOut')} kind="ghost" onPress={signOut} />
       </ScrollView>

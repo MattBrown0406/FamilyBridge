@@ -94,7 +94,7 @@ function mount(path: string, family: Fam) {
   const { default: Screen } = loadModule(path, {
     '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { Stack: { Screen: 'S' }, router: { push() {} } }, react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'react-i18next': { useTranslation: () => ({ t: (k: string, o?: any) => (o?.returnObjects ? [] : k) }) }, 'react-native': { Pressable: 'P', View: 'V', Linking: {} },
-    '@/components/ConfirmButton': { ConfirmButton: 'ConfirmButton' }, '@/components/callNumber': { callNumber() {} },
+    '@/components/ConfirmButton': { ConfirmButton: 'ConfirmButton' }, '@/components/callNumber': { callNumber() {} }, '@/components/unsavedChanges': { confirmLeave: async () => true, useUnsavedGuard() {} },
     '@/components/together/useTogether': { useTogether: () => ({ lovedName: 'Sam', helper: true, demo: false }) },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/dates': { fmtWhen: () => '', money: () => '', relTime: () => '' },
     '@/lib/financeRules': { neededWith: () => 1 }, '@/lib/id': { uid: () => 'new-id' }, '@/lib/limits': { clip: (s: string) => s },

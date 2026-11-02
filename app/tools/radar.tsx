@@ -10,7 +10,7 @@ import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { radar, type RadarLevel, type RadarReason, riskWindows, type RiskWindow } from '@/lib/safety';
-import { isApprover } from '@/lib/scores';
+import { canManageFamily } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import { CAME_HOME_FROM, type CameHomeFrom } from '@/types';
@@ -22,7 +22,7 @@ const list = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]) : [])
 /** Early-warning radar: everyone's small observations in one place, before drift becomes a relapse. */
 export default function RadarScreen() {
   const { t } = useTranslation('safety');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, update, mode } = useFamily();
   const { lovedName, helper } = useTogether();
   const [picked, setPicked] = useState<string | null>(null);
   const [other, setOther] = useState('');
@@ -41,7 +41,9 @@ export default function RadarScreen() {
   // The person in recovery sees only their own observations unless the family shares the radar. The database
   // enforces this for real accounts; the demo holds everyone's, so filter here too.
   const r = radar(self && !state.radarShared ? { ...state, observations: state.observations.filter((o) => o.memberId === me.id) } : state);
-  const windows = riskWindows(state);
+  // Hard dates, a homecoming and a possible return to use are the helpers' notes about this person: they see them only
+  // when the family shares the radar. The holidays and early recovery stay, in their own words.
+  const windows = riskWindows(state).filter((w) => !self || state.radarShared || (w.kind !== 'custom' && w.kind !== 'cameHome' && w.kind !== 'relapse'));
   const plan = state.relapsePlan;
   const signs = plan.warningSigns.length ? plan.warningSigns : list(t('radar.commonSigns', { returnObjects: true }));
   const usingCommon = !plan.warningSigns.length;
@@ -58,26 +60,28 @@ export default function RadarScreen() {
   const addToPlan = (sign: string) => update((s) => ({ ...s, relapsePlan: { ...s.relapsePlan, warningSigns: [...s.relapsePlan.warningSigns, sign], updatedAt: new Date().toISOString() } }));
   const toAgenda = () => {
     const text = clip(t('radar.agendaItem', { signs: r.signs.map((x) => x.sign).join(', ') }), 300);
-    update((s) => ({ ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'manual' }] }));
+    update((s) => ({ ...s, agenda: [...s.agenda, { id: uid(), text, addedBy: me.id, done: false, source: 'manual', helpersOnly: true }] }));
     router.push('/tools/family-meeting');
   };
+  // The helpers' words talk about {{name}}; the person in recovery reads the same facts as "you".
+  const words = (key: string) => (self ? `radar.self.${key}` : `radar.${key}`);
   const reason = (x: RadarReason) => {
-    if (x.key === 'craving') return x.prior === undefined ? t('radar.reasons.cravingNew', { name: lovedName, recent: x.recent }) : t('radar.reasons.craving', { name: lovedName, recent: x.recent, prior: x.prior });
-    return t(`radar.reasons.${x.key}`, { count: x.count, name: lovedName });
+    if (x.key === 'craving') return x.prior === undefined ? t(words('reasons.cravingNew'), { name: lovedName, recent: x.recent }) : t(words('reasons.craving'), { name: lovedName, recent: x.recent, prior: x.prior });
+    return t(x.key === 'signs' ? 'radar.reasons.signs' : words(`reasons.${x.key}`), { count: x.count, name: lovedName });
   };
   const windowText = (w: RiskWindow) => {
-    if (w.kind === 'cameHome') return { title: t('radar.windows.cameHome', { name: lovedName, from: t(`radar.from.${w.from}`), count: w.daysIn }), tip: t('radar.windows.cameHomeTip') };
-    if (w.kind === 'relapse') return { title: t('radar.windows.relapse', { name: lovedName }), tip: t('radar.windows.relapseTip') };
-    if (w.kind === 'early') return { title: t('radar.windows.early', { name: lovedName, count: w.daysIn }), tip: t('radar.windows.earlyTip') };
+    if (w.kind === 'cameHome') return { title: t(words(w.daysIn === 0 ? 'windows.cameHomeToday' : 'windows.cameHome'), { name: lovedName, from: t(`radar.from.${w.from}`), count: w.daysIn }), tip: t(words('windows.cameHomeTip')) };
+    if (w.kind === 'relapse') return { title: t(words('windows.relapse'), { name: lovedName }), tip: t(words('windows.relapseTip')) };
+    if (w.kind === 'early') return { title: t(words('windows.early'), { name: lovedName, count: w.daysIn }), tip: t(words('windows.earlyTip')) };
     const when = w.daysAway === 0 ? t('radar.today') : t('radar.inDays', { count: w.daysAway });
-    if (w.kind === 'holiday') return { title: `${t(`radar.holidays.${w.key}`)} · ${when}`, tip: t('radar.windows.holidayTip', { name: lovedName }) };
-    return { title: `${w.label} · ${when}`, tip: t('radar.windows.customTip', { name: lovedName }) };
+    if (w.kind === 'holiday') return { title: `${t(`radar.holidays.${w.key}`)} · ${when}`, tip: t(words('windows.holidayTip'), { name: lovedName }) };
+    return { title: `${w.label} · ${when}`, tip: t(words('windows.customTip'), { name: lovedName }) };
   };
 
   return (
     <Screen>
       <Stack.Screen options={{ title: t('radar.title') }} />
-      <Intro icon="radio" color={colors.plum}>{self && !state.radarShared ? t('radar.selfIntro') : t('radar.intro', { name: lovedName })}</Intro>
+      <Intro icon="radio" color={colors.plum}>{self ? t(state.radarShared ? 'radar.self.introShared' : 'radar.selfIntro') : t('radar.intro', { name: lovedName })}</Intro>
 
       {fullView ? (
         <Card tint={`${LEVEL_COLOR[r.level]}14`} style={{ gap: space(2), borderColor: `${LEVEL_COLOR[r.level]}66` }}>
@@ -85,7 +89,7 @@ export default function RadarScreen() {
             <Ionicons name={LEVEL_ICON[r.level]} size={24} color={LEVEL_COLOR[r.level]} />
             <H2 style={{ flex: 1, color: LEVEL_COLOR[r.level] }}>{t(`radar.level.${r.level}.title`)}</H2>
           </Row>
-          <Body>{t(`radar.level.${r.level}.body`, { name: lovedName })}</Body>
+          <Body>{t(words(`level.${r.level}.body`), { name: lovedName })}</Body>
           {r.reasons.map((x) => (
             <Row key={x.key} style={{ alignItems: 'flex-start' }}>
               <Ionicons name="ellipse" size={8} color={LEVEL_COLOR[r.level]} style={{ marginTop: 7 }} />
@@ -155,7 +159,7 @@ export default function RadarScreen() {
                     <Row style={{ gap: 4, flexWrap: 'wrap' }}>
                       {g.observers.map((id) => <Avatar key={id} member={member(id)} size={20} />)}
                       <Small>· {relTime(g.last)}</Small>
-                      {g.selfReported ? <Pill text={t('radar.selfReported', { name: lovedName })} color={colors.sage} /> : null}
+                      {g.selfReported ? <Pill text={t(words('selfReported'), { name: lovedName })} color={colors.sage} /> : null}
                     </Row>
                   </View>
                 </Row>
@@ -192,7 +196,7 @@ export default function RadarScreen() {
         </View>
       </Section>
 
-      {helper && isApprover(me) && state.members.some((m) => m.role === 'recovery') ? (
+      {helper && canManageFamily(me, state.members, mode === 'demo') && state.members.some((m) => m.role === 'recovery') ? (
         <Section title={t('radar.shareTitle')}>
           <Card style={{ gap: space(2) }}>
             <Row>

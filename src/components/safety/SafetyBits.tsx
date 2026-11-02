@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 import { callNumber } from '@/components/callNumber';
 import { Avatar, Body, Button, Card, H2, type IconName, Pill, Row, Small } from '@/components/ui';
-import { fmtDay } from '@/lib/dates';
+import { fmtDayYear } from '@/lib/dates';
 import { kitStatus, type KitStatus } from '@/lib/safety';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -98,7 +98,7 @@ export function NaloxoneWhere({ showManage = true }: { showManage?: boolean }) {
                 <Body style={{ fontWeight: '700' }}>{k.location || t('naloxone.noLocation')}</Body>
                 <Small>{holder ? t('naloxone.heldBy', { name: holder.name }) : t('naloxone.noHolder')}</Small>
               </View>
-              <Pill text={status === 'noDate' ? t('naloxone.status.noDate') : t(`naloxone.status.${status}`, { day: fmtDay(k.expiresOn!) })} color={KIT_STATUS_COLOR[status]} />
+              <Pill text={status === 'noDate' ? t('naloxone.status.noDate') : t(`naloxone.status.${status}`, { day: fmtDayYear(k.expiresOn!) })} color={KIT_STATUS_COLOR[status]} />
             </Row>
           );
         })

@@ -24,7 +24,7 @@
     },
     "tearful": {
       "name": "Lloroso",
-      "body": "Dolido y avergonzado; usa la culpa o pide que lo rescates. Responde al cariño, pero pone a prueba tu límite."
+      "body": "Con dolor y vergüenza; usa la culpa o pide que le rescates. Responde al cariño, pero pone a prueba tu límite."
     }
   },
   "speak": {
@@ -109,7 +109,7 @@
       "¿En SERIO? No necesito esto.",
       "Olvídalo, me voy.",
       "¡Nunca me escuchas!",
-      "...Está bien. Sigo enojado, pero está bien."
+      "...Está bien. Sigo con enojo, pero está bien."
     ],
     "tearful": [
       "Crees que soy un fracaso, ¿verdad?",

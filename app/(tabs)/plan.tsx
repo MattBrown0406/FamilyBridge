@@ -28,7 +28,7 @@ export default function Plan() {
   const track = trackFor(state.stage);
   const lesson = lessonOfWeek(state);
   const lessonDone = doneBy(state, lesson);
-  const openAgenda = state.agenda.filter((a) => !a.done).length;
+  const openAgenda = state.agenda.filter((a) => !a.done && (me.role !== 'recovery' || !a.helpersOnly)).length;
   const earned = state.trustSteps.filter((x) => x.status === 'earned').length;
   const tool = (k: ToolKey) => TOOLS.find((x) => x.key === k)!;
   const change = current?.score != null && previous?.score != null ? current.score - previous.score : null;

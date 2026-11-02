@@ -708,6 +708,7 @@ test('round 24: the waiting-for-approval screens scroll, so Sign out and Delete 
     '@expo/vector-icons': { Ionicons: tag('Ionicons') }, '@/components/AccountSection': { AccountSection: tag('AccountSection') },
     react: { useEffect: () => {}, useState: (v: any) => [v, () => {}] }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react-native': { ScrollView: tag('ScrollView'), View: tag('View') }, 'react-native-safe-area-context': { SafeAreaView: tag('SafeAreaView') },
+    '@/components/ConfirmButton': { ConfirmButton: tag('ConfirmButton') }, '@/lib/pendingRequest': { rememberPendingRequest: async () => {}, forgetPendingRequest: async () => {} }, '@/lib/supabase': { supabase: null },
     '@/components/ui': ui, '@/store/FamilyStore': { useFamily: () => ({ pendingFamilyName: 'Lee', refresh: async () => {}, poll: async () => {}, signOut: () => {} }) },
     '@/theme': { colors: {}, space: (n: number) => n * 4 }, ...extra,
   });

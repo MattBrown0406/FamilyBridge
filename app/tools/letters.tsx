@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, Switch, View } from 'react-native';
 import { ConfirmButton } from '@/components/ConfirmButton';
+import { confirmLeave, useUnsavedGuard } from '@/components/unsavedChanges';
 import { Avatar, Body, Button, Card, Empty, Field, H2, Intro, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { relTime } from '@/lib/dates';
 import { forFamily } from '@/lib/familyGuard';
@@ -34,6 +35,9 @@ export default function Letters() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [err, setErr] = useState<{ id: string; text: string } | null>(null);
   const [saved, setSaved] = useState(false);
+  // Words typed since the last save: leaving the editor asks first, whichever way it's left.
+  const unsaved = !!editing && !saved && !!editing.body.trim();
+  useUnsavedGuard(unsaved);
   // The editor's latest letter, for feedback that arrives after more typing (or after Back).
   const editingNow = useRef<InterventionLetter | null>(null);
   editingNow.current = editing;
@@ -253,7 +257,7 @@ export default function Letters() {
             </Row>
           </Card>
         </Section>
-        <Button kind="ghost" title={t('back')} onPress={() => setEditing(null)} />
+        <Button kind="ghost" title={t('back')} onPress={async () => { if (!unsaved || (await confirmLeave())) setEditing(null); }} />
         {/* Not while its AI read runs. */}
         {letters.some((x) => x.id === editing.id) && busyId !== editing.id ? <ConfirmButton kind="danger" icon="trash-outline" title={t('delete')} message={t('deleteConfirm')} onConfirm={() => remove(editing.id)} /> : null}
       </Screen>
