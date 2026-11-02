@@ -147,6 +147,7 @@
   "guidanceLength": "{{count}} of {{max}} characters",
   "guidanceNotSaved": "Your guidance wasn't saved. What you typed is still here — try Save again.",
   "saved": "Saved",
+  "notSavedKept": "That wasn't saved. What you typed is still here, so you can try again.",
   "leadTitle": "Lead professional",
   "planNotShared": "This family hasn't shared their plan (boundaries, goals, relapse plan) with you.",
   "boundariesTitle": "Boundaries · {{count}}",

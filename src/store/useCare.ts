@@ -40,7 +40,7 @@ export interface CrisisLineStatus {
 
 /** Family-side actions for working with professionals. Consent changes go through server RPCs. */
 export function useCare() {
-  const { state, me, mode, update, refresh, poll } = useFamily();
+  const { state, me, mode, update, save, refresh, poll } = useFamily();
   const care = state.care ?? EMPTY;
   const synced = mode === 'synced';
   const canDecide = canManageFamily(me, state.members, mode === 'demo');
@@ -144,13 +144,16 @@ export function useCare() {
     [synced, refresh, poll, update],
   );
 
+  /** Resolves 'refused' when the server refused it (the store takes it back), so the screen can put the text back. */
   const sendMessage = useCallback(
-    (orgId: string, text: string) =>
-      update((s) => ({
+    async (orgId: string, text: string): Promise<'saved' | 'refused'> => {
+      const refused = await save((s) => ({
         ...s,
         care: { ...(s.care ?? EMPTY), messages: [...(s.care ?? EMPTY).messages, { id: uid(), familyId: s.familyId ?? 'demo', orgId, senderMemberId: me.id, text, at: new Date(serverNowMs()).toISOString() }] },
-      })),
-    [update, me.id],
+      }));
+      return refused ? 'refused' : 'saved';
+    },
+    [save, me.id],
   );
 
   const toggleTask = useCallback(

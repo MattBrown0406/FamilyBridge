@@ -21,6 +21,7 @@ import { serverNowMs } from '@/lib/serverClock';
 import { moneyEventAt } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { apptName } from '@/lib/labels';
+import { restoreDraft } from '@/lib/refusedDraft';
 import { answeringMembers, apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
 import { medianReplyHours } from '@/lib/signals';
 import { fileShown } from '@/lib/shownFile';
@@ -333,23 +334,31 @@ function Tasks({ row: r }: { row: CaseRow }) {
   const [title, setTitle] = useState('');
   const [who, setWho] = useState<string>('family');
   const [due, setDue] = useState<(typeof DUE)[number]>('in3');
-  const add = () => {
-    if (!title.trim()) return;
+  const [notSaved, setNotSaved] = useState(false);
+  const add = async () => {
+    const typed = title.trim();
+    if (!typed) return;
     const off = DUE_OFFSET[due];
-    update((s) => ({
-      ...s,
-      tasks: [...s.tasks, { id: uid(), familyId: r.c.link.familyId, orgId: s.org.id, assignedMemberId: who === 'family' ? undefined : who, title: title.trim(), dueDay: off === null ? undefined : dayKey(addDays(new Date(), off)), createdByStaffId: s.meId, createdAt: new Date().toISOString() }],
-    }));
     setTitle('');
+    setNotSaved(false);
+    const outcome = await update((s) => ({
+      ...s,
+      tasks: [...s.tasks, { id: uid(), familyId: r.c.link.familyId, orgId: s.org.id, assignedMemberId: who === 'family' ? undefined : who, title: typed, dueDay: off === null ? undefined : dayKey(addDays(new Date(), off)), createdByStaffId: s.meId, createdAt: new Date().toISOString() }],
+    }));
+    if (outcome === 'refused') {
+      setTitle((now) => restoreDraft(now, typed));
+      setNotSaved(true);
+    }
   };
   return (
     <View style={{ gap: space(4) }}>
       <Card style={{ gap: space(3) }}>
-        <Field label={t('newTask')} value={title} onChangeText={setTitle} placeholder={t('taskPlaceholder')} />
+        <Field label={t('newTask')} value={title} onChangeText={(v) => { setTitle(v); setNotSaved(false); }} placeholder={t('taskPlaceholder')} />
         <Label>{t('assignTo')}</Label>
         <Chips options={['family', ...ppl.map((p) => p.id)]} value={who} onChange={setWho} labels={{ family: t('wholeFamily'), ...Object.fromEntries(ppl.map((p) => [p.id, p.name])) }} />
         <Label>{t('dueLabel')}</Label>
         <Chips options={DUE} value={due} onChange={setDue} labels={Object.fromEntries(DUE.map((d) => [d, t(`dueOptions.${d}`)])) as Record<(typeof DUE)[number], string>} />
+        {notSaved ? <Small style={{ color: colors.coral }}>{t('notSavedKept')}</Small> : null}
         <Button title={t('assign')} icon="add" disabled={!title.trim()} onPress={add} />
       </Card>
       <TaskList
@@ -371,6 +380,7 @@ function Notes({ familyId }: { familyId: string }) {
   const { pro, me, update, staffName } = usePro();
   const [body, setBody] = useState('');
   const [confirmNote, setConfirmNote] = useState<string | null>(null);
+  const [notSaved, setNotSaved] = useState(false);
   const notes = pro!.notes.filter((n) => n.familyId === familyId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return (
     <View style={{ gap: space(3) }}>
@@ -378,10 +388,17 @@ function Notes({ familyId }: { familyId: string }) {
         {t('notesPrivate')}
       </Intro>
       <Card style={{ gap: space(2) }}>
-        <TextInput value={body} onChangeText={setBody} multiline placeholder={t('notePlaceholder')} placeholderTextColor="#9AA5B1" style={{ minHeight: 80, fontSize: 15, color: colors.ink, textAlignVertical: 'top' }} />
-        <Button small title={t('addNote')} disabled={!body.trim()} onPress={() => {
-          update((s) => ({ ...s, notes: [{ id: uid(), familyId, orgId: s.org.id, authorStaffId: s.meId, body: body.trim(), createdAt: new Date(serverNowMs()).toISOString() }, ...s.notes] }));
+        <TextInput value={body} onChangeText={(v) => { setBody(v); setNotSaved(false); }} multiline placeholder={t('notePlaceholder')} placeholderTextColor="#9AA5B1" style={{ minHeight: 80, fontSize: 15, color: colors.ink, textAlignVertical: 'top' }} />
+        {notSaved ? <Small style={{ color: colors.coral }}>{t('notSavedKept')}</Small> : null}
+        <Button small title={t('addNote')} disabled={!body.trim()} onPress={async () => {
+          const typed = body.trim();
           setBody('');
+          setNotSaved(false);
+          const outcome = await update((s) => ({ ...s, notes: [{ id: uid(), familyId, orgId: s.org.id, authorStaffId: s.meId, body: typed, createdAt: new Date(serverNowMs()).toISOString() }, ...s.notes] }));
+          if (outcome === 'refused') {
+            setBody((now) => restoreDraft(now, typed));
+            setNotSaved(true);
+          }
         }} />
       </Card>
       {notes.map((n) => (
@@ -417,6 +434,7 @@ function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSess
   const [when, setWhen] = useState<Date>(defaultSessionTime);
   const [recapFor, setRecapFor] = useState<string | null>(null);
   const [recap, setRecap] = useState('');
+  const [recapNotSaved, setRecapNotSaved] = useState(false);
   const now = Date.now();
   const inPast = when.getTime() <= now;
   const setSession = (sid: string, patch: Partial<CareSession>) => update((s) => ({ ...s, sessions: s.sessions.map((x) => (x.id === sid ? { ...x, ...patch } : x)) }));
@@ -445,17 +463,23 @@ function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSess
             {s.summary ? <Body style={{ color: colors.muted }}>{s.summary}</Body> : null}
             {s.status === 'upcoming' && past ? (
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-                <Button small kind="success" title={t('markAttended')} onPress={() => { setSession(s.id, { status: 'attended' }); setRecapFor(s.id); setRecap(''); }} />
+                <Button small kind="success" title={t('markAttended')} onPress={() => { setSession(s.id, { status: 'attended' }); setRecapFor(s.id); setRecap(''); setRecapNotSaved(false); }} />
                 <Button small kind="danger" title={t('markMissed')} onPress={() => setSession(s.id, { status: 'missed' })} />
               </Row>
             ) : null}
             {s.status === 'upcoming' && !past ? <ConfirmButton title={t('cancelSession')} message={t('cancelSessionConfirm', { when: fmtWhen(s.at) })} dismissTitle={t('keepSession')} onConfirm={() => setSession(s.id, { status: 'cancelled' })} /> : null}
-            {s.status === 'attended' && !s.summary && recapFor !== s.id ? <Button small kind="secondary" icon="create" title={t('addRecap')} onPress={() => { setRecapFor(s.id); setRecap(''); }} /> : null}
+            {s.status === 'attended' && !s.summary && recapFor !== s.id ? <Button small kind="secondary" icon="create" title={t('addRecap')} onPress={() => { setRecapFor(s.id); setRecap(''); setRecapNotSaved(false); }} /> : null}
             {recapFor === s.id ? (
               <View style={{ gap: 6 }}>
-                <Field value={recap} onChangeText={setRecap} multiline placeholder={t('recapPlaceholder')} />
+                <Field value={recap} onChangeText={(v) => { setRecap(v); setRecapNotSaved(false); }} multiline placeholder={t('recapPlaceholder')} />
                 <Small>{t('recapShared')}</Small>
-                <Button small title={t('common:actions.save')} disabled={!recap.trim()} onPress={() => { setSession(s.id, { summary: recap.trim() }); setRecapFor(null); }} />
+                {recapNotSaved ? <Small style={{ color: colors.coral }}>{t('notSavedKept')}</Small> : null}
+                {/* The box stays until the server has it: a refused save keeps what was typed here. */}
+                <Button small title={t('common:actions.save')} disabled={!recap.trim()} onPress={async () => {
+                  setRecapNotSaved(false);
+                  if ((await setSession(s.id, { summary: recap.trim() })) === 'refused') return setRecapNotSaved(true);
+                  setRecapFor((open) => (open === s.id ? null : open));
+                }} />
               </View>
             ) : null}
           </Card>

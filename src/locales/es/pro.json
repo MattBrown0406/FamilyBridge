@@ -147,6 +147,7 @@
   "guidanceLength": "{{count}} de {{max}} caracteres",
   "guidanceNotSaved": "Tu orientación no se guardó. Lo que escribiste sigue aquí; intenta Guardar de nuevo.",
   "saved": "Guardado",
+  "notSavedKept": "Eso no se guardó. Lo que escribiste sigue aquí para que puedas intentarlo de nuevo.",
   "leadTitle": "Profesional responsable",
   "planNotShared": "Esta familia no ha compartido su plan (límites, metas, plan ante recaídas) contigo.",
   "boundariesTitle": "Límites · {{count}}",

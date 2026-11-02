@@ -61,6 +61,7 @@ function mount(load: () => any, extra: Record<string, unknown>) {
     '@/lib/id': { uid: () => 'new-id' },
     '@/lib/limits': { LIMITS: { message: 4000 }, limitTyped: (_a: string, b: string) => b, overLimit: () => false },
     '@/lib/moderation': { moderate: () => ({ level: 'ok', reasons: [] }) },
+    '@/lib/refusedDraft': { restoreDraft: (_now: string, typed: string) => typed },
     '@/lib/pauseNotice': { pauseNoticeText: (m: any) => m.text },
     '@/store/careMap': careMap,
     '@/theme': { colors: {}, radius: {}, space: () => 0 },

@@ -98,6 +98,7 @@ test('round 43: the conversation names a removed staff member\'s reply "Former t
     '@/lib/dates': { fmtTime: () => '', relTime: () => '' },
     '@/lib/limits': { LIMITS: { message: 4000 }, limitTyped: (_a: string, b: string) => b, overLimit: () => false },
     '@/lib/moderation': { moderate: () => null },
+    '@/lib/refusedDraft': { restoreDraft: (_now: string, typed: string) => typed },
     '@/store/careMap': careMap,
     '@/theme': { colors: {}, radius: {}, space: () => 0 },
   });
