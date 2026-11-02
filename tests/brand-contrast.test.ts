@@ -179,3 +179,9 @@ test('live coach: the cue card is the deep variant of its state color, so its wh
     assert.ok(contrast(over(WHITE, 0.9, fill), fill) >= AA, `${name ?? hex}: sample tag`);
   }
 });
+
+test('avatars: the white initial sits on the deep shade of every member color (the staff avatar is sunrise)', () => {
+  assert.match(readFileSync('src/components/ui.tsx', 'utf8'), /backgroundColor: textColor\(member\?\.color \?\? colors\.muted\)/);
+  for (const c of [...(theme.memberPalette as string[]), colors.sunrise, colors.muted]) assert.ok(contrast(WHITE, textColor(c)) >= AA, c);
+  assert.match(readFileSync('app/pro/(tabs)/practice.tsx', 'utf8'), /<Avatar member=\{\{ id: s\.id, name: s\.name, role: 'professional', relation: '', color: colors\.sunrise \}\} \/>/);
+});

@@ -183,10 +183,11 @@ export function Field({ label, ...props }: TextInputProps & { label?: string }) 
   );
 }
 
+/** The member's color as the circle (its deep shade where it has one, so the white initial is AA readable). */
 export function Avatar({ member, size = 34 }: { member?: Member; size?: number }) {
   const initial = member?.name?.[0]?.toUpperCase() ?? '?';
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: member?.color ?? colors.muted, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: textColor(member?.color ?? colors.muted), alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ color: '#fff', fontWeight: '800', fontSize: size * 0.42 }}>{initial}</Text>
     </View>
   );
