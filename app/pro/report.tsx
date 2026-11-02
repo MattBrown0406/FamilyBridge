@@ -9,6 +9,7 @@ import { integrityWeek, outcomesReport, shiftMonth } from '@/lib/outcomes';
 import { serverNowMs } from '@/lib/serverClock';
 import { usePro } from '@/store/ProStore';
 import { colors, space } from '@/theme';
+import { ProNotLoaded } from '@/components/pro/ProNotLoaded';
 
 const pct = (n: number | null) => (n === null ? '–' : `${Math.round(n * 100)}%`);
 
@@ -21,7 +22,7 @@ export default function OutcomesReportScreen() {
   // "Copied" is about the month that was copied.
   useEffect(() => setCopied(false), [month]);
   const r = useMemo(() => (pro ? outcomesReport(pro, month) : null), [pro, month]);
-  if (!pro || !r) return <Screen><Stack.Screen options={{ title: t('report.title') }} /></Screen>;
+  if (!pro || !r) return <ProNotLoaded title={t('report.title')} />;
   const thisMonth = dayKey().slice(0, 7);
   // The practice only loads live links, so SOS sessions are reported as those open now, on this month's report.
   // A crisis link stays in the list until it is cleaned up after its 24 hours, so count only those still open (by the

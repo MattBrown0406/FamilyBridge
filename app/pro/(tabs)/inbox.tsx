@@ -11,6 +11,7 @@ import { useCaseload } from '@/store/useCaseload';
 import { colors, space } from '@/theme';
 import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
 import { isFormerStaff } from '@/store/careMap';
+import { ProNotLoaded } from '@/components/pro/ProNotLoaded';
 
 export default function Inbox() {
   const { t } = useTranslation('pro');
@@ -23,6 +24,8 @@ export default function Inbox() {
 
   // Message times are the server's: "5 min ago" and the waiting hours are counted on its clock (serverClock.ts).
   const serverNow = new Date(serverNowMs());
+  // Not read yet (or the first read failed): not "no messages".
+  if (!pro) return <ProNotLoaded />;
   return (
     <Screen>
       <ProErrorBanner />

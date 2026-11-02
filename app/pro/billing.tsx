@@ -11,6 +11,7 @@ import { buyStoreProduct, getPracticeProducts, PRACTICE_PRODUCTS, purchasesAvail
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
 import { colors, space } from '@/theme';
+import { ProNotLoaded } from '@/components/pro/ProNotLoaded';
 import { BILLING_PERIODS, PERIOD_MONTHS, PLAN_LIMITS, PLAN_PRICES, type BillingPeriod, type PracticePlan } from '@/types';
 
 type PaidPlan = Exclude<PracticePlan, 'none'>;
@@ -64,7 +65,7 @@ export default function PracticeBilling() {
     else setProducts([]);
   }, [load, ios, demo]);
 
-  if (!pro) return null;
+  if (!pro) return <ProNotLoaded title={t('billing.title')} />;
   const title = <Stack.Screen options={{ title: t('billing.title') }} />;
   if (!owner) {
     return (

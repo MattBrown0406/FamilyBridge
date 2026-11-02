@@ -114,7 +114,7 @@ test('a phone 25 h ahead of the server: a practice plan with 20 h left still rea
     'react-i18next': { useTranslation: () => ({ t }) }, 'expo-router': { router: { push: () => {} } },
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-native': { Platform: { OS: 'ios' }, Text: 'Text', View: 'View' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/dates': { dayKey: () => '2026-11-01', fmtDay: (d: string) => d },
-    '@/lib/serverClock': serverClock, '@/store/ProStore': { usePro: () => ({ pro }) }, '@/theme': { colors: {}, space: () => 0 },
+    '@/lib/serverClock': serverClock, '@/components/pro/ProNotLoaded': { ProNotLoaded: 'ProNotLoaded' }, '@/store/ProStore': { usePro: () => ({ pro }) }, '@/theme': { colors: {}, space: () => 0 },
     '@/types': { PLAN_LIMITS: { none: 3, solo: 15 }, PLAN_PRICES: { solo: { monthly: 1 } } },
   });
   const pill = (function find(n: any): any {
@@ -146,7 +146,7 @@ test('a phone 25 h ahead of the server: a message sent 2 h ago reads as 2 h wait
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-native': { Pressable: 'P', StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
     '@/components/care/StatusPill': { STATUS_COLOR: {} }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': { fmtWhen: () => '', relTime: () => '' }, '@/lib/serverClock': serverClock, '@/theme': { colors: {}, radius: {}, space: () => 0 },
-    '@/store/ProStore': { usePro: () => ({ pro: { meId: 's' }, staffName: () => '' }) },
+    '@/components/pro/ProNotLoaded': { ProNotLoaded: 'ProNotLoaded' }, '@/store/ProStore': { usePro: () => ({ pro: { meId: 's' }, staffName: () => '' }) },
   };
   const pills = (n: any): string[] => {
     if (!n || typeof n !== 'object') return [];
@@ -183,7 +183,7 @@ test('a phone 25 h ahead of the server: a care message sent 5 min ago reads "5 m
   const row = { c: { link: { id: 'l', familyId: 'f', kind: 'ongoing' }, family: { familyName: 'Rivera', members: [{ id: 'mom', name: 'Ana' }] } }, signals: [], status: 'ok', awaitingSince: null, messages: [msg] };
   const { default: Inbox } = loadModule('app/pro/(tabs)/inbox.tsx', {
     ...base, 'react-native': { Pressable: 'P', View: 'View' }, '@/components/care/StatusPill': { STATUS_COLOR: {} },
-    '@/lib/serverClock': serverClock, '@/store/ProStore': { usePro: () => ({ pro: { meId: 's' }, staffName: () => '' }) },
+    '@/lib/serverClock': serverClock, '@/components/pro/ProNotLoaded': { ProNotLoaded: 'ProNotLoaded' }, '@/store/ProStore': { usePro: () => ({ pro: { meId: 's' }, staffName: () => '' }) },
     '@/store/useCaseload': { useCaseload: () => ({ rows: [row] }) }, '@/components/pro/ProErrorBanner': { ProErrorBanner: 'B' }, '@/store/careMap': careMap,
   });
   assert.ok(all(Inbox()).includes('ago#5'), `inbox: ${all(Inbox()).filter((s) => s.startsWith('ago#'))}`);
