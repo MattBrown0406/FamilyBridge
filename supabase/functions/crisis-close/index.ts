@@ -2,7 +2,7 @@
 // build the full transcript, summarize it (Claude Sonnet 5) if everyone in the family who wrote in it agreed to AI
 // features, store a crisis_session_reports row, and email it to the crisis report address. Unsent emails are retried
 // on later runs.
-import Anthropic from 'npm:@anthropic-ai/sdk';
+import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { esc, sendEmail } from '../_shared/email.ts';
 

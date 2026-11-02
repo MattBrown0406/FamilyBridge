@@ -24,7 +24,7 @@ function load() {
   }
   const plus = { freeLimitReached: () => new Response('x'), plusRequired: () => new Response('x'), refundFreeAi: async () => {}, useFreeAi: async () => ({ status: 'plus' }) };
   loadModule('supabase/functions/coach/index.ts', {
-    'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
+    'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true },
     'npm:@supabase/supabase-js@2': { createClient: () => sb },
     '../_shared/plus.ts': plus,
   }, { Deno: deno });

@@ -45,7 +45,7 @@ function harness(o: { ai?: boolean } = {}) {
   let handler: any;
   const sent: any[] = [];
   loadModule('supabase/functions/crisis-close/index.ts', {
-    'npm:@anthropic-ai/sdk': { __esModule: true, default: class { messages = { create: async (p: Row) => { if (!o.ai) throw new Error('should not be called'); asked.push(p); return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Summary.' }] }; } }; } },
+    'npm:@anthropic-ai/sdk@0.137.0': { __esModule: true, default: class { messages = { create: async (p: Row) => { if (!o.ai) throw new Error('should not be called'); asked.push(p); return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Summary.' }] }; } }; } },
     'npm:@supabase/supabase-js@2': { createClient: () => db },
     '../_shared/email.ts': { esc: (s: string) => s, sendEmail: async (...a: any[]) => (sent.push(a), { ok: true }) },
   }, { Deno: { env: { get: (k: string) => (k === 'INTERNAL_HOOK_SECRET' ? 's' : k === 'ANTHROPIC_API_KEY' ? (o.ai ? 'k' : undefined) : 'x') }, serve: (h: any) => { handler = h; } } });

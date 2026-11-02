@@ -70,7 +70,7 @@ function harness(o: { messages?: number; sessions?: number; consent?: boolean; f
     messages = { create: async () => { events.push('summary'); offset += 330_000; return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Summary.' }] }; } };
   }
   loadModule('supabase/functions/crisis-close/index.ts', {
-    'npm:@anthropic-ai/sdk': { __esModule: true, default: Anthropic },
+    'npm:@anthropic-ai/sdk@0.137.0': { __esModule: true, default: Anthropic },
     'npm:@supabase/supabase-js@2': { createClient: () => db },
     '../_shared/email.ts': { esc: (s: string) => s, sendEmail: async (...a: any[]) => (events.push('email'), sent.push(a), (offset += o.emailMs ?? 0), o.email ?? { ok: true }) },
   }, { Deno: { env: { get: (k: string) => (k === 'INTERNAL_HOOK_SECRET' ? 's' : 'x') }, serve: (h: any) => { handler = h; } }, Date: FakeDate });

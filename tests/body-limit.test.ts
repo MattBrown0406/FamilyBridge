@@ -56,7 +56,7 @@ function insights(signedIn: boolean) {
     rpc: async () => ({ data: null, error: null }),
   };
   loadModule('supabase/functions/insights/index.ts', {
-    'npm:@anthropic-ai/sdk': { __esModule: true, default: class {} },
+    'npm:@anthropic-ai/sdk@0.137.0': { __esModule: true, default: class {} },
     'npm:@supabase/supabase-js@2': { createClient: () => db },
     '../_shared/plus.ts': { freeLimitReached: () => new Response('free', { status: 403 }), plusRequired: () => new Response('plus', { status: 403 }) },
     '../_shared/pause.ts': { pauseText: () => '', pausedNow: () => false },

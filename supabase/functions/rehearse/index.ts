@@ -8,7 +8,7 @@
 // Signed-in family helpers only (never the person in recovery), with AI consent and Family Plus (own, or included by
 // a paid practice): 10 practices a day. Sessions are private to the person who practiced.
 // Deploy: supabase functions deploy rehearse --no-verify-jwt (auth is checked below). Secret: ANTHROPIC_API_KEY.
-import Anthropic from 'npm:@anthropic-ai/sdk';
+import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { plusRequired } from '../_shared/plus.ts';
 import { readJson, tooLarge } from '../_shared/body.ts';

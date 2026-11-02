@@ -29,7 +29,7 @@ function setup(fail: (t: string, op: string) => boolean) {
   }
   let handler: any;
   loadModule('supabase/functions/outreach/index.ts', {
-    'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
+    'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true },
     'npm:@supabase/supabase-js@2': { createClient: () => sb },
     '../_shared/plus.ts': { freeLimitReached: () => new Response('x', { status: 403 }), plusRequired: () => new Response('x', { status: 403 }), refundFreeAi: async () => {}, useFreeAi: async () => (freeUses++, { status: 'free', period: '2026-11-01' }) },
   }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, console: { ...console, error: () => {} } });

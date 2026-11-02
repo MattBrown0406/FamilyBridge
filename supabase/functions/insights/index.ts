@@ -2,7 +2,7 @@
 // coaches each helper on how to communicate so their loved one is more likely to accept help —
 // including readiness "windows" and who the loved one is most likely to listen to.
 // Called by the app (a family helper, never the person in recovery) or daily by pg_cron.
-import Anthropic from 'npm:@anthropic-ai/sdk';
+import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { pauseSummary } from '../_shared/pause.ts';
 import { freeLimitReached, plusRequired } from '../_shared/plus.ts';

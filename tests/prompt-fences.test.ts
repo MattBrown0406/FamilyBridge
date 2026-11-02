@@ -20,7 +20,7 @@ function load(path: string, deps: Row, tables: Record<string, unknown[]> = {}) {
     messages = { create: async (p: Row) => (asked.push(p), { stop_reason: 'end_turn', content: [{ type: 'text', text: '{}' }] }) };
   }
   let handler: any;
-  loadModule(path, { 'npm:@anthropic-ai/sdk': { __esModule: true, default: Anthropic }, 'npm:@supabase/supabase-js@2': { createClient: () => sb }, ...deps },
+  loadModule(path, { 'npm:@anthropic-ai/sdk@0.137.0': { __esModule: true, default: Anthropic }, 'npm:@supabase/supabase-js@2': { createClient: () => sb }, ...deps },
     { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });
   return async (body: Row) => {
     await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify(body) }));

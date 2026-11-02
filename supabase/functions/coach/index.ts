@@ -1,7 +1,7 @@
 // FamilyBridge AI Coach — Supabase Edge Function (Deno).
 // Deploy: supabase functions deploy coach --project-ref <ref>  (verify_jwt=false in config.toml; auth is checked below)
 // Secret: supabase secrets set ANTHROPIC_API_KEY=... --project-ref <ref>
-import Anthropic from 'npm:@anthropic-ai/sdk';
+import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { freeLimitReached, plusRequired, refundFreeAi, useFreeAi } from '../_shared/plus.ts';
 import { readJson, tooLarge } from '../_shared/body.ts';

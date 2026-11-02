@@ -27,7 +27,7 @@ function harness(fetchImpl: (url: string, init: RequestInit) => Promise<Response
   class Anthropic { static RateLimitError = class {}; static APIError = class {}; messages = {}; }
   let handler: any;
   loadModule('supabase/functions/rehearse/index.ts', {
-    'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
+    'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true },
     'npm:@supabase/supabase-js@2': { createClient: () => db },
     '../_shared/plus.ts': { plusRequired: () => null },
   }, { Deno: { env: { get: (k: string) => (k === 'ELEVENLABS_VOICES' ? undefined : 'x') }, serve: (h: any) => { handler = h; } }, fetch: fetchImpl });

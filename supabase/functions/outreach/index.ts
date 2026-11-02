@@ -1,7 +1,7 @@
 // FamilyBridge "Reach out" — one voice outside the app. Rewrites a family member's text to their loved one in the
 // short, warm, no-lecture style CRAFT teaches, or suggests replies to what the loved one sent.
 // Deploy: supabase functions deploy outreach --no-verify-jwt (auth is checked below). Uses ANTHROPIC_API_KEY.
-import Anthropic from 'npm:@anthropic-ai/sdk';
+import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { freeLimitReached, plusRequired, refundFreeAi, useFreeAi } from '../_shared/plus.ts';
 import { readJson, tooLarge } from '../_shared/body.ts';

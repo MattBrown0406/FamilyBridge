@@ -23,7 +23,7 @@ test('rehearse start: a 600-character topic ending in an emoji is kept whole', a
   class Anthropic { static RateLimitError = class {}; static APIError = class {}; messages = {}; }
   let handler: any;
   loadModule('supabase/functions/rehearse/index.ts', {
-    'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
+    'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true },
     'npm:@supabase/supabase-js@2': { createClient: () => db },
     '../_shared/plus.ts': { plusRequired: () => null },
   }, { Deno: { env: { get: (k: string) => (k === 'ELEVENLABS_VOICES' ? undefined : 'x') }, serve: (h: any) => { handler = h; } } });
@@ -44,7 +44,7 @@ test('outreach: a long draft is cut on a character boundary before it is sent', 
   }
   let handler: any;
   loadModule('supabase/functions/outreach/index.ts', {
-    'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
+    'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true },
     'npm:@supabase/supabase-js@2': { createClient: () => sb },
     '../_shared/plus.ts': { freeLimitReached: () => null, plusRequired: () => null, refundFreeAi: async () => {}, useFreeAi: async () => ({ status: 'plus' }) },
   }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });
@@ -56,7 +56,7 @@ test('outreach: a long draft is cut on a character boundary before it is sent', 
 
 test('pro-assistant: a long text in the snapshot is capped on a character boundary', () => {
   const { fitSnapshot } = loadModule('supabase/functions/pro-assistant/index.ts', {
-    'npm:@anthropic-ai/sdk': { default: class { static RateLimitError = class {}; static APIError = class {}; }, __esModule: true },
+    'npm:@anthropic-ai/sdk@0.137.0': { default: class { static RateLimitError = class {}; static APIError = class {}; }, __esModule: true },
     'npm:@supabase/supabase-js@2': { createClient: () => ({}) },
     '../_shared/plus.ts': { paidPlanRequired: () => null },
   }, { Deno: { env: { get: () => 'x' }, serve: () => {} } }) as any;

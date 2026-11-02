@@ -676,7 +676,8 @@ export const withoutNotes = (...msgs: string[]) => (lines: string[]) => lines.fi
  * so a row that changed meanwhile (e.g. an App Store takeover) is left alone.
  */
 export async function editNote(db: SupabaseClient, orgId: string, edit: (lines: string[]) => string[], fields: Row = {}, match: Row = {}): Promise<void> {
-  const where = <Q extends { eq: (c: string, v: unknown) => Q }>(q: Q) => Object.entries(match).reduce((x, [c, v]) => x.eq(c, v), q.eq('org_id', orgId));
+  // deno-lint-ignore no-explicit-any
+  const where = (q: any) => Object.entries(match).reduce((x, [c, v]) => x.eq(c, v), q.eq('org_id', orgId));
   for (let attempt = 0; attempt < 5; attempt++) {
     const { data: row, error: readError } = await where(db.from('practice_billing').select('note')).maybeSingle();
     if (readError) throw readError;

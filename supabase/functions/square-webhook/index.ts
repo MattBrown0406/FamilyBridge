@@ -5,7 +5,7 @@
 // safe to repeat (plan_until never shortens, notes are only set where empty or cleared when they're this function's).
 // Secret: SQUARE_WEBHOOK_SIGNATURE_KEY (the subscription's signature key). SQUARE_WEBHOOK_URL overrides the URL
 // used for signing if it differs from the default.
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { addNote, editNote, finalizeCheckout, notFound, paidThrough, sq, SQUARE_CANCEL_FAILED_NOTE, withoutNotes } from '../_shared/square.ts';
 import { BodyTooLarge, readText, tooLarge } from '../_shared/body.ts';
 /** A Square event is a few KB: generous, but bounded (read before the signature can be checked). */
@@ -202,7 +202,7 @@ Deno.serve(async (req) => {
 });
 
 /** A payment for a subscription we don't track (e.g. one that couldn't be cancelled on a plan change): flag it for an admin. */
-async function flagUnknown(db: Row, invoice: Row | undefined, now: string) {
+async function flagUnknown(db: SupabaseClient, invoice: Row | undefined, now: string) {
   const subId = invoice?.subscription_id;
   const customer = invoice?.primary_recipient?.customer_id;
   console.error('square invoice for an untracked subscription', subId, customer);

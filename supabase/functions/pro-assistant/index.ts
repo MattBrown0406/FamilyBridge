@@ -1,6 +1,6 @@
 // AI assistant for professionals. Reads a family's data with the professional's own login,
 // so row-level security limits it to exactly what the family agreed to share.
-import Anthropic from 'npm:@anthropic-ai/sdk';
+import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { paidPlanRequired } from '../_shared/plus.ts';
 import { readJson, tooLarge } from '../_shared/body.ts';
@@ -165,7 +165,7 @@ Deno.serve(async (req) => {
     our_tasks: tasks.data,
     // Who wrote each message, spelled out: a message with neither sender is from a staff member since removed from the
     // practice (a family member's messages are deleted with them), so it's ours, not the family's.
-    messages_with_us: ((msgs.data ?? []) as { sender_member_id: string | null; sender_staff_id: string | null }[]).map((m) => ({
+    messages_with_us: ((msgs.data ?? []) as unknown as { sender_member_id: string | null; sender_staff_id: string | null }[]).map((m) => ({
       from: m.sender_staff_id ? 'us' : m.sender_member_id ? 'family' : 'us (a former team member)', ...m,
     })),
   };

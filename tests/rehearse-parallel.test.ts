@@ -36,7 +36,7 @@ function setup(seed: Row[] = [], o: { aiFails?: () => boolean; fail?: (t: string
   }
   let handler: any;
   loadModule('supabase/functions/rehearse/index.ts', {
-    'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
+    'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true },
     'npm:@supabase/supabase-js@2': { createClient: () => client },
     '../_shared/plus.ts': { plusRequired: () => new Response('plus', { status: 403 }) },
   }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, console: { ...console, error: () => {} } });

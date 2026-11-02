@@ -47,7 +47,7 @@ function setup(tables: Record<string, Row[]>, failing: string[] = []) {
   }
   let handler: any;
   loadModule('supabase/functions/pro-assistant/index.ts', {
-    'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
+    'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true },
     'npm:@supabase/supabase-js@2': { createClient: () => sb },
     '../_shared/plus.ts': { paidPlanRequired: () => new Response('x', { status: 402 }) },
   }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, console: { ...console, error: () => {} } });
@@ -60,7 +60,7 @@ function setup(tables: Record<string, Row[]>, failing: string[] = []) {
     return JSON.parse(c.slice(c.indexOf('<family_snapshot>\n') + '<family_snapshot>\n'.length, c.indexOf('\n</family_snapshot>')));
   };
   return { call, sent, systems, reads, snapshot, options, pa: () => loadModule('supabase/functions/pro-assistant/index.ts', {
-    'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
+    'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true },
     'npm:@supabase/supabase-js@2': { createClient: () => sb },
     '../_shared/plus.ts': { paidPlanRequired: () => new Response('x', { status: 402 }) },
   }, { Deno: { env: { get: () => 'x' }, serve: () => {} } }) as any };

@@ -21,7 +21,7 @@ function load() {
   }
   let handler: any;
   const plus = { freeLimitReached: () => new Response('x'), plusRequired: () => new Response('x'), refundFreeAi: async () => {}, useFreeAi: async () => (free++, { status: 'plus' }) };
-  loadModule('supabase/functions/coach/index.ts', { 'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true }, 'npm:@supabase/supabase-js@2': { createClient: () => sb }, '../_shared/plus.ts': plus },
+  loadModule('supabase/functions/coach/index.ts', { 'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true }, 'npm:@supabase/supabase-js@2': { createClient: () => sb }, '../_shared/plus.ts': plus },
     { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });
   const call = async (images: Row[]) => {
     const r: Response = await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ language: 'en', messages: [{ role: 'user', content: 'what does this mean?' }], images }) }));

@@ -1,7 +1,7 @@
 // Document AI: reads a lab report, imports an aftercare/discharge plan, or gives feedback on an
 // intervention letter. Returns structured JSON the app shows for the family to review — nothing
 // is saved here, and nothing is added to the family's plan until they confirm it in the app.
-import Anthropic from 'npm:@anthropic-ai/sdk';
+import Anthropic from 'npm:@anthropic-ai/sdk@0.137.0';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { plusRequired } from '../_shared/plus.ts';
 import { readJson, tooLarge } from '../_shared/body.ts';
@@ -26,6 +26,8 @@ type Mode = 'lab' | 'aftercare' | 'letter';
 type Upload = { media_type: string; data: string };
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+/** The largest image sent, in base64 characters (the AI takes at most 5 MB per image). */
+const MAX_IMAGE_B64 = 5_000_000;
 const str = { type: 'string' } as const;
 const nstr = { type: ['string', 'null'] } as const;
 const strs = { type: 'array', items: str } as const;
@@ -132,7 +134,8 @@ Deno.serve(async (req) => {
   if (sentFiles.some((f) => typeof f?.data !== 'string' || !(IMAGE_TYPES.includes(f.media_type) || f.media_type === 'application/pdf'))) {
     return json({ error: "That file couldn't be read. Send a photo or a PDF.", code: 'unsupported_type' }, 400);
   }
-  if (sentFiles.some((f) => f.data.length >= 7_000_000)) {
+  // An image over the AI's 5 MB per image would come back as an error after the use was counted (as in coach).
+  if (sentFiles.some((f) => f.data.length >= 7_000_000 || (IMAGE_TYPES.includes(f.media_type) && f.data.length > MAX_IMAGE_B64))) {
     return json({ error: 'That file is too long to read. Try fewer pages.', code: 'too_large' }, 422);
   }
   const files = sentFiles;

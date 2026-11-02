@@ -45,7 +45,7 @@ function harness(nullLinks: number, good: number, o: { failMembers?: boolean; en
   const emails: { html: string; text: string }[] = [];
   class Anthropic { static TextBlock = class {}; messages = { create: async () => ({ stop_reason: 'end_turn', content: [] }) }; }
   loadModule('supabase/functions/crisis-close/index.ts', {
-    'npm:@anthropic-ai/sdk': { __esModule: true, default: Anthropic },
+    'npm:@anthropic-ai/sdk@0.137.0': { __esModule: true, default: Anthropic },
     'npm:@supabase/supabase-js@2': { createClient: () => db },
     '../_shared/email.ts': { esc: (s: string) => s, sendEmail: async (_to: string, _subject: string, html: string, text: string) => (emails.push({ html, text }), { ok: true }) },
   }, { Deno: { env: { get: (k: string) => (k === 'INTERNAL_HOOK_SECRET' ? 's' : 'x') }, serve: (h: any) => { handler = h; } } });

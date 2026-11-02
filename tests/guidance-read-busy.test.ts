@@ -32,7 +32,7 @@ function harness(path: string, failing: string | null) {
   }
   let handler: any;
   const plus = { freeLimitReached: () => new Response('x'), plusRequired: () => new Response('x', { status: 403 }), refundFreeAi: async () => {}, useFreeAi: async () => (rpcs.push('useFreeAi'), { status: 'plus' }) };
-  loadModule(path, { 'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true }, 'npm:@supabase/supabase-js@2': { createClient: () => sb }, '../_shared/plus.ts': plus },
+  loadModule(path, { 'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true }, 'npm:@supabase/supabase-js@2': { createClient: () => sb }, '../_shared/plus.ts': plus },
     { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, console: { ...console, error: () => {} } });
   const body = path.includes('live-coach')
     ? { kind: 'cue', transcript: 'hello there' }

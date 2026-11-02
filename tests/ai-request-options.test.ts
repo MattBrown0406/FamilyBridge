@@ -22,7 +22,7 @@ function load(path: string, tables: Row[] = []) {
   }
   let handler: any;
   const plus = { freeLimitReached: () => null, plusRequired: () => new Response('plus', { status: 403 }), refundFreeAi: async () => {}, useFreeAi: async () => ({ status: 'plus' }) };
-  loadModule(path, { 'npm:@anthropic-ai/sdk': { __esModule: true, default: Anthropic }, 'npm:@supabase/supabase-js@2': { createClient: () => sb }, '../_shared/plus.ts': plus },
+  loadModule(path, { 'npm:@anthropic-ai/sdk@0.137.0': { __esModule: true, default: Anthropic }, 'npm:@supabase/supabase-js@2': { createClient: () => sb }, '../_shared/plus.ts': plus },
     { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });
   return async (body: Row) => {
     await handler(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify(body) }));
@@ -62,7 +62,7 @@ test('rehearse: start, each reply and the debrief end before the platform\'s 150
   }
   let handler: any;
   loadModule('supabase/functions/rehearse/index.ts', {
-    'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
+    'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true },
     'npm:@supabase/supabase-js@2': { createClient: () => client },
     '../_shared/plus.ts': { plusRequired: () => new Response('plus', { status: 403 }) },
   }, { Deno: { env: { get: (k: string) => (k === 'ELEVENLABS_VOICES' ? undefined : 'x') }, serve: (h: any) => { handler = h; } }, console: { ...console, error: () => {} } });

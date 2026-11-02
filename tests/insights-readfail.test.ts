@@ -120,7 +120,7 @@ function setup(opts: Opts) {
     };
   }
   loadModule('supabase/functions/insights/index.ts', {
-    'npm:@anthropic-ai/sdk': { __esModule: true, default: Anthropic },
+    'npm:@anthropic-ai/sdk@0.137.0': { __esModule: true, default: Anthropic },
     'npm:@supabase/supabase-js@2': { createClient: () => db },
     '../_shared/plus.ts': { freeLimitReached: () => new Response('free', { status: 403 }), plusRequired: () => new Response('plus', { status: 403 }) },
     '../_shared/pause.ts': sharedPause(),

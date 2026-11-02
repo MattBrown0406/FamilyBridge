@@ -62,7 +62,7 @@ test('insights: removed members are not listed, coded or ranked; no one in recov
   }
   let handler: any;
   loadModule('supabase/functions/insights/index.ts', {
-    'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
+    'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true },
     'npm:@supabase/supabase-js@2': { createClient: () => db(tables) },
     '../_shared/plus.ts': { freeLimitReached: () => null, plusRequired: () => null },
     '../_shared/pause.ts': sharedPause(),
@@ -92,7 +92,7 @@ function rehearse() {
   class Anthropic { static RateLimitError = class {}; static APIError = class {}; messages = {}; }
   let handler: any;
   loadModule('supabase/functions/rehearse/index.ts', {
-    'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
+    'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true },
     'npm:@supabase/supabase-js@2': { createClient: () => sb },
     '../_shared/plus.ts': { plusRequired: () => null },
   }, { Deno: { env: { get: (k: string) => (k === 'ELEVENLABS_VOICES' ? undefined : 'x') }, serve: (h: any) => { handler = h; } } });
@@ -119,7 +119,7 @@ test('outreach: the loved one is the current person in recovery, whatever order 
     }
     let handler: any;
     loadModule('supabase/functions/outreach/index.ts', {
-      'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
+      'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true },
       'npm:@supabase/supabase-js@2': { createClient: () => db({ family_members: order, families: [{ id: 'f1', stage: 'using' }] }) },
       '../_shared/plus.ts': { freeLimitReached: () => null, plusRequired: () => null, refundFreeAi: async () => {}, useFreeAi: async () => ({ status: 'plus' }) },
     }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });
@@ -143,7 +143,7 @@ test('insights: with no current person in recovery, the push says "your loved on
     }
     let handler: any;
     loadModule('supabase/functions/insights/index.ts', {
-      'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
+      'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true },
       'npm:@supabase/supabase-js@2': { createClient: () => db(tables) },
       '../_shared/plus.ts': { freeLimitReached: () => null, plusRequired: () => null },
       '../_shared/pause.ts': sharedPause(),
@@ -186,7 +186,7 @@ test('insights: a read is stamped with when it started gathering data, not when 
   }
   let handler: any;
   loadModule('supabase/functions/insights/index.ts', {
-    'npm:@anthropic-ai/sdk': { default: Anthropic, __esModule: true },
+    'npm:@anthropic-ai/sdk@0.137.0': { default: Anthropic, __esModule: true },
     'npm:@supabase/supabase-js@2': { createClient: () => db(tables) },
     '../_shared/plus.ts': { freeLimitReached: () => null, plusRequired: () => null },
     '../_shared/pause.ts': sharedPause(),

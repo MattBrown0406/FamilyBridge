@@ -468,7 +468,7 @@ test('live coach reads STATE: <crisis> and STATE: [crisis] as crisis', async () 
       from: () => { const q: any = { select: () => q, eq: () => q, in: () => q, neq: () => q, then: (r: any) => r({ data: [] }) }; return q; },
     };
     loadModule('supabase/functions/live-coach/index.ts', {
-      'npm:@anthropic-ai/sdk': { __esModule: true, default: Anthropic },
+      'npm:@anthropic-ai/sdk@0.137.0': { __esModule: true, default: Anthropic },
       'npm:@supabase/supabase-js@2': { createClient: () => sb },
       '../_shared/plus.ts': { plusRequired: () => new Response('plus', { status: 402 }) },
     }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } } });

@@ -21,7 +21,7 @@ function setup(failRpc = '') {
   }
   let handler: any;
   loadModule('supabase/functions/doc-ai/index.ts', {
-    'npm:@anthropic-ai/sdk': { __esModule: true, default: Anthropic },
+    'npm:@anthropic-ai/sdk@0.137.0': { __esModule: true, default: Anthropic },
     'npm:@supabase/supabase-js@2': { createClient: () => sb },
     '../_shared/plus.ts': { plusRequired: () => new Response('plus', { status: 403 }) },
   }, { Deno: { env: { get: () => 'x' }, serve: (h: any) => { handler = h; } }, console: { ...console, error: () => {} } });
@@ -98,4 +98,15 @@ test('doc-ai: when the Plus check fails, it says busy (503), not the upgrade ans
   assert.equal(r.status, 503, JSON.stringify(r.body));
   assert.ok(!h.rpcs.includes('bump_coach_usage'));
   assert.equal(h.asked.length, 0, 'still fails closed: nothing read');
+});
+
+// The AI takes at most 5 MB per image (coach sends none larger); a PDF goes by the request limit instead.
+test('doc-ai: an image over 5,000,000 base64 characters is refused as too long; a PDF that size still goes', async () => {
+  const h = setup();
+  const r = await h.call([{ media_type: 'image/jpeg', data: 'A'.repeat(5_000_001) }]);
+  assert.equal(r.status, 422);
+  assert.equal(r.body.code, 'too_large');
+  assert.equal(h.asked.length, 0);
+  const ok = await h.call([{ media_type: 'application/pdf', data: 'A'.repeat(5_000_001) }]);
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
 });
