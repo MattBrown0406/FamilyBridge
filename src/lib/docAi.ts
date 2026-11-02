@@ -128,7 +128,7 @@ export async function readDocument<M extends keyof Results>(mode: M, input: { fi
     return demoResult(mode, input.text ?? '') as Results[M];
   }
   const { data, error } = await supabase.functions.invoke('doc-ai', {
-    body: { mode, files: input.files?.map(({ media_type, data: d }) => ({ media_type, data: d })), text: input.text, recipient: input.recipient, language: i18n.language === 'es' ? 'es' : 'en' },
+    body: { mode, files: input.files?.map(({ media_type, data: d }) => ({ media_type, data: d })), text: input.text, recipient: input.recipient, language: i18n.language === 'es' ? 'es' : 'en', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
   });
   if (error) throw new Error(docFailureText(await functionFailure(error), input.files ?? []));
   return (data as { result: Results[M] }).result;

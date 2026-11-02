@@ -105,6 +105,19 @@ const SYSTEM: Record<Mode, string> = {
 /** The most the attached files may come to together, decoded (five 5 MB PDFs would be over the AI's request limit). */
 const MAX_DECODED_BYTES = 24_000_000;
 
+/** Today (YYYY-MM-DD) in this IANA time zone, or in US Pacific time when it's missing or not one. */
+function dayIn(zone: unknown): string {
+  const fmt = (timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  if (typeof zone === 'string' && zone.length > 0 && zone.length <= 64) {
+    try {
+      return fmt(zone);
+    } catch {
+      // Not a time zone this runtime knows: the default below.
+    }
+  }
+  return fmt('America/Los_Angeles');
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const auth = req.headers.get('Authorization') ?? '';
@@ -116,7 +129,7 @@ Deno.serve(async (req) => {
 
   const got = await readJson(req, MAX_BODY);
   if (!got.ok && got.tooLarge) return tooLarge(CORS);
-  const body = ((got.ok ? got.value : null) ?? {}) as { mode?: string; files?: Upload[]; text?: string; recipient?: string; language?: string };
+  const body = ((got.ok ? got.value : null) ?? {}) as { mode?: string; files?: Upload[]; text?: string; recipient?: string; language?: string; timeZone?: unknown };
   const { data: plus, error: plusErr } = await sb.rpc('user_has_plus');
   // A failed check isn't "no Plus": busy (still nothing read), never the upgrade screen for someone who has it.
   if (plusErr) {
@@ -161,7 +174,9 @@ Deno.serve(async (req) => {
   if (allowed !== true) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429); // fails closed
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'AI is not configured yet.' }, 503);
 
-  const today = new Date().toISOString().slice(0, 10);
+  // The person's own day (the app sends its time zone), not the UTC date: a US evening isn't tomorrow. An older app
+  // (no zone) or one that isn't a real zone gets US Pacific time.
+  const today = dayIn(body.timeZone);
   const lang = body.language === 'es' ? 'Write every free-text field in Spanish (tú). Keep enum values and dates exactly as specified.' : '';
   const intro =
     mode === 'letter'
