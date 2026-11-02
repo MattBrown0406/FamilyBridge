@@ -56,7 +56,8 @@ export default function Letters() {
 
   const letters = state.letters ?? [];
   const mine = letters.filter((l) => l.authorId === me.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const shared = letters.filter((l) => l.authorId !== me.id);
+  // Only what the author shared with the family (in the demo every letter is on the phone; the server holds back the rest).
+  const shared = letters.filter((l) => l.authorId !== me.id && l.shareFamily);
 
   const startNew = () => {
     setEditing({ id: uid(), authorId: me.id, recipient: loved?.name ?? '', body: '', status: 'draft', shareFamily: false, sharePro: false, updatedAt: new Date().toISOString() });
