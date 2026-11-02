@@ -222,11 +222,24 @@ test('finalizeCheckout: a retry after Square forgot the idempotency key still ma
   assert.equal(h2.bill().status, 'active');
 });
 
-test('finalizeCheckout: a retry with no Square customer on the payment saves the plan as manual instead of a new subscription', async () => {
+test('finalizeCheckout: a retry with no Square customer on the payment finds the customer it made (by its note) and reuses its subscription', async () => {
   const h = harness({ forgetKeys: true, noCustomer: true });
   h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
   assert.equal(await h.webhook(paidEvent), 500);
   h.setFail();
+  h.ageClaim(10 * 60e3);
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.equal(Object.values(h.subs).filter((x) => x.id !== 'OLD').length, 1, 'no second subscription');
+  assert.equal(h.square.filter((x) => x === 'POST /v2/customers').length, 1, 'no second customer');
+  assert.deepEqual([h.bill().status, h.bill().square_subscription_id], ['active', 'NEW1']);
+});
+
+test('finalizeCheckout: a retry with no Square customer on the payment that can\'t find the customer it made saves the plan as manual instead of a new subscription', async () => {
+  const h = harness({ forgetKeys: true, noCustomer: true });
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500);
+  h.setFail();
+  h.setCustomerSearchLag(true);
   h.ageClaim(10 * 60e3);
   assert.equal(await h.webhook(paidEvent), 200);
   assert.equal(Object.values(h.subs).filter((x) => x.id !== 'OLD').length, 1, 'no second subscription');
@@ -1067,3 +1080,45 @@ test('finalizeCheckout: a retry after the customer POST failed (and the record s
   assert.doesNotMatch(h.bill().note, /check Square/);
   assert.equal(h.square.filter((x) => x === 'POST /v2/customers').length, 1, 'no new customer on the retry');
 });
+
+// Round 61: the "couldn't be set up" note of a checkout whose customer couldn't be made is cleared by a later paid
+// checkout's renewal, like this flow's other "couldn't be set up" notes.
+test('finalizeCheckout: the resume note of a no_customer checkout is cleared once a later checkout sets up its renewal', async () => {
+  const h = harness({ noCustomer: true });
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'practice', period: 'monthly', amount_cents: 39900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  h.setHook(async (path, body) => (path === '/v2/customers' && body.idempotency_key === `cust-${CK}` ? Response.json({ errors: [{ detail: 'slow down' }] }, { status: 429 }) : undefined));
+  h.setFail((t, op, n) => t === 'practice_billing' && op === 'upsert' && n === 1);
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 500);
+  h.setHook();
+  h.setFail();
+  h.ageClaim(10 * 60e3);
+  assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+  assert.match(h.bill().note, new RegExp(`renewal couldn't be set up.*checkout ${CK}.*set the renewal up in Square`));
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(((await quiet(() => h.finalize({ checkoutId: 'B' }))) as Row).ok, true);
+  assert.equal(h.bill().status, 'active');
+  assert.equal(h.bill().note, null, 'nothing left for an admin');
+});
+
+// Round 61: with no payment customer, an unknown outcome at the card POST (after the customer was made) is retried
+// on the customer found by its note, with the same idempotency keys: the renewal is set up, with no "check Square".
+for (const [what, answer] of [
+  ['a 503', () => Response.json({ errors: [{ detail: 'down' }] }, { status: 503 })],
+  ['a 429', () => Response.json({ errors: [{ detail: 'slow down' }] }, { status: 429 })],
+] as const) {
+  test(`finalizeCheckout: ${what} at the card POST after the customer was made is finished on the retry, on that customer`, async () => {
+    const h = harness({ noCustomer: true });
+    h.setHook(async (path) => (path === '/v2/cards' ? answer() : undefined));
+    assert.equal(await quiet(() => h.webhook(paidEvent)), 500, 'left for a retry');
+    assert.equal(h.checkout().renewal_setup, undefined, 'a customer was made: no no_customer mark');
+    h.setHook();
+    h.ageClaim(10 * 60e3);
+    assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
+    assert.equal(h.square.filter((x) => x === 'POST /v2/customers').length, 1, 'no second customer');
+    const sub = h.bill().square_subscription_id;
+    assert.ok(sub && h.subs[sub], 'a subscription is on file');
+    assert.equal(h.subs[sub].customer_id, h.customers[0].id, "on the checkout's own customer");
+    assert.equal(h.bill().status, 'active');
+    assert.doesNotMatch(String(h.bill().note ?? ''), /check Square/);
+  });
+}

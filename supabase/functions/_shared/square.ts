@@ -515,11 +515,19 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
   let note: string | null = null;
   let prevNote: string | null = null;
   let existing: Row | null = null;
+  if (resume && !customerId && c.renewal_setup !== 'no_customer') {
+    // Without a customer on the payment, the first attempt may have made this checkout's own customer (its note names
+    // the checkout) before it stopped: found again, its card and subscription are found or made below with the same
+    // idempotency keys, as for a payment that carries a customer. A failed search throws (retried later).
+    const own = (await practiceCustomers(c.org_id)).filter((x) => x.note === checkoutNote(c.id));
+    if (own.length === 1) customerId = own[0].id as string;
+  }
   if (resume && !customerId && c.renewal_setup === 'no_customer') {
-    // The first attempt stopped at the customer, before any card or subscription: nothing in Square to check.
-    note = `Paid, but renewal couldn't be set up (checkout ${c.id}): set it up in Square.`;
+    // The first attempt stopped at the customer, before any card or subscription: nothing in Square to check. Worded
+    // as this flow's "couldn't be set up", so a later paid checkout's renewal clears it.
+    note = `${RENEWAL_FAILED_PREFIX} no Square customer could be made for checkout ${c.id} — set the renewal up in Square.`;
   } else if (resume && !customerId) {
-    // The first attempt may have created a customer and a subscription that can't be found again reliably: no new
+    // The first attempt may have created a customer (not found by its note) and a subscription: no new
     // ones (a second subscription would charge the card twice). An admin finishes the renewal.
     note = `Paid, but renewal set-up was interrupted — check Square for a subscription for this practice (checkout ${c.id}) before setting one up.`;
   } else if (resume) {
