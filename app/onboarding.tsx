@@ -83,7 +83,7 @@ export default function Onboarding() {
     const start = typeof n === 'number' ? dayKey(addDays(new Date(), -n)) : undefined;
     const pro = { name, title };
     // A code they cleared from the field is forgotten, so Today doesn't offer it back.
-    if (path === 'create' && role !== 'recovery') await (providerCode.trim() ? savePendingConnect(providerCode) : clearPendingConnect());
+    if (path === 'create' && role !== 'recovery') await (cleanCode(providerCode) ? savePendingConnect(providerCode) : clearPendingConnect());
     const made = path === 'create' ? await createFamily(familyName, you, start, chosen ? { stage: chosen, focus: role !== 'recovery' ? focus ?? undefined : undefined } : undefined) : null;
     const e =
       made ? made.error
@@ -213,7 +213,7 @@ export default function Onboarding() {
                 <Field
                   label={t('onboarding.providerCode')}
                   value={providerCode}
-                  onChangeText={(v) => setProviderCode(v.toUpperCase())}
+                  onChangeText={(v) => setProviderCode(cleanCode(v))}
                   autoCapitalize="characters"
                   placeholder={t('onboarding.providerCodePlaceholder')}
                 />

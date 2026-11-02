@@ -32,7 +32,7 @@ test('useCare: previewOrg and connect send the cleaned code', async () => {
   assert.deepEqual(sent, [{ fn: 'preview_org', code: 'AB12CD34' }, { fn: 'connect_org', code: 'AB12CD34' }]);
 });
 
-function onboarding(calls: string[]) {
+function onboarding(calls: string[], saved: string[] = []) {
   const slots: any[] = []; let at = 0;
   const react = {
     useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; },
@@ -46,9 +46,9 @@ function onboarding(calls: string[]) {
     'react-native-safe-area-context': { SafeAreaView: 'SA' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': { addDays: (d: Date) => d, dayKey: () => '2026-11-01' },
-    '@/lib/links': { cleanCode: clean },
-    '@/lib/pendingConnect': { clearPendingConnect: async () => {}, clearPendingInvite: async () => {}, markFreshFamily: async () => {}, readPendingConnect: async () => null, readPendingInvite: async () => null, savePendingConnect: async () => {} },
-    '@/lib/onboardingForm': { asksStage: () => false, createReady: () => true, MAX_DAYS: 36500, parseDays: () => undefined, stageFor: () => null },
+    '@/lib/links': loadModule('src/lib/links.ts', {}),
+    '@/lib/pendingConnect': { clearPendingConnect: async () => { saved.push('cleared'); }, clearPendingInvite: async () => {}, markFreshFamily: async () => {}, readPendingConnect: async () => null, readPendingInvite: async () => null, savePendingConnect: async (c: string) => { saved.push(c); } },
+    '@/lib/onboardingForm': { asksStage: () => true, createReady: () => true, MAX_DAYS: 36500, parseDays: () => undefined, stageFor: () => null },
     '@/store/FamilyStore': { useFamily: () => ({ syncError: null, createFamily: async () => null, createOrg: async () => null,
       joinFamily: async (c: string) => { calls.push(`family:${c}`); return 'stop'; }, joinOrg: async (c: string) => { calls.push(`org:${c}`); return 'stop'; } }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 }, '@/types': { FAMILY_FOCUSES: [], FAMILY_STAGES: [] },
@@ -129,4 +129,21 @@ test('links: a pasted invite or connect link cleans to its code', () => {
   assert.equal(cleanCode('https://x.example/join/OLD111 then https://x.example/join/NEW222'), 'NEW222', 'the last link wins');
   assert.equal(cleanCode('ab12 cd34'), 'AB12CD34', 'a typed code is unchanged');
   assert.equal(codeFromPath('AB12CD34'), 'AB12CD34');
+});
+
+test('onboarding: a connect link pasted into the provider code field keeps only its code', () => {
+  const o = onboarding([]);
+  o.render().filter((n) => n.type === 'CP')[0].props.onPress(); // Start a family
+  o.find((p) => p.label === 'onboarding.providerCode').onChangeText('https://familybridge-app.vercel.app/connect/ab12cd34');
+  assert.equal(o.find((p) => p.label === 'onboarding.providerCode').value, 'AB12CD34');
+});
+
+test('savePendingConnect: a pasted connect link is saved as its code', async () => {
+  const store = new Map<string, string>();
+  const AsyncStorage = { getItem: async (k: string) => store.get(k) ?? null, setItem: async (k: string, v: string) => { store.set(k, v); }, removeItem: async (k: string) => { store.delete(k); } };
+  const pc = loadModule('src/lib/pendingConnect.ts', { '@react-native-async-storage/async-storage': { __esModule: true, default: AsyncStorage }, '@/lib/links': loadModule('src/lib/links.ts', {}) });
+  await pc.savePendingConnect('HTTPS://FAMILYBRIDGE-APP.VERCEL.APP/CONNECT/AB12CD34');
+  assert.equal(await pc.readPendingConnect(), 'AB12CD34');
+  await pc.savePendingConnect('ab12-cd99');
+  assert.equal(await pc.readPendingConnect(), 'AB12CD99', 'a typed code is cleaned as before');
 });

@@ -11,7 +11,7 @@ const AsyncStorage = {
   removeItem: async (k: string) => { disk.delete(k); },
   multiRemove: async (ks: string[]) => { ks.forEach((k) => disk.delete(k)); },
 };
-const pc = loadModule('src/lib/pendingConnect.ts', { '@react-native-async-storage/async-storage': { __esModule: true, default: AsyncStorage } });
+const pc = loadModule('src/lib/pendingConnect.ts', { '@react-native-async-storage/async-storage': { __esModule: true, default: AsyncStorage }, '@/lib/links': loadModule('src/lib/links.ts', {}) });
 
 test('the mark answers only for the family it was made for', async () => {
   disk.clear();
