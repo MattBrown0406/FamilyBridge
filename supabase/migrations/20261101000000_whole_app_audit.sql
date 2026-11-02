@@ -3918,3 +3918,30 @@ begin
   perform call_edge('notify', jsonb_build_object('event', 'handoff_accepted', 'id', h.id, 'internal', true));
   return lid;
 end $$;
+
+-- 60e) 60b's check took any org_staff row of the practice, so a pending join request (join_org, not yet approved)
+--     could be set as a family's lead by a hand-made call. The lead must be active staff now; otherwise as in 60b.
+create or replace function public.set_link_guidance(p_link uuid, p_guidance text, p_lead uuid, p_fields text[] default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare l family_links; set_guidance boolean; set_lead boolean;
+begin
+  if p_fields is not null and (cardinality(p_fields) = 0
+       or exists (select 1 from unnest(p_fields) f where f is null or f not in ('guidance', 'lead'))) then
+    raise exception 'unknown field' using errcode = '22023', hint = 'p_fields names ''guidance'' and/or ''lead''.';
+  end if;
+  set_guidance := p_fields is null or 'guidance' = any(p_fields);
+  set_lead := p_fields is null or 'lead' = any(p_fields);
+  select * into l from family_links where id = p_link;
+  if l.id is null or not pro_linked(l.family_id, l.org_id) then raise exception 'not your family'; end if;
+  if set_lead and p_lead is not null
+     and not exists (select 1 from org_staff s where s.id = p_lead and s.org_id = l.org_id and s.status = 'active') then
+    raise exception 'staff not on this team' using errcode = 'P0002',
+      hint = 'The lead picked is no longer (or never was) staff of this practice.';
+  end if;
+  update family_links set
+    guidance = case when set_guidance then left(coalesce(p_guidance, ''), 2000) else guidance end,
+    lead_staff_id = case when set_lead and p_lead is not null then p_lead else lead_staff_id end
+  where id = p_link;
+end $$;
+revoke all on function public.set_link_guidance(uuid, text, uuid, text[]) from public, anon;
+grant execute on function public.set_link_guidance(uuid, text, uuid, text[]) to authenticated;

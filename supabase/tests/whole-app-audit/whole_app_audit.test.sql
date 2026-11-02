@@ -4711,5 +4711,26 @@ do $$ begin
           and ends_at < clock_timestamp() and reported_at is null), 'crisis-close picks it up';
 end $$;
 
+-- 60e) set_link_guidance: a pending join request as lead is refused, with nothing written; active staff still set.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000605a1');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000605d1', '00000000-0000-0000-0000-0000000602c1', '00000000-0000-0000-0000-0000000605a1', 'Pending', 'staff', 'pending');
+set local role authenticated;
+do $$ declare L uuid := '00000000-0000-0000-0000-0000000602e1'; ok boolean := false; g text; ld uuid; g0 text; ld0 uuid; begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000602a2', true);
+  select guidance, lead_staff_id into g0, ld0 from family_links where id = L;
+  begin
+    perform set_link_guidance(L, 'Pending pick', '00000000-0000-0000-0000-0000000605d1', array['lead', 'guidance']);
+  exception when others then ok := sqlerrm = 'staff not on this team' and sqlstate = 'P0002';
+  end;
+  select guidance, lead_staff_id into g, ld from family_links where id = L;
+  assert ok and g = g0 and ld = ld0, 'a pending join request as lead is refused and nothing is written';
+  perform set_link_guidance(L, '', '00000000-0000-0000-0000-0000000602d1', array['lead']);
+  select lead_staff_id into ld from family_links where id = L;
+  assert ld = '00000000-0000-0000-0000-0000000602d1', 'active staff is still set as lead';
+end $$;
+reset role;
+
 select 'whole_app_audit: ok';
 rollback;
