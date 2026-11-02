@@ -115,14 +115,18 @@ export default function Naloxone() {
             {state.naloxoneKits.map((k) => {
               const status = kitStatus(k);
               const h = k.holderId ? member(k.holderId) : undefined;
+              const where = k.location || t('naloxone.noLocation');
+              const who = [h ? t('naloxone.heldBy', { name: h.name }) : t('naloxone.noHolder'), t(`naloxone.kinds.${k.kind}`)].join(' · ');
+              const statusText = status === 'noDate' ? t('naloxone.status.noDate') : t(`naloxone.status.${status}`, { day: fmtDay(k.expiresOn!) });
               return (
                 <Row key={k.id} style={{ alignItems: 'flex-start' }}>
                   {h ? <Avatar member={h} size={28} /> : <Ionicons name="location" size={24} color={colors.sage} />}
-                  <Pressable style={{ flex: 1, gap: 3 }} onPress={() => openKit(k)} accessibilityRole="button" accessibilityLabel={t('naloxone.edit')}>
-                    <Body style={{ fontWeight: '700' }}>{k.location || t('naloxone.noLocation')}</Body>
-                    <Small>{[h ? t('naloxone.heldBy', { name: h.name }) : t('naloxone.noHolder'), t(`naloxone.kinds.${k.kind}`)].join(' · ')}</Small>
+                  {/* A screen reader reads the kit itself (where, who, type, status); "Edit kit" is what a tap does. */}
+                  <Pressable style={{ flex: 1, gap: 3 }} onPress={() => openKit(k)} accessibilityRole="button" accessibilityLabel={[where, who, statusText].join(', ')} accessibilityHint={t('naloxone.edit')}>
+                    <Body style={{ fontWeight: '700' }}>{where}</Body>
+                    <Small>{who}</Small>
                     <View style={{ flexDirection: 'row' }}>
-                      <Pill text={status === 'noDate' ? t('naloxone.status.noDate') : t(`naloxone.status.${status}`, { day: fmtDay(k.expiresOn!) })} color={KIT_STATUS_COLOR[status]} />
+                      <Pill text={statusText} color={KIT_STATUS_COLOR[status]} />
                     </View>
                   </Pressable>
                   <ConfirmButton icon="trash-outline" title={t('common:actions.remove')} message={t('naloxone.removeConfirm', { where: k.location || t('naloxone.noLocation') })} onConfirm={() => removeKit(k.id)} />
