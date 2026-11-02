@@ -3258,15 +3258,17 @@ revoke all on function public.families_needing_insights(int) from public, anon, 
 -- 59k) Insights queue, continued: a new boundary didn't count as something new, and outreach was compared on sent_at,
 --     which the phone sets, so a phone whose clock ran behind hid its outreach from the queue. A boundary saved
 --     since the last read counts now, and outreach counts by a new created_at, the time the server saved the row
---     (existing rows take their sent_at; sent_at stays the time the person gave). The server sets created_at: an
---     app write can't set or change it (the app doesn't send it). A "not held" entry in a boundary's log has only
---     a day, so it still doesn't count on its own (known gap). Everything else in the queue is as in 59j.
+--     (existing rows take their sent_at, or now when that is in the future; sent_at stays the time the person
+--     gave). The server sets created_at: an app write can't set or change it (the app doesn't send it). A "not
+--     held" entry in a boundary's log has only a day, so it still doesn't count on its own (known gap). Everything
+--     else in the queue is as in 59j.
 do $$
 begin
   if not exists (select 1 from information_schema.columns
                  where table_schema = 'public' and table_name = 'outreach_messages' and column_name = 'created_at') then
     alter table public.outreach_messages add column created_at timestamptz not null default now();
-    update public.outreach_messages set created_at = sent_at;
+    -- (59q) never in the future: a phone whose clock ran ahead set sent_at ahead too.
+    update public.outreach_messages set created_at = least(sent_at, now());
   end if;
 end $$;
 create index if not exists outreach_family_created on public.outreach_messages (family_id, created_at desc);
@@ -3394,3 +3396,213 @@ begin
 end $$;
 revoke all on function public.admin_remove_member(uuid) from public, anon, authenticated;
 grant execute on function public.admin_remove_member(uuid) to service_role;
+
+-- 59o) 59m and 59n cleared the family's stored insights for any membership deleted, a pending join request included.
+--     A pending member can't post anything (is_family_member and my_member_id need 'active'), so that was pure loss,
+--     and anyone with the invite code could ask to join and withdraw to wipe a family's insights again and again.
+--     Insights are cleared now only when an active member's account goes (delete_account_membership) or an active
+--     account is removed in the admin portal (admin_remove_member). clear_family_insights does the clearing for
+--     both (service role and these functions only).
+create or replace function public.clear_family_insights(p_family uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  delete from family_insights where family_id = p_family;
+end $$;
+revoke all on function public.clear_family_insights(uuid) from public, anon, authenticated;
+grant execute on function public.clear_family_insights(uuid) to service_role;
+create or replace function public.delete_account_membership(p_member uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare fid uuid; mine text;
+begin
+  select family_id into fid from family_members where id = p_member;
+  if fid is null then return 'gone'; end if;
+  perform 1 from families where id = fid for update;
+  select status into mine from family_members where id = p_member;
+  if mine is null then return 'gone'; end if;
+  if mine = 'active'
+     and not exists (select 1 from family_members where family_id = fid and id <> p_member and user_id is not null and status = 'active') then
+    delete from families where id = fid;
+    return 'family';
+  end if;
+  -- Their own words leave with them; shared family records they're part of are removed by cascade.
+  delete from chat_messages where member_id = p_member;
+  delete from care_messages where sender_member_id = p_member;
+  -- Stored Family Insights quote their words: cleared, but only for an active member (a pending one never posted).
+  if mine = 'active' then perform clear_family_insights(fid); end if;
+  delete from family_members where id = p_member;
+  return 'member';
+end $$;
+create or replace function public.admin_remove_member(p_member uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare fid uuid; target family_members;
+begin
+  select family_id into fid from family_members where id = p_member;
+  if fid is null then return 'gone'; end if;
+  perform 1 from families where id = fid for update;
+  select * into target from family_members where id = p_member;
+  if target.id is null then return 'gone'; end if;
+  if target.status = 'active' and target.user_id is not null and not exists (
+       select 1 from family_members m where m.family_id = fid and m.id <> p_member and m.user_id is not null and m.status = 'active') then
+    raise exception 'last_account';
+  end if;
+  delete from chat_messages where member_id = p_member;
+  delete from care_messages where sender_member_id = p_member;
+  -- Stored Family Insights quote their words: cleared, but only for an active account (a pending one never posted).
+  if target.status = 'active' and target.user_id is not null then perform clear_family_insights(fid); end if;
+  delete from family_members where id = p_member;
+  return 'removed';
+end $$;
+revoke all on function public.admin_remove_member(uuid) from public, anon, authenticated;
+grant execute on function public.admin_remove_member(uuid) to service_role;
+
+-- 59p) An insights run already under way when a member's account went (it read the family first, then asked the AI)
+--     stored its result afterwards, with the quotes of the person just removed. Clearing now stamps the family
+--     (family_insights_cleared.cleared_at), and family_insights refuses a row made from a read that started before
+--     that stamp (created_at is when the run started gathering) with 'insights_cleared'. The insights function
+--     treats a failed insert like any other failure: the daily run logs it, a requested run answers that insights
+--     are unavailable right now and doesn't count the free use (it's counted only after the insert); the next run
+--     reads the family again. The stamp table is the server's only (no app access).
+create table if not exists public.family_insights_cleared (
+  family_id uuid primary key references public.families(id) on delete cascade,
+  cleared_at timestamptz not null
+);
+alter table public.family_insights_cleared enable row level security;
+revoke all on public.family_insights_cleared from public, anon, authenticated;
+
+create or replace function public.clear_family_insights(p_family uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  delete from family_insights where family_id = p_family;
+  insert into family_insights_cleared(family_id, cleared_at) values (p_family, now())
+  on conflict (family_id) do update set cleared_at = excluded.cleared_at;
+end $$;
+revoke all on function public.clear_family_insights(uuid) from public, anon, authenticated;
+grant execute on function public.clear_family_insights(uuid) to service_role;
+
+create or replace function public.guard_insight_after_clear()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from family_insights_cleared c where c.family_id = new.family_id and new.created_at < c.cleared_at) then
+    raise exception 'insights_cleared' using errcode = '23514',
+      detail = 'This insight was read before the family''s insights were cleared.';
+  end if;
+  return new;
+end $$;
+revoke all on function public.guard_insight_after_clear() from public, anon, authenticated;
+drop trigger if exists guard_insight_after_clear on public.family_insights;
+create trigger guard_insight_after_clear before insert on public.family_insights
+  for each row execute function public.guard_insight_after_clear();
+
+-- 59r) Registering a lab kit again after the answer was lost (a retry) said 'kit already registered' for the
+--     family's own kit. When the kit code is already registered at that lab for the same family, member and lab, the
+--     existing kit's id is returned; a kit registered to anyone else still answers 'kit already registered'. The
+--     checks and everything else are as in 59e.
+create or replace function public.register_lab_kit(p_family uuid, p_member uuid, p_lab uuid, p_code text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare kid uuid;
+begin
+  if my_member_id(p_family) is null then raise exception 'not a member of this family'; end if;
+  if not exists (select 1 from family_members where id = p_member and family_id = p_family and status = 'active'
+                 and left_at is null) then raise exception 'unknown member'; end if;
+  if not exists (select 1 from lab_partners where id = p_lab and active) then raise exception 'lab not available'; end if;
+  insert into lab_kits(family_id, member_id, lab_id, kit_code, registered_by)
+  values (p_family, p_member, p_lab, upper(trim(p_code)), my_member_id(p_family))
+  returning id into kid;
+  return kid;
+exception when unique_violation then
+  select k.id into kid from lab_kits k
+   where k.lab_id = p_lab and k.kit_code = upper(trim(p_code)) and k.family_id = p_family and k.member_id = p_member;
+  if kid is not null then return kid; end if;
+  raise exception 'kit already registered';
+end $$;
+revoke all on function public.register_lab_kit(uuid, uuid, uuid, text) from public, anon;
+grant execute on function public.register_lab_kit(uuid, uuid, uuid, text) to authenticated;
+
+-- 59s) 59o cleared insights in the admin portal only for an active member with an account. A member the family had
+--     already removed (remove_member keeps status 'active', clears the account and sets left_at) still has chat and
+--     care messages, which the admin removal deletes, but insights quoting them were kept. Such a member clears
+--     them now too; a pending member still doesn't, and neither does a placeholder that never had an account.
+create or replace function public.admin_remove_member(p_member uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare fid uuid; target family_members;
+begin
+  select family_id into fid from family_members where id = p_member;
+  if fid is null then return 'gone'; end if;
+  perform 1 from families where id = fid for update;
+  select * into target from family_members where id = p_member;
+  if target.id is null then return 'gone'; end if;
+  if target.status = 'active' and target.user_id is not null and not exists (
+       select 1 from family_members m where m.family_id = fid and m.id <> p_member and m.user_id is not null and m.status = 'active') then
+    raise exception 'last_account';
+  end if;
+  delete from chat_messages where member_id = p_member;
+  delete from care_messages where sender_member_id = p_member;
+  -- Stored Family Insights quote their words: cleared for an active account, or one the family already removed
+  -- (status stays 'active', the account is cleared and left_at set); not for a pending one, who never posted.
+  if target.status = 'active' and (target.user_id is not null or target.left_at is not null) then
+    perform clear_family_insights(fid);
+  end if;
+  delete from family_members where id = p_member;
+  return 'removed';
+end $$;
+revoke all on function public.admin_remove_member(uuid) from public, anon, authenticated;
+grant execute on function public.admin_remove_member(uuid) to service_role;
+
+-- 59t) 59p stamped the clear with now(), when its transaction started, so a run that started while the clearing
+--     transaction was still open (it read the old messages) had a later created_at and passed the check. The stamp is
+--     now the clock at the end of the clear (clock_timestamp(), its last statement), and the insert check first
+--     takes a share lock on the family's row, so it waits for a clear still in progress (which holds the row for
+--     update) and then reads its stamp. Only the insights function adds insights, one insert on its own, so the
+--     share lock can only wait, never deadlock (delete_account_membership and admin_remove_member lock the family
+--     first, then delete; nothing locks the family and then inserts an insight).
+create or replace function public.clear_family_insights(p_family uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  delete from family_insights where family_id = p_family;
+  insert into family_insights_cleared(family_id, cleared_at) values (p_family, clock_timestamp())
+  on conflict (family_id) do update set cleared_at = excluded.cleared_at;
+end $$;
+revoke all on function public.clear_family_insights(uuid) from public, anon, authenticated;
+grant execute on function public.clear_family_insights(uuid) to service_role;
+
+create or replace function public.guard_insight_after_clear()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  -- Wait for a clear of this family still in progress, then read its stamp (a new snapshot for this statement).
+  perform 1 from families where id = new.family_id for share;
+  if exists (select 1 from family_insights_cleared c where c.family_id = new.family_id and new.created_at < c.cleared_at) then
+    raise exception 'insights_cleared' using errcode = '23514',
+      detail = 'This insight was read before the family''s insights were cleared.';
+  end if;
+  return new;
+end $$;
+revoke all on function public.guard_insight_after_clear() from public, anon, authenticated;
+
+-- 59u) The SOS cycle for a family without a Plus period (crisis_cycle's calendar month) was cut in the session's
+--     time zone, which a signed-in caller can choose (PostgREST's Prefer: timezone=), so start_crisis_session could
+--     count a different month and give a second included SOS. The month is now the UTC calendar month whatever the
+--     session's time zone, start and end alike. (The AI usage counters cut their day with current_date too, but they
+--     gate only when the edge functions call them, in sessions the caller doesn't set; see the report.)
+create or replace function public.crisis_cycle(fid uuid, out cycle_start timestamptz, out cycle_end timestamptz)
+language sql stable security definer set search_path = public as $$
+  select coalesce(s.period_start, date_trunc('month', now() at time zone 'UTC') at time zone 'UTC'),
+         coalesce(s.active_until, (date_trunc('month', now() at time zone 'UTC') + interval '1 month') at time zone 'UTC')
+  from (select 1) x
+  left join family_subscriptions s on s.family_id = fid and s.active_until > now() and s.period_start is not null;
+$$;
+revoke all on function public.crisis_cycle(uuid) from public, anon, authenticated;
+grant execute on function public.crisis_cycle(uuid) to service_role;
+
+-- 59v) family_change_events.id was a bigint identity, one sequence for the whole app, and members read their own
+--     family's rows, so the gaps between their ids counted every other family's deletes. Nothing reads the id's value
+--     or order (the app listens for INSERTs filtered by family_id and reads nothing from the row; the clean-ups match
+--     rows by id only), so it becomes a random uuid. It stays the primary key, which realtime and the clean-ups use.
+--     Runs once: on a later run the column is already a uuid.
+do $$ begin
+  if (select data_type from information_schema.columns
+      where table_schema = 'public' and table_name = 'family_change_events' and column_name = 'id') = 'bigint' then
+    alter table public.family_change_events alter column id drop identity if exists;
+    alter table public.family_change_events alter column id type uuid using gen_random_uuid();
+    alter table public.family_change_events alter column id set default gen_random_uuid();
+  end if;
+end $$;

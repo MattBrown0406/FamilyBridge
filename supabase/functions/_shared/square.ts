@@ -93,6 +93,19 @@ export function addMonths(from: Date | string | null | undefined, months: number
   return d;
 }
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
+const DAY_MS = 864e5;
+/**
+ * The plan_until for a paid period whose renewal is first charged on `start` (the subscription's start_date): as
+ * paidThrough gives a renewal, through that charge day plus one more. Square charges on start_date in the seller's time
+ * zone, which can be hours after `start` itself, so a plan ending at `start` would lapse (and its families lose
+ * sponsored Plus) until the payment lands.
+ */
+const firstPeriodUntil = (start: Date) => new Date(paidThrough(ymd(new Date(start.getTime() - DAY_MS))));
+/** The renewal's start for a plan_until written by firstPeriodUntil (one written before it is its own start). */
+const renewalStartOf = (planUntil: string) => {
+  const d = new Date(planUntil);
+  return d.toISOString().endsWith('T23:59:59.000Z') ? new Date(Date.parse(`${ymd(new Date(d.getTime() - DAY_MS))}T00:00:00Z`)) : d;
+};
 
 /** Unused paid time on the current plan, converted to time on the new plan at its price. */
 function carryOverMs(org: Row | null, plan: Plan, period: Period): number {
@@ -296,7 +309,8 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
     const pay = await completedPayment(c, by.paymentId);
     if (!pay.ok) return pay;
     const variationId = await ensureVariation(db, plan, period); // a failure throws before anything is changed
-    const until = org?.plan_until ? new Date(org.plan_until) : addMonths(null, PERIOD_MONTHS[period]);
+    // The renewal starts where the first call set it (plan_until carries a day's grace past that start).
+    const until = org?.plan_until ? renewalStartOf(org.plan_until) : addMonths(null, PERIOD_MONTHS[period]);
     return saveRenewal(db, c, org, pay.payment, pay.paymentId, until, variationId, true);
   }
   if (!c.square_order_id) return { ok: false, error: 'Checkout was never opened.' };
@@ -341,7 +355,8 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
     // left of the old plan's paid time carries over as extra days at the new plan's rate (nothing prepaid is lost).
     until = addMonths(org?.plan === plan ? org?.plan_until : null, PERIOD_MONTHS[period]);
     if (org?.plan !== plan) until.setTime(until.getTime() + carryOverMs(org, plan, period));
-    let change: Row = { plan, plan_until: until.toISOString(), billing_period: period };
+    // `until` is the period's end, where the renewal starts (start_date); plan_until runs past Square's charge on that day.
+    let change: Row = { plan, plan_until: firstPeriodUntil(until).toISOString(), billing_period: period };
     // A later checkout was paid while this one was being claimed (e.g. this call was slow): the practice is (or will
     // be) on that one's plan, so keep the plan and add this payment's time at that plan's rate; saveRenewal then leaves
     // the later one's record alone.
@@ -652,14 +667,7 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
   // The plan is on; a later call (Square's retry of the webhook, or the return page) saves this record.
   if (saveError) throw saveError;
   if (!subscriptionId) await alertManualRenewal(db, c, org, own);
-  // The renewal's start_date is that day on Square's calendar, and the charge lands some time that day: the plan runs a
-  // little past it, as later renewals do (paidThrough), or an evening purchase lapses the night before its first renewal.
-  // Only now: a retry reads its renewal date from this field. If this write fails, later renewals still set it.
-  if (subscriptionId) {
-    const { error: graceError } = await db.from('organizations').update({ plan_until: paidThrough(ymd(until)) }).eq('id', c.org_id).eq('plan_until', until.toISOString());
-    if (graceError) console.error('first renewal grace', graceError);
-  }
-  return { ok: true, plan, period, until: until.toISOString(), renews: !!(subscriptionId ?? prevId) };
+  return { ok: true, plan, period, until: firstPeriodUntil(until).toISOString(), renews: !!(subscriptionId ?? prevId) };
 }
 
 /**

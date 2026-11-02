@@ -185,9 +185,9 @@ test('finalizeCheckout: a failed renewal save fails the call, and a later retry 
   h.ageClaim(10 * 60e3);
   assert.equal(await h.webhook(paidEvent), 200);
   assert.deepEqual([h.bill()?.source, h.bill()?.status, h.bill()?.square_subscription_id], ['square', 'active', 'NEW1']);
-  // Not extended twice: only the same grace past the first renewal's day that later renewals get.
-  assert.equal(h.planUntil(), new Date(`${new Date(extended).toISOString().slice(0, 10)}T23:59:59Z`).getTime() + 2 * DAY, 'plan not extended twice');
-  assert.equal(h.subs.NEW1.start_date, new Date(extended).toISOString().slice(0, 10));
+  assert.equal(h.planUntil(), extended, 'plan not extended twice');
+  // Round 68: plan_until runs a day past the renewal's start (Square charges on start_date in the seller's zone).
+  assert.equal(h.subs.NEW1.start_date, new Date(extended - DAY).toISOString().slice(0, 10));
   assert.equal(h.square.filter((x) => x === 'POST /v2/subscriptions').length, 1, 'the first attempt\'s subscription is found, not created again');
   assert.ok(h.square.includes('POST /v2/subscriptions/search'));
   assert.deepEqual(Object.keys(h.subs).sort(), ['NEW1', 'OLD']);
@@ -1197,3 +1197,21 @@ for (const [what, answer] of [
     assert.doesNotMatch(String(h.bill().note ?? ''), /check Square/);
   });
 }
+
+// Round 68: Square first charges the renewal on start_date in the seller's time zone (Pacific, up to 8 hours behind
+// UTC), so a plan ending at the checkout time a period on would lapse until the payment lands. plan_until runs, as a
+// renewal's paidThrough does, through the start day plus one more.
+test('finalizeCheckout: the first period\'s plan_until runs past the renewal\'s first charge day, as a renewal\'s does', async () => {
+  const h = harness({ planUntil: Date.now() - DAY });
+  assert.equal(await h.webhook(paidEvent), 200);
+  const start: string = h.subs.NEW1.start_date;
+  const until = new Date(h.planUntil()).toISOString();
+  const next = new Date(Date.parse(`${start}T00:00:00Z`) + DAY).toISOString().slice(0, 10);
+  assert.equal(until, `${next}T23:59:59.000Z`);
+  // The whole Pacific start day (it ends at 08:00Z the next day) and Square's first retry day are covered.
+  assert.ok(h.planUntil() >= Date.parse(`${start}T00:00:00Z`) + DAY + 8 * 3600e3);
+  // The start is still one period from now.
+  const want = new Date(Date.now());
+  want.setUTCMonth(want.getUTCMonth() + 1);
+  assert.ok(Math.abs(Date.parse(`${start}T00:00:00Z`) - want.getTime()) <= 4 * DAY, start);
+});

@@ -4166,5 +4166,197 @@ do $$ begin
   assert exists (select 1 from families where id = '00000000-0000-0000-0000-000000059df1'), 'the family stays';
 end $$;
 
+-- 59o) Withdrawing a pending join request (delete_account_membership) or removing a pending member in the admin
+--      portal leaves the family's insights alone; an active member's deletion still clears them (59m, 59n above);
+--      clear_family_insights is for the service role only.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-000000059ea1'), ('00000000-0000-0000-0000-000000059ea2'),
+  ('00000000-0000-0000-0000-000000059ea3');
+insert into families(id, name) values ('00000000-0000-0000-0000-000000059ef1', 'Pending 59o');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-000000059eb1', '00000000-0000-0000-0000-000000059ef1', '00000000-0000-0000-0000-000000059ea1', 'Pa', 'parent', 'active'),
+  ('00000000-0000-0000-0000-000000059eb2', '00000000-0000-0000-0000-000000059ef1', '00000000-0000-0000-0000-000000059ea2', 'Stranger', 'sibling', 'pending'),
+  ('00000000-0000-0000-0000-000000059eb3', '00000000-0000-0000-0000-000000059ef1', '00000000-0000-0000-0000-000000059ea3', 'Stranger 2', 'sibling', 'pending');
+insert into family_insights(family_id, trigger, data) values ('00000000-0000-0000-0000-000000059ef1', 'manual', '{"headline": "kept"}');
+do $$ begin
+  assert delete_account_membership('00000000-0000-0000-0000-000000059eb2') = 'member', 'the pending request is withdrawn';
+  assert admin_remove_member('00000000-0000-0000-0000-000000059eb3') = 'removed', 'the pending member is removed';
+  assert not exists (select 1 from family_members where id in ('00000000-0000-0000-0000-000000059eb2', '00000000-0000-0000-0000-000000059eb3')), 'both gone';
+  assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-000000059ef1'), 'the family''s insights stay';
+  assert not has_function_privilege('authenticated', 'public.clear_family_insights(uuid)', 'execute'), 'not for signed-in users';
+  assert has_function_privilege('service_role', 'public.clear_family_insights(uuid)', 'execute'), 'service role';
+end $$;
+
+-- 59p) After a member's account goes, an insight from a read that started before (created_at earlier than the clear)
+--      is refused ('insights_cleared'); one read since is stored; other families are untouched; the stamp isn't
+--      the app's to read or write.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-000000059fa1'), ('00000000-0000-0000-0000-000000059fa2');
+insert into families(id, name) values ('00000000-0000-0000-0000-000000059ff1', 'In flight 59p'), ('00000000-0000-0000-0000-000000059ff2', 'Other 59p');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-000000059fb1', '00000000-0000-0000-0000-000000059ff1', '00000000-0000-0000-0000-000000059fa1', 'Pa', 'parent', 'active'),
+  ('00000000-0000-0000-0000-000000059fb2', '00000000-0000-0000-0000-000000059ff1', '00000000-0000-0000-0000-000000059fa2', 'Sib', 'sibling', 'active');
+do $$ declare ok boolean := false; begin
+  assert delete_account_membership('00000000-0000-0000-0000-000000059fb2') = 'member', 'Sib''s account goes';
+  assert (select cleared_at > now() and cleared_at <= clock_timestamp() from family_insights_cleared
+          where family_id = '00000000-0000-0000-0000-000000059ff1'), 'stamped with the clock at the end of the clear (59t)';
+  -- The run that started a minute ago, before the clear, finishes now: refused.
+  begin
+    insert into family_insights(family_id, trigger, data, created_at)
+      values ('00000000-0000-0000-0000-000000059ff1', 'daily', '{"window": {"signals": [{"quote": "Sib''s words"}]}}', now() - interval '1 minute');
+  exception when others then ok := sqlerrm = 'insights_cleared' and sqlstate = '23514';
+  end;
+  assert ok, 'an insight read before the clear is refused';
+  -- A run whose read started when this transaction did, before the clear finished, is refused too (59t).
+  ok := false;
+  begin
+    insert into family_insights(family_id, trigger, data) values ('00000000-0000-0000-0000-000000059ff1', 'daily', '{}');
+  exception when others then ok := sqlerrm = 'insights_cleared';
+  end;
+  assert ok, 'a read that started while the clear was under way is refused';
+  -- A run that starts after it is stored; another family's older read is too.
+  insert into family_insights(family_id, trigger, data, created_at) values ('00000000-0000-0000-0000-000000059ff1', 'daily', '{}', clock_timestamp());
+  insert into family_insights(family_id, trigger, data, created_at) values ('00000000-0000-0000-0000-000000059ff2', 'daily', '{}', now() - interval '1 minute');
+  assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-000000059ff1'), 'the new read is stored';
+  assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-000000059ff2'), 'another family is untouched';
+  assert not has_table_privilege('authenticated', 'public.family_insights_cleared', 'select')
+     and not has_table_privilege('authenticated', 'public.family_insights_cleared', 'insert')
+     and not has_table_privilege('anon', 'public.family_insights_cleared', 'select'), 'not the app''s';
+end $$;
+
+-- 59q) The 59k backfill (outreach created_at from sent_at, run once when the column is added) takes now() for a
+--      sent_at in the future (a phone clock ahead), and sent_at otherwise. Re-run here on a table without the column.
+reset role;
+drop trigger stamp_outreach_created on public.outreach_messages;
+alter table public.outreach_messages drop column created_at;
+insert into auth.users(id) values ('00000000-0000-0000-0000-00000005a0a1');
+insert into families(id, name) values ('00000000-0000-0000-0000-00000005a0f1', 'Backfill 59q');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-00000005a0b1', '00000000-0000-0000-0000-00000005a0f1', '00000000-0000-0000-0000-00000005a0a1', 'Pa', 'parent', 'active');
+insert into outreach_messages(id, family_id, member_id, body, sent_at) values
+  ('00000000-0000-0000-0000-00000005a0e1', '00000000-0000-0000-0000-00000005a0f1', '00000000-0000-0000-0000-00000005a0b1', 'ahead', now() + interval '400 days'),
+  ('00000000-0000-0000-0000-00000005a0e2', '00000000-0000-0000-0000-00000005a0f1', '00000000-0000-0000-0000-00000005a0b1', 'past', now() - interval '3 days');
+\ir ../../migrations/20261101000000_whole_app_audit.sql
+reset role;
+do $$ begin
+  assert (select created_at = now() and sent_at > now() from outreach_messages where id = '00000000-0000-0000-0000-00000005a0e1'), 'a future sent_at backfills as now';
+  assert (select created_at = sent_at from outreach_messages where id = '00000000-0000-0000-0000-00000005a0e2'), 'a past one keeps its sent_at';
+  assert not exists (select 1 from outreach_messages where created_at > now()), 'none in the future';
+  assert exists (select 1 from pg_trigger where tgname = 'stamp_outreach_created' and tgrelid = 'public.outreach_messages'::regclass), 'the trigger is back';
+end $$;
+
+-- 59r) register_lab_kit retried for the same family, member and lab returns the existing kit's id; the same code at
+--      that lab for another member or another family still answers 'kit already registered'.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-00000005b0a1'), ('00000000-0000-0000-0000-00000005b0a2');
+insert into families(id, name) values ('00000000-0000-0000-0000-00000005b0f1', 'Kits 59r'), ('00000000-0000-0000-0000-00000005b0f2', 'Other 59r');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-00000005b0b1', '00000000-0000-0000-0000-00000005b0f1', '00000000-0000-0000-0000-00000005b0a1', 'Mom', 'parent', 'active'),
+  ('00000000-0000-0000-0000-00000005b0b2', '00000000-0000-0000-0000-00000005b0f1', null, 'Son', 'recovery', 'active'),
+  ('00000000-0000-0000-0000-00000005b0b3', '00000000-0000-0000-0000-00000005b0f2', '00000000-0000-0000-0000-00000005b0a2', 'Q', 'parent', 'active');
+insert into lab_partners(id, name, slug, key_hash, active) values
+  ('00000000-0000-0000-0000-00000005b0c1', 'Lab 59r', 'lab-59r', 'x', true);
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000005b0a1';
+do $$ declare k1 uuid; k2 uuid; ok boolean; begin
+  k1 := register_lab_kit('00000000-0000-0000-0000-00000005b0f1', '00000000-0000-0000-0000-00000005b0b2', '00000000-0000-0000-0000-00000005b0c1', 'KIT-59R');
+  k2 := register_lab_kit('00000000-0000-0000-0000-00000005b0f1', '00000000-0000-0000-0000-00000005b0b2', '00000000-0000-0000-0000-00000005b0c1', ' kit-59r ');
+  assert k1 is not null and k2 = k1, 'a retry returns the same kit';
+  ok := false;
+  begin
+    perform register_lab_kit('00000000-0000-0000-0000-00000005b0f1', '00000000-0000-0000-0000-00000005b0b1', '00000000-0000-0000-0000-00000005b0c1', 'KIT-59R');
+  exception when others then ok := sqlerrm = 'kit already registered';
+  end;
+  assert ok, 'the same code for another member: already registered';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000005b0a2', true);
+  ok := false;
+  begin
+    perform register_lab_kit('00000000-0000-0000-0000-00000005b0f2', '00000000-0000-0000-0000-00000005b0b3', '00000000-0000-0000-0000-00000005b0c1', 'KIT-59R');
+  exception when others then ok := sqlerrm = 'kit already registered';
+  end;
+  assert ok, 'the same code in another family: already registered';
+end $$;
+reset role;
+do $$ begin
+  assert (select count(*) = 1 from lab_kits where kit_code = 'KIT-59R'), 'one kit';
+end $$;
+
+-- 59s) A member the family removed (remove_member), whose words an insight then quotes, removed later in the admin
+--      portal: their chat goes and so do the family's insights. A placeholder that never had an account doesn't clear.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-00000005c0a1'), ('00000000-0000-0000-0000-00000005c0a2');
+insert into families(id, name) values ('00000000-0000-0000-0000-00000005c0f1', 'Left 59s');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-00000005c0b1', '00000000-0000-0000-0000-00000005c0f1', '00000000-0000-0000-0000-00000005c0a1', 'Pa', 'parent', 'active'),
+  ('00000000-0000-0000-0000-00000005c0b2', '00000000-0000-0000-0000-00000005c0f1', '00000000-0000-0000-0000-00000005c0a2', 'Sib', 'sibling', 'active'),
+  ('00000000-0000-0000-0000-00000005c0b3', '00000000-0000-0000-0000-00000005c0f1', null, 'Grandma', 'grandparent', 'active');
+insert into chat_messages(family_id, member_id, text) values ('00000000-0000-0000-0000-00000005c0f1', '00000000-0000-0000-0000-00000005c0b2', 'Sib''s words');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000005c0a1';
+select remove_member('00000000-0000-0000-0000-00000005c0b2');
+select set_config('familybridge.removing', '', true);
+reset role;
+insert into family_insights(family_id, trigger, data, created_at)
+  values ('00000000-0000-0000-0000-00000005c0f1', 'daily', '{"window": {"signals": [{"quote": "Sib''s words"}]}}', clock_timestamp());
+do $$ begin
+  -- A placeholder never had an account: removing it in the admin portal keeps the insight.
+  assert admin_remove_member('00000000-0000-0000-0000-00000005c0b3') = 'removed', 'Grandma removed';
+  assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-00000005c0f1'), 'kept for a placeholder';
+  assert (select left_at is not null and user_id is null and status = 'active' from family_members
+          where id = '00000000-0000-0000-0000-00000005c0b2'), 'Sib was removed by the family';
+  assert admin_remove_member('00000000-0000-0000-0000-00000005c0b2') = 'removed', 'and now in the admin portal';
+  assert not exists (select 1 from chat_messages where member_id = '00000000-0000-0000-0000-00000005c0b2'), 'their chat goes';
+  assert not exists (select 1 from family_insights where family_id = '00000000-0000-0000-0000-00000005c0f1'), 'and the insight quoting them';
+end $$;
+
+-- 59t) The insert check waits for a clear in progress: it takes a share lock on the family row, which a clear holds
+--      for update. (Here, in one transaction: the check's lock is taken and the clear's stamp is the clock after it.)
+do $$ begin
+  assert (select pg_get_functiondef('public.guard_insight_after_clear()'::regprocedure) like '%from families where id = new.family_id for share%'),
+    'the check takes the family row''s share lock first';
+  assert (select pg_get_functiondef('public.clear_family_insights(uuid)'::regprocedure) like '%clock_timestamp()%'), 'the stamp is the clock';
+end $$;
+
+-- 59u) crisis_cycle's calendar month is the UTC month whatever the session's time zone.
+reset role;
+insert into families(id, name) values ('00000000-0000-0000-0000-00000005d0f1', 'Cycle 59u');
+do $$ declare z text; s timestamptz; e timestamptz;
+  want_s timestamptz := date_trunc('month', now() at time zone 'UTC') at time zone 'UTC';
+  want_e timestamptz := (date_trunc('month', now() at time zone 'UTC') + interval '1 month') at time zone 'UTC';
+begin
+  foreach z in array array['Etc/GMT+12', 'Etc/GMT-14', 'America/Los_Angeles', 'UTC'] loop
+    perform set_config('timezone', z, true);
+    select cycle_start, cycle_end into s, e from crisis_cycle('00000000-0000-0000-0000-00000005d0f1');
+    assert s = want_s and e = want_e, 'the UTC month in ' || z || ': ' || s || ' to ' || e;
+  end loop;
+  perform set_config('timezone', 'UTC', true);
+end $$;
+reset timezone;
+
+-- 59v) family_change_events.id is a random uuid, not a counter shared by every family; a delete still writes its cue.
+do $$ begin
+  assert (select data_type from information_schema.columns where table_schema = 'public' and table_name = 'family_change_events' and column_name = 'id') = 'uuid',
+    'family_change_events.id is a uuid, not an app-wide counter';
+  assert (select is_identity from information_schema.columns where table_schema = 'public' and table_name = 'family_change_events' and column_name = 'id') = 'NO'
+    and pg_get_expr((select adbin from pg_attrdef where adrelid = 'family_change_events'::regclass and adnum = (select attnum from pg_attribute where attrelid = 'family_change_events'::regclass and attname = 'id')), 'family_change_events'::regclass) = 'gen_random_uuid()',
+    'its default is gen_random_uuid()';
+  assert exists (select 1 from pg_constraint where conrelid = 'family_change_events'::regclass and contype = 'p'
+                 and conkey = array[(select attnum from pg_attribute where attrelid = 'family_change_events'::regclass and attname = 'id')]),
+    'id is still the primary key';
+  assert exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'family_change_events'),
+    'still published for realtime';
+end $$;
+insert into families(id, name) values ('00000000-0000-0000-0000-00000005e0f1', 'Events 59v');
+truncate family_change_events;
+insert into family_change_events(family_id, at) values ('00000000-0000-0000-0000-00000005e0f1', now() - interval '2 hours');
+insert into family_members(id, family_id, name, role, status) values ('00000000-0000-0000-0000-00000005eb01', '00000000-0000-0000-0000-00000005e0f1', 'R', 'recovery', 'active');
+insert into check_ins(family_id, member_id, day, mood, stress) values ('00000000-0000-0000-0000-00000005e0f1', '00000000-0000-0000-0000-00000005eb01', current_date, 3, 3);
+delete from check_ins where family_id = '00000000-0000-0000-0000-00000005e0f1';
+do $$ begin
+  assert (select count(*) from family_change_events where family_id = '00000000-0000-0000-0000-00000005e0f1') = 1
+    and not exists (select 1 from family_change_events where family_id = '00000000-0000-0000-0000-00000005e0f1' and at < now() - interval '1 hour'),
+    'a delete still writes one cue and clears the old one';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

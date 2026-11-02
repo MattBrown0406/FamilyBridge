@@ -65,8 +65,10 @@ Deno.serve(async (req) => {
   const reversal = ev.type === 'REFUND_REVERSED' && ev.product_id !== CRISIS_PRODUCT;
   if (reversal && !ev.expiration_at_ms) return new Response('ignored: no expiration');
   if (reversal && ev.expiration_at_ms <= Date.now()) return new Response('ignored: already ended');
-  // A refund ends access now (CANCELLATION with an expiration at or before now); a plain cancellation runs to the end.
-  const refunded = ev.type === 'CANCELLATION' && !!ev.expiration_at_ms && ev.expiration_at_ms <= Date.now();
+  // A refund ends access now: a CANCELLATION whose cancel_reason is CUSTOMER_SUPPORT (RevenueCat's reason for a refund).
+  // Any other cancellation (UNSUBSCRIBE, BILLING_ERROR, DEVELOPER_INITIATED, PRICE_INCREASE, UNKNOWN, none) runs to the
+  // end of what's paid and ends with its EXPIRATION, even when it is delivered (or retried) after that expiration.
+  const refunded = ev.type === 'CANCELLATION' && String(ev.cancel_reason ?? '').toUpperCase() === 'CUSTOMER_SUPPORT';
 
   // ---- Practice plan ----
   // On a product change, `product_id` is the old product and `new_product_id` the new one. Apple upgrades apply now

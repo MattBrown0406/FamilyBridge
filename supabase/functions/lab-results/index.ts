@@ -213,15 +213,13 @@ const NOTICES = {
 async function familyNotices(admin: SupabaseClient, familyId: string, memberId: string, id: string, what: keyof typeof NOTICES = 'ready'): Promise<PushMessage[]> {
   // Those still in the family (a member who left keeps a row with left_at).
   const { data: members } = await admin.from('family_members').select('id, user_id, name, role').eq('family_id', familyId).eq('status', 'active').is('left_at', null);
-  // Cut, so a long name can't push the message past Expo's 4096-byte limit.
-  const who = cut((members ?? []).find((m: { id: string }) => m.id === memberId)?.name ?? '', 60);
   const userIds = (members ?? []).map((m: { user_id: string | null }) => m.user_id).filter(Boolean);
   if (!userIds.length) return [];
   const { data: tokens } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
   if (!tokens?.length) return [];
   return tokens.map((t: { token: string; locale: string }) => {
     const copy = NOTICES[what][t.locale === 'es' ? 'es' : 'en'];
-    return { to: t.token, title: copy.title, body: copy.body(who), sound: 'default', data: { event: 'lab_result', id } };
+    return { to: t.token, title: copy.title, body: copy.body(), sound: 'default', data: { event: 'lab_result', id } };
   });
 }
 

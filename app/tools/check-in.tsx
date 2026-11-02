@@ -44,7 +44,7 @@ function Scale({ value, onChange, max = 10, color, label }: { value: number; onC
 export default function CheckIn() {
   const { t } = useTranslation('checkin');
   const selfCareLabel = (v: string) => (SELF_CARE_KEYS[v] ? t(`selfCare.${SELF_CARE_KEYS[v]}`) : v);
-  const { state, me, member, update, save: saveEdit } = useFamily();
+  const { state, me, member, save: saveFamily } = useFamily();
   const today = dayKey();
   const existing = state.checkIns.find((c) => c.memberId === me.id && c.day === today);
   const [mood, setMoodRaw] = useState(existing?.mood ?? 3);
@@ -53,12 +53,17 @@ export default function CheckIn() {
   const [care, setCareRaw] = useState<string[]>(existing?.selfCare ?? []);
   const [note, setNoteRaw] = useState(existing?.note ?? '');
   const [saved, setSaved] = useState(false);
+  // Saved shows once the store's save went through; a refusal (the store undoes it) keeps what was picked, with why.
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
+  const edits = useRef(0);
   // The store starts from the demo seed and loads the real family after the first render (web refresh, cold-start
   // deep link). Until the person edits something, follow today's real entry when it appears so Save doesn't
   // overwrite its self-care and note with the defaults.
   const touched = useRef(false);
   const touch = <T,>(set: (v: T) => void) => (v: T) => {
     touched.current = true;
+    edits.current++;
     // An edit after saving: the button offers Save again.
     setSaved(false);
     set(v);
@@ -80,22 +85,30 @@ export default function CheckIn() {
   }, [existingId]);
   const inRecovery = me.role === 'recovery';
   const [crisis, setCrisis] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
 
-  const saveNow = async () => {
+  const save = async () => {
+    if (saving) return;
     // Read the day at save time: a screen left open past midnight files the check-in under the new day.
     const day = dayKey();
-    setFailed(null);
+    const sent = edits.current;
+    setSaving(true);
+    setSaveErr(null);
+    setSaved(false);
     // The person writing may be the one in danger, and no one reads this at once: help comes up right here.
     setCrisis(looksLikeCrisis(note));
-    const refused = await saveEdit((s) => {
-      const prev = s.checkIns.find((c) => c.memberId === me.id && c.day === day);
-      const entry = { id: prev?.id ?? uid(), memberId: me.id, day, mood, stress, craving: inRecovery ? craving : undefined, selfCare: care, note: note.trim() || undefined };
-      return { ...s, checkIns: [...s.checkIns.filter((c) => !(c.memberId === me.id && c.day === day)), entry] };
-    });
-    // "Saved" only once it has: a refused save was taken back.
-    if (refused) setFailed(friendlyError(refused));
-    else setSaved(true);
+    let refused: string | null;
+    try {
+      refused = await saveFamily((s) => {
+        const prev = s.checkIns.find((c) => c.memberId === me.id && c.day === day);
+        const entry = { id: prev?.id ?? uid(), memberId: me.id, day, mood, stress, craving: inRecovery ? craving : undefined, selfCare: care, note: note.trim() || undefined };
+        return { ...s, checkIns: [...s.checkIns.filter((c) => !(c.memberId === me.id && c.day === day)), entry] };
+      });
+    } finally {
+      setSaving(false);
+    }
+    if (refused) return setSaveErr(friendlyError(refused));
+    // Not Saved for a change made while the save was on its way.
+    if (edits.current === sent) setSaved(true);
   };
 
   const recent = [...state.checkIns].sort((a, b) => b.day.localeCompare(a.day)).slice(0, 8);
@@ -145,8 +158,8 @@ export default function CheckIn() {
         <Field label={t(inRecovery ? 'noteLabel' : 'noteLabelHelper')} value={note} onChangeText={setNote} multiline />
         {/* Above the button, where the tap was: below it, it opens off screen. */}
         {crisis ? <CrisisNotice onDismiss={() => setCrisis(false)} /> : null}
-        {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
-        <Button title={saved ? t('saved') : existing ? t('update') : t('save')} onPress={saveNow} kind={saved ? 'success' : 'primary'} />
+        {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
+        <Button title={saved ? t('saved') : existing ? t('update') : t('save')} disabled={saving} onPress={save} kind={saved ? 'success' : 'primary'} />
       </Card>
 
       <Section title={t('familyCheckIns')}>

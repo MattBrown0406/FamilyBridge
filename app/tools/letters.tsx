@@ -50,6 +50,8 @@ export default function Letters() {
   // The editor's latest letter, for feedback that arrives after more typing (or after Back).
   const editingNow = useRef<InterventionLetter | null>(null);
   editingNow.current = editing;
+  // Each save takes a number: only the latest one's answer shows Saved or its refusal.
+  const saveSeq = useRef(0);
   // Left (header Back) mid-read: the abandoned, unsaved edits must not be written into the stored letter.
   useEffect(
     () => () => {
@@ -90,7 +92,9 @@ export default function Letters() {
   // Over the letters.body check the sync would refuse it: the text stays as it is, with this message.
   const tooLong = (id: string) => setErr({ id, text: t('common:errors.tooLong', { max: LIMITS.letterBody }) });
 
-  const save = async (l: InterventionLetter) => {
+  // Saved shows only once the store's save went through. Refused (the store undoes it): the draft stays open with the
+  // reason and Save, and a switch that was flipped goes back (`revert`, its old value). A newer save decides.
+  const save = async (l: InterventionLetter, revert?: Partial<InterventionLetter>) => {
     // Over the letters.body check the sync would fail later: keep the text and say so now.
     if (overLimit(l.body, LIMITS.letterBody)) {
       tooLong(l.id);
@@ -99,15 +103,20 @@ export default function Letters() {
     }
     if (err?.id === l.id) setErr(null);
     const next = { ...l, updatedAt: new Date().toISOString() };
+    const fid = state.familyId;
+    const mine = ++saveSeq.current;
     setEditing(next);
-    const refused = await saveEdit((s) => ({ ...s, letters: (s.letters ?? []).some((x) => x.id === l.id) ? (s.letters ?? []).map((x) => (x.id === l.id ? next : x)) : [...(s.letters ?? []), next] }));
-    // "Saved" only once it has: a refused save was taken back, and leaving must still ask.
+    editingNow.current = next;
+    setSaved(false);
+    const refused = await saveFamily(forFamily(fid, (s) => ({ ...s, letters: (s.letters ?? []).some((x) => x.id === l.id) ? (s.letters ?? []).map((x) => (x.id === l.id ? next : x)) : [...(s.letters ?? []), next] })));
+    if (mine !== saveSeq.current) return;
     if (refused) {
-      setSaved(false);
+      if (revert) setEditing((cur) => (cur && cur.id === l.id ? { ...cur, ...revert } : cur));
       setErr({ id: l.id, text: friendlyError(refused) });
-    } else if (latestBody.current === next.body) {
-      setSaved(true);
+      return;
     }
+    // Not if it was changed (or closed) while the save was on its way.
+    if (editingNow.current === next) setSaved(true);
   };
 
   const feedback = async () => {
@@ -211,7 +220,10 @@ export default function Letters() {
   if (editing) {
     const f: LetterFeedback | undefined = editing.feedback;
     const set = (patch: Partial<InterventionLetter>) => {
-      setEditing({ ...editing, ...patch });
+      const next = { ...editing, ...patch };
+      // At once, so a save answering before the next draw knows the text changed after it was sent.
+      editingNow.current = next;
+      setEditing(next);
       setSaved(false);
     };
     return (
@@ -298,21 +310,21 @@ export default function Letters() {
                 <Body>{t('share.family')}</Body>
                 <Small>{t('share.familyHint', { name: loved?.name ?? t('share.lovedOne') })}</Small>
               </View>
-              <Switch value={editing.shareFamily} onValueChange={(v) => save({ ...editing, shareFamily: v })} accessibilityLabel={t('share.family')} />
+              <Switch value={editing.shareFamily} onValueChange={(v) => save({ ...editing, shareFamily: v }, { shareFamily: editing.shareFamily })} accessibilityLabel={t('share.family')} />
             </Row>
             <Row>
               <View style={{ flex: 1 }}>
                 <Body>{t('share.pro')}</Body>
                 <Small>{t('share.proHint')}</Small>
               </View>
-              <Switch value={editing.sharePro} onValueChange={(v) => save({ ...editing, sharePro: v })} accessibilityLabel={t('share.pro')} />
+              <Switch value={editing.sharePro} onValueChange={(v) => save({ ...editing, sharePro: v }, { sharePro: editing.sharePro })} accessibilityLabel={t('share.pro')} />
             </Row>
             <Row>
               <View style={{ flex: 1 }}>
                 <Body>{t('share.ready')}</Body>
                 <Small>{t('share.readyHint')}</Small>
               </View>
-              <Switch value={editing.status === 'ready'} onValueChange={(v) => save({ ...editing, status: v ? 'ready' : 'draft' })} accessibilityLabel={t('share.ready')} />
+              <Switch value={editing.status === 'ready'} onValueChange={(v) => save({ ...editing, status: v ? 'ready' : 'draft' }, { status: editing.status })} accessibilityLabel={t('share.ready')} />
             </Row>
           </Card>
         </Section>

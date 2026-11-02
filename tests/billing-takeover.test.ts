@@ -414,7 +414,7 @@ test('a failed practice_billing write on takeover returns 500 and leaves the pla
 for (const [type, extra] of [['CANCELLATION', {}], ['BILLING_ISSUE', {}], ['EXPIRATION', {}], ['refund', {}]] as const) {
   test(`App Store ${type}: a failed write returns 500 so RevenueCat retries`, async () => {
     const h = harness({ billing: { source: 'apple', status: 'active', note: null }, planUntil: Date.now() + DAY, fail: (t, op) => t === 'practice_billing' && op !== 'select' });
-    const ev = type === 'refund' ? { type: 'CANCELLATION', expiration_at_ms: Date.now() - 1000 } : { type, expiration_at_ms: Date.now() + DAY, ...extra };
+    const ev = type === 'refund' ? { type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: Date.now() - 1000 } : { type, expiration_at_ms: Date.now() + DAY, ...extra };
     assert.equal((await h.rc(ev)).status, 500);
   });
 }
@@ -454,10 +454,10 @@ test('SOS credit refund: a failed update returns 500', async () => {
 test('notes: refunds, double-billing renewals and untracked charges go next to another note, never in its place', async () => {
   const nl = (n: string | null | undefined) => (n ?? '').split('\n').filter(Boolean);
   const h = harness({ billing: { source: 'apple', status: 'active', note: TAKEOVER_NOTE, square_subscription_id: 'SUB1' }, planUntil: Date.now() + DAY });
-  assert.equal((await h.rc({ type: 'CANCELLATION', expiration_at_ms: Date.now() - 1000 })).status, 200);
+  assert.equal((await h.rc({ type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: Date.now() - 1000 })).status, 200);
   assert.deepEqual([h.bill().status, nl(h.bill().note)], ['canceled', [TAKEOVER_NOTE, 'Refunded through the App Store.']]);
   const fresh = harness({ billing: { source: 'apple', status: 'active', note: null }, planUntil: Date.now() + DAY });
-  await fresh.rc({ type: 'CANCELLATION', expiration_at_ms: Date.now() - 1000 });
+  await fresh.rc({ type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: Date.now() - 1000 });
   assert.equal(fresh.bill().note, 'Refunded through the App Store.');
 
   const sq = harness({ billing: { source: 'square', status: 'active', note: 'Admin: comped through March.', square_subscription_id: 'SUB1', square_customer_id: 'C1' }, planUntil: Date.now() + 10 * DAY });
@@ -498,7 +498,7 @@ test('live coach reads STATE: <crisis> and STATE: [crisis] as crisis', async () 
 
 test('a reversed App Store refund turns the practice plan back on to its expiration and clears the refund note', async () => {
   const h = harness({ billing: { source: 'apple', status: 'active', note: null }, planUntil: Date.now() + 20 * DAY });
-  await h.rc({ type: 'CANCELLATION', expiration_at_ms: Date.now() - 1000 });
+  await h.rc({ type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: Date.now() - 1000 });
   assert.deepEqual([h.bill().status, h.bill().note], ['canceled', 'Refunded through the App Store.']);
   const until = Date.now() + 20 * DAY;
   assert.equal((await h.rc({ type: 'REFUND_REVERSED', expiration_at_ms: until })).status, 200);
@@ -517,7 +517,7 @@ test('a reversed App Store refund gives the family Plus back and makes an SOS cr
   const PLUS = 'com.familybridgeapp.app.plus_monthly';
   const h = harness({ billing: { source: 'apple' }, planUntil: Date.now() });
   h.tables.family_members = [{ family_id: 'f1', user_id: U, status: 'active' }];
-  await h.rc({ type: 'CANCELLATION', product_id: PLUS, expiration_at_ms: Date.now() - 1000 });
+  await h.rc({ type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', product_id: PLUS, expiration_at_ms: Date.now() - 1000 });
   assert.ok(new Date(h.tables.family_subscriptions[0].active_until).getTime() <= Date.now());
   const until = Date.now() + 25 * DAY;
   assert.equal((await h.rc({ type: 'REFUND_REVERSED', product_id: PLUS, expiration_at_ms: until })).status, 200);
@@ -1136,7 +1136,7 @@ for (const kind of ['refund', 'expiration'] as const) {
     const comp = new Date(Date.now() + 60 * DAY).toISOString();
     h.tables.organizations.push({ id: 'org-2', plan: 'practice', plan_until: comp, billing_period: 'monthly' });
     // As RevenueCat sends them: with the current period's start (purchased_at_ms).
-    const ev = kind === 'refund' ? { type: 'CANCELLATION', purchased_at_ms: Date.now() - 10 * DAY, expiration_at_ms: Date.now() - 1000 } : { type: 'EXPIRATION', purchased_at_ms: Date.now() - 30 * DAY, expiration_at_ms: Date.now() - 1000 };
+    const ev = kind === 'refund' ? { type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', purchased_at_ms: Date.now() - 10 * DAY, expiration_at_ms: Date.now() - 1000 } : { type: 'EXPIRATION', purchased_at_ms: Date.now() - 30 * DAY, expiration_at_ms: Date.now() - 1000 };
     h.setFail((t, op) => t === 'organizations' && op === 'update');
     assert.ok((await quiet(() => h.rc(ev))).status >= 500);
     assert.equal(h.bill().status, 'canceled', 'the row was ended before the failure');
@@ -1286,4 +1286,32 @@ test('admin practice.delete: a failed Square billing check answers a fixed text 
   assert.match(body.error, /wasn't deleted/);
   assert.equal(deleted, 0);
   assert.match(JSON.stringify(logged), /sq0_secret/);
+});
+
+// Round 69: a refund is told by RevenueCat's cancel_reason (CUSTOMER_SUPPORT), not by an expiration in the past. A plain
+// auto-renew-off cancellation (or a billing-error one) delivered or retried after its expiration is not a refund: no
+// refund note and the plan isn't ended now; its EXPIRATION ends it as usual.
+test('App Store CANCELLATION: a late UNSUBSCRIBE or BILLING_ERROR is not a refund; CUSTOMER_SUPPORT still is', async () => {
+  for (const reason of ['UNSUBSCRIBE', 'BILLING_ERROR', undefined]) {
+    const h = harness({ billing: { source: 'apple', status: 'active', note: null }, planUntil: Date.now() + DAY });
+    const before = h.planUntil();
+    assert.equal((await h.rc({ type: 'CANCELLATION', cancel_reason: reason, expiration_at_ms: Date.now() - 1000 })).status, 200, String(reason));
+    assert.deepEqual([h.bill().status, h.bill().note ?? null], ['canceling', null], String(reason));
+    assert.equal(h.planUntil(), before, String(reason));
+  }
+  const refund = harness({ billing: { source: 'apple', status: 'active', note: null }, planUntil: Date.now() + 20 * DAY });
+  assert.equal((await refund.rc({ type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: Date.now() + 5 * DAY })).status, 200);
+  assert.deepEqual([refund.bill().status, refund.bill().note], ['canceled', 'Refunded through the App Store.']);
+  assert.ok(refund.planUntil() <= Date.now());
+
+  // Plus: a late plain cancellation leaves the subscriber's paid time alone; a refund ends it now.
+  const PLUS = 'com.familybridgeapp.app.plus_monthly';
+  const plus = harness({ billing: { source: 'apple' }, planUntil: Date.now() });
+  plus.tables.family_members = [{ family_id: 'f1', user_id: U, status: 'active' }];
+  const paid = Date.now() + 10 * DAY;
+  await plus.rc({ type: 'RENEWAL', product_id: PLUS, expiration_at_ms: paid });
+  assert.match((await plus.rc({ type: 'CANCELLATION', cancel_reason: 'UNSUBSCRIBE', product_id: PLUS, expiration_at_ms: Date.now() - 1000 })).text, /ignored/);
+  assert.equal(new Date(plus.tables.plus_subscribers[0].active_until).getTime(), paid);
+  await plus.rc({ type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', product_id: PLUS, expiration_at_ms: Date.now() - 1000 });
+  assert.ok(new Date(plus.tables.plus_subscribers[0].active_until).getTime() <= Date.now());
 });

@@ -329,6 +329,8 @@
     "kinder": "Help me say it kindly",
     "send": "Send from my phone",
     "sent": "Logged — your family can see you reached out.",
+    "copied": "Copied — paste it into your messages to send it.",
+    "copyFailed": "Couldn't copy it. Select the text and copy it into your messages.",
     "sendNote": "It goes from your own phone, so {{name}} sees it from you. FamilyBridge logs that you reached out (and what you sent) for your family's helpers only.",
     "errors": {
       "limit": "You've reached today's AI limit. It resets tomorrow.",

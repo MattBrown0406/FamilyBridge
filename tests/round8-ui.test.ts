@@ -831,7 +831,8 @@ test('round 25: every typed field with a database length check stops at the same
   // A suggestion swapped into a letter can grow it past what was typed: the save keeps the text and says so.
   const letters = readFileSync('app/tools/letters.tsx', 'utf8');
   const save = letters.slice(letters.indexOf('const save = '), letters.indexOf('const feedback'));
-  assert.ok(save.indexOf('overLimit(l.body, LIMITS.letterBody)') > 0 && save.indexOf('overLimit(l.body') < save.indexOf('saveEdit('));
+  // (Round 69: the save goes through the store's awaited save.)
+  assert.ok(save.indexOf('overLimit(l.body, LIMITS.letterBody)') > 0 && save.indexOf('overLimit(l.body') < save.indexOf('saveFamily('));
   assert.match(save, /tooLong\(l\.id\)/);
   assert.match(letters, /const tooLong = \(id: string\) => setErr\(\{ id, text: t\('common:errors\.tooLong'/);
 });

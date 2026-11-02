@@ -48,6 +48,8 @@ const HUDDLE_SIGNS = 3;
 
 /** A practice is emailed about one family's urgent messages at most this often (each one is still pushed). */
 const URGENT_EMAIL_GAP_MS = 10 * 60e3;
+/** How many of a day's urgent messages the run check reads. */
+const URGENT_RUN_READ = 1000;
 
 type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string; left_at?: string | null; created_at?: string }
@@ -135,16 +137,18 @@ async function handle(req: Request): Promise<Response> {
   let senderUserId: string | null = userId;
   type Lang = 'en' | 'es';
   let emailTo: { email: string; lang: Lang }[] = [];
+  let emailKey: string | undefined;
   // Emails are queued and sent alongside the push at the end, so a failed email never holds up or loses a push.
   // Each address gets the copy in its own language (as its pushes do): one email per language group.
-  const emails: { to: string[]; subject: string; html: string; text: string }[] = [];
-  const queueEmail = (to: { email: string; lang: Lang }[], appNote: Record<Lang, string>) => {
+  const emails: { to: string[]; subject: string; html: string; text: string; key?: string }[] = [];
+  // `key`: a Resend idempotency key (one per language group), so at most one email goes out per key.
+  const queueEmail = (to: { email: string; lang: Lang }[], appNote: Record<Lang, string>, key?: string) => {
     for (const lang of ['en', 'es'] as const) {
       const group = to.filter((r) => r.lang === lang).map((r) => r.email);
       if (!group.length) continue;
       const c = copy[lang];
       // Line breaks kept (after escaping), as in the crisis report: an urgent message doesn't run together.
-      emails.push({ to: group, subject: c.title, html: `<p><strong>${esc(c.title)}</strong></p><p>${esc(c.message).replace(/\n/g, '<br>')}</p><p style="color:#667384">${appNote[lang]}</p>`, text: `${c.title}\n\n${c.message}\n\n${appNote[lang]}` });
+      emails.push({ ...(key ? { key: `${key}-${lang}` } : {}), to: group, subject: c.title, html: `<p><strong>${esc(c.title)}</strong></p><p>${esc(c.message).replace(/\n/g, '<br>')}</p><p style="color:#667384">${appNote[lang]}</p>`, text: `${c.title}\n\n${c.message}\n\n${appNote[lang]}` });
     }
   };
   const staffOf = async (orgId: string) => {
@@ -264,7 +268,11 @@ async function handle(req: Request): Promise<Response> {
       recipients = asRecipients(staff);
       if (row.urgent) {
         set([`🚨 URGENT — ${fam?.name ?? who}`, `${who}: ${row.text}`], [`🚨 URGENTE — ${fam?.name ?? who}`, `${who}: ${row.text}`]);
-        if (await urgentEmailDue(admin, row)) emailTo = await emailsOf(staff.map((st) => st.user_id));
+        // Every urgent message tries the email of its 10-minute run, keyed by the run's first message: Resend sends at
+        // most one email per key, so the run's email goes out once, by whichever message first gets it through (a
+        // failed send of the first one doesn't hold back the next).
+        emailKey = `urgent-email-${await urgentEmailRun(admin, row)}`;
+        emailTo = await emailsOf(staff.map((st) => st.user_id));
       } else {
         set([`${who} (${practice})`, row.text], [`${who} (${practice})`, row.text]);
       }
@@ -293,7 +301,7 @@ async function handle(req: Request): Promise<Response> {
       queueEmail(emailTo, {
         en: 'Open FamilyBridge to reply. More urgent messages may follow in the app (this email is sent at most once every 10 minutes).',
         es: 'Abre FamilyBridge para responder. Puede que lleguen más mensajes urgentes en la app (este correo se envía como máximo una vez cada 10 minutos).',
-      });
+      }, emailKey);
       emailTo = [];
     }
   } else if (event === 'member_pending') {
@@ -472,7 +480,7 @@ async function handle(req: Request): Promise<Response> {
 
   // The push goes out first and on its own; emails go alongside it and can't stop it (or each other).
   // One email per address (Resend takes at most 50 recipients, and staff don't see each other's addresses).
-  const [push, ...mailed] = await Promise.allSettled([sendPush(), ...emails.map((e) => sendEach(e.to, e.subject, e.html, e.text))]);
+  const [push, ...mailed] = await Promise.allSettled([sendPush(), ...emails.map((e) => (e.key ? sendEach(e.to, e.subject, e.html, e.text, { idempotencyKey: e.key }) : sendEach(e.to, e.subject, e.html, e.text)))]);
   // A crisis page counts once someone's push or email was accepted; until then crisis-close pages again.
   if (event === 'crisis_started' && ((push.status === 'fulfilled' && push.value.sent > 0) || mailed.some((m) => m.status === 'fulfilled' && m.value.sent > 0))) {
     const { error } = await admin.from('crisis_sessions').update({ paged_at: new Date().toISOString() }).eq('link_id', id).is('paged_at', null);
@@ -490,33 +498,41 @@ async function handle(req: Request): Promise<Response> {
 }
 
 /**
- * Whether this urgent family message is emailed to the practice: the first of a run is, then the next one at least
- * URGENT_EMAIL_GAP_MS after the last one emailed. Worked out from the urgent family messages of the day before it (their
- * own times), so nothing extra is stored and every call agrees. A failed read, or not finding the message, emails it:
- * an urgent email is never held back by this check.
+ * The id of the message that starts this urgent family message's run: the first urgent family message to the practice,
+ * then the next one at least URGENT_EMAIL_GAP_MS after the last run's start. Worked out from the urgent family messages
+ * of the day before it (their own times), so nothing extra is stored and every call agrees. The upper bound is the
+ * row's own `at` as the database gave it (microseconds; a Date would drop them and leave the row itself out). A failed
+ * read, or not finding the message, makes it a run of its own: an urgent email is never held back by this check. Past
+ * URGENT_RUN_READ messages that day, the message's own 10-minute slot is its run.
  */
 // deno-lint-ignore no-explicit-any
-async function urgentEmailDue(admin: any, row: Record<string, any>): Promise<boolean> {
+async function urgentEmailRun(admin: any, row: Record<string, any>): Promise<string> {
   try {
     // Someone new asking for help in a session always gets through.
-    if (row.text === 'Asked for help here. / Pidió ayuda aquí.') return true;
-    const at = row.at ? new Date(row.at).getTime() : Date.now();
-    if (!Number.isFinite(at)) return true;
+    if (row.text === 'Asked for help here. / Pidió ayuda aquí.') return row.id;
+    const at = row.at ? new Date(row.at).getTime() : NaN;
+    if (!Number.isFinite(at) || typeof row.at !== 'string') return row.id;
     const { data, error } = await admin.from('care_messages').select('id, at, sender_member_id').eq('family_id', row.family_id).eq('org_id', row.org_id).eq('urgent', true)
-      .gte('at', new Date(at - 864e5).toISOString()).lte('at', new Date(at).toISOString()).order('at', { ascending: true }).order('id', { ascending: true }).limit(1000);
-    if (error || !data) return true;
+      .gte('at', new Date(at - 864e5).toISOString()).lte('at', row.at).order('at', { ascending: true }).order('id', { ascending: true }).limit(URGENT_RUN_READ);
+    if (error || !data) return row.id;
     let last = -Infinity;
+    let start = row.id as string;
     for (const m of data as { id: string; at: string; sender_member_id: string | null }[]) {
       if (!m.sender_member_id) continue;
       const t = new Date(m.at).getTime();
-      const due = t - last >= URGENT_EMAIL_GAP_MS;
-      if (due) last = t;
-      if (m.id === row.id) return due;
+      if (t - last >= URGENT_EMAIL_GAP_MS) {
+        last = t;
+        start = m.id;
+      }
+      if (m.id === row.id) return start;
     }
-    return true;
+    // Past URGENT_RUN_READ urgent messages that day the message itself is beyond the read: a 10-minute slot of its own
+    // time stands in for its run, so a flood still emails at most once per slot rather than once per message.
+    if (data.length >= URGENT_RUN_READ) return `${row.family_id}-${row.org_id}-${Math.floor(at / URGENT_EMAIL_GAP_MS)}`;
+    return row.id;
   } catch (e) {
     console.error('notify: urgent email check', e);
-    return true;
+    return row.id;
   }
 }
 
