@@ -82,6 +82,8 @@ Deno.serve(async (req) => {
           plan: active ? org.plan : 'none',
           planUntil: active ? org.plan_until : null,
           billingPeriod: active ? org.billing_period : null,
+          lastPlan: bill?.plan ?? null,
+          lastPeriod: bill?.period ?? null,
           source: bill?.source ?? null,
           status: bill?.status ?? null,
           appleActive,

@@ -40,6 +40,9 @@ export default function Chat() {
   const [pauseCheck, setPauseCheck] = useState<ModerationResult | null>(null);
   // The server refused the pause (a name changed on another device, a lost connection): the sheet stays open to retry.
   const [pauseFailed, setPauseFailed] = useState<string | null>(null);
+  // The topic as it was when the sheet last asked about it: tapping again sends that, as Send anyway does in the composer.
+  const pauseAsked = useRef<string | null>(null);
+  const [pauseAudience, setPauseAudience] = useState(false);
   const [pauseBusy, setPauseBusy] = useState(false);
   const [showing, setShowing] = useState(CHAT_PAGE);
   const list = useRef<FlatList<ChatMessage>>(null);
@@ -128,7 +131,17 @@ export default function Chat() {
   const askPause = async () => {
     if (pauseBusy) return;
     const topic = pauseTopic.trim();
-    if (looksLikeCrisis(topic)) setCrisis(true);
+    const confirmed = pauseAsked.current === topic;
+    if (looksLikeCrisis(topic)) {
+      setCrisis(true);
+      // A helper is told before it posts that the person it may be about can read this chat, as in the composer: a pause
+      // tells the whole family at once.
+      if (me.role !== 'recovery' && !confirmed) {
+        pauseAsked.current = topic;
+        setPauseAudience(true);
+        return;
+      }
+    }
     // Starts with the poster's own name in every language: the server refuses a pause notice that doesn't (see
     // src/lib/pauseNotice.ts), and shows it from the poster it records, reading only the topic and window from it.
     const body = t(topic ? 'pause.messageTopic' : 'pause.message', { name: me.name, topic, window: t(`pause.windows.${pauseFor}`).toLowerCase() });
@@ -139,6 +152,13 @@ export default function Chat() {
       update(forFamily(state.familyId, (s) => ({ ...s, chatBlockedCount: s.chatBlockedCount + 1 })));
       return;
     }
+    if (result.level === 'nudge' && !confirmed) {
+      pauseAsked.current = topic;
+      setPauseCheck(result);
+      return;
+    }
+    pauseAsked.current = null;
+    setPauseAudience(false);
     setPauseCheck(null);
     setPauseFailed(null);
     setPauseBusy(true);
@@ -275,14 +295,14 @@ export default function Chat() {
 
       <Sheet visible={pauseOpen} onClose={() => setPauseOpen(false)} title={t('pause.title')}>
         <Body>{t('pause.explainer')}</Body>
-        <Field label={t('pause.topicLabel')} value={pauseTopic} onChangeText={(v) => { setPauseTopic(v); setPauseCheck(null); }} placeholder={t('pause.topicPlaceholder')} maxLength={300} />
+        <Field label={t('pause.topicLabel')} value={pauseTopic} onChangeText={(v) => { setPauseTopic(v); setPauseCheck(null); setPauseAudience(false); }} placeholder={t('pause.topicPlaceholder')} maxLength={300} />
         <Chips options={PAUSE_WINDOWS} value={pauseFor} onChange={setPauseFor} labels={{ '1h': t('pause.windows.1h'), tonight: t('pause.windows.tonight'), '24h': t('pause.windows.24h') }} />
         {pauseCheck ? (
           <View style={[styles.check, { marginHorizontal: 0, backgroundColor: colors.coralSoft }]}>
             <Row style={{ alignItems: 'flex-start' }}>
               <Ionicons name="hand-left" size={20} color={colors.coral} />
               <View style={{ flex: 1, gap: 4 }}>
-                <Body style={{ fontWeight: '700' }}>{t('check.blocked')}</Body>
+                <Body style={{ fontWeight: '700' }}>{pauseCheck.level === 'block' ? t('check.blocked') : t('check.nudge')}</Body>
                 {pauseCheck.reasons.map((r) => (
                   <Small key={r}>• {t(`moderation:reasons.${r}`)}</Small>
                 ))}
@@ -291,6 +311,7 @@ export default function Chat() {
             </Row>
           </View>
         ) : null}
+        {pauseAudience ? <Small style={{ color: colors.ink }}>{t('crisisAudience')}</Small> : null}
         {pauseFailed ? <Small style={{ color: colors.coralDeep }}>{pauseFailed}</Small> : null}
         <Button title={pauseBusy ? t('common:actions.oneMoment') : t('pause.post')} icon="hand-left" disabled={pauseBusy} onPress={askPause} />
       </Sheet>

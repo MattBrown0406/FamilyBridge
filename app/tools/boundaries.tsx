@@ -70,6 +70,7 @@ export default function Boundaries() {
     const entry = justLogged;
     if (!entry) return;
     setJustLogged(null);
+    setUndoFailed(null);
     if (mode !== 'synced' || !supabase) {
       // The latest one that matches, as undo_boundary_log does.
       const without = (log: Boundary['log']) => {

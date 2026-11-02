@@ -1,4 +1,9 @@
 {
+  "crash": {
+    "title": "Algo salió mal en esta pantalla",
+    "body": "Lo que guardaste está a salvo. Inténtalo de nuevo y, si sigue pasando, cierra la app y vuelve a abrirla.",
+    "danger": "Si alguien está en peligro ahora mismo:"
+  },
   "appName": "FamilyBridge",
   "actions": {
     "save": "Guardar",

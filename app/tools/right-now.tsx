@@ -20,6 +20,10 @@ const EMERGENCY: Partial<Record<Situation, EmergencyLine[]>> = {
   suicide: ['call911', 'call988'],
   angry: ['call911', 'dv'],
   missing: ['call911'],
+  intoxicated: ['call911'],
+  wantsHelp: ['samhsa'],
+  // Medicines and drugs left where a child or pet could reach them.
+  found: ['poison'],
 };
 const LINK: Record<Exclude<SituationLink, 'rehearse'>, { icon: IconName; href: Href }> = {
   crisis: { icon: 'medkit', href: '/tools/crisis' },

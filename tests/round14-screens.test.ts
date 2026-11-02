@@ -12,7 +12,7 @@ test('a website as most people type it opens; anything else isn\'t a link', () =
   assert.equal(webLink('https://hopecenter.org'), 'https://hopecenter.org');
   assert.equal(webLink('HTTP://hopecenter.org'), 'HTTP://hopecenter.org');
   assert.equal(webLink('hope.org/intake?x=1'), 'https://hope.org/intake?x=1');
-  for (const no of ['', '   ', 'call them', 'javascript:alert(1)', 'mailto:a@b.org', 'a@b.org', 'intake line', '555.123.4567', 'e.g.', 'Dr.Smith', 'hope.org,', undefined, null]) assert.equal(webLink(no), null, String(no));
+  for (const no of ['', '   ', 'call them', 'javascript:alert(1)', 'mailto:a@b.org', 'a@b.org', 'intake line', '555.123.4567', '1.800.662.HELP', 'e.g.', 'Dr.Smith', 'hope.org,', undefined, null]) assert.equal(webLink(no), null, String(no));
 });
 
 test('a name at the start of a sentence is capitalized in both languages', async () => {

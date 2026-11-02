@@ -5,6 +5,9 @@ export interface PracticeBillingStatus {
   plan: PracticePlan;
   planUntil: string | null;
   billingPeriod: BillingPeriod | null;
+  /** The plan last paid for, once it has ended (absent from an older function). */
+  lastPlan?: Exclude<PracticePlan, 'none'> | null;
+  lastPeriod?: BillingPeriod | null;
   /** How the plan is paid: an App Store subscription or Square on the web. */
   source: 'apple' | 'square' | null;
   status: 'active' | 'canceling' | 'past_due' | 'canceled' | 'manual' | null;

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { callNumber } from '@/components/callNumber';
@@ -91,8 +91,11 @@ export default function Naloxone() {
   const correct = (q: string) => answers[q] === 0;
   const done = QUIZ.every((q) => answers[q] !== undefined);
   const allRight = QUIZ.every(correct);
+  // On the last right answer, not on Done: the screen already says the family can see it.
+  useEffect(() => {
+    if (quiz && allRight && !iTrained) update((s) => ({ ...s, training: [...s.training, { memberId: me.id, kind: 'naloxone', doneAt: new Date().toISOString() }] }));
+  }, [quiz, allRight]); // eslint-disable-line react-hooks/exhaustive-deps
   const finishQuiz = () => {
-    if (allRight && !iTrained) update((s) => ({ ...s, training: [...s.training, { memberId: me.id, kind: 'naloxone', doneAt: new Date().toISOString() }] }));
     setQuiz(false);
     setAnswers({});
   };

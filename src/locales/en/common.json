@@ -1,4 +1,9 @@
 {
+  "crash": {
+    "title": "Something went wrong on this screen",
+    "body": "What you've saved is safe. Try again, and if this keeps happening, close the app and open it again.",
+    "danger": "If someone is in danger right now:"
+  },
   "appName": "FamilyBridge",
   "actions": {
     "save": "Save",

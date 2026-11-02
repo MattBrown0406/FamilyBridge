@@ -77,6 +77,15 @@ export default function PracticeBilling() {
     else setProducts([]);
   }, [load, ios, demo]);
 
+  useEffect(() => {
+    if (seeded.current || !status) return;
+    seeded.current = true;
+    const held = PAID.includes(status.plan as PaidPlan) ? (status.plan as PaidPlan) : status.lastPlan;
+    if (held && PAID.includes(held)) setPlan(held);
+    const heldPeriod = status.billingPeriod ?? status.lastPeriod;
+    if (heldPeriod && !BILLING_PERIODS.includes(params.period as BillingPeriod)) setPeriod(heldPeriod);
+  }, [status, params.period]);
+
   if (!pro) return <ProNotLoaded title={t('billing.title')} />;
   const title = <Stack.Screen options={{ title: t('billing.title') }} />;
   if (!owner) {
@@ -89,13 +98,9 @@ export default function PracticeBilling() {
   }
 
   const active = !!status && status.plan !== 'none' && !!status.planUntil;
-  useEffect(() => {
-    if (seeded.current || !status) return;
-    seeded.current = true;
-    if (PAID.includes(status.plan as PaidPlan)) setPlan(status.plan as PaidPlan);
-    if (status.billingPeriod) setPeriod(status.billingPeriod);
-  }, [status]);
-  const limitNow = active ? PLAN_LIMITS[status!.plan as PaidPlan] : undefined;
+  // The plan they have or last had, so someone whose plan lapsed isn't walked down to the cheapest one.
+  const heldPlan = active ? (status!.plan as PaidPlan) : status?.lastPlan && PAID.includes(status.lastPlan) ? status.lastPlan : undefined;
+  const limitNow = heldPlan ? PLAN_LIMITS[heldPlan] : undefined;
   const limitChosen = PLAN_LIMITS[plan];
   // null is unlimited.
   const fewerFamilies = limitNow !== undefined && limitChosen !== null && (limitNow === null || limitChosen! < limitNow);
@@ -297,7 +302,7 @@ export default function PracticeBilling() {
                 {PLAN_LIMITS[plan] === null ? t('plan.unlimited') : t('billing.families', { count: PLAN_LIMITS[plan]! })}
               </Small>
             </View>
-            {status?.status === 'past_due' ? <Small style={{ color: colors.ink }}>{t('billing.pastDueCard')}</Small> : null}
+            {active && status?.status === 'past_due' ? <Small style={{ color: colors.ink }}>{t('billing.pastDueCard')}</Small> : null}
             {fewerFamilies ? <Small style={{ color: colors.coralDeep }}>{t('billing.fewerFamilies', { limit: limitChosen })}</Small> : null}
             <Button icon="lock-closed" title={busy === 'checkout' ? t('common:actions.oneMoment') : t('billing.checkout')} disabled={!!busy} onPress={checkout} />
             <Small>{t('billing.squareNote')}</Small>

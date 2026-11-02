@@ -1,10 +1,10 @@
-import '@/i18n';
-import { Stack, router, useSegments } from 'expo-router';
+import i18n from '@/i18n';
+import { Stack, router, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fmtDay } from '@/lib/dates';
-import { ActivityIndicator, AppState, Image, Platform, StyleSheet, Text, View, Pressable } from 'react-native';
+import { ActivityIndicator, AppState, Image, Linking, Platform, ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import { WebHomeButton } from '@/components/WebHomeButton';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -125,6 +125,31 @@ function Gate() {
     );
   }
   return null;
+}
+
+/**
+ * Anything that fails while drawing a screen ends here rather than on a blank page. Plain pieces and i18n directly, since
+ * whatever broke may be a provider. The crisis numbers come first: whoever opened the app may need them now.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => {
+    console.error('screen failed to draw', error);
+  }, [error]);
+  return (
+    <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: 16, padding: 24, backgroundColor: colors.bg }}>
+      <Text style={{ fontSize: 22, fontWeight: '800', color: colors.ink }}>{i18n.t('common:crash.title')}</Text>
+      <Text style={{ fontSize: 15, lineHeight: 21, color: colors.ink }}>{i18n.t('common:crash.body')}</Text>
+      <Pressable accessibilityRole="button" onPress={() => void retry()} style={{ backgroundColor: colors.bridgeDeep, borderRadius: 12, padding: 14, alignItems: 'center' }}>
+        <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{i18n.t('common:actions.tryAgain')}</Text>
+      </Pressable>
+      <Text style={{ fontSize: 15, lineHeight: 21, color: colors.ink, fontWeight: '700' }}>{i18n.t('common:crash.danger')}</Text>
+      {([['tel:911', 'crisis:lines.call911.title', colors.coralDeep], ['tel:988', 'crisis:lines.call988.title', colors.plum]] as const).map(([url, key, color]) => (
+        <Pressable key={url} accessibilityRole="button" onPress={() => void Linking.openURL(url).catch(() => {})} style={{ backgroundColor: color, borderRadius: 12, padding: 14, alignItems: 'center' }}>
+          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{i18n.t(key)}</Text>
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
 }
 
 export default function RootLayout() {

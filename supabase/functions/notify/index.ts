@@ -255,12 +255,13 @@ async function handle(req: Request): Promise<Response> {
     const row = await load(event === 'care_message' ? 'care_messages' : 'care_tasks');
     if (!row) return json({ error: 'not found' }, 404);
     familyId = row.family_id;
-    const { data: org } = await admin.from('organizations').select('name').eq('id', row.org_id).single();
+    const { data: org } = await admin.from('organizations').select('name, brand_name').eq('id', row.org_id).single();
     const { data: fam } = await admin.from('families').select('name').eq('id', familyId).single();
     const staff = await staffOf(row.org_id);
     const everyone = await membersOf(familyId!);
     const family = everyone.filter(isCurrent);
-    const practice = org?.name ?? 'Your care team';
+    // The name it set for families, as every screen shows it.
+    const practice = org?.brand_name?.trim() || org?.name || 'Your care team';
     if (event === 'care_message' && row.sender_member_id) {
       const sender = everyone.find((m) => m.id === row.sender_member_id);
       senderUserId = sender?.user_id ?? null;

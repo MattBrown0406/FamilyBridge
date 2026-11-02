@@ -1,6 +1,10 @@
 {
   "title": "Get help now",
   "lines": {
+    "poison": {
+      "title": "Poison Control",
+      "sub": "1-800-222-1222 · if someone, a child or a pet may have taken it · 24/7"
+    },
     "call911": {
       "title": "Call 911",
       "sub": "Overdose, not breathing, violence, seizure"

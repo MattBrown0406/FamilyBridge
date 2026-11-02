@@ -1,13 +1,17 @@
 {
   "title": "Obtén ayuda ahora",
   "lines": {
+    "poison": {
+      "title": "Control de Envenenamientos",
+      "sub": "1-800-222-1222 · si alguien, un niño o una mascota pudo haberlo tomado · 24/7"
+    },
     "call911": {
       "title": "Llama al 911",
       "sub": "Sobredosis, no respira, violencia, convulsiones"
     },
     "call988": {
       "title": "Llama o envía un texto al 988",
-      "sub": "Línea de Prevención del Suicidio y Crisis — 24/7 · Oprime 2 para español"
+      "sub": "Línea de Prevención del Suicidio y Crisis — 24/7 · Oprime 2 para español, o envía AYUDA al 988"
     },
     "samhsa": {
       "title": "Línea de ayuda de SAMHSA",
