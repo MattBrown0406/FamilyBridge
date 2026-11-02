@@ -85,10 +85,14 @@ Deno.serve(async (req) => {
         familyId = fam.id;
       } else familyId = await crisisFamily(admin, ev, rows);
       if (!familyId) return new Response('crisis family read failed', { status: 500 }); // RevenueCat retries on 5xx
-      const { error } = await admin.from('crisis_credits').upsert(
-        { family_id: familyId, source: 'iap', purchased_by: userId, product_id: ev.product_id, transaction_id: txn },
+      const credit = (by: string | null) => admin.from('crisis_credits').upsert(
+        { family_id: familyId, source: 'iap', purchased_by: by, product_id: ev.product_id, transaction_id: txn },
         { onConflict: 'transaction_id', ignoreDuplicates: true },
       );
+      let { error } = await credit(userId);
+      // The buyer's account was deleted (purchased_by references auth.users): the family still gets what was paid
+      // for, with no buyer on record (as the column becomes once an account is deleted). A 500 would retry forever.
+      if (error?.code === '23503') ({ error } = await credit(null));
       if (error) return new Response(error.message, { status: 500 }); // RevenueCat retries on 5xx
       return new Response('credit granted');
     }

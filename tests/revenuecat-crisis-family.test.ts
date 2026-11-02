@@ -10,6 +10,8 @@ const U = '00000000-0000-0000-0000-0000000000bb';
 const CRISIS = 'com.familybridgeapp.app.crisis_moderation_daily';
 
 const logged: unknown[][] = [];
+/** Accounts deleted since (crisis_credits.purchased_by references auth.users). */
+const deletedUsers: string[] = [];
 function load(tables: Record<string, Row[]>, failing: string[] = []) {
   const from = (t: string) => {
     const f: ((r: Row) => boolean)[] = [];
@@ -17,7 +19,11 @@ function load(tables: Record<string, Row[]>, failing: string[] = []) {
     const run = () => {
       if (failing.includes(t)) return { data: null, error: { message: `${t} failed` } };
       const rows = (tables[t] ??= []);
-      if (op === 'upsert') { rows.push({ ...val }); return { data: null, error: null }; }
+      if (op === 'upsert') {
+        if (t === 'crisis_credits' && val.purchased_by && deletedUsers.includes(val.purchased_by)) return { data: null, error: { message: 'violates foreign key constraint', code: '23503' } };
+        rows.push({ ...val });
+        return { data: null, error: null };
+      }
       let out = rows.filter((r) => f.every((fn) => fn(r)));
       if (ord) { const [c, asc] = ord; out = [...out].sort((a, b) => (a[c] < b[c] ? -1 : a[c] > b[c] ? 1 : 0) * (asc ? 1 : -1)); }
       if (one) return { data: out[0] ?? null, error: null };
@@ -138,4 +144,21 @@ test('SOS credit after the buyer left every family: the tagged family still gets
 test('SOS credit after the buyer left every family: a failed family read answers 500 (retried), not dropped', async () => {
   const r = await load({ family_members: [], families: [{ id: FAM }], crisis_credits: [] }, ['families'])({ crisis_family: { value: FAM } });
   assert.equal(r.status, 500);
+});
+
+test('SOS credit for a buyer whose account was deleted: the tagged family still gets it, with no buyer on record (not a 500 forever)', async () => {
+  deletedUsers.push(U);
+  try {
+    const t = { family_members: [] as Row[], families: [{ id: FAM }], crisis_credits: [] as Row[] };
+    const r = await load(t)({ crisis_family: { value: FAM } });
+    assert.deepEqual([r.status, r.text, r.credited], [200, 'credit granted', [FAM]]);
+    assert.equal(t.crisis_credits[0].purchased_by, null);
+    // With the family gone too, the refund line is still logged.
+    logged.length = 0;
+    const none = await load({ family_members: [], families: [], crisis_credits: [] })({ crisis_family: { value: FAM } });
+    assert.deepEqual([none.status, none.text], [200, 'no family']);
+    assert.ok(logged.some((a) => JSON.stringify(a).includes('T1')));
+  } finally {
+    deletedUsers.length = 0;
+  }
 });
