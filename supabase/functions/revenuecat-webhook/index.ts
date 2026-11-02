@@ -17,6 +17,8 @@ const CRISIS_PRODUCT = Deno.env.get('CRISIS_PRODUCT_ID') ?? 'com.familybridgeapp
 const ACTIVE = new Set(['INITIAL_PURCHASE', 'RENEWAL', 'PRODUCT_CHANGE', 'UNCANCELLATION', 'NON_RENEWING_PURCHASE', 'SUBSCRIPTION_EXTENDED', 'TEMPORARY_ENTITLEMENT_GRANT', 'REFUND_REVERSED']);
 const ENDED = new Set(['EXPIRATION']);
 const UUID = /^[0-9a-f-]{36}$/i;
+/** How close a sandbox cancellation's expiration must be to the plan on file to be about that subscription. */
+const SANDBOX_MATCH_MS = 60e3;
 /** The note a failed App Store renewal leaves; a later active event clears this one note and keeps any other. */
 const APPLE_PAST_DUE_NOTE = 'App Store renewal payment failed.';
 /** square-webhook's PAST_DUE_NOTE: a failed Square renewal. Stale once the plan has moved to the App Store. */
@@ -329,8 +331,13 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
     const mine = !!bill && bill.source === 'apple' && bill.apple_user_id === userId;
     const otherRow = !!bill && bill.status !== 'canceled' && !mine;
     const samePlan = mine && bill.plan === p.plan && bill.period === p.period && bill.status !== 'canceled';
+    // A cancellation (or its undoing) is about the subscription on file only when it ends when that plan does: one of
+    // another subscription (e.g. a TestFlight one, in minutes, of a buyer with a real plan) is left alone.
+    const onFile = !!ev.expiration_at_ms && Math.abs(ev.expiration_at_ms - untilMs) <= SANDBOX_MATCH_MS;
     const allowed = sandboxCancel
-      ? samePlan && running
+      ? samePlan && running && onFile
+      : ev.type === 'UNCANCELLATION' && samePlan && running
+      ? bill.status === 'canceling' && ev.expiration_at_ms >= untilMs - SANDBOX_MATCH_MS
       : bill?.source !== 'square' && !otherRow && (!running || (samePlan && ev.expiration_at_ms > untilMs));
     if (!allowed) {
       console.log('revenuecat: sandbox practice purchase not applied, the practice has a plan', { org_id: orgId, user_id: userId, product_id: ev.product_id, transaction_id: ev.transaction_id ?? null });

@@ -273,3 +273,32 @@ test("a SANDBOX cancellation of the buyer's own running plan sets it to cancel a
   await sq.send({ type: 'CANCELLATION', environment: 'SANDBOX', app_user_id: U, product_id: SOLO, expiration_at_ms: Date.now() + DAY });
   assert.deepEqual(sq.writes, []);
 });
+
+// Round 66: a sandbox cancellation is applied only when it is about the subscription on file (it ends when that plan
+// does); its undoing (UNCANCELLATION) puts the buyer's own canceling row back to active.
+test("a SANDBOX cancellation of another subscription (a TestFlight one) leaves the buyer's real plan active", async () => {
+  const until = iso(Date.now() + 20 * DAY);
+  const row = { org_id: 'o1', source: 'apple', apple_user_id: U, status: 'active', plan: 'solo', period: 'monthly', updated_at: iso(Date.now() - 10 * DAY) };
+  const h = load({ org_staff: owner, practice_billing: [{ ...row }], organizations: [{ id: 'o1', plan: 'solo', plan_until: until }] });
+  assert.equal((await h.send({ type: 'CANCELLATION', environment: 'SANDBOX', app_user_id: U, product_id: SOLO, expiration_at_ms: Date.now() + 3 * 60e3, purchased_at_ms: Date.now() - 2 * 60e3 })).status, 200);
+  assert.equal(h.tables.practice_billing[0].status, 'active');
+  assert.deepEqual(h.writes, []);
+});
+
+test("a SANDBOX uncancellation puts the buyer's own canceling plan back to active, and does nothing to an active one", async () => {
+  const exp = Date.now() + 3 * 60e3;
+  const row = { org_id: 'o1', source: 'apple', apple_user_id: U, status: 'active', plan: 'solo', period: 'monthly', updated_at: iso(Date.now() - 60e3) };
+  const h = load({ org_staff: owner, practice_billing: [{ ...row }], organizations: [{ id: 'o1', plan: 'solo', plan_until: iso(exp) }] });
+  await h.send({ type: 'CANCELLATION', environment: 'SANDBOX', app_user_id: U, product_id: SOLO, expiration_at_ms: exp, purchased_at_ms: Date.now() - 2 * 60e3 });
+  assert.equal(h.tables.practice_billing[0].status, 'canceling');
+  assert.equal((await h.send({ type: 'UNCANCELLATION', environment: 'SANDBOX', app_user_id: U, product_id: SOLO, expiration_at_ms: exp, purchased_at_ms: Date.now() - 2 * 60e3 })).text, 'ok');
+  assert.equal(h.tables.practice_billing[0].status, 'active');
+  assert.equal(h.tables.organizations[0].plan_until, iso(exp));
+  const active = load({ org_staff: owner, practice_billing: [{ ...row }], organizations: [{ id: 'o1', plan: 'solo', plan_until: iso(exp) }] });
+  await active.send({ type: 'UNCANCELLATION', environment: 'SANDBOX', app_user_id: U, product_id: SOLO, expiration_at_ms: exp, purchased_at_ms: Date.now() - 2 * 60e3 });
+  assert.deepEqual(active.writes, []);
+  // Another tier's uncancellation is still not applied.
+  const tier = load({ org_staff: owner, practice_billing: [{ ...row, status: 'canceling' }], organizations: [{ id: 'o1', plan: 'solo', plan_until: iso(exp) }] });
+  await tier.send({ type: 'UNCANCELLATION', environment: 'SANDBOX', app_user_id: U, product_id: PRAC, expiration_at_ms: exp, purchased_at_ms: Date.now() - 2 * 60e3 });
+  assert.equal(tier.tables.practice_billing[0].status, 'canceling');
+});
