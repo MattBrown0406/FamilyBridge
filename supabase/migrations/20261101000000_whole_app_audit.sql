@@ -3139,3 +3139,36 @@ create policy kits_delete on public.lab_kits for delete
              and (registered_by is null
                   or exists (select 1 from public.family_members m where m.id = registered_by
                              and m.user_id is null and m.left_at is not null))));
+
+-- 59h) Letters of a member who was removed: only a letter's author could change or delete it, so once the author
+--     had left (remove_member keeps the row, without an account) nobody could delete their letters or stop sharing
+--     them, and a letter shared with the practice stayed visible to it. A parent or partner (an approver) can now
+--     delete such a letter (letters_delete), or turn its sharing off with unshare_letter, and nothing else: the text,
+--     the recipient, the status and the feedback stay as the author left them, and sharing can't be turned on. The
+--     author's own rights are as before (letters_update is unchanged). Unsharing is an RPC rather than an update
+--     policy because an unshared letter is no longer readable by the approver, and an update the caller can't read
+--     back is refused; the approver still can't read a removed author's unshared letters. Unsharing sends the
+--     family's cue (announce_share_withdrawn) and a delete does too (announce_family_delete). (author_id can't be
+--     null: deleting the author's row deletes their letters.)
+drop policy if exists letters_delete on public.intervention_letters;
+create policy letters_delete on public.intervention_letters for delete
+  using (author_id = public.my_member_id(family_id)
+         or (public.is_family_approver(family_id)
+             and exists (select 1 from public.family_members m where m.id = author_id
+                         and m.user_id is null and m.left_at is not null)));
+
+create or replace function public.unshare_letter(p_letter uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare l intervention_letters;
+begin
+  select * into l from intervention_letters where id = p_letter;
+  if l.id is null then raise exception 'no such letter'; end if;
+  if not is_family_approver(l.family_id) then raise exception 'only a parent or partner can do this'; end if;
+  if not exists (select 1 from family_members m where m.id = l.author_id and m.user_id is null and m.left_at is not null) then
+    raise exception 'only the author can change a letter';
+  end if;
+  update intervention_letters set share_family = false, share_pro = false
+   where id = p_letter and (share_family or share_pro);
+end $$;
+revoke all on function public.unshare_letter(uuid) from public, anon, service_role;
+grant execute on function public.unshare_letter(uuid) to authenticated;
