@@ -400,14 +400,15 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       setError(friendlyError(e instanceof Error ? e.message : null, 'pro:loadFailed'), 'read');
     });
   };
-  // One debounced background reload for live changes, reconnects and coming back to the app.
+  // One debounced background reload for live changes, reconnects and coming back to the app. With no caseload yet
+  // (the first read failed) it reads too, so coming back to the app retries instead of waiting for the minute poll.
   const reloadSoon = useRef(() => {});
   reloadSoon.current = () => {
     if (!active.current) return;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(async () => {
       await pending.current.catch(() => {});
-      if (!active.current || !ref.current) return;
+      if (!active.current) return;
       // A read is running: one read starting now would replace it, and with changes coming faster than a caseload
       // reads, none would ever finish. Read again once it's done instead.
       if (loadsRunning.current > 0) {

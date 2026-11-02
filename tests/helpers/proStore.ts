@@ -17,6 +17,7 @@ export function proStoreHarness() {
   let viewFn: ((value: any) => any) | null = null;
   const family = { mode: 'pro', session: { user: { id: 'A' } } as any, refresh: async () => {} };
   const timers = new Map<number, () => any>();
+  const appState = new Set<(s: string) => void>();
   let timerId = 0;
   const io = {
     load: async (_sb: unknown, m: any, _u: string, _local: any, _opts: any): Promise<any> => null,
@@ -53,7 +54,7 @@ export function proStoreHarness() {
   const jsx = (type: any, props: any, key: any) => ({ type, props, key });
   const { ProProvider } = loadModule('src/store/ProStore.tsx', {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
+    'react-native': { AppState: { addEventListener: (_e: string, cb: (s: string) => void) => { appState.add(cb); return { remove() { appState.delete(cb); } }; } } },
     '@/lib/errors': { friendlyError: (s: string | null, fallback?: string) => s ?? fallback },
     '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => {} },
     '@/data/proSeed': { seedPractice: () => null }, '@/lib/id': { uid: () => 'id' },
@@ -86,6 +87,8 @@ export function proStoreHarness() {
   async function flush() { for (let i = 0; i < 30; i++) { await Promise.resolve(); render(); } }
   return {
     io, timers, render, flush, react, jsx,
+    /** The app comes back to the foreground. */
+    foreground: () => [...appState].forEach((cb) => cb('active')),
     get value() { return value; },
     get view() { return viewOut; },
     mountView: (fn: (value: any) => any) => { viewFn = fn; render(); },
