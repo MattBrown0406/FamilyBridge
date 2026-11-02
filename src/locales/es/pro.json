@@ -302,6 +302,7 @@
   "saveResult": "Guardar resultado",
   "yourPractice": "tu práctica",
   "insightsNotShared": "Family Insights se basa en el chat, el plan, los registros diarios, el dinero, las citas, las pruebas y las reuniones de la familia, así que solo los verás si la familia comparte todo eso con tu práctica.",
+  "insightsTurnedOff": "Esta familia desactivó Family Insights, así que no hay nada que mostrar aquí. Pueden volver a activarlo cuando quieran.",
   "insightsNone": "Aún no hay Family Insights. Se crean cuando la familia los pide, o automáticamente cada noche cuando hay actividad nueva.",
   "lettersTitle": "Cartas de intervención compartidas contigo",
   "lettersNone": "Aún no hay cartas compartidas. Los familiares pueden compartir una carta contigo desde Cartas de intervención.",
