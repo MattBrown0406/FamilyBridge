@@ -16,6 +16,10 @@ import { colors, space } from '@/theme';
 import type { TreatmentOption, TreatmentPlanData } from '@/types';
 
 /** Everything ready for the moment the loved one says yes — and the steps to take when they do. */
+/** What a plan holds (tidy keeps a saved plan to it): Add goes away at each cap, with a note, instead of adding nothing. */
+const OPTIONS_MAX = 8;
+const BAG_MAX = 30;
+
 export default function TreatmentPlanScreen() {
   const { t } = useTranslation('together');
   const { state, save: saveEdit, poll, readGen } = useFamily();
@@ -60,7 +64,7 @@ export default function TreatmentPlanScreen() {
     setDraft((d) => ({ ...d, ...patch }));
     setSaved(false);
   };
-  const tidy = (d: TreatmentPlanData): TreatmentPlanData => ({ ...d, bag: d.bag.map((b) => b.trim()).filter(Boolean).slice(0, 30), insurance: clip(d.insurance.trim(), 500), driver: clip(d.driver.trim(), 200), invitation: clip(d.invitation.trim(), 600) });
+  const tidy = (d: TreatmentPlanData): TreatmentPlanData => ({ ...d, bag: d.bag.map((b) => b.trim()).filter(Boolean).slice(0, BAG_MAX), insurance: clip(d.insurance.trim(), 500), driver: clip(d.driver.trim(), 200), invitation: clip(d.invitation.trim(), 600) });
   const save = async () => {
     if (flight.on) return;
     const data = tidy(draft);
@@ -135,8 +139,12 @@ export default function TreatmentPlanScreen() {
     setBase(now);
     setAttempt(undefined);
     setRefusedAt(null);
-    // Saved means what is on screen is saved: not if it was changed while this save was on its way.
-    if (flight.edits === sentAt) setSaved(true);
+    // Saved means what is on screen is saved: not if it was changed while this save was on its way. The draft is then
+    // what was saved (trimmed, blank items gone), so nothing on screen differs from the plan.
+    if (flight.edits === sentAt) {
+      setDraft(data);
+      setSaved(true);
+    }
   };
   // Another helper saved the plan since this draft was taken: saving would erase it. Show theirs to redo the edit on.
   const showTheirs = (p: (typeof state.treatmentPlans)[number] | undefined) => {
@@ -149,9 +157,16 @@ export default function TreatmentPlanScreen() {
     setFailed(null);
   };
 
+  const optionsFull = draft.options.length >= OPTIONS_MAX;
+  const bagFull = draft.bag.length >= BAG_MAX;
+  const addItem = () => {
+    if (!item.trim() || bagFull) return;
+    change({ bag: [...draft.bag, item.trim()] });
+    setItem('');
+  };
   const addOption = () => {
-    if (!opt.name.trim()) return;
-    change({ options: [...draft.options, { name: clip(opt.name.trim(), 120), phone: opt.phone?.trim() || undefined, url: opt.url?.trim() || undefined, note: opt.note?.trim() || undefined }].slice(0, 8) });
+    if (!opt.name.trim() || optionsFull) return;
+    change({ options: [...draft.options, { name: clip(opt.name.trim(), 120), phone: opt.phone?.trim() || undefined, url: opt.url?.trim() || undefined, note: opt.note?.trim() || undefined }] });
     setOpt({ name: '' });
     setOptOpen(false);
   };
@@ -187,8 +202,9 @@ export default function TreatmentPlanScreen() {
         </Card>
       ) : null}
 
-      <Section title={t('treatment.options')} action={<Button small kind="ghost" icon="add" title={t('treatment.addOption')} onPress={() => setOptOpen(true)} />}>
+      <Section title={t('treatment.options')} action={optionsFull ? undefined : <Button small kind="ghost" icon="add" title={t('treatment.addOption')} onPress={() => setOptOpen(true)} />}>
         {draft.options.length === 0 ? <Small>{t('treatment.optionsEmpty')}</Small> : null}
+        {optionsFull ? <Small>{t('treatment.optionsFull', { count: OPTIONS_MAX })}</Small> : null}
         {draft.options.map((o, i) => (
           <Card key={`${o.name}-${i}`} style={{ gap: space(2) }}>
             <Row style={{ justifyContent: 'space-between' }}>
@@ -219,12 +235,16 @@ export default function TreatmentPlanScreen() {
               <IconButton icon="close" color={colors.muted} label={t('common:actions.remove')} onPress={() => change({ bag: draft.bag.filter((_, j) => j !== i) })} />
             </Row>
           ))}
-          <Row>
-            <View style={{ flex: 1 }}>
-              <Field value={item} onChangeText={setItem} placeholder={t('treatment.addItem')} maxLength={120} onSubmitEditing={() => { if (item.trim()) { change({ bag: [...draft.bag, item.trim()] }); setItem(''); } }} />
-            </View>
-            <Button small title={t('common:actions.add')} disabled={!item.trim()} onPress={() => { change({ bag: [...draft.bag, item.trim()] }); setItem(''); }} />
-          </Row>
+          {bagFull ? (
+            <Small>{t('treatment.bagFull', { count: BAG_MAX })}</Small>
+          ) : (
+            <Row>
+              <View style={{ flex: 1 }}>
+                <Field value={item} onChangeText={setItem} placeholder={t('treatment.addItem')} maxLength={120} onSubmitEditing={addItem} />
+              </View>
+              <Button small title={t('common:actions.add')} disabled={!item.trim()} onPress={addItem} />
+            </Row>
+          )}
         </Card>
       </Section>
       <Section title={t('treatment.invitation')}>
@@ -244,7 +264,7 @@ export default function TreatmentPlanScreen() {
         <Field label={t('treatment.optionPhone')} value={opt.phone ?? ''} onChangeText={(v) => setOpt({ ...opt, phone: v })} keyboardType="phone-pad" maxLength={30} />
         <Field label={t('treatment.optionUrl')} value={opt.url ?? ''} onChangeText={(v) => setOpt({ ...opt, url: v })} autoCapitalize="none" keyboardType="url" maxLength={300} />
         <Field label={t('treatment.optionNote')} value={opt.note ?? ''} onChangeText={(v) => setOpt({ ...opt, note: v })} multiline maxLength={300} />
-        <Button title={t('common:actions.add')} disabled={!opt.name.trim()} onPress={addOption} />
+        <Button title={t('common:actions.add')} disabled={!opt.name.trim() || optionsFull} onPress={addOption} />
       </Sheet>
     </Screen>
   );

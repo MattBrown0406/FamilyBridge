@@ -422,6 +422,7 @@
     "options": "Opciones de tratamiento",
     "optionsEmpty": "Agreguen dos o tres programas a los que ya llamaron — idealmente que acepten su seguro.",
     "addOption": "Agregar una opción",
+    "optionsFull": "Un plan admite {{count}} opciones. Quita una para agregar otra.",
     "optionName": "Nombre del programa",
     "optionPhone": "Teléfono",
     "optionUrl": "Sitio web",
@@ -440,6 +441,7 @@
       "Cargador del teléfono"
     ],
     "addItem": "Agregar algo",
+    "bagFull": "La lista admite {{count}} cosas. Quita una para agregar otra.",
     "invitation": "La invitación",
     "invitationPlaceholder": "p. ej., Te queremos y no estamos enojados. Hay una cama lista hoy. ¿Nos dejas llevarte?",
     "messenger": "Quién debería pedírselo",
