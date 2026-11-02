@@ -64,7 +64,7 @@ export default function RelapsePlanScreen() {
         <Card style={{ gap: 8 }}>
           <Field value={who} onChangeText={setWho} placeholder={t('whoPlaceholder')} />
           <Field value={action} onChangeText={setAction} placeholder={t('actionPlaceholder')} />
-          <Button small title={t('addStep')} onPress={() => { if (who.trim() && action.trim()) set((p) => ({ ...p, steps: [...p.steps, { who: who.trim(), action: action.trim() }] })); setWho(''); setAction(''); }} />
+          <Button small title={t('addStep')} onPress={() => { if (!who.trim() || !action.trim()) return; set((p) => ({ ...p, steps: [...p.steps, { who: who.trim(), action: action.trim() }] })); setWho(''); setAction(''); }} />
         </Card>
       </Section>
 

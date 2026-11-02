@@ -39,6 +39,8 @@ export default function Outreach() {
   const [upsell, setUpsell] = useState(false);
   const [ideas, setIdeas] = useState<{ action: 'rewrite' | 'reply'; s: OutreachSuggestion } | null>(null);
   const [sent, setSent] = useState(false);
+  // On the web without a share sheet the text is copied: only the person can say it went out.
+  const [copied, setCopied] = useState<'copied' | 'failed' | null>(null);
   const [mood, setMood] = useState<LovedOneMood | null>(null);
   const [help, setHelp] = useState(false);
   const [logged, setLogged] = useState(false);
@@ -47,6 +49,8 @@ export default function Outreach() {
   const [editDay, setEditDay] = useState<number | null>(null);
   // One request at a time: the allowance check can await before the buttons show busy, so a double tap waits here.
   const asking = useRef(false);
+  // The share sheet is open, or was tapped open a moment ago: a double tap mustn't log the message twice.
+  const sending = useRef(false);
 
   if (!helper) {
     return (
@@ -97,7 +101,7 @@ export default function Outreach() {
         free.markUsedUp(code === 'free_limit' ? 'free_limit' : null);
         setUpsell(true);
       }
-      else setErr(t(`outreach.errors.${['limit', 'busy', 'ai_consent_required', 'not_configured'].includes(code) ? code : 'offline'}`));
+      else setErr(t(`outreach.errors.${['limit', 'busy', 'ai_consent_required', 'not_configured', 'unavailable', 'forbidden'].includes(code) ? code : 'offline'}`));
     } finally {
       if (!plus) void free.refresh();
       setBusy(null);
@@ -107,25 +111,34 @@ export default function Outreach() {
   const log = (channel: OutreachMessage['channel'], body: string) =>
     update((s) => ({ ...s, outreach: [...s.outreach, { id: uid(), memberId: me.id, channel, body: clip(body, 2000), sentAt: new Date().toISOString() }] }));
 
+  const markSent = (message: string) => {
+    log('text', message);
+    setCopied(null);
+    setSent(true);
+  };
   const send = async () => {
     const message = draft.trim();
-    if (!message) return;
-    if (Platform.OS === 'web') {
-      const nav = globalThis.navigator as Navigator | undefined;
-      if (nav?.share) {
-        // The person closed the share sheet: nothing was sent, so don't log it.
-        const cancelled = await nav.share({ text: message }).then(() => false, (e: unknown) => (e as { name?: string } | null)?.name === 'AbortError');
-        if (cancelled) return;
-      } else await nav?.clipboard?.writeText(message).catch(() => {});
-      log('text', message);
-      setSent(true);
-      return;
-    }
-    const r = await Share.share({ message }).catch(() => null);
-    // iOS reports a dismissed sheet; anything else counts as sent.
-    if (r && r.action !== Share.dismissedAction) {
-      log('text', message);
-      setSent(true);
+    if (!message || sending.current) return;
+    sending.current = true;
+    setCopied(null);
+    try {
+      if (Platform.OS === 'web') {
+        const nav = globalThis.navigator as Navigator | undefined;
+        if (nav?.share) {
+          // Logged only when the share went through. Closed: nothing was sent. Refused by the browser: copy it instead.
+          const outcome = await nav.share({ text: message }).then(() => 'shared', (e: unknown) => ((e as { name?: string } | null)?.name === 'AbortError' ? 'closed' : 'refused'));
+          if (outcome === 'shared') markSent(message);
+          if (outcome !== 'refused') return;
+        }
+        const wrote = nav?.clipboard ? await nav.clipboard.writeText(message).then(() => true, () => false) : false;
+        setCopied(wrote ? 'copied' : 'failed');
+        return;
+      }
+      const r = await Share.share({ message }).catch(() => null);
+      // iOS reports a dismissed sheet; anything else counts as sent.
+      if (r && r.action !== Share.dismissedAction) markSent(message);
+    } finally {
+      sending.current = false;
     }
   };
 
@@ -178,7 +191,7 @@ export default function Outreach() {
 
       <Section title={t('outreach.composeTitle', { name: lovedName })}>
         <Card style={{ gap: space(3) }}>
-          <Field placeholder={t('outreach.placeholder', { name: lovedName })} value={draft} onChangeText={(v) => { setDraft(v); setSent(false); }} multiline maxLength={1500} />
+          <Field placeholder={t('outreach.placeholder', { name: lovedName })} value={draft} onChangeText={(v) => { setDraft(v); setSent(false); setCopied(null); }} multiline maxLength={1500} />
           {tips.length ? (
             <View style={{ gap: 6 }}>
               {tips.map((tip) => (
@@ -198,6 +211,13 @@ export default function Outreach() {
           {!plus && mode === 'synced' ? <FreeLeft kind="outreach" left={free.left} /> : null}
           <Button icon="send" title={t('outreach.send')} disabled={!draft.trim()} onPress={send} />
           {sent ? <Small style={{ color: colors.sage }}>{t('outreach.sent')}</Small> : null}
+          {copied === 'failed' ? <Small style={{ color: colors.coral }}>{t('outreach.copyFailed')}</Small> : null}
+          {copied === 'copied' ? (
+            <>
+              <Small style={{ color: colors.ink }}>{t('outreach.copied', { name: lovedName })}</Small>
+              <Button small kind="secondary" icon="checkmark" title={t('outreach.markSent')} onPress={() => markSent(draft.trim())} />
+            </>
+          ) : null}
           <Small>{t('outreach.sendNote', { name: lovedName })}</Small>
         </Card>
       </Section>
@@ -219,7 +239,7 @@ export default function Outreach() {
               <Card key={i} style={{ gap: space(2) }}>
                 <Body style={{ fontStyle: 'italic' }}>“{v.text}”</Body>
                 {v.why ? <Small>{v.why}</Small> : null}
-                <Button small kind="ghost" icon="checkmark" title={t('outreach.useThis')} onPress={() => { setDraft(v.text); setSent(false); setIdeas(null); }} />
+                <Button small kind="ghost" icon="checkmark" title={t('outreach.useThis')} onPress={() => { setDraft(v.text); setSent(false); setCopied(null); setIdeas(null); }} />
               </Card>
             ))}
             {ideas.s.avoid ? (
@@ -266,7 +286,8 @@ export default function Outreach() {
           <Small>{t('outreach.rotationWhy', { name: lovedName })}</Small>
           <View style={styles.days}>
             {WEEKDAYS.map((d) => {
-              const who = state.outreachRotation[String(d)] ? member(state.outreachRotation[String(d)]) : undefined;
+              // The same people onDuty accepts: someone removed since isn't shown as on duty.
+              const who = helpers.find((m) => m.id === state.outreachRotation[String(d)]);
               const today = d === now.getDay();
               return (
                 <Pressable key={d} accessibilityRole="button" accessibilityLabel={`${weekday(d)}: ${who?.name ?? t('outreach.nobody')}`} onPress={() => setEditDay(d)} style={[styles.day, today && { borderColor: colors.bridge }]}>
