@@ -4329,5 +4329,30 @@ begin
 end $$;
 reset timezone;
 
+-- 59v) family_change_events.id is a random uuid, not a counter shared by every family; a delete still writes its cue.
+do $$ begin
+  assert (select data_type from information_schema.columns where table_schema = 'public' and table_name = 'family_change_events' and column_name = 'id') = 'uuid',
+    'family_change_events.id is a uuid, not an app-wide counter';
+  assert (select is_identity from information_schema.columns where table_schema = 'public' and table_name = 'family_change_events' and column_name = 'id') = 'NO'
+    and pg_get_expr((select adbin from pg_attrdef where adrelid = 'family_change_events'::regclass and adnum = (select attnum from pg_attribute where attrelid = 'family_change_events'::regclass and attname = 'id')), 'family_change_events'::regclass) = 'gen_random_uuid()',
+    'its default is gen_random_uuid()';
+  assert exists (select 1 from pg_constraint where conrelid = 'family_change_events'::regclass and contype = 'p'
+                 and conkey = array[(select attnum from pg_attribute where attrelid = 'family_change_events'::regclass and attname = 'id')]),
+    'id is still the primary key';
+  assert exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'family_change_events'),
+    'still published for realtime';
+end $$;
+insert into families(id, name) values ('00000000-0000-0000-0000-00000005e0f1', 'Events 59v');
+truncate family_change_events;
+insert into family_change_events(family_id, at) values ('00000000-0000-0000-0000-00000005e0f1', now() - interval '2 hours');
+insert into family_members(id, family_id, name, role, status) values ('00000000-0000-0000-0000-00000005eb01', '00000000-0000-0000-0000-00000005e0f1', 'R', 'recovery', 'active');
+insert into check_ins(family_id, member_id, day, mood, stress) values ('00000000-0000-0000-0000-00000005e0f1', '00000000-0000-0000-0000-00000005eb01', current_date, 3, 3);
+delete from check_ins where family_id = '00000000-0000-0000-0000-00000005e0f1';
+do $$ begin
+  assert (select count(*) from family_change_events where family_id = '00000000-0000-0000-0000-00000005e0f1') = 1
+    and not exists (select 1 from family_change_events where family_id = '00000000-0000-0000-0000-00000005e0f1' and at < now() - interval '1 hour'),
+    'a delete still writes one cue and clears the old one';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

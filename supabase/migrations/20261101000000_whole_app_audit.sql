@@ -3590,3 +3590,17 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.crisis_cycle(uuid) from public, anon, authenticated;
 grant execute on function public.crisis_cycle(uuid) to service_role;
+
+-- 59v) family_change_events.id was a bigint identity, one sequence for the whole app, and members read their own
+--     family's rows, so the gaps between their ids counted every other family's deletes. Nothing reads the id's value
+--     or order (the app listens for INSERTs filtered by family_id and reads nothing from the row; the clean-ups match
+--     rows by id only), so it becomes a random uuid. It stays the primary key, which realtime and the clean-ups use.
+--     Runs once: on a later run the column is already a uuid.
+do $$ begin
+  if (select data_type from information_schema.columns
+      where table_schema = 'public' and table_name = 'family_change_events' and column_name = 'id') = 'bigint' then
+    alter table public.family_change_events alter column id drop identity if exists;
+    alter table public.family_change_events alter column id type uuid using gen_random_uuid();
+    alter table public.family_change_events alter column id set default gen_random_uuid();
+  end if;
+end $$;
