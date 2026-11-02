@@ -111,3 +111,19 @@ test('deleting a practice or account while a payment is being set up says so in 
     assert.equal(typeof JSON.parse(readFileSync(`src/locales/${lng}/admin.json`, 'utf8')).errors.checkoutFinishing, 'string');
   }
 });
+
+test('practice-billing: the production web host is an allowed return address; a look-alike is not', async () => {
+  const used: string[] = [];
+  const tables = {
+    org_staff: [{ org_id: 'o1', user_id: 'u1', role: 'owner', status: 'active' }],
+    organizations: [{ id: 'o1', name: 'P', plan: 'solo', plan_until: new Date(Date.now() - 864e5).toISOString(), billing_period: 'monthly' }],
+    practice_billing: [],
+  };
+  const call = practiceBilling({ unfinishedCheckout: async () => false, createCheckout: async (_db: unknown, o: Row) => (used.push(o.returnUrl), { id: 'c', url: 'https://square.link/x' }) }, tables);
+  for (const returnUrl of ['https://familybridge-app.vercel.app/pro/billing', 'https://familybridge-app.vercel.app.evil.com/x', 'https://evil-familybridge-app.vercel.app/x']) {
+    assert.equal((await call({ action: 'checkout', orgId: 'o1', plan: 'solo', period: 'monthly', returnUrl })).status, 200);
+  }
+  assert.equal(used[0], 'https://familybridge-app.vercel.app/pro/billing');
+  assert.equal(used[1], 'x', 'not the look-alike (the test environment has every setting as x, so the default is x)');
+  assert.equal(used[2], 'x');
+});

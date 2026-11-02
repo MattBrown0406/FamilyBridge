@@ -17,9 +17,10 @@ const CORS = {
 };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 // Where Square sends the owner after paying. Only FamilyBridge's own pages are accepted from the client.
-// Practice owners pay on familybridgeapp.com/practice-billing (the Lovable site); Lovable previews and localhost are for testing.
+// Practice owners pay on familybridgeapp.com/practice-billing (the Lovable site) or in the web app
+// (familybridge-app.vercel.app); Lovable previews and localhost are for testing.
 const DEFAULT_RETURN = Deno.env.get('PRACTICE_BILLING_RETURN_URL') ?? 'https://familybridgeapp.com/practice-billing/complete';
-const RETURN_OK = /^(https:\/\/((www|app)\.)?familybridgeapp\.com|https:\/\/[a-z0-9-]+\.(lovable\.app|lovableproject\.com)|http:\/\/localhost:\d+)\//;
+const RETURN_OK = /^(https:\/\/((www|app)\.)?familybridgeapp\.com|https:\/\/familybridge-app\.vercel\.app|https:\/\/[a-z0-9-]+\.(lovable\.app|lovableproject\.com)|http:\/\/localhost:\d+)\//;
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
