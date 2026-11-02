@@ -26,7 +26,11 @@ interface ProStore {
   error: string | null;
   clearError: () => void;
   me: Staff | null;
-  update: (fn: (s: ProState) => ProState) => void;
+  /**
+   * Change the practice's state now and save it. Resolves once this save is settled: 'refused' when the server refused
+   * it (and it was rolled back), else 'saved'. A screen keeping what was typed goes by this, not by when `error` renders.
+   */
+  update: (fn: (s: ProState) => ProState) => Promise<WriteOutcome>;
   /** A one-off read the person asked for (Retry, after a save): replaces a read already running, and can fail. */
   refresh: () => Promise<void>;
   /** For a screen that re-reads on a timer: never replaces a running read (reads again once it ends) and never fails.
@@ -39,6 +43,8 @@ interface ProStore {
   approveStaff: (staffId: string, approve: boolean) => Promise<string | null>;
   resetDemo: () => void;
 }
+
+export type WriteOutcome = 'saved' | 'refused';
 
 const Ctx = createContext<ProStore | null>(null);
 
@@ -316,24 +322,26 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
   }, [pro, mode, session]);
 
   const update = useCallback(
-    (fn: (s: ProState) => ProState) => {
+    (fn: (s: ProState) => ProState): Promise<WriteOutcome> => {
       const prev = ref.current;
-      if (!prev || !active.current) return;
+      if (!prev || !active.current) return Promise.resolve('saved');
       const next = fn(prev);
-      if (next === prev) return;
+      if (next === prev) return Promise.resolve('saved');
       set(next);
       lastEdit.current = next;
       const write = ++writeCount.current;
-      if (mode !== 'pro' || !supabase) return;
+      if (mode !== 'pro' || !supabase) return Promise.resolve('saved');
       const sb = supabase;
       writesInFlight.current++;
-      pending.current = pending.current.catch(() => {}).then(async () => {
+      let outcome: WriteOutcome = 'saved';
+      const run = pending.current.catch(() => {}).then(async () => {
         if (!active.current || !ref.current) return;
         try {
           const { errors, events } = await pushProDiff(sb, prev, next).catch((e: Error) => ({ errors: [e.message], events: [] }));
           if (!active.current) return;
           events.forEach((e) => notifyFamily(e.event, e.id));
           if (errors.length) {
+            outcome = 'refused';
             setError(friendlyError(errors[0]));
             unresolvedFailure.current = true;
             const before = new Map(prev.cases.map((c) => [c.link.familyId, c]));
@@ -377,11 +385,14 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
             if (!unresolvedFailure.current) setError(familiesUnreadable.current ? friendlyError(null, 'pro:loadFailed') : null);
           }
         } catch (e) {
+          outcome = 'refused';
           setError(friendlyError(e instanceof Error ? e.message : null));
         }
       }).finally(() => {
         writesInFlight.current--;
       });
+      pending.current = run;
+      return run.then(() => outcome, (): WriteOutcome => 'refused');
     },
     [mode, set, load],
   );
