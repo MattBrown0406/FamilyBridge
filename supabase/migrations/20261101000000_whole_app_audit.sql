@@ -3392,3 +3392,61 @@ begin
 end $$;
 revoke all on function public.admin_remove_member(uuid) from public, anon, authenticated;
 grant execute on function public.admin_remove_member(uuid) to service_role;
+
+-- 59o) 59m and 59n cleared the family's stored insights for any membership deleted, a pending join request included.
+--     A pending member can't post anything (is_family_member and my_member_id need 'active'), so that was pure loss,
+--     and anyone with the invite code could ask to join and withdraw to wipe a family's insights again and again.
+--     Insights are cleared now only when an active member's account goes (delete_account_membership) or an active
+--     account is removed in the admin portal (admin_remove_member). clear_family_insights does the clearing for
+--     both (service role and these functions only).
+create or replace function public.clear_family_insights(p_family uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  delete from family_insights where family_id = p_family;
+end $$;
+revoke all on function public.clear_family_insights(uuid) from public, anon, authenticated;
+grant execute on function public.clear_family_insights(uuid) to service_role;
+create or replace function public.delete_account_membership(p_member uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare fid uuid; mine text;
+begin
+  select family_id into fid from family_members where id = p_member;
+  if fid is null then return 'gone'; end if;
+  perform 1 from families where id = fid for update;
+  select status into mine from family_members where id = p_member;
+  if mine is null then return 'gone'; end if;
+  if mine = 'active'
+     and not exists (select 1 from family_members where family_id = fid and id <> p_member and user_id is not null and status = 'active') then
+    delete from families where id = fid;
+    return 'family';
+  end if;
+  -- Their own words leave with them; shared family records they're part of are removed by cascade.
+  delete from chat_messages where member_id = p_member;
+  delete from care_messages where sender_member_id = p_member;
+  -- Stored Family Insights quote their words: cleared, but only for an active member (a pending one never posted).
+  if mine = 'active' then perform clear_family_insights(fid); end if;
+  delete from family_members where id = p_member;
+  return 'member';
+end $$;
+create or replace function public.admin_remove_member(p_member uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare fid uuid; target family_members;
+begin
+  select family_id into fid from family_members where id = p_member;
+  if fid is null then return 'gone'; end if;
+  perform 1 from families where id = fid for update;
+  select * into target from family_members where id = p_member;
+  if target.id is null then return 'gone'; end if;
+  if target.status = 'active' and target.user_id is not null and not exists (
+       select 1 from family_members m where m.family_id = fid and m.id <> p_member and m.user_id is not null and m.status = 'active') then
+    raise exception 'last_account';
+  end if;
+  delete from chat_messages where member_id = p_member;
+  delete from care_messages where sender_member_id = p_member;
+  -- Stored Family Insights quote their words: cleared, but only for an active account (a pending one never posted).
+  if target.status = 'active' and target.user_id is not null then perform clear_family_insights(fid); end if;
+  delete from family_members where id = p_member;
+  return 'removed';
+end $$;
+revoke all on function public.admin_remove_member(uuid) from public, anon, authenticated;
+grant execute on function public.admin_remove_member(uuid) to service_role;

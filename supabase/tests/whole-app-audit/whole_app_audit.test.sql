@@ -4162,5 +4162,26 @@ do $$ begin
   assert exists (select 1 from families where id = '00000000-0000-0000-0000-000000059df1'), 'the family stays';
 end $$;
 
+-- 59o) Withdrawing a pending join request (delete_account_membership) or removing a pending member in the admin
+--      portal leaves the family's insights alone; an active member's deletion still clears them (59m, 59n above);
+--      clear_family_insights is for the service role only.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-000000059ea1'), ('00000000-0000-0000-0000-000000059ea2'),
+  ('00000000-0000-0000-0000-000000059ea3');
+insert into families(id, name) values ('00000000-0000-0000-0000-000000059ef1', 'Pending 59o');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-000000059eb1', '00000000-0000-0000-0000-000000059ef1', '00000000-0000-0000-0000-000000059ea1', 'Pa', 'parent', 'active'),
+  ('00000000-0000-0000-0000-000000059eb2', '00000000-0000-0000-0000-000000059ef1', '00000000-0000-0000-0000-000000059ea2', 'Stranger', 'sibling', 'pending'),
+  ('00000000-0000-0000-0000-000000059eb3', '00000000-0000-0000-0000-000000059ef1', '00000000-0000-0000-0000-000000059ea3', 'Stranger 2', 'sibling', 'pending');
+insert into family_insights(family_id, trigger, data) values ('00000000-0000-0000-0000-000000059ef1', 'manual', '{"headline": "kept"}');
+do $$ begin
+  assert delete_account_membership('00000000-0000-0000-0000-000000059eb2') = 'member', 'the pending request is withdrawn';
+  assert admin_remove_member('00000000-0000-0000-0000-000000059eb3') = 'removed', 'the pending member is removed';
+  assert not exists (select 1 from family_members where id in ('00000000-0000-0000-0000-000000059eb2', '00000000-0000-0000-0000-000000059eb3')), 'both gone';
+  assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-000000059ef1'), 'the family''s insights stay';
+  assert not has_function_privilege('authenticated', 'public.clear_family_insights(uuid)', 'execute'), 'not for signed-in users';
+  assert has_function_privilege('service_role', 'public.clear_family_insights(uuid)', 'execute'), 'service role';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
