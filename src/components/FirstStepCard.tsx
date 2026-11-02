@@ -8,7 +8,7 @@ import { usePlus } from '@/components/PlusUpsell';
 import { firstStep } from '@/lib/firstStep';
 import { useFreeAi } from '@/lib/freeAi';
 import { canManageFamily } from '@/lib/scores';
-import { clearFreshFamily, clearPendingConnect, readFreshFamily, readPendingConnect } from '@/lib/pendingConnect';
+import { clearFreshFamily, clearPendingConnect, readFreshFamily, readPendingConnect, tagPendingConnect } from '@/lib/pendingConnect';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import { FAMILY_FOCUSES, type FamilyFocus } from '@/types';
@@ -32,8 +32,14 @@ export function FirstStepCard({ helper }: { helper: boolean }) {
   const familyId = state.familyId;
   useFocusEffect(
     useCallback(() => {
-      void readPendingConnect(familyId).then(setCode);
-      void readFreshFamily(familyId).then(setFresh);
+      void (async () => {
+        const f = await readFreshFamily(familyId);
+        // Marked as just made on this device (also when the store marked it after a create retried offline, where
+        // onboarding never saw it made): a provider code saved while making it is this family's own.
+        if (f !== null && familyId) await tagPendingConnect(familyId);
+        setFresh(f);
+        setCode(await readPendingConnect(familyId));
+      })();
     }, [familyId]),
   );
   // Only someone who can connect the family gets the provider step; for anyone else the code stays saved for them.
