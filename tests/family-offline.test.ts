@@ -112,6 +112,12 @@ function familyHarness(r: () => number) {
     } else if (e.table === 'wins' && e.op === 'update') {
       const w = server.wins.find((x: any) => x.id === e.where.id);
       if (w && e.value.cheers) w.cheers = structuredClone(e.value.cheers);
+    } else if ((e.table === 'asks' || e.table === 'warning_observations') && e.op === 'insert') {
+      const list = e.table === 'asks' ? 'asks' : 'observations';
+      if (server[list].some((x: any) => x.id === e.value.id)) { io.dupErrors.push(e.value.id); return 'duplicate key value violates unique constraint'; }
+      server[list].push(e.table === 'asks'
+        ? { id: e.value.id, memberId: e.value.member_id, kind: e.value.kind, note: e.value.note ?? '', amount: e.value.amount ?? undefined, response: e.value.response, createdAt: '2026-10-31T10:00:00Z' }
+        : { id: e.value.id, memberId: e.value.member_id, sign: e.value.sign, note: e.value.note ?? '', selfReport: !!e.value.self_report, createdAt: '2026-10-31T10:00:00Z' });
     } else if (e.table === 'families' && e.op === 'update') {
       (io.edits ??= []).push(e.value);
       applyFamilyPatch(e.value);
@@ -199,6 +205,7 @@ function familyHarness(r: () => number) {
         if (io.hold) await io.hold;
         return syncModule.pushDiff(sbFor(mode), prev, next);
       },
+      owedEventShown: syncModule.owedEventShown,
     },
   }, { setTimeout: (cb: any) => { timers.set(++id, cb); return id; }, clearTimeout: (i: number) => timers.delete(i) });
   const render = () => { cursor = 0; const v = mod.FamilyProvider({ children: null }).props.value; effects.splice(0).forEach((f) => f()); return v; };
@@ -854,6 +861,71 @@ test('round 67: removed, then back in a family without restarting: the synced la
     await h.render().refresh(); await h.idle();
     assert.equal(h.io.pushes.length, 2, `${via}: and only once`);
   }
+});
+
+test('round 72: a new ask or Radar sign whose save failed sends exactly one push, whether or not the first insert landed', async () => {
+  const askRow = { id: 'a1', memberId: 'm1', kind: 'money', note: 'n', amount: 20, response: 'holding', createdAt: '2026-10-31T10:00:00Z' };
+  const signRow = { id: 'o1', memberId: 'm1', sign: 'Staying out late', note: '', selfReport: false, createdAt: '2026-10-31T10:00:00Z' };
+  const setup = async () => {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    h.render();
+    await h.render().signIn('x', 'y');
+    await h.idle();
+    h.io.notified = [];
+    return h;
+  };
+  // The screen's Save again: the row it keeps, as is (the read-back may already show it).
+  const add = (h: any) => h.render().save((s: any) => ({
+    ...s,
+    asks: s.asks.some((x: any) => x.id === 'a1') ? s.asks.map((x: any) => (x.id === 'a1' ? { ...askRow } : x)) : [...s.asks, { ...askRow }],
+    observations: s.observations.some((x: any) => x.id === 'o1') ? s.observations.map((x: any) => (x.id === 'o1' ? { ...signRow } : x)) : [...s.observations, { ...signRow }],
+  }));
+  const pushes = (h: any) => h.io.notified.filter((n: string) => n === 'ask:a1' || n === 'warning_sign:o1').sort();
+  const ONE_EACH = ['ask:a1', 'warning_sign:o1'];
+
+  // The first insert landed, its answer was lost: the read-back shows the rows, and that is when the push goes.
+  let h = await setup();
+  h.io.plan.push('G');
+  assert.notEqual(await add(h), null, 'refused (the answer was lost)');
+  await h.idle();
+  assert.equal(h.render().state.asks.length, 1, 'the read-back shows the row that landed');
+  h.io.plan.push('S');
+  assert.equal(await add(h), null, 'Save again: nothing left to send');
+  await h.idle();
+  assert.deepEqual(pushes(h), ONE_EACH);
+
+  // The first insert didn't land: the retry inserts, and its push is the only one.
+  h = await setup();
+  h.io.plan.push('R');
+  assert.notEqual(await add(h), null);
+  await h.idle();
+  assert.equal(h.render().state.asks.length, 0);
+  assert.deepEqual(pushes(h), []);
+  h.io.plan.push('S');
+  assert.equal(await add(h), null);
+  await h.idle();
+  assert.deepEqual(pushes(h), ONE_EACH);
+  await h.render().refresh(); await h.idle();
+  assert.deepEqual(pushes(h), ONE_EACH, 'a later read sends no second one');
+
+  // Landed, but the read-back failed too (offline): the retry hits the duplicate, and the next read sends the push.
+  h = await setup();
+  h.io.failLoad = true;
+  h.io.plan.push('G');
+  assert.notEqual(await add(h), null);
+  await h.idle();
+  h.io.plan.push('S');
+  assert.notEqual(await add(h), null, 'the duplicate is refused');
+  await h.idle();
+  assert.deepEqual(pushes(h), []);
+  h.io.failLoad = false;
+  await h.render().refresh(); await h.idle();
+  assert.deepEqual(pushes(h), ONE_EACH);
+  h.io.plan.push('S');
+  assert.equal(await add(h), null, 'a third tap: saved, nothing more');
+  await h.idle();
+  assert.deepEqual(pushes(h), ONE_EACH);
 });
 
 // Round 17: a new family's start that couldn't be saved when it was made is saved after a later read, while the family

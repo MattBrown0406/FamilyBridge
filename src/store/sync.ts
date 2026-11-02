@@ -517,9 +517,31 @@ function eventsFor(k: CollKey, old: unknown, x: unknown): NotifyEvent | null {
   return null;
 }
 
+/**
+ * A push for a row whose save failed. Asks and Radar signs keep their id across a retry (3ff4991), so when the first
+ * insert did land and only its answer was lost, the retry sends nothing (the read-back already has the row) and the
+ * event would never go: the store keeps it owed, and sends it once a read shows the row as the event describes.
+ */
+export interface OwedEvent {
+  event: NotifyEvent;
+  id: string;
+  coll: CollKey;
+  old: unknown;
+}
+const OWED_KINDS = new Set<NotifyEvent>(['ask', 'warning_sign']);
+
+/** Whether `s` shows the row an owed event was for, as that event describes it (a new ask, an ask now "struggling"). */
+export function owedEventShown(e: OwedEvent, s: FamilyState): boolean {
+  const spec = COLLECTIONS[e.coll] as Spec<unknown>;
+  const row = (s[e.coll] as unknown[]).find((x) => spec.key(x) === e.id);
+  return !!row && eventsFor(e.coll, e.old, row) === e.event;
+}
+
 export interface PushResult {
   errors: string[];
   events: { event: NotifyEvent; id: string }[];
+  /** Events (asks, Radar signs) whose save failed: the row may have landed all the same (see OwedEvent). */
+  owed?: OwedEvent[];
   /** Requests sent. 0: nothing to save (a change kept on the phone only), so nothing was learned about the server. */
   sent: number;
 }
@@ -555,7 +577,7 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
   // Each push goes with the request that saves its change (op: its index in ops), and goes out only if that request
   // saved: one stale row elsewhere in the same save (another phone deleted it) doesn't hold back the others' pushes.
   // A push with no request of its own goes out only when everything saved.
-  const events: { event: NotifyEvent; id: string; op?: number }[] = [];
+  const events: { event: NotifyEvent; id: string; op?: number; coll?: CollKey; old?: unknown }[] = [];
 
   const famPatch: Row = {};
   if (prev.familyName !== next.familyName) famPatch.name = next.familyName;
@@ -618,7 +640,7 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
         for (const [col, val] of Object.entries(spec.updateMatch ? spec.updateMatch(old) : {})) q = q.eq(col, val);
         ops.push(changedRow(spec.table, q));
       }
-      if (ev) events.push({ event: ev, id: key, op: ops.length > at ? at : undefined });
+      if (ev) events.push({ event: ev, id: key, op: ops.length > at ? at : undefined, coll: k, old });
     }
     for (const [key, x] of before) {
       if (after.has(key)) continue;
@@ -645,7 +667,8 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
   const results = await Promise.all(ops);
   const errors = results.map((r) => r.error?.message).filter((m): m is string => !!m);
   const saved = (e: { op?: number }) => (e.op === undefined ? !errors.length : !results[e.op].error);
-  return { errors, events: events.filter(saved).map(({ event, id }) => ({ event, id })), sent: ops.length };
+  const owed = events.filter((e) => !saved(e) && e.coll && OWED_KINDS.has(e.event)).map(({ event, id, coll, old }) => ({ event, id, coll: coll!, old }));
+  return { errors, events: events.filter(saved).map(({ event, id }) => ({ event, id })), sent: ops.length, ...(owed.length ? { owed } : {}) };
 }
 
 /** The family's live channels: `main` for its tables, `events` for delete cues (see subscribeFamily). Remove both. */

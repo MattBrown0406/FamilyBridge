@@ -16,7 +16,7 @@ import { registerForPush, unregisterPush } from '@/lib/push';
 import { withEditedStart } from '@/lib/recoveryDays';
 import { supabase } from '@/lib/supabase';
 import { findMyStaff } from '@/store/proSync';
-import { findMyFamily, loadFamily, pushDiff, subscribeFamily, type FamilyChannels, type LocalPart } from '@/store/sync';
+import { findMyFamily, loadFamily, owedEventShown, pushDiff, subscribeFamily, type FamilyChannels, type LocalPart, type OwedEvent } from '@/store/sync';
 import type { FamilyFocus, FamilyStage, FamilyState, Member, Role } from '@/types';
 
 const DEMO_KEY = 'familybridge:v1';
@@ -358,6 +358,17 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
    */
   const restoreUid = useRef<string | null | undefined>(undefined);
   const restoreRead = useRef<Promise<void>>(Promise.resolve());
+  /** Pushes for asks and Radar signs whose save failed: sent once a read shows the row landed (see OwedEvent). */
+  const owedEvents = useRef<OwedEvent[]>([]);
+  const announceOwed = (shown: FamilyState) => {
+    if (!owedEvents.current.length) return;
+    const still: OwedEvent[] = [];
+    for (const e of owedEvents.current) {
+      if (owedEventShown(e, shown)) notifyFamily(e.event, e.id);
+      else still.push(e);
+    }
+    owedEvents.current = still;
+  };
   /** From launch until a real teardown or an explicit sign-in: a session read back now is this device's stored one. */
   const restoreOpen = useRef(false);
   /**
@@ -450,6 +461,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     sessionUnconfirmed.current = false;
     pushFor.current = null;
     pushAsked.current = null;
+    owedEvents.current = [];
     unresolvedFailure.current = false;
     writesInFlight.current = 0;
     loadedFamily.current = null;
@@ -654,6 +666,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           }
           setBoth(loaded);
           readsShown.current++;
+          announceOwed(loaded);
           loadedFamily.current = loaded.familyId ?? null;
           failedBase.current = null;
           // The care part (professional messages, tasks) couldn't be read. With a save failed, it may still show what the
@@ -906,9 +919,13 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       const mine = (pending.current = pending.current.catch(() => {}).then(async () => {
         if (stale()) return;
         try {
-          const { errors, events, sent } = await pushDiff(sb, prev, next).catch((e: Error) => ({ errors: [e.message], events: [], sent: 1 }));
+          const { errors, events, sent, owed } = await pushDiff(sb, prev, next).catch((e: Error) => ({ errors: [e.message], events: [], sent: 1, owed: undefined }));
           if (stale()) return;
           events.forEach((e) => notifyFamily(e.event, e.id));
+          // Sent now (a retry that really inserted): no longer owed. Failed now: owed until a read shows the row.
+          const same = (a: { event: string; id: string }, b: { event: string; id: string }) => a.event === b.event && a.id === b.id;
+          if (events.length && owedEvents.current.length) owedEvents.current = owedEvents.current.filter((o) => !events.some((e) => same(e, o)));
+          for (const o of owed ?? []) if (!owedEvents.current.some((x) => same(x, o))) owedEvents.current.push(o);
           if (errors.length) {
             refused = errors[0];
             setSyncError(friendlyError(errors[0]));
@@ -926,6 +943,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
                 if (!stale() && writeCount.current === write) {
                   setBoth(loaded);
                   readsShown.current++;
+                  announceOwed(loaded);
                   loadedFamily.current = loaded.familyId ?? null;
                   failedBase.current = null;
                   shown = true;
