@@ -29,6 +29,9 @@ export default function Family() {
   // Edit the start day as a draft; save it only when it's a real date that isn't in the future.
   const [startDraft, setStartDraft] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // A new invite code made here shows at once (the family re-reads after it); 'failed' if the server refused or was unreachable.
+  const [newCode, setNewCode] = useState<{ familyId?: string; code: string } | null>(null);
+  const [codeErr, setCodeErr] = useState(false);
   const [startError, setStartError] = useState(false);
   const commitStart = () => {
     if (startDraft === null) return;
@@ -69,9 +72,20 @@ export default function Family() {
     else router.replace('/');
   };
 
+  const inviteCode = newCode && newCode.familyId === state.familyId ? newCode.code : state.inviteCode;
+  // An approver can replace the code, so someone removed (or never meant to join) can't keep asking with the old one.
+  const regenerateCode = async () => {
+    setCodeErr(false);
+    setCopied(false);
+    const { data, error } = (await supabase?.rpc('regenerate_family_code', { p_family: state.familyId })) ?? { data: null, error: { message: 'offline' } };
+    if (error || typeof data !== 'string' || !data) return setCodeErr(true);
+    setNewCode({ familyId: state.familyId, code: data });
+    await refresh().catch(() => {});
+  };
+
   const shareInvite = () => {
     // One tap for the relative: the link opens FamilyBridge with "Join my family" and the code filled in.
-    const message = t('shareMessageLink', { code: state.inviteCode, link: inviteLink(state.inviteCode ?? '') });
+    const message = t('shareMessageLink', { code: inviteCode, link: inviteLink(inviteCode ?? '') });
     if (Platform.OS === 'web') {
       const nav = globalThis.navigator as Navigator | undefined;
       if (nav?.share) nav.share({ text: message }).catch(() => {});
@@ -97,11 +111,14 @@ export default function Family() {
       {synced ? (
         <Card tint={colors.bridgeSoft} style={{ gap: space(2) }}>
           <Label>{t('inviteCode')}</Label>
-          <H2 style={{ fontSize: 30, letterSpacing: 4, color: colors.bridgeDeep }}>{state.inviteCode}</H2>
+          <H2 style={{ fontSize: 30, letterSpacing: 4, color: colors.bridgeDeep }}>{inviteCode}</H2>
           <Small style={{ color: colors.ink }}>{t('inviteHelpLink')}</Small>
-          <Text selectable style={{ color: colors.bridgeDeep, fontWeight: '700', fontSize: 13 }}>{inviteLink(state.inviteCode ?? '')}</Text>
+          <Text selectable style={{ color: colors.bridgeDeep, fontWeight: '700', fontSize: 13 }}>{inviteLink(inviteCode ?? '')}</Text>
           <Button small icon="share-outline" title={t('shareInvite')} onPress={shareInvite} />
           {copied ? <Small style={{ color: colors.ink }}>{t('copiedTitle')} · {t('copiedBody')}</Small> : null}
+          {canManage ? <ConfirmButton icon="refresh" title={t('newCode.button')} confirmTitle={t('newCode.confirmTitle')} message={t('newCode.confirm')} onConfirm={regenerateCode} /> : null}
+          {newCode && newCode.familyId === state.familyId && !codeErr ? <Small style={{ color: colors.ink }}>{t('newCode.done')}</Small> : null}
+          {codeErr ? <Small style={{ color: colors.coral }}>{t('newCode.failed')}</Small> : null}
         </Card>
       ) : (
         <Intro icon="people" color={colors.bridge}>

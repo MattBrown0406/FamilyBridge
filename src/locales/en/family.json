@@ -6,6 +6,13 @@
   "shareMessage": "Join our family on FamilyBridge. Download the app, create an account, choose \"Join my family\" and enter code {{code}}",
   "copiedTitle": "Copied",
   "copiedBody": "Invite message copied to clipboard.",
+  "newCode": {
+    "button": "New code",
+    "confirmTitle": "Make a new code",
+    "confirm": "Make a new invite code? The old code and link stop working for anyone who hasn't joined yet. Members who already joined stay in the family.",
+    "done": "New code ready. Share it with anyone who still needs to join.",
+    "failed": "Couldn't make a new code. Check your connection and try again."
+  },
   "demoIntro": "Demo mode: tap a person to see FamilyBridge through their eyes. With a real account, each person signs in on their own phone.",
   "viewingAs": "Viewing as",
   "addWithoutPhone": "Add someone without a phone",
