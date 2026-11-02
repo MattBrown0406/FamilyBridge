@@ -21,7 +21,7 @@ import { serverNowMs } from '@/lib/serverClock';
 import { moneyEventAt } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { apptName } from '@/lib/labels';
-import { apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
+import { answeringMembers, apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
 import { medianReplyHours } from '@/lib/signals';
 import { fileShown } from '@/lib/shownFile';
 import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
@@ -252,7 +252,8 @@ function Plan({ row: r }: { row: CaseRow }) {
   const { t } = useTranslation('pro');
   const { pro, update, staffName } = usePro();
   const f = r.c.family;
-  const people = familyMembers(f);
+  // Only members who can answer for themselves agree to a boundary (as boundaries.tsx and boundaryAlignment count).
+  const people = answeringMembers(f);
   const memberName = (mid?: string) => f.members.find((m) => m.id === mid)?.name ?? '';
   const [draft, setDraft] = useState(r.c.link.guidance);
   const [saved, setSaved] = useState(false);
