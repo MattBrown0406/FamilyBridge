@@ -79,6 +79,7 @@
   },
   "file": "Family file",
   "notLinked": "This family isn't connected to your practice (or they disconnected).",
+  "notLinkedBack": "Back to caseload",
   "leadLine": "Lead: {{name}}",
   "unassigned": "Unassigned",
   "sharing": "What this family shares with you",
