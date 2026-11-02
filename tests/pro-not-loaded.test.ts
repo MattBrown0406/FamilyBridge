@@ -59,3 +59,21 @@ test('ProNotLoaded: a spinner while loading, the load error otherwise', () => {
   assert.equal(find(tree, (n) => n.type === 'AI'), null);
   assert.ok(find(tree, (n) => n.type === 'Small' && n.props.children === 'Could not load'));
 });
+
+test('Practice tab: a first read that failed shows the error (no endless spinner), and Sign out stays', () => {
+  const failed = { ...notLoaded, loading: false, error: 'Could not load the practice' };
+  const tree = render('app/pro/(tabs)/practice.tsx', { usePro: failed, useCaseload: { rows: [] }, useFamily: { mode: 'pro', signOut: () => {} }, useBrand: null });
+  const gate = find(tree, (n) => n.type === 'ProNotLoaded');
+  assert.ok(gate, 'the loading / error state, which shows the error once loading is over');
+  assert.ok(find(gate, (n) => n.props?.title === 'signOut'), 'Sign out under it');
+  assert.equal(find(tree, (n) => n.type === 'ActivityIndicator'), null, 'no spinner of its own');
+});
+
+test('ProNotLoaded keeps what is given under it', () => {
+  const { ProNotLoaded } = loadModule('src/components/pro/ProNotLoaded.tsx', {
+    'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
+    'expo-router': { Stack: { Screen: 'StackScreen' } }, 'react-native': { ActivityIndicator: 'AI' },
+    '@/components/ui': { Screen: 'Screen', Small: 'Small' }, '@/store/ProStore': { usePro: () => ({ loading: false, error: 'x' }) }, '@/theme': { colors: {} },
+  });
+  assert.ok(find(ProNotLoaded({ children: { type: 'Out', props: {} } }), (n) => n.type === 'Out'));
+});

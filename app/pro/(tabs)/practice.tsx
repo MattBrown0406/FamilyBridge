@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Image, Platform, Share, Text, View } from 'react-native';
+import { Image, Platform, Share, Text, View } from 'react-native';
 import { AccountSection } from '@/components/AccountSection';
 import { AdminEntry } from '@/components/admin/AdminEntry';
 import { useBrand } from '@/components/BrandProvider';
@@ -13,6 +13,7 @@ import { PlanCard } from '@/components/pro/PlanCard';
 import { Avatar, Body, Button, Card, H2, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { useFamily } from '@/store/FamilyStore';
 import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
+import { ProNotLoaded } from '@/components/pro/ProNotLoaded';
 import { usePro } from '@/store/ProStore';
 import { staffStats, useCaseload } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
@@ -111,13 +112,13 @@ export default function Practice() {
     setMadeCode({ org: orgId, code: data });
     setStaffRead((n) => n + 1);
   };
-  // Still loading, or this account is no longer on the team: always leave a way out.
+  // Still loading, its first read failed (the error, not a spinner forever), or this account is no longer on the
+  // team: always leave a way out.
   if (!pro) {
     return (
-      <Screen>
-        <ActivityIndicator color={colors.muted} />
+      <ProNotLoaded>
         <Button kind="ghost" icon="log-out-outline" title={t('signOut')} onPress={signOut} />
-      </Screen>
+      </ProNotLoaded>
     );
   }
   const code = mode === 'pro' ? staffCode : pro.org.staffCode;

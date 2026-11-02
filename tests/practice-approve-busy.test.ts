@@ -23,7 +23,7 @@ function mount(approveStaff: (id: string, approve: boolean) => Promise<string | 
     '@/components/LanguagePicker': { LanguagePicker: 'LP' }, '@/components/pro/BrandingCard': { BrandingCard: 'BC' }, '@/components/pro/ConnectFamilies': { ConnectFamilies: 'CF' },
     '@/components/pro/PlanCard': { PlanCard: 'PC' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'pro', signOut: async () => {}, leaveDemo: () => {}, isAdmin: false }) },
-    '@/components/pro/ProErrorBanner': { ProErrorBanner: 'PEB' }, '@/store/ProStore': { usePro: () => ({ pro, me: pro.staff[0], approveStaff, resetDemo: () => {}, refresh: async () => {} }) },
+    '@/components/pro/ProErrorBanner': { ProErrorBanner: 'PEB' }, '@/components/pro/ProNotLoaded': { ProNotLoaded: 'PNL' }, '@/store/ProStore': { usePro: () => ({ pro, me: pro.staff[0], approveStaff, resetDemo: () => {}, refresh: async () => {} }) },
     '@/store/useCaseload': { staffStats: () => ({}), useCaseload: () => ({ rows: [] }) }, '@/theme': { colors: {}, radius: {}, space: () => 0 },
     '@/lib/supabase': { supabase: { rpc: (n: string, a: any) => (calls.push([n, a]), rpc()) } }, '@/components/ConfirmButton': { ConfirmButton: 'ConfirmButton' },
     '@/lib/removeErrors': { removeStaffErrorKey: () => 'k' },
