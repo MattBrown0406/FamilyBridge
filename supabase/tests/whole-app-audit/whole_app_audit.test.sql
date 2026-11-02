@@ -4035,5 +4035,76 @@ do $$ begin
           where id = '00000000-0000-0000-0000-0000000599e1'), 'nothing written by the refused calls';
 end $$;
 
+-- 59l) Push tokens: a direct insert or update is refused (writes go through claim_push_token); claim_push_token
+--      still claims and re-claims; the owner still reads and deletes their row; release_push_token still works
+--      without a session; the table refuses a bad token or platform even from a trusted writer.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-000000059ba1'), ('00000000-0000-0000-0000-000000059ba2');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-000000059ba1';
+do $$ declare ok boolean; n int; begin
+  ok := false;
+  begin
+    insert into push_tokens(token, user_id, platform) values ('not-an-expo-token', '00000000-0000-0000-0000-000000059ba1', 'windows');
+  exception when insufficient_privilege then ok := true;
+  end;
+  assert ok, 'a direct insert is refused';
+  ok := false;
+  begin
+    insert into push_tokens(token, user_id, platform) values ('ExponentPushToken[direct-insert-59l]', '00000000-0000-0000-0000-000000059ba1', 'ios');
+  exception when insufficient_privilege then ok := true;
+  end;
+  assert ok, 'even a well-formed one';
+  perform claim_push_token('ExponentPushToken[abcdefghijklmnop59l]', 'ios', 'en');
+  assert (select platform = 'ios' and locale = 'en' from push_tokens where token = 'ExponentPushToken[abcdefghijklmnop59l]'), 'claimed and readable';
+  update push_tokens set platform = 'windows', token = 'evil' where token = 'ExponentPushToken[abcdefghijklmnop59l]';
+  get diagnostics n = row_count;
+  assert n = 0, 'a direct update changes nothing';
+  ok := false;
+  begin
+    perform claim_push_token('not-an-expo-token', 'ios', 'en');
+  exception when others then ok := sqlerrm = 'bad token';
+  end;
+  assert ok, 'claim_push_token still checks the token';
+  -- Another person signs in on the same device: the token moves to them; the first can't read it any more.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000059ba2', true);
+  perform claim_push_token('ExponentPushToken[abcdefghijklmnop59l]', 'android', 'es');
+  perform claim_push_token('ExponentPushToken[secondtoken0059l]', 'web', 'en');
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000059ba1', true);
+  assert not exists (select 1 from push_tokens where token = 'ExponentPushToken[abcdefghijklmnop59l]'), 'not the old owner''s';
+  delete from push_tokens where token = 'ExponentPushToken[abcdefghijklmnop59l]';
+  get diagnostics n = row_count;
+  assert n = 0, 'nor can they delete it';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000059ba2', true);
+  assert (select user_id = '00000000-0000-0000-0000-000000059ba2' and platform = 'android' and locale = 'es' from push_tokens
+          where token = 'ExponentPushToken[abcdefghijklmnop59l]'), 're-claimed by the new owner';
+  assert (select platform = 'ios' from push_tokens where token = 'ExponentPushToken[secondtoken0059l]'), 'an unknown platform still becomes ios';
+  delete from push_tokens where token = 'ExponentPushToken[secondtoken0059l]';
+  get diagnostics n = row_count;
+  assert n = 1, 'the owner deletes their row';
+end $$;
+-- release_push_token works without a session (anon), as before.
+set local role anon;
+set local request.jwt.claim.sub = '';
+select release_push_token('ExponentPushToken[abcdefghijklmnop59l]');
+reset role;
+do $$ declare ok boolean; begin
+  assert not exists (select 1 from push_tokens where token like 'ExponentPushToken[%59l]'), 'released';
+  ok := false;
+  begin
+    insert into push_tokens(token, user_id, platform) values ('junk', '00000000-0000-0000-0000-000000059ba1', 'ios');
+  exception when check_violation then ok := true;
+  end;
+  assert ok, 'the table refuses a bad token';
+  ok := false;
+  begin
+    insert into push_tokens(token, user_id, platform) values ('ExponentPushToken[platformcheck59l]', '00000000-0000-0000-0000-000000059ba1', 'windows');
+  exception when check_violation then ok := true;
+  end;
+  assert ok, 'and a bad platform';
+  assert (select count(*) = 2 from pg_constraint where conrelid = 'public.push_tokens'::regclass and not convalidated
+          and conname in ('push_tokens_token_format', 'push_tokens_platform_check')), 'both checks added not valid';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

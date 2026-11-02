@@ -3320,3 +3320,20 @@ returns table (family_id uuid) language sql volatile security definer set search
   select p.id from picked p join claimed c on c.id = p.id order by p.at;
 $$;
 revoke all on function public.families_needing_insights(int) from public, anon, authenticated;
+
+-- 59l) Push tokens: push_tokens_own was FOR ALL, so a signed-in user could insert or update any token text and
+--     platform directly, around claim_push_token's checks. The app writes only through claim_push_token and
+--     release_push_token (src/lib/push.ts) and the edge functions use the service role, so the owner keeps read
+--     and delete only. The table also refuses a token that isn't an Expo push token and a platform other than ios
+--     or android, the rules claim_push_token applies; NOT VALID, so rows already stored can't stop the migration
+--     (a new or changed row is checked).
+drop policy if exists push_tokens_own on public.push_tokens;
+drop policy if exists push_tokens_read on public.push_tokens;
+create policy push_tokens_read on public.push_tokens for select using (user_id = auth.uid());
+drop policy if exists push_tokens_delete on public.push_tokens;
+create policy push_tokens_delete on public.push_tokens for delete using (user_id = auth.uid());
+alter table public.push_tokens drop constraint if exists push_tokens_token_format;
+alter table public.push_tokens add constraint push_tokens_token_format
+  check (token ~ '^Expo(nent)?PushToken\[[^\]]{8,200}\]$') not valid;
+alter table public.push_tokens drop constraint if exists push_tokens_platform_check;
+alter table public.push_tokens add constraint push_tokens_platform_check check (platform in ('ios', 'android')) not valid;
