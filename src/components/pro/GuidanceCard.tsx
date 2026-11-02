@@ -1,0 +1,81 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { TextInput } from 'react-native';
+import { Button, Card, H2, Row, Small } from '@/components/ui';
+import { GUIDANCE_MAX } from '@/lib/guidanceDraft';
+import type { WriteOutcome } from '@/store/ProStore';
+import { colors, radius, space } from '@/theme';
+
+/**
+ * A practice's guidance for the family's AI Coach (Plan tab). It follows a teammate's change unless this person is
+ * mid-edit. While this person's own save is on its way, a change to the guidance is that save (or its rollback when
+ * the server refuses it): the save's own outcome decides, so a refused save keeps what they typed and says so, and a
+ * teammate's edit after a save that went through is followed.
+ */
+export function GuidanceCard({ guidance, save }: { guidance: string; save: (text: string) => Promise<WriteOutcome> }) {
+  const { t } = useTranslation('pro');
+  const [draft, setDraft] = useState(guidance);
+  const [saved, setSaved] = useState(false);
+  const [refused, setRefused] = useState(false);
+  const base = useRef(guidance);
+  const saving = useRef<{ text: string } | null>(null);
+  useEffect(() => {
+    if (guidance === base.current) return;
+    const was = base.current;
+    base.current = guidance;
+    if (saving.current) return;
+    setDraft((d) => (d === was ? guidance : d));
+    setSaved(false);
+  }, [guidance]);
+
+  const onSave = async () => {
+    const mine = { text: draft.trim().slice(0, GUIDANCE_MAX) };
+    saving.current = mine;
+    setRefused(false);
+    setSaved(true);
+    const outcome = await save(mine.text);
+    // A newer save decides.
+    if (saving.current !== mine) return;
+    saving.current = null;
+    if (outcome === 'refused') {
+      setSaved(false);
+      setRefused(true);
+      return;
+    }
+    // Saved. If a teammate changed it since, show theirs unless this person has typed again meanwhile.
+    const now = base.current;
+    setDraft((d) => (d.trim() === mine.text ? now : d));
+    setSaved(now === mine.text);
+  };
+
+  return (
+    <Card tint={colors.plumSoft} style={{ gap: space(2.5) }}>
+      <Row>
+        <Ionicons name="sparkles" size={18} color={colors.plum} />
+        <H2 style={{ fontSize: 15, flex: 1 }}>{t('guidanceTitle')}</H2>
+      </Row>
+      <Small style={{ color: colors.ink }}>{t('guidanceBody')}</Small>
+      <TextInput
+        value={draft}
+        onChangeText={(v) => {
+          setDraft(v);
+          setSaved(false);
+          setRefused(false);
+        }}
+        multiline
+        maxLength={GUIDANCE_MAX}
+        accessibilityLabel={t('guidanceTitle')}
+        placeholder={t('guidancePlaceholder')}
+        placeholderTextColor="#9AA5B1"
+        style={{ minHeight: 110, backgroundColor: colors.card, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line, padding: 12, fontSize: 15, color: colors.ink, textAlignVertical: 'top' }}
+      />
+      {draft.length >= GUIDANCE_MAX - 200 ? <Small style={{ alignSelf: 'flex-end', color: draft.length >= GUIDANCE_MAX ? colors.coral : colors.muted }}>{t('guidanceLength', { count: draft.length, max: GUIDANCE_MAX })}</Small> : null}
+      {refused ? <Small style={{ color: colors.coral }}>{t('guidanceNotSaved')}</Small> : null}
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Small>{t('guidanceVisible')}</Small>
+        <Button small title={saved ? t('saved') : t('common:actions.save')} kind={saved ? 'success' : 'primary'} disabled={draft === guidance && !saved} onPress={onSave} />
+      </Row>
+    </Card>
+  );
+}

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { SCOPE_ICON } from '@/components/care/ScopeToggles';
@@ -24,7 +24,7 @@ import { apptName } from '@/lib/labels';
 import { answeringMembers, apptAttendance, boundaryAlignment, familyMembers, medAdherence, meetingsThisWeek, pct } from '@/lib/scores';
 import { medianReplyHours } from '@/lib/signals';
 import { fileShown } from '@/lib/shownFile';
-import { followGuidance, GUIDANCE_MAX, saveUndone } from '@/lib/guidanceDraft';
+import { GuidanceCard } from '@/components/pro/GuidanceCard';
 import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
 import { usePro } from '@/store/ProStore';
 import { TogetherSummary } from '@/components/pro/TogetherSummary';
@@ -251,60 +251,17 @@ function Overview({ row: r }: { row: CaseRow }) {
 
 function Plan({ row: r }: { row: CaseRow }) {
   const { t } = useTranslation('pro');
-  const { pro, update, staffName, error } = usePro();
+  const { pro, update, staffName } = usePro();
   const f = r.c.family;
   // Only members who can answer for themselves agree to a boundary (as boundaries.tsx and boundaryAlignment count).
   const people = answeringMembers(f);
   const memberName = (mid?: string) => f.members.find((m) => m.id === mid)?.name ?? '';
-  const [draft, setDraft] = useState(r.c.link.guidance);
-  const [saved, setSaved] = useState(false);
-  const [refused, setRefused] = useState(false);
-  // Follow changes made by a teammate unless this person is mid-edit; a refused save keeps what they typed.
-  const base = useRef(r.c.link.guidance);
-  const lastSaved = useRef<string | null>(null);
-  useEffect(() => {
-    const next = r.c.link.guidance;
-    if (next === base.current) return;
-    const was = base.current;
-    const failed = !!error;
-    setDraft((d) => followGuidance(d, was, next, lastSaved.current, failed));
-    setRefused(saveUndone(was, next, lastSaved.current, failed));
-    setSaved((w) => w && next === lastSaved.current);
-    base.current = next;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [r.c.link.guidance]);
   const staff = pro!.staff.filter((x) => x.status === 'active');
   const setLink = (patch: Partial<typeof r.c.link>) =>
     update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === r.c.link.id ? { ...c, link: { ...c.link, ...patch } } : c)) }));
   return (
     <View style={{ gap: space(4) }}>
-      <Card tint={colors.plumSoft} style={{ gap: space(2.5) }}>
-        <Row>
-          <Ionicons name="sparkles" size={18} color={colors.plum} />
-          <H2 style={{ fontSize: 15, flex: 1 }}>{t('guidanceTitle')}</H2>
-        </Row>
-        <Small style={{ color: colors.ink }}>{t('guidanceBody')}</Small>
-        <TextInput
-          value={draft}
-          onChangeText={(v) => {
-            setDraft(v);
-            setSaved(false);
-            setRefused(false);
-          }}
-          multiline
-          maxLength={GUIDANCE_MAX}
-          accessibilityLabel={t('guidanceTitle')}
-          placeholder={t('guidancePlaceholder')}
-          placeholderTextColor="#9AA5B1"
-          style={{ minHeight: 110, backgroundColor: colors.card, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line, padding: 12, fontSize: 15, color: colors.ink, textAlignVertical: 'top' }}
-        />
-        {draft.length >= GUIDANCE_MAX - 200 ? <Small style={{ alignSelf: 'flex-end', color: draft.length >= GUIDANCE_MAX ? colors.coral : colors.muted }}>{t('guidanceLength', { count: draft.length, max: GUIDANCE_MAX })}</Small> : null}
-        {refused ? <Small style={{ color: colors.coral }}>{t('guidanceNotSaved')}</Small> : null}
-        <Row style={{ justifyContent: 'space-between' }}>
-          <Small>{t('guidanceVisible')}</Small>
-          <Button small title={saved ? t('saved') : t('common:actions.save')} kind={saved ? 'success' : 'primary'} disabled={draft === r.c.link.guidance && !saved} onPress={() => { const v = draft.trim().slice(0, GUIDANCE_MAX); lastSaved.current = v; setRefused(false); setLink({ guidance: v }); setSaved(true); }} />
-        </Row>
-      </Card>
+      <GuidanceCard key={r.c.link.id} guidance={r.c.link.guidance} save={(guidance) => setLink({ guidance })} />
 
       <Card style={{ gap: space(2) }}>
         <Label>{t('leadTitle')}</Label>
