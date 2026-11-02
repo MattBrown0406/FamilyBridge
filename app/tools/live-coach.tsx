@@ -61,6 +61,8 @@ export default function LiveCoach() {
   const [elapsed, setElapsed] = useState(0);
   const [sample, setSample] = useState(false);
   const [localCrisis, setLocalCrisis] = useState(false);
+  // Where in the transcript to look for crisis words: after a dismissed alarm, only what's said from then on.
+  const crisisFrom = useRef(0);
 
   const committed = useRef('');
   const interim = useRef('');
@@ -118,7 +120,7 @@ export default function LiveCoach() {
   const onText = useCallback(() => {
     const text = fullText();
     setTranscript(text);
-    if (looksLikeCrisis(text)) setLocalCrisis(true);
+    if (looksLikeCrisis(text.slice(crisisFrom.current))) setLocalCrisis(true);
     if (!live || sampleRef.current) return;
     const newWords = wordCount(text) - lastCueWords.current;
     if (newWords >= WORDS_PER_CUE && Date.now() - lastCueAt.current >= MIN_GAP_MS) request('cue');
@@ -175,6 +177,7 @@ export default function LiveCoach() {
     setDebrief(null);
     setError(null);
     setLocalCrisis(false);
+    crisisFrom.current = 0;
     setElapsed(0);
     startedAt.current = Date.now();
     sessionFamily.current = state.familyId;
@@ -305,7 +308,7 @@ export default function LiveCoach() {
     };
   }, []);
 
-  const shown = localCrisis ? { state: 'crisis' as LiveState, cue: t('crisisCue') } : cue;
+  const shown = cue;
   const mmss = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
 
   return (
@@ -381,6 +384,17 @@ export default function LiveCoach() {
             <Text style={styles.timer}>{mmss}</Text>
           </Row>
 
+          {/* Words in the transcript can be a false alarm ("I can't go on"), so this sits above the coaching, not in its place. */}
+          {localCrisis ? (
+            <View style={[styles.cueCard, { backgroundColor: STATE_COLOR.crisis }]}>
+              <Row style={{ gap: 8 }}>
+                <Ionicons name={STATE_ICON.crisis} size={20} color="#fff" />
+                <Text style={styles.stateLabel}>{t('state.crisis')}</Text>
+              </Row>
+              <Text style={styles.cueText}>{t('crisisCue')}</Text>
+            </View>
+          ) : null}
+
           <View style={[styles.cueCard, { backgroundColor: shown ? STATE_COLOR[shown.state] : colors.bridgeDeep }]}>
             <Row style={{ gap: 8 }}>
               <Ionicons name={shown ? STATE_ICON[shown.state] : 'ear'} size={20} color="#fff" />
@@ -391,11 +405,12 @@ export default function LiveCoach() {
             {sample && cue ? <Text style={styles.sampleTag}>{t('sampleTag')}</Text> : null}
           </View>
 
-          {shown?.state === 'crisis' ? (
+          {localCrisis || shown?.state === 'crisis' ? (
             <Row style={{ gap: 8, flexWrap: 'wrap' }}>
               <Button kind="danger" icon="call" title="911" onPress={() => callNumber('911')} />
               <Button kind="danger" icon="chatbubble-ellipses" title="988" onPress={() => callNumber('988')} />
               <Button kind="ghost" title={t('openSos')} onPress={() => router.push('/tools/crisis')} />
+              {localCrisis ? <Button kind="ghost" title={t('crisisDismiss')} onPress={() => { crisisFrom.current = fullText().length; setLocalCrisis(false); }} /> : null}
             </Row>
           ) : null}
 

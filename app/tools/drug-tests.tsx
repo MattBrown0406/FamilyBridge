@@ -117,7 +117,10 @@ export default function DrugTests() {
       const read = labDay(out.day);
       if (read) setDay(read);
       if (out.kind !== 'unknown') setKind(out.kind);
-      if (out.result !== 'unknown') setResult(out.result);
+      // A result the AI couldn't read is left to the person, not the form's default "Negative" (which adds to the streak).
+      setResult(out.result === 'unknown' ? 'pending' : out.result);
+      // A scan says nothing about whether anyone watched the test.
+      setObserved(false);
       setSubs(out.substances.filter((x) => (SUBSTANCES as readonly string[]).includes(x)));
       setSource('lab');
       setNote(out.lab ?? '');

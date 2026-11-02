@@ -199,7 +199,7 @@ export default function Today() {
       {counting ? (
         <LinearGradient colors={[colors.bridgeDeep, colors.bridge]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
           <Row style={{ justifyContent: 'space-between' }}>
-            <View>
+            <View style={{ flex: 1 }}>
               <Text style={styles.heroLabel}>{t('hero.label', { name: (r?.name ?? lovedName).toUpperCase() })}</Text>
               <Row style={{ alignItems: 'flex-end', gap: 8 }}>
                 <Text style={styles.heroNum}>{sober}</Text>
@@ -294,7 +294,7 @@ export default function Today() {
             [
               ['people', t('quick.logMeeting'), '/tools/meetings', colors.bridge],
               ['trophy', t('quick.shareWin'), '/tools/wins', colors.sunrise],
-              ['hand-left', t('quick.askPause'), '/(tabs)/chat', colors.plum],
+              ['hand-left', t('quick.askPause'), '/(tabs)/chat?pause=1', colors.plum],
               helper ? ['hand-left', tt('today.askQuick'), '/tools/ask', colors.plum] : ['wallet', t('quick.moneyRequest'), '/tools/finances', colors.sage],
             ] as [IconName, string, Href, string][]
           ).map(([icon, label, href, color]) => (

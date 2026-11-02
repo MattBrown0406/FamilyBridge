@@ -91,7 +91,7 @@ function mountChat(store: any) {
   };
   const el = (type: any, props: any) => ({ type, props });
   const Chat = loadModule('app/(tabs)/chat.tsx', {
-    '@expo/vector-icons': { Ionicons: 'Ionicons' }, 'expo-router': { router: { push: () => {} } },
+    '@expo/vector-icons': { Ionicons: 'Ionicons' }, 'expo-router': { router: { push: () => {} }, useLocalSearchParams: () => ({}) },
     react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'Fragment' },
     '@react-navigation/elements': { useHeaderHeight: () => 0 },
     'react-i18next': { useTranslation: () => ({ t: (k: string, o?: any) => (/pause\.(message|nameChanged)/.test(k) ? `${k}|${o?.name ?? ''}|${o?.topic ?? ''}` : k) }) },
@@ -102,6 +102,7 @@ function mountChat(store: any) {
     '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
     '@/lib/id': { uid: () => 'new-id' },
     '@/lib/limits': { LIMITS: { message: 4000 }, limitTyped: (_a: string, b: string) => b, overLimit: () => false },
+    '@/components/safety/CrisisNotice': { CrisisNotice: 'CrisisNotice' }, '@/lib/coach': { looksLikeCrisis: () => false },
     '@/lib/moderation': { moderate: () => ({ level: 'ok', reasons: [] }) },
     '@/lib/refusedDraft': { restoreDraft: (_now: string, typed: string) => typed },
     '@/lib/pauseNotice': { pauseNoticeText: (m: any) => `notice-from:${m.postedBy ?? 'stored'}` },

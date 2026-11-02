@@ -23,7 +23,12 @@
   },
   "subscribe": "Suscribirme",
   "restore": "Restaurar compras",
-  "thanks": "¡Bienvenido a Plus! Ya lo tiene toda tu familia.",
+  "safety": {
+    "title": "¿Alguien está en peligro ahora mismo?",
+    "body": "La ayuda en crisis siempre es gratis. Llama al 911, o llama o envía un mensaje de texto al 988. Usa Narcan si sospechas una sobredosis de opioides.",
+    "open": "Ver opciones de crisis"
+  },
+  "thanks": "¡Bienvenida a Plus! Ya lo tiene toda tu familia.",
   "pending": "Tu compra se está procesando. Se activará en breve.",
   "failed": "La compra no se completó. No se te cobró nada.",
   "paymentPending": "Tu compra está esperando aprobación (por ejemplo, de quien administra tu grupo familiar de Apple). Plus se activa cuando la aprueben.",
@@ -33,7 +38,7 @@
   "demo": "Crea una cuenta para suscribirte. El modo demo es gratis y solo existe en este dispositivo.",
   "webOnly": "Las suscripciones están disponibles en la app de FamilyBridge para iPhone.",
   "comingSoon": "Las suscripciones llegarán pronto. Todo lo demás ya se puede usar gratis.",
-  "legal": "El pago se carga a tu Apple ID. Las suscripciones se renuevan automáticamente a menos que se cancelen al menos 24 horas antes del final del período. Adminístrala o cancélala cuando quieras en los ajustes de tu App Store.",
+  "legal": "El pago se carga a tu Apple ID. Las suscripciones se renuevan automáticamente a menos que se cancelen al menos 24 horas antes del final del período. Adminístralas o cancélalas cuando quieras en los ajustes de tu App Store.",
   "terms": "Términos del servicio",
   "manage": "Administrar suscripción",
   "sponsored": "Family Plus está incluido por {{org}} mientras trabajen con ellos. No tienes que pagar nada.",

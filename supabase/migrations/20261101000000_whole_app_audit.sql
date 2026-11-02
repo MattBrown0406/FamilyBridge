@@ -1919,6 +1919,8 @@ begin
   alter table public.finance_requests disable trigger guard_finance_request;
   update public.finance_requests r set status = 'pending', decided_at = null
    where r.status = 'declined' and jsonb_typeof(r.votes) = 'object'
+     -- Only recent ones: a family won't remember, or want back, a request from months ago.
+     and r.created_at > now() - interval '60 days'
      and not exists (select 1 from jsonb_each_text(case when jsonb_typeof(r.votes) = 'object' then r.votes else '{}' end) v
                      where v.value = 'no');
   get diagnostics n = row_count;

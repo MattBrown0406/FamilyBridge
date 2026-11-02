@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback } from 'react';
 import i18n from '@/i18n';
 import { friendlyError } from '@/lib/errors';
@@ -24,8 +25,27 @@ const DEMO_FOUNDER = { id: 'demo-staff-founder', orgId: DEMO_CRISIS_ORG.id, name
  * When this device last bought an extra SOS session, per family. The credit arrives a little later (App Store →
  * RevenueCat → webhook); until it does, the screen offers "Start my session" instead of a second purchase.
  */
-const bought = new Map<string, number>();
+const bought = new Map<string, number>(); // family → until when
 const CREDIT_WAIT = 30 * 60e3;
+/** A payment the store is holding (Ask to Buy) can take a while, but not so long that a declined one blocks SOS for days. */
+const HELD_WAIT = 2 * 3600e3;
+/** On the device too: paying $399, then closing the app before the credit arrives, must not offer the purchase again. */
+const BOUGHT_KEY = 'fb.sosBought';
+let boughtRead: Promise<void> | null = null;
+const readBought = () =>
+  (boughtRead ??= AsyncStorage.getItem(BOUGHT_KEY)
+    .then((raw) => {
+      for (const [family, until] of JSON.parse(raw ?? '[]') as [string, number][]) if (!bought.has(family)) bought.set(family, until);
+    })
+    .catch(() => {}));
+const keepBought = () => void AsyncStorage.setItem(BOUGHT_KEY, JSON.stringify([...bought])).catch(() => {});
+const markBought = (family: string, wait: number) => {
+  bought.set(family, Date.now() + wait);
+  keepBought();
+};
+const clearBought = (family: string) => {
+  if (bought.delete(family)) keepBought();
+};
 
 export interface CrisisLineStatus {
   configured: boolean;
@@ -224,7 +244,7 @@ export function useCare() {
         const m = error.message;
         return { error: m.includes('purchase required') ? 'purchase-required' : m.includes('plus required') ? 'plus-required' : m.includes('not configured') ? 'not-configured' : 'error' };
       }
-      bought.delete(state.familyId);
+      clearBought(state.familyId);
       // The session has started: a failed read now must not swap the SOS screen for the offline one (the caller opens
       // the conversation from the link read below). A quiet read keeps the screen, and one that starts after this write
       // (not a read already running from before it); the live change event and the reconnect catch-up read bring the
@@ -268,16 +288,16 @@ export function useCare() {
 
   /** A purchase from this device whose credit hasn't reached the server yet (so don't offer to buy again). */
   const creditPending = useCallback(() => {
-    const at = bought.get(state.familyId ?? 'demo');
-    return !!at && Date.now() - at < CREDIT_WAIT;
+    const until = bought.get(state.familyId ?? 'demo');
+    return !!until && Date.now() < until;
   }, [state.familyId]);
-  const creditArrived = useCallback(() => void bought.delete(state.familyId ?? 'demo'), [state.familyId]);
+  const creditArrived = useCallback(() => clearBought(state.familyId ?? 'demo'), [state.familyId]);
 
   /**
    * Buy one extra 24-hour session, then wait for the server to record the credit
    * (RevenueCat → webhook). Returns 'ok' | 'cancelled' | 'pending' | 'unavailable' | 'error'.
    */
-  const buyExtraSession = useCallback(async (): Promise<'ok' | 'cancelled' | 'pending' | 'unavailable' | 'error'> => {
+  const buyExtraSession = useCallback(async (): Promise<'ok' | 'cancelled' | 'pending' | 'unavailable' | 'error' | 'held'> => {
     if (!synced) {
       update((s) => {
         const c = s.care ?? EMPTY;
@@ -296,11 +316,11 @@ export function useCare() {
     } catch (e) {
       if (!isPaymentPending(e)) return 'error';
       // Waiting for approval: another purchase now would charge twice once it's approved.
-      bought.set(state.familyId ?? 'demo', Date.now());
-      return 'pending';
+      markBought(state.familyId ?? 'demo', HELD_WAIT);
+      return 'held';
     }
     if (!paid) return 'cancelled';
-    bought.set(state.familyId ?? 'demo', Date.now());
+    markBought(state.familyId ?? 'demo', CREDIT_WAIT);
     for (let i = 0; i < 15; i++) {
       await new Promise((r) => setTimeout(r, 2000));
       if (((await crisisStatus().catch(() => null))?.credits ?? 0) > before) return 'ok';
@@ -339,5 +359,5 @@ export function useCare() {
     [synced, state.familyId, update, poll, me.id],
   );
 
-  return { care, canDecide, previewOrg, connect, setScopes, setLinkAi, disconnect, decideHandoff, sendMessage, toggleTask, canToggleTask, defaultScopes: DEFAULT_SCOPES, crisisStatus, startCrisis, sendUrgent, buyExtraSession, creditPending, creditArrived };
+  return { care, canDecide, previewOrg, connect, setScopes, setLinkAi, disconnect, decideHandoff, sendMessage, toggleTask, canToggleTask, defaultScopes: DEFAULT_SCOPES, crisisStatus, startCrisis, sendUrgent, buyExtraSession, creditPending, creditArrived, whenCreditKnown: readBought };
 }

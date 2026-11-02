@@ -883,7 +883,9 @@ test('round 25: money amounts must fit numeric(10,2) above 0, and a wrong one ke
   assert.equal(read('99,999,999.99'), 99999999.99);
   assert.equal(read('99.999.999,99'), 99999999.99);
   // Rounded to cents first, as the column stores it.
-  assert.equal(read('10.456'), 10.46);
+  assert.equal(read('10.4567'), 10.46);
+  // Three digits after one dot are thousands, as in much of the Spanish-speaking world.
+  assert.equal(read('1.250'), 1250);
   assert.equal(read('0.004'), null);
   assert.equal(read('0'), null);
   assert.equal(read(''), null);

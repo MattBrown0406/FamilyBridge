@@ -13,6 +13,9 @@ import { ChoicePressable } from '@/components/ChoicePressable';
 const ICON: Record<FamilyStage, 'alert-circle' | 'medkit' | 'sunny'> = { active: 'alert-circle', treatment: 'medkit', recovery: 'sunny' };
 
 /** Where the family is right now (still using / in treatment / early recovery). Family helpers set it. */
+/** With no one added yet the name is "your loved one", at the start of the sentence. */
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 export function StagePicker({ onPicked }: { onPicked?: () => void }) {
   const { t } = useTranslation('together');
   const { state, update } = useFamily();
@@ -50,7 +53,7 @@ export function StagePicker({ onPicked }: { onPicked?: () => void }) {
             <Ionicons name={ICON[k]} size={22} color={on ? colors.plum : colors.muted} />
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ fontWeight: '800', fontSize: 15, color: on ? colors.plum : colors.ink }}>{t(`stage.${k}.name`)}</Text>
-              <Small>{t(`stage.${k}.desc`, { name: lovedName })}</Small>
+              <Small>{sentence(t(`stage.${k}.desc`, { name: lovedName }))}</Small>
             </View>
             {on ? <Ionicons name="checkmark-circle" size={20} color={colors.plum} /> : null}
           </ChoicePressable>

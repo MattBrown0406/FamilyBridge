@@ -1,4 +1,4 @@
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
@@ -20,7 +20,7 @@ const PAY: readonly PayMethod[] = ['vendor', 'reimburse', 'cash'];
 
 export default function Finances() {
   const { t } = useTranslation('finances');
-  const { state, me, member, mode, update } = useFamily();
+  const { state, me, member, mode, update, save } = useFamily();
   const PAY_LABEL = Object.fromEntries(PAY.map((p) => [p, t(`pay.${p}`)])) as Record<PayMethod, string>;
   const CAT_LABEL = Object.fromEntries(CATS.map((c) => [c, t(`categories.${c}`)])) as Record<(typeof CATS)[number], string>;
   const rules = state.financeRules;
@@ -75,10 +75,17 @@ export default function Finances() {
     const n = centsAmount(parseAmount(amount));
     if (n === null) return setAmountErr(true);
     const req: FinanceRequest = { id: uid(), requesterId: requester, amount: n, purpose: purpose.trim(), category: cat, payTo: pay, status: 'pending', votes: {}, receiptConfirmed: false, createdAt: new Date().toISOString() };
-    update((s) => ({ ...s, financeRequests: [req, ...s.financeRequests] }));
+    const typed = { amount, purpose };
     setOpen(false);
     setAmount('');
     setPurpose('');
+    // A refused or lost save takes the request back off: the sheet comes back with what was typed.
+    void save((s) => ({ ...s, financeRequests: [req, ...s.financeRequests] })).then((refused) => {
+      if (!refused) return;
+      setAmount(typed.amount);
+      setPurpose(typed.purpose);
+      setOpen(true);
+    });
   };
 
   const vote = (id: string, v: 'yes' | 'no') =>
@@ -122,6 +129,13 @@ export default function Finances() {
         <Button title={t('newRequest')} icon="add" onPress={() => setOpen(true)} style={{ flex: 1 }} />
         {canEditRules ? <Button title={t('moneyRules')} icon="options" kind="secondary" onPress={openRules} style={{ flex: 1 }} /> : null}
       </Row>
+      {/* The first thing a parent on her own tries: a request of her own has nobody to decide it. */}
+      {mode === 'synced' && askers.length === 1 && approvers.every((a) => a.id === me.id) ? (
+        <Card tint={colors.sunriseSoft} style={{ gap: space(2) }}>
+          <Small style={{ color: colors.ink }}>{t('alone.body')}</Small>
+          <Button small kind="secondary" icon="person-add" title={t('alone.action')} onPress={() => router.push('/tools/family')} />
+        </Card>
+      ) : null}
 
       <Section title={t('needsDecision')}>
         {pending.length === 0 ? <Empty icon="checkmark-done" title={t('empty.title')} body={t('empty.body')} /> : null}
@@ -159,7 +173,7 @@ export default function Finances() {
                   <Button small kind="danger" icon="close" title={r.votes[me.id] === 'no' ? t('vote.youDeclined') : t('vote.decline')} onPress={() => vote(r.id, 'no')} />
                 </Row>
               ) : (
-                <Small>{r.requesterId === me.id ? t('vote.waiting') : t('vote.onlyParents')}</Small>
+                <Small>{r.requesterId !== me.id ? t('vote.onlyParents') : mode === 'synced' && approvers.every((a) => a.id === r.requesterId) ? t('vote.noOneYet') : t('vote.waiting')}</Small>
               )}
               {/* The one who asked can take a pending request back (the server allows it), so one no one can vote on
                   doesn't wait here forever. */}

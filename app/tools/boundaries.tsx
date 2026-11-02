@@ -3,7 +3,9 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
+import { ConfirmButton } from '@/components/ConfirmButton';
 import { Avatar, Body, Button, Card, Chips, Field, H2, Intro, Label, Pill, Progress, Row, Screen, Section, Sheet, Small } from '@/components/ui';
+import { canManageFamily } from '@/lib/scores';
 import { dayKey } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { answeringMembers, boundaryAlignment, pct } from '@/lib/scores';
@@ -116,6 +118,9 @@ export default function Boundaries() {
                     <Pill text={t('didntHold')} icon="refresh" color={colors.coral} />
                   </Pressable>
                 </Row>
+                {b.ownerId === me.id || canManageFamily(me, state.members) ? (
+                  <ConfirmButton icon="trash" title={t('common:actions.remove')} message={t('removeConfirm')} onConfirm={() => update((s) => ({ ...s, boundaries: s.boundaries.filter((x) => x.id !== b.id) }))} />
+                ) : null}
               </View>
             </Card>
           );

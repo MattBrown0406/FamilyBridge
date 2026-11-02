@@ -28,6 +28,7 @@
     "crisis": "Safety first"
   },
   "waitingCue": "Talk normally. Suggestions appear here as the conversation goes.",
+  "crisisDismiss": "Not an emergency",
   "crisisCue": "This sounds like it may be an emergency. If anyone is in danger, call 911 now. For thoughts of suicide, call or text 988.",
   "help": "Help me say something",
   "openSos": "Open SOS",

@@ -205,7 +205,7 @@ function Overview({ row: r }: { row: CaseRow }) {
     <View style={{ gap: space(4) }}>
       <Card style={{ gap: space(2.5) }}>
         <H2 style={{ fontSize: 15 }}>{t('attentionTitle')}</H2>
-        {r.signals.length === 0 ? <Small>{t('onTrackLine')}</Small> : null}
+        {r.signals.length === 0 ? <Small>{t(Object.values(r.c.link.scopes).some(Boolean) ? 'onTrackLine' : 'nothingSharedLine')}</Small> : null}
         {r.signals.map((x) => (
           <Row key={x.key} style={{ alignItems: 'flex-start' }}>
             <Ionicons name={x.level === 'high' ? 'alert-circle' : x.level === 'medium' ? 'eye' : 'sparkles'} size={17} color={x.level === 'high' ? colors.coral : x.level === 'medium' ? colors.sunrise : colors.sage} />

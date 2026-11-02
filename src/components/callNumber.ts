@@ -12,6 +12,8 @@ const KEYPAD: Record<string, string> = Object.fromEntries(
 const SHORT_CODE = /^(?:[2-9]11|988)$/;
 /** A whole number's length: 1 + area code + 7, or area code + 7. */
 const fullLength = (digits: string) => (digits[0] === '1' ? 11 : 10);
+/** Dialed from the US, 011 starts an international number: longer than a US one, and no letters. */
+const INTERNATIONAL = /^\s*(?:\+|011)/;
 
 /**
  * Whether the word at parts[from] spells out the rest of the number. Joined on ("800-FLOWERS", "1-800-CONTACTS", extra
@@ -38,12 +40,13 @@ function spellsNumber(parts: string[], from: number, digits: string, joined: boo
 export function dialDigits(raw: string): string {
   const head = raw.replace(/^tel:/i, '').replace(/\b24\s*\/\s*7\b/, ' ').replace(/\(0\)/, ' ').split(/[,;#/]|\bext\b|\bextensi[oó]n\b|(?<![a-z])x\.?\s*\d/i)[0];
   const plus = head.trimStart().startsWith('+');
+  const open = INTERNATIONAL.test(head);
   const parts = head.match(/\d+|[a-z]+|\s+|[^\da-z\s]+/gi) ?? [];
   let out = '';
   let word = false;
   let before = '';
   for (const [i, part] of parts.entries()) {
-    const whole = !plus && !!out && out.length >= fullLength(out);
+    const whole = !open && !!out && out.length >= fullLength(out);
     if (/^\d/.test(part)) {
       if (whole && /^\s/.test(before)) break;
       out += part;
@@ -79,6 +82,11 @@ export function callNumber(number: string): void {
     if (Platform.OS === 'web') globalThis.alert?.(msg);
     else Alert.alert(msg);
   };
+  // Too short for a phone number and not 911 or the like ("503 Main Street" in the phone field): shown, not dialed.
+  if (digits.length < 7 && !SHORT_CODE.test(digits)) {
+    showNumber();
+    return;
+  }
   // react-native-web's openURL always resolves, so a desktop browser would never reach the fallback. A desktop can
   // still place calls through a linked phone or calling app (a Mac with iPhone calling, FaceTime, Teams), so the
   // number is shown with the choice to open the call: nothing is lost on a computer that can't dial.

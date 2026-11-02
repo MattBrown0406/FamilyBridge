@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Linking, Platform, Text, View } from 'react-native';
@@ -18,6 +18,7 @@ const PERIODS: Partial<Record<string, string>> = { WEEKLY: 'week', MONTHLY: 'mon
 
 export default function Subscription() {
   const { t } = useTranslation('subscription');
+  const { from } = useLocalSearchParams<{ from?: string }>();
   const { state, mode, refresh } = useFamily();
   // Plan dates are the server's, so they are read against its clock (serverClock.ts), as the store does.
   const future = (v?: string) => !!v && new Date(v).getTime() > serverNowMs();
@@ -115,6 +116,15 @@ export default function Subscription() {
         <H1>{t('headline')}</H1>
         <Small style={{ textAlign: 'center', maxWidth: 420 }}>{t('subhead')}</Small>
       </View>
+
+      {/* Sent here with a question unanswered: it might have been an emergency in words the app didn't recognize. */}
+      {from === 'limit' ? (
+        <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
+          <Body style={{ fontWeight: '800', color: colors.coral }}>{t('safety.title')}</Body>
+          <Small style={{ color: colors.ink }}>{t('safety.body')}</Small>
+          <Button small kind="danger" icon="call" title={t('safety.open')} onPress={() => router.push('/tools/crisis')} />
+        </Card>
+      ) : null}
 
       {ownActive ? (
         <Intro icon="checkmark-circle" color={colors.sage}>

@@ -29,6 +29,7 @@
   },
   "thinking": "Coach is thinking…",
   "newConversation": "New conversation",
+  "newConversationConfirm": "Start over? This conversation is kept only on this phone, so it can't be brought back.",
   "disclaimer": "The Coach offers education and support, not medical, legal or insurance advice. Never change medication without the prescriber.",
   "placeholder": "Ask anything…",
   "ask": "Ask"

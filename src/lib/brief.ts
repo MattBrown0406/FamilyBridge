@@ -15,7 +15,7 @@ export function buildBrief(row: CaseRow, t: TFunction): string {
   const attention = row.signals.filter((x) => x.level !== 'info');
   lines.push('', t('pro:brief.attention'));
   if (attention.length) attention.forEach((x) => lines.push(`• ${signalText(t, x)}`));
-  else lines.push(`• ${t('pro:onTrackLine')}`);
+  else lines.push(`• ${t(Object.values(s).some(Boolean) ? 'pro:onTrackLine' : 'pro:nothingSharedLine')}`);
   const good = row.signals.filter((x) => x.level === 'info');
   if (good.length) {
     lines.push('', t('pro:brief.good'));

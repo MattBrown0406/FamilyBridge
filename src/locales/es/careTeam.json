@@ -30,7 +30,7 @@
     "alwaysShared": "Los mensajes, las tareas y los resúmenes de sesión con esta consulta siempre se comparten con ellos. Nunca verás sus notas privadas, y cada vez que abran el expediente de tu familia, lo verás en el registro de accesos.",
     "confirm": "Conectar a {{name}}",
     "askParent": "Conectar a un profesional es una decisión familiar — un padre, una madre o una pareja puede hacerlo desde su FamilyBridge.",
-    "capacity": "Esta práctica llegó a su límite de familias por ahora. Avísales e inténtalo más tarde."
+    "capacity": "Esta consulta llegó a su límite de familias por ahora. Avísales e inténtalo más tarde."
   },
   "scopes": {
     "money": {
@@ -68,7 +68,7 @@
   },
   "pastTitle": "Desconectados",
   "disconnectedFrom": "Desconectado de {{name}}",
-  "notConnected": "No estás conectado a esta consulta.",
+  "notConnected": "No estás conectada a esta consulta.",
   "replyTime": "Suelen responder en menos de {{hours}} h.",
   "replyUnknown": "Los mensajes que envíes aquí llegan a todo su equipo.",
   "tabs": {

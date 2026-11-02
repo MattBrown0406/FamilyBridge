@@ -36,7 +36,7 @@ function mount(opts: { coach?: Row[]; ask?: () => Promise<string> } = {}) {
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     'expo-image-picker': { launchImageLibraryAsync: async () => ({ canceled: false, assets: [{ uri: 'file:/s1.jpg', base64: 'QUJD', mimeType: 'image/jpeg' }] }) },
     '@/lib/webImagePick': { pickWebImages: async () => [], WEB_IMAGE_TYPES: [], webBase64: async () => '' },
-    '@/lib/coach': { MAX_SHOT_BYTES: 3_700_000, askCoach: opts.ask ?? (async () => 'ok'), coachConfigured: true, CoachError, coachFailureText: () => 'failed', looksLikeCrisis: () => false },
+    '@/components/ConfirmButton': { ConfirmButton: 'ConfirmButton' }, '@/components/safety/CrisisNotice': { CrisisNotice: 'CrisisNotice' }, '@/lib/coach': { MAX_SHOT_BYTES: 3_700_000, askCoach: opts.ask ?? (async () => 'ok'), coachConfigured: true, CoachError, coachFailureText: () => 'failed', looksLikeCrisis: () => false },
     '@/lib/limits': { clip: (s: string) => s },
     '@/lib/recoveryDays': { daysInRecovery: () => 0 },
     '@/lib/familyGuard': { forFamily: (_f: unknown, fn: unknown) => fn },

@@ -28,7 +28,7 @@
   },
   "attended": {
     "title": "Qué bien — fuiste",
-    "body": "¿Algo que quieras que la familia sepa? (Opcional — comparte solo lo que te haga sentir cómodo.)",
+    "body": "¿Algo que quieras que la familia sepa? (Opcional — comparte solo lo que te haga sentir cómoda.)",
     "placeholder": "p. ej., Buena sesión. La próxima vez hablaremos del sueño.",
     "confirm": "Confirmar asistencia"
   }

@@ -35,7 +35,7 @@ function mountReach(care: any, actions: Record<string, any>) {
     '@/components/care/HandoffReview': { HandoffReview: 'HandoffReview' },
     '@/store/careMap': careMap,
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'synced' }) },
-    '@/store/useCare': { useCare: () => ({ care, crisisStatus: async () => ({ configured: true, requiresPlus: false, premium: true, includedRemaining: 1, credits: 0 }), buyExtraSession: async () => 'cancelled', creditPending: () => false, creditArrived: () => {}, ...actions }) },
+    '@/store/useCare': { useCare: () => ({ care, crisisStatus: async () => ({ configured: true, requiresPlus: false, premium: true, includedRemaining: 1, credits: 0 }), buyExtraSession: async () => 'cancelled', creditPending: () => false, creditArrived: () => {}, whenCreditKnown: async () => {}, ...actions }) },
     '@/theme': { colors: {}, space: () => 0 },
   });
   const render = () => { at = 0; const tree = CrisisReach(); const run = effects; effects = []; run.forEach((f) => f()); return tree; };

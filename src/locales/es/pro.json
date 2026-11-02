@@ -41,11 +41,13 @@
   "moreSignals_one": "+{{count}} más",
   "moreSignals_other": "+{{count}} más",
   "onTrackLine": "Cumpliendo lo acordado — nada requiere atención.",
+  "nothingSharedLine": "Esta familia todavía no ha compartido nada contigo.",
   "nextSessionShort": "Próxima sesión {{when}}",
   "noSession": "Sin sesión programada",
   "overdueTasks_one": "{{count}} vencida",
   "overdueTasks_other": "{{count}} vencidas",
   "signals": {
+    "crisisSession": "Sesión de crisis abierta: comunícate con esta familia",
     "medsLow": "Tomó el medicamento {{pct}}% de los últimos 7 días",
     "medsSlipping": "El medicamento se está descuidando — {{pct}}% de los últimos 7 días",
     "highCraving": "Pensamiento obsesivo de {{level}}/10 en los últimos 3 días",
@@ -109,7 +111,7 @@
   "metrics": {
     "meetings": "Reuniones esta semana",
     "appts": "Citas cumplidas",
-    "meds": "Medicamentos (7 días)",
+    "meds": "Medicinas (7 días)",
     "align": "Alineados",
     "mood": "Ánimo promedio",
     "craving": "Pensamiento obsesivo",

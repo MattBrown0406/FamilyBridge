@@ -23,6 +23,11 @@
   },
   "subscribe": "Subscribe",
   "restore": "Restore purchases",
+  "safety": {
+    "title": "Is someone in danger right now?",
+    "body": "Crisis help is always free. Call 911, or call or text 988. Use Narcan for a suspected opioid overdose.",
+    "open": "Open crisis options"
+  },
   "thanks": "Welcome to Plus! Everyone in your family has it now.",
   "pending": "Your purchase is processing. It will unlock shortly.",
   "failed": "The purchase didn't go through. You haven't been charged.",

@@ -27,7 +27,7 @@ const openThread = (orgId: string) => router.push({ pathname: '/tools/profession
 export function CrisisReach() {
   const { t } = useTranslation('crisis');
   const { mode } = useFamily();
-  const { care, sendUrgent, crisisStatus, startCrisis, buyExtraSession, creditPending, creditArrived } = useCare();
+  const { care, sendUrgent, crisisStatus, startCrisis, buyExtraSession, creditPending, creditArrived, whenCreditKnown } = useCare();
   const [composeFor, setComposeFor] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -44,12 +44,15 @@ export function CrisisReach() {
   const [price, setPrice] = useState<string | null | 'none'>(null);
   // Paid, but the credit hasn't reached the server yet: offer to start the session, never a second purchase.
   const [awaitingCredit, setAwaitingCredit] = useState(creditPending);
+  const [held, setHeld] = useState(false);
   const now = useNow();
 
   // Know up front whether this family has its included session (or a purchased one) left.
   useEffect(() => {
     let live = true;
     crisisStatus().then((st) => live && setStatus(st)).catch(() => {});
+    // A purchase from before the app was last closed.
+    void whenCreditKnown().then(() => { if (live && creditPending()) setAwaitingCredit(true); });
     getCrisisPackage().then((p) => live && setPrice(p ? p.product.priceString : 'none')).catch(() => live && setPrice('none'));
     return () => {
       live = false;
@@ -242,7 +245,8 @@ export function CrisisReach() {
     }
     setBusy(false);
     if (r === 'unavailable') setNote('unavailable');
-    else if (r === 'pending') {
+    else if (r === 'pending' || r === 'held') {
+      setHeld(r === 'held');
       setAwaitingCredit(true);
       setNote('pending');
     } else if (r !== 'cancelled') setNote('error');
@@ -272,7 +276,7 @@ export function CrisisReach() {
       {needsPurchase && awaitingCredit ? (
         <View style={{ gap: space(2) }}>
           <Button icon="chatbubbles" title={busy ? t('common:actions.oneMoment') : t('sos.founderButton')} disabled={busy} onPress={begin} />
-          <Small style={{ color: colors.ink }}>{t('sos.purchasePending')}</Small>
+          <Small style={{ color: colors.ink }}>{t(held ? 'sos.purchaseHeld' : 'sos.purchasePending')}</Small>
         </View>
       ) : needsPurchase && plusOnly ? (
         <View style={{ gap: 6 }}>
@@ -319,7 +323,7 @@ export function CrisisReach() {
       ) : null}
       {note === 'notConfigured' ? <Small style={{ color: colors.coral }}>{t('sos.notConfigured')}</Small> : null}
       {note === 'unavailable' ? <Small style={{ color: colors.coral }}>{native ? t('sos.packageFailed') : t('sos.purchaseUnavailable')}</Small> : null}
-      {note === 'pending' && !(needsPurchase && awaitingCredit) ? <Small style={{ color: colors.ink }}>{t('sos.purchasePending')}</Small> : null}
+      {note === 'pending' && !(needsPurchase && awaitingCredit) ? <Small style={{ color: colors.ink }}>{t(held ? 'sos.purchaseHeld' : 'sos.purchasePending')}</Small> : null}
       {note === 'started' ? <Small style={{ color: colors.ink }}>{t('sos.startedOffline')}</Small> : null}
       {note === 'error' ? <Small style={{ color: colors.coral }}>{t('sos.error')}</Small> : null}
       <Small>{t('sos.founderFine')}</Small>

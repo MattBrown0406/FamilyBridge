@@ -1,4 +1,8 @@
 {
+  "alone": {
+    "body": "You're the only one here so far, so a request from you has no one to decide it. Invite your family, or add your loved one if they won't be using the app, to log requests for them.",
+    "action": "Go to family"
+  },
   "title": "Money & Requests",
   "intro": "Money is one of the easiest places for addiction to hide. Requests go to the whole family, parents decide together, and every dollar has a purpose and a receipt.",
   "categories": {
@@ -41,6 +45,7 @@
     "decline": "Decline",
     "youDeclined": "You declined",
     "waiting": "Waiting on the family to decide.",
+    "noOneYet": "No one else can vote on this yet. Invite someone to the family, or take it back.",
     "onlyParents": "Only parents/partners vote on money."
   },
   "withdraw": {

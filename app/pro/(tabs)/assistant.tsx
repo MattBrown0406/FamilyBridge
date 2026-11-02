@@ -47,7 +47,11 @@ export default function Assistant() {
 
   const run = async (task: AssistantTask | null, question?: string) => {
     if (!row || busy || !paid || familyAiOff) return;
-    if (live && !(await ai.request())) return;
+    if (live && !(await ai.request())) {
+      // Consent declined: the question goes back in the box.
+      if (question) setText((now) => (now.trim() ? now : question));
+      return;
+    }
     push('me', question ?? t(`aiTasks.${task}`));
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     if (!live) {

@@ -1,17 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useTranslation } from 'react-i18next';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Avatar, Body, Button, Chips, Field, Row, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay, fmtTime } from '@/lib/dates';
+import { CrisisNotice } from '@/components/safety/CrisisNotice';
+import { looksLikeCrisis } from '@/lib/coach';
 import { friendlyError } from '@/lib/errors';
 import { forFamily } from '@/lib/familyGuard';
 import { uid } from '@/lib/id';
 import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { moderate, type ModerationResult } from '@/lib/moderation';
 import { pauseNoticeText } from '@/lib/pauseNotice';
+import { restoreDraft } from '@/lib/refusedDraft';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 import type { ChatMessage } from '@/types';
@@ -35,6 +38,16 @@ export default function Chat() {
   const [pauseFailed, setPauseFailed] = useState<string | null>(null);
   const [pauseBusy, setPauseBusy] = useState(false);
   const list = useRef<FlatList<ChatMessage>>(null);
+  const [crisis, setCrisis] = useState(false);
+  // Today's "Ask for a pause" opens the sheet, not just the chat.
+  const { pause } = useLocalSearchParams<{ pause?: string }>();
+  useEffect(() => {
+    if (!pause) return;
+    setPauseCheck(null);
+    setPauseFailed(null);
+    setPauseOpen(true);
+    router.setParams({ pause: undefined });
+  }, [pause]);
   const messages = [...state.chat].sort((a, b) => a.at.localeCompare(b.at));
   const care = state.care;
   // Practices the family shares its chat with can read and post here — everyone should know.
@@ -71,14 +84,13 @@ export default function Chat() {
     return () => clearTimeout(timer);
   }, [messages.length]);
 
-  const post = (msg: Omit<ChatMessage, 'id' | 'at'>) =>
-    update((s) => ({ ...s, chat: [...s.chat, { ...msg, id: uid(), at: new Date().toISOString() }] }));
-
   const send = (force = false) => {
     const body = text.trim();
     if (!body) return;
     // The database takes up to 4000 characters: keep what was typed and say so, rather than lose it to a refused save.
     if (overLimit(body, LIMITS.message)) return setTooLong(true);
+    // The family isn't an emergency line: this comes up whatever happens to the message.
+    if (looksLikeCrisis(body)) setCrisis(true);
     const result = moderate(body);
     if (result.level === 'block') {
       setCheck(result);
@@ -89,9 +101,12 @@ export default function Chat() {
       setCheck(result);
       return;
     }
-    post({ memberId: me.id, text: body });
     setText('');
     setCheck(null);
+    // A refused or lost save takes the bubble back off: what was typed goes back in the box, to try again.
+    void save((s) => ({ ...s, chat: [...s.chat, { memberId: me.id, text: body, id: uid(), at: new Date().toISOString() }] })).then((refused) => {
+      if (refused) setText((now) => restoreDraft(now, body));
+    });
   };
 
   const askPause = async () => {
@@ -211,6 +226,7 @@ export default function Chat() {
       ) : null}
 
       {tooLong ? <Small style={{ color: colors.coral, paddingHorizontal: space(4) }}>{t('common:errors.tooLong', { max: LIMITS.message })}</Small> : null}
+      {crisis ? <CrisisNotice onDismiss={() => setCrisis(false)} /> : null}
       <View style={styles.composer}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('pause.title')} onPress={() => { setPauseCheck(null); setPauseFailed(null); setPauseOpen(true); }} style={styles.pauseBtn}>
           <Ionicons name="hand-left-outline" size={20} color={colors.plum} />

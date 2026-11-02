@@ -694,3 +694,14 @@ returns jsonb language sql stable security invoker set search_path = public as $
 $$;
 revoke all on function public.load_family_bundle(uuid) from public, anon;
 grant execute on function public.load_family_bundle(uuid) to authenticated;
+
+-- 18) Family Insights: the hourly run (20261101000000) picks a family again 20 hours after its last read, so its read and
+--     its push land about 4 hours earlier each day and reach every hour of the night. Runs in the US evening only, where
+--     the app promises it: 7 hourly runs are 280 families a day, and the next read of a family read late in the window
+--     isn't due until the next window, so reads settle at its start. (A plain replay without pg_cron has nothing to schedule.)
+do $$
+begin
+  if to_regclass('cron.job') is null then return; end if;
+  if exists (select 1 from cron.job where jobname = 'family-insights') then perform cron.unschedule('family-insights'); end if;
+  perform cron.schedule('family-insights', '0 22-23,0-4 * * *', $cron$ select public.call_edge('insights', jsonb_build_object('familyId', family_id, 'trigger', 'daily')) from public.families_needing_insights(40) $cron$);
+end $$;

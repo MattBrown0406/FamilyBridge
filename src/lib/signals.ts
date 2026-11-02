@@ -9,6 +9,7 @@ import type { CareMessage, CareTask, FamilyState, Scopes } from '../types';
  */
 export type SignalLevel = 'high' | 'medium' | 'info';
 export type SignalKey =
+  | 'crisisSession'
   | 'positiveTest'
   | 'testMissed'
   | 'testDilute'
@@ -39,6 +40,8 @@ export type CaseStatus = 'red' | 'yellow' | 'green';
 const DAY = 864e5;
 
 export interface SignalInput {
+  /** The link is an open SOS session. */
+  crisis?: boolean;
   family: FamilyState;
   scopes: Scopes;
   tasks: CareTask[];
@@ -47,8 +50,10 @@ export interface SignalInput {
   now?: Date;
 }
 
-export function computeSignals({ family: s, scopes, tasks, messages, orgId, now = new Date() }: SignalInput): Signal[] {
+export function computeSignals({ family: s, scopes, tasks, messages, orgId, now = new Date(), crisis = false }: SignalInput): Signal[] {
   const out: Signal[] = [];
+  // An open SOS session shares nothing, so nothing below would ever flag it: it's never "nothing needs attention".
+  if (crisis) out.push({ key: 'crisisSession', level: 'medium' });
   const t = now.getTime();
   // The current person in recovery, not an old removed row (the same rule as recoveryMember in scores.ts).
   const r = currentRecovery(s.members);

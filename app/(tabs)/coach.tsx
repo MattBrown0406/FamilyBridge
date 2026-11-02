@@ -8,6 +8,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ConfirmButton } from '@/components/ConfirmButton';
+import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { Body, Button, Card, H2, Label, Pill, Row, Small } from '@/components/ui';
 import * as ImagePicker from 'expo-image-picker';
 import { pickWebImages, WEB_IMAGE_TYPES, webBase64 } from '@/lib/webImagePick';
@@ -157,8 +159,9 @@ export default function Coach() {
       // Allowance not read yet (a quick first question): read it before the consent sheet or the network call.
       const usedUp = free.usedUp || (!plus && mode === 'synced' && free.left === null && (await free.refresh()) === 0);
       if (usedUp) {
-        // Safety first: crisis help is never behind the upgrade (the crisis card is already showing).
-        if (!looksLikeCrisis(body)) router.push('/tools/subscription');
+        // Safety first: crisis help is never behind the upgrade. The crisis card is already showing, and an emergency
+        // in words the check doesn't know still finds it at the top of this screen, which no AI answer will reach.
+        if (!looksLikeCrisis(body)) router.push({ pathname: '/tools/subscription', params: { from: 'limit' } });
         return;
       }
       if (mode === 'synced' && !(await ai.request())) return;
@@ -229,19 +232,6 @@ export default function Coach() {
           }
         }}
       >
-        {crisis ? (
-          <Card tint={colors.coralSoft}>
-            <Row style={{ alignItems: 'flex-start' }}>
-              <Ionicons name="warning" size={20} color={colors.coral} />
-              <View style={{ flex: 1, gap: 6 }}>
-                <Body style={{ fontWeight: '800', color: colors.coral }}>{t('crisis.title')}</Body>
-                <Small style={{ color: colors.ink }}>{t('crisis.body')}</Small>
-                <Button small kind="danger" icon="call" title={t('crisis.open')} onPress={() => router.push('/tools/crisis')} />
-              </View>
-            </Row>
-          </Card>
-        ) : null}
-
         {(state.care?.links ?? []).some((l) => isLinkLive(l) && l.guidance) ? (
           <Pill
             icon="briefcase"
@@ -315,12 +305,13 @@ export default function Coach() {
           </Row>
         ) : null}
         {state.coach.length > 0 ? (
-          <Button small kind="ghost" icon="refresh" title={t('newConversation')} onPress={() => { update((s) => ({ ...s, coach: [] })); setCrisis(false); }} />
+          <ConfirmButton icon="refresh" title={t('newConversation')} message={t('newConversationConfirm')} onConfirm={() => { update((s) => ({ ...s, coach: [] })); setCrisis(false); }} />
         ) : null}
         <Small style={{ textAlign: 'center', fontSize: 11 }}>
           {t('disclaimer')}
         </Small>
       </ScrollView>
+      {crisis ? <CrisisNotice onDismiss={() => setCrisis(false)} /> : null}
       {shotErr ? <Small style={{ color: colors.coral, paddingHorizontal: space(3), paddingTop: space(2) }}>{shotErr}</Small> : null}
       {shots.length ? (
         <View style={styles.shotsRow}>

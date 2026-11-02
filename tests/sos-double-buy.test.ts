@@ -19,7 +19,7 @@ test('SOS: paid, the credit seen, the next status read fails: no second purchase
     '@/lib/limits': { LIMITS: { message: 4000 }, limitTyped: (_a: string, b: string) => b, overLimit: () => false },
     '@/lib/purchases': { getCrisisPackage: async () => ({ product: { priceString: '$399' } }) }, '@/lib/useNow': { useNow: () => Date.now() },
     '@/components/care/HandoffReview': { HandoffReview: 'HR' }, '@/store/careMap': careMap, '@/store/FamilyStore': { useFamily: () => ({ mode: 'synced' }) },
-    '@/store/useCare': { useCare: () => ({ care, crisisStatus, sendUrgent: async () => true, startCrisis: async () => ({ orgId: 'o' }), buyExtraSession: async () => { buys++; return 'ok'; }, creditPending: () => false, creditArrived: () => {} }) },
+    '@/store/useCare': { useCare: () => ({ care, crisisStatus, sendUrgent: async () => true, startCrisis: async () => ({ orgId: 'o' }), buyExtraSession: async () => { buys++; return 'ok'; }, creditPending: () => false, creditArrived: () => {}, whenCreditKnown: async () => {} }) },
     '@/theme': { colors: {}, space: () => 0 },
   });
   const view = () => m.render(() => CrisisReach());

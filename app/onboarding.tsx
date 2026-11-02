@@ -41,6 +41,8 @@ export default function Onboarding() {
   const [staffCode, setStaffCode] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('parent');
+  // Joining: nothing is preselected, or a sibling who doesn't change it asks to join with a parent's say.
+  const [rolePicked, setRolePicked] = useState(false);
   const [relation, setRelation] = useState('');
   const [days, setDays] = useState('');
   // Stage-first: where their loved one is, what's hardest, and an optional code from their provider.
@@ -115,7 +117,7 @@ export default function Onboarding() {
     if (e) setErr(e);
   };
 
-  const valid = name.trim() && (path === 'create' ? createReady(name, familyName, role, stage) : path === 'practice' ? orgName.trim() : (path === 'staff' ? staffCode : code).trim().length >= 6);
+  const valid = name.trim() && (path === 'create' ? createReady(name, familyName, role, stage) : path === 'practice' ? orgName.trim() : (path === 'staff' ? staffCode : code).trim().length >= 6 && (path !== 'join' || rolePicked));
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -189,7 +191,8 @@ export default function Onboarding() {
             )}
             <Field label={t('onboarding.firstName')} value={name} onChangeText={setName} />
             <Label>{t('onboarding.role')}</Label>
-            <Chips options={ROLES} value={role} onChange={setRole} labels={ROLE_LABEL} />
+            <Chips options={ROLES} value={path === 'join' && !rolePicked ? null : role} onChange={(r) => { setRole(r); setRolePicked(true); }} labels={ROLE_LABEL} />
+            {path === 'join' && !rolePicked ? <Small>{t('onboarding.pickRole')}</Small> : null}
             <Field label={t('onboarding.relation')} value={relation} onChangeText={setRelation} placeholder={t('onboarding.relationPlaceholder')} />
             {path === 'create' && !asksStage(role) ? (
               // The person in recovery: only their start day (the stage is a helper's answer).

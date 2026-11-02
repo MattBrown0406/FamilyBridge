@@ -1,7 +1,7 @@
 {
   "lovedOne": "tu ser querido",
   "hub": {
-    "intro": "Todo lo que su familia ha acordado, en un solo lugar — y qué tan cerca están de remar en la misma dirección.",
+    "intro": "Todo lo que tu familia ha acordado, en un solo lugar — y qué tan cerca están de remar en la misma dirección.",
     "alignment": "Alineación",
     "alignmentSub": "Qué tanto coinciden en qué hacer",
     "alignmentEmpty": "Hagan el Chequeo de alineación para ver dónde está cada uno.",
@@ -9,7 +9,7 @@
     "trend": "{{change}} desde el mes pasado",
     "splitOn": "Divididos en: {{topics}}",
     "pact": "Nuestro pacto",
-    "pactNone": "Pongan por escrito lo que su familia acuerda — y fírmenlo juntos.",
+    "pactNone": "Pon por escrito lo que tu familia acuerda — y fírmenlo juntos.",
     "pactSigned": "Todos firmaron la versión {{version}}",
     "pactWaiting_one": "Falta {{count}} por firmar la versión {{version}}",
     "pactWaiting_other": "Faltan {{count}} por firmar la versión {{version}}",
@@ -37,7 +37,7 @@
     "helpSent": "Tu familia ya lo sabe. Alguien se comunicará contigo pronto. Si estás en peligro, llama al 911 — o llama o envía un mensaje al 988."
   },
   "stage": {
-    "title": "¿Dónde está su familia ahora?",
+    "title": "¿Dónde está tu familia ahora?",
     "sub": "Esto cambia lo que FamilyBridge pone primero. Pueden cambiarlo cuando quieran.",
     "label": "Dónde estamos",
     "active": {
@@ -207,7 +207,7 @@
   },
   "map": {
     "title": "Dónde estamos",
-    "intro": "Cómo respondió su familia el Chequeo de alineación de este mes. Ven en qué coinciden y en qué están divididos — nunca quién dijo qué.",
+    "intro": "Cómo respondió tu familia el Chequeo de alineación de este mes. Mira en qué coinciden y en qué están divididos — nunca quién dijo qué.",
     "respondents_one": "Respondió {{count}} persona",
     "respondents_other": "Respondieron {{count}} personas",
     "waiting": "Cuando respondan tres personas, verán en qué coincide la familia y en qué está dividida.",
@@ -251,7 +251,7 @@
   "ask": {
     "title": "Antes de decir que sí",
     "helpersOnly": "Esta herramienta es para los familiares que apoyan. La voz de {{name}} se escucha en la reunión familiar.",
-    "intro": "Cuando {{name}} te pida algo, tómate diez segundos aquí primero. El plan de su familia es tu respuesta — así nadie queda enfrentado con nadie.",
+    "intro": "Cuando {{name}} te pida algo, tómate diez segundos aquí primero. El plan de tu familia es tu respuesta — así nadie queda enfrentado con nadie.",
     "what": "¿Qué te pidió {{name}}?",
     "kinds": {
       "money": "Dinero",
@@ -290,7 +290,7 @@
       }
     },
     "save": "Avisar a la familia",
-    "saved": "Registrado. La familia lo puede ver — no estás haciendo esto solo.",
+    "saved": "Registrado. La familia lo puede ver — no estás haciendo esto sola.",
     "moneyVote": "¿Quieres que la familia lo vote? Crea una solicitud de dinero.",
     "recent": "Peticiones recientes",
     "none": "Todavía no hay nada registrado.",
@@ -378,7 +378,7 @@
       "other": "Otro"
     },
     "practice": "Practicar",
-    "empty": "Todavía no hay palabras. Agreguen la primera frase que su familia acuerde usar."
+    "empty": "Todavía no hay palabras. Agrega la primera frase que tu familia acuerde usar."
   },
   "program": {
     "title": "Programa familiar",
@@ -541,7 +541,7 @@
   },
   "support": {
     "title": "Apoyo para ti",
-    "intro": "No puedes dar de lo que no tienes. Los familiares también sanan — y no tienes que hacer esto solo.",
+    "intro": "No puedes dar de lo que no tienes. Los familiares también sanan — y no tienes que hacer esto sola.",
     "carrying": "Estás cargando mucho",
     "carryingBody": "Tus últimos chequeos muestran mucho estrés. Es normal en una etapa difícil — y es un buen momento para apoyarte en otros.",
     "groups": "Grupos para familias",

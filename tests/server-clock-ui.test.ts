@@ -58,7 +58,7 @@ test('a phone 25 h behind the server: a just-started SOS session is live, about 
     '@/lib/purchases': { getCrisisPackage: async () => null }, '@/lib/useNow': { useNow: () => DEVICE },
     '@/components/care/HandoffReview': { HandoffReview: 'HandoffReview' }, '@/store/careMap': careMap,
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'synced' }) },
-    '@/store/useCare': { useCare: () => ({ care, crisisStatus: async () => ({}), buyExtraSession: async () => 'cancelled', creditPending: () => false, creditArrived: () => {} }) },
+    '@/store/useCare': { useCare: () => ({ care, crisisStatus: async () => ({}), buyExtraSession: async () => 'cancelled', creditPending: () => false, creditArrived: () => {}, whenCreditKnown: async () => {} }) },
     '@/theme': { colors: {}, space: () => 0 },
   });
   h.reset();
@@ -140,7 +140,7 @@ test('a phone 25 h ahead of the server: a message sent 2 h ago reads as 2 h wait
   const urgent = run({ ...msg, urgent: true }).find((s: any) => s.key === 'urgentMessage');
   assert.equal(urgent?.params.hours, 2, 'an urgent message waiting 2 h, not 27');
 
-  const row = { c: { link: { id: 'l', familyId: 'f', kind: 'ongoing' }, family: { familyName: 'Rivera', members: [{ id: 'mom', name: 'Ana' }] } }, signals: [], status: 'ok', lovedOne: null, daysSober: null, awaitingSince: sentAt, messages: [msg] };
+  const row = { c: { link: { id: 'l', familyId: 'f', kind: 'ongoing', scopes: { chat: true } }, family: { familyName: 'Rivera', members: [{ id: 'mom', name: 'Ana' }] } }, signals: [], status: 'ok', lovedOne: null, daysSober: null, awaitingSince: sentAt, messages: [msg] };
   const ui = {
     '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { router: { push: () => {} } }, 'react-i18next': { useTranslation: () => ({ t }) },
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-native': { Pressable: 'P', StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
@@ -180,7 +180,7 @@ test('a phone 25 h ahead of the server: a care message sent 5 min ago reads "5 m
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': dates, '@/theme': { colors: {}, radius: {}, space: () => 0 },
   };
-  const row = { c: { link: { id: 'l', familyId: 'f', kind: 'ongoing' }, family: { familyName: 'Rivera', members: [{ id: 'mom', name: 'Ana' }] } }, signals: [], status: 'ok', awaitingSince: null, messages: [msg] };
+  const row = { c: { link: { id: 'l', familyId: 'f', kind: 'ongoing', scopes: { chat: true } }, family: { familyName: 'Rivera', members: [{ id: 'mom', name: 'Ana' }] } }, signals: [], status: 'ok', awaitingSince: null, messages: [msg] };
   const { default: Inbox } = loadModule('app/pro/(tabs)/inbox.tsx', {
     ...base, 'react-native': { Pressable: 'P', View: 'View' }, '@/components/care/StatusPill': { STATUS_COLOR: {} },
     '@/lib/serverClock': serverClock, '@/store/ProStore': { usePro: () => ({ pro: { meId: 's' }, staffName: () => '' }) },

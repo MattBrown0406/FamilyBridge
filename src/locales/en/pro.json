@@ -41,11 +41,13 @@
   "moreSignals_one": "+{{count}} more",
   "moreSignals_other": "+{{count}} more",
   "onTrackLine": "Following through — nothing needs attention.",
+  "nothingSharedLine": "This family hasn't shared anything with you yet.",
   "nextSessionShort": "Next session {{when}}",
   "noSession": "No session scheduled",
   "overdueTasks_one": "{{count}} overdue",
   "overdueTasks_other": "{{count}} overdue",
   "signals": {
+    "crisisSession": "Open crisis session: check in with this family",
     "medsLow": "Medication taken {{pct}}% of the last 7 days",
     "medsSlipping": "Medication slipping — {{pct}}% of the last 7 days",
     "highCraving": "Obsessive thinking at {{level}}/10 in the last 3 days",

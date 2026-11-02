@@ -45,7 +45,9 @@ export default function RadarScreen() {
   // when the family shares the radar. The holidays and early recovery stay, in their own words.
   const windows = riskWindows(state).filter((w) => !self || state.radarShared || (w.kind !== 'custom' && w.kind !== 'cameHome' && w.kind !== 'relapse'));
   const plan = state.relapsePlan;
-  const signs = plan.warningSigns.length ? plan.warningSigns : list(t('radar.commonSigns', { returnObjects: true }));
+  // The plan's signs first; the common ones stay, so adding one to the plan doesn't take the others away.
+  const common = list(t('radar.commonSigns', { returnObjects: true }));
+  const signs = [...plan.warningSigns, ...common.filter((c) => !plan.warningSigns.includes(c))];
   const usingCommon = !plan.warningSigns.length;
 
   const observe = (sign: string) => {

@@ -48,8 +48,17 @@ export function CaseCard({ row }: { row: CaseRow }) {
           </View>
         ) : (
           <Row style={{ gap: 6 }}>
-            <Ionicons name="checkmark-circle" size={15} color={colors.sage} />
-            <Small style={{ color: colors.ink }}>{t('onTrackLine')}</Small>
+            {Object.values(row.c.link.scopes).some(Boolean) ? (
+              <>
+                <Ionicons name="checkmark-circle" size={15} color={colors.sage} />
+                <Small style={{ color: colors.ink }}>{t('onTrackLine')}</Small>
+              </>
+            ) : (
+              <>
+                <Ionicons name="eye-off" size={15} color={colors.muted} />
+                <Small style={{ color: colors.ink }}>{t('nothingSharedLine')}</Small>
+              </>
+            )}
           </Row>
         )}
         <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>

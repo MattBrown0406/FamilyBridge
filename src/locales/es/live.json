@@ -28,6 +28,7 @@
     "crisis": "Primero la seguridad"
   },
   "waitingCue": "Habla con normalidad. Las sugerencias aparecen aquí durante la conversación.",
+  "crisisDismiss": "No es una emergencia",
   "crisisCue": "Esto puede ser una emergencia. Si alguien está en peligro, llama al 911 ahora. Si hay pensamientos de suicidio, llama o escribe al 988.",
   "help": "Ayúdame a responder",
   "openSos": "Abrir SOS",

@@ -89,7 +89,7 @@ const coachDeps = (h: ReturnType<typeof hooks>, files: Row[], asked: unknown[][]
       '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
       'expo-image-picker': { launchImageLibraryAsync: NEVER },
       '@/lib/webImagePick': helper(files),
-      '@/lib/coach': { MAX_SHOT_BYTES: 3_700_000, askCoach: async (...a: unknown[]) => (asked.push(a), { reply: 'ok' }), coachConfigured: () => true, CoachError: class extends Error {}, coachFailureText: () => '', looksLikeCrisis: () => false },
+      '@/components/ConfirmButton': { ConfirmButton: 'ConfirmButton' }, '@/components/safety/CrisisNotice': { CrisisNotice: 'CrisisNotice' }, '@/lib/coach': { MAX_SHOT_BYTES: 3_700_000, askCoach: async (...a: unknown[]) => (asked.push(a), { reply: 'ok' }), coachConfigured: () => true, CoachError: class extends Error {}, coachFailureText: () => '', looksLikeCrisis: () => false },
       '@/lib/limits': { clip: (s: string) => s },
       '@/lib/recoveryDays': { daysInRecovery: () => 0 },
       '@/lib/familyGuard': { forFamily: (_f: unknown, fn: unknown) => fn },

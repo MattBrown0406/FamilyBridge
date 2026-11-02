@@ -51,7 +51,7 @@ function drugTests(plus: boolean, consent: boolean) {
   const pushes: string[] = [];
   const state = family();
   const h = mount('app/tools/drug-tests.tsx', {
-    'expo-router': { Stack: { Screen: 'S' }, router: { push: (p: string) => pushes.push(p) } },
+    'expo-router': { Stack: { Screen: 'S' }, router: { push: (p: string) => pushes.push(p) }, useLocalSearchParams: () => ({}) },
     '@/components/AiConsent': { useAiConsent: () => ({ request: async () => consent }) },
     '@/components/PlusUpsell': { PlusUpsell: 'PU', usePlus: () => plus },
     '@/components/ui': new Proxy({ isPickable: () => true }, { get: (o: any, k) => (k in o ? o[k] : String(k)) }),
@@ -172,7 +172,7 @@ function meetingScreen(me: any, agenda: any[]) {
   const updates: any[] = [];
   let state = family({ agenda });
   return mount('app/tools/family-meeting.tsx', {
-    'expo-router': { Stack: { Screen: 'S' }, router: {} },
+    'expo-router': { Stack: { Screen: 'S' }, router: {}, useLocalSearchParams: () => ({}) },
     '@/lib/dates': { addDays: (d: Date) => d, fmtWhen: () => '', meetingIsPast: () => false },
     '@/store/FamilyStore': { useFamily: () => ({ state, me, member: () => undefined, update: (f: any) => { state = f(state); updates.push(state); } }) },
   });
@@ -209,7 +209,7 @@ test('family meeting: the done count opens the rest of the done list', () => {
 function meetingRun(me: any, agenda: any[], helper: boolean) {
   let state: any = family({ agenda, pacts: [] });
   const h = mount('app/tools/meeting-run.tsx', {
-    'expo-router': { Stack: { Screen: 'S' }, router: {} },
+    'expo-router': { Stack: { Screen: 'S' }, router: {}, useLocalSearchParams: () => ({}) },
     '@/components/together/useTogether': { useTogether: () => ({ ...usable, helper }) },
     '@/lib/dates': { addDays: (d: Date) => d, relTime: () => '' }, '@/lib/id': { uid: () => 'm' }, '@/lib/limits': { clip: (s: string) => s },
     '@/lib/scores': { familyMembers: (s: any) => s.members },
@@ -266,7 +266,7 @@ test('week summary: the helpers read it all; the person in recovery does not see
 function radarScreen(me: any, over: any, windows: any[], helper: boolean) {
   const state = family(over);
   return mount('app/tools/radar.tsx', {
-    'expo-router': { Stack: { Screen: 'S' }, router: {} },
+    'expo-router': { Stack: { Screen: 'S' }, router: {}, useLocalSearchParams: () => ({}) },
     '@/components/together/useTogether': { useTogether: () => ({ ...usable, helper }) },
     '@/lib/dates': { dayKey: () => '', fmtDay: () => '', relTime: () => '' }, '@/lib/limits': { clip: (s: string) => s },
     '@/lib/safety': { radar: () => ({ level: 'huddle', signs: [], reasons: [{ key: 'missedAppointments', count: 2 }, { key: 'signs', count: 3 }] }), riskWindows: () => windows },
@@ -314,7 +314,7 @@ test('radar: helpers keep their own words', () => {
 function naloxoneScreen(me: any, over: any = {}) {
   const state = family(over);
   return mount('app/tools/naloxone.tsx', {
-    'expo-router': { Stack: { Screen: 'S' } },
+    'expo-router': { Stack: { Screen: 'S' }, router: {}, useLocalSearchParams: () => ({}) },
     '@/components/together/useTogether': { useTogether: () => usable },
     '@/components/safety/SafetyBits': { KIT_STATUS_COLOR: { ok: 'g' }, OverdoseSteps: 'OS' },
     '@/data/naloxone': { NALOXONE_NATIONAL: {}, NALOXONE_STATES: {}, nextDistroFor: () => null, RESOURCES_VERIFIED_ON: '2026-11-01', STATE_CODES: [] },
@@ -385,7 +385,7 @@ function lettersScreen(confirm: () => Promise<boolean>) {
   const guards: boolean[] = [];
   const state = family();
   const h = mount('app/tools/letters.tsx', {
-    'expo-router': { Stack: { Screen: 'S' }, router: {} },
+    'expo-router': { Stack: { Screen: 'S' }, router: {}, useLocalSearchParams: () => ({}) },
     '@/components/AiConsent': { useAiConsent: () => ({}) }, '@/components/PlusUpsell': { PlusUpsell: 'PU', usePlus: () => true },
     '@/components/unsavedChanges': { confirmLeave: confirm, useUnsavedGuard: (d: boolean) => guards.push(d) },
     '@/lib/dates': { relTime: () => '' }, '@/lib/familyGuard': { forFamily: (_f: any, x: any) => x },
@@ -431,7 +431,7 @@ test('package.json declares the navigation package the guard imports (the lock f
 function outreach(navigator: any, os = 'web', rotation: any = {}, share: any = async () => ({ action: 'sharedAction' })) {
   let state: any = family({ outreachRotation: rotation, members: [{ id: 'dana', name: 'Dana', role: 'parent', userId: 'u1' }, { id: 'gone', name: 'Gone', role: 'sibling', left: true }, { id: 'jordan', name: 'Jordan', role: 'recovery', userId: 'u2' }] });
   const h = mount('app/tools/outreach.tsx', {
-    'expo-router': { Stack: { Screen: 'S' }, router: {} },
+    'expo-router': { Stack: { Screen: 'S' }, router: {}, useLocalSearchParams: () => ({}) },
     'react-native': new Proxy({ Platform: { OS: os }, StyleSheet: { create: (x: any) => x }, Share: { share, dismissedAction: 'dismissedAction' } } as any, { get: (o, k) => (k in o ? o[k] : String(k)) }),
     '@/components/AiConsent': { useAiConsent: () => ({ request: async () => true }) }, '@/components/PlusUpsell': { FreeLeft: 'FL', PlusUpsell: 'PU', usePlus: () => true },
     '@/lib/freeAi': { useFreeAi: () => ({ left: null, usedUp: false, refresh: async () => 1, markUsedUp() {} }) },
@@ -606,7 +606,7 @@ test('money votes: stand-in approvers can vote, parents otherwise; no-account me
 test('relapse plan: Add step with one field filled keeps what was typed', () => {
   let state: any = family();
   const h = mount('app/tools/relapse-plan.tsx', {
-    'expo-router': { Stack: { Screen: 'S' } }, '@/lib/dates': { relTime: () => '' },
+    'expo-router': { Stack: { Screen: 'S' }, router: {}, useLocalSearchParams: () => ({}) }, '@/lib/dates': { relTime: () => '' },
     '@/store/FamilyStore': { useFamily: () => ({ state, update: (f: any) => { state = f(state); } }) },
   });
   const field = (p: string) => all(h.render()).find((n) => n.props?.placeholder === p);
@@ -655,6 +655,7 @@ test('dialing: letters are keypad digits, an extension is cut, and words around 
     ['503-555-1212 / 503-555-1313', '5035551212'],
     ['503-555-1212 503-555-1313', '5035551212'],
     ['+44 (0)20 7946 0958', '+442079460958'],
+    ['011 52 55 1234 5678', '011525512345678'],
     ['call mom', ''],
     ['', ''],
   ] as const) assert.equal(dialDigits(raw), want, raw);
@@ -665,7 +666,7 @@ test('dialing: letters are keypad digits, an extension is cut, and words around 
 function subscription(over: { buy?: () => Promise<any>; restore?: () => Promise<any> }) {
   const state = family({ plan: {} });
   const h = mount('app/tools/subscription.tsx', {
-    'expo-router': { Stack: { Screen: 'S' } },
+    'expo-router': { Stack: { Screen: 'S' }, router: {}, useLocalSearchParams: () => ({}) },
     '@expo/vector-icons': { Ionicons: 'I' },
     '@/lib/dates': { dayKey: () => 'd', fmtDay: () => '' }, '@/lib/legal': { PRIVACY_URL: 'p', TERMS_URL: 't' },
     '@/lib/purchases': { isPaymentPending: (e: any) => String(e?.code) === '20', buy: over.buy ?? (async () => true), getPackages: async () => [{ identifier: 'm', packageType: 'MONTHLY', product: { title: 'T', priceString: '$', description: '' } }], purchasesAvailable: true, restore: over.restore ?? (async () => true) },

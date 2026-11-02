@@ -22,7 +22,7 @@ function reach(os: string, packages: (() => any)[], buy: () => Promise<string> =
     '@/lib/limits': { LIMITS: { message: 4000 }, limitTyped: (_a: string, b: string) => b, overLimit: () => false },
     '@/lib/purchases': { getCrisisPackage: async () => packages[Math.min(calls++, packages.length - 1)]() }, '@/lib/useNow': { useNow: () => Date.now() },
     '@/components/care/HandoffReview': { HandoffReview: 'HR' }, '@/store/careMap': careMap, '@/store/FamilyStore': { useFamily: () => ({ mode: 'synced' }) },
-    '@/store/useCare': { useCare: () => ({ care, crisisStatus, sendUrgent: async () => true, startCrisis: async () => ({}), buyExtraSession: buy, creditPending: () => false, creditArrived: () => {} }) },
+    '@/store/useCare': { useCare: () => ({ care, crisisStatus, sendUrgent: async () => true, startCrisis: async () => ({}), buyExtraSession: buy, creditPending: () => false, creditArrived: () => {}, whenCreditKnown: async () => {} }) },
     '@/theme': { colors: {}, space: () => 0 },
   });
   const view = () => m.render(() => CrisisReach());
