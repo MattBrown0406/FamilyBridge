@@ -170,7 +170,7 @@ function familyHarness(r: () => number) {
     },
     'react-native': { AppState: { addEventListener: (_: string, cb: any) => { foreground = cb; return { remove() {} }; } } }, react, 'react/jsx-runtime': { jsx: (_: any, p: any) => ({ props: p }) },
     '@/data/seed': { seedFamily: () => ({ ...base(), familyId: undefined }) }, '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/lib/serverClock': serverClock, '@/lib/notify': { notifyFamily: (kind: string, id: string) => (io.notified ??= []).push(`${kind}:${id}`) },
-    '@/lib/pendingConnect': { clearPendingCodes: async () => {} }, '@/lib/authErrors': { friendlyAuthError: (s: string) => s, CONFIRM_EMAIL: 'c' },
+    '@/lib/pendingConnect': { clearPendingCodes: async () => {}, clearPendingInvite: async () => { (io.marks ??= []).push('invite'); }, markFreshFamily: async (f?: string | null) => { (io.marks ??= []).push(`fresh:${f}`); } }, '@/lib/authErrors': { friendlyAuthError: (s: string) => s, CONFIRM_EMAIL: 'c' },
     '@/lib/errors': { friendlyError: (s: string | null, f?: string) => s ?? f, alreadySetUp: (m: string) => /already a member/.test(m) },
     '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => {} },
     '@/lib/reminders': { clearReminders: async () => {}, retryReminderCleanup: async () => {} },
@@ -178,7 +178,7 @@ function familyHarness(r: () => number) {
     '@/lib/recoveryDays': recoveryDays,
     '@/lib/supabase': { supabase: sb }, '@/store/proSync': { findMyStaff: async () => { await lag(); if (!io.online) throw new Error('Network request failed'); return io.staff ?? null; } },
     '@/store/sync': {
-      findMyFamily: async () => { await lag(); if (!io.online || (io.findFails > 0 && io.findFails--)) throw new Error('Network request failed'); return { familyId: io.familyId ?? 'fam', memberId: 'm1', status: io.memberStatus ?? 'active' }; },
+      findMyFamily: async () => { await lag(); if (!io.online || (io.findFails > 0 && io.findFails--)) throw new Error('Network request failed'); if (io.noFamily) return null; return { familyId: io.familyId ?? 'fam', memberId: 'm1', status: io.memberStatus ?? 'active' }; },
       loadFamily: load,
       // The real subscribeFamily on recording channels: io.channels[name] lists what each registers, io.on(table) is the
       // handler for a table; supabase.removeChannel records into io.removed.
@@ -859,6 +859,63 @@ test('round 64: a create retried after a lost answer says it made the family onl
     assert.deepEqual(r, { error: null, created: kind === 'fresh' }, `${kind} (mode ${h.render().mode})`);
     await h.idle();
   }
+});
+
+test('round 65: whether a new family is fresh is the store\'s call; a retry whose read failed is marked after the next good read', async () => {
+  const setup = async (kind: string) => {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    h.io.noFamily = true; // signed in with no family yet, as in the app
+    freshFamily(h);
+    if (kind === 'older') Object.assign(h.server, { stage: 'recovery', recoveryStartSaved: '2026-01-02' });
+    if (kind === 'shared') h.server.members.push({ id: 'm2', name: 'B', role: 'spouse', userId: 'u2' });
+    h.render();
+    await h.render().signIn('x', 'y');
+    await h.idle();
+    assert.equal(h.render().mode, 'noFamily');
+    h.io.noFamily = false;
+    h.io.marks = [];
+    return h;
+  };
+  // A first create that went through: made, and the screen marks it (the store marks nothing itself).
+  let h = await setup('fresh');
+  h.io.rpcs = { create_family: { data: 'fam', error: null } };
+  assert.deepEqual(await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' }), { error: null, created: true });
+  await h.idle();
+  assert.deepEqual(h.io.marks, []);
+  // A retry onto an older or shared family: not made here, and nothing marked, then or later.
+  for (const kind of ['older', 'shared']) {
+    h = await setup(kind);
+    h.io.rpcs = { create_family: { data: null, error: { message: 'already a member of a family' } } };
+    assert.deepEqual(await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' }), { error: null, created: false }, kind);
+    await h.idle();
+    await h.render().refresh(); await h.idle();
+    assert.deepEqual(h.io.marks, [], kind);
+  }
+  // A retry whose read fails (offline): can't be told yet; the next good read shows the family as just made, so the
+  // store uses up the invite and marks it fresh, once.
+  for (const kind of ['fresh', 'older']) {
+    h = await setup(kind);
+    h.io.rpcs = { create_family: { data: null, error: { message: 'already a member of a family' } } };
+    h.io.failLoad = true;
+    assert.deepEqual(await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' }), { error: null, created: false });
+    assert.equal(h.render().mode, 'offline');
+    await h.idle();
+    assert.deepEqual(h.io.marks, []);
+    h.io.failLoad = false;
+    await h.render().refresh(); await h.idle();
+    await h.render().refresh(); await h.idle();
+    assert.deepEqual(h.io.marks, kind === 'fresh' ? ['invite', 'fresh:staying'] : [], kind);
+  }
+  // The person in recovery: the invite is used up, but no first-step mark (they don't set the stage).
+  h = await setup('fresh');
+  h.io.rpcs = { create_family: { data: null, error: { message: 'already a member of a family' } } };
+  h.io.failLoad = true;
+  await h.render().createFamily('Brown', { ...you, role: 'recovery' }, undefined, { stage: 'active' });
+  h.io.failLoad = false;
+  await h.idle();
+  await h.render().refresh(); await h.idle();
+  assert.deepEqual(h.io.marks, ['invite']);
 });
 
 test('round 17 L: a retry whose read can\'t reach the server still saves the start after the next read that does', async () => {

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { AccountSection } from '@/components/AccountSection';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -48,17 +48,6 @@ export default function Onboarding() {
   const [providerCode, setProviderCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  // A family being made here. Its invite is used up and Today's first step is set once the family opens, even when
-  // createFamily answers with an error after the family was made (its start date or stage didn't save).
-  const madeHere = useRef<{ fresh: boolean; focus: FamilyFocus | null } | null>(null);
-  useEffect(() => {
-    if (mode !== 'synced' || !madeHere.current) return;
-    const made = madeHere.current;
-    madeHere.current = null;
-    void clearPendingInvite();
-    if (made.fresh) void markFreshFamily(made.focus);
-  }, [mode]);
-
   // Opened from a family invite link: "Join my family" with the code filled in.
   useEffect(() => {
     void readPendingInvite().then((c) => {
@@ -94,7 +83,6 @@ export default function Onboarding() {
     const pro = { name, title };
     // A code they cleared from the field is forgotten, so Today doesn't offer it back.
     if (path === 'create' && role !== 'recovery') await (providerCode.trim() ? savePendingConnect(providerCode) : clearPendingConnect());
-    madeHere.current = path === 'create' ? { fresh: role !== 'recovery', focus } : null;
     const made = path === 'create' ? await createFamily(familyName, you, start, chosen ? { stage: chosen, focus: role !== 'recovery' ? focus ?? undefined : undefined } : undefined) : null;
     const e =
       made ? made.error
@@ -102,13 +90,12 @@ export default function Onboarding() {
       : path === 'practice' ? await createOrg(orgName, orgKind, pro)
       : await joinOrg(staffCode, pro);
     setBusy(false);
-    // Joined, or made a family: the invite from the link is used up, and a family made here is marked fresh. Done
-    // here too (not only once the family opens, above), since a family whose first read failed sends this screen to
-    // /offline and the effect never runs; for a family that was made, also when its start didn't save (an error).
-    // Both are safe to run twice.
+    // Joined, or made a family: the invite from the link is used up, and a family made here is marked fresh. Only on
+    // the store's word (created): also when its start didn't save (an error) or its first read failed (this screen is
+    // on its way to /offline), never for a family that already existed. A retry the store can't tell yet, it marks
+    // itself after its next read. Both are safe to run twice.
     if (!e && path === 'join') void clearPendingInvite();
     if (made?.created) {
-      madeHere.current = null;
       void clearPendingInvite();
       if (role !== 'recovery') void markFreshFamily(focus);
     }
