@@ -457,6 +457,7 @@
     "subscribe": "Suscribirme",
     "currentPlan": "Tu plan actual",
     "thanks": "¡Gracias! Tu plan se actualizará en un momento.",
+    "stillUpdating": "La App Store ya tiene tu suscripción, pero tu plan todavía no se ha actualizado aquí. Vuelve a revisar en unos minutos.",
     "failed": "No se pudo completar. Inténtalo de nuevo.",
     "storeUnavailable": "Los planes no están disponibles en la App Store en este momento. Inténtalo más tarde.",
     "moreFamiliesIos": "Los planes más grandes y otros plazos de facturación los gestiona el dueño de la práctica fuera de la app.",

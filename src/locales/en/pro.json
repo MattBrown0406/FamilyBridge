@@ -457,6 +457,7 @@
     "subscribe": "Subscribe",
     "currentPlan": "Your current plan",
     "thanks": "Thank you! Your plan will update in a moment.",
+    "stillUpdating": "The App Store has your subscription, but your plan hasn't updated here yet. Check back in a few minutes.",
     "failed": "That didn't go through. Please try again.",
     "storeUnavailable": "Plans aren't available from the App Store right now. Please try again later.",
     "moreFamiliesIos": "Larger plans and other billing terms are arranged by the practice owner outside the app.",

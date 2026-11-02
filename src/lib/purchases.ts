@@ -118,6 +118,15 @@ export async function getPracticeProducts(): Promise<PurchasesStoreProduct[]> {
   }
 }
 
+/**
+ * Restore Purchases for a practice plan: true when this Apple ID has a practice subscription running. Goes by the
+ * product, not the Family Plus entitlement. The server sets the plan (see the RevenueCat webhook), so read it after.
+ */
+export async function restorePracticePlan(): Promise<boolean> {
+  const info = await Purchases.restorePurchases();
+  return PRACTICE_PRODUCTS.some((p) => info.activeSubscriptions.includes(p.id));
+}
+
 /** Resolves true once the App Store transaction completes (the server sets the plan via webhook), false if cancelled. */
 export async function buyStoreProduct(product: PurchasesStoreProduct): Promise<boolean> {
   try {
