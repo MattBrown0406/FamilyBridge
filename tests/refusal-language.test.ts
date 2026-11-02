@@ -39,15 +39,15 @@ test('live-coach: a declined cue is in Spanish for a Spanish user, English other
   const call = load('supabase/functions/live-coach/index.ts');
   const es = await call({ language: 'es', kind: 'cue', transcript: 'algo' });
   assert.equal(es.status, 200);
-  assert.deepEqual(es.body, { state: 'tense', cue: 'Respira. Puedes pausar la conversación y retomarla después.' });
+  assert.deepEqual(es.body, { state: 'tense', cue: 'No puedo ayudarte con eso. Si alguien está en peligro, llama al 911 o llama o envía un mensaje de texto al 988.' });
   const en = await call({ kind: 'cue', transcript: 'something' });
-  assert.equal(en.body.cue, 'Take a breath. You can pause the conversation and come back to it.');
+  assert.equal(en.body.cue, "I can't help with that one. If someone is in danger, call 911 or call/text 988.");
 });
 
 test('pro-assistant: a declined request is answered in Spanish for a Spanish staffer, English otherwise', async () => {
   const call = load('supabase/functions/pro-assistant/index.ts', {
     org_staff: [{ org_id: 'o1' }],
-    family_links: [{ org_id: 'o1', scopes: {}, guidance: '', organizations: { name: 'P' } }],
+    family_links: [{ org_id: 'o1', scopes: {}, guidance: '', ai_allowed: true, organizations: { name: 'P' } }],
     organizations: [{ id: 'o1', plan: 'practice', plan_until: new Date(Date.now() + 864e5).toISOString() }],
   });
   const es = await call({ family_id: 'f1', task: 'summary', language: 'es' });
@@ -57,7 +57,7 @@ test('pro-assistant: a declined request is answered in Spanish for a Spanish sta
   assert.equal(en.body.reply, 'I can’t help with that request.');
 });
 
-test('live-coach: a declined debrief is an error (nothing to show or save); a declined cue or help stays the calming cue', async () => {
+test('live-coach: a declined debrief is an error (nothing to show or save); a declined cue or help says what to do in danger', async () => {
   const call = load('supabase/functions/live-coach/index.ts');
   const debrief = await call({ language: 'es', kind: 'debrief', transcript: 'algo' });
   assert.equal(debrief.status, 502);
@@ -67,6 +67,7 @@ test('live-coach: a declined debrief is an error (nothing to show or save); a de
     const r = await call({ kind, transcript: 'something' });
     assert.equal(r.status, 200, kind);
     assert.equal(r.body.state, 'tense');
+    assert.match(r.body.cue, /911.*988/);
   }
 });
 

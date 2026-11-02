@@ -95,11 +95,12 @@ Deno.serve(async (req) => {
   }
   const guidance = cut((links ?? []).filter((l: { expires_at: string | null }) => !l.expires_at || new Date(l.expires_at) > new Date()).map((l: { guidance: string }) => l.guidance).join('\n'), 1500);
 
-  // Fails closed: if the daily count can't be checked, don't run unmetered.
-  const { data: allowed, error: usageError } = await sb.rpc('bump_live_usage');
+  // Fails closed: if the daily count can't be checked, don't run unmetered. Only cues count against the daily cues
+  // (help and debrief have their own count), and an answer the person never gets is given back (noAnswer).
+  const { data: allowed, error: usageError } = await sb.rpc('bump_live_usage', { p_kind: kind });
   if (usageError) return json({ error: 'Live Coaching is busy. Try again in a minute.' }, 503);
   if (allowed !== true) return json({ error: "You've reached today's Live Coaching limit. It resets tomorrow." }, 429);
-
+  const noAnswer = () => refundLiveUsage(u.user.id, kind);
 
   const setting = body.setting === 'in_person' ? 'in person, in the same room' : 'a phone call on speaker';
   // The relation is free text another member wrote: quoted, so it can't pass as an instruction or end a fence.
@@ -123,9 +124,11 @@ Deno.serve(async (req) => {
       messages: [{ role: 'user', content: prompt }],
     }, AI_REQUEST);
     if (r.stop_reason === 'refusal') {
+      await noAnswer();
       // No debrief to show or save (the app would store it as a real conversation): the usual "couldn't answer" error.
       if (kind === 'debrief') return json({ error: 'Live Coaching is unavailable right now.' }, 502);
-      return json({ state: 'tense', cue: body.language === 'es' ? 'Respira. Puedes pausar la conversación y retomarla después.' : 'Take a breath. You can pause the conversation and come back to it.' });
+      // Someone may be in danger and the AI said nothing: they're told what to do, in the coach's words.
+      return json({ state: 'tense', cue: body.language === 'es' ? 'No puedo ayudarte con eso. Si alguien está en peligro, llama al 911 o llama o envía un mensaje de texto al 988.' : "I can't help with that one. If someone is in danger, call 911 or call/text 988." });
     }
     const text = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('\n').trim();
     // The model sometimes wraps the STATE line in markdown (**STATE: tense**, ## STATE:, `STATE:`, > STATE:, - STATE:):
@@ -139,19 +142,32 @@ Deno.serve(async (req) => {
     const cue = m ? `${rest}\n${nl < 0 ? '' : text.slice(nl + 1)}` : text;
     // Nothing to show: a debrief cut off at max_tokens or empty (the app would show a blank debrief and couldn't log
     // it), or an empty cue or help (the card would go blank instead of keeping the last cue). The same 502 as when the
-    // AI can't answer; usage stays counted, as on that path.
+    // AI can't answer; the use is given back, as on that path.
     if ((kind === 'debrief' && r.stop_reason === 'max_tokens') || !cue.trim()) {
       console.error('live-coach empty answer', kind, r.stop_reason);
+      await noAnswer();
       return json({ error: 'Live Coaching is unavailable right now.' }, 502);
     }
     return json({ state: (m?.[1] ?? 'tense').toLowerCase(), cue: cue.trim() });
   } catch (error) {
+    await noAnswer();
     // The AI provider is busy, not the person's daily limit (429, above): 503, which the app shows as a passing failure.
     if (error instanceof Anthropic.RateLimitError) return json({ error: 'Live Coaching is busy. Try again in a moment.' }, 503);
     console.error('live-coach error', error instanceof Anthropic.APIError ? error.status : error);
     return json({ error: 'Live Coaching is unavailable right now.' }, 502);
   }
 });
+
+/** Gives back a use (see refund_live_usage) when the AI produced nothing. Best effort: never throws. */
+async function refundLiveUsage(userId: string, kind: string): Promise<void> {
+  try {
+    const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const { error } = await admin.rpc('refund_live_usage', { p_user: userId, p_kind: kind });
+    if (error) console.error('refund_live_usage failed', error.message);
+  } catch (e) {
+    console.error('refund_live_usage failed', e);
+  }
+}
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
