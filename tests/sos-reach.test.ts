@@ -291,3 +291,29 @@ test('round 85: no credit and no Plus: the Plus offer comes first, with a quiet 
   const want: Record<string, string> = { en: 'Session already started? Open it', es: '¿Ya empezó la sesión? Ábrela' };
   for (const l of ['en', 'es']) assert.equal(JSON.parse(readFileSync(`src/locales/${l}/crisis.json`, 'utf8')).sos.openStarted, want[l]);
 });
+
+test('round 85: crisis_line_status says a session is live: Start, not the Plus card, and it opens that session', async () => {
+  const care: any = { links: [], orgs: [], staff: [], handoffs: [] };
+  let calls = 0;
+  const r = mountReach(care, {
+    crisisStatus: async () => ({ configured: true, requiresPlus: true, premium: false, includedRemaining: 0, credits: 0, live: true }),
+    startCrisis: async () => { calls++; return { orgId: 'crisis-org' }; },
+  });
+  for (let i = 0; i < 3; i++) await tick();
+  const tree = r.render();
+  assert.equal(r.shows('sos.plusNeeded'), false, 'no Plus-only panel');
+  assert.equal(r.find(tree, 'sos.openStarted'), null);
+  assert.equal(r.shows('sos.includedNote'), false, 'no included-session note for a session already running');
+  await r.find(tree, 'sos.founderButton').onPress();
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(calls, 1);
+  assert.deepEqual(care.opened, ['crisis-org']);
+  // live false (or missing, an older server): the Plus card with its quiet fallback, as before.
+  const old = mountReach({ links: [], orgs: [], staff: [], handoffs: [] }, {
+    crisisStatus: async () => ({ configured: true, requiresPlus: true, premium: false, includedRemaining: 0, credits: 0, live: false }),
+    startCrisis: async () => ({ error: 'plus-required' }),
+  });
+  for (let i = 0; i < 3; i++) await tick();
+  assert.ok(old.shows('sos.plusNeeded') && old.find(old.render(), 'sos.openStarted'));
+  assert.equal(old.find(old.render(), 'sos.founderButton'), null);
+});

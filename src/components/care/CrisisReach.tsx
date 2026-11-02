@@ -242,7 +242,11 @@ export function CrisisReach() {
     } else if (r !== 'cancelled') setNote('error');
   };
 
-  const needsPurchase = !!status && status.configured && status.includedRemaining < 1 && status.credits < 1;
+  // A session already running for this family (crisis_line_status's live; false or missing on older servers): Start
+  // asks the server, which gives its link back, so it isn't a purchase or a Plus question. Older servers: the Plus
+  // card's "Session already started? Open it" does the same.
+  const sessionLive = (status as (CrisisLineStatus & { live?: boolean }) | null)?.live === true;
+  const needsPurchase = !!status && status.configured && !sessionLive && status.includedRemaining < 1 && status.credits < 1;
   // The admin setting makes the session a Plus benefit: free families can't buy one either.
   const plusOnly = !!status && status.requiresPlus && !status.premium;
   const renews = status?.cycleEndsAt ? fmtDay(dayKey(new Date(status.cycleEndsAt))) : null;
@@ -288,7 +292,7 @@ export function CrisisReach() {
       ) : (
         <View style={{ gap: space(2) }}>
           <Button icon="chatbubbles" title={busy ? t('common:actions.oneMoment') : t('sos.founderButton')} disabled={busy} onPress={begin} />
-          {status && status.includedRemaining < 1 && status.credits > 0 ? (
+          {sessionLive ? null : status && status.includedRemaining < 1 && status.credits > 0 ? (
             <Small style={{ color: colors.ink }}>{t('sos.usesCredit', { count: status.credits })}</Small>
           ) : (
             <Small style={{ color: colors.ink }}>{t('sos.includedNote')}</Small>
