@@ -17,6 +17,8 @@ function harness(fetchImpl: (url: string, init: RequestInit) => Promise<Response
       update: (p: Row) => ((patch = p), q),
       maybeSingle: async () => ({ data: match() ? { ...session } : null, error: null }),
       then: (res: any) => {
+        // Still an active member of the session's family (each turn re-checks it).
+        if (t === 'family_members') return res({ data: [{ id: 'me', left_at: null }], error: null });
         if (patch && match()) { Object.assign(session, patch); return res({ data: [{ id: 's1' }], error: null }); }
         return res({ data: patch ? [] : null, error: null });
       },

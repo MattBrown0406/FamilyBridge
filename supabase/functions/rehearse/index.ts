@@ -173,6 +173,15 @@ Deno.serve(async (req) => {
     if (typeof body.sessionId !== 'string') return json({ error: 'bad session' }, 400);
     const { data: s } = await db.from('rehearsal_sessions').select('*').eq('id', body.sessionId).eq('user_id', u.user.id).maybeSingle();
     if (!s) return json({ error: 'Session not found.' }, 404);
+    // Every turn re-checks that the person is still an active member of the session's family (a removed member's row
+    // keeps status 'active' with left_at set): someone removed mid-session takes no more turns. A failed read isn't
+    // "not a member": busy, and nothing is used.
+    const { data: still, error: stillErr } = await db.from('family_members').select('id, left_at').eq('family_id', s.family_id).eq('user_id', u.user.id).eq('status', 'active');
+    if (stillErr) {
+      console.error('rehearse membership read failed', stillErr.message);
+      return json({ error: 'busy' }, 503);
+    }
+    if (!((still ?? []) as Row[]).some((m) => !m.left_at)) return json({ error: 'not_in_family' }, 403);
     if (body.action === 'reply') return await reply(db, s, body);
     if (body.action === 'debrief') return await debrief(db, s);
     if (body.action === 'speak') return await speak(db, s);
