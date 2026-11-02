@@ -27,6 +27,10 @@ type Opts = {
   usageFails?: boolean;
   premiumFails?: boolean;
   now?: string;
+  /** A helper turns Insights off while the AI reads. */
+  offDuringAi?: boolean;
+  /** The family_insights insert refuses with this message (the database's guard). */
+  insertError?: string;
 };
 
 function setup(opts: Opts) {
@@ -71,6 +75,7 @@ function setup(opts: Opts) {
       if (op === 'select' && t === 'chat_messages' && opts.chatReadFails && !head) return { data: null, error: { message: 'timeout' } };
       if (op !== 'select') writes.push({ t, op, val });
       const rows = (tables[t] ?? []).filter((r) => f.every((fn) => fn(r)));
+      if (op === 'insert' && t === 'family_insights' && opts.insertError) return { data: null, error: { message: opts.insertError, code: 'P0001' } };
       if (op === 'insert') return { data: { id: 'ins-1', ...val }, error: null };
       return { data: one ? rows[0] ?? null : rows, error: null, count: rows.length };
     };
@@ -116,6 +121,7 @@ function setup(opts: Opts) {
     messages = {
       create: async (p: { messages: { content: string }[]; system?: { text: string }[] }, o?: Row) => {
         aiCalls++;
+        if (opts.offDuringAi) tables.families[0].insights_enabled = false;
         options.push(o);
         prompts.push(p.messages.map((m) => m.content).join('\n'));
         systems.push((p.system ?? []).map((b) => b.text).join('\n'));
@@ -377,4 +383,31 @@ test('insights: a message\'s date in the prompt is its US Pacific day, like Toda
   assert.ok(line, 'the message is in the prompt');
   assert.match(line!, /^\[2026-11-02\] /);
   assert.match(h.prompts[0], /Today: 2026-11-02\./);
+});
+
+// Round 83: Insights turned off while the AI reads is not stored, pushed or charged.
+for (const [how, o] of [['re-read before the insert', { offDuringAi: true }], ['refused by the insert', { insertError: 'insights_off: Family Insights is turned off' }]] as const) {
+  test(`daily run: Insights turned off mid-read (${how}) stores and pushes nothing`, async () => {
+    const h = setup({ ...o, windowState: 'open' });
+    const r = await h.call();
+    assert.equal(r.status, 202);
+    assert.equal(h.aiCalls(), 1);
+    assert.equal(h.pushed.length, 0);
+    if (!('insertError' in o)) assert.equal(h.stored(), false);
+  });
+  test(`manual free read: Insights turned off mid-read (${how}) answers 409 insights_off and uses no free read`, async () => {
+    const h = setup({ ...o, manual: true, free: true, windowState: 'open' });
+    const r = await h.call();
+    assert.deepEqual([r.status, r.body?.error], [409, 'insights_off']);
+    assert.ok(!h.rpcs.includes('charge_free_insights'), 'the free read is not used');
+    assert.equal(h.pushed.length, 0);
+  });
+}
+
+test('manual free read: with Insights still on, the read is stored and charged', async () => {
+  const h = setup({ manual: true, free: true, windowState: 'open' });
+  const r = await h.call();
+  assert.equal(r.status, 200);
+  assert.ok(h.stored());
+  assert.ok(h.rpcs.includes('charge_free_insights'));
 });

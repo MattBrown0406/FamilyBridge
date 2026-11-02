@@ -148,7 +148,9 @@ Deno.serve(async (req) => {
     const { data: tok } = await admin.from('push_tokens').select('locale').eq('user_id', consenter.id).order('updated_at', { ascending: false }).limit(1).maybeSingle();
     const lang = tok?.locale === 'es' ? 'es' : 'en';
     // Daily run: answer the database right away and do the work in the background.
-    EdgeRuntime.waitUntil(generate(admin, body.familyId, 'daily', lang).catch((e) => console.error('insights daily', e)));
+    EdgeRuntime.waitUntil(generate(admin, body.familyId, 'daily', lang)
+      .then((row) => { if (!row) console.log('insights daily: skipped (insights_off)', body.familyId); })
+      .catch((e) => console.error('insights daily', e)));
     return json({ accepted: true }, 202);
   }
 
@@ -214,6 +216,8 @@ Deno.serve(async (req) => {
     console.error('insights error', error instanceof Anthropic.APIError ? `${error.status} ${error.message}` : error);
     return json({ error: 'Insights are unavailable right now.' }, 502);
   }
+  // Turned off while it was being read: not stored, and the free read isn't used.
+  if (!row) return json({ error: 'insights_off' }, 409);
   return json({ insight: row });
 });
 
@@ -232,6 +236,7 @@ async function hasEnoughData(admin: SupabaseClient, fid: string): Promise<boolea
   return chat + convos >= 2 || checks > 0;
 }
 
+/** The stored read, or null when Insights was turned off before it could be stored (nothing stored, pushed or charged). */
 async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 'daily', lang: 'en' | 'es', onStored?: () => Promise<void>) {
   // The read is stamped with when it started gathering, not when the AI finished (a minute or more later): anything
   // saved meanwhile wasn't read, so families_needing_insights (which compares against this stamp) still sees it as new.
@@ -355,7 +360,14 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
     drift: (out.drift ?? []).map((x: Row) => ({ ...x, member: undefined, memberId: mid(x.member) })),
     language: lang,
   };
+  // A helper may have turned Insights off while the AI was reading: then nothing is stored, pushed or charged. Read
+  // again just before the insert (a server whose insert doesn't refuse it yet), and the insert itself refuses it
+  // ('insights_off') when the database guards it.
+  const { data: still, error: stillError } = await admin.from('families').select('insights_enabled').eq('id', fid).maybeSingle();
+  if (stillError) throw stillError;
+  if (!still?.insights_enabled) return null;
   const { data: row, error } = await admin.from('family_insights').insert({ family_id: fid, trigger, window_state: data.window.state, data, created_at: startedAt }).select().single();
+  if (error && String(error.message ?? '').includes('insights_off')) return null;
   if (error) throw error;
   if (onStored) await onStored();
 
