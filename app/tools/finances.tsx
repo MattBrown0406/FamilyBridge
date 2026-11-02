@@ -152,7 +152,8 @@ export default function Finances() {
                 ))}
               </Row>
               {canVote ? (
-                <Row>
+                // Wraps at large text, so Decline stays on the card and tappable.
+                <Row style={{ flexWrap: 'wrap', gap: 8 }}>
                   <Button small kind="success" icon="checkmark" title={r.votes[me.id] === 'yes' ? t('vote.youApproved') : t('vote.approve')} onPress={() => vote(r.id, 'yes')} />
                   <Button small kind="danger" icon="close" title={r.votes[me.id] === 'no' ? t('vote.youDeclined') : t('vote.decline')} onPress={() => vote(r.id, 'no')} />
                 </Row>
@@ -179,7 +180,8 @@ export default function Finances() {
         {history.map((r) => (
           <Card key={r.id} style={{ gap: 6 }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Body style={{ fontWeight: '700' }}>
+              {/* Shrinks (and wraps) so the status pill stays on screen at large text. */}
+              <Body style={{ fontWeight: '700', flex: 1, minWidth: 0 }}>
                 {money(r.amount)} · {CAT_LABEL[r.category] ?? r.category}
               </Body>
               <Pill text={r.status === 'approved' ? t('status.approved') : t('status.declined')} color={r.status === 'approved' ? colors.sage : colors.coral} />
