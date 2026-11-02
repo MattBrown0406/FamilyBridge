@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
   if (!myOrgs.length) return json({ error: 'This family has not connected with your practice.' }, 403);
   const { data: links, error: linksErr } = await sb
     .from('family_links')
-    .select('org_id, scopes, guidance, organizations(name)')
+    .select('org_id, scopes, guidance, ai_allowed, organizations(name)')
     .eq('family_id', family_id)
     .eq('status', 'active')
     .in('org_id', myOrgs)
@@ -87,8 +87,12 @@ Deno.serve(async (req) => {
   const paid = new Set(((orgs ?? []) as { id: string; plan: string | null; plan_until: string | null }[])
     .filter((o) => o.plan !== 'none' && !!o.plan_until && new Date(o.plan_until).getTime() > Date.now())
     .map((o) => o.id));
-  const link = links.find((l) => paid.has(l.org_id));
-  if (!link) return paidPlanRequired(language, CORS);
+  const paidLinks = links.filter((l) => paid.has(l.org_id));
+  if (!paidLinks.length) return paidPlanRequired(language, CORS);
+  // The family decides whether a practice's AI may read what it shares (set_link_ai): the professional's consent above
+  // is theirs alone. Asked before the use is counted, and nothing of the family's is read.
+  const link = paidLinks.find((l) => l.ai_allowed === true);
+  if (!link) return json({ error: 'family_ai_off' }, 403);
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'The assistant is not configured yet.' }, 503);
   const { data: allowed, error: usageError } = await sb.rpc('bump_pro_usage');
   // A failed count isn't the limit: say busy (still no answer), not "you've reached today's limit".

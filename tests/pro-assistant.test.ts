@@ -71,7 +71,7 @@ test('pro assistant: a long-standing family keeps its latest sessions and privat
   const sessions = Array.from({ length: 300 }, (_, i) => ({ at: new Date(Date.now() - (300 - i) * 7 * DAY).toISOString(), status: 'done', summary: `session ${i} ${long}`, org_id: 'o1' }));
   const h = setup({
     org_staff: [{ org_id: 'o1' }],
-    family_links: [{ org_id: 'o1', scopes: { plan: true }, guidance: 'g', organizations: { name: 'P' } }],
+    family_links: [{ org_id: 'o1', scopes: { plan: true }, guidance: 'g', ai_allowed: true, organizations: { name: 'P' } }],
     organizations: [{ id: 'o1', plan: 'practice', plan_until: new Date(Date.now() + 30 * DAY).toISOString() }],
     care_sessions: sessions,
     pro_notes: [{ body: 'Dad drinks too — raise carefully', created_at: new Date().toISOString() }],
@@ -89,7 +89,7 @@ test('pro assistant: a long-standing family keeps its latest sessions and privat
 
 const PRACTICE = () => ({
   org_staff: [{ org_id: 'o1' }],
-  family_links: [{ org_id: 'o1', scopes: { plan: true }, guidance: 'g', organizations: { name: 'P' } }],
+  family_links: [{ org_id: 'o1', scopes: { plan: true }, guidance: 'g', ai_allowed: true, organizations: { name: 'P' } }],
   organizations: [{ id: 'o1', plan: 'practice', plan_until: new Date(Date.now() + 30 * DAY).toISOString() }],
 });
 
@@ -237,7 +237,7 @@ test('pro assistant: removed family members and pending join requests are left o
 test('pro assistant: a failed read answers 502 instead of telling the AI there is nothing recorded', async () => {
   const base = {
     org_staff: [{ org_id: 'o1' }],
-    family_links: [{ org_id: 'o1', scopes: {}, guidance: '', organizations: { name: 'P' } }],
+    family_links: [{ org_id: 'o1', scopes: {}, guidance: '', ai_allowed: true, organizations: { name: 'P' } }],
     organizations: [{ id: 'o1', plan: 'practice', plan_until: new Date(Date.now() + 30 * DAY).toISOString() }],
     pro_notes: [{ body: 'note', created_at: new Date().toISOString() }],
   };
@@ -253,7 +253,7 @@ test('pro assistant: a failed read answers 502 instead of telling the AI there i
 test('pro assistant: each message says who wrote it, and one with no sender left is ours (a former team member)', async () => {
   const h = setup({
     org_staff: [{ org_id: 'o1' }],
-    family_links: [{ org_id: 'o1', scopes: {}, guidance: '', organizations: { name: 'P' } }],
+    family_links: [{ org_id: 'o1', scopes: {}, guidance: '', ai_allowed: true, organizations: { name: 'P' } }],
     organizations: [{ id: 'o1', plan: 'practice', plan_until: new Date(Date.now() + 30 * DAY).toISOString() }],
     care_messages: [
       { sender_member_id: 'm1', sender_staff_id: null, text: 'from mom', at: new Date().toISOString() },
@@ -290,7 +290,7 @@ test('pro assistant: the model call has a timeout and retries that end before th
 test('pro assistant: when today\'s use can\'t be counted, it says busy (503), not that the limit was reached', async () => {
   const h = setup({
     org_staff: [{ org_id: 'o1' }],
-    family_links: [{ org_id: 'o1', scopes: { plan: true }, guidance: 'g', organizations: { name: 'P' } }],
+    family_links: [{ org_id: 'o1', scopes: { plan: true }, guidance: 'g', ai_allowed: true, organizations: { name: 'P' } }],
     organizations: [{ id: 'o1', plan: 'practice', plan_until: new Date(Date.now() + 30 * DAY).toISOString() }],
   }, ['bump_pro_usage']);
   assert.equal(await h.call(), 503);
@@ -301,10 +301,41 @@ for (const t of ['org_staff', 'family_links', 'organizations']) {
   test(`pro assistant: a failed ${t} read says busy (503), not "not connected" or "no paid plan"`, async () => {
     const h = setup({
       org_staff: [{ org_id: 'o1' }],
-      family_links: [{ org_id: 'o1', scopes: { plan: true }, guidance: 'g', organizations: { name: 'P' } }],
+      family_links: [{ org_id: 'o1', scopes: { plan: true }, guidance: 'g', ai_allowed: true, organizations: { name: 'P' } }],
       organizations: [{ id: 'o1', plan: 'practice', plan_until: new Date(Date.now() + 30 * DAY).toISOString() }],
     }, [t]);
     assert.equal(await h.call(), 503);
     assert.equal(h.sent.length, 0);
   });
 }
+
+test('pro assistant: with the family\'s AI permission off it answers family_ai_off, reads nothing of theirs and counts no use', async () => {
+  const until = new Date(Date.now() + 30 * DAY).toISOString();
+  const h = setup({
+    org_staff: [{ org_id: 'o1' }],
+    family_links: [{ org_id: 'o1', scopes: { plan: true }, guidance: 'g', ai_allowed: false, organizations: { name: 'P' } }],
+    organizations: [{ id: 'o1', plan: 'practice', plan_until: until }],
+    goals: [{ title: 'secret' }],
+  });
+  assert.equal(await h.call(), 403);
+  assert.equal(h.sent.length, 0);
+  assert.equal(h.reads.goals, undefined, 'none of the family\'s records were read');
+  assert.equal(h.reads.family_links[0].cols?.includes('ai_allowed'), true);
+});
+
+test('pro assistant: a practice the family allows is used over one it does not; no paid plan still answers as before', async () => {
+  const until = new Date(Date.now() + 30 * DAY).toISOString();
+  const allowed = setup({
+    org_staff: [{ org_id: 'o1' }, { org_id: 'o2' }],
+    family_links: [{ org_id: 'o1', scopes: {}, guidance: 'off', ai_allowed: false, organizations: { name: 'A' } }, { org_id: 'o2', scopes: {}, guidance: 'on', ai_allowed: true, organizations: { name: 'B' } }],
+    organizations: [{ id: 'o1', plan: 'practice', plan_until: until }, { id: 'o2', plan: 'practice', plan_until: until }],
+  });
+  assert.equal(await allowed.call(), 200);
+  assert.match(allowed.sent[0], /"on"/);
+  const unpaid = setup({
+    org_staff: [{ org_id: 'o1' }],
+    family_links: [{ org_id: 'o1', scopes: {}, guidance: '', ai_allowed: false, organizations: { name: 'A' } }],
+    organizations: [{ id: 'o1', plan: 'none', plan_until: null }],
+  });
+  assert.equal(await unpaid.call(), 402);
+});
