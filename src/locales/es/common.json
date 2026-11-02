@@ -10,6 +10,7 @@
     "back": "Atrás",
     "done": "Listo",
     "tryAgain": "Intentar de nuevo",
+    "continue": "Continuar",
     "seeAll": "Ver todo",
     "share": "Compartir",
     "send": "Enviar",
@@ -48,6 +49,11 @@
     "chat": "Chat",
     "coach": "Coach IA",
     "tools": "Recursos"
+  },
+  "unsaved": {
+    "question": "Tienes cambios sin guardar. ¿Salir sin guardar?",
+    "leave": "Salir sin guardar",
+    "stay": "Seguir editando"
   },
   "syncError": "No se pudo guardar un cambio: {{message}}",
   "noAccount": "Sin cuenta",
