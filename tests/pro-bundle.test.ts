@@ -118,6 +118,21 @@ test('year-end: a caseload asks for about seven requests per family, and for the
   assert.ok(total < 50 * 7 + 30, `${total} requests, not about 1,800`);
 });
 
+test('year-end: a failed labs read fails the families sharing it, and the next ones ask again', async () => {
+  const s = server(() => Object.fromEntries(TABLES.map((t) => [t, []])));
+  const failing = { ...s.sb, rpc: (fn: string, args: any) => {
+    if (fn !== 'active_labs') return s.sb.rpc(fn, args);
+    s.asked.labs = (s.asked.labs ?? 0) + 1;
+    return Promise.resolve(s.asked.labs === 1 ? { data: null, error: { message: 'Network request failed' } } : { data: [], error: null });
+  } };
+  const proReads = {};
+  await assert.rejects(sync.loadFamily(failing, 'f1', 'u', local, { care: false, asPro: true, proReads }));
+  const ok = await sync.loadFamily(failing, 'f2', 'u', local, { care: false, asPro: true, proReads });
+  assert.deepEqual(ok.labs, []);
+  await sync.loadFamily(failing, 'f3', 'u', local, { care: false, asPro: true, proReads });
+  assert.equal(s.asked.labs, 2);
+});
+
 test('year-end: a read of some families keeps the others, unless the link now shares something else or there is no copy', async () => {
   const links = [link('kept'), link('picked'), link('widened'), link('new')];
   const copy = (fid: string, scopes?: Record<string, boolean>) => ({ link: careMap.linkFrom(link(fid, scopes)), family: { copy: fid } });

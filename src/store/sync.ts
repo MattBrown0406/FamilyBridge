@@ -443,6 +443,15 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
   }
 }
 
+/** The labs on offer, asked for once per practice load (not cancelled with one family's read). A failure isn't kept. */
+function sharedLabs(sb: SupabaseClient, shared: ProReads): NonNullable<ProReads['labs']> {
+  shared.labs ??= Promise.resolve(sb.rpc('active_labs')).then((r) => {
+    if (r.error) shared.labs = undefined;
+    return r;
+  });
+  return shared.labs;
+}
+
 /** A professional's family tables: one request (load_family_bundle), or table by table on a server without it. */
 async function proCollections(sb: SupabaseClient, familyId: string, shared: ProReads, reads: ReadsTogether, readTable: (k: CollKey) => Promise<ReadResult>): Promise<ReadResult[]> {
   let bundle: Row | null = null;
@@ -487,7 +496,7 @@ async function readFamily(sb: SupabaseClient, familyId: string, userId: string, 
     reads.required(sig(sb.rpc('family_plan_status', { p_family: familyId }))),
     // Readable by family helpers (never the person in recovery) and by professionals the family shares chat with.
     reads.required(sig(sb.from('family_insights').select('id, created_at, trigger, data').eq('family_id', familyId).order('created_at', { ascending: false }).limit(5)), unlessMissing),
-    reads.required(opts.proReads ? (opts.proReads.labs ??= Promise.resolve(sb.rpc('active_labs'))) : sig(sb.rpc('active_labs')), unlessMissing),
+    reads.required(opts.proReads ? sharedLabs(sb, opts.proReads) : sig(sb.rpc('active_labs')), unlessMissing),
     reads.required(readAll(() => sig(sb.from('lab_kits').select('*').eq('family_id', familyId)), { order: { column: 'created_at', ascending: false } }), unlessMissing),
     // Every row, not the first max_rows: a family with years of dose logs or check-ins must still read today's.
     opts.asPro ? proCollections(sb, familyId, shared, reads, readTable) : Promise.all(KEYS.map(readTable)),
