@@ -332,7 +332,9 @@ test('round 4 L: saves on top of the last read move the confirmed copy on, so a 
 
 // ---------- round 5: a save that landed on top of a rejected one ----------
 
-const ask = (id: string) => (s: any) => ({ ...s, assistant: [...s.assistant, { id, from: 'me', text: 'question' }] });
+// An AI Assistant question about family f, asked in practice o (round 77: a read keeps only a live family's thread).
+const ask = (id: string) => (s: any) => ({ ...s, assistant: [...s.assistant, { id, from: 'me', text: 'question', familyId: 'f', orgId: 'o' }] });
+const liveCase = { link: { id: 'l', familyId: 'f', scopes: {} }, family: {} };
 const offline = async () => { throw new Error('Network request failed'); };
 
 test('round 5 L: rejected, saved, then rejected newest with no read back: the saved edit stays on screen', async () => {
@@ -360,6 +362,7 @@ test('round 5 L: rejected, saved, then rejected newest with no read back: the sa
 
 test('round 5 L: an assistant question asked between rejected saves survives the undo and the next read', async () => {
   const h = proHarness();
+  h.server.cases = [liveCase];
   h.render();
   await settle();
   h.io.plan = [true, false, true];
@@ -564,6 +567,7 @@ test('round 27 L: approving or declining staff whose read back fails returns no 
 // Round 28: a newly opened tab's first read doesn't store back the conversation it read over a newer one.
 test('round 28 L: a new tab\'s first practice read does not store back the assistant conversation it read', async () => {
   const b = proHarness();
+  b.server.cases = [liveCase];
   b.render();
   await settle();
   b.render().update(ask('b1'));
@@ -573,6 +577,7 @@ test('round 28 L: a new tab\'s first practice read does not store back the assis
   assert.deepEqual(stored(), ['b1']);
   // Tab A opens: it reads the stored conversation, then its first practice read is slow.
   const a = proHarness(b.store);
+  a.server.cases = [liveCase];
   const hold = deferred<void>();
   a.io.load = async (_sb: any, _m: any, _u: any, local: any) => { await hold.promise; return { ...structuredClone(a.server), assistant: local.assistant }; };
   a.render();

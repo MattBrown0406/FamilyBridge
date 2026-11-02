@@ -10,7 +10,7 @@ import { setClockOffset } from '@/lib/serverClock';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { findMyStaff, loadPractice, pushProDiff, subscribePractice } from '@/store/proSync';
-import type { ProCase, ProState, Staff } from '@/types';
+import type { ProAssistantMessage, ProCase, ProState, Staff } from '@/types';
 
 const DEMO_KEY = 'familybridge:proDemo:v1';
 const localKey = (u: string) => `familybridge:proLocal:${u}`;
@@ -89,6 +89,32 @@ function replayValue(base: unknown, before: unknown, after: unknown): unknown {
 /** `read` with each edit (its before and after copies, oldest first) put on top, as described above. */
 export function replayEdits<T>(read: T, edits: readonly { before: T; after: T }[]): T {
   return edits.reduce<T>((s, e) => replayValue(s, e.before, e.after) as T, read);
+}
+
+/** The most AI Assistant messages kept on the device per family (the newest). */
+export const ASSISTANT_KEPT_PER_FAMILY = 50;
+
+/**
+ * The AI Assistant thread kept on the device, cut to what this practice may still see: only messages about a family
+ * whose link with this practice is live (or that couldn't be read just now), asked in this practice (or before
+ * practices were recorded on messages), and at most ASSISTANT_KEPT_PER_FAMILY of the newest per family. Answers quote a
+ * family's records, so they don't outlive the link. Used only after a read of the caseload that worked.
+ */
+export function pruneAssistant(thread: unknown, orgId: string, families: ReadonlySet<string>): ProAssistantMessage[] {
+  if (!Array.isArray(thread)) return [];
+  const perFamily = new Map<string, number>();
+  const kept: ProAssistantMessage[] = [];
+  for (let i = thread.length - 1; i >= 0; i--) {
+    const m = thread[i] as Partial<ProAssistantMessage> | null;
+    if (!m || typeof m !== 'object' || typeof m.familyId !== 'string' || !families.has(m.familyId)) continue;
+    if (m.orgId !== undefined && m.orgId !== orgId) continue;
+    const n = perFamily.get(m.familyId) ?? 0;
+    if (n >= ASSISTANT_KEPT_PER_FAMILY) continue;
+    perFamily.set(m.familyId, n + 1);
+    kept.push(m as ProAssistantMessage);
+  }
+  kept.reverse();
+  return kept.length === thread.length ? (thread as ProAssistantMessage[]) : kept;
 }
 
 interface ProStore {
@@ -250,6 +276,9 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     if (!m || m.status !== 'active') {
       set(null);
       stopRealtime();
+      // No longer on the practice: the Assistant thread kept here (answers about its families) goes too.
+      lastStored.current = null;
+      void Promise.resolve().then(() => AsyncStorage.removeItem(localKey(userId))).catch(() => {});
       // Removed from the practice (or no longer active): let the app route this account again instead of leaving
       // it on pro screens that can never load.
       void reroute.current().catch(() => {});
@@ -262,15 +291,20 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     // newly opened tab doesn't put it over a newer one another tab stores meanwhile.
     if (!ref.current && raw && raw === JSON.stringify({ assistant: local.assistant })) lastStored.current = `${localKey(userId)}\n${raw}`;
     let unreadable = false;
+    let unreadableIds: string[] | null = [];
     let next: ProState;
     try {
       // A read that a newer one replaced, or that outlived sign-out, stops starting families.
-      next = await loadPractice(supabase, m, userId, local, { prev: keepCopy(), onUnreadable: () => { unreadable = true; }, isWanted: current });
+      next = await loadPractice(supabase, m, userId, local, { prev: keepCopy(), onUnreadable: (ids) => { unreadable = true; unreadableIds = Array.isArray(ids) ? ids : null; }, isWanted: current });
     } catch (e) {
       if (!current()) return;
       throw e;
     }
     if (!current()) return;
+    // The caseload was read: the Assistant thread keeps only this practice's live families (and those that couldn't be
+    // read just now, whose link is still live). The persist effect stores what's shown.
+    // (Not knowing which families couldn't be read, it keeps the thread as it is.)
+    if (unreadableIds) next = { ...next, assistant: pruneAssistant(next.assistant, next.org.id, new Set([...next.cases.map((c) => c.link.familyId), ...unreadableIds])) };
     if (ref.current) {
       // The rollback read runs inside the write queue, so its own save counts as in flight.
       let overlapped = opts.rollbackOf !== undefined

@@ -27,14 +27,14 @@ function proHarness(store = new Map<string, string>()) {
   let interval: any;
   const timers: (() => Promise<void>)[] = [];
   const mod = loadModule('src/store/ProStore.tsx', {
-    '@react-native-async-storage/async-storage': { getItem: async (k: string) => store.get(k) ?? null, setItem: async (k: string, v: string) => { store.set(k, v); } },
+    '@react-native-async-storage/async-storage': { getItem: async (k: string) => store.get(k) ?? null, setItem: async (k: string, v: string) => { store.set(k, v); }, removeItem: async (k: string) => { store.delete(k); } },
     '@supabase/supabase-js': {}, react, 'react/jsx-runtime': { jsx: (type: any, p: any) => ({ type, props: p }) },
     'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
     '@/data/proSeed': { seedPractice: () => server }, '@/lib/errors': { friendlyError: (s: any, f?: string) => s ?? f }, '@/lib/id': { uid: () => 'x' },
     '@/lib/serverClock': serverClock, '@/lib/notify': { notifyFamily() {} }, '@/lib/supabase': { supabase: { auth: { getSession: async () => ({ data: { session: { user: { id: 'u' } } }, error: null }) }, removeChannel: (c: any) => { (io.removed ??= []).push(c.org); }, rpc: async (fn: string, args: any) => { (io.rpcs ??= []).push([fn, args]); return { error: null }; } } },
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'pro', session: { user: { id: 'u' } }, refresh: async () => {} }) },
     '@/store/proSync': {
-      findMyStaff: async () => ({ orgId: io.org ?? 'o', staffId: 's', status: 'active' }),
+      findMyStaff: async () => ({ orgId: io.org ?? 'o', staffId: 's', status: io.staffStatus ?? 'active' }),
       loadPractice: (...args: any[]) => { io.loads++; return io.load(...args); },
       subscribePractice: (_sb: any, org: string) => { (io.subscribed ??= []).push(org); return { org }; },
       pushProDiff: async (_sb: any, prev: any, next: any) => {
@@ -262,4 +262,66 @@ test('round 75: a save refused offline keeps its save warning when the scheduled
   h.io.load = good;
   await h.poll(); await settle();
   assert.deepEqual([h.render().errorKind, h.render().error], [null, null]);
+});
+
+const said = (id: string, familyId?: string, orgId?: string) => ({ id, from: 'ai', text: 'about the family', at: '2026-11-02T10:00:00.000Z', ...(familyId ? { familyId } : {}), ...(orgId ? { orgId } : {}) });
+const caseOf = (familyId: string) => ({ link: { id: `l-${familyId}`, familyId, scopes: {} }, family: {} });
+const storedThread = (h: any) => JSON.parse(h.store.get('familybridge:proLocal:u') ?? '{"assistant":null}').assistant?.map((m: any) => m.id) ?? null;
+
+test('round 77: a read of the caseload keeps only the Assistant messages of this practice\'s live families, and stores that', async () => {
+  const thread = [said('f-here', 'f', 'o'), said('g-ended', 'g', 'o'), said('f-other-practice', 'f', 'p'), said('f-old', 'f'), said('no-family', undefined, 'o')];
+  const h = proHarness(new Map([['familybridge:proLocal:u', JSON.stringify({ assistant: thread })]]));
+  h.server.cases = [caseOf('f')];
+  // Like the real loadPractice: the thread is the local copy it is given.
+  h.io.load = async (...args: any[]) => ({ ...structuredClone(h.server), assistant: args[3].assistant });
+  h.render(); await settle(); h.render();
+  assert.deepEqual(h.render().pro.assistant.map((m: any) => m.id), ['f-here', 'f-old']);
+  await settle(); h.render();
+  assert.deepEqual(storedThread(h), ['f-here', 'f-old']);
+  // The family ends the link: the next read drops its thread, and a reconnect doesn't bring it back.
+  h.server.cases = [];
+  await h.poll(); await settle(); h.render();
+  assert.deepEqual(h.render().pro.assistant, []);
+  assert.deepEqual(storedThread(h), []);
+  h.server.cases = [caseOf('f')];
+  await h.poll(); await settle(); h.render();
+  assert.deepEqual(h.render().pro.assistant, []);
+});
+
+test('round 77: a failed read, or a family that could not be read just now, keeps its Assistant messages', async () => {
+  const thread = [said('f1', 'f', 'o'), said('g1', 'g', 'o')];
+  const h = proHarness(new Map([['familybridge:proLocal:u', JSON.stringify({ assistant: thread })]]));
+  h.server.cases = [caseOf('f')];
+  // g's link is live but its family couldn't be read: it is reported unreadable (no earlier copy, so not in cases).
+  h.io.load = async (...args: any[]) => { args[4].onUnreadable?.(['g']); return { ...structuredClone(h.server), assistant: args[3].assistant }; };
+  h.render(); await settle(); h.render();
+  assert.deepEqual(h.render().pro.assistant.map((m: any) => m.id), ['f1', 'g1']);
+  h.io.load = async () => { throw new Error('Network request failed'); };
+  await h.poll(); await settle(); h.render();
+  assert.deepEqual(h.render().pro.assistant.map((m: any) => m.id), ['f1', 'g1']);
+  assert.deepEqual(storedThread(h), ['f1', 'g1']);
+});
+
+test('round 77: at most 50 Assistant messages per family are kept, the newest', async () => {
+  const thread = [...Array.from({ length: 60 }, (_, i) => said(`f${i}`, 'f', 'o')), said('g0', 'g', 'o')];
+  const h = proHarness(new Map([['familybridge:proLocal:u', JSON.stringify({ assistant: thread })]]));
+  h.server.cases = [caseOf('f'), caseOf('g')];
+  h.io.load = async (...args: any[]) => ({ ...structuredClone(h.server), assistant: args[3].assistant });
+  h.render(); await settle(); h.render();
+  const ids = h.render().pro.assistant.map((m: any) => m.id);
+  assert.equal(ids.length, 51);
+  assert.deepEqual(ids.slice(0, 50), Array.from({ length: 50 }, (_, i) => `f${i + 10}`));
+  assert.equal(ids[50], 'g0');
+});
+
+test('round 77: no longer active on the practice: the Assistant thread kept on the device is removed', async () => {
+  const h = proHarness(new Map([['familybridge:proLocal:u', JSON.stringify({ assistant: [said('f1', 'f', 'o')] })]]));
+  h.server.cases = [caseOf('f')];
+  h.io.load = async (...args: any[]) => ({ ...structuredClone(h.server), assistant: args[3].assistant });
+  h.render(); await settle(); h.render();
+  assert.ok(h.store.has('familybridge:proLocal:u'));
+  h.io.staffStatus = 'pending';
+  await h.poll(); await settle(); h.render();
+  assert.equal(h.render().pro, null);
+  assert.equal(h.store.has('familybridge:proLocal:u'), false);
 });
