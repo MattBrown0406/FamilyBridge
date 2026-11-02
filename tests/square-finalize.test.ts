@@ -1014,7 +1014,7 @@ test('sq: a 5xx is SquareUnavailableError (outcome unknown), a 4xx or 429 stays 
     '/c': () => Response.json({ errors: [{ detail: 'slow down' }] }, { status: 429 }),
   };
   const shared = loadModule('supabase/functions/_shared/square.ts', {}, { Deno: { env: { get: (k: string) => (k === 'SQUARE_ACCESS_TOKEN' ? 't' : undefined) } }, fetch: async (u: string) => answers[new URL(u).pathname]() });
-  await assert.rejects(shared.sq('/a'), (e) => e instanceof shared.SquareUnavailableError && !(e instanceof shared.SquareError) && e.status === 502);
+  await assert.rejects(shared.sq('/a'), (e: any) => e instanceof shared.SquareUnavailableError && !(e instanceof shared.SquareError) && e.status === 502);
   await assert.rejects(shared.sq('/b'), (e) => e instanceof shared.SquareError);
   await assert.rejects(shared.sq('/c'), (e) => e instanceof shared.SquareError);
 });
