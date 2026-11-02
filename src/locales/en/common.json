@@ -77,6 +77,7 @@
     "docUnreadable": "That file couldn’t be read. Try a clearer photo or a smaller PDF.",
     "imageOnly": "That file isn't a photo. Choose a JPG, PNG or WebP image.",
     "docTooLong": "That document is too long. Try fewer pages.",
+    "photoTooLarge": "That photo is too large. Try a smaller one, or take it again a little farther away.",
     "docEmpty": "Add a photo, a PDF, or paste the text.",
     "letterTooShort": "Write a little more first.",
     "aiRefused": "The AI couldn’t help with this one.",

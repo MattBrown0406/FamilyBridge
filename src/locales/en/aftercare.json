@@ -44,6 +44,7 @@
     "read": "Read this",
     "reading": "Reading the document… this can take up to a minute.",
     "tooBig": "That file is too large (5 MB max). Try fewer pages.",
+    "photoTooBig": "That photo is too large (3.7 MB max). Try a smaller one, or take it again a little farther away.",
     "cameraDenied": "FamilyBridge can't use the camera. Allow camera access for FamilyBridge in Settings, then try again.",
     "failed": "Couldn't open that file."
   },

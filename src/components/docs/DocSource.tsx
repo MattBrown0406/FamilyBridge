@@ -20,7 +20,7 @@ export function DocSource({ onFiles, onText, busy, allowText = true }: { onFiles
       // A choice that can't all be read says why (never a silent nothing): too many files, one that isn't a photo or a PDF,
       // or the camera not allowed.
       const m = e instanceof Error ? e.message : '';
-      setErr(m === 'camera-denied' ? t('source.cameraDenied') : m === 'too-big' ? t('source.tooBig') : m === 'too-many' ? t('common:errors.docTooLong') : m === 'unsupported' ? t('common:errors.docUnreadable') : t('source.failed'));
+      setErr(m === 'camera-denied' ? t('source.cameraDenied') : m === 'too-big' ? t('source.tooBig') : m === 'photo-too-big' ? t('source.photoTooBig') : m === 'too-many' ? t('common:errors.docTooLong') : m === 'unsupported' ? t('common:errors.docUnreadable') : t('source.failed'));
     }
   };
   if (busy)

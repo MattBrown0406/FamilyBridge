@@ -17,12 +17,22 @@ export interface DocFile {
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 /** The most files doc-ai reads at once. */
 export const MAX_DOC_FILES = 5;
+/** PDFs (and other files) up to 5 MB. */
+export const MAX_FILE_BYTES = 5_000_000;
+/**
+ * A photo up to 3.7 MB: doc-ai refuses a photo whose base64 is over 5,000,000 characters (the AI's per-image limit),
+ * and base64 is 4 characters per 3 bytes, so 3.7 MB stays under it.
+ */
+export const MAX_IMAGE_BYTES = 3_700_000;
+const MAX_IMAGE_BASE64 = Math.ceil(MAX_IMAGE_BYTES / 3) * 4;
+/** Whether a photo's base64 is over what doc-ai takes. */
+export const imageTooBig = (base64: string) => base64.length > MAX_IMAGE_BASE64;
 /**
  * Thrown by the pickers instead of keeping only some of the chosen files: 'too-many' (more than MAX_DOC_FILES; the
- * web picker ignores selectionLimit), 'unsupported' (a file that isn't a photo or a PDF), 'too-big' (over 5 MB),
- * 'camera-denied' (camera access refused, so it doesn't look like a cancel).
+ * web picker ignores selectionLimit), 'unsupported' (a file that isn't a photo or a PDF), 'too-big' (a PDF over 5 MB),
+ * 'photo-too-big' (a photo over MAX_IMAGE_BYTES), 'camera-denied' (camera access refused, so it doesn't look like a cancel).
  */
-export type DocPickError = 'too-many' | 'unsupported' | 'too-big' | 'camera-denied';
+export type DocPickError = 'too-many' | 'unsupported' | 'too-big' | 'photo-too-big' | 'camera-denied';
 const pickError = (code: DocPickError) => new Error(code);
 
 async function readBase64(uri: string): Promise<string> {
@@ -52,6 +62,8 @@ export async function pickPhotos(camera: boolean): Promise<DocFile[]> {
   if (r.assets.length > MAX_DOC_FILES) throw pickError('too-many');
   // On a phone the picker re-encodes the photo as JPEG (or keeps a PNG).
   if (r.assets.some((a) => !a.base64)) throw pickError('unsupported');
+  // What is sent is the re-encoded photo, so its base64 is what is checked.
+  if (r.assets.some((a) => imageTooBig(a.base64 as string))) throw pickError('photo-too-big');
   return r.assets.map((a, i) => ({
     name: a.fileName ?? `photo-${i + 1}.jpg`,
     media_type: a.mimeType === 'image/png' ? 'image/png' : 'image/jpeg',
@@ -71,9 +83,16 @@ async function pickDocuments(type: string[], supported: (mediaType: string) => b
   if (r.assets.length > MAX_DOC_FILES) throw pickError('too-many');
   const typeOf = (a: { mimeType?: string; name: string }) => a.mimeType ?? (a.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : '');
   if (r.assets.some((a) => !supported(typeOf(a)))) throw pickError('unsupported');
-  if (r.assets.some((a) => (a.size ?? 0) > 5_000_000)) throw pickError('too-big');
+  const isImage = (a: { mimeType?: string; name: string }) => IMAGE_TYPES.includes(typeOf(a));
+  if (r.assets.some((a) => isImage(a) && (a.size ?? 0) > MAX_IMAGE_BYTES)) throw pickError('photo-too-big');
+  if (r.assets.some((a) => (a.size ?? 0) > MAX_FILE_BYTES)) throw pickError('too-big');
   const out: DocFile[] = [];
-  for (const a of r.assets) out.push({ name: a.name, media_type: typeOf(a), data: await readBase64(a.uri) });
+  for (const a of r.assets) {
+    const data = await readBase64(a.uri);
+    // The size isn't always known before reading (some web files): a photo is checked again by what will be sent.
+    if (isImage(a) && imageTooBig(data)) throw pickError('photo-too-big');
+    out.push({ name: a.name, media_type: typeOf(a), data });
+  }
   return out;
 }
 
@@ -111,13 +130,18 @@ export async function readDocument<M extends keyof Results>(mode: M, input: { fi
   const { data, error } = await supabase.functions.invoke('doc-ai', {
     body: { mode, files: input.files?.map(({ media_type, data: d }) => ({ media_type, data: d })), text: input.text, recipient: input.recipient, language: i18n.language === 'es' ? 'es' : 'en' },
   });
-  if (error) throw new Error(docFailureText(await functionFailure(error)));
+  if (error) throw new Error(docFailureText(await functionFailure(error), input.files ?? []));
   return (data as { result: Results[M] }).result;
 }
 
 /** doc-ai's own failures (it answers in English sentences, without codes), then the ones every AI function shares. */
-function docFailureText(f: FunctionFailure): string {
+export function docFailureText(f: FunctionFailure, files: { media_type: string }[] = []): string {
   const e = f.error ?? '';
+  // Too large: the words follow what was sent (photos only: a smaller photo; otherwise fewer pages), not the
+  // server's sentence.
+  if ((f.status === 422 && f.code === 'too_large') || f.status === 413) {
+    return i18n.t(files.length && files.every((x) => IMAGE_TYPES.includes(x.media_type)) ? 'common:errors.photoTooLarge' : 'common:errors.docTooLong');
+  }
   if (f.status === 400 && /write a little more/i.test(e)) return i18n.t('common:errors.letterTooShort');
   if (f.status === 400 && /add a photo/i.test(e)) return i18n.t('common:errors.docEmpty');
   if (f.status === 400 && /couldn.t be read/i.test(e)) return i18n.t('common:errors.docUnreadable');
