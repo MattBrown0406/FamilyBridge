@@ -1119,6 +1119,49 @@ test('round 76: signing out while an owed push is still being stored leaves no o
   assert.deepEqual(h.io.notified, []);
 });
 
+test('round 77: a claim that runs after its own tab signed out still takes the entry out, so another tab does not send it too', async () => {
+  const askRow = { id: 'a1', memberId: 'm1', kind: 'money', note: 'n', amount: 20, response: 'holding', createdAt: '2026-10-31T10:00:00Z' };
+  // One storage for two web tabs; removing the owed list can be made to fail.
+  let removeFails = false;
+  class Shared extends Map<string, string> {
+    delete(k: string) { if (removeFails && k.startsWith('familybridge:owed:')) throw new Error('storage'); return super.delete(k); }
+  }
+  const shared = new Shared();
+  const entry = (id: string, familyId: string) => ({ event: 'ask', id, coll: 'asks', familyId, at: Date.now() });
+  shared.set('familybridge:owed:u1', JSON.stringify([entry('a1', 'fam'), entry('a9', 'other-family')]));
+  const start = async () => {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    h.io.store = shared;
+    h.render();
+    await h.render().signIn('x', 'y');
+    await h.idle();
+    h.io.notified = [];
+    return h;
+  };
+  const a = await start();
+  const b = await start();
+  // The ask shows on the server now: tab A reads it, but its claim waits on a slow storage read.
+  a.server.asks = [{ ...askRow }];
+  b.server.asks = [{ ...askRow }];
+  const hold = deferred<void>();
+  a.io.getHold = hold.promise;
+  void a.render().refresh();
+  for (let i = 0; i < 30; i++) await tick();
+  // Tab A signs out meanwhile, and its removal of the list fails.
+  removeFails = true;
+  await a.render().signOut();
+  hold.resolve();
+  a.io.getHold = null;
+  await a.idle();
+  for (let i = 0; i < 30; i++) await tick();
+  removeFails = false;
+  assert.deepEqual(JSON.parse(shared.get('familybridge:owed:u1')!).map((e: any) => e.familyId), ['other-family'], 'the claim took its entry out');
+  // Tab B reads: it finds the entry gone and sends nothing.
+  await b.render().refresh(); await b.idle();
+  assert.deepEqual([...a.io.notified, ...b.io.notified].filter((n: string) => n === 'ask:a1'), ['ask:a1']);
+});
+
 // Round 17: a new family's start that couldn't be saved when it was made is saved after a later read, while the family
 // is still plainly as just made, with a warning until then.
 const freshFamily = (h: any) => Object.assign(h.server, { familyName: 'Brown', stage: 'active', focus: undefined, recoveryStartDay: undefined, recoveryStartSaved: null, members: [{ id: 'm1', name: 'A', role: 'parent', userId: 'u1' }] });

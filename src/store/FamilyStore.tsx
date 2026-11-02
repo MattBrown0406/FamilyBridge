@@ -411,7 +411,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         const list = (Array.isArray(parsed) ? parsed : []).filter(isStoredOwed).filter(owedFresh);
         const next = edit(list);
         const before = Array.isArray(parsed) ? parsed.length : -1;
-        if (gen !== owedGen.current) return list; // signed out (or another account) meanwhile: its list is gone
+        // Signed out (or another account) meanwhile: nothing may be put back. Taking entries out still goes through, so a
+        // claim queued before the sign-out still takes its entry, and another tab can't send it too.
+        if (gen !== owedGen.current && !next.every((e) => list.some((x) => sameOwed(x, e)))) return list;
         if (before !== next.length || next.some((e, i) => e !== list[i])) {
           await (next.length ? AsyncStorage.setItem(owedKey(uid), JSON.stringify(next)) : AsyncStorage.removeItem(owedKey(uid)));
         }
