@@ -1043,7 +1043,7 @@ for (const [what, answer, madeAnyway] of [
     assert.ok(!h.square.some((x) => x === 'POST /v2/cards' || x === 'POST /v2/subscriptions'), 'no card or subscription tried');
     h.setHook();
     await new Promise((r) => setTimeout(r, 5));
-    assert.equal((await quiet(() => h.finalize({ checkoutId: 'B' }))).ok, true);
+    assert.equal(((await quiet(() => h.finalize({ checkoutId: 'B' }))) as Row).ok, true);
     assert.equal(await quiet(() => h.shared.settlePaidCheckouts(h.db, O)), true, 'nothing to wait for, even right after the claim');
     h.ageClaim(10 * 60e3);
     assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
