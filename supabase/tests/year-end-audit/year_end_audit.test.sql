@@ -714,5 +714,12 @@ exception when others then
 end $$;
 select pg_temp.be(null);
 
+-- The respect filter reads clear Spanish profanity, whole words only.
+select pg_temp.ok(chat_is_abusive('Eres un drogadicto de mierda'), 'mierda');
+select pg_temp.ok(chat_is_abusive('qué cabrón'), 'cabrón, to the accent');
+select pg_temp.ok(chat_is_abusive('HIJO DE PUTA'), 'hijo de puta');
+select pg_temp.ok(not chat_is_abusive('Hubo una disputa con la computadora'), 'not inside a word');
+select pg_temp.ok(not chat_is_abusive('Está borracho otra vez y tengo miedo'), 'describing what is happening goes through');
+
 select 'year-end audit: all passed' as result;
 rollback;

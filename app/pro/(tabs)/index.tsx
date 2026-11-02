@@ -29,7 +29,7 @@ export default function Caseload() {
     );
   }
   const hour = new Date().getHours();
-  const greeting = t(hour < 12 ? 'greeting.morning' : hour < 17 ? 'greeting.afternoon' : 'greeting.evening', { name: me?.name.split(' ')[0] ?? '' });
+  const greeting = t(hour < 12 ? 'greeting.morning' : hour < 17 ? 'greeting.afternoon' : 'greeting.evening', { name: me?.name.split(' ').find((word) => word && !word.endsWith('.')) ?? me?.name ?? '' });
   // Tiles count the families in the current view (All / Mine), so tapping one lists exactly that many.
   const mine = rows.filter((r) => who === 'all' || r.c.link.leadStaffId === pro.meId);
   const shown = { red: mine.filter((r) => r.status === 'red').length, yellow: mine.filter((r) => r.status === 'yellow').length, green: mine.filter((r) => r.status === 'green').length };

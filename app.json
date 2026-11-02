@@ -58,7 +58,7 @@
         "expo-speech-recognition",
         {
           "microphonePermission": "FamilyBridge listens only while you use Live Coaching or answer out loud in conversation practice. Audio is never recorded or saved.",
-          "speechRecognitionPermission": "FamilyBridge turns your speech into text on your iPhone during Live Coaching and conversation practice. Nothing is recorded or stored."
+          "speechRecognitionPermission": "FamilyBridge has your device's speech recognition turn speech into text during Live Coaching and conversation practice. FamilyBridge records and stores no audio."
         }
       ]
     ],

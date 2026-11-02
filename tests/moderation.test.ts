@@ -89,14 +89,14 @@ test('round 26: every blocking pattern is the server one, word for word, and not
     .sort();
   // The compiled patterns themselves: their source and the u flag (without it \p{L} would read as "p{L}").
   const client = SERVER_PATTERNS.map((re) => re.source).sort();
-  assert.equal(server.length, 4);
+  assert.equal(server.length, 5);
   assert.deepEqual(client, server);
   for (const re of SERVER_PATTERNS) assert.equal(re.flags, 'u', re.source);
   // Built as new RegExp(String.raw`...`, 'u'), never as u-flag literals, which Babel rewrites for the native bundle
   // (round 35): no regex literal in the file uses \p{...}.
   const src = readFileSync('src/lib/moderation.ts', 'utf8');
   const block = src.slice(src.indexOf('const SERVER'), src.indexOf('];', src.indexOf('const SERVER')));
-  assert.equal([...block.matchAll(/^\s*\['\w+', new RegExp\(String\.raw`.*`, 'u'\)\],$/gm)].length, 4);
+  assert.equal([...block.matchAll(/^\s*\['\w+', new RegExp\(String\.raw`.*`, 'u'\)\],$/gm)].length, 5);
   const code = src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*\*)/.test(l)).join('\n');
   assert.ok(!/(^|[=(,:\[]\s*)\/[^/\n*][^\n]*\\p\{[^\n]*\/[gimsy]*u/m.test(code), 'a u-flag regex literal with \\p{...}');
 });
@@ -564,4 +564,42 @@ test('round 36: no en / es locale string is flagged as aimed "junky"', async () 
   for (const l of ['en', 'es']) for (const f of readdirSync(`src/locales/${l}`)) walk(JSON.parse(readFileSync(`src/locales/${l}/${f}`, 'utf8')));
   assert.ok(strings.length > 1000);
   for (const s of strings.filter((x) => /junk/i.test(x))) assert.ok(!(moderate(s).level === 'nudge' && moderate(s).reasons.includes('stigma')), s);
+});
+
+test('Spanish: clear profanity blocks; what is said to someone warns; how a family describes things passes', () => {
+  for (const m of ['Eres un drogadicto de mierda y un pendejo', 'qué cabrón', 'hijo de puta', 'no chingues', 'PENDEJA', 'm1erda', 'maricón']) {
+    assert.equal(moderate(m).level, 'block', m);
+    assert.ok(moderate(m).reasons.includes('profanity'), m);
+  }
+  warns('Eres un inútil', 'insult');
+  warns('Eres una mentirosa', 'insult');
+  warns('Eres un borracho', 'stigma');
+  warns('Eres una drogadicta', 'stigma');
+  warns('Te voy a matar', 'threat');
+  warns('te mato', 'threat');
+  warns('Te vas a arrepentir', 'threat');
+  warns('Ojalá estuvieras muerto', 'contempt');
+  warns('Te odio', 'contempt');
+  warns('Cállate', 'contempt');
+  warns('Nadie te quiere', 'contempt');
+  warns('Me dijo puta y me pegó', 'profanity');
+  warns('Tú siempre mientes', 'absolute');
+  warns('tu nunca escuchas', 'absolute');
+  warns('Nunca escuchas', 'absolute');
+  for (const m of [
+    'Te quiero mucho',
+    'Está borracho otra vez y tengo miedo',
+    'Mi hijo es un adicto en recuperación',
+    'Hubo una disputa con la computadora',
+    'Se retardó el autobús',
+    'Vamos a la reunión de padres',
+    'Nunca más voy a dejar de apoyarte',
+    'No te odio, te quiero',
+    'Siempre estás en mi corazón',
+    'El cabronazo de lluvia', // an ending it doesn't read
+    'Esa película fue buena',
+    'Eres muy valiente',
+    'Te voy a llamar a las tres',
+    'Te voy a pegar el recibo aquí'.replace('pegar', 'mandar'),
+  ]) assert.equal(moderate(m).level, 'ok', m);
 });

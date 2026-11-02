@@ -164,7 +164,7 @@ export default function ProfessionalDetail() {
               return 'saved' as const;
             }, () => 'refused' as const);
           }}
-          composerNote={link.kind === 'crisis' ? null : t(me.role === 'recovery' ? 'crisisFamilySees' : 'threadAudience')}
+          composerNote={link.kind === 'crisis' ? null : me.role === 'recovery' ? t('crisisFamilySees') : `${t('threadAudience')} ${t('threadPrivateHow')}`}
           placeholder={t('messagePlaceholder', { name: shownName })}
           empty={link.kind === 'crisis' ? t('crisisEmpty') : t('noMessages')}
           disabled={expired}

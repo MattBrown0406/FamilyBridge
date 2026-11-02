@@ -137,6 +137,7 @@
   "crisisBanner_other": "24-hour crisis session · {{count}} hours left",
   "crisisPrivate": "The person in recovery doesn't see what you write here or the answers to it.",
   "crisisFamilySees": "Others in your family can read this conversation. If it isn't safe for them to see it, call 988 or 911 instead.",
+  "threadPrivateHow": "To send something private, use Send urgent message in Get help now.",
   "threadAudience": "Everyone in your family can read this conversation, except anything urgent and the answers to it, which stay private from the person in recovery.",
   "crisisBannerBody": "They see your family's name, your members' names, days in recovery and these messages. Nothing else unless you choose to share it (Privacy). This conversation is saved for your family's care. If anyone is in danger, call 911.",
   "crisisEmpty": "Tell them what's happening, in your own words. They'll reply here.",

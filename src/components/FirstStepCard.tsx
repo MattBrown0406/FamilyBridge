@@ -56,10 +56,12 @@ export function FirstStepCard({ helper }: { helper: boolean }) {
     }
     void clearFreshFamily();
     // Only a code (no focus): the server may predate first_step_done_at, so the code was all there was to clear.
-    if (state.focus && !state.firstStepDoneAt) update((s) => ({ ...s, firstStepDoneAt: new Date().toISOString() }));
+    // Not for a provider's code: the family's own first step is still theirs to take.
+    if (!usableCode && state.focus && !state.firstStepDoneAt) update((s) => ({ ...s, firstStepDoneAt: new Date().toISOString() }));
   };
   const start = () => {
-    done();
+    // A provider's code stays until it's used (Our Professionals clears it), so backing out doesn't lose it.
+    if (!usableCode) done();
     if (step.ask) router.push({ pathname: '/(tabs)/coach', params: { ask: t(`firstStep.ask.${step.ask}`) } });
     else router.push(step.href as Href);
   };

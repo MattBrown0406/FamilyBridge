@@ -77,12 +77,13 @@ export function normalize(text: string): string {
  * the whole message (no m flag). Built with new RegExp(String.raw`...`, 'u'), not as literals: Babel's Unicode-regex
  * transform would rewrite a u-flag literal into a huge non-u pattern for the native bundle (about 125 KB for the
  * profanity line, round 35), while Hermes and browsers run \p{...} in u mode themselves. Since section 37 the server
- * blocks only clear-cut abuse. Only these block: a message
+ * blocks only clear-cut abuse, in English and (section 25 of the year-end audit) Spanish. Only these block: a message
  * the server would take is never stopped on the client. tests/moderation.test.ts compares them with the newest migration.
  */
 const SERVER: [ModerationReason, RegExp][] = [
   ['threat', new RegExp(String.raw`^[^\p{L}\p{N}]*((just|go|please|plz|pls|u|you|should|now|seriously|literally|so|then|ok|okay)[^\p{L}\p{N}]+)*(kill\s+(yourself|urself)|kys)([^\p{L}\p{N}]+(now|already|lol|then|please|pls|plz))*[^\p{L}\p{N}]*$`, 'u')],
   ['insult', new RegExp(String.raw`((?<![\p{L}\p{N}_])you('|\s+a)?re\s+(an?\s+|such\s+an?\s+|so\s+)?|(?<![\p{L}\p{N}_])(you|your|ur)\s+(an?|such\s+an?)\s+|(?<![\p{L}\p{N}_])(such|what|be|being)\s+an?\s+)((total|real|big|huge|complete)\s+)?dicks?(?![\p{L}\p{N}_])(?!'s(?![\p{L}\p{N}_]))`, 'u')],
+  ['profanity', new RegExp(String.raw`(?<![\p{L}\p{N}_])(mierdas?|pendej[oa]s?|cabr[oó]n(es)?|cabronas?|hij[oa]s?\s+de\s+(puta|perra)|hijueputas?|chinga[\p{L}\p{N}_]*|chingue[\p{L}\p{N}_]*|maric[oó]n(es)?)(?![\p{L}\p{N}_])`, 'u')],
   ['stigma', new RegExp(String.raw`(?<![\p{L}\p{N}_])(junkie|crackhead|crack\s*head|tweaker|pillhead|druggie|drunkard|dope\s*fiend|retard|retarded)s?(?![\p{L}\p{N}_])`, 'u')],
   ['profanity', new RegExp(String.raw`(?<![\p{L}\p{N}_])(f+u+c*k+[\p{L}\p{N}_]*|fck[\p{L}\p{N}_]*|fuk[\p{L}\p{N}_]*|motherf[\p{L}\p{N}_]*|sh+i+t+(s|ty|ting|head|show|bag)?|bullshit|b+i+t+c+h+(es|y|ing)?|bastard[\p{L}\p{N}_]*|a+s+s+h+o+l+e+[\p{L}\p{N}_]*|dickhead[\p{L}\p{N}_]*|cunt[\p{L}\p{N}_]*|whore[\p{L}\p{N}_]*|slut[\p{L}\p{N}_]*|twat[\p{L}\p{N}_]*|stfu|gtfo|wtf)(?![\p{L}\p{N}_])`, 'u')],
 ];
@@ -130,6 +131,13 @@ const CARING = String.raw`\b((don't|dont|do not|never|didn't|didnt|won't|wont|wi
  * don't even do that: "The garden looks so lush", "Text me if you get lost", "I love your crazy ideas".
  */
 const CLIENT_ONLY: [ModerationReason, RegExp][] = [
+  // Spanish. Word ends are Unicode ones, or "tú" and "cabrón" would end at the accent. Only said to someone: "está borracho"
+  // and "es un adicto en recuperación" are how a family describes what's happening, and quoting a word isn't using it.
+  ['stigma', new RegExp(String.raw`(?<![\p{L}\p{N}_])(eres|sos|son|maldit[oa]s?|pinche)\s+(un[oa]?s?\s+)?(maldit[oa]s?\s+|pinche\s+)?(drogadict[oa]s?|borrach[oa]s?|adict[oa]s?|yonquis?|drogatas?|vicios[oa]s?)(?![\p{L}\p{N}_])`, 'u')],
+  ['insult', new RegExp(String.raw`(?<![\p{L}\p{N}_])(no\s+)?(eres|sos|son)\s+(un[oa]?s?\s+|tan\s+|muy\s+|una\s+|solo\s+)*(in[uú]til(es)?|idiotas?|est[uú]pid[oa]s?|imb[eé]cil(es)?|mentiros[oa]s?|fracasad[oa]s?|perdedor(a|es|as)?|basura|asquer[oa]s?|asqueros[oa]s?|pat[eé]tic[oa]s?|tont[oa]s?|verg[uü]enza|desgracia)(?![\p{L}\p{N}_])`, 'u')],
+  ['profanity', new RegExp(String.raw`(?<![\p{L}\p{N}_])(put[oa]s?|pinche|joder|carajo|co[nñ]o|culer[oa]s?|verga|marica)(?![\p{L}\p{N}_])`, 'u')],
+  ['threat', new RegExp(String.raw`(?<![\p{L}\p{N}_])((te|l[oae]s?)\s+(voy|vamos|va)\s+a\s+(matar|pegar|golpear|partir|lastimar|hacer\s+da[nñ]o)|te\s+(mato|pego|parto)|te\s+(vas\s+a\s+arrepentir|arrepentir[aá]s))(?![\p{L}\p{N}_])`, 'u')],
+  ['contempt', new RegExp(String.raw`(?<![\p{L}\p{N}_])((?<!no\s)te\s+odio|c[aá]llate|c[aá]llense|l[aá]rgate|mu[eé]rete|ojal[aá]\s+(estuvieras\s+muert[oa]|te\s+mueras|te\s+murieras|te\s+hubieras\s+muerto|nunca\s+hubieras\s+nacido)|nadie\s+te\s+(quiere|necesita|soporta|aguanta)|vete\s+al\s+(diablo|infierno|carajo)|no\s+vales\s+nada)(?![\p{L}\p{N}_])`, 'u')],
   // Telling someone off, at the start of a clause ("Piss off.", "Fine, piss off"), not "pissed off at traffic".
   ['profanity', new RegExp(`${CLAUSE}piss off\\b`)],
   // Labels aimed at a person: "you lush", "you're such a lush"; "addict scum" anywhere.
@@ -186,6 +194,8 @@ const CLIENT_ONLY: [ModerationReason, RegExp][] = [
 ];
 
 const ABSOLUTE = /\byou (always|never)\b/;
+// "Tú siempre", also typed without its accent, and the same with no "tú" on the verbs a fight starts with.
+const ABSOLUTE_ES = new RegExp(String.raw`(?<![\p{L}\p{N}_])((t[uú]|ustedes?)\s+(siempre|nunca)|(siempre|nunca)\s+(mientes|escuchas|ayudas|cambias|entiendes|cumples|respetas|llamas|piensas))(?![\p{L}\p{N}_])`, 'u');
 
 export function moderate(text: string): ModerationResult {
   const raw = text.trim();
@@ -203,7 +213,7 @@ export function moderate(text: string): ModerationResult {
   const letters = raw.replace(/[^A-Za-z]/g, '');
   const upper = raw.replace(/[^A-Z]/g, '');
   if (letters.length >= 12 && upper.length / letters.length > 0.7) nudge.push('shouting');
-  if (ABSOLUTE.test(flat)) nudge.push('absolute');
+  if (ABSOLUTE.test(flat) || ABSOLUTE_ES.test(flat)) nudge.push('absolute');
   if ((raw.match(/!/g) ?? []).length >= 4) nudge.push('exclamation');
 
   if (block.length) return { level: 'block', reasons: block, suggestion: suggestRewrite() };
