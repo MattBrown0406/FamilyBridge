@@ -448,7 +448,9 @@ insert into crisis_session_reports(session_id, family_id, started_at, ended_at, 
      {"at":"2026-09-01T00:02:00Z","from":"Sis Renamed (interventionist)","text":"staff of the same name","urgent":false}]'),
   ('00000000-0000-0000-0000-00000000cc03', :fa, now() - interval '2 days', now() - interval '1 day', 1, 'Nothing from them',
    '[{"at":"2026-09-01T00:00:00Z","from":"Mom (mom)","text":"untouched","urgent":false}]');
+insert into agenda_items(family_id, added_by, text) values (:fa, '00000000-0000-0000-0000-0000000001a4', 'a note of theirs');
 select pg_temp.ok(delete_account_membership('00000000-0000-0000-0000-0000000001a4') = 'member', 'the member leaves, the family stays');
+select pg_temp.ok(not exists (select 1 from agenda_items where text = 'a note of theirs'), 'their agenda note leaves with them');
 select pg_temp.ok((select transcript -> 0 ->> 'text' = '[Removed: this person deleted their account.]' and transcript -> 0 ->> 'from' = 'Former family member' and (transcript -> 0 -> 'urgent')::boolean
                      and transcript -> 1 ->> 'text' = 'keep' and transcript -> 2 ->> 'text' = 'staff'
                      and summary like 'Summary removed%' and jsonb_array_length(transcript) = 3

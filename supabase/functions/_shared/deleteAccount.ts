@@ -106,9 +106,10 @@ export async function deleteAccount(admin: SupabaseClient, uid: string): Promise
   const { error } = await admin.auth.admin.deleteUser(uid);
   if (error) return json({ error: error.message }, 500);
   return json({ deleted: true, ...removed });
-  } catch {
+  } catch (e) {
     // Never treat a failed read as an empty family/team or report a failed write
     // as deletion. This is fail-closed, not a transaction across external APIs.
+    console.error('delete-account failed:', e instanceof Error ? e.message : String(e));
     return json({ error: 'deletion_failed' }, 500);
   }
 }

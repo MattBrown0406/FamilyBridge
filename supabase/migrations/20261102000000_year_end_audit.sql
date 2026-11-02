@@ -389,6 +389,7 @@ begin
   -- Their own words leave with them; shared family records they're part of are removed by cascade.
   delete from chat_messages where member_id = p_member;
   delete from care_messages where sender_member_id = p_member;
+  delete from agenda_items where added_by = p_member;
   if mine = 'active' then
     select name into who from family_members where id = p_member;
     -- Lines of crisis reports: by the id each line records, and by the stored "Name (relation)" on older lines without
@@ -715,13 +716,15 @@ grant execute on function public.load_family_bundle(uuid) to authenticated;
 
 -- 18) Family Insights: the hourly run (20261101000000) picks a family again 20 hours after its last read, so its read and
 --     its push land about 4 hours earlier each day and reach every hour of the night. Runs in the US evening only, where
---     the app promises it: 7 hourly runs are 280 families a day, and the next read of a family read late in the window
---     isn't due until the next window, so reads settle at its start. (A plain replay without pg_cron has nothing to schedule.)
+--     the app promises it, and every 10 minutes: Plus says "every day", and 7 hourly runs of 40 stop at 280 families a day,
+--     with the rest falling days behind and nobody told. Now 1,680; a run with nobody due costs nothing, and each family is
+--     still read once. The next read of a family read late in the window isn't due until the next window, so reads settle
+--     at its start. (A plain replay without pg_cron has nothing to schedule.)
 do $$
 begin
   if to_regclass('cron.job') is null then return; end if;
   if exists (select 1 from cron.job where jobname = 'family-insights') then perform cron.unschedule('family-insights'); end if;
-  perform cron.schedule('family-insights', '0 22-23,0-4 * * *', $cron$ select public.call_edge('insights', jsonb_build_object('familyId', family_id, 'trigger', 'daily')) from public.families_needing_insights(40) $cron$);
+  perform cron.schedule('family-insights', '*/10 22-23,0-4 * * *', $cron$ select public.call_edge('insights', jsonb_build_object('familyId', family_id, 'trigger', 'daily')) from public.families_needing_insights(40) $cron$);
 end $$;
 
 -- 19) SOS and urgent messages were open to everyone in the family, and a practice's replies were pushed to all of them.

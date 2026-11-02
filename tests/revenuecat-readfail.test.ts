@@ -129,3 +129,24 @@ test('TRANSFER: any other failed upsert still answers 500 and deletes nothing', 
   assert.equal(r.status, 500);
   assert.ok(!h.writes.includes('delete plus_subscribers'));
 });
+
+test('a late ending never cuts off a period bought since; an ending of the current purchase still ends it', async () => {
+  const later = new Date(Date.now() + 300 * 864e5).toISOString();
+  const bought = Date.parse('2026-10-25T00:00:00Z');
+  const withSub = () => {
+    const h = load(() => false);
+    h.tables.plus_subscribers.push({ user_id: U, active_until: later, period_start: new Date(bought).toISOString(), product_id: PLUS });
+    return h;
+  };
+  const old = withSub();
+  const r = await old.rc({ type: 'EXPIRATION', product_id: PLUS, purchased_at_ms: bought - 30 * 864e5, expiration_at_ms: bought - 864e5 });
+  assert.deepEqual([r.status, r.text], [200, 'a newer purchase is on file']);
+  assert.equal(old.tables.plus_subscribers[0].active_until, later);
+  const current = withSub();
+  await current.rc({ type: 'EXPIRATION', product_id: PLUS, purchased_at_ms: bought, expiration_at_ms: Date.now() });
+  assert.notEqual(current.tables.plus_subscribers[0].active_until, later);
+  // A failed read isn't "nothing on file": RevenueCat tries again.
+  const down = load((t, op) => t === 'plus_subscribers' && op === 'select');
+  const fail = await quiet(() => down.rc({ type: 'EXPIRATION', product_id: PLUS, purchased_at_ms: bought }));
+  assert.equal(fail.status, 500);
+});

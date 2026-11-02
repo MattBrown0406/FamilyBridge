@@ -140,6 +140,13 @@ Deno.serve(async (req) => {
   else return new Response('ignored'); // CANCELLATION etc: stays active until EXPIRATION arrives.
   // A sandbox event only adds time: no ending, and no open-ended grant without an expiration.
   if (sandbox && (ended || !ev.expiration_at_ms)) return new Response('sandbox: only adds time');
+  // A late ending (a retried expiration, a refund of an older purchase) never cuts off a period bought since: nothing
+  // else would put Plus back until the next renewal.
+  if (ended && ev.purchased_at_ms) {
+    const { data: saved, error } = await admin.from('plus_subscribers').select('period_start').eq('user_id', userId).maybeSingle();
+    if (error) return new Response(error.message, { status: 500 }); // RevenueCat retries on 5xx
+    if (saved?.period_start && new Date(saved.period_start).getTime() > ev.purchased_at_ms) return new Response('a newer purchase is on file');
+  }
   // A reversal of an older transaction (or a sandbox purchase) never cuts short a newer one already on file, and
   // keeps its billing cycle.
   let keepCycle = reversal;

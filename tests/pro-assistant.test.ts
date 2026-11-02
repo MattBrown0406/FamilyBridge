@@ -370,3 +370,19 @@ test('pro assistant: a practice the family allows is used over one it does not; 
   });
   assert.equal(await unpaid.call(), 402);
 });
+
+test('pro assistant: on the staff of two practices, the other one\'s sessions stay out of this answer', async () => {
+  const at = new Date(Date.now() - DAY).toISOString();
+  const h = setup({
+    org_staff: [{ org_id: 'o1' }, { org_id: 'o2' }],
+    family_links: [{ org_id: 'o1', scopes: { plan: true }, guidance: '', ai_allowed: true, organizations: { name: 'P' } }, { org_id: 'o2', scopes: {}, guidance: '', ai_allowed: false, organizations: { name: 'Q' } }],
+    organizations: [{ id: 'o1', plan: 'practice', plan_until: new Date(Date.now() + 30 * DAY).toISOString() }],
+    care_sessions: [
+      { at, status: 'attended', summary: 'ours', org_id: 'o1' },
+      { at, status: 'attended', summary: 'the other practice of mine', org_id: 'o2' },
+      { at, status: 'attended', summary: 'history we were granted', org_id: 'o3' },
+    ],
+  });
+  assert.equal(await h.call(), 200);
+  assert.deepEqual(h.snapshot().sessions_newest_first.map((x: any) => x.summary).sort(), ['history we were granted', 'ours']);
+});

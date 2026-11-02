@@ -139,6 +139,9 @@ Deno.serve(async (req) => {
     q('care_sessions', 'at, status, summary, org_id').gt('at', now).order('at', { ascending: true }).limit(3),
     q('pro_notes', 'body, created_at').eq('org_id', link.org_id).order('created_at', { ascending: false }).limit(10),
   ]);
+  // On the staff of two practices, another of theirs' sessions pass row-level security, whatever this family allows this
+  // practice. A practice they aren't on shows here only by the history this one was granted.
+  const thisPractice = (rows: unknown) => ((rows ?? []) as { org_id: string }[]).filter((x) => x.org_id === link.org_id || !myOrgs.includes(x.org_id));
   // A read that failed is not an empty one: the AI would take it as "none recorded" (no notes, no sessions, no
   // money requests), so answer an error rather than a summary built on missing data.
   const failed = Object.entries({ fam, members, money, meetings, appts, meds, doses, boundaries, goals, wins, checkins, tasks, msgs, sessions, upcoming, notes })
@@ -164,8 +167,8 @@ Deno.serve(async (req) => {
     our_guidance_to_their_ai_coach: link.guidance,
     // Most useful first; fitSnapshot trims these last (see KEEP).
     our_private_notes: notes.data,
-    sessions_newest_first: sessions.data,
-    upcoming_sessions: upcoming.data,
+    sessions_newest_first: thisPractice(sessions.data),
+    upcoming_sessions: thisPractice(upcoming.data),
     members: members.data,
     ...area('money', 'money_requests', money.data),
     ...area('meetings', 'meetings', meetings.data),
