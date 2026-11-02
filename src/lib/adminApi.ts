@@ -5,15 +5,16 @@ import { functionFailure, type FunctionFailure } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 import type { BillingPeriod, Role } from '@/types';
 
+/** Each count is null when the admin function couldn't read it (never a 0 that wasn't counted). */
 export interface AdminOverview {
   accounts: number | null;
-  families: number;
-  practices: number;
-  pendingMembers: number;
-  pendingStaff: number;
-  activeCrisis: number;
-  premiumFamilies: number;
-  crisisLines: number;
+  families: number | null;
+  practices: number | null;
+  pendingMembers: number | null;
+  pendingStaff: number | null;
+  activeCrisis: number | null;
+  premiumFamilies: number | null;
+  crisisLines: number | null;
   config: Record<string, unknown>;
 }
 export interface AdminFamilyRow { id: string; name: string; createdAt: string; members: number; pending: number; practices: string[]; premium: boolean }

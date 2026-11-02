@@ -33,6 +33,7 @@
   },
   "noCrisisLine": "No crisis line is set up",
   "noCrisisLineBody": "Families without a professional can't start a 24-hour SOS session until one practice is marked as the crisis line. Open Practices, choose yours, and turn on \"Crisis line\".",
+  "crisisLineUnknown": "We couldn't check whether a crisis line is set up. Open Practices to check.",
   "empty": {
     "families": "No families yet",
     "familiesBody": "Families appear here as soon as someone creates one.",

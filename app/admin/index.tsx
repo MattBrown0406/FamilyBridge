@@ -77,6 +77,12 @@ function Overview({ go }: { go: (s: Section) => void }) {
           <Small style={{ color: colors.ink }}>{t('noCrisisLineBody')}</Small>
           <Button small kind="secondary" title={t('sections.practices')} onPress={() => go('practices')} />
         </Card>
+      ) : data.crisisLines === null ? (
+        // Unread is not "none": say so rather than drop the warning without a word.
+        <Card style={{ gap: 6 }}>
+          <Small style={{ color: colors.ink }}>{t('crisisLineUnknown')}</Small>
+          <Button small kind="secondary" title={t('sections.practices')} onPress={() => go('practices')} />
+        </Card>
       ) : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2.5) }}>
         {tiles.map(([k, n, target, color]) => (

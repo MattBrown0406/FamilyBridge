@@ -33,6 +33,7 @@
   },
   "noCrisisLine": "No hay una línea de crisis configurada",
   "noCrisisLineBody": "Las familias sin profesional no pueden iniciar una sesión SOS de 24 horas hasta que una consulta esté marcada como línea de crisis. Abre Consultas, elige la tuya y activa \"Línea de crisis\".",
+  "crisisLineUnknown": "No pudimos comprobar si hay una línea de crisis configurada. Abre Consultas para revisarlo.",
   "empty": {
     "families": "Todavía no hay familias",
     "familiesBody": "Las familias aparecen aquí en cuanto alguien crea una.",
