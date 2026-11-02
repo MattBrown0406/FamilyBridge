@@ -20,6 +20,9 @@ const KNOWN: [RegExp, string][] = [
   [/that person has left this family/i, 'common:errors.memberLeft'],
   // A family member's post after they left or were removed from the family (guard_chat_message): before notYours.
   [/you can only post in your own family/i, 'common:errors.notInFamily'],
+  // A member write refused because this person is no longer (or not) in the family (start_crisis_session, connect_org,
+  // register_lab_kit and others). Exactly "this family": "already a member of a family" is matched above.
+  [/\bnot a member of this family\b/i, 'common:errors.notInFamily'],
   // "you can only post as yourself" stays here: the server sends it both when a member posts as someone else and when a
   // professional who is no longer active on the team posts, and the message doesn't say which.
   [/only the person|only that person|you can only|as yourself/i, 'common:errors.notYours'],
