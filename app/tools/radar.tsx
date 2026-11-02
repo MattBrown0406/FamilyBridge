@@ -22,7 +22,9 @@ const list = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]) : [])
 
 /** Early-warning radar: everyone's small observations in one place, before drift becomes a relapse. */
 export default function RadarScreen() {
-  const { t } = useTranslation('safety');
+  const { t, i18n } = useTranslation('safety');
+  // Averages read in the app's language ("6,5" in Spanish); the numbers themselves stay numbers.
+  const dec = (n: number) => new Intl.NumberFormat(i18n?.language, { maximumFractionDigits: 1 }).format(n);
   const { state, me, member, update, save } = useFamily();
   const { loved, lovedName, helper } = useTogether();
   const [picked, setPickedState] = useState<string | null>(null);
@@ -140,7 +142,7 @@ export default function RadarScreen() {
   const reason = (x: RadarReason) => {
     // The person in recovery (when the radar is shared) reads these about themselves; the sign count is neutral.
     const who = isLoved && x.key !== 'signs' ? 'Self' : '';
-    if (x.key === 'craving') return x.prior === undefined ? t(`radar.reasons.cravingNew${who}`, { name: lovedName, recent: x.recent }) : t(`radar.reasons.craving${who}`, { name: lovedName, recent: x.recent, prior: x.prior });
+    if (x.key === 'craving') return x.prior === undefined ? t(`radar.reasons.cravingNew${who}`, { name: lovedName, recent: dec(x.recent) }) : t(`radar.reasons.craving${who}`, { name: lovedName, recent: dec(x.recent), prior: dec(x.prior) });
     return t(`radar.reasons.${x.key}${who}`, { count: x.count, name: lovedName });
   };
   const windowText = (w: RiskWindow) => {

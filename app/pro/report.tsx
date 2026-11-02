@@ -30,7 +30,9 @@ export default function OutcomesReportScreen() {
   const sos = month === thisMonth ? pro.cases.filter((c) => c.link.kind === 'crisis' && (!c.link.expiresAt || new Date(c.link.expiresAt).getTime() > serverNowMs())).length : 0;
   const label = new Date(`${month}-15T12:00:00Z`).toLocaleDateString(i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const name = pro.org.brandName || pro.org.name;
-  const reply = r.medianReplyHours === null ? '–' : t('report.hours', { count: Math.round(r.medianReplyHours * 10) / 10, hours: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(r.medianReplyHours) });
+  // Decimals read in the report's language ("2,5" in Spanish).
+  const decimal = (n: number) => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(n);
+  const reply = r.medianReplyHours === null ? '–' : t('report.hours', { count: Math.round(r.medianReplyHours * 10) / 10, hours: decimal(r.medianReplyHours) });
   const inCheck = pro.cases
     .filter((c) => c.link.kind !== 'crisis')
     .map((c) => ({ c, week: integrityWeek(c.link.createdAt) }))
@@ -44,7 +46,7 @@ export default function OutcomesReportScreen() {
     t('report.line.activity', { checkIns: r.checkIns, meetings: r.meetings, done: r.tasks.done, due: r.tasks.due }),
     r.tests.total ? t('report.line.tests', { negative: r.tests.negative, total: r.tests.total }) : null,
     t('report.line.reply', { reply }),
-    r.medianDaysSober !== null ? t('report.line.sober', { days: r.medianDaysSober }) : null,
+    r.medianDaysSober !== null ? t('report.line.sober', { days: decimal(r.medianDaysSober) }) : null,
     sos ? t('report.line.sos', { count: sos }) : null,
     t('report.footnote'),
   ].filter(Boolean).join('\n');
@@ -91,7 +93,7 @@ export default function OutcomesReportScreen() {
         <Label>{t('report.activity')}</Label>
         <Body>{t('report.line.activity', { checkIns: r.checkIns, meetings: r.meetings, done: r.tasks.done, due: r.tasks.due })}</Body>
         {r.tests.total ? <Body>{t('report.line.tests', { negative: r.tests.negative, total: r.tests.total })}</Body> : null}
-        {r.medianDaysSober !== null ? <Body>{t('report.line.sober', { days: r.medianDaysSober })}</Body> : null}
+        {r.medianDaysSober !== null ? <Body>{t('report.line.sober', { days: decimal(r.medianDaysSober) })}</Body> : null}
         {sos ? <Body>{t('report.line.sos', { count: sos })}</Body> : null}
         <Small>{t('report.footnote')}</Small>
       </Card>

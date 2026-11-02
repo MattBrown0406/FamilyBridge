@@ -58,7 +58,7 @@ function mountAsk(refuse: (string | null)[]) {
 const dayKeys = loadModule('src/lib/dayKeys.ts', {});
 const safety = { ...loadModule('src/lib/safety.ts', { '@/lib/dates': dayKeys, '@/lib/recoveryDays': { savedStartDay: () => null } }), __dayKey: dayKeys.dayKey };
 // The person in recovery viewing is the loved one unless opts.loved names someone else (a second person in recovery).
-function mountRadar(refuse: (string | null)[], extra: any = {}, opts: { role?: string; windows?: any[]; reasons?: any[]; loved?: any } = {}) {
+function mountRadar(refuse: (string | null)[], extra: any = {}, opts: { role?: string; windows?: any[]; reasons?: any[]; loved?: any; i18n?: any } = {}) {
   const me = { id: 'm1', name: 'Dana', role: opts.role ?? 'parent' };
   const loved = opts.loved ?? (me.role === 'recovery' ? me : { id: 'r1', name: 'Jordan', role: 'recovery' });
   const h = harness(refuse, { familyId: 'f', members: [me], observations: [], agenda: [], radarShared: false, riskDates: [], relapsePlan: { warningSigns: ['Skipping meals', 'Up all night'], steps: [], whatWeWillNotDo: [] }, ...extra }, me);
@@ -67,6 +67,7 @@ function mountRadar(refuse: (string | null)[], extra: any = {}, opts: { role?: s
     // A given day keeps its own date; "today" is 2026-11-02.
     '@/lib/dates': { ...h.common['@/lib/dates'], dayKey: (d?: Date) => (d ? safety.__dayKey(d) : '2026-11-02') },
     '@/components/together/useTogether': { useTogether: () => ({ lovedName: 'Jordan', helper: true, loved }) },
+    ...(opts.i18n ? { 'react-i18next': opts.i18n } : {}),
     '@/lib/safety': { ...safety, radar: (st: any) => ({ level: 'calm', reasons: opts.reasons ?? [], signs: st.observations.map((o: any) => ({ sign: o.sign, count: 1, observers: [o.memberId], last: o.createdAt, selfReported: !!o.selfReport })) }), riskWindows: () => opts.windows ?? [] },
     '@/lib/scores': { isApprover: () => true },
   });
@@ -419,4 +420,11 @@ test('radar: "{{name}} said so too" shows only for the loved one\'s own report, 
   assert.equal(pills('parent', 'r1'), 1, 'a parent sees that the loved one said so too');
   assert.equal(pills('recovery', 'm1'), 0, 'the loved one is not told about their own words');
   assert.equal(pills('parent', 's2'), 0, 'a sibling\'s own report is not the loved one\'s');
+});
+
+test('radar: obsessive-thinking averages read with the app language\'s decimal mark', () => {
+  const i18n = { useTranslation: () => ({ t: (k: string, o?: any) => (o && 'recent' in o ? `${k}|${o.recent}|${o.prior ?? ''}` : k), i18n: { language: 'es' } }) };
+  const lines = mountRadar([], {}, { reasons: [{ key: 'craving', recent: 6.5, prior: 3.2 }, { key: 'craving', recent: 7.1 }], i18n }).render()
+    .map((x) => x.props?.children).filter((c) => typeof c === 'string' && c.startsWith('radar.reasons.craving'));
+  assert.deepEqual(lines, ['radar.reasons.craving|6,5|3,2', 'radar.reasons.cravingNew|7,1|']);
 });

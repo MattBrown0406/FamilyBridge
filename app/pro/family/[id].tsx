@@ -144,7 +144,7 @@ export default function FamilyFile() {
 }
 
 function Overview({ row: r }: { row: CaseRow }) {
-  const { t } = useTranslation('pro');
+  const { t, i18n } = useTranslation('pro');
   const { pro, update, staffName } = usePro();
   const f = r.c.family;
   const people = familyMembers(f);
@@ -162,7 +162,7 @@ function Overview({ row: r }: { row: CaseRow }) {
     { key: 'appts', scope: 'appointments', value: pct(apptAttendance(f)), bar: apptAttendance(f) },
     { key: 'meds', scope: 'meds', value: loActive ? pct(medAdherence(f, loActive.id)) : '—', bar: loActive ? medAdherence(f, loActive.id) : null },
     { key: 'align', scope: 'plan', value: pct(boundaryAlignment(f)), bar: boundaryAlignment(f) },
-    { key: 'mood', scope: 'checkins', value: moodAvg === null ? '—' : `${moodAvg.toFixed(1)}/5`, bar: moodAvg === null ? null : moodAvg / 5 },
+    { key: 'mood', scope: 'checkins', value: moodAvg === null ? '—' : `${new Intl.NumberFormat(i18n?.language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(moodAvg)}/5`, bar: moodAvg === null ? null : moodAvg / 5 },
     { key: 'craving', scope: 'checkins', value: cravingPeak === null ? '—' : `${cravingPeak}/10`, bar: cravingPeak === null ? null : cravingPeak / 10 },
     { key: 'money', scope: 'money', value: money(spent), bar: f.financeRules.monthlyCap ? spent / f.financeRules.monthlyCap : null },
   ];
