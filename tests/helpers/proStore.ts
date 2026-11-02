@@ -85,7 +85,7 @@ export function proStoreHarness() {
   }
   async function flush() { for (let i = 0; i < 30; i++) { await Promise.resolve(); render(); } }
   return {
-    io, timers, render, flush,
+    io, timers, render, flush, react, jsx,
     get value() { return value; },
     get view() { return viewOut; },
     mountView: (fn: (value: any) => any) => { viewFn = fn; render(); },
