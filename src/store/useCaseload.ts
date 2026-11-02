@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { dayKey } from '@/lib/dates';
 import { daysInRecovery } from '@/lib/recoveryDays';
 import { serverNowMs } from '@/lib/serverClock';
-import { awaitingReplySince, caseStatus, computeSignals, medianReplyHours, type CaseStatus, type Signal } from '@/lib/signals';
+import { awaitingReplySince, caseStatus, computeSignals, median, medianReplyHours, type CaseStatus, type Signal } from '@/lib/signals';
 import { usePro } from '@/store/ProStore';
 import type { CareSession, CareTask, CareMessage, Member, ProCase } from '@/types';
 
@@ -74,11 +74,12 @@ export function useCaseload() {
 /** Per-staff accountability for the practice owner. */
 export function staffStats(rows: CaseRow[], staffId: string) {
   const mine = rows.filter((r) => r.c.link.leadStaffId === staffId);
-  const replies = mine.map((r) => medianReplyHours(r.messages)).filter((x): x is number => x !== null).sort((a, b) => a - b);
+  const replies = mine.map((r) => medianReplyHours(r.messages)).filter((x): x is number => x !== null);
   return {
     families: mine.length,
     awaiting: mine.filter((r) => r.awaitingSince !== null).length,
     overdue: mine.reduce((n, r) => n + r.overdue, 0),
-    medianReply: replies.length ? replies[Math.floor(replies.length / 2)] : null,
+    // The same median as the practice's outcomes (outcomes.ts): for an even count, the mean of the two middle values.
+    medianReply: median(replies),
   };
 }

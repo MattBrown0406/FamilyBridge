@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadModule } from './helpers/module';
+import { median as realMedian } from '../src/lib/signals';
 import * as serverClock from '../src/lib/serverClock';
 
 const i18n = { t: (k: string) => k, language: 'en' };
@@ -108,7 +109,7 @@ test('QR code: the connect link encodes to a square grid of dark runs', async ()
   assert.deepEqual(q.rows[0][0], [0, 7]);
 });
 
-const signals = { medianReplyHours: (t: { at: string; senderStaffId?: string }[]) => (t.length >= 2 ? 2 : null) };
+const signals = { median: realMedian, medianReplyHours: (t: { at: string; senderStaffId?: string }[]) => (t.length >= 2 ? 2 : null) };
 const outcomeDayKeys = loadModule('src/lib/dayKeys.ts', {});
 const outcomeDates = { ...outcomeDayKeys, daysBetween: (a: Date, b: Date) => Math.round((outcomeDayKeys.parseDay(outcomeDayKeys.dayKey(b)).getTime() - outcomeDayKeys.parseDay(outcomeDayKeys.dayKey(a)).getTime()) / 864e5) };
 const outcomes = loadModule('src/lib/outcomes.ts', {
