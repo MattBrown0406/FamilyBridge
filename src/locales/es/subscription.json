@@ -26,7 +26,7 @@
   "thanks": "¡Bienvenido a Plus! Ya lo tiene toda tu familia.",
   "pending": "Tu compra se está procesando. Se activará en breve.",
   "failed": "La compra no se completó. No se te cobró nada.",
-  "paymentPending": "Tu compra está esperando aprobación (por ejemplo, con Pedir la compra). Plus se activa cuando la aprueben.",
+  "paymentPending": "Tu compra está esperando aprobación (por ejemplo, de quien administra tu grupo familiar de Apple). Plus se activa cuando la aprueben.",
   "restoreFailed": "No pudimos restaurar tus compras. Revisa tu conexión e inténtalo de nuevo.",
   "restored": "Compras restauradas.",
   "nothingToRestore": "No encontramos compras anteriores para esta cuenta.",
