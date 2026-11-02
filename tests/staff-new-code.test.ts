@@ -51,21 +51,21 @@ test('the owner makes a new staff code: shown at once, read again, "done" while 
 
 test('a read that started before a newer code was made never puts the older code back', async () => {
   // Two new codes in a row: the read after the first is still out when the second is made, then answers the first.
-  let made = 0; let hold: ((v: any) => void) | null = null; let reads = 0;
+  let made = 0; const held: { resolve?: (v: any) => void } = {}; let reads = 0;
   const m = mount('owner', (n) => {
     if (n === 'regenerate_staff_code') return Promise.resolve({ data: `NEW${++made}`, error: null });
-    if (++reads === 2) return new Promise((r) => { hold = r; });
+    if (++reads === 2) return new Promise((r) => { held.resolve = r; });
     return Promise.resolve({ data: made ? `NEW${made}` : 'OLD12345', error: null });
   });
   let nodes = await m.settle();
   const press = async () => (await m.settle()).find((x) => x.type === 'ConfirmButton' && x.props.title === 'staffNewCode.button').props.onConfirm();
   await press();
   await m.settle();
-  assert.ok(hold, 'the read after the first new code is out');
+  assert.ok(held.resolve, 'the read after the first new code is out');
   await press();
   nodes = await m.settle();
   assert.equal(m.card(nodes).props.code, 'NEW2');
-  hold!({ data: 'NEW1', error: null });
+  held.resolve!({ data: 'NEW1', error: null });
   nodes = await m.settle();
   assert.equal(m.card(nodes).props.code, 'NEW2', 'the older read is ignored');
 });
