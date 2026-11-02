@@ -126,8 +126,9 @@ export default function ProfessionalDetail() {
           placeholder={t('messagePlaceholder', { name: org.name })}
           empty={link.kind === 'crisis' ? t('crisisEmpty') : t('noMessages')}
           disabled={expired}
-          // A crisis line takes a family's quoted threat (the server skips the filter for it).
-          unfiltered={!!org.isCrisisLine}
+          // A crisis line takes a family's quoted threat (the server skips the filter for it), and so does a live crisis
+          // link, so a crisis conversation stays unfiltered if the practice turns its crisis-line flag off mid-session.
+          unfiltered={!!org.isCrisisLine || (link.kind === 'crisis' && !expired)}
         />
       ) : null}
 

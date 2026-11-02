@@ -1247,9 +1247,9 @@ test('round 31: a family writing to a crisis line is not stopped by the client f
   // The filter is skipped only when the screen says so; the length guard still runs first.
   assert.match(send, /const r = unfiltered \? null : moderate\(body\);\s*if \(r\?\.level === 'block'\)/);
   assert.ok(send.indexOf('overLimit(body, LIMITS.message)') < send.indexOf('moderate(body)'));
-  // The family screen sets it from the organisation's crisis-line flag, as the server's guard reads it.
+  // The family screen sets it from the organisation's crisis-line flag, or a live crisis link, as the server's guard reads it.
   const family = readFileSync('app/tools/professional/[orgId].tsx', 'utf8');
-  assert.match(family, /<Thread[\s\S]*?unfiltered=\{!!org\.isCrisisLine\}[\s\S]*?\/>/);
+  assert.match(family, /<Thread[\s\S]*?unfiltered=\{!!org\.isCrisisLine \|\| \(link\.kind === 'crisis' && !expired\)\}[\s\S]*?\/>/);
   // Staff messages are filtered on the server even to a crisis line: the practice side never sets it.
   assert.ok(!readFileSync('app/pro/family/[id].tsx', 'utf8').includes('unfiltered'));
   // The family's organisations carry the flag.
