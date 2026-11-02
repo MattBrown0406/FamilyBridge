@@ -2938,6 +2938,8 @@ grant execute on function public.regenerate_staff_code(uuid) to authenticated;
 --     runs: an open task whose assignee has left goes to no one, and nothing else on the row changes; every other
 --     client change is checked as before. Deleting a member (account deletion, the admin portal) already clears
 --     every task for them through the foreign key. Tasks already assigned to someone who left are cleared once here.
+--     And a care task can no longer be given to a member who has left, when it is made or reassigned ('that person
+--     has left this family'); other records keep pointing at members who left, as history.
 create or replace function public.guard_task_update()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
@@ -2968,6 +2970,27 @@ begin
   end if;
   return new;
 end $$;
+
+create or replace function public.verify_member_family()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare c text; v uuid;
+begin
+  foreach c in array tg_argv loop
+    v := (to_jsonb(new) ->> c)::uuid;
+    continue when v is null;
+    continue when tg_op = 'UPDATE' and new.family_id = old.family_id and v is not distinct from (to_jsonb(old) ->> c)::uuid;
+    if not exists (select 1 from family_members m where m.id = v and m.family_id = new.family_id) then
+      raise exception 'that person is not in this family' using errcode = '23514';
+    end if;
+    -- A care task is for someone still in the family (other records keep a member who left, as history).
+    if tg_table_name = 'care_tasks' and c = 'assigned_member_id'
+       and exists (select 1 from family_members m where m.id = v and m.left_at is not null) then
+      raise exception 'that person has left this family' using errcode = '23514';
+    end if;
+  end loop;
+  return new;
+end $$;
+revoke all on function public.verify_member_family() from public, anon, authenticated;
 
 create or replace function public.remove_member(p_member uuid)
 returns void language plpgsql security definer set search_path = public as $$
