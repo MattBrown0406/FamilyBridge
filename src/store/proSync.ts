@@ -245,7 +245,8 @@ export async function pushProDiff(sb: SupabaseClient, prev: ProState, next: ProS
 /** onStatus hears every channel status (e.g. SUBSCRIBED again after a reconnect, when changes may have been missed). */
 export function subscribePractice(sb: SupabaseClient, orgId: string, onChange: () => void, onStatus?: (status: string) => void): RealtimeChannel {
   let ch = sb.channel(`org:${orgId}`);
-  for (const table of ['family_links', 'care_tasks', 'care_messages', 'care_sessions', 'org_staff', 'care_history_access']) {
+  // pro_notes too: a teammate's note on a family shows without waiting for the minute poll.
+  for (const table of ['family_links', 'care_tasks', 'care_messages', 'care_sessions', 'org_staff', 'care_history_access', 'pro_notes']) {
     ch = ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `org_id=eq.${orgId}` }, onChange);
   }
   return ch.subscribe((status) => onStatus?.(status));
