@@ -77,7 +77,9 @@ export default function PracticeBilling() {
   }
 
   const active = !!status && status.plan !== 'none' && !!status.planUntil;
-  const onApple = active && status?.source === 'apple';
+  // Still on the App Store: the server says so (appleActive); from an older function, an App Store row not canceled.
+  // A canceled App Store subscription can be followed by a card checkout on the web.
+  const onApple = active && (status?.appleActive ?? (status?.source === 'apple' && status?.status !== 'canceled'));
   const onSquare = active && status?.source === 'square';
   const renewingOnSquare = onSquare && (status?.status === 'active' || status?.status === 'past_due');
   const reloadSoon = () =>
