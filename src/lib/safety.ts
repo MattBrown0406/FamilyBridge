@@ -236,12 +236,21 @@ export function lowerTolerance(s: FamilyState, now = new Date()): { since: strin
 export const MAX_RISK_DATES = 30;
 /** A one-time date that has passed: it no longer shows anywhere and is dropped when the dates are next saved. */
 export const riskDatePassed = (r: RiskDate, today = dayKey()) => !r.yearly && r.day < today;
-/** The day a hard date next falls on (today or later for a yearly one; its own day for a one-time one). */
+/** A yearly date's day in a given year: Feb 29 falls on Feb 28 in a year without one (never rolling into March). */
+function yearlyDay(md: string, year: number): string {
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  return md === '02-29' && !leap ? `${year}-02-28` : `${year}-${md}`;
+}
+/**
+ * The day a hard date next falls on (today or later for a yearly one; its own day for a one-time one). The list of
+ * dates and the risk windows both use it, so they always agree on when a yearly date comes round.
+ */
 export function nextRiskDay(r: RiskDate, today = dayKey()): string {
   if (!r.yearly) return r.day;
   const y = Number(today.slice(0, 4));
   const md = r.day.slice(5);
-  return `${y}-${md}` >= today ? `${y}-${md}` : `${y + 1}-${md}`;
+  const thisYear = yearlyDay(md, y);
+  return thisYear >= today ? thisYear : yearlyDay(md, y + 1);
 }
 /** The saved dates in the order they next come round, for the list where each can be removed. */
 export const riskDateList = (dates: RiskDate[], today = dayKey()) => [...dates].sort((a, b) => nextRiskDay(a, today).localeCompare(nextRiskDay(b, today)));
@@ -268,12 +277,7 @@ export function riskWindows(s: FamilyState, now = new Date(), horizon = 14): Ris
   }
   for (const r of s.riskDates) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r.day)) continue;
-    let day = r.day;
-    if (r.yearly) {
-      const md = r.day.slice(5);
-      day = `${today.getFullYear()}-${md}`;
-      if (daysBetween(today, parseDay(day)) < 0) day = `${today.getFullYear() + 1}-${md}`;
-    }
+    const day = nextRiskDay(r, dayKey(today));
     const away = daysBetween(today, parseDay(day));
     if (away >= 0 && away <= horizon) upcoming.push({ kind: 'custom', id: r.id, label: r.label, day, daysAway: away, active: false });
   }
