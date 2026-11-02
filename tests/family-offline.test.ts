@@ -1337,6 +1337,65 @@ test('round 79: Sign out with no account loaded also clears a kept start', async
   assert.deepEqual([...h.io.store.keys()].filter((k) => k.startsWith('familybridge:unsavedStart:')), []);
 });
 
+test('round 80: a create whose answer was lost keeps its start; the next read that shows the family just made saves it and marks it fresh', async () => {
+  const KEY = 'familybridge:unsavedStart:u1';
+  const signedIn = async (store = new Map<string, string>()) => {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    h.io.store = store;
+    h.io.noFamily = true;
+    freshFamily(h);
+    h.render();
+    await h.render().signIn('x', 'y');
+    await h.idle();
+    h.io.updates = [];
+    return h;
+  };
+  const startSaved = (h: any) => h.io.updates.filter((u: any) => u.patch.stage === 'recovery' && u.patch.focus === 'staying').length;
+  const marked = (h: any) => (h.io.marks ?? []).filter((m: string) => m === 'invite' || m.startsWith('fresh:'));
+  // Made on the server, the answer lost; the app is closed without a second tap, then opened again.
+  let h = await signedIn();
+  h.io.noFamily = false;
+  h.io.rpcs = { create_family: { data: null, error: network } };
+  assert.equal((await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' })).created, false);
+  await h.idle();
+  assert.ok(h.io.store.has(KEY));
+  const reopened = familyHarness(() => 0);
+  reopened.io.latency = false;
+  reopened.io.store = new Map(h.io.store);
+  freshFamily(reopened);
+  reopened.io.updates = [];
+  reopened.render();
+  await reopened.render().signIn('x', 'y');
+  await reopened.idle();
+  assert.equal(startSaved(reopened), 1);
+  assert.deepEqual(marked(reopened), ['invite', 'fresh:fam:staying']);
+  assert.equal(reopened.io.store.has(KEY), false);
+  // Same, without closing the app: the next read does it.
+  h = await signedIn();
+  h.io.noFamily = false;
+  h.io.rpcs = { create_family: { data: null, error: network } };
+  await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' });
+  await h.idle();
+  await h.render().refresh(); await h.idle();
+  assert.equal(startSaved(h), 1);
+  assert.deepEqual(marked(h), ['invite', 'fresh:fam:staying']);
+  // The answer was lost but nothing was made: the read finds no family, and the start goes.
+  h = await signedIn();
+  h.io.rpcs = { create_family: { data: null, error: network } };
+  await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' });
+  await h.idle();
+  await h.render().refresh(); await h.idle();
+  assert.equal(h.render().mode, 'noFamily');
+  assert.equal(h.io.store.has(KEY), false);
+  // A refusal (not a lost answer) keeps nothing.
+  h = await signedIn();
+  h.io.rpcs = { create_family: { data: null, error: { message: 'permission denied' } } };
+  await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' });
+  await h.idle();
+  assert.equal(h.io.store.has(KEY), false);
+});
+
 test('round 64: a create retried after a lost answer says it made the family only when it opens the one it just made', async () => {
   for (const kind of ['fresh', 'older', 'shared', 'renamed', 'pending']) {
     const h = familyHarness(() => 0);

@@ -83,6 +83,9 @@ type UnsavedStart = {
   fresh?: { mark: boolean; focus: FamilyFocus | null };
 };
 
+/** A request whose answer never came (the same messages friendlyError calls a network error): it may have gone through. */
+const LOST_ANSWER = /failed to fetch|network request failed|networkerror|timed? ?out|offline|load failed/i;
+
 /** A new family's start that couldn't be saved yet, kept on the device for this account (see unsavedStart). */
 export const startKey = (uid: string) => `familybridge:unsavedStart:${uid}`;
 /** A stored start as this version reads it, for this account; anything else is dropped. */
@@ -1404,7 +1407,15 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         const opened = modeRef.current === 'synced' && startFresh(stateRef.current, uid, familyName.trim());
         return opened ? made(null, stateRef.current.familyId!) : { error: null, created: false };
       }
-      if (error) return notMade(friendlyError(error.message));
+      if (error) {
+        // The answer was lost (a timeout, a dropped connection): the family may have been made on the server. Keep the
+        // start, and whether to mark it fresh, with no family id: the next read that shows a family plainly as just made
+        // by this person (startFresh) saves it and marks it, as for a retry whose read was offline. A refusal keeps nothing.
+        if (LOST_ANSWER.test(error.message ?? '')) {
+          setUnsavedStart(uid, { uid, familyName: familyName.trim(), attempts, error: friendlyError(error.message), fresh: { mark: helper, focus: start?.focus ?? null } });
+        }
+        return notMade(friendlyError(error.message));
+      }
       if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));
       // A new family: a start kept from an earlier attempt (one with no family id) is not for it.
       setUnsavedStart(uid, null);
