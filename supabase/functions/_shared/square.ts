@@ -478,6 +478,9 @@ async function customerSubscriptions(customerId: string, locationId: string): Pr
   return all;
 }
 
+/** How stopRefunded's note on a checkout begins. */
+const refundedBeforeRenewal = (checkoutId: string) => `Payment refunded before its renewal was saved (checkout ${checkoutId})`;
+
 /** The note a refund on a finished checkout's payment leaves for an admin (once per checkout). */
 export const lateRefundNote = (checkoutId: string) => `Payment refunded (checkout ${checkoutId}): review the renewal and plan_until.`;
 
@@ -485,7 +488,9 @@ export const lateRefundNote = (checkoutId: string) => `Payment refunded (checkou
 async function noteLateRefund(db: SupabaseClient, c: Row, paymentId: string): Promise<void> {
   const { payment } = await sq(`/v2/payments/${encodeURIComponent(paymentId)}`);
   if (payment?.order_id !== c.square_order_id || !(Number(payment?.refunded_money?.amount ?? 0) > 0)) return;
-  await editNote(db, c.org_id, addNote(lateRefundNote(c.id)), { updated_at: new Date().toISOString() });
+  // A checkout stopRefunded already noted (refunded before its renewal was saved) isn't noted a second time.
+  const head = refundedBeforeRenewal(c.id);
+  await editNote(db, c.org_id, (lines) => (lines.some((l) => l.startsWith(head)) ? lines : addNote(lateRefundNote(c.id))(lines)), { updated_at: new Date().toISOString() });
 }
 
 /**
@@ -496,7 +501,7 @@ async function noteLateRefund(db: SupabaseClient, c: Row, paymentId: string): Pr
  */
 async function stopRefunded(db: SupabaseClient, c: Row, org: Row | null, payment: Row): Promise<boolean> {
   const plan = c.plan as Plan, period = c.period as Period;
-  const head = `Payment refunded before its renewal was saved (checkout ${c.id})`;
+  const head = refundedBeforeRenewal(c.id);
   let customerId: string | null = payment.customer_id ?? null;
   if (!customerId && c.renewal_setup !== 'no_customer') {
     const own = (await practiceCustomers(c.org_id)).filter((x) => x.note === checkoutNote(c.id));

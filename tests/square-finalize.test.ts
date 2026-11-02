@@ -1238,3 +1238,19 @@ test('finalizeCheckout: a refund reported after the checkout was finished leaves
   assert.deepEqual([h.planUntil(), h.bill().square_subscription_id, h.bill().status], [until, sub, 'active'], 'the plan and renewal are left as they are');
   assert.ok(!h.subs[sub].canceled_date);
 });
+
+test('finalizeCheckout: a refunded checkout already noted before its renewal was saved gets no second note after day 3', async () => {
+  const h = harness();
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500);
+  h.setFail();
+  h.ageClaim(10 * 60e3);
+  h.setHook(refundedPay(14900));
+  assert.equal(await h.webhook(paidEvent), 200);
+  const before = h.bill().note;
+  assert.match(before, /^Payment refunded before its renewal was saved/);
+  // Past the resume window, Square sends another payment event.
+  h.ageClaim(4 * DAY);
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.equal(h.bill().note, before, 'no "Payment refunded (checkout ...)" line added');
+});
