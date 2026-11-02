@@ -682,7 +682,7 @@ test("settlePaidCheckouts: a replaced checkout's stray that can't be cancelled h
 test('finalizeCheckout: a replaced checkout that never got a Square customer leaves no note and holds no deletion', async () => {
   const h = harness({ noCustomer: true });
   h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'practice', period: 'monthly', amount_cents: 39900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
-  h.setHook(async (path, body) => { if (path === '/v2/customers' && body.idempotency_key === `cust-${CK}`) return Response.json({ errors: [{ detail: 'customer cannot be created' }] }, { status: 500 }); });
+  h.setHook(async (path, body) => { if (path === '/v2/customers' && body.idempotency_key === `cust-${CK}`) return Response.json({ errors: [{ detail: 'customer cannot be created' }] }, { status: 400 }); }); // refused (a 5xx would be an unknown outcome)
   assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
   assert.equal(h.bill().status, 'manual');
   assert.equal(h.checkout().renewal_setup, 'no_customer');
@@ -697,7 +697,7 @@ test('finalizeCheckout: a replaced checkout that never got a Square customer lea
 
 test("finalizeCheckout: a checkout without that mark (an older database) still finishes, and is flagged as before", async () => {
   const h = harness({ noCustomer: true });
-  h.setHook(async (path, body) => { if (path === '/v2/customers' && body.idempotency_key === `cust-${CK}`) return Response.json({ errors: [{ detail: 'customer cannot be created' }] }, { status: 500 }); });
+  h.setHook(async (path, body) => { if (path === '/v2/customers' && body.idempotency_key === `cust-${CK}`) return Response.json({ errors: [{ detail: 'customer cannot be created' }] }, { status: 400 }); }); // refused (a 5xx would be an unknown outcome)
   // The claim is the first checkout update; the mark (no such column here) is the second.
   h.setFail((t, op, n) => t === 'practice_checkouts' && op === 'update' && n === 2);
   assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
@@ -904,7 +904,7 @@ test("a new paid checkout whose previous subscription can't be cancelled adds th
 
 test('a first billing record still gets its own note', async () => {
   const h = harness({ noCustomer: true });
-  h.setHook(async (path) => (path === '/v2/customers' ? Response.json({ errors: [{ detail: 'down' }] }, { status: 503 }) : undefined));
+  h.setHook(async (path) => (path === '/v2/customers' ? Response.json({ errors: [{ detail: 'refused' }] }, { status: 400 }) : undefined)); // refused, not a 5xx
   assert.equal(((await quiet(() => h.finalize())) as Row).ok, true);
   assert.match(h.bill().note, /^Paid, but renewal couldn't be set up/);
 });
@@ -984,4 +984,37 @@ test('finalizeCheckout: Square refusing the subscription still saves the plan as
   assert.equal(await quiet(() => h.webhook(paidEvent)), 200);
   assert.equal(h.bill().status, 'manual');
   assert.match(h.bill().note ?? '', /renewal couldn't be set up/);
+});
+
+for (const [what, answer] of [
+  ['a 504 HTML page', () => new Response('<html>504 Gateway Time-out</html>', { status: 504, statusText: 'Gateway Timeout' })],
+  ['a 500 INTERNAL_SERVER_ERROR', () => Response.json({ errors: [{ category: 'API_ERROR', code: 'INTERNAL_SERVER_ERROR', detail: 'internal' }] }, { status: 500 })],
+] as const) {
+  test(`finalizeCheckout: ${what} on the subscription POST is an unknown outcome: retried, and the retry finds what Square made`, async () => {
+    const h = harness();
+    h.setHook(async (path, body) => {
+      if (path === '/v2/subscriptions' && body.idempotency_key) {
+        h.subs.GW = { id: 'GW', status: 'ACTIVE', customer_id: body.customer_id, location_id: body.location_id, plan_variation_id: body.plan_variation_id, card_id: body.card_id, start_date: body.start_date, created_at: new Date().toISOString() };
+        return answer();
+      }
+    });
+    assert.equal(await h.webhook(paidEvent), 500, 'Square sends the event again');
+    assert.notEqual(h.bill()?.status, 'manual');
+    h.setHook();
+    h.ageClaim(10 * 60e3);
+    assert.equal(await h.webhook(paidEvent), 200);
+    assert.deepEqual([h.bill().square_subscription_id, h.bill().status], ['GW', 'active']);
+  });
+}
+
+test('sq: a 5xx is SquareUnavailableError (outcome unknown), a 4xx or 429 stays SquareError', async () => {
+  const answers: Record<string, () => Response> = {
+    '/a': () => new Response('<html>bad gateway</html>', { status: 502, statusText: 'Bad Gateway' }),
+    '/b': () => Response.json({ errors: [{ detail: 'nope' }] }, { status: 400 }),
+    '/c': () => Response.json({ errors: [{ detail: 'slow down' }] }, { status: 429 }),
+  };
+  const shared = loadModule('supabase/functions/_shared/square.ts', {}, { Deno: { env: { get: (k: string) => (k === 'SQUARE_ACCESS_TOKEN' ? 't' : undefined) } }, fetch: async (u: string) => answers[new URL(u).pathname]() });
+  await assert.rejects(shared.sq('/a'), (e) => e instanceof shared.SquareUnavailableError && !(e instanceof shared.SquareError) && e.status === 502);
+  await assert.rejects(shared.sq('/b'), (e) => e instanceof shared.SquareError);
+  await assert.rejects(shared.sq('/c'), (e) => e instanceof shared.SquareError);
 });

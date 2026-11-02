@@ -38,6 +38,16 @@ export class SquareError extends Error {
   }
 }
 
+/**
+ * Square answered 5xx: it may or may not have done what was asked (a create may have gone through). Not a SquareError,
+ * so callers treat it like a timeout (outcome unknown), never as Square's refusal. 4xx and 429 stay SquareError.
+ */
+export class SquareUnavailableError extends Error {
+  constructor(readonly status: number, readonly detail?: unknown) {
+    super(`Square answered ${status}`);
+  }
+}
+
 /** The practice's billing moved to another Square subscription while it was being cancelled (cancelSquareSubscription). */
 export class BillingChangedError extends Error {
   constructor() {
@@ -64,6 +74,7 @@ export async function sq(path: string, init: { method?: string; body?: unknown }
     if (res.ok) throw new Error(`Square answered ${res.status} but its reply couldn't be read: ${e instanceof Error ? e.message : String(e)}`);
     return {};
   });
+  if (res.status >= 500) throw new SquareUnavailableError(res.status, json.errors);
   if (!res.ok || json.errors?.length) throw new SquareError(`Square: ${json.errors?.[0]?.detail ?? res.statusText}`, json.errors);
   return json;
 }
@@ -536,7 +547,7 @@ async function saveRenewal(db: SupabaseClient, c: Row, org: Row | null, payment:
       });
       subscriptionId = subscription.id;
     } catch (e) {
-      // Only Square's own refusal means nothing was made. A timeout, a network failure or an unreadable answer may have
+      // Only Square's own refusal (4xx) means nothing was made. A 5xx, a timeout, a network failure or an unreadable answer may have
       // made the customer, card or subscription: nothing is saved, the claim stays, and a retry after FINISHING_MS
       // finds what was made (findCheckoutSubscription) instead of saving the plan as manual with a subscription
       // charging untracked.
