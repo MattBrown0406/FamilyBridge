@@ -2856,3 +2856,76 @@ returns table (family_id uuid) language sql volatile security definer set search
   select p.id from picked p join claimed c on c.id = p.id order by p.at;
 $$;
 revoke all on function public.families_needing_insights(int) from public, anon, authenticated;
+
+-- 59a) A family member added without an account (a placeholder, e.g. "Grandma") could never be removed by the
+--     family: remove_member answered 'no such member' for any row without an account, family_members has no delete
+--     policy, and only the admin portal could delete it. remove_member now also takes a placeholder that hasn't left,
+--     for an approver only, under the same family lock, and marks it left the way a removed account is marked
+--     (left_at; the row stays, so dose logs, money requests and other references keep their member). A left
+--     member is already left out everywhere a removed account is: the app's member lists (left), can_act_for (no one
+--     acts for them or reads their private medications), boundary and pact answers, and the money re-check (a
+--     member without an account never counts as an approver). Accounts are handled exactly as before; an
+--     already-removed member still answers 'no such member'.
+create or replace function public.remove_member(p_member uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare fid uuid; target family_members;
+begin
+  select family_id into fid from family_members where id = p_member;
+  if fid is null then raise exception 'no such member'; end if;
+  perform 1 from families where id = fid for update;
+  select * into target from family_members where id = p_member;
+  if target.id is null then raise exception 'no such member'; end if;
+  if target.user_id is null then
+    -- A placeholder (no account). One removed before, or an account removed before (user_id cleared), has left.
+    if target.left_at is not null then raise exception 'no such member'; end if;
+    if not is_family_approver(target.family_id) then
+      raise exception 'only a parent or partner can remove someone';
+    end if;
+    perform set_config('familybridge.removing', 'on', true);
+    update family_members set left_at = now() where id = p_member;
+    return;
+  end if;
+  if target.user_id <> auth.uid() and not is_family_approver(target.family_id) then
+    raise exception 'only a parent or partner can remove someone';
+  end if;
+  if target.status = 'active' and not exists (
+       select 1 from family_members m where m.family_id = target.family_id and m.id <> target.id
+         and m.user_id is not null and m.status = 'active') then
+    raise exception 'last_account'
+      using hint = 'You''re the last account in this family: use Delete account instead.';
+  end if;
+  perform set_config('familybridge.removing', 'on', true);
+  update family_members set user_id = null, left_at = now() where id = p_member;
+  delete from push_tokens where user_id = target.user_id
+    and not exists (select 1 from family_members m where m.user_id = target.user_id and m.status = 'active')
+    and not exists (select 1 from org_staff o where o.user_id = target.user_id and o.status = 'active');
+end $$;
+revoke all on function public.remove_member(uuid) from public, anon;
+grant execute on function public.remove_member(uuid) to authenticated;
+
+-- 59b) A practice owner couldn't change the staff code, so a removed staff member could keep asking to rejoin.
+--     regenerate_staff_code gives the practice a new staff code in the format new practices get (8 upper-case hex
+--     characters), trying again when it is taken or equals the current one, and returns it. Only an active owner of
+--     the practice may call it. (guard_org_update keeps app writes off staff_code; this runs as its owner, so the
+--     guard leaves it alone.)
+create or replace function public.regenerate_staff_code(p_org uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare code text; tries int := 0;
+begin
+  if p_org is null or not is_org_owner(p_org) then
+    raise exception 'only the practice owner can change the staff code';
+  end if;
+  loop
+    tries := tries + 1;
+    code := upper(substr(encode(extensions.gen_random_bytes(6), 'hex'), 1, 8));
+    begin
+      update organizations set staff_code = code where id = p_org and staff_code is distinct from code;
+      if found then return code; end if;
+    exception when unique_violation then
+      null; -- another practice has it: try another
+    end;
+    if tries >= 10 then raise exception 'could not make a new staff code, please try again'; end if;
+  end loop;
+end $$;
+revoke all on function public.regenerate_staff_code(uuid) from public, anon, service_role;
+grant execute on function public.regenerate_staff_code(uuid) to authenticated;

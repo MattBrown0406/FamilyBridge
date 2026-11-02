@@ -3308,5 +3308,122 @@ do $$ declare ok boolean := false; begin
 end $$;
 reset role;
 
+-- 59a) remove_member takes a member without an account (Grandma), for an approver only: it marks Grandma left, keeps
+--      the row and what points at it (a medication with its dose log, a money request), and no one acts for
+--      Grandma any more. A second removal answers 'no such member'. Removing an account works as before.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000591a1'), ('00000000-0000-0000-0000-0000000591a2'),
+  ('00000000-0000-0000-0000-0000000591a3'), ('00000000-0000-0000-0000-0000000591a4');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000591f1', 'Place 59'), ('00000000-0000-0000-0000-0000000591f2', 'Other 59');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000591b1', '00000000-0000-0000-0000-0000000591f1', '00000000-0000-0000-0000-0000000591a1', 'Mom', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000591b2', '00000000-0000-0000-0000-0000000591f1', '00000000-0000-0000-0000-0000000591a2', 'Sib', 'sibling', 'active'),
+  ('00000000-0000-0000-0000-0000000591b3', '00000000-0000-0000-0000-0000000591f1', '00000000-0000-0000-0000-0000000591a3', 'R', 'recovery', 'active'),
+  ('00000000-0000-0000-0000-0000000591b4', '00000000-0000-0000-0000-0000000591f1', null, 'Grandma', 'grandparent', 'active'),
+  ('00000000-0000-0000-0000-0000000591b5', '00000000-0000-0000-0000-0000000591f2', '00000000-0000-0000-0000-0000000591a4', 'Q', 'parent', 'active');
+insert into medications(id, family_id, member_id, name, share_with_family) values
+  ('00000000-0000-0000-0000-0000000591d1', '00000000-0000-0000-0000-0000000591f1', '00000000-0000-0000-0000-0000000591b4', 'grandma private', false);
+insert into dose_logs(family_id, med_id, day, time) values ('00000000-0000-0000-0000-0000000591f1', '00000000-0000-0000-0000-0000000591d1', current_date, '08:00');
+insert into finance_requests(id, family_id, requester_id, amount, purpose, category, pay_to) values
+  ('00000000-0000-0000-0000-0000000591e1', '00000000-0000-0000-0000-0000000591f1', '00000000-0000-0000-0000-0000000591b4', 12, 'pharmacy', 'health', 'vendor');
+set local role authenticated;
+do $$ declare who text; ok boolean;
+  G uuid := '00000000-0000-0000-0000-0000000591b4';
+begin
+  -- Not an approver (a sibling while a parent has an account, the person in recovery, another family's parent): refused.
+  foreach who in array array['00000000-0000-0000-0000-0000000591a2', '00000000-0000-0000-0000-0000000591a3', '00000000-0000-0000-0000-0000000591a4'] loop
+    perform set_config('request.jwt.claim.sub', who, true);
+    ok := false;
+    begin
+      perform remove_member(G);
+    exception when others then ok := sqlerrm = 'only a parent or partner can remove someone';
+    end;
+    assert ok, 'refused for ' || who;
+  end loop;
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000591a1', true);
+  assert can_act_for(G), 'Mom looks after Grandma before';
+  assert exists (select 1 from medications where id = '00000000-0000-0000-0000-0000000591d1'), 'and reads the private med';
+  perform remove_member(G);
+  assert not can_act_for(G), 'no one acts for Grandma after';
+  assert not exists (select 1 from medications where id = '00000000-0000-0000-0000-0000000591d1'), 'nor reads the private med';
+  ok := false;
+  begin
+    perform remove_member(G);
+  exception when others then ok := sqlerrm = 'no such member';
+  end;
+  assert ok, 'a second removal: no such member';
+  -- An account is removed as before (user_id cleared, left_at set); again: no such member.
+  perform remove_member('00000000-0000-0000-0000-0000000591b2');
+  ok := false;
+  begin
+    perform remove_member('00000000-0000-0000-0000-0000000591b2');
+  exception when others then ok := sqlerrm = 'no such member';
+  end;
+  assert ok, 'a removed account: no such member';
+end $$;
+reset role;
+do $$ begin
+  assert (select left_at = now() and user_id is null and status = 'active' and name = 'Grandma' from family_members
+          where id = '00000000-0000-0000-0000-0000000591b4'), 'Grandma marked left, row kept';
+  assert (select left_at = now() and user_id is null from family_members where id = '00000000-0000-0000-0000-0000000591b2'), 'Sib removed as before';
+  assert exists (select 1 from dose_logs where med_id = '00000000-0000-0000-0000-0000000591d1'), 'dose log kept';
+  assert exists (select 1 from finance_requests where id = '00000000-0000-0000-0000-0000000591e1'), 'money request kept';
+end $$;
+-- The family can't bring a left member back by hand (only remove_member changes left_at).
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000591a1';
+do $$ declare ok boolean := false; begin
+  -- (remove_member's own flag lasts to the end of its transaction, which here is the whole test; a request is one.)
+  perform set_config('familybridge.removing', '', true);
+  begin
+    update family_members set left_at = null where id = '00000000-0000-0000-0000-0000000591b4';
+  exception when others then ok := sqlerrm = 'use remove_member to remove someone';
+  end;
+  assert ok, 'left_at stays';
+end $$;
+reset role;
+
+-- 59b) regenerate_staff_code: the practice's active owner gets a new 8-character upper-case hex staff code; staff and
+--      owners of other practices are refused; only signed-in users may call it; app writes still can't set it.
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000592a1'), ('00000000-0000-0000-0000-0000000592a2'),
+  ('00000000-0000-0000-0000-0000000592a3');
+insert into organizations(id, name, kind, connect_code, staff_code) values
+  ('00000000-0000-0000-0000-0000000592c1', 'Practice 59', 'interventionist', 'C59C0DE1', 'S59C0DE1'),
+  ('00000000-0000-0000-0000-0000000592c2', 'Other 59', 'interventionist', 'C59C0DE2', 'S59C0DE2');
+insert into org_staff(org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000592c1', '00000000-0000-0000-0000-0000000592a1', 'Owner', 'owner', 'active'),
+  ('00000000-0000-0000-0000-0000000592c1', '00000000-0000-0000-0000-0000000592a2', 'Staff', 'staff', 'active'),
+  ('00000000-0000-0000-0000-0000000592c2', '00000000-0000-0000-0000-0000000592a3', 'Other owner', 'owner', 'active');
+do $$ begin
+  assert has_function_privilege('authenticated', 'public.regenerate_staff_code(uuid)', 'execute'), 'signed-in users';
+  assert not has_function_privilege('anon', 'public.regenerate_staff_code(uuid)', 'execute'), 'not anon';
+  assert not has_function_privilege('service_role', 'public.regenerate_staff_code(uuid)', 'execute'), 'not the service role';
+end $$;
+set local role authenticated;
+do $$ declare who text; ok boolean; c text; c2 text; begin
+  foreach who in array array['00000000-0000-0000-0000-0000000592a2', '00000000-0000-0000-0000-0000000592a3'] loop
+    perform set_config('request.jwt.claim.sub', who, true);
+    ok := false;
+    begin
+      perform regenerate_staff_code('00000000-0000-0000-0000-0000000592c1');
+    exception when others then ok := sqlerrm = 'only the practice owner can change the staff code';
+    end;
+    assert ok, 'refused for ' || who;
+  end loop;
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000592a1', true);
+  c := regenerate_staff_code('00000000-0000-0000-0000-0000000592c1');
+  assert c ~ '^[0-9A-F]{8}$' and c <> 'S59C0DE1', 'a new code: ' || c;
+  c2 := regenerate_staff_code('00000000-0000-0000-0000-0000000592c1');
+  assert c2 ~ '^[0-9A-F]{8}$' and c2 <> c, 'and another';
+  -- A direct app write still can't set it (guard_org_update keeps the old value).
+  update organizations set staff_code = 'ZZZZZZZZ' where id = '00000000-0000-0000-0000-0000000592c1';
+end $$;
+reset role;
+do $$ begin
+  assert (select staff_code ~ '^[0-9A-F]{8}$' and staff_code <> 'S59C0DE1' and connect_code = 'C59C0DE1' from organizations
+          where id = '00000000-0000-0000-0000-0000000592c1'), 'staff code saved, connect code untouched';
+  assert (select staff_code = 'S59C0DE2' from organizations where id = '00000000-0000-0000-0000-0000000592c2'), 'other practice untouched';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
