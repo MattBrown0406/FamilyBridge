@@ -4505,5 +4505,64 @@ end $$;
 reset role;
 update organizations set is_crisis_line = true where id = (select org from sos59y);
 
+-- 60a) An SOS whose link became ongoing care (an accepted invite) and was then disconnected: a new SOS ends the
+--      first session there and then and opens only the new one; crisis-close's selection and window stay right.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000601a1'), ('00000000-0000-0000-0000-0000000601a2');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000601f1', 'SOS 60a');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000601b1', '00000000-0000-0000-0000-0000000601f1', '00000000-0000-0000-0000-0000000601a1', 'Mom', 'parent', 'active');
+insert into family_subscriptions(family_id, active_until, period_start) values ('00000000-0000-0000-0000-0000000601f1', now() + interval '20 days', now() - interval '10 days');
+insert into crisis_credits(family_id, source) values ('00000000-0000-0000-0000-0000000601f1', 'admin');
+create temp table sos60a as select (select id from organizations where is_crisis_line order by created_at limit 1) as org, null::uuid as link1, null::uuid as h, null::uuid as link2;
+grant all on sos60a to authenticated;
+insert into org_staff(id, org_id, user_id, name, role, status)
+  select '00000000-0000-0000-0000-0000000601d1', org, '00000000-0000-0000-0000-0000000601a2', 'Lead', 'owner', 'active' from sos60a;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000601a1';
+update sos60a set link1 = start_crisis_session('00000000-0000-0000-0000-0000000601f1');
+insert into care_messages(family_id, org_id, sender_member_id, text)
+  select '00000000-0000-0000-0000-0000000601f1', org, '00000000-0000-0000-0000-0000000601b1', 'first session' from sos60a;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000601a2';
+update sos60a set h = invite_to_practice('00000000-0000-0000-0000-0000000601f1', org, 'join us');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000601a1';
+select decide_handoff(h, true, null) from sos60a;
+select revoke_link(link1) from sos60a;
+reset role;
+do $$ begin
+  assert (select kind = 'ongoing' and status = 'revoked' from family_links where id = (select link1 from sos60a)), 'ongoing care, then disconnected';
+  assert (select ends_at > now() from crisis_sessions where family_id = '00000000-0000-0000-0000-0000000601f1'), 'the session is still marked open';
+end $$;
+-- The first session (and its message) really started two hours ago.
+update crisis_sessions set started_at = started_at - interval '2 hours' where family_id = '00000000-0000-0000-0000-0000000601f1';
+update care_messages set at = at - interval '2 hours' where family_id = '00000000-0000-0000-0000-0000000601f1';
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000601a1';
+update sos60a set link2 = start_crisis_session('00000000-0000-0000-0000-0000000601f1');
+insert into care_messages(family_id, org_id, sender_member_id, text)
+  select '00000000-0000-0000-0000-0000000601f1', org, '00000000-0000-0000-0000-0000000601b1', 'second session' from sos60a;
+-- While that SOS is live, asking again returns the live link and ends nothing.
+do $$ begin
+  assert start_crisis_session('00000000-0000-0000-0000-0000000601f1') = (select link2 from sos60a), 'a live SOS is returned';
+end $$;
+reset role;
+do $$ begin
+  assert (select link2 = link1 from sos60a), 'the new SOS takes over the same link row';
+  assert (select count(*) = 2 from crisis_sessions where family_id = '00000000-0000-0000-0000-0000000601f1'), 'two sessions, not three';
+  assert (select ends_at = now() from crisis_sessions where family_id = '00000000-0000-0000-0000-0000000601f1' and source = 'included'),
+    'the first session ended when the new one started';
+  assert (select array_agg(source) from crisis_sessions where family_id = '00000000-0000-0000-0000-0000000601f1' and ends_at > now()) = array['purchased'],
+    'only the new session is open';
+  assert (select credit_id is not null and ends_at = now() + interval '24 hours' from crisis_sessions
+          where family_id = '00000000-0000-0000-0000-0000000601f1' and source = 'purchased'), 'it spends the credit and runs 24 hours';
+  assert (select count(*) = 1 from crisis_credits where family_id = '00000000-0000-0000-0000-0000000601f1' and used_at is not null), 'one credit used';
+  assert (select array_agg(s.source) from crisis_sessions s where s.family_id = '00000000-0000-0000-0000-0000000601f1'
+          and s.ends_at < clock_timestamp() and s.reported_at is null) = array['included'], 'crisis-close picks up the ended session only';
+  assert (select string_agg(m.text, ' | ' order by m.at) from crisis_sessions s join care_messages m on m.family_id = s.family_id
+          and m.org_id = (select org from sos60a) and m.at >= s.started_at and m.at < s.ends_at
+          where s.family_id = '00000000-0000-0000-0000-0000000601f1' and s.source = 'included') = 'first session',
+    'its report holds its own messages, not the next session''s';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

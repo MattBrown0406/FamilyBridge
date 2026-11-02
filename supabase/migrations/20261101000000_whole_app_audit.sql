@@ -3718,3 +3718,74 @@ begin
   new.at := now();
   return new;
 end $$;
+
+-- 60a) 59y ends an SOS session when the family disconnects the crisis link, but a link that became ongoing care during
+--     the SOS (an accepted invite or handoff, or connecting with the crisis line's code) and was then disconnected or
+--     completed left its session open; a new SOS on the same row added a second open session, so crisis-close's
+--     report for the first took in the second's messages, showed the old end and went out a day late. Starting a new
+--     session now first ends that link's sessions still marked open. This runs only when the family has no live link
+--     to the crisis line (a live one is returned before), so it never ends the live session; the cycle and credit
+--     checks are as before (they count started_at only).
+create or replace function public.start_crisis_session(p_family uuid)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  oid uuid;
+  lid uuid;
+  needs_plus boolean;
+  cyc record;
+  credit uuid;
+  src text;
+begin
+  if my_member_id(p_family) is null then raise exception 'not a member of this family'; end if;
+
+  -- Serialize the entire check/claim/link/session transition per family. Lock a
+  -- row that already exists, not the possibly absent link or included allowance.
+  -- A waiting READ COMMITTED caller then sees the committed open session and
+  -- returns it without spending a second credit or duplicating the allowance.
+  perform 1 from families where id = p_family for update;
+  -- Membership may have changed while waiting for the lock.
+  if my_member_id(p_family) is null then raise exception 'not a member of this family'; end if;
+
+  select id into oid from organizations where is_crisis_line order by created_at limit 1;
+  if oid is null then raise exception 'crisis line not configured'; end if;
+  select coalesce(scope_on(jsonb_build_object('v', value), 'v'), false) into needs_plus from app_config where key = 'crisis_requires_plus';
+  if coalesce(needs_plus, false) and not family_is_premium(p_family) then raise exception 'plus required'; end if;
+
+  -- Preserve an already-active practice connection and its explicit consent.
+  select id into lid from family_links where family_id = p_family and org_id = oid and status = 'active' and (expires_at is null or expires_at > now());
+  if lid is not null then return lid; end if;
+
+  select * into cyc from crisis_cycle(p_family);
+  if family_is_premium(p_family)
+     and not exists (select 1 from crisis_sessions where family_id = p_family and source = 'included' and started_at >= cyc.cycle_start) then
+    src := 'included';
+  else
+    select id into credit from crisis_credits where family_id = p_family and used_at is null and refunded_at is null order by created_at limit 1 for update skip locked;
+    if credit is null then raise exception 'purchase required'; end if;
+    src := 'purchased';
+    update crisis_credits set used_at = now() where id = credit;
+  end if;
+
+  insert into family_links(family_id, org_id, status, kind, scopes, expires_at, connected_by)
+  values (p_family, oid, 'active', 'crisis',
+          '{"money":false,"meetings":false,"appointments":false,"meds":false,"tests":false,"plan":false,"checkins":false,"chat":false}',
+          now() + interval '24 hours', my_member_id(p_family))
+  on conflict (family_id, org_id) do update
+    -- Expired/revoked consent must not be revived by starting a new SOS session.
+    -- Ended ongoing care keeps its end (and an earlier crisis row the one it already carries).
+    set status = 'active', kind = 'crisis', scopes = excluded.scopes,
+        care_ended_at = case when family_links.kind = 'ongoing' then family_links.revoked_at else family_links.care_ended_at end,
+        care_ended_by = case when family_links.kind = 'ongoing' then family_links.ended_by else family_links.care_ended_by end,
+        care_end_note = case when family_links.kind = 'ongoing' then family_links.end_note else family_links.care_end_note end,
+        expires_at = now() + interval '24 hours', revoked_at = null, ended_by = null, end_note = null, connected_by = excluded.connected_by
+  returning id into lid;
+
+  -- A session of this link still marked open belongs to a link that is no longer a live crisis one (a live link
+  -- returned above): it ended when the link did (e.g. it became ongoing care and was then disconnected or completed).
+  update crisis_sessions set ends_at = now() where link_id = lid and ends_at > now();
+  insert into crisis_sessions(family_id, link_id, started_by, ends_at, source, credit_id)
+  values (p_family, lid, my_member_id(p_family), now() + interval '24 hours', src, credit);
+  return lid;
+end $$;
+revoke all on function public.start_crisis_session(uuid) from public, anon;
+grant execute on function public.start_crisis_session(uuid) to authenticated;
