@@ -243,3 +243,23 @@ test('round 74: the family banner words a failed read as a refresh, a failed sav
     assert.notEqual(common.syncReadError, common.syncError, lang);
   }
 });
+
+test('round 75: a save refused offline keeps its save warning when the scheduled read fails too', async () => {
+  const h = proHarness();
+  h.render(); await settle(); h.render();
+  const good = h.io.load;
+  h.io.load = async () => { throw new Error('Network request failed'); };
+  h.io.plan = [true];
+  assert.equal(await h.render().update(addNote('n1', 'x')), 'refused');
+  await settle();
+  assert.deepEqual([h.render().errorKind, h.render().error], ['save', 'Network request failed']);
+  assert.equal(h.render().pro.notes.length, 0, 'undone');
+  await h.takeTimer()!();
+  await settle();
+  assert.deepEqual([h.render().errorKind, h.render().error], ['save', 'Network request failed']);
+  await h.poll(); await settle();
+  assert.deepEqual([h.render().errorKind, h.render().error], ['save', 'Network request failed']);
+  h.io.load = good;
+  await h.poll(); await settle();
+  assert.deepEqual([h.render().errorKind, h.render().error], [null, null]);
+});

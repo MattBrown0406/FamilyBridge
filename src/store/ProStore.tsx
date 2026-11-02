@@ -142,7 +142,9 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
   // The warning on screen, and whether a read or a save gave it (the banner words them differently).
   const [fault, setFault] = useState<{ message: string; kind: ErrorKind } | null>(null);
   const error = fault?.message ?? null;
-  const setError = (message: string | null, kind: ErrorKind = 'save') => setFault(message ? { message, kind } : null);
+  // A failed read never relabels a save that failed and hasn't been read back since (see FamilyStore's setSyncError).
+  const setError = (message: string | null, kind: ErrorKind = 'save') =>
+    setFault((cur) => (message && kind === 'read' && cur?.kind === 'save' && unresolvedFailure.current ? cur : message ? { message, kind } : null));
   const ref = useRef<ProState | null>(null);
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   const channel = useRef<RealtimeChannel | null>(null);
