@@ -1315,3 +1315,22 @@ test('App Store CANCELLATION: a late UNSUBSCRIBE or BILLING_ERROR is not a refun
   await plus.rc({ type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', product_id: PLUS, expiration_at_ms: Date.now() - 1000 });
   assert.ok(new Date(plus.tables.plus_subscribers[0].active_until).getTime() <= Date.now());
 });
+
+// Round 70: a late or retried plain cancellation after the plan's EXPIRATION leaves the ended plan ended (no
+// 'canceling', which reads as live); the Plus side writes nothing for it either.
+test('App Store: EXPIRATION, then a late UNSUBSCRIBE CANCELLATION of the same period, leaves the plan canceled', async () => {
+  const start = Date.now() - 30 * DAY;
+  const h = harness({ billing: { source: 'apple', status: 'active', note: null, apple_user_id: U, plan: 'solo', period: 'monthly', updated_at: new Date(start).toISOString() }, planUntil: Date.now() - 1000 });
+  const exp = Date.now() - 1000;
+  assert.equal((await h.rc({ type: 'EXPIRATION', purchased_at_ms: start, expiration_at_ms: exp })).status, 200);
+  assert.equal(h.bill().status, 'canceled');
+  const ended = h.planUntil();
+  const r = await h.rc({ type: 'CANCELLATION', cancel_reason: 'UNSUBSCRIBE', purchased_at_ms: start, expiration_at_ms: exp });
+  assert.deepEqual([r.status, r.text], [200, 'ignored: already ended']);
+  assert.deepEqual([h.bill().status, h.bill().note ?? null], ['canceled', null]);
+  assert.equal(h.planUntil(), ended);
+  // A cancellation of a live plan still sets it to cancel at the end of the period.
+  const live = harness({ billing: { source: 'apple', status: 'active', note: null, apple_user_id: U, plan: 'solo', period: 'monthly', updated_at: new Date(start).toISOString() }, planUntil: Date.now() + 5 * DAY });
+  await live.rc({ type: 'CANCELLATION', cancel_reason: 'UNSUBSCRIBE', purchased_at_ms: start, expiration_at_ms: Date.now() + 5 * DAY });
+  assert.equal(live.bill().status, 'canceling');
+});
