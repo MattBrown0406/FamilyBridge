@@ -272,6 +272,12 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   // plan below.
   const sandboxCancel = sandbox && ev.type === 'CANCELLATION' && !refunded;
   if (sandbox && !sandboxCancel && (!ACTIVE.has(ev.type) || !ev.expiration_at_ms)) return new Response('sandbox: only adds time');
+  // An ACTIVE event whose period has already ended (a late or retried RENEWAL, UNCANCELLATION, SUBSCRIPTION_EXTENDED…)
+  // pays for no time, wherever it would land: on an ended plan it would write 'active' with a past date (which reads as
+  // live), and on a practice found by the owner seat it would replace that practice's running plan with an ended one.
+  // Ignored before any practice is looked up or Square is touched. (A reversed refund is handled at the top; one with
+  // no expiration goes on as before.)
+  if (ACTIVE.has(ev.type) && ev.type !== 'REFUND_REVERSED' && !!ev.expiration_at_ms && ev.expiration_at_ms <= Date.now()) return new Response('ignored: already ended');
   // A note change (editNote throws) as an error to answer with, like the other writes here.
   const noteError = (f: () => Promise<void>) => f().then(() => null, (e) => ({ message: e instanceof Error ? e.message : String(e?.message ?? e) }));
   // A subscription already paying for a practice keeps paying for that one: its renewals, failed renewals,
@@ -380,9 +386,6 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   // Once a practice has moved to Square, later App Store cancellations/expirations don't touch its plan.
   if (bill?.source === 'square' && !ACTIVE.has(ev.type)) return new Response('square owns this plan');
   const until = ev.expiration_at_ms ? new Date(ev.expiration_at_ms).toISOString() : null;
-  // An ACTIVE event whose period has already ended (a late or retried PRODUCT_CHANGE, UNCANCELLATION, RENEWAL…) pays
-  // for no time: on an ended plan it would write 'active' with a past date, which reads as live. Left as it is.
-  if (ACTIVE.has(ev.type) && bill?.status === 'canceled' && !!ev.expiration_at_ms && ev.expiration_at_ms <= Date.now()) return new Response('ignored: already ended');
   const base = { org_id: orgId, source: 'apple', apple_user_id: userId, plan: p.plan, period: p.period, updated_at: now };
   if (ACTIVE.has(ev.type)) {
     // practice_billing first: until it says 'apple', a retry still takes over from Square (organizations is only

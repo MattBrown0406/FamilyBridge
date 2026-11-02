@@ -1262,3 +1262,27 @@ test('App Store: EXPIRATION, then a late BILLING_ISSUE, stays canceled, and the 
   assert.equal(new Date(h.tables.organizations[1].plan_until).getTime(), later + 30 * DAY);
   assert.deepEqual(h.tables.practice_billing.map((b: Row) => [b.org_id, b.status]).sort(), [[h.tables.organizations[0].id, 'canceled'], ['org-2', 'active']].sort());
 });
+
+// Round 72: an ACTIVE event whose period has already ended is ignored wherever it would land: when the buyer's old
+// (ended) practice is passed over and the owner seat picks another practice they own now (here with an admin-set
+// Practice plan and no billing row), that practice's running plan isn't replaced by an ended Solo one.
+test('App Store: a late ACTIVE event with a past expiration never lands on the practice the buyer owns now', async () => {
+  const start = Date.now() - 60 * DAY;
+  for (const type of ['UNCANCELLATION', 'RENEWAL', 'SUBSCRIPTION_EXTENDED']) {
+    const h = harness({ billing: { source: 'apple', status: 'canceled', note: null, apple_user_id: U, plan: 'solo', period: 'monthly', updated_at: new Date(start).toISOString() }, planUntil: Date.now() - 20 * DAY });
+    h.tables.org_staff[0].role = 'admin';
+    h.tables.org_staff.push({ org_id: 'org-2', user_id: U, role: 'owner', status: 'active' });
+    const running = new Date(Date.now() + 90 * DAY).toISOString();
+    h.tables.organizations.push({ id: 'org-2', plan: 'practice', plan_until: running });
+    const before = JSON.stringify(h.tables.practice_billing);
+    const r = await quiet(() => h.rc({ type, purchased_at_ms: start, expiration_at_ms: Date.now() - 20 * DAY }));
+    assert.deepEqual([r.status, r.text], [200, 'ignored: already ended'], type);
+    assert.deepEqual([h.tables.organizations[1].plan, h.tables.organizations[1].plan_until], ['practice', running], type);
+    assert.equal(JSON.stringify(h.tables.practice_billing), before, type);
+  }
+  // A real resubscription (a future expiration) still applies.
+  const h = harness({ billing: { source: 'apple', status: 'canceled', note: null, apple_user_id: U, plan: 'solo', period: 'monthly', updated_at: new Date(start).toISOString() }, planUntil: Date.now() - 20 * DAY });
+  const later = Date.now();
+  assert.equal((await h.rc({ type: 'RENEWAL', purchased_at_ms: later, expiration_at_ms: later + 30 * DAY })).text, 'ok');
+  assert.deepEqual([h.bill().status, h.planUntil()], ['active', later + 30 * DAY]);
+});
