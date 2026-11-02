@@ -102,3 +102,21 @@ test('an old positive test or a negative one does not flag', () => {
   ] });
   assert.equal(caseStatus(run(f)), 'green');
 });
+
+// Year-end audit: a recovery member with no account can't log a check-in, so "never checked in" kept the family yellow.
+test('never checked in: only someone with an account who could have', () => {
+  const none = (userId?: string) => family({
+    checkIns: [],
+    members: [{ id: 'j', name: 'J', role: 'recovery', relation: 'Son', color: '#000', userId }, { id: 'mom', name: 'M', role: 'parent', relation: 'Mom', color: '#000', userId: 'u-mom' }],
+  });
+  assert.ok(run(none('u-j')).some((x) => x.key === 'neverCheckedIn'));
+  const placeholder = run(none());
+  assert.ok(!placeholder.some((x) => x.key === 'neverCheckedIn'));
+  assert.equal(caseStatus(placeholder), 'green', JSON.stringify(placeholder));
+});
+
+test('the readiness window signal respects the family turning Insights off', () => {
+  const insights = [{ id: 'i', createdAt: new Date(NOW.getTime() - 864e5).toISOString(), trigger: 't', data: { window: { state: 'open' } } }] as unknown as FamilyState['insights'];
+  assert.ok(run(family({ insights, insightsEnabled: true })).some((x) => x.key === 'windowOpen'));
+  assert.ok(!run(family({ insights, insightsEnabled: false })).some((x) => x.key === 'windowOpen'));
+});
