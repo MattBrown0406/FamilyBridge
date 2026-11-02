@@ -326,3 +326,31 @@ test('lab-results: a member who has left the family is not told of a result', as
   const to = (h.pushes as { to: string }[][]).flat().map((p) => p.to);
   assert.deepEqual(to, ['tok']);
 });
+
+// Round 63: a result saved before the tested person left can still be corrected (a wrong positive mustn't stay), in
+// place and telling no one; only a new result for them is refused.
+test('lab-results: a correction of a result saved before the tested person left is applied, with no push', async () => {
+  const h = harness();
+  assert.equal((await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'positive' })).status, 200);
+  assert.equal(h.pushes.length, 1);
+  Object.assign(h.tables.family_members[0], { left_at: '2026-11-01T00:00:00Z', user_id: null });
+  const r = await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' });
+  assert.deepEqual([r.status, r.body.results], [200, [{ kit_code: 'KIT-1234', ok: true }]]);
+  assert.equal(h.tables.drug_tests.length, 1);
+  assert.equal(h.tables.drug_tests[0].result, 'negative');
+  assert.equal(h.pushes.length, 1, 'nobody is told again');
+});
+
+test('lab-results: a resend of a result saved (but not linked) before the tested person left links it, with no push', async () => {
+  const h = harness();
+  h.setFailKitSave(true);
+  assert.equal((await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'positive' })).status, 207);
+  h.setFailKitSave(false);
+  Object.assign(h.tables.family_members[0], { left_at: '2026-11-01T00:00:00Z', user_id: null });
+  const r = await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' });
+  assert.deepEqual([r.status, r.body.results], [200, [{ kit_code: 'KIT-1234', ok: true }]]);
+  assert.equal(h.tables.drug_tests.length, 1);
+  assert.equal(h.tables.drug_tests[0].result, 'negative');
+  assert.equal(h.tables.lab_kits[0].test_id, h.tables.drug_tests[0].id);
+  assert.deepEqual(h.pushes, []);
+});

@@ -64,11 +64,18 @@ Deno.serve(async (req) => {
     const { data: kit, error: kitError } = await admin.from('lab_kits').select('*').eq('lab_id', lab.id).eq('kit_code', r.kitCode).maybeSingle();
     if (kitError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
     if (!kit) { out.push({ kit_code: r.kitCode, ok: false, error: 'unknown kit (not registered in FamilyBridge)' }); continue; }
-    // The tested person agreed to share results with the family they were in: once they have left it, nothing about
-    // this kit is saved there and nobody is told. A permanent refusal (resending can't change it).
+    // The tested person agreed to share results with the family they were in: once they have left it, no new result
+    // is saved there and nobody is told (a permanent refusal: resending can't change it). A result already saved for
+    // this kit before they left can still be corrected (a wrong positive mustn't stay), in place, telling no one.
     const { data: tested, error: testedError } = await admin.from('family_members').select('family_id, left_at').eq('id', kit.member_id).maybeSingle();
     if (testedError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
-    if (!tested || tested.left_at || tested.family_id !== kit.family_id) { out.push({ kit_code: r.kitCode, ok: false, error: LEFT_FAMILY }); continue; }
+    const left = !tested || !!tested.left_at || tested.family_id !== kit.family_id;
+    if (left && !kit.test_id) {
+      // Saved but not yet linked to the kit (that link failed, or its reply was lost): a correction of it, as above.
+      const { data: saved, error: savedError } = await admin.from('drug_tests').select('id, family_id, member_id').eq('lab_id', lab.id).eq('external_ref', r.kitCode).maybeSingle();
+      if (savedError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
+      if (!saved || saved.family_id !== kit.family_id || saved.member_id !== kit.member_id) { out.push({ kit_code: r.kitCode, ok: false, error: LEFT_FAMILY }); continue; }
+    }
 
     // A kit reported as resulted with no result to save (no overall result, or one still pending or unclear) would be
     // shown as resulted with nothing in it: it is left as it was and this entry comes back for the lab to resend.
@@ -126,7 +133,8 @@ Deno.serve(async (req) => {
       .update({ test_id: testId, ...(forward ? { status: r.status, status_at: new Date().toISOString() } : {}) }).eq('id', kit.id);
     if (kitSaveError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
     // Told only once the result is linked, so a resend after a failed link (or a lost reply) tells them exactly once.
-    if (notifyId) toNotify.push(...(await familyNotices(admin, kit.family_id, kit.member_id, notifyId)));
+    // Nobody is told of a correction for a person who has left.
+    if (notifyId && !left) toNotify.push(...(await familyNotices(admin, kit.family_id, kit.member_id, notifyId)));
     out.push({ kit_code: r.kitCode, ok: true });
   }
   if (toNotify.length) {
