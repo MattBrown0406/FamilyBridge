@@ -59,7 +59,7 @@ export function ConnectFamilies({ code, practice }: { code: string; practice: st
         {rows.length ? (
           <>
             <Small style={{ fontWeight: '700' }}>{t('connectFamilies.count', { count: rows.length })}</Small>
-            {dropped ? <Small style={{ color: colors.coral }}>{t('connectFamilies.dropped', { count: dropped })}</Small> : null}
+            {dropped ? <Small style={{ color: colors.coralDeep }}>{t('connectFamilies.dropped', { count: dropped })}</Small> : null}
             <Button
               small
               icon={copied === 'all' ? 'checkmark' : 'copy-outline'}

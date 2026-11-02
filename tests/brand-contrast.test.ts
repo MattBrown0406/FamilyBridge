@@ -61,3 +61,67 @@ test('a cheered win, the sync banner and the triage numbers use the deep variant
   assert.match(readFileSync('app/pro/(tabs)/index.tsx', 'utf8'), /styles\.tileNum, \{ color: textColor\(STATUS_COLOR\[s\]\) \}/);
   for (const c of [colors.sunrise, colors.sage, colors.coral]) assert.ok(contrast(textColor(c), WHITE) >= AA);
 });
+
+// Round 64: the rest of the app follows the same rules.
+test('member palette colors without a theme deep variant get one for text (on their tint, a chip tint and coralSoft)', () => {
+  for (const c of theme.memberPalette as string[]) {
+    const fg = textColor(c);
+    if (c === colors.bridge) continue; // the brand teal, as above
+    for (const [where, base, alpha] of [['white', WHITE, 0x1a], ['chip', WHITE, 0x14], ['bg', colors.bg, 0x1a], ['coralSoft', colors.coralSoft, 0x1a]] as const) {
+      const r = contrast(fg, over(c, alpha / 255, base));
+      assert.ok(r >= AA, `${c} on ${where}: ${r.toFixed(2)}`);
+    }
+  }
+});
+
+test('white text sits on deep fills: selected check-in scales and self-care, taken doses, relapse-plan steps, the tab badge', () => {
+  const checkIn = readFileSync('app/tools/check-in.tsx', 'utf8');
+  assert.match(checkIn, /backgroundColor: n === value \? textColor\(color\) : colors\.card/);
+  assert.match(checkIn, /backgroundColor: on \? colors\.sageDeep : colors\.card/);
+  assert.match(readFileSync('app/tools/medications.tsx', 'utf8'), /backgroundColor: on \? colors\.sageDeep : colors\.bg/);
+  assert.match(readFileSync('app/tools/relapse-plan.tsx', 'utf8'), /backgroundColor: colors\.coralDeep, alignItems: 'center', justifyContent: 'center' \}\}>\s+<H2 style=\{\{ color: '#fff'/);
+  assert.match(readFileSync('src/components/care/Segmented.tsx', 'utf8'), /badge: \{[^\n]*backgroundColor: colors\.coralDeep/);
+  for (const c of [colors.sunrise, colors.coral, colors.sage]) assert.ok(contrast(WHITE, textColor(c)) >= AA);
+  const ui = readFileSync('src/components/ui.tsx', 'utf8');
+  assert.match(ui, /fontSize: 26, fontWeight: '800', color: textColor\(color\) \}\}>\{value\}/, 'Stat');
+  assert.match(ui, /on && \{ color: textColor\(m\.color\) \}/, 'MemberPicker');
+  assert.match(readFileSync('app/tools/meeting-run.tsx', 'utf8'), /color: on \? textColor\(p\.color\) : colors\.muted/);
+});
+
+// Text elements (Small, Body, Label, headings, Text) never take a brand color as their text color: fills, borders and
+// icons may.
+const TEXT_TAG = /<(?:Small|Body|Label|H1|H2|H3|Text|Intro|Display)\b/g;
+function openingTags(src: string): string[] {
+  const out: string[] = [];
+  for (const m of src.matchAll(TEXT_TAG)) {
+    let i = m.index! + m[0].length, depth = 0, q: string | null = null;
+    for (; i < src.length; i++) {
+      const c = src[i];
+      if (q) { if (c === q) q = null; } else if (c === "'" || c === '"' || c === '`') q = c;
+      else if (c === '{') depth++;
+      else if (c === '}') depth--;
+      else if (c === '>' && depth === 0 && src[i - 1] !== '=') break;
+    }
+    out.push(src.slice(m.index!, i + 1));
+  }
+  return out;
+}
+function files(dir: string): string[] {
+  const { readdirSync, statSync } = require('node:fs');
+  return readdirSync(dir).flatMap((f: string) => { const p = `${dir}/${f}`; return statSync(p).isDirectory() ? (p === 'src/store' ? [] : files(p)) : p.endsWith('.tsx') ? [p] : []; });
+}
+test('no text element uses sunrise, sage or coral as its text color', () => {
+  const bad: string[] = [];
+  for (const p of [...files('app'), ...files('src')]) {
+    for (const tag of openingTags(readFileSync(p, 'utf8'))) {
+      // Only the color: value (not backgroundColor / borderColor), up to the next , or } at its own depth.
+      for (const m of tag.matchAll(/(?<![A-Za-z])color: /g)) {
+        let i = m.index! + m[0].length, depth = 0;
+        for (; i < tag.length; i++) { const c = tag[i]; if ('([{'.includes(c)) depth++; else if (')]}'.includes(c)) { if (!depth) break; depth--; } else if (c === ',' && !depth) break; }
+        const value = tag.slice(m.index! + m[0].length, i);
+        if (/colors\.(coral|sage|sunrise)\b(?!Soft|Deep)/.test(value)) bad.push(`${p}: ${value}`);
+      }
+    }
+  }
+  assert.deepEqual(bad, []);
+});

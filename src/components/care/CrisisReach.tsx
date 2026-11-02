@@ -149,7 +149,7 @@ export function CrisisReach() {
                 />
                 <Button kind="ghost" title={t('common:actions.cancel')} onPress={() => setComposeFor(null)} />
               </Row>
-              {sendFailed ? <Small style={{ color: colors.coral }}>{sendFailed}</Small> : null}
+              {sendFailed ? <Small style={{ color: colors.coralDeep }}>{sendFailed}</Small> : null}
             </View>
           ) : sentTo === l.orgId ? (
             <View key={l.id} style={{ gap: space(2) }}>
@@ -322,11 +322,11 @@ export function CrisisReach() {
           <Button small kind="secondary" icon="star" title={t('sos.seePlus')} onPress={() => router.push('/tools/subscription')} />
         </View>
       ) : null}
-      {note === 'notConfigured' ? <Small style={{ color: colors.coral }}>{t('sos.notConfigured')}</Small> : null}
-      {note === 'unavailable' ? <Small style={{ color: colors.coral }}>{native ? t('sos.packageFailed') : t('sos.purchaseUnavailable')}</Small> : null}
+      {note === 'notConfigured' ? <Small style={{ color: colors.coralDeep }}>{t('sos.notConfigured')}</Small> : null}
+      {note === 'unavailable' ? <Small style={{ color: colors.coralDeep }}>{native ? t('sos.packageFailed') : t('sos.purchaseUnavailable')}</Small> : null}
       {note === 'pending' && !(needsPurchase && awaitingCredit) ? <Small style={{ color: colors.ink }}>{t(held ? 'sos.purchaseHeld' : 'sos.purchasePending')}</Small> : null}
       {note === 'started' ? <Small style={{ color: colors.ink }}>{t('sos.startedOffline')}</Small> : null}
-      {note === 'error' ? <Small style={{ color: colors.coral }}>{t('sos.error')}</Small> : null}
+      {note === 'error' ? <Small style={{ color: colors.coralDeep }}>{t('sos.error')}</Small> : null}
       <Small>{t('sos.founderFine')}</Small>
     </Card>
   );

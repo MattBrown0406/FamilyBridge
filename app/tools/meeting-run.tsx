@@ -12,7 +12,7 @@ import { clip } from '@/lib/limits';
 import { familyMembers } from '@/lib/scores';
 import { currentPact, PACT_LINES, splitTopic } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, textColor } from '@/theme';
 import { ChoicePressable } from '@/components/ChoicePressable';
 
 const STEPS = ['checkin', 'wins', 'week', 'topic', 'decide', 'thanks'] as const;
@@ -120,7 +120,7 @@ export default function MeetingRun() {
               return (
                 <ChoicePressable key={p.id} accessibilityRole="checkbox" aria-checked={on} onPress={() => setAway((a) => (on ? [...a, p.id] : a.filter((x) => x !== p.id)))} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 10, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? p.color : colors.line, backgroundColor: on ? `${p.color}14` : colors.card }}>
                   <Avatar member={p} size={22} />
-                  <Text style={{ fontWeight: '700', color: on ? p.color : colors.muted }}>{p.name}</Text>
+                  <Text style={{ fontWeight: '700', color: on ? textColor(p.color) : colors.muted }}>{p.name}</Text>
                 </ChoicePressable>
               );
             })}
@@ -129,7 +129,7 @@ export default function MeetingRun() {
             <Card tint={colors.bridgeSoft} style={{ alignItems: 'center', gap: space(2) }}>
               <Avatar member={attending[speaker % attending.length]} size={48} />
               <H2>{attending[speaker % attending.length]?.name}</H2>
-              <Text style={{ fontSize: 36, fontWeight: '900', color: left === 0 ? colors.coral : colors.bridgeDeep }} accessibilityLiveRegion="polite">
+              <Text style={{ fontSize: 36, fontWeight: '900', color: left === 0 ? colors.coralDeep : colors.bridgeDeep }} accessibilityLiveRegion="polite">
                 {left === null ? '2:00' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}
               </Text>
               <Small>{t('meeting.timer')}</Small>

@@ -1229,7 +1229,7 @@ test('round 30: an SOS urgent message is never stopped by the client filter; a s
   assert.ok(!/moderate\(/.test(src), 'no client filter on the urgent send');
   assert.ok(!/return;\s*\}\s*setBusy\(true\)/.test(press), 'nothing returns before the send');
   assert.match(press, /\(e: unknown\) => urgentSendFailure\(e instanceof Error \? e\.message : null\)/);
-  assert.match(src, /\{sendFailed \? <Small style=\{\{ color: colors\.coral \}\}>\{sendFailed\}<\/Small> : null\}/);
+  assert.match(src, /\{sendFailed \? <Small style=\{\{ color: colors\.coralDeep \}\}>\{sendFailed\}<\/Small> : null\}/);
   for (const l of ['en', 'es']) {
     const c = JSON.parse(readFileSync(`src/locales/${l}/crisis.json`, 'utf8'));
     assert.match(c.sos.filtered, /911/);

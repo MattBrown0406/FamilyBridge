@@ -185,7 +185,7 @@ export default function Professionals() {
               <Button title={t('connect.lookUp')} icon="search" disabled={busy || code.trim().length < 6} onPress={() => lookUp()} />
             </>
           )}
-          {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+          {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
         </Card>
       </Section>
 

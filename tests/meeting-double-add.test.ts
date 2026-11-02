@@ -17,7 +17,7 @@ const el = (type: any, props: any) => ({ type, props });
 const all = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(all) : [n, ...all(n.props?.children)]);
 const common = { 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) }, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
   '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { Stack: { Screen: 'SS' }, router: { push() {}, replace() {} } },
-  '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/theme': { colors: {}, radius: {}, space: () => 0 }, '@/components/ChoicePressable': { ChoicePressable: 'CP' } };
+  '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/theme': { colors: {}, radius: {}, space: () => 0, textColor: (c: string) => c }, '@/components/ChoicePressable': { ChoicePressable: 'CP' } };
 let n = 0;
 function store() {
   const box = { state: { familyId: 'f', members: [{ id: 'm1', name: 'Dana', color: '#000', role: 'helper' }], agenda: [] as any[], familyMeetings: [] as any[], pacts: [], wins: [], nextFamilyMeeting: null as string | null } };

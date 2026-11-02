@@ -133,7 +133,7 @@ export default function Onboarding() {
       <KeyboardAwareScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled" bottomOffset={24}>
         <H1>{t('onboarding.title')}</H1>
         <Body style={{ color: colors.muted }}>{t('onboarding.intro')}</Body>
-        {syncError ? <Small style={{ color: colors.coral }}>{syncError}</Small> : null}
+        {syncError ? <Small style={{ color: colors.coralDeep }}>{syncError}</Small> : null}
         {ended ? <Small style={{ color: colors.ink }}>{t('onboarding.requestEnded', { family: ended.family ?? t('approval:yourFamily') })}</Small> : null}
 
         <View style={{ gap: space(3), marginTop: space(2) }}>
@@ -187,7 +187,7 @@ export default function Onboarding() {
             )}
             <Field label={t('pro:onboarding.yourName')} value={name} onChangeText={setName} />
             <Field label={t('pro:onboarding.yourTitle')} value={title} onChangeText={setTitle} placeholder={t('pro:onboarding.titlePlaceholder')} />
-            {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+            {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
             <Button title={busy ? t('common:actions.oneMoment') : path === 'practice' ? t('pro:onboarding.createPractice') : t('pro:onboarding.joinPractice')} onPress={go} disabled={busy || !valid} />
           </Card>
         ) : path ? (
@@ -243,7 +243,7 @@ export default function Onboarding() {
                 <Small>{t('onboarding.providerCodeHint')}</Small>
               </>
             ) : null}
-            {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+            {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
             <Button title={busy ? t('common:actions.oneMoment') : path === 'create' ? t('onboarding.createSubmit') : t('onboarding.joinSubmit')} onPress={go} disabled={busy || !valid} />
           </Card>
         ) : null}

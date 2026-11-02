@@ -106,7 +106,7 @@ export default function RightNow() {
             {order.filter((s) => SITUATION_DEFS[s].danger).map((s) => (
               <Pressable key={s} accessibilityRole="button" onPress={() => choose(s)} style={[styles.item, { borderColor: `${colors.coral}66`, backgroundColor: colors.coralSoft }]}>
                 <Ionicons name={SITUATION_ICON[s]} size={22} color={colors.coral} />
-                <Text style={[styles.itemText, { color: colors.coral }]}>{label(s)}</Text>
+                <Text style={[styles.itemText, { color: colors.coralDeep }]}>{label(s)}</Text>
                 <Ionicons name="chevron-forward" size={18} color={colors.coral} />
               </Pressable>
             ))}
@@ -167,7 +167,7 @@ export default function RightNow() {
 
       {EMERGENCY[sel] ? (
         <View style={{ gap: space(2) }}>
-          <Label style={{ color: colors.coral }}>{t(sel === 'missing' ? 'rightNow.ifDanger' : 'rightNow.safetyFirst')}</Label>
+          <Label style={{ color: colors.coralDeep }}>{t(sel === 'missing' ? 'rightNow.ifDanger' : 'rightNow.safetyFirst')}</Label>
           <EmergencyButtons lines={EMERGENCY[sel]!} />
         </View>
       ) : null}
@@ -176,7 +176,7 @@ export default function RightNow() {
         <Card style={{ gap: space(2.5) }}>
           {now.map((line, i) => (
             <View key={i} style={{ flexDirection: 'row', gap: 10 }}>
-              <H2 style={{ color: def.danger ? colors.coral : colors.bridge, fontSize: 15, width: 18 }}>{i + 1}</H2>
+              <H2 style={{ color: def.danger ? colors.coralDeep : colors.bridge, fontSize: 15, width: 18 }}>{i + 1}</H2>
               <Body style={{ flex: 1 }}>{line}</Body>
             </View>
           ))}
@@ -283,7 +283,7 @@ export default function RightNow() {
             ) : null}
             {failed[sel] ? (
               <View style={{ gap: space(2) }}>
-                <Body style={{ color: colors.coral }}>
+                <Body style={{ color: colors.coralDeep }}>
                   {failed[sel]!.told ? t('rightNow.notToldFailed') : t('rightNow.notSavedFailed')} {failed[sel]!.why}
                 </Body>
                 {failed[sel]!.told ? <EmergencyButtons lines={['call911', 'call988']} /> : null}

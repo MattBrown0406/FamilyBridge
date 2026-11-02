@@ -194,7 +194,7 @@ export default function PracticeBilling() {
           <Body>{t('billing.demo')}</Body>
         ) : loadFailed && !status ? (
           <View style={{ gap: space(2) }}>
-            <Small style={{ color: colors.coral }}>{t('billing.loadFailed')}</Small>
+            <Small style={{ color: colors.coralDeep }}>{t('billing.loadFailed')}</Small>
             <Button small kind="secondary" icon="refresh" title={t('common:actions.tryAgain')} onPress={load} />
           </View>
         ) : !status ? (

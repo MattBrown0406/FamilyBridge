@@ -40,7 +40,7 @@ export function HelpButton() {
       </Row>
       {sent ? <Body>{t('hub.helpSent')}</Body> : <Body>{t('hub.helpBody')}</Body>}
       {!sent ? <ConfirmButton kind="secondary" icon="heart" title={t('hub.helpButton')} message={t('hub.helpBody')} onConfirm={ask} /> : null}
-      {err ? <Body style={{ color: colors.coral }}>{err}</Body> : null}
+      {err ? <Body style={{ color: colors.coralDeep }}>{err}</Body> : null}
     </Card>
   );
 }

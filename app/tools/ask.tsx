@@ -108,7 +108,7 @@ export default function BeforeYouSayYes() {
               placeholder="$0"
             />
           ) : null}
-          {withAmount && amountErr ? <Small style={{ color: colors.coral }}>{t('common:errors.amountRange')}</Small> : null}
+          {withAmount && amountErr ? <Small style={{ color: colors.coralDeep }}>{t('common:errors.amountRange')}</Small> : null}
 
           <Card tint={colors.plumSoft} style={{ gap: space(2) }}>
             <Label>{t('ask.ourAnswer')}</Label>

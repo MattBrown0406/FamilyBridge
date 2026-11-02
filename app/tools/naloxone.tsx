@@ -106,7 +106,7 @@ export default function Naloxone() {
         <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
           <Row>
             <Ionicons name="alert-circle" size={22} color={colors.coral} />
-            <H2 style={{ flex: 1, color: colors.coral, fontSize: 17 }}>{self ? t('naloxone.lowTitleSelf') : t('naloxone.lowTitle', { name: lovedName })}</H2>
+            <H2 style={{ flex: 1, color: colors.coralDeep, fontSize: 17 }}>{self ? t('naloxone.lowTitleSelf') : t('naloxone.lowTitle', { name: lovedName })}</H2>
           </Row>
           <Body>{self ? t('naloxone.lowSelf') : t(low.reason === 'cameHome' ? 'naloxone.lowCameHome' : 'naloxone.lowRelapse', { name: lovedName })}</Body>
         </Card>
@@ -118,21 +118,25 @@ export default function Naloxone() {
             {state.naloxoneKits.map((k) => {
               const status = kitStatus(k);
               const h = k.holderId ? member(k.holderId) : undefined;
+              const where = k.location || t('naloxone.noLocation');
+              const who = [h ? t('naloxone.heldBy', { name: h.name }) : t('naloxone.noHolder'), t(`naloxone.kinds.${k.kind}`)].join(' · ');
+              const statusText = status === 'noDate' ? t('naloxone.status.noDate') : t(`naloxone.status.${status}`, { day: fmtDayYear(k.expiresOn!) });
               return (
                 <Row key={k.id} style={{ alignItems: 'flex-start' }}>
                   {h ? <Avatar member={h} size={28} /> : <Ionicons name="location" size={24} color={colors.sage} />}
-                  <Pressable style={{ flex: 1, gap: 3 }} onPress={() => openKit(k)} accessibilityRole="button" accessibilityLabel={t('naloxone.edit')}>
-                    <Body style={{ fontWeight: '700' }}>{k.location || t('naloxone.noLocation')}</Body>
-                    <Small>{[h ? t('naloxone.heldBy', { name: h.name }) : t('naloxone.noHolder'), t(`naloxone.kinds.${k.kind}`)].join(' · ')}</Small>
+                  {/* A screen reader reads the kit itself (where, who, type, status); "Edit kit" is what a tap does. */}
+                  <Pressable style={{ flex: 1, gap: 3 }} onPress={() => openKit(k)} accessibilityRole="button" accessibilityLabel={[where, who, statusText].join(', ')} accessibilityHint={t('naloxone.edit')}>
+                    <Body style={{ fontWeight: '700' }}>{where}</Body>
+                    <Small>{who}</Small>
                     <View style={{ flexDirection: 'row' }}>
-                      <Pill text={status === 'noDate' ? t('naloxone.status.noDate') : t(`naloxone.status.${status}`, { day: fmtDayYear(k.expiresOn!) })} color={KIT_STATUS_COLOR[status]} />
+                      <Pill text={statusText} color={KIT_STATUS_COLOR[status]} />
                     </View>
                   </Pressable>
                   <ConfirmButton icon="trash-outline" title={t('common:actions.remove')} message={t('naloxone.removeConfirm', { where: k.location || t('naloxone.noLocation') })} onConfirm={() => removeKit(k.id)} />
                 </Row>
               );
             })}
-            {ready.attention.length ? <Small style={{ color: colors.coral }}>{t('naloxone.replaceTip')}</Small> : null}
+            {ready.attention.length ? <Small style={{ color: colors.coralDeep }}>{t('naloxone.replaceTip')}</Small> : null}
           </Card>
         ) : (
           <Card style={{ gap: space(2) }}>

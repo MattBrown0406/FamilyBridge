@@ -26,7 +26,7 @@ function mount(path: string, given: Record<string, any>, globals: Record<string,
     react,
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'Fragment' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'en' } }) },
-    '@/theme': { colors: names(), radius: names(), space: (n: number) => n * 4 },
+    '@/theme': { colors: names(), radius: names(), space: (n: number) => n * 4, textColor: (c: string) => c },
     'react-native': new Proxy({ Platform: { OS: 'ios' }, StyleSheet: { create: (x: any) => x, absoluteFill: {} }, Linking: { openURL() {} } } as any, { get: (o, k) => (k in o ? o[k] : String(k)) }),
     ...given,
   };
@@ -343,7 +343,7 @@ test('naloxone kits: editing a shared-spot kit keeps it shared and shows "no one
   const picker = () => all(sheet()).find((n) => n.type === 'MemberPicker');
   const pill = all(h.render()).find((n) => n.type === 'Pill');
   assert.equal(pill.props.text, 'naloxone.status.ok', 'the status is built with the year formatter');
-  all(h.render()).find((n) => n.props?.accessibilityLabel === 'naloxone.edit').props.onPress();
+  all(h.render()).find((n) => n.props?.accessibilityHint === 'naloxone.edit').props.onPress();
   assert.equal(picker().props.value, '');
   assert.equal(noOne().props.kind, 'secondary');
   assert.equal(noOne().props.icon, 'checkmark');

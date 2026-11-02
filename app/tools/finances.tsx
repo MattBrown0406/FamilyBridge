@@ -230,15 +230,15 @@ export default function Finances() {
           keyboardType="decimal-pad"
           placeholder="$0"
         />
-        {amountErr ? <Small style={{ color: colors.coral }}>{t('common:errors.amountRange')}</Small> : null}
+        {amountErr ? <Small style={{ color: colors.coralDeep }}>{t('common:errors.amountRange')}</Small> : null}
         <Field label={t('sheet.purpose')} value={purpose} onChangeText={setPurpose} placeholder={t('sheet.purposePlaceholder')} />
         <Label>{t('sheet.category')}</Label>
         <Chips options={CATS} value={cat} onChange={(c) => { setCat(c); setCatErr(false); }} labels={CAT_LABEL} />
-        {catErr ? <Small style={{ color: colors.coral }}>{t('sheet.pickCategory')}</Small> : null}
+        {catErr ? <Small style={{ color: colors.coralDeep }}>{t('sheet.pickCategory')}</Small> : null}
         <Label>{t('sheet.howPaid')}</Label>
         <Chips options={PAY} value={pay} onChange={setPay} labels={PAY_LABEL} />
-        {pay === 'cash' && rules.noCash ? <Small style={{ color: colors.coral }}>{t(startingRules(rules) ? 'sheet.noCashSuggested' : 'sheet.noCashWarning')}</Small> : null}
-        {sendFailed ? <Small style={{ color: colors.coral }}>{sendFailed}</Small> : null}
+        {pay === 'cash' && rules.noCash ? <Small style={{ color: colors.coralDeep }}>{t(startingRules(rules) ? 'sheet.noCashSuggested' : 'sheet.noCashWarning')}</Small> : null}
+        {sendFailed ? <Small style={{ color: colors.coralDeep }}>{sendFailed}</Small> : null}
         <Button title={sending ? t('common:actions.oneMoment') : t('sheet.send')} onPress={submit} disabled={sending || !amount || !purpose.trim()} />
       </Sheet>
 

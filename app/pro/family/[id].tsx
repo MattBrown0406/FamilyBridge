@@ -392,7 +392,7 @@ function Tasks({ row: r }: { row: CaseRow }) {
         <Chips options={['family', ...ppl.map((p) => p.id)]} value={who} onChange={setWho} labels={{ family: t('wholeFamily'), ...Object.fromEntries(ppl.map((p) => [p.id, p.name])) }} />
         <Label>{t('dueLabel')}</Label>
         <Chips options={DUE} value={due} onChange={setDue} labels={Object.fromEntries(DUE.map((d) => [d, t(`dueOptions.${d}`)])) as Record<(typeof DUE)[number], string>} />
-        {notSaved ? <Small style={{ color: colors.coral }}>{t('notSavedKept')}</Small> : null}
+        {notSaved ? <Small style={{ color: colors.coralDeep }}>{t('notSavedKept')}</Small> : null}
         <Button title={t('assign')} icon="add" disabled={!title.trim()} onPress={add} />
       </Card>
       <TaskList
@@ -423,7 +423,7 @@ function Notes({ familyId }: { familyId: string }) {
       </Intro>
       <Card style={{ gap: space(2) }}>
         <TextInput value={body} onChangeText={(v) => { setBody(v); setNotSaved(false); }} multiline placeholder={t('notePlaceholder')} placeholderTextColor="#9AA5B1" style={{ minHeight: 80, fontSize: 15, color: colors.ink, textAlignVertical: 'top' }} />
-        {notSaved ? <Small style={{ color: colors.coral }}>{t('notSavedKept')}</Small> : null}
+        {notSaved ? <Small style={{ color: colors.coralDeep }}>{t('notSavedKept')}</Small> : null}
         <Button small title={t('addNote')} disabled={!body.trim()} onPress={async () => {
           const typed = body.trim();
           setBody('');
@@ -447,7 +447,7 @@ function Notes({ familyId }: { familyId: string }) {
             {n.authorStaffId === pro!.meId || (me?.role === 'owner' && !n.authorStaffId) ? (
               confirmNote === n.id ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.confirmDelete')} hitSlop={12} onPress={() => { setConfirmNote(null); update((s) => ({ ...s, notes: s.notes.filter((x) => x.id !== n.id) })); }}>
-                  <Text style={{ color: colors.coral, fontWeight: '800' }}>{t('common:actions.confirmDelete')}</Text>
+                  <Text style={{ color: colors.coralDeep, fontWeight: '800' }}>{t('common:actions.confirmDelete')}</Text>
                 </Pressable>
               ) : (
                 <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.delete')} hitSlop={12} onPress={() => setConfirmNote(n.id)}>
@@ -482,7 +482,7 @@ function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSess
       <Card style={{ gap: space(2.5) }}>
         <Label>{t('scheduleTitle')}</Label>
         <DateTimeField value={when} onChange={setWhen} minimumDate={new Date()} label={t('scheduleTitle')} />
-        {inPast ? <Small style={{ color: colors.coral }}>{t('sessionInPast')}</Small> : null}
+        {inPast ? <Small style={{ color: colors.coralDeep }}>{t('sessionInPast')}</Small> : null}
         <Button small icon="calendar" title={t('scheduleAt', { when: fmtWhen(when.toISOString()) })} disabled={inPast} onPress={schedule} />
       </Card>
       {[...sessions].reverse().map((s) => {
@@ -507,7 +507,7 @@ function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSess
               <View style={{ gap: 6 }}>
                 <Field value={recap} onChangeText={(v) => { setRecap(v); setRecapNotSaved(false); }} multiline placeholder={t('recapPlaceholder')} />
                 <Small>{t('recapShared')}</Small>
-                {recapNotSaved ? <Small style={{ color: colors.coral }}>{t('notSavedKept')}</Small> : null}
+                {recapNotSaved ? <Small style={{ color: colors.coralDeep }}>{t('notSavedKept')}</Small> : null}
                 {/* The box stays until the server has it: a refused save keeps what was typed here. */}
                 <Button small title={t('common:actions.save')} disabled={!recap.trim()} onPress={async () => {
                   setRecapNotSaved(false);

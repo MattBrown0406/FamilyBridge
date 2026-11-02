@@ -120,7 +120,7 @@ export default function Subscription() {
       {/* Sent here with a question unanswered: it might have been an emergency in words the app didn't recognize. */}
       {from === 'limit' ? (
         <Card tint={colors.coralSoft} style={{ gap: space(2) }}>
-          <Body style={{ fontWeight: '800', color: colors.coral }}>{t('safety.title')}</Body>
+          <Body style={{ fontWeight: '800', color: colors.coralDeep }}>{t('safety.title')}</Body>
           <Small style={{ color: colors.ink }}>{t('safety.body')}</Small>
           <Button small kind="danger" icon="call" title={t('safety.open')} onPress={() => router.push('/tools/crisis')} />
         </Card>

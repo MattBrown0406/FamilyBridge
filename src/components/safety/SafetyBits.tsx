@@ -66,7 +66,7 @@ export function OverdoseSteps() {
       <Small>{t('overdose.signs')}</Small>
       {OVERDOSE_STEPS.map((step, i) => (
         <View key={step} style={{ flexDirection: 'row', gap: 10 }}>
-          <H2 style={{ color: colors.coral, fontSize: 15, width: 18 }}>{i + 1}</H2>
+          <H2 style={{ color: colors.coralDeep, fontSize: 15, width: 18 }}>{i + 1}</H2>
           <Body style={{ flex: 1 }}>{t(`overdose.steps.${step}`)}</Body>
         </View>
       ))}

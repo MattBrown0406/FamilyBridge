@@ -255,7 +255,7 @@ export default function ProfessionalDetail() {
               <Button kind="ghost" icon="unlink" title={t('disconnect')} onPress={() => setConfirmOff(true)} />
             )
           ) : null}
-          {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+          {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
         </View>
       ) : null}
     </Screen>

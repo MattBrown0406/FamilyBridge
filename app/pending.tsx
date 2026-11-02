@@ -77,7 +77,7 @@ export default function Pending() {
           }}
         />
         <ConfirmButton icon="close-circle-outline" title={t('cancelRequest')} message={t('cancelConfirm', { family: pendingFamilyName ?? t('yourFamily') })} confirmTitle={t('cancelRequest')} dismissTitle={t('keepWaiting')} onConfirm={cancel} />
-        {cancelErr ? <Small style={{ color: colors.coral }}>{cancelErr}</Small> : null}
+        {cancelErr ? <Small style={{ color: colors.coralDeep }}>{cancelErr}</Small> : null}
         <AccountSection />
         <Button title={t('signOut')} kind="ghost" onPress={signOut} />
       </ScrollView>

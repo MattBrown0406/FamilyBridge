@@ -20,7 +20,7 @@ import { carryingALot, currentPact, doneBy, hasSignedLatest, helpRequest, lesson
 import { kitStatus, lowerTolerance, onDuty, radar } from '@/lib/safety';
 import { DEFAULT_FINANCE_RULES } from '@/lib/financeRules';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, textColor } from '@/theme';
 
 interface Todo {
   key: string;
@@ -51,7 +51,7 @@ function InsightsCard() {
           <Text style={{ flexGrow: 1, flexShrink: 1, fontWeight: '800', color: colors.ink }}>{t('title')}</Text>
           {d ? <Pill text={t(`window.headline.${d.window.state}`)} color={tone} /> : null}
         </Row>
-        {d?.safety ? <Body style={{ color: colors.coral, fontWeight: '700' }}>{d.safety}</Body> : null}
+        {d?.safety ? <Body style={{ color: colors.coralDeep, fontWeight: '700' }}>{d.safety}</Body> : null}
         <Body>{d ? d.headline : t('today.empty', { name })}</Body>
         {top ? <Pill text={t('messengers.you')} color={colors.sage} icon="star" /> : null}
         {mine ? (
@@ -61,7 +61,7 @@ function InsightsCard() {
           </View>
         ) : null}
         <Row style={{ justifyContent: 'flex-end' }}>
-          <Small style={{ color: tone, fontWeight: '700' }}>{t('today.open')}</Small>
+          <Small style={{ color: textColor(tone), fontWeight: '700' }}>{t('today.open')}</Small>
           <Ionicons name="chevron-forward" size={14} color={tone} />
         </Row>
       </Card>
@@ -227,7 +227,7 @@ export default function Today() {
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), borderColor: `${colors.coral}55`, backgroundColor: colors.coralSoft }}>
             <Ionicons name="flash" size={22} color={colors.coral} />
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ fontWeight: '800', fontSize: 16, color: colors.coral }}>{ts('today.rightNow')}</Text>
+              <Text style={{ fontWeight: '800', fontSize: 16, color: colors.coralDeep }}>{ts('today.rightNow')}</Text>
               <Small style={{ color: colors.ink }}>{ts('today.rightNowSub')}</Small>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.coral} />
@@ -245,7 +245,7 @@ export default function Today() {
             <Small>{t('unity.sub')}</Small>
           </View>
           {/* Nothing known yet (a new family): a neutral dash, not a red 0. */}
-          <Text style={[styles.score, { color: unity.score === null ? colors.muted : unity.score >= 75 ? colors.sage : unity.score >= 50 ? colors.sunrise : colors.coral }]}>{unity.score ?? '—'}</Text>
+          <Text style={[styles.score, { color: unity.score === null ? colors.muted : unity.score >= 75 ? colors.sageDeep : unity.score >= 50 ? colors.sunriseDeep : colors.coralDeep }]}>{unity.score ?? '—'}</Text>
         </Row>
         <View style={{ gap: space(2.5), marginTop: space(3) }}>
           {unity.parts.map((p) => (

@@ -51,7 +51,7 @@ export default function AdminPractice() {
         setMsg(e instanceof Error ? e.message : String(e));
       }
     });
-  if (!p) return <Screen>{error ? <Small style={{ color: colors.coral }}>{error}</Small> : <ActivityIndicator color={colors.ink} />}</Screen>;
+  if (!p) return <Screen>{error ? <Small style={{ color: colors.coralDeep }}>{error}</Small> : <ActivityIndicator color={colors.ink} />}</Screen>;
   const planOn = !!p.plan && p.plan !== 'none' && !!p.planUntil && new Date(p.planUntil).getTime() > Date.now();
   const paidPlan = planOn ? (p.plan as Exclude<(typeof PLANS)[number], 'none'>) : null;
   // The period a new grant or extension uses: what's recorded, or what the admin just picked (annual by default).
@@ -127,7 +127,7 @@ export default function AdminPractice() {
             })
           }
         />
-        {crisisMsg ? <Small style={{ color: colors.coral }}>{crisisMsg}</Small> : null}
+        {crisisMsg ? <Small style={{ color: colors.coralDeep }}>{crisisMsg}</Small> : null}
       </Card>
 
       <Card style={{ gap: 8 }}>
@@ -136,7 +136,7 @@ export default function AdminPractice() {
           {paidPlan ? t('planOn', { plan: t(`plans.${paidPlan}`), date: fmtDay(dayKey(new Date(p.planUntil!))) }) : t('planOff')}
         </Small>
         {p.billing ? (
-          <Small style={{ color: p.billing.status === 'past_due' || p.billing.status === 'manual' ? colors.coral : colors.ink }}>
+          <Small style={{ color: p.billing.status === 'past_due' || p.billing.status === 'manual' ? colors.coralDeep : colors.ink }}>
             {t(`billingSource.${p.billing.source}`)} · {t(`billingStatus.${p.billing.status}`)}
             {p.billing.note ? ` — ${p.billing.note}` : ''}
           </Small>
@@ -214,7 +214,7 @@ export default function AdminPractice() {
         ) : null}
       </Section>
 
-      {msg ? <Small style={{ color: colors.coral }}>{msg}</Small> : null}
+      {msg ? <Small style={{ color: colors.coralDeep }}>{msg}</Small> : null}
       <Section title={t('dangerZone')}>
         <DangerConfirm label={t('deletePractice')} expected={p.name} body={t('deletePracticeBody')} onConfirm={async (typed) => { await api.run({ action: 'practice.delete', id: p.id, confirm: typed }); if (router.canGoBack()) router.back(); else router.replace('/admin'); }} />
       </Section>

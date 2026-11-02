@@ -57,7 +57,7 @@ export default function AlignmentMap() {
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={[styles.score, { color: scoreColor(current?.score ?? null) }]}>{current?.score ?? '—'}</Text>
-            {change !== null ? <Small style={{ color: change >= 0 ? colors.sage : colors.coral, fontWeight: '700' }}>{t('hub.trend', { change: `${change >= 0 ? '+' : ''}${change}` })}</Small> : null}
+            {change !== null ? <Small style={{ color: change >= 0 ? colors.sageDeep : colors.coralDeep, fontWeight: '700' }}>{t('hub.trend', { change: `${change >= 0 ? '+' : ''}${change}` })}</Small> : null}
           </View>
         </Row>
         <Button small kind={mine ? 'secondary' : 'primary'} icon="create-outline" title={mine ? t('check.retake') : t('check.take')} onPress={() => router.push('/tools/alignment-check')} />

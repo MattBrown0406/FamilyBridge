@@ -51,7 +51,7 @@ export default function RelapsePlanScreen() {
       <Section title={t('whoDoesWhat')}>
         {plan.steps.map((st, i) => (
           <Card key={i} style={{ flexDirection: 'row', gap: space(3), alignItems: 'flex-start' }}>
-            <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.coral, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.coralDeep, alignItems: 'center', justifyContent: 'center' }}>
               <H2 style={{ color: '#fff', fontSize: 14 }}>{i + 1}</H2>
             </View>
             <View style={{ flex: 1 }}>

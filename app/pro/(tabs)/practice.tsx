@@ -138,7 +138,7 @@ export default function Practice() {
         <CodeCard key={code} label={t('staffCodeLabel')} code={code} body={t('staffCodeBody')} share={t('staffShare', { name: pro.org.name, code })}>
           {mode === 'pro' ? <ConfirmButton icon="refresh" title={t('staffNewCode.button')} confirmTitle={t('staffNewCode.confirmTitle')} message={t('staffNewCode.confirm')} onConfirm={newStaffCode} /> : null}
           {madeCode && madeCode.org === orgId && madeCode.code === code && !codeErr ? <Small style={{ color: colors.ink }}>{t('staffNewCode.done')}</Small> : null}
-          {codeErr ? <Small style={{ color: colors.coral }}>{codeErr}</Small> : null}
+          {codeErr ? <Small style={{ color: colors.coralDeep }}>{codeErr}</Small> : null}
         </CodeCard>
       ) : null}
 
@@ -223,7 +223,7 @@ export default function Practice() {
 
       <AccountSection />
 
-      {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+      {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
       {mode === 'proDemo' ? (
         <>
           <Button kind="ghost" icon="refresh" title={t('resetDemo')} onPress={resetDemo} />

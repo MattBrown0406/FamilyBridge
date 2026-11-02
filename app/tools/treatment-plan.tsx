@@ -175,7 +175,7 @@ export default function TreatmentPlanScreen() {
           {help.note ? <Body style={{ fontStyle: 'italic' }}>“{help.note}”</Body> : null}
           {(t('treatment.windowSteps', { returnObjects: true }) as string[]).map((s, i) => (
             <Row key={i} style={{ alignItems: 'flex-start' }}>
-              <Body style={{ fontWeight: '800', color: colors.sage }}>{i + 1}</Body>
+              <Body style={{ fontWeight: '800', color: colors.sageDeep }}>{i + 1}</Body>
               <Body style={{ flex: 1 }}>{s}</Body>
             </Row>
           ))}
@@ -241,8 +241,8 @@ export default function TreatmentPlanScreen() {
       </Section>
 
       {saved ? <Pill text={t('treatment.saved')} color={colors.sage} icon="checkmark" /> : null}
-      {stale ? <Small style={{ color: colors.coral }}>{t('common:errors.savedByAnother')}</Small> : null}
-      {failed ? <Small style={{ color: colors.coral }}>{failed}</Small> : null}
+      {stale ? <Small style={{ color: colors.coralDeep }}>{t('common:errors.savedByAnother')}</Small> : null}
+      {failed ? <Small style={{ color: colors.coralDeep }}>{failed}</Small> : null}
       <Button icon="save" title={busy ? t('common:actions.saving') : t('treatment.save')} disabled={busy} onPress={save} />
 
       <Sheet visible={optOpen} onClose={() => setOptOpen(false)} title={t('treatment.addOption')}>

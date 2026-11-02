@@ -25,7 +25,7 @@ export function PlanCard() {
         <Pill text={plan === 'none' ? t('plan.trial') : t(`plan.names.${plan}`)} color={plan === 'none' ? colors.sunrise : colors.sage} />
       </Row>
       <Row style={{ alignItems: 'flex-end', gap: 6 }}>
-        <Text style={{ fontSize: 26, fontWeight: '900', color: full ? colors.coral : colors.ink, fontVariant: ['tabular-nums'] }}>{used}</Text>
+        <Text style={{ fontSize: 26, fontWeight: '900', color: full ? colors.coralDeep : colors.ink, fontVariant: ['tabular-nums'] }}>{used}</Text>
         <Small style={{ marginBottom: 4 }}>{limit === null ? t('plan.unlimited') : t('plan.ofLimit', { limit })}</Small>
       </Row>
       {limit !== null ? <Progress value={used / limit} color={full ? colors.coral : colors.bridge} height={6} /> : null}

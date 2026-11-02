@@ -37,7 +37,7 @@ export default function AdminFamily() {
       }
     });
 
-  if (!f) return <Screen>{error ? <Small style={{ color: colors.coral }}>{error}</Small> : <ActivityIndicator color={colors.ink} />}</Screen>;
+  if (!f) return <Screen>{error ? <Small style={{ color: colors.coralDeep }}>{error}</Small> : <ActivityIndicator color={colors.ink} />}</Screen>;
 
   const { current, former } = splitMembers(f.members);
 
@@ -126,7 +126,7 @@ export default function AdminFamily() {
           </Card>
         ))}
       </Section>
-      {msg ? <Small style={{ color: colors.coral }}>{msg}</Small> : null}
+      {msg ? <Small style={{ color: colors.coralDeep }}>{msg}</Small> : null}
       <Section title={t('dangerZone')}>
         <DangerConfirm label={t('deleteFamily')} expected={f.name} body={t('deleteFamilyBody')} onConfirm={async (typed) => { await api.run({ action: 'family.delete', id: f.id, confirm: typed }); if (router.canGoBack()) router.back(); else router.replace('/admin'); }} />
       </Section>

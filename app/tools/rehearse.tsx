@@ -305,7 +305,7 @@ export default function Rehearse() {
           </View>
           <Switch accessibilityLabel={t('speak.title', { name: lovedName })} value={speak} onValueChange={setSpeak} />
         </Row>
-        {err ? <Body style={{ color: colors.coral }}>{err}</Body> : null}
+        {err ? <Body style={{ color: colors.coralDeep }}>{err}</Body> : null}
         {plus && !upsell ? <Button icon="play" title={busy === 'start' ? t('common:actions.oneMoment') : t('start')} disabled={!!busy} onPress={begin} /> : <PlusUpsell feature="practice" />}
         <Small style={{ textAlign: 'center' }}>{t('privacy', { name: lovedName })}</Small>
       </Screen>
@@ -397,7 +397,7 @@ export default function Rehearse() {
               )}
             </Card>
           ) : null}
-          {err ? <Body style={{ color: colors.coral }}>{err}</Body> : null}
+          {err ? <Body style={{ color: colors.coralDeep }}>{err}</Body> : null}
         </ScrollView>
         {!ended && turnsLeft > 0 ? (
           <View style={styles.composer}>

@@ -29,8 +29,11 @@ export function textColor(color: string): string {
   if (color === colors.sage) return colors.sageDeep;
   if (color === colors.coral) return colors.coralDeep;
   if (color === colors.plum) return colors.plumDeep;
-  return color;
+  return MEMBER_DEEP[color.toUpperCase()] ?? color;
 }
+
+/** The member palette's own colors (below) that need a deeper shade for text (AA on their tint and on coralSoft). */
+const MEMBER_DEEP: Record<string, string> = { '#A0725A': '#805B48', '#3E6FB0': '#37629B' };
 
 /** FamilyBridge's own brand colors, restored when no white label applies. */
 const DEFAULT_BRAND = { bridge: colors.bridge, bridgeDeep: colors.bridgeDeep, bridgeSoft: colors.bridgeSoft };

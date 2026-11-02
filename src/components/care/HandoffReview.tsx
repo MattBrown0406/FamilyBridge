@@ -121,7 +121,7 @@ export function HandoffReview({ h, compact, quietRead }: { h: CareHandoff; compa
       ) : (
         <Small>{t('handoff.waitingParent')}</Small>
       )}
-      {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+      {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
     </Card>
   );
 }

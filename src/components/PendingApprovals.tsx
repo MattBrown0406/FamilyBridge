@@ -48,7 +48,7 @@ export function PendingApprovals() {
           <Small>{t('checkRole')}</Small>
         </Card>
       ))}
-      {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+      {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
     </Section>
   );
 }

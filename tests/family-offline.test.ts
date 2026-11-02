@@ -851,6 +851,25 @@ test('round 17 L: a new family\'s start lost to a dropped connection is saved af
   assert.equal(h.io.updates.length, 3, 'nothing more to save');
 });
 
+test('round 64: a create retried after a lost answer says it made the family only when it opens the one it just made', async () => {
+  for (const kind of ['fresh', 'older', 'shared', 'renamed', 'pending']) {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    freshFamily(h);
+    if (kind === 'older') Object.assign(h.server, { stage: 'recovery', recoveryStartSaved: '2026-01-02' });
+    if (kind === 'shared') h.server.members.push({ id: 'm2', name: 'B', role: 'spouse', userId: 'u2' });
+    if (kind === 'renamed') h.server.familyName = 'Smith';
+    if (kind === 'pending') h.io.memberStatus = 'pending';
+    h.render();
+    await h.render().signIn('x', 'y');
+    await h.idle();
+    h.io.rpcs = { create_family: { data: null, error: { message: 'already a member of a family' } } };
+    const r = await h.render().createFamily('Brown', you, undefined, { stage: 'recovery', focus: 'staying' });
+    assert.deepEqual(r, { error: null, created: kind === 'fresh' }, `${kind} (mode ${h.render().mode})`);
+    await h.idle();
+  }
+});
+
 test('round 17 L: a retry whose read can\'t reach the server still saves the start after the next read that does', async () => {
   const h = familyHarness(() => 0);
   h.io.latency = false;

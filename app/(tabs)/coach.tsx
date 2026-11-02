@@ -312,7 +312,7 @@ export default function Coach() {
         </Small>
       </ScrollView>
       {crisis ? <CrisisNotice onDismiss={() => setCrisis(false)} /> : null}
-      {shotErr ? <Small style={{ color: colors.coral, paddingHorizontal: space(3), paddingTop: space(2) }}>{shotErr}</Small> : null}
+      {shotErr ? <Small style={{ color: colors.coralDeep, paddingHorizontal: space(3), paddingTop: space(2) }}>{shotErr}</Small> : null}
       {shots.length ? (
         <View style={styles.shotsRow}>
           {shots.map((sh, i) => (

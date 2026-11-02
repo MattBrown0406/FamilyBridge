@@ -16,7 +16,7 @@ export function CrisisNotice({ onDismiss }: { onDismiss: () => void }) {
       <Row style={{ alignItems: 'flex-start' }}>
         <Ionicons name="warning" size={20} color={colors.coral} />
         <View style={{ flex: 1, gap: 6 }}>
-          <Body style={{ fontWeight: '800', color: colors.coral }}>{t('crisis.title')}</Body>
+          <Body style={{ fontWeight: '800', color: colors.coralDeep }}>{t('crisis.title')}</Body>
           <Small style={{ color: colors.ink }}>{t('crisis.body')}</Small>
           <Button small kind="danger" icon="call" title={t('crisis.open')} onPress={() => router.push('/tools/crisis')} />
         </View>

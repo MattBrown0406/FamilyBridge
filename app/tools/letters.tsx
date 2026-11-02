@@ -192,7 +192,7 @@ export default function Letters() {
             <Button kind={saved ? 'success' : 'secondary'} icon={saved ? 'checkmark' : 'save'} title={saved ? t('saved') : t('save')} onPress={() => save(editing)} style={{ flexGrow: 1 }} />
           </Row>
         )}
-        {err && err.id === editing.id ? <Small style={{ color: colors.coral }}>{err.text}</Small> : null}
+        {err && err.id === editing.id ? <Small style={{ color: colors.coralDeep }}>{err.text}</Small> : null}
         {!live ? <Small>{t('demo')}</Small> : null}
 
         {f ? (
@@ -206,7 +206,7 @@ export default function Letters() {
             </Card>
             {f.strengths.length ? (
               <Card tint={colors.sageSoft} style={{ gap: space(1) }}>
-                <Label style={{ color: colors.sage }}>{t('fb.strengths')}</Label>
+                <Label style={{ color: colors.sageDeep }}>{t('fb.strengths')}</Label>
                 {f.strengths.map((s) => (
                   <Body key={s}>✓ {s}</Body>
                 ))}
@@ -214,7 +214,7 @@ export default function Letters() {
             ) : null}
             {f.concerns.map((c) => (
               <Card key={c.quote} style={{ gap: space(1.5) }}>
-                <Label style={{ color: colors.coral }}>{c.issue}</Label>
+                <Label style={{ color: colors.coralDeep }}>{c.issue}</Label>
                 <Body style={{ textDecorationLine: 'line-through', color: colors.muted }}>“{c.quote}”</Body>
                 <Body>→ “{c.suggestion}”</Body>
                 {editing.body.includes(c.quote) ? <Button small kind="secondary" icon="swap-horizontal" title={t('fb.use')} onPress={() => useSuggestion(c.quote, c.suggestion)} /> : <Small>{t('fb.used')}</Small>}
@@ -222,7 +222,7 @@ export default function Letters() {
             ))}
             {f.missing.length ? (
               <Card tint={colors.sunriseSoft} style={{ gap: space(1) }}>
-                <Label style={{ color: colors.sunrise }}>{t('fb.missing')}</Label>
+                <Label style={{ color: colors.sunriseDeep }}>{t('fb.missing')}</Label>
                 {f.missing.map((m) => (
                   <Body key={m}>
                     • {t(`guide.${m}.title`)} — <Small style={{ color: colors.ink }}>{t(`guide.${m}.body`)}</Small>

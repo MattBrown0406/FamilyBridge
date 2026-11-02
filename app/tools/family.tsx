@@ -121,7 +121,7 @@ export default function Family() {
           {copied ? <Small style={{ color: colors.ink }}>{t('copiedTitle')} · {t('copiedBody')}</Small> : null}
           {canManage ? <ConfirmButton icon="refresh" title={t('newCode.button')} confirmTitle={t('newCode.confirmTitle')} message={t('newCode.confirm')} onConfirm={regenerateCode} /> : null}
           {newCodeShown && !codeErr ? <Small style={{ color: colors.ink }}>{t('newCode.done')}</Small> : null}
-          {codeErr ? <Small style={{ color: colors.coral }}>{t('newCode.failed')}</Small> : null}
+          {codeErr ? <Small style={{ color: colors.coralDeep }}>{t('newCode.failed')}</Small> : null}
         </Card>
       ) : (
         <Intro icon="people" color={colors.bridge}>
@@ -160,7 +160,7 @@ export default function Family() {
           ) : null}
           </View>
         ))}
-        {removeErr ? <Small style={{ color: colors.coral }}>{removeErr}</Small> : null}
+        {removeErr ? <Small style={{ color: colors.coralDeep }}>{removeErr}</Small> : null}
       </Section>
       <Button title={synced ? t('addWithoutPhone') : t('addMember')} kind={synced ? 'secondary' : 'primary'} icon="person-add" onPress={() => setOpen(true)} />
 
@@ -196,7 +196,7 @@ export default function Family() {
             placeholder={t('datePlaceholder')}
             autoCapitalize="none"
           />
-          {startError ? <Small style={{ color: colors.coral }}>{t('dateInvalid')}</Small> : null}
+          {startError ? <Small style={{ color: colors.coralDeep }}>{t('dateInvalid')}</Small> : null}
           <Small>{t('resetDateHelp')}</Small>
           {/* Resets the day count everyone (and their professionals) sees, so it asks first. */}
           <ConfirmButton

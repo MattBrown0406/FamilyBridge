@@ -118,7 +118,7 @@ export default function Aftercare() {
       {!plan ? (
         <Section title={t('step1')}>
           <DocSource busy={busy} onFiles={(files) => read({ files })} onText={(text) => read({ text })} />
-          {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+          {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
           {!live ? <Small>{t('demo')}</Small> : null}
         </Section>
       ) : (
@@ -130,7 +130,7 @@ export default function Aftercare() {
           </Card>
           {plan.cautions.length ? (
             <Card tint={colors.coralSoft} style={{ gap: space(1) }}>
-              <Label style={{ color: colors.coral }}>{t('cautions')}</Label>
+              <Label style={{ color: colors.coralDeep }}>{t('cautions')}</Label>
               {plan.cautions.map((c) => (
                 <Body key={c}>• {c}</Body>
               ))}

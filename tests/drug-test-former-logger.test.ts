@@ -1,0 +1,83 @@
+// A drug test a family member logged, whose logger has left (no account) or whose member row was deleted, can be
+// removed by a family approver (59f) and reads "Former family member", not "From the program".
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { loadModule } from './helpers/module';
+
+const lib = loadModule('src/lib/drugTests.ts', { '@/theme': { colors: {} } });
+const base = { memberId: 'sam', day: '2026-10-30', kind: 'urine', source: 'home', result: 'negative', substances: [], observed: true, createdAt: '2026-10-30T10:00:00Z' };
+const members = [
+  { id: 'ann', name: 'Ann', role: 'parent', userId: 'u1' },
+  { id: 'sam', name: 'Sam', role: 'recovery', userId: 'u2' },
+  { id: 'kim', name: 'Kim', role: 'sibling', left: true },
+  { id: 'lee', name: 'Lee', role: 'sibling', left: true, userId: 'u9' },
+  { id: 'bo', name: 'Bo', role: 'sibling', userId: 'u3' },
+];
+
+test('familyLoggerGone: left with no account, or no logger (deleted) when synced; never a lab, staff or practice row', () => {
+  const gone = (x: any, demo = false) => lib.familyLoggerGone({ id: 't', ...base, ...x }, members, demo);
+  assert.equal(gone({ loggedByMemberId: 'kim' }), true, 'left, no account');
+  assert.equal(gone({}), true, 'member row deleted');
+  assert.equal(gone({}, true), false, "the demo's program screens");
+  assert.equal(gone({ loggedByMemberId: 'lee' }), false, 'left but still has an account');
+  assert.equal(gone({ loggedByMemberId: 'bo' }), false, 'still here');
+  assert.equal(gone({ loggedByMemberId: 'nobody' }), false, 'unknown row');
+  assert.equal(gone({ labId: 'lab1' }), false);
+  assert.equal(gone({ loggedByStaffId: 's1' }), false);
+  assert.equal(gone({ loggedByOrgId: 'o1' }), false);
+});
+
+function screen(me: any, tests: any[], mode = 'synced') {
+  const SRC = 'app/tools/drug-tests.tsx';
+  const el = (type: any, props: any, key?: any) => ({ type, props, key });
+  const names = new Proxy({}, { get: (_o, k) => (k === '__esModule' ? false : String(k)) });
+  const deps: Record<string, any> = {};
+  for (const m of readFileSync(SRC, 'utf8').matchAll(/from '([^']+)'/g)) deps[m[1]] = names;
+  const scores = loadModule('src/lib/scores.ts', { './recoveryRows': loadModule('src/lib/recoveryRows.ts', {}), '@/lib/dates': loadModule('src/lib/dayKeys.ts', {}), './milestone': loadModule('src/lib/milestone.ts', {}) });
+  Object.assign(deps, {
+    react: { useRef: (v: any) => ({ current: v }), useState: (v: any) => [typeof v === 'function' ? v() : v, () => {}] },
+    'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
+    'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
+    'expo-router': { Stack: { Screen: 'S' }, router: {} },
+    '@/components/AiConsent': { useAiConsent: () => ({}) }, '@/components/PlusUpsell': { PlusUpsell: 'PU', usePlus: () => true },
+    '@/lib/dates': { addDays: (d: Date) => d, dayKey: () => '2026-11-02', fmtDay: (d: string) => d, relTime: () => '' },
+    '@/lib/scores': scores, '@/lib/drugTests': lib, '@/lib/limits': { LIMITS: {}, limitTyped: (_a: string, b: string) => b },
+    '@/lib/supabase': { supabase: null }, '@/lib/aftercare': { labDay: () => '' },
+    '@/store/FamilyStore': { useFamily: () => ({ state: { members, drugTests: tests, labKits: [], stage: 'recovery' }, me, member: (id: string) => members.find((m) => m.id === id), update: () => {}, mode, refresh: async () => {} }) },
+    '@/theme': { colors: {}, space: () => 0 },
+    '@/components/ui': new Proxy({ isPickable: () => true }, { get: (o: any, k) => (k in o ? o[k] : String(k)) }),
+  });
+  const { default: DrugTests } = loadModule(SRC, deps);
+  const all = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(all) : [n, ...all(n.props?.children)]);
+  const nodes = all(DrugTests());
+  const card = (id: string) => all(nodes.find((n) => n.type === 'Card' && n.key === id));
+  return {
+    canDelete: (id: string) => card(id).some((n) => n.type === 'ConfirmButton' && n.props.title === 'common:actions.delete'),
+    shows: (id: string, s: string) => card(id).some((n) => n.props?.children === s),
+  };
+}
+
+test('an approver sees Delete on a gone logger\'s test, labelled Former family member; others and real rows unchanged', () => {
+  const tests = [
+    { id: 'left', ...base, loggedByMemberId: 'kim' },
+    { id: 'deleted', ...base },
+    { id: 'pro', ...base, loggedByOrgId: 'o1' },
+    { id: 'lab', ...base, labId: 'lab1' },
+    { id: 'bos', ...base, loggedByMemberId: 'bo' },
+  ];
+  const ann = screen(members[0], tests);
+  assert.equal(ann.canDelete('left'), true);
+  assert.equal(ann.canDelete('deleted'), true);
+  assert.equal(ann.shows('left', 'common:formerMember'), true);
+  assert.equal(ann.shows('deleted', 'common:formerMember'), true);
+  for (const id of ['pro', 'lab', 'bos']) assert.equal(ann.canDelete(id), false, id);
+  // Not an approver (a sibling, with a parent account in the family): no Delete.
+  const bo = screen(members[4], tests);
+  assert.equal(bo.canDelete('left'), false);
+  assert.equal(bo.canDelete('bos'), true, 'their own, as before');
+  // The demo's program screen (no logger) stays "From the program", with no Delete.
+  const demo = screen(members[0], [{ id: 'prog', ...base, source: 'program' }], 'demo');
+  assert.equal(demo.shows('prog', 'by.program'), true);
+  assert.equal(demo.canDelete('prog'), false);
+});

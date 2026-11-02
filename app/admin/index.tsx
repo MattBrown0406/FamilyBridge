@@ -275,7 +275,7 @@ function Settings() {
           })
         }
       />
-      {settingErr ? <Small style={{ color: colors.coral }}>{settingErr}</Small> : null}
+      {settingErr ? <Small style={{ color: colors.coralDeep }}>{settingErr}</Small> : null}
     </Card>
   );
 }

@@ -1166,7 +1166,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           unsavedStart.current = null;
           return notMade(friendlyError(error.message));
         }
-        return made(null);
+        // Made by this attempt only when what opened is plainly the family it just made (startFresh). A pending join,
+        // or a family with other members or another name, isn't theirs to mark fresh.
+        const opened = (modeRef.current === 'synced' || modeRef.current === 'offline') && startFresh(stateRef.current, uid, familyName.trim());
+        return { error: null, created: opened };
       }
       if (error) return notMade(friendlyError(error.message));
       if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));

@@ -76,8 +76,8 @@ export function GuidanceCard({ guidance, save }: { guidance: string; save: (text
         placeholderTextColor="#9AA5B1"
         style={{ minHeight: 110, backgroundColor: colors.card, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line, padding: 12, fontSize: 15, color: colors.ink, textAlignVertical: 'top' }}
       />
-      {draft.length >= GUIDANCE_MAX - 200 ? <Small style={{ alignSelf: 'flex-end', color: draft.length >= GUIDANCE_MAX ? colors.coral : colors.muted }}>{t('guidanceLength', { count: draft.length, max: GUIDANCE_MAX })}</Small> : null}
-      {refused ? <Small style={{ color: colors.coral }}>{t('guidanceNotSaved')}</Small> : null}
+      {draft.length >= GUIDANCE_MAX - 200 ? <Small style={{ alignSelf: 'flex-end', color: draft.length >= GUIDANCE_MAX ? colors.coralDeep : colors.muted }}>{t('guidanceLength', { count: draft.length, max: GUIDANCE_MAX })}</Small> : null}
+      {refused ? <Small style={{ color: colors.coralDeep }}>{t('guidanceNotSaved')}</Small> : null}
       <Row style={{ justifyContent: 'space-between' }}>
         <Small>{t('guidanceVisible')}</Small>
         <Button small title={saved ? t('saved') : t('common:actions.save')} kind={saved ? 'success' : 'primary'} disabled={draft === guidance && !saved} onPress={onSave} />

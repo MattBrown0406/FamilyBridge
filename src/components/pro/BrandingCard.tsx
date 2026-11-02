@@ -261,7 +261,7 @@ export function BrandingCard() {
         />
         {adjusted ? <Small>{t('brand.adjusted', { color: brandPalette(primary).primary })}</Small> : null}
 
-        {msg ? <Small style={{ color: msg.ok ? colors.sage : colors.coral }}>{msg.text}</Small> : null}
+        {msg ? <Small style={{ color: msg.ok ? colors.sageDeep : colors.coralDeep }}>{msg.text}</Small> : null}
         <Button title={t('brand.save')} icon="color-palette" disabled={busy !== null} onPress={save} />
       </Card>
     </Section>

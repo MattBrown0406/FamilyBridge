@@ -94,9 +94,9 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
           </Small>
         </View>
       ) : null}
-      {tooLong ? <Small style={{ color: colors.coral }}>{t('common:errors.tooLong', { max: LIMITS.message })}</Small> : null}
+      {tooLong ? <Small style={{ color: colors.coralDeep }}>{t('common:errors.tooLong', { max: LIMITS.message })}</Small> : null}
       {crisis ? <CrisisNotice onDismiss={() => setCrisis(false)} /> : null}
-      {notSent ? <Small style={{ color: colors.coral }}>{t('notSentKept')}</Small> : null}
+      {notSent ? <Small style={{ color: colors.coralDeep }}>{t('notSentKept')}</Small> : null}
       <View style={styles.composer}>
         <TextInput
           value={text}

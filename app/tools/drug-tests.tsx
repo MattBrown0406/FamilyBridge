@@ -11,11 +11,11 @@ import { labDay } from '@/lib/aftercare';
 import { addDays, dayKey, fmtDay, relTime } from '@/lib/dates';
 import { readDocument, type DocFile, type LabReading } from '@/lib/docAi';
 import { uid } from '@/lib/id';
-import { recoveryDefault, recoveryMember, recoveryMemberIds } from '@/lib/scores';
+import { canManageFamily, recoveryDefault, recoveryMember, recoveryMemberIds } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { LIMITS, limitTyped } from '@/lib/limits';
-import { negativeStreak, newestFirst, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
+import { familyLoggerGone, negativeStreak, newestFirst, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
 import { colors, space } from '@/theme';
 import type { DrugTest, LabKit, TestKind, TestResult, TestSource } from '@/types';
 
@@ -159,12 +159,16 @@ export default function DrugTests() {
     }
   };
 
+  const demo = mode === 'demo';
   const whoLogged = (x: DrugTest) =>
-    x.labId ? t('by.lab', { lab: labs.find((l) => l.id === x.labId)?.name ?? t('by.partnerLab') }) : x.loggedByStaffId || x.loggedByOrgId ? t('by.professional') : x.loggedByMemberId ? t('by.member', { name: member(x.loggedByMemberId)?.name ?? '' }) : t('by.program');
+    familyLoggerGone(x, state.members, demo) ? t('common:formerMember')
+    : x.labId ? t('by.lab', { lab: labs.find((l) => l.id === x.labId)?.name ?? t('by.partnerLab') }) : x.loggedByStaffId || x.loggedByOrgId ? t('by.professional') : x.loggedByMemberId ? t('by.member', { name: member(x.loggedByMemberId)?.name ?? '' }) : t('by.program');
 
   const card = (x: DrugTest) => {
     const p = member(x.memberId);
     const mine = !!x.loggedByMemberId && x.loggedByMemberId === me.id && !x.labId;
+    // A family approver can remove a test whose logger is gone (left, or deleted), so it doesn't stay forever.
+    const canDelete = mine || (familyLoggerGone(x, state.members, demo) && canManageFamily(me, state.members, demo));
     return (
       <Card key={x.id} style={{ gap: space(2) }}>
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -179,13 +183,13 @@ export default function DrugTests() {
           </Row>
           <Pill text={t(`results.${x.result}`)} color={RESULT_COLOR[x.result]} icon={x.labId ? 'shield-checkmark' : undefined} />
         </Row>
-        {x.substances.length ? <Small style={{ color: colors.coral }}>{t('card.positiveFor', { list: x.substances.map((s) => t(`substances.${s}`)).join(', ') })}</Small> : null}
+        {x.substances.length ? <Small style={{ color: colors.coralDeep }}>{t('card.positiveFor', { list: x.substances.map((s) => t(`substances.${s}`)).join(', ') })}</Small> : null}
         {x.note ? <Small style={{ color: colors.ink }}>{x.note}</Small> : null}
         <Row style={{ justifyContent: 'space-between' }}>
           <Small style={{ flex: 1 }}>{whoLogged(x)}</Small>
           <Row style={{ gap: 4, flexShrink: 0 }}>
             {x.reportUrl ? <Button small kind="ghost" icon="document-text" title={t('card.report')} onPress={() => Linking.openURL(x.reportUrl as string)} /> : null}
-            {mine ? <ConfirmButton icon="trash-outline" title={t('common:actions.delete')} message={t('deleteConfirm')} onConfirm={() => remove(x.id)} /> : null}
+            {canDelete ? <ConfirmButton icon="trash-outline" title={t('common:actions.delete')} message={t('deleteConfirm')} onConfirm={() => remove(x.id)} /> : null}
           </Row>
         </Row>
       </Card>
@@ -237,7 +241,7 @@ export default function DrugTests() {
           <>
             <Body>{t('scan.body')}</Body>
             <DocSource busy={busy} pastePlaceholder={t('scan.pastePlaceholder')} onFiles={(files) => scan({ files })} onText={(text) => scan({ text })} />
-            {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
+            {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}
             {!live ? <Small>{t('scan.demo')}</Small> : null}
           </>
         ) : (
@@ -287,7 +291,7 @@ export default function DrugTests() {
         <Label>{t('sheet.who')}</Label>
         <MemberPicker value={who} onChange={setWho} />
         <Field label={t('kits.code')} value={kitCode} onChangeText={setKitCode} editable={!kitBusy} autoCapitalize="characters" autoCorrect={false} placeholder="SK-000000" maxLength={LIMITS.kitCode} />
-        {kitErr ? <Small style={{ color: colors.coral }}>{kitErr}</Small> : null}
+        {kitErr ? <Small style={{ color: colors.coralDeep }}>{kitErr}</Small> : null}
         <Button title={kitBusy ? t('common:actions.oneMoment') : t('kits.save')} icon="checkmark" disabled={kitBusy} onPress={registerKit} />
       </Sheet>
     </Screen>
