@@ -229,16 +229,65 @@ test('round 84: a family without Plus that holds a bought session starts it when
   assert.deepEqual(care.opened, ['crisis-org']);
   assert.equal(r.shows('sos.plusNeeded'), false);
 
-  // No credit: still told it needs Plus, and nothing is started.
+  // No credit: the server decides (round 85), and its plus-required answer shows the Plus note; nothing opens.
   const none: any = { links: [], orgs: [], staff: [], handoffs: [] };
-  let tried = 0;
   const n = mountReach(none, {
     crisisStatus: async () => ({ configured: true, requiresPlus: true, premium: false, includedRemaining: 1, credits: 0 }),
-    startCrisis: async () => { tried++; return { orgId: 'crisis-org' }; },
+    startCrisis: async () => ({ error: 'plus-required' }),
   });
   for (let i = 0; i < 3; i++) await tick();
   await n.find(n.render(), 'sos.founderButton').onPress();
   for (let i = 0; i < 5; i++) await tick();
-  assert.equal(tried, 0);
+  assert.equal(none.opened, undefined);
   assert.ok(n.shows('sos.plusNeeded'));
+});
+
+// Round 85: once the credit is spent on a live session, credits read 0; the server (60p) still gives the live link back.
+test('round 85: a second start in a family without Plus asks the server, which gives the live session back', async () => {
+  // The same person, after a start whose link was lost to a dropped connection.
+  const care: any = { links: [], orgs: [], staff: [], handoffs: [] };
+  let credits = 1; let calls = 0;
+  const r = mountReach(care, {
+    crisisStatus: async () => ({ configured: true, requiresPlus: true, premium: false, includedRemaining: 0, credits }),
+    startCrisis: async () => { calls++; const first = credits > 0; credits = 0; return first ? { started: true } : { orgId: 'crisis-org' }; },
+  });
+  for (let i = 0; i < 3; i++) await tick();
+  await r.find(r.render(), 'sos.founderButton').onPress();
+  for (let i = 0; i < 5; i++) await tick();
+  await r.find(r.render(), 'sos.founderButton').onPress();
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(calls, 2, 'the second press asks the server');
+  assert.deepEqual(care.opened, ['crisis-org'], 'the live session opens');
+});
+
+test('round 85: no credit and no Plus: the Plus offer comes first, with a quiet way to open a session already started', async () => {
+  const status = async () => ({ configured: true, requiresPlus: true, premium: false, includedRemaining: 0, credits: 0 });
+  // Another member's session is live: the quiet button opens it.
+  const care: any = { links: [], orgs: [], staff: [], handoffs: [] };
+  const r = mountReach(care, { crisisStatus: status, startCrisis: async () => ({ orgId: 'crisis-org' }) });
+  for (let i = 0; i < 3; i++) await tick();
+  const tree = r.render();
+  assert.equal(r.find(tree, 'sos.founderButton'), null, 'no primary Start');
+  assert.ok(r.shows('sos.plusNeeded'));
+  assert.ok(r.find(tree, 'sos.seePlus'), 'the Plus offer');
+  const quiet = r.find(tree, 'sos.openStarted');
+  assert.ok(quiet && quiet.kind === 'ghost' && quiet.small, 'a quiet secondary button');
+  await quiet.onPress();
+  for (let i = 0; i < 5; i++) await tick();
+  assert.deepEqual(care.opened, ['crisis-org']);
+
+  // No session: the server says Plus is needed, and the card stays on the Plus offer.
+  const none: any = { links: [], orgs: [], staff: [], handoffs: [] };
+  let asked = 0;
+  const n = mountReach(none, { crisisStatus: status, startCrisis: async () => { asked++; return { error: 'plus-required' }; } });
+  for (let i = 0; i < 3; i++) await tick();
+  await n.find(n.render(), 'sos.openStarted').onPress();
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(asked, 1);
+  assert.equal(none.opened, undefined);
+  assert.ok(n.shows('sos.plusNeeded') && n.find(n.render(), 'sos.seePlus'));
+  assert.equal(n.find(n.render(), 'sos.founderButton'), null);
+  const { readFileSync } = await import('node:fs');
+  const want: Record<string, string> = { en: 'Session already started? Open it', es: '¿Ya empezó la sesión? Ábrela' };
+  for (const l of ['en', 'es']) assert.equal(JSON.parse(readFileSync(`src/locales/${l}/crisis.json`, 'utf8')).sos.openStarted, want[l]);
 });

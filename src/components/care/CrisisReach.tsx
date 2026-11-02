@@ -200,10 +200,10 @@ export function CrisisReach() {
       setStatus(st);
       if (!st.configured) {
         setNote('notConfigured');
-      } else if (st.requiresPlus && !st.premium && st.credits < 1) {
-        // A bought session is spent even without Plus (the server allows it); the server's plus-required stays below.
-        setNote('plus');
       } else {
+        // No Plus check here: a session already running (started from another phone, or before a dropped connection)
+        // comes back from the server Plus or not, and a bought one is spent without Plus. Only the server's
+        // plus-required answer shows the Plus note.
         const r = await startCrisis();
         if (r.orgId) {
           setAwaitingCredit(false);
@@ -265,6 +265,8 @@ export function CrisisReach() {
         <View style={{ gap: 6 }}>
           <Small style={{ color: colors.ink }}>{t('sos.plusNeeded')}</Small>
           <Button small kind="secondary" icon="star" title={t('sos.seePlus')} onPress={() => router.push('/tools/subscription')} />
+          {/* Quietly, for a session someone in the family already started: the server gives its link back. */}
+          <Button small kind="ghost" icon="chatbubbles" title={busy ? t('common:actions.oneMoment') : t('sos.openStarted')} disabled={busy} onPress={begin} />
         </View>
       ) : needsPurchase ? (
         <View style={{ gap: space(2) }}>

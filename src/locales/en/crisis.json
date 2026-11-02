@@ -58,6 +58,7 @@
     "founderFine": "Messaging, not an emergency service. If anyone is in danger, call 911.",
     "plusNeeded": "The 24-hour session is included with FamilyBridge Plus.",
     "seePlus": "See FamilyBridge Plus",
+    "openStarted": "Session already started? Open it",
     "notConfigured": "Crisis messaging isn't available yet. Please use the lines above, or call SAMHSA for help finding support.",
     "startedOffline": "Your session has started. It will open here as soon as your phone is back online.",
     "error": "Couldn't start the session. Check your connection and try again, or use the lines above.",
