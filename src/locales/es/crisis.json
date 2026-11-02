@@ -24,7 +24,7 @@
     "steps": {
       "check": "Revisa si responde: grita su nombre y frota con fuerza los nudillos sobre el esternón.",
       "call": "Llama al 911. Di: \"alguien no está respirando\".",
-      "naloxone": "Dale naloxona (Narcan): un disparo en una fosa nasal.",
+      "naloxone": "Dale naloxona (Narcan): una aplicación en una fosa nasal.",
       "breathing": "Empieza la respiración de rescate si sabes hacerla; si no, acuesta a la persona de lado (posición de recuperación).",
       "secondDose": "Si no responde en 2–3 minutos, dale una segunda dosis en la otra fosa nasal.",
       "stay": "Quédate con la persona. El efecto de la naloxona se pasa — la sobredosis puede volver."
