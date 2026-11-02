@@ -34,7 +34,7 @@ All of them, after the migrations. Each one bundles a changed file:
 
 | Function | Why |
 | --- | --- |
-| `admin` | Second crisis line answers 409; `capped` on the family and practice lists; shared Square code |
+| `admin` | Second crisis line answers 409; `capped` on the family and practice lists; password reset links to the web app for accounts with no app on a device; shared Square code |
 | `coach` | AI SDK pinned |
 | `crisis-close` | Pages again while `paged_at` is empty; transcript lines record `sender_member_id`; AI SDK pinned |
 | `delete-account` | Shared Square code |
@@ -47,7 +47,7 @@ All of them, after the migrations. Each one bundles a changed file:
 | `practice-billing` | `https://familybridge-app.vercel.app` is an allowed return address; shared Square code |
 | `pro-assistant` | Answers 403 `family_ai_off` unless the family allowed it; AI SDK pinned |
 | `rehearse` | AI SDK pinned |
-| `revenuecat-webhook` | Shared Square code |
+| `revenuecat-webhook` | A restore under another account carries the practice plan to the practice that account owns (`move_apple_plan`); shared Square code |
 | `square-webhook` | Shared Square code (no wallets, previous subscription kept, admin emailed on `manual`) |
 
 ```sh
@@ -64,5 +64,6 @@ Live Coaching keeps working between the two steps: `bump_live_usage` takes no ar
 
 ## Needed outside this repo
 
+- Supabase Auth's redirect allow list must include `https://familybridge-app.vercel.app/**` (it's in `supabase/config.toml`; set it in the dashboard or with `supabase config push` too) before `admin` deploys. A reset link to an address not on the list goes to the site URL, `familybridge://`, which is dead on the web.
 - `app_admins.email` must hold the addresses to tell when a paid practice plan lands on `manual` (no renewal). `RESEND_API_KEY` is the existing one.
 - Payment links already open keep offering Apple Pay and Google Pay. A payment through one lands on `manual` and emails an admin.

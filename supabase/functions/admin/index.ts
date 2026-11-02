@@ -428,9 +428,15 @@ Deno.serve(async (req) => {
       case 'account.resetPassword': {
         const { data } = await db.auth.admin.getUserById(body.id);
         if (!data?.user?.email) return json({ error: 'No email on this account.' }, 400);
-        // The link has to open the app's reset screen, which reads the recovery tokens (as the app's own "forgot
-        // password" does). PASSWORD_RESET_REDIRECT_URL overrides it; it must be in Supabase Auth's redirect allow list.
-        const redirectTo = Deno.env.get('PASSWORD_RESET_REDIRECT_URL') || 'familybridge://reset-password';
+        // The link has to open a reset screen, which reads the recovery tokens (as the app's own "forgot password" does):
+        // the app's for someone with the app on a device (a push token), else the web app's, which opens anywhere (also
+        // when that read fails). PASSWORD_RESET_REDIRECT_URL overrides both; each must be in Supabase Auth's redirect
+        // allow list, or the link goes to the site URL instead.
+        let redirectTo = Deno.env.get('PASSWORD_RESET_REDIRECT_URL');
+        if (!redirectTo) {
+          const { data: devices, error: devicesError } = await db.from('push_tokens').select('user_id').eq('user_id', body.id).limit(1);
+          redirectTo = !devicesError && devices?.length ? 'familybridge://reset-password' : 'https://familybridge-app.vercel.app/reset-password';
+        }
         const { error } = await db.auth.resetPasswordForEmail(data.user.email, { redirectTo });
         if (error) return fail(error);
         await audit('account.resetPassword', 'account', body.id, { email: data.user.email });
