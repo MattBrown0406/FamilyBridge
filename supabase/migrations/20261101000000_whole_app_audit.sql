@@ -4168,3 +4168,139 @@ begin
 end $$;
 revoke all on function public.approve_staff(uuid, boolean) from public, anon;
 grant execute on function public.approve_staff(uuid, boolean) to authenticated;
+
+-- 60j) Locks for handoffs and invites, after 60h:
+--     - 60h's family lock was FOR UPDATE, which also blocks the foreign-key check (FOR KEY SHARE) of an insert that
+--       references the family. connect_org locks the practice and then inserts a family link, while decide_handoff
+--       and create_handoff held the family and then needed the practice (capacity check, or a row referencing it),
+--       so the two could deadlock. The family lock is FOR NO KEY UPDATE in all three now: they still go one at a
+--       time per family, and a foreign-key check on the family no longer waits for them.
+--     - decide_handoff locked the request and then the receiving practice; remove_staff locks the practice and then,
+--       deleting a staff member, updates the requests they created (created_by_staff set null). decide_handoff now
+--       takes the family, then on accept the receiving practice, then the request.
+--     - create_handoff and invite_to_practice checked the active link and "already a client" before the family lock,
+--       so a referral made while the family was ending that practice's care could still be saved after the wait. The
+--       family lock is now taken first, before any check.
+--     Otherwise all three are as in 60h.
+create or replace function public.create_handoff(p_family uuid, p_from_org uuid, p_to_code text, p_note text, p_history boolean, p_notes boolean, p_end boolean)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare src record; dst record; hid uuid;
+begin
+  -- The family row is locked first, before any check, so a request made while the family is ending that practice's
+  -- care (or another request) is checked against what that leaves. No key update: it serialises these calls but
+  -- doesn't block a foreign-key check on the family (connect_org inserting a link), which could deadlock.
+  perform 1 from families where id = p_family for no key update;
+  if not is_org_staff(p_from_org) or not exists (
+    select 1 from family_links where family_id = p_family and org_id = p_from_org and status = 'active' and kind = 'ongoing') then
+    raise exception 'not your family';
+  end if;
+  select id, name, coalesce(brand_name, name) display into src from organizations where id = p_from_org;
+  select id, coalesce(brand_name, name) display, kind into dst from organizations where connect_code = upper(trim(p_to_code));
+  if dst.id is null then raise exception 'invalid connect code'; end if;
+  if dst.id = p_from_org then raise exception 'cannot hand off to yourself'; end if;
+  if exists (select 1 from care_handoffs where family_id = p_family and to_org = dst.id and status = 'pending') then raise exception 'already pending'; end if;
+  insert into care_handoffs(family_id, from_org, to_org, from_org_name, to_org_name, to_org_kind, created_by_staff, note, include_history, include_notes, end_my_care)
+  values (p_family, p_from_org, dst.id, src.display, dst.display, dst.kind, my_staff_id(p_from_org), left(trim(coalesce(p_note, '')), 4000),
+          coalesce(p_history, true), coalesce(p_notes, false) and coalesce(p_history, true), coalesce(p_end, false))
+  returning id into hid;
+  perform call_edge('notify', jsonb_build_object('event', 'handoff_request', 'id', hid, 'internal', true));
+  return hid;
+end $$;
+
+create or replace function public.invite_to_practice(p_family uuid, p_org uuid, p_note text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare o record; hid uuid;
+begin
+  -- The family row first, before any check (as in create_handoff).
+  perform 1 from families where id = p_family for no key update;
+  if not is_org_staff(p_org) or not exists (
+    select 1 from family_links where family_id = p_family and org_id = p_org and status = 'active' and (expires_at is null or expires_at > now())) then
+    raise exception 'not your family';
+  end if;
+  if exists (select 1 from family_links where family_id = p_family and org_id = p_org and status = 'active' and kind = 'ongoing') then
+    raise exception 'already a client';
+  end if;
+  if exists (select 1 from care_handoffs where family_id = p_family and to_org = p_org and status = 'pending') then raise exception 'already pending'; end if;
+  select id, coalesce(brand_name, name) display, kind into o from organizations where id = p_org;
+  insert into care_handoffs(family_id, from_org, to_org, from_org_name, to_org_name, to_org_kind, created_by_staff, note, include_history, include_notes, end_my_care, kind)
+  values (p_family, p_org, p_org, o.display, o.display, o.kind, my_staff_id(p_org), left(trim(coalesce(p_note, '')), 4000), false, false, false, 'invite')
+  returning id into hid;
+  perform call_edge('notify', jsonb_build_object('event', 'handoff_request', 'id', hid, 'internal', true));
+  return hid;
+end $$;
+revoke all on function public.invite_to_practice(uuid, uuid, text) from public, anon;
+grant execute on function public.invite_to_practice(uuid, uuid, text) to authenticated;
+
+create or replace function public.decide_handoff(p_handoff uuid, p_accept boolean, p_scopes jsonb)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare h record; scopes jsonb; lid uuid; ended uuid; fid uuid; tid uuid;
+begin
+  -- Locks in one order: the family (no key update, as create_handoff and invite_to_practice take it), then on
+  -- accept the receiving practice (assert_org_capacity locks it again), then the request. remove_staff locks the
+  -- practice and then, deleting a staff member, sets care_handoffs.created_by_staff null, so taking the request
+  -- before the practice could deadlock with it.
+  select family_id, to_org into fid, tid from care_handoffs where id = p_handoff;
+  if fid is not null then perform 1 from families where id = fid for no key update; end if;
+  if coalesce(p_accept, false) and tid is not null then perform 1 from organizations where id = tid for update; end if;
+  select * into h from care_handoffs where id = p_handoff for update;
+  if h.id is null or h.status <> 'pending' then raise exception 'not pending'; end if;
+  if not is_family_approver(h.family_id) then raise exception 'only a parent or partner can decide'; end if;
+
+  if not coalesce(p_accept, false) then
+    update care_handoffs set status = 'declined', decided_by = my_member_id(h.family_id), decided_at = now() where id = h.id;
+    return null;
+  end if;
+
+  -- An invite to a practice the family is already a client of changes nothing (scopes stay as the family set them).
+  if h.kind = 'invite' then
+    select id into lid from family_links
+     where family_id = h.family_id and org_id = h.to_org and status = 'active' and kind = 'ongoing';
+    if lid is not null then
+      update care_handoffs set status = 'cancelled', decided_at = now() where id = h.id;
+      return lid;
+    end if;
+  end if;
+
+  perform assert_org_capacity(h.to_org, h.family_id);
+  scopes := coalesce(p_scopes, (select l.scopes from family_links l where l.family_id = h.family_id and l.org_id = h.from_org),
+            '{"money":true,"meetings":true,"appointments":true,"meds":true,"tests":true,"plan":true,"checkins":true,"chat":false}'::jsonb);
+  insert into family_links(family_id, org_id, status, kind, scopes, connected_by)
+  values (h.family_id, h.to_org, 'active', 'ongoing', scopes, my_member_id(h.family_id))
+  on conflict (family_id, org_id) do update set status = 'active', kind = 'ongoing', expires_at = null, scopes = excluded.scopes,
+    revoked_at = null, ended_by = null, end_note = null, connected_by = excluded.connected_by
+  returning id into lid;
+
+  if h.include_history and h.from_org is not null then
+    -- The sending practice's own history…
+    insert into care_history_access(family_id, org_id, source_org, source_org_name, include_notes, handoff_id, granted_at, notes_granted_at)
+    values (h.family_id, h.to_org, h.from_org, h.from_org_name, h.include_notes, h.id, now(), case when h.include_notes then now() end)
+    on conflict (family_id, org_id, source_org) do update set include_notes = care_history_access.include_notes or excluded.include_notes,
+      handoff_id = excluded.handoff_id, granted_at = now(),
+      notes_granted_at = case when excluded.include_notes then now() else care_history_access.notes_granted_at end;
+    -- …and everything it had inherited, so the whole journey follows the family.
+    insert into care_history_access(family_id, org_id, source_org, source_org_name, include_notes, handoff_id, granted_at, notes_granted_at)
+    select a.family_id, h.to_org, a.source_org, a.source_org_name, a.include_notes and h.include_notes, h.id, a.granted_at,
+           case when a.include_notes and h.include_notes then a.notes_granted_at end
+    from care_history_access a where a.family_id = h.family_id and a.org_id = h.from_org and a.source_org <> h.to_org
+    -- Already held (inherited earlier, or directly from that practice): a new handoff is new consent, so it can
+    -- widen what's held up to the sending practice's own cut-offs (and add notes when both share them), never less.
+    on conflict (family_id, org_id, source_org) do update set include_notes = care_history_access.include_notes or excluded.include_notes,
+      granted_at = greatest(care_history_access.granted_at, excluded.granted_at),
+      notes_granted_at = greatest(care_history_access.notes_granted_at, excluded.notes_granted_at);
+  end if;
+
+  if h.end_my_care then
+    update family_links set status = 'revoked', revoked_at = now(), ended_by = 'handoff'
+    where family_id = h.family_id and org_id = h.from_org and status = 'active' and kind = 'ongoing'
+    returning id into ended;
+    if ended is not null then update crisis_sessions set ends_at = now() where link_id = ended and ends_at > now(); end if;
+  end if;
+
+  update care_handoffs set status = 'accepted', decided_by = my_member_id(h.family_id), decided_at = now() where id = h.id;
+  -- The family is now that practice's client: any other request to it still pending (an invite, or a duplicate made
+  -- before the family lock) is answered.
+  update care_handoffs set status = 'cancelled', decided_at = now()
+   where family_id = h.family_id and to_org = h.to_org and status = 'pending' and id <> h.id;
+  perform call_edge('notify', jsonb_build_object('event', 'handoff_accepted', 'id', h.id, 'internal', true));
+  return lid;
+end $$;
