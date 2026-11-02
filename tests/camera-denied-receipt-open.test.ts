@@ -31,15 +31,15 @@ function hooks() {
     },
   };
 }
-function receiptCard(request: any, io: { pick?: () => Promise<any>; sign: () => Promise<string | null>; opened: string[] }) {
+function receiptCard(request: any, io: { pick?: () => Promise<any>; sign: () => Promise<string | null>; opened: string[]; os?: string; window?: any }) {
   const h = hooks();
   const { ReceiptAttach } = loadModule('src/components/ReceiptAttach.tsx', {
     react: h.react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
-    'react-native': { Image: 'Image', Linking: { openURL: async (u: string) => { io.opened.push(u); } }, Platform: { OS: 'ios' }, Pressable: 'Pressable', View: 'View' },
+    'react-native': { Image: 'Image', Linking: { openURL: async (u: string) => { io.opened.push(u); } }, Platform: { OS: io.os ?? 'ios' }, Pressable: 'Pressable', View: 'View' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }), '@/lib/familyGuard': { forFamily: (_f: any, fn: any) => fn },
     '@/lib/receipts': { pickReceipt: io.pick ?? (async () => null), receiptShown: (p: any) => !!p, receiptUrl: () => io.sign(), uploadReceipt: async () => 'p' },
     '@/store/FamilyStore': { useFamily: () => ({ state: { familyId: 'f1' }, mode: 'synced', update: () => {} }) }, '@/theme': { colors: {}, radius: {} },
-  });
+  }, io.window ? { window: io.window } : {});
   const render = () => { h.reset(); const out = all(ReceiptAttach({ request })); h.flush(); return out; };
   return { render };
 }
@@ -76,6 +76,52 @@ test('ReceiptAttach: a failed re-sign says so', async (t) => {
   await c.render().find((x) => x.props?.accessibilityLabel === 'openPhoto').props.onPress();
   assert.deepEqual(opened, []);
   assert.ok(c.render().some((x) => x.props?.children === 'openFailed'));
+});
+
+// Round 61: on the web, an expired address is signed again with a window already opened in the tap (a window opened
+// after the wait is blocked); the window is sent there, or closed if signing fails.
+function fakeWindow() {
+  const wins: any[] = [];
+  return { wins, window: { open: (u: string, target: string) => { const w: any = { u, target, opener: 'me', closed: false, location: { href: '' }, close() { w.closed = true; } }; wins.push(w); return w; } } };
+}
+test('ReceiptAttach on the web: an expired address opens a window in the tap, then sends it to the new address', async (t) => {
+  let now = Date.parse('2026-11-02T10:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  let n = 0; const opened: string[] = []; const fw = fakeWindow();
+  let release: () => void = () => {};
+  const c = receiptCard({ id: 'r1', receiptPath: 'f1/r1.jpg' }, { os: 'web', window: fw.window, opened, sign: async () => { if (++n > 1) await new Promise<void>((r) => { release = r; }); return `https://s/${n}`; } });
+  c.render(); await tick();
+  now += 61 * 60e3;
+  const done = c.render().find((x) => x.props?.accessibilityLabel === 'openPhoto').props.onPress();
+  assert.equal(fw.wins.length, 1, 'the window is opened in the tap, before the new address is made');
+  assert.equal(fw.wins[0].opener, null);
+  release(); await done;
+  assert.equal(fw.wins[0].location.href, 'https://s/2');
+  assert.deepEqual(opened, [], 'no second window');
+});
+test('ReceiptAttach on the web: a failed re-sign closes the window it opened and says so', async (t) => {
+  let now = Date.parse('2026-11-02T10:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  let ok = true; const fw = fakeWindow();
+  const c = receiptCard({ id: 'r1', receiptPath: 'f1/r1.jpg' }, { os: 'web', window: fw.window, opened: [], sign: async () => (ok ? 'https://s/1' : null) });
+  c.render(); await tick();
+  ok = false; now += 61 * 60e3;
+  await c.render().find((x) => x.props?.accessibilityLabel === 'openPhoto').props.onPress();
+  assert.equal(fw.wins[0].closed, true);
+  assert.ok(c.render().some((x) => x.props?.children === 'openFailed'));
+});
+test('ReceiptAttach: when the first signing failed, the grey square is a button that signs again', async () => {
+  let ok = false; const opened: string[] = [];
+  const c = receiptCard({ id: 'r1', receiptPath: 'f1/r1.jpg' }, { opened, sign: async () => (ok ? 'https://s/2' : null) });
+  c.render(); await tick();
+  const square = () => c.render().find((x) => x.type === 'Pressable' && x.props?.accessibilityLabel === 'openPhoto');
+  assert.ok(square(), 'pressable with a label');
+  await square().props.onPress();
+  assert.ok(c.render().some((x) => x.props?.children === 'openFailed'), 'a second failure says so');
+  ok = true;
+  await square().props.onPress();
+  assert.deepEqual(opened, ['https://s/2']);
+  assert.ok(c.render().some((x) => x.type === 'Image'), 'the photo shows once signed');
 });
 
 test('DocSource shows the camera line; the keys are in en and es', () => {
