@@ -56,15 +56,32 @@ test('round 10 H: a 50-family caseload loads in full when the phone queues reque
 });
 
 test('round 10 H: a save made during a caseload read lands promptly, ahead of the queued reads', async () => {
+  // Measured in requests, not milliseconds (a loaded machine stretches every timer): what the client sends between
+  // the save being made and the save going out. Ahead of the queue, that is no read at all; behind it, every read
+  // still waiting.
   const platform = platformFetch(15);
-  const sb = client(platform.fetch);
+  const log: string[] = [];
+  let made = 0;
+  let sent = 0;
+  const base = (input: any, init: any) => {
+    sent++;
+    log.push(`send ${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`);
+    return platform.fetch(input, init);
+  };
+  const wrapped = supa.withRestTimeout(base, TIMEOUT);
+  const sb = createClient('https://x.supabase.co', 'k', { global: { fetch: (input: any, init: any) => { made++; return wrapped(input, init); } }, auth: { persistSession: false, autoRefreshToken: false } });
   const load = proSync.loadPractice(sb, membership, 'u1', { assistant: [] }, { prev: null });
-  await new Promise((r) => setTimeout(r, 1000 / SCALE)); // 1 s into the read
-  const t0 = Date.now();
+  // Into the read: wait until reads are waiting in the client's queue, more than it sends at once.
+  for (let i = 0; i < 2000 && made - sent <= supa.REST_MAX_IN_FLIGHT; i++) await new Promise((r) => setTimeout(r, 1));
+  const waiting = made - sent;
+  assert.ok(waiting > supa.REST_MAX_IN_FLIGHT, `reads waiting when the save is made: ${waiting}`);
+  const from = log.length;
   const { error } = await sb.from('care_messages').insert({ id: 'm1', family_id: 'f1', org_id: 'o1', text: 'hi' });
-  const took = Date.now() - t0;
   assert.equal(error, null);
-  assert.ok(took < TIMEOUT / 2, `the save waited ${took} ms (scaled x${SCALE})`);
+  const after = log.slice(from);
+  const saveAt = after.indexOf('send POST /rest/v1/care_messages');
+  assert.ok(saveAt >= 0, 'the save was sent');
+  assert.deepEqual(after.slice(0, saveAt), [], `the save went out before any waiting read (${waiting} waiting)`);
   const practice = await load;
   assert.equal(practice.cases.length, 15);
 });

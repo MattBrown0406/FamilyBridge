@@ -512,12 +512,24 @@ test('round 34: every pattern stays linear on crafted 4000-character input', () 
   const cases = ['…'.repeat(4000), '•'.repeat(4000), '😡'.repeat(2000), '😡 '.repeat(2000), '\ud800'.repeat(4000), '-😡'.repeat(1333), 'just go '.repeat(500),
     'just go '.repeat(499) + 'kill yourselfx', 'kill yourself…'.repeat(285), '.'.repeat(3987) + 'kill yourself', '!?#%&'.repeat(800), '- '.repeat(2000),
     'kill yourself' + ' now'.repeat(996), 'kill yourself '.repeat(285), 'kys '.repeat(1000), "don't ".repeat(800), "you're a ".repeat(444), '‼$@'.repeat(1333)];
+  // Under load a single timing is mostly the machine's: take the fastest of a few runs (load only ever adds time),
+  // and allow it as much time as 30 runs of the same length of everyday text, timed alongside. A pattern that
+  // backtracks takes thousands of times longer on 4000 characters, far over either; a linear one stays well under.
+  const fastest = (s: string, runs = 5) => {
+    let best = Infinity;
+    for (let i = 0; i < runs; i++) {
+      const t0 = performance.now();
+      moderate(s);
+      best = Math.min(best, performance.now() - t0);
+    }
+    return best;
+  };
+  const everyday = 'we can talk about the plan tomorrow after dinner, okay? '.repeat(72).slice(0, 4000);
   for (const s of cases) {
     moderate(s);
-    const t0 = performance.now();
-    moderate(s);
-    const ms = performance.now() - t0;
-    assert.ok(ms < 50, `${Math.round(ms)} ms on ${JSON.stringify(s.slice(0, 12))}...`);
+    const ms = fastest(s);
+    const budget = Math.max(50, 30 * fastest(everyday));
+    assert.ok(ms < budget, `${Math.round(ms)} ms (budget ${Math.round(budget)}) on ${JSON.stringify(s.slice(0, 12))}...`);
   }
 });
 

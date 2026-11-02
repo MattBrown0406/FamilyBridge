@@ -127,10 +127,16 @@ test('round 51: one dropped server_now on a later load keeps the SOS family on t
 
 test('round 50: the offset is taken at the middle of the request', async (t) => {
   t.after(() => serverClock.setClockOffset(0));
-  const at = Date.now();
-  // The server stamps the request; its answer takes 200 ms to come back.
-  await serverClock.syncServerClock({ rpc: () => new Promise((r) => setTimeout(() => r({ data: new Date(at + 100).toISOString(), error: null }), 200)) });
-  assert.ok(Math.abs(serverClock.clockOffset()) < 60, `about 0, not -100: ${serverClock.clockOffset()}`);
+  // The device's clock is the test's own (a real timer under load fires late, and the middle moves with it).
+  let now = Date.parse('2026-11-01T10:00:00.000Z');
+  t.mock.method(Date, 'now', () => now);
+  const at = now;
+  // The server stamps the request 100 ms after it was sent; its answer is back 200 ms after it was sent.
+  await serverClock.syncServerClock({ rpc: async () => { now += 200; return { data: new Date(at + 100).toISOString(), error: null }; } });
+  assert.equal(serverClock.clockOffset(), 0, 'the middle of the request, not when it was sent (+100) or answered (-100)');
+  // A server clock 5 s ahead: the same request reads +5000.
+  await serverClock.syncServerClock({ rpc: async () => { const sent = now; now += 200; return { data: new Date(sent + 100 + 5000).toISOString(), error: null }; } });
+  assert.equal(serverClock.clockOffset(), 5000);
 });
 
 test('round 50: a plan the server says is current counts on a phone whose clock runs ahead', async (t) => {
