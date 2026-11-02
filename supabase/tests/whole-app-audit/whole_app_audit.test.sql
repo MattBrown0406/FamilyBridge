@@ -3522,5 +3522,54 @@ do $$ begin
           where id = '00000000-0000-0000-0000-0000000593e2'), 'done task edited, keeps Dad';
 end $$;
 
+-- 59d) Reopening a done task for someone who has left reopens it for the whole family, whether the family or the
+--      practice reopens it; a done task for a current member reopens as theirs; and a family member still can't
+--      change who a task is for while reopening it.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000594a1'), ('00000000-0000-0000-0000-0000000594a2'),
+  ('00000000-0000-0000-0000-0000000594a3');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000594f1', 'Reopen 59');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000594b1', '00000000-0000-0000-0000-0000000594f1', '00000000-0000-0000-0000-0000000594a1', 'Mom', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000594b2', '00000000-0000-0000-0000-0000000594f1', '00000000-0000-0000-0000-0000000594a2', 'Dad', 'parent', 'active');
+insert into organizations(id, name, kind, connect_code, staff_code) values
+  ('00000000-0000-0000-0000-0000000594c1', 'Practice 594', 'interventionist', 'C594C0DE', 'S594C0DE');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000594d1', '00000000-0000-0000-0000-0000000594c1', '00000000-0000-0000-0000-0000000594a3', 'Pro', 'owner', 'active');
+insert into family_links(family_id, org_id, status, kind, scopes) values
+  ('00000000-0000-0000-0000-0000000594f1', '00000000-0000-0000-0000-0000000594c1', 'active', 'ongoing', '{"chat":true,"plan":true}');
+insert into care_tasks(id, family_id, org_id, assigned_member_id, title, done_at, done_by_member_id) values
+  ('00000000-0000-0000-0000-0000000594e1', '00000000-0000-0000-0000-0000000594f1', '00000000-0000-0000-0000-0000000594c1', '00000000-0000-0000-0000-0000000594b2', 'dad done (family)', now(), '00000000-0000-0000-0000-0000000594b2'),
+  ('00000000-0000-0000-0000-0000000594e2', '00000000-0000-0000-0000-0000000594f1', '00000000-0000-0000-0000-0000000594c1', '00000000-0000-0000-0000-0000000594b2', 'dad done (practice)', now(), '00000000-0000-0000-0000-0000000594b2'),
+  ('00000000-0000-0000-0000-0000000594e3', '00000000-0000-0000-0000-0000000594f1', '00000000-0000-0000-0000-0000000594c1', '00000000-0000-0000-0000-0000000594b1', 'mom done', now(), '00000000-0000-0000-0000-0000000594b1'),
+  ('00000000-0000-0000-0000-0000000594e4', '00000000-0000-0000-0000-0000000594f1', '00000000-0000-0000-0000-0000000594c1', '00000000-0000-0000-0000-0000000594b1', 'mom done (practice)', now(), '00000000-0000-0000-0000-0000000594b1');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000594a1';
+do $$ declare ok boolean := false; begin
+  perform remove_member('00000000-0000-0000-0000-0000000594b2');  -- Dad
+  perform set_config('familybridge.removing', '', true);
+  update care_tasks set done_at = null, done_by_member_id = null where id = '00000000-0000-0000-0000-0000000594e1';
+  -- Mom's own done task reopens as hers; and reopening it can't hand it to no one (or anyone else).
+  begin
+    update care_tasks set done_at = null, assigned_member_id = null where id = '00000000-0000-0000-0000-0000000594e3';
+  exception when others then ok := sqlerrm = 'only the professional can change a task';
+  end;
+  assert ok, 'a client cannot clear a current member''s task while reopening it';
+  update care_tasks set done_at = null where id = '00000000-0000-0000-0000-0000000594e3';
+end $$;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000594a3';
+update care_tasks set done_at = null, done_by_member_id = null where id in ('00000000-0000-0000-0000-0000000594e2', '00000000-0000-0000-0000-0000000594e4');
+reset role;
+do $$ begin
+  assert (select done_at is null and done_by_member_id is null and assigned_member_id is null from care_tasks
+          where id = '00000000-0000-0000-0000-0000000594e1'), 'reopened by the family: open, whole family';
+  assert (select done_at is null and done_by_member_id is null and assigned_member_id is null from care_tasks
+          where id = '00000000-0000-0000-0000-0000000594e2'), 'reopened by the practice: open, whole family';
+  assert (select done_at is null and assigned_member_id = '00000000-0000-0000-0000-0000000594b1' from care_tasks
+          where id = '00000000-0000-0000-0000-0000000594e3'), 'Mom''s task reopened by the family stays hers';
+  assert (select done_at is null and assigned_member_id = '00000000-0000-0000-0000-0000000594b1' from care_tasks
+          where id = '00000000-0000-0000-0000-0000000594e4'), 'Mom''s task reopened by the practice stays hers';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

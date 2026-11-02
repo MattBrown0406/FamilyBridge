@@ -3042,3 +3042,48 @@ begin
    where m.id = t.assigned_member_id and m.left_at is not null and t.done_at is null;
   perform set_config('familybridge.removing', '', true);
 end $$;
+
+-- 59d) Reopening a done task for someone who has left brought back an open task for a member who is gone (the
+--     family or the practice un-ticking it; verify_member_family doesn't look, since the assignee isn't changing).
+--     A done task reopened with the same assignee, who has left, now reopens as a whole-family one, whoever reopens
+--     it. Nothing else changes: a family member still can't change who a task is for, and a task for a current
+--     member reopens as theirs.
+create or replace function public.guard_task_update()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare reopened_unassigned boolean := false;
+begin
+  if pg_trigger_depth() > 1 then return new; end if;
+  -- A removal (remove_member) making an open task for the member who left a whole-family one, and nothing else.
+  if coalesce(current_setting('familybridge.removing', true), '') = 'on'
+     and old.done_at is null and old.assigned_member_id is not null and new.assigned_member_id is null
+     and (to_jsonb(new) - 'assigned_member_id') = (to_jsonb(old) - 'assigned_member_id')
+     and exists (select 1 from family_members m where m.id = old.assigned_member_id and m.left_at is not null) then
+    return new;
+  end if;
+  -- Reopening a done task whose assignee (unchanged) has left: it reopens for the whole family.
+  if old.done_at is not null and new.done_at is null and old.assigned_member_id is not null
+     and new.assigned_member_id is not distinct from old.assigned_member_id
+     and exists (select 1 from family_members m where m.id = old.assigned_member_id and m.left_at is not null) then
+    new.assigned_member_id := null;
+    reopened_unassigned := true;
+  end if;
+  if not pro_linked(old.family_id, old.org_id) then
+    if new.title <> old.title or new.detail is distinct from old.detail or new.due_day is distinct from old.due_day
+       or (new.assigned_member_id is distinct from old.assigned_member_id and not reopened_unassigned)
+       or new.family_id <> old.family_id or new.org_id <> old.org_id then
+      raise exception 'only the professional can change a task';
+    end if;
+    new.created_at := old.created_at;
+    new.created_by_staff_id := old.created_by_staff_id;
+    if new.done_at is not null and old.done_at is null then
+      new.done_by_member_id := my_member_id(old.family_id);
+      new.done_at := now();
+    elsif new.done_at is not null then
+      new.done_by_member_id := old.done_by_member_id;
+      new.done_at := old.done_at;
+    else
+      new.done_by_member_id := null;
+    end if;
+  end if;
+  return new;
+end $$;
