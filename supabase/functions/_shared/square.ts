@@ -251,14 +251,21 @@ function renewalRecorded(c: Row, bill: Row | null): boolean {
  * A new checkout waits for it: paying again would charge twice, and its record would hide the unfinished one's.
  */
 export async function unfinishedCheckout(db: SupabaseClient, orgId: string): Promise<boolean> {
-  const { data: rows, error } = await db.from('practice_checkouts').select('id, plan, period, completed_at').eq('org_id', orgId).eq('status', 'paid')
+  const { data: rows, error } = await db.from('practice_checkouts').select('id, plan, period, completed_at, square_order_id, amount_cents').eq('org_id', orgId).eq('status', 'paid')
     .gt('completed_at', new Date(Date.now() - RESUME_MS).toISOString()).order('completed_at', { ascending: false }).limit(1);
   if (error) throw error;
   const c = rows?.[0];
   if (!c) return false;
   const { data: bill, error: billError } = await db.from('practice_billing').select(BILL_FIELDS).eq('org_id', orgId).maybeSingle();
   if (billError) throw billError;
-  return !renewalRecorded(c, bill);
+  if (renewalRecorded(c, bill)) return false;
+  // Its payment was refunded: it will never be recorded, so it doesn't hold up a new checkout (a failed Square read
+  // throws, as the reads above do).
+  if (c.square_order_id) {
+    const pay = await completedPayment(c, undefined, { allowRefunded: true });
+    if (pay.ok && refundedBelow(c, pay.payment)) return false;
+  }
+  return true;
 }
 
 /**
@@ -303,8 +310,14 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
     if (age < FINISHING_MS) return { ok: false, pending: true, error: 'Still finishing this checkout.' };
     // That call failed after turning the plan on: set up the renewal, reusing a subscription it already made in
     // Square, and save it, without extending the plan again.
-    const pay = await completedPayment(c, by.paymentId);
+    const pay = await completedPayment(c, by.paymentId, { allowRefunded: true });
     if (!pay.ok) return pay;
+    // Refunded before its renewal was saved: no renewal is recorded for it. A subscription the first attempt made is
+    // cancelled and an admin is told (the plan it turned on is left for them); the checkout stops blocking new ones.
+    if (refundedBelow(c, pay.payment)) {
+      const stopped = await stopRefunded(db, c, org, pay.payment);
+      return stopped || !by.settle ? REFUNDED : { ok: false, pending: true, error: 'A refunded checkout still needs an admin.' };
+    }
     const variationId = await ensureVariation(db, plan, period); // a failure throws before anything is changed
     // The renewal starts where the first call set it (plan_until carries a day's grace past that start).
     const until = org?.plan_until ? renewalStartOf(org.plan_until) : addMonths(null, PERIOD_MONTHS[period]);
@@ -377,14 +390,19 @@ export async function finalizeCheckout(db: SupabaseClient, by: { checkoutId?: st
   return saveRenewal(db, c, org, pay.payment, pay.paymentId, until, variationId);
 }
 
-/**
- * The checkout's completed Square payment. The Payment record is the source of truth (a Payment Link's Order can stay
- * OPEN after capture). The webhook already knows the payment; the return page finds it on the order.
- */
 /** What a Square payment has left after refunds (a refunded payment stays COMPLETED, with refunded_money set). */
 const netPaid = (payment: Row) => Number(payment?.amount_money?.amount ?? 0) - Number(payment?.refunded_money?.amount ?? 0);
+/** The payment no longer pays for the checkout: refunded (in full or in part) below its price. */
+const refundedBelow = (c: Row, payment: Row) => netPaid(payment) < Number(c.amount_cents ?? 0);
+const REFUNDED = { ok: false as const, error: 'Payment was refunded.' };
 
-async function completedPayment(c: Row, knownId?: string): Promise<{ ok: true; payment: Row; paymentId: string } | { ok: false; pending?: boolean; error: string }> {
+/**
+ * The checkout's completed Square payment. The Payment record is the source of truth (a Payment Link's Order can stay
+ * OPEN after capture). The webhook already knows the payment; the return page finds it on the order. A payment
+ * refunded below the checkout's price is refused (final) unless `allowRefunded`: only a first finalize turns a plan on
+ * with it, while a retry of one already turned on, or a superseded one, still needs the payment to stop what it made.
+ */
+async function completedPayment(c: Row, knownId?: string, opts: { allowRefunded?: boolean } = {}): Promise<{ ok: true; payment: Row; paymentId: string } | { ok: false; pending?: boolean; error: string }> {
   let paymentId: string | undefined = knownId;
   if (!paymentId) {
     const { order } = await sq(`/v2/orders/${encodeURIComponent(c.square_order_id)}`);
@@ -396,7 +414,7 @@ async function completedPayment(c: Row, knownId?: string): Promise<{ ok: true; p
   if (payment?.status !== 'COMPLETED') return { ok: false, pending: true, error: `Payment is ${String(payment?.status ?? 'pending').toLowerCase()}.` };
   if ((payment.amount_money?.amount ?? 0) < c.amount_cents) return { ok: false, error: 'Payment amount does not match the plan.' };
   // A refund keeps the payment COMPLETED and sets refunded_money: what's left must still pay for the plan (final).
-  if (netPaid(payment) < c.amount_cents) return { ok: false, error: 'Payment was refunded.' };
+  if (!opts.allowRefunded && refundedBelow(c, payment)) return REFUNDED;
   return { ok: true, payment, paymentId };
 }
 
@@ -455,6 +473,61 @@ async function customerSubscriptions(customerId: string, locationId: string): Pr
 }
 
 /**
+ * A checkout whose plan was turned on, but whose payment was refunded before its renewal was saved: cancel the
+ * subscription its first attempt made (found as a retry finds it), and note it for an admin (plan_until is left as
+ * it is, for them to review). Throws if Square or the database can't be reached, so it is retried. False when it
+ * could only ask an admin (a subscription that may be charging wasn't found or couldn't be cancelled).
+ */
+async function stopRefunded(db: SupabaseClient, c: Row, org: Row | null, payment: Row): Promise<boolean> {
+  const plan = c.plan as Plan, period = c.period as Period;
+  const head = `Payment refunded before its renewal was saved (checkout ${c.id})`;
+  let customerId: string | null = payment.customer_id ?? null;
+  if (!customerId && c.renewal_setup !== 'no_customer') {
+    const own = (await practiceCustomers(c.org_id)).filter((x) => x.note === checkoutNote(c.id));
+    if (own.length === 1) customerId = own[0].id as string;
+  }
+  let note: string;
+  let stopped = true;
+  // An outcome that says nothing new (nothing of its own found, e.g. once its cancelled subscription has ended) keeps
+  // an earlier note about this checkout.
+  let weak = false;
+  if (!customerId && c.renewal_setup === 'no_customer') {
+    note = `${head}: it made no Square subscription. Review plan_until.`;
+  } else if (!customerId) {
+    note = `${head} — check Square for a subscription for this practice and cancel it, then review plan_until.`;
+    stopped = false;
+  } else {
+    const variationId = (await readVariation(db, plan, period))?.variation_id ?? null;
+    const until = org?.plan_until ? renewalStartOf(org.plan_until) : addMonths(null, PERIOD_MONTHS[period]);
+    const found = variationId ? await findCheckoutSubscription(db, c, customerId, payment.location_id, variationId, until) : null;
+    if (!found) {
+      note = `${head}: no Square subscription of its own was found. Review plan_until.`;
+      weak = true;
+    } else if (found.canceled_date) {
+      note = `${head}: its Square subscription ${found.id} is cancelled. Review plan_until.`;
+    } else {
+      const cancelled = await sq(`/v2/subscriptions/${found.id}/cancel`, { method: 'POST' }).then(() => true, (e) => {
+        console.error('cancel subscription of a refunded checkout', c.id, found.id, e);
+        return false;
+      });
+      note = cancelled
+        ? `${head}: its Square subscription ${found.id} is cancelled. Review plan_until.`
+        : `${head}: its Square subscription ${found.id} couldn't be cancelled — cancel it in Square, then review plan_until.`;
+      stopped = cancelled;
+    }
+  }
+  // A first purchase has no billing row to hold the note: one is made (manual, no renewal, no payment recorded).
+  const { data: row, error: rowError } = await db.from('practice_billing').select('org_id').eq('org_id', c.org_id).maybeSingle();
+  if (rowError) throw rowError;
+  if (!row) {
+    const { error } = await db.from('practice_billing').insert({ org_id: c.org_id, source: 'square', status: 'manual', plan, period, note: null, updated_at: new Date().toISOString() });
+    if (error && error.code !== '23505') throw error;
+  }
+  await editNote(db, c.org_id, (lines) => (weak && lines.some((l) => l.startsWith(head)) ? lines : [...lines.filter((l) => !l.startsWith(head)), note]), { updated_at: new Date().toISOString() });
+  return stopped;
+}
+
+/**
  * A checkout superseded by a later, saved one before its own record was saved: cancel a live subscription it made.
  * Only one that can be this checkout's: this customer's, on this checkout's plan, created between its claim and the
  * later checkout's claim (each with leeway: the attempts can overlap by seconds), and on no practice's billing record
@@ -466,7 +539,7 @@ async function stopSuperseded(db: SupabaseClient, c: Row, later: Row, paymentId?
     // Next to any other (e.g. an admin's) note, never in its place: a stray subscription may be charging the card.
     await editNote(db, c.org_id, addNote(note), { updated_at: new Date().toISOString() });
   };
-  const pay = await completedPayment(c, paymentId);
+  const pay = await completedPayment(c, paymentId, { allowRefunded: true });
   if (!pay.ok) {
     console.error('superseded checkout: payment not found', c.id, pay.error);
     return true;

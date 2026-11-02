@@ -1176,3 +1176,50 @@ test('paidOpenCheckout: a pending checkout whose payment was refunded below its 
   none.setHook(refundedPay(0));
   assert.equal(await none.shared.paidOpenCheckout(none.db, O), true);
 });
+
+// Round 79: a refund doesn't stop a retry or a superseded checkout from stopping what the first attempt made.
+test('finalizeCheckout: a superseded checkout whose payment was refunded still has its stray subscription cancelled', async () => {
+  const h = harness({ billing: { source: 'square', status: 'past_due', plan: 'solo', period: 'monthly', square_subscription_id: 'OLD', square_customer_id: 'CUST', last_payment_at: new Date(Date.now() - 30 * DAY).toISOString() } });
+  h.tables.practice_checkouts.push({ id: 'B', org_id: O, plan: 'practice', period: 'monthly', amount_cents: 39900, square_order_id: 'ORDB', status: 'pending', completed_at: null });
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500);
+  assert.ok(h.subs.NEW1, 'the first attempt made a subscription');
+  h.setFail();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(((await h.finalize({ checkoutId: 'B' })) as Row).ok, true);
+  // Charged twice: A's payment is refunded in Square, which sends payment.updated (still COMPLETED).
+  h.setHook(refundedPay(14900));
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.ok(h.subs.NEW1.canceled_date, 'the stray subscription is cancelled');
+  assert.equal(await h.shared.settlePaidCheckouts(h.db, O), true);
+});
+
+test('finalizeCheckout: a retry after the payment was refunded cancels the first attempt\'s subscription, notes it, records no renewal and blocks no new checkout', async () => {
+  const h = harness();
+  h.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  assert.equal(await h.webhook(paidEvent), 500);
+  h.setFail();
+  const extended = h.planUntil();
+  assert.ok(h.subs.NEW1 && !h.subs.NEW1.canceled_date);
+  h.ageClaim(10 * 60e3);
+  h.setHook(refundedPay(14900));
+  assert.equal(await h.webhook(paidEvent), 200, 'final: Square stops sending it');
+  assert.ok(h.subs.NEW1.canceled_date, 'the first attempt\'s subscription is cancelled');
+  assert.equal(h.square.filter((x) => x === 'POST /v2/subscriptions').length, 1, 'no new subscription');
+  const bill = h.bill();
+  assert.equal(bill.square_subscription_id ?? null, null, 'no renewal recorded');
+  assert.equal(bill.last_payment_at ?? null, null);
+  assert.match(bill.note, new RegExp(`Payment refunded before its renewal was saved \\(checkout ${CK}\\): its Square subscription NEW1 is cancelled\\. Review plan_until\\.`));
+  assert.equal(h.planUntil(), extended, 'the plan is left for an admin');
+  assert.equal(await h.shared.unfinishedCheckout(h.db, O), false, 'a new checkout is not held up');
+  assert.equal(await h.shared.settlePaidCheckouts(h.db, O), true);
+  // Again (Square resends the event): the same single note.
+  assert.equal(await h.webhook(paidEvent), 200);
+  assert.equal(h.bill().note.split('\n').filter((l: string) => l.includes('Payment refunded')).length, 1);
+  // Without a refund, the same unfinished checkout still holds up a new one.
+  const plain = harness();
+  plain.setFail((t, op) => t === 'practice_billing' && op === 'upsert');
+  await plain.webhook(paidEvent);
+  plain.setFail();
+  assert.equal(await plain.shared.unfinishedCheckout(plain.db, O), true);
+});
