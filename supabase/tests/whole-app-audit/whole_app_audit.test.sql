@@ -4815,5 +4815,54 @@ do $$ declare full_ jsonb := '{"money":true,"meetings":true,"appointments":true,
 end $$;
 reset role;
 
+-- 60h) Pending requests to one practice: create_handoff and invite_to_practice take the family lock before the
+--      "already pending" check, and so does decide_handoff; accepting one request cancels every other pending request
+--      to that practice (a duplicate from before the lock included), so a leftover can't be accepted later.
+reset role;
+do $$ begin
+  assert (select pg_get_functiondef('public.create_handoff(uuid, uuid, text, text, boolean, boolean, boolean)'::regprocedure)
+          like '%from families where id = p_family for update;%if exists (select 1 from care_handoffs%'), 'create_handoff locks the family before the check';
+  assert (select pg_get_functiondef('public.invite_to_practice(uuid, uuid, text)'::regprocedure)
+          like '%from families where id = p_family for update;%if exists (select 1 from care_handoffs%'), 'invite_to_practice too';
+  assert (select pg_get_functiondef('public.decide_handoff(uuid, boolean, jsonb)'::regprocedure)
+          like '%from families where id = fid for update;%from care_handoffs where id = p_handoff for update%'), 'decide_handoff: the family, then the request';
+end $$;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000608a1'), ('00000000-0000-0000-0000-0000000608a2');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000608f1', 'Handoffs 60h');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000608b1', '00000000-0000-0000-0000-0000000608f1', '00000000-0000-0000-0000-0000000608a1', 'Mom', 'parent', 'active');
+insert into organizations(id, name, kind, connect_code, staff_code) values
+  ('00000000-0000-0000-0000-0000000608c1', 'From 608', 'interventionist', 'F608C0DE', 'S608C0DE'),
+  ('00000000-0000-0000-0000-0000000608c2', 'To 608', 'interventionist', 'T608C0DE', 'S608C0D2');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000608d1', '00000000-0000-0000-0000-0000000608c1', '00000000-0000-0000-0000-0000000608a2', 'Lead', 'owner', 'active');
+insert into family_links(id, family_id, org_id, status, kind, scopes) values
+  ('00000000-0000-0000-0000-0000000608e1', '00000000-0000-0000-0000-0000000608f1', '00000000-0000-0000-0000-0000000608c1', 'active', 'ongoing', '{"chat":true}');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000608a2';
+create temp table h60h as select create_handoff('00000000-0000-0000-0000-0000000608f1', '00000000-0000-0000-0000-0000000608c1', 'T608C0DE', 'first', false, false, false) as h;
+do $$ declare ok boolean := false; begin
+  begin
+    perform create_handoff('00000000-0000-0000-0000-0000000608f1', '00000000-0000-0000-0000-0000000608c1', 'T608C0DE', 'again', false, false, false);
+  exception when others then ok := sqlerrm = 'already pending';
+  end;
+  assert ok, 'a second request to the same practice is refused';
+end $$;
+reset role;
+grant all on h60h to authenticated;
+-- A duplicate pending request (as two requests at once could leave before the lock).
+insert into care_handoffs(id, family_id, from_org, to_org, from_org_name, to_org_name, to_org_kind, note, include_history, include_notes, end_my_care)
+values ('00000000-0000-0000-0000-000000060801', '00000000-0000-0000-0000-0000000608f1', '00000000-0000-0000-0000-0000000608c1',
+        '00000000-0000-0000-0000-0000000608c2', 'From 608', 'To 608', 'interventionist', 'duplicate', false, false, false);
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000608a1';
+select decide_handoff(h, true, '{"chat":false}') from h60h;
+reset role;
+do $$ begin
+  assert (select status = 'accepted' from care_handoffs where id = (select h from h60h)), 'the request is accepted';
+  assert (select status = 'cancelled' from care_handoffs where id = '00000000-0000-0000-0000-000000060801'), 'the duplicate is cancelled';
+  assert not exists (select 1 from care_handoffs where family_id = '00000000-0000-0000-0000-0000000608f1' and status = 'pending'), 'nothing left pending';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
