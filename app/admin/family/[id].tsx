@@ -5,6 +5,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { DangerConfirm } from '@/components/admin/DangerConfirm';
 import { useAdminQuery } from '@/components/admin/useAdmin';
 import { Avatar, Body, Button, Card, Chips, H2, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
+import { adminLinkExpired, adminLinkLive } from '@/lib/adminLinks';
 import { dayKey, fmtDay, fmtWhen } from '@/lib/dates';
 import type { AdminMember } from '@/lib/adminApi';
 import { splitMembers } from '@/lib/adminMembers';
@@ -118,9 +119,10 @@ export default function AdminFamily() {
           <Card key={l.id} style={{ gap: 4 }}>
             <Row style={{ justifyContent: 'space-between' }}>
               <Body style={{ fontWeight: '700', flex: 1 }}>{l.orgName}</Body>
-              <Pill text={l.kind === 'crisis' ? t('crisisSession') : t(`linkStatus.${l.status}`)} color={l.status === 'active' ? colors.sage : colors.muted} />
+              <Pill text={l.kind !== 'crisis' ? t(`linkStatus.${l.status}`) : adminLinkLive(l) ? t('crisisSession') : t('crisisSessionEnded')} color={adminLinkLive(l) ? colors.sage : colors.muted} />
             </Row>
-            {l.expiresAt ? <Small>{t('endsAt', { when: fmtWhen(l.expiresAt) })}</Small> : null}
+            {l.expiresAt && adminLinkLive(l) ? <Small>{t('endsAt', { when: fmtWhen(l.expiresAt) })}</Small> : null}
+            {l.expiresAt && adminLinkExpired(l) ? <Small>{t('endedAt', { when: fmtWhen(l.expiresAt) })}</Small> : null}
           </Card>
         ))}
       </Section>

@@ -29,6 +29,8 @@ function mount(opts: { failPeriod?: boolean } = {}) {
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react-native': { ActivityIndicator: 'AI', Switch: 'SW', Text: 'T', View: 'V' },
     '@/components/admin/DangerConfirm': { DangerConfirm: 'DC' },
+    '@/components/admin/ConfirmSwitch': { ConfirmSwitch: 'CS' },
+    '@/lib/adminLinks': { adminLinkLive: () => true, adminLinkExpired: () => false, ADMIN_LIST_MAX: 200, adminListCapped: () => false },
     '@/components/admin/useAdmin': { useAdminQuery: () => ({ data: p, error: null, reload: async () => {}, api }) },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': { dayKey: () => '', fmtDay: () => '', fmtWhen: () => '' },
@@ -40,7 +42,7 @@ function mount(opts: { failPeriod?: boolean } = {}) {
   const all = (n: any, out: any[] = []): any[] => { if (!n || typeof n !== 'object') return out; if (Array.isArray(n)) { n.forEach((x) => all(x, out)); return out; } if (n.props) out.push(n); all(n.props?.children, out); return out; };
   const render = () => { at = 0; const tree = all(AdminPractice()); return { tree, plans: tree.filter((n) => n.type === 'Chips')[0].props, periods: tree.filter((n) => n.type === 'Chips')[1].props, extend: tree.find((n) => n.type === 'Button' && String(n.props.title).startsWith('planExtend.')).props, removeCard: tree.some((n) => n.props.title === 'confirm.removePlanYes') }; };
   // Starts the slow crisis-line switch; wrapped so awaiting this doesn't wait for the action itself.
-  const slow = async () => { const running = render().tree.find((n) => n.type === 'SW').props.onValueChange(true); await tick(); return { running }; };
+  const slow = async () => { const running = render().tree.find((n) => n.type === 'CS').props.onConfirm(true); await tick(); return { running }; };
   return { render, slow, gate, runs };
 }
 

@@ -2,13 +2,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ConfirmSwitch } from '@/components/admin/ConfirmSwitch';
 import { DangerConfirm } from '@/components/admin/DangerConfirm';
 import { useAdminApi, useAdminQuery } from '@/components/admin/useAdmin';
 import { Segmented } from '@/components/care/Segmented';
 import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Small } from '@/components/ui';
 import { fmtDay, dayKey, relTime } from '@/lib/dates';
 import type { AdminAccount } from '@/lib/adminApi';
+import { ADMIN_LIST_MAX, adminListCapped } from '@/lib/adminLinks';
 import { flagOn } from '@/lib/configFlag';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
@@ -101,13 +103,25 @@ function Overview({ go }: { go: (s: Section) => void }) {
   );
 }
 
+/** The list stops at the server's limit: say so, so a family or practice that isn't here isn't read as missing. */
+function useCappedNote(list: { length: number; capped?: boolean } | null, q: string, tile: 'families' | 'practices') {
+  const { t } = useTranslation('admin');
+  // The Overview's count is read only for a list that's full (it's what says there are more).
+  const full = !!list && list.length >= ADMIN_LIST_MAX;
+  const { data: overview } = useAdminQuery((api) => (full ? api.overview() : Promise.resolve(null)), [full]);
+  if (!list || !adminListCapped(list, overview?.[tile], !!q.trim())) return null;
+  return <Small style={{ color: colors.ink }}>{t(`listCapped.${tile}`, { count: list.length })}</Small>;
+}
+
 function Families({ q }: { q: string }) {
   const { t } = useTranslation('admin');
   const { data, error, reload } = useAdminQuery((api) => api.families(q.trim() || undefined), [q]);
+  const capped = useCappedNote(data, q, 'families');
   if (!data) return <Loading error={error} reload={reload} />;
   if (!data.length) return <Empty icon="home-outline" title={t('empty.families')} body={q ? t('empty.search') : t('empty.familiesBody')} />;
   return (
     <View style={{ gap: space(2.5) }}>
+      {capped}
       {data.map((f) => (
         <Pressable accessibilityRole="button" key={f.id} onPress={() => router.push({ pathname: '/admin/family/[id]', params: { id: f.id } })}>
           <Card style={{ gap: 6 }}>
@@ -132,10 +146,12 @@ function Families({ q }: { q: string }) {
 function Practices({ q }: { q: string }) {
   const { t } = useTranslation('admin');
   const { data, error, reload } = useAdminQuery((api) => api.practices(q.trim() || undefined), [q]);
+  const capped = useCappedNote(data, q, 'practices');
   if (!data) return <Loading error={error} reload={reload} />;
   if (!data.length) return <Empty icon="business-outline" title={t('empty.practices')} body={q ? t('empty.search') : t('empty.practicesBody')} />;
   return (
     <View style={{ gap: space(2.5) }}>
+      {capped}
       {data.map((p) => (
         <Pressable accessibilityRole="button" key={p.id} onPress={() => router.push({ pathname: '/admin/practice/[id]', params: { id: p.id } })}>
           <Card style={{ gap: 6 }}>
@@ -240,28 +256,25 @@ function Settings() {
   const requiresPlus = flagOn(data.config.crisis_requires_plus);
   return (
     <Card style={{ gap: space(2) }}>
-      <Row style={{ alignItems: 'flex-start' }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Body style={{ fontWeight: '800' }}>{t('settings.crisisPlus')}</Body>
-          <Small>{t('settings.crisisPlusBody')}</Small>
-        </View>
-        <Switch
-          accessibilityLabel={t('settings.crisisPlus')}
-          value={requiresPlus}
-          disabled={busy}
-          onValueChange={(v) =>
-            guard(async () => {
-              setSettingErr(null);
-              try {
-                await api.run({ action: 'config.set', key: 'crisis_requires_plus', value: v });
-              } catch (e) {
-                setSettingErr(e instanceof Error ? e.message : String(e));
-              }
-              await reload();
-            })
-          }
-        />
-      </Row>
+      <ConfirmSwitch
+        title={t('settings.crisisPlus')}
+        body={t('settings.crisisPlusBody')}
+        value={requiresPlus}
+        disabled={busy}
+        messageOn={t('confirm.crisisPlusOn')}
+        messageOff={t('confirm.crisisPlusOff')}
+        onConfirm={(v) =>
+          guard(async () => {
+            setSettingErr(null);
+            try {
+              await api.run({ action: 'config.set', key: 'crisis_requires_plus', value: v });
+            } catch (e) {
+              setSettingErr(e instanceof Error ? e.message : String(e));
+            }
+            await reload();
+          })
+        }
+      />
       {settingErr ? <Small style={{ color: colors.coral }}>{settingErr}</Small> : null}
     </Card>
   );
