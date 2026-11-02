@@ -51,7 +51,7 @@ test('ProNotLoaded: a spinner while loading, the load error otherwise', () => {
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'expo-router': { Stack: { Screen: 'StackScreen' } }, 'react-native': { ActivityIndicator: 'AI' },
     react: { useState: (i: any) => [i, () => {}] },
-    '@/components/ui': { Screen: 'Screen', Small: 'Small', Button: 'Button' }, '@/store/ProStore': { usePro: () => state }, '@/theme': { colors: {} },
+    '@/components/ui': { Screen: 'Screen', Small: 'Small', Button: 'Button' }, '@/lib/errors': { friendlyError: (_m: any, f: string) => f }, '@/store/ProStore': { usePro: () => state }, '@/theme': { colors: {} },
   });
   assert.ok(find(ProNotLoaded({ title: 'X' }), (n) => n.type === 'AI'));
   assert.ok(find(ProNotLoaded({ title: 'X' }), (n) => n.type === 'StackScreen' && n.props.options.title === 'X'));
@@ -75,7 +75,7 @@ test('ProNotLoaded keeps what is given under it', () => {
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'expo-router': { Stack: { Screen: 'StackScreen' } }, 'react-native': { ActivityIndicator: 'AI' },
     react: { useState: (i: any) => [i, () => {}] },
-    '@/components/ui': { Screen: 'Screen', Small: 'Small', Button: 'Button' }, '@/store/ProStore': { usePro: () => ({ loading: false, error: 'x', refresh: async () => {} }) }, '@/theme': { colors: {} },
+    '@/components/ui': { Screen: 'Screen', Small: 'Small', Button: 'Button' }, '@/lib/errors': { friendlyError: (_m: any, f: string) => f }, '@/store/ProStore': { usePro: () => ({ loading: false, error: 'x', refresh: async () => {} }) }, '@/theme': { colors: {} },
   });
   assert.ok(find(ProNotLoaded({ children: { type: 'Out', props: {} } }), (n) => n.type === 'Out'));
 });
@@ -90,7 +90,7 @@ test('ProNotLoaded: Retry once the read is over, reading again through refresh()
   const { ProNotLoaded } = loadModule('src/components/pro/ProNotLoaded.tsx', {
     react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-i18next': { useTranslation: (ns: string) => ({ t: (k: string) => `${ns}:${k}` }) },
     'expo-router': { Stack: { Screen: 'StackScreen' } }, 'react-native': { ActivityIndicator: 'AI' },
-    '@/components/ui': { Screen: 'Screen', Small: 'Small', Button: 'Button' }, '@/store/ProStore': { usePro: () => state }, '@/theme': { colors: {} },
+    '@/components/ui': { Screen: 'Screen', Small: 'Small', Button: 'Button' }, '@/lib/errors': { friendlyError: (_m: any, f: string) => f }, '@/store/ProStore': { usePro: () => state }, '@/theme': { colors: {} },
   });
   const draw = () => { at = 0; return ProNotLoaded({}); };
   const button = () => find(draw(), (n) => n.type === 'Button');
@@ -110,6 +110,7 @@ test('ProNotLoaded: Retry once the read is over, reading again through refresh()
   finish();
   await new Promise((r) => setImmediate(r));
   assert.ok(!button().props.disabled, 'on again once that read failed (no unhandled rejection)');
+  assert.ok(find(draw(), (n) => n.type === 'Small' && n.props.children === 'pro:loadFailed'), 'the failed read shows its error');
   const keys: Record<string, [string, string]> = { en: ['Retry', 'Retrying…'], es: ['Reintentar', 'Reintentando…'] };
   for (const l of ['en', 'es']) {
     const pro = JSON.parse(readFileSync(`src/locales/${l}/pro.json`, 'utf8'));
