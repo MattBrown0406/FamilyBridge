@@ -9,6 +9,9 @@ import { buyCrisisSession, getCrisisPackage } from '@/lib/purchases';
 import { useFamily } from '@/store/FamilyStore';
 import type { CareHandoff, CareTask, FamilyCare, Organization, Scopes } from '@/types';
 
+// The same cleaning as cleanCode in src/lib/links.ts (upper-case, only A-Z0-9), so "ab12 cd34" or "AB12-CD34" finds the practice.
+const cleanCode = (code: string) => code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+
 const EMPTY: FamilyCare = { links: [], orgs: [], staff: [], tasks: [], messages: [], sessions: [], access: [] };
 
 /** Demo practices a family can "connect" to by code while exploring offline. */
@@ -53,7 +56,7 @@ export function useCare() {
    */
   const previewOrg = useCallback(
     async (code: string): Promise<{ org: Organization | null; error: string | null }> => {
-      const c = code.trim().toUpperCase();
+      const c = cleanCode(code);
       if (!synced || !supabase) return { org: DEMO_CODES[c] ?? null, error: null };
       const { data, error } = await supabase.rpc('preview_org', { p_code: c }).then(
         (r) => r,
@@ -69,7 +72,7 @@ export function useCare() {
   const connect = useCallback(
     async (code: string, scopes: Scopes, org: Organization): Promise<string | null> => {
       if (synced && supabase && state.familyId) {
-        const { error } = await supabase.rpc('connect_org', { p_family: state.familyId, p_code: code.trim().toUpperCase(), p_scopes: scopes });
+        const { error } = await supabase.rpc('connect_org', { p_family: state.familyId, p_code: cleanCode(code), p_scopes: scopes });
         if (error) return friendlyError(error.message);
         await refresh();
         return null;

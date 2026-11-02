@@ -10,6 +10,7 @@ import { ScopeToggles } from '@/components/care/ScopeToggles';
 import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { fmtWhen } from '@/lib/dates';
 import { familyPendingHandoffs } from '@/lib/handoffs';
+import { cleanCode } from '@/lib/links';
 import { clearPendingConnect, readPendingConnect } from '@/lib/pendingConnect';
 import { useFamily } from '@/store/FamilyStore';
 import { useCare } from '@/store/useCare';
@@ -26,7 +27,7 @@ export default function Professionals() {
   const loaded = mode !== 'loading';
   // A code from sign-up or a provider's connect link arrives here ready to look up.
   const params = useLocalSearchParams<{ code?: string }>();
-  const clean = (c?: string | null) => (c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  const clean = (c?: string | null) => cleanCode(c ?? '').slice(0, 12);
   const [code, setCode] = useState(() => clean(params.code));
   // The practice a lookup found, with the code it was found by: Connect sends that code, never the field's.
   const [found, setFound] = useState<{ org: Organization; code: string } | null>(null);
@@ -43,7 +44,7 @@ export default function Professionals() {
   current.current = code;
   const latest = useRef(0);
   const editCode = (v: string) => {
-    const next = v.toUpperCase();
+    const next = cleanCode(v);
     current.current = next;
     setCode(next);
     setFound((f) => (f && f.code !== next ? null : f));
@@ -181,7 +182,7 @@ export default function Professionals() {
             <>
               <Small>{t('connect.howTo')}</Small>
               <Field value={code} onChangeText={editCode} editable={!busy} placeholder={t('connect.placeholder')} autoCapitalize="characters" />
-              <Button title={t('connect.lookUp')} icon="search" disabled={busy || code.trim().length < 6} onPress={() => lookUp()} />
+              <Button title={t('connect.lookUp')} icon="search" disabled={busy || code.length < 6} onPress={() => lookUp()} />
             </>
           )}
           {err ? <Small style={{ color: colors.coralDeep }}>{err}</Small> : null}

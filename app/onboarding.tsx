@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Body, Button, Card, Chips, Field, H1, Label, Small } from '@/components/ui';
 import { addDays, dayKey } from '@/lib/dates';
+import { cleanCode } from '@/lib/links';
 import { clearPendingConnect, clearPendingInvite, markFreshFamily, readPendingConnect, readPendingInvite, savePendingConnect } from '@/lib/pendingConnect';
 import { asksStage, createReady, MAX_DAYS, parseDays, stageFor } from '@/lib/onboardingForm';
 import { useFamily } from '@/store/FamilyStore';
@@ -53,7 +54,7 @@ export default function Onboarding() {
     void readPendingInvite().then((c) => {
       if (!c) return;
       setPath((p) => p ?? 'join');
-      setCode((v) => v || c);
+      setCode((v) => v || cleanCode(c));
     });
     // Opened from a practice's connect link: the provider code is already filled in.
     void readPendingConnect().then((c) => {
@@ -86,9 +87,9 @@ export default function Onboarding() {
     const made = path === 'create' ? await createFamily(familyName, you, start, chosen ? { stage: chosen, focus: role !== 'recovery' ? focus ?? undefined : undefined } : undefined) : null;
     const e =
       made ? made.error
-      : path === 'join' ? await joinFamily(code, you)
+      : path === 'join' ? await joinFamily(cleanCode(code), you)
       : path === 'practice' ? await createOrg(orgName, orgKind, pro)
-      : await joinOrg(staffCode, pro);
+      : await joinOrg(cleanCode(staffCode), pro);
     setBusy(false);
     // Joined, or made a family: the invite from the link is used up, and a family made here is marked fresh. Only on
     // the store's word (created): also when its start didn't save (an error) or its first read failed (this screen is
@@ -103,7 +104,7 @@ export default function Onboarding() {
     if (e) setErr(e);
   };
 
-  const valid = name.trim() && (path === 'create' ? createReady(name, familyName, role, stage) : path === 'practice' ? orgName.trim() : (path === 'staff' ? staffCode : code).trim().length >= 6);
+  const valid = name.trim() && (path === 'create' ? createReady(name, familyName, role, stage) : path === 'practice' ? orgName.trim() : cleanCode(path === 'staff' ? staffCode : code).length >= 6);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -160,7 +161,7 @@ export default function Onboarding() {
                 <Chips options={ORG_KINDS} value={orgKind} onChange={setOrgKind} labels={Object.fromEntries(ORG_KINDS.map((k) => [k, t(`pro:kinds.${k}`)])) as Record<(typeof ORG_KINDS)[number], string>} />
               </>
             ) : (
-              <Field label={t('pro:onboarding.staffCode')} value={staffCode} onChangeText={(v) => setStaffCode(v.toUpperCase())} autoCapitalize="characters" placeholder={t('pro:onboarding.staffCodePlaceholder')} />
+              <Field label={t('pro:onboarding.staffCode')} value={staffCode} onChangeText={(v) => setStaffCode(cleanCode(v))} autoCapitalize="characters" placeholder={t('pro:onboarding.staffCodePlaceholder')} />
             )}
             <Field label={t('pro:onboarding.yourName')} value={name} onChangeText={setName} />
             <Field label={t('pro:onboarding.yourTitle')} value={title} onChangeText={setTitle} placeholder={t('pro:onboarding.titlePlaceholder')} />
@@ -172,7 +173,7 @@ export default function Onboarding() {
             {path === 'create' ? (
               <Field label={t('onboarding.familyName')} value={familyName} onChangeText={setFamilyName} placeholder={t('onboarding.familyNamePlaceholder')} />
             ) : (
-              <Field label={t('onboarding.inviteCode')} value={code} onChangeText={(v) => setCode(v.toUpperCase())} autoCapitalize="characters" placeholder={t('onboarding.inviteCodePlaceholder')} />
+              <Field label={t('onboarding.inviteCode')} value={code} onChangeText={(v) => setCode(cleanCode(v))} autoCapitalize="characters" placeholder={t('onboarding.inviteCodePlaceholder')} />
             )}
             <Field label={t('onboarding.firstName')} value={name} onChangeText={setName} />
             <Label>{t('onboarding.role')}</Label>

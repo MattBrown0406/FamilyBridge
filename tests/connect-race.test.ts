@@ -27,6 +27,7 @@ function mount() {
     '@/components/care/CareJourney': { CareJourney: 'CJ' }, '@/components/care/HandoffReview': { HandoffReview: 'HR' }, '@/components/care/ScopeToggles': { ScopeToggles: 'ST' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': { fmtWhen: () => '' }, '@/lib/handoffs': { familyPendingHandoffs: () => [] },
+    '@/lib/links': { cleanCode: (c: string) => c.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') },
     '@/lib/pendingConnect': { clearPendingConnect: async () => {}, readPendingConnect: async () => null },
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'synced' }) },
     '@/store/useCare': { useCare: () => ({
