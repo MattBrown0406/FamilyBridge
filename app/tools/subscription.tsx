@@ -15,6 +15,8 @@ import { colors, space } from '@/theme';
 const BENEFITS = ['coach', 'sos', 'family', 'support'] as const;
 /** RevenueCat package types → how often it bills (shown next to the App Store's price). */
 const PERIODS: Partial<Record<string, string>> = { WEEKLY: 'week', MONTHLY: 'month', TWO_MONTH: 'twoMonths', THREE_MONTH: 'threeMonths', SIX_MONTH: 'sixMonths', ANNUAL: 'year' };
+/** RevenueCat's PURCHASES_ERROR_CODE.PAYMENT_PENDING_ERROR. */
+const PAYMENT_PENDING = '20';
 
 export default function Subscription() {
   const { t } = useTranslation('subscription');
@@ -81,7 +83,8 @@ export default function Subscription() {
       else setMsg(t('pending'));
     } catch (e) {
       const cancelled = (e as { userCancelled?: boolean })?.userCancelled;
-      if (!cancelled) setMsg(t('failed'));
+      // Ask to Buy or a held payment: nothing was refused, and it can still be charged once approved.
+      if (!cancelled) setMsg(t(String((e as { code?: unknown })?.code) === PAYMENT_PENDING ? 'paymentPending' : 'failed'));
       return;
     } finally {
       setBusy(null);
@@ -97,7 +100,7 @@ export default function Subscription() {
       if (!(await restore())) return setMsg(t('nothingToRestore'));
       setDone('restored');
     } catch {
-      return setMsg(t('failed'));
+      return setMsg(t('restoreFailed'));
     } finally {
       setBusy(null);
     }
@@ -177,7 +180,7 @@ export default function Subscription() {
 
       {storeReady ? <Button kind="ghost" title={busy === 'restore' ? t('common:actions.oneMoment') : t('restore')} onPress={restoreAll} disabled={!!busy} /> : null}
       <Small style={{ textAlign: 'center' }}>{t('legal')}</Small>
-      <Row style={{ justifyContent: 'center', gap: space(4) }}>
+      <Row style={{ justifyContent: 'center', gap: space(2), flexWrap: 'wrap' }}>
         <Button small kind="ghost" title={t('terms')} onPress={() => Linking.openURL(TERMS_URL)} />
         <Button small kind="ghost" title={t('privacy')} onPress={() => Linking.openURL(PRIVACY_URL)} />
         <Button small kind="ghost" title={t('eula')} onPress={() => Linking.openURL('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/')} />

@@ -7,7 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, Field, Row, Small } from '@/components/ui';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
-import { readPendingInvite } from '@/lib/pendingConnect';
+import { APP_STORE_URL } from '@/lib/links';
+import { readPendingConnect, readPendingInvite } from '@/lib/pendingConnect';
 import { CONFIRM_EMAIL, friendlyAuthError } from '@/lib/authErrors';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
@@ -32,8 +33,11 @@ export default function Welcome() {
   const [note, setNote] = useState<string | null>(null);
   // Opened from a family invite link: say so, and that the code is saved for after sign-up.
   const [invite, setInvite] = useState<string | null>(null);
+  // Or a practice's connect link. Either way, on the web, offer the phone app they were probably sent here to get.
+  const [connect, setConnect] = useState<string | null>(null);
   useEffect(() => {
     void readPendingInvite().then(setInvite);
+    void readPendingConnect().then(setConnect);
   }, []);
 
   // Password reset: Supabase emails a link that opens the app on /reset-password.
@@ -82,6 +86,7 @@ export default function Welcome() {
               <Small style={{ color: colors.ink }}>{t('welcome.invitedSub', { code: invite })}</Small>
             </Card>
           ) : null}
+          {Platform.OS === 'web' && (invite || connect) ? <Button kind="secondary" icon="logo-apple" title={t('welcome.getApp')} onPress={() => void RNLinking.openURL(APP_STORE_URL)} /> : null}
           {supabase ? (
           <Card style={styles.card}>
             {/* Pressables, not Text with onPress: on the web only these get a tab stop and answer Enter (and Space, which

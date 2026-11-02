@@ -153,14 +153,20 @@ export const APPROVER_ROLES = ['parent', 'spouse', 'grandparent'] as const;
 export const isApprover = (m: Member) => (APPROVER_ROLES as readonly string[]).includes(m.role);
 /**
  * Parents/partners manage the family. With no parent/partner account, others stand in — the person in recovery only
- * while nobody else has an account (e.g. they started the family). Matches is_family_approver; the demo counts everyone.
+ * while every account in the family is in recovery, and then the earliest to join (members load in the order they
+ * joined). Matches is_family_approver; the demo counts everyone.
  */
 export const canManageFamily = (me: Member, members: Member[], demo = false) => {
-  const hasAccount = (m: Member) => !m.left && (!!m.userId || demo);
+  const hasAccount = (m: Member) => !m.left && m.status !== 'pending' && (!!m.userId || demo);
   if (isApprover(me)) return true;
   if (members.some((m) => isApprover(m) && hasAccount(m))) return false;
-  return me.role !== 'recovery' || !members.some((m) => m.id !== me.id && hasAccount(m));
+  if (me.role !== 'recovery') return true;
+  const accounts = members.filter(hasAccount);
+  return accounts.every((m) => m.role === 'recovery') && (accounts[0]?.id ?? me.id) === me.id;
 };
+
+/** Who can vote on the family's money requests: its approvers with an account, stand-ins included (the demo counts everyone). */
+export const moneyApprovers = (members: Member[], demo = false) => members.filter((m) => !m.left && m.status !== 'pending' && (demo || !!m.userId) && canManageFamily(m, members, demo));
 
 export { milestone } from './milestone';
 

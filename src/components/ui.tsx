@@ -287,7 +287,7 @@ const s = StyleSheet.create({
   maxWidth: { width: '100%', maxWidth: 760, alignSelf: 'center' },
   pad: { padding: space(4), gap: space(3) },
   card: { backgroundColor: colors.card, borderRadius: radius.md, padding: space(4), borderWidth: 1, borderColor: colors.line },
-  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: space(2) },
+  sectionHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: space(2), marginBottom: space(2) },
   btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 13, paddingHorizontal: 18, borderRadius: radius.pill, borderWidth: 1 },
   btnSmall: { paddingVertical: 7, paddingHorizontal: 12 },
   btnText: { fontSize: 15, fontWeight: '700' },

@@ -2,6 +2,8 @@ import type { FinanceRequest, FinanceRules } from '../types';
 
 /** The family's default, as on the server (finance_rules' default and its vote check). */
 export const DEFAULT_APPROVALS = 2;
+/** The rules every family starts with (finance_rules' column default): nobody has agreed to them yet. */
+export const DEFAULT_FINANCE_RULES: FinanceRules = { monthlyCap: 600, noCash: true, requireReceipt: true, approvalsNeeded: DEFAULT_APPROVALS };
 /** The most a new save stores; the server also caps it at the number of approvers when it counts votes. */
 export const MAX_APPROVALS = 10;
 /** How the server reads a stored value of more than six digits. */

@@ -49,7 +49,9 @@
   "money": {
     "title": "This month's money",
     "ofLimit": "of {{cap}} agreed limit",
-    "noCash": "No cash"
+    "ofSuggested": "of {{cap}} suggested limit",
+    "noCash": "No cash",
+    "noCashSuggested": "Suggested: no cash"
   },
   "latestWin": {
     "title": "Latest win",

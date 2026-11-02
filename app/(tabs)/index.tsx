@@ -5,17 +5,20 @@ import { CoachingAfterSosOffer, ConsultOffer } from '@/components/ServiceOffers'
 import { FirstStepCard } from '@/components/FirstStepCard';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
+import { useEffect } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Avatar, Body, Button, Card, H2, type IconName, Label, Pill, Progress, Row, Screen, Section, Small } from '@/components/ui';
-import { addDays, dayKey, fmtDay, fmtWhen, money, parseDay, relTime } from '@/lib/dates';
+import { addDays, dayKey, fmtDay, fmtDayYear, fmtWhen, money, parseDay, relTime } from '@/lib/dates';
 import { apptName } from '@/lib/labels';
 import { familyPendingHandoffs } from '@/lib/handoffs';
+import { forgetPendingRequest } from '@/lib/pendingRequest';
 import { daysInRecovery } from '@/lib/recoveryDays';
-import { beforeMedStart, canManageFamily, isApprover, milestone, moneyThisMonth, pct, recoveryMember, unityScore, visibleMeds } from '@/lib/scores';
+import { beforeMedStart, canManageFamily, milestone, moneyApprovers, moneyThisMonth, pct, recoveryMember, unityScore, visibleMeds } from '@/lib/scores';
 import { useTogether } from '@/components/together/useTogether';
 import { carryingALot, currentPact, doneBy, hasSignedLatest, helpRequest, lessonOfWeek, myResponse, signers, trackFor } from '@/lib/together';
 import { kitStatus, lowerTolerance, onDuty, radar } from '@/lib/safety';
+import { DEFAULT_FINANCE_RULES } from '@/lib/financeRules';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 
@@ -42,9 +45,10 @@ function InsightsCard() {
   return (
     <Pressable onPress={() => router.push('/tools/insights')} accessibilityRole="button">
       <Card tint={`${tone}10`} style={{ gap: space(2.5), borderColor: `${tone}55` }}>
-        <Row>
+        {/* The headline can run long in Spanish: it drops under the title on a narrow phone. */}
+        <Row style={{ flexWrap: 'wrap' }}>
           <Ionicons name="sparkles" size={18} color={tone} />
-          <Text style={{ flex: 1, fontWeight: '800', color: colors.ink }}>{t('title')}</Text>
+          <Text style={{ flexGrow: 1, flexShrink: 1, fontWeight: '800', color: colors.ink }}>{t('title')}</Text>
           {d ? <Pill text={t(`window.headline.${d.window.state}`)} color={tone} /> : null}
         </Row>
         {d?.safety ? <Body style={{ color: colors.coral, fontWeight: '700' }}>{d.safety}</Body> : null}
@@ -72,6 +76,10 @@ export default function Today() {
   const { t: ts } = useTranslation('safety');
   const { state, me, member, mode } = useFamily();
   const { lovedName, helper, current, demo, round } = useTogether();
+  // In the family: a request this account was waiting on was approved, whenever that happened.
+  useEffect(() => {
+    if (mode === 'synced') void forgetPendingRequest();
+  }, [mode]);
   const now = new Date();
   const today = dayKey(now);
   const r = recoveryMember(state);
@@ -102,7 +110,7 @@ export default function Today() {
   if (signs?.level === 'huddle') todos.push({ key: 'huddle', icon: 'people', color: colors.coral, title: ts('today.huddle'), sub: ts('today.huddleSub', { count: signs.signs.length }), href: '/tools/radar' });
   for (const k of state.naloxoneKits.filter((x) => x.holderId === me.id || (!x.holderId && x.createdBy === me.id))) {
     const st = kitStatus(k, now);
-    if (st === 'expired' || st === 'expiring') todos.push({ key: `kit-${k.id}`, icon: 'medkit', color: st === 'expired' ? colors.coral : colors.sunrise, title: st === 'expired' ? ts('today.kitExpired') : ts('today.kitExpiring', { day: fmtDay(k.expiresOn!) }), sub: ts('today.kitSub', { where: k.location }), href: '/tools/naloxone' });
+    if (st === 'expired' || st === 'expiring') todos.push({ key: `kit-${k.id}`, icon: 'medkit', color: st === 'expired' ? colors.coral : colors.sunrise, title: st === 'expired' ? ts('today.kitExpired') : ts('today.kitExpiring', { day: fmtDayYear(k.expiresOn!) }), sub: ts('today.kitSub', { where: k.location }), href: '/tools/naloxone' });
   }
   if (helper) {
     const since = now.getTime() - 2 * 864e5;
@@ -134,8 +142,9 @@ export default function Today() {
       todos.push({ key: `join-${p.id}`, icon: 'person-add', color: colors.sunrise, title: t('todo.wantsToJoin', { name: p.name }), sub: t('todo.wantsToJoinSub'), href: '/tools/family' });
     }
   }
+  const canVote = moneyApprovers(state.members, mode !== 'synced').some((m) => m.id === me.id);
   for (const req of state.financeRequests) {
-    if (req.status === 'pending' && isApprover(me) && req.requesterId !== me.id && !req.votes[me.id]) {
+    if (req.status === 'pending' && canVote && req.requesterId !== me.id && !req.votes[me.id]) {
       todos.push({ key: req.id, icon: 'wallet', color: colors.sunrise, title: t('todo.moneyRequested', { name: member(req.requesterId)?.name ?? t('todo.someone'), amount: money(req.amount) }), sub: req.purpose, href: '/tools/finances' });
     }
   }
@@ -172,6 +181,9 @@ export default function Today() {
 
   const spent = moneyThisMonth(state, now);
   const cap = state.financeRules.monthlyCap;
+  // Nothing records whether a family saved its rules: the starting rules read as a suggestion until they're changed.
+  const rules = state.financeRules;
+  const startingRules = rules.monthlyCap === DEFAULT_FINANCE_RULES.monthlyCap && rules.noCash === DEFAULT_FINANCE_RULES.noCash && rules.requireReceipt === DEFAULT_FINANCE_RULES.requireReceipt && rules.approvalsNeeded === DEFAULT_FINANCE_RULES.approvalsNeeded;
   const latestWin = [...state.wins].sort((a, b) => b.at.localeCompare(a.at))[0];
 
   return (
@@ -181,11 +193,12 @@ export default function Today() {
         <Text style={styles.greeting}>{t(`greeting.${greeting}`, { name: me.name })}</Text>
       </View>
 
-      {r && counting ? (
+      {/* A family a parent started may have no one in recovery on the app yet: the count is still theirs. */}
+      {counting ? (
         <LinearGradient colors={[colors.bridgeDeep, colors.bridge]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
           <Row style={{ justifyContent: 'space-between' }}>
             <View>
-              <Text style={styles.heroLabel}>{t('hero.label', { name: r.name.toUpperCase() })}</Text>
+              <Text style={styles.heroLabel}>{t('hero.label', { name: (r?.name ?? lovedName).toUpperCase() })}</Text>
               <Row style={{ alignItems: 'flex-end', gap: 8 }}>
                 <Text style={styles.heroNum}>{sober}</Text>
                 <Text style={styles.heroUnit}>{t('hero.days', { count: sober })}</Text>
@@ -293,11 +306,11 @@ export default function Today() {
 
       <Section title={t('money.title')}>
         <Card>
-          <Row style={{ justifyContent: 'space-between' }}>
+          <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
             <Body>
-              <Text style={{ fontWeight: '800' }}>{money(spent)}</Text> {t('money.ofLimit', { cap: money(cap) })}
+              <Text style={{ fontWeight: '800' }}>{money(spent)}</Text> {t(startingRules ? 'money.ofSuggested' : 'money.ofLimit', { cap: money(cap) })}
             </Body>
-            {state.financeRules.noCash ? <Pill text={t('money.noCash')} icon="ban" color={colors.coral} /> : null}
+            {state.financeRules.noCash ? <Pill text={t(startingRules ? 'money.noCashSuggested' : 'money.noCash')} icon="ban" color={startingRules ? colors.muted : colors.coral} /> : null}
           </Row>
           <View style={{ marginTop: space(2) }}>
             <Progress value={cap ? spent / cap : 0} color={spent > cap ? colors.coral : colors.sage} />

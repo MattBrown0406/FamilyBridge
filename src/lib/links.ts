@@ -7,8 +7,8 @@ const env = (v: string | undefined, fallback: string) => (v && /^https:\/\//.tes
 /** Where the FamilyBridge web app is served (it handles /join/<code> and /connect/<code>): the Vercel production domain. */
 export const APP_WEB_URL = env(process.env.EXPO_PUBLIC_APP_URL, 'https://familybridge-app.vercel.app');
 
-/** The App Store listing. PLACEHOLDER: the search page until the real listing URL is set. */
-export const APP_STORE_URL = env(process.env.EXPO_PUBLIC_APP_STORE_URL, 'https://apps.apple.com/us/search?term=Family%20Bridge%20Recovery');
+/** The App Store listing. */
+export const APP_STORE_URL = env(process.env.EXPO_PUBLIC_APP_STORE_URL, 'https://apps.apple.com/app/id6757375159');
 
 const clean = (code: string) => code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 

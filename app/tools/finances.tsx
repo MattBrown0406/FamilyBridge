@@ -10,7 +10,7 @@ import { money, relTime } from '@/lib/dates';
 import { approvalsNeeded, MAX_APPROVALS, neededWith, parseApprovals } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { centsAmount } from '@/lib/limits';
-import { canManageFamily, isApprover, moneyThisMonth, recoveryMember } from '@/lib/scores';
+import { canManageFamily, isApprover, moneyApprovers, moneyThisMonth, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import type { FinanceRequest, PayMethod } from '@/types';
@@ -34,7 +34,7 @@ export default function Finances() {
   // null until picked: the default is worked out at render, so it follows the real family once it loads.
   const [requesterPick, setRequester] = useState<string | null>(null);
   // Only approvers with an account can vote (a no-account placeholder never can), matching the server.
-  const approvers = state.members.filter((m) => !m.left && isApprover(m) && (mode !== 'synced' || !!m.userId));
+  const approvers = moneyApprovers(state.members, mode !== 'synced');
   // Money rules are for parents/partners (or, while no parent/partner has an account, others — not the person in recovery).
   const canEditRules = mode !== 'synced' || canManageFamily(me, state.members);
   // Someone logs a request for themselves, the person in recovery, or a no-account member — never as another
@@ -126,7 +126,7 @@ export default function Finances() {
         {pending.length === 0 ? <Empty icon="checkmark-done" title={t('empty.title')} body={t('empty.body')} /> : null}
         {pending.map((r) => {
           const who = member(r.requesterId);
-          const canVote = isApprover(me) && r.requesterId !== me.id;
+          const canVote = approvers.some((a) => a.id === me.id) && r.requesterId !== me.id;
           const flags = ruleFlags(r);
           return (
             <Card key={r.id} style={{ gap: space(2.5) }}>
