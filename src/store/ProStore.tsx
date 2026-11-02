@@ -112,8 +112,10 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
   // Of those, the ones a save that succeeded changed on top of a rejected one: no copy matches the server, so keep the
   // screen's (the saved edit stays visible; the rejected one stays until a read of that family works).
   const mixedFamilies = useRef(new Set<string>());
-  // When each family was last read into what is on screen; a poll takes the ones that waited longest.
+  // How recently each family was read into what is on screen (reads are numbered, not timed: a phone's clock can jump);
+  // a poll takes the ones that waited longest.
   const familyReadAt = useRef(new Map<string, number>());
+  const readNumber = useRef(0);
   // Families a live change named, until a read of them is shown.
   const namedFamilies = useRef(new Set<string>());
   // Families the last read shown couldn't read: every read tries them again until one can.
@@ -191,7 +193,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     let failedFamilies: string[] = [];
     let readFamilies: string[] = [];
     let next: ProState;
-    const readStarted = Date.now();
+    const readStarted = ++readNumber.current;
     const scope = opts.scope ?? 'all';
     // The names this read answers: one that comes in while it runs stays for the next.
     const named = [...namedFamilies.current];
@@ -499,7 +501,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     }
     const readBefore = loadSequence.current;
     const writesBefore = writeCount.current;
-    const readStarted = Date.now();
+    const readStarted = ++readNumber.current;
     familiesReading.current.add(familyId);
     try {
       const family = await loadProFamily(supabase, familyId, userId);
