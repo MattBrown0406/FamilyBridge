@@ -20,6 +20,7 @@ function loadModule(path: string, deps: Record<string, any>, globals: Record<str
   } }).outputText;
   const exports: any = {};
   const require = (name: string) => {
+    if (name === '@/lib/demoAge' && !(name in deps)) return { demoIsStale: () => false };
     assert.ok(name in deps, `Missing dependency double: ${name}`);
     return deps[name];
   };

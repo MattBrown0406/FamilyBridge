@@ -101,10 +101,11 @@ export default function OutcomesReportScreen() {
       <Button small kind="secondary" icon={copied ? 'checkmark' : 'share-outline'} title={copied ? t('copied') : t('report.share')} onPress={share} />
       {copyFailed ? <Small style={{ color: colors.coralDeep }}>{t('common:errors.copyFailed')}</Small> : null}
 
+      {/* Only once its content exists: until then it would read as an unfinished part of the app. */}
+      {INTEGRITY_CHECK_READY ? (
       <Section title={t('report.integrity.title')}>
         <Card style={{ gap: space(2) }}>
           <Small style={{ color: colors.ink }}>{t('report.integrity.body')}</Small>
-          {!INTEGRITY_CHECK_READY ? <Pill text={t('report.integrity.coming')} color={colors.sunrise} icon="construct" /> : null}
           {inCheck.length === 0 ? <Small>{t('report.integrity.none')}</Small> : null}
           {inCheck.map(({ c, week }) => {
             const w = INTEGRITY_CHECK[week - 1];
@@ -114,12 +115,13 @@ export default function OutcomesReportScreen() {
                   <Text style={{ fontWeight: '700', color: colors.ink, flex: 1 }}>{c.family.familyName}</Text>
                   <Pill text={t('report.integrity.week', { week })} color={colors.bridge} />
                 </Row>
-                {INTEGRITY_CHECK_READY && w.focus ? <Small>{w.focus}</Small> : null}
+                {w.focus ? <Small>{w.focus}</Small> : null}
               </View>
             );
           })}
         </Card>
       </Section>
+      ) : null}
     </Screen>
   );
 }

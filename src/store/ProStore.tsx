@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native';
 import { seedPractice } from '@/data/proSeed';
 import { friendlyError } from '@/lib/errors';
+import { demoIsStale } from '@/lib/demoAge';
 import { uid } from '@/lib/id';
 import { notifyFamily } from '@/lib/notify';
 import { setClockOffset } from '@/lib/serverClock';
@@ -319,7 +320,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       AsyncStorage.getItem(DEMO_KEY)
         .then((raw) => {
           const saved = raw ? (JSON.parse(raw) as ProState) : null;
-          if (live) set(usableProDemo(saved) ? saved : seedPractice());
+          if (live) set(usableProDemo(saved) && !demoIsStale(saved.cases.flatMap((c) => (c.family.chat ?? []).map((m) => m.at))) ? saved : seedPractice());
         })
         .catch(() => live && set(seedPractice()));
     } else if (mode === 'pro') {

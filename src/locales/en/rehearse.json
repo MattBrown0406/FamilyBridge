@@ -33,6 +33,7 @@
   },
   "start": "Start practicing",
   "privacy": "Your practice is private — only you can see it. {{name, cap}} never does.",
+  "youFirstTyped": "You go first. Say what you want to say to {{name}}: type it here.",
   "youFirst": "You go first. Say what you want to say to {{name}} — type it, or tap the mic and say it out loud.",
   "placeholder": "What would you say to {{name}}?",
   "listening": "Listening…",

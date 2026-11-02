@@ -55,7 +55,7 @@ export function seedFamily(now: Date = new Date()): FamilyState {
     meetingGoals: { [jordan]: 5, [dana]: 2, [mike]: 1, [sam]: 1 },
     meetings: [
       { id: uid(), memberId: jordan, type: 'AA', name: 'Sunrise Serenity Group', date: d(-1), verification: 'sponsor', takeaway: 'Talked about HALT — hungry, angry, lonely, tired.' },
-      { id: uid(), memberId: jordan, type: 'AA', name: 'Tuesday Big Book Study', date: d(-2), verification: 'photo' },
+      { id: uid(), memberId: jordan, type: 'AA', name: 'Big Book Study', date: d(-2), verification: 'photo' },
       { id: uid(), memberId: jordan, type: 'SMART', name: 'SMART Recovery Online', date: d(-3), verification: 'self' },
       { id: uid(), memberId: dana, type: 'Al-Anon', name: 'Hope for Today Al-Anon', date: d(-2), verification: 'self', takeaway: 'I can love him without managing his recovery.' },
       { id: uid(), memberId: mike, type: 'CRAFT group', name: 'CRAFT Family Skills (Zoom)', date: d(-5), verification: 'self' },
@@ -74,10 +74,10 @@ export function seedFamily(now: Date = new Date()): FamilyState {
     ],
     doseLogs,
     chat: [
-      { id: uid(), memberId: mike, text: 'Jordan — 90 days last week. Proud of you, bud.', at: at(-4, 19, 2) },
+      { id: uid(), memberId: mike, text: 'Jordan — 90 days. Proud of you, bud.', at: at(-4, 19, 2) },
       { id: 'demo-chat-jordan-90', memberId: jordan, text: 'Thanks dad. Honestly didn\'t think I\'d get here.', at: at(-4, 19, 20) },
       { id: uid(), memberId: 'system', senderStaffId: DEMO_STAFF.rachel, orgId: DEMO_ORG_ID, replyTo: 'demo-chat-jordan-90', text: 'Jordan, you did the work to get here. Mike — that message was exactly the kind of short, warm encouragement we talked about. 👏', at: at(-4, 20, 5) },
-      { id: uid(), memberId: dana, text: 'Family session is Thursday at 7. Sam, can you join on Zoom?', at: at(-1, 12, 40) },
+      { id: uid(), memberId: dana, text: 'Family session is coming up. Sam, can you join on Zoom?', at: at(-1, 12, 40) },
       { id: uid(), memberId: sam, text: 'Yep I\'ll be there', at: at(-1, 13, 5) },
     ],
     chatBlockedCount: 0,
@@ -175,7 +175,7 @@ export function seedFamily(now: Date = new Date()): FamilyState {
               { quote: 'an old friend (Tyler) keeps texting him', source: "Sam's conversation log, yesterday", meaning: 'A known relapse risk he is willing to talk about.' },
             ],
             move: 'Sam follows up casually: "I\'m really glad you told me about Tyler. Want me to sit with you while you text Kim?" Dana and Mike reinforce anything he does — without asking about it first.',
-            timing: 'In the next day or two, before his Thursday therapy.',
+            timing: 'In the next day or two, before his next therapy session.',
           },
           messengers: [
             { memberId: sam, why: 'Jordan confides in Sam ("I just listened") — she is his safest, least-pressured connection right now.' },
@@ -254,14 +254,14 @@ function seedCare(familyId: string, m: { jordan: string; dana: string; mike: str
       { id: 'demo-cm-1', familyId, orgId, senderStaffId: DEMO_STAFF.rachel, text: 'Great work holding the line on the cash request last week. That consistency matters more than any single conversation.', at: at(-13, 10) },
       { id: 'demo-cm-2', familyId, orgId, senderMemberId: m.dana, text: 'Thank you. It was hard. Mike and I are more on the same page now.', at: at(-13, 19) },
       { id: 'demo-cm-2b', familyId, orgId, senderStaffId: DEMO_STAFF.rachel, text: 'That shows. Proud of you both — see you at the next session.', at: at(-12, 8, 40) },
-      { id: 'demo-cm-3', familyId, orgId, senderStaffId: DEMO_STAFF.rachel, text: 'Ahead of Thursday: Sam still wants to talk about the "pause if yelling" boundary — let\'s give her the floor first.', at: at(-1, 9, 30) },
+      { id: 'demo-cm-3', familyId, orgId, senderStaffId: DEMO_STAFF.rachel, text: 'Ahead of the family session: Sam still wants to talk about the "pause if yelling" boundary — let\'s give her the floor first.', at: at(-1, 9, 30) },
       { id: 'demo-cm-4', familyId, orgId, senderMemberId: m.dana, text: 'Will do. Should we bring up Jordan\'s birthday plans too?', at: at(-1, 12) },
       { id: 'demo-cm-5', familyId, orgId, senderStaffId: DEMO_STAFF.rachel, text: 'Yes — sober celebration ideas are a great, positive topic. Keep it short.', at: at(-1, 14, 10) },
     ],
     sessions: [
       { id: 'demo-s-1', familyId, orgId, staffId: DEMO_STAFF.marcus, at: at(-12, 19), kind: 'family_session', status: 'attended', summary: 'Worked on I-statements. Everyone practiced one. Next: agree on the "pause" boundary.' },
       { id: 'demo-s-2', familyId, orgId, staffId: DEMO_STAFF.rachel, at: at(-5, 19), kind: 'family_session', status: 'attended', summary: 'Celebrated 90 days. Mike shared how hard it is not to lecture. Homework: 5-minute listening check-ins.' },
-      { id: 'demo-s-3', familyId, orgId, staffId: DEMO_STAFF.rachel, at: at(3, 19), kind: 'family_session', status: 'upcoming' },
+      { id: 'demo-s-3', familyId, orgId, staffId: DEMO_STAFF.rachel, at: at(5, 19), kind: 'family_session', status: 'upcoming' },
     ],
     access: [
       { id: 'demo-a-1', familyId, orgId, staffId: DEMO_STAFF.rachel, action: 'viewed_overview', at: at(-1, 9, 20) },
@@ -313,7 +313,7 @@ function seedSafety(p: { jordan: string; dana: string; mike: string; sam: string
   return {
     moments: [
       { id: uid(), memberId: p.mike, situation: 'money', note: 'Asked for $60 "for gas". Told him we pay bills directly and offered to fill the tank.', toldFamily: true, createdAt: at(-6, 19, 40) },
-      { id: uid(), memberId: p.dana, situation: 'lying', note: 'Said he went to IOP Tuesday; the program said he left early.', toldFamily: true, createdAt: at(-12, 21) },
+      { id: uid(), memberId: p.dana, situation: 'lying', note: 'Said he went to IOP; the program said he left early.', toldFamily: true, createdAt: at(-12, 21) },
     ],
     outreach: [
       { id: uid(), memberId: p.dana, channel: 'text', body: 'Morning! Proud of you for getting up early for work this week. Dinner Sunday?', sentAt: at(0, 7, 45) },
@@ -400,7 +400,7 @@ function seedTogether(p: { jordan: string; dana: string; mike: string; sam: stri
       data: {
         options: [
           { name: 'Pathways IOP — add days', phone: '555-0100', note: 'Kim can add a 4th day the same week' },
-          { name: 'Harbor Recovery (residential)', phone: '555-0177', url: 'https://example.com', note: 'Takes our insurance; call admissions first' },
+          { name: 'Lakeview Recovery (residential)', phone: '555-0177', note: 'Takes our insurance; call admissions first' },
         ],
         insurance: "Blue Shield PPO — card in Dana's wallet; pre-auth notes on the fridge",
         driver: 'Mike',

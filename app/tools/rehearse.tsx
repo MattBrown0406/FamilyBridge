@@ -373,7 +373,7 @@ export default function Rehearse() {
           <Button small kind="secondary" icon="flag" title={busy === 'debrief' ? t('common:actions.oneMoment') : t('finish')} disabled={userTurns < 2 || !!busy} onPress={finish} />
         </Row>
         <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={{ gap: space(2.5), paddingBottom: space(4) }}>
-          {lines.length === 0 ? <Intro icon="mic">{t('youFirst', { name: lovedName })}</Intro> : null}
+          {lines.length === 0 ? <Intro icon="mic">{t(Platform.OS === 'web' ? 'youFirstTyped' : 'youFirst', { name: lovedName })}</Intro> : null}
           {lines.map((l, i) => (
             <View key={i} style={[styles.bubble, l.role === 'user' ? [styles.mine, { backgroundColor: colors.bridge }] : styles.theirs]}>
               {l.role === 'partner' ? <Text style={styles.who}>{l.coach ? t('coachLabel') : lovedName}</Text> : null}

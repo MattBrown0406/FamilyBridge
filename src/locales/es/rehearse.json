@@ -33,6 +33,7 @@
   },
   "start": "Empezar a practicar",
   "privacy": "Tu práctica es privada: solo tú puedes verla. {{name, cap}} nunca la ve.",
+  "youFirstTyped": "Tú empiezas. Di lo que quieres decirle a {{name}}: escríbelo aquí.",
   "youFirst": "Tú empiezas. Di lo que quieres decirle a {{name}}: escríbelo, o toca el micrófono y dilo en voz alta.",
   "placeholder": "¿Qué le dirías a {{name}}?",
   "listening": "Escuchando…",

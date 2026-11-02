@@ -65,3 +65,12 @@ test('live coaching doesn\'t promise speech stays on the phone', () => {
     for (const text of [live.consent.body, live.privacy]) assert.doesNotMatch(text, /on this phone|en este teléfono/, lang);
   }
 });
+
+test('a demo opened again after days away starts over; a recent one or an empty chat stays', () => {
+  const { demoIsStale } = loadModule('src/lib/demoAge.ts', {});
+  const now = Date.parse('2026-11-20T12:00:00Z');
+  assert.equal(demoIsStale(['2026-11-10T12:00:00Z', '2026-11-16T12:00:00Z'], now), true);
+  assert.equal(demoIsStale(['2026-11-10T12:00:00Z', '2026-11-19T12:00:00Z'], now), false);
+  assert.equal(demoIsStale([], now), false);
+  assert.equal(demoIsStale(['not a date'], now), false);
+});

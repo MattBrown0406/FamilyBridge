@@ -4,6 +4,7 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { seedFamily } from '@/data/seed';
 import { dayKey } from '@/lib/dates';
+import { demoIsStale } from '@/lib/demoAge';
 import { notifyFamily } from '@/lib/notify';
 import { clearFreshFamily, clearPendingCodes, clearPendingInvite, markFreshFamily } from '@/lib/pendingConnect';
 import { friendlyAuthError, CONFIRM_EMAIL } from '@/lib/authErrors';
@@ -827,7 +828,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         if (raw) {
           const parsed = JSON.parse(raw) as FamilyState;
           // Demos saved before drug tests / insights / white label / Together / family safety existed start fresh so the new features have sample data.
-          if (parsed?.version === 1 && Array.isArray(parsed.drugTests) && Array.isArray(parsed.pacts) && Array.isArray(parsed.naloxoneKits) && parsed.care?.handoffs?.length && parsed.chat.some((m) => m.senderStaffId)) setBoth(parsed);
+          if (!demoIsStale((parsed?.chat ?? []).map((m) => m.at)) && parsed?.version === 1 && Array.isArray(parsed.drugTests) && Array.isArray(parsed.pacts) && Array.isArray(parsed.naloxoneKits) && parsed.care?.handoffs?.length && parsed.chat.some((m) => m.senderStaffId)) setBoth(parsed);
         }
         if (cancelled || identity.current) return;
         go('demo');
@@ -1044,7 +1045,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         if (epoch.current !== started) return;
         const parsed = raw ? (JSON.parse(raw) as FamilyState) : null;
         // A demo saved before the Together or family-safety features starts fresh (it has none of their data).
-        setBoth(parsed?.version === 1 && Array.isArray(parsed.pacts) && Array.isArray(parsed.naloxoneKits) ? parsed : seedFamily());
+        setBoth(parsed?.version === 1 && Array.isArray(parsed.pacts) && Array.isArray(parsed.naloxoneKits) && !demoIsStale((parsed.chat ?? []).map((m) => m.at)) ? parsed : seedFamily());
       })
       .catch(() => { if (epoch.current === started) setBoth(seedFamily()); })
       .finally(() => { if (epoch.current === started) go('demo'); });
