@@ -13,14 +13,16 @@ import { colors, space } from '@/theme';
 
 export default function Pending() {
   const { t } = useTranslation('approval');
-  const { pendingFamilyName, refresh, poll, signOut, session } = useFamily();
+  const { pendingFamilyName, refresh, poll, signOut, session, mode } = useFamily();
   const [checking, setChecking] = useState(false);
   const [cancelErr, setCancelErr] = useState<string | null>(null);
   const userId = session?.user.id;
 
+  // Only while actually waiting: a change of mode remounts this screen for a moment on its way out, and remembering
+  // then would undo a Cancel, which onboarding would announce as a declined request.
   useEffect(() => {
-    if (userId) void rememberPendingRequest(userId, pendingFamilyName ?? null);
-  }, [userId, pendingFamilyName]);
+    if (userId && mode === 'pending') void rememberPendingRequest(userId, pendingFamilyName ?? null);
+  }, [userId, pendingFamilyName, mode]);
 
   // Takes back this account's request; the reload then finds no family and the app goes on to onboarding.
   const cancel = async () => {

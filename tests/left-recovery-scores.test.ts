@@ -43,9 +43,9 @@ function overviewTiles(row: any) {
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'expo-router': { Stack: { Screen: 'StackScreen' }, useFocusEffect: () => {}, useLocalSearchParams: () => ({ id: 'f1' }), router: {} },
     '@/store/ProStore': { usePro: () => ({ pro: { cases: [] }, update: () => {}, staffName: () => '', logView: () => {}, loading: false, error: null }) },
-    '@/store/useCaseload': { useCaseload: () => ({ rows: [row] }) },
+    '@/store/useCaseload': { useCaseload: () => ({ rows: [row] }) }, '@/store/FamilyStore': { useFamily: () => ({ mode: 'pro' }) },
     '@/lib/scores': scores, '@/lib/dates': { ...dk, isThisMonth: () => false, money: (n: number) => `$${n}`, fmtDay: () => '', fmtWhen: () => '', relTime: () => '' },
-    '@/lib/shownFile': { fileShown: () => undefined }, '@/lib/serverClock': { serverNowMs: () => Date.now() },
+    '@/lib/accessLog': { viewLogAction: () => null }, '@/lib/shownFile': { fileShown: () => undefined }, '@/lib/serverClock': { serverNowMs: () => Date.now() },
     '@/components/care/signalText': { signalText: () => '' }, '@/theme': { colors: {}, radius: {}, space: () => 0 }, '@/types': { SCOPES: [] },
   });
   const { default: FamilyFile } = loadModule(SRC, deps);

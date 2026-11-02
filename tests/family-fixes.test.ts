@@ -364,7 +364,7 @@ test('leaving with unsaved work asks: confirm on the web, an Alert on a phone', 
   const load = (os: string, globals = {}) => {
     const alerts: any[] = [];
     const m = loadModule('src/components/unsavedChanges.ts', {
-      '@react-navigation/native': { usePreventRemove() {} }, 'expo-router': { useNavigation: () => ({}) },
+      '@react-navigation/native': { usePreventRemove() {} }, 'expo-router': { useNavigation: () => ({}) }, react: { useEffect() {}, useRef: (current: any) => ({ current }) },
       'react-native': { Alert: { alert: (...a: any[]) => alerts.push(a) }, Platform: { OS: os } }, '@/i18n': { __esModule: true, default: { t: (k: string) => k } },
     }, globals);
     return { m, alerts };
@@ -509,15 +509,27 @@ test('live coach: the sample conversation offers no log to Family Insights', () 
 
 /* ---------- 12. The waiting screen ---------- */
 
-function pendingScreen(rpc: () => any, refresh = async () => {}) {
+function pendingScreen(rpc: () => any, refresh = async () => {}, mode = 'pending') {
   const forgot: string[] = [];
   const h = mount('app/pending.tsx', {
     '@/lib/pendingRequest': { rememberPendingRequest: async (u: string, f: string) => forgot.push(`remember ${u} ${f}`), forgetPendingRequest: async () => forgot.push('forget') },
     '@/lib/supabase': { supabase: { rpc } },
-    '@/store/FamilyStore': { useFamily: () => ({ pendingFamilyName: 'Lee', refresh, poll: async () => {}, signOut() {}, session: { user: { id: 'u9' } } }) },
+    '@/store/FamilyStore': { useFamily: () => ({ mode, pendingFamilyName: 'Lee', refresh, poll: async () => {}, signOut() {}, session: { user: { id: 'u9' } } }) },
   });
   return { h, forgot, cancel: () => all(h.render()).find((n) => n.props?.title === 'cancelRequest') };
 }
+
+test('waiting to join: the screen remembers the request only while waiting, so a Cancel is not undone on the way out', async () => {
+  const waiting = pendingScreen((() => Promise.resolve({ error: null })) as any);
+  waiting.h.render();
+  waiting.h.effects[0]();
+  assert.ok(waiting.forgot.includes('remember u9 Lee'));
+  // The mode change after a Cancel remounts this screen for a moment before the route changes.
+  const leaving = pendingScreen((() => Promise.resolve({ error: null })) as any, async () => {}, 'noFamily');
+  leaving.h.render();
+  leaving.h.effects[0]();
+  assert.deepEqual(leaving.forgot, []);
+});
 
 test('waiting to join: cancelling calls the server, forgets the request and reloads, which goes on to onboarding', async () => {
   const called: string[] = [];
@@ -629,6 +641,20 @@ test('dialing: letters are keypad digits, an extension is cut, and words around 
     ['18006624357', '18006624357'],
     ['+44 20 7946 0958', '+442079460958'],
     ['988', '988'],
+    ['988 Lifeline', '988'],
+    ['911 emergency', '911'],
+    ['988 press 1', '988'],
+    ['988 then press 1', '988'],
+    ['1 800 662 HELP', '18006624357'],
+    ['1 800 799 SAFE', '18007997233'],
+    ['1 800 273 TALK', '18002738255'],
+    ['1-800-CONTACTS', '18002668228'],
+    ['503 Main Street', '503'],
+    ['555-1212x33', '5551212'],
+    ['24/7 800-555-1212', '8005551212'],
+    ['503-555-1212 / 503-555-1313', '5035551212'],
+    ['503-555-1212 503-555-1313', '5035551212'],
+    ['+44 (0)20 7946 0958', '+442079460958'],
     ['call mom', ''],
     ['', ''],
   ] as const) assert.equal(dialDigits(raw), want, raw);
@@ -642,7 +668,7 @@ function subscription(over: { buy?: () => Promise<any>; restore?: () => Promise<
     'expo-router': { Stack: { Screen: 'S' } },
     '@expo/vector-icons': { Ionicons: 'I' },
     '@/lib/dates': { dayKey: () => 'd', fmtDay: () => '' }, '@/lib/legal': { PRIVACY_URL: 'p', TERMS_URL: 't' },
-    '@/lib/purchases': { buy: over.buy ?? (async () => true), getPackages: async () => [{ identifier: 'm', packageType: 'MONTHLY', product: { title: 'T', priceString: '$', description: '' } }], purchasesAvailable: true, restore: over.restore ?? (async () => true) },
+    '@/lib/purchases': { isPaymentPending: (e: any) => String(e?.code) === '20', buy: over.buy ?? (async () => true), getPackages: async () => [{ identifier: 'm', packageType: 'MONTHLY', product: { title: 'T', priceString: '$', description: '' } }], purchasesAvailable: true, restore: over.restore ?? (async () => true) },
     '@/lib/serverClock': { serverNowMs: () => 0 },
     '@/store/FamilyStore': { useFamily: () => ({ state, mode: 'synced', refresh: async () => {} }) },
   });

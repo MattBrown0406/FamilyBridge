@@ -19,7 +19,7 @@ function mount(store: { mode: string; createFamily: () => Promise<string | null>
     'react-native-safe-area-context': { SafeAreaView: 'SA' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': { addDays: (d: Date) => d, dayKey: () => '2026-11-01' },
-    '@/lib/pendingConnect': { clearPendingConnect: async () => {}, clearPendingInvite: async () => { did.push('clearInvite'); }, markFreshFamily: async (f: any) => { did.push(`fresh:${f}`); }, readPendingConnect: async () => null, readPendingInvite: async () => null, savePendingConnect: async () => {} },
+    '@/lib/pendingRequest': { takeEndedRequest: async () => null }, '@/lib/pendingConnect': { clearPendingConnect: async () => {}, clearPendingInvite: async () => { did.push('clearInvite'); }, markFreshFamily: async (f: any) => { did.push(`fresh:${f}`); }, readPendingConnect: async () => null, readPendingInvite: async () => null, savePendingConnect: async () => {} },
     '@/lib/onboardingForm': { asksStage: () => false, createReady: () => true, MAX_DAYS: 36500, parseDays: () => undefined, stageFor: () => null },
     '@/store/FamilyStore': { useFamily: () => ({ syncError: null, mode: store.mode, joinFamily: store.joinFamily ?? (async () => null), createFamily: store.createFamily, createOrg: async () => null, joinOrg: async () => null }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 }, '@/types': { FAMILY_FOCUSES: [], FAMILY_STAGES: [] },

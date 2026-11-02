@@ -122,6 +122,9 @@ export async function getPracticeProducts(): Promise<PurchasesStoreProduct[]> {
  * Restore Purchases for a practice plan: true when this Apple ID has a practice subscription running. Goes by the
  * product, not the Family Plus entitlement. The server sets the plan (see the RevenueCat webhook), so read it after.
  */
+/** The store is holding the payment for approval (RevenueCat's PAYMENT_PENDING_ERROR, e.g. Ask to Buy): not a failure. */
+export const isPaymentPending = (e: unknown) => String((e as { code?: unknown })?.code) === '20';
+
 export async function restorePracticePlan(): Promise<boolean> {
   const info = await Purchases.restorePurchases();
   return PRACTICE_PRODUCTS.some((p) => info.activeSubscriptions.includes(p.id));

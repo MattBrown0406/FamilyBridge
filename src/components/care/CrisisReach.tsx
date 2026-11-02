@@ -205,16 +205,21 @@ export function CrisisReach() {
       } else {
         const r = await startCrisis();
         if (r.orgId) {
+          creditArrived();
           setAwaitingCredit(false);
           openThread(r.orgId);
         } else if (r.started) {
           // Started, but the connection dropped before it could be opened: not an error.
+          creditArrived();
           setAwaitingCredit(false);
           setNote('started');
         } else if (r.error === 'purchase-required') {
           setStatus({ ...st, includedRemaining: 0, credits: 0 });
-          // Paid a moment ago: the credit is still on its way.
-          if (creditPending()) setNote('pending');
+          // Paid a moment ago: the credit is still on its way, and buying again would charge twice.
+          if (creditPending()) {
+            setAwaitingCredit(true);
+            setNote('pending');
+          }
         } else setNote(r.error === 'plus-required' ? 'plus' : r.error === 'not-configured' ? 'notConfigured' : 'error');
       }
     } catch {
@@ -229,7 +234,9 @@ export function CrisisReach() {
     setNote(null);
     const r = await buyExtraSession();
     if (r === 'ok') {
-      creditArrived();
+      // The credit is on the server. If the next read fails, this screen still offers to start, never to buy again; the
+      // purchase counts as still on its way until a session opens.
+      setStatus((s) => (s ? { ...s, credits: Math.max(s.credits, 1) } : s));
       await begin();
       return;
     }

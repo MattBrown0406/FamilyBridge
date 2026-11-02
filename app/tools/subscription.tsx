@@ -7,7 +7,7 @@ import type { PurchasesPackage } from 'react-native-purchases';
 import { Body, Button, Card, H1, H2, Intro, Row, Screen, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
-import { buy, getPackages, purchasesAvailable, restore } from '@/lib/purchases';
+import { buy, getPackages, purchasesAvailable, restore, isPaymentPending } from '@/lib/purchases';
 import { serverNowMs } from '@/lib/serverClock';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
@@ -15,8 +15,6 @@ import { colors, space } from '@/theme';
 const BENEFITS = ['coach', 'sos', 'family', 'support'] as const;
 /** RevenueCat package types → how often it bills (shown next to the App Store's price). */
 const PERIODS: Partial<Record<string, string>> = { WEEKLY: 'week', MONTHLY: 'month', TWO_MONTH: 'twoMonths', THREE_MONTH: 'threeMonths', SIX_MONTH: 'sixMonths', ANNUAL: 'year' };
-/** RevenueCat's PURCHASES_ERROR_CODE.PAYMENT_PENDING_ERROR. */
-const PAYMENT_PENDING = '20';
 
 export default function Subscription() {
   const { t } = useTranslation('subscription');
@@ -84,7 +82,7 @@ export default function Subscription() {
     } catch (e) {
       const cancelled = (e as { userCancelled?: boolean })?.userCancelled;
       // Ask to Buy or a held payment: nothing was refused, and it can still be charged once approved.
-      if (!cancelled) setMsg(t(String((e as { code?: unknown })?.code) === PAYMENT_PENDING ? 'paymentPending' : 'failed'));
+      if (!cancelled) setMsg(t(isPaymentPending(e) ? 'paymentPending' : 'failed'));
       return;
     } finally {
       setBusy(null);

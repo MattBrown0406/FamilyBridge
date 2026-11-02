@@ -24,6 +24,7 @@
     "howTo": "Enter the connect code your professional gave you.",
     "placeholder": "Connect code",
     "lookUp": "Look up",
+    "already": "You're already connected to {{name}}. You can change what they see from their page below.",
     "notFound": "No practice matches that code. Double-check it with your professional.",
     "chooseWhat": "Choose what they can see. Family chat is private unless you turn it on.",
     "alwaysShared": "Messages, tasks and session recaps with this practice are always shared with them. Their private notes are never shown to you, and every time they open your family's file, you'll see it in the access log.",
@@ -111,6 +112,8 @@
     "viewed_chat": "{{name}} read your family chat",
     "viewed_tests": "{{name}} viewed your test results",
     "viewed_insights": "{{name}} viewed your Family Insights",
+    "viewed_letters": "{{name}} read the letters you shared",
+    "viewed_insights_letters": "{{name}} viewed your Family Insights and read the letters you shared",
     "viewed_journey": "{{name}} viewed your journey"
   },
   "disconnect": "Disconnect",

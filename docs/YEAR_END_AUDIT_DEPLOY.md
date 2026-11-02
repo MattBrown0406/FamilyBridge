@@ -64,6 +64,6 @@ Live Coaching keeps working between the two steps: `bump_live_usage` takes no ar
 
 ## Needed outside this repo
 
-- Supabase Auth's redirect allow list must include `https://familybridge-app.vercel.app/**` (it's in `supabase/config.toml`; set it in the dashboard or with `supabase config push` too) before `admin` deploys. A reset link to an address not on the list goes to the site URL, `familybridge://`, which is dead on the web.
+- Supabase Auth's redirect allow list must include `https://familybridge-app.vercel.app/**` (it's recorded in `supabase/config.toml`, but add it in the dashboard: never run `supabase config push`, which overwrites the live SMTP and redirect settings) before `admin` deploys. A reset link to an address not on the list goes to the site URL, `familybridge://`, which is dead on the web.
 - `app_admins.email` must hold the addresses to tell when a paid practice plan lands on `manual` (no renewal). `RESEND_API_KEY` is the existing one.
 - Payment links already open keep offering Apple Pay and Google Pay. A payment through one lands on `manual` and emails an admin.

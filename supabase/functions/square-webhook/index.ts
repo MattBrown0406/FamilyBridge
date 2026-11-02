@@ -6,7 +6,7 @@
 // Secret: SQUARE_WEBHOOK_SIGNATURE_KEY (the subscription's signature key). SQUARE_WEBHOOK_URL overrides the URL
 // used for signing if it differs from the default.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { addNote, editNote, finalizeCheckout, notFound, paidThrough, sq, SQUARE_CANCEL_FAILED_NOTE, withoutNotes } from '../_shared/square.ts';
+import { addNote, editNote, finalizeCheckout, notFound, paidThrough, prevKeptNote, sq, SQUARE_CANCEL_FAILED_NOTE, withoutNotes } from '../_shared/square.ts';
 import { BodyTooLarge, readText, tooLarge } from '../_shared/body.ts';
 /** A Square event is a few KB: generous, but bounded (read before the signature can be checked). */
 const MAX_BODY = 256 * 1024;
@@ -66,7 +66,7 @@ Deno.serve(async (req) => {
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const now = new Date().toISOString();
   const bySub = async (subId?: string) =>
-    subId ? (await db.from('practice_billing').select('org_id, status, source, last_payment_at').eq('square_subscription_id', subId).maybeSingle().throwOnError()).data : null;
+    subId ? (await db.from('practice_billing').select('org_id, status, source, last_payment_at, note').eq('square_subscription_id', subId).maybeSingle().throwOnError()).data : null;
 
   try {
     switch (ev.type) {
@@ -120,8 +120,13 @@ Deno.serve(async (req) => {
           .eq('source', 'square').eq('square_subscription_id', subId).throwOnError();
         // The status only if nothing changed it while Square was asked (e.g. an in-app Cancel just made it 'canceling':
         // the subscription read above may predate that cancel).
-        await db.from('practice_billing').update({ status }).eq('org_id', b.org_id)
-          .eq('source', 'square').eq('square_subscription_id', subId).eq('status', readStatus).throwOnError();
+        // Not on a plan change whose renewal couldn't be set up, where this is the old subscription: the plan stays paid
+        // (they are paying), but 'active' would hide it from a new checkout, and the note tells an admin to fix it.
+        const oldPlanStillCharging = (b.note ?? '').includes(prevKeptNote(subId));
+        if (!oldPlanStillCharging) {
+          await db.from('practice_billing').update({ status }).eq('org_id', b.org_id)
+            .eq('source', 'square').eq('square_subscription_id', subId).eq('status', readStatus).throwOnError();
+        }
         // A paid Square renewal also settles a "moved to the App Store … cancel it in Square" left by a takeover attempt
         // whose record never saved: on a Square row it is never true.
         await editNote(db, b.org_id, withoutNotes(PAST_DUE_NOTE, SQUARE_CANCEL_FAILED_NOTE), {}, stillSquare);

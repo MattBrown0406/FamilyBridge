@@ -187,7 +187,8 @@ begin
   values (p_family, oid, 'active', 'ongoing', p_scopes, my_member_id(p_family))
   on conflict (family_id, org_id) do update set status = 'active', kind = 'ongoing', expires_at = null, scopes = excluded.scopes,
     revoked_at = null, ended_by = null, end_note = null, connected_by = excluded.connected_by,
-    connected_at = now(), ai_allowed = case when family_links.status = 'active' and family_links.kind = 'ongoing' and family_links.expires_at is null then family_links.ai_allowed else false end
+    connected_at = case when family_links.status = 'active' and family_links.kind = 'ongoing' and family_links.expires_at is null then family_links.connected_at else now() end,
+    ai_allowed = case when family_links.status = 'active' and family_links.kind = 'ongoing' and family_links.expires_at is null then family_links.ai_allowed else false end
   returning id into lid;
   update care_handoffs set status = 'cancelled', decided_at = now()
    where family_id = p_family and to_org = oid and kind = 'invite' and status = 'pending';
@@ -224,7 +225,8 @@ begin
   values (h.family_id, h.to_org, 'active', 'ongoing', scopes, my_member_id(h.family_id))
   on conflict (family_id, org_id) do update set status = 'active', kind = 'ongoing', expires_at = null, scopes = excluded.scopes,
     revoked_at = null, ended_by = null, end_note = null, connected_by = excluded.connected_by,
-    connected_at = now(), ai_allowed = case when family_links.status = 'active' and family_links.kind = 'ongoing' and family_links.expires_at is null then family_links.ai_allowed else false end
+    connected_at = case when family_links.status = 'active' and family_links.kind = 'ongoing' and family_links.expires_at is null then family_links.connected_at else now() end,
+    ai_allowed = case when family_links.status = 'active' and family_links.kind = 'ongoing' and family_links.expires_at is null then family_links.ai_allowed else false end
   returning id into lid;
 
   if h.include_history and h.from_org is not null then
@@ -504,6 +506,8 @@ begin
   end if;
   -- A direct app write (RPCs and the service role run as other roles) can't rename someone else's account: their name
   -- is theirs. A person's own row, and members with no account, stay editable, as does meeting_goal on any row.
+  -- Who joined first decides the stand-in approver (family_approver_ids), so it can't be rewritten.
+  if current_user in ('authenticated', 'anon') then new.created_at := old.created_at; end if;
   if current_user in ('authenticated', 'anon') and old.user_id is not null and old.user_id is distinct from auth.uid() then
     new.name := old.name;
     new.relation := old.relation;
@@ -624,7 +628,8 @@ declare
   b practice_billing;
   o organizations;
 begin
-  select * into b from practice_billing where org_id = p_from_org and source = 'apple' for update;
+  -- Not one already moved: a second delivery of the same transfer would copy the ended plan over the one that moved.
+  select * into b from practice_billing where org_id = p_from_org and source = 'apple' and apple_user_id is not null and status <> 'canceled' for update;
   if b.org_id is null then return false; end if;
   select * into o from organizations where id = p_from_org for update;
   insert into practice_billing(org_id, source, apple_user_id, status, plan, period, last_payment_at, updated_at)

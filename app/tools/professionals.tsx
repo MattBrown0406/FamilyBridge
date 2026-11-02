@@ -59,6 +59,12 @@ export default function Professionals() {
     // A lookup that failed says why (the code stays in the field to try again); only a real no-match is "not found".
     if (error) setErr(error);
     else if (!o) setErr(t('connect.notFound'));
+    // Connecting again would put what they can see back to the defaults.
+    else if (active.some((l) => l.orgId === o.id && l.kind !== 'crisis')) {
+      setErr(t('connect.already', { name: o.name }));
+      setFound(null);
+      return;
+    }
     setFound(o ? { org: o, code: c } : null);
   };
 

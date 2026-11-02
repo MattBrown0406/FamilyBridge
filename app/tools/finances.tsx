@@ -10,7 +10,7 @@ import { money, relTime } from '@/lib/dates';
 import { approvalsNeeded, MAX_APPROVALS, neededWith, parseApprovals } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { centsAmount } from '@/lib/limits';
-import { canManageFamily, isApprover, moneyApprovers, moneyThisMonth, recoveryMember } from '@/lib/scores';
+import { canManageFamily, moneyApprovers, moneyThisMonth, recoveryMember } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import type { FinanceRequest, PayMethod } from '@/types';
@@ -39,7 +39,8 @@ export default function Finances() {
   const canEditRules = mode !== 'synced' || canManageFamily(me, state.members);
   // Someone logs a request for themselves, the person in recovery, or a no-account member — never as another
   // parent/partner (that would take away their vote; the server enforces this too).
-  const askers = state.members.filter((m) => m.id === me.id || (!m.left && !(mode === 'synced' && isApprover(m) && m.userId))).map((m) => m.id);
+  const approverIds = approvers.map((a) => a.id);
+  const askers = state.members.filter((m) => m.id === me.id || (!m.left && !(mode === 'synced' && approverIds.includes(m.id)))).map((m) => m.id);
   const lovedOneId = recoveryMember(state)?.id;
   const requester = requesterPick && askers.includes(requesterPick) ? requesterPick : lovedOneId && askers.includes(lovedOneId) ? lovedOneId : me.id;
   type RulesDraft = { cap: string; approvals: string; noCash: boolean; receipt: boolean };

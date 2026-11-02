@@ -14,7 +14,7 @@ const KNOWN: [RegExp, string][] = [
   [/invalid connect code/i, 'careTeam:connect.notFound'],
   [/practice at capacity/i, 'careTeam:connect.capacity'],
   [/respect filter/i, 'common:errors.respectFilter'],
-  [/only a parent or partner|only parents or partners/i, 'common:errors.parentsOnly'],
+  [/only a parent or partner|only parents or partners|logs their own money requests/i, 'common:errors.parentsOnly'],
   // A practice task given to a member who has left (verify_member_family on care_tasks.assigned_member_id). The store
   // reads the family again after the refusal, so the chip for them goes away.
   [/that person has left this family/i, 'common:errors.memberLeft'],

@@ -5,7 +5,7 @@ import { uid } from '@/lib/id';
 import { canManageFamily } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
 import { DEFAULT_SCOPES, isLinkLive, messageTo, serverNowMs } from '@/store/careMap';
-import { buyCrisisSession, getCrisisPackage } from '@/lib/purchases';
+import { buyCrisisSession, getCrisisPackage, isPaymentPending } from '@/lib/purchases';
 import { useFamily } from '@/store/FamilyStore';
 import type { CareHandoff, CareTask, FamilyCare, Organization, Scopes } from '@/types';
 
@@ -293,8 +293,11 @@ export function useCare() {
     try {
       // Tagged with the family on screen, so the credit lands where it's polled for below (not the buyer's oldest family).
       paid = await buyCrisisSession(pkg, state.familyId ?? undefined);
-    } catch {
-      return 'error';
+    } catch (e) {
+      if (!isPaymentPending(e)) return 'error';
+      // Waiting for approval: another purchase now would charge twice once it's approved.
+      bought.set(state.familyId ?? 'demo', Date.now());
+      return 'pending';
     }
     if (!paid) return 'cancelled';
     bought.set(state.familyId ?? 'demo', Date.now());

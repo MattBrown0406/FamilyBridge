@@ -21,7 +21,11 @@ const crisisPattern = (parts: string[]) =>
 const notBefore = (words: string) => String.raw`(?! (?:${words})(?![\p{L}\p{N}_]))`;
 
 const SELF = '(?:myself|himself|herself|themselves|themself)';
-const NOT_ROUTINE = notBefore('for|in the morning|early|on time|before|until|by|at');
+const NOT_ROUTINE = notBefore(String.raw`for|in the morning|early|on time|before|until|by|at \d`);
+/** "Hit me up", "it hit me hard", "choked me up": not a blow. */
+const NOT_A_BLOW = notBefore('up|with|back|hard|like|that|when|how|what');
+/** Someone it could be, for a threat ("my husband said he'd kill me"). */
+const PERSON = '(?:he|she|they|son|daughter|husband|wife|partner|boyfriend|girlfriend|ex|brother|sister|dad|father|mom|mother)';
 const CRISIS = crisisPattern([
   String.raw`overdos\p{L}*`, "od'd", "od'ed", 'oded',
   `(?:not|isn'?t|is not|wasn'?t|aren'?t|stopped|barely) breathing${notBefore('a word|down')}`, "(?:he|she|they) (?:can'?t|cannot|can not) breathe",
@@ -38,7 +42,16 @@ const CRISIS = crisisPattern([
   String.raw`(?<!(?<![\p{L}])i )(?:won'?t|will not|wouldn'?t|isn'?t|is not|not|doesn'?t|does not|didn'?t) (?:wake|waking) up` + NOT_ROUTINE,
   `(?:can'?t|cannot|can not|couldn'?t) wake (?:him|her|them)(?: up)?${NOT_ROUTINE}`,
   'seizures?', "dt'?s", 'delirium tremens',
-  '(?:he|she|they) (?:just )?(?:hit|hits|punched|punches|choked|chokes|strangled) me', 'hitting me', 'beating me', 'beat me up',
+  String.raw`(?<!(?<![\p{L}\p{N}_])(?:it|that|this|reality|then|suddenly) )(?:hit|hits|punched|punches|choked|chokes|strangled|slapped|shoved) me${NOT_A_BLOW}`,
+  `hitting me${NOT_A_BLOW}`, 'beating me', 'beat me up',
+  `${PERSON}(?:'s|'re| is| are| was| were)? (?:going to|gonna|wants? to|wanted to|tried to|trying to|threatened to|threatens to|said (?:he|she|they)(?:'d|'ll| would| will| was going to| is going to)) (?:kill|hurt) me`,
+  `${PERSON}'ll (?:kill|hurt) me`,
+  `(?:not|isn'?t|is not|wasn'?t|aren'?t|stopped) responding${notBefore('to|on|at|by|in|for|when|since|well|yet')}`,
+  '(?:turned|turning|going|gone) blue', 'no pulse', '(?:he|she|they) (?:fainted|collapsed)',
+  String.raw`(?:took|taken|swallowed|downed) (?:all|a bunch|a bottle|a handful) (?:of )?(?:(?:his|her|their|my|the) )?(?:pills|meds|medication|medicine)`,
+  `(?:hung|hanged|hanging) ${SELF}`,
+  'no reason to live', 'nothing to live for', 'tired of living', `(?:can'?t|cannot|can not) go on${notBefore('a|an|the|to|with|vacation|that|this|any|our|my|his|her|their|about|tv|tour|trips?|dates?')}`,
+  "(?:don'?t|doesn'?t|do not|does not) want to be here (?:any\\s*more|any longer)",
   String.raw`threat\p{L}* to kill`, 'guns?',
 ]);
 /** "OD" in capitals, which in lower case is just the start of "odd" ("he's acting odd"). */
@@ -53,10 +66,12 @@ const CRISIS_ES = crisisPattern([
   'quitar(?:me|se) la vida', '(?:me|se) (?:quiero|quiere|quieren|voy a|va a|iba a) quitar la vida', 'se quit[oó] la vida',
   // "Me quiero morir de la vergüenza" is everyday speech.
   `(?:quiero|quiere|quieren) morir(?:me|se)?${notBefore('de')}`,
-  `no (?:quiero|quiere|quieren) (?:seguir )?vivir${notBefore('con|aqu[ií]|ah[ií]|all[ií]|all[aá]|en|cerca|solo|sola|juntos|juntas')}`, 'no tiene ganas de vivir',
+  `no (?:quiero|quiere|quieren) (?:seguir viviendo|vivir)${notBefore('con|aqu[ií]|ah[ií]|all[ií]|all[aá]|en|cerca|solo|sola|juntos|juntas')}`, 'no (?:hay|tengo|tiene) raz[oó]n para vivir', 'no puedo seguir (?:as[ií]|adelante|viviendo)', 'no tiene ganas de vivir',
   'hacer(?:me|se) da[nñ]o', '(?:me|se) (?:quiero|quiere|voy a|va a|iba a) hacer da[nñ]o', 'se est[aá] haciendo da[nñ]o', '(?:quiero|quiere|voy a|va a) lastimar(?:me|se)',
   `cortar(?:me|se)${NOT_A_TRIM}`, `(?:se est[aá]|me estoy) cortando${NOT_A_TRIM}`, 'se (?:corta|cort[oó]) (?:las venas|los brazos|las mu[nñ]ecas)',
-  '(?:no|ya no) (?:se )?despierta' + notBefore('para|a tiempo|temprano|antes|hasta|por la|en la'), 'no (?:puedo|podemos) despertarl[oae]s?',
+  '(?:no|ya no) (?:se )?despierta' + notBefore('para|a tiempo|temprano|antes|hasta|por la|en la'), 'no (?:puedo|podemos) despertarl[oae]s?', 'no l[oae]s? (?:puedo|podemos) despertar',
+  'se desmay[oó]', '(?:no tiene|sin) pulso', '(?:se )?ahorc(?:[oó]|arse|arme)', '(?:se puso|se est[aá] poniendo) azul', `no responde${notBefore('a|al|los|las|mis|sus|el|la|por|cuando|desde|bien')}`,
+  '(?:se )?(?:tom[oó]|trag[oó]) todas (?:las|sus) pastillas', 'un frasco (?:entero )?de pastillas',
   String.raw`convulsi\p{L}*`,
   // "Se me pegó la canción" and "me pegó la gripe" aren't a blow.
   String.raw`(?<!(?<![\p{L}])se )me peg[oóa]` + notBefore('(?:la|el|un|una) (?:gripe|resfriado|catarro|sol|susto|canci[oó]n)'),
@@ -67,7 +82,8 @@ const CRISIS_ES = crisisPattern([
 
 export function looksLikeCrisis(text: string): boolean {
   // Precomposed accents, and the curly apostrophes phone keyboards type ("won’t").
-  const t = text.normalize('NFC').replace(/[‘’ʼ]/g, "'");
+  // Runs of whitespace are one space: a long one is slow under Hermes's lookbehinds and can overflow its regex stack.
+  const t = text.normalize('NFC').replace(/[‘’ʼ]/g, "'").replace(/\s+/g, ' ');
   return CRISIS.test(t) || CRISIS_OD.test(t) || CRISIS_ES.test(t);
 }
 

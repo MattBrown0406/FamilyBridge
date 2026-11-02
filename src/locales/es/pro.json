@@ -462,6 +462,8 @@
     "subscribe": "Suscribirme",
     "currentPlan": "Tu plan actual",
     "thanks": "¡Gracias! Tu plan se actualizará en un momento.",
+    "changesAtRenewal": "La App Store ya tiene tu cambio. Empieza en tu próxima renovación, y tu plan actual sigue hasta entonces.",
+    "paymentPending": "Tu compra está esperando aprobación. Tu plan se actualizará cuando se apruebe.",
     "stillUpdating": "La App Store ya tiene tu suscripción, pero tu plan todavía no se ha actualizado aquí. Vuelve a revisar en unos minutos.",
     "failed": "No se pudo completar. Inténtalo de nuevo.",
     "storeUnavailable": "Los planes no están disponibles en la App Store en este momento. Inténtalo más tarde.",

@@ -87,6 +87,7 @@
     "check": "Check every field below before saving. The AI can misread a photo.",
     "unreadable": "That doesn't look like a drug test report. Try a clearer photo.",
     "failed": "Couldn't read that. Try again.",
+    "pastePlaceholder": "Paste the lab report text here",
     "demo": "Demo: shows a sample reading."
   },
   "kits": {

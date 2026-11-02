@@ -8,28 +8,53 @@ const KEYPAD: Record<string, string> = Object.fromEntries(
   ['abc', 'def', 'ghi', 'jkl', 'mno', 'pqrs', 'tuv', 'wxyz'].flatMap((letters, i) => [...letters].map((l) => [l, String(i + 2)])),
 );
 
+/** 911, 988 and the like are never the start of a longer number, so a word after one is just a word ("988 Lifeline"). */
+const SHORT_CODE = /^(?:[2-9]11|988)$/;
+/** A whole number's length: 1 + area code + 7, or area code + 7. */
+const fullLength = (digits: string) => (digits[0] === '1' ? 11 : 10);
+
+/**
+ * Whether the word at parts[from] spells out the rest of the number. Joined on ("800-FLOWERS", "1-800-CONTACTS", extra
+ * letters are cut): yes, unless the digits already make a local number. After a space it could be any word, so only if
+ * the digits and words from here land exactly on a whole number ("1 800 662 HELP", not "503 Main Street").
+ */
+function spellsNumber(parts: string[], from: number, digits: string, joined: boolean): boolean {
+  if (SHORT_CODE.test(digits)) return false;
+  if (joined) return digits.length < (digits[0] === '1' ? 8 : 7);
+  let n = digits.length;
+  for (const part of parts.slice(from)) {
+    if (/^[\da-z]/i.test(part)) n += part.length;
+    if (n === fullLength(digits)) return true;
+    if (n > fullLength(digits)) return false;
+  }
+  return false;
+}
+
 /**
  * The digits to dial from a number as people write it: "1-800-NEW-LIFE" is 18006395433, "503-555-1212 ext 33" is
- * 5035551212. Letters count only in a number that has started with digits, and stop counting once it's complete or a
- * plain word follows ("503-555-1212 or 503-555-1313" is the first number).
+ * 5035551212, "988 Lifeline" is 988. Letters count only in a number that has started with digits (see spellsNumber),
+ * and the number ends once it's whole ("503-555-1212 or 503-555-1313" is the first number).
  */
 export function dialDigits(raw: string): string {
-  const head = raw.replace(/^tel:/i, '').split(/[,;#]|\bext\b|\bextensi[oó]n\b|\bx\.?\s*\d/i)[0];
+  const head = raw.replace(/^tel:/i, '').replace(/\b24\s*\/\s*7\b/, ' ').replace(/\(0\)/, ' ').split(/[,;#/]|\bext\b|\bextensi[oó]n\b|(?<![a-z])x\.?\s*\d/i)[0];
   const plus = head.trimStart().startsWith('+');
+  const parts = head.match(/\d+|[a-z]+|\s+|[^\da-z\s]+/gi) ?? [];
   let out = '';
   let word = false;
   let before = '';
-  for (const part of head.match(/\d+|[a-z]+|\s+|[^\da-z\s]+/gi) ?? []) {
-    if (/^\d/.test(part)) out += part;
-    else if (/^[a-z]/i.test(part) && out) {
-      const full = !plus && out.length >= (out[0] === '1' ? 11 : 10);
-      if (full || (/^\s/.test(before) && (part.length < 3 || (!word && out.length >= 7)))) break;
+  for (const [i, part] of parts.entries()) {
+    const whole = !plus && !!out && out.length >= fullLength(out);
+    if (/^\d/.test(part)) {
+      if (whole && /^\s/.test(before)) break;
+      out += part;
+    } else if (/^[a-z]/i.test(part) && out) {
+      if (whole || (!word && !spellsNumber(parts, i, out, !/^\s/.test(before)))) break;
       word = true;
       out += [...part.toLowerCase()].map((l) => KEYPAD[l] ?? '').join('');
     }
     before = part;
   }
-  if (word) out = out.slice(0, out[0] === '1' ? 11 : 10);
+  if (word) out = out.slice(0, fullLength(out));
   return plus && out ? `+${out}` : out;
 }
 

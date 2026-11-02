@@ -87,6 +87,7 @@
     "check": "Revisa cada campo antes de guardar. La IA puede leer mal una foto.",
     "unreadable": "Eso no parece un informe de prueba de drogas. Intenta con una foto más clara.",
     "failed": "No se pudo leer. Inténtalo de nuevo.",
+    "pastePlaceholder": "Pega aquí el texto del informe de laboratorio",
     "demo": "Demo: muestra una lectura de ejemplo."
   },
   "kits": {

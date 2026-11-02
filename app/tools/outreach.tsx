@@ -212,9 +212,9 @@ export default function Outreach() {
           <Button icon="send" title={t('outreach.send')} disabled={!draft.trim()} onPress={send} />
           {sent ? <Small style={{ color: colors.sage }}>{t('outreach.sent')}</Small> : null}
           {copied === 'failed' ? <Small style={{ color: colors.coral }}>{t('outreach.copyFailed')}</Small> : null}
-          {copied === 'copied' ? (
+          {copied ? (
             <>
-              <Small style={{ color: colors.ink }}>{t('outreach.copied', { name: lovedName })}</Small>
+              {copied === 'copied' ? <Small style={{ color: colors.ink }}>{t('outreach.copied', { name: lovedName })}</Small> : null}
               <Button small kind="secondary" icon="checkmark" title={t('outreach.markSent')} onPress={() => markSent(draft.trim())} />
             </>
           ) : null}

@@ -6,7 +6,7 @@ import { pickFiles, pickPhotos, type DocFile } from '@/lib/docAi';
 import { colors, space } from '@/theme';
 
 /** Photo / library / PDF / paste — the ways a family can hand a document to the AI. */
-export function DocSource({ onFiles, onText, busy, allowText = true }: { onFiles: (f: DocFile[]) => void; onText?: (t: string) => void; busy: boolean; allowText?: boolean }) {
+export function DocSource({ onFiles, onText, busy, allowText = true, pastePlaceholder }: { onFiles: (f: DocFile[]) => void; onText?: (t: string) => void; busy: boolean; allowText?: boolean; pastePlaceholder?: string }) {
   const { t } = useTranslation('aftercare');
   const [pasting, setPasting] = useState(false);
   const [text, setText] = useState('');
@@ -40,7 +40,7 @@ export function DocSource({ onFiles, onText, busy, allowText = true }: { onFiles
       </Row>
       {pasting && onText ? (
         <View style={{ gap: space(2) }}>
-          <Field value={text} onChangeText={setText} multiline placeholder={t('source.pastePlaceholder')} style={{ minHeight: 120 }} />
+          <Field value={text} onChangeText={setText} multiline placeholder={pastePlaceholder ?? t('source.pastePlaceholder')} style={{ minHeight: 120 }} />
           <Button small title={t('source.read')} disabled={text.trim().length < 20} onPress={() => onText(text.trim())} />
         </View>
       ) : null}

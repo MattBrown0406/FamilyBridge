@@ -24,6 +24,7 @@
     "howTo": "Ingresa el código de conexión que te dio tu profesional.",
     "placeholder": "Código de conexión",
     "lookUp": "Buscar",
+    "already": "Ya tienes conexión con {{name}}. Puedes cambiar lo que ve desde su página, más abajo.",
     "notFound": "Ninguna consulta coincide con ese código. Verifícalo con tu profesional.",
     "chooseWhat": "Elige qué pueden ver. El chat familiar es privado a menos que lo actives.",
     "alwaysShared": "Los mensajes, las tareas y los resúmenes de sesión con esta consulta siempre se comparten con ellos. Nunca verás sus notas privadas, y cada vez que abran el expediente de tu familia, lo verás en el registro de accesos.",
@@ -111,6 +112,8 @@
     "viewed_chat": "{{name}} leyó tu chat familiar",
     "viewed_tests": "{{name}} vio tus resultados de pruebas",
     "viewed_insights": "{{name}} vio tus Family Insights",
+    "viewed_letters": "{{name}} leyó las cartas que compartiste",
+    "viewed_insights_letters": "{{name}} vio tus Family Insights y leyó las cartas que compartiste",
     "viewed_journey": "{{name}} vio tu camino"
   },
   "disconnect": "Desconectar",

@@ -271,10 +271,10 @@ end $$;
 select pg_temp.be('01');
 select set_link_ai('00000000-0000-0000-0000-00000000e001', true);
 select pg_temp.ok((select ai_allowed from family_links where id = '00000000-0000-0000-0000-00000000e001'), 'a parent turns AI on');
--- Connecting again to a live link keeps the choice and moves connected_at, not created_at.
+-- Connecting again to a live link keeps the choice and when it was made: reports and the 13-week check start from it.
 select connect_org(:fa, 'YEARO1', '{"money":true}');
 select pg_temp.be(null);
-select pg_temp.ok((select ai_allowed and connected_at > created_at and created_at < now() - interval '29 days' from family_links where id = '00000000-0000-0000-0000-00000000e001'), 'connecting again keeps the choice, moves connected_at, keeps created_at');
+select pg_temp.ok((select ai_allowed and connected_at < now() - interval '29 days' and created_at < now() - interval '29 days' from family_links where id = '00000000-0000-0000-0000-00000000e001'), 'connecting again keeps the choice, connected_at and created_at');
 -- Reconnecting a revoked link starts with AI off.
 update family_links set ai_allowed = true where id = '00000000-0000-0000-0000-00000000e003';
 select pg_temp.be('01');

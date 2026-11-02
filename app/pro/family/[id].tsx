@@ -65,7 +65,7 @@ export default function FamilyFile() {
   useFocusEffect(useCallback(() => (id ? fileShown(id) : undefined), [id]));
 
   // Logged only when something of the family's opened: a tab behind a lock card isn't "read your family chat".
-  const viewed = row ? viewLogAction(tab, row.c.link.scopes, row.c.family.insightsEnabled) : null;
+  const viewed = row ? viewLogAction(tab, row.c.link.scopes, row.c.family.insightsEnabled, (row.c.family.letters ?? []).some((l) => l.sharePro)) : null;
   useEffect(() => {
     if (row && viewed) logView(row.c.link.familyId, viewed);
   }, [row?.c.link.familyId, viewed]); // eslint-disable-line react-hooks/exhaustive-deps

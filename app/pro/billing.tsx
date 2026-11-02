@@ -7,7 +7,7 @@ import { Body, Button, Card, Chips, H2, Intro, Label, Row, Screen, Small } from 
 import { dayKey, fmtDay } from '@/lib/dates';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/legal';
 import { billingStatus, cancelRenewal, settleAppStorePlan, startCheckout, type PracticeBillingStatus } from '@/lib/practiceBilling';
-import { buyStoreProduct, getPracticeProducts, PRACTICE_PRODUCTS, purchasesAvailable, restorePracticePlan } from '@/lib/purchases';
+import { buyStoreProduct, getPracticeProducts, PRACTICE_PRODUCTS, purchasesAvailable, restorePracticePlan, isPaymentPending } from '@/lib/purchases';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
 import { colors, space } from '@/theme';
@@ -101,12 +101,19 @@ export default function PracticeBilling() {
     setMsg(null);
     try {
       if (await buyStoreProduct(p)) {
+        // The App Store applies an upgrade now, and any other change at the next renewal: no use waiting for that.
+        const upgrade = meta?.plan === 'practice' && status?.plan === 'solo';
+        if (onApple && !upgrade) {
+          setMsg(t('billing.changesAtRenewal'));
+          if (!left.current) refresh().catch(() => {});
+          return;
+        }
         setMsg(t('billing.thanks'));
         const shown = await settle((s) => s.source === 'apple' && s.plan === meta?.plan && s.billingPeriod === meta?.period);
         if (!shown) setMsg(t('billing.stillUpdating'));
       }
-    } catch {
-      setMsg(t('billing.failed'));
+    } catch (e) {
+      setMsg(t(isPaymentPending(e) ? 'billing.paymentPending' : 'billing.failed'));
     } finally {
       setBusy(null);
     }

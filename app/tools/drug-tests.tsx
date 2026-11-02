@@ -233,7 +233,7 @@ export default function DrugTests() {
         {scanStep ? (
           <>
             <Body>{t('scan.body')}</Body>
-            <DocSource busy={busy} onFiles={(files) => scan({ files })} onText={(text) => scan({ text })} />
+            <DocSource busy={busy} pastePlaceholder={t('scan.pastePlaceholder')} onFiles={(files) => scan({ files })} onText={(text) => scan({ text })} />
             {err ? <Small style={{ color: colors.coral }}>{err}</Small> : null}
             {!live ? <Small>{t('scan.demo')}</Small> : null}
           </>

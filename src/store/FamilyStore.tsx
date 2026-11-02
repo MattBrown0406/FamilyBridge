@@ -176,6 +176,7 @@ interface Store {
   isAdmin: boolean;
   /** Family name shown on the "waiting for approval" screen. */
   pendingFamilyName: string | null;
+  stillLoading: boolean;
   /** A one-off read the person asked for (Retry, after connecting): replaces a read already running, can fail, and an
    *  explicit read that can't reach the server shows the offline screen. */
   refresh: () => Promise<void>;
@@ -284,6 +285,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const [cleanupError, setCleanupError] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [pendingFamilyName, setPendingFamilyName] = useState<string | null>(null);
+  // The offline screen opened only because the first read is slow: it's still running and opens the app when it lands.
+  const [stillLoading, setStillLoading] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const stateRef = useRef(state);
   const modeRef = useRef<Mode>('loading');
@@ -413,8 +416,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       () => { if (epoch.current === started) setCleanupError(reminderCleanupError()); return false; },
     );
     remindersCleared.current = reminders;
+    // Started now, like the reminders: push.ts's queue keeps the order, so the next account's claim comes after this
+    // release even if an earlier clean-up is still stuck.
+    const tokenReleased = unregisterPush();
     cleanupTail.current = cleanupTail.current.then(async () => {
-      await Promise.allSettled([unregisterPush(), logOutPurchases(), reminders]);
+      await Promise.allSettled([tokenReleased, logOutPurchases(), reminders]);
     });
     return cleanupTail.current;
   }, [go, setBoth, stopRealtime]);
@@ -487,7 +493,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       // (about 7 s with no network), and the offline screen opens if this takes long (a late answer still opens the app).
       const splashUp = modeRef.current === 'loading';
       const membershipRead = { noRetry: splashUp };
-      const splashLimit = splashUp ? setTimeout(() => { if (!stale() && modeRef.current === 'loading') go('offline'); }, SPLASH_LIMIT_MS) : null;
+      const splashLimit = splashUp ? setTimeout(() => {
+        if (stale() || modeRef.current !== 'loading') return;
+        setStillLoading(true);
+        go('offline');
+      }, SPLASH_LIMIT_MS) : null;
       // The next account's store login comes after the last one's logout, however long that takes.
       const startPurchases = () => { void cleanupTail.current.then(() => configurePurchases(uid)).catch(() => {}); };
       try {
@@ -662,10 +672,14 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           // Background failures retain the last synced snapshot so the next event can retry.
           // Initial/explicit loads still offer offline retry, never "no family" onboarding.
           setSyncError(friendlyError(e instanceof Error ? e.message : null, 'auth:errors.loadFailed'));
-          if (!background) go('offline');
+          // A quiet read can replace the one on the splash: its failure is the one that has to get the person off it.
+          if (!background || modeRef.current === 'loading') go('offline');
         }
       } finally {
-        if (splashLimit) clearTimeout(splashLimit);
+        if (splashLimit) {
+          clearTimeout(splashLimit);
+          setStillLoading(false);
+        }
         const left = (readsRunning.current.get(key) ?? 1) - 1;
         if (left > 0) readsRunning.current.set(key, left);
         else readsRunning.current.delete(key);
@@ -724,7 +738,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     const started = epoch.current;
     identityWork.current = owner.then((last) => {
       if (epoch.current !== started || identity.current !== uid) return undefined;
-      return last === uid ? loadSynced(s) : takeOver();
+      if (last === uid) return loadSynced(s);
+      // Not leaving an account this run has shown: a code a link just saved stays, as on a start with no owner.
+      identity.current = null;
+      return takeOver();
     });
     return identityWork.current;
   }, [go, loadSynced, teardownIdentity]);
@@ -1296,11 +1313,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     const byId = new Map(state.members.map((m) => [m.id, m]));
     const me = byId.get(state.currentMemberId) ?? state.members[0];
     return {
-      state, mode, ready: mode !== 'loading', me, session, syncError: cleanupError ?? syncError, isAdmin, pendingFamilyName,
+      state, mode, ready: mode !== 'loading', me, session, syncError: cleanupError ?? syncError, isAdmin, pendingFamilyName, stillLoading,
       update, save, reset, member: (id) => byId.get(id), refresh, poll, approveMember,
       startDemo, leaveDemo, signIn, signUp, signOut, readGen, markDeletion, unmarkDeletion, forgetDeleted, createFamily, joinFamily, createOrg, joinOrg,
     };
-  }, [state, mode, session, syncError, cleanupError, isAdmin, pendingFamilyName, update, save, reset, refresh, poll, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, readGen, markDeletion, unmarkDeletion, forgetDeleted, createFamily, joinFamily, createOrg, joinOrg]);
+  }, [state, mode, session, syncError, cleanupError, isAdmin, pendingFamilyName, stillLoading, update, save, reset, refresh, poll, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, readGen, markDeletion, unmarkDeletion, forgetDeleted, createFamily, joinFamily, createOrg, joinOrg]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

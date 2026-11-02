@@ -478,14 +478,14 @@
     "noticeSelf": "Noté en mí que…",
     "commonNote": "Estas son señales de alerta comunes. Agrega las tuyas a su plan ante una recaída para que aparezcan aquí.",
     "commonSigns": [
-      "Falta a reuniones o citas",
-      "Ve a viejas amistades de cuando consumía",
-      "No duerme, o duerme todo el día",
-      "Se aísla",
-      "Pide dinero o falta dinero",
-      "Está irritable o con tensión",
-      "Recuerda con nostalgia cuando consumía",
-      "Dejó de hacer su chequeo diario"
+      "Faltar a reuniones o citas",
+      "Ver a viejas amistades de cuando había consumo",
+      "No dormir, o dormir todo el día",
+      "Aislamiento",
+      "Pedir dinero, o que falte dinero",
+      "Irritabilidad o tensión",
+      "Recordar con nostalgia el consumo",
+      "Dejar de hacer el chequeo diario"
     ],
     "otherPlaceholder": "Otra cosa",
     "noticed": "Lo noté",

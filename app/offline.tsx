@@ -11,7 +11,7 @@ import { colors, space } from '@/theme';
 /** Shown when a signed-in account couldn't be loaded (usually no connection). Emergency help stays one tap away. */
 export default function Offline() {
   const { t } = useTranslation('auth');
-  const { refresh, signOut } = useFamily();
+  const { refresh, signOut, stillLoading } = useFamily();
   const [busy, setBusy] = useState(false);
   const retry = async () => {
     setBusy(true);
@@ -22,9 +22,10 @@ export default function Offline() {
     <Screen>
       <View style={{ alignItems: 'center', gap: space(3), paddingVertical: space(10) }}>
         <Ionicons name="cloud-offline" size={48} color={colors.muted} />
-        <H1>{t('offline.title')}</H1>
-        <Body style={{ textAlign: 'center', maxWidth: 420 }}>{t('offline.body')}</Body>
-        <Button icon="refresh" title={busy ? t('common:actions.oneMoment') : t('offline.retry')} disabled={busy} onPress={retry} />
+        <H1>{t(stillLoading ? 'offline.slowTitle' : 'offline.title')}</H1>
+        <Body style={{ textAlign: 'center', maxWidth: 420 }}>{t(stillLoading ? 'offline.slowBody' : 'offline.body')}</Body>
+        {/* The read still running gives up by itself (READ_DEADLINE_MS); a second one now would only queue behind it. */}
+        <Button icon="refresh" title={busy || stillLoading ? t('common:actions.oneMoment') : t('offline.retry')} disabled={busy || stillLoading} onPress={retry} />
         <Button kind="ghost" title={t('offline.signOut')} onPress={() => signOut()} />
       </View>
       {/* Help in an emergency doesn't wait for the connection: the phone lines and Crisis & Safety work offline. */}
