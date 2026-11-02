@@ -736,8 +736,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             failedBase.current = null;
             setBoth(seedFamily());
             void clearReminders().catch(() => { if (!stale()) setCleanupError(reminderCleanupError()); });
-            // No family now: a first-step mark from one made here before is over.
+            // No family now: a first-step mark from one made here before is over, and so is a start kept for one.
             void clearFreshFamily();
+            setUnsavedStart(uid, null);
             // remove_member deleted this person's push tokens: the next family or practice they land in claims one again.
             pushFor.current = null;
             pushAsked.current = null;
@@ -753,6 +754,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             void clearReminders().catch(() => { if (!stale()) setCleanupError(reminderCleanupError()); });
             setPendingFamilyName(membership.familyName ?? null);
             void clearFreshFamily();
+            // Waiting to join a family: not one made here, so no start kept for one either.
+            setUnsavedStart(uid, null);
             pushFor.current = null;
             pushAsked.current = null;
             go('pending');
@@ -1380,9 +1383,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         go('loading');
         await loadSynced(session);
         if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));
-        if (modeRef.current === 'noFamily') {
+        if (modeRef.current === 'noFamily' || modeRef.current === 'pending') {
+          // No family made here (none, or a join waiting elsewhere): the start kept above is for nothing.
           setUnsavedStart(uid, null);
-          return notMade(friendlyError(error.message));
+          if (modeRef.current === 'noFamily') return notMade(friendlyError(error.message));
+          return { error: null, created: false };
         }
         // Made by this attempt only when what opened is plainly the family it just made (startFresh). A pending join,
         // or a family with other members or another name, isn't theirs to mark fresh.
@@ -1399,6 +1404,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       }
       if (error) return notMade(friendlyError(error.message));
       if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));
+      // A new family: a start kept from an earlier attempt (one with no family id) is not for it.
+      setUnsavedStart(uid, null);
       const dateError = await saveStart(fid);
       if (stale()) return notMade(i18n.t('auth:errors.signInFirst'));
       if (dateError) keepStart(dateError.message, fid);

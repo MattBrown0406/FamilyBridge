@@ -1276,6 +1276,55 @@ test('round 78: a create retried while offline still uses up the invite and mark
   assert.equal(h2.io.store.has('familybridge:unsavedStart:u1'), false);
 });
 
+test('round 79: a start kept by a create that found a join waiting is dropped, and never lands on a later family of the same name', async () => {
+  const KEY = 'familybridge:unsavedStart:u1';
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.io.noFamily = true;
+  freshFamily(h);
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  // A join asked for on another device is waiting: create_family answers "already a member", and the read lands in pending.
+  h.io.noFamily = false;
+  h.io.memberStatus = 'pending';
+  h.io.rpcs = { create_family: { data: null, error: { message: 'already a member of a family' } } };
+  assert.deepEqual(await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' }), { error: null, created: false });
+  await h.idle();
+  assert.equal(h.render().mode, 'pending');
+  assert.equal(h.io.store.has(KEY), false, 'nothing kept');
+  // Declined; later a new family of the same name is made with another start: only its own start is saved.
+  h.io.memberStatus = undefined;
+  h.io.noFamily = true;
+  await h.render().refresh(); await h.idle();
+  h.io.noFamily = false;
+  h.io.updates = [];
+  h.io.rpcs = { create_family: { data: 'fam', error: null } };
+  await h.render().createFamily('Brown', you, undefined, { stage: 'active' });
+  await h.idle();
+  h.takeTimer()?.(); await h.idle();
+  assert.ok(!h.io.updates.some((u: any) => u.patch.stage === 'recovery'), 'the old start is not applied');
+});
+
+test('round 79: a new family drops a start kept from an earlier attempt that had no family id', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.io.noFamily = true;
+  freshFamily(h);
+  h.io.store.set('familybridge:unsavedStart:u1', JSON.stringify({ uid: 'u1', familyName: 'Brown', attempts: [{ recovery_start_day: '2026-09-01', stage: 'recovery', focus: 'staying' }], error: 'x' }));
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.io.noFamily = false;
+  h.io.updates = [];
+  h.io.rpcs = { create_family: { data: 'fam', error: null } };
+  await h.render().createFamily('Brown', you, undefined, { stage: 'active' });
+  await h.idle();
+  h.takeTimer()?.(); await h.idle();
+  assert.ok(!h.io.updates.some((u: any) => u.patch.stage === 'recovery'), 'the old start is not applied');
+  assert.equal(h.io.store.has('familybridge:unsavedStart:u1'), false);
+});
+
 test('round 64: a create retried after a lost answer says it made the family only when it opens the one it just made', async () => {
   for (const kind of ['fresh', 'older', 'shared', 'renamed', 'pending']) {
     const h = familyHarness(() => 0);
