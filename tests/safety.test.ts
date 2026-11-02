@@ -138,6 +138,15 @@ test('safety: naloxone is ok, expiring within 60 days, expired, or undated', () 
   assert.deepEqual(S.kitsToRemind(s, 'mom').map((k: any) => k.id), ['k2']);
 });
 
+test('safety: who is ready counts people who can log it, as signers does; the demo has no accounts and counts everyone', () => {
+  const m = (id: string, userId?: string) => ({ ...member(id, 'parent'), userId });
+  const real = family({ members: [m('a', 'u-a'), m('b', 'u-b'), m('placeholder'), { ...m('c', 'u-c'), left: true }], training: [{ memberId: 'a', kind: 'naloxone', doneAt: '' }, { memberId: 'b', kind: 'naloxone', doneAt: '' }] });
+  const ready = S.naloxoneReadiness(real, NOW);
+  assert.deepEqual(ready.people.map((x: any) => x.id), ['a', 'b']);
+  assert.equal(ready.trained.length, ready.people.length, 'everyone who can finish it finished');
+  assert.deepEqual(S.naloxoneReadiness(family({ members: [m('a'), m('b')] }), NOW).people.map((x: any) => x.id), ['a', 'b']);
+});
+
 test('safety: the rotation names a helper on duty; heavy contact in one day suggests giving space', () => {
   const s = family({ outreachRotation: { 4: 'dad', 5: 'son', 6: 'gone' }, members: [...family().members, member('gone', 'parent', { left: true })] });
   assert.equal(S.onDuty(s, NOW)?.id, 'dad'); // Thursday

@@ -538,14 +538,23 @@ test('round 9 M: a database request that answers in time is untouched and clears
   assert.equal(t.calls[1].init.signal.aborted, true);
 });
 
-test('round 9 M: edge functions, storage and auth requests get no timeout', async () => {
+test('round 9 M: edge functions and storage requests get no timeout', async () => {
   const t = restTimeout();
   const init = { method: 'POST' };
-  for (const url of ['https://x.supabase.co/functions/v1/coach', 'https://x.supabase.co/storage/v1/object/receipts/a.jpg', 'https://x.supabase.co/auth/v1/token']) {
+  for (const url of ['https://x.supabase.co/functions/v1/coach', 'https://x.supabase.co/storage/v1/object/receipts/a.jpg']) {
     void t.wrapped(url, init);
   }
   assert.equal(t.timers.size, 0);
   assert.ok(t.calls.every((c) => c.init === init), 'passed through as given');
+});
+
+test('year-end: an auth request has a timeout of its own, and fails like a dropped connection', async () => {
+  const t = restTimeout();
+  const reply = t.wrapped('https://x.supabase.co/auth/v1/token?grant_type=refresh_token', { method: 'POST' });
+  assert.equal(t.calls.length, 1, 'sent at once, not queued');
+  assert.equal(t.timers.size, 1);
+  [...t.timers.values()][0]();
+  await assert.rejects(reply, (e: Error) => e.name === 'AbortError' && e.message === 'Network request failed');
 });
 
 test('round 10 L: a failed save whose read back loads the care part clears the care-missing warning for later saves', async () => {

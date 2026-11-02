@@ -181,10 +181,12 @@ export const everyoneAgrees = (step: TrustStep, people: Member[]) => people.leng
 
 /* ---------- Taking care of you ---------- */
 
-/** Stress 4–5 on at least three of your last five check-ins. */
+/** High stress on the 0-10 scale, as check-ins save it (and as the craving signal reads the same scale). */
+const HIGH_STRESS = 7;
+/** Stress 7 or more on at least three of your last five check-ins. */
 export function carryingALot(s: FamilyState, memberId: string): boolean {
   const recent = s.checkIns.filter((c) => c.memberId === memberId).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 5);
-  return recent.filter((c) => c.stress >= 4).length >= 3;
+  return recent.filter((c) => c.stress >= HIGH_STRESS).length >= 3;
 }
 
 /** Empty Together data (for states built before these features, and for tests). */

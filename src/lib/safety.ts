@@ -279,7 +279,11 @@ export function kitStatus(kit: NaloxoneKit, now = new Date()): KitStatus {
 
 export function naloxoneReadiness(s: FamilyState, now = new Date()) {
   const statuses = s.naloxoneKits.map((k) => ({ kit: k, status: kitStatus(k, now) }));
-  const people = s.members.filter((m) => !m.left && m.status !== 'pending' && m.role !== 'professional');
+  const active = s.members.filter((m) => !m.left && m.status !== 'pending' && m.role !== 'professional');
+  // As together.ts signers: practicing is logged by the signed-in member, so someone with no account could never finish
+  // ("2 of 4" for good). A real family always has the viewer's own account; with none at all it is the demo: everyone.
+  const accounts = active.filter((m) => !!m.userId);
+  const people = accounts.length ? accounts : active;
   const trained = new Set(s.training.filter((x) => x.kind === 'naloxone').map((x) => x.memberId));
   return {
     kits: s.naloxoneKits.length,

@@ -286,12 +286,13 @@ export type NotifyEvent =
   | 'came_home';
 
 /** The family's side of its professional relationships (links, practices, shared workspace). */
-export async function loadCare(sb: SupabaseClient, familyId: string): Promise<FamilyCare> {
-  const { data: linkRows, error } = await sb.from('family_links').select('*').eq('family_id', familyId);
+export async function loadCare(sb: SupabaseClient, familyId: string, signal?: AbortSignal): Promise<FamilyCare> {
+  const sig = <Q,>(q: Q) => withSignal(q, signal);
+  const { data: linkRows, error } = await sig(sb.from('family_links').select('*').eq('family_id', familyId));
   if (error) throw error;
   const links = (linkRows ?? []).map(linkFrom);
   const orgIds = [...new Set(links.map((l) => l.orgId))];
-  const readHandoffs = () => readAll(() => sb.from('care_handoffs').select('*').eq('family_id', familyId), { order: { column: 'created_at', ascending: false } });
+  const readHandoffs = () => readAll(() => sig(sb.from('care_handoffs').select('*').eq('family_id', familyId)), { order: { column: 'created_at', ascending: false } });
   if (!orgIds.length) {
     // No practice now, but a referral can still wait for the family: one from a practice that was deleted since
     // (its link went with it, from_org is null, the referral is still pending), which only the family can decide.
@@ -300,13 +301,13 @@ export async function loadCare(sb: SupabaseClient, familyId: string): Promise<Fa
     return { links: [], orgs: [], staff: [], tasks: [], messages: [], sessions: [], access: [], handoffs: (handoffs.data ?? []).map(handoffFrom) };
   }
   const [orgs, staff, tasks, messages, sessions, access, handoffs] = await Promise.all([
-    sb.from('organizations').select('id, name, kind, is_crisis_line, brand_name, brand_logo_path, brand_primary, brand_accent, white_label_until, plan, plan_until, billing_period').in('id', orgIds),
-    sb.from('org_staff').select('id, org_id, name, title, role, status').in('org_id', orgIds).eq('status', 'active'),
+    sig(sb.from('organizations').select('id, name, kind, is_crisis_line, brand_name, brand_logo_path, brand_primary, brand_accent, white_label_until, plan, plan_until, billing_period').in('id', orgIds)),
+    sig(sb.from('org_staff').select('id, org_id, name, title, role, status').in('org_id', orgIds).eq('status', 'active')),
     // Every row, not the first max_rows (readAll): the newest messages come last.
-    readAll(() => sb.from('care_tasks').select('*').eq('family_id', familyId)),
-    readAll(() => sb.from('care_messages').select('*').eq('family_id', familyId), { order: { column: 'at' } }),
-    readAll(() => sb.from('care_sessions').select('*').eq('family_id', familyId), { order: { column: 'at' } }),
-    sb.from('access_log').select('*').eq('family_id', familyId).order('at', { ascending: false }).limit(50),
+    readAll(() => sig(sb.from('care_tasks').select('*').eq('family_id', familyId))),
+    readAll(() => sig(sb.from('care_messages').select('*').eq('family_id', familyId)), { order: { column: 'at' } }),
+    readAll(() => sig(sb.from('care_sessions').select('*').eq('family_id', familyId)), { order: { column: 'at' } }),
+    sig(sb.from('access_log').select('*').eq('family_id', familyId).order('at', { ascending: false }).limit(50)),
     readHandoffs(),
   ]);
   // A failed read is not an empty list (it would hide messages and tasks); the caller keeps what it had.
@@ -335,8 +336,9 @@ export interface Membership {
   familyName?: string;
 }
 
-export async function findMyFamily(sb: SupabaseClient, userId: string): Promise<Membership | null> {
-  const { data, error } = await sb.from('family_members').select('id, family_id, status').eq('user_id', userId).order('created_at').limit(1);
+export async function findMyFamily(sb: SupabaseClient, userId: string, opts: { noRetry?: boolean } = {}): Promise<Membership | null> {
+  const read = sb.from('family_members').select('id, family_id, status').eq('user_id', userId).order('created_at').limit(1);
+  const { data, error } = await (opts.noRetry ? withoutRetry(read) : read);
   if (error) throw error;
   const r = data?.[0] as Row | undefined;
   if (!r) return null;
@@ -356,6 +358,61 @@ export interface LoadOptions {
   onCareUnreadable?: () => void;
   /** A professional reading a family they work with: only what the family shares (pro_family). */
   asPro?: boolean;
+  /** The whole read gives up (like a dropped connection) after this long; none: only each request's own timeout. */
+  deadlineMs?: number;
+  /** What a practice's reads share, so a caseload asks for each once (see ProReads). */
+  proReads?: ProReads;
+}
+
+/** Shared by the family reads of one practice load. */
+export interface ProReads {
+  /** This server has no load_family_bundle: the other families don't ask again. */
+  noBundle?: boolean;
+  /** The labs on offer (active_labs): the same list for every family. */
+  labs?: PromiseLike<{ data: unknown; error: ReadError | null }>;
+}
+
+/** This query, cancelled with `signal`. A test's stand-in client may not have the method; it then just runs. */
+function withSignal<Q>(q: Q, signal?: AbortSignal): Q {
+  const b = q as { abortSignal?: (s: AbortSignal) => Q };
+  return signal && typeof b.abortSignal === 'function' ? b.abortSignal(signal) : q;
+}
+/** This query with no automatic retries (the client backs off for about 7 s on a request that fails at once). */
+function withoutRetry<Q>(q: Q): Q {
+  const b = q as { retry?: (enabled: boolean) => Q };
+  return typeof b.retry === 'function' ? b.retry(false) : q;
+}
+
+/**
+ * The parts of one family read. supabase-js answers a failed request with { error } rather than throwing, so a plain
+ * Promise.all waits for every request first: on a dead connection, for each to time out in turn, four at a time (over
+ * three minutes, holding the write queue when it is a failed save's read back). Here the first part that can't be
+ * accepted stops the read: `race` rejects with it at once, and the requests still out or queued are cancelled.
+ */
+function readTogether(deadlineMs?: number) {
+  const controller = new AbortController();
+  let reject!: (e: unknown) => void;
+  const failed = new Promise<never>((_, r) => { reject = r; });
+  failed.catch(() => {});
+  const stop = (e: unknown) => {
+    reject(e);
+    controller.abort();
+  };
+  const timer = deadlineMs ? setTimeout(() => stop(new Error('Network request failed: the read took too long')), deadlineMs) : null;
+  return {
+    signal: controller.signal,
+    stop,
+    /** `problem` says what is wrong with an answer (by default its error); anything it returns stops the read. */
+    required<T extends { error: unknown }>(read: PromiseLike<T>, problem: (r: T) => unknown = (r) => r.error): Promise<T> {
+      return Promise.resolve(read).then((r) => {
+        const wrong = problem(r);
+        if (wrong) stop(wrong);
+        return r;
+      });
+    },
+    race: <T,>(work: PromiseLike<T>): Promise<T> => Promise.race([work, failed]),
+    done: () => { if (timer) clearTimeout(timer); },
+  };
 }
 
 /**
@@ -378,26 +435,72 @@ const NO_RELAPSE_PLAN = { warningSigns: [], steps: [], whatWeWillNotDo: [] };
 const DEFAULT_RULES = { monthlyCap: 600, noCash: true, requireReceipt: true, approvalsNeeded: 2 };
 
 export async function loadFamily(sb: SupabaseClient, familyId: string, userId: string, local: LocalPart, opts: LoadOptions = {}): Promise<FamilyState> {
-  const carePromise = (opts.care ?? !opts.asPro) ? loadCare(sb, familyId).catch(() => { opts.onCareUnreadable?.(); return opts.prevCare; }) : Promise.resolve(undefined);
+  const reads = readTogether(opts.deadlineMs);
+  try {
+    return await readFamily(sb, familyId, userId, local, opts, reads);
+  } finally {
+    reads.done();
+  }
+}
+
+/** The labs on offer, asked for once per practice load (not cancelled with one family's read). A failure isn't kept. */
+function sharedLabs(sb: SupabaseClient, shared: ProReads): NonNullable<ProReads['labs']> {
+  shared.labs ??= Promise.resolve(sb.rpc('active_labs')).then((r) => {
+    if (r.error) shared.labs = undefined;
+    return r;
+  });
+  return shared.labs;
+}
+
+/** A professional's family tables: one request (load_family_bundle), or table by table on a server without it. */
+async function proCollections(sb: SupabaseClient, familyId: string, shared: ProReads, reads: ReadsTogether, readTable: (k: CollKey) => Promise<ReadResult>): Promise<ReadResult[]> {
+  let bundle: Row | null = null;
+  if (!shared.noBundle) {
+    // SECURITY INVOKER, so each table answers under the same row security as its own read.
+    const { data, error } = await withSignal(sb.rpc('load_family_bundle', { fid: familyId }), reads.signal);
+    if (error && !isMissingOnServer(error)) {
+      reads.stop(error);
+      return [];
+    }
+    if (error) shared.noBundle = true;
+    else if (data && typeof data === 'object' && !Array.isArray(data)) bundle = data as Row;
+  }
+  // A table the answer doesn't have (a bundle older than this app) is read by itself, never taken for an empty one.
+  return Promise.all(KEYS.map((k) => {
+    const rows = bundle?.[COLLECTIONS[k].table];
+    return Array.isArray(rows) ? { data: rows as Row[], error: null } : readTable(k);
+  }));
+}
+
+type ReadsTogether = ReturnType<typeof readTogether>;
+
+async function readFamily(sb: SupabaseClient, familyId: string, userId: string, local: LocalPart, opts: LoadOptions, reads: ReadsTogether): Promise<FamilyState> {
+  const sig = <Q,>(q: Q) => withSignal(q, reads.signal);
+  // A failed read counts unless the server just doesn't have that table or function (read as none: rowsOrMissing).
+  const unlessMissing = (r: { error: { code?: string } | null }) => (isMissingOnServer(r.error) ? null : r.error);
+  const carePromise = (opts.care ?? !opts.asPro) ? loadCare(sb, familyId, reads.signal).catch(() => { opts.onCareUnreadable?.(); return opts.prevCare; }) : Promise.resolve(undefined);
   // The combined Alignment Check map (family helpers and professionals with the plan; the person in recovery gets nothing).
-  const alignmentPromise = loadAlignmentMap(sb, familyId);
-  // Awaited at the end; until then a failure must not count as unhandled if another part of the read fails first.
-  alignmentPromise.catch(() => {});
+  const alignmentPromise = loadAlignmentMap(sb, familyId, reads.signal);
+  // Awaited at the end; a failure stops the rest of the read like any other part's.
+  alignmentPromise.catch(reads.stop);
   // The server's clock, with the family's other reads (a practice reads it once for its whole caseload): link expiry
   // and plan dates are compared with it, not with a phone clock that may be off (serverClock.ts). Never fails.
   const clock = opts.asPro ? Promise.resolve() : syncServerClock(sb);
-  const [fam, mem, sub, ins, labs, kits, ...rest] = await Promise.all([
-    opts.asPro ? sb.rpc('pro_family', { fid: familyId }) : sb.from('families').select('*').eq('id', familyId).single(),
-    sb.from('family_members').select('*').eq('family_id', familyId).order('created_at'),
+  const readTable = (k: CollKey) => reads.required(readAll(() => sig(sb.from(COLLECTIONS[k].table).select('*').eq('family_id', familyId))));
+  const shared = opts.proReads ?? {};
+  const [fam, mem, sub, ins, labs, kits, rest] = await reads.race(Promise.all([
+    // No data and no error: pro_family refused this family, and the rest of the read has no use.
+    reads.required(sig(opts.asPro ? sb.rpc('pro_family', { fid: familyId }) : sb.from('families').select('*').eq('id', familyId).single()), (r) => r.error ?? (r.data ? null : new FamilyUnavailableError())),
+    reads.required(sig(sb.from('family_members').select('*').eq('family_id', familyId).order('created_at'))),
     // Own subscription, or Family Plus included by a practice (see family_plan_status).
-    sb.rpc('family_plan_status', { p_family: familyId }),
+    reads.required(sig(sb.rpc('family_plan_status', { p_family: familyId }))),
     // Readable by family helpers (never the person in recovery) and by professionals the family shares chat with.
-    sb.from('family_insights').select('id, created_at, trigger, data').eq('family_id', familyId).order('created_at', { ascending: false }).limit(5),
-    sb.rpc('active_labs'),
-    readAll(() => sb.from('lab_kits').select('*').eq('family_id', familyId), { order: { column: 'created_at', ascending: false } }),
+    reads.required(sig(sb.from('family_insights').select('id, created_at, trigger, data').eq('family_id', familyId).order('created_at', { ascending: false }).limit(5)), unlessMissing),
+    reads.required(opts.proReads ? sharedLabs(sb, opts.proReads) : sig(sb.rpc('active_labs')), unlessMissing),
+    reads.required(readAll(() => sig(sb.from('lab_kits').select('*').eq('family_id', familyId)), { order: { column: 'created_at', ascending: false } }), unlessMissing),
     // Every row, not the first max_rows: a family with years of dose logs or check-ins must still read today's.
-    ...KEYS.map((k) => readAll(() => sb.from(COLLECTIONS[k].table).select('*').eq('family_id', familyId))),
-  ]);
+    opts.asPro ? proCollections(sb, familyId, shared, reads, readTable) : Promise.all(KEYS.map(readTable)),
+  ]));
   if (fam.error) throw fam.error;
   if (!fam.data) throw new FamilyUnavailableError();
   if (mem.error) throw mem.error;
@@ -416,7 +519,7 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
   const pendingMembers = allRows.filter((r) => r.status === 'pending').map(toMember);
   const plan = (sub.data ?? {}) as Row;
   const planStatus = { ownUntil: ts(plan.own_until), sponsorOrg: opt(plan.sponsor_org), sponsorUntil: ts(plan.sponsor_until) };
-  await clock;
+  await reads.race(clock);
   // family_plan_status returns these only while they're after the server's now(); checked again with the same clock.
   const future = (v?: string) => !!v && new Date(v).getTime() > serverNowMs();
   const me = memberRows.find((r) => r.user_id === userId);
@@ -450,7 +553,7 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     focus: FOCUSES.includes(f.focus) ? (f.focus as FamilyFocus) : undefined,
     firstStepDoneAt: ts(f.first_step_done_at),
     programStartedAt: ts(f.program_started_at),
-    alignmentMap: await alignmentPromise,
+    alignmentMap: await reads.race(alignmentPromise),
     homeState: opt(f.home_state),
     outreachRotation: f.outreach_rotation && typeof f.outreach_rotation === 'object' && !Array.isArray(f.outreach_rotation) ? f.outreach_rotation : {},
     radarShared: !!f.radar_shared,
@@ -460,14 +563,14 @@ export async function loadFamily(sb: SupabaseClient, familyId: string, userId: s
     insights: insRows.map(insightFrom),
     labs: labRows.map((l) => ({ id: l.id, name: l.name, kitKinds: l.kit_kinds ?? [] })),
     labKits: kitRows.map((k) => ({ id: k.id, memberId: k.member_id, labId: k.lab_id, kitCode: k.kit_code, status: k.status, statusAt: ts(k.status_at)!, testId: opt(k.test_id), registeredBy: opt(k.registered_by) })),
-    care: await carePromise,
+    care: await reads.race(carePromise),
     ...local,
   };
 }
 
 /** How the family answered the Alignment Check, month by month (counts only — never who). */
-export async function loadAlignmentMap(sb: SupabaseClient, familyId: string): Promise<AlignmentRound[] | undefined> {
-  const { data, error } = await sb.rpc('alignment_map', { p_family: familyId });
+export async function loadAlignmentMap(sb: SupabaseClient, familyId: string, signal?: AbortSignal): Promise<AlignmentRound[] | undefined> {
+  const { data, error } = await withSignal(sb.rpc('alignment_map', { p_family: familyId }), signal);
   // Refused on purpose (the person in recovery, a practice without the plan scope), or an older server: no map.
   // Any other failure fails the read, so a hiccup never looks like "no answers yet".
   if (error) {

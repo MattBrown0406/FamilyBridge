@@ -25,14 +25,15 @@ export function ProChat({ row }: { row: CaseRow }) {
   const [warn, setWarn] = useState<string | null>(null);
   const f = row.c.family;
   const shared = row.c.link.scopes.chat;
+  const familyId = row.c.link.familyId;
 
-  // Family chat isn't pushed to practices in real time; re-read while this tab is open. poll(), not refresh(): a timer's
-  // read must wait for one already running rather than replace it.
+  // Family chat isn't pushed to practices in real time; re-read this family while this tab is open. poll(), not refresh():
+  // a timer's read must wait for one already running rather than replace it.
   useEffect(() => {
     if (mode !== 'pro' || !shared) return;
-    const id = setInterval(poll, 20000);
+    const id = setInterval(() => poll(familyId), 20000);
     return () => clearInterval(id);
-  }, [mode, shared, poll]);
+  }, [mode, shared, poll, familyId]);
 
   if (!pro) return null;
   if (!shared) return <Intro icon="lock-closed">{t('chat.notShared')}</Intro>;

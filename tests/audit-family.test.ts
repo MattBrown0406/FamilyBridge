@@ -413,6 +413,8 @@ test('round 53: a sign-out auth-js gives up on offline removes the stored sessio
 // Round 54: on the web, auth-js broadcasts another tab's SIGNED_IN and TOKEN_REFRESHED to every tab, and they share
 // one stored session. A tab that signed out must never remove another tab's live session.
 test('round 54: a signed-out tab leaves another tab\'s session for the same account alone', async () => {
+  // (Taking the account's reminders over clears the record of whose they are; that says nothing about the session.)
+  const sessionKeys = (keys: string[]) => keys.filter((k) => k !== 'familybridge:deviceOwner');
   const failed = async () => ({ error: { name: 'AuthRetryableFetchError', message: 'Network request failed' } });
   // A sign-out that worked: nothing is ignored or removed afterwards.
   const h = storeHarness();
@@ -422,7 +424,7 @@ test('round 54: a signed-out tab leaves another tab\'s session for the same acco
   h.emit('SIGNED_IN', { user: { id: 'user-a' }, access_token: 'tab2' });
   h.emit('TOKEN_REFRESHED', { user: { id: 'user-a' }, access_token: 'tab2-refreshed' });
   for (let i = 0; i < 5; i++) { await tick(); h.render(); }
-  assert.deepEqual(h.removedKeys, []);
+  assert.deepEqual(sessionKeys(h.removedKeys), []);
   // A sign-out auth-js gave up on, then a real sign-in in another tab (a new token): that session is left alone.
   const f = storeHarness();
   await f.render().signIn('a@example.invalid', 'test-only');
@@ -432,7 +434,7 @@ test('round 54: a signed-out tab leaves another tab\'s session for the same acco
   f.emit('SIGNED_IN', { user: { id: 'user-a' }, access_token: 'tab2' });
   f.emit('TOKEN_REFRESHED', { user: { id: 'user-a' }, access_token: 'tab2-refreshed' });
   for (let i = 0; i < 5; i++) { await tick(); f.render(); }
-  assert.deepEqual(f.removedKeys, []);
+  assert.deepEqual(sessionKeys(f.removedKeys), []);
   // But a SIGNED_IN that only recovers the session the failed sign-out left behind (its own token, or one a refresh
   // of it brought back) stays blocked.
   const g = storeHarness();

@@ -73,8 +73,9 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
     if (dilute.length) out.push({ key: 'testDilute', level: 'medium', params: { count: dilute.length } });
   }
 
-  // Family Insights (only present when the family shares chat): a readiness window is actionable now.
-  const insight = s.insights?.[0];
+  // Family Insights (only present when the family shares chat): a readiness window is actionable now. Not once the
+  // family has turned Insights off: its last insight stays readable, but it no longer asks anyone to act on it.
+  const insight = s.insightsEnabled === false ? undefined : s.insights?.[0];
   if (insight && t - new Date(insight.createdAt).getTime() < 3 * DAY && insight.data.window.state !== 'closed') {
     out.push({ key: 'windowOpen', level: insight.data.window.state === 'open' ? 'high' : 'medium', params: { context: insight.data.window.state } });
   }
@@ -115,7 +116,9 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
     if (peak >= 7) out.push({ key: 'highCraving', level: 'high', params: { level: peak } });
     const last = s.checkIns.filter((c) => c.memberId === r.id).map((c) => c.day).sort().reverse()[0];
     const daysSince = last === undefined ? null : daysBetween(parseDay(last), now);
-    if (daysSince === null) out.push({ key: 'neverCheckedIn', level: 'medium', params: {} });
+    // Check-ins are logged by the signed-in member: someone with no account can never log one, so "never" says nothing
+    // (and would keep the family yellow for good).
+    if (daysSince === null) { if (r.userId) out.push({ key: 'neverCheckedIn', level: 'medium', params: {} }); }
     else if (daysSince >= 3) out.push({ key: 'noCheckIn', level: 'medium', params: { days: daysSince } });
   }
 
