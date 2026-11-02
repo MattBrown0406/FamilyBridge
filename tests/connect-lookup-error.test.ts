@@ -54,7 +54,7 @@ test('Our Professionals: a failed lookup shows why and keeps the code to try aga
     '@/lib/links': { cleanCode: (c: string) => c.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') },
     '@/lib/pendingConnect': { clearPendingConnect: async () => {}, readPendingConnect: async () => null },
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'synced' }) },
-    '@/store/useCare': { useCare: () => ({ care, canDecide: true, defaultScopes: {}, previewOrg: async () => answers.shift()!, connect: async () => null }) },
+    '@/store/useCare': { useCare: () => ({ care, careKnown: true, canDecide: true, defaultScopes: {}, previewOrg: async () => answers.shift()!, connect: async () => null }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 },
   });
   const find = (n: any, pred: (p: any) => boolean): any => { if (!n || typeof n !== 'object') return null; if (Array.isArray(n)) { for (const x of n) { const r = find(x, pred); if (r) return r; } return null; } if (n.props && pred(n.props)) return n.props; return find(n.props?.children, pred); };

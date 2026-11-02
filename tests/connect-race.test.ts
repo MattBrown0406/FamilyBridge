@@ -31,7 +31,7 @@ function mount() {
     '@/lib/pendingConnect': { clearPendingConnect: async () => {}, readPendingConnect: async () => null },
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'synced' }) },
     '@/store/useCare': { useCare: () => ({
-      care, canDecide: true, defaultScopes: {},
+      care, careKnown: true, canDecide: true, defaultScopes: {},
       previewOrg: (c: string) => { const answer = deferred<void>(); lookups.push({ code: c, answer }); return answer.promise.then(() => ({ org: ORGS[c] ?? null, error: null })); },
       connect: async (code: string, _s: unknown, org: any) => { connected.push({ code, org: org.name }); return null; },
     }) },

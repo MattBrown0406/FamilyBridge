@@ -81,7 +81,8 @@ export function useCare() {
         const c = s.care ?? EMPTY;
         const existing = c.links.find((l) => l.orgId === org.id);
         const links = existing
-          ? c.links.map((l) => (l.orgId === org.id ? { ...l, status: 'active' as const, scopes } : l))
+          ? // Already the family's practice (live, ongoing): what they share stays as they set it, as connect_org keeps it.
+            c.links.map((l) => (l.orgId === org.id ? { ...l, status: 'active' as const, scopes: isLinkLive(l) && l.kind !== 'crisis' ? l.scopes : scopes } : l))
           : [...c.links, { id: uid(), familyId: s.familyId ?? 'demo', orgId: org.id, status: 'active' as const, scopes, guidance: '', createdAt: new Date().toISOString() }];
         return { ...s, care: { ...c, links, orgs: c.orgs.some((o) => o.id === org.id) ? c.orgs : [...c.orgs, org] } };
       });

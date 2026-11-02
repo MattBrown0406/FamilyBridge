@@ -64,8 +64,13 @@ export default function Professionals() {
     setFound(o ? { org: o, code: c } : null);
   };
 
+  // The practice the code found is already this family's (a live ongoing link): connecting again would replace what
+  // they share with the switches below, so its page is offered instead.
+  const already = found ? active.find((l) => l.orgId === found.org.id && l.kind !== 'crisis') : undefined;
+
   const doConnect = async () => {
-    if (!found) return;
+    // Never while the care team is unknown (it may already be connected) or when it is already connected.
+    if (!found || !careKnown || already) return;
     setBusy(true);
     const e = await connect(found.code, scopes, found.org);
     setBusy(false);
@@ -164,6 +169,18 @@ export default function Professionals() {
         <Card style={{ gap: space(3) }}>
           {!canDecide ? (
             <Small>{t('connect.askParent')}</Small>
+          ) : found && already ? (
+            <>
+              <View style={{ backgroundColor: colors.bridgeSoft, borderRadius: radius.md, padding: space(3), gap: 2 }}>
+                <H2>{found.org.name}</H2>
+                <Small>{t(`kinds.${found.org.kind}`)}</Small>
+              </View>
+              <Body>{t('connect.already', { name: found.org.name })}</Body>
+              <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+                <Button title={t('connect.openPractice', { name: found.org.name })} icon="briefcase" onPress={() => { const orgId = already.orgId; setFound(null); setCode(''); router.push({ pathname: '/tools/professional/[orgId]', params: { orgId } }); }} />
+                <Button kind="ghost" title={t('common:actions.cancel')} onPress={() => setFound(null)} />
+              </Row>
+            </>
           ) : found ? (
             <>
               <View style={{ backgroundColor: colors.bridgeSoft, borderRadius: radius.md, padding: space(3), gap: 2 }}>
@@ -173,8 +190,11 @@ export default function Professionals() {
               <Body>{t('connect.chooseWhat')}</Body>
               <ScopeToggles value={scopes} onChange={setScopes} />
               <Small>{t('connect.alwaysShared')}</Small>
+              {careKnown ? null : <Small style={{ color: colors.coralDeep }}>{t('connect.waitForTeam')}</Small>}
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-                <Button title={busy ? t('common:actions.oneMoment') : t('connect.confirm', { name: found.org.name })} icon="link" disabled={busy} onPress={doConnect} />
+                {careKnown ? (
+                  <Button title={busy ? t('common:actions.oneMoment') : t('connect.confirm', { name: found.org.name })} icon="link" disabled={busy} onPress={doConnect} />
+                ) : null}
                 <Button kind="ghost" title={t('common:actions.cancel')} onPress={() => setFound(null)} />
               </Row>
             </>
