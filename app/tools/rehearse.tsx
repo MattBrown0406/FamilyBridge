@@ -54,6 +54,8 @@ export default function Rehearse() {
   // `ended`: the practice paused itself for safety.
   const [crisis, setCrisis] = useState(false);
   const [ended, setEnded] = useState(false);
+  // A 403 not_in_family this session: Send and Finish are no longer offered.
+  const [notInFamily, setNotInFamily] = useState(false);
   const [debrief, setDebrief] = useState<PracticeDebrief | null>(null);
   const [listening, setListening] = useState(false);
   const scroller = useRef<ScrollView>(null);
@@ -148,12 +150,21 @@ export default function Rehearse() {
     too_short: t('errors.tooShort'),
     busy: t('errors.busy'),
     offline: t('errors.offline'),
+    // This account is no longer in the family: not a "try again".
+    not_in_family: t('common:errors.notInFamily'),
   };
   // Server messages are codes; anything unexpected gets the friendly generic line (never raw text).
   const errorText = (code: string) => ERRORS[code] ?? t('errors.generic');
+  // No longer in the family: say so and stop offering Send and Finish for this session (each would be refused).
+  const failed = (e: unknown) => {
+    const code = e instanceof Error ? e.message : '';
+    if (code === 'not_in_family') setNotInFamily(true);
+    setErr(errorText(code));
+  };
 
   const begin = async () => {
     setErr(null);
+    setNotInFamily(false);
     setLines([]);
     setDebrief(null);
     setCrisis(false);
@@ -209,7 +220,7 @@ export default function Rehearse() {
         } else say(r.reply, sessionId);
       }
     } catch (e) {
-      setErr(errorText(e instanceof Error ? e.message : ''));
+      failed(e);
       // Put the screen back in step with what was actually saved, and give them their words back to resend.
       const saved = await loadPractice(sessionId).catch(() => null);
       if (saved) {
@@ -236,7 +247,7 @@ export default function Rehearse() {
       setDebrief(demo ? demoDebrief() : await getDebrief(sessionId));
       setPhase('debrief');
     } catch (e) {
-      setErr(errorText(e instanceof Error ? e.message : ''));
+      failed(e);
     } finally {
       setBusy(null);
     }
@@ -362,7 +373,7 @@ export default function Rehearse() {
         <Stack.Screen options={{ title: t('chatTitle', { name: lovedName }) }} />
         <Row style={{ justifyContent: 'space-between', marginBottom: space(2) }}>
           <Small style={{ flex: 1 }}>{t(`temperament.${temperament}.name`)} · {t('turnsLeft', { count: Math.max(0, turnsLeft) })}</Small>
-          <Button small kind="secondary" icon="flag" title={busy === 'debrief' ? t('common:actions.oneMoment') : t('finish')} disabled={userTurns < 2 || !!busy} onPress={finish} />
+          <Button small kind="secondary" icon="flag" title={busy === 'debrief' ? t('common:actions.oneMoment') : t('finish')} disabled={userTurns < 2 || !!busy || notInFamily} onPress={finish} />
         </Row>
         <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={{ gap: space(2.5), paddingBottom: space(4) }}>
           {lines.length === 0 ? <Intro icon="mic">{t('youFirst', { name: lovedName })}</Intro> : null}
@@ -391,7 +402,7 @@ export default function Rehearse() {
           ) : null}
           {err ? <Body style={{ color: colors.coralDeep }}>{err}</Body> : null}
         </ScrollView>
-        {!ended && turnsLeft > 0 ? (
+        {notInFamily ? null : !ended && turnsLeft > 0 ? (
           <View style={styles.composer}>
             {Platform.OS !== 'web' ? (
               <Pressable accessibilityRole="button" accessibilityLabel={listening ? t('micStop') : t('micStart')} onPress={toggleMic} style={[styles.mic, listening && { backgroundColor: colors.coral }]}>
