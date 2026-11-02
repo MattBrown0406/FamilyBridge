@@ -16,7 +16,7 @@ function welcome(os: string) {
     useRef: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; },
     useEffect: () => {},
   };
-  const { default: Welcome } = loadModule('app/welcome.tsx', {
+  const { default: Welcome } = loadModule('app/welcome.tsx', { 'react-native-keyboard-controller': { KeyboardAwareScrollView: 'KASV' },
     'expo-linear-gradient': { LinearGradient: 'LG' }, react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'expo-linking': { createURL: () => '' },
     '@/components/ChoicePressable': { ChoicePressable: 'P' }, 'react-native': { Image: 'Img', Linking: { openURL: async (u: string) => { opened.push(u); } }, Platform: { OS: os }, Pressable: 'P', ScrollView: 'SV', StyleSheet: { create: (x: any) => x }, Text: 'T', View: 'V' },

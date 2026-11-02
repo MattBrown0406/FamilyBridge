@@ -1,7 +1,8 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import * as Linking from 'expo-linking';
-import { Image, Platform, Linking as RNLinking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, Linking as RNLinking, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, Field, Row, Small } from '@/components/ui';
@@ -69,7 +70,8 @@ export default function Welcome() {
   return (
     <LinearGradient colors={[colors.bridgeDeep, colors.bridge, '#2E8B8B']} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
+        {/* Keeps the focused field and the button above the keyboard on small phones, as Screen does. */}
+        <KeyboardAwareScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled" bottomOffset={24}>
           <Image source={require('../assets/logo.png')} style={styles.logo} accessibilityLabel={t('common:appName')} />
           <Text style={styles.title}>{t('common:appName')}</Text>
           <Text style={styles.tag}>{t('welcome.tagline')}</Text>
@@ -113,7 +115,7 @@ export default function Welcome() {
             {process.env.EXPO_PUBLIC_DEMO_ONLY === '1' ? <Button title={t('pro:welcome.demoAdmin')} kind="secondary" icon="shield-half" onPress={() => startDemo('admin')} /> : null}
           </Row>
           <Text style={styles.foot}>{t('welcome.crisisFoot')}</Text>
-        </ScrollView>
+        </KeyboardAwareScrollView>
       </SafeAreaView>
     </LinearGradient>
   );

@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { AccountSection } from '@/components/AccountSection';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Body, Button, Card, Chips, Field, H1, Label, Small } from '@/components/ui';
@@ -100,7 +101,8 @@ export default function Onboarding() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
+      {/* Keeps the focused field and the button above the keyboard on small phones, as Screen does. */}
+      <KeyboardAwareScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled" bottomOffset={24}>
         <H1>{t('onboarding.title')}</H1>
         <Body style={{ color: colors.muted }}>{t('onboarding.intro')}</Body>
         {syncError ? <Small style={{ color: colors.coral }}>{syncError}</Small> : null}
@@ -218,7 +220,7 @@ export default function Onboarding() {
 
         <AccountSection />
         <Button title={t('onboarding.signOut')} kind="ghost" onPress={signOut} style={{ alignSelf: 'center' }} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }

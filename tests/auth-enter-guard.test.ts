@@ -21,7 +21,7 @@ test('welcome: a double Enter signs up once, and Enter with a short password doe
   const h = hooks();
   const answer = deferred<string | null>();
   const signUps: string[] = [];
-  const { default: Welcome } = loadModule('app/welcome.tsx', {
+  const { default: Welcome } = loadModule('app/welcome.tsx', { 'react-native-keyboard-controller': { KeyboardAwareScrollView: 'KASV' },
     'expo-linear-gradient': { LinearGradient: 'LG' }, react: h.react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'expo-linking': { createURL: () => '' },
     '@/components/ChoicePressable': { ChoicePressable: 'P' }, 'react-native': { Image: 'Img', Linking: {}, Platform: { OS: 'ios' }, Pressable: 'P', ScrollView: 'SV', StyleSheet: { create: (x: any) => x }, Text: 'T', View: 'V' },

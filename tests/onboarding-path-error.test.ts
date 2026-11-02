@@ -10,7 +10,7 @@ test('onboarding: switching path clears the last path\'s error', async () => {
     useEffect: () => { at++; },
   };
   const el = (type: any, props: any) => ({ type, props });
-  const { default: Onboarding } = loadModule('app/onboarding.tsx', {
+  const { default: Onboarding } = loadModule('app/onboarding.tsx', { 'react-native-keyboard-controller': { KeyboardAwareScrollView: 'KASV' },
     '@expo/vector-icons': { Ionicons: 'I' }, '@/components/AccountSection': { AccountSection: 'AS' }, react,
     'react-native': { ScrollView: 'SV', StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
     'react-native-safe-area-context': { SafeAreaView: 'SA' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
