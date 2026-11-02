@@ -5034,5 +5034,43 @@ do $$ begin
 end $$;
 delete from app_config where key = 'crisis_requires_plus';
 
+-- 60p) crisis_requires_plus on: a family without Plus spends its one credit on the first start; a second start by
+--      another member gets the same live link back (not 'plus required'), and no second credit is used.
+reset role;
+insert into app_config(key, value) values ('crisis_requires_plus', 'true')
+  on conflict (key) do update set value = excluded.value;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000613a1'), ('00000000-0000-0000-0000-0000000613a2');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000613f1', 'Live link 60p');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000613b1', '00000000-0000-0000-0000-0000000613f1', '00000000-0000-0000-0000-0000000613a1', 'Mom', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000613b2', '00000000-0000-0000-0000-0000000613f1', '00000000-0000-0000-0000-0000000613a2', 'Dad', 'parent', 'active');
+insert into crisis_credits(family_id, source) values
+  ('00000000-0000-0000-0000-0000000613f1', 'admin'), ('00000000-0000-0000-0000-0000000613f1', 'admin');
+do $$ begin
+  assert not family_is_premium('00000000-0000-0000-0000-0000000613f1'), 'no Plus';
+end $$;
+create temp table sos60p(n int, lid uuid);
+grant all on sos60p to authenticated;
+set local role authenticated;
+do $$ begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000613a1', true);
+  insert into sos60p values (1, start_crisis_session('00000000-0000-0000-0000-0000000613f1'));
+end $$;
+reset role;
+-- The second credit is refunded, so the family holds none: only the live link can answer the second start.
+update crisis_credits set refunded_at = now() where family_id = '00000000-0000-0000-0000-0000000613f1' and used_at is null;
+set local role authenticated;
+do $$ begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000613a2', true);
+  insert into sos60p values (2, start_crisis_session('00000000-0000-0000-0000-0000000613f1'));
+end $$;
+reset role;
+do $$ begin
+  assert (select count(distinct lid) = 1 and count(*) = 2 and bool_and(lid is not null) from sos60p), 'both starts return the same live link';
+  assert (select count(*) = 1 from crisis_credits where family_id = '00000000-0000-0000-0000-0000000613f1' and used_at is not null), 'only one credit is used';
+  assert (select count(*) = 1 from crisis_sessions where family_id = '00000000-0000-0000-0000-0000000613f1'), 'one session';
+end $$;
+delete from app_config where key = 'crisis_requires_plus';
+
 select 'whole_app_audit: ok';
 rollback;
