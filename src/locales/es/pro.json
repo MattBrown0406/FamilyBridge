@@ -205,6 +205,8 @@
   "instantBriefLabel": "⚡ Resumen instantáneo (basado en reglas, no IA)",
   "aiNeedsAccount": "Con una cuenta de consulta activa, el asistente IA redacta esto por ti a partir de los datos compartidos de la familia.",
   "aiError": "El asistente no pudo responder: {{message}}",
+  "familyAiOff": "Esta familia no ha activado la IA para tu práctica, así que el asistente no puede trabajar con su información.",
+  "familyAiOffBody": "Esta familia no ha activado la IA para tu práctica, así que el asistente no puede trabajar con su información. Es su decisión: pueden activarla en la Privacidad de tu práctica en su app. Todo lo demás de su expediente funciona como siempre.",
   "brief": {
     "header": "{{family}} — {{status}}",
     "days_one": "{{name}}: {{count}} día en recuperación",

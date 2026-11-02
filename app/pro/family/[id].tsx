@@ -28,6 +28,7 @@ import { medianReplyHours } from '@/lib/signals';
 import { fileShown } from '@/lib/shownFile';
 import { GuidanceCard } from '@/components/pro/GuidanceCard';
 import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
+import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
 import { TogetherSummary } from '@/components/pro/TogetherSummary';
 import { useCaseload, type CaseRow } from '@/store/useCaseload';
@@ -152,6 +153,9 @@ export default function FamilyFile() {
 
 function Overview({ row: r }: { row: CaseRow }) {
   const { t } = useTranslation('pro');
+  const { mode } = useFamily();
+  // The family decides, per practice, whether AI may be used on what they share (the demo has no AI).
+  const familyAiOff = mode === 'pro' && !r.c.link.aiAllowed;
   const { pro, update, staffName } = usePro();
   const f = r.c.family;
   const people = familyMembers(f);
@@ -233,11 +237,15 @@ function Overview({ row: r }: { row: CaseRow }) {
           <Ionicons name="sparkles" size={18} color={colors.plum} />
           <H2 style={{ fontSize: 15, flex: 1 }}>{t('aiTitle')}</H2>
         </Row>
-        <Row style={{ flexWrap: 'wrap', gap: 8 }}>
-          {(['summary', 'draft_message', 'next_steps', 'session_prep', 'handoff'] as const).map((task) => (
-            <Button key={task} small kind="secondary" title={t(`aiTasks.${task}`)} onPress={() => router.push({ pathname: '/pro/assistant', params: { family: r.c.link.familyId, task } })} />
-          ))}
-        </Row>
+        {familyAiOff ? (
+          <Small style={{ color: colors.ink }}>{t('familyAiOffBody')}</Small>
+        ) : (
+          <Row style={{ flexWrap: 'wrap', gap: 8 }}>
+            {(['summary', 'draft_message', 'next_steps', 'session_prep', 'handoff'] as const).map((task) => (
+              <Button key={task} small kind="secondary" title={t(`aiTasks.${task}`)} onPress={() => router.push({ pathname: '/pro/assistant', params: { family: r.c.link.familyId, task } })} />
+            ))}
+          </Row>
+        )}
       </Card>
 
       <Section title={t('activityTitle')}>

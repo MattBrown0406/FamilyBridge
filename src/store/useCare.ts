@@ -99,6 +99,21 @@ export function useCare() {
     [synced, refresh, update],
   );
 
+  /** Whether this practice may use AI on what the family shares (an approver's choice; the server checks). */
+  const setLinkAi = useCallback(
+    async (linkId: string, allowed: boolean): Promise<string | null> => {
+      if (synced && supabase) {
+        const { error } = await supabase.rpc('set_link_ai', { p_link: linkId, p_allowed: allowed });
+        if (error) return friendlyError(error.message);
+        await refresh();
+        return null;
+      }
+      update((s) => ({ ...s, care: { ...(s.care ?? EMPTY), links: (s.care ?? EMPTY).links.map((l) => (l.id === linkId ? { ...l, aiAllowed: allowed } : l)) } }));
+      return null;
+    },
+    [synced, refresh, update],
+  );
+
   const disconnect = useCallback(
     async (linkId: string): Promise<string | null> => {
       if (synced && supabase) {
@@ -309,5 +324,5 @@ export function useCare() {
     [synced, state.familyId, update, poll, me.id],
   );
 
-  return { care, canDecide, previewOrg, connect, setScopes, disconnect, decideHandoff, sendMessage, toggleTask, canToggleTask, defaultScopes: DEFAULT_SCOPES, crisisStatus, startCrisis, sendUrgent, buyExtraSession, creditPending, creditArrived };
+  return { care, canDecide, previewOrg, connect, setScopes, setLinkAi, disconnect, decideHandoff, sendMessage, toggleTask, canToggleTask, defaultScopes: DEFAULT_SCOPES, crisisStatus, startCrisis, sendUrgent, buyExtraSession, creditPending, creditArrived };
 }

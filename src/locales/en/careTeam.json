@@ -94,6 +94,10 @@
   "guidanceTitle": "Your AI Coach follows their guidance",
   "guidanceIntro": "When anyone in your family asks the AI Coach a question, it stays consistent with {{name}}'s approach:",
   "guidanceNone": "{{name}} hasn't added guidance for your AI Coach yet.",
+  "aiPermission": {
+    "title": "Let this practice use AI on what we share",
+    "body": "Off unless you turn it on. When it's on, {{name}} can use FamilyBridge's AI Assistant on what you share here, including your messages, tasks and session recaps with them. That information goes to Claude, an AI made by Anthropic, to write summaries and drafts for them. Anthropic doesn't use it to train its AI. You can turn this off anytime."
+  },
   "accessTitle": "Access log",
   "accessIntro": "Every time someone at this practice opens your family's file.",
   "accessNone": "No one has opened your file yet.",

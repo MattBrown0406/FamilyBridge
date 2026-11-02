@@ -205,6 +205,8 @@
   "instantBriefLabel": "⚡ Instant brief (rule-based, not AI)",
   "aiNeedsAccount": "With a live practice account, the AI assistant writes this for you from the family's shared data.",
   "aiError": "The assistant couldn't answer: {{message}}",
+  "familyAiOff": "This family hasn't turned AI on for your practice, so the assistant can't work on their information.",
+  "familyAiOffBody": "This family hasn't turned AI on for your practice, so the assistant can't work on their information. It's their choice: they can turn it on in their Privacy settings for your practice. Everything else in their file works as usual.",
   "brief": {
     "header": "{{family}} — {{status}}",
     "days_one": "{{name}}: {{count}} day in recovery",

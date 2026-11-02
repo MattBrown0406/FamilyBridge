@@ -14,7 +14,7 @@ function mount() {
   let params: any = {};
   const runs: string[] = [];
   const el = (type: any, props: any) => ({ type, props });
-  const rows = ['A', 'B'].map((id) => ({ c: { link: { familyId: id }, family: { familyName: id } } }));
+  const rows = ['A', 'B'].map((id) => ({ c: { link: { familyId: id, aiAllowed: true }, family: { familyName: id } } }));
   const pro: any = { assistant: [], org: { plan: 'solo', planUntil: '2099-01-01' } };
   const { default: Assistant } = loadModule('app/pro/(tabs)/assistant.tsx', {
     '@expo/vector-icons': { Ionicons: 'I' },
@@ -26,9 +26,9 @@ function mount() {
     'react-native': { ActivityIndicator: 'AI', KeyboardAvoidingView: 'K', Platform: { OS: 'ios' }, Pressable: 'P', ScrollView: 'SV', StyleSheet: { create: (x: any) => x }, Text: 'T', TextInput: 'TI', View: 'V' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/brief': { buildBrief: () => '' }, '@/lib/id': { uid: () => Math.random().toString() }, '@/lib/serverClock': { serverNowMs: (n = Date.now()) => n },
-    '@/lib/proAssistant': { askProAssistant: async (fam: string, task: string) => { runs.push(`${fam}:${task}`); return 'ok'; } },
+    '@/lib/proAssistant': { FAMILY_AI_OFF: 'family_ai_off', askProAssistant: async (fam: string, task: string) => { runs.push(`${fam}:${task}`); return 'ok'; } },
     '@/store/FamilyStore': { useFamily: () => ({ mode: 'pro' }) },
-    '@/store/ProStore': { usePro: () => ({ pro, me: { role: 'owner' }, update: () => {} }) },
+    '@/store/ProStore': { usePro: () => ({ pro, me: { role: 'owner' }, update: () => {}, refresh: async () => {} }) },
     '@/store/useCaseload': { useCaseload: () => ({ rows }) },
     '@/theme': { colors: {}, radius: {}, space: () => 0 },
   });

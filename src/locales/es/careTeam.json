@@ -94,6 +94,10 @@
   "guidanceTitle": "Tu Coach IA sigue su orientación",
   "guidanceIntro": "Cuando alguien de tu familia le hace una pregunta al Coach IA, este se mantiene en línea con el enfoque de {{name}}:",
   "guidanceNone": "{{name}} aún no ha agregado orientación para tu Coach IA.",
+  "aiPermission": {
+    "title": "Permitir que esta consulta use IA con lo que compartimos",
+    "body": "Está desactivado a menos que lo actives. Cuando está activado, {{name}} puede usar el Asistente de IA de FamilyBridge con lo que compartes aquí, incluidos tus mensajes, tareas y resúmenes de sesión con ellos. Esa información va a Claude, una IA creada por Anthropic, para escribirles resúmenes y borradores. Anthropic no la usa para entrenar su IA. Puedes desactivarlo cuando quieras."
+  },
   "accessTitle": "Registro de accesos",
   "accessIntro": "Cada vez que alguien de esta consulta abre el expediente de tu familia.",
   "accessNone": "Nadie ha abierto tu expediente todavía.",

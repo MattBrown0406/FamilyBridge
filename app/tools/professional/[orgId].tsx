@@ -3,7 +3,7 @@ import { isLinkLive, serverNowMs } from '@/store/careMap';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { Switch, View } from 'react-native';
 import { Segmented } from '@/components/care/Segmented';
 import { ScopeToggles } from '@/components/care/ScopeToggles';
 import { TaskList } from '@/components/care/TaskList';
@@ -29,7 +29,7 @@ export default function ProfessionalDetail() {
   const { t } = useTranslation('careTeam');
   const { orgId } = useLocalSearchParams<{ orgId: string }>();
   const { member, me } = useFamily();
-  const { care, canDecide, sendMessage, toggleTask, canToggleTask, setScopes, disconnect } = useCare();
+  const { care, canDecide, sendMessage, toggleTask, canToggleTask, setScopes, setLinkAi, disconnect } = useCare();
   const [tab, setTab] = useState<Tab>('messages');
   const [confirmOff, setConfirmOff] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -37,6 +37,8 @@ export default function ProfessionalDetail() {
   const [draftScopes, setDraftScopes] = useState<Scopes | null>(null);
   const nextScopes = useRef<Scopes | null>(null);
   const savingScopes = useRef(false);
+  // The AI switch while its save is on its way (what it's going to; null when nothing is saving).
+  const [savingAi, setSavingAi] = useState<boolean | null>(null);
   // A disconnect on its way: a second tap is ignored, so revoke_link runs once and the screen goes back once (a second
   // back would pop Our Professionals too). The ref also holds off a tap made before the re-render.
   const [disconnecting, setDisconnecting] = useState(false);
@@ -70,6 +72,19 @@ export default function ProfessionalDetail() {
     savingScopes.current = false;
     setDraftScopes(null);
     setErr(e);
+  };
+
+  const changeAi = async (allowed: boolean) => {
+    if (!link) return;
+    setSavingAi(allowed);
+    setErr(null);
+    try {
+      setErr(await setLinkAi(link.id, allowed));
+    } catch (x) {
+      setErr(friendlyError(x instanceof Error ? x.message : null));
+    } finally {
+      setSavingAi(null);
+    }
   };
 
   if (!link || !org) {
@@ -170,6 +185,17 @@ export default function ProfessionalDetail() {
             {!canDecide ? <Small>{t('onlyParentsChange')}</Small> : null}
             <ScopeToggles value={draftScopes ?? link.scopes} disabled={!canDecide || expired} onChange={changeScopes} />
             <Small>{t('connect.alwaysShared')}</Small>
+          </Card>
+
+          <Card style={{ gap: space(2) }}>
+            <Row style={{ alignItems: 'flex-start' }}>
+              <Ionicons name="sparkles" size={18} color={savingAi ?? link.aiAllowed ? colors.plum : colors.muted} style={{ marginTop: 2 }} />
+              <View style={{ flex: 1 }}>
+                <Body style={{ fontWeight: '700' }}>{t('aiPermission.title')}</Body>
+                <Small>{t('aiPermission.body', { name: org.name })}</Small>
+              </View>
+              <Switch accessibilityLabel={t('aiPermission.title')} value={savingAi ?? !!link.aiAllowed} disabled={!canDecide || expired || savingAi !== null} onValueChange={changeAi} />
+            </Row>
           </Card>
 
           <Card tint={colors.plumSoft} style={{ gap: space(2) }}>

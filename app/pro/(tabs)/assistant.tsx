@@ -9,7 +9,7 @@ import { Body, Button, Card, Chips, H2, Label, Row, Small } from '@/components/u
 import { buildBrief } from '@/lib/brief';
 import { uid } from '@/lib/id';
 import { serverNowMs } from '@/lib/serverClock';
-import { askProAssistant, type AssistantTask } from '@/lib/proAssistant';
+import { askProAssistant, FAMILY_AI_OFF, type AssistantTask } from '@/lib/proAssistant';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
 import { useCaseload } from '@/store/useCaseload';
@@ -24,7 +24,7 @@ export default function Assistant() {
   const { t } = useTranslation('pro');
   const params = useLocalSearchParams<{ family?: string; task?: AssistantTask }>();
   const { mode } = useFamily();
-  const { pro, me, update } = usePro();
+  const { pro, me, update, refresh } = usePro();
   const { rows } = useCaseload();
   const [familyId, setFamilyId] = useState<string>(params.family ?? rows[0]?.c.link.familyId ?? '');
   const [text, setText] = useState('');
@@ -39,12 +39,14 @@ export default function Assistant() {
   }, [familyId, rows]);
   const row = rows.find((r) => r.c.link.familyId === familyId);
   const thread = (pro?.assistant ?? []).filter((m) => m.familyId === familyId);
+  // The family decides, per practice, whether AI may be used on what they share (off by default; the demo has no AI).
+  const familyAiOff = live && !!row && !row.c.link.aiAllowed;
 
   const push = (from: 'me' | 'ai', body: string) =>
     update((s) => ({ ...s, assistant: [...s.assistant, { id: uid(), from, text: body, at: new Date().toISOString(), familyId }] }));
 
   const run = async (task: AssistantTask | null, question?: string) => {
-    if (!row || busy || !paid) return;
+    if (!row || busy || !paid || familyAiOff) return;
     if (live && !(await ai.request())) return;
     push('me', question ?? t(`aiTasks.${task}`));
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
@@ -57,7 +59,11 @@ export default function Assistant() {
     try {
       push('ai', await askProAssistant(familyId, task, question));
     } catch (e) {
-      push('ai', t('aiError', { message: e instanceof Error ? e.message : '' }));
+      if ((e as { code?: unknown } | null)?.code === FAMILY_AI_OFF) {
+        // They turned it off since the last read: say so, not an error, and read the link so the screen follows.
+        push('ai', t('familyAiOff'));
+        refresh().catch(() => {});
+      } else push('ai', t('aiError', { message: e instanceof Error ? e.message : '' }));
     } finally {
       setBusy(false);
       setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
@@ -101,6 +107,14 @@ export default function Assistant() {
             {me?.role === 'owner' ? <Button small icon="card" title={t('billing.open')} onPress={() => router.push('/pro/billing')} /> : null}
           </Card>
         ) : null}
+        {familyAiOff ? (
+          <Card tint={colors.bridgeSoft} style={{ gap: space(2) }}>
+            <Row style={{ alignItems: 'flex-start' }}>
+              <Ionicons name="lock-closed" size={16} color={colors.bridgeDeep} style={{ marginTop: 2 }} />
+              <Small style={{ flex: 1, color: colors.ink }}>{t('familyAiOffBody')}</Small>
+            </Row>
+          </Card>
+        ) : null}
         <Card tint={colors.plumSoft} style={{ gap: space(2) }}>
           <Row>
             <Ionicons name="shield-checkmark" size={16} color={colors.plum} />
@@ -109,7 +123,7 @@ export default function Assistant() {
         </Card>
         <Row style={{ flexWrap: 'wrap', gap: 8 }}>
           {TASKS.map((k) => (
-            <Button key={k} small kind="secondary" title={t(`aiTasks.${k}`)} disabled={!row || busy || !paid} onPress={() => run(k)} />
+            <Button key={k} small kind="secondary" title={t(`aiTasks.${k}`)} disabled={!row || busy || !paid || familyAiOff} onPress={() => run(k)} />
           ))}
         </Row>
 
@@ -137,7 +151,7 @@ export default function Assistant() {
       </ScrollView>
       <View style={styles.composer}>
         <TextInput value={text} onChangeText={setText} placeholder={t('askPlaceholder')} placeholderTextColor="#9AA5B1" style={styles.input} multiline />
-        <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.send')} disabled={!text.trim() || busy || !row || !paid} onPress={() => { const q = text.trim(); setText(''); run(null, q); }} style={[styles.send, (!text.trim() || busy) && { opacity: 0.4 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.send')} disabled={!text.trim() || busy || !row || !paid || familyAiOff} onPress={() => { const q = text.trim(); setText(''); run(null, q); }} style={[styles.send, (!text.trim() || busy) && { opacity: 0.4 }]}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
       </View>
