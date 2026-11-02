@@ -72,3 +72,10 @@ Live Coaching keeps working between the two steps: `bump_live_usage` takes no ar
 
 - `20261101000000` reopens money requests from the last 60 days that a bug declined with no "no" vote. They return as pending with no push.
 - `20261102000000` moves the Family Insights run to the US evening (`0 22-23,0-4 * * *` UTC), so reads and their pushes stop drifting into the night.
+- `20261102000000` also keeps urgent and SOS messages, and crisis links and sessions, away from the person in recovery unless it's their own; `notify` asks the same rule before pushing a practice's reply, so deploy it after the migration.
+
+## Decisions before submitting 6.2
+
+- **`REVENUECAT_SANDBOX_CREDITS`** (edge function secret): without `true`, a sandbox purchase of an SOS session grants nothing, so App Review would buy a session that never arrives. Set it to `true` for the review window, knowing a sandbox credit starts a real session that pages the crisis line.
+- **`supabase/pending/lock_pro_family_and_staff_code.sql`** still isn't applied: until it is, a linked practice can read the whole `families` row through the API (invite code, relapse plan, money rules), even on an SOS link. The app only shows what `pro_family()` allows. 6.1's practice screens read that table directly, so apply it once 6.1 is retired.
+

@@ -501,5 +501,39 @@ update practice_billing set status = 'canceling', apple_user_id = '00000000-0000
 select pg_temp.ok(move_apple_plan('00000000-0000-0000-0000-00000000c0a2', '00000000-0000-0000-0000-00000000c0a3', '00000000-0000-0000-0000-000000000006', now(), false, null), 'moved to a practice with no row');
 select pg_temp.ok((select status = 'canceling' and note is null from practice_billing where org_id = '00000000-0000-0000-0000-00000000c0a3'), 'a canceling plan stays canceling');
 
+-- SOS and urgent messages don't reach the person in recovery; ordinary threads do; their own session answers them.
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000000a9', 'Hidden');
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000000a1'), ('00000000-0000-0000-0000-0000000000a2') on conflict do nothing;
+insert into family_members(id, family_id, user_id, name, role, relation, status) values
+  ('00000000-0000-0000-0000-00000000a0a1', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-0000000000a1', 'Mom', 'parent', 'Mom', 'active'),
+  ('00000000-0000-0000-0000-00000000a0a2', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-0000000000a2', 'Sam', 'recovery', 'Son', 'active');
+insert into organizations(id, name, kind, is_crisis_line) values
+  ('00000000-0000-0000-0000-00000000b0b1', 'Line', 'interventionist', true), ('00000000-0000-0000-0000-00000000b0b2', 'Plain', 'interventionist', false);
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-00000000d0d1', '00000000-0000-0000-0000-00000000b0b1', null, 'Founder', 'owner', 'active'),
+  ('00000000-0000-0000-0000-00000000d0d2', '00000000-0000-0000-0000-00000000b0b2', null, 'Pat', 'owner', 'active');
+insert into family_links(id, family_id, org_id, status, kind, scopes, connected_by) values
+  ('00000000-0000-0000-0000-00000000e0e1', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b1', 'active', 'crisis', '{}', '00000000-0000-0000-0000-00000000a0a1'),
+  ('00000000-0000-0000-0000-00000000e0e2', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b2', 'active', 'ongoing', '{}', '00000000-0000-0000-0000-00000000a0a1');
+alter table care_messages disable trigger user;
+insert into care_messages(id, family_id, org_id, sender_member_id, sender_staff_id, text, urgent, at) values
+  ('00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b1', '00000000-0000-0000-0000-00000000a0a1', null, 'he has a knife', true, now() - interval '50 minutes'),
+  ('00000000-0000-0000-0000-00000000f002', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b1', null, '00000000-0000-0000-0000-00000000d0d1', 'leave the house', false, now() - interval '40 minutes'),
+  ('00000000-0000-0000-0000-00000000f003', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b2', '00000000-0000-0000-0000-00000000a0a1', null, 'see you Tuesday', false, now() - interval '30 minutes'),
+  ('00000000-0000-0000-0000-00000000f004', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b2', null, '00000000-0000-0000-0000-00000000d0d2', 'see you then', false, now() - interval '29 minutes'),
+  ('00000000-0000-0000-0000-00000000f005', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b2', '00000000-0000-0000-0000-00000000a0a1', null, 'he threatened me', true, now() - interval '20 minutes'),
+  ('00000000-0000-0000-0000-00000000f006', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b2', null, '00000000-0000-0000-0000-00000000d0d2', 'are you safe?', false, now() - interval '19 minutes'),
+  ('00000000-0000-0000-0000-00000000f007', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b1', '00000000-0000-0000-0000-00000000a0a2', null, 'i need help too', false, now() - interval '10 minutes'),
+  ('00000000-0000-0000-0000-00000000f008', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b1', null, '00000000-0000-0000-0000-00000000d0d1', 'here for you', false, now() - interval '9 minutes');
+alter table care_messages enable trigger user;
+select pg_temp.be('a1');
+select pg_temp.ok((select count(*) = 8 from care_messages where family_id = '00000000-0000-0000-0000-0000000000a9'), 'a parent reads the whole family''s threads');
+select pg_temp.be('a2');
+select pg_temp.ok((select array_agg(right(id::text, 1) order by id) = array['3','4','7','8'] from care_messages where family_id = '00000000-0000-0000-0000-0000000000a9'), 'the person in recovery reads ordinary messages, their own and answers to them, not an urgent or SOS one');
+select pg_temp.ok((select count(*) = 1 from family_links where family_id = '00000000-0000-0000-0000-0000000000a9'), 'someone else''s crisis link is out of sight for the person in recovery');
+select pg_temp.be(null);
+select pg_temp.ok(not care_message_readable_by('00000000-0000-0000-0000-00000000a0a2', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b2', null, '00000000-0000-0000-0000-00000000d0d2', false, now()), 'notify doesn''t push an answer to an urgent message to the person in recovery');
+select pg_temp.ok(care_message_readable_by('00000000-0000-0000-0000-00000000a0a1', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-00000000b0b2', null, '00000000-0000-0000-0000-00000000d0d2', false, now()), 'notify pushes it to the parent');
+
 select 'year-end audit: all passed' as result;
 rollback;

@@ -113,7 +113,8 @@ function Gate() {
   if (syncError) {
     return (
       <View style={styles.banner} pointerEvents="none">
-        <Text style={styles.bannerText}>{t('syncError', { message: syncError })}</Text>
+        {/* Only a failed save gets "Couldn't save": this is also where a failed read says so. */}
+        <Text style={styles.bannerText}>{syncError === t('auth:errors.loadFailed') || syncError === t('reminderCleanup') ? syncError : t('syncError', { message: syncError })}</Text>
       </View>
     );
   }
@@ -169,6 +170,7 @@ export default function RootLayout() {
 
 const styles = StyleSheet.create({
   splash: { backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', gap: 16 },
-  banner: { position: 'absolute', bottom: 90, left: 16, right: 16, backgroundColor: colors.coralDeep, borderRadius: 12, padding: 12 },
+  // At the top: lower down it sat over the composer on Chat and Coach, with what was typed underneath.
+  banner: { position: 'absolute', top: 100, left: 16, right: 16, backgroundColor: colors.coralDeep, borderRadius: 12, padding: 12 },
   bannerText: { color: '#fff', fontWeight: '700', fontSize: 13, textAlign: 'center' },
 });

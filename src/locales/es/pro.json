@@ -14,7 +14,8 @@
   "status": {
     "red": "Requiere atención",
     "yellow": "Observar",
-    "green": "Al día"
+    "green": "Al día",
+    "unknown": "Nada compartido"
   },
   "triage": {
     "red": "Requiere atención",
@@ -40,6 +41,7 @@
   "waitingHours_other": "Esperando {{count}} h",
   "moreSignals_one": "+{{count}} más",
   "moreSignals_other": "+{{count}} más",
+  "checkInNotes": "Notas de los check-ins",
   "onTrackLine": "Cumpliendo lo acordado — nada requiere atención.",
   "nothingSharedLine": "Esta familia todavía no ha compartido nada contigo.",
   "nextSessionShort": "Próxima sesión {{when}}",

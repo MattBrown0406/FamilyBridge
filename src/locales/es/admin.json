@@ -81,7 +81,7 @@
   "typeToConfirm": "Escribe {{value}} para confirmar",
   "settings": {
     "crisisPlus": "La sesión de crisis de 24 horas requiere Plus",
-    "crisisPlusBody": "Desactivado: cualquier familia puede iniciar una sesión desde SOS. Activado: es un beneficio de FamilyBridge Plus (actívalo cuando las suscripciones estén disponibles)."
+    "crisisPlusBody": "Desactivado: cualquier familia puede iniciar una sesión desde SOS (las familias Plus tienen una incluida por ciclo; las demás la compran). Activado: solo las familias Plus pueden (actívalo cuando las suscripciones estén disponibles)."
   },
   "activityIntro": "Todo lo hecho en el portal de administración, de lo más reciente a lo más antiguo.",
   "actions": {

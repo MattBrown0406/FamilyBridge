@@ -26,7 +26,7 @@ const openThread = (orgId: string) => router.push({ pathname: '/tools/profession
  */
 export function CrisisReach() {
   const { t } = useTranslation('crisis');
-  const { mode } = useFamily();
+  const { mode, me } = useFamily();
   const { care, sendUrgent, crisisStatus, startCrisis, buyExtraSession, creditPending, creditArrived, whenCreditKnown } = useCare();
   const [composeFor, setComposeFor] = useState<string | null>(null);
   const [text, setText] = useState('');
@@ -116,6 +116,7 @@ export function CrisisReach() {
           composeFor === l.orgId ? (
             <View key={l.id} style={{ gap: space(2) }}>
               <Field value={text} onChangeText={(v) => setText(limitTyped(text, v, LIMITS.message))} multiline accessibilityLabel={t('sos.messageLabel')} />
+              {me?.role !== 'recovery' ? <Small>{t('sos.urgentPrivate')}</Small> : null}
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
                 <Button
                   icon="alert-circle"

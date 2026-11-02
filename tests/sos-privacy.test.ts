@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { loadModule } from './helpers/module';
+import { sharedPause } from './helpers/shared-pause';
+type Row = Record<string, any>;
+const tables: Record<string, Row[]> = {
+  care_messages: [{ id: 'msg1', family_id: 'f1', org_id: 'o1', sender_staff_id: 's1', sender_member_id: null, urgent: false, text: 'If he is threatening you, leave the house now and call 911.' }],
+  organizations: [{ id: 'o1', name: 'Crisis Line', is_crisis_line: true }],
+  families: [{ id: 'f1', name: 'Fam' }],
+  org_staff: [{ id: 's1', org_id: 'o1', user_id: 'u-pro', name: 'Pro', status: 'active' }],
+  family_members: [
+    { id: 'm-mom', family_id: 'f1', user_id: 'u-mom', name: 'Mom', role: 'parent', status: 'active' },
+    { id: 'm-sam', family_id: 'f1', user_id: 'u-sam', name: 'Sam', role: 'recovery', status: 'active' },
+  ],
+  push_tokens: [{ token: 'T-mom', user_id: 'u-mom', locale: 'en' }, { token: 'T-sam', user_id: 'u-sam', locale: 'en' }, { token: 'T-pro', user_id: 'u-pro', locale: 'en' }],
+};
+const from = (t: string) => {
+  const f: ((r: Row) => boolean)[] = []; let one = false;
+  const q: any = { select: () => q, order: () => q, limit: () => q,
+    eq: (c: string, v: unknown) => (f.push((r) => r[c] === v), q), in: (c: string, vs: unknown[]) => (f.push((r) => vs.includes(r[c])), q),
+    maybeSingle: () => ((one = true), q), single: () => ((one = true), q),
+    then: (res: any) => { const m = (tables[t] ?? []).filter((r) => f.every((fn) => fn(r))); res({ data: one ? m[0] ?? null : m, error: null }); } };
+  return q;
+};
+const makeDb = (rpc: any) => ({ rpc, from, auth: { getUser: async () => ({ data: { user: null } }), admin: { getUserById: async () => ({ data: null }) } } });
+async function replyPushes(rpc: any) {
+  const pushes: Row[] = []; let handler: any;
+  const env: Record<string, string> = { SUPABASE_URL: 'http://x', SUPABASE_SERVICE_ROLE_KEY: 'k', SUPABASE_ANON_KEY: 'a', INTERNAL_HOOK_SECRET: 'sec' };
+  loadModule('supabase/functions/notify/index.ts', {
+    'npm:@supabase/supabase-js@2': { createClient: () => makeDb(rpc) },
+    '../_shared/email.ts': { esc: (s: string) => s, sendEach: async () => ({ sent: 0, failed: 0 }) },
+    '../_shared/pause.ts': sharedPause(),
+    '../_shared/push.ts': { sendPush: async (_a: unknown, msgs: Row[]) => (pushes.push(...msgs), { sent: msgs.length, failed: 0, dead: [] }) },
+  }, { Deno: { serve: (h: any) => (handler = h), env: { get: (k: string) => env[k] } } });
+  await handler(new Request('http://x/notify', { method: 'POST', headers: { 'x-internal-secret': 'sec' }, body: JSON.stringify({ event: 'care_message', id: 'msg1', internal: true }) }));
+  return pushes.map((p) => p.to).flat();
+}
+
+// A reply like "leave the house now" must not land on the phone of the person it may be about.
+test('a practice reply the person in recovery can\'t read isn\'t pushed to them', async () => {
+  const to = await replyPushes(async (_fn: string, a: any) => ({ data: a.p_member !== 'm-sam', error: null }));
+  assert.ok(to.includes('T-mom'), String(to));
+  assert.ok(!to.includes('T-sam'), String(to));
+});
+
+test('if that can\'t be checked, the person in recovery gets nothing', async () => {
+  const to = await replyPushes(async () => ({ data: null, error: { message: 'down' } }));
+  assert.ok(to.includes('T-mom'), String(to));
+  assert.ok(!to.includes('T-sam'), String(to));
+});
+
+test('a reply they can read is pushed to them', async () => {
+  const to = await replyPushes(async () => ({ data: true, error: null }));
+  assert.ok(to.includes('T-sam'), String(to));
+});
+
+test('crisis checks cover the check-in note and messages to a practice; a family sharing nothing isn\'t "on track"', async () => {
+  const { readFileSync } = await import('node:fs');
+  assert.match(readFileSync('app/tools/check-in.tsx', 'utf8'), /setCrisis\(looksLikeCrisis\(note\)\)/);
+  assert.match(readFileSync('src/components/care/Thread.tsx', 'utf8'), /mineIs === 'family' && looksLikeCrisis\(body\)/);
+  const { caseStatus } = loadModule('src/lib/signals.ts', new Proxy({}, { has: () => true, get: () => ({}) }) as any);
+  assert.equal(caseStatus([], { chat: false, plan: false }), 'unknown');
+  assert.equal(caseStatus([], { chat: true, plan: false }), 'green');
+  assert.equal(caseStatus([{ key: 'crisisSession', level: 'medium' }], { chat: false }), 'yellow');
+});

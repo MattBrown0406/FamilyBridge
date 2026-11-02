@@ -21,11 +21,13 @@
   },
   "flags": {
     "cash": "Cash request — your agreement says no cash",
+    "cashSuggested": "Cash request — the suggested rule is no cash",
     "overLimit": "Would go over the {{limit}} monthly limit"
   },
   "stats": {
     "thisMonth": "This month",
     "ofLimit": "of {{limit}} limit",
+    "ofSuggested": "of {{limit}} suggested limit",
     "awaitingVote": "Awaiting vote",
     "approvalsNeeded_one": "{{count}} approval needed",
     "approvalsNeeded_other": "{{count}} approvals needed"
@@ -65,6 +67,8 @@
     "purposePlaceholder": "Be specific — e.g. phone bill, June",
     "category": "Category",
     "howPaid": "How will it be paid?",
+    "noCashSuggested": "Heads up: the suggested rule is no cash. Paying the vendor directly keeps everyone safe.",
+    "pickCategory": "Choose a category.",
     "noCashWarning": "Heads up: your family agreed to no cash. Paying the vendor directly keeps everyone safe.",
     "send": "Send to family"
   },

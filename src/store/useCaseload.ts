@@ -22,7 +22,7 @@ export interface CaseRow {
   lastActivity?: string;
 }
 
-const RANK: Record<CaseStatus, number> = { red: 0, yellow: 1, green: 2 };
+const RANK: Record<CaseStatus, number> = { red: 0, yellow: 1, green: 2, unknown: 3 };
 
 export function useCaseload() {
   const { pro } = usePro();
@@ -49,7 +49,7 @@ export function useCaseload() {
       return {
         c,
         signals,
-        status: caseStatus(signals),
+        status: caseStatus(signals, c.link.scopes),
         lovedOne,
         daysSober: daysInRecovery(c.family, now),
         awaitingSince: awaitingReplySince(messages),

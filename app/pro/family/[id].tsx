@@ -201,6 +201,8 @@ function Overview({ row: r }: { row: CaseRow }) {
     return items.filter((i) => new Date(i.at).getTime() >= since).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 14);
   }, [r, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const checkInNotes = [...f.checkIns].filter((c) => c.note).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 5);
+
   return (
     <View style={{ gap: space(4) }}>
       <Card style={{ gap: space(2.5) }}>
@@ -235,6 +237,18 @@ function Overview({ row: r }: { row: CaseRow }) {
           );
         })}
       </View>
+
+      {/* What the family wrote in their check-ins, which the note's label says is shared with the practice. */}
+      {s.checkins && checkInNotes.length ? (
+        <Card style={{ gap: space(2) }}>
+          <H2 style={{ fontSize: 15 }}>{t('checkInNotes')}</H2>
+          {checkInNotes.map((c) => (
+            <Small key={c.id} style={{ color: colors.ink }}>
+              {memberName(c.memberId)} · {fmtDay(c.day)}: {c.note}
+            </Small>
+          ))}
+        </Card>
+      ) : null}
 
       <Card tint={colors.plumSoft} style={{ gap: space(2.5) }}>
         <Row>

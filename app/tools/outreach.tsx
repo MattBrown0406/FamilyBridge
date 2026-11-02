@@ -6,8 +6,10 @@ import { Platform, Pressable, Share, StyleSheet, Switch, Text, View } from 'reac
 import { useAiConsent } from '@/components/AiConsent';
 import { FreeLeft, PlusUpsell, usePlus } from '@/components/PlusUpsell';
 import { useFreeAi } from '@/lib/freeAi';
+import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { EmergencyButtons } from '@/components/safety/SafetyBits';
 import { useTogether } from '@/components/together/useTogether';
+import { looksLikeCrisis } from '@/lib/coach';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, type IconName, Intro, Label, MemberPicker, Row, Screen, Section, Sheet, Small } from '@/components/ui';
 import { dayKey, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
@@ -34,6 +36,7 @@ export default function Outreach() {
   const ai = useAiConsent();
   const [draft, setDraft] = useState('');
   const [theirs, setTheirs] = useState('');
+  const [crisisSeen, setCrisisSeen] = useState('');
   const [busy, setBusy] = useState<'rewrite' | 'reply' | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [upsell, setUpsell] = useState(false);
@@ -254,6 +257,8 @@ export default function Outreach() {
 
       <Section title={t('outreach.repliedTitle', { name: lovedName })}>
         <Card style={{ gap: space(3) }}>
+          {/* What they wrote back can be the emergency. */}
+          {theirs !== crisisSeen && looksLikeCrisis(theirs) ? <CrisisNotice onDismiss={() => setCrisisSeen(theirs)} /> : null}
           <Field placeholder={t('outreach.repliedPlaceholder', { name: lovedName })} value={theirs} onChangeText={(v) => { setTheirs(v); setLogged(false); }} multiline maxLength={1500} />
           <Button kind="secondary" icon="sparkles" title={busy === 'reply' ? t('common:actions.oneMoment') : t('outreach.helpAnswer')} disabled={!theirs.trim() || !!busy} onPress={() => ask('reply')} />
           {theirs.trim() ? (

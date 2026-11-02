@@ -10,6 +10,7 @@
   "checkAgain": "Check again",
   "signOut": "Sign out",
   "sectionTitle": "Waiting to join · {{count}}",
+  "wantsToJoinAsRole": "Wants to join as {{role}}",
   "wantsToJoinAs": "Wants to join as {{role}} · {{relation}}",
   "approve": "Approve",
   "decline": "Decline",

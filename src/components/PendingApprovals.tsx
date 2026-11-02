@@ -34,7 +34,7 @@ export function PendingApprovals() {
             <Avatar member={m} />
             <View style={{ flex: 1 }}>
               <Body style={{ fontWeight: '800' }}>{m.name}</Body>
-              <Small>{t('wantsToJoinAs', { role: t(`common:roles.${m.role}`), relation: memberRelation(m, t) })}</Small>
+              <Small>{memberRelation(m, t) === t(`common:roles.${m.role}`) ? t('wantsToJoinAsRole', { role: t(`common:roles.${m.role}`) }) : t('wantsToJoinAs', { role: t(`common:roles.${m.role}`), relation: memberRelation(m, t) })}</Small>
             </View>
           </Row>
           {canApprove ? (

@@ -35,7 +35,8 @@ export interface Signal {
   params?: Record<string, string | number>;
 }
 
-export type CaseStatus = 'red' | 'yellow' | 'green';
+/** 'unknown': nothing flagged because the family shares nothing, which isn't the same as going well. */
+export type CaseStatus = 'red' | 'yellow' | 'green' | 'unknown';
 
 const DAY = 864e5;
 
@@ -82,7 +83,7 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
   }
 
   // Family Insights (only present when the family shares chat): a readiness window is actionable now. Not once the
-  // family has turned Insights off: its last insight stays readable, but it no longer asks anyone to act on it.
+  // family has turned Insights off: the practice can't read the last one any more either.
   const insight = s.insightsEnabled === false ? undefined : s.insights?.[0];
   if (insight && t - new Date(insight.createdAt).getTime() < 3 * DAY && insight.data.window.state !== 'closed') {
     out.push({ key: 'windowOpen', level: insight.data.window.state === 'open' ? 'high' : 'medium', params: { context: insight.data.window.state } });
@@ -172,10 +173,10 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
   return out.sort((a, b) => order[a.level] - order[b.level]);
 }
 
-export function caseStatus(signals: Signal[]): CaseStatus {
+export function caseStatus(signals: Signal[], scopes?: Scopes): CaseStatus {
   if (signals.some((s) => s.level === 'high')) return 'red';
   if (signals.some((s) => s.level === 'medium')) return 'yellow';
-  return 'green';
+  return scopes && !Object.values(scopes).some(Boolean) ? 'unknown' : 'green';
 }
 
 /** Timestamp of the oldest family message the practice hasn't answered yet, or null. */

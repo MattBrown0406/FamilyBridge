@@ -270,7 +270,14 @@ async function handle(req: Request): Promise<Response> {
       const author = staff.find((st) => st.id === (row.sender_staff_id ?? row.created_by_staff_id));
       senderUserId = author?.user_id ?? null;
       if (event === 'care_message') {
-        recipients = family;
+        // Only those who can read it: an answer to an urgent or SOS message doesn't reach the person it may be about. If
+        // that can't be checked, they get nothing rather than someone else's emergency on their lock screen.
+        const readable = await Promise.all(family.map(async (m) => {
+          if (m.role !== 'recovery') return true;
+          const { data, error } = await admin.rpc('care_message_readable_by', { p_member: m.id, fid: familyId, oid: row.org_id, p_sender: row.sender_member_id ?? null, p_staff: row.sender_staff_id ?? null, p_urgent: !!row.urgent, p_at: row.at });
+          return !error && data === true;
+        }));
+        recipients = family.filter((_, i) => readable[i]);
         set([`${practice} · ${author?.name ?? ''}`, row.text], [`${practice} · ${author?.name ?? ''}`, row.text]);
       } else {
         const assignee = row.assigned_member_id ? family.find((m) => m.id === row.assigned_member_id) : null;

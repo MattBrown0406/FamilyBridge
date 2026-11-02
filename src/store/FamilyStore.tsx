@@ -78,7 +78,8 @@ type UnsavedStart = { uid: string; familyName: string; familyId?: string; attemp
 /** The family as create_family just made it: the name asked for, this person its only member, nothing set yet. */
 const startFresh = (f: FamilyState, uid: string, familyName: string, familyId?: string) =>
   !!f.familyId && (!familyId || f.familyId === familyId) && f.familyName === familyName && f.members.length === 1 && f.members[0].userId === uid
-  && !f.pendingMembers?.length && f.stage === 'active' && !f.focus && !f.recoveryStartSaved;
+  // create_family sets 'recovery' for someone in recovery who starts a family, 'active' otherwise.
+  && !f.pendingMembers?.length && (f.stage === 'active' || (f.stage === 'recovery' && f.members[0].role === 'recovery')) && !f.focus && !f.recoveryStartSaved;
 
 /** Save a new family's start, falling back to less only for a column the server doesn't have yet. */
 async function saveStartPatch(sb: SupabaseClient, familyId: string, attempts: StartPatch[], stop: () => boolean) {

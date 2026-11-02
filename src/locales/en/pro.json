@@ -14,7 +14,8 @@
   "status": {
     "red": "Needs attention",
     "yellow": "Watch",
-    "green": "On track"
+    "green": "On track",
+    "unknown": "Nothing shared"
   },
   "triage": {
     "red": "Needs attention",
@@ -40,6 +41,7 @@
   "waitingHours_other": "Waiting {{count}}h",
   "moreSignals_one": "+{{count}} more",
   "moreSignals_other": "+{{count}} more",
+  "checkInNotes": "Notes from check-ins",
   "onTrackLine": "Following through — nothing needs attention.",
   "nothingSharedLine": "This family hasn't shared anything with you yet.",
   "nextSessionShort": "Next session {{when}}",

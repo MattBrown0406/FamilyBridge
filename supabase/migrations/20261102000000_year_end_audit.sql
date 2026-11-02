@@ -392,7 +392,7 @@ begin
 end $$;
 
 -- 8) Family Insights off didn't stop anyone seeing the stored ones: the read policy never looked at the switch. A
---    function because a practice can't read the families table.
+--    function so the policy doesn't depend on who may read the families table.
 create or replace function public.family_insights_on(fid uuid)
 returns boolean language sql stable security definer set search_path = public as $$
   select coalesce((select insights_enabled from families where id = fid), false);
@@ -705,3 +705,46 @@ begin
   if exists (select 1 from cron.job where jobname = 'family-insights') then perform cron.unschedule('family-insights'); end if;
   perform cron.schedule('family-insights', '0 22-23,0-4 * * *', $cron$ select public.call_edge('insights', jsonb_build_object('familyId', family_id, 'trigger', 'daily')) from public.families_needing_insights(40) $cron$);
 end $$;
+
+-- 19) SOS and urgent messages were open to everyone in the family, and a practice's replies were pushed to all of them.
+--     "He has a knife and I'm hiding in the bathroom" reached the person it was about. For someone in recovery:
+--     - an urgent message from someone else, and a practice's answer to one, stay out of sight;
+--     - a crisis line or crisis-link thread shows only their own messages, and the practice's from when they started the
+--       session or first wrote in it, so a person in recovery in crisis is still answered;
+--     - the crisis link and session rows (which would announce an SOS) follow: theirs only.
+--     Helpers and practices read as before; ordinary threads with a practice are unchanged. Notify asks the same function.
+create or replace function public.care_message_readable_by(p_member uuid, fid uuid, oid uuid, p_sender uuid, p_staff uuid, p_urgent boolean, p_at timestamptz)
+returns boolean language sql stable security definer set search_path = public as $$
+  select case
+    when coalesce((select m.role from family_members m where m.id = p_member and m.family_id = fid), '') <> 'recovery' then true
+    when p_sender = p_member then true
+    when p_urgent then false
+    -- A practice's words after someone else's urgent message are the answer to it, until the family writes again.
+    when p_staff is not null and coalesce((select m.urgent and m.sender_member_id <> p_member from care_messages m
+                                           where m.family_id = fid and m.org_id = oid and m.sender_member_id is not null and m.at <= p_at
+                                           order by m.at desc limit 1), false) then false
+    when not exists (select 1 from organizations o where o.id = oid and o.is_crisis_line)
+         and not exists (select 1 from family_links l where l.family_id = fid and l.org_id = oid and l.kind = 'crisis') then true
+    when p_staff is null then false
+    else exists (select 1 from crisis_sessions s join family_links l on l.id = s.link_id
+                 where s.family_id = fid and l.org_id = oid and s.started_by = p_member and s.started_at <= p_at)
+      or exists (select 1 from care_messages m where m.family_id = fid and m.org_id = oid and m.sender_member_id = p_member and m.at <= p_at)
+  end;
+$$;
+revoke all on function public.care_message_readable_by(uuid, uuid, uuid, uuid, uuid, boolean, timestamptz) from public, anon;
+grant execute on function public.care_message_readable_by(uuid, uuid, uuid, uuid, uuid, boolean, timestamptz) to authenticated, service_role;
+
+drop policy if exists msgs_read on public.care_messages;
+create policy msgs_read on public.care_messages for select using (
+  (public.is_family_member(family_id) and public.care_message_readable_by(public.my_member_id(family_id), family_id, org_id, sender_member_id, sender_staff_id, urgent, at))
+  or public.pro_linked(family_id, org_id));
+
+drop policy if exists links_read on public.family_links;
+create policy links_read on public.family_links for select using (
+  (public.is_family_member(family_id) and (kind <> 'crisis' or not public.i_am_recovery(family_id) or connected_by = public.my_member_id(family_id)))
+  or public.is_org_staff(org_id));
+
+drop policy if exists sessions_read on public.crisis_sessions;
+create policy sessions_read on public.crisis_sessions for select using (
+  public.is_family_member(family_id) and (not public.i_am_recovery(family_id) or started_by = public.my_member_id(family_id)));
+

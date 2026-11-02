@@ -10,6 +10,7 @@
   "checkAgain": "Revisar de nuevo",
   "signOut": "Cerrar sesión",
   "sectionTitle": "Esperando para unirse · {{count}}",
+  "wantsToJoinAsRole": "Quiere unirse como {{role}}",
   "wantsToJoinAs": "Quiere unirse como {{role}} · {{relation}}",
   "approve": "Aprobar",
   "decline": "Rechazar",

@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useTranslation } from 'react-i18next';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Avatar, Body, Button, Chips, Field, Row, Sheet, Small } from '@/components/ui';
 import { dayKey, fmtDay, fmtTime } from '@/lib/dates';
 import { CrisisNotice } from '@/components/safety/CrisisNotice';
@@ -112,6 +112,7 @@ export default function Chat() {
   const askPause = async () => {
     if (pauseBusy) return;
     const topic = pauseTopic.trim();
+    if (looksLikeCrisis(topic)) setCrisis(true);
     // Starts with the poster's own name in every language: the server refuses a pause notice that doesn't (see
     // src/lib/pauseNotice.ts), and shows it from the poster it records, reading only the topic and window from it.
     const body = t(topic ? 'pause.messageTopic' : 'pause.message', { name: me.name, topic, window: t(`pause.windows.${pauseFor}`).toLowerCase() });
@@ -205,6 +206,9 @@ export default function Chat() {
         }}
       />
 
+      {/* Above the composer and able to scroll: together with the filter's card, the keyboard would push help off screen. */}
+      <ScrollView style={{ flexGrow: 0, maxHeight: '55%' }} keyboardShouldPersistTaps="handled">
+      {crisis ? <CrisisNotice onDismiss={() => setCrisis(false)} /> : null}
       {check ? (
         <View style={[styles.check, { backgroundColor: check.level === 'block' ? colors.coralSoft : colors.sunriseSoft }]}>
           <Row style={{ alignItems: 'flex-start' }}>
@@ -226,7 +230,7 @@ export default function Chat() {
       ) : null}
 
       {tooLong ? <Small style={{ color: colors.coral, paddingHorizontal: space(4) }}>{t('common:errors.tooLong', { max: LIMITS.message })}</Small> : null}
-      {crisis ? <CrisisNotice onDismiss={() => setCrisis(false)} /> : null}
+      </ScrollView>
       <View style={styles.composer}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('pause.title')} onPress={() => { setPauseCheck(null); setPauseFailed(null); setPauseOpen(true); }} style={styles.pauseBtn}>
           <Ionicons name="hand-left-outline" size={20} color={colors.plum} />

@@ -5,6 +5,8 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Pill, Row, Small } from '@/components/ui';
 import { fmtTime, relTime } from '@/lib/dates';
 import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
+import { CrisisNotice } from '@/components/safety/CrisisNotice';
+import { looksLikeCrisis } from '@/lib/coach';
 import { moderate } from '@/lib/moderation';
 import { restoreDraft } from '@/lib/refusedDraft';
 import { colors, radius, space } from '@/theme';
@@ -37,6 +39,7 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
   const [blocked, setBlocked] = useState<string[] | null>(null);
   const [tooLong, setTooLong] = useState(false);
   const [notSent, setNotSent] = useState(false);
+  const [crisis, setCrisis] = useState(false);
   const sorted = [...messages].sort((a, b) => a.at.localeCompare(b.at));
 
   const send = async () => {
@@ -44,6 +47,8 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
     if (!body || disabled) return;
     // Over the database's 4000 characters: keep the text and say so.
     if (overLimit(body, LIMITS.message)) return setTooLong(true);
+    // A family writing to a practice that "usually replies within 8h" may be in danger now, sent or filtered.
+    if (mineIs === 'family' && looksLikeCrisis(body)) setCrisis(true);
     const r = unfiltered ? null : moderate(body);
     if (r?.level === 'block') {
       setBlocked(r.reasons);
@@ -90,6 +95,7 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
         </View>
       ) : null}
       {tooLong ? <Small style={{ color: colors.coral }}>{t('common:errors.tooLong', { max: LIMITS.message })}</Small> : null}
+      {crisis ? <CrisisNotice onDismiss={() => setCrisis(false)} /> : null}
       {notSent ? <Small style={{ color: colors.coral }}>{t('notSentKept')}</Small> : null}
       <View style={styles.composer}>
         <TextInput

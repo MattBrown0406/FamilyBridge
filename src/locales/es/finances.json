@@ -62,9 +62,11 @@
     "whoAsking": "¿Quién lo pide?",
     "amount": "Monto",
     "purpose": "¿Para qué es?",
-    "purposePlaceholder": "Sé específico — p. ej., factura del teléfono, junio",
+    "purposePlaceholder": "Sé específica — p. ej., factura del teléfono, junio",
     "category": "Categoría",
     "howPaid": "¿Cómo se pagará?",
+    "noCashSuggested": "Ojo: la regla sugerida es no dar efectivo. Pagarle directamente al proveedor protege a todos.",
+    "pickCategory": "Elige una categoría.",
     "noCashWarning": "Ojo: tu familia acordó no usar efectivo. Pagarle directo al proveedor mantiene a todos a salvo.",
     "send": "Enviar a la familia"
   },

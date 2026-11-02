@@ -6,8 +6,9 @@ import { parseAmount } from '@/components/amount';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { ReceiptAttach } from '@/components/ReceiptAttach';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
 import { money, relTime } from '@/lib/dates';
-import { approvalsNeeded, MAX_APPROVALS, neededWith, parseApprovals } from '@/lib/financeRules';
+import { DEFAULT_FINANCE_RULES, approvalsNeeded, MAX_APPROVALS, neededWith, parseApprovals } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { centsAmount } from '@/lib/limits';
 import { canManageFamily, moneyApprovers, moneyThisMonth, recoveryMember } from '@/lib/scores';
@@ -29,7 +30,12 @@ export default function Finances() {
   const [amount, setAmount] = useState('');
   const [amountErr, setAmountErr] = useState(false);
   const [purpose, setPurpose] = useState('');
-  const [cat, setCat] = useState<(typeof CATS)[number]>('transport');
+  // Nothing preselected: an untouched default files a rent request under Transport.
+  const [cat, setCat] = useState<(typeof CATS)[number] | null>(null);
+  const [catErr, setCatErr] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sendFailed, setSendFailed] = useState<string | null>(null);
+  const startingRules = (r: typeof DEFAULT_FINANCE_RULES) => r.monthlyCap === DEFAULT_FINANCE_RULES.monthlyCap && r.noCash === DEFAULT_FINANCE_RULES.noCash && r.requireReceipt === DEFAULT_FINANCE_RULES.requireReceipt && r.approvalsNeeded === DEFAULT_FINANCE_RULES.approvalsNeeded;
   const [pay, setPay] = useState<PayMethod>('vendor');
   // null until picked: the default is worked out at render, so it follows the real family once it loads.
   const [requesterPick, setRequester] = useState<string | null>(null);
@@ -74,17 +80,19 @@ export default function Finances() {
     // The column takes 0.01 to 99,999,999.99: anything else keeps what was typed and says so.
     const n = centsAmount(parseAmount(amount));
     if (n === null) return setAmountErr(true);
+    if (!cat) return setCatErr(true);
+    if (sending) return;
     const req: FinanceRequest = { id: uid(), requesterId: requester, amount: n, purpose: purpose.trim(), category: cat, payTo: pay, status: 'pending', votes: {}, receiptConfirmed: false, createdAt: new Date().toISOString() };
-    const typed = { amount, purpose };
-    setOpen(false);
-    setAmount('');
-    setPurpose('');
-    // A refused or lost save takes the request back off: the sheet comes back with what was typed.
+    setSendFailed(null);
+    setSending(true);
+    // The sheet stays until the answer, as the pause sheet does: a refused save keeps what was typed and says why.
     void save((s) => ({ ...s, financeRequests: [req, ...s.financeRequests] })).then((refused) => {
-      if (!refused) return;
-      setAmount(typed.amount);
-      setPurpose(typed.purpose);
-      setOpen(true);
+      setSending(false);
+      if (refused) return setSendFailed(friendlyError(refused));
+      setOpen(false);
+      setAmount('');
+      setPurpose('');
+      setCat(null);
     });
   };
 
@@ -107,7 +115,7 @@ export default function Finances() {
 
   const ruleFlags = (r: FinanceRequest) => {
     const flags: string[] = [];
-    if (r.payTo === 'cash' && rules.noCash) flags.push(t('flags.cash'));
+    if (r.payTo === 'cash' && rules.noCash) flags.push(t(startingRules(rules) ? 'flags.cashSuggested' : 'flags.cash'));
     if (spent + r.amount > rules.monthlyCap) flags.push(t('flags.overLimit', { limit: money(rules.monthlyCap) }));
     return flags;
   };
@@ -120,7 +128,7 @@ export default function Finances() {
       </Intro>
 
       <Row style={{ flexWrap: 'wrap' }}>
-        <Stat label={t('stats.thisMonth')} value={money(spent)} sub={t('stats.ofLimit', { limit: money(rules.monthlyCap) })} color={spent > rules.monthlyCap ? colors.coral : colors.sage} icon="stats-chart" />
+        <Stat label={t('stats.thisMonth')} value={money(spent)} sub={t(startingRules(rules) ? 'stats.ofSuggested' : 'stats.ofLimit', { limit: money(rules.monthlyCap) })} color={spent > rules.monthlyCap ? colors.coral : colors.sage} icon="stats-chart" />
         <Stat label={t('stats.awaitingVote')} value={`${pending.length}`} sub={t('stats.approvalsNeeded', { count: neededWith(rules, approvers.length) })} color={colors.sunrise} icon="hourglass" />
       </Row>
       <Progress value={rules.monthlyCap ? spent / rules.monthlyCap : 0} color={spent > rules.monthlyCap ? colors.coral : colors.sage} />
@@ -225,11 +233,13 @@ export default function Finances() {
         {amountErr ? <Small style={{ color: colors.coral }}>{t('common:errors.amountRange')}</Small> : null}
         <Field label={t('sheet.purpose')} value={purpose} onChangeText={setPurpose} placeholder={t('sheet.purposePlaceholder')} />
         <Label>{t('sheet.category')}</Label>
-        <Chips options={CATS} value={cat} onChange={setCat} labels={CAT_LABEL} />
+        <Chips options={CATS} value={cat} onChange={(c) => { setCat(c); setCatErr(false); }} labels={CAT_LABEL} />
+        {catErr ? <Small style={{ color: colors.coral }}>{t('sheet.pickCategory')}</Small> : null}
         <Label>{t('sheet.howPaid')}</Label>
         <Chips options={PAY} value={pay} onChange={setPay} labels={PAY_LABEL} />
-        {pay === 'cash' && rules.noCash ? <Small style={{ color: colors.coral }}>{t('sheet.noCashWarning')}</Small> : null}
-        <Button title={t('sheet.send')} onPress={submit} disabled={!amount || !purpose.trim()} />
+        {pay === 'cash' && rules.noCash ? <Small style={{ color: colors.coral }}>{t(startingRules(rules) ? 'sheet.noCashSuggested' : 'sheet.noCashWarning')}</Small> : null}
+        {sendFailed ? <Small style={{ color: colors.coral }}>{sendFailed}</Small> : null}
+        <Button title={sending ? t('common:actions.oneMoment') : t('sheet.send')} onPress={submit} disabled={sending || !amount || !purpose.trim()} />
       </Sheet>
 
       <Sheet visible={rulesOpen} onClose={() => setRulesOpen(false)} title={t('moneyRules')}>

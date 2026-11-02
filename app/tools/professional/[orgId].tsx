@@ -127,6 +127,7 @@ export default function ProfessionalDetail() {
             </Body>
           </Row>
           <Small style={{ color: colors.ink }}>{expired ? t('crisisEndedBody') : t('crisisBannerBody')}</Small>
+          {!expired && me.role !== 'recovery' ? <Small style={{ color: colors.ink }}>{t('crisisPrivate')}</Small> : null}
         </Card>
       ) : null}
 

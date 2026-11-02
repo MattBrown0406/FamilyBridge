@@ -19,6 +19,9 @@ export function loadModule(path: string, deps: Record<string, any>, globals: Rec
     if (!(name in deps) && name === './email.ts' && path.endsWith('_shared/square.ts')) return loadModule('supabase/functions/_shared/email.ts', {}, globals);
     // useCare keeps a purchase's mark on the device; a test that cares passes its own storage.
     if (!(name in deps) && name === '@react-native-async-storage/async-storage' && path === 'src/store/useCare.ts') return { __esModule: true, default: { getItem: async () => null, setItem: async () => {} } };
+    // A thread's crisis check (real wording is tested in crisis-wording.test.ts).
+    if (!(name in deps) && path === 'src/components/care/Thread.tsx' && name === '@/components/safety/CrisisNotice') return { CrisisNotice: 'CrisisNotice' };
+    if (!(name in deps) && path === 'src/components/care/Thread.tsx' && name === '@/lib/coach') return { looksLikeCrisis: () => false };
     assert.ok(name in deps, `Missing dependency: ${name}`);
     return deps[name];
   }, exports, ...Object.values(globals));

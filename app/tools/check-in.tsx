@@ -2,6 +2,8 @@ import { Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
+import { CrisisNotice } from '@/components/safety/CrisisNotice';
+import { looksLikeCrisis } from '@/lib/coach';
 import { Avatar, Body, Button, Card, Field, H2, Intro, Label, Row, Screen, Section, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { uid } from '@/lib/id';
@@ -76,6 +78,7 @@ export default function CheckIn() {
     // Keyed on the entry's id: re-seed when a different entry (the real one) shows up, not on every store change.
   }, [existingId]);
   const inRecovery = me.role === 'recovery';
+  const [crisis, setCrisis] = useState(false);
 
   const save = () => {
     // Read the day at save time: a screen left open past midnight files the check-in under the new day.
@@ -86,6 +89,8 @@ export default function CheckIn() {
       return { ...s, checkIns: [...s.checkIns.filter((c) => !(c.memberId === me.id && c.day === day)), entry] };
     });
     setSaved(true);
+    // The person writing may be the one in danger, and no one reads this at once: help comes up right here.
+    setCrisis(looksLikeCrisis(note));
   };
 
   const recent = [...state.checkIns].sort((a, b) => b.day.localeCompare(a.day)).slice(0, 8);
@@ -134,6 +139,7 @@ export default function CheckIn() {
         </View>
         <Field label={t('noteLabel')} value={note} onChangeText={setNote} multiline />
         <Button title={saved ? t('saved') : existing ? t('update') : t('save')} onPress={save} kind={saved ? 'success' : 'primary'} />
+        {crisis ? <CrisisNotice onDismiss={() => setCrisis(false)} /> : null}
       </Card>
 
       <Section title={t('familyCheckIns')}>
@@ -151,6 +157,8 @@ export default function CheckIn() {
                   {c.craving !== undefined ? ` · ${t('cravingValue', { value: c.craving })}` : ''}
                   {c.selfCare.length ? ` · ${c.selfCare.map(selfCareLabel).join(', ')}` : ''}
                 </Small>
+                {/* The note says it's shared with the family. */}
+                {c.note ? <Small style={{ color: colors.ink, marginTop: 2 }}>{c.note}</Small> : null}
               </View>
             </Card>
           );
