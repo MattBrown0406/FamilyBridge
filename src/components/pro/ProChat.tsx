@@ -10,7 +10,7 @@ import { moderate } from '@/lib/moderation';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
 import type { CaseRow } from '@/store/useCaseload';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, textColor } from '@/theme';
 import type { ChatMessage } from '@/types';
 import { isFormerMember, isFormerStaff } from '@/store/careMap';
 import { pauseNoticeText } from '@/lib/pauseNotice';
@@ -75,7 +75,7 @@ export function ProChat({ row }: { row: CaseRow }) {
               {dayLabel}
               <Row style={{ backgroundColor: colors.plumSoft, borderRadius: radius.sm, padding: 8, gap: 6 }}>
                 <Ionicons name="hand-left" size={14} color={colors.plum} />
-                <Small style={{ flex: 1, color: colors.plum }}>{m.kind === 'pause' ? pauseNoticeText(m, f.members, t) : m.text}</Small>
+                <Small style={{ flex: 1, color: colors.plumDeep }}>{m.kind === 'pause' ? pauseNoticeText(m, f.members, t) : m.text}</Small>
               </Row>
             </View>
           );
@@ -97,7 +97,7 @@ export function ProChat({ row }: { row: CaseRow }) {
                   )
                 ) : null}
                 <View style={{ maxWidth: '80%', gap: 2, alignItems: mine ? 'flex-end' : 'flex-start' }}>
-                  <Small style={{ fontWeight: '700', color: m.senderStaffId ? colors.bridgeDeep : who?.color }}>
+                  <Small style={{ fontWeight: '700', color: m.senderStaffId ? colors.bridgeDeep : who ? textColor(who.color) : colors.ink }}>
                     {label(m)}
                     {who?.role === 'recovery' ? ` · ${t('chat.lovedOne')}` : ''}
                   </Small>

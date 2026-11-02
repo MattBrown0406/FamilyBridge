@@ -43,7 +43,7 @@ export default function Plan() {
           <Small>
             {t('stage.label')}: <Text style={{ fontWeight: '800', color: colors.ink }}>{t(`stage.${state.stage}.name`)}</Text>
           </Small>
-          {helper ? <Small style={{ color: colors.plum, fontWeight: '700' }}>{t('common:actions.edit')}</Small> : null}
+          {helper ? <Small style={{ color: colors.plumDeep, fontWeight: '700' }}>{t('common:actions.edit')}</Small> : null}
         </Row>
       </Pressable>
 
@@ -62,7 +62,7 @@ export default function Plan() {
                 <Small>{t('hub.alignmentSub')}</Small>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
-                <Text style={{ fontSize: 30, fontWeight: '900', color: colors.plum }}>{current?.score ?? '—'}</Text>
+                <Text style={{ fontSize: 30, fontWeight: '900', color: colors.plumDeep }}>{current?.score ?? '—'}</Text>
                 {change !== null ? <Small style={{ color: change >= 0 ? colors.sageDeep : colors.coralDeep, fontWeight: '700' }}>{t('hub.trend', { change: `${change >= 0 ? '+' : ''}${change}` })}</Small> : null}
               </View>
             </Row>

@@ -49,7 +49,7 @@ export function StagePicker({ onPicked }: { onPicked?: () => void }) {
           >
             <Ionicons name={ICON[k]} size={22} color={on ? colors.plum : colors.muted} />
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ fontWeight: '800', fontSize: 15, color: on ? colors.plum : colors.ink }}>{t(`stage.${k}.name`)}</Text>
+              <Text style={{ fontWeight: '800', fontSize: 15, color: on ? colors.plumDeep : colors.ink }}>{t(`stage.${k}.name`)}</Text>
               <Small>{t(`stage.${k}.desc`, { name: lovedName })}</Small>
             </View>
             {on ? <Ionicons name="checkmark-circle" size={20} color={colors.plum} /> : null}

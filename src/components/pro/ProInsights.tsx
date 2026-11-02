@@ -6,7 +6,7 @@ import { dayKey, fmtDay, relTime } from '@/lib/dates';
 import { serverNowMs } from '@/lib/serverClock';
 import type { CaseRow } from '@/store/useCaseload';
 import type { Scope } from '@/types';
-import { colors, space } from '@/theme';
+import { colors, space, textColor } from '@/theme';
 
 const WIN = { closed: colors.muted, opening: colors.sunrise, open: colors.sage };
 
@@ -45,7 +45,7 @@ export function ProInsights({ row }: { row: CaseRow }) {
           <Card style={{ gap: space(2) }}>
             <Row>
               <Ionicons name="sunny" size={18} color={WIN[d.window.state]} />
-              <H2 style={{ fontSize: 15, flex: 1, color: WIN[d.window.state] }}>{t(`window.headline.${d.window.state}`)}</H2>
+              <H2 style={{ fontSize: 15, flex: 1, color: textColor(WIN[d.window.state]) }}>{t(`window.headline.${d.window.state}`)}</H2>
               <Small>{t('window.confidence', { level: t(`confidence.${d.window.confidence}`) })}</Small>
             </Row>
             <Small style={{ color: colors.ink }}>{d.window.why}</Small>

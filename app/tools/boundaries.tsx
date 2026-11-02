@@ -64,7 +64,7 @@ export default function Boundaries() {
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>
           <Label>{t('alignment')}</Label>
-          <H2 style={{ color: colors.plum }}>{pct(align)}</H2>
+          <H2 style={{ color: colors.plumDeep }}>{pct(align)}</H2>
         </Row>
         <View style={{ marginTop: space(2) }}>
           <Progress value={align ?? 0} color={colors.plum} />
@@ -84,9 +84,9 @@ export default function Boundaries() {
                 <Small>{t('proposedBy', { name: owner?.name })}</Small>
               </Row>
               <Body style={{ fontSize: 16, lineHeight: 23 }}>
-                <Body style={{ fontWeight: '800', color: colors.plum }}>{t('ifWord')}</Body>
+                <Body style={{ fontWeight: '800', color: colors.plumDeep }}>{t('ifWord')}</Body>
                 {b.ifText}
-                <Body style={{ fontWeight: '800', color: colors.plum }}>{'\n'}{t('thenWord')}</Body>
+                <Body style={{ fontWeight: '800', color: colors.plumDeep }}>{'\n'}{t('thenWord')}</Body>
                 {b.thenText}.
               </Body>
               <Row style={{ flexWrap: 'wrap', gap: 6 }}>

@@ -210,7 +210,7 @@ export default function PactScreen() {
             {pact.body.goal ? (
               <View style={{ gap: 4 }}>
                 <Label>{t('pact.goal')}</Label>
-                <H2 style={{ fontSize: 18, lineHeight: 25, color: colors.plum }}>{pact.body.goal}</H2>
+                <H2 style={{ fontSize: 18, lineHeight: 25, color: colors.plumDeep }}>{pact.body.goal}</H2>
               </View>
             ) : null}
             <Lines title={t('pact.will')} lines={pact.body.will} icon="checkmark-circle" color={colors.sage} />

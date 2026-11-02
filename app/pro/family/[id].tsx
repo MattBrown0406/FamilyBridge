@@ -284,8 +284,8 @@ function Plan({ row: r }: { row: CaseRow }) {
               return (
                 <Card key={b.id} style={{ gap: 6 }}>
                   <Body>
-                    <Text style={{ fontWeight: '800', color: colors.plum }}>{t('if')} </Text>
-                    {b.ifText}, <Text style={{ fontWeight: '800', color: colors.plum }}>{t('then')} </Text>
+                    <Text style={{ fontWeight: '800', color: colors.plumDeep }}>{t('if')} </Text>
+                    {b.ifText}, <Text style={{ fontWeight: '800', color: colors.plumDeep }}>{t('then')} </Text>
                     {b.thenText}.
                   </Body>
                   <Row style={{ flexWrap: 'wrap', gap: 6 }}>

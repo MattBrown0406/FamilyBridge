@@ -11,7 +11,7 @@ import { uid } from '@/lib/id';
 import { centsAmount, clip } from '@/lib/limits';
 import { asksSince, currentPact } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, textColor } from '@/theme';
 import { ASK_KINDS, PACT_ANSWER_KINDS, type AskKind, type AskResponse, type PactAnswerKind } from '@/types';
 import { ChoicePressable } from '@/components/ChoicePressable';
 
@@ -86,7 +86,7 @@ export default function BeforeYouSayYes() {
             return (
               <ChoicePressable key={k} accessibilityRole="radio" aria-checked={on} onPress={() => { setKind(k); setSaved(null); }} style={[styles.kind, on && { borderColor: colors.plum, backgroundColor: colors.plumSoft }]}>
                 <Ionicons name={KIND_ICON[k]} size={20} color={on ? colors.plum : colors.muted} />
-                <Text style={[styles.kindText, on && { color: colors.plum }]}>{t(`ask.kinds.${k}`)}</Text>
+                <Text style={[styles.kindText, on && { color: colors.plumDeep }]}>{t(`ask.kinds.${k}`)}</Text>
               </ChoicePressable>
             );
           })}
@@ -133,7 +133,7 @@ export default function BeforeYouSayYes() {
                   <ChoicePressable key={r} accessibilityRole="radio" aria-checked={on} onPress={() => setResponse(r)} style={[styles.response, on && { borderColor: RESPONSE_COLOR[r], backgroundColor: `${RESPONSE_COLOR[r]}14` }]}>
                     <View style={[styles.dot, on && { borderColor: RESPONSE_COLOR[r], backgroundColor: RESPONSE_COLOR[r] }]} />
                     <View style={{ flex: 1 }}>
-                      <Text style={[styles.responseTitle, on && { color: RESPONSE_COLOR[r] }]}>{t(`ask.responses.${r}.title`)}</Text>
+                      <Text style={[styles.responseTitle, on && { color: textColor(RESPONSE_COLOR[r]) }]}>{t(`ask.responses.${r}.title`)}</Text>
                       <Small>{t(`ask.responses.${r}.desc`)}</Small>
                     </View>
                   </ChoicePressable>

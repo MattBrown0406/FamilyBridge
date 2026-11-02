@@ -12,7 +12,7 @@ import { clip } from '@/lib/limits';
 import { radar, type RadarLevel, type RadarReason, riskWindows, type RiskWindow } from '@/lib/safety';
 import { isApprover } from '@/lib/scores';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, textColor } from '@/theme';
 import { CAME_HOME_FROM, type CameHomeFrom } from '@/types';
 
 const LEVEL_COLOR: Record<RadarLevel, string> = { calm: colors.sage, watch: colors.sunrise, huddle: colors.coral };
@@ -83,7 +83,7 @@ export default function RadarScreen() {
         <Card tint={`${LEVEL_COLOR[r.level]}14`} style={{ gap: space(2), borderColor: `${LEVEL_COLOR[r.level]}66` }}>
           <Row>
             <Ionicons name={LEVEL_ICON[r.level]} size={24} color={LEVEL_COLOR[r.level]} />
-            <H2 style={{ flex: 1, color: LEVEL_COLOR[r.level] }}>{t(`radar.level.${r.level}.title`)}</H2>
+            <H2 style={{ flex: 1, color: textColor(LEVEL_COLOR[r.level]) }}>{t(`radar.level.${r.level}.title`)}</H2>
           </Row>
           <Body>{t(`radar.level.${r.level}.body`, { name: lovedName })}</Body>
           {r.reasons.map((x) => (

@@ -90,7 +90,7 @@ export default function Lesson() {
 
       <Card tint={colors.plumSoft} style={{ gap: 4 }}>
         <Label>{t('program.keyIdea')}</Label>
-        <Body style={{ fontWeight: '800', color: colors.plum }}>{f('keyIdea')}</Body>
+        <Body style={{ fontWeight: '800', color: colors.plumDeep }}>{f('keyIdea')}</Body>
       </Card>
       <Card tint={colors.sageSoft} style={{ gap: 4 }}>
         <Label>{t('program.tryThis')}</Label>

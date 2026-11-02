@@ -8,7 +8,7 @@ import { Body, Button, Card, Empty, H2, Intro, Label, Pill, Row, Screen, Section
 import { uid } from '@/lib/id';
 import { analyzeRound, myResponse, type TopicResult, type TopicStatus } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, textColor } from '@/theme';
 
 const STATUS_COLOR: Record<TopicStatus, string> = { aligned: colors.sage, split: colors.sunrise, apart: colors.coral };
 const STATUS_ICON: Record<TopicStatus, 'checkmark-circle' | 'git-compare' | 'alert-circle'> = { aligned: 'checkmark-circle', split: 'git-compare', apart: 'alert-circle' };
@@ -56,7 +56,7 @@ export default function AlignmentMap() {
             <Small>{t('map.respondents', { count: current?.respondents ?? 0 })}</Small>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
-            <Text style={[styles.score, { color: scoreColor(current?.score ?? null) }]}>{current?.score ?? '—'}</Text>
+            <Text style={[styles.score, { color: textColor(scoreColor(current?.score ?? null)) }]}>{current?.score ?? '—'}</Text>
             {change !== null ? <Small style={{ color: change >= 0 ? colors.sageDeep : colors.coralDeep, fontWeight: '700' }}>{t('hub.trend', { change: `${change >= 0 ? '+' : ''}${change}` })}</Small> : null}
           </View>
         </Row>

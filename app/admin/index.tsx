@@ -11,7 +11,7 @@ import { fmtDay, dayKey, relTime } from '@/lib/dates';
 import type { AdminAccount } from '@/lib/adminApi';
 import { flagOn } from '@/lib/configFlag';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, textColor } from '@/theme';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { useBusy } from '@/components/useBusy';
 
@@ -92,7 +92,7 @@ function Overview({ go }: { go: (s: Section) => void }) {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2.5) }}>
         {tiles.map(([k, n, target, color]) => (
           <Pressable accessibilityRole="button" key={k} onPress={() => go(target)} style={{ flexGrow: 1, flexBasis: '30%', minWidth: 100, backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: color ?? colors.line, padding: space(3), gap: 2 }}>
-            <Text style={{ fontSize: 24, fontWeight: '900', color: color ?? colors.ink, fontVariant: ['tabular-nums'] }}>{n ?? '—'}</Text>
+            <Text style={{ fontSize: 24, fontWeight: '900', color: color ? textColor(color) : colors.ink, fontVariant: ['tabular-nums'] }}>{n ?? '—'}</Text>
             <Small style={{ fontSize: 12, fontWeight: '700' }}>{t(`overview.${k}`)}</Small>
           </Pressable>
         ))}

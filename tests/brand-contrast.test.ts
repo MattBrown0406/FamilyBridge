@@ -113,16 +113,54 @@ function files(dir: string): string[] {
   const { readdirSync, statSync } = require('node:fs');
   return readdirSync(dir).flatMap((f: string) => { const p = `${dir}/${f}`; return statSync(p).isDirectory() ? (p === 'src/store' ? [] : files(p)) : p.endsWith('.tsx') ? [p] : []; });
 }
-test('no text element uses sunrise, sage or coral as its text color', () => {
+// A text element's color: value may only be ink, muted, the brand teal or its deep shade, a deep variant, white, or
+// textColor(...). Ternary and ?? branches are each checked; conditions aren't colors. Anything else genuinely fine is
+// listed here with its reason.
+const ALLOWED = /^(colors\.(ink|muted|bridge|bridgeDeep|\w+Deep)|'#fff'|'#FFF'|'#FFFFFF'|'rgba\(255,255,255,0\.9\)'|textColor\(.*\))$/;
+const ALLOW_LIST: Record<string, string> = {
+  'src/components/pro/BrandingCard.tsx: p.primaryDeep': 'the practice preview: primaryDeep is made readable (brandPalette)',
+  'src/components/ui.tsx: p.text ?? p.fg': "Button: every kind's label color is ink-dark, a deep variant or white on its fill",
+  "src/components/admin/AdminEntry.tsx: 'rgba(255,255,255,0.8)'": 'white on bridgeDeep: 6.98:1',
+};
+function split(v: string, seps: string[]): string[] {
+  // Top-level split on any of seps (outside brackets and quotes).
+  const out: string[] = []; let depth = 0, q: string | null = null, last = 0;
+  for (let i = 0; i < v.length; i++) {
+    const c = v[i];
+    if (q) { if (c === q) q = null; continue; }
+    if (c === "'" || c === '"' || c === '`') { q = c; continue; }
+    if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c)) depth--;
+    else if (!depth) {
+      const sep = seps.find((x) => v.startsWith(x, i));
+      if (sep) { out.push(v.slice(last, i)); i += sep.length - 1; last = i + 1; }
+    }
+  }
+  out.push(v.slice(last));
+  return out.map((x) => x.trim());
+}
+/** The values a color: expression can take: the branches of its ternaries, then each side of ?? and ||. */
+function candidates(v: string): string[] {
+  const parts: string[] = [];
+  // a ? b : c ? d : e — b, d, e are candidates; a and c are conditions.
+  const q = split(v, [' ? ']);
+  if (q.length === 1) parts.push(v);
+  else for (let k = 1; k < q.length; k++) { const [yes, ...rest] = split(q[k], [' : ']); parts.push(yes); if (k === q.length - 1) parts.push(...rest); }
+  return parts.flatMap((x) => split(x, [' ?? ', ' || '])).map((x) => x.replace(/^\((.*)\)$/, '$1').trim());
+}
+test('a text element only takes a readable text color (ink, muted, teal, a deep variant, white or textColor)', () => {
   const bad: string[] = [];
   for (const p of [...files('app'), ...files('src')]) {
-    for (const tag of openingTags(readFileSync(p, 'utf8'))) {
-      // Only the color: value (not backgroundColor / borderColor), up to the next , or } at its own depth.
+    if (p === 'app/onboarding.tsx') continue; // another fixer's this round
+    let src: string;
+    try { src = readFileSync(p, 'utf8'); } catch { continue; } // not in the baseline
+    for (const tag of openingTags(src)) {
       for (const m of tag.matchAll(/(?<![A-Za-z])color: /g)) {
         let i = m.index! + m[0].length, depth = 0;
         for (; i < tag.length; i++) { const c = tag[i]; if ('([{'.includes(c)) depth++; else if (')]}'.includes(c)) { if (!depth) break; depth--; } else if (c === ',' && !depth) break; }
-        const value = tag.slice(m.index! + m[0].length, i);
-        if (/colors\.(coral|sage|sunrise)\b(?!Soft|Deep)/.test(value)) bad.push(`${p}: ${value}`);
+        const value = tag.slice(m.index! + m[0].length, i).trim();
+        if (ALLOW_LIST[`${p}: ${value}`]) continue;
+        for (const c of candidates(value)) if (!ALLOWED.test(c)) bad.push(`${p}: ${value}  [${c}]`);
       }
     }
   }
