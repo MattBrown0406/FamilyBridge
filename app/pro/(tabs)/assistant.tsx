@@ -12,7 +12,7 @@ import { serverNowMs } from '@/lib/serverClock';
 import { askProAssistant, type AssistantTask } from '@/lib/proAssistant';
 import { useFamily } from '@/store/FamilyStore';
 import { usePro } from '@/store/ProStore';
-import { useCaseload } from '@/store/useCaseload';
+import { useCaseload, type CaseRow } from '@/store/useCaseload';
 import { colors, radius, space } from '@/theme';
 import { ProNotLoaded } from '@/components/pro/ProNotLoaded';
 
@@ -48,9 +48,21 @@ export default function Assistant() {
   const push = (from: 'me' | 'ai', body: string) =>
     update((s) => ({ ...s, assistant: [...s.assistant, { id: uid(), from, text: body, at: new Date().toISOString(), familyId, orgId: s.org.id }] }));
 
-  const run = async (task: AssistantTask | null, question?: string) => {
-    if (!row || busy || !paid) return;
+  // One ask at a time: busy is only set after the consent check, so a quick second tap is stopped here.
+  const running = useRef(false);
+  const run = async (task: AssistantTask | null, question?: string, onStart?: () => void) => {
+    if (!row || busy || running.current || !paid) return;
+    running.current = true;
+    try {
+      await ask(row, task, question, onStart);
+    } finally {
+      running.current = false;
+    }
+  };
+  const ask = async (row: CaseRow, task: AssistantTask | null, question?: string, onStart?: () => void) => {
     if (live && !(await ai.request())) return;
+    // The question leaves the composer only now: a declined consent keeps it there.
+    onStart?.();
     push('me', question ?? t(`aiTasks.${task}`));
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     if (!live) {
@@ -144,7 +156,7 @@ export default function Assistant() {
       </ScrollView>
       <View style={styles.composer}>
         <TextInput value={text} onChangeText={setText} placeholder={t('askPlaceholder')} placeholderTextColor="#9AA5B1" style={styles.input} multiline />
-        <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.send')} disabled={!text.trim() || busy || !row || !paid} onPress={() => { const q = text.trim(); setText(''); run(null, q); }} style={[styles.send, (!text.trim() || busy) && { opacity: 0.4 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.send')} disabled={!text.trim() || busy || !row || !paid} onPress={() => { const typed = text; void run(null, typed.trim(), () => setText((v) => (v === typed ? '' : v))); }} style={[styles.send, (!text.trim() || busy) && { opacity: 0.4 }]}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
       </View>
