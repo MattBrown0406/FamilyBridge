@@ -119,6 +119,9 @@ async function handle(req: Request): Promise<Response> {
     copy.en = { title: en[0], message: en[1] };
     copy.es = { title: es[0], message: es[1] };
   };
+  // Further recipients who get a copy of their own (the referring practice on an accepted handoff). Someone among the
+  // main recipients gets only the main copy.
+  const extra: { recipients: Member[]; copy: typeof copy }[] = [];
 
   let senderUserId: string | null = userId;
   type Lang = 'en' | 'es';
@@ -186,8 +189,16 @@ async function handle(req: Request): Promise<Response> {
             [`${h.from_org_name} recomienda ${h.to_org_name}`, `Revisa la transferencia y elige qué compartir. Abre FamilyBridge para aprobar.`]);
     } else {
       const staffTo = await staffOf(h.to_org);
-      const staffFrom = h.from_org ? await staffOf(h.from_org) : [];
-      recipients = asRecipients([...staffTo, ...staffFrom]);
+      // An invitation's from_org is the inviting practice itself: only the receiving copy goes to it.
+      const staffFrom = h.from_org && h.from_org !== h.to_org ? await staffOf(h.from_org) : [];
+      recipients = asRecipients(staffTo);
+      if (staffFrom.length) {
+        const f = { en: fam?.name ?? 'A family', es: fam?.name ?? 'Una familia' };
+        extra.push({
+          recipients: asRecipients(staffFrom),
+          copy: { en: { title: `${f.en} moved to ${h.to_org_name}`, message: `${f.en} accepted your referral to ${h.to_org_name}.` }, es: { title: `${f.es} pasó a ${h.to_org_name}`, message: `${f.es} aceptó tu derivación a ${h.to_org_name}.` } },
+        });
+      }
       emailTo = await emailsOf(staffTo.map((st) => st.user_id));
       if (h.kind === 'invite')
         set([`New client: ${fam?.name ?? 'A family'}`, `${fam?.name ?? 'A family'} accepted your invitation and is now an ongoing family in your caseload.`],
@@ -423,15 +434,25 @@ async function handle(req: Request): Promise<Response> {
 
   const none: PushResult = { sent: 0, failed: 0, dead: [] };
   const sendPush = async (): Promise<PushResult> => {
-    const userIds = recipients.map((m) => m.user_id).filter((x): x is string => !!x && x !== senderUserId);
-    if (!userIds.length) return none;
-    const { data: tokens, error: tokensError } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
-    if (tokensError) throw tokensError; // not "nobody has the app"
-    const rows = (tokens ?? []) as { token: string; locale: 'en' | 'es' }[];
-    if (!rows.length) return none;
-    // In chunks Expo accepts; tokens Expo says are dead are dropped. Title and body are cut (a long family, member or
-    // org name could otherwise push the message past Expo's 4096-byte limit and it would be lost).
-    return sendExpoPush(admin, rows.map((r) => ({ to: r.token, title: cut(copy[r.locale === 'es' ? 'es' : 'en'].title, 100), body: cut(copy[r.locale === 'es' ? 'es' : 'en'].message, 180), sound: 'default', data: { event, id } })));
+    const seen = new Set<string>(senderUserId ? [senderUserId] : []);
+    const msgs: { to: string; title: string; body: string; sound: string; data: Record<string, unknown> }[] = [];
+    for (const g of [{ recipients, copy }, ...extra]) {
+      const userIds = [...new Set(g.recipients.map((m) => m.user_id).filter((x): x is string => !!x && !seen.has(x)))];
+      userIds.forEach((x) => seen.add(x));
+      if (!userIds.length) continue;
+      const { data: tokens, error: tokensError } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
+      if (tokensError) throw tokensError; // not "nobody has the app"
+      const rows = (tokens ?? []) as { token: string; locale: 'en' | 'es' }[];
+      // Title and body are cut (a long family, member or org name could otherwise push the message past Expo's
+      // 4096-byte limit and it would be lost).
+      for (const r of rows) {
+        const c = g.copy[r.locale === 'es' ? 'es' : 'en'];
+        msgs.push({ to: r.token, title: cut(c.title, 100), body: cut(c.message, 180), sound: 'default', data: { event, id } });
+      }
+    }
+    if (!msgs.length) return none;
+    // In chunks Expo accepts; tokens Expo says are dead are dropped.
+    return sendExpoPush(admin, msgs);
   };
 
   // The push goes out first and on its own; emails go alongside it and can't stop it (or each other).

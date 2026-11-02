@@ -29,7 +29,7 @@ function db(tables: Record<string, Row[]>) {
   return { from, auth: { admin: { getUserById: async (id: string) => ({ data: { user: { email: `${id}@example.com` } } }) } } };
 }
 
-async function accepted(handoff: Row) {
+async function accepted(handoff: Row, more: Record<string, Row[]> = {}) {
   const emails: Row[] = [];
   const pushes: Row[] = [];
   const fetch = async (url: string, init: { body: string }) => {
@@ -50,6 +50,7 @@ async function accepted(handoff: Row) {
     family_members: [],
     care_handoffs: [{ id: 'h1', family_id: 'f1', kind: 'handoff', to_org: 'o2', from_org_name: 'A', to_org_name: 'B', ...handoff }],
   };
+  for (const [t, rows] of Object.entries(more)) tables[t] = [...(tables[t] ?? []), ...rows];
   loadModule('supabase/functions/notify/index.ts', {
     'npm:@supabase/supabase-js@2': { createClient: () => db(tables) },
     '../_shared/email.ts': email,
@@ -65,7 +66,7 @@ async function accepted(handoff: Row) {
     console.error = e;
   }
   const texts = [...emails.map((m) => `${m.subject}\n${m.text}`), ...pushes.map((p) => JSON.stringify(p))];
-  return texts;
+  return Object.assign(texts, { pushes });
 }
 
 test('handoff accepted: "their history is in their family file" only when history was shared by a practice that still exists', async () => {
@@ -79,4 +80,21 @@ test('handoff accepted: "their history is in their family file" only when histor
   assert.ok(gone.length >= 2);
   assert.ok(!says(gone), 'from a deleted practice');
   assert.ok(gone.some((x) => /accepted the handoff from A to B\./.test(x)));
+});
+
+// Round 67: the referring practice gets its own copy ("Fam moved to B"), not the receiving practice's "New family".
+test('handoff accepted: the referring practice is told the family moved; the receiving practice keeps its "New family"', async () => {
+  const more = {
+    org_staff: [{ id: 's3', user_id: 'u3', name: 'S3', org_id: 'o1', status: 'active' }, { id: 's4', user_id: 'u4', name: 'S4', org_id: 'o1', status: 'active' }],
+    push_tokens: [{ user_id: 'u3', token: 't-from', locale: 'en', updated_at: '2026-10-01' }, { user_id: 'u4', token: 't-from-es', locale: 'es', updated_at: '2026-10-01' }],
+  };
+  const { pushes } = await accepted({ from_org: 'o1', include_history: true }, more);
+  const to = (t: string) => pushes.find((p) => p.to === t)!;
+  assert.equal(to('t').title, 'Nueva familia: Fam');
+  assert.deepEqual([to('t-from').title, to('t-from').body], ['Fam moved to B', 'Fam accepted your referral to B.']);
+  assert.deepEqual([to('t-from-es').title, to('t-from-es').body], ['Fam pasó a B', 'Fam aceptó tu derivación a B.']);
+  assert.equal(pushes.length, 3);
+  // An invitation's "from" practice is the inviting (receiving) practice itself: it gets "New client" once.
+  const invite = await accepted({ kind: 'invite', from_org: 'o2', include_history: false });
+  assert.deepEqual(invite.pushes.map((p) => p.title), ['Nuevo cliente: Fam']);
 });
