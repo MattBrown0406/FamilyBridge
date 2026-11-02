@@ -40,7 +40,7 @@ function mount() {
       offersReferAndComplete: () => true,
       previewOutcome: (data: any[] | null, error: any) => (error ? { target: null, err: 'offline' } : data?.[0] ? { target: data[0], err: null } : { target: null, err: 'notFound' }),
     },
-    '@/lib/id': { uid: () => 'id' }, '@/lib/shownFile': { isFileShown: () => false },
+    '@/lib/id': { uid: () => 'id' }, '@/lib/links': loadModule('src/lib/links.ts', {}), '@/lib/shownFile': { isFileShown: () => false },
     '@/lib/limits': { LIMITS: { handoffNote: 2000 }, limitTyped: (_a: string, b: string) => b },
     '@/lib/supabase': { supabase }, '@/store/FamilyStore': { useFamily: () => ({ mode: 'pro' }) },
     '@/store/ProStore': { usePro: () => ({ pro, update: () => {}, refresh: async () => {} }) },
@@ -94,4 +94,18 @@ test('Send hands off to the code the shown practice was found by', async () => {
   assert.equal(s.shown(), 'Alpha Recovery');
   await s.send().onPress(); await tick();
   assert.deepEqual(s.handoffs, ['ABC12345']);
+});
+
+test('round 80: a code typed with a dash or a pasted connect link is looked up and sent cleaned', async () => {
+  for (const typed of ['abc-123 45', 'https://familybridge-app.vercel.app/connect/ABC12345']) {
+    const s = mount();
+    s.field().onChangeText(typed);
+    assert.equal(s.field().value, 'ABC12345', typed);
+    const p = s.lookUpButton().onPress();
+    s.lookups[0].answer.resolve(); await p; await tick();
+    assert.equal(s.lookups[0].code, 'ABC12345');
+    assert.equal(s.shown(), 'Alpha Recovery');
+    await s.send().onPress(); await tick();
+    assert.deepEqual(s.handoffs, ['ABC12345']);
+  }
 });

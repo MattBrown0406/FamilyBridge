@@ -7,6 +7,7 @@ import { Body, Button, Card, Field, H2, Intro, Label, Pill, Row, Section, Sheet,
 import { dayKey, fmtDay } from '@/lib/dates';
 import { cancelSent, crisisJourneyKey, handoffError, journeyHandoffs, noteOwnInvite, offersReferAndComplete, previewOutcome } from '@/lib/handoffs';
 import { uid } from '@/lib/id';
+import { cleanCode } from '@/lib/links';
 import { isFileShown } from '@/lib/shownFile';
 import { LIMITS, limitTyped } from '@/lib/limits';
 import { supabase } from '@/lib/supabase';
@@ -75,7 +76,8 @@ export function ProJourney({ row }: { row: CaseRow }) {
   const msgs = (hist?.messages ?? []).filter((s) => s.familyId === fid);
 
   const editCode = (v: string) => {
-    const next = v.toUpperCase();
+    // Spaces, dashes and a pasted connect link come down to the code (as Our Professionals and onboarding do).
+    const next = cleanCode(v);
     current.current = next;
     setCode(next);
     setTarget(null);
@@ -84,7 +86,7 @@ export function ProJourney({ row }: { row: CaseRow }) {
   const lookUp = async () => {
     setErr(null);
     const typed = code;
-    const c = typed.trim().toUpperCase();
+    const c = cleanCode(typed);
     if (!live || !supabase) {
       const o = DEMO_TARGETS[c];
       setTarget(o ? { org: o, code: c } : null);
@@ -247,7 +249,7 @@ export function ProJourney({ row }: { row: CaseRow }) {
           <>
             <Field label={t('journey.theirCode')} value={code} onChangeText={editCode} editable={!looking} autoCapitalize="characters" placeholder="ABCD1234" />
             {!live ? <Small>{t('journey.demoCodes')}</Small> : null}
-            <Button title={tc('connect.lookUp')} icon="search" disabled={looking || code.trim().length < 6} onPress={lookUp} />
+            <Button title={tc('connect.lookUp')} icon="search" disabled={looking || cleanCode(code).length < 6} onPress={lookUp} />
           </>
         ) : (
           <>
