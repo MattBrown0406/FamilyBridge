@@ -41,7 +41,12 @@ export function ProTests({ row }: { row: CaseRow }) {
   useEffect(() => {
     if (!logFor && !editing) setOpen(false);
   }, [logFor, editing]);
+  // A result saved here waits for the practice's store: refused (and rolled back), the sheet stays with a note.
+  const [saving, setSaving] = useState(false);
+  // 'gone': the result being corrected was removed on another device, so nothing was saved.
+  const [saveFailed, setSaveFailed] = useState<false | 'refused' | 'gone'>(false);
 
+  // Every hook is above this: the family can turn test sharing off and on while the tab is open.
   if (!row.c.link.scopes.tests) return <Intro icon="lock-closed">{tp('testsNotShared')}</Intro>;
   const tests = [...(f.drugTests ?? [])].sort(newestFirst);
   // Stats are the person in recovery's, across a rejoin (as on the family's screen and in the caseload signal).
@@ -62,10 +67,6 @@ export function ProTests({ row }: { row: CaseRow }) {
   };
 
   const canCorrect = (x: DrugTest) => practiceCanCorrect(x, pro?.org.id, pro?.meId);
-  // A result saved here waits for the practice's store: refused (and rolled back), the sheet stays with a note.
-  const [saving, setSaving] = useState(false);
-  // 'gone': the result being corrected was removed on another device, so nothing was saved.
-  const [saveFailed, setSaveFailed] = useState<false | 'refused' | 'gone'>(false);
   const onCase = (fn: (tests: DrugTest[]) => DrugTest[]) =>
     update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === row.c.link.id ? { ...c, family: { ...c.family, drugTests: fn(c.family.drugTests ?? []) } } : c)) }));
   const startCorrect = (x: DrugTest) => {
