@@ -641,6 +641,9 @@ end $$;
 --     all or nothing: the old row is what a retry looks for, so a half-done move could never be finished. The old
 --     practice's paid time ends (p_old_ends: now, or what Square was paid for), as the old account's family Plus does
 --     on a transfer. The row left there says why.
+-- When the purchase behind an App Store plan was made, so a late ending of an older one can be told apart from it.
+alter table public.practice_billing add column if not exists purchased_at timestamptz;
+
 create or replace function public.move_apple_plan(p_from_org uuid, p_to_org uuid, p_user uuid, p_old_ends timestamptz, p_square_stopped boolean, p_stale_notes text[])
 returns boolean language plpgsql security definer set search_path = public as $$
 declare
@@ -651,10 +654,10 @@ begin
   select * into b from practice_billing where org_id = p_from_org and source = 'apple' and apple_user_id is not null and status <> 'canceled' for update;
   if b.org_id is null then return false; end if;
   select * into o from organizations where id = p_from_org for update;
-  insert into practice_billing(org_id, source, apple_user_id, status, plan, period, last_payment_at, updated_at)
-  values (p_to_org, 'apple', p_user, b.status, b.plan, b.period, b.last_payment_at, now())
+  insert into practice_billing(org_id, source, apple_user_id, status, plan, period, last_payment_at, purchased_at, updated_at)
+  values (p_to_org, 'apple', p_user, b.status, b.plan, b.period, b.last_payment_at, b.purchased_at, now())
   on conflict (org_id) do update set source = 'apple', apple_user_id = excluded.apple_user_id, status = excluded.status,
-    plan = excluded.plan, period = excluded.period, last_payment_at = excluded.last_payment_at, updated_at = now(),
+    plan = excluded.plan, period = excluded.period, last_payment_at = excluded.last_payment_at, purchased_at = excluded.purchased_at, updated_at = now(),
     square_subscription_id = case when p_square_stopped then null else practice_billing.square_subscription_id end,
     note = nullif(array_to_string(array(select l from unnest(string_to_array(practice_billing.note, E'\n')) l
                                         where not l = any (coalesce(p_stale_notes, '{}'))), E'\n'), '');

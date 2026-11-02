@@ -158,7 +158,8 @@ Deno.serve(async (req) => {
   if (allowed !== true) return json({ error: "You've reached today's AI limit. It resets tomorrow." }, 429); // fails closed
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'AI is not configured yet.' }, 503);
 
-  const today = new Date().toISOString().slice(0, 10);
+  // In the US evening, UTC is already tomorrow: "follow up in 3 days" would come out a day late.
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const lang = body.language === 'es' ? 'Write every free-text field in Spanish (tú). Keep enum values and dates exactly as specified.' : '';
   const intro =
     mode === 'letter'

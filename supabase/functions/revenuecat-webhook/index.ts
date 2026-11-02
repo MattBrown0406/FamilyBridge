@@ -403,7 +403,7 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   }
   if (!orgId) return new Response('no practice', { status: 200 });
   const now = new Date().toISOString();
-  const { data: bill, error: billErr } = await admin.from('practice_billing').select('source, status, square_subscription_id, apple_user_id, plan, period').eq('org_id', orgId).maybeSingle();
+  const { data: bill, error: billErr } = await admin.from('practice_billing').select('source, status, square_subscription_id, apple_user_id, plan, period, purchased_at').eq('org_id', orgId).maybeSingle();
   if (billErr) return fail(billErr);
   // A practice already renewing on Square keeps that; the App Store purchase is logged for follow-up.
   const { data: orgNow, error: orgErr } = await admin.from('organizations').select('plan_until').eq('id', orgId).maybeSingle();
@@ -480,7 +480,7 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
     }
     const { error: upErr } = await admin.from('practice_billing').upsert({
       // A reversed refund takes back an old payment: no new one is recorded.
-      ...base, status: 'active', ...(ev.type === 'REFUND_REVERSED' ? {} : { last_payment_at: now }),
+      ...base, status: 'active', ...(ev.type === 'REFUND_REVERSED' ? {} : { last_payment_at: now, ...(ev.purchased_at_ms ? { purchased_at: new Date(ev.purchased_at_ms).toISOString() } : {}) }),
       ...(squareStopped ? { square_subscription_id: null } : {}),
     });
     if (upErr) return fail(upErr);
@@ -495,6 +495,9 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
     const { error } = await admin.from('organizations').update({ plan: p.plan, plan_until: until, billing_period: p.period }).eq('id', orgId);
     if (error) return fail(error);
   } else if (refunded || ENDED.has(ev.type)) {
+    // A late ending (a retried expiration, a refund of an older purchase) never ends a period bought since: nothing else
+    // would put the plan back until the next renewal, and its families would lose what it sponsors.
+    if (ev.purchased_at_ms && bill?.purchased_at && new Date(bill.purchased_at).getTime() > ev.purchased_at_ms) return new Response('a newer purchase is on file');
     // The App Store time ends now, but never time Square has been paid for: a Square subscription left behind by a
     // takeover whose cancel failed may have charged for a period that is still running.
     let endAt = now;

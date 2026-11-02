@@ -272,14 +272,17 @@ async function generate(admin: SupabaseClient, fid: string, trigger: 'manual' | 
   const byCode = new Map(members.map((m, i) => [`M${i + 1}`, m]));
   const who = (id: string | null) => (id && code.get(id) ? `${code.get(id)} ${quote(members.find((m) => m.id === id)?.name)}` : id && former.has(id) ? 'A former member' : 'System');
   const loved = members.find((m) => m.role === 'recovery');
-  const d = (iso: string) => String(iso).slice(0, 10);
+  // The reads run in the US evening, when UTC is already tomorrow: a moment reads on the day it was there, as the days the
+  // family's own check-ins carry already do.
+  const usDay = (at: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+  const d = (iso: string) => (String(iso).includes('T') ? usDay(new Date(iso)) : String(iso).slice(0, 10));
 
   const chatRows = ((chat.data ?? []) as Row[]).reverse();
   const convoRows = (convos.data ?? []) as Row[];
   if (chatRows.length + convoRows.length < 2 && !(checks.data ?? []).length) throw new Error('not enough');
 
   const lines: string[] = [];
-  lines.push(`Family: ${quote(fam.data?.name)}. Today: ${new Date().toISOString().slice(0, 10)}.`);
+  lines.push(`Family: ${quote(fam.data?.name)}. Today: ${usDay(new Date())}.`);
   lines.push(`Members:\n${members.map((m) => `${code.get(m.id)} ${quote(m.name)} — ${m.role === 'recovery' ? 'THE LOVED ONE (person struggling with substance use)' : m.relation ? quote(m.relation) : m.role}${m.user_id ? '' : ' (no app account)'}`).join('\n')}`);
   if (!loved) lines.push('The loved one is not in the app; their words appear only through family conversation logs.');
   const guidance = ((links.data ?? []) as Row[]).filter((l) => !l.expires_at || new Date(l.expires_at) > new Date()).map((l) => l.guidance).join('\n');

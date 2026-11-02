@@ -1334,3 +1334,34 @@ test('App Store: EXPIRATION, then a late UNSUBSCRIBE CANCELLATION of the same pe
   await live.rc({ type: 'CANCELLATION', cancel_reason: 'UNSUBSCRIBE', purchased_at_ms: start, expiration_at_ms: Date.now() + 5 * DAY });
   assert.equal(live.bill().status, 'canceling');
 });
+
+test('App Store: a late ending of an older purchase leaves a plan paid since; the current purchase\'s still ends it', async () => {
+  const bought = Date.now() - 5 * DAY;
+  const until = bought + 30 * DAY;
+  const start = () => harness({ billing: { source: 'apple', status: 'active', apple_user_id: U, plan: 'solo', period: 'monthly', note: null, purchased_at: new Date(bought).toISOString() }, planUntil: until });
+  for (const late of [
+    { type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', purchased_at_ms: bought - 30 * DAY, expiration_at_ms: bought },
+    { type: 'EXPIRATION', purchased_at_ms: bought - 30 * DAY, expiration_at_ms: bought },
+  ]) {
+    const h = start();
+    const r = await h.rc(late);
+    assert.deepEqual([r.status, r.text], [200, 'a newer purchase is on file'], late.type);
+    assert.equal(h.bill().status, 'active');
+    assert.equal(h.planUntil(), until);
+    assert.equal(h.bill().note, null);
+  }
+  const refund = start();
+  await refund.rc({ type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', purchased_at_ms: bought, expiration_at_ms: Date.now() });
+  assert.equal(refund.bill().status, 'canceled', 'a refund of the purchase on file ends it');
+  // Before any purchase time is on file (plans from before this): as it always was.
+  const older = harness({ billing: { source: 'apple', status: 'active', apple_user_id: U, plan: 'solo', period: 'monthly', note: null }, planUntil: until });
+  await older.rc({ type: 'EXPIRATION', purchased_at_ms: bought - 30 * DAY, expiration_at_ms: bought });
+  assert.equal(older.bill().status, 'canceled');
+});
+
+test('App Store: a renewal records when it was bought', async () => {
+  const bought = Date.now() - 3600e3;
+  const h = harness({ billing: { source: 'apple', status: 'active', apple_user_id: U, plan: 'solo', period: 'monthly', note: null }, planUntil: bought });
+  await h.rc({ type: 'RENEWAL', product_id: MONTHLY, purchased_at_ms: bought, expiration_at_ms: bought + 30 * DAY });
+  assert.equal(h.bill().purchased_at, new Date(bought).toISOString());
+});
