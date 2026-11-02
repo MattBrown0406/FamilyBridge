@@ -222,7 +222,7 @@ test('a phone 25 h ahead of the server: a task done 5 min ago and a family messa
     react: { useCallback: (f: any) => f }, '@/i18n': { t: (s: string) => s }, '@/lib/errors': { friendlyError: (s: string) => s }, '@/lib/id': { uid: () => 'id' },
     '@/lib/scores': { canManageFamily: () => true }, '@/lib/supabase': { supabase: null }, '@/store/careMap': careMap,
     '@/lib/purchases': { buyCrisisSession: async () => false, getCrisisPackage: async () => null },
-    '@/store/FamilyStore': { useFamily: () => ({ state, me: { id: 'm1' }, mode: 'demo', update: (fn: any) => { state = fn(state); }, refresh: async () => {}, poll: async () => {} }) },
+    '@/store/FamilyStore': { useFamily: () => ({ state, me: { id: 'm1' }, mode: 'demo', update: (fn: any) => { state = fn(state); }, save: async (fn: any) => { state = fn(state); return null; }, refresh: async () => {}, poll: async () => {} }) },
   }).useCare();
   await care.sendMessage('o', 'hello');
   const at = Date.parse(state.care.messages[0].at);

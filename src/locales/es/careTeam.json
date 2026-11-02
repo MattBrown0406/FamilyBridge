@@ -112,6 +112,7 @@
   "disconnect": "Desconectar",
   "disconnectConfirm": "¿Desconectar a {{name}}? Perderán de inmediato el acceso a todo, incluidos los mensajes. Puedes volver a conectarte más adelante con su código.",
   "blocked": "No enviado —",
+  "notSent": "Tu mensaje no se envió. Sigue en el cuadro para intentarlo de nuevo.",
   "doneBy": "Hecho por {{name}} · {{when}}",
   "due": "Vence {{day}}",
   "overdue": "Vencida · {{day}}",

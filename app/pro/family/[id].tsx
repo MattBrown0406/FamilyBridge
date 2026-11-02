@@ -131,7 +131,7 @@ export default function FamilyFile() {
             messages={row.messages}
             mineIs="pro"
             nameOf={(m) => (m.senderStaffId ? (m.senderStaffId === pro.meId ? t('common:you') : staffName(m.senderStaffId)) : memberName(m.senderMemberId))}
-            onSend={(text) => update((s) => ({ ...s, messages: [...s.messages, { id: uid(), familyId: link.familyId, orgId: s.org.id, senderStaffId: s.meId, text, at: new Date(serverNowMs()).toISOString() }] }))}
+            onSend={async (text) => ((await update((s) => ({ ...s, messages: [...s.messages, { id: uid(), familyId: link.familyId, orgId: s.org.id, senderStaffId: s.meId, text, at: new Date(serverNowMs()).toISOString() }] }))) === 'refused' ? { refused: true } : null)}
             placeholder={t('messagePlaceholder', { family: f.familyName })}
             empty={t('noMessages')}
           />
@@ -326,6 +326,23 @@ function Plan({ row: r }: { row: CaseRow }) {
   );
 }
 
+/** A write that waits for the practice's store: busy meanwhile, and `failed` when refused (it was rolled back). */
+function useAwaitedWrite() {
+  const { update } = usePro();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const run = async (fn: Parameters<typeof update>[0]) => {
+    if (busy) return false;
+    setBusy(true);
+    setFailed(false);
+    const out = await update(fn);
+    setBusy(false);
+    if (out === 'refused') setFailed(true);
+    return out !== 'refused';
+  };
+  return { busy, failed, run, clear: () => setFailed(false) };
+}
+
 function Tasks({ row: r }: { row: CaseRow }) {
   const { t } = useTranslation('pro');
   const { pro, update, staffName } = usePro();
@@ -337,24 +354,28 @@ function Tasks({ row: r }: { row: CaseRow }) {
   const [title, setTitle] = useState('');
   const [who, setWho] = useState<string>('family');
   const [due, setDue] = useState<(typeof DUE)[number]>('in3');
-  const add = () => {
+  const write = useAwaitedWrite();
+  const add = async () => {
     if (!title.trim()) return;
     const off = DUE_OFFSET[due];
-    update((s) => ({
+    const typed = title;
+    const ok = await write.run((s) => ({
       ...s,
-      tasks: [...s.tasks, { id: uid(), familyId: r.c.link.familyId, orgId: s.org.id, assignedMemberId: who === 'family' ? undefined : who, title: title.trim(), dueDay: off === null ? undefined : dayKey(addDays(new Date(), off)), createdByStaffId: s.meId, createdAt: new Date().toISOString() }],
+      tasks: [...s.tasks, { id: uid(), familyId: r.c.link.familyId, orgId: s.org.id, assignedMemberId: who === 'family' ? undefined : who, title: typed.trim(), dueDay: off === null ? undefined : dayKey(addDays(new Date(), off)), createdByStaffId: s.meId, createdAt: new Date().toISOString() }],
     }));
-    setTitle('');
+    // Cleared only once it's saved, and only if nothing new was typed meanwhile.
+    if (ok) setTitle((v) => (v === typed ? '' : v));
   };
   return (
     <View style={{ gap: space(4) }}>
       <Card style={{ gap: space(3) }}>
-        <Field label={t('newTask')} value={title} onChangeText={setTitle} placeholder={t('taskPlaceholder')} />
+        <Field label={t('newTask')} value={title} onChangeText={(v) => { setTitle(v); write.clear(); }} placeholder={t('taskPlaceholder')} />
         <Label>{t('assignTo')}</Label>
         <Chips options={['family', ...ppl.map((p) => p.id)]} value={who} onChange={setWho} labels={{ family: t('wholeFamily'), ...Object.fromEntries(ppl.map((p) => [p.id, p.name])) }} />
         <Label>{t('dueLabel')}</Label>
         <Chips options={DUE} value={due} onChange={setDue} labels={Object.fromEntries(DUE.map((d) => [d, t(`dueOptions.${d}`)])) as Record<(typeof DUE)[number], string>} />
-        <Button title={t('assign')} icon="add" disabled={!title.trim()} onPress={add} />
+        {write.failed ? <Small style={{ color: colors.coralDeep }}>{t('notSaved')}</Small> : null}
+        <Button title={write.busy ? t('common:actions.oneMoment') : t('assign')} icon="add" disabled={!title.trim() || write.busy} onPress={add} />
       </Card>
       <TaskList
         tasks={r.tasks}
@@ -375,6 +396,7 @@ function Notes({ familyId }: { familyId: string }) {
   const { pro, me, update, staffName } = usePro();
   const [body, setBody] = useState('');
   const [confirmNote, setConfirmNote] = useState<string | null>(null);
+  const write = useAwaitedWrite();
   const notes = pro!.notes.filter((n) => n.familyId === familyId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return (
     <View style={{ gap: space(3) }}>
@@ -382,10 +404,12 @@ function Notes({ familyId }: { familyId: string }) {
         {t('notesPrivate')}
       </Intro>
       <Card style={{ gap: space(2) }}>
-        <TextInput value={body} onChangeText={setBody} multiline placeholder={t('notePlaceholder')} placeholderTextColor="#9AA5B1" style={{ minHeight: 80, fontSize: 15, color: colors.ink, textAlignVertical: 'top' }} />
-        <Button small title={t('addNote')} disabled={!body.trim()} onPress={() => {
-          update((s) => ({ ...s, notes: [{ id: uid(), familyId, orgId: s.org.id, authorStaffId: s.meId, body: body.trim(), createdAt: new Date(serverNowMs()).toISOString() }, ...s.notes] }));
-          setBody('');
+        <TextInput value={body} onChangeText={(v) => { setBody(v); write.clear(); }} multiline placeholder={t('notePlaceholder')} placeholderTextColor="#9AA5B1" style={{ minHeight: 80, fontSize: 15, color: colors.ink, textAlignVertical: 'top' }} />
+        {write.failed ? <Small style={{ color: colors.coralDeep }}>{t('notSaved')}</Small> : null}
+        <Button small title={write.busy ? t('common:actions.oneMoment') : t('addNote')} disabled={!body.trim() || write.busy} onPress={async () => {
+          const typed = body;
+          const ok = await write.run((s) => ({ ...s, notes: [{ id: uid(), familyId, orgId: s.org.id, authorStaffId: s.meId, body: typed.trim(), createdAt: new Date(serverNowMs()).toISOString() }, ...s.notes] }));
+          if (ok) setBody((v) => (v === typed ? '' : v));
         }} />
       </Card>
       {notes.map((n) => (
@@ -421,6 +445,7 @@ function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSess
   const [when, setWhen] = useState<Date>(defaultSessionTime);
   const [recapFor, setRecapFor] = useState<string | null>(null);
   const [recap, setRecap] = useState('');
+  const recapWrite = useAwaitedWrite();
   const now = Date.now();
   const inPast = when.getTime() <= now;
   const setSession = (sid: string, patch: Partial<CareSession>) => update((s) => ({ ...s, sessions: s.sessions.map((x) => (x.id === sid ? { ...x, ...patch } : x)) }));
@@ -457,9 +482,15 @@ function Sessions({ familyId, sessions }: { familyId: string; sessions: CareSess
             {s.status === 'attended' && !s.summary && recapFor !== s.id ? <Button small kind="secondary" icon="create" title={t('addRecap')} onPress={() => { setRecapFor(s.id); setRecap(''); }} /> : null}
             {recapFor === s.id ? (
               <View style={{ gap: 6 }}>
-                <Field value={recap} onChangeText={setRecap} multiline placeholder={t('recapPlaceholder')} />
+                <Field value={recap} onChangeText={(v) => { setRecap(v); recapWrite.clear(); }} multiline placeholder={t('recapPlaceholder')} />
                 <Small>{t('recapShared')}</Small>
-                <Button small title={t('common:actions.save')} disabled={!recap.trim()} onPress={() => { setSession(s.id, { summary: recap.trim() }); setRecapFor(null); }} />
+                {recapWrite.failed ? <Small style={{ color: colors.coralDeep }}>{t('notSaved')}</Small> : null}
+                <Button small title={recapWrite.busy ? t('common:actions.oneMoment') : t('common:actions.save')} disabled={!recap.trim() || recapWrite.busy} onPress={async () => {
+                  const sid = s.id;
+                  const ok = await recapWrite.run((st) => ({ ...st, sessions: st.sessions.map((x) => (x.id === sid ? { ...x, summary: recap.trim() } : x)) }));
+                  // Closed only once saved, and only if this recap is still the one open.
+                  if (ok) setRecapFor((cur) => (cur === sid ? null : cur));
+                }} />
               </View>
             ) : null}
           </Card>

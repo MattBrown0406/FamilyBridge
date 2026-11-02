@@ -21,6 +21,8 @@ export function ProChat({ row }: { row: CaseRow }) {
   const { mode } = useFamily();
   const { pro, update, poll, staffName } = usePro();
   const [text, setText] = useState('');
+  // A post waits for the practice's store: refused, the text stays with a note.
+  const [posting, setPosting] = useState(false);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [warn, setWarn] = useState<string | null>(null);
   const f = row.c.family;
@@ -48,17 +50,22 @@ export function ProChat({ row }: { row: CaseRow }) {
           : staffName(m.senderStaffId) || t('chat.otherPractice')
       : member(m.memberId)?.name ?? (isFormerMember(m.memberId) ? t('common:formerMember') : '');
 
-  const send = () => {
+  const send = async () => {
     const body = text.trim();
-    if (!body) return;
+    if (!body || posting) return;
     // Over the database's 4000 characters: keep the text and say so.
     if (overLimit(body, LIMITS.message)) return setWarn(t('common:errors.tooLong', { max: LIMITS.message }));
     if (moderate(body).level === 'block') return setWarn(t('chat.blocked'));
     const msg: ChatMessage = { id: uid(), memberId: 'system', senderStaffId: pro.meId, orgId: pro.org.id, text: body, at: new Date().toISOString(), kind: 'message', replyTo: replyTo?.id };
-    update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === row.c.link.id ? { ...c, family: { ...c.family, chat: [...c.family.chat, msg] } } : c)) }));
-    setText('');
-    setReplyTo(null);
     setWarn(null);
+    setPosting(true);
+    const sentText = text;
+    const out = await update((s) => ({ ...s, cases: s.cases.map((c) => (c.link.id === row.c.link.id ? { ...c, family: { ...c.family, chat: [...c.family.chat, msg] } } : c)) }));
+    setPosting(false);
+    // Refused (and rolled back): the text and the quoted message stay, to post again.
+    if (out === 'refused') return setWarn(t('notSaved'));
+    setText((v) => (v === sentText ? '' : v));
+    setReplyTo(null);
   };
 
   return (
@@ -142,7 +149,7 @@ export function ProChat({ row }: { row: CaseRow }) {
         {warn ? <Small style={{ color: colors.coralDeep }}>{warn}</Small> : null}
         <Row style={{ justifyContent: 'space-between' }}>
           <Small style={{ flex: 1 }}>{t('chat.visibleNote')}</Small>
-          <Button small icon="send" title={t('chat.post')} disabled={!text.trim()} onPress={send} />
+          <Button small icon="send" title={posting ? t('common:actions.oneMoment') : t('chat.post')} disabled={!text.trim() || posting} onPress={send} />
         </Row>
       </View>
     </View>

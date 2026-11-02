@@ -122,7 +122,7 @@ export default function ProfessionalDetail() {
           messages={messages}
           mineIs="family"
           nameOf={(m) => (m.senderStaffId ? staffName(m.senderStaffId) : m.senderMemberId === me.id ? t('common:you') : member(m.senderMemberId ?? '')?.name ?? '')}
-          onSend={(text) => sendMessage(org.id, text)}
+          onSend={async (text) => { const reason = await sendMessage(org.id, text); return reason ? { refused: true, reason } : null; }}
           placeholder={t('messagePlaceholder', { name: org.name })}
           empty={link.kind === 'crisis' ? t('crisisEmpty') : t('noMessages')}
           disabled={expired}

@@ -112,6 +112,7 @@
   "disconnect": "Disconnect",
   "disconnectConfirm": "Disconnect {{name}}? They'll immediately lose access to everything, including messages. You can reconnect later with their code.",
   "blocked": "Not sent —",
+  "notSent": "Your message wasn't sent. It's still in the box to try again.",
   "doneBy": "Done by {{name}} · {{when}}",
   "due": "Due {{day}}",
   "overdue": "Overdue · {{day}}",

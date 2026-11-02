@@ -793,7 +793,9 @@ test('round 25: message composers stop at 4000 characters and keep longer text w
     assert.ok(/limitTyped\(text, v, LIMITS\.message\)/.test(src) && !src.includes('maxLength={LIMITS.message}'), f);
     // The guard runs before the text is cleared or sent.
     const send = src.slice(src.indexOf('const send'));
-    assert.ok(send.indexOf('overLimit(body, LIMITS.message)') > 0 && send.indexOf('overLimit(body, LIMITS.message)') < send.indexOf("setText('')"), f);
+    // (Cleared outright, or, once the save answers, only if nothing more was typed meanwhile.)
+    const cleared = send.search(/setText\(''\)|setText\(\(v\) => \(v === sentText \? '' : v\)\)/);
+    assert.ok(send.indexOf('overLimit(body, LIMITS.message)') > 0 && send.indexOf('overLimit(body, LIMITS.message)') < cleared, f);
   }
   for (const l of ['en', 'es']) assert.match(JSON.parse(readFileSync(`src/locales/${l}/common.json`, 'utf8')).errors.tooLong, /\{\{max\}\}/);
 });

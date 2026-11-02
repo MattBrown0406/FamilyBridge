@@ -27,6 +27,10 @@ export default function Chat() {
   const [text, setText] = useState('');
   const [check, setCheck] = useState<ModerationResult | null>(null);
   const [tooLong, setTooLong] = useState(false);
+  // A send waits for the store: the box keeps the text, with the reason, when it's refused.
+  const [sending, setSending] = useState(false);
+  const sendingNow = useRef(false);
+  const [sendErr, setSendErr] = useState<string | null>(null);
   const [pauseOpen, setPauseOpen] = useState(false);
   const [pauseTopic, setPauseTopic] = useState('');
   const [pauseFor, setPauseFor] = useState<(typeof PAUSE_WINDOWS)[number]>('24h');
@@ -72,11 +76,11 @@ export default function Chat() {
   }, [messages.length]);
 
   const post = (msg: Omit<ChatMessage, 'id' | 'at'>) =>
-    update((s) => ({ ...s, chat: [...s.chat, { ...msg, id: uid(), at: new Date().toISOString() }] }));
+    save((s) => ({ ...s, chat: [...s.chat, { ...msg, id: uid(), at: new Date().toISOString() }] }));
 
-  const send = (force = false) => {
+  const send = async (force = false) => {
     const body = text.trim();
-    if (!body) return;
+    if (!body || sendingNow.current) return;
     // The database takes up to 4000 characters: keep what was typed and say so, rather than lose it to a refused save.
     if (overLimit(body, LIMITS.message)) return setTooLong(true);
     const result = moderate(body);
@@ -89,9 +93,20 @@ export default function Chat() {
       setCheck(result);
       return;
     }
-    post({ memberId: me.id, text: body });
-    setText('');
     setCheck(null);
+    setSendErr(null);
+    sendingNow.current = true;
+    setSending(true);
+    const sentText = text;
+    const refused = await post({ memberId: me.id, text: body });
+    sendingNow.current = false;
+    setSending(false);
+    if (refused) {
+      setSendErr(friendlyError(refused));
+      return;
+    }
+    // Cleared only if nothing more was typed while it was saving.
+    setText((v) => (v === sentText ? '' : v));
   };
 
   const askPause = async () => {
@@ -211,20 +226,21 @@ export default function Chat() {
       ) : null}
 
       {tooLong ? <Small style={{ color: colors.coralDeep, paddingHorizontal: space(4) }}>{t('common:errors.tooLong', { max: LIMITS.message })}</Small> : null}
+      {sendErr ? <Small style={{ color: colors.coralDeep, paddingHorizontal: space(4) }}>{sendErr}</Small> : null}
       <View style={styles.composer}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('pause.title')} onPress={() => { setPauseCheck(null); setPauseFailed(null); setPauseOpen(true); }} style={styles.pauseBtn}>
           <Ionicons name="hand-left-outline" size={20} color={colors.plum} />
         </Pressable>
         <TextInput
           value={text}
-          onChangeText={(v) => { setText(limitTyped(text, v, LIMITS.message)); if (check) setCheck(null); setTooLong(false); }}
+          onChangeText={(v) => { setText(limitTyped(text, v, LIMITS.message)); if (check) setCheck(null); setTooLong(false); setSendErr(null); }}
           placeholder={t('placeholder')}
           placeholderTextColor="#9AA5B1"
           style={styles.input}
           multiline
           onSubmitEditing={() => send()}
         />
-        <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.send')} aria-disabled={!text.trim()} onPress={() => send()} style={[styles.sendBtn, { backgroundColor: colors.bridge }, !text.trim() && { opacity: 0.4 }]} disabled={!text.trim()}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('common:actions.send')} aria-disabled={sending || !text.trim()} onPress={() => send()} style={[styles.sendBtn, { backgroundColor: colors.bridge }, (sending || !text.trim()) && { opacity: 0.4 }]} disabled={sending || !text.trim()}>
           <Ionicons name="arrow-up" size={20} color="#fff" />
         </Pressable>
       </View>

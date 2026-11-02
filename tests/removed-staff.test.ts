@@ -88,7 +88,7 @@ test('round 43: a family chat post from a removed staff member is a practice pos
 test('round 43: the conversation names a removed staff member\'s reply "Former team member", on the practice\'s side', () => {
   const slots: any[] = [];
   let at = 0;
-  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; } };
+  const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; }, useRef: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; } };
   const el = (type: any, props: any) => ({ type, props });
   const { Thread } = loadModule('src/components/care/Thread.tsx', {
     '@expo/vector-icons': { Ionicons: 'Ionicons' }, react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'Fragment' },

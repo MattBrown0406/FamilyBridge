@@ -147,6 +147,7 @@
   "guidanceVisible": "La familia puede ver esta orientación.",
   "guidanceLength": "{{count}} de {{max}} caracteres",
   "guidanceNotSaved": "Tu orientación no se guardó. Lo que escribiste sigue aquí; intenta Guardar de nuevo.",
+  "notSaved": "No se guardó. Lo que escribiste sigue aquí; inténtalo de nuevo.",
   "saved": "Guardado",
   "leadTitle": "Profesional responsable",
   "planNotShared": "Esta familia no ha compartido su plan (límites, metas, plan ante recaídas) contigo.",

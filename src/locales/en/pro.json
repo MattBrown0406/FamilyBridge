@@ -147,6 +147,7 @@
   "guidanceVisible": "The family can see this guidance.",
   "guidanceLength": "{{count}} of {{max}} characters",
   "guidanceNotSaved": "Your guidance wasn't saved. What you typed is still here — try Save again.",
+  "notSaved": "That wasn't saved. What you typed is still here — try again.",
   "saved": "Saved",
   "leadTitle": "Lead professional",
   "planNotShared": "This family hasn't shared their plan (boundaries, goals, relapse plan) with you.",
