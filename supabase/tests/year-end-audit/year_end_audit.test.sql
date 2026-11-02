@@ -457,8 +457,15 @@ select pg_temp.ok((select transcript -> 0 ->> 'text' like '[Removed%' and transc
                      from crisis_session_reports where session_id = '00000000-0000-0000-0000-00000000cc02'), 'older lines go by name; staff lines of the same name stay');
 select pg_temp.ok((select summary = 'Nothing from them' and transcript -> 0 ->> 'text' = 'untouched' from crisis_session_reports where session_id = '00000000-0000-0000-0000-00000000cc03'), 'a report without them is untouched');
 select pg_temp.ok((select count(*) = 0 from family_insights where family_id = :fa), 'that family''s stored insights go');
+-- A read that was running when they left can't store their words afterward.
+do $$ begin
+  insert into family_insights(family_id, data, created_at) values ('00000000-0000-0000-0000-0000000000f1', '{}', now() - interval '30 seconds');
+  raise exception 'FAIL: an insight read before the delete was stored';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+end $$;
 -- Someone only pending changes nothing of the family's.
-insert into family_insights(family_id, data) values (:fa, '{}');
+insert into family_insights(family_id, data, created_at) values (:fa, '{}', now() + interval '1 minute');
 insert into family_members(id, family_id, user_id, name, role, status) values ('00000000-0000-0000-0000-0000000001a9', :fa, '00000000-0000-0000-0000-000000000011', 'Mom', 'sibling', 'pending');
 select pg_temp.ok(delete_account_membership('00000000-0000-0000-0000-0000000001a9') = 'member', 'a pending request is withdrawn');
 select pg_temp.ok((select count(*) = 1 from family_insights where family_id = :fa), 'insights stay when only a pending request went');
@@ -635,6 +642,22 @@ select pg_temp.ok((care_message_audience(:fam, :line, null, false, now())).answe
 select pg_temp.say(42, :line, :mom, null, 'he has a gun', '1 hour', true);
 select pg_temp.ok((care_message_audience(:fam, :line, null, false, now())).answers = :mom, 'a helper''s urgent message is answered privately');
 alter table care_messages enable trigger guard_care_message;
+
+-- Someone in recovery who joined a helper's session and hasn't been answered isn't cut off by a helper's ordinary message.
+alter table care_messages disable trigger guard_care_message;
+delete from care_messages where org_id = :line;
+delete from crisis_sessions where link_id = :linel;
+update family_links set connected_by = :mom where id = :linel;
+insert into crisis_sessions(family_id, link_id, started_by, started_at, ends_at, source) values (:fam, :linel, :mom, now() - interval '4 hours', now() + interval '20 hours', 'included');
+select pg_temp.say(50, :line, :sam, null, 'Asked for help here. / Pidió ayuda aquí.', '3 hours', true);
+select pg_temp.say(51, :line, :mom, null, 'i am here too', '2 hours');
+select pg_temp.ok((care_message_audience(:fam, :line, null, false, now())).answers = :sam, 'a joiner with no answer yet is who the next reply reaches');
+select pg_temp.say(52, :line, null, :founder, 'are you safe?', '90 minutes');
+select pg_temp.say(53, :line, :mom, null, 'yes i am', '1 hour');
+select pg_temp.ok((care_message_audience(:fam, :line, null, false, now())).answers = :mom, 'once answered, the last writer again');
+alter table care_messages enable trigger guard_care_message;
+-- Deleting an account stamps the family's insights, so a read already running can't store that person's words.
+select pg_temp.ok(pg_get_functiondef('public.delete_account_membership'::regproc) like '%clear_family_insights(%', 'deleting an account clears insights with the stamp');
 
 select 'year-end audit: all passed' as result;
 rollback;

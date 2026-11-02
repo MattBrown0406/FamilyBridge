@@ -24,6 +24,7 @@ const RESPONSE_COLOR: Record<AskResponse, string> = { holding: colors.sage, fami
 export default function BeforeYouSayYes() {
   const { t } = useTranslation('together');
   const { state, me, member, save: saveEdit } = useFamily();
+  const askRow = useRef<string | null>(null);
   const { lovedName, helper } = useTogether();
   const params = useLocalSearchParams<{ kind?: string }>();
   const [kind, setKind] = useState<AskKind | null>(ASK_KINDS.includes(params.kind as AskKind) ? (params.kind as AskKind) : null);
@@ -60,11 +61,14 @@ export default function BeforeYouSayYes() {
     inFlight.current = true;
     setSaving(true);
     setFailed(null);
-    void saveEdit((s) => ({ ...s, asks: [...s.asks, { id: uid(), memberId: me.id, kind, note: clip(note.trim(), 500), amount: n, response, createdAt: new Date().toISOString() }] })).then((refused) => {
+    // One id across tries: a save can land and lose its answer.
+    const askId = (askRow.current ??= uid());
+    void saveEdit((s) => ({ ...s, asks: [...s.asks.filter((x) => x.id !== askId), { id: askId, memberId: me.id, kind, note: clip(note.trim(), 500), amount: n, response, createdAt: new Date().toISOString() }] })).then((refused) => {
       inFlight.current = false;
       setSaving(false);
       // "Logged" only once it has: a refused save was taken back, and what was typed stays to try again.
       if (refused) return setFailed(friendlyError(refused));
+      askRow.current = null;
       setSaved({ kind, response });
       setKind(null);
       setNote('');

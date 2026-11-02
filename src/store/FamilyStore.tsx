@@ -440,10 +440,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       () => { if (epoch.current === started) setCleanupError(null); return true; },
       () => { if (epoch.current === started) setCleanupError(reminderCleanupError()); return false; },
     );
-    remindersCleared.current = reminders;
     // Started now, like the reminders: push.ts's queue keeps the order, so the next account's claim comes after this
     // release even if an earlier clean-up is still stuck.
     const tokenReleased = unregisterPush();
+    // The device counts as handed over only if both went through; otherwise the next start cleans up again.
+    remindersCleared.current = Promise.all([reminders, tokenReleased.then((ok) => ok !== false, () => false)]).then(([r, t]) => r && t);
     cleanupTail.current = cleanupTail.current.then(async () => {
       await Promise.allSettled([tokenReleased, logOutPurchases(), reminders]);
     });

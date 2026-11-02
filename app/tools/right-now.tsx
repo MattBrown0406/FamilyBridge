@@ -51,6 +51,7 @@ export default function RightNow() {
   const [failed, setFailed] = useState<Partial<Record<Situation, { told: boolean; why: string }>>>({});
   // The situation on screen now: a save that ends after the person picked another one leaves that one's note alone.
   const shown = useRef(sel);
+  const momentIds = useRef<Record<string, string>>({});
   shown.current = sel;
   // Other helpers who can get a notification (in the demo, everyone counts).
   const helpers = state.members.filter((m) => m.role !== 'recovery' && m.role !== 'professional' && !m.left && m.id !== me.id && (m.userId || demo));
@@ -88,12 +89,15 @@ export default function RightNow() {
       delete rest[situation];
       return rest;
     });
-    const refused = await saveFamily((s) => ({ ...s, moments: [...s.moments, { id: uid(), memberId: me.id, situation, note: clip(note.trim(), 500), toldFamily: told, createdAt: new Date().toISOString() }] }));
+    // One id across tries: a save can land and lose its answer.
+    const momentId = (momentIds.current[situation] ??= uid());
+    const refused = await saveFamily((s) => ({ ...s, moments: [...s.moments.filter((x) => x.id !== momentId), { id: momentId, memberId: me.id, situation, note: clip(note.trim(), 500), toldFamily: told, createdAt: new Date().toISOString() }] }));
     setSaving(null);
     if (refused) {
       setFailed((f) => ({ ...f, [situation]: { told, why: friendlyError(refused) } }));
       return;
     }
+    delete momentIds.current[situation];
     setSaved({ situation, told });
     if (shown.current === situation) setNote('');
   };

@@ -1,11 +1,12 @@
 import { router, Stack } from 'expo-router';
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch, View } from 'react-native';
 import { parseAmount } from '@/components/amount';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { ReceiptAttach } from '@/components/ReceiptAttach';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, Intro, Label, MemberPicker, Pill, Progress, Row, Screen, Section, Sheet, Small, Stat } from '@/components/ui';
+import { withNewRow } from '@/lib/newRow';
 import { friendlyError } from '@/lib/errors';
 import { money, relTime } from '@/lib/dates';
 import { DEFAULT_FINANCE_RULES, approvalsNeeded, MAX_APPROVALS, neededWith, parseApprovals } from '@/lib/financeRules';
@@ -33,6 +34,7 @@ export default function Finances() {
   // Nothing preselected: an untouched default files a rent request under Transport.
   const [cat, setCat] = useState<(typeof CATS)[number] | null>(null);
   const [catErr, setCatErr] = useState(false);
+  const requestId = useRef<string | null>(null);
   const [sending, setSending] = useState(false);
   const [sendFailed, setSendFailed] = useState<string | null>(null);
   const startingRules = (r: typeof DEFAULT_FINANCE_RULES) => r.monthlyCap === DEFAULT_FINANCE_RULES.monthlyCap && r.noCash === DEFAULT_FINANCE_RULES.noCash && r.requireReceipt === DEFAULT_FINANCE_RULES.requireReceipt && r.approvalsNeeded === DEFAULT_FINANCE_RULES.approvalsNeeded;
@@ -46,7 +48,7 @@ export default function Finances() {
   // Someone logs a request for themselves, the person in recovery, or a no-account member — never as another
   // parent/partner (that would take away their vote; the server enforces this too).
   const approverIds = approvers.map((a) => a.id);
-  const askers = state.members.filter((m) => m.id === me.id || (!m.left && !(mode === 'synced' && approverIds.includes(m.id)))).map((m) => m.id);
+  const askers = state.members.filter((m) => m.id === me.id || (!m.left && (mode !== 'synced' || (!approverIds.includes(m.id) && (m.role === 'recovery' || !m.userId))))).map((m) => m.id);
   const lovedOneId = recoveryMember(state)?.id;
   const requester = requesterPick && askers.includes(requesterPick) ? requesterPick : lovedOneId && askers.includes(lovedOneId) ? lovedOneId : me.id;
   type RulesDraft = { cap: string; approvals: string; noCash: boolean; receipt: boolean };
@@ -82,17 +84,24 @@ export default function Finances() {
     if (n === null) return setAmountErr(true);
     if (!cat) return setCatErr(true);
     if (sending) return;
-    const req: FinanceRequest = { id: uid(), requesterId: requester, amount: n, purpose: purpose.trim(), category: cat, payTo: pay, status: 'pending', votes: {}, receiptConfirmed: false, createdAt: new Date().toISOString() };
+    // One id across tries: a save can land and lose its answer, and a second row would be a second request to vote on.
+    const req: FinanceRequest = { id: (requestId.current ??= uid()), requesterId: requester, amount: n, purpose: purpose.trim(), category: cat, payTo: pay, status: 'pending', votes: {}, receiptConfirmed: false, createdAt: new Date().toISOString() };
     setSendFailed(null);
     setSending(true);
     // The sheet stays until the answer, as the pause sheet does: a refused save keeps what was typed and says why.
-    void save((s) => ({ ...s, financeRequests: [req, ...s.financeRequests] })).then((refused) => {
+    void save((s) => {
+      const list = withNewRow(s.financeRequests, req, { first: true, keep: ['status', 'votes', 'receiptConfirmed', 'createdAt'] });
+      return list === s.financeRequests ? s : { ...s, financeRequests: list };
+    }).then((refused) => {
       setSending(false);
       if (refused) return setSendFailed(friendlyError(refused));
+      requestId.current = null;
       setOpen(false);
       setAmount('');
       setPurpose('');
       setCat(null);
+      setPay('vendor');
+      setRequester(null);
     });
   };
 

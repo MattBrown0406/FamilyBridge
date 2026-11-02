@@ -11,6 +11,7 @@ import { EmergencyButtons } from '@/components/safety/SafetyBits';
 import { useTogether } from '@/components/together/useTogether';
 import { looksLikeCrisis } from '@/lib/coach';
 import { Avatar, Body, Button, Card, Chips, Empty, Field, H2, type IconName, Intro, Label, MemberPicker, Row, Screen, Section, Sheet, Small } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
 import { dayKey, relTime } from '@/lib/dates';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
@@ -28,7 +29,8 @@ const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
 export default function Outreach() {
   const { t, i18n } = useTranslation('safety');
   const { t: ti } = useTranslation('insights');
-  const { state, me, member, update, mode } = useFamily();
+  const { state, me, member, update, save, mode } = useFamily();
+  const [logFailed, setLogFailed] = useState<string | null>(null);
   const { lovedName, helper } = useTogether();
   const plus = usePlus();
   // Free families: a few rewrites a day, then the upgrade card.
@@ -111,11 +113,15 @@ export default function Outreach() {
     }
   };
 
+  // Resolves true once it's saved; a refused save says why, and nothing claims it was logged.
   const log = (channel: OutreachMessage['channel'], body: string) =>
-    update((s) => ({ ...s, outreach: [...s.outreach, { id: uid(), memberId: me.id, channel, body: clip(body, 2000), sentAt: new Date().toISOString() }] }));
+    save((s) => ({ ...s, outreach: [...s.outreach, { id: uid(), memberId: me.id, channel, body: clip(body, 2000), sentAt: new Date().toISOString() }] })).then((refused) => {
+      setLogFailed(refused ? friendlyError(refused) : null);
+      return !refused;
+    });
 
-  const markSent = (message: string) => {
-    log('text', message);
+  const markSent = async (message: string) => {
+    if (!(await log('text', message))) return;
     setCopied(null);
     setSent(true);
   };
@@ -145,12 +151,14 @@ export default function Outreach() {
     }
   };
 
-  const logReply = () => {
+  const logReply = async () => {
     if (!theirs.trim() || !mood) return;
-    update((s) => ({
+    const refused = await save((s) => ({
       ...s,
       conversations: [...s.conversations, { id: uid(), memberId: me.id, day: dayKey(), channel: 'text', theirMood: mood, helpMentioned: help, summary: t('outreach.replySummary', { name: lovedName, text: clip(theirs.trim(), 3500) }), source: 'outreach' }],
     }));
+    setLogFailed(refused ? friendlyError(refused) : null);
+    if (refused) return;
     setLogged(true);
   };
 
@@ -214,6 +222,7 @@ export default function Outreach() {
           {!plus && mode === 'synced' ? <FreeLeft kind="outreach" left={free.left} /> : null}
           <Button icon="send" title={t('outreach.send')} disabled={!draft.trim()} onPress={send} />
           {sent ? <Small style={{ color: colors.sageDeep }}>{t('outreach.sent')}</Small> : null}
+          {logFailed ? <Small style={{ color: colors.coralDeep }}>{logFailed}</Small> : null}
           {copied === 'failed' ? <Small style={{ color: colors.coralDeep }}>{t('outreach.copyFailed')}</Small> : null}
           {copied ? (
             <>
@@ -329,7 +338,8 @@ export default function Outreach() {
 
       <Sheet visible={quick !== null} onClose={() => setQuick(null)} title={quick === 'visit' ? t('outreach.saw') : t('outreach.called')}>
         <Field label={t('outreach.quickNote')} placeholder={t('outreach.quickPlaceholder')} value={quickNote} onChangeText={setQuickNote} multiline maxLength={500} />
-        <Button icon="bookmark" title={t('outreach.quickSave')} onPress={() => { log(quick ?? 'call', quickNote.trim()); setQuickNote(''); setQuick(null); }} />
+        <Button icon="bookmark" title={t('outreach.quickSave')} onPress={() => void log(quick ?? 'call', quickNote.trim()).then((ok) => { if (ok) { setQuickNote(''); setQuick(null); } })} />
+        {logFailed ? <Small style={{ color: colors.coralDeep }}>{logFailed}</Small> : null}
         <Small>{t('outreach.quickTip')}</Small>
       </Sheet>
 

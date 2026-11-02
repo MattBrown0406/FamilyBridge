@@ -443,7 +443,7 @@ function outreach(navigator: any, os = 'web', rotation: any = {}, share: any = a
     '@/lib/dates': { dayKey: () => 'd', relTime: () => '' }, '@/lib/limits': { clip: (s: string) => s }, '@/lib/id': { uid: () => 'o' },
     '@/lib/outreach': { demoSuggestion: () => ({}), suggestTexts: async () => { throw new Error('unavailable'); } },
     '@/lib/safety': { contactLoad: () => ({ busy: false }), contactsSince: () => [], onDuty: () => undefined, textTips: () => [] },
-    '@/store/FamilyStore': { useFamily: () => ({ state, me: { id: 'dana', role: 'parent' }, member: (id: string) => state.members.find((m: any) => m.id === id), update: (f: any) => { state = f(state); }, mode: 'demo' }) },
+    '@/store/FamilyStore': { useFamily: () => ({ state, me: { id: 'dana', role: 'parent' }, member: (id: string) => state.members.find((m: any) => m.id === id), save: async (f: any) => { state = f(state); return null; }, update: (f: any) => { state = f(state); }, mode: 'demo' }) },
   }, { globalThis: { navigator } });
   const type = (v: string) => all(h.render()).find((n) => n.props?.placeholder === 'outreach.placeholder').props.onChangeText(v);
   const button = (title: string) => all(h.render()).find((n) => n.props?.title === title);
@@ -471,6 +471,7 @@ test('outreach on the web: a closed share logs nothing; a clipboard copy logs no
   assert.ok(textOf(copy.h.render()).includes('outreach.copied'));
   copy.button('outreach.markSent').props.onPress();
   assert.equal(copy.sent().length, 1);
+  await new Promise((r) => setImmediate(r));
   assert.ok(textOf(copy.h.render()).includes('outreach.sent'));
   assert.ok(!copy.button('outreach.markSent'));
 });

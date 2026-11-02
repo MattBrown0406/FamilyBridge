@@ -88,6 +88,9 @@ export default function Appointments() {
     newId.current = null;
     setTitle('');
     setProvider('');
+    setDay('tomorrow');
+    setHour('11');
+    setMinute('00');
   };
   // Back on the list after a lost answer: it saved, so the form starts fresh and the next entry gets its own id.
   const openSheet = () => {

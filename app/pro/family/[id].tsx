@@ -102,7 +102,9 @@ export default function FamilyFile() {
   const latestFromFamily = row.messages.filter((m) => m.senderMemberId).reduce((newest, m) => (m.at > newest ? m.at : newest), '');
   const replyChosen = replyPick && replyPick.latest === latestFromFamily && replyOptions.includes(replyPick.value) ? replyPick.value : replyNow.auto;
   const replyLabels = Object.fromEntries(replyOptions.map((o) => [o, o === 'everyone' ? t('audience.everyone') : o === 'helpers' ? t('audience.helpers') : memberName(o)]));
-  const replyFields = !replyOptions.length ? {} : replyChosen === 'everyone' ? { audience: 'everyone' as const, hiddenFromRecovery: false } : replyChosen === 'helpers' ? { audience: 'helpers' as const, hiddenFromRecovery: true } : { answersMemberId: replyChosen, hiddenFromRecovery: true };
+  // Sent only when the practice chose: otherwise the server decides, from what it has now (this screen may be behind).
+  const replyPicked = !!replyPick && replyPick.latest === latestFromFamily && replyOptions.includes(replyPick.value);
+  const replyFields = !replyPicked ? {} : replyChosen === 'everyone' ? { audience: 'everyone' as const, hiddenFromRecovery: false } : replyChosen === 'helpers' ? { audience: 'helpers' as const, hiddenFromRecovery: true } : { answersMemberId: replyChosen, hiddenFromRecovery: true };
 
   return (
     <Screen>

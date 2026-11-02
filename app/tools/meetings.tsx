@@ -68,6 +68,8 @@ export default function Meetings() {
     newId.current = null;
     setName('');
     setTakeaway('');
+    setWhen('today');
+    setVerification('self');
   };
   // Back on the list after a lost answer: it saved, so the form starts fresh and the next entry gets its own id.
   const openSheet = () => {

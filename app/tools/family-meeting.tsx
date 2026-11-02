@@ -20,6 +20,7 @@ const WHEN = ['in2', 'in3', 'nextWeek'] as const;
 export default function FamilyMeeting() {
   const { t } = useTranslation('familyMeeting');
   const { state, me, member, update, save } = useFamily();
+  const addId = useRef<{ text: string; id: string } | null>(null);
   const [text, setText] = useState('');
   const [when, setWhen] = useState<(typeof WHEN)[number]>('nextWeek');
   // The database keeps helpers-only items from the person in recovery; the demo holds everyone's, so filter here too.
@@ -42,11 +43,15 @@ export default function FamilyMeeting() {
     if (!typed || inFlight.current) return;
     inFlight.current = true;
     setAdding(true);
+    // One id for a retry of the same words: a save can land and lose its answer.
+    if (addId.current?.text !== typed) addId.current = { text: typed, id: uid() };
+    const { id } = addId.current;
     setAddFailed(null);
-    void save((s) => ({ ...s, agenda: [...s.agenda, { id: uid(), text: typed, addedBy: me.id, done: false, source: 'manual' }] })).then((refused) => {
+    void save((s) => ({ ...s, agenda: [...s.agenda.filter((x) => x.id !== id), { id, text: typed, addedBy: me.id, done: false, source: 'manual' }] })).then((refused) => {
       inFlight.current = false;
       setAdding(false);
       if (refused) return setAddFailed(friendlyError(refused));
+      addId.current = null;
       // Anything typed on top of it meanwhile stays.
       setText((now) => (now.trim() === typed ? '' : now));
     });

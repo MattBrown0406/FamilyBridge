@@ -21,8 +21,10 @@ export function replyAudience(messages: CareMessage[], members: Member[], link: 
     const answered = messages.some((m) => m.senderStaffId && time(m) > time(last));
     // Everything in a session is private.
     if (live || (last.hiddenFromRecovery && (now - time(last) < DAY || !answered))) {
-      // A session someone in recovery started is theirs, unless a helper's urgent message is what's being answered.
-      auto = inRecovery(last.senderMemberId) ? last.senderMemberId! : live && inRecovery(link.connectedBy) && !last.urgent ? link.connectedBy! : 'helpers';
+      // A helper's ordinary message doesn't cut off someone in recovery: not in a session they started, nor while they
+      // asked for help and haven't been answered. A helper's urgent message keeps the answer private.
+      const unanswered = family.find((m) => inRecovery(m.senderMemberId) && !messages.some((r) => r.senderStaffId && time(r) > time(m)))?.senderMemberId;
+      auto = inRecovery(last.senderMemberId) ? last.senderMemberId! : live && !last.urgent && inRecovery(link.connectedBy) ? link.connectedBy! : live && !last.urgent && unanswered ? unanswered : 'helpers';
     }
   } else if (live) {
     auto = inRecovery(link.connectedBy) ? link.connectedBy! : 'helpers';

@@ -31,6 +31,8 @@ export default function Wins() {
     inFlight.current = true;
     setSaving(true);
     setErr('');
+    // A different win after a lost answer showed the first one saved: its own row, not a change to that one.
+    if (state.wins.some((w) => w.id === newId.current && w.text !== body)) newId.current = null;
     const id = (newId.current ??= uid());
     void save((s) => {
       const list = withNewRow(s.wins, { id, memberId: me.id, text: body, at: new Date().toISOString(), cheers: [] }, { keep: ['at', 'cheers'], first: true });

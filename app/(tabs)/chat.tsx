@@ -5,6 +5,7 @@ import { useHeaderHeight } from '@react-navigation/elements';
 import { useTranslation } from 'react-i18next';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Avatar, Body, Button, Chips, Field, Row, Sheet, Small } from '@/components/ui';
+import { withNewRow } from '@/lib/newRow';
 import { dayKey, fmtDay, fmtTime } from '@/lib/dates';
 import { CrisisNotice } from '@/components/safety/CrisisNotice';
 import { looksLikeCrisis } from '@/lib/coach';
@@ -41,6 +42,8 @@ export default function Chat() {
   const [pauseFailed, setPauseFailed] = useState<string | null>(null);
   const [pauseBusy, setPauseBusy] = useState(false);
   const [showing, setShowing] = useState(CHAT_PAGE);
+  const list = useRef<FlatList<ChatMessage>>(null);
+  const retry = useRef<{ text: string; id: string } | null>(null);
   const [crisis, setCrisis] = useState(false);
   const [crisisHeld, setCrisisHeld] = useState(false);
   // Today's "Ask for a pause" opens the sheet, not just the chat.
@@ -110,7 +113,14 @@ export default function Chat() {
     setText('');
     setCheck(null);
     // A refused or lost save takes the bubble back off: what was typed goes back in the box, to try again.
-    void save((s) => ({ ...s, chat: [...s.chat, { memberId: me.id, text: body, id: uid(), at: new Date().toISOString() }] })).then((refused) => {
+    // The same id if this is a retry: a save can land and lose its answer, and then it would post twice.
+    const id = retry.current?.text === body ? retry.current.id : uid();
+    list.current?.scrollToOffset({ offset: 0, animated: true });
+    void save((s) => {
+      const chat = withNewRow(s.chat, { memberId: me.id, text: body, id, at: new Date().toISOString() }, { keep: ['at'] });
+      return chat === s.chat ? s : { ...s, chat };
+    }).then((refused) => {
+      retry.current = refused ? { text: body, id } : null;
       if (refused) setText((now) => restoreDraft(now, body));
     });
   };
@@ -153,6 +163,8 @@ export default function Chat() {
         </Small>
       </View>
       <FlatList
+        ref={list}
+        ListEmptyComponent={<Small style={{ textAlign: 'center', padding: space(6) }}>{t('emptyChat')}</Small>}
         // Takes the room left over: without it, a long chat squeezes the cards above the composer to nothing.
         style={{ flex: 1 }}
         // Newest first and turned over, so it opens at the latest message and a new one lands in view, however long the
@@ -206,7 +218,7 @@ export default function Chat() {
                 {!mine ? <Avatar member={who} size={28} /> : null}
                 <View style={{ maxWidth: '78%', gap: 2, alignItems: mine ? 'flex-end' : 'flex-start' }}>
                   {!mine ? <Small style={{ fontWeight: '700', color: who ? textColor(who.color) : colors.ink }}>{memberName(item.memberId)}</Small> : null}
-                  <View style={[styles.bubble, mine ? [styles.mine, { backgroundColor: colors.bridge }] : styles.theirs]}>
+                  <View style={[styles.bubble, { maxWidth: '100%' }, mine ? [styles.mine, { backgroundColor: colors.bridge }] : styles.theirs]}>
                     <Text style={{ color: mine ? '#fff' : colors.ink, fontSize: 15, lineHeight: 20 }}>{item.text}</Text>
                   </View>
                   <Small style={{ fontSize: 11 }}>{fmtTime(item.at)}</Small>
@@ -219,7 +231,7 @@ export default function Chat() {
 
       {/* Above the composer and able to scroll: together with the filter's card, the keyboard would push help off screen. */}
       <ScrollView style={{ flexGrow: 0, maxHeight: '55%' }} keyboardShouldPersistTaps="handled">
-      {crisis ? <CrisisNotice note={crisisHeld ? t('crisisAudience') : undefined} onDismiss={() => setCrisis(false)} /> : null}
+      {crisis ? <CrisisNotice note={crisisHeld ? t('crisisAudience') : undefined} onDismiss={() => { setCrisis(false); setCrisisHeld(false); }} /> : null}
       {crisisHeld ? <View style={{ paddingHorizontal: space(3), paddingBottom: space(2) }}><Button small kind="ghost" title={t('check.sendAnyway')} onPress={() => send(false, true)} /></View> : null}
       {check ? (
         <View style={[styles.check, { backgroundColor: check.level === 'block' ? colors.coralSoft : colors.sunriseSoft }]}>

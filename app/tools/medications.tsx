@@ -94,6 +94,9 @@ export default function Medications() {
     setName('');
     setDose('');
     setPurpose('');
+    setSched('morning');
+    setRefillIn('30');
+    setShare(true);
   };
   // Back on the list after a lost answer: it saved, so the form starts fresh and the next entry gets its own id.
   const openSheet = () => {

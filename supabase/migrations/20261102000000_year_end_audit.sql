@@ -67,6 +67,12 @@ begin
       select 1 from family_approver_ids(new.family_id) a(id) where a.id = new.requester_id) then
       raise exception 'a parent or partner logs their own money requests';
     end if;
+    -- Nor as another account holder, a sibling say: a request shows as theirs, with nothing saying who logged it. Someone
+    -- logs for themselves, the person in recovery, or a member with no account.
+    if me is not null and new.requester_id <> me and not exists (
+      select 1 from family_members m where m.id = new.requester_id and (m.role = 'recovery' or m.user_id is null)) then
+      raise exception 'you can only log a money request for yourself, the person in recovery or someone with no account';
+    end if;
     if new.receipt_path is not null and new.receipt_path !~ ('^' || new.family_id::text || '/' || new.id::text || '-[0-9]{1,15}\.jpg$') then
       raise exception 'a receipt is a photo in this request''s own receipts folder';
     end if;
@@ -395,7 +401,7 @@ begin
      where r.family_id = fid and jsonb_typeof(r.transcript) = 'array'
        and exists (select 1 from jsonb_array_elements(r.transcript) l(line) where public.report_line_is_member(l.line, p_member, who));
     -- Stored insights quote the family's words; they're built again from what's left.
-    delete from family_insights where family_id = fid;
+    perform clear_family_insights(fid);
   end if;
   delete from family_members where id = p_member;
   return 'member';
@@ -797,12 +803,20 @@ begin
                                       and c.at > last_msg.sent and c.at <= p_at)) then
       hidden := true;
       answers := last_msg.who;
-      -- A session someone in recovery started is theirs: a helper writing in it doesn't cut them off from the answers,
-      -- unless it's urgent, which is about something they shouldn't see.
+      -- A helper's ordinary message doesn't cut off someone in recovery from the answers: not in a session they started,
+      -- nor while they've asked for help (joining or writing) and haven't been answered. An urgent message is about
+      -- something they shouldn't see, so it keeps the answer private. The practice's screen says who a reply reaches.
       if sess.started_at is not null and not coalesce(last_msg.urgent, false)
-         and (select m.role from family_members m where m.id = last_msg.who) <> 'recovery'
-         and (select m.role from family_members m where m.id = sess.started_by) = 'recovery' then
-        answers := sess.started_by;
+         and (select m.role from family_members m where m.id = last_msg.who) <> 'recovery' then
+        if (select m.role from family_members m where m.id = sess.started_by) = 'recovery' then
+          answers := sess.started_by;
+        else
+          answers := coalesce((select c.sender_member_id from care_messages c join family_members w on w.id = c.sender_member_id
+                               where c.family_id = fid and c.org_id = oid and w.role = 'recovery' and c.at >= sess.started_at and c.at <= p_at
+                                 and not exists (select 1 from care_messages r where r.family_id = fid and r.org_id = oid and r.sender_member_id is null
+                                                 and r.at > c.at and r.at <= p_at)
+                               order by c.at desc limit 1), answers);
+        end if;
       end if;
     end if;
   elsif sess.started_at is not null then
