@@ -151,14 +151,16 @@ function Overview({ row: r }: { row: CaseRow }) {
   const memberName = (mid?: string) => f.members.find((m) => m.id === mid)?.name ?? '';
   const s = r.c.link.scopes;
   const lo = r.lovedOne;
+  // Meetings and medication are scored only for a person in recovery still in the family ('—' once they've left).
+  const loActive = lo && !lo.left ? lo : undefined;
   const recentCheckins = f.checkIns.filter((c) => lo && c.memberId === lo.id).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 7);
   const moodAvg = recentCheckins.length ? recentCheckins.reduce((n, c) => n + c.mood, 0) / recentCheckins.length : null;
   const cravingPeak = recentCheckins.length ? Math.max(...recentCheckins.map((c) => c.craving ?? 0)) : null;
   const spent = f.financeRequests.filter((x) => x.status === 'approved' && isThisMonth(x.decidedAt ?? x.createdAt)).reduce((n, x) => n + x.amount, 0);
   const tiles: { key: string; scope: Scope; value: string; bar?: number | null }[] = [
-    { key: 'meetings', scope: 'meetings', value: lo ? `${meetingsThisWeek(f, lo.id)}/${f.meetingGoals[lo.id] ?? 0}` : '—', bar: lo && f.meetingGoals[lo.id] ? meetingsThisWeek(f, lo.id) / f.meetingGoals[lo.id] : null },
+    { key: 'meetings', scope: 'meetings', value: loActive ? `${meetingsThisWeek(f, loActive.id)}/${f.meetingGoals[loActive.id] ?? 0}` : '—', bar: loActive && f.meetingGoals[loActive.id] ? meetingsThisWeek(f, loActive.id) / f.meetingGoals[loActive.id] : null },
     { key: 'appts', scope: 'appointments', value: pct(apptAttendance(f)), bar: apptAttendance(f) },
-    { key: 'meds', scope: 'meds', value: lo ? pct(medAdherence(f, lo.id)) : '—', bar: lo ? medAdherence(f, lo.id) : null },
+    { key: 'meds', scope: 'meds', value: loActive ? pct(medAdherence(f, loActive.id)) : '—', bar: loActive ? medAdherence(f, loActive.id) : null },
     { key: 'align', scope: 'plan', value: pct(boundaryAlignment(f)), bar: boundaryAlignment(f) },
     { key: 'mood', scope: 'checkins', value: moodAvg === null ? '—' : `${moodAvg.toFixed(1)}/5`, bar: moodAvg === null ? null : moodAvg / 5 },
     { key: 'craving', scope: 'checkins', value: cravingPeak === null ? '—' : `${cravingPeak}/10`, bar: cravingPeak === null ? null : cravingPeak / 10 },
