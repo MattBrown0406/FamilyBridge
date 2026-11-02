@@ -47,7 +47,7 @@ export default function Program() {
         {tp(`tracks.${track}.intro`, { name: lovedName })} {t('program.intro')}
       </Intro>
       {state.programStartedAt ? (
-        <Small>{t('program.started', { week: Math.floor(daysBetween(new Date(state.programStartedAt), new Date()) / 7) + 1, when: fmtWhen(state.programStartedAt) })}</Small>
+        <Small>{t('program.started', { week: Math.max(1, Math.floor(daysBetween(new Date(state.programStartedAt), new Date()) / 7) + 1), when: fmtWhen(state.programStartedAt) })}</Small>
       ) : (
         <Button icon="play" title={t('program.start')} onPress={() => update((s) => ({ ...s, programStartedAt: new Date().toISOString() }))} />
       )}

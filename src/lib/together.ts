@@ -155,13 +155,15 @@ export const LESSONS: Record<Track, string[]> = {
 };
 /** Lessons open to every family; the rest come with Family Plus. */
 export const FREE_LESSONS = 3;
-export const lessonOpen = (track: Track, key: string, plus: boolean) => plus || LESSONS[track].indexOf(key) < FREE_LESSONS;
+/** No lesson (none worked out) is never open, so nothing links to a lesson that isn't there. */
+export const lessonOpen = (track: Track, key: string | undefined, plus: boolean) => !!key && (plus || LESSONS[track].indexOf(key) < FREE_LESSONS);
 
 /** The family's lesson this week: one per week from when they started, but never past the first one nobody has done. */
 export function lessonOfWeek(s: FamilyState, now = new Date()): string {
   const list = LESSONS[trackFor(s.stage)];
   if (!s.programStartedAt) return list[0];
-  const week = Math.floor(daysBetween(new Date(s.programStartedAt), now) / 7);
+  // Never before week 1: a start stamped by a helper whose clock runs ahead can be a later day than this phone's today.
+  const week = Math.max(0, Math.floor(daysBetween(new Date(s.programStartedAt), now) / 7));
   const firstUndone = list.findIndex((k) => !s.progress.some((p) => p.lesson === k));
   const byWeek = Math.min(week, list.length - 1);
   return list[firstUndone === -1 ? byWeek : Math.min(byWeek, firstUndone)];

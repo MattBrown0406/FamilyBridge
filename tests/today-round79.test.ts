@@ -30,7 +30,7 @@ function mountToday(opts: { plus?: boolean; lesson?: string; state?: any; radar?
     '@/lib/labels': { apptName: () => '' }, '@/lib/handoffs': { familyPendingHandoffs: () => [] }, '@/lib/recoveryDays': { daysInRecovery: () => null },
     '@/lib/scores': { beforeMedStart: () => false, canManageFamily: () => false, isApprover: () => false, milestone: () => ({ next: 30, prev: 0 }), moneyThisMonth: () => 0, pct: () => '', recoveryMember: () => ({ id: 'sam', name: 'Sam', role: 'recovery' }), unityScore: () => ({ score: null, parts: [] }), visibleMeds: () => [] },
     '@/components/together/useTogether': { useTogether: () => ({ lovedName: 'Sam', helper: me.role !== 'recovery', current: null, demo: false, round: null }) },
-    '@/lib/together': { ...together, carryingALot: () => false, currentPact: () => null, doneBy: () => [], helpRequest: () => undefined, myResponse: () => true, lessonOfWeek: () => opts.lesson ?? together.LESSONS.active[0] },
+    '@/lib/together': { ...together, carryingALot: () => false, currentPact: () => null, doneBy: () => [], helpRequest: () => undefined, myResponse: () => true, lessonOfWeek: () => ('lesson' in opts ? opts.lesson : together.LESSONS.active[0]) },
     '@/lib/safety': { kitStatus: () => 'ok', lowerTolerance: () => null, onDuty: () => undefined, radar: () => opts.radar ?? { level: 'calm', signs: [], reasons: [] } },
     '@/lib/todayReminders': { remindsApptCheckIn: () => false, remindsDoses: () => false, remindsKit: () => false },
     '@/lib/useNow': { useNow: () => Date.now() },
@@ -72,4 +72,9 @@ test('Today: a huddle with no warning signs says other signals are up, not "0 wa
   const some = mountToday({ radar: { level: 'huddle', signs: [{ sign: 'a' }, { sign: 'b' }, { sign: 'c' }], reasons: [] } });
   assert.ok(some.texts().includes('safety:today.huddleSub#3'));
   for (const l of ['en', 'es']) assert.ok(JSON.parse(readFileSync(`src/locales/${l}/safety.json`, 'utf8')).today.huddleSubOther, l);
+});
+
+test('Today: no lesson worked out (a start on a later day) adds no lesson to-do', () => {
+  assert.ok(!mountToday({ lesson: undefined }).todos.includes('lesson'));
+  assert.ok(!mountToday({ lesson: undefined, plus: true }).todos.includes('lesson'));
 });
