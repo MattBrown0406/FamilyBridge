@@ -51,7 +51,7 @@ test('a phone 25 h behind the server: a just-started SOS session is live, about 
     '@expo/vector-icons': { Ionicons: 'Ionicons' }, 'expo-router': { router: { push: () => {} } },
     react: h.react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'Fragment' },
     'react-i18next': { useTranslation: () => ({ t }) },
-    'react-native': { ActivityIndicator: 'AI', StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
+    'react-native': { ActivityIndicator: 'AI', Platform: { OS: 'ios' }, StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': { dayKey: () => '2026-11-01', fmtDay: (d: string) => d }, '@/lib/errors': { urgentSendFailure: () => 'x' },
     '@/lib/id': { uid: () => 'id' }, '@/lib/limits': { LIMITS: { message: 4000 }, limitTyped: (_a: string, b: string) => b, overLimit: () => false },

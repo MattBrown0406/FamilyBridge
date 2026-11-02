@@ -69,6 +69,7 @@
     "buyButton": "Comprar otra sesión de 24 horas — {{price}}",
     "buyFine": "Compra única a través del App Store. La sesión empieza en cuanto se confirma el pago.",
     "purchaseUnavailable": "Las sesiones adicionales se pueden comprar en la app de FamilyBridge para iPhone.",
+    "packageFailed": "No pudimos cargar la compra de la sesión en este momento. Inténtalo de nuevo o usa las líneas de arriba. Si alguien está en peligro, llama al 911, o llama o envía un mensaje de texto al 988.",
     "purchasePending": "Recibimos el pago — lo estamos confirmando con el App Store. Intenta iniciar la sesión de nuevo en un minuto.",
     "notIncluded": "Family Plus incluye una sesión de 24 horas en cada ciclo de facturación. También puedes comprar una sesión individual.",
     "sendFailed": "No se pudo enviar. Revisa tu conexión e inténtalo de nuevo; si alguien está en peligro, llama al 911.",

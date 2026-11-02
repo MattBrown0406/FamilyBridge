@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { Body, Button, Card, Field, H2, Row, Small } from '@/components/ui';
 import { dayKey, fmtDay } from '@/lib/dates';
 import { urgentSendFailure } from '@/lib/errors';
@@ -241,6 +241,13 @@ export function CrisisReach() {
     } else if (r !== 'cancelled') setNote('error');
   };
 
+  // On an iPhone a session is sold here, so a store that can't answer is a failure to retry, not "buy it in the app".
+  const native = Platform.OS !== 'web';
+  const retryPrice = () => {
+    setNote(null);
+    setPrice(null);
+    getCrisisPackage().then((p) => setPrice(p ? p.product.priceString : 'none')).catch(() => setPrice('none'));
+  };
   const needsPurchase = !!status && status.configured && status.includedRemaining < 1 && status.credits < 1;
   // The admin setting makes the session a Plus benefit: free families can't buy one either.
   const plusOnly = !!status && status.requiresPlus && !status.premium;
@@ -277,6 +284,11 @@ export function CrisisReach() {
             </>
           ) : price === null ? (
             <ActivityIndicator color={colors.plum} />
+          ) : native ? (
+            <View style={{ gap: space(2) }}>
+              <Small style={{ color: colors.ink }}>{t('sos.packageFailed')}</Small>
+              <Button small kind="secondary" icon="refresh" title={t('common:actions.tryAgain')} onPress={retryPrice} />
+            </View>
           ) : (
             <Small style={{ color: colors.ink }}>{t('sos.purchaseUnavailable')}</Small>
           )}
@@ -299,7 +311,7 @@ export function CrisisReach() {
         </View>
       ) : null}
       {note === 'notConfigured' ? <Small style={{ color: colors.coral }}>{t('sos.notConfigured')}</Small> : null}
-      {note === 'unavailable' ? <Small style={{ color: colors.coral }}>{t('sos.purchaseUnavailable')}</Small> : null}
+      {note === 'unavailable' ? <Small style={{ color: colors.coral }}>{native ? t('sos.packageFailed') : t('sos.purchaseUnavailable')}</Small> : null}
       {note === 'pending' && !(needsPurchase && awaitingCredit) ? <Small style={{ color: colors.ink }}>{t('sos.purchasePending')}</Small> : null}
       {note === 'started' ? <Small style={{ color: colors.ink }}>{t('sos.startedOffline')}</Small> : null}
       {note === 'error' ? <Small style={{ color: colors.coral }}>{t('sos.error')}</Small> : null}
