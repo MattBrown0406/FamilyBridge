@@ -1,5 +1,5 @@
 import { colors } from '@/theme';
-import type { DrugTest, TestResult } from '@/types';
+import type { DrugTest, Member, TestResult } from '@/types';
 
 export const SUBSTANCES = ['alcohol', 'amphetamines', 'methamphetamine', 'benzodiazepines', 'buprenorphine', 'cocaine', 'fentanyl', 'marijuana', 'methadone', 'opiates', 'oxycodone', 'kratom', 'other'] as const;
 export const RESULT_COLOR: Record<TestResult, string> = { negative: colors.sage, positive: colors.coral, dilute: colors.sunrise, missed: colors.coral, refused: colors.coral, pending: colors.muted };
@@ -33,6 +33,18 @@ export function testLogger(x: DrugTest, staffName: (id: string) => string | unde
 export function practiceCanCorrect(x: DrugTest, orgId: string | undefined, meId: string | undefined): boolean {
   if (x.labId) return false;
   return (!!orgId && x.loggedByOrgId === orgId) || (!!meId && x.loggedByStaffId === meId);
+}
+
+/**
+ * A test the family logged whose logger is gone: they left with no account, or their member row was deleted (the
+ * server then clears logged_by_member). Never a lab's, a professional's or a practice's. A family approver may delete
+ * it (as tests_delete allows). In the demo a test with no logger is a program screen, not a gone logger.
+ */
+export function familyLoggerGone(x: DrugTest, members: Member[], demo = false): boolean {
+  if (x.labId || x.loggedByStaffId || x.loggedByOrgId) return false;
+  if (!x.loggedByMemberId) return !demo;
+  const m = members.find((y) => y.id === x.loggedByMemberId);
+  return !!m && !!m.left && !m.userId;
 }
 
 /** Consecutive negative results, newest first. */

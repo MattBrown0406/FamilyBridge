@@ -11,11 +11,11 @@ import { labDay } from '@/lib/aftercare';
 import { addDays, dayKey, fmtDay, relTime } from '@/lib/dates';
 import { readDocument, type DocFile, type LabReading } from '@/lib/docAi';
 import { uid } from '@/lib/id';
-import { recoveryDefault, recoveryMember, recoveryMemberIds } from '@/lib/scores';
+import { canManageFamily, recoveryDefault, recoveryMember, recoveryMemberIds } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
 import { useFamily } from '@/store/FamilyStore';
 import { LIMITS, limitTyped } from '@/lib/limits';
-import { negativeStreak, newestFirst, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
+import { familyLoggerGone, negativeStreak, newestFirst, RESULT_COLOR, SUBSTANCES } from '@/lib/drugTests';
 import { colors, space } from '@/theme';
 import type { DrugTest, LabKit, TestKind, TestResult, TestSource } from '@/types';
 
@@ -148,12 +148,16 @@ export default function DrugTests() {
     }
   };
 
+  const demo = mode === 'demo';
   const whoLogged = (x: DrugTest) =>
-    x.labId ? t('by.lab', { lab: labs.find((l) => l.id === x.labId)?.name ?? t('by.partnerLab') }) : x.loggedByStaffId || x.loggedByOrgId ? t('by.professional') : x.loggedByMemberId ? t('by.member', { name: member(x.loggedByMemberId)?.name ?? '' }) : t('by.program');
+    familyLoggerGone(x, state.members, demo) ? t('common:formerMember')
+    : x.labId ? t('by.lab', { lab: labs.find((l) => l.id === x.labId)?.name ?? t('by.partnerLab') }) : x.loggedByStaffId || x.loggedByOrgId ? t('by.professional') : x.loggedByMemberId ? t('by.member', { name: member(x.loggedByMemberId)?.name ?? '' }) : t('by.program');
 
   const card = (x: DrugTest) => {
     const p = member(x.memberId);
     const mine = !!x.loggedByMemberId && x.loggedByMemberId === me.id && !x.labId;
+    // A family approver can remove a test whose logger is gone (left, or deleted), so it doesn't stay forever.
+    const canDelete = mine || (familyLoggerGone(x, state.members, demo) && canManageFamily(me, state.members, demo));
     return (
       <Card key={x.id} style={{ gap: space(2) }}>
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -174,7 +178,7 @@ export default function DrugTests() {
           <Small style={{ flex: 1 }}>{whoLogged(x)}</Small>
           <Row style={{ gap: 4, flexShrink: 0 }}>
             {x.reportUrl ? <Button small kind="ghost" icon="document-text" title={t('card.report')} onPress={() => Linking.openURL(x.reportUrl as string)} /> : null}
-            {mine ? <ConfirmButton icon="trash-outline" title={t('common:actions.delete')} message={t('deleteConfirm')} onConfirm={() => remove(x.id)} /> : null}
+            {canDelete ? <ConfirmButton icon="trash-outline" title={t('common:actions.delete')} message={t('deleteConfirm')} onConfirm={() => remove(x.id)} /> : null}
           </Row>
         </Row>
       </Card>
