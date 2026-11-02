@@ -18,7 +18,7 @@ import type { TreatmentOption, TreatmentPlanData } from '@/types';
 /** Everything ready for the moment the loved one says yes — and the steps to take when they do. */
 export default function TreatmentPlanScreen() {
   const { t } = useTranslation('together');
-  const { state, save: saveEdit } = useFamily();
+  const { state, save: saveEdit, poll } = useFamily();
   const { lovedName, helper } = useTogether();
   const plan = state.treatmentPlans[0];
   const blank: TreatmentPlanData = { options: [], insurance: '', driver: '', bag: t('treatment.bagDefault', { returnObjects: true }) as string[], invitation: '' };
@@ -34,7 +34,8 @@ export default function TreatmentPlanScreen() {
   const [retryFrom, setRetryFrom] = useState<string | null | undefined>(undefined);
   // A save on its way: Save waits for it, so only one result at a time moves the base or the draft. `flight` is read
   // at once (a second tap before the screen draws again); `busy` draws the button.
-  const [flight] = useState(() => ({ on: false }));
+  // `edits` counts changes to the draft: one made while a save is on its way wasn't in it, so that save shows no Saved.
+  const [flight] = useState(() => ({ on: false, edits: 0 }));
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [optOpen, setOptOpen] = useState(false);
@@ -53,6 +54,7 @@ export default function TreatmentPlanScreen() {
   }
 
   const change = (patch: Partial<TreatmentPlanData>) => {
+    flight.edits++;
     setDraft((d) => ({ ...d, ...patch }));
     setSaved(false);
   };
@@ -61,10 +63,15 @@ export default function TreatmentPlanScreen() {
     if (flight.on) return;
     const data = tidy(draft);
     const cur = state.treatmentPlans[0];
-    const own = !planChangedSince(cur, base) ? base : retryFrom !== undefined && !planChangedSince(cur, retryFrom) ? retryFrom : undefined;
+    // The store still shows a refused save (another edit was on top of it). The server never had that copy, so a save
+    // built on it changes no row: read the family first, and build on the plan from before it once that is back. If
+    // the read can't bring it back yet, the retry still goes (it is refused, and that read-back puts the server's copy
+    // on screen), and its note stays the first failure's.
+    const kept = retryFrom !== undefined && !planChangedSince(cur, base) ? base : undefined;
+    const own = kept !== undefined ? retryFrom : !planChangedSince(cur, base) ? base : retryFrom !== undefined && !planChangedSince(cur, retryFrom) ? retryFrom : undefined;
     // Right after a stale save the draft is the other helper's plan: saving it unchanged would show Saved though
     // nothing of this edit was saved. Keep the note until there is a change of one's own to save.
-    if (stale && own !== undefined && samePactBody(data, tidy(cur?.data ?? blank))) return;
+    if (stale && kept === undefined && own !== undefined && samePactBody(data, tidy(cur?.data ?? blank))) return;
     if (own === undefined) {
       // Another helper saved the plan since this draft was taken: saving would erase it. Show theirs to redo the edit.
       setDraft(cur?.data ?? blank);
@@ -80,8 +87,11 @@ export default function TreatmentPlanScreen() {
     // Built on a refused save the store kept on screen: if this one fails as well, the store goes back to the plan
     // from before the first of them, so that stays the one to retry on.
     const earlier = own === base && retryFrom !== undefined ? retryFrom : from;
+    const lastFailure = failed;
+    const sentAt = flight.edits;
     let wrote = false;
     let theirs: (typeof state.treatmentPlans)[number] | undefined;
+    let onKept = false;
     // The store shows this save at once, at this time.
     setBase(now);
     setRetryFrom(undefined);
@@ -92,8 +102,10 @@ export default function TreatmentPlanScreen() {
     setBusy(true);
     let refused: string | null = null;
     try {
+      if (kept !== undefined) await Promise.resolve(poll?.()).catch(() => {});
       refused = await saveEdit((s) => {
-        if (planChangedSince(s.treatmentPlans[0], from)) {
+        if (kept !== undefined && !planChangedSince(s.treatmentPlans[0], kept)) onKept = true;
+        else if (planChangedSince(s.treatmentPlans[0], from)) {
           theirs = s.treatmentPlans[0];
           return s;
         }
@@ -105,9 +117,9 @@ export default function TreatmentPlanScreen() {
       setBusy(false);
     }
     if (!wrote) {
+      const cur: (typeof state.treatmentPlans)[number] | undefined = theirs;
       // Nothing sent: another helper's save reached the store just before. Show theirs, as the note says, to redo the
       // edit on.
-      const cur: (typeof state.treatmentPlans)[number] | undefined = theirs;
       setDraft(cur?.data ?? blank);
       setBase(cur?.updatedAt ?? null);
       setStale(true);
@@ -117,10 +129,11 @@ export default function TreatmentPlanScreen() {
       // The server refused it. The draft stays, and the next Save builds on what the store shows by then: the plan
       // from before (it went back) or this one (another edit came on top, so it stayed).
       setRetryFrom(earlier);
-      setFailed(friendlyError(refused));
+      setFailed(onKept && lastFailure ? lastFailure : friendlyError(refused));
       return;
     }
-    setSaved(true);
+    // Saved means what is on screen is saved: not if it was changed while this save was on its way.
+    if (flight.edits === sentAt) setSaved(true);
   };
   const addOption = () => {
     if (!opt.name.trim()) return;

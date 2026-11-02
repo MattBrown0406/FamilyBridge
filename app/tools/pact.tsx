@@ -12,7 +12,7 @@ import { neededWith } from '@/lib/financeRules';
 import { uid } from '@/lib/id';
 import { clip } from '@/lib/limits';
 import { agreedBoundaryCount, isApprover } from '@/lib/scores';
-import { cleanPactLines, currentPact, hasSignedLatest, PACT_LINES, pactSaveOutcome, signers, type PactBase } from '@/lib/together';
+import { cleanPactLines, currentPact, hasSignedLatest, PACT_LINES, pactSaveOutcome, samePactBody, signers, type PactBase } from '@/lib/together';
 import { useFamily } from '@/store/FamilyStore';
 import { colors, space } from '@/theme';
 import { PACT_ANSWER_KINDS, type PactBody, type ScriptKind } from '@/types';
@@ -22,7 +22,7 @@ const SCRIPT_KINDS: ScriptKind[] = ['money', 'housing', 'ride', 'bills', 'legal'
 /** The Family Pact: one living agreement, re-signed by everyone after every change. */
 export default function PactScreen() {
   const { t } = useTranslation('together');
-  const { state, me, member, mode, update, save: saveEdit } = useFamily();
+  const { state, me, member, mode, update, save: saveEdit, poll } = useFamily();
   // Who can vote on money (as on the Finances screen): approvers still in the family, with an account when synced.
   const approverCount = state.members.filter((m) => !m.left && isApprover(m) && (mode !== 'synced' || !!m.userId)).length;
   const { lovedName, helper, demo } = useTogether();
@@ -76,8 +76,14 @@ export default function PactScreen() {
       invitation: clip(editing.invitation.trim(), 600),
     };
     const shownNow = currentPact(state);
-    const from = retryBase !== undefined && pactSaveOutcome(shownNow, base, body) === 'stale' && pactSaveOutcome(shownNow, retryBase, body) !== 'stale' ? retryBase : base;
-    const outcome = pactSaveOutcome(shownNow, from, body);
+    // The store still shows a refused save (another edit was on top of it). The server never had that version, so a
+    // save built on it changes no row, and the draft can't be called unchanged against it: read the family first,
+    // then build on the pact the sheet was opened on, once that is back. If the read can't bring it back yet, the
+    // retry still goes (it is refused, and that read-back puts the server's copy on screen), and its note stays the
+    // first failure's.
+    const kept = retryBase !== undefined && shownNow && retryBase && shownNow.version === retryBase.version && samePactBody(shownNow.body, retryBase.body) ? retryBase : undefined;
+    const from = base;
+    const outcome = kept ? 'save' : pactSaveOutcome(shownNow, from, body);
     if (outcome === 'stale') {
       // Another helper saved (or started a pact) since this sheet opened: saving would erase that. Show theirs, so
       // this edit can be made again on top of it.
@@ -93,15 +99,19 @@ export default function PactScreen() {
     const draft = editing;
     let wrote = false;
     let theirs: ReturnType<typeof currentPact> | null = null;
+    let onKept = false;
     let shown: PactBase = null;
+    const lastFailure = failed;
     setEditing(null);
     flight.on = true;
     setBusy(true);
     let refused: string | null = null;
     try {
+      if (kept) await Promise.resolve(poll?.()).catch(() => {});
       refused = await saveEdit((s) => {
         const cur = currentPact(s);
-        const now2 = pactSaveOutcome(cur, from, body);
+        onKept = !!kept && !!cur && cur.version === kept.version && samePactBody(cur.body, kept.body);
+        const now2 = onKept ? 'save' : pactSaveOutcome(cur, from, body);
         if (now2 === 'stale') theirs = cur ?? null;
         if (now2 !== 'save') return s;
         wrote = true;
@@ -120,9 +130,9 @@ export default function PactScreen() {
       setRetryBase(shown);
       setEditing(draft);
       setStale(false);
-      setFailed(friendlyError(refused));
-    } else if (wrote) setRetryBase(undefined);
-    else if (!wrote && theirs !== null) {
+      setFailed(onKept && lastFailure ? lastFailure : friendlyError(refused));
+    } else if (wrote || theirs === null) setRetryBase(undefined);
+    else {
       // Another helper's save came in just before this one went out: nothing was saved; show theirs to redo it on.
       open(theirs);
       setStale(true);

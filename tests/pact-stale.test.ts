@@ -12,7 +12,7 @@ const el = (type: any, props: any) => ({ type, props });
 const all = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(all) : [n, ...all(n.props?.children)]);
 const text = (n: any): string[] => (n == null || n === false ? [] : typeof n === 'string' ? [n] : Array.isArray(n) ? n.flatMap(text) : typeof n === 'object' ? text(n.props?.children) : []);
 
-function mount(path: string, family: { state: any; refuse?: string | null; queue?: { prev: any; next: any; resolve: (r: string | null) => void }[] }) {
+function mount(path: string, family: { state: any; refuse?: string | null; queue?: { prev: any; next: any; resolve: (r: string | null) => void }[]; refuseNext?: { reason: string; keep: boolean } | null; server?: any; reconcile?: boolean; polls?: number }) {
   const slots: any[] = []; let at = 0;
   const react = { useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => { slots[k] = typeof v === 'function' ? v(slots[k]) : v; }]; } };
   const updates: any[] = [];
@@ -25,8 +25,32 @@ function mount(path: string, family: { state: any; refuse?: string | null; queue
     const next = fn(prev);
     family.state = next;
     if (family.queue && next !== prev) return new Promise((resolve) => family.queue!.push({ prev, next, resolve }));
+    if (next !== prev && family.refuseNext) {
+      // keep: the refused save wasn't the newest edit, so the store leaves it on screen.
+      const { reason, keep } = family.refuseNext;
+      family.refuseNext = null;
+      if (!keep) family.state = prev;
+      return Promise.resolve(reason);
+    }
+    if (next !== prev && family.server) {
+      // Like pushDiff: the update matches on the store's copy (plan updatedAt, pact version). One the server never had
+      // changes no row; the store then reads the family and shows the server's copy.
+      const sv = family.server;
+      const at = (x: any) => [x.treatmentPlans?.[0]?.updatedAt ?? null, x.pacts?.[0]?.version ?? null].join('|');
+      if (at(prev) !== at(sv)) {
+        family.state = { ...family.state, treatmentPlans: sv.treatmentPlans, pacts: sv.pacts };
+        return Promise.resolve('not saved: no row was changed');
+      }
+      family.server = { treatmentPlans: next.treatmentPlans, pacts: next.pacts };
+      return Promise.resolve(null);
+    }
     if (next !== prev && family.refuse) { family.state = prev; return Promise.resolve(family.refuse); }
     return Promise.resolve(null);
+  };
+  // A quiet read: with reconcile, it brings the server's copy back on screen (the queued edit on top has landed).
+  const pollDouble = async () => {
+    family.polls = (family.polls ?? 0) + 1;
+    if (family.reconcile && family.server) family.state = { ...family.state, treatmentPlans: family.server.treatmentPlans, pacts: family.server.pacts };
   };
   const { default: Screen } = loadModule(path, {
     '@expo/vector-icons': { Ionicons: 'I' }, 'expo-router': { Stack: { Screen: 'S' }, router: { push() {} } }, react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
@@ -37,7 +61,7 @@ function mount(path: string, family: { state: any; refuse?: string | null; queue
     '@/lib/financeRules': { neededWith: () => 1 }, '@/lib/id': { uid: () => 'new-id' }, '@/lib/limits': { clip: (s: string) => s },
     '@/lib/scores': { agreedBoundaryCount: () => 0, isApprover: () => true }, '@/lib/together': together,
     '@/lib/errors': { friendlyError: (m: string) => `friendly:${m}` },
-    '@/store/FamilyStore': { useFamily: () => ({ state: family.state, me, member: () => me, mode: 'synced', update: (fn: any) => { updates.push(fn); family.state = fn(family.state); }, save: saveDouble }) },
+    '@/store/FamilyStore': { useFamily: () => ({ state: family.state, me, member: () => me, mode: 'synced', update: (fn: any) => { updates.push(fn); family.state = fn(family.state); }, save: saveDouble, poll: pollDouble }) },
     '@/theme': { colors: {}, space: () => 0 }, '@/types': types,
   });
   const render = () => { at = 0; return Screen(); };
@@ -256,34 +280,82 @@ test('round 57: the plan Save waits for the save on its way; a second tap sends 
   for (const l of ['en', 'es']) assert.match(JSON.parse(require('node:fs').readFileSync(`src/locales/${l}/common.json`, 'utf8')).actions.saving, /\S/);
 });
 
-test('round 57: a refused plan save the store kept on screen (another edit on top) keeps the draft; the retry saves', async () => {
-  const original = plan('Ann', '2026-11-01T10:00:00.000Z');
-  const f: any = { state: { members: [], asks: [], treatmentPlans: [original] }, queue: [] };
+
+// Round 58: a retry built on a refused save the store kept on screen (another edit was on top) could never save: the
+// update matches on the store's copy, which the server never had, so it changed no row. And on the pact sheet a retry
+// without retyping counted as unchanged against that copy, closed the sheet and dropped the edit. The store double
+// here refuses a write that matches nothing on its server, as pushDiff does, and then shows the server's copy.
+const t0 = '2026-11-01T10:00:00.000Z';
+const planFamily = () => {
+  const original = plan('Ann', t0);
+  return { state: { members: [], asks: [], treatmentPlans: [original] }, server: { treatmentPlans: [original], pacts: undefined }, refuseNext: { reason: 'network request failed', keep: true } } as any;
+};
+const pactFamily = () => {
+  const p = { id: 'p1', body: v3, version: 3, updatedAt: '' };
+  return { ...fam([p]), server: { treatmentPlans: undefined, pacts: [p] }, refuseNext: { reason: 'network request failed', keep: true } } as any;
+};
+
+test('round 58: a plan retry on a kept refused copy reads first, then saves on the server\'s copy', async () => {
+  const f = planFamily();
+  f.reconcile = true;
   const h = mount('app/tools/treatment-plan.tsx', f);
   h.render();
   h.find((n) => n.props?.value === 'Ann').props.onChangeText('Me 1');
-  const p1 = press(h, 'treatment.save');
-  // Not the newest edit when it fails: the store records it and leaves it on screen.
-  f.queue[0].resolve('network request failed'); await p1;
-  assert.equal(f.state.treatmentPlans[0].data.driver, 'Me 1');
-  assert.ok(h.words().includes('friendly:network request failed'));
+  await press(h, 'treatment.save');
+  assert.equal(f.state.treatmentPlans[0].data.driver, 'Me 1', 'kept on screen');
   h.find((n) => n.props?.value === 'Me 1').props.onChangeText('Me 2');
-  const p2 = press(h, 'treatment.save');
-  assert.equal(f.queue.length, 2, 'the retry was sent');
+  await press(h, 'treatment.save');
+  assert.equal(f.polls, 1);
+  assert.equal(f.server.treatmentPlans[0].data.driver, 'Me 2', 'landed');
+  assert.ok(h.nodes().some((n) => n.props?.text === 'treatment.saved'));
   assert.ok(!h.words().includes('common:errors.savedByAnother'));
-  // Refused again, and now the store goes back to the plan before both.
-  f.state = f.queue[0].prev; f.queue[1].resolve('network request failed'); await p2;
-  assert.ok(fields(h).includes('Me 2'), 'draft kept');
-  f.queue.length = 0;
-  const p3 = press(h, 'treatment.save');
-  assert.equal(f.queue.length, 1, 'built on the plan the store went back to');
+});
+
+test('round 58: if the read can\'t bring the server\'s copy back, the refused retry keeps the draft and the next one saves', async () => {
+  const f = planFamily();
+  const h = mount('app/tools/treatment-plan.tsx', f);
+  h.render();
+  h.find((n) => n.props?.value === 'Ann').props.onChangeText('Me 1');
+  await press(h, 'treatment.save');
+  await press(h, 'treatment.save');
+  assert.equal(h.updates.length, 2, 'the retry was sent');
+  assert.equal(f.server.treatmentPlans[0].data.driver, 'Ann', 'it matched nothing');
+  assert.ok(fields(h).includes('Me 1'), 'draft kept');
+  assert.ok(h.words().includes('friendly:network request failed'), 'the first failure, not "changed elsewhere"');
   assert.ok(!h.words().includes('common:errors.savedByAnother'));
-  assert.equal(f.state.treatmentPlans[0].data.driver, 'Me 2');
-  f.queue[0].resolve(null); await p3;
+  assert.ok(!h.nodes().some((n) => n.props?.text === 'treatment.saved'));
+  await press(h, 'treatment.save');
+  assert.equal(f.server.treatmentPlans[0].data.driver, 'Me 1', 'landed on the copy the store now shows');
   assert.ok(h.nodes().some((n) => n.props?.text === 'treatment.saved'));
 });
 
-test('round 57: Edit and Start wait for a pact save on its way; a refused one reopens with the draft and retries', async () => {
+test('round 58: a pact retry without retyping on a kept refused copy is not "unchanged": it reads first and saves', async () => {
+  for (const reconcile of [true, false]) {
+    const f = pactFamily();
+    f.reconcile = reconcile;
+    const h = mount('app/tools/pact.tsx', f);
+    press(h, 'pact.edit');
+    h.find((n) => n.props?.label === 'pact.goal').props.onChangeText('mine 1');
+    await press(h, 'pact.save');
+    assert.equal(f.state.pacts[0].version, 4, 'kept on screen');
+    assert.equal(h.find((n) => n.props?.label === 'pact.goal').props.value, 'mine 1');
+    await press(h, 'pact.save');
+    assert.equal(h.updates.length, 2, `the retry was sent (${reconcile})`);
+    if (!reconcile) {
+      // Refused (it matched nothing); the store now shows version 3: the sheet stays open with the draft.
+      assert.equal(f.server.pacts[0].version, 3);
+      assert.equal(h.find((n) => n.props?.label === 'pact.goal').props.value, 'mine 1');
+      assert.ok(h.words().includes('friendly:network request failed'));
+      assert.ok(!h.words().includes('common:errors.savedByAnother'));
+      await press(h, 'pact.save');
+    }
+    assert.equal(f.server.pacts[0].version, 4, `landed (${reconcile})`);
+    assert.equal(f.server.pacts[0].body.goal, 'mine 1');
+    assert.ok(!h.nodes().some((n) => n.props?.label === 'pact.goal'), 'sheet closed');
+  }
+});
+
+test('round 58: Edit and Start wait for a pact save on its way', async () => {
   const f: any = { ...fam([{ id: 'p1', body: v3, version: 3, updatedAt: '' }]), queue: [] };
   const h = mount('app/tools/pact.tsx', f);
   press(h, 'pact.edit');
@@ -293,22 +365,22 @@ test('round 57: Edit and Start wait for a pact save on its way; a refused one re
   assert.equal(edit.props.disabled, true);
   edit.props.onPress(); // tapped anyway
   assert.ok(!h.nodes().some((n) => n.props?.label === 'pact.goal'), 'no sheet while the save is on its way');
-  // Refused, and the store kept it on screen (another edit on top): version 4 with this text.
-  f.queue[0].resolve('network request failed'); await p1;
-  assert.equal(f.state.pacts[0].version, 4);
-  assert.equal(h.find((n) => n.props?.label === 'pact.goal').props.value, 'mine 1', 'reopened with the draft');
-  h.find((n) => n.props?.label === 'pact.goal').props.onChangeText('mine 2');
-  const p2 = press(h, 'pact.save');
-  assert.equal(f.queue.length, 2, 'the retry was sent');
-  assert.ok(!h.words().includes('common:errors.savedByAnother'));
-  // Refused too, and the store goes back to version 3.
-  f.state = f.queue[0].prev; f.queue[1].resolve('network request failed'); await p2;
-  assert.equal(h.find((n) => n.props?.label === 'pact.goal').props.value, 'mine 2');
-  const p3 = press(h, 'pact.save');
-  assert.equal(f.queue.length, 3);
-  assert.ok(!h.words().includes('common:errors.savedByAnother'));
-  assert.equal(f.state.pacts[0].version, 4);
-  assert.equal(f.state.pacts[0].body.goal, 'mine 2');
-  f.queue[2].resolve(null); await p3;
-  assert.ok(!h.nodes().some((n) => n.props?.label === 'pact.goal'), 'sheet closed');
+  f.queue[0].resolve(null); await p1;
+  assert.equal(button(h, (n) => n.props.icon === 'create-outline').props.disabled, false);
+});
+
+// Round 58 (L4): typing during "Saving…" showed Saved, though the newest typing wasn't in that save.
+test('round 58: a plan changed while its save was on its way shows no Saved', async () => {
+  const f: any = { state: { members: [], asks: [], treatmentPlans: [plan('Ann', t0)] }, queue: [] };
+  const h = mount('app/tools/treatment-plan.tsx', f);
+  h.render();
+  h.find((n) => n.props?.value === 'Ann').props.onChangeText('Me 1');
+  const p1 = press(h, 'treatment.save');
+  h.find((n) => n.props?.value === 'Me 1').props.onChangeText('Me 12');
+  f.queue[0].resolve(null); await p1;
+  assert.ok(!h.nodes().some((n) => n.props?.text === 'treatment.saved'));
+  assert.ok(fields(h).includes('Me 12'));
+  const p2 = press(h, 'treatment.save');
+  f.queue[1].resolve(null); await p2;
+  assert.ok(h.nodes().some((n) => n.props?.text === 'treatment.saved'));
 });
