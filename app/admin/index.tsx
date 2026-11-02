@@ -2,9 +2,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, Switch, Text, View } from 'react-native';
+import { Pressable, Switch, Text, View } from 'react-native';
 import { DangerConfirm } from '@/components/admin/DangerConfirm';
 import { useAdminApi, useAdminQuery } from '@/components/admin/useAdmin';
+import { AdminLoading as Loading } from '@/components/admin/AdminLoading';
 import { Segmented } from '@/components/care/Segmented';
 import { Body, Button, Card, Empty, Field, H2, Intro, Pill, Row, Screen, Small } from '@/components/ui';
 import { fmtDay, dayKey, relTime } from '@/lib/dates';
@@ -49,18 +50,6 @@ export default function AdminHome() {
         {mode === 'adminDemo' ? <Button kind="ghost" icon="log-out-outline" title={t('leaveDemo')} onPress={leaveDemo} /> : <Button kind="ghost" icon="log-out-outline" title={t('signOut')} onPress={signOut} />}
       </View>
     </Screen>
-  );
-}
-
-function Loading({ error, reload }: { error: string | null; reload: () => void }) {
-  const { t } = useTranslation('admin');
-  return error ? (
-    <Card tint={colors.coralSoft} style={{ gap: 8 }}>
-      <Small style={{ color: colors.ink }}>{error}</Small>
-      <Button small kind="secondary" title={t('common:actions.tryAgain')} onPress={reload} />
-    </Card>
-  ) : (
-    <ActivityIndicator color={colors.ink} style={{ marginTop: space(6) }} />
   );
 }
 

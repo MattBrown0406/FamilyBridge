@@ -29,6 +29,7 @@ function mount(opts: { failPeriod?: boolean } = {}) {
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'react-native': { ActivityIndicator: 'AI', Switch: 'SW', Text: 'T', View: 'V' },
     '@/components/admin/DangerConfirm': { DangerConfirm: 'DC' },
+    '@/components/admin/AdminLoading': { AdminLoading: 'AdminLoading' },
     '@/components/admin/useAdmin': { useAdminQuery: () => ({ data: p, error: null, reload: async () => {}, api }) },
     '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
     '@/lib/dates': { dayKey: () => '', fmtDay: () => '', fmtWhen: () => '' },

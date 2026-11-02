@@ -1,9 +1,10 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Switch, Text, View } from 'react-native';
+import { Switch, Text, View } from 'react-native';
 import { DangerConfirm } from '@/components/admin/DangerConfirm';
 import { useAdminQuery } from '@/components/admin/useAdmin';
+import { AdminLoading } from '@/components/admin/AdminLoading';
 import { Avatar, Body, Button, Card, Chips, H2, Label, Pill, Row, Screen, Section, Small } from '@/components/ui';
 import { dayKey, fmtDay, fmtWhen } from '@/lib/dates';
 import { colors, space } from '@/theme';
@@ -47,7 +48,8 @@ export default function AdminPractice() {
         setMsg(e instanceof Error ? e.message : String(e));
       }
     });
-  if (!p) return <Screen>{error ? <Small style={{ color: colors.coralDeep }}>{error}</Small> : <ActivityIndicator color={colors.ink} />}</Screen>;
+  // A failed read or a deleted record: Try again, and Back so the screen isn't a dead end.
+  if (!p) return <Screen><AdminLoading error={error} reload={reload} back /></Screen>;
   const planOn = !!p.plan && p.plan !== 'none' && !!p.planUntil && new Date(p.planUntil).getTime() > Date.now();
   const paidPlan = planOn ? (p.plan as Exclude<(typeof PLANS)[number], 'none'>) : null;
   // The period a new grant or extension uses: what's recorded, or what the admin just picked (annual by default).
