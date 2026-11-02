@@ -17,7 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useFamily } from '@/store/FamilyStore';
-import { colors, radius, space, type } from '@/theme';
+import { colors, radius, space, textColor, type } from '@/theme';
 import type { Member } from '@/types';
 import { ChoicePressable } from '@/components/ChoicePressable';
 
@@ -99,12 +99,13 @@ export function Button({
   /** What a screen reader says when the title alone doesn't (a bare "+" or "−"). */
   accessibilityLabel?: string;
 }) {
-  const palette: Record<BtnKind, { bg: string; fg: string; border?: string }> = {
+  const palette: Record<BtnKind, { bg: string; fg: string; text?: string; border?: string }> = {
+    // text: the label's color where it differs from the icon's (the deep variant, so it is readable).
     primary: { bg: colors.bridge, fg: '#fff' },
     secondary: { bg: colors.card, fg: colors.bridgeDeep, border: colors.line },
     ghost: { bg: 'transparent', fg: colors.bridge },
-    danger: { bg: colors.coralSoft, fg: colors.coral },
-    success: { bg: colors.sageSoft, fg: colors.sage },
+    danger: { bg: colors.coralSoft, fg: colors.coral, text: colors.coralDeep },
+    success: { bg: colors.sageSoft, fg: colors.sage, text: colors.sageDeep },
   };
   const p = palette[kind];
   return (
@@ -121,7 +122,7 @@ export function Button({
       ]}
     >
       {icon ? <Ionicons name={icon} size={small ? 15 : 18} color={p.fg} /> : null}
-      <Text style={[s.btnText, small && { fontSize: 13 }, { color: p.fg }]}>{title}</Text>
+      <Text style={[s.btnText, small && { fontSize: 13 }, { color: p.text ?? p.fg }]}>{title}</Text>
     </Pressable>
   );
 }
@@ -138,7 +139,7 @@ export function Pill({ text, color = colors.bridge, bg, icon }: { text: string; 
   return (
     <View style={[s.pill, { backgroundColor: bg ?? `${color}1A` }]}>
       {icon ? <Ionicons name={icon} size={12} color={color} /> : null}
-      <Text style={[s.pillText, { color }]}>{text}</Text>
+      <Text style={[s.pillText, { color: textColor(color) }]}>{text}</Text>
     </View>
   );
 }

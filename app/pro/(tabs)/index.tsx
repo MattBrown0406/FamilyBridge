@@ -10,7 +10,7 @@ import type { CaseStatus } from '@/lib/signals';
 import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
 import { usePro } from '@/store/ProStore';
 import { useCaseload } from '@/store/useCaseload';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, textColor } from '@/theme';
 
 const WHO = ['mine', 'all'] as const;
 
@@ -48,7 +48,7 @@ export default function Caseload() {
           const on = filter === s;
           return (
             <Pressable key={s} accessibilityRole="button" aria-selected={on} onPress={() => setFilter(on ? null : s)} style={[styles.tile, on && { borderColor: STATUS_COLOR[s], backgroundColor: `${STATUS_COLOR[s]}14` }]}>
-              <Text style={[styles.tileNum, { color: STATUS_COLOR[s] }]}>{shown[s]}</Text>
+              <Text style={[styles.tileNum, { color: textColor(STATUS_COLOR[s]) }]}>{shown[s]}</Text>
               <Text style={styles.tileLabel}>{t(`triage.${s}`)}</Text>
             </Pressable>
           );

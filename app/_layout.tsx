@@ -169,6 +169,6 @@ export default function RootLayout() {
 
 const styles = StyleSheet.create({
   splash: { backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', gap: 16 },
-  banner: { position: 'absolute', bottom: 90, left: 16, right: 16, backgroundColor: colors.coral, borderRadius: 12, padding: 12 },
+  banner: { position: 'absolute', bottom: 90, left: 16, right: 16, backgroundColor: colors.coralDeep, borderRadius: 12, padding: 12 },
   bannerText: { color: '#fff', fontWeight: '700', fontSize: 13, textAlign: 'center' },
 });
