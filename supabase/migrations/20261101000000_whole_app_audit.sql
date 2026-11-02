@@ -3087,3 +3087,24 @@ begin
   end if;
   return new;
 end $$;
+
+-- 59e) A lab kit could be registered for a member who has left (register_lab_kit checked only status = 'active',
+--     which a removed member keeps). It now also needs the member not to have left ('unknown member', as before for
+--     anyone not in the family). Signature, grants and everything else are as they were.
+create or replace function public.register_lab_kit(p_family uuid, p_member uuid, p_lab uuid, p_code text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare kid uuid;
+begin
+  if my_member_id(p_family) is null then raise exception 'not a member of this family'; end if;
+  if not exists (select 1 from family_members where id = p_member and family_id = p_family and status = 'active'
+                 and left_at is null) then raise exception 'unknown member'; end if;
+  if not exists (select 1 from lab_partners where id = p_lab and active) then raise exception 'lab not available'; end if;
+  insert into lab_kits(family_id, member_id, lab_id, kit_code, registered_by)
+  values (p_family, p_member, p_lab, upper(trim(p_code)), my_member_id(p_family))
+  returning id into kid;
+  return kid;
+exception when unique_violation then
+  raise exception 'kit already registered';
+end $$;
+revoke all on function public.register_lab_kit(uuid, uuid, uuid, text) from public, anon;
+grant execute on function public.register_lab_kit(uuid, uuid, uuid, text) to authenticated;
