@@ -5,7 +5,10 @@ import type { Member } from '../types';
  * share it.
  */
 
-/** The current person in recovery: the member who hasn't left, else a removed row (kept for its history). */
+/**
+ * The current person in recovery: the member who hasn't left, else a removed row (kept for its history: tests, days,
+ * the journey). For anything someone acts on (a dose, a check-in, a new item), use activeRecoveryId.
+ */
 export const currentRecovery = (members: Member[]): Member | undefined =>
   members.find((m) => m.role === 'recovery' && !m.left) ?? members.find((m) => m.role === 'recovery');
 

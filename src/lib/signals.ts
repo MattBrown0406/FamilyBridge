@@ -52,6 +52,9 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
   const t = now.getTime();
   // The current person in recovery, not an old removed row (the same rule as recoveryMember in scores.ts).
   const r = currentRecovery(s.members);
+  // Someone the family can still act for. A removed row keeps its history (tests below), but its meds, check-ins and
+  // meetings raise nothing: nobody can log a dose or a check-in for someone who has left.
+  const here = r && !r.left ? r : undefined;
   const since = (days: number) => t - days * DAY;
 
   if (scopes.appointments) {
@@ -88,8 +91,8 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
     const started = Date.parse(startedAt);
     return Number.isFinite(at) && Number.isFinite(started) && at < started;
   };
-  if (scopes.meds && r) {
-    const meds = s.medications.filter((m) => m.memberId === r.id && m.shareWithFamily);
+  if (scopes.meds && here) {
+    const meds = s.medications.filter((m) => m.memberId === here.id && m.shareWithFamily);
     let expected = 0;
     let taken = 0;
     for (let i = 1; i <= 7; i++) {
@@ -109,21 +112,21 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
     }
   }
 
-  if (scopes.checkins && r) {
-    const recent = s.checkIns.filter((c) => c.memberId === r.id && parseDay(c.day).getTime() >= since(3));
+  if (scopes.checkins && here) {
+    const recent = s.checkIns.filter((c) => c.memberId === here.id && parseDay(c.day).getTime() >= since(3));
     const peak = Math.max(0, ...recent.map((c) => c.craving ?? 0));
     if (peak >= 7) out.push({ key: 'highCraving', level: 'high', params: { level: peak } });
-    const last = s.checkIns.filter((c) => c.memberId === r.id).map((c) => c.day).sort().reverse()[0];
+    const last = s.checkIns.filter((c) => c.memberId === here.id).map((c) => c.day).sort().reverse()[0];
     const daysSince = last === undefined ? null : daysBetween(parseDay(last), now);
     if (daysSince === null) out.push({ key: 'neverCheckedIn', level: 'medium', params: {} });
     else if (daysSince >= 3) out.push({ key: 'noCheckIn', level: 'medium', params: { days: daysSince } });
   }
 
-  if (scopes.meetings && r) {
-    const goal = s.meetingGoals[r.id] ?? 0;
+  if (scopes.meetings && here) {
+    const goal = s.meetingGoals[here.id] ?? 0;
     const start = parseDay(dayKey(now));
     start.setDate(start.getDate() - start.getDay());
-    const done = s.meetings.filter((m) => m.memberId === r.id && parseDay(m.date).getTime() >= start.getTime()).length;
+    const done = s.meetings.filter((m) => m.memberId === here.id && parseDay(m.date).getTime() >= start.getTime()).length;
     // Only flag once there's been time to catch up (Thursday onward).
     if (goal > 0 && now.getDay() >= 4 && done / goal < 0.5) out.push({ key: 'meetingsBehind', level: 'medium', params: { done, goal } });
   }
