@@ -147,7 +147,11 @@ export default function ProfessionalDetail() {
             // One id across retries, so a send that landed and timed out isn't a second alert.
             const id = urgentIds.current.get(text) ?? uid();
             urgentIds.current.set(text, id);
-            return sendUrgent(org.id, text, id).then((ok) => (ok ? ('saved' as const) : ('refused' as const)), () => 'refused' as const);
+            return sendUrgent(org.id, text, id).then((ok) => {
+              if (!ok) return 'refused' as const;
+              urgentIds.current.delete(text);
+              return 'saved' as const;
+            }, () => 'refused' as const);
           }}
           composerNote={link.kind === 'crisis' ? null : t(me.role === 'recovery' ? 'crisisFamilySees' : 'threadAudience')}
           placeholder={t('messagePlaceholder', { name: org.name })}

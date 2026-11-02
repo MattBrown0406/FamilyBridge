@@ -31,6 +31,8 @@ export default function Outreach() {
   const { t: ti } = useTranslation('insights');
   const { state, me, member, update, save, mode } = useFamily();
   const [logFailed, setLogFailed] = useState<string | null>(null);
+  // Holds off a second tap made before the re-render, which would log it twice.
+  const logging = useRef(false);
   const { lovedName, helper } = useTogether();
   const plus = usePlus();
   // Free families: a few rewrites a day, then the upgrade card.
@@ -115,10 +117,11 @@ export default function Outreach() {
 
   // Resolves true once it's saved; a refused save says why, and nothing claims it was logged.
   const log = (channel: OutreachMessage['channel'], body: string) =>
-    save((s) => ({ ...s, outreach: [...s.outreach, { id: uid(), memberId: me.id, channel, body: clip(body, 2000), sentAt: new Date().toISOString() }] })).then((refused) => {
+    logging.current ? Promise.resolve(false) : (logging.current = true, save((s) => ({ ...s, outreach: [...s.outreach, { id: uid(), memberId: me.id, channel, body: clip(body, 2000), sentAt: new Date().toISOString() }] })).then((refused) => {
+      logging.current = false;
       setLogFailed(refused ? friendlyError(refused) : null);
       return !refused;
-    });
+    }));
 
   const markSent = async (message: string) => {
     if (!(await log('text', message))) return;
@@ -152,13 +155,18 @@ export default function Outreach() {
   };
 
   const logReply = async () => {
-    if (!theirs.trim() || !mood) return;
+    if (!theirs.trim() || !mood || logging.current) return;
+    logging.current = true;
     const refused = await save((s) => ({
       ...s,
       conversations: [...s.conversations, { id: uid(), memberId: me.id, day: dayKey(), channel: 'text', theirMood: mood, helpMentioned: help, summary: t('outreach.replySummary', { name: lovedName, text: clip(theirs.trim(), 3500) }), source: 'outreach' }],
     }));
+    logging.current = false;
     setLogFailed(refused ? friendlyError(refused) : null);
     if (refused) return;
+    // The next reply starts over: an old mood on it would read as an opening that isn't there.
+    setMood(null);
+    setHelp(false);
     setLogged(true);
   };
 

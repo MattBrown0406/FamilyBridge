@@ -85,6 +85,9 @@ export default function Finances() {
     if (!cat) return setCatErr(true);
     if (sending) return;
     // One id across tries: a save can land and lose its answer, and a second row would be a second request to vote on.
+    // A different request after that (the first shows in the list): its own row, not a change to the first.
+    const landed = state.financeRequests.find((x) => x.id === requestId.current);
+    if (landed && (landed.amount !== n || landed.purpose !== purpose.trim() || landed.category !== cat || landed.payTo !== pay)) requestId.current = null;
     const req: FinanceRequest = { id: (requestId.current ??= uid()), requesterId: requester, amount: n, purpose: purpose.trim(), category: cat, payTo: pay, status: 'pending', votes: {}, receiptConfirmed: false, createdAt: new Date().toISOString() };
     setSendFailed(null);
     setSending(true);
@@ -103,6 +106,20 @@ export default function Finances() {
       setPay('vendor');
       setRequester(null);
     });
+  };
+
+  // Back on the list after a lost answer: it saved, so the form starts fresh and the next request gets its own id.
+  const openSheet = () => {
+    setSendFailed(null);
+    if (state.financeRequests.some((x) => x.id === requestId.current)) {
+      requestId.current = null;
+      setAmount('');
+      setPurpose('');
+      setCat(null);
+      setPay('vendor');
+      setRequester(null);
+    }
+    setOpen(true);
   };
 
   const vote = (id: string, v: 'yes' | 'no') =>
@@ -143,7 +160,7 @@ export default function Finances() {
       <Progress value={rules.monthlyCap ? spent / rules.monthlyCap : 0} color={spent > rules.monthlyCap ? colors.coral : colors.sage} />
 
       <Row style={{ flexWrap: 'wrap' }}>
-        <Button title={t('newRequest')} icon="add" onPress={() => setOpen(true)} style={{ flex: 1 }} />
+        <Button title={t('newRequest')} icon="add" onPress={openSheet} style={{ flex: 1 }} />
         {canEditRules ? <Button title={t('moneyRules')} icon="options" kind="secondary" onPress={openRules} style={{ flex: 1 }} /> : null}
       </Row>
       {/* The first thing a parent on her own tries: a request of her own has nobody to decide it. */}
@@ -226,7 +243,7 @@ export default function Finances() {
         ))}
       </Section>
 
-      <Sheet visible={open} onClose={() => setOpen(false)} title={t('sheet.title')}>
+      <Sheet visible={open} onClose={() => { if (!sending) setOpen(false); }} title={t('sheet.title')}>
         <Label>{t('sheet.whoAsking')}</Label>
         <MemberPicker value={requester} onChange={setRequester} only={askers} />
         <Field

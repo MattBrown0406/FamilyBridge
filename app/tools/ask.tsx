@@ -62,6 +62,7 @@ export default function BeforeYouSayYes() {
     setSaving(true);
     setFailed(null);
     // One id across tries: a save can land and lose its answer.
+    if (state.asks.some((x) => x.id === askRow.current && (x.kind !== kind || x.response !== response || x.note !== clip(note.trim(), 500) || x.amount !== n))) askRow.current = null;
     const askId = (askRow.current ??= uid());
     void saveEdit((s) => ({ ...s, asks: [...s.asks.filter((x) => x.id !== askId), { id: askId, memberId: me.id, kind, note: clip(note.trim(), 500), amount: n, response, createdAt: new Date().toISOString() }] })).then((refused) => {
       inFlight.current = false;

@@ -109,7 +109,7 @@ export function ProChat({ row }: { row: CaseRow }) {
                     {label(m)}
                     {who?.role === 'recovery' ? ` · ${t('chat.lovedOne')}` : ''}
                   </Small>
-                  <View style={{ backgroundColor: mine ? colors.bridgeDeep : m.senderStaffId ? colors.bridgeSoft : colors.card, borderRadius: 16, borderWidth: mine ? 0 : 1, borderColor: colors.line, paddingHorizontal: 12, paddingVertical: 8 }}>
+                  <View style={{ maxWidth: '100%', backgroundColor: mine ? colors.bridgeDeep : m.senderStaffId ? colors.bridgeSoft : colors.card, borderRadius: 16, borderWidth: mine ? 0 : 1, borderColor: colors.line, paddingHorizontal: 12, paddingVertical: 8 }}>
                     {quoted ? (
                       <View style={{ borderLeftWidth: 3, borderLeftColor: mine ? '#ffffff88' : colors.line, paddingLeft: 8, marginBottom: 6 }}>
                         <Small numberOfLines={2} style={{ color: mine ? '#fff' : colors.ink }}>

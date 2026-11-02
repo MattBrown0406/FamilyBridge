@@ -26,6 +26,8 @@ const DEMO_FOUNDER = { id: 'demo-staff-founder', orgId: DEMO_CRISIS_ORG.id, name
  * RevenueCat → webhook); until it does, the screen offers "Start my session" instead of a second purchase.
  */
 const bought = new Map<string, number>(); // family → until when
+/** The message to a practice being sent, for a retry of the same words. */
+const sendingMessage = { text: '', id: '' };
 const CREDIT_WAIT = 30 * 60e3;
 /** A payment the store is holding (Ask to Buy) can take a while, but not so long that a declined one blocks SOS for days. */
 const HELD_WAIT = 2 * 3600e3;
@@ -182,10 +184,14 @@ export function useCare() {
   /** Resolves 'refused' when the server refused it (the store takes it back), so the screen can put the text back. */
   const sendMessage = useCallback(
     async (orgId: string, text: string): Promise<'saved' | 'refused'> => {
-      const refused = await save((s) => ({
+      // One id across tries of the same words: a save can land and lose its answer.
+      if (sendingMessage.text !== text) Object.assign(sendingMessage, { text, id: uid() });
+      const { id } = sendingMessage;
+      const refused = await save((s) => (s.care ?? EMPTY).messages.some((m) => m.id === id) ? s : ({
         ...s,
-        care: { ...(s.care ?? EMPTY), messages: [...(s.care ?? EMPTY).messages, { id: uid(), familyId: s.familyId ?? 'demo', orgId, senderMemberId: me.id, text, at: new Date(serverNowMs()).toISOString() }] },
+        care: { ...(s.care ?? EMPTY), messages: [...(s.care ?? EMPTY).messages, { id, familyId: s.familyId ?? 'demo', orgId, senderMemberId: me.id, text, at: new Date(serverNowMs()).toISOString() }] },
       }));
+      if (!refused) sendingMessage.text = '';
       return refused ? 'refused' : 'saved';
     },
     [save, me.id],

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { SCOPE_ICON } from '@/components/care/ScopeToggles';
@@ -57,6 +57,7 @@ export default function FamilyFile() {
   const { pro, update, staffName, logView, loading, error } = usePro();
   // Who the next message reaches, when the thread has something private in it and the practice chose.
   const [replyPick, setReplyPick] = useState<{ value: ReplyAudience; latest: string } | null>(null);
+  const replyId = useRef<{ text: string; id: string } | null>(null);
   const { rows } = useCaseload();
   const row = rows.find((r) => r.c.link.familyId === id);
   // An unknown ?tab= (an old or mistyped link) opens the overview rather than a blank file.
@@ -153,9 +154,10 @@ export default function FamilyFile() {
             messages={row.messages}
             mineIs="pro"
             nameOf={(m) => (m.senderStaffId ? (m.senderStaffId === pro.meId ? t('common:you') : staffName(m.senderStaffId)) : memberName(m.senderMemberId))}
-            // A failed send comes back with the same choice: on a retry, a private message must not turn into one to everyone.
-            onSend={(text) => Promise.resolve(update((s) => ({ ...s, messages: [...s.messages, { ...replyFields, id: uid(), familyId: link.familyId, orgId: s.org.id, senderStaffId: s.meId, text, at: new Date(serverNowMs()).toISOString() }] }))).then((out) => {
-              if (out !== 'refused') setReplyPick(null);
+            // The choice stays until the family writes again: the next line of a private reply must not go to someone else.
+            // One id per message across tries: a save can land and lose its answer.
+            onSend={(text) => Promise.resolve(update((s) => s.messages.some((m) => m.id === (replyId.current?.text === text ? replyId.current.id : '')) ? s : ({ ...s, messages: [...s.messages, { ...replyFields, id: (replyId.current = replyId.current?.text === text ? replyId.current : { text, id: uid() }).id, familyId: link.familyId, orgId: s.org.id, senderStaffId: s.meId, text, at: new Date(serverNowMs()).toISOString() }] }))).then((out) => {
+              if (out !== 'refused') replyId.current = null;
               return out;
             })}
             placeholder={t('messagePlaceholder', { family: f.familyName })}

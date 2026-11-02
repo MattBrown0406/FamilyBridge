@@ -142,6 +142,8 @@ export const SESSION_READ_MS = 4_000;
 export const SPLASH_LIMIT_MS = 6_000;
 /** An explicit read of the family, or a failed save's read back (which holds the write queue), gives up after this. */
 export const READ_DEADLINE_MS = 45_000;
+/** How long after a new row's failed save its announcement goes out, in case it landed with its answer lost. */
+const UNSURE_NOTIFY_MS = 4_000;
 
 /** `work`'s answer, or `otherwise` if it hasn't come within `ms` (`work` goes on). */
 function within<T>(work: Promise<T>, ms: number, otherwise: T): Promise<T> {
@@ -312,6 +314,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const [stillLoading, setStillLoading] = useState(false);
   // The care part of the last read failed: its empty lists don't mean this family has no professional.
   const [careUnread, setCareUnread] = useState(false);
+  const announced = useRef(new Set<string>());
   const [isAdmin, setIsAdmin] = useState(false);
   const stateRef = useRef(state);
   const modeRef = useRef<Mode>('loading');
@@ -923,9 +926,14 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       const mine = (pending.current = pending.current.catch(() => {}).then(async () => {
         if (stale()) return;
         try {
-          const { errors, events, sent } = await pushDiff(sb, prev, next).catch((e: Error) => ({ errors: [e.message], events: [], sent: 1 }));
+          const { errors, events, unsure, sent } = await pushDiff(sb, prev, next).catch((e: Error) => ({ errors: [e.message], events: [], unsure: undefined, sent: 1 }));
           if (stale()) return;
-          events.forEach((e) => notifyFamily(e.event, e.id));
+          events.forEach((e) => {
+            announced.current.add(e.id);
+            notifyFamily(e.event, e.id);
+          });
+          // After a moment, so a row that landed is there to read, unless a retry has announced it by then.
+          unsure?.forEach((e) => setTimeout(() => { if (!announced.current.has(e.id)) notifyFamily(e.event, e.id); }, UNSURE_NOTIFY_MS));
           if (errors.length) {
             refused = errors[0];
             setSyncError(friendlyError(errors[0]));

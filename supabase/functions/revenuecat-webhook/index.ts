@@ -513,6 +513,8 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
     const { error } = await admin.from('practice_billing').upsert({ ...base, status: 'canceling' }); // runs to the expiration date
     if (error) return fail(error);
   } else if (ev.type === 'BILLING_ISSUE') {
+    // A late or retried one, after the plan ended, doesn't reopen it.
+    if (bill?.status === 'canceled') return new Response('ignored: already ended');
     const { error: upErr } = await admin.from('practice_billing').upsert({ ...base, status: 'past_due' });
     if (upErr) return fail(upErr);
     // Next to any other (e.g. an admin's) note, never in its place.

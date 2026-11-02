@@ -92,6 +92,7 @@ export default function Family() {
     newId.current = null;
     setName('');
     setRelation('');
+    setRole('sibling');
   };
   // Back on the list after a lost answer: it saved, so the form starts fresh and the next entry gets its own id.
   const openSheet = () => {

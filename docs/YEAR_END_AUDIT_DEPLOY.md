@@ -74,6 +74,12 @@ Live Coaching keeps working between the two steps: `bump_live_usage` takes no ar
 - `20261102000000` moves the Family Insights run to the US evening (`0 22-23,0-4 * * *` UTC), so reads and their pushes stop drifting into the night.
 - `20261102000000` also keeps urgent and SOS messages, the answers to them, crisis links and sessions, and crisis line invitations away from the person in recovery unless they're their own. Each message stores its audience (`hidden_from_recovery`, `answers_member`), existing messages are filled in by the same rule, and `notify` reads it before pushing a practice's reply, so deploy `notify` after the migration. Someone in recovery who starts SOS during a helper's session joins it at no cost and the line is paged (`crisis_participants`).
 
+## The 6.1 app against this backend
+
+- Someone on 6.1 who logs a money request for another account holder (a sibling, or in a recovery-only couple the other person) is refused, with a banner in English. No data is damaged.
+- Someone in recovery on 6.1 who edits the recovery date is refused the same way when the family has helpers.
+- 6.1's practice screen doesn't say who a reply reaches, so crisis line staff should be on 6.2 first.
+
 ## Decisions before submitting 6.2
 
 - **`REVENUECAT_SANDBOX_CREDITS`** (edge function secret): without `true`, a sandbox purchase of an SOS session grants nothing, so App Review would buy a session that never arrives. Set it to `true` for the review window, knowing a sandbox credit starts a real session that pages the crisis line.

@@ -625,6 +625,8 @@ function eventsFor(k: CollKey, old: unknown, x: unknown): NotifyEvent | null {
 export interface PushResult {
   errors: string[];
   events: { event: NotifyEvent; id: string }[];
+  /** New rows whose save failed, which may have landed anyway. */
+  unsure?: { event: NotifyEvent; id: string }[];
   /** Requests sent. 0: nothing to save (a change kept on the phone only), so nothing was learned about the server. */
   sent: number;
 }
@@ -660,7 +662,7 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
   // Each push goes with the request that saves its change (op: its index in ops), and goes out only if that request
   // saved: one stale row elsewhere in the same save (another phone deleted it) doesn't hold back the others' pushes.
   // A push with no request of its own goes out only when everything saved.
-  const events: { event: NotifyEvent; id: string; op?: number }[] = [];
+  const events: { event: NotifyEvent; id: string; op?: number; created?: boolean }[] = [];
 
   const famPatch: Row = {};
   if (prev.familyName !== next.familyName) famPatch.name = next.familyName;
@@ -723,7 +725,7 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
         for (const [col, val] of Object.entries(spec.updateMatch ? spec.updateMatch(old) : {})) q = q.eq(col, val);
         ops.push(changedRow(spec.table, q));
       }
-      if (ev) events.push({ event: ev, id: key, op: ops.length > at ? at : undefined });
+      if (ev) events.push({ event: ev, id: key, op: ops.length > at ? at : undefined, created: !old });
     }
     for (const [key, x] of before) {
       if (after.has(key)) continue;
@@ -750,7 +752,10 @@ export async function pushDiff(sb: SupabaseClient, prev: FamilyState, next: Fami
   const results = await Promise.all(ops);
   const errors = results.map((r) => r.error?.message).filter((m): m is string => !!m);
   const saved = (e: { op?: number }) => (e.op === undefined ? !errors.length : !results[e.op].error);
-  return { errors, events: events.filter(saved).map(({ event, id }) => ({ event, id })), sent: ops.length };
+  // A new row's save that failed may have landed with its answer lost: a retry finds the row there and announces nothing.
+  // notify builds its message from the row, and finds none if it didn't land.
+  const unsure = events.filter((e) => e.created && !saved(e)).map(({ event, id }) => ({ event, id }));
+  return { errors, events: events.filter(saved).map(({ event, id }) => ({ event, id })), unsure, sent: ops.length };
 }
 
 /** The family's live channels: `main` for its tables, `events` for delete cues (see subscribeFamily). Remove both. */

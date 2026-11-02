@@ -90,6 +90,7 @@ export default function RightNow() {
       return rest;
     });
     // One id across tries: a save can land and lose its answer.
+    if (state.moments.some((x) => x.id === momentIds.current[situation] && x.note !== clip(note.trim(), 500))) delete momentIds.current[situation];
     const momentId = (momentIds.current[situation] ??= uid());
     const refused = await saveFamily((s) => ({ ...s, moments: [...s.moments.filter((x) => x.id !== momentId), { id: momentId, memberId: me.id, situation, note: clip(note.trim(), 500), toldFamily: told, createdAt: new Date().toISOString() }] }));
     setSaving(null);

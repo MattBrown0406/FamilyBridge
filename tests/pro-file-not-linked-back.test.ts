@@ -13,7 +13,7 @@ function mount(canGoBack: boolean) {
   const deps: Record<string, any> = {};
   for (const m of readFileSync(SRC, 'utf8').matchAll(/from '([^']+)'/g)) deps[m[1]] = names;
   Object.assign(deps, {
-    react: { useCallback: (f: any) => f, useEffect: () => {}, useMemo: (f: any) => f(), useState: (v: any) => [v, () => {}] },
+    react: { useCallback: (f: any) => f, useEffect: () => {}, useMemo: (f: any) => f(), useRef: (current: any) => ({ current }), useState: (v: any) => [v, () => {}] },
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' },
     'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'expo-router': { Stack: { Screen: 'StackScreen' }, useFocusEffect: () => {}, useLocalSearchParams: () => ({ id: 'f9' }), router: { canGoBack: () => canGoBack, back: () => nav.push('back'), replace: (u: string) => nav.push(`replace ${u}`) } },
