@@ -81,19 +81,25 @@ Deno.serve(async (req) => {
   if (!transcript) return json({ error: 'Nothing heard yet.' }, 400);
 
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'Live Coaching is not configured yet.' }, 503);
+  // Stay consistent with any professional working with this person's own family (not every family of a practice
+  // they may also work at). Read before the use is counted: a failed read isn't "no guidance" (the cue would go out
+  // without the practice's steering), so it answers busy and uses nothing.
+  const { data: mine, error: mineErr } = await sb.from('family_members').select('family_id').eq('user_id', u.user.id).eq('status', 'active');
+  const familyIds = (mine ?? []).map((m: { family_id: string }) => m.family_id);
+  const { data: links, error: linksErr } = familyIds.length && !mineErr
+    ? await sb.from('family_links').select('guidance, expires_at').in('family_id', familyIds).eq('status', 'active').neq('guidance', '')
+    : { data: [], error: null };
+  if (mineErr || linksErr) {
+    console.error('live-coach guidance read failed', (mineErr ?? linksErr)?.message);
+    return json({ error: 'Live Coaching is busy. Try again in a minute.' }, 503);
+  }
+  const guidance = cut((links ?? []).filter((l: { expires_at: string | null }) => !l.expires_at || new Date(l.expires_at) > new Date()).map((l: { guidance: string }) => l.guidance).join('\n'), 1500);
+
   // Fails closed: if the daily count can't be checked, don't run unmetered.
   const { data: allowed, error: usageError } = await sb.rpc('bump_live_usage');
   if (usageError) return json({ error: 'Live Coaching is busy. Try again in a minute.' }, 503);
   if (allowed !== true) return json({ error: "You've reached today's Live Coaching limit. It resets tomorrow." }, 429);
 
-  // Stay consistent with any professional working with this person's own family (not every family of a practice
-  // they may also work at).
-  const { data: mine } = await sb.from('family_members').select('family_id').eq('user_id', u.user.id).eq('status', 'active');
-  const familyIds = (mine ?? []).map((m: { family_id: string }) => m.family_id);
-  const { data: links } = familyIds.length
-    ? await sb.from('family_links').select('guidance, expires_at').in('family_id', familyIds).eq('status', 'active').neq('guidance', '')
-    : { data: [] };
-  const guidance = cut((links ?? []).filter((l: { expires_at: string | null }) => !l.expires_at || new Date(l.expires_at) > new Date()).map((l: { guidance: string }) => l.guidance).join('\n'), 1500);
 
   const setting = body.setting === 'in_person' ? 'in person, in the same room' : 'a phone call on speaker';
   // The relation is free text another member wrote: quoted, so it can't pass as an instruction or end a fence.

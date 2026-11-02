@@ -102,6 +102,33 @@ Deno.serve(async (req) => {
     return json({ error: 'That screenshot is too large. Try a smaller one.', code: 'too_large' }, 422);
   }
 
+  // Guidance from professionals this family has connected (the family can see this text in the app).
+  // Only this person's own families, and only links that are still live (a 24-hour SOS link's guidance ends with it;
+  // RLS alone would also return every family of a practice this person works at).
+  const { data: mine, error: mineErr } = await supabase.from('family_members').select('family_id').eq('user_id', userData.user.id).eq('status', 'active');
+  const familyIds = (mine ?? []).map((m: { family_id: string }) => m.family_id);
+  const { data: links, error: linksErr } = familyIds.length && !mineErr
+    ? await supabase
+        .from('family_links')
+        .select('guidance, organizations(name)')
+        .in('family_id', familyIds)
+        .eq('status', 'active')
+        .neq('guidance', '')
+        .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+    : { data: [], error: null };
+  // Read before the use is counted: a failed read isn't "no guidance" (the answer would go out without the practice's
+  // steering), so it answers busy and uses nothing.
+  if (mineErr || linksErr) {
+    console.error('coach guidance read failed', (mineErr ?? linksErr)?.message);
+    return json({ error: 'The coach is busy. Try again in a minute.' }, 503);
+  }
+  const guidance = (links ?? [])
+    .map((l: { guidance: string; organizations: { name: string } | { name: string }[] | null }) => {
+      const org = Array.isArray(l.organizations) ? l.organizations[0] : l.organizations;
+      return `${org?.name ?? 'Their professional'}: ${l.guidance}`;
+    })
+    .join('\n');
+
   // Count today's use only once the request is valid (a malformed request doesn't use up the allowance).
   // A free use is given back if the AI then fails, so an outage doesn't eat someone's free questions.
   let freePeriod: string | null = null;
@@ -125,26 +152,6 @@ Deno.serve(async (req) => {
   if (body.context) {
     history[0] = { role: 'user', content: `[About my family: ${cut(body.context, 1500)}]\n\n${history[0].content}` };
   }
-  // Guidance from professionals this family has connected (the family can see this text in the app).
-  // Only this person's own families, and only links that are still live (a 24-hour SOS link's guidance ends with it;
-  // RLS alone would also return every family of a practice this person works at).
-  const { data: mine } = await supabase.from('family_members').select('family_id').eq('user_id', userData.user.id).eq('status', 'active');
-  const familyIds = (mine ?? []).map((m: { family_id: string }) => m.family_id);
-  const { data: links } = familyIds.length
-    ? await supabase
-        .from('family_links')
-        .select('guidance, organizations(name)')
-        .in('family_id', familyIds)
-        .eq('status', 'active')
-        .neq('guidance', '')
-        .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
-    : { data: [] };
-  const guidance = (links ?? [])
-    .map((l: { guidance: string; organizations: { name: string } | { name: string }[] | null }) => {
-      const org = Array.isArray(l.organizations) ? l.organizations[0] : l.organizations;
-      return `${org?.name ?? 'Their professional'}: ${l.guidance}`;
-    })
-    .join('\n');
   if (guidance) {
     history[0] = {
       role: 'user',
