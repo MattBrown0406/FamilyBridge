@@ -4106,5 +4106,33 @@ do $$ declare ok boolean; begin
           and conname in ('push_tokens_token_format', 'push_tokens_platform_check')), 'both checks added not valid';
 end $$;
 
+-- 59m) delete_account_membership also deletes the family's stored insights (they quote the person); another
+--      family's insights stay; the rest is as before (the person's chat and care messages go, the member row goes,
+--      others' messages stay, the answer is 'member').
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-000000059ca1'), ('00000000-0000-0000-0000-000000059ca2'),
+  ('00000000-0000-0000-0000-000000059ca3');
+insert into families(id, name) values ('00000000-0000-0000-0000-000000059cf1', 'Quotes 59'), ('00000000-0000-0000-0000-000000059cf2', 'Other 59m');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-000000059cb1', '00000000-0000-0000-0000-000000059cf1', '00000000-0000-0000-0000-000000059ca1', 'Mom', 'parent', 'active'),
+  ('00000000-0000-0000-0000-000000059cb2', '00000000-0000-0000-0000-000000059cf1', '00000000-0000-0000-0000-000000059ca2', 'Sib', 'sibling', 'active'),
+  ('00000000-0000-0000-0000-000000059cb3', '00000000-0000-0000-0000-000000059cf2', '00000000-0000-0000-0000-000000059ca3', 'Q', 'parent', 'active');
+insert into chat_messages(family_id, member_id, text) values
+  ('00000000-0000-0000-0000-000000059cf1', '00000000-0000-0000-0000-000000059cb2', 'my words'),
+  ('00000000-0000-0000-0000-000000059cf1', '00000000-0000-0000-0000-000000059cb1', 'Mom''s words');
+insert into family_insights(family_id, trigger, data) values
+  ('00000000-0000-0000-0000-000000059cf1', 'daily', '{"window": {"signals": [{"quote": "my words"}]}}'),
+  ('00000000-0000-0000-0000-000000059cf1', 'manual', '{"coaching": [{"shifts": [{"said": "my words"}]}]}'),
+  ('00000000-0000-0000-0000-000000059cf2', 'daily', '{"window": {"signals": []}}');
+do $$ begin
+  assert delete_account_membership('00000000-0000-0000-0000-000000059cb2') = 'member', 'answers member';
+  assert not exists (select 1 from family_insights where family_id = '00000000-0000-0000-0000-000000059cf1'), 'the family''s stored insights are gone';
+  assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-000000059cf2'), 'another family''s stay';
+  assert not exists (select 1 from family_members where id = '00000000-0000-0000-0000-000000059cb2'), 'member row gone';
+  assert not exists (select 1 from chat_messages where member_id = '00000000-0000-0000-0000-000000059cb2'), 'their chat gone';
+  assert exists (select 1 from chat_messages where family_id = '00000000-0000-0000-0000-000000059cf1' and text = 'Mom''s words'), 'Mom''s chat stays';
+  assert exists (select 1 from families where id = '00000000-0000-0000-0000-000000059cf1'), 'the family stays';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;

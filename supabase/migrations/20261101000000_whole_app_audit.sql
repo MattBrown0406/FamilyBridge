@@ -3337,3 +3337,31 @@ alter table public.push_tokens add constraint push_tokens_token_format
   check (token ~ '^Expo(nent)?PushToken\[[^\]]{8,200}\]$') not valid;
 alter table public.push_tokens drop constraint if exists push_tokens_platform_check;
 alter table public.push_tokens add constraint push_tokens_platform_check check (platform in ('ios', 'android')) not valid;
+
+-- 59m) Deleting an account removed the person's chat and care messages, but the family's stored Family Insights
+--     kept exact quotes of their words (the window's signals, the coaching's "said"). On deleting a membership, that
+--     family's stored insights are deleted too; a Plus family with Insights on gets a fresh one on the next run
+--     (the queue reads no insight as a long time since the last). crisis_session_reports (the practice's record)
+--     are left alone. Everything else in the function is as in section 7.
+create or replace function public.delete_account_membership(p_member uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare fid uuid; mine text;
+begin
+  select family_id into fid from family_members where id = p_member;
+  if fid is null then return 'gone'; end if;
+  perform 1 from families where id = fid for update;
+  select status into mine from family_members where id = p_member;
+  if mine is null then return 'gone'; end if;
+  if mine = 'active'
+     and not exists (select 1 from family_members where family_id = fid and id <> p_member and user_id is not null and status = 'active') then
+    delete from families where id = fid;
+    return 'family';
+  end if;
+  -- Their own words leave with them; shared family records they're part of are removed by cascade.
+  delete from chat_messages where member_id = p_member;
+  delete from care_messages where sender_member_id = p_member;
+  -- Stored Family Insights quote their words (signals, coaching): the family's are removed; the next run makes new ones.
+  delete from family_insights where family_id = fid;
+  delete from family_members where id = p_member;
+  return 'member';
+end $$;
