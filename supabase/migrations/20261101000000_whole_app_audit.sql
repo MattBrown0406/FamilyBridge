@@ -2746,3 +2746,41 @@ drop trigger if exists announce_share_withdrawn on public.medications;
 create trigger announce_share_withdrawn after update on public.medications
   referencing old table as was new table as now_rows
   for each statement execute function public.announce_share_withdrawn();
+
+-- 58a) Family Insights: the nightly run (22:00 UTC) asked for at most 40 families, so past 40 families a day the
+--     rest waited days for the evening refresh the app promises. The same job now runs every hour with the same
+--     limit; families_needing_insights still skips a family read in the last 20 hours, so none is read twice a day.
+--     (A plain replay without pg_cron has no cron.job: nothing to schedule there.)
+do $$
+begin
+  if to_regclass('cron.job') is null then return; end if;
+  if exists (select 1 from cron.job where jobname = 'family-insights') then perform cron.unschedule('family-insights'); end if;
+  perform cron.schedule('family-insights', '0 * * * *', $cron$ select public.call_edge('insights', jsonb_build_object('familyId', family_id, 'trigger', 'daily')) from public.families_needing_insights(40) $cron$);
+end $$;
+
+-- 58b) A family couldn't change its invite code, so a removed member kept it and could keep asking to join (each
+--     request alerting every approver). regenerate_family_code gives the family a new code, in the format and
+--     alphabet new families get (8 upper-case hex characters), trying again if it is taken, and returns it. Only an
+--     active approver of that family may call it. remove_member doesn't change the code itself: the family may have
+--     shared it on purpose.
+create or replace function public.regenerate_family_code(p_family uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare code text; tries int := 0;
+begin
+  if p_family is null or not is_family_approver(p_family) then
+    raise exception 'only a parent or partner can change the family code';
+  end if;
+  loop
+    tries := tries + 1;
+    code := upper(substr(encode(extensions.gen_random_bytes(6), 'hex'), 1, 8));
+    begin
+      update families set invite_code = code where id = p_family and invite_code is distinct from code;
+      if found then return code; end if;
+    exception when unique_violation then
+      null; -- another family has it: try another
+    end;
+    if tries >= 10 then raise exception 'could not make a new family code, please try again'; end if;
+  end loop;
+end $$;
+revoke all on function public.regenerate_family_code(uuid) from public, anon, service_role;
+grant execute on function public.regenerate_family_code(uuid) to authenticated;

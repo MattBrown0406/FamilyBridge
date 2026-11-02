@@ -3198,5 +3198,72 @@ begin
 end $$;
 reset role;
 
+-- 58a) The Family Insights job runs every hour, with the same limit of 40 families a run.
+do $$ begin
+  if to_regclass('cron.job') is null then return; end if;
+  assert (select count(*) from cron.job where jobname = 'family-insights') = 1, 'one family-insights job';
+  assert (select schedule = '0 * * * *' and command like '%families_needing_insights(40)%' from cron.job where jobname = 'family-insights'),
+    'hourly, 40 a run';
+end $$;
+
+-- 58b) regenerate_family_code: an active approver gets a new 8-character upper-case hex code, saved on the family;
+--      anyone else (a sibling while a parent has an account, the person in recovery, someone outside the family, a
+--      pending joiner) is refused and the code stays; only signed-in users may call it; remove_member leaves it.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000581a1'), ('00000000-0000-0000-0000-0000000581a2'),
+  ('00000000-0000-0000-0000-0000000581a3'), ('00000000-0000-0000-0000-0000000581a4'), ('00000000-0000-0000-0000-0000000581a5'),
+  ('00000000-0000-0000-0000-0000000581a6');
+insert into families(id, name, invite_code) values ('00000000-0000-0000-0000-0000000581f1', 'Code 58', 'C58C0DE1'),
+  ('00000000-0000-0000-0000-0000000581f2', 'Other 58', 'C58C0DE2');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000581b1', '00000000-0000-0000-0000-0000000581f1', '00000000-0000-0000-0000-0000000581a1', 'P', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000581b2', '00000000-0000-0000-0000-0000000581f1', '00000000-0000-0000-0000-0000000581a2', 'Sib', 'sibling', 'active'),
+  ('00000000-0000-0000-0000-0000000581b3', '00000000-0000-0000-0000-0000000581f1', '00000000-0000-0000-0000-0000000581a3', 'R', 'recovery', 'active'),
+  ('00000000-0000-0000-0000-0000000581b4', '00000000-0000-0000-0000-0000000581f2', '00000000-0000-0000-0000-0000000581a4', 'Q', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000581b5', '00000000-0000-0000-0000-0000000581f1', '00000000-0000-0000-0000-0000000581a5', 'New', 'parent', 'pending'),
+  ('00000000-0000-0000-0000-0000000581b6', '00000000-0000-0000-0000-0000000581f1', '00000000-0000-0000-0000-0000000581a6', 'S', 'spouse', 'active');
+do $$ begin
+  assert has_function_privilege('authenticated', 'public.regenerate_family_code(uuid)', 'execute'), 'signed-in users may call it';
+  assert not has_function_privilege('anon', 'public.regenerate_family_code(uuid)', 'execute'), 'not anon';
+end $$;
+set local role authenticated;
+do $$ declare c text; c2 text; who text; ok boolean;
+begin
+  foreach who in array array['00000000-0000-0000-0000-0000000581a2', '00000000-0000-0000-0000-0000000581a3',
+                             '00000000-0000-0000-0000-0000000581a4', '00000000-0000-0000-0000-0000000581a5'] loop
+    perform set_config('request.jwt.claim.sub', who, true);
+    ok := false;
+    begin
+      perform regenerate_family_code('00000000-0000-0000-0000-0000000581f1');
+    exception when others then ok := sqlerrm = 'only a parent or partner can change the family code';
+    end;
+    assert ok, 'refused for ' || who;
+  end loop;
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000581a1', true);
+  c := regenerate_family_code('00000000-0000-0000-0000-0000000581f1');
+  assert c ~ '^[0-9A-F]{8}$' and c <> 'C58C0DE1', 'a new code: ' || c;
+  c2 := regenerate_family_code('00000000-0000-0000-0000-0000000581f1');
+  assert c2 ~ '^[0-9A-F]{8}$' and c2 <> c, 'and another';
+  -- With the sibling removed, the partner may change it too.
+  perform remove_member('00000000-0000-0000-0000-0000000581b2');
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000581a6', true);
+  assert regenerate_family_code('00000000-0000-0000-0000-0000000581f1') ~ '^[0-9A-F]{8}$', 'a partner may change it too';
+end $$;
+reset role;
+do $$ begin
+  assert (select invite_code from families where id = '00000000-0000-0000-0000-0000000581f2') = 'C58C0DE2', 'other family keeps its code';
+  assert (select invite_code ~ '^[0-9A-F]{8}$' and invite_code <> 'C58C0DE1' from families where id = '00000000-0000-0000-0000-0000000581f1'), 'saved';
+end $$;
+-- remove_member alone doesn't change it.
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000581a1';
+create temp table code58 on commit drop as select invite_code from families where id = '00000000-0000-0000-0000-0000000581f1';
+select remove_member('00000000-0000-0000-0000-0000000581b3');
+reset role;
+do $$ begin
+  assert (select f.invite_code = c.invite_code from families f, code58 c where f.id = '00000000-0000-0000-0000-0000000581f1'),
+    'remove_member keeps the code';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
