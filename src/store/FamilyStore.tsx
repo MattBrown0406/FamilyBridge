@@ -362,7 +362,12 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
 
   // Synchronous local boundary shared by explicit logout and auth-driven identity changes.
   // No auth.signOut here: Supabase invokes its subscription while holding the auth lock.
-  const teardownIdentity = useCallback(() => {
+  /**
+   * restoring: this device's own stored session, read back at a cold start (no account was loaded yet, but none is
+   * being left either). Its reminders, push token and purchases account stay: releasing them would leave a start whose
+   * first read fails with no reminders and no token, and lose pushes until the next landing claims one again.
+   */
+  const teardownIdentity = useCallback((opts: { restoring?: boolean } = {}) => {
     epoch.current++;
     // Leaving an account (sign-out, an expired or revoked session, another account signing in): codes saved on this
     // device aren't carried to the next person. Started before the welcome screen opens and reads them. A cold start
@@ -388,6 +393,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     setPendingFamilyName(null);
     setBoth(seedFamily());
     go('signedOut');
+    if (opts.restoring) return cleanupTail.current;
     const started = epoch.current;
     // Invalidate reminder work immediately, before yielding to any native/SDK operation.
     const reminders = clearReminders().then(
@@ -667,12 +673,14 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     [confirmSession, go, registerPush, setBoth, stopRealtime, writesLanded],
   );
 
-  const acceptSession = useCallback((s: Session) => {
+  /** restoring: the stored session read back at a cold start (getSession, INITIAL_SESSION): no change of account. */
+  const acceptSession = useCallback((s: Session, opts: { restoring?: boolean } = {}) => {
     if (identity.current === s.user.id) {
       setSession(s); // Same-user refresh must not erase local state or restart cleanup.
       return identityWork.current;
     }
-    const cleanup = teardownIdentity();
+    // Only while no account is loaded yet: a restore never stands in for leaving one.
+    const cleanup = teardownIdentity({ restoring: !!opts.restoring && identity.current === null });
     identity.current = s.user.id;
     setSession(s);
     go('loading');
@@ -714,7 +722,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         }
       }
       if (s) {
-        await acceptSession(s);
+        await acceptSession(s, { restoring: true });
       } else if (savedMode === 'proDemo') {
         go('proDemo');
       } else if (savedMode === 'adminDemo') {
@@ -760,7 +768,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         }
         if (event === 'SIGNED_IN') signedOut.current = null;
         const sameIdentity = identity.current === s.user.id;
-        void acceptSession(s).catch(() => {});
+        void acceptSession(s, { restoring: event === 'INITIAL_SESSION' }).catch(() => {});
         if (sameIdentity && event === 'TOKEN_REFRESHED' && (modeRef.current === 'offline' || sessionUnconfirmed.current)) {
           // Offline: an explicit read (it can leave the offline screen). Otherwise a quiet one that keeps the screen.
           const quiet = modeRef.current !== 'offline';

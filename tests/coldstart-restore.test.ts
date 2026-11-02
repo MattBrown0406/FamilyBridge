@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as serverClock from '../src/lib/serverClock';
+import { loadModule, tick } from './helpers/module';
+
+// Round 68: restoring this device's stored session at a cold start is no change of account. Reminders, the push token
+// and the purchases account stay, also when the first read fails (offline); a real sign-in still tears them down.
+// (Harness from the auditor's repro.)
+function harness(opts: { loadFails: boolean; offline?: boolean; stored?: boolean }) {
+  const slots: any[] = [];
+  let cursor = 0;
+  const effects: (() => any)[] = [];
+  const sameDeps = (a: any[], b: any[]) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+  const memo = (fn: any, deps: any[]) => { const i = cursor++; if (!slots[i] || !sameDeps(slots[i].deps, deps)) slots[i] = { deps, value: fn() }; return slots[i].value; };
+  const react = {
+    createContext: () => ({ Provider: 'Provider' }), useContext: () => null,
+    useState: (init: any) => { const i = cursor++; if (!(i in slots)) slots[i] = typeof init === 'function' ? init() : init; return [slots[i], (n: any) => { slots[i] = typeof n === 'function' ? n(slots[i]) : n; }]; },
+    useRef: (init: any) => { const i = cursor++; return slots[i] ?? (slots[i] = { current: init }); },
+    useCallback: (fn: any, deps: any[]) => memo(() => fn, deps), useMemo: memo,
+    useEffect: (fn: any, deps: any[]) => { const i = cursor++; if (!slots[i] || !sameDeps(slots[i].deps, deps)) effects.push(() => { slots[i]?.cleanup?.(); slots[i] = { deps, cleanup: fn() }; }); },
+  };
+  const log: string[] = [];
+  let authCb: any = null;
+  const stored = { user: { id: 'u1' }, access_token: 'tok' };
+  const seed = (): any => ({ familyId: undefined, currentMemberId: 'm1', members: [], coach: [], chatBlockedCount: 0, medications: [], appointments: [], meetings: [], chat: [] });
+  const fam = (): any => ({ ...seed(), familyId: 'fam', members: [{ id: 'm1', name: 'A', role: 'parent', userId: 'u1' }] });
+  const sb = { rpc: async () => ({ data: false, error: null }), removeChannel: () => {}, auth: {
+    getSession: async () => ({ data: { session: opts.stored === false ? null : stored }, error: null }),
+    onAuthStateChange: (cb: any) => { authCb = cb; return { data: { subscription: { unsubscribe() {} } } }; },
+  } };
+  const mod = loadModule('src/store/FamilyStore.tsx', {
+    '@/i18n': { t: (s: string) => s },
+    '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} },
+    'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
+    react, 'react/jsx-runtime': { jsx: (_: any, props: any) => ({ props }) },
+    '@/data/seed': { seedFamily: seed },
+    '@/lib/dates': { dayKey: () => '2026-11-02' }, '@/lib/serverClock': serverClock, '@/lib/notify': { notifyFamily() {} },
+    '@/lib/pendingConnect': { clearPendingCodes: async () => {}, clearPendingInvite: async () => {}, markFreshFamily: async () => {}, clearFreshFamily: async () => {} },
+    '@/lib/authErrors': { friendlyAuthError: (s: string) => s },
+    '@/lib/errors': { friendlyError: (s: string | null, f?: string) => s ?? f, alreadySetUp: () => false },
+    '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => { log.push('logOutPurchases'); } },
+    '@/lib/reminders': { clearReminders: async () => { log.push('clearReminders'); }, retryReminderCleanup: async () => {} },
+    '@/lib/push': { registerForPush: async (uid: string) => { log.push(`claim:${uid}`); return true; }, unregisterPush: async () => { log.push('release'); } },
+    '@/lib/recoveryDays': { withEditedStart: (_p: any, n: any) => n },
+    '@/lib/supabase': { supabase: sb }, '@/store/proSync': { findMyStaff: async () => { if (opts.offline) throw new Error('Network request failed'); return null; } },
+    '@/store/sync': {
+      findMyFamily: async () => ({ familyId: 'fam', memberId: 'm1', status: 'active' }),
+      loadFamily: async () => { if (opts.loadFails) throw new Error('Network request failed'); return fam(); },
+      pushDiff: async () => ({ errors: [], events: [], sent: 0 }), subscribeFamily: () => ({ main: {}, events: {} }),
+    },
+  });
+  const render = () => { cursor = 0; const v = mod.FamilyProvider({ children: null }).props.value; effects.splice(0).forEach((fn) => fn()); return v; };
+  render();
+  return { render, log, emit: (event: string, s: any) => authCb(event, s), stored };
+}
+const settle = async (h: any) => { for (let i = 0; i < 20; i++) { await tick(); h.render(); } };
+const TEARDOWN = ['clearReminders', 'release', 'logOutPurchases'];
+
+test('a restored session whose first read fails keeps reminders, the push token and purchases', async () => {
+  for (const offline of [false, true]) {
+    const h = harness({ loadFails: true, offline });
+    await settle(h);
+    assert.equal(h.render().mode, 'offline');
+    for (const x of TEARDOWN) assert.ok(!h.log.includes(x), `${offline ? 'no signal' : 'server error'}: ${x} in ${h.log}`);
+  }
+});
+
+test('a restored session whose read works keeps the token and claims it, with nothing released first', async () => {
+  const h = harness({ loadFails: false });
+  await settle(h);
+  assert.equal(h.render().mode, 'synced');
+  assert.deepEqual(h.log.filter((x) => TEARDOWN.includes(x)), []);
+  assert.ok(h.log.includes('claim:u1'));
+});
+
+test('INITIAL_SESSION for the stored session is a restore too', async () => {
+  const h = harness({ loadFails: true });
+  h.emit('INITIAL_SESSION', h.stored);
+  await settle(h);
+  assert.deepEqual(h.log.filter((x) => TEARDOWN.includes(x)), []);
+});
+
+test('a real sign-in (no stored session at start) still tears down first', async () => {
+  const h = harness({ loadFails: true, stored: false });
+  await settle(h);
+  assert.equal(h.render().mode, 'signedOut');
+  assert.ok(TEARDOWN.every((x) => h.log.includes(x)), 'the start with no session cleans up: ' + h.log);
+  h.log.length = 0;
+  h.emit('SIGNED_IN', { user: { id: 'u2' }, access_token: 't2' });
+  await settle(h);
+  assert.ok(TEARDOWN.every((x) => h.log.includes(x)), 'signing in tears down: ' + h.log);
+});
