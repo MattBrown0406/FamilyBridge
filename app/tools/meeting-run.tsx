@@ -7,6 +7,7 @@ import { WeekSummaryCard } from '@/components/together/WeekSummaryCard';
 import { useTogether } from '@/components/together/useTogether';
 import { Avatar, Body, Button, Card, Field, H1, H2, Label, Pill, Progress, Row, Screen, Small } from '@/components/ui';
 import { addDays, relTime } from '@/lib/dates';
+import { friendlyError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { clip, overLimit } from '@/lib/limits';
 import { nextMeetingAfter } from '@/lib/meetingNext';
@@ -25,7 +26,7 @@ const DECISION_MAX = 300;
 /** A guided family meeting: everyone speaks, one topic, decisions written down. */
 export default function MeetingRun() {
   const { t } = useTranslation('together');
-  const { state, me, member, update } = useFamily();
+  const { state, me, member, save } = useFamily();
   const { lovedName, helper, current } = useTogether();
   const people = familyMembers(state).filter((m) => !m.left && m.status !== 'pending');
   const [step, setStep] = useState(0);
@@ -63,25 +64,44 @@ export default function MeetingRun() {
   };
   // A second tap on Finish before the saved screen shows must not save the meeting twice.
   const finished = useRef(false);
-  const finish = () => {
+  const [saving, setSaving] = useState(false);
+  // Why the meeting didn't save (the run stays, with everything typed, for Finish again), and why the decisions
+  // ticked for the pact didn't go in (the meeting itself saved).
+  const [saveErr, setSaveErr] = useState<string | null>(null);
+  const [pactErr, setPactErr] = useState<string | null>(null);
+  const finish = async () => {
     if (finished.current) return;
     finished.current = true;
+    setSaving(true);
+    setSaveErr(null);
     const agreed = decisions.map((d) => ({ ...d, text: d.text.trim() })).filter((d) => d.text);
     const now = new Date();
-    update((st) => {
-      const cur = currentPact(st);
-      // Ticked decisions are kept to a pact line's length while typing (clip is only a safety net).
-      const toPact = agreed.filter((d) => d.pact).map((d) => clip(d.text, 200));
-      return {
-        ...st,
-        familyMeetings: [...st.familyMeetings, { id: uid(), heldAt: now.toISOString(), topic: clip(topic.trim(), 300), decisions: agreed.map((d) => clip(d.text, 300)), attendees: here, createdBy: me.id }],
-        agenda: agendaId ? st.agenda.map((a) => (a.id === agendaId ? { ...a, done: true } : a)) : st.agenda,
-        pacts: cur && toPact.length && helper ? [{ ...cur, body: { ...cur.body, will: [...cur.body.will, ...toPact] }, version: cur.version + 1, updatedBy: me.id, updatedAt: now.toISOString() }] : st.pacts,
-        // Finished on (or after) the scheduled day, even a little early: the next one is a week on, same time.
-        nextFamilyMeeting: nextMeetingAfter(st.nextFamilyMeeting, now),
-      };
-    });
+    // The meeting first; the pact on its own, since its save can be refused (another helper changed it) while the
+    // meeting's goes through, and the screen must say which.
+    const refused = await save((st) => ({
+      ...st,
+      familyMeetings: [...st.familyMeetings, { id: uid(), heldAt: now.toISOString(), topic: clip(topic.trim(), 300), decisions: agreed.map((d) => clip(d.text, 300)), attendees: here, createdBy: me.id }],
+      agenda: agendaId ? st.agenda.map((a) => (a.id === agendaId ? { ...a, done: true } : a)) : st.agenda,
+      // Finished on (or after) the scheduled day, even a little early: the next one is a week on, same time.
+      nextFamilyMeeting: nextMeetingAfter(st.nextFamilyMeeting, now),
+    }));
+    if (refused) {
+      finished.current = false;
+      setSaving(false);
+      setSaveErr(friendlyError(refused));
+      return;
+    }
+    // Ticked decisions are kept to a pact line's length while typing (clip is only a safety net).
+    const toPact = agreed.filter((d) => d.pact).map((d) => clip(d.text, 200));
+    if (toPact.length && helper) {
+      const pactRefused = await save((st) => {
+        const cur = currentPact(st);
+        return cur ? { ...st, pacts: [{ ...cur, body: { ...cur.body, will: [...cur.body.will, ...toPact] }, version: cur.version + 1, updatedBy: me.id, updatedAt: now.toISOString() }] } : st;
+      });
+      if (pactRefused) setPactErr(friendlyError(pactRefused));
+    }
     if (timer.current) clearInterval(timer.current);
+    setSaving(false);
     setDone(true);
   };
 
@@ -92,6 +112,7 @@ export default function MeetingRun() {
         <View style={{ alignItems: 'center', gap: space(3), paddingVertical: space(8) }}>
           <Ionicons name="people-circle" size={64} color={colors.sage} />
           <H1>{t('meeting.saved')}</H1>
+          {pactErr ? <Small style={{ color: colors.coralDeep, textAlign: 'center' }}>{t('meeting.pactNotSaved', { reason: pactErr })}</Small> : null}
           <Button title={t('meeting.scheduleNext')} icon="calendar" onPress={() => router.replace('/tools/family-meeting')} />
         </View>
       </Screen>
@@ -193,12 +214,13 @@ export default function MeetingRun() {
         </>
       ) : null}
 
+      {saveErr ? <Small style={{ color: colors.coralDeep }}>{saveErr}</Small> : null}
       <Row style={{ justifyContent: 'space-between', marginTop: space(2) }}>
         <Button small kind="ghost" icon="chevron-back" title={t('check.back')} disabled={step === 0} onPress={() => setStep((x) => x - 1)} />
         {step < STEPS.length - 1 ? (
           <Button small kind="secondary" title={t('check.next')} onPress={() => { if (timer.current) clearInterval(timer.current); setLeft(null); setStep((x) => x + 1); }} />
         ) : (
-          <Button icon="checkmark" title={t('meeting.finish')} onPress={finish} />
+          <Button icon="checkmark" title={saving ? t('common:actions.oneMoment') : t('meeting.finish')} disabled={saving} onPress={finish} />
         )}
       </Row>
     </Screen>

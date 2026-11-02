@@ -536,6 +536,7 @@
     "pactTooLong": "Acórtala a {{max}} caracteres para agregarla a tu pacto.",
     "finish": "Terminar la reunión",
     "saved": "Reunión guardada. Bien hecho, todos.",
+    "pactNotSaved": "Las decisiones que marcaste no se agregaron a tu pacto: {{reason}} Agrégalas en la página del pacto.",
     "scheduleNext": "Programar la siguiente"
   },
   "support": {

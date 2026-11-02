@@ -36,7 +36,7 @@ function mount(nextFamilyMeeting: string | null, now: Date) {
     ...(exists('src/lib/meetingNext.ts') ? { '@/lib/meetingNext': loadModule('src/lib/meetingNext.ts', {}) } : {}),
     '@/lib/scores': { familyMembers: (st: any) => st.members },
     '@/lib/together': { currentPact: (st: any) => st.pacts[0], PACT_LINES: 20, splitTopic: () => null },
-    '@/store/FamilyStore': { useFamily: () => ({ state: box.state, me, member: () => me, update: (fn: any) => { box.state = fn(box.state); } }) },
+    '@/store/FamilyStore': { useFamily: () => ({ state: box.state, me, member: () => me, update: (fn: any) => { box.state = fn(box.state); }, save: async (fn: any) => { box.state = fn(box.state); return null; } }) }, '@/lib/errors': { friendlyError: (m: string) => m },
   }, { Date: FixedDate });
   const render = () => { k = 0; return all(MeetingRun()); };
   return { render, box };
@@ -59,11 +59,11 @@ test('a decision longer than a pact line cannot be ticked and says why; a ticked
   for (const l of ['en', 'es']) assert.match(JSON.parse(source(`src/locales/${l}/together.json`)).meeting.pactTooLong, /\{\{max\}\}/);
 });
 
-test('finishing just before the scheduled time today moves the next meeting a week on, same time', () => {
+test('finishing just before the scheduled time today moves the next meeting a week on, same time', async () => {
   const m = mount(at(2026, 11, 2, 19).toISOString(), at(2026, 11, 2, 18, 30));
   toDecide(m);
   m.render().find((x) => x.props?.title === 'check.next').props.onPress();
-  m.render().find((x) => x.props?.title === 'meeting.finish').props.onPress();
+  await m.render().find((x) => x.props?.title === 'meeting.finish').props.onPress();
   assert.equal(m.box.state.nextFamilyMeeting, at(2026, 11, 9, 19).toISOString());
 });
 

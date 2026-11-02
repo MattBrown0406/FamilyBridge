@@ -536,6 +536,7 @@
     "pactTooLong": "Shorten it to {{max}} characters to add it to your pact.",
     "finish": "Finish the meeting",
     "saved": "Meeting saved. Well done, all of you.",
+    "pactNotSaved": "The decisions you ticked weren't added to your pact: {{reason}} Add them on the pact page.",
     "scheduleNext": "Schedule the next one"
   },
   "support": {

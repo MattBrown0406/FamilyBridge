@@ -22,7 +22,7 @@ let n = 0;
 function store() {
   const box = { state: { familyId: 'f', members: [{ id: 'm1', name: 'Dana', color: '#000', role: 'helper' }], agenda: [] as any[], familyMeetings: [] as any[], pacts: [], wins: [], nextFamilyMeeting: null as string | null } };
   const me = box.state.members[0];
-  return { box, family: { useFamily: () => ({ state: box.state, me, member: () => me, update: (fn: any) => { box.state = fn(box.state); } }) } };
+  return { box, family: { useFamily: () => ({ state: box.state, me, member: () => me, update: (fn: any) => { box.state = fn(box.state); }, save: async (fn: any) => { box.state = fn(box.state); return null; } }) } };
 }
 
 test('agenda: Enter and the Add button on the same text add it once; typing it again adds it again', () => {
@@ -47,7 +47,7 @@ test('meeting run: two taps on Finish save one meeting', () => {
   const { default: MeetingRun } = loadModule('app/tools/meeting-run.tsx', {
     ...common, react: h.react, 'react-native': { Text: 'Text', View: 'View' }, '@/components/together/WeekSummaryCard': { WeekSummaryCard: 'WS' },
     '@/components/together/useTogether': { useTogether: () => ({ lovedName: 'Jordan', helper: true, current: null }) },
-    '@/lib/dates': { addDays: (d: Date, k: number) => new Date(d.getTime() + k * 864e5), relTime: () => '' }, '@/lib/id': { uid: () => `id${n++}` }, '@/lib/limits': { clip: (x: string) => x, overLimit: () => false }, '@/lib/meetingNext': { nextMeetingAfter: () => '' },
+    '@/lib/dates': { addDays: (d: Date, k: number) => new Date(d.getTime() + k * 864e5), relTime: () => '' }, '@/lib/id': { uid: () => `id${n++}` }, '@/lib/limits': { clip: (x: string) => x, overLimit: () => false }, '@/lib/meetingNext': { nextMeetingAfter: () => '' }, '@/lib/errors': { friendlyError: (m: string) => m },
     '@/lib/scores': { familyMembers: (st: any) => st.members }, '@/lib/together': { currentPact: () => null, PACT_LINES: 10, splitTopic: () => null }, '@/store/FamilyStore': s.family,
   });
   const render = () => { h.reset(); return all(MeetingRun()); };
