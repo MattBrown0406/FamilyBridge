@@ -75,6 +75,19 @@ export default function Coach() {
   const [crisis, setCrisis] = useState(false);
   const scroll = useRef<ScrollView>(null);
   const sending = useRef(false);
+  // Where the conversation is scrolled (offset, visible height, content height): a reply doesn't pull someone down who
+  // scrolled up to read while the Coach was thinking.
+  const view = useRef({ y: 0, h: 0, content: 0 });
+  const awayFromEnd = () => view.current.h > 0 && view.current.y + view.current.h < view.current.content - 120;
+  // Earlier conversation: shown from its end once, when it is first laid out.
+  const startedAtEnd = useRef(false);
+  // The reply to bring into view (its top, so a long answer is read from its start), once it is laid out.
+  const reveal = useRef<string | null>(null);
+  // What the composer and the family hold now (a failed question goes back only into an empty composer, in the same family).
+  const composer = useRef({ text, shots });
+  composer.current = { text, shots };
+  const familyNow = useRef(state.familyId);
+  familyNow.current = state.familyId;
   const plus = usePlus();
   // Free families: a few questions a day, then the upgrade card.
   const free = useFreeAi('coach', plus);
@@ -149,15 +162,16 @@ export default function Coach() {
         return;
       }
       if (mode === 'synced' && !(await ai.request())) return;
-      await ask(body, attached);
+      await ask(body, attached, q);
     } finally {
       sending.current = false;
     }
   };
 
-  const ask = async (body: string, attached: typeof shots) => {
+  const ask = async (body: string, attached: typeof shots, typed = body) => {
     setText('');
     setShots([]);
+    composer.current = { text: '', shots: [] };
     if (looksLikeCrisis(body)) setCrisis(true);
     const fid = state.familyId;
     // Only a note about the screenshots is kept in history; the images themselves aren't stored.
@@ -168,25 +182,53 @@ export default function Coach() {
       return;
     }
     setBusy(true);
+    // The reply is brought into view unless the person scrolled up to read meanwhile.
+    const answer = (m: Omit<CoachMessage, 'id' | 'at'>) => {
+      const follow = !awayFromEnd();
+      const msg = push(m, fid);
+      reveal.current = follow ? msg.id : null;
+    };
     try {
       const reply = await askCoach([...state.coach, mine], context, attached.map(({ media_type, data }) => ({ media_type, data })));
-      push({ from: 'coach', text: reply }, fid);
+      answer({ from: 'coach', text: reply });
     } catch (e) {
       if (e instanceof CoachError && e.code === 'plus_required') {
         // The server's sentence explains it; the upgrade card appears above.
         free.markUsedUp(e.reason);
-        push({ from: 'coach', text: e.reason === 'free_limit' ? e.message : t('common:errors.plusRequired') }, fid);
-      } else push({ from: 'coach', text: coachFailureText(e) }, fid);
+        answer({ from: 'coach', text: e.reason === 'free_limit' ? e.message : t('common:errors.plusRequired') });
+      } else {
+        answer({ from: 'coach', text: coachFailureText(e) });
+        // No answer at all (offline, timed out): the question and its screenshots go back into the composer, if it is
+        // still empty and the same family is open, so it can be sent again without retyping.
+        const noAnswer = !(e instanceof CoachError) || e.status === 0;
+        if (noAnswer && familyNow.current === fid && !composer.current.text.trim() && !composer.current.shots.length) {
+          setText(typed);
+          setShots(attached);
+        }
+      }
     } finally {
       if (!plus) void free.refresh();
       setBusy(false);
-      setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     }
   };
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={headerHeight}>
-      <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        ref={scroll}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={64}
+        onLayout={(e) => { view.current.h = e.nativeEvent.layout.height; }}
+        onScroll={(e) => { view.current.y = e.nativeEvent.contentOffset.y; view.current.h = e.nativeEvent.layoutMeasurement.height; }}
+        onContentSizeChange={(_w, h) => {
+          view.current.content = h;
+          if (!startedAtEnd.current && state.coach.length > 0) {
+            startedAtEnd.current = true;
+            scroll.current?.scrollToEnd({ animated: false });
+          }
+        }}
+      >
         {crisis ? (
           <Card tint={colors.coralSoft}>
             <Row style={{ alignItems: 'flex-start' }}>
@@ -251,7 +293,11 @@ export default function Coach() {
           </View>
         ) : (
           state.coach.map((m) => (
-            <View key={m.id} style={[styles.bubble, m.from === 'me' ? [styles.me, { backgroundColor: colors.bridge }] : styles.bot]}>
+            <View
+              key={m.id}
+              onLayout={reveal.current === m.id ? (e) => { reveal.current = null; scroll.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - space(3)), animated: true }); } : undefined}
+              style={[styles.bubble, m.from === 'me' ? [styles.me, { backgroundColor: colors.bridge }] : styles.bot]}
+            >
               {m.from === 'coach' ? (
                 <Row style={{ gap: 6, marginBottom: 4 }}>
                   <Ionicons name="sparkles" size={13} color={colors.bridge} />

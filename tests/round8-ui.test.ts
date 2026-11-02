@@ -688,7 +688,8 @@ test('round 24: a Coach answer or blocked-count bump that arrives after a move t
   const { readFileSync } = await import('node:fs');
   const coach = readFileSync('app/(tabs)/coach.tsx', 'utf8');
   assert.match(coach, /update\(forFamily\(fid, \(s\) => \(\{ \.\.\.s, coach: \[\.\.\.s\.coach, msg\] \}\)\)\)/);
-  for (const line of ["push({ from: 'coach', text: reply }, fid)", "text: coachFailureText(e) }, fid)"]) assert.ok(coach.includes(line), line);
+  // Every answer (a reply or a failure) goes through answer(), which pushes into the family asked in.
+  for (const line of ["const msg = push(m, fid);", "answer({ from: 'coach', text: reply })", "answer({ from: 'coach', text: coachFailureText(e) })"]) assert.ok(coach.includes(line), line);
   const chat = readFileSync('app/(tabs)/chat.tsx', 'utf8');
   assert.equal((chat.match(/chatBlockedCount: s\.chatBlockedCount \+ 1/g) ?? []).length, (chat.match(/forFamily\(state\.familyId, \(s\) => \(\{ \.\.\.s, chatBlockedCount/g) ?? []).length);
 });
