@@ -5000,5 +5000,39 @@ do $$ declare ok boolean := false; begin
 end $$;
 reset role;
 
+-- 60o) crisis_requires_plus on: a family without Plus but with a paid session (credit) can start SOS, spending the
+--      credit; without a credit it is still refused with 'plus required'.
+reset role;
+insert into app_config(key, value) values ('crisis_requires_plus', 'true')
+  on conflict (key) do update set value = excluded.value;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000612a1'), ('00000000-0000-0000-0000-0000000612a2');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000612f1', 'Credit 60o'), ('00000000-0000-0000-0000-0000000612f2', 'No credit 60o');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000612b1', '00000000-0000-0000-0000-0000000612f1', '00000000-0000-0000-0000-0000000612a1', 'Mom', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000612b2', '00000000-0000-0000-0000-0000000612f2', '00000000-0000-0000-0000-0000000612a2', 'Dad', 'parent', 'active');
+insert into crisis_credits(family_id, source) values ('00000000-0000-0000-0000-0000000612f1', 'admin');
+do $$ begin
+  assert not family_is_premium('00000000-0000-0000-0000-0000000612f1') and not family_is_premium('00000000-0000-0000-0000-0000000612f2'), 'neither has Plus';
+end $$;
+set local role authenticated;
+do $$ declare ok boolean := false; begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000612a1', true);
+  assert start_crisis_session('00000000-0000-0000-0000-0000000612f1') is not null, 'a family with a credit starts SOS';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000612a2', true);
+  begin
+    perform start_crisis_session('00000000-0000-0000-0000-0000000612f2');
+  exception when raise_exception then ok := sqlerrm = 'plus required';
+  end;
+  assert ok, 'without a credit it still needs Plus';
+end $$;
+reset role;
+do $$ begin
+  assert (select count(*) = 1 and bool_and(source = 'purchased' and credit_id is not null) from crisis_sessions
+          where family_id = '00000000-0000-0000-0000-0000000612f1'), 'the session spends the credit';
+  assert (select count(*) = 1 from crisis_credits where family_id = '00000000-0000-0000-0000-0000000612f1' and used_at is not null), 'the credit is used';
+  assert not exists (select 1 from crisis_sessions where family_id = '00000000-0000-0000-0000-0000000612f2'), 'no session without a credit';
+end $$;
+delete from app_config where key = 'crisis_requires_plus';
+
 select 'whole_app_audit: ok';
 rollback;
