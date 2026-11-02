@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { seedFamily } from '@/data/seed';
 import { dayKey } from '@/lib/dates';
 import { notifyFamily } from '@/lib/notify';
-import { clearFreshFamily, clearPendingCodes, clearPendingInvite, markFreshFamily } from '@/lib/pendingConnect';
+import { clearFreshFamily, clearPendingCodes, clearPendingInvite, markFreshFamily, tagPendingConnect } from '@/lib/pendingConnect';
 import { friendlyAuthError, CONFIRM_EMAIL } from '@/lib/authErrors';
 import { alreadySetUp, friendlyError } from '@/lib/errors';
 import { configurePurchases, logOutPurchases } from '@/lib/purchases';
@@ -1317,6 +1317,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       u.fresh = undefined;
       void clearPendingInvite();
       if (f.mark) void markFreshFamily(loaded.familyId!, f.focus);
+      // A provider code saved while making it is this family's (the screen tags it only with a fresh mark, which the
+      // person in recovery doesn't get). Best effort.
+      const madeId = loaded.familyId!;
+      void Promise.resolve().then(() => tagPendingConnect(madeId)).catch(() => {});
       if (u.attempts.length) persistStart(uid, u);
     }
     if (!u.attempts.length) {

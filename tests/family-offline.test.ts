@@ -177,7 +177,7 @@ function familyHarness(r: () => number) {
     },
     'react-native': { AppState: { addEventListener: (_: string, cb: any) => { foreground = cb; return { remove() {} }; } } }, react, 'react/jsx-runtime': { jsx: (_: any, p: any) => ({ props: p }) },
     '@/data/seed': { seedFamily: () => ({ ...base(), familyId: undefined }) }, '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/lib/serverClock': serverClock, '@/lib/notify': { notifyFamily: (kind: string, id: string) => (io.notified ??= []).push(`${kind}:${id}`) },
-    '@/lib/pendingConnect': { clearPendingCodes: async () => {}, clearPendingInvite: async () => { (io.marks ??= []).push('invite'); }, markFreshFamily: async (id: string, f?: string | null) => { (io.marks ??= []).push(`fresh:${id}:${f}`); }, clearFreshFamily: async () => { (io.marks ??= []).push('clearFresh'); } }, '@/lib/authErrors': { friendlyAuthError: (s: string) => s, CONFIRM_EMAIL: 'c' },
+    '@/lib/pendingConnect': { clearPendingCodes: async () => {}, clearPendingInvite: async () => { (io.marks ??= []).push('invite'); }, markFreshFamily: async (id: string, f?: string | null) => { (io.marks ??= []).push(`fresh:${id}:${f}`); }, clearFreshFamily: async () => { (io.marks ??= []).push('clearFresh'); }, tagPendingConnect: async (id: string) => { (io.tags ??= []).push(id); } }, '@/lib/authErrors': { friendlyAuthError: (s: string) => s, CONFIRM_EMAIL: 'c' },
     '@/lib/errors': { friendlyError: (s: string | null, f?: string) => s ?? f, alreadySetUp: (m: string) => /already a member/.test(m) },
     '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => {} },
     '@/lib/reminders': { clearReminders: async () => {}, retryReminderCleanup: async () => {} },
@@ -1394,6 +1394,30 @@ test('round 80: a create whose answer was lost keeps its start; the next read th
   await h.render().createFamily('Brown', you, '2026-09-01', { stage: 'recovery', focus: 'staying' });
   await h.idle();
   assert.equal(h.io.store.has(KEY), false);
+});
+
+test('round 80: a person in recovery whose create went through a retry gets the saved provider code tagged to that family', async () => {
+  const recovery = { name: 'A', role: 'recovery', relation: '' } as any;
+  for (const path of ['lost answer', 'retry offline'] as const) {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    h.io.noFamily = true;
+    freshFamily(h);
+    h.server.members[0].role = 'recovery';
+    h.render();
+    await h.render().signIn('x', 'y');
+    await h.idle();
+    h.io.noFamily = false;
+    if (path === 'lost answer') h.io.rpcs = { create_family: { data: null, error: network } };
+    else { h.io.rpcs = { create_family: { data: null, error: { message: 'already a member of a family' } } }; h.io.failLoad = true; }
+    await h.render().createFamily('Brown', recovery, undefined, { stage: 'active' });
+    await h.idle();
+    assert.deepEqual(h.io.tags ?? [], [], `${path}: not known yet`);
+    h.io.failLoad = false;
+    await h.render().refresh(); await h.idle();
+    assert.deepEqual(h.io.tags, ['fam'], path);
+    assert.ok(!(h.io.marks ?? []).some((m: string) => m.startsWith('fresh:')), `${path}: no fresh mark for the person in recovery`);
+  }
 });
 
 test('round 64: a create retried after a lost answer says it made the family only when it opens the one it just made', async () => {
