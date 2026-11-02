@@ -684,6 +684,7 @@
     "huddle": "Es momento de hablar con calma en familia",
     "huddleSub_one": "{{count}} señal de alerta esta semana",
     "huddleSub_other": "{{count}} señales de alerta esta semana",
+    "huddleSubOther": "Otras señales subieron esta semana (pensamiento obsesivo o citas perdidas). Mira el radar.",
     "outreachDay": "Hoy te toca comunicarte con {{name}}",
     "outreachDaySub": "Un mensaje breve y cálido",
     "tolerance": "{{name}} está en un momento de mayor riesgo",

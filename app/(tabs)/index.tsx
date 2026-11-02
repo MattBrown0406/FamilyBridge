@@ -105,7 +105,8 @@ export default function Today() {
   // Family safety: a higher overdose-risk window, warning signs adding up, and naloxone that needs replacing.
   if (helper && lowerTolerance(state, now)) todos.push({ key: 'tolerance', icon: 'alert-circle', color: colors.coral, title: ts('today.tolerance', { name: lovedName }), sub: ts('today.toleranceSub'), href: '/tools/naloxone' });
   const signs = helper || (me.role === 'recovery' && state.radarShared) ? radar(state, now) : undefined;
-  if (signs?.level === 'huddle') todos.push({ key: 'huddle', icon: 'people', color: colors.coral, title: ts('today.huddle'), sub: ts('today.huddleSub', { count: signs.signs.length }), href: '/tools/radar' });
+  // A huddle can come from obsessive thinking or missed appointments alone: then it says so, not "0 warning signs".
+  if (signs?.level === 'huddle') todos.push({ key: 'huddle', icon: 'people', color: colors.coral, title: ts('today.huddle'), sub: signs.signs.length ? ts('today.huddleSub', { count: signs.signs.length }) : ts('today.huddleSubOther'), href: '/tools/radar' });
   const synced = mode === 'synced';
   // A kit whose holder has no account or left reminds its creator, or a parent or partner (see remindsKit).
   for (const k of state.naloxoneKits.filter((x) => remindsKit(state, me, synced, demo, x))) {

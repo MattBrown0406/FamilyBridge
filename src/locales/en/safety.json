@@ -684,6 +684,7 @@
     "huddle": "Time for a calm family huddle",
     "huddleSub_one": "{{count}} warning sign this week",
     "huddleSub_other": "{{count}} warning signs this week",
+    "huddleSubOther": "Other signals are up this week (obsessive thinking or missed appointments). See the radar.",
     "outreachDay": "Your day to reach out to {{name}}",
     "outreachDaySub": "One short, warm message",
     "tolerance": "{{name}} is in a high-risk window",

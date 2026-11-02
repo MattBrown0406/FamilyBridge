@@ -64,3 +64,12 @@ test('Today: Family Insights turned off shows no old reading', () => {
   assert.ok(card.includes('insights:today.empty'));
   assert.equal(off.nodes.find((n) => n.type === 'ConsultOffer').props.window, undefined, 'no insights-window offer from an old reading');
 });
+
+test('Today: a huddle with no warning signs says other signals are up, not "0 warning signs"', () => {
+  const none = mountToday({ radar: { level: 'huddle', signs: [], reasons: [{ key: 'craving', recent: 8 }, { key: 'missedAppointments', count: 2 }] } });
+  assert.ok(none.texts().includes('safety:today.huddleSubOther'));
+  assert.ok(!none.texts().some((s) => s.startsWith('safety:today.huddleSub#')));
+  const some = mountToday({ radar: { level: 'huddle', signs: [{ sign: 'a' }, { sign: 'b' }, { sign: 'c' }], reasons: [] } });
+  assert.ok(some.texts().includes('safety:today.huddleSub#3'));
+  for (const l of ['en', 'es']) assert.ok(JSON.parse(readFileSync(`src/locales/${l}/safety.json`, 'utf8')).today.huddleSubOther, l);
+});
