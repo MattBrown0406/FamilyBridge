@@ -170,7 +170,8 @@ function familyHarness(r: () => number) {
     '@/i18n': { t: (s: string) => s },
     // An in-memory store: io.store.
     '@react-native-async-storage/async-storage': {
-      getItem: async (k: string) => io.store.get(k) ?? null, setItem: async (k: string, v: string) => { io.store.set(k, v); },
+      // io.getHold: reads of the owed pushes wait for it (a slow storage read).
+      getItem: async (k: string) => { if (io.getHold && k.startsWith('familybridge:owed:')) await io.getHold; return io.store.get(k) ?? null; }, setItem: async (k: string, v: string) => { io.store.set(k, v); },
       removeItem: async (k: string) => { io.store.delete(k); }, multiRemove: async (ks: string[]) => { ks.forEach((k) => io.store.delete(k)); },
       getAllKeys: async () => [...io.store.keys()],
     },
@@ -1084,6 +1085,38 @@ test('round 75: Sign out with no account loaded (offline screen at a cold start)
   await h.idle();
   assert.deepEqual([...h.io.store.keys()].filter((k) => k.startsWith('familybridge:owed:')), []);
   assert.equal(h.io.store.get('familybridge:language'), 'es', 'device settings stay');
+});
+
+test('round 76: signing out while an owed push is still being stored leaves no owed list behind', async () => {
+  const askRow = { id: 'a1', memberId: 'm1', kind: 'money', note: 'n', amount: 20, response: 'holding', createdAt: '2026-10-31T10:00:00Z' };
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  h.takeTimer();
+  const hold = deferred<void>();
+  h.io.getHold = hold.promise;
+  h.io.failLoad = true;
+  h.io.plan.push('R');
+  await h.render().save((s: any) => ({ ...s, asks: [...s.asks, { ...askRow }] }));
+  for (let i = 0; i < 20; i++) await tick();
+  await h.render().signOut();
+  for (let i = 0; i < 20; i++) await tick();
+  // The slow read the owed push's storing waits on answers only now, after the sign-out.
+  hold.resolve();
+  h.io.getHold = null;
+  await h.idle();
+  for (let i = 0; i < 20; i++) await tick();
+  assert.equal(h.render().mode, 'signedOut');
+  assert.equal(h.io.store.has('familybridge:owed:u1'), false);
+  // Signing in again finds nothing owed.
+  h.io.failLoad = false;
+  h.io.notified = [];
+  h.server.asks = [{ ...askRow }];
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  assert.deepEqual(h.io.notified, []);
 });
 
 // Round 17: a new family's start that couldn't be saved when it was made is saved after a later read, while the family

@@ -393,15 +393,25 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const owedUnstored = useRef(new WeakSet<StoredOwed>());
   const owedRead = useRef<{ uid: string; done: Promise<void> } | null>(null);
   const owedQueue = useRef<Promise<unknown>>(Promise.resolve());
+  // Bumped by every teardown: an edit queued for the account before it left writes nothing (its removal goes after it).
+  const owedGen = useRef(0);
+  /** Storage work on the owed lists, one at a time and in order (edits, and the removals at sign-out). */
+  const queueOwed = <T,>(work: () => Promise<T>): Promise<T> => {
+    const run = owedQueue.current.catch(() => {}).then(work);
+    owedQueue.current = run;
+    return run;
+  };
   /** One change to the stored list at a time: answers the list as it was stored (old entries dropped), null if storage failed. */
   const editStoredOwed = (uid: string, edit: (list: StoredOwed[]) => StoredOwed[]): Promise<StoredOwed[] | null> => {
-    const run = owedQueue.current.catch(() => {}).then(async () => {
+    const gen = owedGen.current;
+    return queueOwed(async () => {
       try {
         const raw = await AsyncStorage.getItem(owedKey(uid));
         const parsed: unknown = raw ? JSON.parse(raw) : [];
         const list = (Array.isArray(parsed) ? parsed : []).filter(isStoredOwed).filter(owedFresh);
         const next = edit(list);
         const before = Array.isArray(parsed) ? parsed.length : -1;
+        if (gen !== owedGen.current) return list; // signed out (or another account) meanwhile: its list is gone
         if (before !== next.length || next.some((e, i) => e !== list[i])) {
           await (next.length ? AsyncStorage.setItem(owedKey(uid), JSON.stringify(next)) : AsyncStorage.removeItem(owedKey(uid)));
         }
@@ -410,8 +420,6 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         return null;
       }
     });
-    owedQueue.current = run;
-    return run;
   };
   const owedReady = (uid: string) => {
     if (owedRead.current?.uid !== uid) {
@@ -548,7 +556,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     if (identity.current) void clearPendingCodes();
     // Pushes owed for this account go with it (they're for its own asks and signs), unless the app is only restoring it.
     const leaving = identity.current;
-    if (leaving && !opts.restoring) void Promise.resolve().then(() => AsyncStorage.removeItem(owedKey(leaving))).catch(() => {});
+    owedGen.current++;
+    if (leaving && !opts.restoring) void queueOwed(() => Promise.resolve(AsyncStorage.removeItem(owedKey(leaving)))).catch(() => {});
     identity.current = null;
     // The server clock offset was this account's reads: the next account's first read (or the demo, all device times)
     // starts from the device's clock, and a read still in flight can't set it afterwards.
@@ -1185,12 +1194,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       await clearPendingCodes().catch(() => {});
       const cleanup = teardownIdentity();
       if (!uid) {
-        void Promise.resolve()
-          .then(async () => {
-            const keys = owedOwner ? [owedKey(owedOwner)] : ((await AsyncStorage.getAllKeys?.()) ?? []).filter((k) => k.startsWith(owedKey('')));
-            if (keys.length) await AsyncStorage.multiRemove(keys);
-          })
-          .catch(() => {});
+        void queueOwed(async () => {
+          const keys = owedOwner ? [owedKey(owedOwner)] : ((await AsyncStorage.getAllKeys?.()) ?? []).filter((k) => k.startsWith(owedKey('')));
+          if (keys.length) await AsyncStorage.multiRemove(keys);
+        }).catch(() => {});
       }
       try {
         await cleanup;
