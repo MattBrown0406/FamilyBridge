@@ -3957,7 +3957,7 @@ end $$;
 
 -- 59i) set_link_guidance with p_fields: a lead-only call keeps the guidance, a guidance-only call keeps the lead,
 --      no p_fields writes both as before; an unknown, null or empty field list is refused; the caller checks hold
---      (staff of the linked practice only; a lead from another practice is ignored). There is one function.
+--      (staff of the linked practice only; a lead from another practice is refused, 60b). There is one function.
 reset role;
 insert into auth.users(id) values ('00000000-0000-0000-0000-0000000599a1'), ('00000000-0000-0000-0000-0000000599a2'),
   ('00000000-0000-0000-0000-0000000599a3'), ('00000000-0000-0000-0000-0000000599a4');
@@ -4000,9 +4000,16 @@ do $$ declare L uuid := '00000000-0000-0000-0000-0000000599e1'; ok boolean; f te
   select guidance, lead_staff_id into g, ld from family_links where id = L;
   assert g = 'Both' and ld = '00000000-0000-0000-0000-0000000599d1', 'both named';
   perform set_link_guidance(L, 'Null lead', null);
-  perform set_link_guidance(L, 'Outside lead', '00000000-0000-0000-0000-0000000599d3', array['guidance', 'lead']);
   select guidance, lead_staff_id into g, ld from family_links where id = L;
-  assert g = 'Outside lead' and ld = '00000000-0000-0000-0000-0000000599d1', 'null and outside leads keep the lead';
+  assert g = 'Null lead' and ld = '00000000-0000-0000-0000-0000000599d1', 'a null lead keeps the lead';
+  -- A lead from another practice is refused (60b), nothing written.
+  ok := false;
+  begin
+    perform set_link_guidance(L, 'Outside lead', '00000000-0000-0000-0000-0000000599d3', array['guidance', 'lead']);
+  exception when others then ok := sqlerrm = 'staff not on this team' and sqlstate = 'P0002';
+  end;
+  select guidance, lead_staff_id into g, ld from family_links where id = L;
+  assert ok and g = 'Null lead' and ld = '00000000-0000-0000-0000-0000000599d1', 'an outside lead is refused and nothing is written';
   -- Unknown, null or empty field lists: refused, nothing written.
   foreach f slice 1 in array array[array['title', 'lead'], array['lead', null], array['Guidance', 'lead']] loop
     ok := false;
@@ -4031,7 +4038,7 @@ do $$ declare L uuid := '00000000-0000-0000-0000-0000000599e1'; ok boolean; f te
 end $$;
 reset role;
 do $$ begin
-  assert (select guidance = 'Outside lead' and lead_staff_id = '00000000-0000-0000-0000-0000000599d1' from family_links
+  assert (select guidance = 'Null lead' and lead_staff_id = '00000000-0000-0000-0000-0000000599d1' from family_links
           where id = '00000000-0000-0000-0000-0000000599e1'), 'nothing written by the refused calls';
 end $$;
 
@@ -4562,6 +4569,62 @@ do $$ begin
           and m.org_id = (select org from sos60a) and m.at >= s.started_at and m.at < s.ends_at
           where s.family_id = '00000000-0000-0000-0000-0000000601f1' and s.source = 'included') = 'first session',
     'its report holds its own messages, not the next session''s';
+end $$;
+
+-- 60b) set_link_guidance: a lead removed from the practice (on another device) is refused, with nothing written; a
+--      current staff member is set; a null lead keeps the lead; a guidance-only call ignores p_lead.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000602a1'), ('00000000-0000-0000-0000-0000000602a2'),
+  ('00000000-0000-0000-0000-0000000602a3'), ('00000000-0000-0000-0000-0000000602a4');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000602f1', 'Lead 60b');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000602b1', '00000000-0000-0000-0000-0000000602f1', '00000000-0000-0000-0000-0000000602a1', 'Mom', 'parent', 'active');
+insert into organizations(id, name, kind, connect_code, staff_code) values
+  ('00000000-0000-0000-0000-0000000602c1', 'Practice 602', 'interventionist', 'C602C0DE', 'S602C0DE');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000602d1', '00000000-0000-0000-0000-0000000602c1', '00000000-0000-0000-0000-0000000602a2', 'Ann', 'owner', 'active'),
+  ('00000000-0000-0000-0000-0000000602d2', '00000000-0000-0000-0000-0000000602c1', '00000000-0000-0000-0000-0000000602a3', 'Ben', 'staff', 'active'),
+  ('00000000-0000-0000-0000-0000000602d3', '00000000-0000-0000-0000-0000000602c1', '00000000-0000-0000-0000-0000000602a4', 'Cy', 'staff', 'active');
+insert into family_links(id, family_id, org_id, status, kind, scopes, guidance, lead_staff_id) values
+  ('00000000-0000-0000-0000-0000000602e1', '00000000-0000-0000-0000-0000000602f1', '00000000-0000-0000-0000-0000000602c1', 'active', 'ongoing', '{"chat":true}', 'Start', '00000000-0000-0000-0000-0000000602d1');
+-- Cy is removed from the team.
+delete from org_staff where id = '00000000-0000-0000-0000-0000000602d3';
+set local role authenticated;
+do $$ declare L uuid := '00000000-0000-0000-0000-0000000602e1'; ok boolean; g text; ld uuid; f text[]; begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000602a2', true);
+  -- A removed staff member as lead: refused, whether 'lead' is named or both are written; nothing changes.
+  foreach f slice 1 in array array[array['lead', 'lead'], array['lead', 'guidance']] loop
+    ok := false;
+    begin
+      perform set_link_guidance(L, 'Changed', '00000000-0000-0000-0000-0000000602d3', f);
+    exception when others then ok := sqlerrm = 'staff not on this team' and sqlstate = 'P0002';
+    end;
+    assert ok, 'a removed staff member as lead is refused: ' || array_to_string(f, ',');
+  end loop;
+  ok := false;
+  begin
+    perform set_link_guidance(L, 'Changed', '00000000-0000-0000-0000-0000000602d3');
+  exception when others then ok := sqlerrm = 'staff not on this team';
+  end;
+  assert ok, 'and without p_fields';
+  select guidance, lead_staff_id into g, ld from family_links where id = L;
+  assert g = 'Start' and ld = '00000000-0000-0000-0000-0000000602d1', 'nothing written';
+  -- A current staff member: set.
+  perform set_link_guidance(L, '', '00000000-0000-0000-0000-0000000602d2', array['lead']);
+  select guidance, lead_staff_id into g, ld from family_links where id = L;
+  assert g = 'Start' and ld = '00000000-0000-0000-0000-0000000602d2', 'a current staff member is set as lead';
+  -- A null lead keeps the lead (as before).
+  perform set_link_guidance(L, '', null, array['lead']);
+  select lead_staff_id into ld from family_links where id = L;
+  assert ld = '00000000-0000-0000-0000-0000000602d2', 'a null lead keeps the lead';
+  -- Guidance only: p_lead is not looked at, even a removed one.
+  perform set_link_guidance(L, 'Guidance only', '00000000-0000-0000-0000-0000000602d3', array['guidance']);
+  select guidance, lead_staff_id into g, ld from family_links where id = L;
+  assert g = 'Guidance only' and ld = '00000000-0000-0000-0000-0000000602d2', 'a guidance-only call is unaffected';
+end $$;
+reset role;
+do $$ begin
+  assert (select count(*) = 1 from pg_proc where proname = 'set_link_guidance' and pronamespace = 'public'::regnamespace), 'still one set_link_guidance';
 end $$;
 
 select 'whole_app_audit: ok';
