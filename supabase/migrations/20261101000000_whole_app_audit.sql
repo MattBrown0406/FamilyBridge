@@ -4114,3 +4114,57 @@ begin
   perform call_edge('notify', jsonb_build_object('event', 'handoff_accepted', 'id', h.id, 'internal', true));
   return lid;
 end $$;
+
+-- 60i) Approving and declining a join request at the same time: approve_member and approve_staff read the request
+--     with no lock and then updated or deleted it by id alone, so an approve and a decline could both pass the
+--     check, the decline deleting the member (or staff member) the approve had just made active, and both callers
+--     were told it worked. Each now locks the family (approve_member) or the practice (approve_staff) first, then
+--     reads the request again; its update or delete only touches a row still pending, and 'no pending request' is
+--     raised when nothing matched. The caller checks and grants are as before.
+create or replace function public.approve_member(p_member uuid, p_approve boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  target family_members;
+  fid uuid;
+begin
+  select family_id into fid from family_members where id = p_member;
+  if fid is null then raise exception 'no pending request'; end if;
+  perform 1 from families where id = fid for update;
+  select * into target from family_members where id = p_member;
+  if target.id is null or target.status <> 'pending' then raise exception 'no pending request'; end if;
+  if my_member_id(target.family_id) is null then raise exception 'not a member of this family'; end if;
+  -- Parents/partners approve. If the family has none with an account, other members can (not the person in recovery).
+  if not is_family_approver(target.family_id) then
+    raise exception 'only a parent or partner can approve new members';
+  end if;
+  if p_approve then
+    perform set_config('familybridge.approving', 'on', true);
+    update family_members set status = 'active' where id = p_member and status = 'pending';
+  else
+    delete from family_members where id = p_member and status = 'pending';
+  end if;
+  if not found then raise exception 'no pending request'; end if;
+end $$;
+revoke all on function public.approve_member(uuid, boolean) from public, anon;
+grant execute on function public.approve_member(uuid, boolean) to authenticated;
+
+create or replace function public.approve_staff(p_staff uuid, p_approve boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare target org_staff; oid uuid;
+begin
+  select org_id into oid from org_staff where id = p_staff;
+  if oid is null then raise exception 'no pending request'; end if;
+  perform 1 from organizations where id = oid for update;
+  select * into target from org_staff where id = p_staff;
+  if target.id is null or target.status <> 'pending' then raise exception 'no pending request'; end if;
+  if not is_org_owner(target.org_id) then raise exception 'only the practice owner can approve staff'; end if;
+  if p_approve then
+    perform set_config('familybridge.approving', 'on', true);
+    update org_staff set status = 'active' where id = p_staff and status = 'pending';
+  else
+    delete from org_staff where id = p_staff and status = 'pending';
+  end if;
+  if not found then raise exception 'no pending request'; end if;
+end $$;
+revoke all on function public.approve_staff(uuid, boolean) from public, anon;
+grant execute on function public.approve_staff(uuid, boolean) to authenticated;

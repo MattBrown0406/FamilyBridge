@@ -4864,5 +4864,55 @@ do $$ begin
   assert not exists (select 1 from care_handoffs where family_id = '00000000-0000-0000-0000-0000000608f1' and status = 'pending'), 'nothing left pending';
 end $$;
 
+-- 60i) Approve, then a decline of the same request (as a second parent's or owner's screen still shows it): the
+--      decline is refused ('no pending request') and the member or staff member just approved stays. Both lock first.
+reset role;
+do $$ begin
+  assert (select pg_get_functiondef('public.approve_member(uuid, boolean)'::regprocedure)
+          like '%from families where id = fid for update;%status = ''pending''%'), 'approve_member locks the family first';
+  assert (select pg_get_functiondef('public.approve_staff(uuid, boolean)'::regprocedure)
+          like '%from organizations where id = oid for update;%status = ''pending''%'), 'approve_staff locks the practice first';
+end $$;
+insert into auth.users(id) values ('00000000-0000-0000-0000-0000000609a1'), ('00000000-0000-0000-0000-0000000609a2'),
+  ('00000000-0000-0000-0000-0000000609a3'), ('00000000-0000-0000-0000-0000000609a4'), ('00000000-0000-0000-0000-0000000609a5');
+insert into families(id, name) values ('00000000-0000-0000-0000-0000000609f1', 'Approve 60i');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000609b1', '00000000-0000-0000-0000-0000000609f1', '00000000-0000-0000-0000-0000000609a1', 'Mom', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000609b2', '00000000-0000-0000-0000-0000000609f1', '00000000-0000-0000-0000-0000000609a2', 'Dad', 'parent', 'active'),
+  ('00000000-0000-0000-0000-0000000609b3', '00000000-0000-0000-0000-0000000609f1', '00000000-0000-0000-0000-0000000609a3', 'New', 'sibling', 'pending');
+insert into organizations(id, name, kind, connect_code, staff_code) values ('00000000-0000-0000-0000-0000000609c1', 'Practice 609', 'interventionist', 'C609C0DE', 'S609C0DE');
+insert into org_staff(id, org_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-0000000609d1', '00000000-0000-0000-0000-0000000609c1', '00000000-0000-0000-0000-0000000609a4', 'Owner', 'owner', 'active'),
+  ('00000000-0000-0000-0000-0000000609d2', '00000000-0000-0000-0000-0000000609c1', '00000000-0000-0000-0000-0000000609a5', 'Applicant', 'staff', 'pending');
+set local role authenticated;
+do $$ declare ok boolean; begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000609a1', true);
+  perform approve_member('00000000-0000-0000-0000-0000000609b3', true);
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000609a2', true);
+  ok := false;
+  begin
+    perform approve_member('00000000-0000-0000-0000-0000000609b3', false);
+  exception when others then ok := sqlerrm = 'no pending request';
+  end;
+  assert ok, 'a decline after the approve is refused';
+  assert (select status = 'active' from family_members where id = '00000000-0000-0000-0000-0000000609b3'), 'the approved member stays';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000609a4', true);
+  perform approve_staff('00000000-0000-0000-0000-0000000609d2', true);
+  ok := false;
+  begin
+    perform approve_staff('00000000-0000-0000-0000-0000000609d2', false);
+  exception when others then ok := sqlerrm = 'no pending request';
+  end;
+  assert ok, 'a staff decline after the approve is refused';
+  assert (select status = 'active' from org_staff where id = '00000000-0000-0000-0000-0000000609d2'), 'the approved staff member stays';
+  ok := false;
+  begin
+    perform approve_member('00000000-0000-0000-0000-000000060999', true);
+  exception when others then ok := sqlerrm = 'no pending request';
+  end;
+  assert ok, 'an unknown request is refused as before';
+end $$;
+reset role;
+
 select 'whole_app_audit: ok';
 rollback;
