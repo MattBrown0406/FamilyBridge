@@ -72,6 +72,21 @@ test('service links carry UTM tags so each brand can see which app moment sent t
 
 const bulk = loadModule('src/lib/bulkInvite.ts', {});
 
+test('bulk invite: says how many families past the limit were left out, repeats not counted', () => {
+  const lines = Array.from({ length: 205 }, (_, i) => `Family ${i}`);
+  const rows = bulk.parseInviteList([...lines, 'Family 204', 'Family 0'].join('\n'));
+  assert.equal(rows.length, 200);
+  assert.equal(rows.dropped, 5);
+  assert.equal(bulk.parseInviteList('One\nTwo').dropped, 0);
+  assert.ok(Array.isArray(rows), 'still a plain list of rows');
+});
+
+test('bulk invite: punctuation around a pasted address is not part of it', () => {
+  const rows = bulk.parseInviteList('Sam, sam@example.org.\nAna (ana@example.org)\nLee: lee@example.org!\nMo "mo@example.co.uk",\nnot an address a@b..');
+  assert.deepEqual(rows.map((r: any) => r.email), ['sam@example.org', 'ana@example.org', 'lee@example.org', 'mo@example.co.uk', null]);
+  assert.deepEqual(rows.map((r: any) => r.name), ['Sam', 'Ana', 'Lee:', 'Mo', 'not an address a@b..']);
+});
+
 test('bulk invite: one family per line, with or without an email, no blanks or repeats', () => {
   const rows = bulk.parseInviteList('Jordan Lee, Jordan@Example.com\n\n  The Rivera family \nSam <sam@example.org>\nJordan Lee, jordan@example.com\nsolo@example.net');
   assert.deepEqual(rows, [
