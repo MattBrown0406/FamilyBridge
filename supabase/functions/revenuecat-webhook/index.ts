@@ -380,6 +380,9 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   // Once a practice has moved to Square, later App Store cancellations/expirations don't touch its plan.
   if (bill?.source === 'square' && !ACTIVE.has(ev.type)) return new Response('square owns this plan');
   const until = ev.expiration_at_ms ? new Date(ev.expiration_at_ms).toISOString() : null;
+  // An ACTIVE event whose period has already ended (a late or retried PRODUCT_CHANGE, UNCANCELLATION, RENEWAL…) pays
+  // for no time: on an ended plan it would write 'active' with a past date, which reads as live. Left as it is.
+  if (ACTIVE.has(ev.type) && bill?.status === 'canceled' && !!ev.expiration_at_ms && ev.expiration_at_ms <= Date.now()) return new Response('ignored: already ended');
   const base = { org_id: orgId, source: 'apple', apple_user_id: userId, plan: p.plan, period: p.period, updated_at: now };
   if (ACTIVE.has(ev.type)) {
     // practice_billing first: until it says 'apple', a retry still takes over from Square (organizations is only
@@ -437,6 +440,9 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
     const { error } = await admin.from('practice_billing').upsert({ ...base, status: 'canceling' }); // runs to the expiration date
     if (error) return fail(error);
   } else if (ev.type === 'BILLING_ISSUE') {
+    // As a late cancellation: a failed renewal retried after the plan's EXPIRATION doesn't reopen it ('past_due' reads
+    // as live).
+    if (bill?.status === 'canceled') return new Response('ignored: already ended');
     const { error: upErr } = await admin.from('practice_billing').upsert({ ...base, status: 'past_due' });
     if (upErr) return fail(upErr);
     // Next to any other (e.g. an admin's) note, never in its place.

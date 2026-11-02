@@ -1231,3 +1231,34 @@ test('App Store: EXPIRATION, then a late UNSUBSCRIBE CANCELLATION of the same pe
   await live.rc({ type: 'CANCELLATION', cancel_reason: 'UNSUBSCRIBE', purchased_at_ms: start, expiration_at_ms: Date.now() + 5 * DAY });
   assert.equal(live.bill().status, 'canceling');
 });
+
+// Round 71: as a late cancellation (round 70), a BILLING_ISSUE retried after the plan's EXPIRATION, or an ACTIVE event
+// whose period has already ended, leaves the ended plan ended; the buyer's next resubscription then goes to the
+// practice they own now.
+test('App Store: EXPIRATION, then a late BILLING_ISSUE, stays canceled, and the next RENEWAL goes to the practice owned now', async () => {
+  const start = Date.now() - 30 * DAY;
+  const h = harness({ billing: { source: 'apple', status: 'active', note: null, apple_user_id: U, plan: 'solo', period: 'monthly', updated_at: new Date(start).toISOString() }, planUntil: Date.now() - 1000 });
+  const exp = Date.now() - 1000;
+  await h.rc({ type: 'EXPIRATION', purchased_at_ms: start, expiration_at_ms: exp });
+  const ended = h.planUntil();
+  const r = await h.rc({ type: 'BILLING_ISSUE', purchased_at_ms: start, expiration_at_ms: exp });
+  assert.deepEqual([r.status, r.text], [200, 'ignored: already ended']);
+  assert.deepEqual([h.bill().status, h.bill().note ?? null], ['canceled', null]);
+  // Late ACTIVE events of the ended period don't reopen it either.
+  for (const type of ['UNCANCELLATION', 'PRODUCT_CHANGE', 'SUBSCRIPTION_EXTENDED', 'RENEWAL']) {
+    const a = await h.rc({ type, purchased_at_ms: start, expiration_at_ms: exp });
+    // (A PRODUCT_CHANGE is answered "change applies at renewal" before it gets that far.)
+    assert.deepEqual([a.status, h.bill().status], [200, 'canceled'], type);
+    if (type !== 'PRODUCT_CHANGE') assert.equal(a.text, 'ignored: already ended', type);
+  }
+  assert.equal(h.planUntil(), ended);
+  // The buyer now owns another practice (and is no longer owner of the first): their resubscription goes there.
+  h.tables.org_staff[0].role = 'admin';
+  h.tables.org_staff.push({ org_id: 'org-2', user_id: U, role: 'owner', status: 'active' });
+  h.tables.organizations.push({ id: 'org-2', plan: 'none', plan_until: null });
+  const later = Date.now() + 1000;
+  assert.equal((await h.rc({ type: 'RENEWAL', purchased_at_ms: later, expiration_at_ms: later + 30 * DAY })).text, 'ok');
+  assert.equal(h.planUntil(), ended, 'the old practice stays ended');
+  assert.equal(new Date(h.tables.organizations[1].plan_until).getTime(), later + 30 * DAY);
+  assert.deepEqual(h.tables.practice_billing.map((b: Row) => [b.org_id, b.status]).sort(), [[h.tables.organizations[0].id, 'canceled'], ['org-2', 'active']].sort());
+});
