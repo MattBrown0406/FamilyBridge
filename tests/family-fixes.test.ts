@@ -209,9 +209,10 @@ test('family meeting: the done count opens the rest of the done list', () => {
 function meetingRun(me: any, agenda: any[], helper: boolean) {
   let state: any = family({ agenda, pacts: [] });
   const h = mount('app/tools/meeting-run.tsx', {
+    '@/lib/meetingNext': { nextMeetingAfter: () => null },
     'expo-router': { Stack: { Screen: 'S' }, router: {}, useLocalSearchParams: () => ({}) },
     '@/components/together/useTogether': { useTogether: () => ({ ...usable, helper }) },
-    '@/lib/dates': { addDays: (d: Date) => d, relTime: () => '' }, '@/lib/id': { uid: () => 'm' }, '@/lib/limits': { clip: (s: string) => s },
+    '@/lib/dates': { addDays: (d: Date) => d, relTime: () => '' }, '@/lib/id': { uid: () => 'm' }, '@/lib/limits': { clip: (s: string) => s, overLimit: () => false },
     '@/lib/scores': { familyMembers: (s: any) => s.members },
     '@/lib/together': { currentPact: () => null, PACT_LINES: 12, splitTopic: () => null },
     '@/components/unsavedChanges': { useUnsavedGuard() {} }, '@/lib/errors': { friendlyError: (m: string) => m },

@@ -1322,7 +1322,8 @@ insert into appointments(family_id, member_id, kind, title, at) values
 -- Back-date 55's (after insert, in case a guard stamps the time).
 update warning_observations set created_at = now() - interval '48 hours' where family_id = '00000000-0000-0000-0000-0000000d0055';
 update family_moments set created_at = now() - interval '48 hours' where family_id = '00000000-0000-0000-0000-0000000d0055';
-update outreach_messages set sent_at = now() - interval '48 hours' where family_id = '00000000-0000-0000-0000-0000000d0055';
+update outreach_messages set sent_at = now() - interval '48 hours', created_at = now() - interval '48 hours'
+ where family_id = '00000000-0000-0000-0000-0000000d0055';
 set local session_replication_role = replica;  -- the money guard keeps created_at; skip it to back-date
 update finance_requests set created_at = now() - interval '48 hours' where family_id = '00000000-0000-0000-0000-0000000d0055';
 set local session_replication_role = origin;
@@ -1335,6 +1336,38 @@ do $$ declare n int; picked uuid[]; begin
   end loop;
   assert not ('00000000-0000-0000-0000-0000000d0054'::uuid = any(picked)), 'an upcoming appointment isn''t new';
   assert not ('00000000-0000-0000-0000-0000000d0055'::uuid = any(picked)), 'nothing new since the last insight';
+end $$;
+-- 28c) (59k) A new boundary counts (Q56). Outreach counts by when the server saved it, not the phone's sent_at:
+--      Q57's text says it was sent two days ago (a phone clock behind) but was saved just now. An app write can't
+--      set or change created_at.
+insert into auth.users(id) select ('00000000-0000-0000-0000-0000000c00' || n)::uuid from generate_series(56, 57) n;
+insert into families(id, name, insights_enabled) select ('00000000-0000-0000-0000-0000000d00' || n)::uuid, 'Q' || n, true from generate_series(56, 57) n;
+insert into family_members(id, family_id, user_id, name, role, status)
+  select ('00000000-0000-0000-0000-0000000e00' || n)::uuid, ('00000000-0000-0000-0000-0000000d00' || n)::uuid,
+         ('00000000-0000-0000-0000-0000000c00' || n)::uuid, 'P', 'parent', 'active' from generate_series(56, 57) n;
+insert into family_subscriptions(family_id, active_until) select ('00000000-0000-0000-0000-0000000d00' || n)::uuid, now() + interval '30 days' from generate_series(56, 57) n;
+insert into family_insights(family_id, trigger, window_state, data, created_at)
+  select ('00000000-0000-0000-0000-0000000d00' || n)::uuid, 'daily', 'open', '{}', now() - interval '24 hours' from generate_series(56, 57) n;
+insert into check_ins(family_id, member_id, day, mood, stress, created_at)
+  select ('00000000-0000-0000-0000-0000000d00' || n)::uuid, ('00000000-0000-0000-0000-0000000e00' || n)::uuid,
+         ((now() - interval '48 hours') at time zone 'UTC')::date, 3, 3, now() - interval '48 hours' from generate_series(56, 57) n;
+insert into boundaries(family_id, owner_id, category, if_text, then_text) values
+  ('00000000-0000-0000-0000-0000000d0056', '00000000-0000-0000-0000-0000000e0056', 'money', 'asks for cash', 'we say no');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000c0057';
+insert into outreach_messages(id, family_id, member_id, channel, body, sent_at, created_at) values
+  ('00000000-0000-0000-0000-0000000f0057', '00000000-0000-0000-0000-0000000d0057', '00000000-0000-0000-0000-0000000e0057', 'text', 'thinking of you',
+   now() - interval '48 hours', now() - interval '72 hours');
+update outreach_messages set created_at = now() - interval '72 hours', body = 'thinking of you!' where id = '00000000-0000-0000-0000-0000000f0057';
+reset role;
+do $$ declare picked uuid[]; begin
+  assert (select created_at = now() and sent_at = now() - interval '48 hours' and body = 'thinking of you!' from outreach_messages
+          where id = '00000000-0000-0000-0000-0000000f0057'), 'created_at set by the server and kept; sent_at as given';
+  assert (select is_nullable = 'NO' and column_default = 'now()' from information_schema.columns
+          where table_name = 'outreach_messages' and column_name = 'created_at'), 'created_at not null, defaults to now()';
+  select array_agg(family_id) into picked from families_needing_insights(1000);
+  assert '00000000-0000-0000-0000-0000000d0056'::uuid = any(picked), 'a new boundary counts';
+  assert '00000000-0000-0000-0000-0000000d0057'::uuid = any(picked), 'outreach saved since, with an old sent_at, counts';
 end $$;
 
 -- 29) The respect filter lets everyday phrases through and still blocks threats.
@@ -4004,6 +4037,133 @@ reset role;
 do $$ begin
   assert (select guidance = 'Outside lead' and lead_staff_id = '00000000-0000-0000-0000-0000000599d1' from family_links
           where id = '00000000-0000-0000-0000-0000000599e1'), 'nothing written by the refused calls';
+end $$;
+
+-- 59l) Push tokens: a direct insert or update is refused (writes go through claim_push_token); claim_push_token
+--      still claims and re-claims; the owner still reads and deletes their row; release_push_token still works
+--      without a session; the table refuses a bad token or platform even from a trusted writer.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-000000059ba1'), ('00000000-0000-0000-0000-000000059ba2');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-000000059ba1';
+do $$ declare ok boolean; n int; begin
+  ok := false;
+  begin
+    insert into push_tokens(token, user_id, platform) values ('not-an-expo-token', '00000000-0000-0000-0000-000000059ba1', 'windows');
+  exception when insufficient_privilege then ok := true;
+  end;
+  assert ok, 'a direct insert is refused';
+  ok := false;
+  begin
+    insert into push_tokens(token, user_id, platform) values ('ExponentPushToken[direct-insert-59l]', '00000000-0000-0000-0000-000000059ba1', 'ios');
+  exception when insufficient_privilege then ok := true;
+  end;
+  assert ok, 'even a well-formed one';
+  perform claim_push_token('ExponentPushToken[abcdefghijklmnop59l]', 'ios', 'en');
+  assert (select platform = 'ios' and locale = 'en' from push_tokens where token = 'ExponentPushToken[abcdefghijklmnop59l]'), 'claimed and readable';
+  update push_tokens set platform = 'windows', token = 'evil' where token = 'ExponentPushToken[abcdefghijklmnop59l]';
+  get diagnostics n = row_count;
+  assert n = 0, 'a direct update changes nothing';
+  ok := false;
+  begin
+    perform claim_push_token('not-an-expo-token', 'ios', 'en');
+  exception when others then ok := sqlerrm = 'bad token';
+  end;
+  assert ok, 'claim_push_token still checks the token';
+  -- Another person signs in on the same device: the token moves to them; the first can't read it any more.
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000059ba2', true);
+  perform claim_push_token('ExponentPushToken[abcdefghijklmnop59l]', 'android', 'es');
+  perform claim_push_token('ExponentPushToken[secondtoken0059l]', 'web', 'en');
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000059ba1', true);
+  assert not exists (select 1 from push_tokens where token = 'ExponentPushToken[abcdefghijklmnop59l]'), 'not the old owner''s';
+  delete from push_tokens where token = 'ExponentPushToken[abcdefghijklmnop59l]';
+  get diagnostics n = row_count;
+  assert n = 0, 'nor can they delete it';
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000059ba2', true);
+  assert (select user_id = '00000000-0000-0000-0000-000000059ba2' and platform = 'android' and locale = 'es' from push_tokens
+          where token = 'ExponentPushToken[abcdefghijklmnop59l]'), 're-claimed by the new owner';
+  assert (select platform = 'ios' from push_tokens where token = 'ExponentPushToken[secondtoken0059l]'), 'an unknown platform still becomes ios';
+  delete from push_tokens where token = 'ExponentPushToken[secondtoken0059l]';
+  get diagnostics n = row_count;
+  assert n = 1, 'the owner deletes their row';
+end $$;
+-- release_push_token works without a session (anon), as before.
+set local role anon;
+set local request.jwt.claim.sub = '';
+select release_push_token('ExponentPushToken[abcdefghijklmnop59l]');
+reset role;
+do $$ declare ok boolean; begin
+  assert not exists (select 1 from push_tokens where token like 'ExponentPushToken[%59l]'), 'released';
+  ok := false;
+  begin
+    insert into push_tokens(token, user_id, platform) values ('junk', '00000000-0000-0000-0000-000000059ba1', 'ios');
+  exception when check_violation then ok := true;
+  end;
+  assert ok, 'the table refuses a bad token';
+  ok := false;
+  begin
+    insert into push_tokens(token, user_id, platform) values ('ExponentPushToken[platformcheck59l]', '00000000-0000-0000-0000-000000059ba1', 'windows');
+  exception when check_violation then ok := true;
+  end;
+  assert ok, 'and a bad platform';
+  assert (select count(*) = 2 from pg_constraint where conrelid = 'public.push_tokens'::regclass and not convalidated
+          and conname in ('push_tokens_token_format', 'push_tokens_platform_check')), 'both checks added not valid';
+end $$;
+
+-- 59m) delete_account_membership also deletes the family's stored insights (they quote the person); another
+--      family's insights stay; the rest is as before (the person's chat and care messages go, the member row goes,
+--      others' messages stay, the answer is 'member').
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-000000059ca1'), ('00000000-0000-0000-0000-000000059ca2'),
+  ('00000000-0000-0000-0000-000000059ca3');
+insert into families(id, name) values ('00000000-0000-0000-0000-000000059cf1', 'Quotes 59'), ('00000000-0000-0000-0000-000000059cf2', 'Other 59m');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-000000059cb1', '00000000-0000-0000-0000-000000059cf1', '00000000-0000-0000-0000-000000059ca1', 'Mom', 'parent', 'active'),
+  ('00000000-0000-0000-0000-000000059cb2', '00000000-0000-0000-0000-000000059cf1', '00000000-0000-0000-0000-000000059ca2', 'Sib', 'sibling', 'active'),
+  ('00000000-0000-0000-0000-000000059cb3', '00000000-0000-0000-0000-000000059cf2', '00000000-0000-0000-0000-000000059ca3', 'Q', 'parent', 'active');
+insert into chat_messages(family_id, member_id, text) values
+  ('00000000-0000-0000-0000-000000059cf1', '00000000-0000-0000-0000-000000059cb2', 'my words'),
+  ('00000000-0000-0000-0000-000000059cf1', '00000000-0000-0000-0000-000000059cb1', 'Mom''s words');
+insert into family_insights(family_id, trigger, data) values
+  ('00000000-0000-0000-0000-000000059cf1', 'daily', '{"window": {"signals": [{"quote": "my words"}]}}'),
+  ('00000000-0000-0000-0000-000000059cf1', 'manual', '{"coaching": [{"shifts": [{"said": "my words"}]}]}'),
+  ('00000000-0000-0000-0000-000000059cf2', 'daily', '{"window": {"signals": []}}');
+do $$ begin
+  assert delete_account_membership('00000000-0000-0000-0000-000000059cb2') = 'member', 'answers member';
+  assert not exists (select 1 from family_insights where family_id = '00000000-0000-0000-0000-000000059cf1'), 'the family''s stored insights are gone';
+  assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-000000059cf2'), 'another family''s stay';
+  assert not exists (select 1 from family_members where id = '00000000-0000-0000-0000-000000059cb2'), 'member row gone';
+  assert not exists (select 1 from chat_messages where member_id = '00000000-0000-0000-0000-000000059cb2'), 'their chat gone';
+  assert exists (select 1 from chat_messages where family_id = '00000000-0000-0000-0000-000000059cf1' and text = 'Mom''s words'), 'Mom''s chat stays';
+  assert exists (select 1 from families where id = '00000000-0000-0000-0000-000000059cf1'), 'the family stays';
+end $$;
+
+-- 59n) admin_remove_member also deletes the family's stored insights (they quote the person); another
+--      family's insights stay; the rest is as before (the person's chat and care messages go, the member row goes,
+--      others' messages stay, the answer is 'removed').
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-000000059da1'), ('00000000-0000-0000-0000-000000059da2'),
+  ('00000000-0000-0000-0000-000000059da3');
+insert into families(id, name) values ('00000000-0000-0000-0000-000000059df1', 'Quotes 59n'), ('00000000-0000-0000-0000-000000059df2', 'Other 59n');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-000000059db1', '00000000-0000-0000-0000-000000059df1', '00000000-0000-0000-0000-000000059da1', 'Mom', 'parent', 'active'),
+  ('00000000-0000-0000-0000-000000059db2', '00000000-0000-0000-0000-000000059df1', '00000000-0000-0000-0000-000000059da2', 'Sib', 'sibling', 'active'),
+  ('00000000-0000-0000-0000-000000059db3', '00000000-0000-0000-0000-000000059df2', '00000000-0000-0000-0000-000000059da3', 'Q', 'parent', 'active');
+insert into chat_messages(family_id, member_id, text) values
+  ('00000000-0000-0000-0000-000000059df1', '00000000-0000-0000-0000-000000059db2', 'my words'),
+  ('00000000-0000-0000-0000-000000059df1', '00000000-0000-0000-0000-000000059db1', 'Mom''s words');
+insert into family_insights(family_id, trigger, data) values
+  ('00000000-0000-0000-0000-000000059df1', 'daily', '{"window": {"signals": [{"quote": "my words"}]}}'),
+  ('00000000-0000-0000-0000-000000059df1', 'manual', '{"coaching": [{"shifts": [{"said": "my words"}]}]}'),
+  ('00000000-0000-0000-0000-000000059df2', 'daily', '{"window": {"signals": []}}');
+do $$ begin
+  assert admin_remove_member('00000000-0000-0000-0000-000000059db2') = 'removed', 'answers removed';
+  assert not exists (select 1 from family_insights where family_id = '00000000-0000-0000-0000-000000059df1'), 'the family''s stored insights are gone';
+  assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-000000059df2'), 'another family''s stay';
+  assert not exists (select 1 from family_members where id = '00000000-0000-0000-0000-000000059db2'), 'member row gone';
+  assert not exists (select 1 from chat_messages where member_id = '00000000-0000-0000-0000-000000059db2'), 'their chat gone';
+  assert exists (select 1 from chat_messages where family_id = '00000000-0000-0000-0000-000000059df1' and text = 'Mom''s words'), 'Mom''s chat stays';
+  assert exists (select 1 from families where id = '00000000-0000-0000-0000-000000059df1'), 'the family stays';
 end $$;
 
 select 'whole_app_audit: ok';

@@ -174,7 +174,7 @@ function familyHarness(r: () => number) {
     '@/lib/errors': { friendlyError: (s: string | null, f?: string) => s ?? f, alreadySetUp: (m: string) => /already a member/.test(m) },
     '@/lib/purchases': { configurePurchases: async () => {}, logOutPurchases: async () => {} },
     '@/lib/reminders': { clearReminders: async () => {}, retryReminderCleanup: async () => {} },
-    '@/lib/push': { registerForPush: async () => true, unregisterPush: async () => {} },
+    '@/lib/push': { registerForPush: async (uid: string, o: any) => { (io.pushes ??= []).push(`${uid}:${o?.ask ? 'ask' : 'quiet'}`); return true; }, unregisterPush: async () => {} },
     '@/lib/recoveryDays': recoveryDays,
     '@/lib/supabase': { supabase: sb }, '@/store/proSync': { findMyStaff: async () => { await lag(); if (!io.online) throw new Error('Network request failed'); return io.staff ?? null; } },
     '@/store/sync': {
@@ -839,6 +839,30 @@ test('round 66: the device\'s first-step mark is cleared once a read finds no fa
   await h.idle();
   assert.equal(h.render().mode, 'pending');
   assert.deepEqual(h.io.marks, ['clearFresh', 'clearFresh'], 'on the join, and on the read that finds it pending');
+});
+
+test('round 67: removed, then back in a family without restarting: the synced landing claims a push token again', async () => {
+  for (const via of ['noFamily', 'pending']) {
+    const h = familyHarness(() => 0);
+    h.io.latency = false;
+    h.render();
+    await h.render().signIn('x', 'y');
+    await h.idle();
+    assert.equal(h.io.pushes?.length, 1, 'the first landing claims one');
+    await h.render().refresh(); await h.idle();
+    await h.render().refresh(); await h.idle();
+    assert.equal(h.io.pushes.length, 1, 'a normal reload doesn\'t claim again');
+    if (via === 'noFamily') h.io.noFamily = true; else h.io.memberStatus = 'pending';
+    await h.render().refresh(); await h.idle();
+    assert.equal(h.render().mode, via);
+    h.io.noFamily = false;
+    h.io.memberStatus = 'active';
+    await h.render().refresh(); await h.idle();
+    assert.equal(h.render().mode, 'synced');
+    assert.equal(h.io.pushes.length, 2, `${via}: claimed again on the way back`);
+    await h.render().refresh(); await h.idle();
+    assert.equal(h.io.pushes.length, 2, `${via}: and only once`);
+  }
 });
 
 // Round 17: a new family's start that couldn't be saved when it was made is saved after a later read, while the family

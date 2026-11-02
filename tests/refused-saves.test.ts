@@ -55,7 +55,7 @@ function mount(path: string, store: any, given: Record<string, any> = {}, mode =
     '@/components/ui': new Proxy({ isPickable: () => true }, { get: (o: any, k) => (k in o ? o[k] : String(k)) }),
     '@/lib/errors': { friendlyError: (m: string) => `friendly:${m}` },
     '@/lib/id': { uid: (() => { let n = 0; return () => `id${n++}`; })() },
-    '@/lib/limits': { LIMITS: {}, limitTyped: (_a: string, b: string) => b, clip: (s: string) => s, centsAmount: (n: number) => n, parseRefillDays: () => 30, MAX_REFILL_DAYS: 3650 },
+    '@/lib/limits': { LIMITS: {}, overLimit: () => false, limitTyped: (_a: string, b: string) => b, clip: (s: string) => s, centsAmount: (n: number) => n, parseRefillDays: () => 30, MAX_REFILL_DAYS: 3650 },
     '@/store/FamilyStore': { useFamily: () => ({ state: store.state, me: store.state.members[0], member: (id: string) => store.state.members.find((m: any) => m.id === id), mode, update: store.update, save: store.save, refresh: async () => {}, reset() {}, signOut() {}, leaveDemo() {}, isAdmin: false }) },
     ...given,
   };
@@ -125,6 +125,7 @@ for (const c of SHEETS) {
 }
 
 const meetingRun = (store: any, guard: boolean[] = []) => mount('app/tools/meeting-run.tsx', store, {
+  '@/lib/meetingNext': { nextMeetingAfter: () => null },
   '@/components/together/useTogether': { useTogether: () => ({ lovedName: 'Jordan', helper: true, current: null }) },
   '@/components/unsavedChanges': { useUnsavedGuard: (dirty: boolean) => guard.push(dirty) },
   '@/lib/dates': days,

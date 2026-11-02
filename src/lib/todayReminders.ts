@@ -18,16 +18,17 @@ export const remindsApptCheckIn = (s: FamilyState, me: Member, synced: boolean, 
   a.memberId === me.id || (noAccount(s, a.memberId, synced) && canManageFamily(me, s.members, demo));
 
 /**
- * A naloxone kit to replace: its holder's; with no holder, its creator's. When the holder has no account or has left
- * (or is gone), the creator's if they're a current member with an account, otherwise a parent or partner's.
+ * A naloxone kit to replace: its holder's. When there is no holder (a shared spot, or the holder's row was deleted),
+ * or the holder has no account or has left, the creator's if they're a current member with an account (any member
+ * in the demo); otherwise (creator left, has no account or was deleted) a parent or partner's, so it always reaches
+ * someone.
  */
 export function remindsKit(s: FamilyState, me: Member, synced: boolean, demo: boolean, k: NaloxoneKit) {
-  if (!k.holderId) return k.createdBy === me.id;
   if (k.holderId === me.id) return true;
-  const holder = s.members.find((x) => x.id === k.holderId);
-  const holderReachable = !!holder && !holder.left && (!!holder.userId || !synced);
-  if (holderReachable) return false;
-  const creator = s.members.find((x) => x.id === k.createdBy);
-  if (creator && !creator.left && (!!creator.userId || !synced)) return creator.id === me.id;
+  const find = (id: string | undefined) => (id ? s.members.find((x) => x.id === id) : undefined);
+  const reachable = (m: Member | undefined): m is Member => !!m && !m.left && (!!m.userId || !synced);
+  if (reachable(find(k.holderId))) return false;
+  const creator = find(k.createdBy);
+  if (reachable(creator)) return creator.id === me.id;
   return canManageFamily(me, s.members, demo);
 }

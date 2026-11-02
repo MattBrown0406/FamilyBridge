@@ -60,3 +60,18 @@ test('naloxone kit: the holder, else the creator if current with an account, els
   assert.equal(r.remindsKit(s, mom, true, false, kit('gran', undefined)), true);
   assert.match(source('app/(tabs)/index.tsx'), /for \(const k of state\.naloxoneKits\.filter\(\(x\) => remindsKit\(state, me, synced, demo, x\)\)\)/);
 });
+
+// Round 67: a shared-spot kit (no holder) whose creator left or whose creator row was deleted reaches a parent or partner.
+test('naloxone kit with no holder: the creator if current with an account, else a parent or partner', () => {
+  const kit = (createdBy: string | undefined) => ({ id: 'k', createdBy, location: 'x', kind: 'nasal', createdAt: '' });
+  assert.equal(r.remindsKit(s, sib, true, false, kit('sib')), true);
+  assert.equal(r.remindsKit(s, mom, true, false, kit('sib')), false);
+  for (const c of ['gone', 'gran', undefined]) {
+    assert.equal(r.remindsKit(s, mom, true, false, kit(c)), true, `creator ${c}: the parent`);
+    assert.equal(r.remindsKit(s, sib, true, false, kit(c)), false, `creator ${c}: not a sibling`);
+  }
+  // A holder whose row was deleted (holder id kept, no row): as no holder.
+  assert.equal(r.remindsKit(s, sib, true, false, { ...kit('sib'), holderId: 'deleted' }), true);
+  // The offline demo: the creator, as before.
+  assert.equal(r.remindsKit(s, sib, false, true, kit('sib')), true);
+});

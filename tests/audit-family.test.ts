@@ -4,6 +4,7 @@ import * as serverClock from '../src/lib/serverClock';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import ts from 'typescript';
+import { todayReminders } from './helpers/todayReminders';
 
 /** An update double that also answers .select('id') (pushDiff reads back the rows its updates changed). */
 const selectable = (o: { eq: (...a: any[]) => Promise<any> }) => ({ eq: (...a: any[]) => { const p = o.eq(...a); return Object.assign(p, { select: () => p }); } });
@@ -543,6 +544,7 @@ function reminderHarness() {
   let cancellations = 0;
   let schedule = async (item: any) => { scheduled.push(item); return 'id'; };
   const module = loadModule('src/lib/reminders.ts', {
+    '@/lib/todayReminders': todayReminders(),
     'react-native': { Platform: { OS: 'ios' } },
     '@/lib/dates': datesForSafety,
     '@/lib/safety': safetyModule,

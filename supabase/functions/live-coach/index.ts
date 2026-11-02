@@ -9,8 +9,9 @@ const MAX_BODY = 256 * 1024;
 
 // Cut text by characters (code points, as Postgres char_length counts them), never through an emoji: a cut by
 // UTF-16 units can leave half a surrogate pair, which fails length checks and isn't valid text to send on.
-const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));
-const cutEnd = (s: string, n: number) => (s.length <= n ? s : Array.from(s).slice(-n).join(''));
+// The raw string is sliced first (n code points are at most 2n code units), so a huge field isn't spread whole.
+const cut = (s: string, n: number) => (s.length <= n ? s : Array.from(s.slice(0, 2 * n)).slice(0, n).join(''));
+const cutEnd = (s: string, n: number) => (s.length <= n ? s : Array.from(s.slice(-2 * n)).slice(-n).join(''));
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 // The platform ends a request at 150 s. The model call (with its retry, if any) gives up well before that, so a failure is

@@ -582,6 +582,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             void clearReminders().catch(() => { if (!stale()) setCleanupError(reminderCleanupError()); });
             // No family now: a first-step mark from one made here before is over.
             void clearFreshFamily();
+            // remove_member deleted this person's push tokens: the next family or practice they land in claims one again.
+            pushFor.current = null;
+            pushAsked.current = null;
             go('noFamily');
             return;
           }
@@ -594,6 +597,8 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             void clearReminders().catch(() => { if (!stale()) setCleanupError(reminderCleanupError()); });
             setPendingFamilyName(membership.familyName ?? null);
             void clearFreshFamily();
+            pushFor.current = null;
+            pushAsked.current = null;
             go('pending');
             return;
           }

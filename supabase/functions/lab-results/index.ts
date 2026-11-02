@@ -175,13 +175,16 @@ const LEFT_FAMILY = 'tested person is no longer in this family';
 // which still never leaves half a surrogate pair).
 const cut = (s: string, n: number) => {
   if (s.length <= n) return s;
-  const points = Array.from(s);
+  // Only the head is looked at (n code points are at most 2n code units; one more unit tells "longer than n"), so a
+  // huge field isn't spread whole. A grapheme cut short at the head's end never fits, as the head holds more than n.
+  const head = s.slice(0, 2 * n + 1);
+  const points = Array.from(head);
   if (points.length <= n) return s;
   const Segmenter = (Intl as unknown as { Segmenter?: new (l?: string, o?: { granularity: 'grapheme' }) => { segment: (t: string) => Iterable<{ segment: string }> } }).Segmenter;
   if (!Segmenter) return points.slice(0, n).join('');
   let out = '';
   let count = 0;
-  for (const { segment } of new Segmenter(undefined, { granularity: 'grapheme' }).segment(s)) {
+  for (const { segment } of new Segmenter(undefined, { granularity: 'grapheme' }).segment(head)) {
     const size = Array.from(segment).length;
     if (count + size > n) break;
     out += segment;

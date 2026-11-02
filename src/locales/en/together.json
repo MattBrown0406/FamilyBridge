@@ -423,6 +423,7 @@
     "options": "Treatment options",
     "optionsEmpty": "Add two or three programs you've already called — ideally ones that take your insurance.",
     "addOption": "Add an option",
+    "optionsFull": "A plan holds {{count}} options. Remove one to add another.",
     "optionName": "Program name",
     "optionPhone": "Phone",
     "optionUrl": "Website",
@@ -441,6 +442,7 @@
       "Phone charger"
     ],
     "addItem": "Add item",
+    "bagFull": "The list holds {{count}} items. Remove one to add another.",
     "invitation": "The invitation",
     "invitationPlaceholder": "e.g. We love you and we're not angry. A bed is ready today. Will you let us take you?",
     "messenger": "Who should ask",
@@ -535,6 +537,7 @@
     "decisionPlaceholder": "What did we agree?",
     "addDecision": "Add decision",
     "addToPact": "Add to our pact",
+    "pactTooLong": "Shorten it to {{max}} characters to add it to your pact.",
     "finish": "Finish the meeting",
     "saved": "Meeting saved. Well done, all of you.",
     "scheduleNext": "Schedule the next one"

@@ -48,7 +48,7 @@ test('meeting run: two taps on Finish save one meeting', () => {
   const { default: MeetingRun } = loadModule('app/tools/meeting-run.tsx', {
     ...common, react: h.react, 'react-native': { Text: 'Text', View: 'View' }, '@/components/together/WeekSummaryCard': { WeekSummaryCard: 'WS' },
     '@/components/together/useTogether': { useTogether: () => ({ lovedName: 'Jordan', helper: true, current: null }) },
-    '@/lib/dates': { addDays: (d: Date, k: number) => new Date(d.getTime() + k * 864e5), relTime: () => '' }, '@/lib/id': { uid: () => `id${n++}` }, '@/lib/limits': { clip: (x: string) => x },
+    '@/lib/dates': { addDays: (d: Date, k: number) => new Date(d.getTime() + k * 864e5), relTime: () => '' }, '@/lib/id': { uid: () => `id${n++}` }, '@/lib/limits': { clip: (x: string) => x, overLimit: () => false }, '@/lib/meetingNext': { nextMeetingAfter: () => '' },
     '@/lib/scores': { familyMembers: (st: any) => st.members }, '@/lib/together': { currentPact: () => null, PACT_LINES: 10, splitTopic: () => null }, '@/store/FamilyStore': s.family,
   });
   const render = () => { h.reset(); return all(MeetingRun()); };

@@ -11,13 +11,16 @@ import { readJson, SMALL_BODY, tooLarge } from '../_shared/body.ts';
 // which still never leaves half a surrogate pair).
 const cut = (s: string, n: number) => {
   if (s.length <= n) return s;
-  const points = Array.from(s);
+  // Only the head is looked at (n code points are at most 2n code units; one more unit tells "longer than n"), so a
+  // huge field isn't spread whole. A grapheme cut short at the head's end never fits, as the head holds more than n.
+  const head = s.slice(0, 2 * n + 1);
+  const points = Array.from(head);
   if (points.length <= n) return s;
   const Segmenter = (Intl as unknown as { Segmenter?: new (l?: string, o?: { granularity: 'grapheme' }) => { segment: (t: string) => Iterable<{ segment: string }> } }).Segmenter;
   if (!Segmenter) return points.slice(0, n).join('');
   let out = '';
   let count = 0;
-  for (const { segment } of new Segmenter(undefined, { granularity: 'grapheme' }).segment(s)) {
+  for (const { segment } of new Segmenter(undefined, { granularity: 'grapheme' }).segment(head)) {
     const size = Array.from(segment).length;
     if (count + size > n) break;
     out += segment;
@@ -39,25 +42,12 @@ const CORS = {
 const APPROVER_ROLES = ['parent', 'spouse', 'grandparent'];
 /** Same as HUDDLE_SIGNS in src/lib/safety.ts. */
 const HUDDLE_SIGNS = 3;
-// Appointment types, as in the app's appointments.json (kinds), for unnamed appointments.
-const APPT_KIND_EN: Record<string, string> = { therapy: 'Therapy', psychiatry: 'Psychiatry', medical: 'Medical', 'family-therapy': 'Family therapy', IOP: 'IOP / program', 'drug-test': 'Drug test', sponsor: 'Sponsor' };
-const APPT_KIND_ES: Record<string, string> = { therapy: 'Terapia', psychiatry: 'Psiquiatría', medical: 'Médica', 'family-therapy': 'Terapia familiar', IOP: 'IOP / programa', 'drug-test': 'Prueba de drogas', sponsor: 'Padrino' };
-/** "What's happening right now?" situations, as the push notification names them. */
-const SITUATIONS: Record<string, [string, string]> = {
-  unresponsive: ['Someone may be overdosing', 'Alguien podría estar teniendo una sobredosis'],
-  suicide: ['Someone is talking about suicide or self-harm', 'Alguien habla de suicidio o de hacerse daño'],
-  angry: ['Things are angry or unsafe at home', 'Hay enojo o peligro en casa'],
-  intoxicated: ['Your loved one is drunk or high', 'Tu ser querido está bajo los efectos del alcohol o las drogas'],
-  money: ['Your loved one is asking for money', 'Tu ser querido está pidiendo dinero'],
-  found: ['Drugs or alcohol were found', 'Se encontraron drogas o alcohol'],
-  missing: ['Your loved one can’t be reached', 'No se logra localizar a su ser querido'],
-  lying: ['A lie or a broken promise came out', 'Salió a la luz una mentira o una promesa rota'],
-  usingAgain: ['Your loved one may be using again', 'Puede que su ser querido haya vuelto a consumir'],
-  refusesHelp: ['Your loved one is refusing help', 'Tu ser querido está rechazando la ayuda'],
-  wantsHelp: ['Your loved one is asking for help', 'Tu ser querido está pidiendo ayuda'],
-  leavingTreatment: ['Your loved one wants to leave treatment', 'Tu ser querido quiere dejar el tratamiento'],
-  other: ['A hard moment at home', 'Un momento difícil en casa'],
-};
+// Pushes show on the lock screen (Android shows their text by default): the family-safety, came-home, missed-appointment
+// and money-request ones say who and that something needs them; what happened (a situation, a place, an appointment, an
+// amount) stays in the app.
+
+/** A practice is emailed about one family's urgent messages at most this often (each one is still pushed). */
+const URGENT_EMAIL_GAP_MS = 10 * 60e3;
 
 type Event = 'member_pending' | 'finance_request' | 'finance_vote' | 'pause' | 'appointment_missed' | 'win' | 'boundary_proposed' | 'care_message' | 'care_task' | 'crisis_started' | 'handoff_request' | 'handoff_accepted' | 'care_completed' | 'pro_chat' | 'ask' | 'pact_updated' | 'trust_earned' | 'moment' | 'warning_sign' | 'came_home';
 interface Member { id: string; user_id: string | null; name: string; role: string; status: string; left_at?: string | null; created_at?: string }
@@ -138,6 +128,9 @@ async function handle(req: Request): Promise<Response> {
     copy.en = { title: en[0], message: en[1] };
     copy.es = { title: es[0], message: es[1] };
   };
+  // Further recipients who get a copy of their own (the referring practice on an accepted handoff). Someone among the
+  // main recipients gets only the main copy.
+  const extra: { recipients: Member[]; copy: typeof copy }[] = [];
 
   let senderUserId: string | null = userId;
   type Lang = 'en' | 'es';
@@ -207,8 +200,16 @@ async function handle(req: Request): Promise<Response> {
             [`${h.from_org_name} recomienda ${h.to_org_name}`, `Revisa la transferencia y elige qué compartir. Abre FamilyBridge para aprobar.`]);
     } else {
       const staffTo = await staffOf(h.to_org);
-      const staffFrom = h.from_org ? await staffOf(h.from_org) : [];
-      recipients = asRecipients([...staffTo, ...staffFrom]);
+      // An invitation's from_org is the inviting practice itself: only the receiving copy goes to it.
+      const staffFrom = h.from_org && h.from_org !== h.to_org ? await staffOf(h.from_org) : [];
+      recipients = asRecipients(staffTo);
+      if (staffFrom.length) {
+        const f = { en: fam?.name ?? 'A family', es: fam?.name ?? 'Una familia' };
+        extra.push({
+          recipients: asRecipients(staffFrom),
+          copy: { en: { title: `${f.en} moved to ${h.to_org_name}`, message: `${f.en} accepted your referral to ${h.to_org_name}.` }, es: { title: `${f.es} pasó a ${h.to_org_name}`, message: `${f.es} aceptó tu derivación a ${h.to_org_name}.` } },
+        });
+      }
       emailTo = await emailsOf(staffTo.map((st) => st.user_id));
       if (h.kind === 'invite')
         set([`New client: ${fam?.name ?? 'A family'}`, `${fam?.name ?? 'A family'} accepted your invitation and is now an ongoing family in your caseload.`],
@@ -263,7 +264,7 @@ async function handle(req: Request): Promise<Response> {
       recipients = asRecipients(staff);
       if (row.urgent) {
         set([`🚨 URGENT — ${fam?.name ?? who}`, `${who}: ${row.text}`], [`🚨 URGENTE — ${fam?.name ?? who}`, `${who}: ${row.text}`]);
-        emailTo = await emailsOf(staff.map((st) => st.user_id));
+        if (await urgentEmailDue(admin, row)) emailTo = await emailsOf(staff.map((st) => st.user_id));
       } else {
         set([`${who} (${practice})`, row.text], [`${who} (${practice})`, row.text]);
       }
@@ -288,7 +289,11 @@ async function handle(req: Request): Promise<Response> {
       }
     }
     if (emailTo.length) {
-      queueEmail(emailTo, { en: 'Open FamilyBridge to reply.', es: 'Abre FamilyBridge para responder.' });
+      // Only an urgent family message is emailed, at most once every 10 minutes per family and practice.
+      queueEmail(emailTo, {
+        en: 'Open FamilyBridge to reply. More urgent messages may follow in the app (this email is sent at most once every 10 minutes).',
+        es: 'Abre FamilyBridge para responder. Puede que lleguen más mensajes urgentes en la app (este correo se envía como máximo una vez cada 10 minutos).',
+      });
       emailTo = [];
     }
   } else if (event === 'member_pending') {
@@ -345,9 +350,8 @@ async function handle(req: Request): Promise<Response> {
     const helpers = (await membersOf(familyId!)).filter((m) => isCurrent(m) && m.user_id && m.role !== 'recovery');
     if (event === 'moment') {
       if (!row.told_family) return json({ sent: 0 });
-      const [en, es] = SITUATIONS[row.situation] ?? SITUATIONS.other;
       recipients = helpers;
-      set([`${me.name} is handling something right now`, `${en}. Open FamilyBridge to see the plan and back them up.`], [`${me.name} está manejando algo ahora mismo`, `${es}. Abre FamilyBridge para ver el plan y darle tu apoyo.`]);
+      set([`${me.name} needs the family right now`, 'Open FamilyBridge to see what’s happening and back them up.'], [`${me.name} necesita a la familia ahora mismo`, 'Abre FamilyBridge para ver qué está pasando y darle tu apoyo.']);
     } else {
       // Only when signs reach a huddle (HUDDLE_SIGNS distinct signs in 7 days), and at most once every 3 days.
       const { data: recent, error: recentError } = await admin.from('warning_observations').select('sign').eq('family_id', familyId).gte('created_at', new Date(Date.now() - 7 * 864e5).toISOString());
@@ -386,11 +390,9 @@ async function handle(req: Request): Promise<Response> {
     // The loved one may have no account of their own: they're found among every current member.
     const loved = current.find((m) => m.role === 'recovery');
     recipients = everyone.filter((m) => m.role !== 'recovery');
-    const from: Record<string, [string, string]> = { treatment: ['treatment', 'el tratamiento'], detox: ['detox', 'la desintoxicación'], jail: ['jail', 'la cárcel'], hospital: ['the hospital', 'el hospital'], other: ['time away', 'un tiempo fuera'] };
-    const [fEn, fEs] = from[home.from ?? 'other'] ?? from.other;
     set(
-      [`${loved?.name ?? 'Your loved one'} is home from ${fEn}`, 'After time without using, tolerance is lower and overdose risk is higher. Make sure there’s naloxone (Narcan) in the house and everyone knows where it is.'],
-      [`${loved?.name ?? 'Tu ser querido'} volvió de ${fEs}`, 'Después de un tiempo sin consumir, la tolerancia es menor y el riesgo de sobredosis, mayor. Asegúrense de tener naloxona (Narcan) en casa y de que todos sepan dónde está.'],
+      [`${loved?.name ?? 'Your loved one'} is home`, 'After time without using, tolerance is lower and overdose risk is higher. Make sure there’s naloxone (Narcan) in the house and everyone knows where it is.'],
+      [`${loved?.name ?? 'Tu ser querido'} está en casa`, 'Después de un tiempo sin consumir, la tolerancia es menor y el riesgo de sobredosis, mayor. Asegúrense de tener naloxona (Narcan) en casa y de que todos sepan dónde está.'],
     );
   } else {
     const table = { finance_request: 'finance_requests', finance_vote: 'finance_requests', pause: 'chat_messages', appointment_missed: 'appointments', win: 'wins', boundary_proposed: 'boundaries' }[event];
@@ -408,8 +410,7 @@ async function handle(req: Request): Promise<Response> {
 
     if (event === 'finance_request') {
       recipients = approversOf(active).filter((m) => m.id !== me.id && m.id !== row.requester_id);
-      const amt = money(Number(row.amount));
-      set(['Money request', `${name(row.requester_id)} requested ${amt} — ${row.purpose}. Your vote is needed.`], ['Solicitud de dinero', `${name(row.requester_id)} pidió ${amt} — ${row.purpose}. Se necesita tu voto.`]);
+      set(['Money request', `${name(row.requester_id)} made a money request. Open FamilyBridge to vote.`], ['Solicitud de dinero', `${name(row.requester_id)} hizo una solicitud de dinero. Abre FamilyBridge para votar.`]);
     } else if (event === 'finance_vote') {
       if (row.status === 'pending') return json({ sent: 0 });
       recipients = all.filter((m) => m.id === row.requester_id);
@@ -430,14 +431,7 @@ async function handle(req: Request): Promise<Response> {
       // A coaching line for the helpers: not sent to the person who missed it, as the other helper pushes leave out
       // the person they're about, and not to the person in recovery when it's someone else's.
       recipients = all.filter((m) => m.id !== row.member_id && m.role !== 'recovery');
-      // An unnamed appointment is saved with no title: name it by its type in each reader's language.
-      const kind = String(row.kind ?? '');
-      const title = String(row.title ?? '').trim();
-      // Older versions saved the type label (in the adder's language) or the type key when nothing was typed.
-      const typed = title && title !== kind && title !== APPT_KIND_EN[kind] && title !== APPT_KIND_ES[kind] ? title : '';
-      const enTitle = typed || (APPT_KIND_EN[kind] ?? 'an appointment');
-      const esTitle = typed || (APPT_KIND_ES[kind] ?? 'una cita');
-      set(['Missed appointment', `${name(row.member_id)} missed ${enTitle}. A good moment for a calm check-in.`], ['Cita perdida', `${name(row.member_id)} faltó a ${esTitle}. Buen momento para hablar con calma.`]);
+      set(['Missed appointment', `${name(row.member_id)} missed an appointment. A good moment for a calm check-in.`], ['Cita perdida', `${name(row.member_id)} faltó a una cita. Buen momento para hablar con calma.`]);
     } else if (event === 'win') {
       recipients = all;
       set([`${name(row.member_id)} shared a win 🎉`, row.text], [`${name(row.member_id)} compartió un logro 🎉`, row.text]);
@@ -457,15 +451,25 @@ async function handle(req: Request): Promise<Response> {
 
   const none: PushResult = { sent: 0, failed: 0, dead: [] };
   const sendPush = async (): Promise<PushResult> => {
-    const userIds = recipients.map((m) => m.user_id).filter((x): x is string => !!x && x !== senderUserId);
-    if (!userIds.length) return none;
-    const { data: tokens, error: tokensError } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
-    if (tokensError) throw tokensError; // not "nobody has the app"
-    const rows = (tokens ?? []) as { token: string; locale: 'en' | 'es' }[];
-    if (!rows.length) return none;
-    // In chunks Expo accepts; tokens Expo says are dead are dropped. Title and body are cut (a long family, member or
-    // org name could otherwise push the message past Expo's 4096-byte limit and it would be lost).
-    return sendExpoPush(admin, rows.map((r) => ({ to: r.token, title: cut(copy[r.locale === 'es' ? 'es' : 'en'].title, 100), body: cut(copy[r.locale === 'es' ? 'es' : 'en'].message, 180), sound: 'default', data: { event, id } })));
+    const seen = new Set<string>(senderUserId ? [senderUserId] : []);
+    const msgs: { to: string; title: string; body: string; sound: string; data: Record<string, unknown> }[] = [];
+    for (const g of [{ recipients, copy }, ...extra]) {
+      const userIds = [...new Set(g.recipients.map((m) => m.user_id).filter((x): x is string => !!x && !seen.has(x)))];
+      userIds.forEach((x) => seen.add(x));
+      if (!userIds.length) continue;
+      const { data: tokens, error: tokensError } = await admin.from('push_tokens').select('token, locale').in('user_id', userIds);
+      if (tokensError) throw tokensError; // not "nobody has the app"
+      const rows = (tokens ?? []) as { token: string; locale: 'en' | 'es' }[];
+      // Title and body are cut (a long family, member or org name could otherwise push the message past Expo's
+      // 4096-byte limit and it would be lost).
+      for (const r of rows) {
+        const c = g.copy[r.locale === 'es' ? 'es' : 'en'];
+        msgs.push({ to: r.token, title: cut(c.title, 100), body: cut(c.message, 180), sound: 'default', data: { event, id } });
+      }
+    }
+    if (!msgs.length) return none;
+    // In chunks Expo accepts; tokens Expo says are dead are dropped.
+    return sendExpoPush(admin, msgs);
   };
 
   // The push goes out first and on its own; emails go alongside it and can't stop it (or each other).
@@ -485,6 +489,35 @@ async function handle(req: Request): Promise<Response> {
   // Only what Expo accepted counts as sent; nothing accepted when some had to go is a failure.
   if (failed && !sent) return json({ error: 'push failed', sent, failed }, 502);
   return json({ sent, failed });
+}
+
+/**
+ * Whether this urgent family message is emailed to the practice: the first of a run is, then the next one at least
+ * URGENT_EMAIL_GAP_MS after the last one emailed. Worked out from the urgent family messages of the day before it (their
+ * own times), so nothing extra is stored and every call agrees. A failed read, or not finding the message, emails it:
+ * an urgent email is never held back by this check.
+ */
+// deno-lint-ignore no-explicit-any
+async function urgentEmailDue(admin: any, row: Record<string, any>): Promise<boolean> {
+  try {
+    const at = row.at ? new Date(row.at).getTime() : Date.now();
+    if (!Number.isFinite(at)) return true;
+    const { data, error } = await admin.from('care_messages').select('id, at, sender_member_id').eq('family_id', row.family_id).eq('org_id', row.org_id).eq('urgent', true)
+      .gte('at', new Date(at - 864e5).toISOString()).lte('at', new Date(at).toISOString()).order('at', { ascending: true }).order('id', { ascending: true }).limit(1000);
+    if (error || !data) return true;
+    let last = -Infinity;
+    for (const m of data as { id: string; at: string; sender_member_id: string | null }[]) {
+      if (!m.sender_member_id) continue;
+      const t = new Date(m.at).getTime();
+      const due = t - last >= URGENT_EMAIL_GAP_MS;
+      if (due) last = t;
+      if (m.id === row.id) return due;
+    }
+    return true;
+  } catch (e) {
+    console.error('notify: urgent email check', e);
+    return true;
+  }
 }
 
 function json(data: unknown, status = 200) {

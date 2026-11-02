@@ -45,7 +45,9 @@ test('notify: a money request or vote shows cents when there are any, whole doll
   ];
   const h = setup({ family_members: members, finance_requests: requests, push_tokens: [{ user_id: 'u1', token: 'T1', locale: 'en' }, { user_id: 'u2', token: 'T2', locale: 'en' }] });
   for (const id of ['r1', 'r2', 'r3']) await h.call({ Authorization: 'Bearer x' }, { event: 'finance_request', id });
-  assert.deepEqual(h.sent.map((m) => m.body.match(/requested (\S+)/)?.[1]), ['$12.50', '$0.40', '$40']);
+  // Round 67: the request push (to the voters) shows no amount on the lock screen; the requester's own result does.
+  assert.equal(h.sent.length, 3);
+  for (const m of h.sent) assert.doesNotMatch(m.body, /\$/);
   h.sent.length = 0;
   // The requester (u1) is told how their request went, by the member who voted (u2).
   h.user.id = 'u2';

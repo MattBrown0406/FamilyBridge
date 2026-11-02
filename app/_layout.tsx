@@ -81,7 +81,8 @@ function Gate() {
     else if ((mode === 'demo' || mode === 'synced') && (at === 'welcome' || at === 'onboarding' || at === 'pending' || at === 'pro' || at === 'offline')) router.replace('/');
   }, [mode, at, segments, isAdmin, session]);
 
-  // Real accounts only: remind this person about their own doses and appointments. Also re-checked when the app
+  // Real accounts only: remind this person about the doses, appointments and kits Today reminds them of (their own and
+  // a no-account member's they look after). Also re-checked when the app
   // comes back to the foreground (e.g. right after they allow notifications).
   const [foreground, setForeground] = useState(0);
   useEffect(() => {
@@ -91,15 +92,15 @@ function Gate() {
   useEffect(() => {
     if (mode !== 'synced' || !me) return;
     syncReminders(state, me.id, {
-      doseTitle: (med) => t('reminders:doseTitle', { med }),
+      doseTitle: (med, whose) => (whose !== undefined ? t('reminders:doseTitleFor', { med, name: whose }) : t('reminders:doseTitle', { med })),
       doseBody: (dose) => doseBodyText(t, dose),
-      apptTitle: (title, kind) => t('reminders:apptTitle', { title: apptName({ title, kind }, t) }),
+      apptTitle: (title, kind, whose) => t(whose !== undefined ? 'reminders:apptTitleFor' : 'reminders:apptTitle', { title: apptName({ title, kind }, t), name: whose }),
       apptBody: (provider) => t('reminders:apptBody', { provider }),
       kitTitle: () => t('safety:reminders.kitTitle'),
       kitBody: (where, day, today) => (today ? t('safety:reminders.kitExpiredBody', { where }) : t('safety:reminders.kitBody', { where, day: fmtDay(day) })),
       outreachTitle: () => t('safety:reminders.outreachTitle'),
       outreachBody: () => t('safety:reminders.outreachBody', { name: recoveryMember(state)?.name.split(' ')[0] ?? '' }),
-    }).catch(() => { /* Next foreground/state change retries; never leak native error payloads. */ });
+    }, { synced: true, demo: false }).catch(() => { /* Next foreground/state change retries; never leak native error payloads. */ });
   }, [mode, me, state, t, foreground]);
 
   if (mode === 'loading') {
