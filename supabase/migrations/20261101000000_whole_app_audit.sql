@@ -3609,7 +3609,7 @@ end $$;
 --     family had already removed (left_at set, never an account), though a placeholder never posted. It now clears
 --     only when the person could have been quoted: an active member with an account, or anyone whose chat or care
 --     messages this removal deleted (which keeps 59s's case: an account the family already removed, with its chat).
---     A pending member with nothing posted still keeps them.
+--     A pending member with nothing posted still keeps them. (Wrong: see 59x, which replaces this rule.)
 create or replace function public.admin_remove_member(p_member uuid)
 returns text language plpgsql security definer set search_path = public as $$
 declare fid uuid; target family_members; n_chat bigint; n_care bigint;
@@ -3629,6 +3629,38 @@ begin
   get diagnostics n_care = row_count;
   -- Stored Family Insights quote their words: cleared when the person could have been quoted.
   if (target.status = 'active' and target.user_id is not null) or n_chat > 0 or n_care > 0 then
+    perform clear_family_insights(fid);
+  end if;
+  delete from family_members where id = p_member;
+  return 'removed';
+end $$;
+revoke all on function public.admin_remove_member(uuid) from public, anon, authenticated;
+grant execute on function public.admin_remove_member(uuid) to service_role;
+
+-- 59x) 59w cleared insights only for an active account or when the removal deleted chat or care messages, but the
+--     member delete also cascades away everything else insights quote: their check-ins, conversation logs, moments,
+--     warning observations, outreach, finance requests and boundaries, and pause notices they posted (posted_by,
+--     member_id null). A placeholder has such content too, logged for them by other members (can_act_for). So
+--     admin_remove_member now clears for every active target (account, former account or placeholder alike) and
+--     keeps the insights only for a pending member, who never had anything in the family. delete_account_membership
+--     already clears for any active member.
+create or replace function public.admin_remove_member(p_member uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare fid uuid; target family_members;
+begin
+  select family_id into fid from family_members where id = p_member;
+  if fid is null then return 'gone'; end if;
+  perform 1 from families where id = fid for update;
+  select * into target from family_members where id = p_member;
+  if target.id is null then return 'gone'; end if;
+  if target.status = 'active' and target.user_id is not null and not exists (
+       select 1 from family_members m where m.family_id = fid and m.id <> p_member and m.user_id is not null and m.status = 'active') then
+    raise exception 'last_account';
+  end if;
+  delete from chat_messages where member_id = p_member;
+  delete from care_messages where sender_member_id = p_member;
+  -- Stored Family Insights may quote anything of theirs the member delete removes: cleared for every active member.
+  if target.status = 'active' then
     perform clear_family_insights(fid);
   end if;
   delete from family_members where id = p_member;

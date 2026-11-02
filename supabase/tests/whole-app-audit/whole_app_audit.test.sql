@@ -4278,7 +4278,7 @@ do $$ begin
 end $$;
 
 -- 59s) A member the family removed (remove_member), whose words an insight then quotes, removed later in the admin
---      portal: their chat goes and so do the family's insights. A placeholder that never had an account doesn't clear.
+--      portal: their chat goes and so do the family's insights. (Placeholders: see 59x.)
 reset role;
 insert into auth.users(id) values ('00000000-0000-0000-0000-00000005c0a1'), ('00000000-0000-0000-0000-00000005c0a2');
 insert into families(id, name) values ('00000000-0000-0000-0000-00000005c0f1', 'Left 59s');
@@ -4295,9 +4295,6 @@ reset role;
 insert into family_insights(family_id, trigger, data, created_at)
   values ('00000000-0000-0000-0000-00000005c0f1', 'daily', '{"window": {"signals": [{"quote": "Sib''s words"}]}}', clock_timestamp());
 do $$ begin
-  -- A placeholder never had an account: removing it in the admin portal keeps the insight.
-  assert admin_remove_member('00000000-0000-0000-0000-00000005c0b3') = 'removed', 'Grandma removed';
-  assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-00000005c0f1'), 'kept for a placeholder';
   assert (select left_at is not null and user_id is null and status = 'active' from family_members
           where id = '00000000-0000-0000-0000-00000005c0b2'), 'Sib was removed by the family';
   assert admin_remove_member('00000000-0000-0000-0000-00000005c0b2') = 'removed', 'and now in the admin portal';
@@ -4354,37 +4351,80 @@ do $$ begin
     'a delete still writes one cue and clears the old one';
 end $$;
 
--- 59w) Admin removal clears insights only when the person could have been quoted: a placeholder the family already
---      removed keeps them, a pending member keeps them, a former account whose chat goes clears them.
+-- 59w/59x) Admin removal clears insights for every active member, whatever of theirs the member delete removes (an
+--      insight may quote any of it); only a pending member keeps them. delete_account_membership clears the same way.
 reset role;
-insert into auth.users(id) values ('00000000-0000-0000-0000-00000005f0a1'), ('00000000-0000-0000-0000-00000005f0a2'), ('00000000-0000-0000-0000-00000005f0a3');
-insert into families(id, name) values ('00000000-0000-0000-0000-00000005f0f1', 'Placeholder 59w');
+insert into auth.users(id) values ('00000000-0000-0000-0000-00000005f0a1'), ('00000000-0000-0000-0000-00000005f0a2'),
+  ('00000000-0000-0000-0000-00000005f0a3'), ('00000000-0000-0000-0000-00000005f0a4'), ('00000000-0000-0000-0000-00000005f0a5'),
+  ('00000000-0000-0000-0000-00000005f0a6');
+insert into families(id, name) values ('00000000-0000-0000-0000-00000005f0f1', 'Quotes 59x');
 insert into family_members(id, family_id, user_id, name, role, status) values
   ('00000000-0000-0000-0000-00000005f0b1', '00000000-0000-0000-0000-00000005f0f1', '00000000-0000-0000-0000-00000005f0a1', 'Pa', 'parent', 'active'),
   ('00000000-0000-0000-0000-00000005f0b2', '00000000-0000-0000-0000-00000005f0f1', '00000000-0000-0000-0000-00000005f0a2', 'Sib', 'sibling', 'active'),
   ('00000000-0000-0000-0000-00000005f0b3', '00000000-0000-0000-0000-00000005f0f1', null, 'Grandma', 'grandparent', 'active'),
-  ('00000000-0000-0000-0000-00000005f0b4', '00000000-0000-0000-0000-00000005f0f1', '00000000-0000-0000-0000-00000005f0a3', 'New', 'sibling', 'pending');
-insert into chat_messages(family_id, member_id, text) values ('00000000-0000-0000-0000-00000005f0f1', '00000000-0000-0000-0000-00000005f0b2', 'Sib''s words');
+  ('00000000-0000-0000-0000-00000005f0b4', '00000000-0000-0000-0000-00000005f0f1', '00000000-0000-0000-0000-00000005f0a3', 'New', 'sibling', 'pending'),
+  ('00000000-0000-0000-0000-00000005f0b5', '00000000-0000-0000-0000-00000005f0f1', '00000000-0000-0000-0000-00000005f0a4', 'Aunt', 'sibling', 'active'),
+  ('00000000-0000-0000-0000-00000005f0b6', '00000000-0000-0000-0000-00000005f0f1', '00000000-0000-0000-0000-00000005f0a5', 'Uncle', 'sibling', 'active'),
+  ('00000000-0000-0000-0000-00000005f0b7', '00000000-0000-0000-0000-00000005f0f1', '00000000-0000-0000-0000-00000005f0a6', 'Cousin', 'sibling', 'active');
 set local role authenticated;
+-- Sib's only words: a check-in note. Aunt's only words: a pause notice (posted_by, no member_id).
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000005f0a2';
+insert into check_ins(family_id, member_id, day, mood, stress, note) values ('00000000-0000-0000-0000-00000005f0f1', '00000000-0000-0000-0000-00000005f0b2', current_date, 2, 8, 'Sib private note');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000005f0a4';
+insert into chat_messages(family_id, kind, text) values ('00000000-0000-0000-0000-00000005f0f1', 'pause', 'Aunt asked for a pause');
+-- Uncle's only words: a check-in note. Cousin's only words: a pause notice. (For delete_account_membership.)
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000005f0a5';
+insert into check_ins(family_id, member_id, day, mood, stress, note) values ('00000000-0000-0000-0000-00000005f0f1', '00000000-0000-0000-0000-00000005f0b6', current_date, 3, 6, 'Uncle note');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000005f0a6';
+insert into chat_messages(family_id, kind, text) values ('00000000-0000-0000-0000-00000005f0f1', 'pause', 'Cousin asked for a pause');
+-- Pa logs a check-in for the placeholder, Grandma; then the family removes Sib and Aunt.
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000005f0a1';
-select remove_member('00000000-0000-0000-0000-00000005f0b3');
-select set_config('familybridge.removing', '', true);
+insert into check_ins(family_id, member_id, day, mood, stress, note) values ('00000000-0000-0000-0000-00000005f0f1', '00000000-0000-0000-0000-00000005f0b3', current_date, 3, 5, 'Grandma said X');
 select remove_member('00000000-0000-0000-0000-00000005f0b2');
 select set_config('familybridge.removing', '', true);
+select remove_member('00000000-0000-0000-0000-00000005f0b5');
+select set_config('familybridge.removing', '', true);
 reset role;
-insert into family_insights(family_id, trigger, data, created_at)
-  values ('00000000-0000-0000-0000-00000005f0f1', 'daily', '{"window": {"signals": [{"quote": "Sib''s words"}]}}', clock_timestamp());
+create temp table q59x(who text primary key, quote text);
+insert into q59x values ('pending', 'nothing'), ('sib', 'Sib private note'), ('aunt', 'Aunt asked for a pause'),
+  ('grandma', 'Grandma said X'), ('uncle', 'Uncle note'), ('cousin', 'Cousin asked for a pause');
+create function pg_temp.quote59x(w text) returns void language sql as $f$
+  insert into family_insights(family_id, trigger, data, created_at)
+  select '00000000-0000-0000-0000-00000005f0f1', 'daily', jsonb_build_object('window', jsonb_build_object('signals', jsonb_build_array(jsonb_build_object('quote', quote)))), clock_timestamp()
+  from q59x where who = w;
+$f$;
 do $$ begin
   assert (select left_at is not null and user_id is null and status = 'active' from family_members
-          where id = '00000000-0000-0000-0000-00000005f0b3'), 'Grandma was removed by the family';
-  assert admin_remove_member('00000000-0000-0000-0000-00000005f0b3') = 'removed', 'Grandma removed in the admin portal';
-  assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-00000005f0f1'),
-    'a removed placeholder, who never posted, keeps the insight';
+          where id = '00000000-0000-0000-0000-00000005f0b2'), 'Sib was removed by the family';
+  assert exists (select 1 from chat_messages where posted_by = '00000000-0000-0000-0000-00000005f0b5' and member_id is null), 'Aunt''s pause notice stays after the family removed Aunt';
+  -- A pending member never had anything in the family: keeps.
+  perform pg_temp.quote59x('pending');
   assert admin_remove_member('00000000-0000-0000-0000-00000005f0b4') = 'removed', 'pending member removed';
-  assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-00000005f0f1'), 'a pending member keeps it';
+  assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-00000005f0f1'), 'a pending member keeps the insights';
+  delete from family_insights where family_id = '00000000-0000-0000-0000-00000005f0f1';
+  -- A former account whose only words were a check-in note: clears.
+  perform pg_temp.quote59x('sib');
   assert admin_remove_member('00000000-0000-0000-0000-00000005f0b2') = 'removed', 'former account removed';
-  assert not exists (select 1 from family_insights where family_id = '00000000-0000-0000-0000-00000005f0f1'),
-    'a former account whose chat goes clears it';
+  assert not exists (select 1 from check_ins where member_id = '00000000-0000-0000-0000-00000005f0b2'), 'their check-in goes';
+  assert not exists (select 1 from family_insights where family_id = '00000000-0000-0000-0000-00000005f0f1'), 'a former account with only a check-in note clears';
+  -- A former account whose only words were a pause notice: clears.
+  perform pg_temp.quote59x('aunt');
+  assert admin_remove_member('00000000-0000-0000-0000-00000005f0b5') = 'removed', 'pause-only poster removed';
+  assert not exists (select 1 from chat_messages where posted_by = '00000000-0000-0000-0000-00000005f0b5'), 'their pause notice goes';
+  assert not exists (select 1 from family_insights where family_id = '00000000-0000-0000-0000-00000005f0f1'), 'a pause-only poster clears';
+  -- A placeholder with a check-in another member logged for them: clears.
+  perform pg_temp.quote59x('grandma');
+  assert admin_remove_member('00000000-0000-0000-0000-00000005f0b3') = 'removed', 'placeholder removed';
+  assert not exists (select 1 from check_ins where member_id = '00000000-0000-0000-0000-00000005f0b3'), 'the logged check-in goes';
+  assert not exists (select 1 from family_insights where family_id = '00000000-0000-0000-0000-00000005f0f1'), 'a placeholder with a logged check-in clears';
+  -- delete_account_membership: a member whose only words are a check-in note, or a pause notice, clears too.
+  perform pg_temp.quote59x('uncle');
+  assert delete_account_membership('00000000-0000-0000-0000-00000005f0b6') = 'member', 'Uncle leaves';
+  assert not exists (select 1 from family_insights where family_id = '00000000-0000-0000-0000-00000005f0f1'), 'leaving with only a check-in note clears';
+  perform pg_temp.quote59x('cousin');
+  assert delete_account_membership('00000000-0000-0000-0000-00000005f0b7') = 'member', 'Cousin leaves';
+  assert not exists (select 1 from chat_messages where posted_by = '00000000-0000-0000-0000-00000005f0b7'), 'their pause notice goes';
+  assert not exists (select 1 from family_insights where family_id = '00000000-0000-0000-0000-00000005f0f1'), 'leaving with only a pause notice clears';
 end $$;
 
 select 'whole_app_audit: ok';
