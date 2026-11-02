@@ -64,6 +64,11 @@ Deno.serve(async (req) => {
     const { data: kit, error: kitError } = await admin.from('lab_kits').select('*').eq('lab_id', lab.id).eq('kit_code', r.kitCode).maybeSingle();
     if (kitError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
     if (!kit) { out.push({ kit_code: r.kitCode, ok: false, error: 'unknown kit (not registered in FamilyBridge)' }); continue; }
+    // The tested person agreed to share results with the family they were in: once they have left it, nothing about
+    // this kit is saved there and nobody is told. A permanent refusal (resending can't change it).
+    const { data: tested, error: testedError } = await admin.from('family_members').select('family_id, left_at').eq('id', kit.member_id).maybeSingle();
+    if (testedError) { out.push({ kit_code: r.kitCode, ok: false, error: 'temporary error, please retry' }); continue; }
+    if (!tested || tested.left_at || tested.family_id !== kit.family_id) { out.push({ kit_code: r.kitCode, ok: false, error: LEFT_FAMILY }); continue; }
 
     // A kit reported as resulted with no result to save (no overall result, or one still pending or unclear) would be
     // shown as resulted with nothing in it: it is left as it was and this entry comes back for the lab to resend.
@@ -132,6 +137,9 @@ Deno.serve(async (req) => {
   for (const r of results.slice(MAX_PER_CALL)) out.push({ kit_code: typeof r.kitCode === 'string' ? r.kitCode : '', ok: false, error: 'too many results in one call, please resend' });
   return json({ lab: lab.name, processed: out.length, results: out }, out.every((o) => o.ok) ? 200 : 207);
 });
+
+/** The per-entry refusal for a kit whose tested person has left the family it was registered in. */
+const LEFT_FAMILY = 'tested person is no longer in this family';
 
 // Cut text to at most n characters (code points, as Postgres char_length counts them), backing off to a whole
 // grapheme so a family emoji, a flag or a skin tone isn't split (where Intl.Segmenter is missing, a code-point cut,

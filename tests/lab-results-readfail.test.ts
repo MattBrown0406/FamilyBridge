@@ -12,7 +12,7 @@ function setup(o: { failLookup?: boolean; active?: boolean; fail?: (t: string, o
   const tables: Record<string, Row[]> = {
     lab_partners: [{ id: 'lab1', name: 'Lab', slug: 'generic', active: o.active ?? true, key_hash: createHash('sha256').update(KEY).digest('hex') }],
     lab_kits: [{ id: 'k1', family_id: 'f1', member_id: 'm1', lab_id: 'lab1', kit_code: 'KIT-1234', status: 'registered', test_id: o.testId ?? null }],
-    drug_tests: o.testId ? [{ id: o.testId, lab_id: 'lab1', external_ref: 'KIT-1234', family_id: 'f1', member_id: 'm1', result: 'negative' }] : [], family_members: [], push_tokens: [],
+    drug_tests: o.testId ? [{ id: o.testId, lab_id: 'lab1', external_ref: 'KIT-1234', family_id: 'f1', member_id: 'm1', result: 'negative' }] : [], family_members: [{ id: 'm1', family_id: 'f1', user_id: null, name: 'Sam', status: 'active', left_at: null }], push_tokens: [],
   };
   const d = failDb(tables, (t, op, n) => (o.failLookup && t === 'lab_partners') || (o.fail?.(t, op, n) ?? false));
   let handler: any;
@@ -117,4 +117,13 @@ test('lab-results: a failed check of whether a saved result is linked says "temp
   const r = await h.call(RESULT);
   assert.equal(r.body.results[0].error, TEMP);
   assert.equal(h.tables.lab_kits[0].test_id, null);
+});
+
+// Round 62: the read of the tested person (whether they left) failing is a temporary error, never a save.
+test('lab-results: a failed read of the tested person says "temporary error, please retry" and saves nothing', async () => {
+  const h = setup({ fail: (t, op) => t === 'family_members' && op === 'select' });
+  const r = await h.call({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' });
+  assert.equal(r.status, 207);
+  assert.deepEqual(r.body.results, [{ kit_code: 'KIT-1234', ok: false, error: 'temporary error, please retry' }]);
+  assert.deepEqual(h.tables.drug_tests, []);
 });

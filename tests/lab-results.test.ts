@@ -294,3 +294,24 @@ test('lab-results: several first-time results are pushed together at the end, in
   assert.equal((h.pushes[0] as Row[]).length, 3);
   assert.deepEqual((h.pushes[0] as Row[]).map((m) => m.data.id), h.tables.drug_tests.map((t) => t.id));
 });
+
+// Round 62: a kit whose tested person has since left the family is refused for good: no result saved in the family
+// they left, no kit change, and nobody pushed.
+test('lab-results: a result for a tested person who has left the family is refused, unsaved and untold', async () => {
+  const h = harness();
+  h.tables.family_members[0] = { id: 'm1', family_id: 'f1', user_id: null, name: 'Sam', role: 'recovery', status: 'active', left_at: '2026-10-01T00:00:00Z' };
+  h.tables.family_members.push({ id: 'm2', family_id: 'f1', user_id: 'u2', name: 'Mom', role: 'parent', status: 'active', left_at: null });
+  h.tables.push_tokens = [{ user_id: 'u2', token: 'tok-mom', locale: 'en' }];
+  const r = await h.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'positive', collected_at: '2026-10-20', analytes: [{ name: 'FYL', result: 'positive' }] });
+  assert.equal(r.status, 207);
+  assert.deepEqual(r.body.results, [{ kit_code: 'KIT-1234', ok: false, error: 'tested person is no longer in this family' }]);
+  assert.deepEqual(h.tables.drug_tests, []);
+  assert.equal(h.tables.lab_kits[0].status, 'registered');
+  assert.equal(h.tables.lab_kits[0].test_id, null);
+  assert.deepEqual(h.pushes, []);
+  // A tested person still in the family: saved and told, as before.
+  const ok = harness();
+  assert.equal((await ok.send({ kit_code: 'KIT-1234', status: 'resulted', result: 'negative' })).status, 200);
+  assert.equal(ok.tables.drug_tests.length, 1);
+  assert.equal(ok.pushes.length, 1);
+});
