@@ -294,6 +294,7 @@
   "crisisPill_one": "Sesión de crisis · queda {{count}} h",
   "crisisPill_other": "Sesión de crisis · quedan {{count}} h",
   "testsNotShared": "Esta familia no ha compartido las pruebas de drogas con tu práctica.",
+  "testsEmpty": "Esta familia aún no tiene resultados.",
   "logProgramTest": "Registrar una prueba de {{name}}",
   "programTestNote": "La familia verá tu resultado como registrado por tu práctica, y solo tu práctica puede cambiarlo.",
   "correctTest": "Corregir",

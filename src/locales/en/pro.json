@@ -294,6 +294,7 @@
   "crisisPill_one": "Crisis session · {{count}}h left",
   "crisisPill_other": "Crisis session · {{count}}h left",
   "testsNotShared": "This family hasn't shared drug tests with your practice.",
+  "testsEmpty": "No test results yet for this family.",
   "logProgramTest": "Log a test for {{name}}",
   "programTestNote": "Your result is shown to the family as logged by your practice, and only your practice can change it.",
   "correctTest": "Correct",

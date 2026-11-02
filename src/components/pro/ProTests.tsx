@@ -140,7 +140,8 @@ export function ProTests({ row }: { row: CaseRow }) {
         </Card>
       ))}
       <Section title={t('history')}>
-        {tests.length === 0 ? <Small>{t('empty.body')}</Small> : null}
+        {/* The family's own empty line speaks to the family; staff get theirs. */}
+        {tests.length === 0 ? <Small>{tp('testsEmpty')}</Small> : null}
         {tests.map((x) => (
           <Card key={x.id} style={{ gap: space(1.5) }}>
             <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
