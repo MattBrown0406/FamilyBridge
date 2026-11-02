@@ -15,7 +15,22 @@ export const colors = {
   coralSoft: '#FBE7E4',
   plum: '#7A5C99',
   plumSoft: '#EFE9F5',
+  // Text-only deep variants (AA, 4.5:1, on white, on their tint and on coralSoft). Fills, bars and icons keep the
+  // colors above; white text on a fill uses these as the fill (the crisis lines, a cheered win, the sync banner).
+  sunriseDeep: '#8A5A2B',
+  sageDeep: '#406B4B',
+  coralDeep: '#A4443A',
+  plumDeep: '#634A7D',
 };
+
+/** The color to write text in for one of the brand colors: its deep variant where it has one (else the color). */
+export function textColor(color: string): string {
+  if (color === colors.sunrise) return colors.sunriseDeep;
+  if (color === colors.sage) return colors.sageDeep;
+  if (color === colors.coral) return colors.coralDeep;
+  if (color === colors.plum) return colors.plumDeep;
+  return color;
+}
 
 /** FamilyBridge's own brand colors, restored when no white label applies. */
 const DEFAULT_BRAND = { bridge: colors.bridge, bridgeDeep: colors.bridgeDeep, bridgeSoft: colors.bridgeSoft };

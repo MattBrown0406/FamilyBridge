@@ -12,10 +12,11 @@ import { useFamily } from '@/store/FamilyStore';
 import { colors, radius, space } from '@/theme';
 
 const LINES: { id: string; url: string; icon: React.ComponentProps<typeof Ionicons>['name']; color: string }[] = [
-  { id: 'call911', url: 'tel:911', icon: 'call', color: colors.coral },
+  // Deep fills: white text (and the subtitle) on them is AA readable.
+  { id: 'call911', url: 'tel:911', icon: 'call', color: colors.coralDeep },
   { id: 'call988', url: 'tel:988', icon: 'chatbubble-ellipses', color: colors.plum },
   { id: 'samhsa', url: 'tel:18006624357', icon: 'medkit', color: colors.bridge },
-  { id: 'dv', url: 'tel:18007997233', icon: 'shield', color: colors.sunrise },
+  { id: 'dv', url: 'tel:18007997233', icon: 'shield', color: colors.sunriseDeep },
 ];
 
 const NARCAN_STEPS = ['check', 'call', 'naloxone', 'breathing', 'secondDose', 'stay'] as const;

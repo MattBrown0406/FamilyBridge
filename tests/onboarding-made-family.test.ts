@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadModule } from './helpers/module';
 
-function mount(store: { mode: string; createFamily: () => Promise<string | null>; joinFamily?: () => Promise<string | null> }) {
+function mount(store: { mode: string; createFamily: () => Promise<{ error: string | null; created: boolean }>; joinFamily?: () => Promise<string | null> }) {
   const slots: any[] = []; let at = 0; const effects: (() => void)[] = [];
   const react = {
     useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; },
@@ -37,7 +37,7 @@ function mount(store: { mode: string; createFamily: () => Promise<string | null>
 }
 
 test('a family made, then a "start not saved" error: the invite is used up and Today gets its first step', async () => {
-  const store = { mode: 'noFamily', createFamily: async () => { store.mode = 'synced'; return 'The start date did not save'; } };
+  const store = { mode: 'noFamily', createFamily: async () => { store.mode = 'synced'; return { error: 'The start date did not save', created: true }; } };
   const m = mount(store);
   await m.fill(0, 'onboarding.createSubmit');
   assert.deepEqual(m.did, ['clearInvite', 'fresh:null']);
@@ -46,10 +46,30 @@ test('a family made, then a "start not saved" error: the invite is used up and T
 });
 
 test('a create that made nothing keeps the invite; a join after it clears it without a fresh mark', async () => {
-  const store = { mode: 'noFamily', createFamily: async () => 'Network request failed', joinFamily: async () => { store.mode = 'synced'; return null; } };
+  const store = { mode: 'noFamily', createFamily: async () => ({ error: 'Network request failed', created: false }), joinFamily: async () => { store.mode = 'synced'; return null; } };
   const m = mount(store);
   await m.fill(0, 'onboarding.createSubmit');
   assert.deepEqual(m.did, []);
   await m.fill(1, 'onboarding.joinSubmit');
   assert.deepEqual(m.did, ['clearInvite']);
+});
+
+test('made, then the first read fails (offline): the invite is used up and the family marked fresh anyway', async () => {
+  // createFamily answers null, but the store went offline, so this screen never sees "synced".
+  const store = { mode: 'noFamily', createFamily: async () => { store.mode = 'offline'; return { error: null, created: true }; } };
+  const m = mount(store);
+  await m.fill(0, 'onboarding.createSubmit');
+  assert.deepEqual(m.did, ['clearInvite', 'fresh:null']);
+});
+
+test('round 63: made, its start not saved and its first read failed (offline): used up and marked fresh, and the error shows', async () => {
+  // The screen goes to /offline, so "synced" never comes here; only the answer says the family was made.
+  const store = { mode: 'noFamily', createFamily: async () => { store.mode = 'offline'; return { error: 'The start date did not save', created: true }; } };
+  const m = mount(store);
+  await m.fill(0, 'onboarding.createSubmit');
+  assert.deepEqual(m.did, ['clearInvite', 'fresh:null']);
+  assert.ok(m.render().some((n) => n.props?.children === 'The start date did not save'), 'the start error still shows');
+  store.mode = 'synced';
+  m.render();
+  assert.equal(m.did.length, 2, 'the effect does not run them again');
 });

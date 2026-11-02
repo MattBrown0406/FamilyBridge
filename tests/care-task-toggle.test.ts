@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadModule } from './helpers/module';
+import * as careMap from '../src/store/careMap';
 
 const members = [
   { id: 'mom', name: 'Ann', role: 'parent', userId: 'u1' },
@@ -10,7 +11,7 @@ const members = [
   { id: 'gran', name: 'Cy', role: 'grandparent' },
   { id: 'sam', name: 'Sam', role: 'recovery', userId: 'u3', left: true },
 ];
-const careFor = (mode: string, list: any[] = members) =>
+const careFor = (mode: string, list: any[] = members, update: (fn: any) => void = () => {}) =>
   loadModule('src/store/useCare.ts', {
     react: { useCallback: (f: any) => f },
     '@/i18n': { __esModule: true, default: { t: (s: string) => s } },
@@ -20,7 +21,7 @@ const careFor = (mode: string, list: any[] = members) =>
     '@/lib/supabase': { supabase: null },
     '@/store/careMap': { DEFAULT_SCOPES: {}, isLinkLive: () => true, messageTo: () => null, serverNowMs: () => Date.now() },
     '@/lib/purchases': { buyCrisisSession: async () => false, getCrisisPackage: async () => null },
-    '@/store/FamilyStore': { useFamily: () => ({ state: { members: list }, me: list[0], mode, update: () => {}, refresh: async () => {}, poll: async () => {} }) },
+    '@/store/FamilyStore': { useFamily: () => ({ state: { members: list }, me: list[0], mode, update, refresh: async () => {}, poll: async () => {} }) },
   }).useCare();
 const task = (assignedMemberId?: string) => ({ id: 't', familyId: 'f', orgId: 'o', title: 'x', assignedMemberId, dueDay: '2026-01-01' }) as any;
 
@@ -46,16 +47,40 @@ test('offline demo: only your own (nobody has an account there), but a left memb
   assert.equal(c.canToggleTask(task('sam')), true);
 });
 
-test('round 62: a done task for someone who has left can\'t be reopened (synced and demo); an open one can still be ticked', () => {
+test('round 63: a done task for someone who has left can be reopened, and reopens as a whole-family task (synced and demo)', async () => {
   const done = { ...task('sam'), doneAt: '2026-08-30T10:00:00.000Z', doneByMemberId: 'sam' };
+  const sync = loadModule('src/store/sync.ts', { '@/lib/dates': { dayKey: () => '2026-10-31' }, '@/store/careMap': careMap });
   for (const [mode, list] of [['synced', members], ['demo', members.map(({ userId, ...m }) => m)]] as const) {
     const c = careFor(mode, list as any[]);
-    assert.equal(c.canToggleTask(done), false, `${mode}: stays done`);
+    assert.equal(c.canToggleTask(done), true, `${mode}: can be reopened`);
     assert.equal(c.canToggleTask(task('sam')), true, `${mode}: open one can be ticked`);
-    assert.equal(c.canToggleTask({ ...task('gone'), doneAt: done.doneAt }), false, `${mode}: assignee row missing, done`);
+    assert.equal(c.canToggleTask({ ...task('gone'), doneAt: done.doneAt }), true, `${mode}: assignee row missing`);
+    let state: any = { members: list, care: { links: [], orgs: [], staff: [], tasks: [done, { ...done, id: 'mine', assignedMemberId: 'mom', doneByMemberId: 'mom' }], messages: [], sessions: [], access: [] } };
+    const live = careFor(mode, list as any[], (fn: any) => { state = fn(state); });
+    const before = state;
+    live.toggleTask(done);
+    const reopened = state.care.tasks[0];
+    assert.equal(reopened.doneAt, undefined, `${mode}: reopened`);
+    assert.equal(reopened.assignedMemberId, undefined, `${mode}: now the whole family's`);
+    live.toggleTask(state.care.tasks[1]);
+    assert.equal(state.care.tasks[1].assignedMemberId, 'mom', `${mode}: a current member's task keeps its assignee`);
+    if (mode === 'synced') {
+      // The save sends only done_at: the server clears the assignee itself, and refuses one sent by the family.
+      const sent: any[] = [];
+      const q: any = { update: (row: any) => { sent.push(row); return q; }, eq: () => q, select: async () => ({ error: null, data: [{ id: 't' }] }), then: (r: any) => r({ error: null }) };
+      const base: any = {
+        stage: 'active', alignment: [], asks: [], pacts: [], signatures: [], scripts: [], treatmentPlans: [], trustSteps: [], progress: [], familyMeetings: [],
+        moments: [], outreach: [], observations: [], naloxoneKits: [], training: [], outreachRotation: {}, radarShared: false, riskDates: [],
+        version: 1, familyName: 'F', currentMemberId: 'mom', financeRules: { monthlyCap: 0, noCash: true, requireReceipt: true, approvalsNeeded: 1 },
+        financeRequests: [], meetingGoals: {}, meetings: [], appointments: [], medications: [], doseLogs: [], chat: [], chatBlockedCount: 0, boundaries: [],
+        goals: [], relapsePlan: { warningSigns: [], steps: [], whatWeWillNotDo: [] }, agenda: [], wins: [], checkIns: [], careTeam: [], drugTests: [],
+        letters: [], conversations: [], coach: [], familyId: 'f',
+      };
+      await sync.pushDiff({ from: () => q, rpc: async () => ({ error: null }) } as any, { ...base, ...before }, { ...base, ...state });
+      assert.deepEqual(sent, [{ done_at: null }, { done_at: null }]);
+    }
   }
-  // Your own done task, and a whole-family one, can still be reopened.
-  const c = careFor('synced');
-  assert.equal(c.canToggleTask({ ...task('mom'), doneAt: '2026-08-30T10:00:00.000Z' }), true);
-  assert.equal(c.canToggleTask({ ...task(), doneAt: '2026-08-30T10:00:00.000Z' }), true);
+  // Only another current member with their own account keeps it to themselves.
+  assert.equal(careFor('synced').canToggleTask({ ...task('dad'), doneAt: done.doneAt }), false);
+  assert.equal(careFor('synced').canToggleTask(task('dad')), false);
 });

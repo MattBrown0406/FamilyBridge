@@ -312,7 +312,7 @@ test('M3: a family that signs up while still using saves no recovery start day',
     h.render();
     await h.render().signIn('x', 'y');
     const writes = h.io.familyWrites.length;
-    const error = await h.render().createFamily('Fam', { name: 'A', role, relation: 'Mom' }, undefined, { stage: 'active' });
+    const { error } = await h.render().createFamily('Fam', { name: 'A', role, relation: 'Mom' }, undefined, { stage: 'active' });
     assert.equal(error, null);
     const sent = h.io.familyWrites.slice(writes).map((w: any) => w.value);
     assert.ok(sent.every((v: any) => !('recovery_start_day' in v)), `${role}: ${JSON.stringify(sent)}`);

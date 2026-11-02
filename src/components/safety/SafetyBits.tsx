@@ -28,10 +28,11 @@ export const SITUATION_ICON: Record<Situation, IconName> = {
 
 export type EmergencyLine = 'call911' | 'call988' | 'samhsa' | 'dv';
 const LINES: Record<EmergencyLine, { url: string; icon: IconName; color: string }> = {
-  call911: { url: 'tel:911', icon: 'call', color: colors.coral },
+  // Deep fills: white text (and the subtitle) on them is AA readable.
+  call911: { url: 'tel:911', icon: 'call', color: colors.coralDeep },
   call988: { url: 'tel:988', icon: 'chatbubble-ellipses', color: colors.plum },
   samhsa: { url: 'tel:18006624357', icon: 'medkit', color: colors.bridge },
-  dv: { url: 'tel:18007997233', icon: 'shield', color: colors.sunrise },
+  dv: { url: 'tel:18007997233', icon: 'shield', color: colors.sunriseDeep },
 };
 
 /** Big one-tap emergency lines (the same ones as Crisis & Safety). */

@@ -193,29 +193,37 @@ export function useCare() {
 
   const toggleTask = useCallback(
     (task: CareTask) =>
-      update((s) => ({
-        ...s,
-        care: {
-          ...(s.care ?? EMPTY),
-          tasks: (s.care ?? EMPTY).tasks.map((x) =>
-            x.id === task.id ? (x.doneAt ? { ...x, doneAt: undefined, doneByMemberId: undefined } : { ...x, doneAt: new Date(serverNowMs()).toISOString(), doneByMemberId: me.id }) : x,
-          ),
-        },
-      })),
+      update((s) => {
+        // Reopening a done task for someone who has left makes it a whole-family one, as guard_task_update does on the
+        // server (only done_at is sent; the server clears the assignee itself), so the screen matches what it stores.
+        const gone = (id?: string) => !!id && !!s.members.find((m) => m.id === id)?.left;
+        return {
+          ...s,
+          care: {
+            ...(s.care ?? EMPTY),
+            tasks: (s.care ?? EMPTY).tasks.map((x) =>
+              x.id !== task.id
+                ? x
+                : x.doneAt
+                  ? { ...x, doneAt: undefined, doneByMemberId: undefined, ...(gone(x.assignedMemberId) ? { assignedMemberId: undefined } : {}) }
+                  : { ...x, doneAt: new Date(serverNowMs()).toISOString(), doneByMemberId: me.id },
+            ),
+          },
+        };
+      }),
     [update, me.id],
   );
 
   /**
    * Who can tick a task off: as can_act_for. Yours, a whole-family one, or (in a synced family) one for a member without
    * an account of their own. A task for someone who has left becomes a whole-family one, so it doesn't stay overdue with
-   * nobody able to close it, but only to close: a done one stays done (reopening it would leave an open task for
-   * someone gone, and ticking it again would overwrite their completion). The same in the offline demo. The server lets
-   * any family member update it (tasks_update) and stamps who did.
+   * nobody able to close it; reopening a done one makes it the family's (toggleTask, as the server does). The same in
+   * the offline demo. The server lets any family member update it (tasks_update) and stamps who did.
    */
   const canToggleTask = (x: CareTask) => {
     if (!x.assignedMemberId || x.assignedMemberId === me.id) return true;
     const who = state.members.find((m) => m.id === x.assignedMemberId);
-    if (!who || who.left) return !x.doneAt;
+    if (!who || who.left) return true;
     return synced && !who.userId;
   };
 

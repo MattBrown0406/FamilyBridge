@@ -53,9 +53,9 @@ export default function Wins() {
                 </Small>
               </View>
             </Row>
-            <Pressable accessibilityRole="button" aria-selected={mine} accessibilityLabel={t('cheerA11y', { count: w.cheers.length })} onPress={() => cheer(w.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: mine ? colors.sunrise : colors.sunriseSoft, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 }}>
+            <Pressable accessibilityRole="button" aria-selected={mine} accessibilityLabel={t('cheerA11y', { count: w.cheers.length })} onPress={() => cheer(w.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: mine ? colors.sunriseDeep : colors.sunriseSoft, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 }}>
               <Ionicons name="heart" size={15} color={mine ? '#fff' : colors.sunrise} />
-              <Text style={{ fontWeight: '800', color: mine ? '#fff' : colors.sunrise }}>
+              <Text style={{ fontWeight: '800', color: mine ? '#fff' : colors.sunriseDeep }}>
                 {w.cheers.length} · {w.cheers.map((c) => member(c)?.name).filter(Boolean).join(', ') || t('cheer')}
               </Text>
             </Pressable>

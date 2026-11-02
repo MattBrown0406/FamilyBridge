@@ -41,11 +41,21 @@ Deno.serve(async (req) => {
   if (ev.type === 'TEST') return new Response('ok');
 
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  // Sandbox purchases (TestFlight, App Review) are test money on real accounts. App Review must still be able to
+  // unlock Plus and a practice plan with one, so a sandbox event may start an entitlement or move it to a later date,
+  // and nothing else: it never shortens, cancels or ends one (a stored row doesn't say whether it came from the
+  // sandbox, so it may be a real purchase), never takes over or stops a Square subscription, and grants an SOS credit
+  // only where REVENUECAT_SANDBOX_CREDITS is 'true'.
+  const sandbox = String(ev.environment ?? '').toUpperCase() === 'SANDBOX';
   // A restore on another account moves the purchase there (no app_user_id; transferred_from / transferred_to instead).
-  if (ev.type === 'TRANSFER') return transfer(admin, ev);
+  if (ev.type === 'TRANSFER') return transfer(admin, ev, sandbox);
 
   const userId: string | undefined = [ev.app_user_id, ev.original_app_user_id, ...(ev.aliases ?? [])].find((x: string) => UUID.test(x ?? ''));
-  if (!userId) return new Response('no supabase user id', { status: 200 });
+  if (!userId) {
+    // Logged so the purchase can be found and matched (or refunded) by hand.
+    console.error('revenuecat: no Supabase user id on the event', { type: ev.type, transaction_id: ev.transaction_id ?? ev.id ?? null, product_id: ev.product_id ?? null, app_user_id: ev.app_user_id ?? null });
+    return new Response('no supabase user id', { status: 200 });
+  }
 
   // A reversed refund of a subscription or plan only ever adds time: one without an expiration can't say how long it
   // runs (it isn't taken as a lifetime purchase), and one whose period has already ended adds nothing.
@@ -60,14 +70,18 @@ Deno.serve(async (req) => {
   // (Solo → Practice); downgrades and crossgrades wait for the next RENEWAL, which carries the new product.
   const practice = PRACTICE_PRODUCTS[ev.product_id ?? ''];
   const next = ev.type === 'PRODUCT_CHANGE' ? PRACTICE_PRODUCTS[ev.new_product_id ?? ''] : undefined;
-  if (next && (!practice || (next.plan === 'practice' && practice.plan === 'solo'))) return practicePlan(admin, ev, userId, next, refunded);
+  if (next && (!practice || (next.plan === 'practice' && practice.plan === 'solo'))) return practicePlan(admin, ev, userId, next, refunded, sandbox);
   if (ev.type === 'PRODUCT_CHANGE' && practice) return new Response('change applies at renewal');
-  if (practice) return practicePlan(admin, ev, userId, practice, refunded);
+  if (practice) return practicePlan(admin, ev, userId, practice, refunded, sandbox);
 
   // ---- Extra 24-hour crisis session (consumable) ----
   if (ev.product_id === CRISIS_PRODUCT) {
     const txn = String(ev.transaction_id ?? ev.id);
     if (ev.type === 'NON_RENEWING_PURCHASE' || ev.type === 'INITIAL_PURCHASE') {
+      if (sandbox && Deno.env.get('REVENUECAT_SANDBOX_CREDITS') !== 'true') {
+        console.log('revenuecat: sandbox SOS purchase, no credit granted', { transaction_id: txn, user_id: userId });
+        return new Response('sandbox: no credit');
+      }
       const { data: rows, error: rowsErr } = await admin.from('family_members').select('id, family_id').eq('user_id', userId).eq('status', 'active').order('created_at');
       if (rowsErr) return new Response(rowsErr.message, { status: 500 }); // a failed read isn't "no family": retry
       // The buyer left every family before this was handled: the family the app tagged on the purchase still gets it
@@ -119,13 +133,19 @@ Deno.serve(async (req) => {
   if (ACTIVE.has(ev.type)) activeUntil = ev.expiration_at_ms ? new Date(ev.expiration_at_ms).toISOString() : new Date(Date.now() + 100 * 365 * 864e5).toISOString();
   else if (ended) activeUntil = new Date().toISOString();
   else return new Response('ignored'); // CANCELLATION etc: stays active until EXPIRATION arrives.
-  // A reversal of an older transaction never cuts short a newer one already on file, and keeps its billing cycle.
-  if (reversal) {
+  // A sandbox event only adds time: no ending, and no open-ended grant without an expiration.
+  if (sandbox && (ended || !ev.expiration_at_ms)) return new Response('sandbox: only adds time');
+  // A reversal of an older transaction (or a sandbox purchase) never cuts short a newer one already on file, and
+  // keeps its billing cycle.
+  let keepCycle = reversal;
+  if (reversal || sandbox) {
     const { data: saved, error } = await admin.from('plus_subscribers').select('active_until').eq('user_id', userId).maybeSingle();
     if (error) return new Response(error.message, { status: 500 }); // RevenueCat retries on 5xx
     if (saved?.active_until && new Date(saved.active_until).getTime() >= ev.expiration_at_ms) return new Response('already paid through');
+    // A sandbox purchase moving a running subscription to a later date leaves its billing cycle as it is.
+    if (sandbox && saved?.active_until && new Date(saved.active_until).getTime() > Date.now()) keepCycle = true;
   }
-  const periodStart = ev.purchased_at_ms && !reversal ? new Date(ev.purchased_at_ms).toISOString() : null;
+  const periodStart = ev.purchased_at_ms && !keepCycle ? new Date(ev.purchased_at_ms).toISOString() : null;
   const product = (ev.type === 'PRODUCT_CHANGE' ? ev.new_product_id : null) ?? ev.product_id ?? null;
 
   // Each subscriber is tracked on their own (two parents may each have subscribed); the family has Plus while any
@@ -201,7 +221,7 @@ async function recomputeFamilies(admin: any, userIds: string[], lost: string[] =
 
 /** Restore Purchases on another account (or a new install) moved the subscription: Plus follows it. */
 // deno-lint-ignore no-explicit-any
-async function transfer(admin: any, ev: any): Promise<Response> {
+async function transfer(admin: any, ev: any, sandbox: boolean): Promise<Response> {
   const ids = (xs: unknown) => (Array.isArray(xs) ? xs : []).filter((x): x is string => typeof x === 'string' && UUID.test(x));
   const from = ids(ev.transferred_from);
   const to = ids(ev.transferred_to)[0];
@@ -222,9 +242,15 @@ async function transfer(admin: any, ev: any): Promise<Response> {
       // subscription still goes and families are recomputed; anything else is retried (RevenueCat retries on 5xx).
       if (error && error.code !== '23503') return new Response(error.message, { status: 500 });
     }
+    // A sandbox restore only adds: the old accounts keep what they have (it may be a real purchase).
+    if (sandbox) {
+      const failed = await recomputeFamilies(admin, [to]);
+      return failed ? new Response(failed, { status: 500 }) : new Response('sandbox: copied, nothing removed');
+    }
     const { error } = await admin.from('plus_subscribers').delete().in('user_id', from);
     if (error) return new Response(error.message, { status: 500 });
   }
+  if (sandbox) return new Response('sandbox: nothing removed');
   // A practice plan bought in the App Store moves too: to the practice the new account owns, if it has another.
   const carried = await carryPracticePlan(admin, from, to);
   if (carried) return new Response(carried, { status: 500 });
@@ -313,9 +339,12 @@ async function carryPracticePlan(admin: any, from: string[], to: string): Promis
 }
 
 // deno-lint-ignore no-explicit-any
-async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'solo' | 'practice'; period: 'monthly' | 'quarterly' }, refunded: boolean) {
+async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'solo' | 'practice'; period: 'monthly' | 'quarterly' }, refunded: boolean, sandbox = false) {
   // Every read and write is checked: a failure returns 500 so RevenueCat retries, and each step is safe to repeat.
   const fail = (e: { message: string }) => new Response(e.message, { status: 500 });
+  // A sandbox event only starts a plan or moves it to a later date (see the top): no ending, cancelling, failed
+  // renewal or refund, and none without an expiration.
+  if (sandbox && (!ACTIVE.has(ev.type) || !ev.expiration_at_ms)) return new Response('sandbox: only adds time');
   // A note change (editNote throws) as an error to answer with, like the other writes here.
   const noteError = (f: () => Promise<void>) => f().then(() => null, (e) => ({ message: e instanceof Error ? e.message : String(e?.message ?? e) }));
   // A subscription already paying for a practice keeps paying for that one: its renewals, failed renewals,
@@ -365,6 +394,11 @@ async function practicePlan(admin: any, ev: any, userId: string, p: { plan: 'sol
   // A practice already renewing on Square keeps that; the App Store purchase is logged for follow-up.
   const { data: orgNow, error: orgErr } = await admin.from('organizations').select('plan_until').eq('id', orgId).maybeSingle();
   if (orgErr) return fail(orgErr);
+  if (sandbox) {
+    // Never a takeover from Square (nor its cancel, nor a double-billing note), and never time cut short.
+    if (bill?.source === 'square') return new Response('sandbox: square owns this plan');
+    if (orgNow?.plan_until && new Date(orgNow.plan_until).getTime() >= ev.expiration_at_ms) return new Response('already paid through');
+  }
   if (ev.type === 'REFUND_REVERSED') {
     // A reversed refund is no new purchase: it never moves a practice off Square (or flags double billing), and never
     // cuts short time already paid through (e.g. a newer purchase).
