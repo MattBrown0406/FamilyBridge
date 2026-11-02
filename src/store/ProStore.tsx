@@ -95,6 +95,8 @@ interface ProStore {
   pro: ProState | null;
   loading: boolean;
   error: string | null;
+  /** What gave error: a save that failed (it was rolled back) or a read that failed (the screen may be old). */
+  errorKind: ErrorKind | null;
   clearError: () => void;
   me: Staff | null;
   /**
@@ -116,6 +118,7 @@ interface ProStore {
 }
 
 export type WriteOutcome = 'saved' | 'refused';
+export type ErrorKind = 'save' | 'read';
 
 const Ctx = createContext<ProStore | null>(null);
 
@@ -136,7 +139,10 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
   const userId = session?.user.id ?? null;
   const [pro, setPro] = useState<ProState | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // The warning on screen, and whether a read or a save gave it (the banner words them differently).
+  const [fault, setFault] = useState<{ message: string; kind: ErrorKind } | null>(null);
+  const error = fault?.message ?? null;
+  const setError = (message: string | null, kind: ErrorKind = 'save') => setFault(message ? { message, kind } : null);
   const ref = useRef<ProState | null>(null);
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   const channel = useRef<RealtimeChannel | null>(null);
@@ -299,7 +305,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     // A family that couldn't be read keeps its last copy (or drops out): say so instead of looking current.
     familiesUnreadable.current = unreadable;
     readFailing.current = false;
-    setError(unreadable ? friendlyError(null, 'pro:loadFailed') : null);
+    setError(unreadable ? friendlyError(null, 'pro:loadFailed') : null, 'read');
     if (channel.current && channelOrg.current !== m.orgId) stopRealtime();
     if (!channel.current) {
       let connected = false;
@@ -350,7 +356,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     await reading.catch((e: unknown) => {
       if (!active.current || request !== loadSequence.current || (e instanceof Error && e.name === 'PracticeReadAbandoned')) return;
       readFailing.current = true;
-      setError(friendlyError(e instanceof Error ? e.message : null, 'pro:loadFailed'));
+      setError(friendlyError(e instanceof Error ? e.message : null, 'pro:loadFailed'), 'read');
     });
   };
   // One debounced background reload for live changes, reconnects and coming back to the app.
@@ -388,7 +394,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
     } else if (mode === 'pro') {
       setLoading(true);
       load()
-        .catch((e) => live && setError(friendlyError(e instanceof Error ? e.message : null, 'pro:loadFailed')))
+        .catch((e) => live && setError(friendlyError(e instanceof Error ? e.message : null, 'pro:loadFailed'), 'read'))
         .finally(() => live && setLoading(false));
       // Family-side data (meetings, meds…) doesn't stream to the practice channel; refresh it every minute.
       // Like a live change, it waits for queued edits and is dropped if one lands while it reads.
@@ -493,7 +499,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
               if (confirmedCases.current.get(fid) === before.get(fid)) confirmedCases.current.set(fid, c);
               else mixedFamilies.current.add(fid);
             }
-            if (!unresolvedFailure.current) setError(familiesUnreadable.current || readFailing.current ? friendlyError(null, 'pro:loadFailed') : null);
+            if (!unresolvedFailure.current) setError(familiesUnreadable.current || readFailing.current ? friendlyError(null, 'pro:loadFailed') : null, 'read');
           }
         } catch (e) {
           outcome = 'refused';
@@ -563,6 +569,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       pro,
       loading,
       error,
+      errorKind: fault?.kind ?? null,
       clearError: () => setError(null),
       me: pro ? byStaff.get(pro.meId) ?? null : null,
       update,
@@ -574,7 +581,7 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       approveStaff,
       resetDemo: () => set(seedPractice()),
     };
-  }, [pro, loading, error, update, load, poll, logView, approveStaff, set]);
+  }, [pro, loading, fault, update, load, poll, logView, approveStaff, set]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -154,6 +154,9 @@ export interface JoinInfo {
   relation: string;
 }
 
+/** save: a change wasn't saved. read: what's on screen couldn't be refreshed. other: neither (sign-out, reminders). */
+export type SyncErrorKind = 'save' | 'read' | 'other';
+
 interface Store {
   state: FamilyState;
   mode: Mode;
@@ -161,6 +164,8 @@ interface Store {
   me: Member;
   session: Session | null;
   syncError: string | null;
+  /** What gave syncError: a save that failed, a read that failed, or something else (sign-out, clearing reminders). */
+  syncErrorKind: SyncErrorKind | null;
   /** FamilyBridge app administrator (checked on the server). */
   isAdmin: boolean;
   /** Family name shown on the "waiting for approval" screen. */
@@ -296,7 +301,10 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<Mode>('loading');
   const [session, setSession] = useState<Session | null>(null);
   const [cleanupError, setCleanupError] = useState<string | null>(null);
-  const [syncError, setSyncError] = useState<string | null>(null);
+  // The warning on screen, and whether a read or a save gave it (the banner words them differently).
+  const [syncFault, setSyncFault] = useState<{ message: string; kind: SyncErrorKind } | null>(null);
+  const syncError = syncFault?.message ?? null;
+  const setSyncError = (message: string | null, kind: SyncErrorKind = 'save') => setSyncFault(message ? { message, kind } : null);
   const [pendingFamilyName, setPendingFamilyName] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const stateRef = useRef(state);
@@ -658,7 +666,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             // answered is not known to be saved: warn until a later read.
             if (attempt < 2) {
               unresolvedFailure.current = true;
-              setSyncError(friendlyError(null, 'auth:errors.loadFailed'));
+              setSyncError(friendlyError(null, 'auth:errors.loadFailed'), 'read');
             }
             go('synced');
             void pending.current.catch(() => {}).then(() => { if (!stale()) reloadSoon.current?.(); });
@@ -675,7 +683,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           const careLost = careUnreadable && !loaded.care;
           careMissing.current = careLost;
           if (careUnreadable && (unresolvedFailure.current || careLost)) {
-            if (!unresolvedFailure.current) setSyncError(friendlyError(null, 'auth:errors.loadFailed'));
+            if (!unresolvedFailure.current) setSyncError(friendlyError(null, 'auth:errors.loadFailed'), 'read');
           } else {
             unresolvedFailure.current = false;
             setSyncError(null);
@@ -727,7 +735,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           if (stale()) return;
           // Background failures retain the last synced snapshot so the next event can retry.
           // Initial/explicit loads still offer offline retry, never "no family" onboarding.
-          setSyncError(friendlyError(e instanceof Error ? e.message : null, 'auth:errors.loadFailed'));
+          setSyncError(friendlyError(e instanceof Error ? e.message : null, 'auth:errors.loadFailed'), 'read');
           if (!background) go('offline');
         }
       } finally {
@@ -981,7 +989,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             if (sent !== 0 || !localOnly(prev, next)) failedBase.current = null;
             // (One that sent nothing, like a coach line, says nothing about a failed read's warning.) The care part is
             // still missing from screen: that warning stays until a read where it loads.
-            if (sent !== 0 && !unresolvedFailure.current) setSyncError(careMissing.current ? friendlyError(null, 'auth:errors.loadFailed') : null);
+            if (sent !== 0 && !unresolvedFailure.current) setSyncError(careMissing.current ? friendlyError(null, 'auth:errors.loadFailed') : null, 'read');
           }
         } catch (e) {
           if (!stale()) setSyncError(friendlyError(e instanceof Error ? e.message : null));
@@ -1097,7 +1105,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           const stored = await forgetStoredSession();
           const who = uid ?? stored.id;
           if (who) signedOut.current = { uid: who, tokens: new Set([token, stored.token].filter((x): x is string => !!x)) };
-          setSyncError(i18n.t('common:signOutFailed'));
+          setSyncError(i18n.t('common:signOutFailed'), 'other');
         }
         if (uid && opts?.forget) {
           const keys = await Promise.resolve(AsyncStorage.getAllKeys?.()).catch(() => undefined);
@@ -1111,7 +1119,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           await forgetAllDeleting();
         }
       } catch {
-        setSyncError(i18n.t('common:signOutFailed'));
+        setSyncError(i18n.t('common:signOutFailed'), 'other');
       } finally {
         signingOut.current = false;
       }
@@ -1380,11 +1388,11 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     const byId = new Map(state.members.map((m) => [m.id, m]));
     const me = byId.get(state.currentMemberId) ?? state.members[0];
     return {
-      state, mode, ready: mode !== 'loading', me, session, syncError: cleanupError ?? syncError, isAdmin, pendingFamilyName,
+      state, mode, ready: mode !== 'loading', me, session, syncError: cleanupError ?? syncError, syncErrorKind: cleanupError ? 'other' : syncFault?.kind ?? null, isAdmin, pendingFamilyName,
       update, save, reset, member: (id) => byId.get(id), refresh, poll, approveMember,
       startDemo, leaveDemo, signIn, signUp, signOut, readGen, markDeletion, unmarkDeletion, forgetDeleted, createFamily, joinFamily, createOrg, joinOrg,
     };
-  }, [state, mode, session, syncError, cleanupError, isAdmin, pendingFamilyName, update, save, reset, refresh, poll, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, readGen, markDeletion, unmarkDeletion, forgetDeleted, createFamily, joinFamily, createOrg, joinOrg]);
+  }, [state, mode, session, syncFault, cleanupError, isAdmin, pendingFamilyName, update, save, reset, refresh, poll, approveMember, startDemo, leaveDemo, signIn, signUp, signOut, readGen, markDeletion, unmarkDeletion, forgetDeleted, createFamily, joinFamily, createOrg, joinOrg]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

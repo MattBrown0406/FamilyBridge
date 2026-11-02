@@ -863,6 +863,36 @@ test('round 67: removed, then back in a family without restarting: the synced la
   }
 });
 
+test('round 74: the warning says whether a read or a save failed, and the newest one wins', async () => {
+  const h = familyHarness(() => 0);
+  h.io.latency = false;
+  h.render();
+  await h.render().signIn('x', 'y');
+  await h.idle();
+  const warning = () => [h.render().syncErrorKind, h.render().syncError];
+  const backgroundRead = async (fails: boolean) => {
+    h.io.failLoad = fails;
+    h.remoteChange();
+    await h.takeTimer()!();
+    await h.idle();
+    h.io.failLoad = false;
+  };
+  // A background read fails: nothing was being saved.
+  await backgroundRead(true);
+  assert.equal(h.render().mode, 'synced');
+  assert.deepEqual(warning(), ['read', 'Network request failed']);
+  // A save then is refused: that is the newest.
+  h.io.plan.push('R');
+  await h.render().update(stepDone(0));
+  await h.idle();
+  assert.deepEqual(warning(), ['save', 'Network request failed']);
+  // And a read failing after it is the newest again.
+  await backgroundRead(true);
+  assert.deepEqual(warning(), ['read', 'Network request failed']);
+  await backgroundRead(false);
+  assert.deepEqual(warning(), [null, null]);
+});
+
 test('round 72: a new ask or Radar sign whose save failed sends exactly one push, whether or not the first insert landed', async () => {
   const askRow = { id: 'a1', memberId: 'm1', kind: 'money', note: 'n', amount: 20, response: 'holding', createdAt: '2026-10-31T10:00:00Z' };
   const signRow = { id: 'o1', memberId: 'm1', sign: 'Staying out late', note: '', selfReport: false, createdAt: '2026-10-31T10:00:00Z' };
