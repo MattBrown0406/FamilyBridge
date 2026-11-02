@@ -1,0 +1,55 @@
+// Onboarding: a family made here uses up the invite and marks itself fresh once it opens, even when createFamily
+// answers with an error after the family was made (its start didn't save); a create that made nothing does neither.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadModule } from './helpers/module';
+
+function mount(store: { mode: string; createFamily: () => Promise<string | null>; joinFamily?: () => Promise<string | null> }) {
+  const slots: any[] = []; let at = 0; const effects: (() => void)[] = [];
+  const react = {
+    useState: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = typeof init === 'function' ? init() : init; return [slots[k], (v: any) => (slots[k] = typeof v === 'function' ? v(slots[k]) : v)]; },
+    useRef: (init: any) => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; },
+    useEffect: (fn: () => any, deps?: any[]) => { const k = at++; const old = slots[k]; if (!old || !deps || old.deps.some((d: any, i: number) => !Object.is(d, deps[i]))) { slots[k] = { deps }; effects.push(fn); } },
+  };
+  const el = (type: any, props: any) => ({ type, props });
+  const did: string[] = [];
+  const { default: Onboarding } = loadModule('app/onboarding.tsx', { 'react-native-keyboard-controller': { KeyboardAwareScrollView: 'KASV' },
+    '@expo/vector-icons': { Ionicons: 'I' }, '@/components/AccountSection': { AccountSection: 'AS' }, react,
+    'react-native': { ScrollView: 'SV', StyleSheet: { create: (s: any) => s }, Text: 'Text', View: 'View' },
+    'react-native-safe-area-context': { SafeAreaView: 'SA' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
+    'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, '@/components/ui': new Proxy({}, { get: (_o, k) => String(k) }),
+    '@/lib/dates': { addDays: (d: Date) => d, dayKey: () => '2026-11-01' },
+    '@/lib/pendingConnect': { clearPendingConnect: async () => {}, clearPendingInvite: async () => { did.push('clearInvite'); }, markFreshFamily: async (f: any) => { did.push(`fresh:${f}`); }, readPendingConnect: async () => null, readPendingInvite: async () => null, savePendingConnect: async () => {} },
+    '@/lib/onboardingForm': { asksStage: () => false, createReady: () => true, MAX_DAYS: 36500, parseDays: () => undefined, stageFor: () => null },
+    '@/store/FamilyStore': { useFamily: () => ({ syncError: null, mode: store.mode, joinFamily: store.joinFamily ?? (async () => null), createFamily: store.createFamily, createOrg: async () => null, joinOrg: async () => null }) },
+    '@/theme': { colors: {}, radius: {}, space: () => 0 }, '@/types': { FAMILY_FOCUSES: [], FAMILY_STAGES: [] },
+    '@/components/ChoicePressable': { ChoicePressable: 'CP' },
+  });
+  const all = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(all) : [n, ...all(n.props?.children)]);
+  const render = () => { at = 0; const out = all(Onboarding()); while (effects.length) effects.shift()!(); return out; };
+  const fill = async (k: 0 | 1, submit: string) => {
+    render().filter((n) => n.type === 'CP')[k].props.onPress();
+    for (const n of render()) if (n.props?.onChangeText && typeof n.props.label === 'string') n.props.onChangeText(n.props.label === 'onboarding.inviteCode' ? 'CODE12' : 'Ana');
+    await render().find((n) => n.props?.title === submit).props.onPress();
+    render();
+  };
+  return { did, render, fill };
+}
+
+test('a family made, then a "start not saved" error: the invite is used up and Today gets its first step', async () => {
+  const store = { mode: 'noFamily', createFamily: async () => { store.mode = 'synced'; return 'The start date did not save'; } };
+  const m = mount(store);
+  await m.fill(0, 'onboarding.createSubmit');
+  assert.deepEqual(m.did, ['clearInvite', 'fresh:null']);
+  m.render();
+  assert.equal(m.did.length, 2, 'once');
+});
+
+test('a create that made nothing keeps the invite; a join after it clears it without a fresh mark', async () => {
+  const store = { mode: 'noFamily', createFamily: async () => 'Network request failed', joinFamily: async () => { store.mode = 'synced'; return null; } };
+  const m = mount(store);
+  await m.fill(0, 'onboarding.createSubmit');
+  assert.deepEqual(m.did, []);
+  await m.fill(1, 'onboarding.joinSubmit');
+  assert.deepEqual(m.did, ['clearInvite']);
+});
