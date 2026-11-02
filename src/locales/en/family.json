@@ -25,7 +25,7 @@
   "plusPitch": "More AI Coach for the whole family.",
   "samePerson": "Same person as {{name}}",
   "samePersonConfirm": "Is this {{name}}? Medications, tests, appointments and everything else kept on this entry moves to {{name}}, and this entry goes away. This can't be undone.",
-  "samePersonFailed": "That couldn't be done. Check your connection and try again.",
+  "samePersonFailed": "Those couldn’t be combined, and nothing has changed. Try again in a moment. If it keeps happening, contact support.",
   "dateHelpersOnly": "Someone else in your family sets this date. Ask them if it needs to change.",
   "recoveryDate": "Recovery date",
   "countedFrom": "Sobriety counted from {{day}}",

@@ -25,6 +25,17 @@ export const recoveryWatchIds = (members: Member[]): string[] => [
   ...new Set([...members.filter((m) => m.role === 'recovery' && !m.left).map((m) => m.id), ...recoveryHistoryIds(members)]),
 ];
 
+/**
+ * The same, one list per person: the current person's rows, then each other active person in recovery. A warning about
+ * one must be read on their own numbers, or a brother's good week hides it. Rows with different names count as two
+ * people until an approver says otherwise (merge_placeholder_member).
+ */
+export const recoveryPeople = (members: Member[]): string[][] => {
+  const theirs = recoveryHistoryIds(members);
+  const others = members.filter((m) => m.role === 'recovery' && !m.left && !theirs.includes(m.id)).map((m) => [m.id]);
+  return theirs.length ? [theirs, ...others] : others;
+};
+
 const nameKey = (m: Member) => (m.name ?? '').trim().toLowerCase();
 
 /**

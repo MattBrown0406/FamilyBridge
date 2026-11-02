@@ -968,6 +968,52 @@ end $$;
 --     has left, and a lab kit for them is refused). An approver can say they're the same person: everything that points
 --     at the earlier row moves to the account's row, and the earlier row goes. Where the account's row already has that
 --     (a check-in for the same day), its own stays. Every column that references family_members, so a new one is covered.
+create or replace function public.guard_task_update()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare reopened_unassigned boolean := false;
+begin
+  if pg_trigger_depth() > 1 then return new; end if;
+  -- A merge (merge_placeholder_member) moving a task to the same person's own row, and nothing else. The family can't
+  -- change a task otherwise, even one whose practice has gone, so without this the merge could never finish.
+  if coalesce(current_setting('familybridge.merging', true), '') = 'on'
+     and (to_jsonb(new) - 'assigned_member_id' - 'done_by_member_id') = (to_jsonb(old) - 'assigned_member_id' - 'done_by_member_id') then
+    return new;
+  end if;
+  -- A removal (remove_member) making an open task for the member who left a whole-family one, and nothing else.
+  if coalesce(current_setting('familybridge.removing', true), '') = 'on'
+     and old.done_at is null and old.assigned_member_id is not null and new.assigned_member_id is null
+     and (to_jsonb(new) - 'assigned_member_id') = (to_jsonb(old) - 'assigned_member_id')
+     and exists (select 1 from family_members m where m.id = old.assigned_member_id and m.left_at is not null) then
+    return new;
+  end if;
+  -- Reopening a done task whose assignee (unchanged) has left: it reopens for the whole family.
+  if old.done_at is not null and new.done_at is null and old.assigned_member_id is not null
+     and new.assigned_member_id is not distinct from old.assigned_member_id
+     and exists (select 1 from family_members m where m.id = old.assigned_member_id and m.left_at is not null) then
+    new.assigned_member_id := null;
+    reopened_unassigned := true;
+  end if;
+  if not pro_linked(old.family_id, old.org_id) then
+    if new.title <> old.title or new.detail is distinct from old.detail or new.due_day is distinct from old.due_day
+       or (new.assigned_member_id is distinct from old.assigned_member_id and not reopened_unassigned)
+       or new.family_id <> old.family_id or new.org_id <> old.org_id then
+      raise exception 'only the professional can change a task';
+    end if;
+    new.created_at := old.created_at;
+    new.created_by_staff_id := old.created_by_staff_id;
+    if new.done_at is not null and old.done_at is null then
+      new.done_by_member_id := my_member_id(old.family_id);
+      new.done_at := now();
+    elsif new.done_at is not null then
+      new.done_by_member_id := old.done_by_member_id;
+      new.done_at := old.done_at;
+    else
+      new.done_by_member_id := null;
+    end if;
+  end if;
+  return new;
+end $$;
+
 create or replace function public.merge_placeholder_member(p_from uuid, p_to uuid)
 returns void language plpgsql security definer set search_path = public as $$
 declare
@@ -1009,8 +1055,16 @@ begin
     execute format('select exists (select 1 from %s where %I = $1)', c.tbl, c.col) into still using p_from;
     if still then raise exception 'could not move %.%', c.tbl, c.col; end if;
   end loop;
+  -- What's on the entry itself: the account's own stays where it has one.
+  update family_members set meeting_goal = case when coalesce(meeting_goal, 0) = 0 then f.meeting_goal else meeting_goal end,
+                            relation = coalesce(nullif(trim(relation), ''), f.relation)
+   where id = p_to;
   delete from family_members where id = p_from;
 end $$;
 revoke all on function public.merge_placeholder_member(uuid, uuid) from public, anon;
 grant execute on function public.merge_placeholder_member(uuid, uuid) to authenticated;
 
+-- 22) Someone in recovery can't see that an SOS session was used, or who bought it (section 19 keeps a helper's session
+--     from them). What they can use is crisis_line_status's count.
+drop policy if exists credits_read on public.crisis_credits;
+create policy credits_read on public.crisis_credits for select using (is_family_member(family_id) and not i_am_recovery(family_id));

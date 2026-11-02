@@ -661,7 +661,11 @@ select pg_temp.ok(pg_get_functiondef('public.delete_account_membership'::regproc
 
 -- An entry added without a phone and the account of the same person become one, with everything that was on the first.
 \set ph '''00000000-0000-0000-0000-00000000a0a3'''
-insert into family_members(id, family_id, name, role, relation, status) values (:ph, :fam, 'Sam', 'recovery', 'Son', 'active');
+insert into family_members(id, family_id, name, role, relation, status, meeting_goal) values (:ph, :fam, 'Sam', 'recovery', 'Son', 'active', 3);
+update family_members set meeting_goal = 0 where id = :sam;
+-- A practice's task for the entry, one open and one finished: the family couldn't otherwise change either.
+insert into care_tasks(id, family_id, org_id, assigned_member_id, title, created_by_staff_id) select '00000000-0000-0000-0000-0000000fb003', :fam, org_id, :ph, 'Open task', null from family_links where family_id = :fam limit 1;
+insert into care_tasks(id, family_id, org_id, assigned_member_id, title, created_by_staff_id, done_at) select '00000000-0000-0000-0000-0000000fb004', :fam, org_id, :ph, 'Done task', null, now() from family_links where family_id = :fam limit 1;
 alter table medications disable trigger user; alter table check_ins disable trigger user; alter table finance_requests disable trigger user;
 insert into medications(id, family_id, member_id, name, dose, purpose, times, share_with_family) values ('00000000-0000-0000-0000-0000000fb001', :fam, :ph, 'Naltrexone', '50', '', '{}', true);
 insert into check_ins(family_id, member_id, day, mood, stress, self_care) values (:fam, :ph, '2026-10-01', 3, 3, '{}'), (:fam, :ph, '2026-10-02', 3, 3, '{}'), (:fam, :sam, '2026-10-02', 5, 1, '{}');
@@ -679,8 +683,18 @@ select merge_placeholder_member(:ph, :sam);
 select pg_temp.be(null);
 select pg_temp.ok((select count(*) = 0 from family_members where id = :ph), 'the earlier entry is gone');
 select pg_temp.ok((select member_id = :sam from medications where id = '00000000-0000-0000-0000-0000000fb001'), 'its medication moved');
+select pg_temp.ok((select count(*) = 2 from care_tasks where assigned_member_id = :sam and id in ('00000000-0000-0000-0000-0000000fb003', '00000000-0000-0000-0000-0000000fb004')), 'a practice''s tasks moved, open or done');
+select pg_temp.ok((select meeting_goal = 3 from family_members where id = :sam), 'its meeting goal came along, the account having none');
 select pg_temp.ok((select requester_id = :sam from finance_requests where id = '00000000-0000-0000-0000-0000000fb002'), 'its money request moved');
 select pg_temp.ok((select count(*) = 2 and min(mood) = 3 and max(mood) = 5 from check_ins where member_id = :sam and day in ('2026-10-01', '2026-10-02')), 'its check-ins moved; the account''s own stays on a day both have');
+
+-- Someone in recovery doesn't see an SOS session being used; a helper does.
+insert into crisis_credits(family_id, source) values (:fam, 'admin');
+select pg_temp.be('a2');
+select pg_temp.ok((select count(*) = 0 from crisis_credits where family_id = :fam), 'someone in recovery reads no credits');
+select pg_temp.be('a1');
+select pg_temp.ok((select count(*) > 0 from crisis_credits where family_id = :fam), 'a helper reads them');
+select pg_temp.be(null);
 
 select 'year-end audit: all passed' as result;
 rollback;

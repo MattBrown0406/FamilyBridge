@@ -25,7 +25,7 @@
   "plusPitch": "Más Coach IA para toda la familia.",
   "samePerson": "Es la misma persona que {{name}}",
   "samePersonConfirm": "¿Es {{name}}? Los medicamentos, las pruebas, las citas y todo lo que está en esta entrada pasa a {{name}}, y esta entrada desaparece. No se puede deshacer.",
-  "samePersonFailed": "No se pudo hacer. Revisa tu conexión e inténtalo de nuevo.",
+  "samePersonFailed": "No se pudieron combinar y no cambió nada. Inténtalo de nuevo en un momento. Si sigue pasando, comunícate con soporte.",
   "dateHelpersOnly": "Otra persona de tu familia fija esta fecha. Pídele que la cambie si hace falta.",
   "recoveryDate": "Fecha de recuperación",
   "countedFrom": "La sobriedad se cuenta desde {{day}}",

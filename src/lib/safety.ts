@@ -1,4 +1,4 @@
-import { currentRecovery, recoveryWatchIds } from './recoveryRows';
+import { currentRecovery, recoveryPeople, recoveryWatchIds } from './recoveryRows';
 import { addDays, dayKey, daysBetween, parseDay } from '@/lib/dates';
 import { savedStartDay } from '@/lib/recoveryDays';
 import type {
@@ -182,11 +182,15 @@ export function radar(s: FamilyState, now = new Date()): Radar {
     const twoWeeks = dayKey(addDays(now, -2 * RADAR_DAYS));
     // Every row of theirs, and anyone else in recovery here: a warning sign on any of them counts.
     const watched = new Set(recoveryWatchIds(s.members));
-    const mine = s.checkIns.filter((c) => watched.has(c.memberId) && c.craving != null);
-    const recent = avg(mine.filter((c) => c.day > weekAgo && c.day <= today).map((c) => c.craving!));
-    const prior = avg(mine.filter((c) => c.day > twoWeeks && c.day <= weekAgo).map((c) => c.craving!));
-    if (recent !== undefined && recent >= 6 && (prior === undefined || recent - prior >= 2)) {
-      reasons.push({ key: 'craving', recent: Math.round(recent * 10) / 10, prior: prior === undefined ? undefined : Math.round(prior * 10) / 10 });
+    // Each person's own cravings: averaged together, one person's bad week can sit under another's good one.
+    const rising = recoveryPeople(s.members).flatMap((ids) => {
+      const mine = s.checkIns.filter((c) => ids.includes(c.memberId) && c.craving != null);
+      const recent = avg(mine.filter((c) => c.day > weekAgo && c.day <= today).map((c) => c.craving!));
+      const prior = avg(mine.filter((c) => c.day > twoWeeks && c.day <= weekAgo).map((c) => c.craving!));
+      return recent !== undefined && recent >= 6 && (prior === undefined || recent - prior >= 2) ? [{ recent, prior }] : [];
+    }).sort((a, b) => b.recent - a.recent)[0];
+    if (rising) {
+      reasons.push({ key: 'craving', recent: Math.round(rising.recent * 10) / 10, prior: rising.prior === undefined ? undefined : Math.round(rising.prior * 10) / 10 });
       score += 1;
     }
     const missed = s.appointments.filter((a) => watched.has(a.memberId) && a.status === 'missed' && new Date(a.at).getTime() > from).length;

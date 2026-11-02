@@ -1,5 +1,5 @@
 import { addDays, dayKey, daysBetween, parseDay } from './dayKeys';
-import { currentRecovery, recoveryHistoryIds, recoveryWatchIds } from './recoveryRows';
+import { currentRecovery, recoveryHistoryIds, recoveryPeople, recoveryWatchIds } from './recoveryRows';
 import { serverNowMs } from './serverClock';
 import type { CareMessage, CareTask, FamilyState, Scopes } from '../types';
 
@@ -63,6 +63,8 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
   const here = r && !r.left ? r : undefined;
   // Everyone a safety signal covers: a second person in recovery, or a row kept for them before they joined.
   const watched = new Set(recoveryWatchIds(s.members).filter((id) => !s.members.find((m) => m.id === id)?.left));
+  // The same, one list per person, for what has to be read on their own numbers.
+  const people = recoveryPeople(s.members).map((ids) => ids.filter((id) => watched.has(id))).filter((ids) => ids.length);
   const since = (days: number) => t - days * DAY;
 
   if (scopes.appointments) {
@@ -101,23 +103,31 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
     return Number.isFinite(at) && Number.isFinite(started) && at < started;
   };
   if (scopes.meds && here) {
-    const meds = s.medications.filter((m) => watched.has(m.memberId) && m.shareWithFamily);
-    let expected = 0;
-    let taken = 0;
-    for (let i = 1; i <= 7; i++) {
-      const day = dayKey(addDays(now, -i));
-      for (const m of meds) for (const time of m.times) {
-        if (m.startDay && day < m.startDay) continue; // not taking it yet
-        const logged = s.doseLogs.some((l) => l.medId === m.id && l.day === day && l.time === time);
-        if (!logged && beforeStart(m.startedAt, day, time)) continue; // added after this time that day
-        expected++;
-        if (logged) taken++;
+    // Each person's own rate, and the lowest is the one to raise: pooled, someone at 0% hides behind someone at 100%.
+    let lowest: number | null = null;
+    for (const ids of people) {
+      const shared = s.medications.filter((m) => ids.includes(m.memberId) && m.shareWithFamily);
+      // Their account's list if it has one: what's left on an entry from before they joined may be logged by nobody.
+      const account = s.members.find((m) => ids.includes(m.id) && m.userId)?.id;
+      const onAccount = shared.filter((m) => m.memberId === account);
+      const meds = onAccount.length ? onAccount : shared;
+      let expected = 0;
+      let taken = 0;
+      for (let i = 1; i <= 7; i++) {
+        const day = dayKey(addDays(now, -i));
+        for (const m of meds) for (const time of m.times) {
+          if (m.startDay && day < m.startDay) continue; // not taking it yet
+          const logged = s.doseLogs.some((l) => l.medId === m.id && l.day === day && l.time === time);
+          if (!logged && beforeStart(m.startedAt, day, time)) continue; // added after this time that day
+          expected++;
+          if (logged) taken++;
+        }
       }
+      if (expected && (lowest === null || taken / expected < lowest)) lowest = taken / expected;
     }
-    if (expected) {
-      const rate = taken / expected;
-      if (rate < 0.7) out.push({ key: 'medsLow', level: 'high', params: { pct: Math.round(rate * 100) } });
-      else if (rate < 0.85) out.push({ key: 'medsSlipping', level: 'medium', params: { pct: Math.round(rate * 100) } });
+    if (lowest !== null) {
+      if (lowest < 0.7) out.push({ key: 'medsLow', level: 'high', params: { pct: Math.round(lowest * 100) } });
+      else if (lowest < 0.85) out.push({ key: 'medsSlipping', level: 'medium', params: { pct: Math.round(lowest * 100) } });
     }
   }
 
@@ -125,12 +135,18 @@ export function computeSignals({ family: s, scopes, tasks, messages, orgId, now 
     const recent = s.checkIns.filter((c) => watched.has(c.memberId) && parseDay(c.day).getTime() >= since(3));
     const peak = Math.max(0, ...recent.map((c) => c.craving ?? 0));
     if (peak >= 7) out.push({ key: 'highCraving', level: 'high', params: { level: peak } });
-    const last = s.checkIns.filter((c) => watched.has(c.memberId)).map((c) => c.day).sort().reverse()[0];
-    const daysSince = last === undefined ? null : daysBetween(parseDay(last), now);
-    // Check-ins are logged by the signed-in member: someone with no account can never log one, so "never" says nothing
-    // (and would keep the family yellow for good).
-    if (daysSince === null) { if (here.userId) out.push({ key: 'neverCheckedIn', level: 'medium', params: {} }); }
-    else if (daysSince >= 3) out.push({ key: 'noCheckIn', level: 'medium', params: { days: daysSince } });
+    // Each person's own gap: someone gone quiet isn't covered by someone else checking in.
+    let quiet = 0;
+    let never = false;
+    for (const ids of people) {
+      const last = s.checkIns.filter((c) => ids.includes(c.memberId)).map((c) => c.day).sort().reverse()[0];
+      // Check-ins are logged by the signed-in member: someone with no account can never log one, so "never" says nothing
+      // (and would keep the family yellow for good).
+      if (last === undefined) never ||= s.members.some((m) => ids.includes(m.id) && m.userId);
+      else quiet = Math.max(quiet, daysBetween(parseDay(last), now));
+    }
+    if (never) out.push({ key: 'neverCheckedIn', level: 'medium', params: {} });
+    if (quiet >= 3) out.push({ key: 'noCheckIn', level: 'medium', params: { days: quiet } });
   }
 
   if (scopes.meetings && here) {

@@ -134,9 +134,10 @@ export interface UnityBreakdown {
 /** One 0–100 number the family can rally around. Missing data is left out rather than counted as zero. */
 export function unityScore(s: FamilyState, now = new Date()): UnityBreakdown {
   // Only someone still in the family: a removed row's meds can't be logged any more, so that part is left out, not 0.
-  // (Whichever active row keeps them: someone added without a phone who later joined has two until they're merged.)
+  // Their account's row, unless all the medication is still on an entry from before they joined (two rows until merged).
   const active = s.members.filter((m) => m.role === 'recovery' && !m.left).map((m) => m.id);
-  const rId = active.find((id) => s.medications.some((x) => x.memberId === id)) ?? activeRecoveryId(s.members);
+  const main = activeRecoveryId(s.members);
+  const rId = s.medications.some((x) => x.memberId === main) ? main : active.find((id) => s.medications.some((x) => x.memberId === id)) ?? main;
   const parts = [
     { key: 'meetings', label: 'Meeting goals', value: meetingGoalProgress(s, now) },
     { key: 'appts', label: 'Appointments kept', value: apptAttendance(s, undefined, 30, now) },
