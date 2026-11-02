@@ -2,12 +2,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { CaseCard } from '@/components/care/CaseCard';
 import { STATUS_COLOR } from '@/components/care/StatusPill';
 import { Card, Chips, Empty, Row, Screen, Small } from '@/components/ui';
 import type { CaseStatus } from '@/lib/signals';
 import { ProErrorBanner } from '@/components/pro/ProErrorBanner';
+import { ProNotLoaded } from '@/components/pro/ProNotLoaded';
 import { usePro } from '@/store/ProStore';
 import { useCaseload } from '@/store/useCaseload';
 import { colors, radius, space, textColor } from '@/theme';
@@ -16,18 +17,13 @@ const WHO = ['mine', 'all'] as const;
 
 export default function Caseload() {
   const { t } = useTranslation('pro');
-  const { pro, me, loading, error } = usePro();
+  const { pro, me } = usePro();
   const { rows, counts, awaiting, overdue } = useCaseload();
   const [filter, setFilter] = useState<CaseStatus | null>(null);
   const [who, setWho] = useState<(typeof WHO)[number]>('all');
 
-  if (!pro) {
-    return (
-      <Screen>
-        {loading ? <ActivityIndicator color={colors.bridge} /> : <Small>{error ?? t('loading')}</Small>}
-      </Screen>
-    );
-  }
+  // The same spinner / error as the other practice screens, with Retry once the read is over.
+  if (!pro) return <ProNotLoaded />;
   const hour = new Date().getHours();
   const greeting = t(hour < 12 ? 'greeting.morning' : hour < 17 ? 'greeting.afternoon' : 'greeting.evening', { name: me?.name.split(' ')[0] ?? '' });
   // Tiles count the families in the current view (All / Mine), so tapping one lists exactly that many.

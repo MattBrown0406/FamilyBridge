@@ -50,7 +50,8 @@ test('ProNotLoaded: a spinner while loading, the load error otherwise', () => {
   const { ProNotLoaded } = loadModule('src/components/pro/ProNotLoaded.tsx', {
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'expo-router': { Stack: { Screen: 'StackScreen' } }, 'react-native': { ActivityIndicator: 'AI' },
-    '@/components/ui': { Screen: 'Screen', Small: 'Small' }, '@/store/ProStore': { usePro: () => state }, '@/theme': { colors: {} },
+    react: { useState: (i: any) => [i, () => {}] },
+    '@/components/ui': { Screen: 'Screen', Small: 'Small', Button: 'Button' }, '@/store/ProStore': { usePro: () => state }, '@/theme': { colors: {} },
   });
   assert.ok(find(ProNotLoaded({ title: 'X' }), (n) => n.type === 'AI'));
   assert.ok(find(ProNotLoaded({ title: 'X' }), (n) => n.type === 'StackScreen' && n.props.options.title === 'X'));
@@ -73,7 +74,51 @@ test('ProNotLoaded keeps what is given under it', () => {
   const { ProNotLoaded } = loadModule('src/components/pro/ProNotLoaded.tsx', {
     'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-i18next': { useTranslation: () => ({ t: (k: string) => k }) },
     'expo-router': { Stack: { Screen: 'StackScreen' } }, 'react-native': { ActivityIndicator: 'AI' },
-    '@/components/ui': { Screen: 'Screen', Small: 'Small' }, '@/store/ProStore': { usePro: () => ({ loading: false, error: 'x' }) }, '@/theme': { colors: {} },
+    react: { useState: (i: any) => [i, () => {}] },
+    '@/components/ui': { Screen: 'Screen', Small: 'Small', Button: 'Button' }, '@/store/ProStore': { usePro: () => ({ loading: false, error: 'x', refresh: async () => {} }) }, '@/theme': { colors: {} },
   });
   assert.ok(find(ProNotLoaded({ children: { type: 'Out', props: {} } }), (n) => n.type === 'Out'));
+});
+
+// Round 83: a first read that failed offered no way to read again but leaving the screen.
+test('ProNotLoaded: Retry once the read is over, reading again through refresh(), off while that read runs', async () => {
+  const slots: any[] = []; let at = 0;
+  const react = { useState: (i: any) => { const k = at++; if (!(k in slots)) slots[k] = i; return [slots[k], (v: any) => (slots[k] = v)]; } };
+  let state: any = { loading: true, error: null };
+  let reads = 0; let finish: () => void = () => {};
+  const refresh = () => { reads++; return new Promise<void>((_ok, fail) => { finish = () => fail(new Error('still down')); }); };
+  const { ProNotLoaded } = loadModule('src/components/pro/ProNotLoaded.tsx', {
+    react, 'react/jsx-runtime': { jsx: el, jsxs: el, Fragment: 'F' }, 'react-i18next': { useTranslation: (ns: string) => ({ t: (k: string) => `${ns}:${k}` }) },
+    'expo-router': { Stack: { Screen: 'StackScreen' } }, 'react-native': { ActivityIndicator: 'AI' },
+    '@/components/ui': { Screen: 'Screen', Small: 'Small', Button: 'Button' }, '@/store/ProStore': { usePro: () => state }, '@/theme': { colors: {} },
+  });
+  const draw = () => { at = 0; return ProNotLoaded({}); };
+  const button = () => find(draw(), (n) => n.type === 'Button');
+  assert.equal(button(), null, 'no Retry under the spinner of a read still running');
+  state = { loading: false, error: 'Could not load', refresh };
+  const b = button();
+  assert.ok(b, 'Retry under the error');
+  assert.equal(b.props.title, 'pro:retry');
+  assert.ok(!b.props.disabled);
+  b.props.onPress();
+  assert.equal(reads, 1, 'reads the practice again');
+  const busy = button();
+  assert.ok(busy.props.disabled, 'off while its read runs');
+  assert.equal(busy.props.title, 'pro:retrying');
+  busy.props.onPress();
+  assert.equal(reads, 1, 'a second tap reads nothing more');
+  finish();
+  await new Promise((r) => setImmediate(r));
+  assert.ok(!button().props.disabled, 'on again once that read failed (no unhandled rejection)');
+  const keys: Record<string, [string, string]> = { en: ['Retry', 'Retrying…'], es: ['Reintentar', 'Reintentando…'] };
+  for (const l of ['en', 'es']) {
+    const pro = JSON.parse(readFileSync(`src/locales/${l}/pro.json`, 'utf8'));
+    assert.deepEqual([pro.retry, pro.retrying], keys[l]);
+  }
+});
+
+test('Caseload: a practice not yet read shows ProNotLoaded (with its Retry), not error text alone', () => {
+  const failed = { ...notLoaded, loading: false, error: 'Could not load the practice' };
+  const tree = render('app/pro/(tabs)/index.tsx', { usePro: failed, useCaseload: { rows: [], counts: {}, awaiting: 0, overdue: 0 } });
+  assert.ok(find(tree, (n) => n.type === 'ProNotLoaded'), 'the shared loading / error state');
 });

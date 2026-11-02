@@ -11,6 +11,8 @@
     "evening": "Good evening, {{name}}"
   },
   "loading": "Loading your caseload…",
+  "retry": "Retry",
+  "retrying": "Retrying…",
   "status": {
     "red": "Needs attention",
     "yellow": "Watch",

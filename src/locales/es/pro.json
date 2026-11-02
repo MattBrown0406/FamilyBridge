@@ -11,6 +11,8 @@
     "evening": "Buenas noches, {{name}}"
   },
   "loading": "Cargando tus casos…",
+  "retry": "Reintentar",
+  "retrying": "Reintentando…",
   "status": {
     "red": "Requiere atención",
     "yellow": "Observar",
