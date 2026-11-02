@@ -32,6 +32,8 @@ export function ConnectFamilies({ code, practice }: { code: string; practice: st
   const [open, setOpen] = useState(false);
   const [list, setList] = useState('');
   const rows = parseInviteList(list);
+  // Families past the list's limit, which get no message.
+  const dropped = (rows as { dropped?: number }).dropped ?? 0;
   const message = (r?: InviteRow) => t('connectFamilies.message', { greeting: r ? t('connectFamilies.greeting', { name: r.name }) : '', practice, link, code });
   const subject = t('connectFamilies.subject', { practice });
   const copy = async (key: string, text: string) => setCopied((await copyOrShare(text)) ? key : null);
@@ -57,6 +59,7 @@ export function ConnectFamilies({ code, practice }: { code: string; practice: st
         {rows.length ? (
           <>
             <Small style={{ fontWeight: '700' }}>{t('connectFamilies.count', { count: rows.length })}</Small>
+            {dropped ? <Small style={{ color: colors.coral }}>{t('connectFamilies.dropped', { count: dropped })}</Small> : null}
             <Button
               small
               icon={copied === 'all' ? 'checkmark' : 'copy-outline'}

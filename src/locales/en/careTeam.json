@@ -132,7 +132,7 @@
   "urgent": "Urgent",
   "crisisBanner_one": "24-hour crisis session · {{count}} hour left",
   "crisisBanner_other": "24-hour crisis session · {{count}} hours left",
-  "crisisBannerBody": "Messages only — they can't see anything else unless you choose to share it (Privacy). This conversation is saved for your family's care. If anyone is in danger, call 911.",
+  "crisisBannerBody": "They see your family's name, your members' names, days in recovery and these messages. Nothing else unless you choose to share it (Privacy). This conversation is saved for your family's care. If anyone is in danger, call 911.",
   "crisisEmpty": "Tell them what's happening, in your own words. They'll reply here.",
   "handoff": {
     "label": "Recommended next step",
