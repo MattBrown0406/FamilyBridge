@@ -60,13 +60,17 @@ Deno.serve(async (req) => {
       return json({ error: 'Something went wrong. Please try again.' }, 502);
     }
     if (!org) return json({ error: 'Practice not found.' }, 404);
-    const { data: bill, error: billErr } = await db.from('practice_billing').select('source, status, plan, period, note').eq('org_id', body.orgId).maybeSingle();
+    const { data: bill, error: billErr } = await db.from('practice_billing').select('source, status, plan, period, note, square_subscription_id').eq('org_id', body.orgId).maybeSingle();
     // Without it the apple_active / already_on_plan guards below can't be checked: never start a checkout blind.
     if (billErr) {
       console.error('practice-billing read', billErr.message);
       return json({ error: 'Something went wrong. Please try again.' }, 502);
     }
     const active = org?.plan && org.plan !== 'none' && org.plan_until && new Date(org.plan_until).getTime() > Date.now();
+    // An App Store plan that is still live (not 'canceled') renews there, so a Square checkout would charge twice. A
+    // canceled one that still holds a Square subscription (a takeover whose cancel failed) is held too, until that
+    // subscription is dealt with. The app reads this as `appleActive` (status) to match the checkout's apple_active.
+    const appleActive = !!active && bill?.source === 'apple' && (bill.status !== 'canceled' || !!bill.square_subscription_id);
 
     switch (body.action) {
       case 'status':
@@ -76,12 +80,13 @@ Deno.serve(async (req) => {
           billingPeriod: active ? org.billing_period : null,
           source: bill?.source ?? null,
           status: bill?.status ?? null,
+          appleActive,
           squareReady: squareConfigured(),
         });
 
       case 'checkout': {
         if (!isPlan(body.plan) || !isPeriod(body.period)) return json({ error: 'bad plan' }, 400);
-        if (active && bill?.source === 'apple') return json({ error: 'apple_active' }, 409);
+        if (appleActive) return json({ error: 'apple_active' }, 409);
         if (active && bill?.source === 'square' && bill.status === 'active' && bill.plan === body.plan && bill.period === body.period) return json({ error: 'already_on_plan' }, 409);
         // An earlier payment is still being finished: paying again would charge twice.
         if (await unfinishedCheckout(db, org.id)) return json({ error: 'checkout_finishing' }, 409);
