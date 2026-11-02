@@ -157,10 +157,13 @@ export function ProProvider({ children }: { children: ReactNode }) {
 }
 
 function ScopedProProvider({ children }: { children: ReactNode }) {
-  const { mode, session, refresh: refreshAccount } = useFamily();
+  const family = useFamily();
+  const { mode, session, refresh: refreshAccount } = family;
   // Kept in a ref: `refresh` changes with every token refresh, which must not reload the practice.
   const reroute = useRef(refreshAccount);
   reroute.current = refreshAccount;
+  const retryPushLocale = useRef(family.retryPushLocale);
+  retryPushLocale.current = family.retryPushLocale;
   // Reload only when the signed-in person changes, not on every hourly token refresh.
   const userId = session?.user.id ?? null;
   const [pro, setPro] = useState<ProState | null>(null);
@@ -348,6 +351,8 @@ function ScopedProProvider({ children }: { children: ReactNode }) {
       channelOrg.current = m.orgId;
       channel.current = subscribePractice(supabase, m.orgId, () => reloadSoon.current(), (status) => {
         if (status !== 'SUBSCRIBED') return;
+        // Connected (again): a language change that couldn't be saved with the push token goes now (as on the family side).
+        void Promise.resolve().then(() => retryPushLocale.current?.()).catch(() => {});
         // The first SUBSCRIBED is the connection we just loaded for; a later one is a reconnect that may have missed changes.
         if (connected) reloadSoon.current();
         connected = true;

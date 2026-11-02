@@ -32,11 +32,11 @@ function proHarness(store = new Map<string, string>()) {
     'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
     '@/data/proSeed': { seedPractice: () => server }, '@/lib/errors': { friendlyError: (s: any, f?: string) => s ?? f }, '@/lib/id': { uid: () => 'x' },
     '@/lib/serverClock': serverClock, '@/lib/notify': { notifyFamily() {} }, '@/lib/supabase': { supabase: { auth: { getSession: async () => ({ data: { session: { user: { id: 'u' } } }, error: null }) }, removeChannel: (c: any) => { (io.removed ??= []).push(c.org); }, rpc: async (fn: string, args: any) => { (io.rpcs ??= []).push([fn, args]); return { error: null }; } } },
-    '@/store/FamilyStore': { useFamily: () => ({ mode: 'pro', session: { user: { id: 'u' } }, refresh: async () => {} }) },
+    '@/store/FamilyStore': { useFamily: () => ({ mode: 'pro', session: { user: { id: 'u' } }, refresh: async () => {}, retryPushLocale: () => { io.localeRetries = (io.localeRetries ?? 0) + 1; } }) },
     '@/store/proSync': {
       findMyStaff: async () => ({ orgId: io.org ?? 'o', staffId: 's', status: io.staffStatus ?? 'active' }),
       loadPractice: (...args: any[]) => { io.loads++; return io.load(...args); },
-      subscribePractice: (_sb: any, org: string) => { (io.subscribed ??= []).push(org); return { org }; },
+      subscribePractice: (_sb: any, org: string, _change: any, status?: (s: string) => void) => { (io.subscribed ??= []).push(org); io.status = status; return { org }; },
       pushProDiff: async (_sb: any, prev: any, next: any) => {
         if (io.hold) await io.hold;
         // plan: one entry per save, true = rejected; otherwise failNext rejects the next N saves.
@@ -324,4 +324,17 @@ test('round 77: no longer active on the practice: the Assistant thread kept on t
   await h.poll(); await settle(); h.render();
   assert.equal(h.render().pro, null);
   assert.equal(h.store.has('familybridge:proLocal:u'), false);
+});
+
+test('round 78: the practice channel connecting again retries a push language that could not be saved', async () => {
+  const h = proHarness();
+  h.render(); await settle(); h.render();
+  const before = h.io.localeRetries ?? 0;
+  h.io.status('SUBSCRIBED');
+  await settle();
+  assert.equal(h.io.localeRetries, before + 1);
+  h.io.status('CHANNEL_ERROR');
+  h.io.status('SUBSCRIBED');
+  await settle();
+  assert.equal(h.io.localeRetries, before + 2);
 });

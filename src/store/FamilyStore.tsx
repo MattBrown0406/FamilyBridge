@@ -98,6 +98,9 @@ function parseStart(raw: string, uid: string): UnsavedStart | null {
   }
 }
 
+/** retryPushLocale, never throwing (a failure is retried at the next foreground or reconnect). */
+const retryPushLocaleQuietly = (): void => void Promise.resolve().then(() => retryPushLocale()).catch(() => {});
+
 /** The family as create_family just made it: the name asked for, this person its only member, nothing set yet. */
 const startFresh = (f: FamilyState, uid: string, familyName: string, familyId?: string) =>
   !!f.familyId && (!familyId || f.familyId === familyId) && f.familyName === familyName && f.members.length === 1 && f.members[0].userId === uid
@@ -193,6 +196,8 @@ interface Store {
   syncError: string | null;
   /** What gave syncError: a save that failed, a read that failed, or something else (sign-out, clearing reminders). */
   syncErrorKind: SyncErrorKind | null;
+  /** Save a push language change that couldn't be saved before (the practice side calls it when it reconnects). */
+  retryPushLocale: () => void;
   /** FamilyBridge app administrator (checked on the server). */
   isAdmin: boolean;
   /** Family name shown on the "waiting for approval" screen. */
@@ -631,7 +636,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       const uid = identity.current;
       if (uid && (modeRef.current === 'synced' || modeRef.current === 'pro') && pushFor.current !== uid) registerPush(uid, true);
       // A language change that couldn't be saved with this device's push token (offline): save it now.
-      void Promise.resolve().then(() => retryPushLocale()).catch(() => {});
+      retryPushLocaleQuietly();
       const started = epoch.current;
       void retryReminderCleanup().then(
         () => { if (epoch.current === started) setCleanupError(null); },
@@ -845,7 +850,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
             channel.current = subscribeFamily(supabase, familyId, reload, (status) => {
               if (status !== 'SUBSCRIBED') return;
               // Connected again: a language change that couldn't be saved with the push token goes now.
-              void Promise.resolve().then(() => retryPushLocale()).catch(() => {});
+              retryPushLocaleQuietly();
               // Read once more on every SUBSCRIBED. The first: the read this channel was set up after ran before it joined,
               // so a change made in between (a spouse's message) sent no event, and the family side has no poll. A later
               // one is a reconnect that may have missed changes. One read each; one already running folds into it.
@@ -1553,7 +1558,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     const byId = new Map(state.members.map((m) => [m.id, m]));
     const me = byId.get(state.currentMemberId) ?? state.members[0];
     return {
-      state, mode, ready: mode !== 'loading', me, session, syncError: cleanupError ?? syncError, syncErrorKind: cleanupError ? 'other' : syncFault?.kind ?? null, isAdmin, pendingFamilyName,
+      state, mode, ready: mode !== 'loading', me, session, syncError: cleanupError ?? syncError, syncErrorKind: cleanupError ? 'other' : syncFault?.kind ?? null, retryPushLocale: retryPushLocaleQuietly, isAdmin, pendingFamilyName,
       update, save, reset, member: (id) => byId.get(id), refresh, poll, approveMember,
       startDemo, leaveDemo, signIn, signUp, signOut, readGen, markDeletion, unmarkDeletion, forgetDeleted, createFamily, joinFamily, createOrg, joinOrg,
     };
