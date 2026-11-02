@@ -3,6 +3,7 @@ import { CareTeamCard } from '@/components/care/CareTeamCard';
 import { HandoffReview } from '@/components/care/HandoffReview';
 import { CoachingAfterSosOffer, ConsultOffer } from '@/components/ServiceOffers';
 import { FirstStepCard } from '@/components/FirstStepCard';
+import { usePlus } from '@/components/PlusUpsell';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -14,7 +15,7 @@ import { familyPendingHandoffs } from '@/lib/handoffs';
 import { daysInRecovery } from '@/lib/recoveryDays';
 import { beforeMedStart, canManageFamily, isApprover, milestone, moneyThisMonth, pct, recoveryMember, unityScore, visibleMeds } from '@/lib/scores';
 import { useTogether } from '@/components/together/useTogether';
-import { carryingALot, currentPact, doneBy, hasSignedLatest, helpRequest, lessonOfWeek, myResponse, signers, trackFor } from '@/lib/together';
+import { carryingALot, currentPact, doneBy, hasSignedLatest, helpRequest, lessonOfWeek, lessonOpen, myResponse, signers, trackFor } from '@/lib/together';
 import { kitStatus, lowerTolerance, onDuty, radar } from '@/lib/safety';
 import { remindsApptCheckIn, remindsDoses, remindsKit } from '@/lib/todayReminders';
 import { useNow } from '@/lib/useNow';
@@ -74,6 +75,7 @@ export default function Today() {
   const { t: ts } = useTranslation('safety');
   const { state, me, member, mode } = useFamily();
   const { lovedName, helper, current, demo, round } = useTogether();
+  const plus = usePlus();
   // Ticks each minute, so a Today left open rolls over to the new day (and its doses) without a tap.
   const now = new Date(useNow());
   const today = dayKey(now);
@@ -123,7 +125,9 @@ export default function Today() {
     todos.push({ key: 'alignment', icon: 'git-network', color: colors.plum, title: tt('today.check'), sub: tt('today.checkSub'), href: '/tools/alignment-check' });
   }
   const lesson = lessonOfWeek(state, now);
-  if (helper && state.programStartedAt && !doneBy(state, lesson).includes(me.id)) {
+  // Only a lesson this family can open: a free family past the free lessons would otherwise get a to-do that only
+  // ever opens the Plus upgrade.
+  if (helper && state.programStartedAt && lessonOpen(trackFor(state.stage), lesson, plus) && !doneBy(state, lesson).includes(me.id)) {
     todos.push({ key: 'lesson', icon: 'school', color: colors.bridge, title: tt('today.lesson', { title: tp(`tracks.${trackFor(state.stage)}.lessons.${lesson}.title`, { name: lovedName }) }), sub: tt('today.lessonSub', { minutes: 5 }), href: { pathname: '/tools/lesson/[key]', params: { key: lesson } } });
   }
   if (helper && carryingALot(state, me.id)) {
