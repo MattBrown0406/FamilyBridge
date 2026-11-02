@@ -105,7 +105,8 @@ test('round 43: the conversation names a removed staff member\'s reply "Former t
   const bubbles = (mineIs: 'family' | 'pro') => {
     at = 0;
     const tree = Thread({ messages: msgs, mineIs, nameOf: (m: any) => (m.senderMemberId ? 'Dana' : ''), onSend: () => {}, placeholder: '', empty: '' });
-    const list = tree.props.children[1];
+    // The bubbles are the one list among the thread's children (a "Show earlier" button may come before it).
+    const list = tree.props.children.find((c: any) => Array.isArray(c));
     return list.map((b: any) => ({ align: b.props.style.alignItems, name: b.props.children[0].props.children[0].props.children }));
   };
   assert.deepEqual(bubbles('family'), [{ align: 'flex-end', name: 'Dana' }, { align: 'flex-start', name: 'common:formerStaff' }]);

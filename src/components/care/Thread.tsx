@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Pill, Row, Small } from '@/components/ui';
+import { Button, Pill, Row, Small } from '@/components/ui';
 import { fmtTime, relTime } from '@/lib/dates';
 import { LIMITS, limitTyped, overLimit } from '@/lib/limits';
 import { moderate } from '@/lib/moderation';
@@ -17,6 +17,9 @@ import { isFormerStaff, serverNowMs } from '@/store/careMap';
  */
 /** What a send came to: nothing (or null) when it went through, or a refusal and, when known, why. */
 export type SendOutcome = { refused: true; reason?: string } | null | void;
+
+/** How many of the latest messages show at first, and how many more each "Show earlier" adds. */
+export const THREAD_PAGE = 50;
 
 export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, disabled, unfiltered }: {
   messages: CareMessage[];
@@ -43,6 +46,11 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
   const sendingNow = useRef(false);
   const [notSent, setNotSent] = useState<{ reason?: string } | null>(null);
   const sorted = [...messages].sort((a, b) => a.at.localeCompare(b.at));
+  // A long thread opens on its latest messages, right above the box (and a sent one joins them): earlier ones come
+  // back a page at a time, so the newest are never a long scroll down the page.
+  const [limit, setLimit] = useState(THREAD_PAGE);
+  const shown = sorted.slice(-limit);
+  const earlier = sorted.length - shown.length;
 
   const send = async () => {
     const body = text.trim();
@@ -75,7 +83,8 @@ export function Thread({ messages, mineIs, nameOf, onSend, placeholder, empty, d
   return (
     <View style={{ gap: space(3) }}>
       {sorted.length === 0 ? <Small style={{ textAlign: 'center', paddingVertical: space(4) }}>{empty}</Small> : null}
-      {sorted.map((m) => {
+      {earlier > 0 ? <Button small kind="ghost" icon="chevron-up" title={t('showEarlier', { count: Math.min(earlier, THREAD_PAGE) })} onPress={() => setLimit((n) => n + THREAD_PAGE)} /> : null}
+      {shown.map((m) => {
         const mine = mineIs === 'pro' ? !!m.senderStaffId : !!m.senderMemberId;
         return (
           <View key={m.id} style={{ alignItems: mine ? 'flex-end' : 'flex-start', gap: 2 }}>

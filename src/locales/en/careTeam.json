@@ -170,5 +170,7 @@
     "accept": "Stay connected"
   },
   "crisisEnded": "This 24-hour session has ended",
-  "crisisEndedBody": "You can read the conversation, but new messages can’t be sent. To keep talking, start a new session from SOS."
+  "crisisEndedBody": "You can read the conversation, but new messages can’t be sent. To keep talking, start a new session from SOS.",
+  "showEarlier_one": "Show {{count}} earlier message",
+  "showEarlier_other": "Show {{count}} earlier messages"
 }

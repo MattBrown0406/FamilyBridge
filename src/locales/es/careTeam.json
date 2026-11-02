@@ -170,5 +170,7 @@
     "accept": "Seguir conectados"
   },
   "crisisEnded": "Esta sesión de 24 horas terminó",
-  "crisisEndedBody": "Puedes leer la conversación, pero ya no se pueden enviar mensajes. Para seguir hablando, inicia una sesión nueva desde SOS."
+  "crisisEndedBody": "Puedes leer la conversación, pero ya no se pueden enviar mensajes. Para seguir hablando, inicia una sesión nueva desde SOS.",
+  "showEarlier_one": "Ver {{count}} mensaje anterior",
+  "showEarlier_other": "Ver {{count}} mensajes anteriores"
 }
