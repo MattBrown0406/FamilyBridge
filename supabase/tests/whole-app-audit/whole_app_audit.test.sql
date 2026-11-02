@@ -4212,5 +4212,26 @@ do $$ declare ok boolean := false; begin
      and not has_table_privilege('anon', 'public.family_insights_cleared', 'select'), 'not the app''s';
 end $$;
 
+-- 59q) The 59k backfill (outreach created_at from sent_at, run once when the column is added) takes now() for a
+--      sent_at in the future (a phone clock ahead), and sent_at otherwise. Re-run here on a table without the column.
+reset role;
+drop trigger stamp_outreach_created on public.outreach_messages;
+alter table public.outreach_messages drop column created_at;
+insert into auth.users(id) values ('00000000-0000-0000-0000-00000005a0a1');
+insert into families(id, name) values ('00000000-0000-0000-0000-00000005a0f1', 'Backfill 59q');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-00000005a0b1', '00000000-0000-0000-0000-00000005a0f1', '00000000-0000-0000-0000-00000005a0a1', 'Pa', 'parent', 'active');
+insert into outreach_messages(id, family_id, member_id, body, sent_at) values
+  ('00000000-0000-0000-0000-00000005a0e1', '00000000-0000-0000-0000-00000005a0f1', '00000000-0000-0000-0000-00000005a0b1', 'ahead', now() + interval '400 days'),
+  ('00000000-0000-0000-0000-00000005a0e2', '00000000-0000-0000-0000-00000005a0f1', '00000000-0000-0000-0000-00000005a0b1', 'past', now() - interval '3 days');
+\ir ../../migrations/20261101000000_whole_app_audit.sql
+reset role;
+do $$ begin
+  assert (select created_at = now() and sent_at > now() from outreach_messages where id = '00000000-0000-0000-0000-00000005a0e1'), 'a future sent_at backfills as now';
+  assert (select created_at = sent_at from outreach_messages where id = '00000000-0000-0000-0000-00000005a0e2'), 'a past one keeps its sent_at';
+  assert not exists (select 1 from outreach_messages where created_at > now()), 'none in the future';
+  assert exists (select 1 from pg_trigger where tgname = 'stamp_outreach_created' and tgrelid = 'public.outreach_messages'::regclass), 'the trigger is back';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
