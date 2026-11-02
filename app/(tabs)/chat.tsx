@@ -23,7 +23,7 @@ export default function Chat() {
   // Measured, so the composer clears the keyboard on every iPhone (incl. Dynamic Island).
   const headerHeight = useHeaderHeight();
   const { t } = useTranslation('chat');
-  const { state, me, member, update, save } = useFamily();
+  const { state, me, member, update, save, mode } = useFamily();
   const [text, setText] = useState('');
   const [check, setCheck] = useState<ModerationResult | null>(null);
   const [tooLong, setTooLong] = useState(false);
@@ -142,7 +142,7 @@ export default function Chat() {
         <Ionicons name="shield-checkmark" size={14} color={colors.bridge} />
         <Small style={{ flex: 1, color: colors.bridgeDeep }}>
           {t('filterBanner')}
-          {watchers.length ? ` ${t('visibleTo', { names: watchers.join(', ') })}` : ''}
+          {watchers.length ? ` ${t('visibleTo', { names: watchers.join(', ') })}` : mode === 'synced' && care === undefined ? ` ${t('visibleToUnknown')}` : ''}
         </Small>
       </View>
       <FlatList

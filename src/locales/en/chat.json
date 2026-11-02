@@ -25,5 +25,6 @@
     "nameChanged": "Couldn't post the pause: your name was just changed. Try again in a moment."
   },
   "visibleTo": "Visible to {{names}}, who can also reply here.",
+  "visibleToUnknown": "Practices your family shares the chat with can also read and reply here.",
   "professional": "Professional"
 }

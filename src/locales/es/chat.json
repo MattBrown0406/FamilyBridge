@@ -25,5 +25,6 @@
     "nameChanged": "No se pudo publicar la pausa: tu nombre acaba de cambiar. Inténtalo de nuevo en un momento."
   },
   "visibleTo": "Visible para {{names}}, que también puede responder aquí.",
+  "visibleToUnknown": "Los profesionales con quienes tu familia comparte el chat también pueden leerlo y responder aquí.",
   "professional": "Profesional"
 }

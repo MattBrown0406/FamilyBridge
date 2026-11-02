@@ -3,6 +3,7 @@
   "intro": "Connect your therapist, interventionist, coach, treatment program or sober living home. You choose exactly what they can see — and you can change it or disconnect anytime.",
   "emptyTitle": "No professionals connected",
   "emptyBody": "Ask your professional for their FamilyBridge connect code, then enter it below.",
+  "careUnknown": "Couldn't load your care team. Check your connection and try again.",
   "unknownPractice": "Practice",
   "leadBy": "with {{name}}",
   "nextSession": "Next session {{when}}",

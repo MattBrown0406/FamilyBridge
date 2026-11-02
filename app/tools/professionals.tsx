@@ -18,9 +18,10 @@ import type { Organization, Scopes } from '@/types';
 
 export default function Professionals() {
   const { t } = useTranslation('careTeam');
-  const { care, canDecide, previewOrg, connect, defaultScopes } = useCare();
+  const { care, careKnown, canDecide, previewOrg, connect, defaultScopes } = useCare();
   // The code saved from a link or at sign-up is for the real account, not the demo.
-  const { mode } = useFamily();
+  const { mode, refresh } = useFamily();
+  const [retrying, setRetrying] = useState(false);
   const synced = mode === 'synced';
   const loaded = mode !== 'loading';
   // A code from sign-up or a provider's connect link arrives here ready to look up.
@@ -115,7 +116,13 @@ export default function Professionals() {
         <HandoffReview key={h.id} h={h} />
       ))}
 
-      {active.length === 0 ? <Empty icon="briefcase-outline" title={t('emptyTitle')} body={t('emptyBody')} /> : null}
+      {!careKnown ? (
+        // The care team couldn't be read: say so with Retry, never "No professionals connected".
+        <Card style={{ gap: space(2) }}>
+          <Small style={{ color: colors.coralDeep }}>{t('careUnknown')}</Small>
+          <Button small kind="secondary" icon="refresh" title={retrying ? t('common:actions.oneMoment') : t('common:actions.tryAgain')} disabled={retrying} onPress={async () => { setRetrying(true); await refresh().catch(() => {}); setRetrying(false); }} />
+        </Card>
+      ) : active.length === 0 ? <Empty icon="briefcase-outline" title={t('emptyTitle')} body={t('emptyBody')} /> : null}
       {active.map((l) => {
         const o = org(l.orgId);
         const lead = care.staff.find((s) => s.id === l.leadStaffId);

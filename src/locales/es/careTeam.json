@@ -3,6 +3,7 @@
   "intro": "Conecta a tu terapeuta, intervencionista, coach, programa de tratamiento o vivienda de recuperación (sober living). Tú eliges exactamente qué pueden ver — y puedes cambiarlo o desconectarte cuando quieras.",
   "emptyTitle": "No hay profesionales conectados",
   "emptyBody": "Pídele a tu profesional su código de conexión de FamilyBridge y luego ingrésalo abajo.",
+  "careUnknown": "No se pudo cargar tu equipo de atención. Revisa tu conexión y vuelve a intentarlo.",
   "unknownPractice": "Consulta",
   "leadBy": "con {{name}}",
   "nextSession": "Próxima sesión {{when}}",

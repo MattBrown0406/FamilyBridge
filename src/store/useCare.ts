@@ -42,6 +42,8 @@ export interface CrisisLineStatus {
 export function useCare() {
   const { state, me, mode, update, save, refresh, poll } = useFamily();
   const care = state.care ?? EMPTY;
+  // Synced with no care read (its part of the read failed at cold start): unknown, not "no professionals".
+  const careKnown = mode !== 'synced' || state.care !== undefined;
   const synced = mode === 'synced';
   const canDecide = canManageFamily(me, state.members, mode === 'demo');
 
@@ -329,5 +331,5 @@ export function useCare() {
     [synced, state.familyId, update, poll, me.id],
   );
 
-  return { care, canDecide, previewOrg, connect, setScopes, disconnect, decideHandoff, sendMessage, toggleTask, canToggleTask, defaultScopes: DEFAULT_SCOPES, crisisStatus, startCrisis, sendUrgent, buyExtraSession, creditPending, creditArrived };
+  return { care, careKnown, canDecide, previewOrg, connect, setScopes, disconnect, decideHandoff, sendMessage, toggleTask, canToggleTask, defaultScopes: DEFAULT_SCOPES, crisisStatus, startCrisis, sendUrgent, buyExtraSession, creditPending, creditArrived };
 }
