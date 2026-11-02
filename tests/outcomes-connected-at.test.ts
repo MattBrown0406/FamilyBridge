@@ -6,7 +6,7 @@ import { loadModule } from './helpers/module';
 import * as careMap from '../src/store/careMap';
 
 const outcomes = loadModule('src/lib/outcomes.ts', {
-  '@/lib/dates': { parseDay: (s: string) => new Date(`${s}T12:00:00Z`) }, '@/lib/recoveryDays': { daysInRecovery: () => null }, '@/lib/serverClock': { serverNowMs: () => Date.parse('2026-11-01T12:00:00Z') }, '@/lib/signals': { medianReplyHours: () => null },
+  '@/lib/dates': { parseDay: (s: string) => new Date(`${s}T12:00:00Z`) }, '@/lib/recoveryDays': { daysInRecovery: () => null }, '@/lib/serverClock': { serverNowMs: () => Date.parse('2026-11-01T12:00:00Z') }, '@/lib/signals': { median: (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] : null), medianReplyHours: () => null },
 });
 const family = { checkIns: [], meetings: [], drugTests: [] };
 const caseOf = (link: any) => ({ link: { id: 'l', familyId: 'f', kind: 'ongoing', ...link }, family });
