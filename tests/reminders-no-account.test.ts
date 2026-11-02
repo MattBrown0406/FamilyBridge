@@ -61,7 +61,8 @@ test("a no-account member's doses and appointment remind the parent, with whose 
 
 test('a kit held by a no-account or departed member reminds its creator, else a parent or partner', async () => {
   const s = { ...base(), medications: [], appointments: [], naloxoneKits: [kit('granKit', 'gran', 'sib'), kit('goneKit', 'gone', 'gone'), kit('sibKit', 'sib', 'mom')] };
-  assert.deepEqual((await run(s, 'sib')).filter((x) => x.startsWith('/tools/naloxone')), ['/tools/naloxone:kit:granKit', '/tools/naloxone:kit:granKit', '/tools/naloxone:kit:sibKit', '/tools/naloxone:kit:sibKit']);
+  // Which kits remind, not their order (alerts are scheduled soonest first).
+  assert.deepEqual((await run(s, 'sib')).filter((x) => x.startsWith('/tools/naloxone')).sort(), ['/tools/naloxone:kit:granKit', '/tools/naloxone:kit:granKit', '/tools/naloxone:kit:sibKit', '/tools/naloxone:kit:sibKit']);
   assert.deepEqual((await run(s, 'mom')).filter((x) => x.startsWith('/tools/naloxone')), ['/tools/naloxone:kit:goneKit', '/tools/naloxone:kit:goneKit']);
 });
 
