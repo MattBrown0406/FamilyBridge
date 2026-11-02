@@ -4358,5 +4358,38 @@ do $$ begin
     'a delete still writes one cue and clears the old one';
 end $$;
 
+-- 59w) Admin removal clears insights only when the person could have been quoted: a placeholder the family already
+--      removed keeps them, a pending member keeps them, a former account whose chat goes clears them.
+reset role;
+insert into auth.users(id) values ('00000000-0000-0000-0000-00000005f0a1'), ('00000000-0000-0000-0000-00000005f0a2'), ('00000000-0000-0000-0000-00000005f0a3');
+insert into families(id, name) values ('00000000-0000-0000-0000-00000005f0f1', 'Placeholder 59w');
+insert into family_members(id, family_id, user_id, name, role, status) values
+  ('00000000-0000-0000-0000-00000005f0b1', '00000000-0000-0000-0000-00000005f0f1', '00000000-0000-0000-0000-00000005f0a1', 'Pa', 'parent', 'active'),
+  ('00000000-0000-0000-0000-00000005f0b2', '00000000-0000-0000-0000-00000005f0f1', '00000000-0000-0000-0000-00000005f0a2', 'Sib', 'sibling', 'active'),
+  ('00000000-0000-0000-0000-00000005f0b3', '00000000-0000-0000-0000-00000005f0f1', null, 'Grandma', 'grandparent', 'active'),
+  ('00000000-0000-0000-0000-00000005f0b4', '00000000-0000-0000-0000-00000005f0f1', '00000000-0000-0000-0000-00000005f0a3', 'New', 'sibling', 'pending');
+insert into chat_messages(family_id, member_id, text) values ('00000000-0000-0000-0000-00000005f0f1', '00000000-0000-0000-0000-00000005f0b2', 'Sib''s words');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000005f0a1';
+select remove_member('00000000-0000-0000-0000-00000005f0b3');
+select set_config('familybridge.removing', '', true);
+select remove_member('00000000-0000-0000-0000-00000005f0b2');
+select set_config('familybridge.removing', '', true);
+reset role;
+insert into family_insights(family_id, trigger, data, created_at)
+  values ('00000000-0000-0000-0000-00000005f0f1', 'daily', '{"window": {"signals": [{"quote": "Sib''s words"}]}}', clock_timestamp());
+do $$ begin
+  assert (select left_at is not null and user_id is null and status = 'active' from family_members
+          where id = '00000000-0000-0000-0000-00000005f0b3'), 'Grandma was removed by the family';
+  assert admin_remove_member('00000000-0000-0000-0000-00000005f0b3') = 'removed', 'Grandma removed in the admin portal';
+  assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-00000005f0f1'),
+    'a removed placeholder, who never posted, keeps the insight';
+  assert admin_remove_member('00000000-0000-0000-0000-00000005f0b4') = 'removed', 'pending member removed';
+  assert (select count(*) = 1 from family_insights where family_id = '00000000-0000-0000-0000-00000005f0f1'), 'a pending member keeps it';
+  assert admin_remove_member('00000000-0000-0000-0000-00000005f0b2') = 'removed', 'former account removed';
+  assert not exists (select 1 from family_insights where family_id = '00000000-0000-0000-0000-00000005f0f1'),
+    'a former account whose chat goes clears it';
+end $$;
+
 select 'whole_app_audit: ok';
 rollback;
